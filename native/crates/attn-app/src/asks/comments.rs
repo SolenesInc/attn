@@ -135,20 +135,20 @@ pub(crate) fn picked(state: &mut State, pick: Pick, tx: &mut Tx) -> bool {
     true
 }
 
-/// Gathers the comment being written and arms the layer for the next; false when it has no
-/// words, which keeps the comment being written.
-fn add(state: &mut State) -> bool {
-    let written = state
-        .window
-        .asks
-        .panels
-        .comment_words
-        .text
-        .trim()
-        .to_owned();
-    if written.is_empty() {
+/// Whether the comment being written has words, so Add and Send take it.
+fn written(state: &State) -> bool {
+    let words = &state.window.asks.panels.comment_words.text;
+    !words.trim().is_empty()
+        && super::panel::shown_comments(state).is_some_and(|c| c.on && c.picked.is_some())
+}
+
+/// Moves the comment being written to those gathered; false when it has no words, which keeps
+/// it.
+fn gather(state: &mut State) -> bool {
+    if !written(state) {
         return false;
     }
+    let words = std::mem::take(&mut state.window.asks.panels.comment_words);
     let Some(comments) = super::panel::shown_comments_mut(state) else {
         return false;
     };
@@ -158,11 +158,19 @@ fn add(state: &mut State) -> bool {
     comments.gathered.push(Comment {
         pick,
         version,
-        words: written,
+        words: words.text.trim().to_owned(),
     });
-    state.window.asks.panels.comment_words = rune::TextEdit::default();
-    sync(state);
     true
+}
+
+/// Gathers the comment being written and arms the layer for the next; false when it has no
+/// words, which keeps the comment being written.
+fn add(state: &mut State) -> bool {
+    let added = gather(state);
+    if added {
+        sync(state);
+    }
+    added
 }
 
 fn remove(state: &mut State, n: usize) {
@@ -173,11 +181,15 @@ fn remove(state: &mut State, n: usize) {
     }
 }
 
-/// Sends the gathered comments to the agent that receives them, as one message.
+/// Sends the gathered comments, with the one being written once it has words, to the agent that
+/// receives them, as one message.
 pub(crate) fn send(state: &mut State, tx: &mut Tx) {
     let Some((ask, id, _)) = super::panel::shown_artifact_of_ask(state) else {
         return;
     };
+    if super::panel::shown_comments(state).is_some_and(|c| !c.sending) {
+        gather(state);
+    }
     let Some(comments) = super::panel::shown_comments_mut(state) else {
         return;
     };
@@ -357,7 +369,8 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
         .map(|said| small(said, SENT.into()));
     let refused = (comments.refused.clone())
         .map(|why| Refusal::new("asks.panel.artifact.comment.refused", why).build(t));
-    let count = comments.gathered.len();
+    let unwritten = !written(state);
+    let count = comments.gathered.len() + usize::from(!unwritten);
     let send = (count > 0).then(|| {
         let label = match (comments.sending, count) {
             (true, _) => "Sending…".to_owned(),
@@ -373,7 +386,6 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
                 .key(SEND),
         )
     });
-    let unwritten = (state.window.asks.panels.comment_words.text.trim()).is_empty();
     let add = (comments.picked.is_some() && comments.on).then(|| {
         El::from(
             Button::new("Add  ⏎")

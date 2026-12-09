@@ -171,6 +171,16 @@ const Picked = Schema.Struct({ ...Pick.fields, version: Schema.Finite })
 
 const Comment = Schema.Struct({ ...Picked.fields, words: Schema.String })
 
+const gathered = ({
+  batch,
+  picked,
+  words,
+}: {
+  readonly batch: ReadonlyArray<typeof Comment.Type>
+  readonly picked: typeof Picked.Type | null
+  readonly words: string
+}) => (picked === null || words.trim() === '' ? batch : [...batch, { ...picked, words: words.trim() }])
+
 const decodePageMessage = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ nonce: Schema.String, pick: Pick })),
 )
@@ -495,20 +505,16 @@ export const Artifact = Native.component({
       case 'UpdatedCommentWords':
         return $.evolve({ words: message.value })
       case 'PressedAddComment': {
-        const { picked, words } = $.model
-        if (picked === null || words.trim() === '') return $.model
-        return comments({
-          batch: [...$.model.batch, { ...picked, words: words.trim() }],
-          picked: null,
-          words: '',
-        })
+        const batch = gathered($.model)
+        return batch === $.model.batch ? $.model : comments({ batch, picked: null, words: '' })
       }
       case 'PressedRemoveComment':
         return $.evolve({ batch: (batch) => batch.filter((_, index) => index !== message.index) })
       case 'PressedSendComments': {
-        const [first, ...rest] = $.model.batch
+        const batch = gathered($.model)
+        const [first, ...rest] = batch
         if ($.model.sending || first === undefined) return $.model
-        return comments({ sending: true, commentFailure: '' }).run(
+        return comments({ sending: true, commentFailure: '', batch, picked: null, words: '' }).run(
           SendArtifactComments.make({
             pairingId: $.props.pairingId,
             artifactId: $.props.artifactId,
@@ -561,6 +567,7 @@ export const Artifact = Native.component({
       offered: answerable ? model.offered : null,
     }
     const versioned = model.batch.some((comment) => comment.version !== model.batch[0]?.version)
+    const sendable = gathered(model).length
     const offered = answerable ? model.offered : null
     const drafted = offered === null ? undefined : draftOf(owner, key).answers[offered.question]
     const chip =
@@ -731,16 +738,16 @@ export const Artifact = Native.component({
                             ),
                         ),
                         model.commentFailure === '' ? null : Alert(h, palette, model.commentFailure),
-                        model.batch.length === 0
+                        sendable === 0
                           ? null
                           : PrimaryButton(
                               h,
                               palette,
                               model.sending
                                 ? 'Sending…'
-                                : model.batch.length === 1
+                                : sendable === 1
                                   ? 'Send 1 comment'
-                                  : `Send ${model.batch.length} comments`,
+                                  : `Send ${sendable} comments`,
                               AppMessage.PressedSendComments(),
                               model.sending,
                             ),

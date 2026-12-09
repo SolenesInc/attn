@@ -1385,8 +1385,8 @@ pub(crate) fn view(
     )
 }
 
-/// What the artifact tab says under its page: that its agent withdrew it, or the later version
-/// the agent published, with the button that loads it.
+/// What the artifact tab says under its page: that its agent withdrew it, or the version it shows
+/// beside the button that loads the later one the agent published.
 fn artifact_bar(state: &State, id: &str, t: &Tokens) -> Option<Block> {
     let key_of = |action: &crate::action::Action| {
         (state.keymap.binding(action)).map(|binding| state.keymap.label(binding))
@@ -1413,7 +1413,7 @@ fn artifact_bar(state: &State, id: &str, t: &Tokens) -> Option<Block> {
             Some(key) => format!("New version {version}  {key}"),
             None => format!("New version {version}"),
         };
-        let words = format!("The agent published version {version}; this is version {shown}.");
+        let words = format!("Version {shown}");
         let button = Button::new(load)
             .size(Size::Compact)
             .look(Look::Quiet)

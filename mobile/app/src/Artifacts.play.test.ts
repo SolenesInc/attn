@@ -534,6 +534,40 @@ describe('artifacts on the phone', () => {
       ),
   )
 
+  it.effect('sends the comment being written with those gathered when the user taps Send', () =>
+    onPhone((w) =>
+      Effect.gen(function* () {
+        const nonce = yield* openWithReceiver(w, true)
+        yield* w.press(role('button', 'Comment'))
+        yield* w.artifactPage(picked(nonce))
+        yield* w.type(textbox('Comment'), 'what is the x2?')
+        yield* w.expect(role('button', 'Send 1 comment')).toExist()
+        yield* w.press(role('button', 'Add'))
+        yield* w.artifactPage(picked(nonce, title))
+        yield* w.type(textbox('Comment'), 'smaller')
+
+        yield* w.press(role('button', 'Send 2 comments'))
+        const sent = w.home(personal).request('artifact_comment')
+        assert.deepStrictEqual(
+          (sent.command['comments'] as ReadonlyArray<{ readonly text: string; readonly words: string }>).map(
+            ({ text, words }) => [text, words],
+          ),
+          [
+            ['oma ×3', 'what is the x2?'],
+            ['Machines', 'smaller'],
+          ],
+        )
+        yield* w.replyTo(sent, {
+          event: 'artifact_comment_result',
+          artifact_id: artifactId,
+          error: 'the session that published this artifact has ended',
+        })
+        yield* w.expect(Locator.text('2. On “Machines”: smaller')).toExist()
+        yield* w.expect(testId('comment-picked')).toBeAbsent()
+      }),
+    ),
+  )
+
   it.effect('keeps the comment box above the keyboard', () =>
     onPhone((w) =>
       Effect.gen(function* () {

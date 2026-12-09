@@ -700,6 +700,51 @@ fn leaving_comment_mode_drops_the_comment_being_written_and_keeps_those_gathered
 }
 
 #[test]
+fn send_takes_the_comment_being_written_with_those_gathered() {
+    let (mut world, engine) = start_commenting();
+    comment_on(&mut world);
+    picked(&mut world, chip());
+    world.gesture(|app| app.type_text("what is the x2?"));
+    world.settle();
+    assert_eq!(
+        said(&world, SEND).as_deref(),
+        Some("Send 1 comment"),
+        "Send counts the comment being written"
+    );
+    enter(&mut world);
+    picked(&mut world, heading());
+    world.gesture(|app| app.type_text("smaller"));
+    world.settle();
+    assert_eq!(said(&world, SEND).as_deref(), Some("Send 2 comments"));
+
+    world.gesture(|app| app.click(Target::key(SEND)));
+    world.settle();
+    let sent = world.daemon.sent_of("artifact_comment");
+    assert_eq!(sent.len(), 1, "one command for the batch");
+    assert_eq!(
+        sent[0]["comments"],
+        json!([
+            {"version": 1, "text": "oma ×3", "path": "div.as > span.mchips > span.mchip", "box": {"x": 694, "y": 380, "width": 54, "height": 18}, "words": "what is the x2?"},
+            {"version": 1, "text": "Two layouts", "path": "body > h1", "box": {"x": 8, "y": 16, "width": 1084, "height": 37}, "words": "smaller"},
+        ]),
+        "the words in the box go with the gathered comment"
+    );
+    assert_eq!(layer(&engine), Some(PickLayer::Held));
+
+    let why = "the session that published it has ended, so no agent receives your comments on artifact art-m0qake";
+    world.daemon.reply_to(&sent[0], result(&sent[0], Some(why)));
+    world.settle_until("the refusal shows", |w| {
+        shows(w, "asks.panel.artifact.comment.refused")
+    });
+    assert_eq!(
+        said(&world, "asks.panel.artifact.comment.1.said").as_deref(),
+        Some("2. On “Two layouts”: smaller"),
+        "a refused send keeps the words as a gathered comment"
+    );
+    assert!(!shows(&world, WORDS), "the box closed when its words went");
+}
+
+#[test]
 fn the_key_that_comments_on_a_selection_turns_comment_mode_on_and_off_on_an_artifact_tab() {
     let (mut world, engine) = start_commenting();
     press(&mut world, Action::NotebookComment);
