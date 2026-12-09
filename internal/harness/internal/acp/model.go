@@ -56,7 +56,7 @@ func (c config) offers(category, value string) bool {
 
 // model is what the agent runs on, as a chat's model notice names it.
 func (h *Harness) model(c config) chatlog.Model {
-	return chatlog.Model{Provider: h.def.Provider.ID, ID: c.current(acpconn.CategoryModel), Effort: c.current(acpconn.CategoryThoughtLevel)}
+	return chatlog.Model{Provider: h.providerID(), ID: c.current(acpconn.CategoryModel), Effort: c.current(acpconn.CategoryThoughtLevel)}
 }
 
 // chatModel is the model of the chat's newest model notice, or nil before its agent first said what it runs on.
@@ -102,7 +102,7 @@ func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort 
 	if err != nil {
 		return "", err
 	}
-	asked := chatlog.Notice{Event: chatlog.NoticeModel, Author: ptr(author(harness.VoiceUser)), Model: &chatlog.Model{Provider: h.def.Provider.ID, ID: model, Effort: effort, Asked: true}, At: c.now()}
+	asked := chatlog.Notice{Event: chatlog.NoticeModel, Author: ptr(author(harness.VoiceUser)), Model: &chatlog.Model{Provider: h.providerID(), ID: model, Effort: effort, Asked: true}, At: c.now()}
 	if _, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: pick, Data: asked}}}); err != nil {
 		return "", err
 	}
@@ -127,7 +127,7 @@ func (h *Harness) askLaunchModel(ctx context.Context, c *chat, req harness.Launc
 	if err != nil || current != nil {
 		return err
 	}
-	asked := chatlog.Notice{Event: chatlog.NoticeModel, Model: &chatlog.Model{Provider: h.def.Provider.ID, ID: req.Options.Model, Effort: req.Options.Effort, Asked: true}}
+	asked := chatlog.Notice{Event: chatlog.NoticeModel, Model: &chatlog.Model{Provider: h.providerID(), ID: req.Options.Model, Effort: req.Options.Effort, Asked: true}}
 	_, err = c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: "model/launch/" + req.Lifecycle, Data: asked}}})
 	return err
 }
@@ -306,7 +306,7 @@ func (h *Harness) catalog(offered config) []protocol.HarnessModel {
 	for _, m := range models.Options {
 		list = append(list, protocol.HarnessModel{
 			Harness:       h.def.ID,
-			Provider:      h.def.Provider.ID,
+			Provider:      h.providerID(),
 			ID:            m.Value,
 			Family:        protocol.Ptr(m.Value),
 			Name:          m.Name,
