@@ -191,6 +191,34 @@ func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
 	}
 }
 
+func TestAnAppThatConnectsOnceARoutedStartIsStoredSeesItLaunching(t *testing.T) {
+	inBubbleHeldAt(t, []string{pausepoint.LaunchSessionStored}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
+		app := w.App()
+		resolverOn(t, app)
+		start := routedStart(app, routedRepository, "")
+		app.Send(start)
+		stored := held[pausepoint.LaunchSessionStored]
+		stored.Await()
+		shown := false
+		for _, s := range w.App().Initial.Sessions {
+			if s.ID != start.ID {
+				continue
+			}
+			shown = true
+			if s.Launch == nil {
+				t.Errorf("an app that connected once the start of %s was stored saw it launched as %q in %q; want it launching", routedRepository, s.Label, s.Directory)
+			}
+		}
+		if !shown {
+			t.Errorf("an app that connected once the start of %s was stored did not see it", routedRepository)
+		}
+		stored.Release()
+		testworld.AwaitSession(app, string(start.ID), func(s protocol.Session) bool {
+			return s.Launch == nil || strings.Contains(launchShape(s.Launch), "failed")
+		})
+	})
+}
+
 func TestARoutedStartOfAnAgentGoesOnlyToAMachineThatOffersIt(t *testing.T) {
 	for _, c := range []struct {
 		name   string

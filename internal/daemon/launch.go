@@ -265,6 +265,7 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 	if err := d.store.AddCheckedUnlessTeardown(session, req.chosenLabel()); err != nil {
 		return &spawnRejection{err: fmt.Errorf("persist session launch intent: %w", err)}
 	}
+	pausepoint.At(pausepoint.LaunchSessionStored)
 	request, err := d.marshalLaunchRequest(req, launchPolicyOf(req.policy))
 	if err == nil {
 		err = d.store.PutSessionLaunch(id, store.SessionLaunch{Request: request, Steps: req.launch.wire()})

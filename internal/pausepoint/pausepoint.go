@@ -45,6 +45,7 @@ const (
 	RecoverableAgentsReviving      = "recoverable-agents-reviving"
 	AttachRevivePending            = "attach-revive-pending"
 	LaunchAwaitsPluginHarness      = "launch-awaits-plugin-harness"
+	LaunchSessionStored            = "launch-session-stored"
 	LaunchStepRunning              = "launch-step-running"
 	LaunchCloseWaiting             = "launch-close-waiting"
 	DaemonInitialStateBuilt        = "daemon-initial-state-built"
