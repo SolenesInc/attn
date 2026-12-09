@@ -99,8 +99,17 @@ impl Reference {
 
 /// A shell spawned into an ask that no binding shows yet.
 enum Spawn {
+    /// Not asked for yet: its pane has not been laid out, so it has no size to start at.
+    Unsized(Opening),
     Starting,
     Refused(String),
+}
+
+/// The command a shell not asked for yet will run.
+struct Opening {
+    ask: String,
+    n: usize,
+    text: String,
 }
 
 /// A markdown file's text as its machine last answered.
@@ -690,7 +699,6 @@ pub(crate) fn open_command(state: &mut State, ask_id: &str, n: usize, tx: &mut T
     let Some(command) = super::commands::of(ask).into_iter().nth(n) else {
         return;
     };
-    let profile_id = state.facts.profiles.selected.clone();
     let panels = &mut state.window.asks.panels;
     let panel = panels.by_ask.entry(ask_id.to_owned()).or_default();
     let earlier = panel.commands.get(&n).cloned();
@@ -718,22 +726,46 @@ pub(crate) fn open_command(state: &mut State, ask_id: &str, n: usize, tx: &mut T
     panel.commands.insert(n, session.clone());
     panel.tabs.push(Reference::Terminal(session.clone()));
     panel.shown = panel.tabs.len() - 1;
-    panels.spawns.insert(session.clone(), Spawn::Starting);
+    let opening = Opening {
+        ask: ask_id.to_owned(),
+        n,
+        text: command.text,
+    };
+    panels.spawns.insert(session, Spawn::Unsized(opening));
+}
+
+/// Asks the home for the shell of a command whose pane was just laid out `w`×`h` points, at the
+/// grid that fits it, so the home types the command into a shell as wide as the panel shows it.
+fn start_sized(state: &mut State, session: &str, (w, h): (f32, f32), scale: f32, tx: &mut Tx) {
+    let spawns = &mut state.window.asks.panels.spawns;
+    if w <= 0.0 || h <= 0.0 || !matches!(spawns.get(session), Some(Spawn::Unsized(_))) {
+        tx.live_only();
+        return;
+    }
+    let Some(Spawn::Unsized(Opening {
+        ask: ask_id,
+        n,
+        text,
+    })) = spawns.insert(session.to_owned(), Spawn::Starting)
+    else {
+        return;
+    };
+    let (cols, rows) = state.terminals.metrics().fit(w, h, scale);
+    let session = session.to_owned();
     let spawn = SpawnSessionMessage {
         id: session.clone(),
         agent: "shell".into(),
-        typed: Some(command.text),
+        typed: Some(text),
         placement: Some(SessionPlacement {
-            ask_id: Some(ask_id.to_owned()),
+            ask_id: Some(ask_id.clone()),
             ask_command: i64::try_from(n + 1).ok(),
             ..SessionPlacement::default()
         }),
-        cols: 80,
-        rows: 24,
-        profile_id,
+        cols: cols.into(),
+        rows: rows.into(),
+        profile_id: state.facts.profiles.selected.clone(),
         ..SpawnSessionMessage::new()
     };
-    let ask_id = ask_id.to_owned();
     state.ask_as(
         session.clone(),
         &spawn,
@@ -886,7 +918,7 @@ fn let_go_shown(state: &mut State) -> Option<(String, Option<Spawn>)> {
     panel.shown = panel.shown.min(panel.tabs.len().saturating_sub(1));
     panel.keys = false;
     let spawn = panels.spawns.remove(&session);
-    if !matches!(spawn, Some(Spawn::Refused(_))) {
+    if !matches!(spawn, Some(Spawn::Refused(_) | Spawn::Unsized(_))) {
         panels.let_go.insert(session.clone());
     }
     state.window.asks.take_keyboard = true;
@@ -1008,13 +1040,13 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
 pub(crate) fn close_tab(state: &mut State, tx: &mut Tx) -> bool {
     if let Some((session, spawn)) = let_go_shown(state) {
         let starting = matches!(spawn, Some(Spawn::Starting));
-        let refused = matches!(spawn, Some(Spawn::Refused(_)));
+        let unopened = matches!(spawn, Some(Spawn::Refused(_) | Spawn::Unsized(_)));
         if starting {
             state.window.asks.panels.closing.insert(session.clone());
         }
         super::follow(state, tx);
         crate::follow_terminals(state, tx);
-        if !refused
+        if !unopened
             && state
                 .daemon
                 .send(&UnregisterMessage {
@@ -1225,19 +1257,38 @@ pub(crate) fn view(
                                 .key(MOVE),
                         )),
                 )),
-            None => {
-                let said = match state.window.asks.panels.spawns.get(session) {
-                    Some(Spawn::Refused(why)) => format!("Could not open the terminal: {why}"),
-                    Some(Spawn::Starting) | None => "Starting a shell…".to_owned(),
-                };
-                sheet.fill(
-                    col()
+            None => match state.window.asks.panels.spawns.get(session) {
+                Some(Spawn::Refused(why)) => sheet.fill(
+                    col().w_full().grow(1.0).min_h(0.0).child(holding_keys(
+                        Prose::empty(
+                            "asks.panel.note",
+                            format!("Could not open the terminal: {why}"),
+                        )
+                        .el(t),
+                    )),
+                ),
+                Some(Spawn::Unsized(_) | Spawn::Starting) | None => {
+                    let starting = session.clone();
+                    let pane = col()
+                        .key(format!("asks.panel.terminal.starting.{session}"))
                         .w_full()
                         .grow(1.0)
                         .min_h(0.0)
-                        .child(holding_keys(Prose::empty("asks.panel.note", said).el(t))),
-                )
-            }
+                        .on_layout_tx(move |state: &mut State, [_, _, w, h], tx: &mut Tx| {
+                            start_sized(state, &starting, (w, h), scale, tx);
+                        })
+                        .child(Prose::empty("asks.panel.note", "Starting a shell…").el(t));
+                    sheet
+                        .drawing(holding_keys(pane).w_full().grow(1.0).min_h(0.0))
+                        .footer(Block::custom(
+                            "asks.panel.terminal.bar.block",
+                            Inline::joined()
+                                .key("asks.panel.terminal.bar")
+                                .w_full()
+                                .min_h(Size::Regular.height()),
+                        ))
+                }
+            },
         },
         Reference::Seed(id) => sheet.fill(crate::garden::panel_body(
             id,
