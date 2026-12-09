@@ -58,6 +58,22 @@ func TestASignedOutChatAgentThatRefusesItsSessionEndsTheRunSignedOutAndNamesItsP
 	}
 }
 
+func TestAgyAndOpenCodeMissingFromTheMachineOfferTheVersionsAttnPinned(t *testing.T) {
+	w := &world{World: prepareWorld(t, fakeagent.Agy, fakeagent.OpenCode)}
+	w.LeaveOutAgent("ATTN_AGY_EXECUTABLE")
+	w.LeaveOutAgent("ATTN_OPENCODE_EXECUTABLE")
+	w.start()
+	app := w.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+
+	for _, want := range []struct{ agent, provider, version string }{{"agy", "agy", "1.5.27"}, {"opencode", "opencode", "2.4.5"}} {
+		listed := testworld.ChatProviders(app, "", want.agent)[want.provider]
+		if listed.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(listed.CanInstall) || protocol.Deref(listed.Version) != want.version {
+			t.Errorf("%s with no program on the machine lists as %+v; want not_installed, which attn can download at %s", want.agent, listed, want.version)
+		}
+	}
+}
+
 func TestAChatAgentAttnDownloadsChatsFromAttnsOwnFolder(t *testing.T) {
 	w := &world{World: prepareWorld(t, fakeagent.ClaudeChat)}
 	download := w.ServeAgentDownload(string(fakeagent.ClaudeChat), fakeagent.ScriptedACPAgentName)
