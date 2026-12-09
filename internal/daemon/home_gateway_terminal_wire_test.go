@@ -20,6 +20,8 @@ type phoneTerminal struct {
 	phone    *testPhone
 	id       string
 	screens  int
+	cols     int
+	rows     int
 	shown    []byte
 	screenAt int
 	lastSeq  int
@@ -99,6 +101,7 @@ func (pt *phoneTerminal) read() string {
 				t.Fatalf("terminal_screen %s does not decode to a sized ANSI screen: %v", frame, err)
 			}
 			pt.screens++
+			pt.cols, pt.rows = screen.Cols, screen.Rows
 			pt.shown = ansi
 			pt.screenAt = screen.Seq
 			pt.lastSeq = screen.Seq

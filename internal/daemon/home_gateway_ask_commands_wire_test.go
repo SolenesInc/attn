@@ -21,7 +21,7 @@ func (p *testPhone) runCommand(askID string, index, cols, rows int) homegateway.
 	return result
 }
 
-func TestAPhoneRunsAnAsksBlockAtItsOwnSizeSeesHowItEndedAndRunningItAgainShowsTheSameShell(t *testing.T) {
+func TestAPhoneRunsAnAsksBlockAtItsOwnSizeWhileTheAppShowsItsShellSeesHowItEndedAndRunningItAgainShowsTheSameShell(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -48,6 +48,10 @@ func TestAPhoneRunsAnAsksBlockAtItsOwnSizeSeesHowItEndedAndRunningItAgainShowsTh
 	if opened.Error != nil || protocol.Deref(opened.TerminalID) == "" || protocol.Deref(opened.Shown) || protocol.Deref(opened.Path) != w.Path("shop") || protocol.Deref(opened.Machine) != block.Machine {
 		t.Fatalf("running block 1 answered %+v; want a new shell's terminal in the shop", opened)
 	}
+	terminal := protocol.Deref(opened.TerminalID)
+	app.AwaitTerminalScreen(terminal, "")
+	app.Send(protocol.PtyResizeMessage{Cmd: protocol.CmdPtyResize, ID: protocol.TerminalID(terminal), Cols: 90, Rows: 30})
+	app.AwaitTerminalScreen(terminal, "size ")
 	run := phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool {
 		runs := asks[0].CommandBlocks[0].Runs
 		return len(runs) == 1 && runs[0].State != homegateway.HomeGatewayAskCommandRunStateRunning
@@ -57,10 +61,13 @@ func TestAPhoneRunsAnAsksBlockAtItsOwnSizeSeesHowItEndedAndRunningItAgainShowsTh
 	}
 
 	again := phone.runCommand(asked.ID, 1, 61, 19)
-	if !protocol.Deref(again.Shown) || protocol.Deref(again.TerminalID) != protocol.Deref(opened.TerminalID) {
-		t.Errorf("running block 1 again while its shell is open answered %+v; want that shell's terminal %s, shown, and no run", again, protocol.Deref(opened.TerminalID))
+	if !protocol.Deref(again.Shown) || protocol.Deref(again.TerminalID) != terminal {
+		t.Errorf("running block 1 again while its shell is open answered %+v; want that shell's terminal %s, shown, and no run", again, terminal)
 	}
-	shell := phone.attach(protocol.Deref(opened.TerminalID), 61, 19, 1<<20)
+	shell := phone.attach(terminal, 61, 19, 1<<20)
+	if kind := shell.read(); kind != "screen" || shell.cols != 61 || shell.rows != 19 {
+		t.Fatalf("the phone opened its block's shell and first got a %s of %d columns by %d rows; want a screen of the 61 by 19 it ran the block at, whatever size the app that also shows the shell asked for", kind, shell.cols, shell.rows)
+	}
 	shell.awaitShown("size 19 61")
 
 	sidePhone := connectPhone(t, w, "side-phone", side.ID)
