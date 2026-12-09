@@ -69,7 +69,7 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 			Offered:   true,
 		},
 		{
-			Facts:     harness.Facts{ID: "codex-chat", DisplayName: "Codex chat", Logo: adapterLogo(t, 24, "../harness/internal/marks/codex.svg"), Provider: harness.Provider{ID: "openai", Name: "ChatGPT", Logo: adapterLogo(t, 411, "../harness/internal/marks/openai.svg")}, Options: harness.Options{InitialPrompt: true, ModelPin: true, EffortPin: true}, Executable: harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true, Chat: true},
+			Facts:     harness.Facts{ID: "codex-chat", DisplayName: "Codex chat", Logo: adapterLogo(t, 24, "../harness/internal/marks/codex.svg"), Provider: harness.Provider{ID: "openai", Name: "ChatGPT", Logo: adapterLogo(t, 411, "../harness/internal/marks/openai.svg")}, Options: harness.Options{InitialPrompt: true, ModelPin: true, EffortPin: true}, Executable: harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE", Own: "node_modules/.bin/codex-acp"}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true, Chat: true},
 			SkillDirs: []string{home + "/.agents/skills"},
 			Offered:   true,
 		},
@@ -84,7 +84,7 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 			Offered:   true,
 		},
 		{
-			Facts:     harness.Facts{ID: "pi", DisplayName: "Pi", Executable: harness.Executable{Default: "pi-acp", Env: "ATTN_PI_EXECUTABLE"}, Options: harness.Options{InitialPrompt: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, Activity: true, ConversationIsSession: true, Chat: true},
+			Facts:     harness.Facts{ID: "pi", DisplayName: "Pi", Executable: harness.Executable{Default: "pi-acp", Env: "ATTN_PI_EXECUTABLE", Own: "node_modules/.bin/pi-acp"}, Options: harness.Options{InitialPrompt: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, Activity: true, ConversationIsSession: true, Chat: true},
 			SkillDirs: []string{home + "/.agents/skills"},
 			Offered:   true,
 		},
