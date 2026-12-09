@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "b8d48ce18429";
+pub const PROTOCOL_VERSION: &str = "6585c5415b26";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -9069,7 +9069,6 @@ impl MarkdownAnnotationsSubmitResultMessage {
         }
     }
 }
-pub type MarkdownTileMode = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MergePRMessage {
     pub cmd: String,
@@ -9651,8 +9650,6 @@ pub struct OpenMarkdownMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<MarkdownTileMode>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
@@ -16,7 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestOpeningANotebookNoteDefaultsToReadModeHonorsModeFlagAndKeepsUserMode(t *testing.T) {
+func TestOpeningANotebookNoteReusesUnifiedMarkdownTileAndNormalizesLegacyMode(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	writer := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
@@ -30,15 +29,11 @@ func TestOpeningANotebookNoteDefaultsToReadModeHonorsModeFlagAndKeepsUserMode(t 
 	fsWriteFile(t, note, []byte("# A title\n\nBody line.\n"))
 	fsWriteFile(t, review, []byte("---\nattn: review\n---\n# A change\n"))
 
-	open := func(session, path, mode string) {
+	open := func(session, path string) {
 		t.Helper()
-		args := map[string]any{"path": path}
-		if mode != "" {
-			args["mode"] = mode
-		}
-		opened := narrowed[protocol.OpenResult](t, agent(session).mustCall(t, "open", args).StructuredContent)
+		opened := narrowed[protocol.OpenResult](t, agent(session).mustCall(t, "open", map[string]any{"path": path}).StructuredContent)
 		if opened.Opened != path {
-			t.Fatalf("open of %s (%q) from %s = %+v", path, mode, session, opened)
+			t.Fatalf("open of %s from %s = %+v", path, session, opened)
 		}
 	}
 	markdownTiles := func() []layoutNode {
@@ -59,47 +54,41 @@ func TestOpeningANotebookNoteDefaultsToReadModeHonorsModeFlagAndKeepsUserMode(t 
 		}
 		return found
 	}
-	assertEditParams := func(raw, wantPath string) {
-		t.Helper()
-		var parsed struct {
-			Path string `json:"path"`
-			Mode string `json:"mode"`
-		}
-		if err := json.Unmarshal([]byte(raw), &parsed); err != nil || parsed.Path != wantPath || parsed.Mode != "edit" {
-			t.Fatalf("tile_params = %q, want JSON path=%q mode=\"edit\" (err=%v)", raw, wantPath, err)
-		}
-	}
 
-	open(writer, note, "")
+	open(writer, note)
 	if got := notebookTiles(); len(got) != 0 {
-		t.Fatalf("default open hijacked into notebook tiles: %+v", got)
+		t.Fatalf("open hijacked into notebook tiles: %+v", got)
 	}
 	got := markdownTiles()
 	if len(got) != 1 || got[0].TileParams != note || got[0].TileSessionID != writer {
-		t.Fatalf("after default open, markdown tiles = %+v, want read-mode %s bound to %s", got, note, writer)
+		t.Fatalf("after open, markdown tiles = %+v, want %s bound to %s", got, note, writer)
 	}
 
-	open(writer, note, "edit")
+	open(other, note)
 	got = markdownTiles()
-	if len(got) != 1 || got[0].TileSessionID != writer {
-		t.Fatalf("after mode=edit, markdown tiles = %+v, want bound to %s", got, writer)
+	if len(got) != 1 || got[0].TileParams != note || got[0].TileSessionID != other {
+		t.Fatalf("re-open should keep canonical params and rebind to %s, got %+v", other, got)
 	}
-	assertEditParams(got[0].TileParams, note)
 
-	open(other, note, "")
-	got = markdownTiles()
-	if len(got) != 1 || got[0].TileSessionID != other {
-		t.Fatalf("re-open without mode should keep edit mode and rebind to %s, got %+v", other, got)
+	legacyEdit, _ := json.Marshal(map[string]string{"path": note, "mode": "edit"})
+	updated := testworld.Request(app, protocol.DesktopUpdateTileMessage{
+		Cmd:        protocol.CmdDesktopUpdateTile,
+		RequestID:  "upd-legacy-mode",
+		DesktopID:  currentDesktop(t, w).ID,
+		TileID:     got[0].TileID,
+		TileParams: protocol.Ptr(string(legacyEdit)),
+	}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
+		return r.RequestID == "upd-legacy-mode"
+	})
+	if !updated.Success {
+		t.Fatalf("legacy mode tile_params should normalize cleanly, got %+v", updated)
 	}
-	assertEditParams(got[0].TileParams, note)
-
-	open(other, note, "read")
 	got = markdownTiles()
 	if len(got) != 1 || got[0].TileParams != note {
-		t.Fatalf("after mode=read, markdown tiles = %+v, want read-mode %s", got, note)
+		t.Fatalf("legacy mode was not stripped from wire tile_params: %+v", got)
 	}
 
-	open(writer, review, "edit")
+	open(writer, review)
 	var reviewTiles []layoutNode
 	for _, tile := range markdownTiles() {
 		if tile.TileParams == review {
@@ -107,33 +96,7 @@ func TestOpeningANotebookNoteDefaultsToReadModeHonorsModeFlagAndKeepsUserMode(t 
 		}
 	}
 	if len(reviewTiles) != 1 {
-		t.Fatalf("review document opened with mode=edit should stay in read mode, got %+v", markdownTiles())
-	}
-
-	reviewEditParams, _ := json.Marshal(map[string]string{"path": review, "mode": "edit"})
-	reviewUpdate := testworld.Request(app, protocol.DesktopUpdateTileMessage{
-		Cmd:        protocol.CmdDesktopUpdateTile,
-		RequestID:  "upd-review-edit",
-		DesktopID:  currentDesktop(t, w).ID,
-		TileID:     reviewTiles[0].TileID,
-		TileParams: protocol.Ptr(string(reviewEditParams)),
-	}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
-		return r.RequestID == "upd-review-edit"
-	})
-	if reviewUpdate.Success {
-		t.Fatalf("desktop_update_tile allowed mode=edit on a review document: %+v", reviewUpdate)
-	}
-
-	invalidMode := testworld.Request(app, protocol.OpenMarkdownMessage{
-		Cmd:       protocol.CmdOpenMarkdown,
-		RequestID: protocol.Ptr("open-bad-mode"),
-		Path:      note,
-		Mode:      protocol.Ptr(protocol.MarkdownTileMode("bogus")),
-	}, protocol.EventOpenMarkdownResult, func(r protocol.OpenMarkdownResultMessage) bool {
-		return protocol.Deref(r.RequestID) == "open-bad-mode"
-	})
-	if invalidMode.Success {
-		t.Fatalf("open_markdown accepted invalid mode: %+v", invalidMode)
+		t.Fatalf("review document should open as canonical markdown tile, got %+v", markdownTiles())
 	}
 
 	edited := filepath.Join(root, "knowledge", "areas", "recents.md")
@@ -221,26 +184,18 @@ func TestRecentFilesIsolatesProfilesAfterSessionUnregistersAndPreservesSharedFil
 	}
 }
 
-func TestOutpostMarkdownTileAllowsEditModeAndRefusesReview(t *testing.T) {
+func TestOutpostMarkdownTileNormalizesLegacyModeParams(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: func(_ *bridge.Conn, incoming ssh.NewChannel) {
 			bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
 				var call struct {
-					Cmd  string `json:"cmd"`
-					Path string `json:"path"`
+					Cmd string `json:"cmd"`
 				}
 				if err := json.Unmarshal(raw, &call); err != nil {
 					return nil, err
 				}
 				switch call.Cmd {
 				case protocol.CmdTileDocumentRead:
-					if strings.HasSuffix(call.Path, "review.md") {
-						return protocol.TileDocument{
-							Content: "---\nattn: review\n---\n# Review\n",
-							Version: 1,
-							Review:  &protocol.ReviewBundle{},
-						}, nil
-					}
 					return protocol.TileDocument{Content: "# Remote plan\n", Version: 1}, nil
 				case protocol.CmdTileDocumentsWatch:
 					return protocol.TileDocumentVersions{Documents: []protocol.TileDocumentVersion{}}, nil
@@ -255,30 +210,25 @@ func TestOutpostMarkdownTileAllowsEditModeAndRefusesReview(t *testing.T) {
 		}).Outposts[0].ID
 
 		desk := currentDesktop(t, w)
-		remoteEdit, _ := json.Marshal(map[string]string{
+		legacyRemote, _ := json.Marshal(map[string]string{
 			"host": host,
 			"path": "/remote/plan.md",
 			"mode": "edit",
 		})
-		remoteReviewEdit, _ := json.Marshal(map[string]string{
-			"host": host,
-			"path": "/remote/review.md",
-			"mode": "edit",
-		})
 		docked := testworld.Request(app, protocol.DesktopDockTileMessage{
 			Cmd:        protocol.CmdDesktopDockTile,
-			RequestID:  "dock-remote-edit",
+			RequestID:  "dock-remote-legacy",
 			DesktopID:  desk.ID,
 			TileID:     "tile-remote",
 			TileKind:   "markdown",
-			TileParams: protocol.Ptr(string(remoteEdit)),
+			TileParams: protocol.Ptr(string(legacyRemote)),
 		}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
-			return r.RequestID == "dock-remote-edit"
+			return r.RequestID == "dock-remote-legacy"
 		})
 		if !docked.Success {
-			t.Fatalf("docking plain outpost markdown tile in edit mode failed: %+v", docked)
+			t.Fatalf("docking outpost markdown tile with legacy mode failed: %+v", docked)
 		}
-		var foundEdit bool
+		var found bool
 		for _, tile := range desktopTree(t, currentDesktop(t, w)).tiles() {
 			if tile.TileID != "tile-remote" {
 				continue
@@ -288,44 +238,13 @@ func TestOutpostMarkdownTileAllowsEditModeAndRefusesReview(t *testing.T) {
 				Path string `json:"path"`
 				Mode string `json:"mode"`
 			}
-			if err := json.Unmarshal([]byte(tile.TileParams), &parsed); err != nil || parsed.Host != host || parsed.Path != "/remote/plan.md" || parsed.Mode != "edit" {
-				t.Fatalf("wire tile_params for tile-remote = %q, want host=%q path=%q mode=edit (err=%v)", tile.TileParams, host, "/remote/plan.md", err)
+			if err := json.Unmarshal([]byte(tile.TileParams), &parsed); err != nil || parsed.Host != host || parsed.Path != "/remote/plan.md" || parsed.Mode != "" {
+				t.Fatalf("wire tile_params for tile-remote = %q, want host=%q path=%q with no mode (err=%v)", tile.TileParams, host, "/remote/plan.md", err)
 			}
-			foundEdit = true
+			found = true
 		}
-		if !foundEdit {
+		if !found {
 			t.Fatalf("tile-remote missing from current desktop")
-		}
-
-		remoteReviewRead, _ := json.Marshal(map[string]string{
-			"host": host,
-			"path": "/remote/review.md",
-		})
-		dockedReview := testworld.Request(app, protocol.DesktopDockTileMessage{
-			Cmd:        protocol.CmdDesktopDockTile,
-			RequestID:  "dock-remote-review-read",
-			DesktopID:  desk.ID,
-			TileID:     "tile-remote-review",
-			TileKind:   "markdown",
-			TileParams: protocol.Ptr(string(remoteReviewRead)),
-		}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
-			return r.RequestID == "dock-remote-review-read"
-		})
-		if !dockedReview.Success {
-			t.Fatalf("docking outpost review tile in read mode failed: %s", protocol.Deref(dockedReview.Error))
-		}
-
-		updated := testworld.Request(app, protocol.DesktopUpdateTileMessage{
-			Cmd:        protocol.CmdDesktopUpdateTile,
-			RequestID:  "upd-remote-review-edit",
-			DesktopID:  desk.ID,
-			TileID:     "tile-remote-review",
-			TileParams: protocol.Ptr(string(remoteReviewEdit)),
-		}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
-			return r.RequestID == "upd-remote-review-edit"
-		})
-		if updated.Success || !strings.Contains(protocol.Deref(updated.Error), "review document or view cannot open in edit mode") {
-			t.Fatalf("updating outpost review tile to edit mode (error=%q) = %+v, want refusal", protocol.Deref(updated.Error), updated)
 		}
 	})
 }

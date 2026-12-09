@@ -127,6 +127,11 @@ impl Readings {
         }
     }
 
+    /// Persisted `<details>` open/closed states for `view`, borrowed without cloning.
+    pub(crate) fn folds(&self, view: &str) -> Option<&BTreeMap<usize, bool>> {
+        self.folds.get(view)
+    }
+
     /// The code block of the document `view` scrolls that says it was just copied.
     pub(crate) fn copied_in(&self, view: &str) -> Option<usize> {
         self.copied

@@ -317,13 +317,6 @@ fn open(state: &mut State, which: Which, path: String, caret: Option<usize>, tx:
         }
     }
     if !shown && let Some(full) = full {
-        crate::opener::open_markdown_with_mode(
-            state,
-            full,
-            None,
-            Some("edit".to_owned()),
-            session,
-            tx,
-        );
+        crate::opener::open_markdown(state, full, None, session, tx);
     }
 }

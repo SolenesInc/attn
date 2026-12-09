@@ -33,51 +33,25 @@ type tileDocument struct {
 type locatedTileDocument struct {
 	Host string `json:"host,omitempty"`
 	Path string `json:"path"`
-	Mode string `json:"mode,omitempty"`
 }
 
-const (
-	markdownModeRead = string(protocol.MarkdownTileModeRead)
-	markdownModeEdit = string(protocol.MarkdownTileModeEdit)
-)
-
-func normalizeMarkdownTileMode(mode string) (string, error) {
-	switch strings.TrimSpace(mode) {
-	case "", markdownModeRead:
-		return "", nil
-	case markdownModeEdit:
-		return markdownModeEdit, nil
-	default:
-		return "", fmt.Errorf("markdown tile mode %q must be read or edit", mode)
-	}
-}
-
-func (d *Daemon) parseMarkdownTileParams(params string) (tileDocument, string, error) {
+func (d *Daemon) markdownTileDocument(params string) (tileDocument, error) {
 	params = strings.TrimSpace(params)
 	if params == "" {
-		return tileDocument{}, "", fmt.Errorf("a markdown tile needs the path of its file in tile_params")
+		return tileDocument{}, fmt.Errorf("a markdown tile needs the path of its file in tile_params")
 	}
 	if !strings.HasPrefix(params, "{") {
-		return tileDocument{path: params}, "", nil
+		return tileDocument{path: params}, nil
 	}
 	var located locatedTileDocument
 	if err := json.Unmarshal([]byte(params), &located); err != nil || located.Path == "" {
-		return tileDocument{}, "", fmt.Errorf("markdown tile_params %s are neither a path nor {\"path\", ...}", params)
-	}
-	mode, err := normalizeMarkdownTileMode(located.Mode)
-	if err != nil {
-		return tileDocument{}, "", err
+		return tileDocument{}, fmt.Errorf("markdown tile_params %s are neither a path nor {\"path\", ...}", params)
 	}
 	host := ""
 	if located.Host != "" {
 		host = d.machineFor(located.Host).Outpost()
 	}
-	return tileDocument{host: host, path: located.Path}, mode, nil
-}
-
-func (d *Daemon) markdownTileDocument(params string) (tileDocument, error) {
-	doc, _, err := d.parseMarkdownTileParams(params)
-	return doc, err
+	return tileDocument{host: host, path: located.Path}, nil
 }
 
 // tileDocumentOf is where the markdown tile with params on a desktop of the
@@ -95,23 +69,16 @@ func (d *Daemon) tileDocumentOf(profileID, params string) (tileDocument, error) 
 	return d.markdownTileDocument(params)
 }
 
-func (d *Daemon) storedTileParamsWithMode(document tileDocument, mode string) string {
-	if mode != markdownModeEdit {
-		mode = ""
-	}
-	encoded, _ := json.Marshal(locatedTileDocument{Host: d.machineFor(document.host).ID(), Path: document.path, Mode: mode})
+func (d *Daemon) storedTileParams(document tileDocument) string {
+	encoded, _ := json.Marshal(locatedTileDocument{Host: d.machineFor(document.host).ID(), Path: document.path})
 	return string(encoded)
 }
 
-func (d *Daemon) wireTileParamsWithMode(document tileDocument, mode string) string {
+func (d *Daemon) wireTileParams(document tileDocument) string {
 	if document.host == "" {
-		if mode == markdownModeEdit {
-			encoded, _ := json.Marshal(locatedTileDocument{Path: document.path, Mode: markdownModeEdit})
-			return string(encoded)
-		}
 		return document.path
 	}
-	return d.storedTileParamsWithMode(document, mode)
+	return d.storedTileParams(document)
 }
 
 func (d *Daemon) markdownTileID(document tileDocument) string {
@@ -142,57 +109,6 @@ func (d *Daemon) bumpLocalTileDocument(document tileDocument) {
 	if changed := d.tileDocuments.bump([]string{document.path}); len(changed) > 0 {
 		d.reportTileDocuments(changed)
 	}
-}
-
-func (d *Daemon) cachedMarkdownEditCheck(document tileDocument) (bool, error) {
-	d.desktopTiles.mu.Lock()
-	held := d.desktopTiles.documents[document]
-	cached := held != nil && held.serial > 0 && held.err == nil
-	blocked := cached && (held.review != nil || held.view != nil)
-	d.desktopTiles.mu.Unlock()
-	if !cached {
-		return false, nil
-	}
-	if blocked {
-		return true, profiles.Errorf(profiles.CodeInvalid, "a review document or view cannot open in edit mode")
-	}
-	return true, nil
-}
-
-func (d *Daemon) checkMarkdownEditAllowed(document tileDocument) error {
-	if cached, err := d.cachedMarkdownEditCheck(document); cached {
-		return err
-	}
-	if d.router() == nil {
-		return nil
-	}
-	read := protocol.TileDocumentReadMessage{
-		Cmd:  protocol.CmdTileDocumentRead,
-		Path: document.path,
-	}
-	var (
-		opened protocol.TileDocument
-		err    error
-	)
-	if document.host != "" {
-		read.Host = protocol.Ptr(document.host)
-		opened, err = callMachine[protocol.TileDocument](d, d.life.Context(), read)
-		if err != nil {
-			return profiles.Errorf(profiles.CodeUnavailable, "%v", d.tileDocumentError(document.host, err))
-		}
-		if opened.Error != nil {
-			return profiles.Errorf(profiles.CodeUnavailable, "%s", *opened.Error)
-		}
-	} else {
-		opened, err = Call[protocol.TileDocument](d.life.Context(), d.router(), read)
-		if err != nil {
-			return nil
-		}
-	}
-	if opened.Review != nil || opened.View != nil {
-		return profiles.Errorf(profiles.CodeInvalid, "a review document or view cannot open in edit mode")
-	}
-	return nil
 }
 
 func seedTileIDForID(seedID string) string {
@@ -285,7 +201,7 @@ type openedDocument struct {
 	commands []protocol.ViewRunCommand
 }
 
-func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.SessionID, requestedMode string, focus bool, selectedProfile ...string) (desktopID, tileID string, found openedDocument, err error) {
+func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.SessionID, focus bool, selectedProfile ...string) (desktopID, tileID string, found openedDocument, err error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return "", "", found, fmt.Errorf("path is required")
@@ -293,18 +209,13 @@ func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.Se
 	if !filepath.IsAbs(path) {
 		return "", "", found, fmt.Errorf("path must be absolute: %s", path)
 	}
-	explicitMode := strings.TrimSpace(requestedMode) != ""
-	mode, err := normalizeMarkdownTileMode(requestedMode)
-	if err != nil {
-		return "", "", found, err
-	}
 	location, err := d.currentAgentInProfile(callerSessionID, firstProfile(selectedProfile))
 	if err != nil {
 		return "", "", found, err
 	}
 	host = d.machineFor(host).Outpost()
 	document := tileDocument{host: host, path: filepath.Clean(path)}
-	if host == "" && mode == "" {
+	if host == "" {
 		d.flushLiveDocForDocument(location.profileID, document)
 	}
 	read := protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, Path: document.path}
@@ -322,18 +233,14 @@ func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.Se
 		found.problems = openProblems(d.withUnkeptStoreProblem(opened.View, document, location.profileID))
 		found.commands = d.scopeViewCommands(opened.View, document, location.profileID).Commands
 	}
-	if opened.Review != nil || opened.View != nil {
-		mode = ""
-	}
-	if host == "" && mode == "" {
+	if host == "" {
 		d.bumpLocalTileDocument(document)
 	}
 	tile := agentTile{
-		tileID:     d.markdownTileID(document),
-		tileKind:   string(layouttree.TileKindMarkdown),
-		params:     d.storedTileParamsWithMode(document, mode),
-		keepParams: !explicitMode && opened.Review == nil && opened.View == nil,
-		sessionID:  location.sessionID,
+		tileID:    d.markdownTileID(document),
+		tileKind:  string(layouttree.TileKindMarkdown),
+		params:    d.storedTileParams(document),
+		sessionID: location.sessionID,
 	}
 	d.openTileMu.Lock()
 	defer d.openTileMu.Unlock()
@@ -425,15 +332,15 @@ func (d *Daemon) runOpen(ctx context.Context, c command.Caller, a command.OpenAr
 	if err != nil {
 		return nil, err
 	}
-	return found.explain(d.openMarkdownFor(ctx, c, path, a.Mode))
+	return found.explain(d.openMarkdownFor(ctx, c, path))
 }
 
-func (d *Daemon) openMarkdownFor(ctx context.Context, c command.Caller, path, mode string) (any, error) {
+func (d *Daemon) openMarkdownFor(ctx context.Context, c command.Caller, path string) (any, error) {
 	host := ""
 	if origin, remote := OriginOf(ctx); remote {
 		host = origin.Host
 	}
-	_, _, found, err := d.openMarkdownTile(host, path, c.Session, mode, false)
+	_, _, found, err := d.openMarkdownTile(host, path, c.Session, false)
 	if err != nil {
 		return nil, fmt.Errorf("open_markdown: %w", err)
 	}
@@ -441,7 +348,7 @@ func (d *Daemon) openMarkdownFor(ctx context.Context, c command.Caller, path, mo
 }
 
 func (d *Daemon) handleOpenMarkdown(ctx context.Context, conn net.Conn, msg *protocol.OpenMarkdownMessage) {
-	desktopID, tileID, found, err := d.openMarkdownTile(markdownOpenHost(ctx, msg), msg.Path, protocol.Deref(msg.SessionID), string(protocol.Deref(msg.Mode)), false)
+	desktopID, tileID, found, err := d.openMarkdownTile(markdownOpenHost(ctx, msg), msg.Path, protocol.Deref(msg.SessionID), false)
 	if err != nil {
 		d.sendError(conn, fmt.Sprintf("open_markdown: %v", err))
 		return
@@ -505,7 +412,7 @@ func (d *Daemon) handleOpenSentFiles(conn net.Conn, msg *protocol.OpenSentFilesM
 func (d *Daemon) receiveSentFile(sessionID protocol.SessionID, path string, at time.Time) {
 	host := d.sessionHost(sessionID)
 	if d.openSentFilesEnabled() {
-		desktopID, tileID, _, err := d.openMarkdownTile(host, path, sessionID, "", false)
+		desktopID, tileID, _, err := d.openMarkdownTile(host, path, sessionID, false)
 		if err == nil {
 			d.logf("open_sent_files: %s as %s on desktop %s", path, tileID, desktopID)
 			return
@@ -549,7 +456,7 @@ func (d *Daemon) handleOpenMarkdownWS(client *wsClient, msg *protocol.OpenMarkdo
 	}
 	client.holdArrangements()
 	defer d.releaseArrangements(client)
-	desktopID, tileID, _, err := d.openMarkdownTile(protocol.Deref(msg.Host), msg.Path, protocol.Deref(msg.SessionID), string(protocol.Deref(msg.Mode)), true, client.selectedProfile())
+	desktopID, tileID, _, err := d.openMarkdownTile(protocol.Deref(msg.Host), msg.Path, protocol.Deref(msg.SessionID), true, client.selectedProfile())
 	if err != nil {
 		result.Success = false
 		result.Error = protocol.Ptr(err.Error())

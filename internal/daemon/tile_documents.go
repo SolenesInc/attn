@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -159,14 +160,23 @@ func (w *tileDocumentWatch) observe(kinds documentKinds, now time.Time) []protoc
 	return changed
 }
 
-func (w *tileDocumentWatch) bumpWritten(filePath string, content []byte, kinds documentKinds, now time.Time) (int, []protocol.TileDocumentVersion) {
+func (w *tileDocumentWatch) bumpWritten(filePath, text, hexHash string, kinds documentKinds, now time.Time) (int, []protocol.TileDocumentVersion) {
+	w.mu.Lock()
+	_, watched := w.watched[filePath]
+	w.mu.Unlock()
+	if !watched {
+		return 0, nil
+	}
 	sig := statSig(filePath)
 	if !sig.missing {
-		sig.hash = sha256.Sum256(content)
+		if decoded, err := hex.DecodeString(hexHash); err == nil && len(decoded) == sha256.Size {
+			copy(sig.hash[:], decoded)
+		} else {
+			sig.hash = sha256.Sum256([]byte(text))
+		}
 		sig.hasHash = true
 		sig.hashCheckedAt = now
 	}
-	text := string(content)
 	isSpecial := (kinds.view && viewlang.IsView(text)) || review.IsReview(text)
 
 	w.mu.Lock()
@@ -429,16 +439,36 @@ func (d *Daemon) writeTileDocument(_ context.Context, msg protocol.TileDocumentW
 	}
 	result.Hash = protocol.Ptr(hash)
 	d.broadcastFsChanged(dir, originUI, base)
-	version, changed := d.tileDocuments.bumpWritten(clean, raw, d.documentKinds(), time.Now())
+	version, changed := d.tileDocuments.bumpWritten(clean, msg.Content, hash, d.documentKinds(), time.Now())
 	if version > 0 {
 		result.Version = protocol.Ptr(version)
 	}
+	d.notifyWrittenTileDocument(clean, version, changed)
+	return result, nil
+}
+
+func (d *Daemon) syncLocalWrittenTileDocument(filePath, content, hash string) {
+	clean := filepath.Clean(filePath)
+	version, changed := d.tileDocuments.bumpWritten(clean, content, hash, d.documentKinds(), time.Now())
+	if version > 0 {
+		d.recordWrittenTileDocument(tileDocument{path: clean}, content, hash, version)
+	}
+	d.notifyWrittenTileDocument(clean, version, changed)
+}
+
+func (d *Daemon) notifyWrittenTileDocument(clean string, version int, changed []protocol.TileDocumentVersion) {
 	if len(changed) > 0 {
 		d.life.Go("reportTileDocuments", func() {
+			d.followViewRuns(clean)
 			d.reportTileDocuments(changed)
 		})
+		return
 	}
-	return result, nil
+	if version > 0 && d.viewRuns.has(clean) {
+		d.life.Go("followViewRuns", func() {
+			d.followViewRuns(clean)
+		})
+	}
 }
 
 func (d *Daemon) handleTileDocumentWriteWS(client *wsClient, msg *protocol.TileDocumentWriteMessage) {

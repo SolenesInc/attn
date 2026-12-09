@@ -392,7 +392,6 @@ actions! {
     ArrangeToggle = "arrange.toggle", Panes, "Arrange tiles";
 
     MarkdownSendAnnotations = "markdown.sendAnnotations", Markdown, "Send annotations to session";
-    MarkdownToggleMode = "markdown.toggleMode", Markdown, "Switch document between Read and Edit";
     TerminalSendAnnotations = "terminal.sendAnnotations", Markdown, "Send terminal annotations to session";
 
     SessionRefreshPrs = "session.refreshPRs", Review, "Refresh PRs";
@@ -455,8 +454,7 @@ impl Action {
                     | Action::MachinesOpen
                     | Action::MachinesRoute
             ),
-            Category::Markdown => matches!(self, Action::MarkdownToggleMode),
-            Category::Panes => false,
+            Category::Markdown | Category::Panes => false,
         }
     }
 

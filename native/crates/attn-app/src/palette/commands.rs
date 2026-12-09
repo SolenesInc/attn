@@ -467,32 +467,6 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             );
         }
     }
-    if let Some(editing) = crate::markdown::acting_edit_mode(state) {
-        let (title, desc) = if editing {
-            (
-                "Switch document to Read mode",
-                "Show the rendered document for reading and quick-label annotations",
-            )
-        } else {
-            (
-                "Switch document to Edit mode",
-                "Edit the markdown document in place while keeping its annotation draft",
-            )
-        };
-        commands.push(
-            Command::new(
-                "markdown-toggle-mode",
-                title,
-                &[
-                    "markdown", "document", "read", "edit", "annotate", "mode", "notebook",
-                    "switch",
-                ],
-                Action::MarkdownToggleMode,
-            )
-            .describe(desc)
-            .shortcut(Some(Action::MarkdownToggleMode)),
-        );
-    }
     commands.push(
         Command::new(
             "note-new",

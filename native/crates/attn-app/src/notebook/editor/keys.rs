@@ -6,6 +6,9 @@ use rune::{Key, KeyEvent, Tx};
 
 use super::{Along, Editor, Kind, Pos, Word};
 
+/// Visual lines stepped by PageUp/PageDown (~384 px at 24 px body line height, ~half a split tile).
+const PAGE_LINES: isize = 16;
+
 /// Runs `ev` in the editor at time `now`; false when the editor leaves the key to the app.
 pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) -> bool {
     let m = ev.mods;
@@ -77,6 +80,8 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
         }
         Key::Up => editor.vertical(-1, shift),
         Key::Down => editor.vertical(1, shift),
+        Key::PageUp => editor.vertical(-PAGE_LINES, shift),
+        Key::PageDown => editor.vertical(PAGE_LINES, shift),
         Key::Home if m.cmd || m.ctrl => editor.move_to(Pos::default(), shift),
         Key::End if m.cmd || m.ctrl => {
             let end = editor.doc.end();

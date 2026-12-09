@@ -259,11 +259,34 @@ fn pause(world: &mut World) {
     world.settle();
 }
 
-/// Selects bytes `range` of the document's block `block`, as a drag across them would.
+/// Selects columns `range` of `DOC`'s paragraph line (line 2) via keyboard gestures on the
+/// unified editor, as a user selecting in a markdown tile would.
+fn select_doc(world: &mut World, range: std::ops::Range<usize>) {
+    world.gesture(|app| {
+        app.click(Target::key("notebook.tile.m.editor.line.2"));
+        app.press("home");
+        for _ in 0..range.start {
+            app.press("right");
+        }
+        for _ in range.start..range.end {
+            app.press("shift+right");
+        }
+    });
+    world.settle();
+}
+
+/// Selects bytes `range` of a read-only seed tile's block `block`.
 fn select(world: &mut World, block: &str, range: std::ops::Range<usize>) {
     let at = format!("tile.m.document.md/{block}");
     world.gesture(move |app| app.update(move |_, tx| tx.select_text(at, range)));
     world.settle();
+}
+
+fn editor_toolbar(world: &World) -> bool {
+    world
+        .screen()
+        .find(Target::key("notebook.tile.m.editor.delete-chip"))
+        .is_some()
 }
 
 fn toolbar(world: &World) -> bool {
@@ -271,6 +294,12 @@ fn toolbar(world: &World) -> bool {
         .screen()
         .find(Target::key("tile.m.document.toolbar"))
         .is_some()
+}
+
+fn click_editor(world: &mut World, part: &str) {
+    let key = format!("notebook.tile.m.editor.{part}");
+    world.gesture(|app| app.click(Target::key(key)));
+    world.settle();
 }
 
 fn click(world: &mut World, part: &str) {
@@ -317,7 +346,7 @@ fn a_passage_selected_in_a_document_is_labelled_from_the_toolbar_and_kept_in_the
     );
 
     select_in_paragraph(&mut world, 0.15, 0.6);
-    world.gesture(|app| app.click(Target::key("tile.m.document.toolbar.label.i-agree")));
+    click_editor(&mut world, "label.i-agree");
     pause(&mut world);
 
     let marks = marks(&kept);
@@ -339,17 +368,20 @@ fn a_passage_selected_in_a_document_is_labelled_from_the_toolbar_and_kept_in_the
         (anchor["block_id"].as_str(), anchor["start_line"].as_i64()),
         (Some("b1-paragraph"), Some(3))
     );
+    assert!(!editor_toolbar(&world), "the toolbar closed");
+    let mark_id = mark["id"].as_str().unwrap();
+    world.gesture(|app| {
+        app.press("left");
+    });
+    world.settle();
     assert!(
         world
             .screen()
-            .find(Target::key("tile.m.document.toolbar"))
-            .is_none(),
-        "the toolbar closed"
-    );
-    let painted = world.screen().find(Target::role("button").name(exact));
-    assert!(
-        painted.is_some(),
-        "the mark paints over {exact:?}:\n{}",
+            .find(Target::key(format!(
+                "notebook.tile.m.editor.mark-card.{mark_id}"
+            )))
+            .is_some(),
+        "the mark inspects over {exact:?}:\n{}",
         world.screen()
     );
 }
@@ -435,15 +467,15 @@ fn escape(world: &mut World) {
 #[test]
 fn delete_strikes_exactly_the_selected_words_and_a_selection_loses_the_whitespace_at_its_edges() {
     let (mut world, kept) = start();
-    select(&mut world, "b1", 9..22);
-    assert!(toolbar(&world));
-    click(&mut world, "toolbar.delete");
+    select_doc(&mut world, 9..22);
+    assert!(editor_toolbar(&world));
+    click_editor(&mut world, "delete-chip");
     pause(&mut world);
     assert!(
-        !toolbar(&world)
+        !editor_toolbar(&world)
             && world
                 .screen()
-                .find(Target::key("tile.m.document.composer"))
+                .find(Target::key("notebook.tile.m.comment.field"))
                 .is_none()
     );
     let marks = marks(&kept);
@@ -479,8 +511,8 @@ fn delete_strikes_exactly_the_selected_words_and_a_selection_loses_the_whitespac
         "a line runs through the deleted words"
     );
 
-    select(&mut world, "b1", 9..10);
-    assert!(!toolbar(&world), "whitespace alone opens nothing");
+    select_doc(&mut world, 9..10);
+    assert!(!editor_toolbar(&world), "whitespace alone opens nothing");
 }
 
 /// Drags across the line `line` of a code block from its start to past its end, scrolling the
@@ -506,7 +538,7 @@ fn select_code_line(world: &mut World, line: &str) {
         let pitch = h / name.lines().count() as f32;
         (x, y + pitch * (n as f32 + 0.5), w)
     };
-    let view = 120.0..850.0;
+    let view = 260.0..850.0;
     for _ in 0..100 {
         let (x, y, _) = row(world);
         if view.contains(&y) {
@@ -534,7 +566,13 @@ fn a_line_selected_deep_in_long_code_blocks_anchors_to_that_line() {
         |name: &str, n: usize| -> String { (1..=n).map(|i| format!("{name}_{i:02}\n")).collect() };
     let (first, second) = (lines("alpha", 40), lines("beta", 70));
     let doc = format!("# Plan\n\n```text\n{first}```\n\n```text\n{second}```\n");
-    let (mut world, kept) = start_with(&doc, Kept::default());
+    let (mut world, kept) = start_with(
+        &doc,
+        Kept {
+            seed: Some(Some("s-a")),
+            ..Kept::default()
+        },
+    );
     let picks = [
         ("alpha_33", "b1-code", &first),
         ("alpha_02", "b1-code", &first),
@@ -546,8 +584,8 @@ fn a_line_selected_deep_in_long_code_blocks_anchors_to_that_line() {
         click(&mut world, "toolbar.label.this-is-wrong");
         pause(&mut world);
     }
-    let marks = marks(&kept);
-    let anchors: Vec<_> = marks
+    let seed_marks = marks(&kept);
+    let anchors: Vec<_> = seed_marks
         .iter()
         .map(|m| {
             let a = &m["anchor"];
@@ -566,11 +604,43 @@ fn a_line_selected_deep_in_long_code_blocks_anchors_to_that_line() {
         })
         .collect();
     assert_eq!(anchors, expected);
+
+    let (mut doc_world, doc_kept) = start_with(&doc, Kept::default());
+    doc_world.gesture(|app| {
+        app.click(Target::key("notebook.tile.m.editor.line.2"));
+        for _ in 0..33 {
+            app.press("down");
+        }
+        app.press("shift+end");
+    });
+    doc_world.settle();
+    click_editor(&mut doc_world, "label.this-is-wrong");
+    pause(&mut doc_world);
+    let doc_marks = marks(&doc_kept);
+    assert_eq!(doc_marks.len(), 1, "{doc_marks:?}");
+    assert_eq!(
+        (
+            doc_marks[0]["anchor"]["block_id"].as_str(),
+            doc_marks[0]["anchor"]["exact"].as_str(),
+            doc_marks[0]["anchor"]["start"].as_i64(),
+        ),
+        (
+            Some("b1-code"),
+            Some("alpha_33"),
+            Some(first.find("alpha_33\n").unwrap() as i64),
+        )
+    );
 }
 
 #[test]
 fn typing_over_a_selection_writes_a_comment_that_saves_only_with_words_and_waits_for_its_passage() {
-    let (mut world, kept) = start();
+    let (mut world, kept) = start_with(
+        DOC,
+        Kept {
+            seed: Some(Some("s-a")),
+            ..Kept::default()
+        },
+    );
     let composing = |world: &World| {
         world
             .screen()
@@ -651,6 +721,26 @@ fn typing_over_a_selection_writes_a_comment_that_saves_only_with_words_and_waits
             .as_deref()
             .unwrap_or_default(),
         ""
+    );
+
+    let (mut doc_world, doc_kept) = start();
+    select_doc(&mut doc_world, 10..21);
+    click_editor(&mut doc_world, "comment-chip");
+    doc_world.gesture(|app| {
+        app.type_text("Inline note");
+        app.press("enter");
+    });
+    pause(&mut doc_world);
+    assert_eq!(marks(&doc_kept)[0]["text"].as_str(), Some("Inline note"));
+    select_doc(&mut doc_world, 10..21);
+    doc_world.gesture(|app| app.type_text("pane size"));
+    doc_world.settle();
+    assert!(
+        doc_world
+            .screen()
+            .find(Target::role("label").name("Cache the pane size before the first paint."))
+            .is_some(),
+        "typing over a selection in a unified markdown tile edits the prose directly"
     );
 }
 
@@ -737,10 +827,18 @@ fn held_marks_paint_without_saving_and_follow_their_words_when_the_document_chan
         world.daemon.sent_of("markdown_annotations_save").is_empty(),
         "nothing changed here"
     );
+    world.gesture(|app| {
+        app.click(Target::key("notebook.tile.m.editor.line.2"));
+        app.press("home");
+        for _ in 0..12 {
+            app.press("right");
+        }
+    });
+    world.settle();
     assert!(
         world
             .screen()
-            .find(Target::role("button").name("tile layout"))
+            .find(Target::key("notebook.tile.m.editor.mark-card.m1"))
             .is_some(),
         "{}",
         world.screen()
@@ -769,10 +867,12 @@ fn held_marks_paint_without_saving_and_follow_their_words_when_the_document_chan
         shown.iter().any(|t| t == "⚠ moved") && shown.iter().any(|t| t == "~line 5 (moved)"),
         "{shown:?}"
     );
+    world.gesture(|app| app.click(Target::key("tile.m.document.notes.card.m1")));
+    world.settle();
     assert!(
         world
             .screen()
-            .find(Target::role("button").name("tile layout"))
+            .find(Target::key("notebook.tile.m.editor.mark-card.m1"))
             .is_none()
     );
 }
@@ -787,8 +887,8 @@ fn nothing_is_saved_until_the_draft_is_read_and_a_refused_read_or_save_is_tried_
             ..holding(vec![held("m1", "comment", "first paint", Some("hm"))])
         },
     );
-    select(&mut world, "b1", 10..21);
-    click(&mut world, "toolbar.delete");
+    select_doc(&mut world, 10..21);
+    click_editor(&mut world, "delete-chip");
     pause(&mut world);
     assert!(
         world.daemon.sent_of("markdown_annotations_save").is_empty(),
@@ -849,8 +949,8 @@ fn send_or_its_key_delivers_to_the_bound_session_then_says_sent_and_offers_the_d
         label_of(&world, "send").as_deref(),
         Some("Send 1 to Agent a")
     );
-    select(&mut world, "b1", 10..21);
-    click(&mut world, "toolbar.delete");
+    select_doc(&mut world, 10..21);
+    click_editor(&mut world, "delete-chip");
     click(&mut world, "send");
     let drafted: Vec<String> = world
         .daemon
@@ -893,8 +993,8 @@ fn send_or_its_key_delivers_to_the_bound_session_then_says_sent_and_offers_the_d
         Some("Annotation destination: Agent a")
     );
 
-    select(&mut world, "b1", 22..28);
-    click(&mut world, "toolbar.delete");
+    select_doc(&mut world, 22..28);
+    click_editor(&mut world, "delete-chip");
     world.gesture(|app| app.click(Target::key("tile.m")));
     world.settle();
     let chord = if mac() {
@@ -1104,8 +1204,8 @@ fn a_refused_retarget_sends_where_the_tile_is_bound_and_a_tile_bound_elsewhere_h
 #[test]
 fn a_mark_made_just_before_its_tile_closes_is_still_saved() {
     let (mut world, kept) = start();
-    select(&mut world, "b1", 9..22);
-    click(&mut world, "toolbar.delete");
+    select_doc(&mut world, 9..22);
+    click_editor(&mut world, "delete-chip");
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
             id: "work".into(),
@@ -1184,18 +1284,25 @@ fn a_document_in_its_own_window_is_annotated_and_sent_as_in_the_main_window() {
     );
 
     world.tile_gesture(&window, |app| {
-        app.update(|_, tx| tx.select_text("tile.m.document.md/b1", 10..21))
+        app.click(Target::key("notebook.tile.m.editor.line.2"));
+        app.press("home");
+        for _ in 0..10 {
+            app.press("right");
+        }
+        for _ in 10..21 {
+            app.press("shift+right");
+        }
     });
     assert!(
         world
             .tile_screen(&window)
-            .find(Target::key("tile.m.document.toolbar"))
+            .find(Target::key("notebook.tile.m.editor.delete-chip"))
             .is_some(),
         "{}",
         world.tile_screen(&window)
     );
     world.tile_gesture(&window, |app| {
-        app.click(Target::key("tile.m.document.toolbar.delete"))
+        app.click(Target::key("notebook.tile.m.editor.delete-chip"))
     });
     pause(&mut world);
     let kept_marks = marks(&kept);
@@ -1264,10 +1371,10 @@ fn a_comment_box_stays_with_its_document_when_the_desktop_changes() {
         });
         world.settle();
     };
-    let shown = |world: &World, part: &str| {
+    let comment_field = |world: &World| {
         world
             .screen()
-            .find(Target::key(format!("tile.m.document.{part}")))
+            .find(Target::key("notebook.tile.m.comment.field"))
     };
     let typed_into = |world: &World| -> Vec<String> {
         world
@@ -1278,14 +1385,15 @@ fn a_comment_box_stays_with_its_document_when_the_desktop_changes() {
             .collect()
     };
 
-    select(&mut world, "b1", 10..21);
+    select_doc(&mut world, 10..21);
+    click_editor(&mut world, "comment-chip");
     world.gesture(|app| app.type_text("Nice"));
     world.settle();
-    assert!(shown(&world, "composer").is_some());
+    assert!(comment_field(&world).is_some());
 
     arrange(&mut world, "work/desktop_2");
     assert!(
-        shown(&world, "composer").is_none(),
+        comment_field(&world).is_none(),
         "the box leaves with its document:\n{}",
         world.screen()
     );
@@ -1294,29 +1402,30 @@ fn a_comment_box_stays_with_its_document_when_the_desktop_changes() {
     assert_eq!(typed_into(&world), ["r-c"], "keys go to the desktop shown");
 
     arrange(&mut world, "work/desktop_1");
-    let field = shown(&world, "composer.field").expect("the box comes back with its document");
+    let field = comment_field(&world).expect("the box comes back with its document");
     assert_eq!(field.value.as_deref(), Some("Nice"));
     assert!(field.is("focused"), "the box holds the keyboard again");
     world.gesture(|app| app.type_text("!"));
     world.settle();
     assert_eq!(
-        shown(&world, "composer.field")
-            .and_then(|f| f.value)
-            .as_deref(),
+        comment_field(&world).and_then(|f| f.value).as_deref(),
         Some("Nice!")
     );
     escape(&mut world);
 
-    select(&mut world, "b1", 10..21);
-    assert!(toolbar(&world));
+    select_doc(&mut world, 10..21);
+    assert!(editor_toolbar(&world));
     arrange(&mut world, "work/desktop_2");
-    assert!(!toolbar(&world), "the toolbar leaves with its document");
+    assert!(
+        !editor_toolbar(&world),
+        "the toolbar leaves with its document"
+    );
     world.gesture(|app| app.type_text("y"));
     world.settle();
     assert_eq!(typed_into(&world), ["r-c", "r-c"]);
     arrange(&mut world, "work/desktop_1");
     assert!(
-        shown(&world, "composer").is_none(),
+        comment_field(&world).is_none(),
         "a key typed on another desktop starts no comment"
     );
     world.advance(Duration::from_secs(1));
@@ -1545,42 +1654,102 @@ fn a_passage_of_any_block_a_document_or_a_seed_shows_is_marked_in_its_own_block(
         ("Details body text", "b18-details"),
         ("Footnote body text", "b22-list-item"),
     ];
-    for seed in [None, Some(None)] {
-        let (mut world, kept) = start_with(
-            EVERY_BLOCK,
-            Kept {
-                seed,
-                ..Kept::default()
-            },
+    let (mut world, kept) = start_with(
+        EVERY_BLOCK,
+        Kept {
+            seed: Some(None),
+            ..Kept::default()
+        },
+    );
+    let mut seen = Vec::new();
+    for (text, _) in blocks {
+        let anchor = strike_across(&mut world, &kept, text, text);
+        let exact = anchor["exact"].as_str().unwrap_or_default().to_owned();
+        assert!(
+            !exact.is_empty() && EVERY_BLOCK.contains(exact.as_str()),
+            "{text:?}: {anchor}"
         );
-        let mut seen = Vec::new();
-        for (text, _) in blocks {
-            let anchor = strike_across(&mut world, &kept, text, text);
-            let exact = anchor["exact"].as_str().unwrap_or_default().to_owned();
-            assert!(
-                !exact.is_empty() && EVERY_BLOCK.contains(exact.as_str()),
-                "{text:?}: {anchor}"
-            );
-            seen.push((
-                text,
-                anchor["block_id"].as_str().unwrap_or_default().to_owned(),
-            ));
-        }
-        let want: Vec<_> = blocks.iter().map(|(t, b)| (*t, b.to_string())).collect();
-        assert_eq!(seen, want, "seed tile: {}", seed.is_some());
+        seen.push((
+            text,
+            anchor["block_id"].as_str().unwrap_or_default().to_owned(),
+        ));
+    }
+    let want: Vec<_> = blocks.iter().map(|(t, b)| (*t, b.to_string())).collect();
+    assert_eq!(seen, want, "seed tile");
 
-        let anchor = strike_across(&mut world, &kept, "Parent item text", "Nested item text");
+    let anchor = strike_across(&mut world, &kept, "Parent item text", "Nested item text");
+    assert_eq!(
+        anchor["block_id"].as_str(),
+        Some("b5-list-item"),
+        "a drag from an item into its nested one keeps to the item: {anchor}"
+    );
+    let anchor = strike_across(&mut world, &kept, "Bullet item text", "Parent item text");
+    assert!(
+        anchor["exact"]
+            .as_str()
+            .is_some_and(|e| e.starts_with("Bullet") && !e.contains("Parent")),
+        "a drag across sibling items keeps to the first: {anchor}"
+    );
+
+    let (mut doc_world, doc_kept) = start_with(EVERY_BLOCK, Kept::default());
+    let mut expected_count = 0usize;
+    for (text, want_block) in [
+        ("Section heading text", "b1-heading"),
+        ("Plain paragraph text here.", "b2-paragraph"),
+        ("Bullet item text", "b4-list-item"),
+        ("Nested item text", "b6-list-item"),
+        ("Ordered item text", "b8-list-item"),
+        ("Task item text", "b10-list-item"),
+        ("Quoted paragraph text", "b11-blockquote"),
+        ("Quoted list item text", "b13-list-item"),
+        ("Alert body text here", "b14-blockquote"),
+        ("1: Footnote body text", "b22-list-item"),
+    ] {
+        drag_across(&mut doc_world, text, text);
+        assert!(
+            editor_toolbar(&doc_world),
+            "dragging {text:?} opens the unified editor toolbar"
+        );
+        click_editor(&mut doc_world, "delete-chip");
+        pause(&mut doc_world);
+        expected_count += 1;
+        let saved = marks(&doc_kept);
+        assert_eq!(saved.len(), expected_count, "{text:?}: {saved:?}");
+        let anchor = saved.last().unwrap()["anchor"].clone();
+        let exact = anchor["exact"].as_str().unwrap_or_default();
+        assert!(
+            !exact.is_empty() && EVERY_BLOCK.contains(exact),
+            "{text:?}: {anchor}"
+        );
         assert_eq!(
             anchor["block_id"].as_str(),
-            Some("b5-list-item"),
-            "a drag from an item into its nested one keeps to the item: {anchor}"
-        );
-        let anchor = strike_across(&mut world, &kept, "Bullet item text", "Parent item text");
-        assert!(
-            anchor["exact"]
-                .as_str()
-                .is_some_and(|e| e.starts_with("Bullet") && !e.contains("Parent")),
-            "a drag across sibling items keeps to the first: {anchor}"
+            Some(want_block),
+            "{text:?}: {anchor}"
         );
     }
+    let table_box = doc_world
+        .screen()
+        .bounds(Target::role("button").name("Edit table"))
+        .unwrap();
+    doc_world.gesture(|app| app.click_at((table_box[0] + 4.0, table_box[1] + 4.0)));
+    doc_world.settle();
+    drag_across(&mut doc_world, "| Head cell text", "| Head cell text");
+    assert!(editor_toolbar(&doc_world), "expanded table opens toolbar");
+    click_editor(&mut doc_world, "delete-chip");
+    pause(&mut doc_world);
+    expected_count += 1;
+    let saved = marks(&doc_kept);
+    assert_eq!(saved.len(), expected_count);
+    assert_eq!(saved.last().unwrap()["anchor"]["block_id"], "b15-table");
+
+    doc_world.gesture(|app| app.click(Target::role("button").name("Edit disclosure")));
+    doc_world.settle();
+    drag_across(&mut doc_world, "Details body text", "Details body text");
+    assert!(editor_toolbar(&doc_world), "expanded details opens toolbar");
+    click_editor(&mut doc_world, "delete-chip");
+    pause(&mut doc_world);
+    expected_count += 1;
+    let saved = marks(&doc_kept);
+    assert_eq!(saved.len(), expected_count);
+    assert_eq!(saved.last().unwrap()["anchor"]["block_id"], "b18-details");
 }

@@ -41,7 +41,7 @@ pub(crate) use images::{follow as follow_images, over as with_image_preview};
 pub(crate) use links::{Away, Document};
 
 /// How far a code block's Copy button sits in from the block's top right corner.
-const COPY_INSET: f32 = 8.0;
+pub(crate) const COPY_INSET: f32 = 8.0;
 
 /// The widest paragraphs, lists, quotes and headings run; tables, code, diagrams and front
 /// matter take the card.
@@ -775,8 +775,6 @@ struct MarkdownParams<'a> {
     path: Option<std::borrow::Cow<'a, str>>,
     #[serde(borrow)]
     host: Option<std::borrow::Cow<'a, str>>,
-    #[serde(borrow)]
-    mode: Option<std::borrow::Cow<'a, str>>,
     view: Option<serde::de::IgnoredAny>,
 }
 
@@ -786,21 +784,6 @@ fn parse_params(params: &str) -> Option<MarkdownParams<'_>> {
         .starts_with('{')
         .then(|| serde_json::from_str(trimmed).ok())
         .flatten()
-}
-
-pub(crate) fn is_edit_mode(params: &str) -> bool {
-    parse_params(params).is_some_and(|p| p.mode.as_deref() == Some("edit"))
-}
-
-pub(crate) fn params_with_mode(path: &str, host: Option<&str>, edit: bool) -> String {
-    match (host.filter(|h| !h.is_empty()), edit) {
-        (Some(host), true) => {
-            serde_json::json!({ "host": host, "path": path, "mode": "edit" }).to_string()
-        }
-        (Some(host), false) => serde_json::json!({ "host": host, "path": path }).to_string(),
-        (None, true) => serde_json::json!({ "path": path, "mode": "edit" }).to_string(),
-        (None, false) => path.to_owned(),
-    }
 }
 
 pub(crate) fn path_from_params(params: &str) -> Option<String> {
@@ -828,121 +811,29 @@ pub(crate) fn host_from_params(params: &str) -> Option<String> {
         .map(std::borrow::Cow::into_owned)
 }
 
-pub(crate) fn editable_markdown_tile(
+/// Returns `(path, host)` when `content` holds a plain markdown document (not a review bundle or
+/// view). When `keep_error` is true, an existing error keeps the editor alive so unsaved edits
+/// survive a disconnect or transient read failure.
+pub(crate) fn plain_markdown_tile(
     params: &str,
     content: Option<&attn_client::TileContent>,
+    keep_error: bool,
 ) -> Option<(String, Option<String>)> {
-    if let Some(c) = content {
-        if c.message.view.is_some() || c.message.review.is_some() {
-            return None;
-        }
-        if !is_edit_mode(params) && c.message.error.as_deref().is_some_and(|e| !e.is_empty()) {
-            return None;
-        }
-        if c.message.path.is_empty() {
-            return None;
-        }
-        let host = c
-            .message
-            .host
-            .clone()
-            .filter(|h| !h.is_empty())
-            .or_else(|| host_from_params(params));
-        return Some((c.message.path.clone(), host));
-    }
-    if !is_edit_mode(params) {
+    let c = content?;
+    if c.message.view.is_some() || c.message.review.is_some() {
         return None;
     }
-    Some((path_from_params(params)?, host_from_params(params)))
-}
-
-pub(crate) fn set_mode(
-    state: &mut State,
-    desktop_id: String,
-    tile_id: String,
-    path: String,
-    host: Option<String>,
-    edit: bool,
-    tx: &mut Tx,
-) {
-    let flush_tile = tile_id.clone();
-    let send = move |state: &mut State, tx: &mut Tx| {
-        if edit {
-            let has_passage_composer = state
-                .readings
-                .tiles
-                .get(&tile_id)
-                .and_then(|r| r.composer.as_ref())
-                .is_some_and(|c| c.about.is_some());
-            if has_passage_composer {
-                annotating::close_composer(state, &tile_id, tx);
-            }
-            if let Some(reading) = state.readings.tiles.get_mut(&tile_id) {
-                reading.pending = None;
-                reading.picking = false;
-            }
-            state.readings.finds.remove(&keys::view(&tile_id));
-        }
-        let next = params_with_mode(&path, host.as_deref(), edit);
-        let (desktop, tile) = (desktop_id.clone(), tile_id.clone());
-        state.act(
-            move |request_id| attn_protocol::DesktopUpdateTileMessage {
-                request_id,
-                desktop_id: desktop,
-                tile_id: tile,
-                tile_params: Some(next),
-                ..attn_protocol::DesktopUpdateTileMessage::new()
-            },
-            crate::requests::Refused::Prefixed("Could not switch document mode"),
-            move |state, _, tx| {
-                if edit {
-                    tx.focus_when_shown(format!("notebook.tile.{tile_id}.editor"), false);
-                } else {
-                    crate::desktop::show_leaf(state, &desktop_id, &tile_id, tx);
-                }
-            },
-            tx,
-        );
-    };
-    if edit {
-        send(state, tx);
-    } else {
-        crate::notebook::flush_before(state, &flush_tile, tx, send);
-    }
-}
-
-fn acting_editable_tile(
-    state: &State,
-    allow_palette: bool,
-) -> Option<(String, String, String, Option<String>, bool)> {
-    let palette_over_tiles = allow_palette
-        && state.window.layer == Some(crate::shell::Layer::Palette(crate::shell::Palette::Search))
-        && (state.window.view == crate::shell::View::Desktop || state.window.search.tile.is_some());
-    if state.window.tile.is_none() && !state.window.tiles_in_front() && !palette_over_tiles {
+    if !keep_error && c.message.error.as_deref().is_some_and(|e| !e.is_empty()) {
         return None;
     }
-    let (desktop, leaf_id) = state.window.acting(&state.facts)?;
-    let leaf = desktop.leaves().into_iter().find(|l| l.id == leaf_id)?;
-    let ("markdown", params) = leaf.tile()? else {
+    if c.message.path.is_empty() {
         return None;
-    };
-    let desktop_id = desktop.id.clone();
-    let key = attn_client::TileKey {
-        desktop: desktop_id.clone(),
-        tile: leaf_id.clone(),
-    };
-    let (path, host) = editable_markdown_tile(params, state.facts.tile_contents.get(&key))?;
-    Some((desktop_id, leaf_id, path, host, is_edit_mode(params)))
-}
-
-pub(crate) fn acting_edit_mode(state: &State) -> Option<bool> {
-    acting_editable_tile(state, true).map(|(_, _, _, _, edit)| edit)
-}
-
-pub(crate) fn toggle_active_mode(state: &mut State, tx: &mut Tx) -> bool {
-    let Some((desktop_id, tile_id, path, host, edit)) = acting_editable_tile(state, false) else {
-        return false;
-    };
-    set_mode(state, desktop_id, tile_id, path, host, !edit, tx);
-    true
+    }
+    let host = c
+        .message
+        .host
+        .clone()
+        .filter(|h| !h.is_empty())
+        .or_else(|| host_from_params(params));
+    Some((c.message.path.clone(), host))
 }

@@ -15,11 +15,11 @@ groups:
       intro: |
         To show the user a markdown document, open it in a tile next to the current session. Edit the file instead of opening it again. To open the tile next to another session, add `--session <id>`. Outside attn, a seed id needs `--profile <name|id>` when several profiles exist.
 
-        Documents open in Read mode by default so the user can read and annotate them, including files inside your profile's Notebook. Pass `--edit` to open a plain markdown file in Edit mode on the home or an outpost, such as when writing a document together with the user (see `attn skill --reference notebook`). Opening a file whose tile is already open keeps the user's current mode unless `--read` or `--edit` is given.
+        Documents open in a single rendered, editable tile on the home or an outpost so the user can read, edit in place, and annotate without switching modes. A `.md` file inside your profile's Notebook folder at the home connects as a live co-written document (see `attn skill --reference notebook`).
 
         `attn skill --reference showing` says what the tile renders and how to write a document a reader understands on the first read.
 
-        The user can mark up the document in either mode and send their notes to you as one message.
+        The user can mark up the document in place and send their notes to you as one message.
 
         With the experimental setting views_enabled on, a document written in the view language opens as a view: attn draws its parts, and the user's answers come back to you as one message. `attn view guide` says how to write one.
     sections:
@@ -34,11 +34,10 @@ commands:
     effect: record
     upfront: true
     doc: |
-      Opens the markdown file at `path`, or the seed `seed` (pass one of the two), in a tile next to your session. The tile reloads whenever the file changes. Markdown files open in Read mode by default for reading and annotating, even inside your profile's Notebook. Pass `mode` to choose how a plain markdown file opens on the home or an outpost: read shows the rendered document, and edit opens it in Edit mode. A `.md` file inside your profile's Notebook folder at the home connects as a live co-written document. On an outpost, Edit mode saves to the outpost's file with hash conflict checks. Opening an already open tile again keeps its current mode unless `mode` is set. Review documents and views always open in Read mode. Problems come back as `problems`, each with its line, for review documents and for views (when `views_enabled` is on). The tile opens anyway. A view's `run=` commands and `:::commands` entries (each `:::commands` entry with its `name`) come back as `commands`. None runs until the user starts them on the tile, and changing a command or its script stops it until the user starts it again.
+      Opens the markdown file at `path`, or the seed `seed` (pass one of the two), in a tile next to your session. The tile reloads whenever the file changes. Plain markdown files on the home or an outpost open directly in the unified editable tile for reading, editing in place, and annotating. A `.md` file inside your profile's Notebook folder at the home connects as a live co-written document; other files save with hash conflict checks. Review documents and views render in their read-only readers. Problems come back as `problems`, each with its line, for review documents and for views (when `views_enabled` is on). The tile opens anyway. A view's `run=` commands and `:::commands` entries (each `:::commands` entry with its `name`) come back as `commands`. None runs until the user starts them on the tile, and changing a command or its script stops it until the user starts it again.
     args:
       - {name: path, type: path, cli: pos, one_of: target, placeholder: "<file.md>", doc: "the markdown file to show"}
       - {name: seed, type: seed_id, cli: pos, one_of: target, placeholder: "<seed-id>", doc: "the seed to show, by its id"}
-      - {name: mode, type: text, cli: "--read|--edit", values: [read, edit], doc: "open in Read mode to read and annotate (the default), or Edit mode to edit in place"}
     result: OpenResult
     errors:
       - {code: no_target, usage: true, fix: "Pass {path} or {seed}."}

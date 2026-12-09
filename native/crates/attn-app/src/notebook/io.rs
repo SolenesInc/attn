@@ -20,14 +20,10 @@ pub(crate) const PREFERRED: [&str; 2] = ["knowledge/index.md", "index.md"];
 /// The `root` a request carries: none for the notebook, else the folder the surface reads.
 pub(crate) fn root(state: &State, surface: &Surface) -> Option<String> {
     let root = surface.root.as_deref()?;
-    if surface.host.is_some() {
+    if surface.is_tile_doc() {
         return Some(root.to_owned());
     }
-    Some(super::resolved_watch_root(
-        state,
-        root,
-        super::watch_file(surface).as_deref(),
-    ))
+    Some(super::resolved_watch_root(state, root))
 }
 
 fn root_of(state: &State, id: &SurfaceId) -> Option<String> {
@@ -37,10 +33,10 @@ fn root_of(state: &State, id: &SurfaceId) -> Option<String> {
 /// The folder a file the surface reads now comes from.
 fn home_of(state: &State, id: &SurfaceId) -> Home {
     if let Some(surface) = state.notebook.surface(id)
-        && let Some(host) = surface.host.clone()
+        && surface.is_tile_doc()
     {
-        return Home::Remote {
-            host,
+        return Home::Tile {
+            host: surface.host.clone(),
             root: surface.root.clone().unwrap_or_else(|| "/".to_owned()),
         };
     }
@@ -51,14 +47,14 @@ fn home_of(state: &State, id: &SurfaceId) -> Home {
 }
 
 /// The `root` a request about a file from `home` carries: none while the notebook is still
-/// the folder the file came from, or for remote files addressed by absolute path.
+/// the folder the file came from, or for pinned tile files addressed by absolute path.
 fn home_root(state: &State, home: &Home) -> Option<String> {
     match home {
         Home::Folder(root) => Some(root.clone()),
         Home::Notebook(read_in) => read_in
             .clone()
             .filter(|r| Some(r) != super::notebook_root(state).as_ref()),
-        Home::Remote { .. } => None,
+        Home::Tile { .. } => None,
     }
 }
 
@@ -167,7 +163,7 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
     let abs_root = match &home {
         Home::Folder(r) => Some(r.clone()),
         Home::Notebook(r) => r.clone().or_else(|| super::notebook_root(state)),
-        Home::Remote { .. } => None,
+        Home::Tile { .. } => None,
     };
     if let Some(abs_root) = abs_root {
         let now_ms = state.wall_ms();
@@ -207,12 +203,12 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
     if super::live_docs::is_live(&home, &path) {
         return super::live_docs::open(state, id, path, home, load, tx);
     }
-    if let Home::Remote { host, root } = home.clone() {
+    if let Home::Tile { host, root } = home.clone() {
         let full = super::model::join_posix(&root, &path);
         let id = id.clone();
         state.ask(
             move |request_id| TileDocumentReadMessage {
-                host: Some(host),
+                host,
                 path: full,
                 request_id: Some(request_id),
                 ..TileDocumentReadMessage::new()
@@ -419,11 +415,11 @@ pub(crate) fn write(state: &mut State, place: Place, over: Option<Option<String>
         notice_moves(state, id, tx);
     }
     let sent = content.clone();
-    if let Home::Remote { host, root } = home {
+    if let Home::Tile { host, root } = home {
         let full = super::model::join_posix(&root, &path);
         state.ask(
             move |request_id| TileDocumentWriteMessage {
-                host: Some(host),
+                host,
                 path: full,
                 content,
                 base_hash: base,

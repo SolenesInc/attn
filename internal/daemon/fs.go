@@ -243,6 +243,7 @@ func (d *Daemon) sendFsWriteWSResult(client *wsClient, requestID, path, content,
 			} else {
 				result.Hash = protocol.Ptr(hash)
 				d.broadcastFsChanged(root, originUI, changed)
+				d.syncLocalWrittenTileDocument(filepath.Join(root, filepath.FromSlash(changed)), content, hash)
 			}
 		}
 	}

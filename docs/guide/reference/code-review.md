@@ -105,8 +105,8 @@ nothing and says so.
 When a line you marked changes, the mark moves to **Moved notes** at the end of
 the review and still goes with it.
 
-Selecting text with the mouse and typing still writes a comment, as in any
-[markdown tile](annotations.md#in-a-markdown-file-or-seed).
+Selecting text with the mouse and typing still writes a comment, as in a
+[seed tile](annotations.md#in-a-markdown-file-or-seed).
 
 ## Send the review
 

@@ -79,12 +79,6 @@ impl LiveDocs {
         self.slots.get(&key).is_none_or(|s| s.client.settled())
     }
 
-    pub(crate) fn stopped(&self, key: u64) -> bool {
-        self.slots
-            .get(&key)
-            .is_some_and(|s| matches!(s.link, Link::Stopped { .. }))
-    }
-
     /// The stopped slot of note `path` in Notebook folder `notebook` whose text the user has
     /// not seen yet.
     fn unseen(&self, path: &str, notebook: &Option<String>) -> Option<u64> {
@@ -102,7 +96,7 @@ impl LiveDocs {
 fn notebook_of(home: &Home) -> Option<String> {
     match home {
         Home::Notebook(read_in) => read_in.clone(),
-        Home::Folder(_) | Home::Remote { .. } => None,
+        Home::Folder(_) | Home::Tile { .. } => None,
     }
 }
 

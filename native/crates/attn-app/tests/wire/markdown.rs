@@ -167,24 +167,32 @@ fn a_documents_links_open_what_is_safe_to_open_and_leave_the_rest_as_text() {
     std::fs::create_dir_all(root.join("docs")).unwrap();
     std::fs::create_dir_all(root.join("scripts")).unwrap();
     std::fs::write(root.join("docs/setup.md"), "# Setup").unwrap();
+    std::fs::write(root.join("docs/notes.txt"), "Notes").unwrap();
     std::fs::write(root.join("scripts/setup.command"), "rm -rf ~").unwrap();
     let readme = root.join("README.md").to_string_lossy().into_owned();
     let mut world = start();
     world.daemon.emit(DesktopTileContentMessage {
         path: readme,
         ..content(
-            "[guide](docs/setup.md) [site](https://example.test/docs) \
-             [run](scripts/setup.command) [script](javascript:alert(1)) [gone](docs/gone.md)",
+            "[guide](docs/setup.md) [notes](docs/notes.txt) [site](https://example.test/docs) \
+             [run](scripts/setup.command) [script](javascript:alert(1)) [gone](docs/gone.txt)",
         )
     });
     world.settle();
 
     world.gesture(|app| app.click(Target::key("docs/setup.md")));
+    let opened_md = world.daemon.sent_of("open_markdown");
+    assert_eq!(opened_md.len(), 1, "{opened_md:?}");
+    assert_eq!(
+        opened_md[0]["path"].as_str(),
+        Some(format!("{}/docs/setup.md", root.display()).as_str())
+    );
+    world.gesture(|app| app.click(Target::key("docs/notes.txt")));
     world.gesture(|app| app.click(Target::key("https://example.test/docs")));
     assert_eq!(
         world.opened_links(),
         [
-            format!("file://{}/docs/setup.md", root.display()),
+            format!("file://{}/docs/notes.txt", root.display()),
             "https://example.test/docs".into()
         ]
     );
@@ -212,9 +220,9 @@ fn a_documents_links_open_what_is_safe_to_open_and_leave_the_rest_as_text() {
     assert!(world.opened_links().is_empty());
     assert_eq!(notice(&world), None);
 
-    world.gesture(|app| app.click(Target::key("docs/gone.md")));
+    world.gesture(|app| app.click(Target::key("docs/gone.txt")));
     assert!(world.opened_links().is_empty());
-    let gone = root.join("docs/gone.md");
+    let gone = root.join("docs/gone.txt");
     assert!(
         notice(&world)
             .is_some_and(|n| n.starts_with(&format!("Could not open {}: ", gone.display()))),
@@ -242,23 +250,20 @@ fn a_fragment_link_brings_its_heading_to_the_top_and_repeated_headings_count_up(
         "[Jump](#setup-1)\n\n## ![logo](logo.png) Setup\n\n{filler}## Setup\n\n{filler}"
     )));
     world.settle();
-    let screen = world.screen();
-    let headings: Vec<_> = screen
-        .descendants(Target::key("tile.m.document"))
-        .into_iter()
-        .filter(|n| n.role == "heading")
-        .map(|n| n.key.unwrap_or_default())
-        .collect();
-    assert_eq!(headings, ["setup", "setup-1"]);
-    assert_eq!(screen.scrolled(Target::key("tile.m.document")), Some(0.0));
+    let scroll_key = "notebook.tile.m.scroll";
+    assert_eq!(world.screen().scrolled(Target::key(scroll_key)), Some(0.0));
 
     world.gesture(|app| app.click(Target::key("#setup-1")));
+    world.settle();
     let screen = world.screen();
-    let view = screen.bounds(Target::key("tile.m.document")).unwrap();
-    let heading = screen.bounds(Target::key("setup-1")).unwrap();
-    assert!(screen.scrolled(Target::key("tile.m.document")).unwrap() > 0.0);
+    let view = screen.bounds(Target::key(scroll_key)).unwrap();
+    let second_heading = "notebook.tile.m.editor.line.84";
+    let heading = screen
+        .bounds(Target::key(second_heading))
+        .unwrap_or_else(|| panic!("expected {second_heading} on screen:\n{screen}"));
+    assert!(screen.scrolled(Target::key(scroll_key)).unwrap() > 1000.0);
     assert!(
-        (heading[1] - view[1]).abs() < 1.0,
+        (heading[1] - view[1]).abs() < 2.0,
         "{heading:?} in {view:?}"
     );
     assert!(world.opened_links().is_empty());
@@ -427,6 +432,20 @@ fn a_documents_local_images_show_through_the_daemon_and_open_larger() {
             .is_none()
     );
 
+    world.gesture(|app| app.click(Target::role("button").name("Edit image")));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("image-preview.picture"))
+            .is_none()
+    );
+    let editing = self::shown(&world);
+    assert!(
+        editing.iter().any(|t| t == "![chart](img/chart.png)"),
+        "Edit image reveals raw markdown source: {editing:?}"
+    );
+
     world.daemon.emit(content("# No pictures now"));
     world.settle();
     assert_eq!(world.daemon.sent_of("tile_asset_read").len(), 2);
@@ -565,7 +584,9 @@ fn a_right_click_on_a_documents_link_offers_to_open_it_open_it_in_the_browser_or
     assert_eq!(copied(&mut world), Some(guide.clone()));
     world.gesture(|app| app.right_click(Target::key("setup.md")));
     pick(&mut world, "open");
-    assert_eq!(world.opened_links(), [format!("file://{guide}")]);
+    let opened_md = world.daemon.sent_of("open_markdown");
+    assert_eq!(opened_md.len(), 1, "{opened_md:?}");
+    assert_eq!(opened_md[0]["path"].as_str(), Some(guide.as_str()));
 
     world.gesture(|app| app.right_click(Target::key("setup.command")));
     assert_eq!(

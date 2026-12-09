@@ -4,15 +4,15 @@
 
 use std::borrow::Cow;
 
-use attn_ui::Tokens;
 use attn_ui::blocks::Surface;
 use attn_ui::system::{
     ALERT_RAIL, LIST_MARKER_GAP, QUOTE_PAD, QUOTE_RAIL, Reading, TASK_BOX, Type, WRITTEN_GUTTER,
     WRITTEN_MEASURE, alert_heading, code_band_edge, hung_marks, list_marker_box, quote_rail,
     read_aside, row_box, task_ring, words, written_as, written_footnote_span,
 };
-use rune::text::{Span, TextHighlight};
-use rune::{Color, El, GrowthSpec, Phase, Tx, col, el, rich, row, text};
+use attn_ui::{GlyphButton, Tokens};
+use rune::text::{LinkPaint, Span, TextHighlight};
+use rune::{Color, Cursor, El, GrowthSpec, Link, Phase, Tx, col, el, rich, row, text};
 
 use super::markdown::{Alert, BULLET, LineKind, ListMarker, Shown, Style};
 use super::{CODE_BAND_INSET, Editor, Pos};
@@ -71,6 +71,8 @@ pub(crate) fn view(
     let (row_key, build_key) = (key.to_owned(), key.to_owned());
     let ids = editor.doc.ids();
     let tokens = *t;
+    let cached_meta = std::cell::OnceCell::new();
+    let key_for_visible = key.to_owned();
     let rows = col()
         .key(format!("{key}.rows"))
         .w_full()
@@ -88,8 +90,14 @@ pub(crate) fn view(
             },
             move |state: &State, i| match read(state, &build_key) {
                 Some(editor) if i < editor.doc.len() => {
-                    let place =
-                        crate::notebook::place_of_editor(state, &build_key).unwrap_or_default();
+                    let (place, doc) = cached_meta.get_or_init(|| {
+                        let place = std::rc::Rc::new(
+                            crate::notebook::place_of_editor(state, &build_key).unwrap_or_default(),
+                        );
+                        let doc = crate::notebook::document_of_editor(state, &build_key)
+                            .map(|(d, pinned)| (std::rc::Rc::new(d), pinned));
+                        (place, doc)
+                    });
                     let draft = row_uri.as_deref().and_then(|u| state.drafts.get(u));
                     let marks = RowMarks {
                         draft,
@@ -97,41 +105,63 @@ pub(crate) fn view(
                         has_active_mark,
                         has_comment,
                         match_lines: &match_lines,
+                        readings: &state.readings,
+                        doc: doc.as_ref(),
                     };
-                    let row = line_row(
+                    let line = format!("{build_key}.line.{}", editor.doc.id(i));
+                    let under_cards = (!super::margin::beside(editor))
+                        .then(|| {
+                            let under_mark =
+                                draft.zip(row_caret_mark.as_deref()).and_then(|(d, id)| {
+                                    d.marks
+                                        .iter()
+                                        .find(|m| m.id == id)
+                                        .map(|m| (editor.doc.caret.line, m))
+                                });
+                            super::margin::under(
+                                editor,
+                                &build_key,
+                                i,
+                                under_mark,
+                                state.window.now_ms,
+                                &tokens,
+                            )
+                        })
+                        .flatten();
+                    let built = line_row(
                         editor,
-                        (&state.pictures, &place),
+                        (&state.pictures, place.as_ref()),
                         marks,
                         &build_key,
+                        &line,
                         i,
                         access,
                         &tokens,
                     );
-                    if super::margin::beside(editor) {
-                        return row;
-                    }
-                    let under_mark = draft.zip(row_caret_mark.as_deref()).and_then(|(d, id)| {
-                        d.marks
-                            .iter()
-                            .find(|m| m.id == id)
-                            .map(|m| (editor.doc.caret.line, m))
-                    });
-                    let now_ms = state.window.now_ms;
-                    match super::margin::under(editor, &build_key, i, under_mark, now_ms, &tokens) {
-                        Some(cards) => {
-                            let line = format!("{build_key}.line.{}", editor.doc.id(i));
-                            col()
-                                .w_full()
-                                .child(row.key(format!("{line}.text")))
-                                .child(cards)
+                    if built.hidden {
+                        match under_cards {
+                            Some(cards) => col().key(line).w_full().child(built.el).child(cards),
+                            None => built.el.key(line),
                         }
-                        None => row,
+                    } else {
+                        col()
+                            .key(line.clone())
+                            .w_full()
+                            .child(built.el.key(format!("{line}.text")))
+                            .children(under_cards)
+                            .description(built.desc)
                     }
                 }
                 _ => el(),
             },
         )
-        .virtual_rows_version(editor.doc.structure);
+        .virtual_rows_version(editor.doc.structure)
+        .on_visible_rows(move |state: &mut State, range| {
+            if let Some(editor) = access(state, &key_for_visible) {
+                editor.visible_rows = range;
+            }
+            false
+        });
     let key_for_keys = key.to_owned();
     let key_for_width = key.to_owned();
     let key_for_outside = key.to_owned();
@@ -206,8 +236,30 @@ pub(crate) fn view(
                 state.notebook.revision += 1;
                 return true;
             }
+            if ev.key == rune::Key::Escape && !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt {
+                if editor.doc.has_selection() {
+                    let caret = editor.doc.caret;
+                    editor.move_to(caret, false);
+                    editor.refresh();
+                    crate::notebook::edited_editor(state, &key_for_keys, tx);
+                    return true;
+                }
+                if key_for_keys != "notebook.editor" {
+                    editor.focused = false;
+                    editor.preedit = None;
+                    tx.blur();
+                    state.notebook.revision += 1;
+                    return true;
+                }
+                return false;
+            }
+            let prev_caret = editor.doc.caret;
             let handled = super::on_key(editor, ev, now, tx);
             if handled {
+                if editor.doc.caret.line != prev_caret.line {
+                    let line_id = editor.doc.id(editor.doc.caret.line);
+                    tx.scroll_into_view(format!("{key_for_keys}.line.{line_id}"));
+                }
                 crate::notebook::edited_editor(state, &key_for_keys, tx);
             }
             handled
@@ -236,7 +288,10 @@ pub(crate) fn view(
                 editor.gutter = gutter;
             }
         })
-        .child(textbox)
+        .child(crate::markdown::ids::pointed(
+            textbox,
+            crate::markdown::ids::Cards::All,
+        ))
 }
 
 fn range_has_line(sorted: &[usize], lines: &std::ops::Range<usize>) -> bool {
@@ -277,6 +332,7 @@ pub(super) fn drawing_row(editor: &Editor, line: usize) -> usize {
             .rposition(|k| matches!(k, LineKind::FrontMatter { first: true, .. }))
             .unwrap_or(line),
         Some(LineKind::Table { lines, .. }) if !editor.touches(lines) => lines.start,
+        Some(LineKind::Details { lines, .. }) if !editor.touches(lines) => lines.start,
         Some(LineKind::Mermaid { lines, .. }) if !editor.touches(lines) => lines.start,
         Some(LineKind::Fence { lines, .. } | LineKind::Code { lines })
             if is_collapsed_code(editor, lines, false, &[]) =>
@@ -320,6 +376,21 @@ struct RowMarks<'a> {
     has_active_mark: bool,
     has_comment: bool,
     match_lines: &'a [usize],
+    readings: &'a crate::markdown::Readings,
+    doc: Option<&'a (std::rc::Rc<crate::markdown::links::Document>, bool)>,
+}
+
+fn doc_identity(
+    doc: Option<&(std::rc::Rc<crate::markdown::links::Document>, bool)>,
+) -> Option<(&str, Option<&str>, Option<&str>, bool)> {
+    doc.map(|(d, pinned)| {
+        (
+            d.path.as_str(),
+            d.away.as_ref().and_then(|a| a.host.as_deref()),
+            d.notebook_root.as_deref(),
+            *pinned,
+        )
+    })
 }
 
 fn wide_block_width(editor: &Editor, has_active_mark: bool) -> f32 {
@@ -409,16 +480,41 @@ fn wrap_indented(
         .with_press_from(key, i, access, [-indent, -top])
 }
 
+struct LineRow {
+    el: El,
+    hidden: bool,
+    desc: &'static str,
+}
+
+impl LineRow {
+    fn hidden() -> Self {
+        Self {
+            el: el().h(0.0),
+            hidden: true,
+            desc: "",
+        }
+    }
+
+    fn shown(el: El, desc: &'static str) -> Self {
+        Self {
+            el,
+            hidden: false,
+            desc,
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn line_row(
     editor: &Editor,
     (pictures, place): (&crate::markdown::Pictures, &crate::notebook::EditorPlace),
     marks: RowMarks<'_>,
     key: &str,
+    row_key: &str,
     i: usize,
     access: Access,
     t: &Tokens,
-) -> El {
-    let row_key = format!("{key}.line.{}", editor.doc.id(i));
+) -> LineRow {
     match &editor.kinds()[i] {
         LineKind::FrontMatter { card: true, first } if !editor.editing_front_matter() => {
             if *first {
@@ -428,51 +524,96 @@ fn line_row(
                     .map_or(editor.kinds().len(), |n| i + n);
                 let width = wide_block_width(editor, marks.has_active_mark);
                 let (_, bottom) = editor.row_vertical_pad(i);
-                let card = front_matter_card(editor, (key, &row_key), access, t);
+                let card = front_matter_card(editor, (key, row_key), access, t);
                 let mark = hidden_mark_at(editor, i..end, false, WIDE_MARK_OFFSET, t);
-                row_box(wide_wrap(width, card, mark), 0.0, bottom, 0.0).key(row_key)
+                LineRow::shown(row_box(wide_wrap(width, card, mark), 0.0, bottom, 0.0), "")
             } else {
-                el().key(row_key).h(0.0)
+                LineRow::hidden()
             }
         }
-        LineKind::Rule if !editor.active(i) => col()
-            .key(row_key)
-            .w_full()
-            .h(estimated_row())
-            .justify_center()
-            .child(el().w_full().h(1.0).fill(t.border.alpha(0.3)))
-            .children(hidden_mark(editor, i..i + 1, false, t))
-            .with_press(key, i, access),
+        LineKind::Rule if !editor.active(i) => LineRow::shown(
+            col()
+                .w_full()
+                .h(estimated_row())
+                .justify_center()
+                .child(el().w_full().h(1.0).fill(t.border.alpha(0.3)))
+                .children(hidden_mark(editor, i..i + 1, false, t))
+                .with_press(key, i, access),
+            "",
+        ),
         LineKind::Table { first, lines }
             if !editor.touches(lines) && !range_has_line(marks.match_lines, lines) =>
         {
             if *first {
-                table_block(editor, marks, key, &row_key, lines.clone(), access, t).key(row_key)
+                LineRow::shown(
+                    table_block(
+                        editor,
+                        (pictures, place),
+                        marks,
+                        key,
+                        row_key,
+                        lines.clone(),
+                        access,
+                        t,
+                    ),
+                    "",
+                )
             } else {
-                el().key(row_key).h(0.0)
+                LineRow::hidden()
+            }
+        }
+        LineKind::Details { first, lines }
+            if !code_held_open(editor, lines, marks.has_comment)
+                && !range_has_line(marks.match_lines, lines) =>
+        {
+            if *first {
+                LineRow::shown(
+                    details_block(
+                        editor,
+                        (pictures, place),
+                        marks,
+                        key,
+                        row_key,
+                        lines.clone(),
+                        access,
+                        t,
+                    ),
+                    "",
+                )
+            } else {
+                LineRow::hidden()
             }
         }
         LineKind::Mermaid { first, lines, .. } if !editor.touches(lines) => {
             if *first {
-                mermaid_block(
-                    editor,
-                    marks.has_active_mark,
-                    key,
-                    &row_key,
-                    lines.clone(),
-                    access,
-                    t,
+                LineRow::shown(
+                    mermaid_block(
+                        editor,
+                        marks.has_active_mark,
+                        key,
+                        row_key,
+                        lines.clone(),
+                        access,
+                        t,
+                    ),
+                    "",
                 )
-                .key(row_key)
             } else {
-                el().key(row_key).h(0.0)
+                LineRow::hidden()
             }
         }
         LineKind::Image { alt, src } if !editor.active(i) => {
             let width = wide_block_width(editor, marks.has_active_mark);
-            let pic = image_row(width, (pictures, place), alt, src, t).with_press(key, i, access);
+            let pic = image_row(
+                width,
+                (pictures, place),
+                (key, row_key, i, access),
+                alt,
+                src,
+                t,
+            );
             let mark = hidden_mark_at(editor, i..i + 1, false, WIDE_MARK_OFFSET, t);
-            wide_wrap(width, pic, mark).key(row_key)
+            LineRow::shown(wide_wrap(width, pic, mark), "")
         }
         LineKind::Callout { alert, head } => {
             let alert = *alert;
@@ -511,7 +652,7 @@ fn line_row(
                 let indent = editor.row_indent(i, active);
                 let list_w = (indent - rail_inset).max(0.0);
                 let dec = list_decoration(
-                    &shown, active, rail_inset, list_w, top, key, &row_key, i, access, t,
+                    &shown, active, rail_inset, list_w, top, key, row_key, i, access, t,
                 );
                 let body = text_row(
                     editor,
@@ -524,6 +665,7 @@ fn line_row(
                     checked_done,
                     false,
                     (row_line_marks.as_deref().unwrap_or(&[]), marks.glow),
+                    marks.doc,
                     access,
                     t,
                 );
@@ -531,21 +673,35 @@ fn line_row(
                 (wrapped, dec)
             };
             let rail = quote_rail(ALERT_RAIL, false, accent);
-            col()
-                .key(row_key)
-                .w_full()
-                .child(content)
-                .child(rail)
-                .children(list_dec)
-                .children(hidden_mark(editor, i..i + 1, false, t))
+            LineRow::shown(
+                col()
+                    .w_full()
+                    .child(content)
+                    .child(rail)
+                    .children(list_dec)
+                    .children(hidden_mark(editor, i..i + 1, false, t)),
+                "",
+            )
         }
         LineKind::Fence { lines, .. } | LineKind::Code { lines }
             if is_collapsed_code(editor, lines, marks.has_comment, marks.match_lines) =>
         {
             if i == lines.start {
-                code_block(editor, marks, key, &row_key, lines.clone(), access, t).key(row_key)
+                LineRow::shown(
+                    code_block(
+                        editor,
+                        (pictures, place),
+                        marks,
+                        key,
+                        row_key,
+                        lines.clone(),
+                        access,
+                        t,
+                    ),
+                    "",
+                )
             } else {
-                el().key(row_key).h(0.0)
+                LineRow::hidden()
             }
         }
         LineKind::Fence { .. } | LineKind::Code { .. } | LineKind::Mermaid { .. } => {
@@ -582,46 +738,54 @@ fn line_row(
                 false,
                 false,
                 (row_line_marks.as_deref().unwrap_or(&[]), marks.glow),
+                None,
                 access,
                 t,
             ));
             let inner = wrap_indented(inner, top, bottom, CODE_BAND_INSET, key, i, access);
-            col()
-                .key(row_key)
-                .w_full()
-                .child(band)
-                .child(inner)
-                .children(hidden_mark(editor, i..i + 1, true, t))
+            LineRow::shown(
+                col()
+                    .w_full()
+                    .child(band)
+                    .child(inner)
+                    .children(hidden_mark(editor, i..i + 1, true, t)),
+                "",
+            )
         }
         LineKind::FrontMatter { .. } => {
             let (shown, spans, role) = editor.row_text(i, Some(t));
             let row_line_marks = editor.line_marks(marks.draft, i);
-            text_row(
-                editor,
-                key,
-                i,
-                &shown,
-                spans,
-                role,
-                t.text_primary,
-                false,
-                true,
-                (row_line_marks.as_deref().unwrap_or(&[]), marks.glow),
-                access,
-                t,
+            LineRow::shown(
+                text_row(
+                    editor,
+                    key,
+                    i,
+                    &shown,
+                    spans,
+                    role,
+                    t.text_primary,
+                    false,
+                    true,
+                    (row_line_marks.as_deref().unwrap_or(&[]), marks.glow),
+                    None,
+                    access,
+                    t,
+                ),
+                "",
             )
-            .key(row_key)
         }
         _ => {
             let active = editor.active(i);
             let (shown, spans, role) = editor.row_text(i, Some(t));
             if !active && editor.doc.line(i).is_empty() && shown.text.is_empty() {
-                return col()
-                    .key(row_key)
-                    .w_full()
-                    .h(editor.blank_row_height(i))
-                    .children(hidden_mark(editor, i..i + 1, false, t))
-                    .with_press(key, i, access);
+                return LineRow::shown(
+                    col()
+                        .w_full()
+                        .h(editor.blank_row_height(i))
+                        .children(hidden_mark(editor, i..i + 1, false, t))
+                        .with_press(key, i, access),
+                    "",
+                );
             }
             let row_line_marks = editor.line_marks(marks.draft, i);
             let checked_done = !active && matches!(shown.task, Some((_, true)));
@@ -635,7 +799,7 @@ fn line_row(
             };
             let list_w = (indent - quote_w).max(0.0);
             let dec = list_decoration(
-                &shown, active, quote_w, list_w, top, key, &row_key, i, access, t,
+                &shown, active, quote_w, list_w, top, key, row_key, i, access, t,
             );
             let wrapped = indent > 0.0 || top > 0.0 || bottom > 0.0;
             let body = text_row(
@@ -647,30 +811,34 @@ fn line_row(
                 role,
                 ink,
                 checked_done,
-                !wrapped,
+                false,
                 (row_line_marks.as_deref().unwrap_or(&[]), marks.glow),
+                marks.doc,
                 access,
                 t,
             );
             let rail = shown
                 .quote
                 .then(|| quote_rail(QUOTE_RAIL, true, t.accent.alpha(0.5)));
-            let row_el = if wrapped {
+            let inner = if wrapped {
+                row_box(col().w_full().child(body), top, bottom, indent).w_full()
+            } else {
+                body
+            };
+            let desc = if !shown.broken.is_empty() {
+                "Link target not found in the notebook"
+            } else {
+                ""
+            };
+            LineRow::shown(
                 col()
                     .w_full()
-                    .child(wrap_indented(body, top, bottom, indent, key, i, access))
+                    .child(inner)
                     .children(rail)
                     .children(dec)
-            } else {
-                body.children(rail).children(dec)
-            };
-            row_el
-                .key(row_key)
-                .description(if !shown.broken.is_empty() {
-                    "Link target not found in the notebook"
-                } else {
-                    ""
-                })
+                    .with_row_press(key, i, access),
+                desc,
+            )
         }
     }
 }
@@ -735,6 +903,7 @@ fn text_row(
     checked_done: bool,
     bind_press: bool,
     (line_marks, glow): (&[super::LineMark], Option<&str>),
+    doc: Option<&(std::rc::Rc<crate::markdown::links::Document>, bool)>,
     access: Access,
     t: &Tokens,
 ) -> El {
@@ -838,7 +1007,52 @@ fn text_row(
     let done_strike =
         (checked_done && !display.is_empty()).then_some((0, display.len(), Some(t.text_secondary)));
     let style = role.written();
-    let body = written_as(rich(display, spans), role)
+    let mut inline_links: Vec<(std::ops::Range<usize>, String, bool, Option<String>)> = Vec::new();
+    let mut spans = spans;
+    if !caret_here && let Some((doc, is_pinned)) = doc {
+        for (range, href) in &shown.links {
+            let r = shift(range.clone());
+            if r.start >= r.end || r.end > display.len() {
+                continue;
+            }
+            let (follows, help) = if !*is_pinned && Editor::note_of(href, editor.dir()).is_some() {
+                (true, None)
+            } else {
+                let verdict = doc.verdict(href);
+                (verdict.follows, verdict.help)
+            };
+            if *is_pinned && !follows {
+                spans.push(Span::new(r.start, r.end).color(color));
+            }
+            inline_links.push((r, href.clone(), follows, help));
+        }
+        let id_links = crate::markdown::ids::links(&doc.ids, &display);
+        if !id_links.is_empty() {
+            let code_ranges: Vec<std::ops::Range<usize>> = shown
+                .styles
+                .iter()
+                .filter(|(_, s)| *s == Style::Code)
+                .map(|(r, _)| shift(r.clone()))
+                .collect();
+            for (range, href) in id_links {
+                if range.start >= range.end || range.end > display.len() {
+                    continue;
+                }
+                let overlaps_existing = inline_links
+                    .iter()
+                    .any(|(r, _, _, _)| r.start < range.end && range.start < r.end)
+                    || code_ranges
+                        .iter()
+                        .any(|r| r.start < range.end && range.start < r.end);
+                if overlaps_existing {
+                    continue;
+                }
+                spans.push(Span::new(range.start, range.end).color(t.accent));
+                inline_links.push((range, href, true, None));
+            }
+        }
+    }
+    let mut body = written_as(rich(display, spans), role)
         .color(color)
         .wrap()
         .w_full()
@@ -854,6 +1068,64 @@ fn text_row(
                 .chain(inline_strikes)
                 .chain(done_strike),
         );
+    if !inline_links.is_empty()
+        && let Some((doc, is_pinned)) = doc
+    {
+        let is_pinned = *is_pinned;
+        let has_clickable = inline_links.iter().any(|(_, _, follows, _)| *follows);
+        body = body.focusable(false).link_menu(false);
+        if is_pinned && !has_clickable {
+            body = body.link_cursor(Cursor::Default);
+        }
+        for (range, href, follows, help) in inline_links {
+            let paint = if !is_pinned || follows {
+                LinkPaint::new().underline(t.accent.alpha(0.4))
+            } else {
+                LinkPaint::new().color(color)
+            };
+            let mut link = Link::new(range, href).hover(paint).part_of_text();
+            if let Some(help) = help {
+                link = link.help(help);
+            }
+            body = body.link(link);
+        }
+        let doc_press = std::rc::Rc::clone(doc);
+        let doc_menu = std::rc::Rc::clone(doc);
+        let editor_key = key.to_owned();
+        let note_dir = (!is_pinned).then(|| editor.dir().to_owned());
+        body = body
+            .on_link(move |state: &mut State, href: &str, tx: &mut Tx| {
+                let is_note = note_dir
+                    .as_deref()
+                    .is_some_and(|dir| Editor::note_of(href, dir).is_some());
+                let follows = is_note || doc_press.verdict(href).follows;
+                if is_pinned {
+                    if follows {
+                        crate::notebook::follow_document_link(state, &doc_press, href, tx);
+                    }
+                    return;
+                }
+                if (tx.mods().cmd || tx.mods().ctrl) && follows {
+                    crate::notebook::follow_document_link(state, &doc_press, href, tx);
+                    return;
+                }
+                if let Some(editor) = access(state, &editor_key) {
+                    editor.focused = true;
+                    editor.move_to(Pos::new(i, 0), false);
+                    tx.focus(editor_key.clone(), false);
+                }
+                crate::notebook::edited_editor(state, &editor_key, tx);
+            })
+            .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
+                crate::markdown::links::menu(
+                    &doc_menu,
+                    href,
+                    at,
+                    crate::notebook::follow_document_link,
+                    tx,
+                );
+            });
+    }
     let mut line = col().w_full().child(body);
     if bind_press {
         line = line.with_press(key, i, access);
@@ -944,6 +1216,7 @@ fn find_color(t: &Tokens) -> Color {
 trait Press {
     fn with_press(self, key: &str, i: usize, access: Access) -> El;
     fn with_press_from(self, key: &str, i: usize, access: Access, origin: [f32; 2]) -> El;
+    fn with_row_press(self, key: &str, i: usize, access: Access) -> El;
 }
 
 impl Press for El {
@@ -955,43 +1228,122 @@ impl Press for El {
 
     /// [`Press::with_press`] on an element drawn at `origin` within row `i`.
     fn with_press_from(self, key: &str, i: usize, access: Access, [ox, oy]: [f32; 2]) -> El {
-        let key = key.to_owned();
-        self.on_drag(move |state: &mut State, d, tx: &mut Tx| {
-            let (x, y) = (d.x + ox, d.y + oy);
-            let follow_link = matches!(d.phase, Phase::Down) && (tx.mods().cmd || tx.mods().ctrl);
-            let Some(editor) = access(state, &key) else {
-                return;
-            };
-            let at = editor.hit(i, x, y);
-            if follow_link && let Some(href) = editor.link_at(i, x, y) {
-                crate::notebook::follow_link(state, &key, &href, tx);
-                return;
-            }
-            match (d.phase, d.clicks) {
-                (Phase::Down, 2) => {
-                    let (a, b) = editor.word_at(at);
-                    editor.doc.select(a, b);
-                }
-                (Phase::Down, n) if n >= 3 => {
-                    let len = editor.doc.line(i).len();
-                    editor.doc.select(Pos::new(i, 0), Pos::new(i, len));
-                }
-                (Phase::Down, _) => editor.move_to(at, tx.mods().shift),
-                _ if d.clicks <= 1 => editor.move_to(at, true),
-                _ => {}
-            }
-            editor.focused = true;
-            tx.focus(key.clone(), false);
-            crate::notebook::edited_editor(state, &key, tx);
-        })
+        bind_row_drag(self, key, i, access, Some([ox, oy]))
+    }
+
+    /// [`Press::with_press`] reading `row_indent` and `row_vertical_pad` live on each pointer
+    /// event so toggling active indentation mid-drag keeps pointer hit-testing accurate.
+    fn with_row_press(self, key: &str, i: usize, access: Access) -> El {
+        bind_row_drag(self, key, i, access, None)
     }
 }
 
+fn bind_row_drag(
+    el: El,
+    key: &str,
+    i: usize,
+    access: Access,
+    fixed_origin: Option<[f32; 2]>,
+) -> El {
+    let key = key.to_owned();
+    el.on_drag(move |state: &mut State, d, tx: &mut Tx| {
+        let follow_link = matches!(d.phase, Phase::Down) && (tx.mods().cmd || tx.mods().ctrl);
+        let Some(editor) = access(state, &key) else {
+            return;
+        };
+        let [ox, oy] = fixed_origin.unwrap_or_else(|| {
+            let active = editor.active(i);
+            [-editor.row_indent(i, active), -editor.row_vertical_pad(i).0]
+        });
+        let (x, y) = (d.x + ox, d.y + oy);
+        let at = editor.hit(i, x, y);
+        if follow_link
+            && editor.active(i)
+            && let Some(href) = editor.link_at(i, x, y)
+        {
+            crate::notebook::follow_link(state, &key, &href, tx);
+            return;
+        }
+        match (d.phase, d.clicks) {
+            (Phase::Down, 2) => {
+                let (a, b) = editor.word_at(at);
+                editor.doc.select(a, b);
+            }
+            (Phase::Down, n) if n >= 3 => {
+                let len = editor.doc.line(i).len();
+                editor.doc.select(Pos::new(i, 0), Pos::new(i, len));
+            }
+            (Phase::Down, _) => editor.move_to(at, tx.mods().shift),
+            _ if d.clicks <= 1 => editor.move_to(at, true),
+            _ => {}
+        }
+        editor.focused = true;
+        tx.focus(key.clone(), false);
+        crate::notebook::edited_editor(state, &key, tx);
+    })
+}
+
+fn pictures_for_place(
+    pictures: &crate::markdown::Pictures,
+    place: &crate::notebook::EditorPlace,
+) -> std::rc::Rc<std::collections::HashMap<String, Option<rune::Image>>> {
+    if let Some(host) = place.host.as_deref() {
+        return pictures.of(Some(host));
+    }
+    let local = pictures.of(None);
+    let notebook = pictures.of_notebook(place.root.as_deref());
+    if notebook.is_empty() {
+        return local;
+    }
+    let base = place.root.as_deref().or(place.notebook_root.as_deref());
+    let mut merged = (*local).clone();
+    for (rel, img) in notebook {
+        let key = match base {
+            Some(root) => super::super::model::join_posix(root, &rel),
+            None => rel,
+        };
+        merged.entry(key).or_insert(img);
+    }
+    std::rc::Rc::new(merged)
+}
+
+fn edit_block_button(
+    key: &str,
+    button_key: String,
+    label: &'static str,
+    enter_line: usize,
+    access: Access,
+    t: &Tokens,
+) -> El {
+    let key = key.to_owned();
+    GlyphButton::new(attn_ui::glyph::PENCIL, label)
+        .help(label)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            if let Some(editor) = access(state, &key) {
+                editor.focused = true;
+                editor.move_to(Pos::new(enter_line, 0), false);
+                tx.focus(key.clone(), false);
+            }
+            crate::notebook::edited_editor(state, &key, tx);
+        })
+        .build(attn_ui::kit(t))
+        .key(button_key)
+        .pin(
+            None,
+            Some(crate::markdown::COPY_INSET),
+            Some(crate::markdown::COPY_INSET),
+            None,
+        )
+        .group_opacity(0.0, 1.0)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn markdown_block(
     editor: &Editor,
+    (pictures, place): (&crate::markdown::Pictures, &crate::notebook::EditorPlace),
     marks: RowMarks<'_>,
     key: &str,
-    (memo_key, label, table): (String, &'static str, bool),
+    (memo_key, copy_view, label, table): (String, String, &'static str, bool),
     lines: std::ops::Range<usize>,
     access: Access,
     t: &Tokens,
@@ -999,24 +1351,78 @@ fn markdown_block(
     let width = wide_block_width(editor, marks.has_active_mark);
     let slice = &editor.doc.lines()[lines.clone()];
     let marks_hash = editor.block_highlights_hash(marks.draft, lines.clone(), marks.glow);
-    let rendered = rune::memo(memo_key, (slice, width.to_bits(), marks_hash, *t), || {
-        let mut source = String::with_capacity(slice.iter().map(|l| l.len() + 1).sum());
-        for (idx, line) in slice.iter().enumerate() {
-            if idx > 0 {
-                source.push('\n');
-            }
-            let strip = super::block_line_strip(slice, table, idx);
-            source.push_str(&line[strip..]);
-        }
-        let highlights = editor.block_highlights(marks.draft, lines.clone(), table, marks.glow, t);
-        let style = attn_ui::system::laid_out(crate::markdown::look(t), None, Some(width));
-        rune_kit::Markdown::new(source)
-            .scroll_wide(true)
-            .highlights(highlights)
-            .style(style)
-            .build(attn_ui::kit(t))
-    });
+    let copied = (!table)
+        .then(|| marks.readings.copied_in(&copy_view))
+        .flatten();
     let enter_line = lines.start;
+    let rendered = rune::memo(
+        memo_key,
+        (
+            slice,
+            width.to_bits(),
+            marks_hash,
+            copied,
+            table.then_some(&marks.readings.ids),
+            table.then_some(pictures.revision),
+            table.then(|| doc_identity(marks.doc)),
+            *t,
+        ),
+        || {
+            let mut source = String::with_capacity(slice.iter().map(|l| l.len() + 1).sum());
+            for (idx, line) in slice.iter().enumerate() {
+                if idx > 0 {
+                    source.push('\n');
+                }
+                let strip = super::block_line_strip(slice, table, idx);
+                source.push_str(&line[strip..]);
+            }
+            let highlights =
+                editor.block_highlights(marks.draft, lines.clone(), table, marks.glow, t);
+            let style = attn_ui::system::laid_out(crate::markdown::look(t), None, Some(width));
+            let mut md = rune_kit::Markdown::new(source)
+                .scroll_wide(true)
+                .highlights(highlights);
+            if !table {
+                let (tokens, view) = (*t, copy_view.clone());
+                md = md.code_frame(move |card, frame| {
+                    crate::markdown::with_copy(card, frame, &view, copied, &tokens)
+                });
+            } else if let Some((doc, is_pinned)) = marks.doc {
+                let is_pinned = *is_pinned;
+                let doc_press = std::rc::Rc::clone(doc);
+                let doc_menu = std::rc::Rc::clone(doc);
+                let edit_key = key.to_owned();
+                md = crate::markdown::linked(
+                    md,
+                    (**doc).clone(),
+                    pictures_for_place(pictures, place),
+                    t,
+                )
+                .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
+                    crate::markdown::links::menu(
+                        &doc_menu,
+                        href,
+                        at,
+                        crate::notebook::follow_document_link,
+                        tx,
+                    );
+                })
+                .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
+                    if is_pinned || tx.mods().cmd || tx.mods().ctrl {
+                        crate::notebook::follow_document_link(state, &doc_press, href, tx);
+                        return;
+                    }
+                    if let Some(editor) = access(state, &edit_key) {
+                        editor.focused = true;
+                        editor.move_to(Pos::new(enter_line, 0), false);
+                        tx.focus(edit_key.clone(), false);
+                    }
+                    crate::notebook::edited_editor(state, &edit_key, tx);
+                });
+            }
+            md.style(style).build(attn_ui::kit(t))
+        },
+    );
     let key = key.to_owned();
     let block = col().w_full().label(label).child(rendered).on_press_tx(
         move |state: &mut State, tx: &mut Tx| {
@@ -1032,8 +1438,10 @@ fn markdown_block(
     wide_wrap(width, block, mark)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn table_block(
     editor: &Editor,
+    assets: (&crate::markdown::Pictures, &crate::notebook::EditorPlace),
     marks: RowMarks<'_>,
     key: &str,
     row_key: &str,
@@ -1043,17 +1451,25 @@ fn table_block(
 ) -> El {
     markdown_block(
         editor,
+        assets,
         marks,
         key,
-        (format!("{row_key}.table"), "Edit table", true),
+        (
+            format!("{row_key}.table"),
+            row_key.to_owned(),
+            "Edit table",
+            true,
+        ),
         lines,
         access,
         t,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn code_block(
     editor: &Editor,
+    assets: (&crate::markdown::Pictures, &crate::notebook::EditorPlace),
     marks: RowMarks<'_>,
     key: &str,
     row_key: &str,
@@ -1063,13 +1479,117 @@ fn code_block(
 ) -> El {
     markdown_block(
         editor,
+        assets,
         marks,
         key,
-        (format!("{row_key}.code"), "Edit code block", false),
+        (
+            format!("{row_key}.code"),
+            row_key.to_owned(),
+            "Edit code block",
+            false,
+        ),
         lines,
         access,
         t,
     )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn details_block(
+    editor: &Editor,
+    (pictures, place): (&crate::markdown::Pictures, &crate::notebook::EditorPlace),
+    marks: RowMarks<'_>,
+    key: &str,
+    row_key: &str,
+    lines: std::ops::Range<usize>,
+    access: Access,
+    t: &Tokens,
+) -> El {
+    let width = wide_block_width(editor, marks.has_active_mark);
+    let slice = &editor.doc.lines()[lines.clone()];
+    let marks_hash = editor.block_highlights_hash(marks.draft, lines.clone(), marks.glow);
+    let folds = marks.readings.folds(row_key);
+    let copied = marks.readings.copied_in(row_key);
+    let memo_key = format!("{row_key}.details");
+    let rendered = rune::memo(
+        memo_key,
+        (
+            slice,
+            width.to_bits(),
+            marks_hash,
+            folds,
+            copied,
+            &marks.readings.ids,
+            pictures.revision,
+            doc_identity(marks.doc),
+            *t,
+        ),
+        || {
+            let mut source = String::with_capacity(slice.iter().map(|l| l.len() + 1).sum());
+            for (idx, line) in slice.iter().enumerate() {
+                if idx > 0 {
+                    source.push('\n');
+                }
+                let strip = super::block_line_strip(slice, false, idx);
+                source.push_str(&line[strip..]);
+            }
+            let highlights =
+                editor.block_highlights(marks.draft, lines.clone(), false, marks.glow, t);
+            let style = attn_ui::system::laid_out(crate::markdown::look(t), None, Some(width));
+            let fold_read = folds.cloned().unwrap_or_default();
+            let fold_write = row_key.to_owned();
+            let copy_view = row_key.to_owned();
+            let bars = format!("{row_key}.details.");
+            let tokens = *t;
+            let md = rune_kit::Markdown::new(source)
+                .scroll_wide(true)
+                .highlights(highlights)
+                .details(
+                    move |at, tag| fold_read.get(&at).copied().unwrap_or(tag),
+                    move |state: &mut State, at, open, _: &mut Tx| {
+                        state.readings.fold(&fold_write, at, open);
+                    },
+                )
+                .code_frame(move |card, frame| {
+                    crate::markdown::with_copy(card, frame, &copy_view, copied, &tokens)
+                });
+            let md = crate::markdown::diagrams(md, bars, t);
+            let md = if let Some((doc, is_pinned)) = marks.doc {
+                let is_pinned = *is_pinned;
+                let doc_press = std::rc::Rc::clone(doc);
+                let doc_menu = std::rc::Rc::clone(doc);
+                crate::markdown::linked(md, (**doc).clone(), pictures_for_place(pictures, place), t)
+                    .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
+                        crate::markdown::links::menu(
+                            &doc_menu,
+                            href,
+                            at,
+                            crate::notebook::follow_document_link,
+                            tx,
+                        );
+                    })
+                    .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
+                        if is_pinned || tx.mods().cmd || tx.mods().ctrl {
+                            crate::notebook::follow_document_link(state, &doc_press, href, tx);
+                        }
+                    })
+            } else {
+                md
+            };
+            md.style(style).build(attn_ui::kit(t))
+        },
+    );
+    let edit = edit_block_button(
+        key,
+        format!("{row_key}.edit"),
+        "Edit disclosure",
+        lines.start,
+        access,
+        t,
+    );
+    let block = col().w_full().hover_group().child(rendered).child(edit);
+    let mark = hidden_mark_at(editor, lines, false, WIDE_MARK_OFFSET, t);
+    wide_wrap(width, block, mark)
 }
 
 fn mermaid_block(
@@ -1113,61 +1633,146 @@ fn mermaid_block(
     wide_wrap(width, inner, mark)
 }
 
-/// An image alone on its line: the picture, fitted to the card's width, or what it is and that
-/// it could not be found.
+/// An image alone on its line: the picture, fitted to the card's width and opening larger in a
+/// lightbox on click (with a hover Edit button to reveal its source), or missing/loading/blocked.
 fn image_row(
     max_width: f32,
     (pictures, place): (&crate::markdown::Pictures, &crate::notebook::EditorPlace),
+    (key, row_key, line, access): (&str, &str, usize, Access),
     alt: &str,
     src: &str,
     t: &Tokens,
 ) -> El {
-    let name = if alt.is_empty() { src } else { alt }.to_owned();
-    let found = if let Some(host) = place.host.as_deref() {
-        place
-            .doc_abs
-            .as_deref()
-            .and_then(|doc| crate::markdown::links::resolve(doc, src))
-            .and_then(|target| match target {
-                crate::markdown::links::Target::Local(abs) => {
-                    Some(pictures.of(Some(host)).get(&abs).cloned())
-                }
-                _ => None,
+    let name = if alt.is_empty() {
+        src.rsplit('/').next().unwrap_or(src)
+    } else {
+        alt
+    }
+    .to_owned();
+    enum ImageState {
+        Ready(rune::Image),
+        Missing,
+        Loading,
+        Blocked,
+    }
+    let tile_mode = place.doc_abs.is_some();
+    let notebook_lookup = |abs: Option<&str>| {
+        let from_abs = abs.zip(place.notebook_root.as_deref()).and_then(|(a, r)| {
+            a.strip_prefix(r.trim_end_matches('/'))
+                .and_then(|rest| rest.strip_prefix('/'))
+        });
+        from_abs
+            .and_then(|rel| pictures.get_notebook(place.root.as_deref(), rel))
+            .or_else(|| {
+                Editor::note_of(src, &place.dir)
+                    .and_then(|p| pictures.get_notebook(place.root.as_deref(), &p))
             })
-            .unwrap_or(Some(None))
+    };
+    let state = if let Some(doc_abs) = place.doc_abs.as_deref() {
+        let host = place.host.as_deref();
+        match crate::markdown::links::resolve_with_root(
+            doc_abs,
+            place.notebook_root.as_deref(),
+            src,
+        ) {
+            Some(crate::markdown::links::Target::Local(abs))
+                if crate::markdown::links::is_image(&abs) =>
+            {
+                let hit = if place.on_notebook {
+                    notebook_lookup(Some(&abs)).or_else(|| pictures.get(None, &abs))
+                } else {
+                    pictures.get(host, &abs).or_else(|| {
+                        host.is_none()
+                            .then(|| notebook_lookup(Some(&abs)))
+                            .flatten()
+                    })
+                };
+                match hit {
+                    Some(Some(img)) => ImageState::Ready(img),
+                    Some(None) => ImageState::Missing,
+                    None => ImageState::Loading,
+                }
+            }
+            _ => ImageState::Blocked,
+        }
     } else {
         match Editor::note_of(src, &place.dir) {
-            Some(path) => pictures
-                .of_notebook(place.root.as_deref())
-                .get(&path)
-                .cloned(),
-            None => Some(None),
+            Some(path) => match pictures.get_notebook(place.root.as_deref(), &path) {
+                Some(Some(img)) => ImageState::Ready(img),
+                Some(None) => ImageState::Missing,
+                None => ImageState::Loading,
+            },
+            None => ImageState::Missing,
         }
     };
-    let body = match found {
-        Some(Some(image)) => {
+    match state {
+        ImageState::Ready(image) => {
             let [w, h] = image.size().unwrap_or([1, 1]).map(|v| v.max(1) as f32);
             let width = w.min(max_width.max(1.0));
-            el().role("image")
+            let lightbox_alt = alt.to_owned();
+            let lightbox_image = image.clone();
+            let pic = el()
+                .key(format!("{row_key}.image"))
+                .role("image")
                 .label(name)
+                .cursor(Cursor::Pointer)
                 .size(width, h * width / w)
                 .pixels(image.pixels())
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    crate::markdown::images::show(state, lightbox_image.clone(), &lightbox_alt, tx);
+                });
+            let edit = edit_block_button(
+                key,
+                format!("{row_key}.edit"),
+                "Edit image",
+                line,
+                access,
+                t,
+            );
+            row()
+                .w_full()
+                .child(col().w(width).hover_group().child(pic).child(edit))
         }
-        Some(None) => read_aside(text(format!("[missing image: {name}]")), Reading::Text)
-            .color(t.text_tertiary)
-            .wrap()
-            .role("image")
-            .label(format!("{name} (not found)")),
-        None => Surface::ground(
-            el().w_full().h(IMAGE_ESTIMATE),
-            t.bg_elevated,
-            t.bg_elevated,
-        )
-        .role("image")
-        .label(format!("{name} (loading)"))
-        .w_full(),
-    };
-    row().w_full().child(body)
+        ImageState::Missing => {
+            let label = read_aside(text(format!("[missing image: {name}]")), Reading::Text)
+                .color(t.text_tertiary)
+                .wrap();
+            let label = if tile_mode {
+                label
+            } else {
+                label.role("image").label(format!("{name} (not found)"))
+            };
+            row().w_full().child(label).with_press(key, line, access)
+        }
+        ImageState::Blocked => {
+            let label = read_aside(text(format!("[blocked image: {name}]")), Reading::Text)
+                .color(t.text_tertiary)
+                .wrap();
+            let label = if tile_mode {
+                label
+            } else {
+                label.role("image").label(format!("{name} (not found)"))
+            };
+            row().w_full().child(label).with_press(key, line, access)
+        }
+        ImageState::Loading => {
+            let box_el = if tile_mode {
+                read_aside(text(format!("[loading image: {name}]")), Reading::Text)
+                    .color(t.text_tertiary)
+                    .wrap()
+            } else {
+                Surface::ground(
+                    el().w_full().h(IMAGE_ESTIMATE),
+                    t.bg_elevated,
+                    t.bg_elevated,
+                )
+                .role("image")
+                .label(format!("{name} (loading)"))
+                .w_full()
+            };
+            row().w_full().child(box_el).with_press(key, line, access)
+        }
+    }
 }
 
 /// The front matter rendered with Read mode's `Facts` card: pressing it, or Return or Space on it,

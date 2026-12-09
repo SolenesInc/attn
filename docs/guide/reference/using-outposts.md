@@ -315,9 +315,9 @@ immediately and names the home. If the bridge is lost during a command, the
 error reports that the command may have run.
 
 `attn open notes.md` from an outpost agent, and a markdown file the agent sends,
-open a markdown tile that reads the file on the outpost. Plain outpost markdown
-tiles support `--edit` and the **Read | Edit** switch, saving back to the
-outpost with conflict checks. Edits on the outpost
+open a markdown tile that reads and edits the file directly on the outpost,
+saving back through the same hash-checked write path as local external markdown
+tiles. Edits on the outpost
 reach the tile, and its relative images load from the outpost. A link to
 another markdown file opens that file from the outpost; other local links name
 the outpost and don't open. A file with the same path on the Mac is never shown.

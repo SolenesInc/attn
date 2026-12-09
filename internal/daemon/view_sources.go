@@ -298,6 +298,12 @@ func newViewRuns() viewRuns {
 	return viewRuns{started: map[string][]protocol.ViewStartedCommand{}, views: map[string]map[string]*viewRun{}}
 }
 
+func (runs *viewRuns) has(path string) bool {
+	runs.mu.Lock()
+	defer runs.mu.Unlock()
+	return len(runs.views[path]) > 0
+}
+
 // setStarted takes the commands the user started, and reports the views whose
 // started commands changed.
 func (runs *viewRuns) setStarted(started []protocol.ViewStartedCommand) []string {

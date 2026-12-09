@@ -113,9 +113,6 @@ func (d *Daemon) markdownTilesOnCurrentDesktop(profile profiles.Profile, desktop
 			if leaf.TileKind != string(layouttree.TileKindMarkdown) || strings.TrimSpace(leaf.TileParams) == "" {
 				continue
 			}
-			if doc, mode, err := d.parseMarkdownTileParams(leaf.TileParams); err == nil && mode == markdownModeEdit && doc.host == "" {
-				continue
-			}
 			tiles = append(tiles, desktopMarkdownTile{key: desktopTileKey{desktopID: desktop.ID, tileID: leaf.TileID}, params: leaf.TileParams})
 		}
 	}

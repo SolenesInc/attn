@@ -453,15 +453,6 @@ pub(crate) fn run_from(state: &mut State, desktop: &str, leaf: &str, action: Act
     use Action::*;
     match action {
         TilePopOut | SessionClose | TerminalClose => bring_back(state, desktop, leaf, tx),
-        MarkdownToggleMode => {
-            state.window.desk.windows.focus_window(
-                desktop,
-                leaf,
-                Box::new(|state, tx| {
-                    crate::markdown::toggle_active_mode(state, tx);
-                }),
-            );
-        }
         BrowserOpenTile => crate::browser::open_for_address(state, tx),
         TerminalSplitVertical => {
             super::actions::split_at(state, desktop, leaf, Direction::Vertical, tx)

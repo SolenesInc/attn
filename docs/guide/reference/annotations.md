@@ -7,7 +7,7 @@ each quote with your label and comment beside it, instead of a reply that
 says "the third point, the one about caching".
 
 You can annotate what an agent wrote in its terminal, a markdown file or seed
-shown in a tile (in Read or Edit mode), an editor tile, or the Notebook.
+shown in a tile, an editor tile, or the Notebook.
 
 ## Labels and comments
 
@@ -47,21 +47,23 @@ or a turn that has scrolled out of reach, Attn shows a short notice instead.
 
 ## In a markdown file or seed
 
-A markdown tile shows a file rendered in Read mode by default. Open a markdown
-tile by Cmd-clicking (Ctrl-clicking on Linux) a markdown path in a terminal, or
-with `attn open <file.md>`, which is how agents show you a file. Pass `--edit`
-to open a plain markdown file in Edit mode on the home or an outpost.
-`attn open <seed-id>` shows a seed the same way. Every plain markdown tile on
-the home or an outpost has a **Read | Edit** switch in its header
-(Cmd+Option+E, or Ctrl+Alt+Shift+E on Linux) that switches between rendered
-reading and in-place editing without losing your draft annotations. In Edit
-mode, `.md` notes in your profile's Notebook folder at the home connect as live
-co-written documents, and outpost files save back to the outpost with conflict
-checks. Review documents and views stay in Read mode.
+Open a markdown tile by Cmd-clicking (Ctrl-clicking on Linux) a markdown path
+in a terminal, with Cmd+P (Ctrl+Shift+P on Linux), or with `attn open <file.md>`, which is how agents
+show you a file. `attn open <seed-id>` shows a seed the same way.
 
-In Read mode, select text in the tile. No modifier is needed. A toolbar opens with the
-three labels, ⚡ for more, a comment button and a delete button, which marks
-the passage for removal. With the toolbar open:
+Every plain markdown tile on the home or an outpost opens in a single unified
+view for reading, annotating, and in-place editing, with no separate Read or Edit
+mode. `.md` notes inside your profile's Notebook folder at the home connect as
+live co-written documents (with **Refine**, suggestions, and author review
+marks); all other plain markdown tiles, local or on an outpost, follow changes
+on disk and save edits back to the file's machine with conflict checks. In a
+plain markdown tile, typing over a selection edits the file directly; use the
+selection toolbar as described in [In a Notebook note](#in-a-notebook-note).
+Review documents and views stay read-only.
+
+In a seed tile (or a review document's prose), select text with no modifier. A
+toolbar opens with the three labels, ⚡ for more, a comment button and a delete
+button, which marks the passage for removal. With that toolbar open:
 
 - Start typing to write a comment. Cmd+Enter (Ctrl+Enter on Linux) saves it.
 - Option+1 through Option+9 (Alt on Linux) pick the labels behind ⚡, in order.
@@ -83,11 +85,10 @@ The agent receives a message headed "Markdown Annotations" that gives the file's
 
 ## In a Notebook note
 
-A markdown tile in Edit mode, an editor tile, and the fullscreen Notebook edit a
-note in place. Comments, quick labels, and deletion marks made there share the
-same batch annotation draft as Read mode and draw inline (amber wash for
-comments and quick labels, red wash with strikethrough for deletions, accent
-glow when focused or under the caret):
+A plain markdown tile, an editor tile, and the fullscreen Notebook all edit a
+file in place over its shared batch annotation draft and draw marks inline
+(amber wash for comments and quick labels, red wash with strikethrough for
+deletions, accent glow when focused or under the caret):
 
 - Select a passage to show the annotation toolbar (**Delete**, **Comment**,
   **Quick label** (⚡), and your three promoted quick labels, stacked above
@@ -103,18 +104,14 @@ glow when focused or under the caret):
 
 Where you manage marks and pick the destination depends on the surface:
 
-- In a single-file markdown tile in Edit mode, **Overall note**, **Notes**,
-  **Send**, and the profile-scoped destination menu stay in the tile header
-  across Read and Edit modes. With no agent chosen, **Send** stays disabled
-  until you pick one from the header menu.
+- In a single-file markdown tile, **Overall note**, **Notes**, **Send**, and
+  the profile-scoped destination menu live in the tile header. With no agent
+  chosen, **Send** stays disabled until you pick one from the header menu.
 - In an editor tile and the fullscreen Notebook, the status line shows **Notes**
   (to inspect, remove, or clear queued marks) and **Send** beside **→ name**.
   Click **→ name** or press Cmd+Option+T (Ctrl+Alt+Shift+T on Linux) to pick
   another live agent in your profile. When no agent is chosen, sending opens the
   session list first and sends once you pick one.
-
-When you switch a markdown tile from Edit back to Read, Attn saves pending edits
-before reloading the rendered view and keeps your unsent draft marks.
 
 ## Details
 

@@ -129,8 +129,8 @@ func (d *Daemon) wireTree(tree layouttree.Node) layouttree.Node {
 		if leaf.TileKind != string(layouttree.TileKindMarkdown) {
 			continue
 		}
-		if document, mode, err := d.parseMarkdownTileParams(leaf.TileParams); err == nil {
-			tree, _ = layouttree.UpdateTileParams(tree, leaf.TileID, d.wireTileParamsWithMode(document, mode))
+		if document, err := d.markdownTileDocument(leaf.TileParams); err == nil {
+			tree, _ = layouttree.UpdateTileParams(tree, leaf.TileID, d.wireTileParams(document))
 		}
 	}
 	return tree

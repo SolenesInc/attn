@@ -889,6 +889,7 @@ fn comment(
         marks.extend(r["upserts"].as_array().into_iter().flatten().cloned());
         draft(&marks, r, "markdown_annotations_save_result")
     });
+    let is_review = review.is_some();
     deliver(&mut world, DOCUMENT, review.clone());
     if let Some(edited) = edited {
         deliver(&mut world, edited, review);
@@ -907,6 +908,10 @@ fn comment(
         app.release(end);
     });
     world.settle();
+    if !is_review {
+        world.gesture(|app| app.click(Target::key("notebook.tile.m.editor.comment-chip")));
+        world.settle();
+    }
     world.gesture(|app| app.type_text("?"));
     world.settle();
     world.gesture(|app| app.type_text(" Why a name"));

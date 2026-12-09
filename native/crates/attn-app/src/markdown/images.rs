@@ -161,6 +161,37 @@ impl Pictures {
         }
     }
 
+    /// Single-key lookup for a tile document image without cloning the whole cache map.
+    pub(crate) fn get(&self, host: Option<&str>, path: &str) -> Option<Option<Image>> {
+        self.get_by(
+            Reader::Tile {
+                host: host.map(str::to_owned),
+            },
+            path,
+        )
+    }
+
+    /// Single-key lookup for a notebook/folder image without cloning the whole cache map.
+    pub(crate) fn get_notebook(&self, root: Option<&str>, path: &str) -> Option<Option<Image>> {
+        self.get_by(
+            Reader::Notebook {
+                root: root.map(str::to_owned),
+            },
+            path,
+        )
+    }
+
+    fn get_by(&self, reader: Reader, path: &str) -> Option<Option<Image>> {
+        let load = self.loads.get(&Source {
+            reader,
+            path: path.to_owned(),
+        })?;
+        match load {
+            Load::Failed => Some(None),
+            _ => Some(Some(load.shown()?.clone())),
+        }
+    }
+
     /// The pictures of a document on `host`, by the paths its images resolve to: the one each
     /// shows, or `None` for an image that could not be read. An image still loading for the
     /// first time is not there.
@@ -274,7 +305,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         .then(|| state.window.asks.selected.clone())
         .flatten();
     let notebook = crate::notebook::images(state);
-    let remote_notebook_key = crate::notebook::remote_images_key(state);
+    let tile_notebook_key = crate::notebook::tile_images_key(state);
     let nb_root = crate::notebook::notebook_root(state);
     let seeds = crate::garden::read_bodies(state);
     let panel = crate::asks::panel::shown_markdown(state);
@@ -286,7 +317,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         std::sync::Arc::as_ptr(&state.facts.asks) as usize,
         &shown_ask,
         &notebook,
-        remote_notebook_key,
+        tile_notebook_key,
         &nb_root,
     ));
     if state.pictures.followed != Some(followed) {
@@ -300,6 +331,14 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         for (key, c) in &contents.tiles {
             let c = &c.message;
             if c.error.as_deref().is_some_and(|e| !e.is_empty()) {
+                continue;
+            }
+            if state
+                .notebook
+                .tiles
+                .get(&key.tile)
+                .is_some_and(|s| s.on_notebook())
+            {
                 continue;
             }
             let host = c.host.clone().filter(|h| !h.is_empty());
@@ -316,7 +355,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
                 .hash
                 .as_deref()
                 .filter(|h| !h.is_empty())
-                .is_some_and(|h| crate::notebook::remote_saved_hash(state, &key.tile) == Some(h));
+                .is_some_and(|h| crate::notebook::tile_saved_hash(state, &key.tile) == Some(h));
             let fresh = state.pictures.documents.get(key) != Some(&read) && !self_write;
             documents.insert(key.clone(), read);
             let source: std::borrow::Cow<str> = match &c.view {
@@ -399,10 +438,10 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             seen.insert(root, changes);
             wanted.entry(source).or_default();
         }
-        for (tile, host, path) in crate::notebook::remote_images(state) {
+        for (tile, host, path) in crate::notebook::tile_images(state) {
             wanted
                 .entry(Source {
-                    reader: Reader::Tile { host: Some(host) },
+                    reader: Reader::Tile { host },
                     path,
                 })
                 .or_default()

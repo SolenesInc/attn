@@ -51,7 +51,7 @@ fn mermaid_fence_draws_as_a_diagram_in_the_editor_and_expands_on_click() {
 }
 
 #[test]
-fn markdown_tile_switches_between_read_and_edit_shares_batch_draft_and_keeps_links_pinned() {
+fn unified_markdown_tile_has_no_mode_switch_shares_batch_draft_and_keeps_links_pinned() {
     let rel = "writing-inbox/plan.md";
     let full = format!("{NOTEBOOK}/{rel}");
     let body = "# Plan\n\nShip the unified tile with [other](/knowledge/other.md).\n";
@@ -64,10 +64,10 @@ fn markdown_tile_switches_between_read_and_edit_shares_batch_draft_and_keeps_lin
         "tile_session_id": "s-a",
     });
     let mut world = start_with(&disk, Some(row(vec![pane("a"), tile])));
-    let existing_read_mark = json!({
+    let existing_mark = json!({
         "id": "m-read-1",
         "type": "comment",
-        "text": "Earlier read-mode note.",
+        "text": "Earlier note.",
         "created_at": 1,
         "anchor": {
             "block_id": "b1-paragraph",
@@ -81,7 +81,7 @@ fn markdown_tile_switches_between_read_and_edit_shares_batch_draft_and_keeps_lin
             "content_hash": "hash-read-1"
         }
     });
-    let _drafts = super::agent::serve_annotations_with(&world, vec![existing_read_mark]);
+    let _drafts = super::agent::serve_annotations_with(&world, vec![existing_mark]);
     world.daemon.emit(attn_protocol::DesktopTileContentMessage {
         desktop_id: DESKTOP.into(),
         tile_id: "m".into(),
@@ -96,51 +96,19 @@ fn markdown_tile_switches_between_read_and_edit_shares_batch_draft_and_keeps_lin
         world
             .screen()
             .find(Target::key("tile.m.document.mode.read"))
-            .is_some()
+            .is_none()
+            && world
+                .screen()
+                .find(Target::key("tile.m.document.mode.edit"))
+                .is_none(),
+        "unified markdown tile has no Read | Edit mode switch"
     );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("tile.m.document.mode.edit"))
-            .is_some()
-    );
-
-    world.gesture(|d| d.click(Target::key("tile.m.document.mode.edit")));
-    world.settle();
-    let switched = world.daemon.sent_of("desktop_update_tile").pop().unwrap();
-    assert_eq!(switched["tile_id"], json!("m"));
-    let switched_params: Value =
-        serde_json::from_str(switched["tile_params"].as_str().unwrap()).unwrap();
-    assert_eq!(switched_params, json!({ "path": full, "mode": "edit" }));
-
-    let edit_tree = row(vec![
-        pane("a"),
-        json!({
-            "type": "tile",
-            "tile_id": "m",
-            "tile_kind": "markdown",
-            "tile_params": json!({ "path": full, "mode": "edit" }).to_string(),
-            "tile_session_id": "s-a",
-        }),
-    ]);
-    let mut edit_desktop = desktop(edit_tree, 2);
-    edit_desktop.active_pane_id = "m".into();
-    world.daemon.emit(ProfileArrangementChangedMessage {
-        profile: Profile {
-            id: "work".into(),
-            name: "Work".into(),
-            current_desktop_id: DESKTOP.into(),
-            ..Profile::default()
-        },
-        desktops: vec![edit_desktop],
-        ..ProfileArrangementChangedMessage::new()
-    });
-    world.settle();
     assert!(
         world
             .screen()
             .find(Target::key("notebook.tile.m.editor"))
-            .is_some()
+            .is_some(),
+        "plain markdown tile mounts directly in the unified editor"
     );
     assert!(
         world
@@ -157,9 +125,18 @@ fn markdown_tile_switches_between_read_and_edit_shares_batch_draft_and_keeps_lin
         "pinned markdown tile omits the redundant sheet header row"
     );
 
+    world.gesture(|d| d.click(Target::key("/knowledge/other.md")));
+    world.settle();
+    let opened = world.daemon.sent_of("open_markdown");
+    assert!(
+        opened
+            .iter()
+            .any(|m| m["path"] == json!(format!("{NOTEBOOK}/knowledge/other.md"))),
+        "plain click on root-absolute Notebook link opens via open_markdown: {opened:?}"
+    );
+
     world.gesture(|d| {
-        d.click(Target::key("notebook.tile.m.editor"));
-        d.press("mod+up");
+        d.click(Target::key("notebook.tile.m.editor.line.0"));
         d.press("down");
         d.press("down");
         d.press("shift+end");
@@ -186,22 +163,6 @@ fn markdown_tile_switches_between_read_and_edit_shares_batch_draft_and_keeps_lin
             .is_empty()
     );
 
-    let is_mac = rune::KeyPlatform::current() == rune::KeyPlatform::Mac;
-    let toggle_chord = if is_mac {
-        "mod+alt+e"
-    } else {
-        "mod+alt+shift+e"
-    };
-    world.gesture(|d| {
-        d.press(toggle_chord);
-    });
-    world.settle();
-    let toggled = world.daemon.sent_of("desktop_update_tile");
-    assert!(
-        toggled.iter().any(|m| m["tile_params"] == json!(full)),
-        "toggleMode chord switches back to Read instead of inserting backticks"
-    );
-
     world
         .automate("run", json!({ "name": "file.open" }))
         .unwrap();
@@ -219,42 +180,9 @@ fn markdown_tile_switches_between_read_and_edit_shares_batch_draft_and_keeps_lin
     world.gesture(|d| d.press("escape"));
     world.settle();
 
-    world.gesture(|d| d.click(Target::key("tile.m.document.mode.read")));
-    world.settle();
-    let back_to_read = world.daemon.sent_of("desktop_update_tile").pop().unwrap();
-    assert_eq!(back_to_read["tile_params"], json!(full));
-
-    arrange(
-        &mut world,
-        row(vec![
-            pane("a"),
-            json!({
-                "type": "tile",
-                "tile_id": "m",
-                "tile_kind": "markdown",
-                "tile_params": full,
-                "tile_session_id": "s-a",
-            }),
-        ]),
-        3,
-    );
-    assert_eq!(
-        world
-            .screen()
-            .find(Target::key("tile.m.document.send"))
-            .and_then(|n| n.name)
-            .as_deref(),
-        Some("Send 2 to Agent a"),
-        "both Read-mode and Edit-mode marks stay in the shared draft after returning to Read mode"
-    );
-    world.gesture(|d| d.click(Target::role("link").name("other")));
-    world.settle();
-    let opened = world.daemon.sent_of("open_markdown");
     assert!(
-        opened
-            .iter()
-            .any(|m| m["path"] == json!(format!("{NOTEBOOK}/knowledge/other.md"))),
-        "root-absolute Notebook link resolves against notebook.root in Read mode: {opened:?}"
+        world.daemon.sent_of("desktop_update_tile").is_empty(),
+        "no mode toggle update is ever sent"
     );
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
@@ -517,42 +445,6 @@ fn fullscreen_notebook_handles_history_key_chords_through_layer_routing() {
 }
 
 #[test]
-fn an_edit_mode_markdown_tile_on_a_file_outside_the_notebook_follows_the_file_when_it_changes_on_disk()
- {
-    let disk = Disk::with(&[("plan.md", PLAN)]);
-    let tile = json!({
-        "type": "tile",
-        "tile_id": "m",
-        "tile_kind": "markdown",
-        "tile_params": json!({ "path": "/work/a/plan.md", "mode": "edit" }).to_string(),
-        "tile_session_id": "s-a",
-    });
-    let mut world = start_with(&disk, Some(row(vec![pane("a"), tile])));
-    assert!(shows_line(&world, "Ship it."));
-    let watches = world.daemon.sent_of("fs_watch");
-    assert_eq!(watches.len(), 1, "{watches:?}");
-    assert_eq!(watches[0]["root"], "/work/a");
-    assert_eq!(watches[0]["path"], "plan.md");
-
-    disk.put("plan.md", "# Plan\n\nThe agent rewrote this.\n");
-    world.daemon.emit(FsChangedMessage {
-        paths: vec!["plan.md".into()],
-        origin: "agent".into(),
-        root: "/private/work/a".into(),
-        ..FsChangedMessage::new()
-    });
-    world.settle();
-    assert!(
-        shows_line(&world, "The agent rewrote this."),
-        "the editor shows what the agent wrote: {}",
-        world.screen()
-    );
-    assert!(world.daemon.sent_of("fs_write").is_empty());
-    world.advance(Duration::from_secs(1));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn clicking_search_button_on_unfocused_editor_tile_focuses_finder() {
     let disk = Disk::with(&[
         ("knowledge/index.md", "# Index\n"),
@@ -619,136 +511,79 @@ fn clicking_search_button_on_unfocused_editor_tile_focuses_finder() {
 }
 
 #[test]
-fn pinned_external_markdown_tile_watches_only_its_file_resolves_links_and_keeps_edit_on_conflict() {
+fn pinned_external_markdown_tile_uses_tile_document_write_resolves_links_and_keeps_edit_on_conflict()
+ {
     let external_root = "/outside/docs";
     let full = format!("{external_root}/spec.md");
-    let body = Arc::new(Mutex::new(
-        "# Spec\n\n[readme](../README.md)\n[script](./script.sh)\n".to_owned(),
-    ));
     let conflict = Arc::new(Mutex::new(false));
+    let writes: Arc<Mutex<Vec<Value>>> = Default::default();
     let disk = Disk::default();
-    let edit_tile = json!({
+    let tile = json!({
         "type": "tile",
         "tile_id": "m",
         "tile_kind": "markdown",
-        "tile_params": json!({ "path": full, "mode": "edit" }).to_string(),
+        "tile_params": json!({ "path": full }).to_string(),
         "tile_session_id": "s-a",
     });
     let mut world = start_with(&disk, Some(row(vec![pane("a")])));
-    let read_body = body.clone();
-    world.daemon.on("fs_read", move |r| {
-        let root = r["root"].as_str().unwrap_or("");
-        let path = r["path"].as_str().unwrap_or("");
-        if root == external_root && path == "spec.md" {
-            let content = read_body.lock().unwrap().clone();
-            return json!({
-                "event": "fs_read_result",
-                "request_id": r["request_id"],
-                "success": true,
-                "result": {
-                    "path": path,
-                    "content": content,
-                    "hash": hash(&content),
-                },
-            });
-        }
-        json!({
-            "event": "fs_read_result",
-            "request_id": r["request_id"],
-            "success": false,
-            "error": "not found",
-        })
-    });
-    world.daemon.on("fs_watch", |r| {
-        json!({
-            "event": "fs_watch_result",
-            "request_id": r["request_id"],
-            "success": true,
-            "root": r["root"],
-        })
-    });
     let conflict_flag = conflict.clone();
-    let write_body = body.clone();
-    world.daemon.on("fs_write", move |r| {
+    let writes_seen = writes.clone();
+    world.daemon.on("tile_document_write", move |r| {
+        writes_seen.lock().unwrap().push(r.clone());
         if *conflict_flag.lock().unwrap() {
             return json!({
-                "event": "fs_write_result",
+                "event": "tile_document_write_result",
                 "request_id": r["request_id"],
                 "success": true,
-                "result": {
-                    "path": r["path"],
-                    "conflict": true,
-                    "current_hash": "other-writer-hash",
-                },
+                "conflict": true,
+                "current_hash": "other-writer-hash",
             });
         }
         let content = r["content"].as_str().unwrap_or("").to_owned();
-        *write_body.lock().unwrap() = content.clone();
         json!({
-            "event": "fs_write_result",
+            "event": "tile_document_write_result",
             "request_id": r["request_id"],
             "success": true,
-            "result": {
-                "path": r["path"],
-                "conflict": false,
-                "hash": hash(&content),
-            },
+            "conflict": false,
+            "hash": hash(&content),
         })
     });
-    arrange(&mut world, row(vec![pane("a"), edit_tile]), 2);
-
-    let watches = world.daemon.sent_of("fs_watch");
-    assert!(
-        watches
-            .iter()
-            .any(|m| m["root"] == json!(external_root) && m["path"] == json!("spec.md")),
-        "expected non-recursive single-file fs_watch for spec.md, got {watches:?}"
-    );
-    let reads_before = world.daemon.sent_of("fs_read").len();
-    world.daemon.emit(FsChangedMessage {
-        root: external_root.into(),
-        origin: "external".into(),
-        paths: vec!["sibling.md".into()],
-        ..FsChangedMessage::new()
+    arrange(&mut world, row(vec![pane("a"), tile]), 2);
+    let initial = "# Spec\n\n[readme](../README.md)\n[script](./script.sh)\n";
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: full.clone(),
+        content: initial.into(),
+        hash: Some("h-init".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
     });
     world.settle();
-    assert_eq!(
-        world.daemon.sent_of("fs_read").len(),
-        reads_before,
-        "sibling change must not reload pinned external file"
-    );
 
-    *body.lock().unwrap() =
-        "# Spec\n\nReloaded\n[readme](../README.md)\n[script](./script.sh)\n".to_owned();
-    world.daemon.emit(FsChangedMessage {
-        root: external_root.into(),
-        origin: "external".into(),
-        paths: vec!["spec.md".into()],
-        ..FsChangedMessage::new()
+    assert!(world.daemon.sent_of("fs_watch").is_empty());
+    assert!(world.daemon.sent_of("fs_read").is_empty());
+
+    let reloaded = "# Spec\n\nReloaded\n[readme](../README.md)\n[script](./script.sh)\n";
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: full.clone(),
+        content: reloaded.into(),
+        hash: Some("h-reloaded".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
     });
     world.settle();
     assert!(
         shows_line(&world, "Reloaded"),
         "target file change reloads pinned external file"
     );
+    assert!(world.daemon.sent_of("tile_document_write").is_empty());
+    assert!(world.daemon.sent_of("fs_write").is_empty());
 
-    let cmd_mods = rune::Mods {
-        cmd: true,
-        logo: mac(),
-        ctrl: !mac(),
-        ..rune::Mods::default()
-    };
-    let click_label = |world: &mut World, label: &str| {
-        let [x, y, _, height] = world
-            .screen()
-            .bounds(Target::role("label").name(label))
-            .unwrap_or_else(|| panic!("link label {label:?} is on screen:\n{}", world.screen()));
-        world.gesture(|d| d.hold(cmd_mods));
-        world.gesture(|d| d.click_at((x + 2.0, y + height / 2.0)));
-        world.gesture(|d| d.hold(rune::Mods::default()));
-        world.settle();
-    };
-    click_label(&mut world, "readme");
+    world.gesture(|d| d.click(Target::key("../README.md")));
+    world.settle();
     let opened = world.daemon.sent_of("open_markdown");
     assert_eq!(
         opened.len(),
@@ -757,7 +592,8 @@ fn pinned_external_markdown_tile_watches_only_its_file_resolves_links_and_keeps_
     );
     assert_eq!(opened[0]["path"], json!("/outside/README.md"));
 
-    click_label(&mut world, "script");
+    world.gesture(|d| d.click(Target::key("./script.sh")));
+    world.settle();
     assert_eq!(
         world.daemon.sent_of("open_markdown").len(),
         1,
@@ -767,26 +603,60 @@ fn pinned_external_markdown_tile_watches_only_its_file_resolves_links_and_keeps_
     *conflict.lock().unwrap() = true;
     world.gesture(|d| {
         d.click(Target::key("notebook.tile.m.editor"));
-        d.press("mod+down");
-        d.type_text("\nDirty local edit.");
+        d.press("mod+up");
+        d.press("down");
+        d.press("down");
+        d.press("end");
+        d.type_text(" dirty");
     });
+    world.advance(Duration::from_secs(1));
     world.settle();
-    let updates_before = world.daemon.sent_of("desktop_update_tile").len();
-    world.gesture(|d| d.click(Target::key("tile.m.document.mode.read")));
-    world.settle();
-    assert_eq!(
-        world.daemon.sent_of("desktop_update_tile").len(),
-        updates_before,
-        "save conflict on Edit to Read must stay in Edit mode"
-    );
+    assert_eq!(writes.lock().unwrap().len(), 1);
+    assert_eq!(writes.lock().unwrap()[0]["path"], json!(full));
+    assert!(writes.lock().unwrap()[0].get("host").is_none());
+    assert_eq!(writes.lock().unwrap()[0]["base_hash"], json!("h-reloaded"));
     assert!(
         world
             .screen()
             .find(Target::key("notebook.tile.m.document.conflict"))
             .is_some(),
-        "conflict notice stays visible when switching to Read fails"
+        "conflict notice shows on hash mismatch"
     );
-    world.advance(Duration::from_secs(10));
+    assert!(
+        writes.lock().unwrap()[0]["content"]
+            .as_str()
+            .is_some_and(|c| c.contains("Reloaded dirty")),
+        "write carried local edit: {:?}",
+        writes.lock().unwrap()[0]
+    );
+    assert!(
+        shows_line(&world, "Reloaded dirty"),
+        "conflict keeps local edit on screen:\n{}",
+        world.screen()
+    );
+
+    *conflict.lock().unwrap() = false;
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.document.overwrite")));
+    world.settle();
+    let sent = writes.lock().unwrap();
+    assert_eq!(
+        sent.len(),
+        2,
+        "overwrite retries tile_document_write: {sent:?}"
+    );
+    assert_eq!(sent[1]["base_hash"], json!("other-writer-hash"));
+    assert!(sent[1].get("host").is_none());
+    drop(sent);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.m.document.conflict"))
+            .is_none(),
+        "conflict clears after overwrite succeeds"
+    );
+    assert!(world.daemon.sent_of("fs_write").is_empty());
+    world.advance(Duration::from_secs(4));
+    world.settle();
     assert!(world.runtime_is_at_rest());
 }
 
@@ -980,19 +850,17 @@ fn edit_mode_supports_quick_labels_picker_deletions_inspection_and_cross_mode_sy
         .expect("i-agree mark id")
         .to_owned();
 
-    arrange(&mut world, row(vec![pane("a"), edit_tile("read")]), 2);
-    for sentence in ["Alpha sentence.", "Beta sentence.", "Gamma sentence."] {
-        assert!(
-            world
-                .screen()
-                .find(Target::role("button").name(sentence))
-                .is_some(),
-            "mark for {sentence:?} saved in Edit mode renders in Read mode:\n{}",
-            world.screen()
-        );
-    }
-
-    arrange(&mut world, row(vec![pane("a"), edit_tile("edit")]), 3);
+    let struck: Vec<_> = world
+        .runtime()
+        .elements()
+        .into_iter()
+        .filter(|e| !e.strikes.is_empty())
+        .filter_map(|e| e.text)
+        .collect();
+    assert!(
+        struck.iter().any(|t| t == "Gamma sentence."),
+        "deletion mark paints inline strikethrough: {struck:?}"
+    );
     world.gesture(|d| {
         d.click(Target::key("notebook.tile.m.editor"));
         d.press("mod+up");
@@ -1136,6 +1004,14 @@ fn sync_epoch() -> u64 { 42 }
         "tile_session_id": "s-a",
     });
     let mut world = start_with(&disk, Some(row(vec![pane("a"), tile])));
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: full.clone(),
+        content: body.into(),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
     world.settle();
 
     let screen = world.screen();
@@ -1301,14 +1177,13 @@ fn sync_epoch() -> u64 { 42 }
 fn outpost_markdown_tile_edits_saves_handles_conflict_and_follows_remote_changes() {
     let host = "outpost-far";
     let path = "/srv/notes/plan.md";
-    let read_params = json!({ "host": host, "path": path }).to_string();
-    let edit_params = json!({ "host": host, "path": path, "mode": "edit" }).to_string();
+    let tile_params = json!({ "host": host, "path": path }).to_string();
     let disk = Disk::with(&[]);
     let tile = json!({
         "type": "tile",
         "tile_id": "m",
         "tile_kind": "markdown",
-        "tile_params": read_params,
+        "tile_params": tile_params,
         "tile_session_id": "s-a",
     });
     let mut world = start_with(&disk, Some(row(vec![pane("a"), tile])));
@@ -1360,40 +1235,13 @@ fn outpost_markdown_tile_edits_saves_handles_conflict_and_follows_remote_changes
     });
     world.settle();
 
-    world.gesture(|d| d.click(Target::key("tile.m.document.mode.edit")));
-    world.settle();
-    let switched = world.daemon.sent_of("desktop_update_tile").pop().unwrap();
-    let switched_params: Value =
-        serde_json::from_str(switched["tile_params"].as_str().unwrap()).unwrap();
-    assert_eq!(
-        switched_params,
-        json!({ "host": host, "path": path, "mode": "edit" })
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.m.editor"))
+            .is_some(),
+        "outpost markdown tile mounts directly in the unified editor without a mode switch"
     );
-
-    let edit_tree = row(vec![
-        pane("a"),
-        json!({
-            "type": "tile",
-            "tile_id": "m",
-            "tile_kind": "markdown",
-            "tile_params": edit_params,
-            "tile_session_id": "s-a",
-        }),
-    ]);
-    let mut edit_desktop = desktop(edit_tree, 2);
-    edit_desktop.active_pane_id = "m".into();
-    world.daemon.emit(ProfileArrangementChangedMessage {
-        profile: Profile {
-            id: "work".into(),
-            name: "Work".into(),
-            current_desktop_id: DESKTOP.into(),
-            ..Profile::default()
-        },
-        desktops: vec![edit_desktop],
-        ..ProfileArrangementChangedMessage::new()
-    });
-    world.settle();
-
     assert!(
         world.daemon.sent_of("fs_watch").is_empty(),
         "remote outpost tile relies on tile_documents_watch instead of local fs_watch"
@@ -1542,6 +1390,147 @@ fn outpost_markdown_tile_edits_saves_handles_conflict_and_follows_remote_changes
         json!("# Remote Plan\n\nUpdated on outpost. draft\n")
     );
     world.advance(Duration::from_secs(3));
+    world.settle();
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn unified_editor_supports_copy_code_collapsible_details_and_readonly_review_tiles() {
+    let body = "\
+# Parity
+
+```rust
+let answer = 42;
+```
+
+<details>
+<summary>Show design</summary>
+
+Inside details body.
+
+</details>
+";
+    let disk = Disk::default();
+    let plain = json!({
+        "type": "tile",
+        "tile_id": "m",
+        "tile_kind": "markdown",
+        "tile_params": json!({ "path": "/work/a/parity.md" }).to_string(),
+        "tile_session_id": "s-a",
+    });
+    let review = json!({
+        "type": "tile",
+        "tile_id": "r",
+        "tile_kind": "markdown",
+        "tile_params": json!({ "path": "/work/a/review.md" }).to_string(),
+        "tile_session_id": "s-a",
+    });
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), plain, review])));
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: "/work/a/parity.md".into(),
+        content: body.into(),
+        hash: Some("h-1".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "r".into(),
+        tile_kind: "markdown".into(),
+        path: "/work/a/review.md".into(),
+        content: "---\nattn: review\n---\n# Review\n".into(),
+        review: Some(attn_protocol::ReviewBundle::default()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.r.editor"))
+            .is_none(),
+        "review bundle tiles stay read-only without mounting an editor"
+    );
+
+    world.gesture(|d| d.click(Target::role("button").name("Copy code")));
+    world.settle();
+    assert_eq!(
+        world.clipboard.text().map(|t| t.to_string()).as_deref(),
+        Some("let answer = 42;"),
+        "Copy code copies raw code contents"
+    );
+    assert!(
+        !shows_line(&world, "```rust"),
+        "Copy code must not expand the collapsed code block"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::role("button").name("Copied!"))
+            .is_some(),
+        "Copy code flips to copied state:\n{}",
+        world.screen()
+    );
+    world.advance(Duration::from_secs(3));
+    world.settle();
+
+    let summary = Target::role("button").name("Show design");
+    assert!(world.screen().get(summary.clone()).is("collapsed"));
+    assert!(
+        world
+            .screen()
+            .find(Target::role("label").name("Inside details body."))
+            .is_none()
+    );
+    world.gesture(|d| d.click(summary.clone()));
+    world.settle();
+    assert!(world.screen().get(summary.clone()).is("expanded"));
+    assert!(
+        world
+            .screen()
+            .find(Target::role("label").name("Inside details body."))
+            .is_some()
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.m.editor.line.0"));
+        d.press("end");
+        d.type_text("!");
+    });
+    world.settle();
+    assert!(
+        world.screen().get(summary).is("expanded"),
+        "editing above a <details> block preserves its open fold state"
+    );
+
+    world.gesture(|d| d.click(Target::role("button").name("Edit disclosure")));
+    world.settle();
+    assert!(
+        shows_line(&world, "<details>"),
+        "clicking hover Edit disclosure button enters raw <details> source:\n{}",
+        world.screen()
+    );
+
+    world.gesture(|d| {
+        d.press("shift+end");
+        d.press("escape");
+    });
+    world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor"),
+        "first Escape collapses selection while keeping editor focus"
+    );
+    world.gesture(|d| d.press("escape"));
+    world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("tile.m.document"),
+        "second Escape blurs tile editor back to reading"
+    );
+    world.advance(Duration::from_secs(4));
     world.settle();
     assert!(world.runtime_is_at_rest());
 }

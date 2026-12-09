@@ -17,7 +17,7 @@ func (d *Daemon) handleAsksViewShow(client *wsClient, msg *protocol.AsksViewShow
 		}
 		shown = &desktopMarkdownTile{
 			key:    desktopTileKey{desktopID: protocol.Deref(msg.DesktopID), tileID: tile},
-			params: d.wireTileParamsWithMode(document, ""),
+			params: d.wireTileParams(document),
 		}
 	}
 	client.arrangementMu.Lock()

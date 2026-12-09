@@ -14,6 +14,7 @@ use crate::State;
 #[derive(Clone, Debug)]
 pub(crate) struct Find {
     pub(crate) query: TextEdit,
+    pub(crate) return_to_reader: bool,
 }
 
 impl Editor {
@@ -105,8 +106,20 @@ pub(crate) fn open(editor: &mut Editor, key: &str, tx: &mut Tx) {
         (Some(find), None) => find.query.clone(),
         (None, None) => TextEdit::new(""),
     };
-    editor.find = Some(Find { query });
+    editor.find = Some(Find {
+        query,
+        return_to_reader: false,
+    });
     tx.focus(field_key(key), false);
+}
+
+/// Opens the bar from unfocused reading mode so closing it (and Enter with vim keys on) hands the
+/// keyboard back to reading instead of placing a live editing caret.
+pub(crate) fn open_for_reader(editor: &mut Editor, key: &str, tx: &mut Tx) {
+    open(editor, key, tx);
+    if let Some(find) = editor.find.as_mut() {
+        find.return_to_reader = true;
+    }
 }
 
 /// The find bar over the editor keyed `key`, while it is open.
@@ -183,7 +196,17 @@ fn on_key(
     tx: &mut Tx,
 ) -> bool {
     match &ev.key {
-        Key::Enter => step(state, key, access, ev.mods.shift, tx),
+        Key::Enter => {
+            step(state, key, access, ev.mods.shift, tx);
+            if crate::vim::enabled(&state.facts.settings)
+                && let Some(editor) = access(state, key)
+                && editor.find.as_ref().is_some_and(|f| f.return_to_reader)
+            {
+                editor.focused = false;
+                tx.blur();
+                state.notebook.revision += 1;
+            }
+        }
         Key::Command('g') => step(state, key, access, ev.mods.shift, tx),
         Key::Escape => close(state, key, access, tx),
         _ => return false,
@@ -200,11 +223,16 @@ fn step(state: &mut State, key: &str, access: super::view::Access, back: bool, t
     state.notebook.revision += 1;
 }
 
-fn close(state: &mut State, key: &str, access: super::view::Access, tx: &mut Tx) {
+pub(crate) fn close(state: &mut State, key: &str, access: super::view::Access, tx: &mut Tx) {
     if let Some(editor) = access(state, key) {
-        editor.find = None;
-        editor.focused = true;
-        tx.focus(key.to_owned(), false);
+        let reader = editor.find.take().is_some_and(|f| f.return_to_reader);
+        if reader {
+            editor.focused = false;
+            tx.blur();
+        } else {
+            editor.focused = true;
+            tx.focus(key.to_owned(), false);
+        }
     }
     state.notebook.revision += 1;
 }

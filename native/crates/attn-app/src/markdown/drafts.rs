@@ -340,7 +340,11 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         .drafts
         .drafts
         .values()
-        .flat_map(|d| d.read_due.into_iter().chain(d.save_due))
+        .flat_map(|d| {
+            let read = (!d.reading).then_some(d.read_due).flatten();
+            let save = (d.hydrated && !d.saving).then_some(d.save_due).flatten();
+            read.into_iter().chain(save)
+        })
         .fold(f64::INFINITY, f64::min);
     if wake.is_finite() {
         tx.wake_at(wake);
@@ -546,14 +550,17 @@ pub(crate) fn add_mark<F>(
     F: FnOnce(&mut State, Result<(), String>, &mut Tx) + 'static,
 {
     let uri = source.uri();
-    let hydrated = state
-        .drafts
-        .drafts
-        .entry(uri.clone())
-        .or_insert_with(|| Draft::new(source))
-        .hydrated;
+    let existed = state.drafts.drafts.contains_key(&uri);
+    let (hydrated, waiting_retry) = {
+        let draft = state
+            .drafts
+            .drafts
+            .entry(uri.clone())
+            .or_insert_with(|| Draft::new(source));
+        (draft.hydrated, existed && draft.read_due.is_some())
+    };
     let asked = uri.clone();
-    let put = move |state: &mut State, done: F, tx: &mut Tx| {
+    let put = move |state: &mut State, save_immediately: bool, done: F, tx: &mut Tx| {
         let now = tx.clock();
         let Some(draft) = state.drafts.get_mut(&uri) else {
             return done(state, Err("The note's annotations went away".into()), tx);
@@ -561,17 +568,22 @@ pub(crate) fn add_mark<F>(
         draft.marks.push(mark);
         draft.changed(now);
         state.drafts.revision += 1;
-        save_now(state, &uri, tx);
+        if save_immediately {
+            save_now(state, &uri, tx);
+        }
         done(state, Ok(()), tx);
     };
     if hydrated {
-        return put(state, done, tx);
+        return put(state, true, done, tx);
+    }
+    if waiting_retry {
+        return put(state, false, done, tx);
     }
     fetch(
         state,
         &asked,
         move |state, read, tx| match read {
-            true => put(state, done, tx),
+            true => put(state, true, done, tx),
             false => done(
                 state,
                 Err("Could not read the note's annotations — try again".into()),

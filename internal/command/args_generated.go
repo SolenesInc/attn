@@ -822,7 +822,6 @@ type OnboardingAgainArgs struct {
 type OpenArgs struct {
 	Path string `json:"path,omitempty"`
 	Seed string `json:"seed,omitempty"`
-	Mode string `json:"mode,omitempty"`
 }
 
 type PRRecordArgs struct {

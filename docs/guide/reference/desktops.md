@@ -79,21 +79,25 @@ when the desktop has none. A desktop has one browser tile.
 Drag a tile to rearrange it on the desktop. Drag it over a desktop in the
 sidebar to switch to that desktop and drop it there.
 
-In a markdown tile in Read mode or a seed tile, Cmd+F (Ctrl+Shift+F on Linux) finds text in
+In a markdown tile or a seed tile, Cmd+F (Ctrl+Shift+F on Linux) finds text in
 the document, or in the seed's plan. Enter and Shift+Enter step to the next and
-previous match and give the keys back to the document, and Esc closes the find
-bar. Switching a markdown tile to Edit mode closes the find bar.
+previous match, and Esc closes the find bar. In a markdown tile, Esc while the
+editor has a selection collapses it first; a second Esc blurs the editor back
+to document reading.
 
 To read documents with vim keys, turn on **Read documents with vim keys** in
 **Settings → Appearance**, or run "Turn on vim keys for documents" from the
 command palette, or `attn settings set vim_mode_enabled true`. It is off by
-default. Then, in the markdown tile (in Read mode) or seed tile that has the keyboard, j and k scroll
+default. Then, in an unfocused markdown tile or seed tile that has the keyboard, j and k scroll
 a line, Ctrl+D and Ctrl+U scroll half a page, gg and G go to the top and the
 bottom, and ]] and [[ go to the next and previous heading, a seed's sections
-included. / opens the find bar, and n and N step through its matches. In a seed
+included. / opens the find bar (Enter hands the keyboard back so n and N step
+through its matches), and i in a markdown tile focuses the editor to start
+typing (Esc returns to reading keys). In a seed
 tile, Esc closes the find bar first; with the bar closed, Esc goes up to the
-seed's plot. The keys never reach a terminal, a text field or a browser page, and
-selecting text and typing still starts a comment. A review document takes vim
+seed's plot. The keys never reach a terminal, a text field, a focused markdown
+editor, or a browser page; in read-only seed and review prose, selecting text
+and typing still starts a comment. A review document takes vim
 keys whether or not this is on; see [Code review](code-review.md).
 
 The garden splits these keys between its list and the seed it shows. In the

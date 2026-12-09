@@ -76,6 +76,8 @@ pub(crate) struct Editor {
     /// The room the page leaves before the lines, where the caret's block hangs its marks when
     /// they fit; none on a page too narrow for a gutter. Set with `width`, as laid out.
     pub(crate) gutter: f32,
+    /// Row index range currently intersecting the scroll viewport (via `on_visible_rows`).
+    pub(crate) visible_rows: std::ops::Range<usize>,
     /// What an input method is composing at the caret, drawn there and never saved.
     pub(crate) preedit: Option<String>,
     /// The notes the links point at that the daemon said are missing, and every note asked
@@ -194,6 +196,7 @@ impl Editor {
             width: 600.0,
             page_width: 600.0,
             gutter: 0.0,
+            visible_rows: 0..0,
             preedit: None,
             missing: Default::default(),
             dir: String::new(),
@@ -217,6 +220,10 @@ impl Editor {
 
     pub(crate) fn text(&self) -> String {
         self.doc.text()
+    }
+
+    pub(crate) fn dir(&self) -> &str {
+        &self.dir
     }
 
     /// What each line is; read again after the text changes.

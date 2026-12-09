@@ -80,7 +80,7 @@ pub(crate) fn open_fullscreen(state: &mut State, tx: &mut Tx) {
 }
 
 fn start_fullscreen(state: &mut State, tx: &mut Tx) {
-    let changes = changes_of(state, None, None);
+    let changes = changes_of(state, None);
     state.notebook.fullscreen = Some(Surface::new(None, notebook_root(state), changes));
     let id = SurfaceId::Fullscreen;
     io::list(state, &id, "", tx);
@@ -229,37 +229,10 @@ pub(crate) fn show_note(state: &mut State, path: &str, tx: &mut Tx) -> bool {
                 if tile_path != full || crate::markdown::host_from_params(params).is_some() {
                     return None;
                 }
-                let key = attn_client::TileKey {
-                    desktop: desktop_id.clone(),
-                    tile: leaf.id.clone(),
-                };
-                let editable = crate::markdown::editable_markdown_tile(
-                    params,
-                    state.facts.tile_contents.get(&key),
-                )
-                .is_some();
-                Some((
-                    leaf.id.clone(),
-                    crate::markdown::is_edit_mode(params),
-                    editable,
-                ))
+                Some(leaf.id.clone())
             })
     });
-    if let Some((tile, editing, editable)) = md_tile {
-        if !editing
-            && editable
-            && let Some(full) = full
-        {
-            crate::markdown::set_mode(
-                state,
-                desktop_id.clone(),
-                tile.clone(),
-                full,
-                None,
-                true,
-                tx,
-            );
-        }
+    if let Some(tile) = md_tile {
         crate::desktop::show_leaf(state, &desktop_id, &tile, tx);
         return true;
     }
@@ -273,31 +246,6 @@ pub(crate) fn show_note(state: &mut State, path: &str, tx: &mut Tx) -> bool {
     };
     crate::desktop::show_leaf(state, &desktop_id, &tile, tx);
     true
-}
-
-/// Flushes unsaved edits (waiting for in-flight live-doc ops while connected) before running `then`.
-pub(crate) fn flush_before(
-    state: &mut State,
-    tile: &str,
-    tx: &mut Tx,
-    then: impl FnOnce(&mut State, &mut Tx) + 'static,
-) {
-    let id = SurfaceId::Tile(tile.to_owned());
-    live_docs::flush(state, &id);
-    if state.facts.connection == attn_client::Connection::Connected
-        && let Some(key) = state
-            .notebook
-            .surface(&id)
-            .and_then(Surface::open)
-            .and_then(|o| o.live)
-        && !state.notebook.live.settled(key)
-        && !state.notebook.live.stopped(key)
-    {
-        state.notebook.after_save.insert(id, Box::new(then));
-        live_docs::follow(state, tx);
-        return;
-    }
-    io::leave_then(state, &id, tx, then);
 }
 
 /// Resolved absolute paths (with optional outpost host) of markdown files currently open across
@@ -337,9 +285,7 @@ pub(crate) fn open_markdown_paths(state: &State) -> Vec<(String, Option<String>)
                         None,
                     )
                 }),
-            Home::Remote { host, root } => {
-                Some((model::join_posix(root, &open.path), Some(host.clone())))
-            }
+            Home::Tile { host, root } => Some((model::join_posix(root, &open.path), host.clone())),
         };
         if let Some(entry) = entry
             && !out.contains(&entry)
@@ -427,51 +373,26 @@ fn tile_root(state: &State) -> Option<String> {
         .then_some(directory)
 }
 
-pub(super) fn watch_file(surface: &Surface) -> Option<String> {
-    surface
-        .pinned
-        .then(|| surface.path())
-        .flatten()
-        .filter(|path| !path.is_empty())
-        .map(str::to_owned)
-}
-
-pub(super) fn resolved_watch_root(state: &State, root: &str, pinned_file: Option<&str>) -> String {
-    let from_file = pinned_file.and_then(|file| {
-        state
-            .notebook
-            .watches
-            .get(&(root.to_owned(), Some(file.to_owned())))
-            .and_then(Option::as_deref)
-    });
-    from_file
-        .or_else(|| {
-            state
-                .notebook
-                .watches
-                .get(&(root.to_owned(), None))
-                .and_then(Option::as_deref)
-        })
+pub(super) fn resolved_watch_root(state: &State, root: &str) -> String {
+    state
+        .notebook
+        .watches
+        .get(&(root.to_owned(), None))
+        .and_then(Option::as_deref)
         .unwrap_or(root)
         .to_owned()
 }
 
-fn changes_of(state: &State, root: Option<&str>, pinned_external_file: Option<&str>) -> u64 {
-    match (root, pinned_external_file.filter(|p| !p.is_empty())) {
-        (Some(_), Some(_)) => state.facts.file_change_events.seq,
-        (Some(root), None) => {
-            let key = resolved_watch_root(state, root, None);
-            state.facts.file_changes.get(&key).copied().unwrap_or(0)
-        }
-        (None, _) => {
-            let key = notebook_root(state).unwrap_or_default();
-            state.facts.file_changes.get(&key).copied().unwrap_or(0)
-        }
-    }
+fn changes_of(state: &State, root: Option<&str>) -> u64 {
+    let key = match root {
+        Some(root) => resolved_watch_root(state, root),
+        None => notebook_root(state).unwrap_or_default(),
+    };
+    state.facts.file_changes.get(&key).copied().unwrap_or(0)
 }
 
-/// The tiles this window shows in the editor: folder `notebook` tiles and `markdown` tiles in
-/// Edit mode (pinned to their file).
+/// The tiles this window shows in the editor: folder `notebook` tiles and plain `markdown` tiles
+/// (pinned to their file, both home and outpost; reviews and views render in their own readers).
 fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
     let Some((desktop, leaves)) = crate::desktop::drawn_leaves(state) else {
         return Vec::new();
@@ -488,15 +409,25 @@ fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
             }
             match leaf.tile()? {
                 ("notebook", params) => Some((leaf.id.clone(), Params::parse(params), false, None)),
-                ("markdown", params) if crate::markdown::is_edit_mode(params) => {
+                ("markdown", params) => {
                     let key = attn_client::TileKey {
                         desktop: desktop.id.clone(),
                         tile: leaf.id.clone(),
                     };
-                    let (path, host) = crate::markdown::editable_markdown_tile(
-                        params,
-                        state.facts.tile_contents.get(&key),
-                    )?;
+                    let content = state.facts.tile_contents.get(&key);
+                    let existing = state.notebook.tiles.get(&leaf.id);
+                    let keep_dirty = existing.and_then(Surface::open).is_some_and(|o| {
+                        o.dirty() || o.save.writing.is_some() || o.save.conflict.is_some()
+                    });
+                    let (path, host) =
+                        match crate::markdown::plain_markdown_tile(params, content, keep_dirty) {
+                            Some(found) => found,
+                            None if content.is_none() && existing.is_some() => (
+                                crate::markdown::path_from_params(params)?,
+                                crate::markdown::host_from_params(params),
+                            ),
+                            None => return None,
+                        };
                     let mapped = params_for_markdown_file(state, &path, host.as_deref());
                     Some((leaf.id.clone(), mapped, true, host))
                 }
@@ -540,16 +471,21 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
 }
 
 fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
-    let may_show = crate::desktop::drawn_desktop(state).is_some_and(|d| {
-        d.leaves().iter().any(|l| match l.tile() {
-            Some(("notebook", _)) => true,
-            Some(("markdown", params)) => crate::markdown::is_edit_mode(params),
-            _ => false,
-        })
+    let drawn = crate::desktop::drawn_desktop(state);
+    let may_show = drawn.is_some_and(|d| {
+        d.leaves()
+            .iter()
+            .any(|l| matches!(l.tile(), Some(("notebook" | "markdown", _))))
     });
-    if state.notebook.tiles.is_empty() && !may_show {
+    let has_tile_agent = state
+        .notebook
+        .agents
+        .keys()
+        .any(|id| matches!(id, SurfaceId::Tile(_)));
+    if state.notebook.tiles.is_empty() && !may_show && !has_tile_agent {
         return false;
     }
+    let drawn_owner = drawn.map(|d| (state.facts.profiles.selected.clone(), d.id.clone()));
     let shown = shown_tiles(state);
     let leaving: Vec<String> = state
         .notebook
@@ -561,6 +497,7 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
                     && params.root == surface.root
                     && *pinned == surface.pinned
                     && *host == surface.host
+                    && (!*pinned || params.path.as_deref() == surface.path())
             })
         })
         .map(|(id, _)| id.clone())
@@ -568,10 +505,17 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
     let mut changed = !leaving.is_empty();
     for tile in leaving {
         live_docs::flush(state, &SurfaceId::Tile(tile.clone()));
-        agent::forget(state, &SurfaceId::Tile(tile.clone()), tx);
+        let owner = state.notebook.tile_owners.remove(&tile);
         let Some(surface) = state.notebook.tiles.remove(&tile) else {
+            agent::forget(state, &SurfaceId::Tile(tile), tx);
             continue;
         };
+        let keep_agent = tile_exists_same_file(state, &tile, &surface, owner.as_ref());
+        if !keep_agent {
+            agent::forget(state, &SurfaceId::Tile(tile.clone()), tx);
+        } else {
+            agent::hide_popovers(state, &SurfaceId::Tile(tile.clone()), owner);
+        }
         state
             .notebook
             .after_save
@@ -580,28 +524,56 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
             shelve(state, tile, surface.host, surface.root, *open, tx);
         }
     }
+    let has_offscreen_tile_agent = state
+        .notebook
+        .agents
+        .keys()
+        .any(|id| matches!(id, SurfaceId::Tile(t) if !state.notebook.tiles.contains_key(t)));
+    let desktops_ptr = std::sync::Arc::as_ptr(&state.facts.desktops) as usize;
+    if has_offscreen_tile_agent && desktops_ptr != state.notebook.last_agents_prune_desktops {
+        state.notebook.last_agents_prune_desktops = desktops_ptr;
+        let selected = &state.facts.profiles.selected;
+        let desktops = &state.facts.desktops;
+        let tiles = &state.notebook.tiles;
+        state.notebook.agents.retain(|id, agent| match id {
+            SurfaceId::Fullscreen => true,
+            SurfaceId::Tile(tile) if tiles.contains_key(tile) => true,
+            SurfaceId::Tile(tile) => agent.owner.as_ref().is_some_and(|(profile, desktop_id)| {
+                profile == selected
+                    && desktops.iter().any(|d| {
+                        d.id == *desktop_id
+                            && (d.profile_id.is_empty() || d.profile_id == *profile)
+                            && d.leaves().iter().any(|l| l.id == *tile)
+                    })
+            }),
+        });
+    }
     for (tile, params, pinned, host) in shown {
+        if let Some(owner) = drawn_owner.as_ref() {
+            state
+                .notebook
+                .tile_owners
+                .insert(tile.clone(), owner.clone());
+        }
         if state.notebook.tiles.contains_key(&tile) {
             continue;
         }
         changed = true;
-        let changes = if host.is_some() {
+        let is_tile_doc = pinned && (host.is_some() || params.root.is_some());
+        let changes = if is_tile_doc {
             0
         } else {
-            changes_of(
-                state,
-                params.root.as_deref(),
-                pinned.then_some(params.path.as_deref()).flatten(),
-            )
+            changes_of(state, params.root.as_deref())
         };
         let mut surface = Surface::new(params.root.clone(), notebook_root(state), changes);
         surface.host.clone_from(&host);
         surface.pinned = pinned;
-        let returning =
-            state
-                .notebook
-                .shelf
-                .take_newest(&tile, host.as_deref(), params.root.as_deref());
+        let returning = state.notebook.shelf.take_newest(
+            &tile,
+            host.as_deref(),
+            params.root.as_deref(),
+            pinned.then_some(params.path.as_deref()).flatten(),
+        );
         state.notebook.tiles.insert(tile.clone(), surface);
         let id = SurfaceId::Tile(tile.clone());
         if !pinned {
@@ -610,14 +582,68 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         match (returning, params.path) {
             (Some(open), _) => show_returning(state, &tile, open, tx),
             (None, Some(path)) => {
-                if !seed_remote_tile(state, &tile, host.as_deref(), params.root.as_deref(), &path) {
+                if !(is_tile_doc
+                    && seed_tile_surface(
+                        state,
+                        &tile,
+                        host.as_deref(),
+                        params.root.as_deref(),
+                        &path,
+                    ))
+                {
                     io::read(state, &id, path, tx);
                 }
             }
-            (None, None) => finder::open(state, id, tx),
+            (None, None) => finder::open(state, id.clone(), tx),
+        }
+        if state
+            .notebook
+            .agents
+            .get(&id)
+            .is_some_and(|a| a.comment.is_some() && a.owner.as_ref() == drawn_owner.as_ref())
+            && crate::desktop::drawn_desktop(state).is_some_and(|d| d.active_pane_id == tile)
+        {
+            tx.focus_when_shown(view::key(&id, "comment.field"), false);
         }
     }
     changed
+}
+
+fn tile_exists_same_file(
+    state: &State,
+    tile: &str,
+    surface: &Surface,
+    owner: Option<&(String, String)>,
+) -> bool {
+    let Some((profile_id, desktop_id)) = owner else {
+        return false;
+    };
+    if *profile_id != state.facts.profiles.selected {
+        return false;
+    }
+    state
+        .facts
+        .desktops
+        .iter()
+        .find(|d| d.id == *desktop_id && (d.profile_id.is_empty() || d.profile_id == *profile_id))
+        .into_iter()
+        .flat_map(|d| d.leaves())
+        .find(|l| l.id == tile)
+        .and_then(|l| l.tile())
+        .is_some_and(|(kind, params)| match (kind, surface.pinned) {
+            ("notebook", false) => Params::parse(params).root == surface.root,
+            ("markdown", true) => {
+                let Some(path) = crate::markdown::path_from_params(params) else {
+                    return false;
+                };
+                let host = crate::markdown::host_from_params(params);
+                let mapped = params_for_markdown_file(state, &path, host.as_deref());
+                mapped.root == surface.root
+                    && host == surface.host
+                    && mapped.path.as_deref() == surface.path()
+            }
+            _ => false,
+        })
 }
 
 fn tile_content_for<'a>(state: &'a State, tile: &str) -> Option<&'a attn_client::TileContent> {
@@ -628,31 +654,28 @@ fn tile_content_for<'a>(state: &'a State, tile: &str) -> Option<&'a attn_client:
     })
 }
 
-fn cached_matches_remote(
+fn cached_matches_tile(
     cached: &attn_client::TileContent,
-    host: &str,
+    host: Option<&str>,
     root: &str,
     path: &str,
 ) -> bool {
-    cached.message.host.as_deref() == Some(host)
+    cached.message.host.as_deref().filter(|h| !h.is_empty()) == host
         && cached.message.path == model::join_posix(root, path)
 }
 
-fn seed_remote_tile(
+fn seed_tile_surface(
     state: &mut State,
     tile: &str,
     host: Option<&str>,
     root: Option<&str>,
     path: &str,
 ) -> bool {
-    let Some(host) = host else {
-        return false;
-    };
     let Some(cached) = tile_content_for(state, tile).cloned() else {
         return false;
     };
     let root_str = root.unwrap_or("/");
-    if !cached_matches_remote(&cached, host, root_str, path) {
+    if !cached_matches_tile(&cached, host, root_str, path) {
         return false;
     }
     let Some(surface) = state.notebook.tiles.get_mut(tile) else {
@@ -666,11 +689,9 @@ fn seed_remote_tile(
         };
         return true;
     }
-    let Some(hash) = cached.message.hash.clone().filter(|h| !h.is_empty()) else {
-        return false;
-    };
-    let home = Home::Remote {
-        host: host.to_owned(),
+    let hash = cached.message.hash.clone().unwrap_or_default();
+    let home = Home::Tile {
+        host: host.map(str::to_owned),
         root: root_str.to_owned(),
     };
     let kind = file_kind::file_kind(path);
@@ -796,11 +817,16 @@ fn show_settled(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
     }
     let host = surface.host.clone();
     let root = surface.root.clone();
-    let Some(open) = state
-        .notebook
-        .shelf
-        .take_settled(tile, host.as_deref(), root.as_deref())
-    else {
+    let pinned_path = surface
+        .pinned
+        .then(|| surface.path().map(str::to_owned))
+        .flatten();
+    let Some(open) = state.notebook.shelf.take_settled(
+        tile,
+        host.as_deref(),
+        root.as_deref(),
+        pinned_path.as_deref(),
+    ) else {
         return false;
     };
     show_returning(state, tile, open, tx);
@@ -816,19 +842,14 @@ fn follow_watches(state: &mut State, tx: &mut Tx) -> bool {
         .tiles
         .values()
         .filter_map(|s| {
-            if s.host.is_some() {
+            if s.is_tile_doc() {
                 return None;
             }
             let root = s.root.clone()?;
             if Some(&root) == notebook.as_ref() {
                 return None;
             }
-            if s.pinned {
-                let file = watch_file(s)?;
-                Some((root, Some(file)))
-            } else {
-                Some((root, None))
-            }
+            Some((root, None))
         })
         .collect();
     let stale: Vec<_> = state
@@ -870,7 +891,10 @@ fn follow_watches(state: &mut State, tx: &mut Tx) -> bool {
                     return;
                 };
                 match state.notebook.watches.get_mut(&key) {
-                    Some(slot) => *slot = Some(resolved),
+                    Some(slot) => {
+                        *slot = Some(resolved);
+                        state.notebook.revision += 1;
+                    }
                     None => unwatch(state, resolved, key.1, tx),
                 }
             },
@@ -940,42 +964,11 @@ fn follow_disk(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx) -> bool
     let Some(surface) = state.notebook.surface(id) else {
         return false;
     };
-    if surface.host.is_some() {
-        return follow_remote_tile(state, id, now);
+    if surface.is_tile_doc() {
+        return follow_tile_surface(state, id, now);
     }
-    let (now, affected) = match (
-        surface.root.as_deref(),
-        surface
-            .pinned
-            .then(|| surface.path())
-            .flatten()
-            .filter(|p| !p.is_empty()),
-    ) {
-        (Some(root), Some(file)) => {
-            let seq = state.facts.file_change_events.seq;
-            if seq == surface.changes {
-                return false;
-            }
-            let resolved = resolved_watch_root(state, root, Some(file));
-            let hit =
-                state
-                    .facts
-                    .file_change_events
-                    .file_changed_since(&resolved, file, surface.changes);
-            (seq, hit)
-        }
-        (root, _) => {
-            let now = changes_of(state, root, None);
-            if now == surface.changes {
-                return false;
-            }
-            (now, true)
-        }
-    };
-    if !affected {
-        if let Some(surface) = state.notebook.surface_mut(id) {
-            surface.changes = now;
-        }
+    let now = changes_of(state, surface.root.as_deref());
+    if now == surface.changes {
         return false;
     }
     let pinned = surface.pinned;
@@ -1005,7 +998,7 @@ fn follow_disk(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx) -> bool
     true
 }
 
-fn follow_remote_tile(state: &mut State, id: &SurfaceId, now: f64) -> bool {
+fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64) -> bool {
     let SurfaceId::Tile(tile) = id else {
         return false;
     };
@@ -1018,16 +1011,14 @@ fn follow_remote_tile(state: &mut State, id: &SurfaceId, now: f64) -> bool {
     if cached_ref.revision == surface.tile_content_rev {
         return false;
     }
-    let Some(host) = surface.host.clone() else {
-        return false;
-    };
+    let host = surface.host.clone();
     let root = surface.root.clone().unwrap_or_else(|| "/".to_owned());
     let path = surface
         .path()
         .map(str::to_owned)
         .or_else(|| split_markdown_path(&cached_ref.message.path).path)
         .unwrap_or_default();
-    if path.is_empty() || !cached_matches_remote(cached_ref, &host, &root, &path) {
+    if path.is_empty() || !cached_matches_tile(cached_ref, host.as_deref(), &root, &path) {
         return false;
     }
     let cached = cached_ref.clone();
@@ -1078,7 +1069,7 @@ fn follow_remote_tile(state: &mut State, id: &SurfaceId, now: f64) -> bool {
         Doc::Loading { .. } if hash.is_empty() => false,
         Doc::Failed { .. } | Doc::Loading { .. } | Doc::Empty => {
             let kind = file_kind::file_kind(&path);
-            let home = Home::Remote { host, root };
+            let home = Home::Tile { host, root };
             surface.load += 1;
             surface.show(model::Open::read(
                 home,
@@ -1474,12 +1465,16 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
         }
         None => return,
     };
-    if pinned && !on_notebook {
+    if pinned {
         let Some(root) = root else {
             return;
         };
         let doc_abs = model::join_posix(&root, &path);
-        match crate::markdown::links::resolve(&doc_abs, href) {
+        match crate::markdown::links::resolve_with_root(
+            &doc_abs,
+            on_notebook.then_some(root.as_str()),
+            href,
+        ) {
             Some(crate::markdown::links::Target::Fragment(anchor)) => {
                 scroll_to_heading(state, key, &anchor, tx);
             }
@@ -1495,22 +1490,24 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
             }
             Some(crate::markdown::links::Target::Local(abs)) => {
                 let session = agent::of(state, &id).map(|s| s.id.clone());
+                let machines = crate::machine::Machines::of(&state.facts);
+                let away = crate::markdown::links::Away::of(&machines, host.as_deref());
                 if crate::markdown::links::is_markdown(&abs) {
-                    crate::opener::open_markdown(state, abs, host, session, tx);
-                } else {
-                    let machines = crate::machine::Machines::of(&state.facts);
-                    let away = crate::markdown::links::Away::of(&machines, host.as_deref());
-                    if let Some(away) = away {
-                        state.window.notify(
-                            format!(
-                                "{abs} is on {}; only markdown files open from there",
-                                away.name
-                            ),
-                            tx,
-                        );
+                    if away.is_some() {
+                        crate::markdown::links::open_file(state, abs, away.as_ref(), session, tx);
                     } else {
-                        crate::markdown::links::open_file(state, abs, None, session, tx);
+                        crate::opener::open_markdown(state, abs, None, session, tx);
                     }
+                } else if let Some(away) = away {
+                    state.window.notify(
+                        format!(
+                            "{abs} is on {}; only markdown files open from there",
+                            away.name
+                        ),
+                        tx,
+                    );
+                } else {
+                    crate::markdown::links::open_file(state, abs, None, session, tx);
                 }
             }
             None => {}
@@ -1519,19 +1516,7 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
     }
     match links::resolve(href, links::note_dir(&path)) {
         links::NoteLink::Note { path: target, .. } if target != path => {
-            if pinned {
-                if let Some(root) = root {
-                    let abs = format!("{}/{}", root.trim_end_matches('/'), target);
-                    let session = agent::of(state, &id).map(|s| s.id.clone());
-                    if crate::markdown::links::is_markdown(&abs) {
-                        crate::opener::open_markdown(state, abs, None, session, tx);
-                    } else {
-                        crate::markdown::links::open_file(state, abs, None, session, tx);
-                    }
-                }
-            } else {
-                io::open(state, &id, target, tx);
-            }
+            io::open(state, &id, target, tx);
         }
         links::NoteLink::Note {
             anchor: Some(anchor),
@@ -1554,17 +1539,176 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
     }
 }
 
-/// Puts the caret on the heading `anchor` names and scrolls it to the top.
+/// Follows a link from a context menu or inactive link run inside the editor keyed `document.view`.
+pub(crate) fn follow_document_link(
+    state: &mut State,
+    document: &crate::markdown::links::Document,
+    href: &str,
+    tx: &mut Tx,
+) {
+    if let Some(target) = crate::markdown::ids::subject(href) {
+        crate::markdown::ids::open(state, target, tx);
+        return;
+    }
+    let is_notebook_note = surface_of_editor(&document.view)
+        .and_then(|id| state.notebook.surface(&id))
+        .filter(|s| !s.pinned)
+        .and_then(|s| s.open())
+        .is_some_and(|o| {
+            matches!(
+                links::resolve(href, links::note_dir(&o.path)),
+                links::NoteLink::Note { .. }
+            )
+        });
+    if !is_notebook_note && !document.verdict(href).follows {
+        return;
+    }
+    follow_link(state, &document.view, href, tx);
+}
+
+/// Link metadata for the note in the editor keyed `key`, and whether the surface is a pinned
+/// single-file markdown tile (where plain clicks follow links).
+pub(crate) fn document_of_editor(
+    state: &State,
+    key: &str,
+) -> Option<(crate::markdown::links::Document, bool)> {
+    let id = surface_of_editor(key)?;
+    let surface = state.notebook.surface(&id)?;
+    let open = surface.open()?;
+    let on_notebook = surface.on_notebook();
+    let root = if surface.host.is_some() {
+        surface.root.clone().unwrap_or_else(|| "/".to_owned())
+    } else {
+        io::root(state, surface).or_else(|| notebook_root(state))?
+    };
+    let path = model::join_posix(&root, &open.path);
+    let machines = crate::machine::Machines::of(&state.facts);
+    let away = crate::markdown::links::Away::of(&machines, surface.host.as_deref());
+    let doc = crate::markdown::links::Document {
+        path,
+        session: None,
+        away,
+        view: key.to_owned(),
+        opens_seed: None,
+        seed: None,
+        part: None,
+        ids: state.readings.ids.clone(),
+        placed: Vec::new(),
+        notebook_root: on_notebook.then_some(root),
+    };
+    Some((doc, surface.pinned))
+}
+
+/// Puts the caret on the heading `anchor` names and scrolls it to the top, counting repeated
+/// headings identically to `markdown::anchors::heading_keys` (`setup`, `setup-1`, `setup-2`).
 fn scroll_to_heading(state: &mut State, key: &str, anchor: &str, tx: &mut Tx) {
     let Some(editor) = editor_of(state, key) else {
         return;
     };
-    let slug = links::heading_slug(anchor);
-    let line = outline::outline(&editor.text())
+    let source = editor.text();
+    let decoded = percent_encoding::percent_decode_str(anchor).decode_utf8_lossy();
+    let want = decoded.as_ref();
+    let slug = crate::markdown::anchors::slug(want);
+    let line = crate::markdown::anchors::heading_keys(&source)
         .into_iter()
-        .find(|h| links::heading_slug(&h.text) == slug || h.text.eq_ignore_ascii_case(anchor))
-        .map(|h| h.line);
+        .find(|(_, key_slug)| key_slug == want || *key_slug == slug)
+        .map(|(offset, _)| source[..offset].bytes().filter(|&b| b == b'\n').count() + 1)
+        .or_else(|| {
+            outline::outline(&source)
+                .into_iter()
+                .find(|h| links::heading_slug(&h.text) == slug || h.text.eq_ignore_ascii_case(want))
+                .map(|h| h.line)
+        });
     reveal_line(state, key, line, tx);
+}
+
+/// Scrolls tile `tile`'s editor to the next (`forward`) or previous visible top-level heading,
+/// including headings outside the mounted virtual window and skipping collapsed `<details>` bodies.
+pub(crate) fn step_tile_heading(state: &State, tile: &str, forward: bool, tx: &mut Tx) {
+    let Some(surface) = state.notebook.tiles.get(tile) else {
+        return;
+    };
+    let key = view::key(&SurfaceId::Tile(tile.to_owned()), "editor");
+    let Some(editor) = editor_of(state, &key) else {
+        return;
+    };
+    let source = editor.text();
+    let kinds = editor.kinds();
+    let headings: Vec<usize> = crate::markdown::anchors::heading_keys(&source)
+        .into_iter()
+        .map(|(offset, _)| source[..offset].bytes().filter(|&b| b == b'\n').count())
+        .filter(|&line| {
+            !matches!(
+                kinds.get(line),
+                Some(editor::markdown::LineKind::Details { lines, .. }) if !editor.touches(lines)
+            )
+        })
+        .collect();
+    if headings.is_empty() {
+        return;
+    }
+    let top = editor.visible_rows.start;
+    let target = if forward {
+        if headings[0] == 0 && surface.scroll_y.get() <= 1.0 {
+            Some(0)
+        } else {
+            headings.into_iter().find(|&line| line > top)
+        }
+    } else {
+        headings.into_iter().rev().find(|&line| line < top)
+    };
+    if let Some(line) = target {
+        tx.scroll_key_to(format!("{key}.line.{}", editor.doc.id(line)), 0.0);
+    }
+}
+
+pub(crate) fn open_tile_find(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
+    let key = view::key(&SurfaceId::Tile(tile.to_owned()), "editor");
+    let Some(editor) = editor_of_mut(state, &key) else {
+        return false;
+    };
+    if editor.focused {
+        editor::find::open(editor, &key, tx);
+    } else {
+        editor::find::open_for_reader(editor, &key, tx);
+    }
+    state.notebook.revision += 1;
+    true
+}
+
+pub(crate) fn step_tile_find(state: &mut State, tile: &str, forward: bool, tx: &mut Tx) -> bool {
+    let key = view::key(&SurfaceId::Tile(tile.to_owned()), "editor");
+    let Some(editor) = editor_of_mut(state, &key) else {
+        return false;
+    };
+    if editor.find.is_none() {
+        return false;
+    }
+    editor.find_next(!forward);
+    let id = editor.doc.id(editor.doc.caret.line);
+    tx.scroll_into_view(format!("{key}.line.{id}"));
+    state.notebook.revision += 1;
+    true
+}
+
+pub(crate) fn close_tile_find(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
+    let key = view::key(&SurfaceId::Tile(tile.to_owned()), "editor");
+    if editor_of(state, &key).is_none_or(|e| e.find.is_none()) {
+        return false;
+    }
+    editor::find::close(state, &key, editor_of_mut, tx);
+    true
+}
+
+pub(crate) fn focus_tile_editor(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
+    let key = view::key(&SurfaceId::Tile(tile.to_owned()), "editor");
+    let Some(editor) = editor_of_mut(state, &key) else {
+        return false;
+    };
+    editor.focused = true;
+    tx.focus(key, false);
+    state.notebook.revision += 1;
+    true
 }
 
 /// Puts the caret on the surface's `index`th outline heading and scrolls it to the top.
@@ -1726,14 +1870,14 @@ pub(crate) fn image_widths(state: &State) -> std::collections::HashMap<Option<St
     widths
 }
 
-/// Allocation-free fingerprint of open remote markdown editors for image tracking.
-pub(crate) fn remote_images_key(state: &State) -> u64 {
+/// Allocation-free fingerprint of open pinned plain markdown tiles for image tracking.
+pub(crate) fn tile_images_key(state: &State) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     for (tile, surface) in &state.notebook.tiles {
-        let Some(host) = surface.host.as_deref() else {
+        if !surface.is_tile_doc() {
             continue;
-        };
+        }
         let Some(open) = surface.open() else {
             continue;
         };
@@ -1741,29 +1885,37 @@ pub(crate) fn remote_images_key(state: &State) -> u64 {
             continue;
         };
         tile.hash(&mut hasher);
-        host.hash(&mut hasher);
+        surface.host.hash(&mut hasher);
         surface.root.hash(&mut hasher);
         open.path.hash(&mut hasher);
-        editor.doc.revision.hash(&mut hasher);
+        let mut count = 0usize;
+        for src in editor.image_sources() {
+            src.hash(&mut hasher);
+            count += 1;
+        }
+        count.hash(&mut hasher);
     }
     hasher.finish()
 }
 
-/// Last saved content hash for a remote markdown editor tile, if loaded.
-pub(crate) fn remote_saved_hash<'a>(state: &'a State, tile: &str) -> Option<&'a str> {
+/// Last saved content hash for a pinned markdown editor tile (home or outpost), if loaded.
+pub(crate) fn tile_saved_hash<'a>(state: &'a State, tile: &str) -> Option<&'a str> {
     let surface = state.notebook.tiles.get(tile)?;
-    surface.host.as_ref()?;
+    if !surface.pinned {
+        return None;
+    }
     let open = surface.open()?;
     (!open.hash.is_empty()).then_some(open.hash.as_str())
 }
 
-/// Images referenced by open remote pinned markdown editors (loaded via `tile_asset_read`).
-pub(crate) fn remote_images(state: &State) -> Vec<(String, String, String)> {
+/// Images referenced by open pinned markdown editors outside the home's Notebook (home or outpost),
+/// loaded via `tile_asset_read`.
+pub(crate) fn tile_images(state: &State) -> Vec<(String, Option<String>, String)> {
     let mut out = Vec::new();
     for (tile, surface) in &state.notebook.tiles {
-        let Some(host) = surface.host.as_ref() else {
+        if !surface.is_tile_doc() {
             continue;
-        };
+        }
         let Some(open) = surface.open() else {
             continue;
         };
@@ -1775,8 +1927,9 @@ pub(crate) fn remote_images(state: &State) -> Vec<(String, String, String)> {
         for line_src in editor.image_sources() {
             if let Some(crate::markdown::links::Target::Local(abs)) =
                 crate::markdown::links::resolve(&doc_abs, line_src)
+                && crate::markdown::links::is_image(&abs)
             {
-                out.push((tile.clone(), host.clone(), abs));
+                out.push((tile.clone(), surface.host.clone(), abs));
             }
         }
     }
@@ -1789,7 +1942,7 @@ fn open_notes(state: &State) -> impl Iterator<Item = (Option<String>, &editor::E
         .fullscreen
         .iter()
         .chain(notebook.tiles.values())
-        .filter(|s| s.host.is_none())
+        .filter(|s| !s.is_tile_doc())
         .filter_map(|s| match &s.open()?.draft {
             model::Draft::Note(editor) => Some((io::root(state, s), &**editor, s.changes)),
             model::Draft::Field(_) => None,
@@ -1801,6 +1954,8 @@ fn open_notes(state: &State) -> impl Iterator<Item = (Option<String>, &editor::E
 pub(crate) struct EditorPlace {
     pub(crate) host: Option<String>,
     pub(crate) root: Option<String>,
+    pub(crate) notebook_root: Option<String>,
+    pub(crate) on_notebook: bool,
     pub(crate) dir: String,
     pub(crate) doc_abs: Option<String>,
 }
@@ -1810,13 +1965,25 @@ pub(crate) fn place_of_editor(state: &State, key: &str) -> Option<EditorPlace> {
     let surface = state.notebook.surface(&surface_of_editor(key)?)?;
     let open = surface.open()?;
     let root = io::root(state, surface);
-    let doc_abs = surface
-        .host
-        .as_ref()
-        .map(|_| model::join_posix(surface.root.as_deref().unwrap_or("/"), &open.path));
+    let on_notebook = surface.on_notebook();
+    let nb_root = on_notebook.then(|| notebook_root(state)).flatten();
+    let doc_abs = if surface.host.is_some() {
+        Some(model::join_posix(
+            surface.root.as_deref().unwrap_or("/"),
+            &open.path,
+        ))
+    } else if surface.pinned {
+        root.as_deref()
+            .or(nb_root.as_deref())
+            .map(|r| model::join_posix(r, &open.path))
+    } else {
+        None
+    };
     Some(EditorPlace {
         host: surface.host.clone(),
         root,
+        notebook_root: nb_root,
+        on_notebook,
         dir: links::note_dir(&open.path).to_owned(),
         doc_abs,
     })

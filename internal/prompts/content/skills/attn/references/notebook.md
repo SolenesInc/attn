@@ -127,18 +127,16 @@ plan or a letter, write it in the Notebook so you both work in one file:
 
 1. Create the note with Write in `<root>/writing-inbox/`, with a short
    file name and `# <title>` as its first line.
-2. Run `attn open <root>/writing-inbox/<name>.md --edit`. On the home, the note
-   opens as a live co-written document in Edit mode in a markdown tile beside
-   your session, bound to your session. On an outpost, it also opens in Edit
-   mode and saves to your copy with conflict checks, without live merging.
-   Without `--edit`, `attn open` opens in Read mode for reading and annotating.
-   The user can switch between Read and Edit at any time.
+2. Run `attn open <root>/writing-inbox/<name>.md`. On the home, the note opens
+   as a live co-written document in a unified markdown tile beside your session,
+   bound to your session. On an outpost, it also opens directly editable and
+   saves to your copy with conflict checks, without live merging.
 3. On the home, propose each change with `attn notebook edit`, as above, so the
    user sees it as yours. On an outpost, edit your copy with your file tools.
 
-The user types in the note while you work, and may start the note from the
-launcher instead. Comments the user leaves in Edit or Read mode queue into the
-note's annotation draft and reach you together when sent as a "Markdown
+The user reads, annotates, and types in the same note while you work, and may
+start the note from the launcher instead. Comments the user leaves queue into
+the note's annotation draft and reach you together when sent as a "Markdown
 Annotations" message with the note's path, each quoted passage, and the user's
 notes.
 

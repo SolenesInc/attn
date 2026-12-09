@@ -46,14 +46,6 @@ fn held(state: &State) -> Option<Doc> {
     let leaf = desktop.leaves().into_iter().find(|l| l.id == holder.pane)?;
     match leaf.tile()? {
         ("seed", seed) => Some(crate::garden::tile_doc(&holder.pane, seed)),
-        ("markdown", params) if !super::is_edit_mode(params) => {
-            let key = attn_client::TileKey {
-                desktop: holder.desktop.clone(),
-                tile: holder.pane.clone(),
-            };
-            let message = &state.facts.tile_contents.get(&key)?.message;
-            (message.review.is_none() && message.view.is_none()).then(|| doc(&holder.pane))
-        }
         _ => None,
     }
 }
@@ -89,16 +81,6 @@ pub(crate) fn view(tile: &str) -> String {
     format!("tile.{tile}.document")
 }
 
-/// The document tile `tile` shows, as the keys read it.
-fn doc(tile: &str) -> Doc {
-    Doc {
-        view: view(tile),
-        source: source(tile),
-        headings_in: format!("{}/{}", view(tile), super::annotating::root_key(tile)),
-        sections: Vec::new(),
-    }
-}
-
 /// The document tile `tile` shows, as its find bar reads it.
 pub(crate) fn source(tile: &str) -> find::Source {
     let tile = tile.to_owned();
@@ -109,8 +91,33 @@ pub(crate) fn source(tile: &str) -> find::Source {
     })
 }
 
+/// Whether the tile holding the keyboard is a markdown tile currently shown in the editor.
+fn held_editor_tile(state: &State) -> Option<String> {
+    if !state.window.tiles_in_front() {
+        return None;
+    }
+    let holder = state.window.keyboard.as_ref()?;
+    let desktop = state
+        .facts
+        .desktops
+        .iter()
+        .find(|d| d.id == holder.desktop)?;
+    let leaf = desktop.leaves().into_iter().find(|l| l.id == holder.pane)?;
+    match leaf.tile()? {
+        ("markdown", _) => state
+            .notebook
+            .tiles
+            .contains_key(&holder.pane)
+            .then(|| holder.pane.clone()),
+        _ => None,
+    }
+}
+
 /// Opens the find bar of the document tile holding the keyboard: false when none does.
 pub(crate) fn open_find(state: &mut State, tx: &mut Tx) -> bool {
+    if let Some(tile) = held_editor_tile(state) {
+        return crate::notebook::open_tile_find(state, &tile, tx);
+    }
     let Some(doc) = held(state) else {
         return false;
     };
@@ -123,6 +130,68 @@ pub(crate) fn open_find(state: &mut State, tx: &mut Tx) -> bool {
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() {
         return false;
+    }
+    if let Some(tile) = held_editor_tile(state) {
+        let scroll = format!("notebook.tile.{tile}.scroll");
+        if vim::enabled(&state.facts.settings) {
+            if matches!(&ev.key, Key::Text(t) if t == "i")
+                && !ev.mods.cmd
+                && !ev.mods.ctrl
+                && !ev.mods.alt
+                && state.window.vim_prefix.is_none()
+            {
+                return crate::notebook::focus_tile_editor(state, &tile, tx);
+            }
+            match vim::step(&mut state.window.vim_prefix, &scroll, ev, tx) {
+                Step::Pending => return true,
+                Step::Command(command) => {
+                    return match command {
+                        Command::LineDown => {
+                            tx.scroll_by(&scroll, Reading::Text.line_height());
+                            true
+                        }
+                        Command::LineUp => {
+                            tx.scroll_by(&scroll, -Reading::Text.line_height());
+                            true
+                        }
+                        Command::HalfPageDown => {
+                            tx.scroll_fraction(&scroll, 0.5);
+                            true
+                        }
+                        Command::HalfPageUp => {
+                            tx.scroll_fraction(&scroll, -0.5);
+                            true
+                        }
+                        Command::Top => {
+                            tx.scroll_to_y(&scroll, 0.0);
+                            true
+                        }
+                        Command::Bottom => {
+                            tx.scroll_to_bottom_instant(&scroll);
+                            true
+                        }
+                        Command::Search => crate::notebook::open_tile_find(state, &tile, tx),
+                        Command::NextMatch => {
+                            crate::notebook::step_tile_find(state, &tile, true, tx)
+                        }
+                        Command::PrevMatch => {
+                            crate::notebook::step_tile_find(state, &tile, false, tx)
+                        }
+                        Command::NextSection => {
+                            crate::notebook::step_tile_heading(state, &tile, true, tx);
+                            true
+                        }
+                        Command::PrevSection => {
+                            crate::notebook::step_tile_heading(state, &tile, false, tx);
+                            true
+                        }
+                        _ => false,
+                    };
+                }
+                Step::None => {}
+            }
+        }
+        return ev.key == Key::Escape && crate::notebook::close_tile_find(state, &tile, tx);
     }
     let Some(doc) = held(state) else {
         return false;

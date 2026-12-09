@@ -62,6 +62,12 @@ pub(crate) enum LineKind {
         fence: bool,
         lines: std::ops::Range<usize>,
     },
+    /// A paired `<details>...</details>` disclosure block; the first draws the foldable block
+    /// while the caret is outside.
+    Details {
+        first: bool,
+        lines: std::ops::Range<usize>,
+    },
     /// An image alone on its line.
     Image {
         alt: String,
@@ -85,9 +91,29 @@ pub(crate) fn kinds(lines: &[String]) -> Vec<LineKind> {
         start = close + 1;
     }
     let mut fence: Option<(char, usize, usize, bool)> = None;
+    let mut no_details_close = false;
     let mut i = start;
     while i < lines.len() {
         let line = &lines[i];
+        if fence.is_none()
+            && !no_details_close
+            && let Some(res) = details_at(lines, i)
+        {
+            match res {
+                DetailsScan::Closed(details) => {
+                    for j in details.clone() {
+                        kinds[j] = LineKind::Details {
+                            first: j == details.start,
+                            lines: details.clone(),
+                        };
+                    }
+                    i = details.end;
+                    continue;
+                }
+                DetailsScan::NoCloseInRest => no_details_close = true,
+                DetailsScan::Unclosed => {}
+            }
+        }
         if fence.is_none()
             && let Some(table) = super::table::table_at(lines, i)
         {
@@ -212,6 +238,118 @@ pub(crate) fn fence_lang(line: &str) -> Option<&str> {
     info.split(|c: char| c.is_whitespace() || c == ',')
         .next()
         .filter(|s| !s.is_empty())
+}
+
+enum DetailsScan {
+    Closed(Range<usize>),
+    Unclosed,
+    NoCloseInRest,
+}
+
+fn is_details_tag_boundary(b: Option<&u8>, require_present: bool) -> bool {
+    match b {
+        Some(b) => *b == b'>' || b.is_ascii_whitespace(),
+        None => !require_present,
+    }
+}
+
+/// Counts `<details` opens and `</details` closes on `line` outside inline backtick code spans
+/// and skipping 4-space / tab indented code lines, with zero heap allocations.
+fn details_tag_counts(line: &str) -> (usize, usize) {
+    let bytes = line.as_bytes();
+    let indent = bytes.iter().take_while(|&&b| b == b' ').count();
+    if indent >= 4 || bytes.get(indent) == Some(&b'\t') || !bytes.contains(&b'<') {
+        return (0, 0);
+    }
+    let mut opens = 0usize;
+    let mut closes = 0usize;
+    let mut i = indent;
+    let mut code_ticks = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'`' {
+            let run = bytes[i..].iter().take_while(|&&b| b == b'`').count();
+            if code_ticks == 0 {
+                code_ticks = run;
+            } else if run == code_ticks {
+                code_ticks = 0;
+            }
+            i += run;
+            continue;
+        }
+        if code_ticks == 0 && bytes[i] == b'<' {
+            let rest = &bytes[i..];
+            if rest
+                .get(..8)
+                .is_some_and(|p| p.eq_ignore_ascii_case(b"<details"))
+                && is_details_tag_boundary(rest.get(8), false)
+            {
+                opens += 1;
+                i += 8;
+                continue;
+            }
+            if rest
+                .get(..9)
+                .is_some_and(|p| p.eq_ignore_ascii_case(b"</details"))
+                && is_details_tag_boundary(rest.get(9), true)
+            {
+                closes += 1;
+                i += 9;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    (opens, closes)
+}
+
+fn details_at(lines: &[String], start: usize) -> Option<DetailsScan> {
+    let first = lines[start].as_bytes();
+    let indent = first.iter().take_while(|&&b| b == b' ').count();
+    if indent > 3 {
+        return None;
+    }
+    let rest = &first[indent..];
+    if !rest
+        .get(..8)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"<details"))
+        || !rest.get(8).is_none_or(|b| matches!(b, b'>' | b' ' | b'\t'))
+    {
+        return None;
+    }
+    let mut depth = 0isize;
+    let mut saw_close = false;
+    let mut inner_fence: Option<(char, usize)> = None;
+    for (j, line) in lines.iter().enumerate().skip(start) {
+        if j > start {
+            match (fence_of(line), inner_fence) {
+                (Some((c, n, _)), None) => {
+                    inner_fence = Some((c, n));
+                    continue;
+                }
+                (Some((c, n, info)), Some((open, len)))
+                    if c == open && n >= len && info.is_empty() =>
+                {
+                    inner_fence = None;
+                    continue;
+                }
+                (_, Some(_)) => continue,
+                (None, None) => {}
+            }
+        }
+        let (opens, closes) = details_tag_counts(line);
+        if closes > 0 {
+            saw_close = true;
+        }
+        depth += opens as isize - closes as isize;
+        if depth <= 0 {
+            return Some(DetailsScan::Closed(start..j + 1));
+        }
+    }
+    Some(if saw_close {
+        DetailsScan::Unclosed
+    } else {
+        DetailsScan::NoCloseInRest
+    })
 }
 
 fn fence_of(line: &str) -> Option<(char, usize, &str)> {
@@ -1350,5 +1488,53 @@ mod tests {
         .collect();
         let k = kinds(&lines);
         assert_eq!(list_depths(&lines, &k), vec![0, 1, 2, 1, 0, 0, 1, 2, 0, 1]);
+    }
+
+    #[test]
+    fn details_blocks_ignore_code_spans_indented_lines_and_unclosed_tags() {
+        let with_code_span: Vec<String> = [
+            "<details>",
+            "<summary>Info</summary>",
+            "Mention `</details>` inline.",
+            "    </details>",
+            "```html",
+            "</details>",
+            "```",
+            "</details>",
+            "After.",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        let k = kinds(&with_code_span);
+        assert_eq!(
+            k[0],
+            LineKind::Details {
+                first: true,
+                lines: 0..8
+            }
+        );
+        assert_eq!(
+            k[7],
+            LineKind::Details {
+                first: false,
+                lines: 0..8
+            }
+        );
+        assert_eq!(k[8], LineKind::Text);
+
+        let unclosed: Vec<String> = ["<details>", "<details>", "Body", "More"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(
+            kinds(&unclosed),
+            vec![
+                LineKind::Text,
+                LineKind::Text,
+                LineKind::Text,
+                LineKind::Text
+            ]
+        );
     }
 }

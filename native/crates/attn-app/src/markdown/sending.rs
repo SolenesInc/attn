@@ -318,86 +318,6 @@ pub(crate) fn controls(
     Inline::joined().key(key(tile, "controls")).children(parts)
 }
 
-pub(crate) fn mode_switch(
-    desktop_id: &str,
-    tile: &str,
-    (path, host): (&str, Option<&str>),
-    editing: bool,
-    shortcut: Option<&str>,
-    t: &Tokens,
-) -> El {
-    let hint = |label: &str| match shortcut {
-        Some(chord) => format!("{label} ({chord})"),
-        None => label.to_owned(),
-    };
-    let (rd, rt, rp, rh) = (
-        desktop_id.to_owned(),
-        tile.to_owned(),
-        path.to_owned(),
-        host.map(str::to_owned),
-    );
-    let read = El::from(
-        UiButton::new("Read")
-            .size(Size::Compact)
-            .look(if editing { Look::Quiet } else { Look::Plain })
-            .help(hint("Read and annotate"))
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                if editing {
-                    super::set_mode(
-                        state,
-                        rd.clone(),
-                        rt.clone(),
-                        rp.clone(),
-                        rh.clone(),
-                        false,
-                        tx,
-                    );
-                }
-            })
-            .build(t)
-            .key(key(tile, "mode.read")),
-    );
-    let read = if editing {
-        read
-    } else {
-        read.a11y_value("active")
-    };
-    let (ed, et, ep, eh) = (
-        desktop_id.to_owned(),
-        tile.to_owned(),
-        path.to_owned(),
-        host.map(str::to_owned),
-    );
-    let edit = El::from(
-        UiButton::new("Edit")
-            .size(Size::Compact)
-            .look(if editing { Look::Plain } else { Look::Quiet })
-            .joined(Join::Previous)
-            .help(hint("Edit document in place"))
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                if !editing {
-                    super::set_mode(
-                        state,
-                        ed.clone(),
-                        et.clone(),
-                        ep.clone(),
-                        eh.clone(),
-                        true,
-                        tx,
-                    );
-                }
-            })
-            .build(t)
-            .key(key(tile, "mode.edit")),
-    );
-    let edit = if editing {
-        edit.a11y_value("active")
-    } else {
-        edit
-    };
-    attn_ui::system::split(read, edit).key(key(tile, "mode"))
-}
-
 /// Words of a header control in `ink`, as long as they run.
 fn words_in(said: impl Into<Said>, ink: rune::Color) -> El {
     attn_ui::system::words(said, Type::Control, ink).truncate()
@@ -442,7 +362,7 @@ fn tile_of<'a>(state: &'a State, tile: &str) -> Option<Tiled<'a>> {
             }
             match leaf.tile()? {
                 ("seed", params) if !params.is_empty() => Some((true, params.to_owned(), None)),
-                ("markdown", params) if super::is_edit_mode(params) => Some((
+                ("markdown", params) => Some((
                     false,
                     super::path_from_params(params)?,
                     super::host_from_params(params),

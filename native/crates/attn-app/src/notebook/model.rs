@@ -31,6 +31,10 @@ pub struct Notebook {
     /// What waits for a surface's edit to reach disk: opening another file, closing, switching
     /// the root. A save that conflicts or fails drops it.
     pub(crate) after_save: BTreeMap<SurfaceId, super::io::Then>,
+    /// `Arc::as_ptr` of `facts.desktops` on the last off-screen agent prune, avoiding per-tick scans.
+    pub(crate) last_agents_prune_desktops: usize,
+    /// Owning `(profile_id, desktop_id)` last drawn for each open tile surface.
+    pub(crate) tile_owners: BTreeMap<String, (String, String)>,
     /// The editor tile whose "Editor root" list is open.
     pub(crate) root_picker: Option<String>,
     /// The window's width, which sets how far a note sits in from its pane's sides.
@@ -61,13 +65,15 @@ pub(crate) struct Surface {
     pub(crate) root: Option<String>,
     /// The profile's notebook folder when the surface opened on it.
     pub(crate) notebook: Option<String>,
-    /// True when hosted inside a single-file `markdown` tile in Edit mode.
+    /// True when hosted inside a single-file `markdown` tile.
     pub(crate) pinned: bool,
     pub(crate) history: History,
     /// How tall its save notice's actions stood as last laid out: a narrow note wraps them.
     pub(crate) notice_actions: f32,
     /// Width of the document gutter container as last laid out, for responsive `document_inset`.
     pub(crate) gutter_w: Option<f32>,
+    /// Current vertical scroll offset of `key(id, "scroll")` in points (no view rebuild on scroll).
+    pub(crate) scroll_y: std::rc::Rc<std::cell::Cell<f32>>,
     pub(crate) tree: Tree,
     pub(crate) doc: Doc,
     pub(crate) backlinks: Backlinks,
@@ -219,8 +225,10 @@ pub(crate) enum Home {
     /// The profile's notebook, as the folder it was when the file was read.
     Notebook(Option<String>),
     Folder(String),
-    Remote {
-        host: String,
+    /// A pinned plain markdown tile outside the home's Notebook, read and written identically
+    /// via `tile_document_read` / `tile_document_write` on the home (`host: None`) or an outpost.
+    Tile {
+        host: Option<String>,
         root: String,
     },
 }
@@ -263,6 +271,7 @@ impl Surface {
             history: History::default(),
             notice_actions: 0.0,
             gutter_w: None,
+            scroll_y: std::rc::Rc::new(std::cell::Cell::new(0.0)),
             tree: Tree::default(),
             doc: Doc::Empty,
             backlinks: Backlinks::None,
@@ -314,6 +323,11 @@ impl Surface {
     /// Whether it reads the profile's notebook, which alone has backlinks.
     pub(crate) fn on_notebook(&self) -> bool {
         self.host.is_none() && self.root.is_none()
+    }
+
+    /// Whether this is a pinned plain markdown tile outside the home's Notebook (home or outpost).
+    pub(crate) fn is_tile_doc(&self) -> bool {
+        self.pinned && !self.on_notebook()
     }
 }
 
@@ -509,29 +523,35 @@ impl Shelf {
         Some(self.edits.remove(at))
     }
 
-    /// The edit the tile showed last when it left the screen, taken off the shelf.
+    /// The edit the tile showed last when it left the screen, taken off the shelf. When
+    /// `pinned_path` is given, only an edit of that exact file matches.
     pub(crate) fn take_newest(
         &mut self,
         tile: &str,
         host: Option<&str>,
         root: Option<&str>,
+        pinned_path: Option<&str>,
     ) -> Option<Open> {
-        let at = self.edits.iter().rposition(|e| e.of(tile, host, root))?;
+        let at = self.edits.iter().rposition(|e| {
+            e.of(tile, host, root) && pinned_path.is_none_or(|p| e.open.path == p)
+        })?;
         Some(self.edits.remove(at).open)
     }
 
     /// The oldest edit of the tile with no save in flight, which waits for the person, taken
-    /// off the shelf.
+    /// off the shelf. When `pinned_path` is given, only an edit of that exact file matches.
     pub(crate) fn take_settled(
         &mut self,
         tile: &str,
         host: Option<&str>,
         root: Option<&str>,
+        pinned_path: Option<&str>,
     ) -> Option<Open> {
-        let at = self
-            .edits
-            .iter()
-            .position(|e| e.of(tile, host, root) && e.open.save.writing.is_none())?;
+        let at = self.edits.iter().position(|e| {
+            e.of(tile, host, root)
+                && pinned_path.is_none_or(|p| e.open.path == p)
+                && e.open.save.writing.is_none()
+        })?;
         Some(self.edits.remove(at).open)
     }
 

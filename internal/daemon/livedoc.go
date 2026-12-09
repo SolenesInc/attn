@@ -543,6 +543,7 @@ func (ld *liveDoc) writeOut() bool {
 		return false
 	}
 	var holds, wrote bool
+	var wroteText, wroteHash string
 	ld.d.mutateRoot(ld.root, func() []notebook.SelfWrite {
 		content, exists, err := ld.readFile()
 		if err != nil {
@@ -576,10 +577,11 @@ func (ld *liveDoc) writeOut() bool {
 			ld.d.logf("live document %s: an outside write landed during write-out; the watcher reconciles it", ld.path)
 			return nil
 		}
-		holds, wrote = true, true
+		holds, wrote, wroteText, wroteHash = true, true, text, hash
 		return []notebook.SelfWrite{{Rel: ld.rel, Hash: hash}}
 	})
 	if wrote {
+		ld.d.syncLocalWrittenTileDocument(ld.path, wroteText, wroteHash)
 		crashpoint.At(crashAfterLiveDocWritten)
 	}
 	if holds {

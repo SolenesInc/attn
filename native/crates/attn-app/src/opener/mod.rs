@@ -491,23 +491,11 @@ pub(crate) fn open_markdown(
     session: Option<String>,
     tx: &mut Tx,
 ) {
-    open_markdown_with_mode(state, path, host, None, session, tx);
-}
-
-pub(crate) fn open_markdown_with_mode(
-    state: &mut State,
-    path: String,
-    host: Option<String>,
-    mode: Option<attn_protocol::MarkdownTileMode>,
-    session: Option<String>,
-    tx: &mut Tx,
-) {
     let asked = (path.clone(), host.clone());
     state.ask(
         |id| OpenMarkdownMessage {
             path: asked.0,
             host: asked.1,
-            mode,
             session_id: session,
             request_id: Some(id),
             ..OpenMarkdownMessage::new()

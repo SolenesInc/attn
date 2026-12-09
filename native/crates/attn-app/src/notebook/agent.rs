@@ -31,6 +31,9 @@ const QUOTE_CHARS: usize = 48;
 pub(crate) struct Agent {
     /// The session picked here, until the tile's binding names it.
     picked: Option<String>,
+    /// Owning `(profile_id, desktop_id)` for tile agents so deterministic tile IDs never leak
+    /// retained comment drafts across profiles or sibling desktops.
+    pub(crate) owner: Option<(String, String)>,
     menu: bool,
     notes: bool,
     /// Send found no agent: the batch goes once one is picked.
@@ -79,10 +82,7 @@ pub(crate) fn open_file_uri(facts: &Facts, notebook: &Notebook, id: &SurfaceId) 
             let root = root.clone().or_else(|| super::notebook_root_of(facts))?;
             (super::model::join_posix(&root, &open.path), None)
         }
-        Home::Remote { host, root } => (
-            super::model::join_posix(root, &open.path),
-            Some(host.clone()),
-        ),
+        Home::Tile { host, root } => (super::model::join_posix(root, &open.path), host.clone()),
     };
     Some(Source::File { path, host }.uri())
 }
@@ -611,6 +611,19 @@ pub(crate) fn forget(state: &mut State, id: &SurfaceId, _tx: &mut Tx) {
     state.notebook.agents.remove(id);
 }
 
+/// Closes transient menus on surface `id` when switching away to another desktop while keeping any
+/// in-progress comment draft intact, recording its owning `(profile_id, desktop_id)`.
+pub(crate) fn hide_popovers(state: &mut State, id: &SurfaceId, owner: Option<(String, String)>) {
+    if let Some(agent) = state.notebook.agents.get_mut(id) {
+        agent.menu = false;
+        agent.notes = false;
+        agent.waiting_send = false;
+        if owner.is_some() {
+            agent.owner = owner;
+        }
+    }
+}
+
 /// The passage as the bar quotes it: on one line, cut at about `QUOTE_CHARS`.
 fn quoted(passage: &str) -> String {
     let flat = passage.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -628,10 +641,7 @@ fn file_of(state: &State, open: &Open) -> Option<Source> {
             let root = root.clone().or_else(|| super::notebook_root(state))?;
             (super::model::join_posix(&root, &open.path), None)
         }
-        Home::Remote { host, root } => (
-            super::model::join_posix(root, &open.path),
-            Some(host.clone()),
-        ),
+        Home::Tile { host, root } => (super::model::join_posix(root, &open.path), host.clone()),
     };
     Some(Source::File { path, host })
 }

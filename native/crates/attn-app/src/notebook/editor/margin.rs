@@ -410,11 +410,21 @@ fn cards(
     placed
 }
 
-/// The non-empty selection in bytes of the editor's text.
+/// The non-empty, non-whitespace selection in bytes of the editor's text.
 pub(crate) fn selected_range(editor: &Editor) -> Option<Range<usize>> {
     let (a, mut b) = editor.doc.range();
     while b.col == 0 && b.line > a.line {
         b = Pos::new(b.line - 1, editor.doc.line(b.line - 1).len());
+    }
+    let has_ink = (a.line..=b.line).any(|line| {
+        let text = editor.doc.line(line);
+        let from = if line == a.line { a.col } else { 0 };
+        let to = if line == b.line { b.col } else { text.len() };
+        text.get(from..to)
+            .is_some_and(|s| s.chars().any(|c| !c.is_whitespace()))
+    });
+    if !has_ink {
+        return None;
     }
     let range = editor.doc.offset(a)..editor.doc.offset(b);
     (!range.is_empty()).then_some(range)

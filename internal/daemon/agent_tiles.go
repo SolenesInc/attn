@@ -83,11 +83,10 @@ func (d *Daemon) agentLocation(sessionID protocol.SessionID) (agentLocation, err
 }
 
 type agentTile struct {
-	tileID     string
-	tileKind   string
-	params     string
-	keepParams bool
-	sessionID  protocol.SessionID
+	tileID    string
+	tileKind  string
+	params    string
+	sessionID protocol.SessionID
 }
 
 func (d *Daemon) openAgentTile(location agentLocation, tile agentTile, focus bool) (profiles.Desktop, string, error) {
@@ -137,11 +136,11 @@ func (d *Daemon) openTileID(desktop profiles.Desktop, tile agentTile) string {
 
 func (d *Daemon) agentTileEdit(desktop profiles.Desktop, anchorPaneID string, tile agentTile, tileID string, takesFocus bool) (func(profiles.Desktop) (profiles.Desktop, error), error) {
 	if _, docked := tileLeafByID(desktop.Tree, tileID); docked {
-		hasParams := !tile.keepParams && tile.params != ""
+		hasParams := tile.params != ""
 		var update desktopTileUpdate
 		var err error
 		if hasParams || tile.sessionID != "" {
-			update, err = d.checkedDesktopTileUpdate(desktop.ID, desktopTileUpdate{tileID: tileID, params: tile.params, hasParams: hasParams, sessionID: tile.sessionID}, nil)
+			update, err = d.checkedDesktopTileUpdate(desktop.ID, desktopTileUpdate{tileID: tileID, params: tile.params, hasParams: hasParams, sessionID: tile.sessionID})
 		}
 		return func(desktop profiles.Desktop) (profiles.Desktop, error) {
 			updated := desktop
@@ -167,7 +166,7 @@ func (d *Daemon) agentTileEdit(desktop profiles.Desktop, anchorPaneID string, ti
 		sessionID: tile.sessionID,
 		anchorID:  anchorPaneID,
 		edge:      protocol.LayoutDockEdgeRight,
-	}, nil)
+	})
 	dock.keepActive = !takesFocus
 	return func(desktop profiles.Desktop) (profiles.Desktop, error) {
 		return dockTileOnDesktop(desktop, dock)

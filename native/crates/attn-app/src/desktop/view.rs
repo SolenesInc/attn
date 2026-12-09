@@ -549,7 +549,6 @@ struct HeaderKeys {
     focus: Option<String>,
     send_annotations: Option<String>,
     send_marks: Option<String>,
-    toggle_mode: Option<String>,
     notebook: crate::notebook::Keys,
     machines: crate::machines::Keys,
 }
@@ -562,7 +561,6 @@ fn header_keys(state: &State) -> HeaderKeys {
         keep: key_of(&crate::action::Action::SessionCancelCountdown),
         pop_out: key_of(&crate::action::Action::TilePopOut),
         send_marks: key_of(&crate::action::Action::MarkdownSendAnnotations),
-        toggle_mode: key_of(&crate::action::Action::MarkdownToggleMode),
         focus: key_of(&crate::action::Action::TerminalToggleMaximize),
         send_annotations: key_of(&crate::action::Action::TerminalSendAnnotations),
         notebook: crate::notebook::Keys::of(&state.keymap),
@@ -1235,9 +1233,18 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             };
             let content = cx.contents.get(&key);
             let raw_params = params.as_deref().unwrap_or("");
-            let edit_mode = crate::markdown::is_edit_mode(raw_params)
-                && crate::markdown::editable_markdown_tile(raw_params, content).is_some();
-            if edit_mode {
+            let keep_dirty = cx
+                .notebook
+                .tiles
+                .get(&leaf.id)
+                .and_then(|s| s.open())
+                .is_some_and(|o| {
+                    o.dirty() || o.save.writing.is_some() || o.save.conflict.is_some()
+                });
+            let show_editor = crate::markdown::plain_markdown_tile(raw_params, content, keep_dirty)
+                .is_some()
+                || (content.is_none() && cx.notebook.tiles.contains_key(&leaf.id));
+            if show_editor {
                 let agent = crate::notebook::agent::shown_in_tile(
                     cx.facts,
                     cx.notebook,
@@ -1255,6 +1262,9 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 );
                 col()
                     .key(format!("tile.{}.document", leaf.id))
+                    .role("document")
+                    .label(&title)
+                    .holds_keys(held)
                     .w_full()
                     .grow(1.0)
                     .min_h(0.0)
@@ -1416,7 +1426,7 @@ fn document_controls(leaf: &Leaf, cx: &TileCx) -> Option<El> {
                         content.message.review.is_some(),
                     )
                 }
-                None if crate::markdown::is_edit_mode(raw_params) => {
+                None if cx.notebook.tiles.contains_key(&leaf.id) => {
                     let path = crate::markdown::path_from_params(raw_params)?;
                     (path, crate::markdown::host_from_params(raw_params), false)
                 }
@@ -1673,26 +1683,6 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
                     params.as_deref().unwrap_or(""),
                     t,
                 ))
-            }
-            _ => None,
-        })
-        .push_all(match &leaf.kind {
-            LeafKind::Tile { kind, params, .. } if kind == "markdown" => {
-                let raw = params.as_deref().unwrap_or("");
-                let content = cx.contents.get(&attn_client::TileKey {
-                    desktop: cx.desktop.id.clone(),
-                    tile: leaf.id.clone(),
-                });
-                crate::markdown::editable_markdown_tile(raw, content).map(|(path, host)| {
-                    crate::markdown::sending::mode_switch(
-                        &cx.desktop.id,
-                        &leaf.id,
-                        (&path, host.as_deref()),
-                        crate::markdown::is_edit_mode(raw),
-                        cx.keys.toggle_mode.as_deref(),
-                        t,
-                    )
-                })
             }
             _ => None,
         })

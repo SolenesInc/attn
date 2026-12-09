@@ -255,12 +255,47 @@ impl Known {
 
     /// The ids in `text` that attn knows, in its order.
     pub(crate) fn in_text(&self, text: &str) -> Vec<(Range<usize>, Subject)> {
+        let bytes = text.as_bytes();
+        let mut has_dash = false;
+        let mut hex_run = 0usize;
+        let mut has_hex8 = false;
+        let mut plain_ascii = true;
+        for &b in bytes {
+            if b == b'-' {
+                has_dash = true;
+                hex_run = 0;
+            } else if matches!(b, b'0'..=b'9' | b'a'..=b'f') {
+                hex_run += 1;
+                if hex_run >= 8 {
+                    has_hex8 = true;
+                }
+            } else {
+                hex_run = 0;
+            }
+            if !(b.is_ascii_graphic() || b == b' ' || b == b'\t') {
+                plain_ascii = false;
+            }
+        }
+        if !has_dash && !has_hex8 {
+            return Vec::new();
+        }
+        let mut found = Vec::new();
+        if plain_ascii {
+            words(bytes, |span, word| {
+                let target = self.named(&word);
+                let named = target.is_some();
+                if let Some(target) = target {
+                    found.push((span.start..span.end, target));
+                }
+                named
+            });
+            return found;
+        }
         let (starts, cells): (Vec<usize>, Vec<u8>) = text
             .char_indices()
             .map(|(at, c)| (at, scanned(Some((c, c)))))
             .unzip();
         let byte = |cell: usize| starts.get(cell).copied().unwrap_or(text.len());
-        let mut found = Vec::new();
         words(&cells, |span, word| {
             let target = self.named(&word);
             let named = target.is_some();

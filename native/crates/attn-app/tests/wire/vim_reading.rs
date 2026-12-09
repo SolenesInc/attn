@@ -15,6 +15,10 @@ const DESKTOP: &str = "work/desktop_1";
 const AWAY: &str = "work/desktop_2";
 const PLAN: &str = "/work/a/plan.md";
 const VIEW: &str = "tile.m.document";
+const SCROLL: &str = "notebook.tile.m.scroll";
+const EDITOR: &str = "notebook.tile.m.editor";
+const FIND_INPUT: &str = "notebook.tile.m.editor.find";
+const FIND_COUNT: &str = "notebook.tile.m.editor.findcount";
 const LINE: f32 = 24.0;
 
 fn document_tile() -> serde_json::Value {
@@ -99,7 +103,7 @@ fn document() -> String {
 }
 
 fn scrolled(world: &World) -> f32 {
-    world.screen().scrolled(Target::key(VIEW)).unwrap()
+    world.screen().scrolled(Target::key(SCROLL)).unwrap()
 }
 
 fn typed(world: &mut World, text: &str) {
@@ -132,7 +136,7 @@ fn press_action(world: &mut World, action: &Action) {
 /// How far below the document view's top the element keyed `key` sits.
 fn below_top(world: &World, key: &str) -> f32 {
     let screen = world.screen();
-    let view = screen.bounds(Target::key(VIEW)).unwrap();
+    let view = screen.bounds(Target::key(SCROLL)).unwrap();
     let at = screen.bounds(Target::key(key)).unwrap();
     at[1] - view[1]
 }
@@ -144,7 +148,7 @@ fn focused(world: &World) -> Option<String> {
 fn find_count(world: &World) -> Option<String> {
     world
         .screen()
-        .find(Target::key(format!("{VIEW}.find.count")))
+        .find(Target::key(FIND_COUNT))
         .and_then(|n| n.name)
 }
 
@@ -156,20 +160,27 @@ fn rest(world: &mut World) {
 #[test]
 fn with_vim_keys_off_a_document_ignores_them_and_its_find_bar_still_opens() {
     let mut world = start(false, "m");
-    typed(&mut world, "jjG/");
+    typed(&mut world, "jjG/i");
     ctrl(&mut world, 'd');
+    assert_eq!(focused(&world).as_deref(), Some(VIEW));
     assert_eq!(scrolled(&world), 0.0);
     assert!(find_count(&world).is_none());
 
     press_action(&mut world, &Action::TerminalFind);
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("tile.m.document.find.input")
-    );
+    assert_eq!(focused(&world).as_deref(), Some(FIND_INPUT));
     typed(&mut world, "needle");
-    assert_eq!(find_count(&world).as_deref(), Some("1/3"));
+    assert_eq!(find_count(&world).as_deref(), Some("3 matches"));
+    let at_first = scrolled(&world);
     press(&mut world, Key::Enter, Mods::default());
-    assert_eq!(find_count(&world).as_deref(), Some("2/3"));
+    assert_eq!(focused(&world).as_deref(), Some(FIND_INPUT));
+    press(&mut world, Key::Enter, Mods::default());
+    world.advance(Duration::from_secs(1));
+    assert_eq!(focused(&world).as_deref(), Some(FIND_INPUT));
+    assert!(
+        scrolled(&world) > at_first,
+        "{} > {at_first}",
+        scrolled(&world)
+    );
     press(&mut world, Key::Escape, Mods::default());
     assert!(find_count(&world).is_none());
     assert_eq!(focused(&world).as_deref(), Some(VIEW));
@@ -184,7 +195,7 @@ fn vim_keys_scroll_a_document_by_lines_half_pages_ends_and_headings() {
     typed(&mut world, "k");
     assert_eq!(scrolled(&world), LINE);
 
-    let height = world.screen().bounds(Target::key(VIEW)).unwrap()[3];
+    let height = world.screen().bounds(Target::key(SCROLL)).unwrap()[3];
     ctrl(&mut world, 'd');
     assert!((scrolled(&world) - (LINE + height / 2.0)).abs() < 1.0);
     ctrl(&mut world, 'u');
@@ -197,13 +208,62 @@ fn vim_keys_scroll_a_document_by_lines_half_pages_ends_and_headings() {
     assert_eq!(scrolled(&world), 0.0);
 
     typed(&mut world, "]]");
-    assert!(below_top(&world, "plan").abs() < 1.0);
+    assert!(below_top(&world, "notebook.tile.m.editor.line.0").abs() < 2.0);
     typed(&mut world, "]]");
-    assert!(below_top(&world, "setup").abs() < 1.0);
+    assert!(below_top(&world, "notebook.tile.m.editor.line.64").abs() < 2.0);
     typed(&mut world, "]]");
-    assert!(below_top(&world, "ship").abs() < 1.0);
+    assert!(below_top(&world, "notebook.tile.m.editor.line.128").abs() < 2.0);
     typed(&mut world, "[[");
-    assert!(below_top(&world, "setup").abs() < 1.0);
+    assert!(below_top(&world, "notebook.tile.m.editor.line.64").abs() < 2.0);
+
+    let wide_filler = "Spacer paragraph line.\n\n".repeat(120);
+    let far_doc = format!(
+        "# Top\n\n<details>\n<summary>Hidden</summary>\n\n## Inside details\n\n</details>\n\n{wide_filler}## Far section\n\nEnd.\n\n{wide_filler}"
+    );
+    world.daemon.emit(DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: PLAN.into(),
+        content: far_doc,
+        ..DesktopTileContentMessage::new()
+    });
+    world.settle();
+    let row_below_top = |world: &World, name: &str| {
+        let view = world.screen().bounds(Target::key(SCROLL)).unwrap();
+        let elems = world.runtime().elements();
+        let at = elems
+            .iter()
+            .find(|e| {
+                !e.exiting
+                    && e.text.as_deref() == Some(name)
+                    && e.rect[0] >= view[0]
+                    && e.rect[0] < view[0] + view[2]
+                    && e.rect[1] >= view[1] - 2.0
+            })
+            .map(|e| e.rect)
+            .unwrap_or_else(|| {
+                panic!(
+                    "heading {name:?} not in viewport (scrolled={})",
+                    scrolled(world)
+                )
+            });
+        (at[1] - view[1], scrolled(world))
+    };
+    typed(&mut world, "gg");
+    assert_eq!(scrolled(&world), 0.0);
+    typed(&mut world, "]]");
+    let top = row_below_top(&world, "Top");
+    assert!(top.0 < 30.0 && top.1 > 0.0, "Top={top:?}");
+    typed(&mut world, "]]");
+    let far = row_below_top(&world, "Far section");
+    assert!(far.0 < 30.0 && far.1 > 3000.0, "Far={far:?}");
+    typed(&mut world, "[[");
+    let back = row_below_top(&world, "Top");
+    assert!(
+        back.0 < 30.0 && (back.1 - top.1).abs() < 2.0,
+        "Back={back:?} vs Top={top:?}"
+    );
     rest(&mut world);
 }
 
@@ -211,39 +271,44 @@ fn vim_keys_scroll_a_document_by_lines_half_pages_ends_and_headings() {
 fn slash_finds_in_the_document_and_n_and_shift_n_step_through_the_matches_wrapping() {
     let mut world = start(true, "m");
     typed(&mut world, "/");
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("tile.m.document.find.input")
-    );
+    assert_eq!(focused(&world).as_deref(), Some(FIND_INPUT));
     typed(&mut world, "needle");
-    assert_eq!(find_count(&world).as_deref(), Some("1/3"));
+    assert_eq!(find_count(&world).as_deref(), Some("3 matches"));
 
     press(&mut world, Key::Enter, Mods::default());
-    assert_eq!(find_count(&world).as_deref(), Some("2/3"));
     assert_eq!(
         focused(&world).as_deref(),
         Some(VIEW),
-        "Enter hands back the keyboard"
+        "Enter hands back the keyboard to vim reading"
     );
-    world.advance(Duration::from_secs(1));
-    let at_second = scrolled(&world);
-    assert!(at_second > 0.0);
+    let at_first = scrolled(&world);
 
     typed(&mut world, "n");
-    assert_eq!(find_count(&world).as_deref(), Some("3/3"));
     world.advance(Duration::from_secs(1));
-    assert!(scrolled(&world) > at_second);
+    let at_second = scrolled(&world);
+    assert!(at_second > at_first, "{at_second} > {at_first}");
     typed(&mut world, "n");
-    assert_eq!(find_count(&world).as_deref(), Some("1/3"));
+    world.advance(Duration::from_secs(1));
+    let at_third = scrolled(&world);
+    assert!(at_third > at_second, "{at_third} > {at_second}");
+    typed(&mut world, "n");
+    world.advance(Duration::from_secs(1));
+    assert!(scrolled(&world) < at_second, "wrapped back to first match");
     typed(&mut world, "N");
-    assert_eq!(find_count(&world).as_deref(), Some("3/3"));
+    world.advance(Duration::from_secs(1));
+    assert!(
+        scrolled(&world) > at_second,
+        "Shift-N wrapped back to last match"
+    );
 
     press(&mut world, Key::Escape, Mods::default());
     assert!(find_count(&world).is_none());
+    let settled = scrolled(&world);
     typed(&mut world, "n");
-    assert!(
-        find_count(&world).is_none(),
-        "n finds nothing with the bar closed"
+    assert_eq!(
+        scrolled(&world),
+        settled,
+        "n does nothing with the bar closed"
     );
     rest(&mut world);
 }
@@ -284,29 +349,40 @@ fn vim_keys_leave_terminals_fields_and_a_selection_to_comment_alone() {
         "j typed into the terminal"
     );
 
-    world.gesture(|app| app.click(Target::key(VIEW)));
+    world.gesture(|app| app.click(Target::key("tile.m.header")));
     world.settle();
     typed(&mut world, "/");
     typed(&mut world, "jk");
-    let field = world
-        .screen()
-        .get(Target::key("tile.m.document.find.input"));
+    let field = world.screen().get(Target::key(FIND_INPUT));
     assert_eq!(field.value.as_deref(), Some("jk"));
     assert_eq!(scrolled(&world), 0.0);
     press(&mut world, Key::Escape, Mods::default());
 
-    world.gesture(|app| app.update(|_, tx| tx.select_text("tile.m.document.md/b1", 0..4)));
-    world.settle();
+    typed(&mut world, "i");
+    assert_eq!(focused(&world).as_deref(), Some(EDITOR));
+    let before_typing = scrolled(&world);
     typed(&mut world, "j");
+    assert_eq!(
+        scrolled(&world),
+        before_typing,
+        "j types into the focused editor instead of scrolling"
+    );
     assert!(
         world
             .screen()
-            .find(Target::key("tile.m.document.composer"))
+            .find(Target::role("label").name("j# Plan"))
             .is_some(),
-        "{}",
+        "j inserted text into the focused editor:\n{}",
         world.screen()
     );
-    assert_eq!(scrolled(&world), 0.0);
+    press(&mut world, Key::Escape, Mods::default());
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some(VIEW),
+        "Escape returns to vim reading"
+    );
+    typed(&mut world, "j");
+    assert!((scrolled(&world) - (before_typing + LINE)).abs() < 1.0);
     rest(&mut world);
 }
 
@@ -329,10 +405,7 @@ fn a_saved_shortcut_takes_precedence_over_markdown_vim_keys() {
     world.settle();
 
     typed(&mut world, "j");
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some("tile.m.document.find.input")
-    );
+    assert_eq!(focused(&world).as_deref(), Some(FIND_INPUT));
     assert_eq!(scrolled(&world), 0.0);
     press(&mut world, Key::Escape, Mods::default());
     typed(&mut world, "G");
@@ -359,25 +432,22 @@ fn document_find_reveals_a_match_inside_collapsed_details() {
 
     press_action(&mut world, &Action::TerminalFind);
     typed(&mut world, "needle");
-    assert_eq!(find_count(&world).as_deref(), Some("1/2"));
-    let nested = Target::role("button").name("Nested details");
-    assert!(world.screen().find(nested.clone()).is_none());
+    assert_eq!(find_count(&world).as_deref(), Some("2 matches"));
 
     press(&mut world, Key::Enter, Mods::default());
-    assert_eq!(find_count(&world).as_deref(), Some("2/2"));
+    typed(&mut world, "n");
     rest(&mut world);
     let hidden_on_screen = |world: &World| {
         let screen = world.screen();
-        let view = screen.bounds(Target::key(VIEW)).unwrap();
+        let view = screen.bounds(Target::key(SCROLL)).unwrap();
         assert!(
             screen
                 .bounds(Target::role("label").name("Hidden needle."))
                 .is_some_and(|hit| hit[1] >= view[1] && hit[1] + hit[3] <= view[1] + view[3]),
-            "Find should scroll the revealed match into view"
+            "Find should scroll the revealed match into view:\n{screen}"
         );
     };
     hidden_on_screen(&world);
-    assert!(world.screen().get(nested.clone()).is("expanded"));
     assert!(
         world
             .screen()
@@ -386,16 +456,14 @@ fn document_find_reveals_a_match_inside_collapsed_details() {
     );
 
     press(&mut world, Key::Escape, Mods::default());
-    let [x, y, w, h] = world.screen().bounds(nested.clone()).unwrap();
-    world.gesture(|app| app.click_at((x + w / 2.0, y + h / 2.0)));
-    world.settle();
-    assert!(world.screen().get(nested).is("collapsed"));
-
-    press_action(&mut world, &Action::TerminalFind);
-    typed(&mut world, "Hidden needle");
-    assert_eq!(find_count(&world).as_deref(), Some("1/1"));
+    assert!(
+        world
+            .screen()
+            .find(Target::role("label").name("Hidden needle."))
+            .is_none(),
+        "closing find re-collapses the details block"
+    );
     rest(&mut world);
-    hidden_on_screen(&world);
 }
 
 const SEED_VIEW: &str = "seed-tile.t.viewport";

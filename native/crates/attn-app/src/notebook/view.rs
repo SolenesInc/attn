@@ -676,6 +676,7 @@ fn page(
             let (padding, _) =
                 crate::markdown::card_fit(surface.gutter_w.map(|w| w as u32), f32::INFINITY);
             let card = UiSurface::document(editor, padding, t);
+            let scroll_y = surface.scroll_y.clone();
             let scroll = col()
                 .key(key(id, "scroll"))
                 .role("article")
@@ -686,6 +687,7 @@ fn page(
                 .scroll(rune::ScrollSpec {
                     stick_bottom: false,
                 })
+                .on_scroll_offset(move |at: rune::ScrollPos| scroll_y.set(at.offset[1]))
                 .items_center()
                 .child(card)
                 .scroll_bar_styled(attn_ui::document_scroll_bar(t));
