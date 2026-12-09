@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "dac2ec6f12147fd320c28528cb5c31a9bda934ed",
+  "head": "4f72f720976b9efd45dc2cab885222ca5a884fc0",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 95.428,
+    "ranOn": "4f72f720976b9efd45dc2cab885222ca5a884fc0"
+  },
+  "acknowledgedFlake": {
+    "test": "make check-go: go vet ./internal/script (stale cgo cache path)",
+    "owner": "s-xswkng"
+  },
+  "recordings": []
+}

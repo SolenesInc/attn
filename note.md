@@ -1,0 +1,3 @@
+A new session and its launch are now stored in one write. Before, `beginLaunch` stored the session row and then the launch row in two store calls. A `sessions_updated` or `initial_state` read between them showed the start as already launched, with no launch steps. A routed start, whose folder isn't resolved yet, appeared with no folder and its id as its name. Main CI run 48280160753 caught this in `TestRoutedStartsSpreadOverTheMachinesCloneWhereTheyLandAndFollowAPin`.
+
+`store.AddWithLaunchUnlessTeardown` replaces `PutSessionLaunch` at both call sites (`beginLaunch` and `recordChangedLaunch`). `TestAnAppThatConnectsOnceARoutedStartIsStoredSeesItLaunching` holds a start right after it is stored and checks what a newly connected app sees.
