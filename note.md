@@ -1,0 +1,1 @@
+On the browser page the Linux app opens for an artifact, comments are now typed in attn's own box beside the picked element (several lines, Add and Send with no reload, Send takes the words in the box) instead of the browser's prompt. The artifact still cannot send, change or forge a comment.
