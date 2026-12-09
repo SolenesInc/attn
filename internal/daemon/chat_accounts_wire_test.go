@@ -81,6 +81,31 @@ func TestAChatProviderSignsInThroughItsTerminalCommandAndSignsOut(t *testing.T) 
 	}
 }
 
+func TestAServerPluginThatDeclaresAccountsSignsItsProviderInThroughItsTerminalCommandAndOut(t *testing.T) {
+	w := newWorld(t, fakeagent.SampleServer)
+	app := w.App()
+	w.ServeProvidersAtNextBoot(fakeagent.ServerProvider{ID: "claude", Name: "Claude", Status: "signed_out", Models: sigmaClaudeModels, SignIn: []string{"terminal"}, Account: chatAccount})
+	declaration := serverDriverDeclaration(w)
+	declaration["abilities"] = []string{"targets", "watch", "accounts"}
+	registerSampleServerDriverDeclaring(t, w, app, declaration)
+	agent := string(fakeagent.SampleServer)
+
+	if claude := testworld.ChatProviders(app, "", agent)["claude"]; claude.Status != protocol.ChatProviderStatusSignedOut {
+		t.Fatalf("the plugin's claude before signing in = %+v, want signed out", claude)
+	}
+	started := testworld.StartChatSignIn(app, "", agent, "claude")
+	if !started.Success || started.SignIn == nil || started.SignIn.Phase != protocol.ChatSignInPhaseWaiting || len(started.SignIn.Command) == 0 {
+		t.Fatalf("starting the plugin's claude sign-in answered %+v (%s), want it waiting on a terminal command", started.SignIn, protocol.Deref(started.Error))
+	}
+	ended := testworld.AnswerChatSignIn(app, protocol.ChatSignInAnswerMessage{Agent: agent, Provider: "claude", Flow: started.SignIn.Flow, Exited: protocol.Ptr(true)})
+	if !ended.Success || ended.SignIn.Phase != protocol.ChatSignInPhaseSucceeded || protocol.Deref(ended.SignIn.Message) != chatAccount {
+		t.Fatalf("the plugin's claude sign-in ended %+v (%s), want it succeeded as %q", ended.SignIn, protocol.Deref(ended.Error), chatAccount)
+	}
+	if after := testworld.ChatSignOut(app, "", agent, "claude"); after["claude"].Status != protocol.ChatProviderStatusSignedOut {
+		t.Fatalf("the plugin's claude after signing out = %+v, want signed out", after["claude"])
+	}
+}
+
 func TestEachChatProviderComesWithItsOfficialMarkThatTheAppAsksForByHash(t *testing.T) {
 	app := chatAccountsWorld(t, "signed_out")
 	providers := testworld.ChatProviders(app, "", "sigma")
