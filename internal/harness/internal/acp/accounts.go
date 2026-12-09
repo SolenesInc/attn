@@ -121,6 +121,12 @@ func (h *Harness) SignIn(ctx context.Context, provider string) (protocol.ChatSig
 			in.Env[k] = v
 		}
 	}
+	if path, ok := h.ownPATH(executable, h.host.LoginEnv()); ok {
+		if in.Env == nil {
+			in.Env = protocol.RecordString{}
+		}
+		in.Env["PATH"] = path
+	}
 	return in, nil
 }
 

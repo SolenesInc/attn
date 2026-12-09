@@ -255,11 +255,19 @@ func envValue(env []string, key string) string {
 // folder of a program attn downloaded first on PATH, so it finds what came with it, as codex-acp finds codex.
 func (h *Harness) agentEnv(executable string) []string {
 	env := append(append([]string(nil), h.host.LoginEnv()...), h.def.Env...)
+	if path, ok := h.ownPATH(executable, env); ok {
+		return append(env, "PATH="+path)
+	}
+	return env
+}
+
+// ownPATH is the PATH in env with the folder of executable first, when executable is the program attn downloaded.
+func (h *Harness) ownPATH(executable string, env []string) (string, bool) {
 	own := harness.OwnProgram(h.host.DataDir(), h.Facts())
 	if h.def.Executable.Own == "" || executable != own {
-		return env
+		return "", false
 	}
-	return append(env, "PATH="+filepath.Dir(own)+string(os.PathListSeparator)+envValue(env, "PATH"))
+	return filepath.Dir(own) + string(os.PathListSeparator) + envValue(env, "PATH"), true
 }
 
 func fetch(ctx context.Context, archive acpdef.Archive, file string) error {

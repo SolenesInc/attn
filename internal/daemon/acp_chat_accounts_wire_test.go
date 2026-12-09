@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -119,6 +120,29 @@ func TestADownloadThatIsCancelledOrDoesNotMatchItsDigestLeavesTheChatAgentNotIns
 	download.AwaitRequest()
 	if !failed.Success || failed.Install.Phase != protocol.ChatInstallPhaseFailed || !strings.Contains(protocol.Deref(failed.Install.Message), "digest") || failed.Provider.Status != protocol.ChatProviderStatusNotInstalled {
 		t.Fatalf("a download that does not match its digest answered %+v %+v; want it failed for its digest and Claude not installed", failed.Install, failed.Provider)
+	}
+}
+
+func TestASignInToAChatAgentAttnDownloadedRunsWithAttnsFolderFirstOnPATH(t *testing.T) {
+	w := &world{World: prepareWorld(t, fakeagent.Pi)}
+	w.ServeNPM("pi-acp")
+	w.LeaveOutAgent("ATTN_PI_EXECUTABLE")
+	w.start()
+	app := w.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	agent := string(fakeagent.Pi)
+
+	if ended := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, "pi", false)); !ended.Success || ended.Install.Phase != protocol.ChatInstallPhaseSucceeded {
+		t.Fatalf("the download ended as %+v %q; want it succeeded", ended.Install, protocol.Deref(ended.Error))
+	}
+	started := testworld.StartChatSignIn(app, "", agent, "pi")
+	if !started.Success || started.SignIn == nil || len(started.SignIn.Command) == 0 {
+		t.Fatalf("starting Pi's sign-in answered %+v %q; want its own login", started.SignIn, protocol.Deref(started.Error))
+	}
+	own := filepath.Dir(started.SignIn.Command[0])
+	path, _ := started.SignIn.Env["PATH"].(string)
+	if first, _, _ := strings.Cut(path, string(os.PathListSeparator)); first != own {
+		t.Fatalf("Pi's sign-in runs %q with PATH %q; want %s first, so pi-acp finds the pi installed beside it", started.SignIn.Command, started.SignIn.Env["PATH"], own)
 	}
 }
 
