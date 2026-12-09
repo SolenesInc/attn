@@ -349,7 +349,8 @@ fn vim_keys_leave_terminals_fields_and_a_selection_to_comment_alone() {
         "j typed into the terminal"
     );
 
-    world.gesture(|app| app.click(Target::key("tile.m.header")));
+    let header = world.screen().bounds(Target::key("tile.m.header")).unwrap();
+    world.gesture(|app| app.click_at((header[0] + 24.0, header[1] + header[3] / 2.0)));
     world.settle();
     typed(&mut world, "/");
     typed(&mut world, "jk");

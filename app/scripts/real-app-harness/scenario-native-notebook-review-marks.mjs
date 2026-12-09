@@ -103,6 +103,7 @@ try {
       'const [file, from, to] = process.argv.slice(2);',
       "fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(from, to));",
     ].join('\n'), 'utf8');
+    const readyFile = path.join(runner.runDir, 'collab-ready');
     const used = JSON.stringify({ session_id: id, cwd, tool_name: 'Edit', tool_input: { file_path: file } });
     const turn = (includes, from, to) => ({ includes, actions: [
       { type: 'exec', cmd: process.execPath, args: [writer, file, from, to] },
@@ -111,6 +112,9 @@ try {
     writeMockAgentFixture(cwd, {
       name: 'Reviewed',
       turns: [
+        { includes: 'Invited you to collaborate', actions: [
+          { type: 'exec', cmd: process.execPath, args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(readyFile)}, '1')`] },
+          { type: 'reply', text: 'Ready.', state: 'idle' }] },
         turn('add the line', 'One step', `${ADDED} One step`),
         turn('cut the words', CUT, ''),
       ],
@@ -134,6 +138,23 @@ try {
     await driver.waitFor({ key: 'notebook.outline.2' });
     runner.assert((await counter()) === null, 'nothing waits for review before the agent writes');
     runner.assert((await outlineWaits()).every((w) => !w), 'no section is marked before the agent writes');
+  });
+
+  await runner.step('start_collab_with_the_agent', async () => {
+    await driver.click({ key: 'notebook.collab.button' });
+    await driver.waitFor({ key: 'notebook.collab.menu' });
+    const sessionKey = `notebook.collab.session.${id}`;
+    const row = await driver.waitFor({ key: sessionKey });
+    if (row.name?.startsWith('[ ]')) {
+      await driver.click({ key: sessionKey });
+    }
+    await driver.click({ key: 'notebook.collab.start' });
+    await driver.waitFor({ key: 'notebook.collab.rail' });
+    await observer.waitFor(
+      () => fs.existsSync(path.join(runner.runDir, 'collab-ready')),
+      'the agent received the collab invite',
+      15_000,
+    );
   });
 
   await runner.step('the_agent_edits_arrive_marked_and_counted', async () => {

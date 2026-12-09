@@ -2321,3 +2321,439 @@ fn inline_table_grid_edits_navigates_mutates_toggles_raw_and_undoes() {
     world.settle();
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn solo_opens_without_live_doc_and_collab_drives_rail_threads_and_batch_send() {
+    let body = "Intro line.\n\nKeep retry bounded here.\n\nTail line.\n";
+    let path = "/srv/repo/plan.md";
+    let host = "outpost-far";
+    let disk = Disk::default();
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "m",
+        "tile_kind": "markdown",
+        "tile_params": json!({ "host": host, "path": path }).to_string(),
+        "tile_session_id": "s-a",
+    });
+    let mut world = start_in(
+        &disk,
+        Some(row(vec![tile])),
+        Window {
+            size: (1440.0, 900.0),
+            text: 1.0,
+        },
+    );
+    world.daemon.on("doc_collab_set", move |req| {
+        let active = req["active"].as_bool().unwrap_or(false);
+        let policy = req
+            .get("policy")
+            .and_then(Value::as_str)
+            .unwrap_or("suggest_on_yours");
+        let collab = if active {
+            json!({
+                "active": true,
+                "profile_id": "work",
+                "policy": policy,
+                "collaborators": [{ "kind": "agent", "session_id": "s-a", "name": "Agent a" }]
+            })
+        } else {
+            json!({ "active": false })
+        };
+        json!({
+            "event": "doc_collab_result",
+            "ok": true,
+            "path": req["path"],
+            "host": req["host"],
+            "collab": collab,
+        })
+    });
+    let quote_start = body.find("retry bounded").unwrap();
+    let quote_end = quote_start + "retry bounded".len();
+    let rev = Arc::new(Mutex::new(1i64));
+    let next_tid = Arc::new(Mutex::new(0u64));
+    let opened_reqs = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let opened_reqs_hook = opened_reqs.clone();
+    world.daemon.on("live_doc_open", move |req| {
+        opened_reqs_hook.lock().unwrap().push(req.clone());
+        json!({
+            "event": "live_doc_snapshot",
+            "success": true,
+            "doc": "ld-remote",
+            "path": path,
+            "client": "c1",
+            "rev": 1,
+            "document": {
+                "text": body,
+                "suggestions": [{
+                    "id": "sug-1",
+                    "edit": "ed-1",
+                    "author": { "kind": "agent", "session_id": "s-a", "name": "Agent a" },
+                    "note": "Pin the retry cap explicitly.",
+                    "start": quote_start,
+                    "end": quote_end,
+                    "asked": "retry bounded",
+                    "state": "ready",
+                    "alternatives": ["retry capped at 30s"],
+                    "mode": "replace"
+                }],
+                "threads": [{
+                    "id": "t-agent",
+                    "start": quote_start,
+                    "end": quote_end,
+                    "quote": "retry bounded",
+                    "kind": "question",
+                    "messages": [{
+                        "id": "m-1",
+                        "author": { "kind": "agent", "session_id": "s-a", "name": "Agent a" },
+                        "text": "Should we add jitter too?",
+                        "created_at": "2026-12-09T12:00:00Z"
+                    }]
+                }],
+                "collab": {
+                    "active": true,
+                    "profile_id": "work",
+                    "policy": "suggest_all",
+                    "collaborators": [{ "kind": "agent", "session_id": "s-a", "name": "Agent a" }]
+                }
+            }
+        })
+    });
+    let thread_acts = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let thread_acts_hook = thread_acts.clone();
+    world.daemon.on("doc_thread_act", move |req| {
+        thread_acts_hook.lock().unwrap().push(req.clone());
+        let mut r = rev.lock().unwrap();
+        *r += 1;
+        let act = req["act"].as_str().unwrap_or("");
+        let (entry, tid) = match act {
+            "open" => {
+                let mut n = next_tid.lock().unwrap();
+                *n += 1;
+                let id = format!("t-u{}", *n);
+                (
+                    json!({
+                        "rev": *r,
+                        "kind": "thread_open",
+                        "thread": {
+                            "id": id,
+                            "start": req["start"].as_i64().unwrap_or(0),
+                            "end": req["end"].as_i64().unwrap_or(0),
+                            "quote": req["quote"].as_str().unwrap_or(""),
+                            "kind": "comment",
+                            "messages": [{
+                                "id": format!("mu-{}", *n),
+                                "author": { "kind": "user" },
+                                "text": req["text"].as_str().unwrap_or(""),
+                                "created_at": "2026-12-09T12:01:00Z",
+                                "pending": true
+                            }]
+                        }
+                    }),
+                    Some(id),
+                )
+            }
+            "reply" => {
+                let id = req["thread_id"].as_str().unwrap_or("").to_owned();
+                (
+                    json!({
+                        "rev": *r,
+                        "kind": "thread_reply",
+                        "thread_id": id,
+                        "message": {
+                            "id": format!("mr-{}", *r),
+                            "author": { "kind": "user" },
+                            "text": req["text"].as_str().unwrap_or(""),
+                            "created_at": "2026-12-09T12:02:00Z",
+                            "pending": req["pending"].as_bool().unwrap_or(true)
+                        }
+                    }),
+                    Some(id),
+                )
+            }
+            "resolve" => {
+                let id = req["thread_id"].as_str().unwrap_or("").to_owned();
+                (
+                    json!({
+                        "rev": *r,
+                        "kind": "thread_resolve",
+                        "thread_id": id,
+                        "resolved": req["resolved"].as_bool().unwrap_or(false)
+                    }),
+                    Some(id),
+                )
+            }
+            _ => (
+                json!({
+                    "rev": *r,
+                    "kind": "threads_publish"
+                }),
+                None,
+            ),
+        };
+        let mut ack = json!({ "event": "doc_thread_act_result", "ok": true, "delivered": 1 });
+        if let Some(tid) = tid {
+            ack["thread_id"] = json!(tid);
+        }
+        vec![
+            json!({
+                "event": "live_doc_ops",
+                "doc": "ld-remote",
+                "client": "c1",
+                "entries": [entry]
+            }),
+            ack,
+        ]
+    });
+
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        host: Some(host.into()),
+        path: path.into(),
+        content: body.into(),
+        hash: Some("h-remote-1".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+
+    assert!(
+        opened_reqs.lock().unwrap().is_empty(),
+        "outpost markdown tile stays in Solo mode with no live_doc_open until Collab starts"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.m.collab.rail"))
+            .is_none()
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.collab.button")));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.m.collab.menu"))
+            .is_some(),
+        "clicking + Collab opens the popover"
+    );
+    world.gesture(|d| d.press("escape"));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.m.collab.menu"))
+            .is_none(),
+        "Escape dismisses a newly opened Collab popover"
+    );
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.collab.button")));
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.collab.button")));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.m.collab.menu"))
+            .is_none(),
+        "clicking + Collab again toggles the popover closed without immediately reopening"
+    );
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.collab.button")));
+    world.settle();
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.m.collab.policy.suggest_all"));
+        d.click(Target::key("notebook.tile.m.collab.start"));
+    });
+    world.settle();
+    let set_reqs = world.daemon.sent_of("doc_collab_set");
+    assert_eq!(set_reqs.len(), 1);
+    assert_eq!(set_reqs[0]["active"], json!(true));
+    assert_eq!(set_reqs[0]["collaborators"], json!(["s-a"]));
+    assert_eq!(set_reqs[0]["policy"], json!("suggest_all"));
+
+    let opens = opened_reqs.lock().unwrap().clone();
+    assert_eq!(opens.len(), 1);
+    assert_eq!(opens[0]["path"], json!(path));
+    assert_eq!(opens[0]["host"], json!(host));
+
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        host: Some(host.into()),
+        path: path.into(),
+        content: String::new(),
+        error: Some("transient bridge hiccup".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+
+    let screen = world.screen().to_string();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.m.collab.rail"))
+            .is_some(),
+        "steady collab rail shown:\n{screen}"
+    );
+    assert!(
+        screen.contains("Pin the retry cap explicitly."),
+        "suggestion rationale note rendered in rail:\n{screen}"
+    );
+    assert!(
+        screen.contains("Should we add jitter too?"),
+        "agent question thread rendered in rail:\n{screen}"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.m.document.send.to"))
+            .is_none(),
+        "solo destination header hides while Collab rail owns delivery"
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.collab.overall-toggle")));
+    world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.collab.overall-input"),
+        "overall-toggle focuses overall-input:\n{}",
+        world.screen()
+    );
+    world.gesture(|d| {
+        d.type_text("Double-check rollback.");
+        d.press("enter");
+    });
+    world.settle();
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.m.collab.thread.t-agent.reply"));
+        d.type_text("Yes, full jitter.");
+        d.press("enter");
+    });
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("notebook.tile.m.collab.send"))
+            .name
+            .as_deref(),
+        Some("Send 2"),
+        "acts: {:?}",
+        *thread_acts.lock().unwrap()
+    );
+    assert!(
+        world.daemon.sent_of("markdown_annotations_save").is_empty(),
+        "Collab drafts never spill into Solo markdown annotation drafts"
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.collab.send")));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.m.collab.send"))
+            .is_none(),
+        "Send footer clears after batch publish"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.m.collab.thread.t-agent"))
+            .is_some(),
+        "open threads stay visible after publish"
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.collab.thread.t-agent.resolve")));
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.collab.resolved-toggle")));
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.collab.thread.t-agent.reopen")));
+    world.settle();
+    let acts: Vec<String> = thread_acts
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|a| a["act"].as_str().unwrap_or("").to_owned())
+        .collect();
+    assert_eq!(acts, vec!["open", "reply", "publish", "resolve", "resolve"]);
+    let recorded = thread_acts.lock().unwrap().clone();
+    assert_eq!(recorded[0]["base"], json!(1));
+    assert_eq!(recorded[3]["resolved"], json!(true));
+    assert_eq!(recorded[4]["resolved"], json!(false));
+
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.m.collab.thread.t-agent.reply"));
+        d.type_text("Send this one now.");
+    });
+    world.settle();
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.m.collab.thread.t-agent.send"));
+    });
+    world.settle();
+    let send_now_req = thread_acts.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(send_now_req["act"], json!("reply"));
+    assert_eq!(send_now_req["send_now"], json!(true));
+    assert_eq!(send_now_req["pending"], json!(false));
+
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.m.editor.line.0"));
+        d.press("home");
+        d.press("shift+right");
+        d.press("shift+right");
+        d.press("shift+right");
+        d.press("shift+right");
+        d.press("shift+right");
+    });
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.comment-chip")));
+    world.settle();
+    assert!(
+        world.screen().to_string().contains("Agent a"),
+        "Collab inline comment popover addresses active collaborator"
+    );
+    world.gesture(|d| {
+        d.type_text("Inline collab thought.");
+        d.press("enter");
+    });
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("notebook.tile.m.collab.send"))
+            .name
+            .as_deref(),
+        Some("Send 1")
+    );
+    world.advance(Duration::from_secs(3));
+    world.settle();
+    assert!(
+        world.runtime_is_at_rest(),
+        "populated Collab rail stays idle with no pending timer"
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.collab.button")));
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.collab.end")));
+    world.settle();
+    let end_req = world.daemon.sent_of("doc_collab_set").pop().unwrap();
+    assert_eq!(end_req["active"], json!(false));
+    assert!(end_req.get("collaborators").is_none());
+    assert!(end_req.get("policy").is_none());
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.m.collab.rail"))
+            .is_none(),
+        "ending Collab collapses the steady rail"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.m.document.send.to"))
+            .is_some(),
+        "Solo destination picker returns after Collab ends"
+    );
+    assert_eq!(world.daemon.sent_of("live_doc_close").len(), 1);
+    world.advance(Duration::from_secs(3));
+    world.settle();
+    assert!(world.runtime_is_at_rest());
+}

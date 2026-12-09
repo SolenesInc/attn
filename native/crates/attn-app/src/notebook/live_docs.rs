@@ -4,18 +4,20 @@
 //! daemon holds all that was typed, it closes.
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use attn_protocol::{
-    LiveDocCloseMessage, LiveDocOp, LiveDocOpMessage, LiveDocOpenMessage, LiveDocRefineMessage,
-    LiveDocRevertMessage, LiveDocReviewMessage, LiveDocSplice, LiveDocSuggestionMessage,
+    DocThreadActMessage, LiveDocCloseMessage, LiveDocOp, LiveDocOpMessage, LiveDocOpenMessage,
+    LiveDocRefineMessage, LiveDocRevertMessage, LiveDocReviewMessage, LiveDocSplice,
+    LiveDocSuggestionMessage,
 };
 use rune::Tx;
 use serde::Deserialize;
 
 use super::editor::margin::{Act, Refinement};
 use super::live::{
-    Author, AuthorKind, Client, Document, Entry, EntryKind, Fragment, Snapshot, Splice, Suggestion,
-    SuggestionState,
+    Author, AuthorKind, Client, Collab, Document, Entry, EntryKind, Fragment, Snapshot, Splice,
+    Suggestion, SuggestionState, range_through,
 };
 use super::model::{Backlinks, Doc, Draft, Home, Open, Surface, SurfaceId};
 use crate::requests::Answer;
@@ -24,13 +26,17 @@ use crate::{Action, State};
 #[derive(Default)]
 pub(crate) struct LiveDocs {
     slots: BTreeMap<u64, Slot>,
+    attaching: BTreeMap<SurfaceId, (u64, u64)>,
+    attach_gen: u64,
     next: u64,
 }
 
 struct Slot {
+    home: Home,
     path: String,
-    /// The Notebook folder the note was opened in: the slot opens again only while the window's
-    /// Notebook is still that folder.
+    target_path: String,
+    target_host: Option<String>,
+    /// The Notebook folder when the note was opened from the Notebook; `None` for other locations.
     notebook: Option<String>,
     client: Client,
     link: Link,
@@ -38,7 +44,19 @@ struct Slot {
     refused: bool,
     /// Refinements the user asked for whose suggestion the daemon has not sent yet.
     asking: Vec<Asking>,
+    /// Draft comment threads waiting for pending local typing ops to settle before sending.
+    opening: Vec<PendingThread>,
+    /// Surface awaiting a disk hash refresh once detached unsettled ops finish draining.
+    refresh_surface: Option<(SurfaceId, u64)>,
     asked: u64,
+}
+
+struct PendingThread {
+    id: SurfaceId,
+    range: Range<usize>,
+    quote: String,
+    text: String,
+    restore: super::collab::OpenRestore,
 }
 
 /// A refinement the user asked for, shown as a pending suggestion where it stands in the
@@ -79,17 +97,168 @@ impl LiveDocs {
         self.slots.get(&key).is_none_or(|s| s.client.settled())
     }
 
-    /// The stopped slot of note `path` in Notebook folder `notebook` whose text the user has
-    /// not seen yet.
-    fn unseen(&self, path: &str, notebook: &Option<String>) -> Option<u64> {
+    /// The stopped slot of target `(target_path, target_host)` whose text the user has not seen yet.
+    fn unseen(&self, target_path: &str, target_host: &Option<String>) -> Option<u64> {
         self.slots
             .iter()
             .find(|(_, s)| {
-                s.path == path
-                    && s.notebook == *notebook
+                s.target_path == target_path
+                    && s.target_host == *target_host
                     && matches!(s.link, Link::Stopped { seen: false, .. })
             })
             .map(|(key, _)| *key)
+    }
+}
+
+fn format_slot_label(slot: &Slot) -> String {
+    if slot.notebook.is_some() {
+        return slot.path.clone();
+    }
+    match slot.target_host.as_deref().filter(|h| !h.is_empty()) {
+        Some(host) => format!("{} ({host})", slot.target_path),
+        None => slot.target_path.clone(),
+    }
+}
+
+/// Cancels any in-flight `live_doc_open` attachment for surface `id`.
+pub(crate) fn cancel_attach(state: &mut State, id: &SurfaceId) {
+    state.notebook.live.attaching.remove(id);
+}
+
+/// Returns whether surface `id`'s live document (if any) has no unconfirmed local ops.
+pub(crate) fn is_settled_on(state: &State, id: &SurfaceId) -> bool {
+    state
+        .notebook
+        .surface(id)
+        .and_then(Surface::open)
+        .and_then(|o| o.live)
+        .is_none_or(|key| state.notebook.live.settled(key))
+}
+
+/// Queues a draft comment thread on surface `id`'s live document so its offsets shift across any
+/// local or remote splices and wait until the slot is joined and settled before sending.
+pub(crate) fn queue_thread(
+    state: &mut State,
+    id: &SurfaceId,
+    range: Range<usize>,
+    quote: String,
+    text: String,
+    restore: super::collab::OpenRestore,
+    tx: &mut Tx,
+) {
+    flush(state, id);
+    let key = state
+        .notebook
+        .surface(id)
+        .and_then(Surface::open)
+        .and_then(|o| o.live);
+    let Some(key) = key else {
+        super::collab::restore_open(
+            state,
+            id,
+            restore,
+            "Collab session is not connected.".to_owned(),
+            tx,
+        );
+        return;
+    };
+    let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
+        super::collab::restore_open(
+            state,
+            id,
+            restore,
+            "Collab session is not connected.".to_owned(),
+            tx,
+        );
+        return;
+    };
+    if matches!(slot.link, Link::Stopped { .. }) {
+        super::collab::restore_open(
+            state,
+            id,
+            restore,
+            "Collab session is not connected.".to_owned(),
+            tx,
+        );
+        return;
+    }
+    slot.opening.push(PendingThread {
+        id: id.clone(),
+        range,
+        quote,
+        text,
+        restore,
+    });
+    send_opening(state, key, tx);
+}
+
+fn send_opening(state: &mut State, key: u64, tx: &mut Tx) {
+    let pending: Vec<(String, String, i64, PendingThread)> = {
+        let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
+            return;
+        };
+        if slot.link != Link::Joined || !slot.client.settled() || slot.opening.is_empty() {
+            return;
+        }
+        let doc = slot.client.doc.clone();
+        let client = slot.client.id.clone();
+        let base = i64::try_from(slot.client.rev).unwrap_or(i64::MAX);
+        std::mem::take(&mut slot.opening)
+            .into_iter()
+            .map(|item| (doc.clone(), client.clone(), base, item))
+            .collect()
+    };
+    for (doc, client, base, item) in pending {
+        let (start, end) = if item.quote.is_empty() {
+            (0, 0)
+        } else {
+            (
+                i64::try_from(item.range.start).unwrap_or(0),
+                i64::try_from(item.range.end).unwrap_or(0),
+            )
+        };
+        let quote = item.quote;
+        let text = item.text;
+        let surface_id = item.id;
+        let restore = item.restore;
+        state.ask(
+            move |request_id| DocThreadActMessage {
+                request_id,
+                doc,
+                client,
+                act: "open".to_owned(),
+                base: Some(base),
+                start: Some(start),
+                end: Some(end),
+                quote: Some(quote),
+                kind: Some("comment".to_owned()),
+                text: Some(text),
+                pending: Some(true),
+                ..DocThreadActMessage::new()
+            },
+            move |state, answer, tx| {
+                if let Err((err, sequenced)) =
+                    super::collab::finish_thread_answer(state, answer, tx)
+                    && !sequenced
+                {
+                    super::collab::restore_open(state, &surface_id, restore, err, tx);
+                }
+            },
+            tx,
+        );
+    }
+}
+
+fn drain_failed_opening(state: &mut State, key: u64, reason: &str, tx: &mut Tx) {
+    let pending = state
+        .notebook
+        .live
+        .slots
+        .get_mut(&key)
+        .map(|slot| std::mem::take(&mut slot.opening))
+        .unwrap_or_default();
+    for item in pending {
+        super::collab::restore_open(state, &item.id, item.restore, reason.to_owned(), tx);
     }
 }
 
@@ -104,77 +273,249 @@ fn unkept(path: &str, why: &str) -> String {
     format!("Could not keep your edit of {path}: {why}")
 }
 
-/// Whether `path`, read from `home`, is a live document: a `.md` note of the Notebook, the
-/// files the daemon keeps as live documents.
-pub(crate) fn is_live(home: &Home, path: &str) -> bool {
-    matches!(home, Home::Notebook(_))
-        && std::path::Path::new(path)
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+/// Returns `(doc_id, client_id)` when surface `id` is currently attached to a joined live doc.
+pub(crate) fn active_ids(state: &State, id: &SurfaceId) -> Option<(String, String)> {
+    let key = state.notebook.surface(id)?.open()?.live?;
+    let slot = state.notebook.live.slots.get(&key)?;
+    (slot.link == Link::Joined).then(|| (slot.client.doc.clone(), slot.client.id.clone()))
 }
 
-/// Opens the live document at `path` for the surface, which shows it once the snapshot comes,
-/// unless the surface started to open something else meanwhile.
-pub(crate) fn open(
+/// Attaches an already-open markdown surface (Notebook, local folder, or outpost) to the daemon's
+/// live document for an active Collab session.
+pub(crate) fn attach(
     state: &mut State,
     id: &SurfaceId,
-    path: String,
-    home: Home,
+    target_path: String,
+    target_host: Option<String>,
+    known_collab: Collab,
     load: u64,
     tx: &mut Tx,
 ) {
-    if let Some(key) = state.notebook.live.unseen(&path, &notebook_of(&home)) {
+    if !known_collab.active {
+        return;
+    }
+    let Some(surface) = state.notebook.surface(id).filter(|s| s.load == load) else {
+        return;
+    };
+    let Some(open) = surface.open() else {
+        return;
+    };
+    if open.live.is_some()
+        || open.save.conflict.is_some()
+        || state
+            .notebook
+            .live
+            .attaching
+            .get(id)
+            .is_some_and(|(pending_load, _)| *pending_load == load)
+    {
+        return;
+    }
+    if open.save.writing.is_some() {
+        schedule_attach_after_save(state, id, target_path, target_host, known_collab, load);
+        return;
+    }
+    let display_path = open.path.clone();
+    let home = open.home.clone();
+    if let Some(key) = state.notebook.live.unseen(&target_path, &target_host) {
         tell(state, key, tx);
     }
-    let (id, asked) = (id.clone(), path.clone());
+    state.notebook.live.attach_gen += 1;
+    let token = state.notebook.live.attach_gen;
+    state
+        .notebook
+        .live
+        .attaching
+        .insert(id.clone(), (load, token));
+    let (id, ask_path, ask_host) = (id.clone(), target_path.clone(), target_host.clone());
     state.ask(
         move |request_id| LiveDocOpenMessage {
-            path: asked,
+            path: ask_path,
+            host: ask_host,
             request_id: Some(request_id),
             ..LiveDocOpenMessage::new()
         },
         move |state, answer, tx| {
+            let still_wanted =
+                state.notebook.live.attaching.get(&id).copied() == Some((load, token));
+            if still_wanted {
+                state.notebook.live.attaching.remove(&id);
+            }
             let opened = snapshot(answer);
-            let current = state.notebook.surface(&id).is_some_and(|s| s.load == load);
+            let open_state = state
+                .notebook
+                .surface(&id)
+                .filter(|s| s.load == load)
+                .and_then(Surface::open)
+                .map(|o| {
+                    (
+                        o.live.is_none(),
+                        o.save.conflict.is_none(),
+                        o.save.writing.is_some(),
+                        o.dirty(),
+                        o.disk.clone(),
+                        o.draft.text(),
+                    )
+                });
+            let ready = still_wanted
+                && matches!(open_state, Some((true, true, false, _, _, _)))
+                && !state.notebook.after_save.contains_key(&id);
             match opened {
-                Ok(snapshot) if !current => close(state, &snapshot.doc, &snapshot.client),
-                Ok(snapshot) => {
+                Ok(snapshot)
+                    if ready && snapshot.document.collab.as_ref().is_some_and(|c| c.active) =>
+                {
+                    let (_, _, _, dirty, disk, local) = open_state.expect("checked above");
                     let key = state.notebook.live.next;
                     state.notebook.live.next += 1;
                     let text = snapshot.document.fragment.text.clone();
+                    let (client, theirs) = if dirty {
+                        Client::attached(&disk, &local, snapshot)
+                    } else {
+                        (Client::opened(snapshot), Vec::new())
+                    };
                     let notebook = notebook_of(&home);
                     state.notebook.live.slots.insert(
                         key,
                         Slot {
-                            path: path.clone(),
+                            home,
+                            path: display_path.clone(),
+                            target_path,
+                            target_host,
                             notebook,
-                            client: Client::opened(snapshot),
+                            client,
                             link: Link::Joined,
                             refused: false,
                             asking: Vec::new(),
+                            opening: Vec::new(),
+                            refresh_surface: None,
                             asked: 0,
                         },
                     );
-                    let Some(surface) = state.notebook.surface_mut(&id) else {
-                        return;
-                    };
-                    surface.show(Open::live(home, path.clone(), &text, key));
-                    if surface.on_notebook() {
-                        super::io::backlinks(state, &id, path, tx);
+                    if let Some(open) = state.notebook.surface_mut(&id).and_then(Surface::open_mut)
+                    {
+                        if dirty {
+                            if let Draft::Note(editor) = &mut open.draft {
+                                editor.doc.take_splices();
+                                if !theirs.is_empty() {
+                                    editor.doc.apply_remote(&theirs);
+                                    editor.margin.carry(&theirs);
+                                    editor.refresh();
+                                }
+                                editor.margin.live = true;
+                            }
+                        } else {
+                            if open.draft.text() != text {
+                                open.draft.follow(&text);
+                            }
+                            if let Draft::Note(editor) = &mut open.draft {
+                                editor.doc.take_splices();
+                                editor.margin.live = true;
+                            }
+                        }
+                        open.live = Some(key);
+                        open.edited_at = None;
+                        open.save = super::model::Save::default();
                     }
                     attribute(state, key);
-                    show_suggestions(state, key);
+                    sync_margin(state, key);
                 }
-                Err(_) if !current => {}
-                Err(error) => {
-                    if let Some(surface) = state.notebook.surface_mut(&id) {
-                        surface.doc = Doc::Failed { path, error };
+                Ok(snapshot) => {
+                    let active = snapshot.document.collab.as_ref().is_some_and(|c| c.active);
+                    close(state, &snapshot.doc, &snapshot.client);
+                    if still_wanted
+                        && active
+                        && matches!(open_state, Some((true, true, true, _, _, _)))
+                    {
+                        schedule_attach_after_save(
+                            state,
+                            &id,
+                            target_path,
+                            target_host,
+                            known_collab,
+                            load,
+                        );
                     }
                 }
+                Err(error) if still_wanted => state.window.notify(error, tx),
+                Err(_) => {}
             }
         },
         tx,
     );
+}
+
+fn schedule_attach_after_save(
+    state: &mut State,
+    id: &SurfaceId,
+    target_path: String,
+    target_host: Option<String>,
+    known_collab: Collab,
+    load: u64,
+) {
+    if state.notebook.after_save.contains_key(id) {
+        return;
+    }
+    let defer_id = id.clone();
+    state.notebook.after_save.insert(
+        id.clone(),
+        Box::new(move |state, tx| {
+            attach(
+                state,
+                &defer_id,
+                target_path,
+                target_host,
+                known_collab,
+                load,
+                tx,
+            );
+        }),
+    );
+}
+
+/// Detaches surface `id` back to Solo disk-backed editing once Collab ends. Any in-flight op drains
+/// through `follow` before closing the daemon client slot and refreshing the disk hash.
+pub(crate) fn detach(state: &mut State, id: &SurfaceId, flushed_hash: Option<String>, tx: &mut Tx) {
+    cancel_attach(state, id);
+    super::collab::on_detached(state, id);
+    flush(state, id);
+    let (key, load) = {
+        let Some(surface) = state.notebook.surface_mut(id) else {
+            return;
+        };
+        let load = surface.load;
+        let Some(open) = surface.open_mut() else {
+            return;
+        };
+        let Some(key) = open.live.take() else {
+            return;
+        };
+        let text = open.draft.text();
+        open.disk = text;
+        open.edited_at = None;
+        open.save = super::model::Save::default();
+        if let Draft::Note(editor) = &mut open.draft {
+            editor.doc.take_splices();
+            editor.margin.clear_live();
+            editor.attribution = Default::default();
+        }
+        (key, load)
+    };
+    drain_failed_opening(state, key, "Collab ended before the comment was sent.", tx);
+    if state.notebook.live.settled(key) {
+        if let Some(slot) = state.notebook.live.slots.remove(&key) {
+            close(state, &slot.client.doc, &slot.client.id);
+        }
+        if let Some(hash) = flushed_hash.filter(|h| !h.is_empty()) {
+            if let Some(open) = state.notebook.surface_mut(id).and_then(Surface::open_mut) {
+                open.hash = hash;
+            }
+        } else {
+            super::io::refresh_after_detach(state, id, tx);
+        }
+    } else if let Some(slot) = state.notebook.live.slots.get_mut(&key) {
+        slot.refresh_surface = Some((id.clone(), load));
+    }
+    state.notebook.revision += 1;
 }
 
 fn snapshot(answer: Answer) -> Result<Snapshot, String> {
@@ -211,9 +552,15 @@ pub(crate) fn flush(state: &mut State, id: &SurfaceId) {
     let inside = editor.attribution.edited_inside(&splices);
     if let Some(slot) = notebook.live.slots.get_mut(&key) {
         slot.carry_asking(&splices);
+        slot.carry_opening(&splices);
         editor.margin.carry(&splices);
         slot.client.typed(splices);
-        editor.margin.follow(slot.suggestions());
+        editor.margin.follow_live(
+            slot.suggestions(),
+            slot.client.threads(),
+            slot.client.confirmed.collab.clone(),
+            editor.doc.lines(),
+        );
     }
     attribute(state, key);
     if !inside.is_empty() {
@@ -301,6 +648,14 @@ impl Slot {
         }
     }
 
+    fn carry_opening(&mut self, splices: &[Splice]) {
+        for item in &mut self.opening {
+            if !item.quote.is_empty() {
+                item.range = splices.iter().fold(item.range.clone(), range_through);
+            }
+        }
+    }
+
     /// The suggestions the editor shows, where they stand in its text: the daemon's, then the
     /// refinements it has not answered yet.
     fn suggestions(&self) -> Vec<Suggestion> {
@@ -310,8 +665,8 @@ impl Slot {
     }
 }
 
-/// Carries slot `key`'s suggestions onto the editor that shows it.
-fn show_suggestions(state: &mut State, key: u64) {
+/// Carries slot `key`'s suggestions, threads, and collab metadata onto the editor that shows it.
+fn sync_margin(state: &mut State, key: u64) {
     let Some(id) = shown(state).get(&key).cloned() else {
         return;
     };
@@ -328,7 +683,12 @@ fn show_suggestions(state: &mut State, key: u64) {
         ..
     }) = surface.and_then(Surface::open_mut)
     {
-        editor.margin.follow(slot.suggestions());
+        editor.margin.follow_live(
+            slot.suggestions(),
+            slot.client.threads(),
+            slot.client.confirmed.collab.clone(),
+            editor.doc.lines(),
+        );
         notebook.revision += 1;
     }
 }
@@ -366,6 +726,7 @@ pub(crate) fn refine(
             },
             action: how.wire().to_owned(),
             ask,
+            note: String::new(),
             start: range.start,
             end: range.end,
             asked,
@@ -377,7 +738,7 @@ pub(crate) fn refine(
         sent: false,
     });
     send_asking(state, key);
-    show_suggestions(state, key);
+    sync_margin(state, key);
     Some(id)
 }
 
@@ -436,7 +797,7 @@ pub(crate) fn act(state: &mut State, editor: &str, id: &str, act: Act) {
         }
         let asking = slot.asking.remove(at);
         if !asking.sent {
-            return show_suggestions(state, key);
+            return sync_margin(state, key);
         }
     }
     let (alternative, ask) = match &act {
@@ -454,7 +815,7 @@ pub(crate) fn act(state: &mut State, editor: &str, id: &str, act: Act) {
         ..LiveDocSuggestionMessage::new()
     };
     let _ = state.daemon.send(&message);
-    show_suggestions(state, key);
+    sync_margin(state, key);
 }
 
 /// The daemon refused to refine, or to accept, drop or retry, suggestion `id` of slot `key`:
@@ -465,7 +826,7 @@ fn suggestion_refused(state: &mut State, key: u64, id: &str, error: &str, tx: &m
     };
     let asked = slot.asking.iter().any(|a| a.shown.id == id);
     slot.asking.retain(|a| a.shown.id != id);
-    show_suggestions(state, key);
+    sync_margin(state, key);
     let said = if asked {
         format!("Could not refine this passage: {error}")
     } else {
@@ -526,7 +887,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         };
         let on_screen = shown.contains_key(&key);
         let wanted = on_screen || !slot.client.settled();
-        let moved = slot.notebook != notebook;
+        let moved = slot.notebook.is_some() && slot.notebook != notebook;
         if let Link::Stopped { seen, .. } = &mut slot.link {
             if editing.contains_key(&key) {
                 *seen = true;
@@ -561,8 +922,16 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
                     }
                 } else if !wanted && let Some(slot) = state.notebook.live.slots.remove(&key) {
                     close(state, &slot.client.doc, &slot.client.id);
+                    if let Some((surf_id, expected_load)) = slot.refresh_surface
+                        && state.notebook.surface(&surf_id).is_some_and(|s| {
+                            s.load == expected_load && s.open().is_some_and(|o| o.live.is_none())
+                        })
+                    {
+                        super::io::refresh_after_detach(state, &surf_id, tx);
+                    }
                 } else {
                     send_asking(state, key);
+                    send_opening(state, key, tx);
                 }
             }
         }
@@ -623,10 +992,12 @@ fn reopen(state: &mut State, key: u64, tx: &mut Tx) {
         return;
     };
     slot.link = Link::Reopening;
-    let path = slot.path.clone();
+    let path = slot.target_path.clone();
+    let host = slot.target_host.clone();
     state.ask(
         move |request_id| LiveDocOpenMessage {
             path,
+            host,
             request_id: Some(request_id),
             ..LiveDocOpenMessage::new()
         },
@@ -638,8 +1009,15 @@ fn reopen(state: &mut State, key: u64, tx: &mut Tx) {
                         return close(state, &snapshot.doc, &snapshot.client);
                     };
                     let theirs = slot.client.reopened(snapshot);
+                    let collab_active = slot
+                        .client
+                        .confirmed
+                        .collab
+                        .as_ref()
+                        .is_some_and(|c| c.active);
                     slot.link = Link::Joined;
                     slot.carry_asking(&theirs);
+                    slot.carry_opening(&theirs);
                     let held = &slot.client.confirmed.suggestions;
                     slot.asking
                         .retain(|a| !held.iter().any(|s| s.id == a.shown.id));
@@ -648,7 +1026,10 @@ fn reopen(state: &mut State, key: u64, tx: &mut Tx) {
                     }
                     apply_remote(state, key, &theirs, tx);
                     attribute(state, key);
-                    show_suggestions(state, key);
+                    sync_margin(state, key);
+                    if !collab_active && let Some(id) = shown(state).get(&key).cloned() {
+                        detach(state, &id, None, tx);
+                    }
                 }
                 Err(error) if refused && !state.notebook.live.settled(key) => {
                     stop(state, key, &error, tx);
@@ -740,6 +1121,7 @@ pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx
                 match slot.client.receive(entry) {
                     Ok(theirs) => {
                         slot.carry_asking(&theirs);
+                        slot.carry_opening(&theirs);
                         if entry.kind == EntryKind::Suggest
                             && let Some(s) = &entry.suggestion
                         {
@@ -754,7 +1136,16 @@ pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx
                 }
             }
             attribute(state, key);
-            show_suggestions(state, key);
+            sync_margin(state, key);
+            let ended = state
+                .notebook
+                .live
+                .slots
+                .get(&key)
+                .is_some_and(|s| s.client.confirmed.collab.as_ref().is_none_or(|c| !c.active));
+            if ended && let Some(id) = shown(state).get(&key).cloned() {
+                detach(state, &id, None, tx);
+            }
         }
         "live_doc_refused" if !message.suggestion.is_empty() => {
             suggestion_refused(state, key, &message.suggestion, &message.error, tx);
@@ -812,7 +1203,9 @@ fn stop(state: &mut State, key: u64, why: &str, tx: &mut Tx) {
     if let Some(id) = editor.as_ref() {
         state.notebook.after_save.remove(id);
     }
-    let said = unkept(&slot.path, why);
+    let label = format_slot_label(slot);
+    let said = unkept(&label, why);
+    drain_failed_opening(state, key, why, tx);
     match editor {
         Some(id) => {
             if let Some(open) = state.notebook.surface_mut(&id).and_then(Surface::open_mut) {
@@ -837,7 +1230,15 @@ fn hold(state: &mut State, key: u64, tx: &mut Tx) {
         return;
     };
     let text = slot.client.text();
-    let (path, notebook, doc, client) = (slot.path, slot.notebook, slot.client.doc, slot.client.id);
+    let (home, path, target_path, target_host, notebook, doc, client) = (
+        slot.home,
+        slot.path,
+        slot.target_path,
+        slot.target_host,
+        slot.notebook,
+        slot.client.doc,
+        slot.client.id,
+    );
     crate::desktop::to_main(
         state,
         Box::new(move |state: &mut State, tx: &mut Tx| {
@@ -858,12 +1259,17 @@ fn hold(state: &mut State, key: u64, tx: &mut Tx) {
             state.notebook.live.slots.insert(
                 key,
                 Slot {
+                    home,
                     path,
+                    target_path,
+                    target_host,
                     notebook,
                     client: Client::opened(snapshot),
                     link: Link::Stopped { why, seen: false },
                     refused: false,
                     asking: Vec::new(),
+                    opening: Vec::new(),
+                    refresh_surface: None,
                     asked: 0,
                 },
             );
@@ -875,15 +1281,14 @@ fn hold(state: &mut State, key: u64, tx: &mut Tx) {
 /// Tells the window that stopped slot `key`'s note could not take its typing, offering to show
 /// it.
 fn tell(state: &mut State, key: u64, tx: &mut Tx) {
-    let Some(Slot {
-        path,
-        link: Link::Stopped { why, .. },
-        ..
-    }) = state.notebook.live.slots.get(&key)
-    else {
+    let Some(slot) = state.notebook.live.slots.get(&key) else {
         return;
     };
-    let said = unkept(path, why);
+    let Link::Stopped { why, .. } = &slot.link else {
+        return;
+    };
+    let label = format_slot_label(slot);
+    let said = unkept(&label, why);
     state.window.notify_offering_for(
         said,
         "Show",
@@ -902,9 +1307,10 @@ pub(crate) fn show_unkept(state: &mut State, key: u64, tx: &mut Tx) {
     let Link::Stopped { why, .. } = &slot.link else {
         return;
     };
-    let home = Home::Notebook(slot.notebook.clone());
+    let home = slot.home.clone();
+    let label = format_slot_label(slot);
     let mut open = Open::live(home, slot.path.clone(), &slot.client.text(), key);
-    open.save.error = Some(unkept(&slot.path, why));
+    open.save.error = Some(unkept(&label, why));
     super::open_fullscreen(state, tx);
     super::io::leave_then(state, &SurfaceId::Fullscreen, tx, move |state, _| {
         if let Some(surface) = state.notebook.surface_mut(&SurfaceId::Fullscreen) {
@@ -917,14 +1323,43 @@ pub(crate) fn show_unkept(state: &mut State, key: u64, tx: &mut Tx) {
 
 /// The note's file moved to `path`: the document, its rev and the editor stay.
 fn renamed(state: &mut State, key: u64, path: String, tx: &mut Tx) {
-    if let Some(slot) = state.notebook.live.slots.get_mut(&key) {
-        slot.path.clone_from(&path);
-    }
+    let updated = if let Some(slot) = state.notebook.live.slots.get_mut(&key) {
+        match &mut slot.home {
+            Home::Notebook(nb) => {
+                if let Some(root) = nb {
+                    slot.target_path = super::model::join_posix(root, &path);
+                } else {
+                    slot.target_path.clone_from(&path);
+                }
+                slot.path.clone_from(&path);
+            }
+            Home::Folder(root) => {
+                slot.target_path.clone_from(&path);
+                let prefix = format!("{}/", root.trim_end_matches('/'));
+                slot.path = path.strip_prefix(&prefix).unwrap_or(&path).to_owned();
+            }
+            Home::Tile { root, .. } => {
+                slot.target_path.clone_from(&path);
+                let split = super::split_markdown_path(&path);
+                if let Some(next_root) = split.root {
+                    *root = next_root;
+                }
+                slot.path = split.path.unwrap_or(path);
+            }
+        }
+        Some((slot.home.clone(), slot.path.clone()))
+    } else {
+        None
+    };
+    let Some((home, rel)) = updated else {
+        return;
+    };
     let Some(id) = shown(state).get(&key).cloned() else {
         return;
     };
     if let Some(open) = state.notebook.surface_mut(&id).and_then(Surface::open_mut) {
-        open.path.clone_from(&path);
+        open.home = home;
+        open.path.clone_from(&rel);
     }
-    super::io::remember_path(state, &id, &path, tx);
+    super::io::remember_path(state, &id, &rel, tx);
 }

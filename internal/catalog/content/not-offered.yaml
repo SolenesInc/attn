@@ -19,7 +19,6 @@ commands:
 
   - {name: debug, usage: "<command>", summary: "probe debug artifacts (incidents, logs)", offered: false, reason: &diagnostics "A maintainer's diagnostic."}
   - {name: bus, usage: "<command>", summary: "event bus: consumer cursors, lag, kill switch", offered: false, reason: *diagnostics}
-  - {name: doc, usage: "<command>", summary: "document store: collections, documents, live queries", offered: false, reason: *diagnostics}
   - {name: prompts, usage: "<command>", summary: "inspect prompt sources and scenario composition", offered: false, reason: *diagnostics}
   - {name: vision-check, usage: "<image> <question>", summary: "answer a question about an image (single LLM call)", offered: false, reason: *diagnostics}
 

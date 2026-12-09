@@ -309,6 +309,12 @@ pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
     let mut answered = false;
     let mut unclaimed = Vec::new();
     for reply in replies {
+        let broadcast_to_tiles = state.window.tile.is_none()
+            && reply.request_id == attn_client::LIVE_DOC_ID
+            && reply.event == "doc_collab_changed";
+        if broadcast_to_tiles {
+            unclaimed.push(reply.clone());
+        }
         if crate::callouts::receive(state, &reply, tx)
             || crate::browser::receive(state, &reply, tx)
             || crate::view::agent::receive(state, &reply, tx)
@@ -316,6 +322,9 @@ pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
         {
             answered = true;
             continue;
+        }
+        if broadcast_to_tiles {
+            unclaimed.pop();
         }
         if crate::settings::machines::progressed(state, &reply) {
             answered = true;

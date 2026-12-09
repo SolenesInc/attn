@@ -101,7 +101,8 @@ func TestOpeningANotebookNoteReusesUnifiedMarkdownTileAndNormalizesLegacyMode(t 
 
 	edited := filepath.Join(root, "knowledge", "areas", "recents.md")
 	fsWriteFile(t, edited, []byte("old words\n"))
-	agent(writer).mustCall(t, "notebook_edit", map[string]any{"path": edited, "old": "old", "new": "new"})
+	startDocCollab(t, w.TrustedApp(), edited, "", []protocol.SessionID{protocol.SessionID(writer)}, "")
+	agent(writer).mustCall(t, "doc_edit", map[string]any{"path": edited, "old": "old", "new": "new"})
 	agent(writer).mustCall(t, "journal_append", map[string]any{"text": "Logged entry.", "date": "2026-12-07"})
 	journal := filepath.Join(root, "journal", "2026-12-07.md")
 	recents := testworld.Request(app, protocol.RecentFilesMessage{Cmd: protocol.CmdRecentFiles, RequestID: protocol.Ptr("rf-nb")}, protocol.EventRecentFilesResult, func(r protocol.RecentFilesResultMessage) bool {

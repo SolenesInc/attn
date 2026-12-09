@@ -1817,18 +1817,31 @@ model ArtifactCommentResultMessage {
   error?: string;
 }
 
-enum NotebookEditOutcome {
-  applied, // the note holds the replacement, and its file did when the command answered
-  suggested, // the replacement waits in the note as a suggestion for the user
+model DocEditResult {
+  path: string;
+  outcome: string; // "applied" | "suggested"
+  hash?: string;
+  suggestion?: string;
 }
 
-// NotebookEditResult says where the replacement went and what became of it:
-// rel_path is the Notebook-relative path of the note.
-model NotebookEditResult {
-  rel_path: string;
-  outcome: NotebookEditOutcome;
-  hash?: string; // applied: the file's content hash after the write
-  suggestion?: string; // suggested: the suggestion's id
+model DocCommentResult {
+  path: string;
+  thread_id: string;
+  anchored: boolean;
+}
+
+model DocReplyResult {
+  path: string;
+  thread_id: string;
+  message_id: string;
+  resolved: boolean;
+}
+
+model DocThreadsResult {
+  path: string;
+  policy: string;
+  collaborators: LiveDocAuthor[];
+  threads: LiveDocThread[];
 }
 
 // Task status surface: list the durable job queue's records, and retry a
@@ -2065,8 +2078,74 @@ model FsIndexMessage {
 // already holds answers a fresh snapshot.
 model LiveDocOpenMessage {
   cmd: "live_doc_open";
-  path: string; // relative to the connection's Notebook root, a .md file
+  path: string; // markdown file path: relative to the connection's Notebook root, or absolute (local or on host)
+  host?: string; // omitted/empty = home machine; outpost id for a remote file
   request_id?: string;
+}
+
+model DocCollabGetMessage {
+  cmd: "doc_collab_get";
+  request_id: string;
+  path: string;
+  host?: string;
+}
+
+model DocCollabSetMessage {
+  cmd: "doc_collab_set";
+  request_id: string;
+  path: string;
+  host?: string;
+  active: boolean;
+  collaborators?: SessionID[];
+  policy?: string; // "suggest_on_yours" | "suggest_all" | "apply_all"
+}
+
+model DocCollabResultMessage {
+  event: "doc_collab_result";
+  request_id: string;
+  ok: boolean;
+  path: string;
+  host?: string;
+  collab?: LiveDocCollab;
+  hash?: string;
+  error?: string;
+}
+
+model DocCollabChangedMessage {
+  event: "doc_collab_changed";
+  path: string;
+  host?: string;
+  collab: LiveDocCollab;
+  hash?: string;
+}
+
+model DocThreadActMessage {
+  cmd: "doc_thread_act";
+  request_id: string;
+  doc: string;
+  client: string;
+  act: string; // "open" | "reply" | "resolve" | "publish"
+  base?: int32;
+  thread_id?: string;
+  thread_ids?: string[];
+  start?: int32;
+  end?: int32;
+  quote?: string;
+  kind?: string; // "comment" | "question"
+  text?: string;
+  resolved?: boolean;
+  pending?: boolean;
+  send_now?: boolean;
+}
+
+model DocThreadActResultMessage {
+  event: "doc_thread_act_result";
+  request_id: string;
+  ok: boolean;
+  thread_id?: string;
+  sequenced?: boolean;
+  delivered?: int32;
+  error?: string;
 }
 
 // Stop showing a live document: client is the id the open's snapshot named.
@@ -10818,6 +10897,7 @@ model LiveDocSuggestion {
   author: LiveDocAuthor;
   action?: LiveDocRefineAction;
   ask?: string;
+  note?: string;
   start: int32;
   end: int32;
   asked: string;
@@ -10827,20 +10907,40 @@ model LiveDocSuggestion {
   mode: LiveDocSuggestionMode;
 }
 
+model LiveDocThreadMessage {
+  id: string;
+  author: LiveDocAuthor;
+  text: string;
+  created_at: utcDateTime;
+  pending?: boolean;
+}
+
+model LiveDocThread {
+  id: string;
+  start: int32;
+  end: int32;
+  quote: string;
+  kind: string; // "comment" | "question"
+  resolved?: boolean;
+  orphan?: boolean;
+  messages: LiveDocThreadMessage[];
+}
+
+model LiveDocCollab {
+  active: boolean;
+  profile_id?: string;
+  collaborators?: LiveDocAuthor[];
+  policy?: string; // "suggest_on_yours" | "suggest_all" | "apply_all"
+}
+
 model LiveDocument {
   ...LiveDocFragment;
   edits?: Record<LiveDocEdit>;
   suggestions?: LiveDocSuggestion[];
+  threads?: LiveDocThread[];
+  collab?: LiveDocCollab;
 }
 
-// One sequenced change, applied by every client in rev order with the
-// kernel's own Apply, Revert and Review. kind splices: op, made by edit (no
-// edit: the user's typing). revert: the edit edit_id taken out, and op holds
-// the splices that made. review: edit_id marked reviewed. author: the edit
-// edit.id now has edit.author, claimed by the session that wrote it. suggest:
-// suggestion added, or replacing the one with its id. dismiss: the suggestion
-// suggestion_id dropped. An accepted suggestion is a splices entry whose edit
-// is the suggestion's edit, which drops it.
 enum LiveDocEntryKind {
   splices,
   revert,
@@ -10848,6 +10948,11 @@ enum LiveDocEntryKind {
   author,
   suggest,
   dismiss,
+  thread_open,
+  thread_reply,
+  thread_resolve,
+  threads_publish,
+  collab,
 }
 
 model LiveDocEntry {
@@ -10858,6 +10963,13 @@ model LiveDocEntry {
   edit_id?: string;
   suggestion?: LiveDocSuggestion;
   suggestion_id?: string;
+  thread?: LiveDocThread;
+  thread_id?: string;
+  thread_ids?: string[];
+  message_ids?: string[];
+  message?: LiveDocThreadMessage;
+  resolved?: boolean;
+  collab?: LiveDocCollab;
 }
 
 // The document as of rev, to the client that opened it (request_id set), or to
@@ -11568,6 +11680,9 @@ alias DaemonEvent =
   | LiveDocOpsMessage
   | LiveDocRefusedMessage
   | DocumentRefineResultMessage
+  | DocCollabResultMessage
+  | DocCollabChangedMessage
+  | DocThreadActResultMessage
   | TaskListResultMessage
   | TaskRetryResultMessage
   | TasksChangedMessage

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "942a7d7679fc";
+pub const PROTOCOL_VERSION: &str = "5d1971759485";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -5403,6 +5403,92 @@ pub struct DirectoryEntry {
     pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocCollabChangedMessage {
+    pub collab: LiveDocCollab,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub path: String,
+}
+
+impl DocCollabChangedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "doc_collab_changed".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocCollabGetMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub path: String,
+    pub request_id: String,
+}
+
+impl DocCollabGetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "doc_collab_get".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocCollabResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collab: Option<LiveDocCollab>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub ok: bool,
+    pub path: String,
+    pub request_id: String,
+}
+
+impl DocCollabResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "doc_collab_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocCollabSetMessage {
+    pub active: bool,
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collaborators: Option<Vec<SessionID>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<String>,
+    pub request_id: String,
+}
+
+impl DocCollabSetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "doc_collab_set".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DocCollectionsMessage {
     pub cmd: String,
 }
@@ -5420,6 +5506,12 @@ impl DocCollectionsMessage {
 pub struct DocCollectionsResult {
     #[serde(deserialize_with = "null_as_default")]
     pub collections: Vec<DocumentCollectionSchema>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocCommentResult {
+    pub anchored: bool,
+    pub path: String,
+    pub thread_id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DocCountMessage {
@@ -5487,6 +5579,15 @@ pub struct DocDeleteResult {
     pub id: String,
     pub namespace: String,
     pub seq: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocEditResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    pub outcome: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DocGetMessage {
@@ -5562,6 +5663,13 @@ pub struct DocQueryResult {
     pub documents: Vec<StoredDocument>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocReplyResult {
+    pub message_id: String,
+    pub path: String,
+    pub resolved: bool,
+    pub thread_id: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DocSubscribeMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5586,6 +5694,79 @@ pub struct DocSubscribeResult {
     pub order: Vec<String>,
     #[serde(deserialize_with = "null_as_default")]
     pub upsert: Vec<StoredDocument>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocThreadActMessage {
+    pub act: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<i64>,
+    pub client: String,
+    pub cmd: String,
+    pub doc: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quote: Option<String>,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub send_now: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_ids: Option<Vec<String>>,
+}
+
+impl DocThreadActMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "doc_thread_act".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocThreadActResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivered: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub ok: bool,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequenced: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_id: Option<String>,
+}
+
+impl DocThreadActResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "doc_thread_act_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocThreadsResult {
+    #[serde(deserialize_with = "null_as_default")]
+    pub collaborators: Vec<LiveDocAuthor>,
+    pub path: String,
+    pub policy: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub threads: Vec<LiveDocThread>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DocUndefineMessage {
@@ -8379,6 +8560,16 @@ impl LiveDocCloseMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocCollab {
+    pub active: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collaborators: Option<Vec<LiveDocAuthor>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LiveDocEdit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity: Option<String>,
@@ -8391,17 +8582,31 @@ pub struct LiveDocEdit {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LiveDocEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collab: Option<LiveDocCollab>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit: Option<LiveDocEdit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit_id: Option<String>,
     pub kind: LiveDocEntryKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<LiveDocThreadMessage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_ids: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub op: Option<LiveDocOp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved: Option<bool>,
     pub rev: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestion: Option<LiveDocSuggestion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestion_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<LiveDocThread>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_ids: Option<Vec<String>>,
 }
 pub type LiveDocEntryKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -8441,6 +8646,8 @@ impl LiveDocOpMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LiveDocOpenMessage {
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
@@ -8612,6 +8819,8 @@ pub struct LiveDocSuggestion {
     pub error: Option<String>,
     pub id: String,
     pub mode: LiveDocSuggestionMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     pub start: i64,
     pub state: LiveDocSuggestionState,
 }
@@ -8641,6 +8850,29 @@ impl LiveDocSuggestionMessage {
 pub type LiveDocSuggestionMode = String;
 pub type LiveDocSuggestionState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocThread {
+    pub end: i64,
+    pub id: String,
+    pub kind: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub messages: Vec<LiveDocThreadMessage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orphan: Option<bool>,
+    pub quote: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved: Option<bool>,
+    pub start: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocThreadMessage {
+    pub author: LiveDocAuthor,
+    pub created_at: String,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<bool>,
+    pub text: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LiveDocTombstone {
     pub at: i64,
     pub edit: String,
@@ -8649,12 +8881,16 @@ pub struct LiveDocTombstone {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LiveDocument {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collab: Option<LiveDocCollab>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edits: Option<BTreeMap<String, LiveDocEdit>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spans: Option<Vec<LiveDocSpan>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestions: Option<Vec<LiveDocSuggestion>>,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threads: Option<Vec<LiveDocThread>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tombstones: Option<Vec<LiveDocTombstone>>,
 }
@@ -9440,16 +9676,6 @@ impl NotebookBacklinksResultMessage {
             ..Self::default()
         }
     }
-}
-pub type NotebookEditOutcome = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct NotebookEditResult {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hash: Option<String>,
-    pub outcome: NotebookEditOutcome,
-    pub rel_path: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub suggestion: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NotebookEntry {

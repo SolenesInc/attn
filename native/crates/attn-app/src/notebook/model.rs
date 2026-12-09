@@ -46,6 +46,8 @@ pub struct Notebook {
     pub(crate) live: super::live_docs::LiveDocs,
     /// Each surface's agent, as the user left it.
     pub(crate) agents: BTreeMap<SurfaceId, super::agent::Agent>,
+    /// Each surface's explicit Collab popover and margin-rail input state.
+    pub(crate) collab: BTreeMap<SurfaceId, super::collab::CollabUi>,
     /// The line the caret lands on in each new note, by its Notebook path, until an editor
     /// shows it.
     pub(crate) landing: BTreeMap<String, usize>,

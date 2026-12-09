@@ -22,7 +22,7 @@ use super::markdown::Shown;
 use super::{Editor, Kind, Pos};
 use crate::State;
 use crate::notebook::live::{
-    Author, AuthorKind, Splice, Suggestion, SuggestionMode, SuggestionState,
+    Author, AuthorKind, Collab, Splice, Suggestion, SuggestionMode, SuggestionState, Thread,
 };
 use crate::requests::Answer;
 
@@ -125,6 +125,12 @@ pub(crate) struct Margin {
     pub(crate) live: bool,
     /// The note's suggestions where they stand in the editor's text, in text order.
     pub(crate) suggestions: Vec<Suggestion>,
+    /// Daemon-owned anchored two-way discussion threads while Collab is active.
+    pub(crate) threads: Vec<Thread>,
+    /// Pre-indexed active anchored thread column highlights per line: `(byte cols, is_agent)`.
+    pub(crate) thread_lines: BTreeMap<usize, Vec<(Range<usize>, bool)>>,
+    /// Active collaboration session metadata mirrored from the live document.
+    pub(crate) collab: Option<Collab>,
     /// The alternative each card shows, by suggestion; the first when it has none here.
     picked: BTreeMap<String, usize>,
     /// Active non-live suggestion request generation tokens, keyed by suggestion id.
@@ -148,13 +154,44 @@ pub(crate) struct Asking {
 }
 
 impl Margin {
-    /// Takes the note's suggestions, where they stand in the editor's text.
-    pub(crate) fn follow(&mut self, mut suggestions: Vec<Suggestion>) {
+    /// Mirrors the live document's suggestions, threads, and collab metadata.
+    pub(crate) fn follow_live(
+        &mut self,
+        mut suggestions: Vec<Suggestion>,
+        threads: Vec<Thread>,
+        collab: Option<Collab>,
+        lines: &[String],
+    ) {
         suggestions.sort_by_key(|s| (s.start, s.end));
         self.picked
             .retain(|id, _| suggestions.iter().any(|s| &s.id == id));
         self.live = true;
         self.suggestions = suggestions;
+        self.thread_lines = index_thread_lines(&threads, lines);
+        self.threads = threads;
+        self.collab = collab;
+    }
+
+    pub(crate) fn clear_live(&mut self) {
+        self.live = false;
+        self.suggestions.clear();
+        self.threads.clear();
+        self.thread_lines.clear();
+        self.collab = None;
+        self.focused = None;
+        self.picked.clear();
+    }
+
+    pub(crate) fn collab_active(&self) -> bool {
+        self.collab.as_ref().is_some_and(|c| c.active)
+    }
+
+    pub(crate) fn pending_draft_count(&self) -> usize {
+        self.threads
+            .iter()
+            .flat_map(|t| t.messages.iter())
+            .filter(|m| m.pending)
+            .count()
     }
 
     fn picked(&self, s: &Suggestion) -> usize {
@@ -361,11 +398,13 @@ pub(crate) fn holds(editor: &str, focused: &str) -> bool {
         .iter()
         .any(|p| rest.starts_with(p))
     });
-    let in_comment = editor
+    let in_surface = editor
         .strip_suffix(".editor")
         .and_then(|surface| focused.strip_prefix(surface))
-        .is_some_and(|rest| rest == ".comment" || rest.starts_with(".comment."));
-    in_editor || in_comment
+        .is_some_and(|rest| {
+            rest == ".comment" || rest.starts_with(".comment.") || rest.starts_with(".collab.")
+        });
+    in_editor || in_surface
 }
 
 /// Whether the editor's page leaves room for the margin beside the text.
@@ -403,7 +442,7 @@ fn persistent_cards(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<
                 anchor: editor.doc.pos(range.start).line,
                 under: last_line(editor, &range),
                 focused: margin.focused.as_deref() == Some(s.id.as_str()),
-                el: card(editor, key, s, t),
+                el: suggestion_card(editor, key, s, t),
             }
         })
         .collect();
@@ -997,6 +1036,7 @@ fn local_refine(
         },
         action: how.wire().to_owned(),
         ask: ask.clone(),
+        note: String::new(),
         start: range.start,
         end: range.end,
         asked: passage.clone(),
@@ -1303,7 +1343,53 @@ fn asked_for(s: &Suggestion) -> String {
     }
 }
 
-fn card(editor: &Editor, key: &str, s: &Suggestion, t: &Tokens) -> El {
+pub(crate) fn author_label(author: &Author) -> String {
+    super::attribution::author_name(author)
+}
+
+pub(crate) fn review_card(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Option<El> {
+    if editor.margin.focused.is_some() {
+        return None;
+    }
+    super::attribution::card(editor, key, now_ms, t).map(|(_, el)| el)
+}
+
+fn index_thread_lines(
+    threads: &[Thread],
+    lines: &[String],
+) -> BTreeMap<usize, Vec<(Range<usize>, bool)>> {
+    let active: Vec<(usize, usize, bool)> = threads
+        .iter()
+        .filter(|th| !th.resolved && !th.orphan && th.end > th.start)
+        .map(|th| {
+            let is_agent = th
+                .messages
+                .first()
+                .is_some_and(|m| m.author.kind == crate::notebook::live::AuthorKind::Agent);
+            (th.start, th.end, is_agent)
+        })
+        .collect();
+    let mut out: BTreeMap<usize, Vec<(Range<usize>, bool)>> = BTreeMap::new();
+    if active.is_empty() {
+        return out;
+    }
+    let mut line_start = 0usize;
+    for (i, line) in lines.iter().enumerate() {
+        let line_end = line_start + line.len();
+        for &(start, end, is_agent) in &active {
+            if start < line_end && end > line_start {
+                out.entry(i).or_default().push((
+                    start.max(line_start) - line_start..end.min(line_end) - line_start,
+                    is_agent,
+                ));
+            }
+        }
+        line_start = line_end + 1;
+    }
+    out
+}
+
+pub(crate) fn suggestion_card(editor: &Editor, key: &str, s: &Suggestion, t: &Tokens) -> El {
     let margin = &editor.margin;
     let focused = margin.focused.as_deref() == Some(s.id.as_str());
     let card = card_key(key, &s.id);
@@ -1331,6 +1417,11 @@ fn card(editor: &Editor, key: &str, s: &Suggestion, t: &Tokens) -> El {
     if let Some((said, ink)) = said {
         head = head.child(words(said, Type::Small, ink).key(format!("{card}.state")));
     }
+    let note = (!s.note.is_empty()).then(|| {
+        words(s.note.clone(), Type::Small, t.text_secondary)
+            .wrap()
+            .key(format!("{card}.note"))
+    });
     let picked = margin.picked(s);
     let shown = s.alternatives.get(picked).map(|alt| {
         let body = match s.mode {
@@ -1433,6 +1524,7 @@ fn card(editor: &Editor, key: &str, s: &Suggestion, t: &Tokens) -> El {
             Standing::Resting
         })
         .push(head)
+        .push_all(note)
         .push_all(shown)
         .push_all(error)
         .push_all(switch)

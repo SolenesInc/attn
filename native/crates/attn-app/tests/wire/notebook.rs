@@ -56,6 +56,8 @@ struct LiveDocs {
     reverts: BTreeMap<String, Value>,
     /// Each document's suggestions, by id, as the daemon holds them.
     suggestions: BTreeMap<String, BTreeMap<String, Value>>,
+    /// Whether `doc_collab_get` reports an active Collab session so live-doc suites attach on open.
+    collab: bool,
     /// The next refinements the daemon refuses, as one past the running-calls limit.
     refusing_refines: usize,
 }
@@ -88,6 +90,16 @@ impl Disk {
             disk.put(path, content);
         }
         disk
+    }
+
+    fn enable_collab(&self) {
+        self.1.lock().unwrap().collab = true;
+    }
+
+    fn normalize_live_path(raw: &str) -> String {
+        raw.strip_prefix(&format!("{NOTEBOOK}/"))
+            .unwrap_or(raw)
+            .to_owned()
     }
 
     fn put(&self, path: &str, content: &str) {
@@ -172,8 +184,33 @@ impl Disk {
 
     fn serve_live(&self, daemon: &Daemon) {
         let disk = self.clone();
+        daemon.on("doc_collab_get", move |req| {
+            let raw = req["path"].as_str().unwrap_or("");
+            let active = disk.1.lock().unwrap().collab;
+            let host = req.get("host").and_then(Value::as_str).filter(|h| !h.is_empty());
+            let mut reply = json!({
+                "event": "doc_collab_result",
+                "ok": true,
+                "path": raw,
+                "collab": if active {
+                    json!({
+                        "active": true,
+                        "profile_id": "work",
+                        "policy": "suggest_on_yours",
+                        "collaborators": [{ "kind": "agent", "session_id": "s-a", "name": "Agent a" }]
+                    })
+                } else {
+                    json!({ "active": false })
+                }
+            });
+            if let Some(h) = host {
+                reply["host"] = json!(h);
+            }
+            reply
+        });
+        let disk = self.clone();
         daemon.on("live_doc_open", move |req| {
-            let path = req["path"].as_str().unwrap_or("").to_owned();
+            let path = Self::normalize_live_path(req["path"].as_str().unwrap_or(""));
             let Some(text) = disk.get(&path) else {
                 return json!({ "event": "live_doc_snapshot", "success": false, "error": format!("{path} does not exist") });
             };
@@ -182,8 +219,17 @@ impl Disk {
             let client = format!("c{}", live.opened);
             live.clients.entry(path.clone()).or_default().push(client.clone());
             let rev = live.revs.get(&path).copied().unwrap_or(0);
+            let mut document = json!({ "text": text });
+            if live.collab {
+                document["collab"] = json!({
+                    "active": true,
+                    "profile_id": "work",
+                    "policy": "suggest_on_yours",
+                    "collaborators": [{ "kind": "agent", "session_id": "s-a", "name": "Agent a" }]
+                });
+            }
             json!({ "event": "live_doc_snapshot", "success": true, "doc": doc_of(&path), "path": path,
-                "client": client, "rev": rev, "document": { "text": text } })
+                "client": client, "rev": rev, "document": document })
         });
         let disk = self.clone();
         daemon.on("live_doc_op", move |req| {

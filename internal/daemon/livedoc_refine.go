@@ -254,7 +254,7 @@ func (ld *liveDoc) refined(id string, run int, refined liveDocRefined) {
 		s.Alternatives = refined.alternatives
 	}
 	if err := ld.sequence(liveDocEntry{Kind: liveDocSuggest, Suggestion: &s}, liveDocDaemonClient); err != nil {
-		ld.d.logf("live document %s: keep refinement %s: %v", ld.path, id, err)
+		ld.d.logf("live document %s: keep refinement %s: %v", ld.backing.Key(), id, err)
 	}
 }
 
@@ -342,7 +342,7 @@ func (ld *liveDoc) failWaiting(reason string) {
 		ld.stopRefine(s.ID)
 		s.State, s.Error = livedoc.SuggestionFailed, reason
 		if err := ld.sequence(liveDocEntry{Kind: liveDocSuggest, Suggestion: &s}, liveDocDaemonClient); err != nil {
-			ld.d.logf("live document %s: fail refinement %s: %v", ld.path, s.ID, err)
+			ld.d.logf("live document %s: fail refinement %s: %v", ld.backing.Key(), s.ID, err)
 		}
 	}
 }

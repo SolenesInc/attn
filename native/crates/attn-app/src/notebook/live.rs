@@ -595,6 +595,8 @@ pub(crate) struct Suggestion {
     pub(crate) action: String,
     #[serde(default)]
     pub(crate) ask: String,
+    #[serde(default)]
+    pub(crate) note: String,
     pub(crate) start: usize,
     pub(crate) end: usize,
     #[serde(default)]
@@ -669,6 +671,101 @@ impl Suggestion {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub(crate) struct ThreadMessage {
+    pub(crate) id: String,
+    pub(crate) author: Author,
+    pub(crate) text: String,
+    #[serde(default)]
+    pub(crate) created_at: String,
+    #[serde(default)]
+    pub(crate) pending: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub(crate) struct Thread {
+    pub(crate) id: String,
+    #[serde(default)]
+    pub(crate) start: usize,
+    #[serde(default)]
+    pub(crate) end: usize,
+    #[serde(default)]
+    pub(crate) quote: String,
+    #[serde(default)]
+    pub(crate) kind: String,
+    #[serde(default)]
+    pub(crate) resolved: bool,
+    #[serde(default)]
+    pub(crate) orphan: bool,
+    #[serde(default)]
+    pub(crate) messages: Vec<ThreadMessage>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub(crate) struct Collab {
+    #[serde(default)]
+    pub(crate) active: bool,
+    #[serde(default)]
+    pub(crate) profile_id: String,
+    #[serde(default)]
+    pub(crate) collaborators: Vec<Author>,
+    #[serde(default)]
+    pub(crate) policy: String,
+}
+
+fn unique_index(text: &str, needle: &str) -> Option<usize> {
+    let step = needle.chars().next()?.len_utf8();
+    let first = text.find(needle)?;
+    if text[first + step..].contains(needle) {
+        return None;
+    }
+    Some(first)
+}
+
+impl Thread {
+    fn through_lazy<'a>(
+        &mut self,
+        text_len: usize,
+        splices: &[Splice],
+        text: impl FnOnce() -> &'a str,
+    ) {
+        if self.quote.is_empty() {
+            self.start = 0;
+            self.end = 0;
+            self.orphan = false;
+            return;
+        }
+        if !self.orphan {
+            let mut damaged = false;
+            for sp in splices {
+                if sp.del > 0 && sp.at < self.end && sp.at + sp.del > self.start {
+                    damaged = true;
+                }
+                if !sp.ins.is_empty() && sp.at > self.start && sp.at < self.end {
+                    damaged = true;
+                }
+                let moved = range_through(self.start..self.end, sp);
+                (self.start, self.end) = (moved.start, moved.end);
+            }
+            if !damaged && self.start < self.end && self.end <= text_len {
+                return;
+            }
+        }
+        if self.resolved {
+            self.orphan = true;
+            return;
+        }
+        match unique_index(text(), &self.quote) {
+            Some(at) => {
+                self.start = at;
+                self.end = at + self.quote.len();
+                self.orphan = false;
+            }
+            None => self.orphan = true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub(crate) struct Document {
     #[serde(flatten)]
@@ -677,6 +774,10 @@ pub(crate) struct Document {
     pub(crate) edits: BTreeMap<String, Edit>,
     #[serde(default)]
     pub(crate) suggestions: Vec<Suggestion>,
+    #[serde(default)]
+    pub(crate) threads: Vec<Thread>,
+    #[serde(default)]
+    pub(crate) collab: Option<Collab>,
 }
 
 impl Document {
@@ -731,6 +832,7 @@ impl Document {
             self.drop_unreferenced_edits();
         }
         self.move_suggestions(&op.splices);
+        self.move_threads(&op.splices);
         Ok(())
     }
 
@@ -773,6 +875,87 @@ impl Document {
         }
     }
 
+    fn move_threads(&mut self, splices: &[Splice]) {
+        if self.threads.is_empty() || splices.is_empty() {
+            return;
+        }
+        let text = self.fragment.text.as_str();
+        for thread in &mut self.threads {
+            thread.through_lazy(text.len(), splices, || text);
+        }
+    }
+
+    pub(crate) fn open_thread(&mut self, mut thread: Thread) -> Result<(), String> {
+        if thread.id.is_empty() || thread.messages.is_empty() {
+            return Err("thread requires an id and opening message".to_owned());
+        }
+        if thread.kind != "question" {
+            thread.kind = "comment".to_owned();
+        }
+        let text = &self.fragment.text;
+        if thread.start > thread.end
+            || thread.end > text.len()
+            || !text.is_char_boundary(thread.start)
+            || !text.is_char_boundary(thread.end)
+        {
+            return Err(format!(
+                "thread {}: range {}..{} out of bounds",
+                thread.id, thread.start, thread.end
+            ));
+        }
+        match self.threads.iter_mut().find(|o| o.id == thread.id) {
+            Some(known) => *known = thread,
+            None => self.threads.push(thread),
+        }
+        Ok(())
+    }
+
+    pub(crate) fn reply_thread(
+        &mut self,
+        thread_id: &str,
+        message: ThreadMessage,
+        resolve: bool,
+    ) -> Result<(), String> {
+        let Some(thread) = self.threads.iter_mut().find(|t| t.id == thread_id) else {
+            return Err(format!("no thread {thread_id}"));
+        };
+        if message.id.is_empty() {
+            return Err("a reply needs an id".to_owned());
+        }
+        if !thread.messages.iter().any(|m| m.id == message.id) {
+            thread.messages.push(message);
+        }
+        if resolve {
+            thread.resolved = true;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn resolve_thread(&mut self, thread_id: &str, resolved: bool) -> Result<(), String> {
+        let Some(thread) = self.threads.iter_mut().find(|t| t.id == thread_id) else {
+            return Err(format!("no thread {thread_id}"));
+        };
+        thread.resolved = resolved;
+        Ok(())
+    }
+
+    pub(crate) fn publish_thread_drafts(&mut self, thread_ids: &[String], message_ids: &[String]) {
+        for thread in &mut self.threads {
+            if !thread_ids.is_empty() && !thread_ids.iter().any(|id| id == &thread.id) {
+                continue;
+            }
+            for msg in &mut thread.messages {
+                if !msg.pending {
+                    continue;
+                }
+                if !message_ids.is_empty() && !message_ids.iter().any(|id| id == &msg.id) {
+                    continue;
+                }
+                msg.pending = false;
+            }
+        }
+    }
+
     /// Takes an unreviewed edit out wherever it is, inside removed text too: its text goes and its
     /// removed text comes back with its authors. Answers the splices that changed the text, in
     /// order.
@@ -786,6 +969,7 @@ impl Document {
         self.fragment = f;
         self.drop_unreferenced_edits();
         self.move_suggestions(&splices);
+        self.move_threads(&splices);
         Ok(splices)
     }
 
@@ -1077,10 +1261,24 @@ pub(crate) struct Entry {
     pub(crate) suggestion: Option<Suggestion>,
     #[serde(default)]
     pub(crate) suggestion_id: String,
+    #[serde(default)]
+    pub(crate) thread: Option<Thread>,
+    #[serde(default)]
+    pub(crate) thread_id: String,
+    #[serde(default)]
+    pub(crate) thread_ids: Vec<String>,
+    #[serde(default)]
+    pub(crate) message_ids: Vec<String>,
+    #[serde(default)]
+    pub(crate) message: Option<ThreadMessage>,
+    #[serde(default)]
+    pub(crate) resolved: bool,
+    #[serde(default)]
+    pub(crate) collab: Option<Collab>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum EntryKind {
     Splices,
     Revert,
@@ -1088,6 +1286,11 @@ pub(crate) enum EntryKind {
     Author,
     Suggest,
     Dismiss,
+    ThreadOpen,
+    ThreadReply,
+    ThreadResolve,
+    ThreadsPublish,
+    Collab,
 }
 
 /// The document as the daemon holds it at `rev`, sent to the client that opened it.
@@ -1125,6 +1328,29 @@ impl Client {
             typing: Vec::new(),
             sent: 0,
         }
+    }
+
+    /// Attaches an already-open Solo buffer (`local`, edited from `base`) to `snapshot`, preserving
+    /// any concurrent typing as pending ops and returning the remote splices to bring the editor in
+    /// sync without discarding undo history.
+    pub(crate) fn attached(base: &str, local: &str, snapshot: Snapshot) -> (Client, Vec<Splice>) {
+        let mut client = Client {
+            doc: String::new(),
+            id: String::new(),
+            rev: 0,
+            confirmed: Document {
+                fragment: Fragment {
+                    text: base.to_owned(),
+                    ..Fragment::default()
+                },
+                ..Document::default()
+            },
+            flight: None,
+            typing: diff(base, local),
+            sent: 0,
+        };
+        let theirs = client.reopened(snapshot);
+        (client, theirs)
     }
 
     /// Takes the user's splices, made after everything before them.
@@ -1174,6 +1400,34 @@ impl Client {
             .collect()
     }
 
+    /// The document's threads anchored in the editor's text across unconfirmed local edits.
+    pub(crate) fn threads(&self) -> Vec<Thread> {
+        if self.confirmed.threads.is_empty() {
+            return Vec::new();
+        }
+        let pending: Vec<Splice> = self.pending().cloned().collect();
+        if pending.is_empty() {
+            return self.confirmed.threads.clone();
+        }
+        let mut text_len = self.confirmed.fragment.text.len() as isize;
+        for sp in &pending {
+            text_len += sp.ins.len() as isize - sp.del as isize;
+        }
+        let text_len = text_len.max(0) as usize;
+        let lazy_text = std::cell::OnceCell::new();
+        self.confirmed
+            .threads
+            .iter()
+            .cloned()
+            .map(|mut t| {
+                t.through_lazy(text_len, &pending, || {
+                    lazy_text.get_or_init(|| self.text()).as_str()
+                });
+                t
+            })
+            .collect()
+    }
+
     /// Whether the daemon holds all the user typed.
     pub(crate) fn settled(&self) -> bool {
         self.flight.is_none() && self.typing.is_empty()
@@ -1219,6 +1473,32 @@ impl Client {
                 self.confirmed.suggest(suggestion)?;
             }
             EntryKind::Dismiss => self.confirmed.dismiss(&entry.suggestion_id),
+            EntryKind::ThreadOpen => {
+                let thread = entry
+                    .thread
+                    .clone()
+                    .ok_or_else(|| format!("entry {} carries no thread", entry.rev))?;
+                self.confirmed.open_thread(thread)?;
+            }
+            EntryKind::ThreadReply => {
+                let message = entry
+                    .message
+                    .clone()
+                    .ok_or_else(|| format!("entry {} carries no message", entry.rev))?;
+                self.confirmed
+                    .reply_thread(&entry.thread_id, message, entry.resolved)?;
+            }
+            EntryKind::ThreadResolve => {
+                self.confirmed
+                    .resolve_thread(&entry.thread_id, entry.resolved)?;
+            }
+            EntryKind::ThreadsPublish => {
+                self.confirmed
+                    .publish_thread_drafts(&entry.thread_ids, &entry.message_ids);
+            }
+            EntryKind::Collab => {
+                self.confirmed.collab = entry.collab.clone();
+            }
         }
         self.rev = entry.rev;
         if ours {
@@ -1438,5 +1718,57 @@ mod tests {
                 assert_eq!(doc, step.after, "document {i} step {j}");
             }
         }
+    }
+
+    #[test]
+    fn threads_reanchor_multibyte_utf8_and_publish_filters_messages() {
+        let quote = "—café";
+        let initial = format!("Lead {quote} tail.");
+        let mut doc = Document::new(&initial);
+        let msg = |id: &str, pending: bool| ThreadMessage {
+            id: id.to_owned(),
+            author: Edit::user().author,
+            text: id.to_owned(),
+            created_at: String::new(),
+            pending,
+        };
+        doc.open_thread(Thread {
+            id: "t1".to_owned(),
+            start: 5,
+            end: 5 + quote.len(),
+            quote: quote.to_owned(),
+            kind: "comment".to_owned(),
+            resolved: false,
+            orphan: false,
+            messages: vec![msg("m1", true)],
+        })
+        .expect("open thread");
+        doc.reply_thread("t1", msg("m2", true), false)
+            .expect("reply");
+        assert!(doc.reply_thread("t1", msg("", true), false).is_err());
+
+        doc.apply(
+            &Op {
+                id: "op1".to_owned(),
+                base: 0,
+                client: "c1".to_owned(),
+                splices: vec![Splice {
+                    at: 5,
+                    del: quote.len(),
+                    ins: format!("moved {quote}"),
+                }],
+            },
+            &Edit::user(),
+        )
+        .expect("apply multibyte reanchor");
+        let th = &doc.threads[0];
+        assert!(!th.orphan);
+        assert_eq!(&doc.fragment.text[th.start..th.end], quote);
+
+        doc.publish_thread_drafts(&["t1".to_owned()], &["m2".to_owned()]);
+        assert!(doc.threads[0].messages[0].pending);
+        assert!(!doc.threads[0].messages[1].pending);
+
+        assert_eq!(unique_index("—café and —café", "—café"), None);
     }
 }

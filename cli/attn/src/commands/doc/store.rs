@@ -1,9 +1,9 @@
-use super::support::client;
-use super::{
+use crate::client::SendError;
+use crate::commands::support::client;
+use crate::commands::{
     Run, Stop, USAGE_UNKNOWN_COMMAND, USAGE_UNKNOWN_FLAG, print_json, print_reply_field,
     print_stdout,
 };
-use crate::client::SendError;
 use crate::paths::os_error_text;
 use attn::go::json;
 use attn::go::quote::quote;
@@ -114,7 +114,7 @@ const WHERE_OPS: [(&str, &str); 5] = [
     ("<", DOC_OP_LT),
 ];
 
-fn help() -> String {
+pub(super) fn help() -> String {
     format!("{HELP_HEAD}{DOC_DEFAULT_LIMIT}, maximum {DOC_MAX_LIMIT}{HELP_TAIL}")
 }
 

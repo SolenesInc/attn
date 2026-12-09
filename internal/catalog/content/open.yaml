@@ -15,7 +15,7 @@ groups:
       intro: |
         To show the user a markdown document, open it in a tile next to the current session. Edit the file instead of opening it again. To open the tile next to another session, add `--session <id>`. Outside attn, a seed id needs `--profile <name|id>` when several profiles exist.
 
-        Documents open in a single rendered, editable tile on the home or an outpost so the user can read, edit in place, and annotate without switching modes. A `.md` file inside your profile's Notebook folder at the home connects as a live co-written document (see `attn skill --reference notebook`).
+        Documents open in a single rendered, editable tile on the home or an outpost in Solo mode by default, so the user can read, edit in place, refine selections, and batch annotations without switching modes. Starting Collab on any `.md` document connects it as a live co-written session (see `attn skill --reference notebook`).
 
         `attn skill --reference showing` says what the tile renders and how to write a document a reader understands on the first read.
 
@@ -34,7 +34,7 @@ commands:
     effect: record
     upfront: true
     doc: |
-      Opens the markdown file at `path`, or the seed `seed` (pass one of the two), in a tile next to your session. The tile reloads whenever the file changes. Plain markdown files on the home or an outpost open directly in the unified editable tile for reading, editing in place, and annotating. A `.md` file inside your profile's Notebook folder at the home connects as a live co-written document; other files save with hash conflict checks. Review documents and views render in their read-only readers. Problems come back as `problems`, each with its line, for review documents and for views (when `views_enabled` is on). The tile opens anyway. A view's `run=` commands and `:::commands` entries (each `:::commands` entry with its `name`) come back as `commands`. None runs until the user starts them on the tile, and changing a command or its script stops it until the user starts it again.
+      Opens the markdown file at `path`, or the seed `seed` (pass one of the two), in a tile next to your session. The tile reloads whenever the file changes. Plain markdown files on the home or an outpost open directly in the unified editable tile in Solo mode for reading, editing in place, refining selections, and annotating, saving with hash conflict checks. Starting Collab on any `.md` file attaches it to a live co-written session where invited agents use `doc_edit`, `doc_comment`, `doc_reply`, and `doc_threads`. Review documents and views render in their read-only readers. Problems come back as `problems`, each with its line, for review documents and for views (when `views_enabled` is on). The tile opens anyway. A view's `run=` commands and `:::commands` entries (each `:::commands` entry with its `name`) come back as `commands`. None runs until the user starts them on the tile, and changing a command or its script stops it until the user starts it again.
     args:
       - {name: path, type: path, cli: pos, one_of: target, placeholder: "<file.md>", doc: "the markdown file to show"}
       - {name: seed, type: seed_id, cli: pos, one_of: target, placeholder: "<seed-id>", doc: "the seed to show, by its id"}

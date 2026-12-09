@@ -12,7 +12,7 @@ use rune_kit::{Menu, MenuItem, Placement, TextInput};
 
 use attn_client::Facts;
 
-use super::model::{Draft, Home, Notebook, Open, SurfaceId};
+use super::model::{Draft, Notebook, Open, SurfaceId};
 use super::{back_to_the_note, finder, view};
 use crate::State;
 use crate::action::Action;
@@ -51,8 +51,33 @@ pub(crate) struct Comment {
     pub(crate) words: TextEdit,
 }
 
-fn of_selected_profile<'a>(facts: &'a Facts, session: &'a Session) -> bool {
+pub(super) fn of_selected_profile<'a>(facts: &'a Facts, session: &'a Session) -> bool {
     facts.profiles.selected.is_empty() || session.profile_id == facts.profiles.selected
+}
+
+/// Restores an inline comment popover when queuing a Collab thread fails before sequencing.
+pub(crate) fn restore_comment(state: &mut State, id: &SurfaceId, comment: Comment) {
+    if state.notebook.surface(id).is_none()
+        || state
+            .notebook
+            .agents
+            .get(id)
+            .is_some_and(|a| a.comment.is_some())
+    {
+        return;
+    }
+    let range = comment.range.clone();
+    if let Some(Draft::Note(editor)) = state
+        .notebook
+        .surface_mut(id)
+        .and_then(|s| s.open_mut())
+        .map(|o| &mut o.draft)
+    {
+        editor.margin.comment_range = Some(range);
+        editor.doc.set_track_edits(true);
+    }
+    state.notebook.agents.entry(id.clone()).or_default().comment = Some(comment);
+    state.notebook.revision += 1;
 }
 
 /// The session editor surface `id` talks to.
@@ -77,14 +102,7 @@ fn session_of<'a>(
 
 pub(crate) fn open_file_uri(facts: &Facts, notebook: &Notebook, id: &SurfaceId) -> Option<String> {
     let open = notebook.surface(id)?.open()?;
-    let (path, host) = match &open.home {
-        Home::Folder(root) => (super::model::join_posix(root, &open.path), None),
-        Home::Notebook(root) => {
-            let root = root.clone().or_else(|| super::notebook_root_of(facts))?;
-            (super::model::join_posix(&root, &open.path), None)
-        }
-        Home::Tile { host, root } => (super::model::join_posix(root, &open.path), host.clone()),
-    };
+    let (path, host) = super::doc_target_of(facts, open)?;
     Some(Source::File { path, host }.uri())
 }
 
@@ -314,6 +332,20 @@ pub(crate) fn send_active(state: &mut State, tx: &mut Tx) -> bool {
     let Some(id) = keyed(state, tx) else {
         return false;
     };
+    if super::collab::is_active_on(state, &id) {
+        let has_drafts = state
+            .notebook
+            .surface(&id)
+            .and_then(|s| s.open())
+            .is_some_and(|o| match &o.draft {
+                Draft::Note(editor) => editor.margin.pending_draft_count() > 0,
+                Draft::Field(_) => false,
+            });
+        if has_drafts {
+            super::collab::publish_drafts(state, &id, tx);
+        }
+        return true;
+    }
     if let SurfaceId::Tile(tile) = &id
         && state.notebook.surface(&id).is_some_and(|s| s.pinned)
     {
@@ -547,17 +579,44 @@ pub(crate) fn queue_mark(
     };
     editor.margin.menu = None;
     editor.margin.control_focused = false;
-    let Some(file) = file else {
-        back_to_the_note(state, &view::key(id, "editor"), tx);
-        return;
-    };
     let Some(range) = super::editor::margin::selected_range(editor) else {
         back_to_the_note(state, &view::key(id, "editor"), tx);
         return;
     };
     let text = editor.doc.text();
     let end = editor.doc.pos(range.end);
-    let Some(anchor) = crate::markdown::anchor_in(&text, range) else {
+    let collab = editor.margin.collab_active();
+    let quote = text.get(range.clone()).unwrap_or_default().to_owned();
+    if collab {
+        editor.clear_table_cell_selection();
+        if !editor.table_grid_active() {
+            editor.move_to(end, false);
+        }
+        let note = match &saying {
+            crate::markdown::marks::Saying::Deletion => "Delete this passage.".to_owned(),
+            crate::markdown::marks::Saying::Label(label_id) => {
+                crate::annotations::label_by_id(label_id)
+                    .map_or_else(|| (*label_id).to_owned(), |label| label.text.to_owned())
+            }
+            crate::markdown::marks::Saying::Comment(text) => text.clone(),
+        };
+        super::collab::open_thread(
+            state,
+            id,
+            range,
+            quote,
+            note,
+            super::collab::OpenRestore::None,
+            tx,
+        );
+        back_to_the_note(state, &view::key(id, "editor"), tx);
+        return;
+    }
+    let Some(file) = file else {
+        back_to_the_note(state, &view::key(id, "editor"), tx);
+        return;
+    };
+    let Some(anchor) = crate::markdown::anchor_in(&text, range.clone()) else {
         back_to_the_note(state, &view::key(id, "editor"), tx);
         return;
     };
@@ -645,7 +704,7 @@ pub(crate) fn hide_popovers(state: &mut State, id: &SurfaceId, owner: Option<(St
 }
 
 /// The passage as the bar quotes it: on one line, cut at about `QUOTE_CHARS`.
-fn quoted(passage: &str) -> String {
+pub(super) fn quoted(passage: &str) -> String {
     let flat = passage.split_whitespace().collect::<Vec<_>>().join(" ");
     match flat.char_indices().nth(QUOTE_CHARS) {
         Some((at, _)) => format!("{}…", &flat[..at]),
@@ -655,14 +714,7 @@ fn quoted(passage: &str) -> String {
 
 /// The file source surface `id`'s note lives at (local or on an outpost).
 fn file_of(state: &State, open: &Open) -> Option<Source> {
-    let (path, host) = match &open.home {
-        Home::Folder(root) => (super::model::join_posix(root, &open.path), None),
-        Home::Notebook(root) => {
-            let root = root.clone().or_else(|| super::notebook_root(state))?;
-            (super::model::join_posix(&root, &open.path), None)
-        }
-        Home::Tile { host, root } => (super::model::join_posix(root, &open.path), host.clone()),
-    };
+    let (path, host) = super::doc_target_of(&state.facts, open)?;
     Some(Source::File { path, host })
 }
 
@@ -673,6 +725,7 @@ fn save_comment(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
         .surface(id)
         .and_then(|s| s.open())
         .and_then(|open| file_of(state, open));
+    let collab_now = super::collab::is_active_on(state, id);
     let Some(agent) = state.notebook.agents.get_mut(id) else {
         return;
     };
@@ -683,19 +736,25 @@ fn save_comment(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     if said.is_empty() {
         return;
     }
-    let Some(file) = file else {
+    if !collab_now && file.is_none() {
         return;
-    };
+    }
     let mut written = agent.comment.take().expect("found above");
     agent.sent = None;
+    let mut collab = collab_now;
+    let mut quote = written.anchor.exact.clone();
     if let Some(Draft::Note(editor)) = state
         .notebook
         .surface_mut(id)
         .and_then(|s| s.open_mut())
         .map(|o| &mut o.draft)
     {
+        collab = editor.margin.collab_active();
         if let Some(range) = editor.margin.comment_range.take() {
             written.range = range;
+        }
+        if collab && let Some(live_quote) = editor.doc.text().get(written.range.clone()) {
+            quote = live_quote.to_owned();
         }
         editor.clear_table_cell_selection();
         let (a, b) = editor.doc.range();
@@ -703,6 +762,24 @@ fn save_comment(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
             editor.move_to(b, false);
         }
     }
+    if collab {
+        let range = written.range.clone();
+        super::collab::open_thread(
+            state,
+            id,
+            range,
+            quote,
+            said,
+            super::collab::OpenRestore::Comment(Box::new(written)),
+            tx,
+        );
+        back_to_the_note(state, &view::key(id, "editor"), tx);
+        return;
+    }
+    let Some(file) = file else {
+        restore_comment(state, id, written);
+        return;
+    };
     let mark = crate::markdown::comment(written.anchor.clone(), said, state.wall_ms());
     persist_mark(state, id, file, mark, Some(written), tx);
     back_to_the_note(state, &view::key(id, "editor"), tx);
@@ -792,6 +869,7 @@ pub(crate) fn popover(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: 
         .key(view::key(id, "comment.field"))
         .label(to.clone())
         .placeholder("Write a comment…")
+        .width(None)
         .on_edit(move |state: &mut State| {
             let notebook = &mut state.notebook;
             match notebook
@@ -808,7 +886,9 @@ pub(crate) fn popover(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: 
         })
         .on_change(|state: &mut State, _: &mut Tx| state.notebook.revision += 1)
         .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| bar_key(state, &keyed, ev, tx))
-        .build(attn_ui::kit(t));
+        .build(attn_ui::kit(t))
+        .w_full()
+        .min_w(0.0);
     let cancel_btn = Button::new("Cancel")
         .size(Size::Compact)
         .look(Look::Quiet)

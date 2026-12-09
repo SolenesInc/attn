@@ -42,6 +42,8 @@ func (d *Daemon) rootChanged(root string, paths []string) {
 	inNotebook := d.isNotebookRoot(root)
 	if inNotebook {
 		d.liveDocFilesChanged(root, paths)
+	} else {
+		d.notifyOpenLocalLiveDocs(root, paths)
 	}
 	d.broadcastFsChanged(root, originExternal, paths...)
 	if !inNotebook {

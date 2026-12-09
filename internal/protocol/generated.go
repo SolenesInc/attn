@@ -6238,6 +6238,86 @@ type DirectoryEntry struct {
 	Path string `json:"path"`
 }
 
+type DocCollabChangedMessage struct {
+	// Collab corresponds to the JSON schema field "collab".
+	Collab LiveDocCollab `json:"collab"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Hash corresponds to the JSON schema field "hash".
+	Hash *string `json:"hash,omitempty,omitzero"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type DocCollabGetMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type DocCollabResultMessage struct {
+	// Collab corresponds to the JSON schema field "collab".
+	Collab *LiveDocCollab `json:"collab,omitempty,omitzero"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Hash corresponds to the JSON schema field "hash".
+	Hash *string `json:"hash,omitempty,omitzero"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+
+	// Ok corresponds to the JSON schema field "ok".
+	Ok bool `json:"ok"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type DocCollabSetMessage struct {
+	// Active corresponds to the JSON schema field "active".
+	Active bool `json:"active"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Collaborators corresponds to the JSON schema field "collaborators".
+	Collaborators []SessionID `json:"collaborators,omitempty,omitzero"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Policy corresponds to the JSON schema field "policy".
+	Policy *string `json:"policy,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
 type DocCollectionsMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -6246,6 +6326,17 @@ type DocCollectionsMessage struct {
 type DocCollectionsResult struct {
 	// Collections corresponds to the JSON schema field "collections".
 	Collections []DocumentCollectionSchema `json:"collections"`
+}
+
+type DocCommentResult struct {
+	// Anchored corresponds to the JSON schema field "anchored".
+	Anchored bool `json:"anchored"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// ThreadID corresponds to the JSON schema field "thread_id".
+	ThreadID string `json:"thread_id"`
 }
 
 type DocCountMessage struct {
@@ -6312,6 +6403,20 @@ type DocDeleteResult struct {
 
 	// Seq corresponds to the JSON schema field "seq".
 	Seq int `json:"seq"`
+}
+
+type DocEditResult struct {
+	// Hash corresponds to the JSON schema field "hash".
+	Hash *string `json:"hash,omitempty,omitzero"`
+
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome string `json:"outcome"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Suggestion corresponds to the JSON schema field "suggestion".
+	Suggestion *string `json:"suggestion,omitempty,omitzero"`
 }
 
 type DocGetMessage struct {
@@ -6392,6 +6497,20 @@ type DocQueryResult struct {
 	Documents []StoredDocument `json:"documents"`
 }
 
+type DocReplyResult struct {
+	// MessageID corresponds to the JSON schema field "message_id".
+	MessageID string `json:"message_id"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Resolved corresponds to the JSON schema field "resolved".
+	Resolved bool `json:"resolved"`
+
+	// ThreadID corresponds to the JSON schema field "thread_id".
+	ThreadID string `json:"thread_id"`
+}
+
 type DocSubscribeMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -6415,6 +6534,93 @@ type DocSubscribeResult struct {
 
 	// Upsert corresponds to the JSON schema field "upsert".
 	Upsert []StoredDocument `json:"upsert"`
+}
+
+type DocThreadActMessage struct {
+	// Act corresponds to the JSON schema field "act".
+	Act string `json:"act"`
+
+	// Base corresponds to the JSON schema field "base".
+	Base *int `json:"base,omitempty,omitzero"`
+
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Doc corresponds to the JSON schema field "doc".
+	Doc string `json:"doc"`
+
+	// End corresponds to the JSON schema field "end".
+	End *int `json:"end,omitempty,omitzero"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *string `json:"kind,omitempty,omitzero"`
+
+	// Pending corresponds to the JSON schema field "pending".
+	Pending *bool `json:"pending,omitempty,omitzero"`
+
+	// Quote corresponds to the JSON schema field "quote".
+	Quote *string `json:"quote,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Resolved corresponds to the JSON schema field "resolved".
+	Resolved *bool `json:"resolved,omitempty,omitzero"`
+
+	// SendNow corresponds to the JSON schema field "send_now".
+	SendNow *bool `json:"send_now,omitempty,omitzero"`
+
+	// Start corresponds to the JSON schema field "start".
+	Start *int `json:"start,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text *string `json:"text,omitempty,omitzero"`
+
+	// ThreadID corresponds to the JSON schema field "thread_id".
+	ThreadID *string `json:"thread_id,omitempty,omitzero"`
+
+	// ThreadIds corresponds to the JSON schema field "thread_ids".
+	ThreadIds []string `json:"thread_ids,omitempty,omitzero"`
+}
+
+type DocThreadActResultMessage struct {
+	// Delivered corresponds to the JSON schema field "delivered".
+	Delivered *int `json:"delivered,omitempty,omitzero"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Ok corresponds to the JSON schema field "ok".
+	Ok bool `json:"ok"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Sequenced corresponds to the JSON schema field "sequenced".
+	Sequenced *bool `json:"sequenced,omitempty,omitzero"`
+
+	// ThreadID corresponds to the JSON schema field "thread_id".
+	ThreadID *string `json:"thread_id,omitempty,omitzero"`
+}
+
+type DocThreadsResult struct {
+	// Collaborators corresponds to the JSON schema field "collaborators".
+	Collaborators []LiveDocAuthor `json:"collaborators"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Policy corresponds to the JSON schema field "policy".
+	Policy string `json:"policy"`
+
+	// Threads corresponds to the JSON schema field "threads".
+	Threads []LiveDocThread `json:"threads"`
 }
 
 type DocUndefineMessage struct {
@@ -9311,6 +9517,20 @@ type LiveDocCloseMessage struct {
 	Doc string `json:"doc"`
 }
 
+type LiveDocCollab struct {
+	// Active corresponds to the JSON schema field "active".
+	Active bool `json:"active"`
+
+	// Collaborators corresponds to the JSON schema field "collaborators".
+	Collaborators []LiveDocAuthor `json:"collaborators,omitempty,omitzero"`
+
+	// Policy corresponds to the JSON schema field "policy".
+	Policy *string `json:"policy,omitempty,omitzero"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+}
+
 type LiveDocEdit struct {
 	// Activity corresponds to the JSON schema field "activity".
 	Activity *string `json:"activity,omitempty,omitzero"`
@@ -9329,6 +9549,9 @@ type LiveDocEdit struct {
 }
 
 type LiveDocEntry struct {
+	// Collab corresponds to the JSON schema field "collab".
+	Collab *LiveDocCollab `json:"collab,omitempty,omitzero"`
+
 	// Edit corresponds to the JSON schema field "edit".
 	Edit *LiveDocEdit `json:"edit,omitempty,omitzero"`
 
@@ -9338,8 +9561,17 @@ type LiveDocEntry struct {
 	// Kind corresponds to the JSON schema field "kind".
 	Kind LiveDocEntryKind `json:"kind"`
 
+	// Message corresponds to the JSON schema field "message".
+	Message *LiveDocThreadMessage `json:"message,omitempty,omitzero"`
+
+	// MessageIds corresponds to the JSON schema field "message_ids".
+	MessageIds []string `json:"message_ids,omitempty,omitzero"`
+
 	// Op corresponds to the JSON schema field "op".
 	Op *LiveDocOp `json:"op,omitempty,omitzero"`
+
+	// Resolved corresponds to the JSON schema field "resolved".
+	Resolved *bool `json:"resolved,omitempty,omitzero"`
 
 	// Rev corresponds to the JSON schema field "rev".
 	Rev int `json:"rev"`
@@ -9349,16 +9581,30 @@ type LiveDocEntry struct {
 
 	// SuggestionID corresponds to the JSON schema field "suggestion_id".
 	SuggestionID *string `json:"suggestion_id,omitempty,omitzero"`
+
+	// Thread corresponds to the JSON schema field "thread".
+	Thread *LiveDocThread `json:"thread,omitempty,omitzero"`
+
+	// ThreadID corresponds to the JSON schema field "thread_id".
+	ThreadID *string `json:"thread_id,omitempty,omitzero"`
+
+	// ThreadIds corresponds to the JSON schema field "thread_ids".
+	ThreadIds []string `json:"thread_ids,omitempty,omitzero"`
 }
 
 type LiveDocEntryKind string
 
 const LiveDocEntryKindAuthor LiveDocEntryKind = "author"
+const LiveDocEntryKindCollab LiveDocEntryKind = "collab"
 const LiveDocEntryKindDismiss LiveDocEntryKind = "dismiss"
 const LiveDocEntryKindRevert LiveDocEntryKind = "revert"
 const LiveDocEntryKindReview LiveDocEntryKind = "review"
 const LiveDocEntryKindSplices LiveDocEntryKind = "splices"
 const LiveDocEntryKindSuggest LiveDocEntryKind = "suggest"
+const LiveDocEntryKindThreadOpen LiveDocEntryKind = "thread_open"
+const LiveDocEntryKindThreadReply LiveDocEntryKind = "thread_reply"
+const LiveDocEntryKindThreadResolve LiveDocEntryKind = "thread_resolve"
+const LiveDocEntryKindThreadsPublish LiveDocEntryKind = "threads_publish"
 
 type LiveDocFragment struct {
 	// Spans corresponds to the JSON schema field "spans".
@@ -9402,6 +9648,9 @@ type LiveDocOpMessage struct {
 type LiveDocOpenMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
@@ -9591,6 +9840,9 @@ type LiveDocSuggestion struct {
 	// Mode corresponds to the JSON schema field "mode".
 	Mode LiveDocSuggestionMode `json:"mode"`
 
+	// Note corresponds to the JSON schema field "note".
+	Note *string `json:"note,omitempty,omitzero"`
+
 	// Start corresponds to the JSON schema field "start".
 	Start int `json:"start"`
 
@@ -9639,6 +9891,49 @@ const LiveDocSuggestionStatePending LiveDocSuggestionState = "pending"
 const LiveDocSuggestionStateReady LiveDocSuggestionState = "ready"
 const LiveDocSuggestionStateStale LiveDocSuggestionState = "stale"
 
+type LiveDocThread struct {
+	// End corresponds to the JSON schema field "end".
+	End int `json:"end"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind string `json:"kind"`
+
+	// Messages corresponds to the JSON schema field "messages".
+	Messages []LiveDocThreadMessage `json:"messages"`
+
+	// Orphan corresponds to the JSON schema field "orphan".
+	Orphan *bool `json:"orphan,omitempty,omitzero"`
+
+	// Quote corresponds to the JSON schema field "quote".
+	Quote string `json:"quote"`
+
+	// Resolved corresponds to the JSON schema field "resolved".
+	Resolved *bool `json:"resolved,omitempty,omitzero"`
+
+	// Start corresponds to the JSON schema field "start".
+	Start int `json:"start"`
+}
+
+type LiveDocThreadMessage struct {
+	// Author corresponds to the JSON schema field "author".
+	Author LiveDocAuthor `json:"author"`
+
+	// CreatedAt corresponds to the JSON schema field "created_at".
+	CreatedAt time.Time `json:"created_at"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Pending corresponds to the JSON schema field "pending".
+	Pending *bool `json:"pending,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
 type LiveDocTombstone struct {
 	// At corresponds to the JSON schema field "at".
 	At int `json:"at"`
@@ -9651,6 +9946,9 @@ type LiveDocTombstone struct {
 }
 
 type LiveDocument struct {
+	// Collab corresponds to the JSON schema field "collab".
+	Collab *LiveDocCollab `json:"collab,omitempty,omitzero"`
+
 	// Edits corresponds to the JSON schema field "edits".
 	Edits RecordLiveDocEdit `json:"edits,omitempty,omitzero"`
 
@@ -9662,6 +9960,9 @@ type LiveDocument struct {
 
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
+
+	// Threads corresponds to the JSON schema field "threads".
+	Threads []LiveDocThread `json:"threads,omitempty,omitzero"`
 
 	// Tombstones corresponds to the JSON schema field "tombstones".
 	Tombstones []LiveDocTombstone `json:"tombstones,omitempty,omitzero"`
@@ -10582,25 +10883,6 @@ type NotebookBacklinksResultMessage struct {
 
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`
-}
-
-type NotebookEditOutcome string
-
-const NotebookEditOutcomeApplied NotebookEditOutcome = "applied"
-const NotebookEditOutcomeSuggested NotebookEditOutcome = "suggested"
-
-type NotebookEditResult struct {
-	// Hash corresponds to the JSON schema field "hash".
-	Hash *string `json:"hash,omitempty,omitzero"`
-
-	// Outcome corresponds to the JSON schema field "outcome".
-	Outcome NotebookEditOutcome `json:"outcome"`
-
-	// RelPath corresponds to the JSON schema field "rel_path".
-	RelPath string `json:"rel_path"`
-
-	// Suggestion corresponds to the JSON schema field "suggestion".
-	Suggestion *string `json:"suggestion,omitempty,omitzero"`
 }
 
 type NotebookEntry struct {

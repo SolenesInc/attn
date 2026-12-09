@@ -174,6 +174,8 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
             now_ms,
         );
     }
+    super::collab::forget(state, id);
+    super::live_docs::cancel_attach(state, id);
     let Some(surface) = state.notebook.surface_mut(id) else {
         return;
     };
@@ -200,9 +202,6 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
         shown,
     };
     let load = surface.load;
-    if super::live_docs::is_live(&home, &path) {
-        return super::live_docs::open(state, id, path, home, load, tx);
-    }
     if let Home::Tile { host, root } = home.clone() {
         let full = super::model::join_posix(&root, &path);
         let id = id.clone();
@@ -213,7 +212,7 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
                 request_id: Some(request_id),
                 ..TileDocumentReadMessage::new()
             },
-            move |state, answer, _| {
+            move |state, answer, tx| {
                 let read = parse_remote_read(answer);
                 let Some(surface) = state.notebook.surface_mut(&id).filter(|s| s.load == load)
                 else {
@@ -222,6 +221,9 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
                 match read {
                     Ok((content, hash)) => {
                         surface.show(Open::read(home, path, kind, content, hash));
+                        if kind == FileKind::Markdown {
+                            super::collab::probe(state, &id, tx);
+                        }
                     }
                     Err(error) => surface.doc = Doc::Failed { path, error },
                 }
@@ -252,12 +254,69 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
                 Ok(file) => {
                     let open = Open::read(home, path.clone(), kind, file.content, file.hash);
                     surface.show(open);
-                    if kind == FileKind::Markdown && surface.on_notebook() {
-                        backlinks(state, &id, path, tx);
+                    if kind == FileKind::Markdown {
+                        if surface.on_notebook() {
+                            backlinks(state, &id, path, tx);
+                        }
+                        super::collab::probe(state, &id, tx);
                     }
                 }
                 Err(error) => surface.doc = Doc::Failed { path, error },
             }
+        },
+        tx,
+    );
+}
+
+/// Reads the open file's current text and hash after leaving Collab, regardless of storage home.
+pub(crate) fn refresh_after_detach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
+    let Some((load, path, home)) = state.notebook.surface(id).and_then(|s| {
+        let open = s.open()?;
+        Some((s.load, open.path.clone(), open.home.clone()))
+    }) else {
+        return;
+    };
+    let Home::Tile { host, root } = home else {
+        return follow_disk(state, id, tx);
+    };
+    let full = super::model::join_posix(&root, &path);
+    let id = id.clone();
+    state.ask(
+        move |request_id| TileDocumentReadMessage {
+            host,
+            path: full,
+            request_id: Some(request_id),
+            ..TileDocumentReadMessage::new()
+        },
+        move |state, answer, _| {
+            let Ok((content, hash)) = parse_remote_read(answer) else {
+                return;
+            };
+            let Some(open) = state
+                .notebook
+                .surface_mut(&id)
+                .filter(|s| s.load == load)
+                .and_then(Surface::open_mut)
+                .filter(|o| {
+                    o.path == path
+                        && o.live.is_none()
+                        && o.save.writing.is_none()
+                        && o.save.conflict.is_none()
+                })
+            else {
+                return;
+            };
+            if open.dirty() {
+                if content == open.disk {
+                    open.hash = hash;
+                }
+                return;
+            }
+            if hash == open.hash && content == open.disk {
+                return;
+            }
+            open.reread(content, hash);
+            state.notebook.revision += 1;
         },
         tx,
     );
@@ -304,7 +363,15 @@ pub(crate) fn follow_disk(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
             let Some(open) = surface.open_mut().filter(|o| o.path == path) else {
                 return;
             };
-            if open.dirty() || open.save.writing.is_some() {
+            if open.live.is_some() || open.save.writing.is_some() || open.save.conflict.is_some() {
+                return;
+            }
+            if open.dirty() {
+                if let Ok(file) = read
+                    && file.content == open.disk
+                {
+                    open.hash = file.hash;
+                }
                 return;
             }
             match read {
@@ -556,8 +623,30 @@ fn landed(state: &mut State, place: &Place, tx: &mut Tx) {
         Place::Shelf(id) => {
             if state.notebook.shelf.get(*id).is_some_and(Open::dirty) {
                 write(state, place.clone(), None, tx);
-            } else {
-                state.notebook.shelf.remove(*id);
+            } else if let Some(shelved) = state.notebook.shelf.remove(*id)
+                && state.window.tile.is_some()
+            {
+                let (tile, host, root, open) = shelved.into_parts();
+                let (path, content, hash) = (open.path, open.disk, open.hash);
+                crate::desktop::to_main(
+                    state,
+                    Box::new(move |state: &mut State, _: &mut Tx| {
+                        let sid = SurfaceId::Tile(tile);
+                        if let Some(surface) = state.notebook.surface_mut(&sid)
+                            && surface.host == host
+                            && surface.root == root
+                            && let Some(shown) = surface.open_mut()
+                            && shown.path == path
+                            && shown.live.is_none()
+                            && !shown.dirty()
+                            && shown.save.writing.is_none()
+                            && (shown.disk != content || shown.hash != hash)
+                        {
+                            shown.reread(content, hash);
+                            state.notebook.revision += 1;
+                        }
+                    }),
+                );
             }
         }
     }

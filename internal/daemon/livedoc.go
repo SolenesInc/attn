@@ -16,7 +16,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/crashpoint"
-	"github.com/victorarias/attn/internal/fsdoc"
 	"github.com/victorarias/attn/internal/livedoc"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/protocol"
@@ -34,26 +33,33 @@ const LiveDocWriteOutTimer stepclock.Name = "live-doc-write-out"
 // entries.
 const liveDocDaemonClient = "attn"
 
-type liveDocs struct {
-	mu     sync.Mutex
-	byPath map[string]*liveDoc
-	byID   map[string]*liveDoc
-	opened int
-	gone   liveDocsGone
+type collabIndexEntry struct {
+	backing docBacking
+	collab  livedoc.Collab
 }
 
-// liveDoc is one open Notebook document. Its owner goroutine (run) alone changes the document, its
-// rev and its row; everything else reaches it through post.
+type liveDocs struct {
+	mu              sync.Mutex
+	byPath          map[string]*liveDoc
+	byID            map[string]*liveDoc
+	collabs         map[string]collabIndexEntry
+	collabGen       uint64
+	collabsHydrated bool
+	collabTouched   map[string]bool
+	opened          int
+	gone            liveDocsGone
+}
+
+// liveDoc is one open live markdown document. Its owner goroutine (run) alone changes the document,
+// its rev and its row; everything else reaches it through post.
 type liveDoc struct {
 	d     *Daemon
 	id    string
-	root  string
 	inbox chan func()
 	done  chan struct{}
 
-	// Guarded by liveDocs.mu; changed only by the owner, so the owner reads them without the lock.
-	rel  string
-	path string
+	// Guarded by liveDocs.mu; changed only by the owner, so the owner reads it without the lock.
+	backing docBacking
 
 	// Guarded by liveDocs.mu: each open's client id and the connection it came on.
 	members map[string]*wsClient
@@ -65,10 +71,12 @@ type liveDoc struct {
 	doc           *livedoc.Document
 	rev           int
 	writtenRev    int
+	textRev       int
 	fileRev       int
 	fileText      string
 	history       []liveDocEntry
 	floors        map[string]int
+	publishing    map[string]bool
 	reconciling   liveDocReconcile
 	writeOutTimer stepclock.Timer
 	refining      map[string]liveDocRefining
@@ -78,22 +86,34 @@ type liveDoc struct {
 
 // liveDocEntry is one sequenced change, as the journal keeps it and live_doc_ops sends it.
 type liveDocEntry struct {
-	Rev          int                 `json:"rev"`
-	Kind         string              `json:"kind"`
-	Op           *livedoc.Op         `json:"op,omitempty"`
-	Edit         *livedoc.Edit       `json:"edit,omitempty"`
-	EditID       string              `json:"edit_id,omitempty"`
-	Suggestion   *livedoc.Suggestion `json:"suggestion,omitempty"`
-	SuggestionID string              `json:"suggestion_id,omitempty"`
+	Rev          int                    `json:"rev"`
+	Kind         string                 `json:"kind"`
+	Op           *livedoc.Op            `json:"op,omitempty"`
+	Edit         *livedoc.Edit          `json:"edit,omitempty"`
+	EditID       string                 `json:"edit_id,omitempty"`
+	Suggestion   *livedoc.Suggestion    `json:"suggestion,omitempty"`
+	SuggestionID string                 `json:"suggestion_id,omitempty"`
+	Thread       *livedoc.Thread        `json:"thread,omitempty"`
+	ThreadID     string                 `json:"thread_id,omitempty"`
+	ThreadIDs    []string               `json:"thread_ids,omitempty"`
+	MessageIDs   []string               `json:"message_ids,omitempty"`
+	Message      *livedoc.ThreadMessage `json:"message,omitempty"`
+	Resolved     *bool                  `json:"resolved,omitempty"`
+	Collab       *livedoc.Collab        `json:"collab,omitempty"`
 }
 
 const (
-	liveDocSplices = string(protocol.LiveDocEntryKindSplices)
-	liveDocRevert  = string(protocol.LiveDocEntryKindRevert)
-	liveDocReview  = string(protocol.LiveDocEntryKindReview)
-	liveDocAuthor  = string(protocol.LiveDocEntryKindAuthor)
-	liveDocSuggest = string(protocol.LiveDocEntryKindSuggest)
-	liveDocDismiss = string(protocol.LiveDocEntryKindDismiss)
+	liveDocSplices        = string(protocol.LiveDocEntryKindSplices)
+	liveDocRevert         = string(protocol.LiveDocEntryKindRevert)
+	liveDocReview         = string(protocol.LiveDocEntryKindReview)
+	liveDocAuthor         = string(protocol.LiveDocEntryKindAuthor)
+	liveDocSuggest        = string(protocol.LiveDocEntryKindSuggest)
+	liveDocDismiss        = string(protocol.LiveDocEntryKindDismiss)
+	liveDocThreadOpen     = string(protocol.LiveDocEntryKindThreadOpen)
+	liveDocThreadReply    = string(protocol.LiveDocEntryKindThreadReply)
+	liveDocThreadResolve  = string(protocol.LiveDocEntryKindThreadResolve)
+	liveDocThreadsPublish = string(protocol.LiveDocEntryKindThreadsPublish)
+	liveDocCollab         = string(protocol.LiveDocEntryKindCollab)
 )
 
 // liveDocReconcile is what reconciling outside writes knows between write-outs (D19): a session's
@@ -130,6 +150,18 @@ func (e liveDocEntry) applyTo(doc *livedoc.Document) ([]livedoc.Splice, error) {
 	case liveDocDismiss:
 		doc.Dismiss(e.SuggestionID)
 		return nil, nil
+	case liveDocThreadOpen:
+		return nil, doc.OpenThread(*e.Thread)
+	case liveDocThreadReply:
+		return nil, doc.ReplyThread(e.ThreadID, *e.Message, protocol.Deref(e.Resolved))
+	case liveDocThreadResolve:
+		return nil, doc.ResolveThread(e.ThreadID, protocol.Deref(e.Resolved))
+	case liveDocThreadsPublish:
+		doc.PublishThreadDrafts(e.ThreadIDs, e.MessageIDs)
+		return nil, nil
+	case liveDocCollab:
+		doc.Collab = cloneCollab(e.Collab)
+		return nil, nil
 	}
 	return nil, fmt.Errorf("unknown entry kind %q", e.Kind)
 }
@@ -140,16 +172,16 @@ func (d *Daemon) liveDocCount() int {
 	return len(d.liveDocs.byID)
 }
 
-// acquire finds the live document at path, starting it when create allows, and joins client to it
-// as a new member, under the client id it answers, or, without a client, holds it open until
-// release. It answers nil when the document is not open and create is false, or when the daemon is
-// stopping.
-func (d *Daemon) acquireLiveDoc(root, rel string, client *wsClient, create bool) (*liveDoc, string) {
-	path := filepath.Join(root, filepath.FromSlash(rel))
+// acquireLiveDoc finds the live document at backing, starting it when create allows, and joins
+// client to it as a new member, under the client id it answers, or, without a client, holds it
+// open until release. It answers nil when the document is not open and create is false, or when
+// the daemon is stopping.
+func (d *Daemon) acquireLiveDoc(backing docBacking, client *wsClient, create bool) (*liveDoc, string) {
+	key := backing.Key()
 	r := &d.liveDocs
 	for {
 		r.mu.Lock()
-		ld := r.byPath[path]
+		ld := r.byPath[key]
 		if ld != nil && ld.closing {
 			r.mu.Unlock()
 			<-ld.done
@@ -162,12 +194,12 @@ func (d *Daemon) acquireLiveDoc(root, rel string, client *wsClient, create bool)
 				return nil, ""
 			}
 			r.opened++
-			ld = &liveDoc{d: d, id: "ld" + strconv.Itoa(r.opened), root: root, rel: rel, path: path,
+			ld = &liveDoc{d: d, id: "ld" + strconv.Itoa(r.opened), backing: backing,
 				inbox: make(chan func(), 64), done: make(chan struct{}), members: map[string]*wsClient{}, floors: map[string]int{}}
 			if r.byPath == nil {
 				r.byPath, r.byID = map[string]*liveDoc{}, map[string]*liveDoc{}
 			}
-			r.byPath[path], r.byID[ld.id] = ld, ld
+			r.byPath[key], r.byID[ld.id] = ld, ld
 			start = true
 		}
 		clientID := ""
@@ -181,7 +213,7 @@ func (d *Daemon) acquireLiveDoc(root, rel string, client *wsClient, create bool)
 		r.mu.Unlock()
 		if start && !d.life.Go("live document", ld.run) {
 			r.mu.Lock()
-			delete(r.byPath, path)
+			delete(r.byPath, key)
 			delete(r.byID, ld.id)
 			r.mu.Unlock()
 			close(ld.done)
@@ -258,7 +290,7 @@ func (ld *liveDoc) run() {
 	defer close(ld.done)
 	ld.loadErr = ld.load()
 	if ld.loadErr != nil {
-		ld.d.logf("live document %s: %v", ld.path, ld.loadErr)
+		ld.d.logf("live document %s: %v", ld.backing.Key(), ld.loadErr)
 	}
 	for !ld.ended {
 		select {
@@ -271,65 +303,91 @@ func (ld *liveDoc) run() {
 	}
 }
 
-func (ld *liveDoc) fs() *fsdoc.Store { return ld.d.fsStore(ld.root) }
+func isTextMutatingKind(kind string) bool {
+	return kind == liveDocSplices || kind == liveDocRevert
+}
 
-func (ld *liveDoc) readFile() (string, bool, error) {
-	exists, err := ld.fs().Exists(ld.rel)
-	if err != nil || !exists {
-		return "", false, err
+func isCollabMetadataKind(kind string) bool {
+	switch kind {
+	case liveDocThreadOpen, liveDocThreadReply, liveDocThreadResolve, liveDocThreadsPublish, liveDocCollab:
+		return true
 	}
-	content, _, err := ld.fs().Read(ld.rel)
-	return string(content), true, err
+	return false
+}
+
+func decodeLiveDocRow(row store.LiveDoc) (*livedoc.Document, string, liveDocReconcile, int, int, []liveDocEntry, error) {
+	doc := &livedoc.Document{}
+	if err := json.Unmarshal(row.Written, doc); err != nil {
+		return nil, "", liveDocReconcile{}, 0, 0, nil, fmt.Errorf("read its row: %w", err)
+	}
+	rowText := doc.Text
+	var reconciling liveDocReconcile
+	if err := json.Unmarshal(row.Reconcile, &reconciling); err != nil {
+		return nil, "", liveDocReconcile{}, 0, 0, nil, fmt.Errorf("read its reconcile state: %w", err)
+	}
+	rev := row.WrittenRev
+	lastTextRev := row.WrittenRev
+	history := make([]liveDocEntry, 0, len(row.Ops))
+	for _, op := range row.Ops {
+		var e liveDocEntry
+		if err := json.Unmarshal(op.Entry, &e); err != nil {
+			return nil, "", liveDocReconcile{}, 0, 0, nil, fmt.Errorf("read its journal at rev %d: %w", op.Rev, err)
+		}
+		if _, err := e.applyTo(doc); err != nil {
+			return nil, "", liveDocReconcile{}, 0, 0, nil, fmt.Errorf("replay its journal at rev %d: %w", op.Rev, err)
+		}
+		rev = op.Rev
+		if isTextMutatingKind(e.Kind) {
+			lastTextRev = op.Rev
+		}
+		history = append(history, e)
+	}
+	return doc, rowText, reconciling, rev, lastTextRev, history, nil
 }
 
 func (ld *liveDoc) load() error {
-	row, found, err := ld.d.store.LiveDoc(ld.path)
+	key := ld.backing.Key()
+	row, found, err := ld.d.store.LiveDoc(key)
 	if err != nil {
 		return err
 	}
-	content, exists, err := ld.readFile()
+	content, exists, err := ld.backing.Read(ld.d.life.Context())
 	if err != nil {
 		return err
 	}
 	if !found {
 		if !exists {
-			return fmt.Errorf("%s does not exist", ld.rel)
+			return fmt.Errorf("%s does not exist", ld.backing.Display())
 		}
 		ld.doc, ld.fileText = livedoc.NewDocument(content), content
 		return ld.storeWritten()
 	}
 	if !exists && len(row.Ops) == 0 {
-		if err := ld.d.store.DeleteLiveDoc(ld.path); err != nil {
+		if err := ld.d.store.DeleteLiveDoc(key); err != nil {
 			return err
 		}
-		return fmt.Errorf("%s does not exist", ld.rel)
+		ld.d.liveDocs.setCollab(ld.backing, nil)
+		return fmt.Errorf("%s does not exist", ld.backing.Display())
 	}
-	ld.doc = &livedoc.Document{}
-	if err := json.Unmarshal(row.Written, ld.doc); err != nil {
-		return fmt.Errorf("read its row: %w", err)
+	doc, rowText, reconciling, rev, lastTextRev, history, err := decodeLiveDocRow(row)
+	if err != nil {
+		return err
 	}
-	if err := json.Unmarshal(row.Reconcile, &ld.reconciling); err != nil {
-		return fmt.Errorf("read its reconcile state: %w", err)
-	}
-	rowText := ld.doc.Text
-	ld.rev, ld.writtenRev = row.WrittenRev, row.WrittenRev
-	for _, op := range row.Ops {
-		var e liveDocEntry
-		if err := json.Unmarshal(op.Entry, &e); err != nil {
-			return fmt.Errorf("read its journal at rev %d: %w", op.Rev, err)
+	if !exists && lastTextRev <= row.WrittenRev {
+		if err := ld.d.store.DeleteLiveDoc(key); err != nil {
+			return err
 		}
-		if _, err := e.applyTo(ld.doc); err != nil {
-			return fmt.Errorf("replay its journal at rev %d: %w", op.Rev, err)
-		}
-		ld.rev = op.Rev
-		ld.history = append(ld.history, e)
+		ld.d.liveDocs.setCollab(ld.backing, nil)
+		return fmt.Errorf("%s does not exist", ld.backing.Display())
 	}
+	ld.doc, ld.reconciling, ld.rev, ld.writtenRev, ld.textRev, ld.history = doc, reconciling, rev, row.WrittenRev, lastTextRev, history
+	ld.d.liveDocs.setCollab(ld.backing, ld.doc.Collab)
 	ld.fileText, ld.fileRev = rowText, ld.writtenRev
 	if exists && ld.rev > ld.writtenRev && changeSize(ld.doc.Text, content) < changeSize(rowText, content) {
 		ld.fileText, ld.fileRev = ld.doc.Text, ld.rev
 	}
 	ld.failWaiting("attn restarted before the model answered")
-	if ld.rev > ld.writtenRev || exists && content != ld.fileText {
+	if ld.textRev > ld.fileRev || exists && content != ld.fileText {
 		ld.writeOutNow()
 	}
 	return nil
@@ -340,7 +398,7 @@ func (ld *liveDoc) storeWritten() error {
 	if err != nil {
 		return err
 	}
-	return ld.d.store.WriteLiveDoc(ld.path, ld.rev, written, ld.reconcileJSON())
+	return ld.d.store.WriteLiveDoc(ld.backing.Key(), ld.rev, written, ld.reconcileJSON())
 }
 
 func (ld *liveDoc) reconcileJSON() json.RawMessage {
@@ -351,7 +409,13 @@ func (ld *liveDoc) reconcileJSON() json.RawMessage {
 // sequence applies e as the next rev, journals it, and sends it to the document's clients. A refused
 // entry changes nothing.
 func (ld *liveDoc) sequence(e liveDocEntry, client string) error {
-	before := livedoc.Document{Fragment: ld.doc.Fragment, Edits: maps.Clone(ld.doc.Edits), Suggestions: ld.doc.Suggestions}
+	before := livedoc.Document{
+		Fragment:    ld.doc.Fragment,
+		Edits:       maps.Clone(ld.doc.Edits),
+		Suggestions: ld.doc.Suggestions,
+		Threads:     ld.doc.Threads,
+		Collab:      cloneCollab(ld.doc.Collab),
+	}
 	splices, err := e.applyTo(ld.doc)
 	if err != nil {
 		return err
@@ -362,20 +426,29 @@ func (ld *liveDoc) sequence(e liveDocEntry, client string) error {
 	e.Rev = ld.rev + 1
 	entry, err := json.Marshal(e)
 	if err == nil {
-		err = ld.d.store.AppendLiveDocOp(ld.path, store.LiveDocOp{Rev: e.Rev, Entry: entry}, ld.reconcileJSON())
+		err = ld.d.store.AppendLiveDocOp(ld.backing.Key(), store.LiveDocOp{Rev: e.Rev, Entry: entry}, ld.reconcileJSON())
 	}
 	if err != nil {
-		ld.doc.Fragment, ld.doc.Edits, ld.doc.Suggestions = before.Fragment, before.Edits, before.Suggestions
-		ld.d.logf("live document %s: journal rev %d: %v", ld.path, e.Rev, err)
+		ld.doc.Fragment, ld.doc.Edits, ld.doc.Suggestions, ld.doc.Threads, ld.doc.Collab =
+			before.Fragment, before.Edits, before.Suggestions, before.Threads, before.Collab
+		ld.d.logf("live document %s: journal rev %d: %v", ld.backing.Key(), e.Rev, err)
 		return fmt.Errorf("the daemon could not keep it: %w", err)
 	}
+	if e.Kind == liveDocCollab {
+		ld.d.liveDocs.setCollab(ld.backing, ld.doc.Collab)
+	}
 	ld.rev = e.Rev
+	if isTextMutatingKind(e.Kind) {
+		ld.textRev = e.Rev
+	}
 	ld.history = append(ld.history, e)
 	entries := []protocol.LiveDocEntry{recoded[protocol.LiveDocEntry](e)}
 	for clientID, conn := range ld.memberConns() {
 		ld.d.sendToClient(conn, protocol.LiveDocOpsMessage{Event: protocol.EventLiveDocOps, Doc: ld.id, Client: clientID, Entries: entries})
 	}
-	ld.armWriteOut()
+	if !isCollabMetadataKind(e.Kind) {
+		ld.armWriteOut()
+	}
 	return nil
 }
 
@@ -406,7 +479,12 @@ func (ld *liveDoc) sendSnapshot(clientID, requestID string) {
 		document := recoded[protocol.LiveDocument](ld.doc.Fragment)
 		document.Edits = recoded[protocol.RecordLiveDocEdit](ld.doc.Edits)
 		document.Suggestions = recoded[[]protocol.LiveDocSuggestion](ld.doc.Suggestions)
-		msg.Doc, msg.Path, msg.Client, msg.Rev, msg.Document = protocol.Ptr(ld.id), protocol.Ptr(ld.rel), protocol.Ptr(clientID), protocol.Ptr(ld.rev), &document
+		document.Threads = recoded[[]protocol.LiveDocThread](ld.doc.Threads)
+		if ld.doc.Collab != nil {
+			collab := recoded[protocol.LiveDocCollab](ld.doc.Collab)
+			document.Collab = &collab
+		}
+		msg.Doc, msg.Path, msg.Client, msg.Rev, msg.Document = protocol.Ptr(ld.id), protocol.Ptr(ld.backing.Display()), protocol.Ptr(clientID), protocol.Ptr(ld.rev), &document
 	}
 	ld.d.sendToClient(conn, msg)
 }
@@ -424,7 +502,23 @@ func recoded[T any](v any) T {
 	return out
 }
 
-func (ld *liveDoc) join(clientID, requestID string) {
+func (ld *liveDoc) join(clientID, requestID, profileID string) {
+	if ld.loadErr == nil && ld.doc.Collab != nil && ld.doc.Collab.Active && ld.doc.Collab.ProfileID != profileID {
+		if conn := ld.memberConn(clientID); conn != nil {
+			msg := protocol.LiveDocSnapshotMessage{
+				Event: protocol.EventLiveDocSnapshot,
+				Error: protocol.Ptr("another profile is already collaborating on this document"),
+			}
+			if requestID != "" {
+				msg.RequestID = protocol.Ptr(requestID)
+			}
+			ld.d.sendToClient(conn, msg)
+		}
+		if last, ok := ld.forget(clientID); ok {
+			ld.left(clientID, last)
+		}
+		return
+	}
 	if ld.loadErr == nil {
 		ld.floors[clientID] = ld.rev
 	}
@@ -530,71 +624,75 @@ func (ld *liveDoc) stopWriteOut() {
 }
 
 func (ld *liveDoc) writeOutNow() {
-	if ld.writeOut() {
-		ld.d.broadcastFsChanged(ld.root, originUI, ld.rel)
+	if wrote, _, _ := ld.writeOut(); wrote {
+		ld.backing.NotifyChanged()
 	}
 }
 
 // writeOut writes the text to the file, after reconciling any outside write the file holds (D18),
-// then stores the row and drops the journal (D17). It answers whether it wrote the file.
-func (ld *liveDoc) writeOut() bool {
+// then stores the row and drops the journal (D17).
+func (ld *liveDoc) writeOut() (wrote, knownExists, exists bool) {
 	ld.stopWriteOut()
 	if ld.loadErr != nil {
-		return false
+		return false, false, false
 	}
-	var holds, wrote bool
-	var wroteText, wroteHash string
-	ld.d.mutateRoot(ld.root, func() []notebook.SelfWrite {
-		content, exists, err := ld.readFile()
+	var holds bool
+	var wroteText string
+	var writeRes docWriteResult
+	key := ld.backing.Key()
+	ctx := ld.d.life.Context()
+	ld.backing.WithWriteLock(func() (string, bool) {
+		content, present, err := ld.backing.Read(ctx)
 		if err != nil {
-			ld.d.logf("live document %s: read for write-out: %v", ld.path, err)
-			return nil
+			ld.d.logf("live document %s: read for write-out: %v", key, err)
+			return "", false
 		}
+		knownExists, exists = true, present
 		text := ld.doc.Text
-		if exists && content != text && content != ld.fileText && notebook.Hash([]byte(content)) != ld.reconciling.Absorbed {
+		if present && content != text && content != ld.fileText && notebook.Hash([]byte(content)) != ld.reconciling.Absorbed {
 			if err := ld.reconcile(content); err != nil {
-				ld.d.logf("live document %s: reconcile an outside write: %v", ld.path, err)
-				return nil
+				ld.d.logf("live document %s: reconcile an outside write: %v", key, err)
+				return "", false
 			}
 			text = ld.doc.Text
 		} else {
 			ld.reconciling.Report = nil
 		}
-		if exists && content == text || !exists && ld.rev == ld.fileRev {
-			holds = exists
-			return nil
+		if present && content == text || !present && ld.textRev <= ld.fileRev {
+			holds = present
+			return "", false
 		}
 		base := ""
-		if exists {
+		if present {
 			base = notebook.Hash([]byte(content))
 		}
-		hash, conflict, err := ld.fs().Write(ld.rel, []byte(text), base)
+		res, err := ld.backing.Write(ctx, text, base)
 		switch {
 		case err != nil:
-			ld.d.logf("live document %s: write-out: %v", ld.path, err)
-			return nil
-		case conflict != nil:
-			ld.d.logf("live document %s: an outside write landed during write-out; the watcher reconciles it", ld.path)
-			return nil
+			ld.d.logf("live document %s: write-out: %v", key, err)
+			return "", false
+		case res.conflict:
+			ld.d.logf("live document %s: an outside write landed during write-out; the watcher reconciles it", key)
+			return "", false
 		}
-		holds, wrote, wroteText, wroteHash = true, true, text, hash
-		return []notebook.SelfWrite{{Rel: ld.rel, Hash: hash}}
+		holds, wrote, exists, wroteText, writeRes = true, true, true, text, res
+		return res.hash, true
 	})
 	if wrote {
-		ld.d.syncLocalWrittenTileDocument(ld.path, wroteText, wroteHash)
+		ld.backing.AfterWrite(wroteText, writeRes)
 		crashpoint.At(crashAfterLiveDocWritten)
 	}
 	if holds {
 		ld.fileText, ld.fileRev, ld.reconciling.Absorbed = ld.doc.Text, ld.rev, ""
 		ld.trimHistory()
 		if err := ld.storeWritten(); err != nil {
-			ld.d.logf("live document %s: store its row: %v", ld.path, err)
+			ld.d.logf("live document %s: store its row: %v", key, err)
 		} else {
 			ld.writtenRev = ld.rev
 			ld.stopWriteOut()
 		}
 	}
-	return wrote
+	return wrote, knownExists, exists
 }
 
 // reconcile applies what an outside write changed in the file as an unreviewed edit, word by word,
@@ -626,55 +724,78 @@ func (ld *liveDoc) reported(author livedoc.Author) {
 		ld.reconciling.Awaiting = ""
 		edit.Author = author
 		if err := ld.sequence(liveDocEntry{Kind: liveDocAuthor, Edit: &edit}, liveDocDaemonClient); err != nil {
-			ld.d.logf("live document %s: claim an outside write: %v", ld.path, err)
+			ld.d.logf("live document %s: claim an outside write: %v", ld.backing.Key(), err)
 		}
 		return
 	}
 	ld.reconciling.Report, ld.reconciling.Awaiting = &author, ""
-	if err := ld.d.store.SetLiveDocReconcile(ld.path, ld.reconcileJSON()); err != nil {
-		ld.d.logf("live document %s: keep a report: %v", ld.path, err)
+	if err := ld.d.store.SetLiveDocReconcile(ld.backing.Key(), ld.reconcileJSON()); err != nil {
+		ld.d.logf("live document %s: keep a report: %v", ld.backing.Key(), err)
 	}
 }
 
-// close writes the document out and evicts it, deleting its row when nothing is attributed or the
+func (ld *liveDoc) hasRetainedState() bool {
+	return len(ld.doc.Edits) > 0 ||
+		len(ld.doc.Suggestions) > 0 ||
+		len(ld.doc.Threads) > 0 ||
+		(ld.doc.Collab != nil && ld.doc.Collab.Active)
+}
+
+// close writes the document out and evicts it, deleting its row when nothing is retained or the
 // file is gone (D20).
 func (ld *liveDoc) close() {
 	wrote := false
+	key := ld.backing.Key()
 	if ld.loadErr == nil {
 		ld.failWaiting("stopped when the note closed before the model answered")
-		wrote = ld.writeOut()
-		if exists, err := ld.fs().Exists(ld.rel); err == nil && ld.rev == ld.writtenRev && (!exists || len(ld.doc.Edits) == 0 && len(ld.doc.Suggestions) == 0) {
-			if err := ld.d.store.DeleteLiveDoc(ld.path); err != nil {
-				ld.d.logf("live document %s: delete its row: %v", ld.path, err)
+		if ld.textRev > ld.fileRev {
+			var knownExists, exists bool
+			wrote, knownExists, exists = ld.writeOut()
+			if knownExists && ld.rev == ld.writtenRev && (!exists || !ld.hasRetainedState()) {
+				if err := ld.d.store.DeleteLiveDoc(key); err != nil {
+					ld.d.logf("live document %s: delete its row: %v", key, err)
+				}
+				ld.d.liveDocs.setCollab(ld.backing, nil)
 			}
+		} else if !ld.hasRetainedState() {
+			if err := ld.d.store.DeleteLiveDoc(key); err != nil {
+				ld.d.logf("live document %s: delete its row: %v", key, err)
+			}
+			ld.d.liveDocs.setCollab(ld.backing, nil)
 		}
 	}
 	r := &ld.d.liveDocs
 	r.mu.Lock()
-	if r.byPath[ld.path] == ld {
-		delete(r.byPath, ld.path)
+	if r.byPath[key] == ld {
+		delete(r.byPath, key)
 	}
 	delete(r.byID, ld.id)
 	r.mu.Unlock()
 	ld.ended = true
 	if wrote {
-		ld.d.broadcastFsChanged(ld.root, originUI, ld.rel)
+		ld.backing.NotifyChanged()
 	}
 }
 
 // moveTo follows the file to rel after a rename, keeping the doc and its rev.
 func (ld *liveDoc) moveTo(rel string) {
-	path := filepath.Join(ld.root, filepath.FromSlash(rel))
-	if err := ld.d.store.MoveLiveDoc(ld.path, path); err != nil {
-		ld.d.logf("live document %s: follow it to %s: %v", ld.path, path, err)
+	oldKey := ld.backing.Key()
+	next := ld.backing.Move(rel)
+	newKey := next.Key()
+	if newKey == oldKey {
+		return
+	}
+	if err := ld.d.store.MoveLiveDoc(oldKey, newKey); err != nil {
+		ld.d.logf("live document %s: follow it to %s: %v", oldKey, newKey, err)
 		return
 	}
 	r := &ld.d.liveDocs
 	r.mu.Lock()
-	delete(r.byPath, ld.path)
-	r.byPath[path] = ld
-	ld.path, ld.rel = path, rel
+	delete(r.byPath, oldKey)
+	r.byPath[newKey] = ld
+	ld.backing = next
 	r.mu.Unlock()
+	r.moveCollab(oldKey, next)
 	for clientID := range ld.floors {
 		ld.sendSnapshot(clientID, "")
 	}
@@ -691,29 +812,50 @@ func (d *Daemon) liveDocMember(conn *wsClient, doc, clientID string) *liveDoc {
 	return ld
 }
 
+// acquireLiveDocMember finds the document doc opened by conn as clientID and takes a temporary
+// hold so the actor cannot exit while the caller completes async work.
+func (d *Daemon) acquireLiveDocMember(conn *wsClient, doc, clientID string) *liveDoc {
+	d.liveDocs.mu.Lock()
+	defer d.liveDocs.mu.Unlock()
+	ld := d.liveDocs.byID[doc]
+	if ld == nil || ld.closing || clientID == "" || ld.members[clientID] != conn {
+		return nil
+	}
+	ld.holds++
+	return ld
+}
+
 func (d *Daemon) handleLiveDocOpen(client *wsClient, msg *protocol.LiveDocOpenMessage) {
 	requestID := protocol.Deref(msg.RequestID)
-	fail := func(err error) {
-		d.sendToClient(client, protocol.LiveDocSnapshotMessage{Event: protocol.EventLiveDocSnapshot, RequestID: msg.RequestID, Error: protocol.Ptr(err.Error())})
-	}
-	_, root, err := d.fsStoreFor(client, "")
-	if err != nil {
-		fail(err)
-		return
-	}
-	rel, err := fsdoc.CleanPath(msg.Path)
-	if err != nil {
-		fail(err)
-		return
-	}
-	if !strings.EqualFold(filepath.Ext(rel), ".md") {
-		fail(fmt.Errorf("%s is not a markdown file", rel))
-		return
-	}
-	ld, clientID := d.acquireLiveDoc(root, rel, client, true)
-	if ld == nil || !ld.post(func() { ld.join(clientID, requestID) }) {
-		fail(errors.New("the daemon is stopping"))
-	}
+	rawHost := strings.TrimSpace(protocol.Deref(msg.Host))
+	rawPath := strings.TrimSpace(msg.Path)
+	profileID := d.profileForClient(client)
+	trusted := client.isTrustedAppClient()
+	d.life.Go("handleLiveDocOpen", func() {
+		fail := func(err error) {
+			d.sendToClient(client, protocol.LiveDocSnapshotMessage{Event: protocol.EventLiveDocSnapshot, RequestID: msg.RequestID, Error: protocol.Ptr(err.Error())})
+		}
+		if (rawHost != "" || filepath.IsAbs(rawPath)) && !trusted {
+			fail(errors.New("opening a document outside the Notebook requires the authenticated attn app client"))
+			return
+		}
+		backing, err := d.resolveDocBacking(profileID, rawHost, rawPath, "")
+		if err != nil {
+			fail(err)
+			return
+		}
+		if !trusted && !backing.IsNotebook() {
+			fail(errors.New("opening a document outside the Notebook requires the authenticated attn app client"))
+			return
+		}
+		if backing.IsNotebook() {
+			d.ensureNotebookWatcher(backing.LocalRoot())
+		}
+		ld, clientID := d.acquireLiveDoc(backing, client, true)
+		if ld == nil || !ld.post(func() { ld.join(clientID, requestID, profileID) }) {
+			fail(errors.New("the daemon is stopping"))
+		}
+	})
 }
 
 func (d *Daemon) handleLiveDocClose(client *wsClient, msg *protocol.LiveDocCloseMessage) {
@@ -763,10 +905,47 @@ func (d *Daemon) dropLiveDocClient(conn *wsClient) {
 	}
 }
 
-// withOpenLiveDoc runs fn on the document at root/rel when an editor has it open, and answers false
-// when none has.
-func (d *Daemon) withOpenLiveDoc(root, rel string, fn func(ld *liveDoc)) bool {
-	ld, _ := d.acquireLiveDoc(root, rel, nil, false)
+func (d *Daemon) notifyLiveDocKey(key, content string) {
+	d.liveDocs.mu.Lock()
+	ld := d.liveDocs.byPath[key]
+	if ld != nil && ld.closing {
+		ld = nil
+	}
+	d.liveDocs.mu.Unlock()
+	if ld != nil {
+		ld.post(func() {
+			if ld.loadErr == nil && (content == ld.doc.Text || content == ld.fileText) {
+				return
+			}
+			ld.writeOutNow()
+		})
+	}
+}
+
+func (d *Daemon) notifyOpenLocalLiveDocs(root string, rels []string) {
+	if len(rels) == 0 {
+		return
+	}
+	abs := make([]string, len(rels))
+	for i, rel := range rels {
+		abs[i] = filepath.Join(root, filepath.FromSlash(rel))
+	}
+	d.liveDocs.mu.Lock()
+	var open []*liveDoc
+	for path, ld := range d.liveDocs.byPath {
+		if !ld.closing && ld.backing.Host() == "" && underAny(path, abs) {
+			open = append(open, ld)
+		}
+	}
+	d.liveDocs.mu.Unlock()
+	for _, ld := range open {
+		ld.post(ld.writeOutNow)
+	}
+}
+
+// withOpenLiveDocBacking runs fn on backing when open, and answers false when not.
+func (d *Daemon) withOpenLiveDocBacking(backing docBacking, fn func(ld *liveDoc)) bool {
+	ld, _ := d.acquireLiveDoc(backing, nil, false)
 	if ld == nil {
 		return false
 	}
@@ -780,12 +959,12 @@ func (d *Daemon) withOpenLiveDoc(root, rel string, fn func(ld *liveDoc)) bool {
 	return loaded
 }
 
-// changeLiveDocForAgent runs change on the live document at root/rel for an agent's command and
-// writes the document out before it answers, so the agent's next read of the file holds its change
-// (D24). It answers the hash of the file it leaves. With open, a document no editor shows opens for
-// the call and is evicted before it answers (D20); without, the call answers false for it.
-func (d *Daemon) changeLiveDocForAgent(root, rel string, open bool, change func(ld *liveDoc) error) (string, bool, error) {
-	ld, _ := d.acquireLiveDoc(root, rel, nil, open)
+// changeLiveDocBackingForAgent runs change on backing for an agent or control command. When
+// requireFileSync is true it writes the document out before returning so a subsequent file read
+// matches (D24); metadata-only commands (threads, collab toggle) skip the extra write-out while
+// leaving their journaled op durable in SQLite.
+func (d *Daemon) changeLiveDocBackingForAgent(backing docBacking, open, requireFileSync bool, change func(ld *liveDoc) error) (string, bool, error) {
+	ld, _ := d.acquireLiveDoc(backing, nil, open)
 	if ld == nil {
 		if open {
 			return "", false, errors.New("the daemon is stopping")
@@ -806,12 +985,14 @@ func (d *Daemon) changeLiveDocForAgent(root, rel string, open bool, change func(
 		if err = change(ld); err != nil {
 			return
 		}
-		if ld.writeOut() {
-			ld.d.broadcastFsChanged(ld.root, originUI, ld.rel)
-		}
-		if ld.fileRev != ld.rev {
-			err = errors.New("the note holds the change, but attn could not write its file yet; the daemon log says why")
-			return
+		if requireFileSync && ld.textRev > ld.fileRev {
+			if wrote, _, _ := ld.writeOut(); wrote {
+				ld.backing.NotifyChanged()
+			}
+			if ld.textRev > ld.fileRev {
+				err = errors.New("the document holds the change, but attn could not write its file yet; the daemon log says why")
+				return
+			}
 		}
 		hash = notebook.Hash([]byte(ld.fileText))
 	})
@@ -827,7 +1008,7 @@ func (d *Daemon) changeLiveDocForAgent(root, rel string, open bool, change func(
 // appendLiveJournal adds a journal entry to the open journal document as an op by the session
 // (D20). It answers false when the journal is not open, for a plain write instead.
 func (d *Daemon) appendLiveJournal(root, rel, date, entry string, by livedoc.Author) (string, bool, error) {
-	return d.changeLiveDocForAgent(root, rel, false, func(ld *liveDoc) error {
+	return d.changeLiveDocBackingForAgent(d.notebookDocBacking(root, rel), false, true, func(ld *liveDoc) error {
 		next, err := notebook.AppendedJournal([]byte(ld.doc.Text), true, date, entry)
 		if err != nil {
 			return err
@@ -848,25 +1029,42 @@ func (d *Daemon) sessionAuthor(id protocol.SessionID) livedoc.Author {
 
 // liveDocEdited takes a session's report that it edited path: the document's next or last outside
 // write is the session's. A document with a row but no editor opens for the claim and closes again.
-func (d *Daemon) liveDocEdited(session protocol.SessionID, path string) {
-	path = filepath.Clean(path)
-	if !strings.EqualFold(filepath.Ext(path), ".md") {
+func (d *Daemon) liveDocEdited(session protocol.SessionID, filePath string) {
+	if !strings.EqualFold(filepath.Ext(strings.TrimSpace(filePath)), ".md") {
 		return
 	}
-	for root := range d.notebookRoots() {
-		rel, err := filepath.Rel(root, path)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			continue
+	row := d.store.Get(session)
+	host := ""
+	profileID := ""
+	if row != nil {
+		host = d.machineFor(protocol.Deref(row.Host)).Outpost()
+		profileID = row.ProfileID
+	}
+	backing, err := d.resolveDocBacking(profileID, host, filePath, "")
+	if err != nil {
+		return
+	}
+	author := d.sessionAuthor(session)
+	key := backing.Key()
+	d.liveDocs.mu.Lock()
+	open := d.liveDocs.byPath[key]
+	if open != nil && open.closing {
+		open = nil
+	}
+	d.liveDocs.mu.Unlock()
+	if open != nil && open.post(func() {
+		if open.loadErr == nil {
+			open.reported(author)
 		}
-		rel = filepath.ToSlash(rel)
-		author := d.sessionAuthor(session)
-		if d.withOpenLiveDoc(root, rel, func(ld *liveDoc) { ld.reported(author) }) {
+	}) {
+		return
+	}
+	d.life.Go("liveDocEdited", func() {
+		has, err := d.store.HasLiveDoc(key)
+		if err != nil || !has {
 			return
 		}
-		if rows, err := d.store.LiveDocPathsAt([]string{path}); err != nil || !slices.Contains(rows, path) {
-			return
-		}
-		ld, _ := d.acquireLiveDoc(root, rel, nil, true)
+		ld, _ := d.acquireLiveDoc(backing, nil, true)
 		if ld == nil {
 			return
 		}
@@ -876,8 +1074,7 @@ func (d *Daemon) liveDocEdited(session protocol.SessionID, path string) {
 			}
 		})
 		d.releaseLiveDoc(ld, "")
-		return
-	}
+	})
 }
 
 // LiveDocForgetTimer forgets the rows of files that went away and came back nowhere.
@@ -924,7 +1121,7 @@ func (d *Daemon) liveDocsWent(root string, abs []string) {
 	open := map[string]*liveDoc{}
 	d.liveDocs.mu.Lock()
 	for path, ld := range d.liveDocs.byPath {
-		if ld.root == root && !ld.closing && underAny(path, abs) {
+		if ld.backing.LocalRoot() == root && !ld.closing && underAny(path, abs) {
 			open[path] = ld
 		}
 	}
@@ -1041,6 +1238,12 @@ func (d *Daemon) followLiveDoc(root, from, to string) {
 	}
 	if err := d.store.MoveLiveDoc(from, to); err != nil {
 		d.logf("live documents: follow %s to %s: %v", from, to, err)
+		return
+	}
+	if rel, err := filepath.Rel(root, to); err == nil {
+		d.liveDocs.moveCollab(from, d.notebookDocBacking(root, filepath.ToSlash(rel)))
+	} else {
+		d.liveDocs.deleteCollabKey(from)
 	}
 }
 
@@ -1079,7 +1282,9 @@ func (d *Daemon) forgetGoneLiveDocs() {
 		}
 		if err := d.store.DeleteLiveDoc(path); err != nil {
 			d.logf("live documents: delete the row of %s: %v", path, err)
+			continue
 		}
+		d.liveDocs.deleteCollabKey(path)
 	}
 }
 

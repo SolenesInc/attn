@@ -1239,7 +1239,10 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 .get(&leaf.id)
                 .and_then(|s| s.open())
                 .is_some_and(|o| {
-                    o.dirty() || o.save.writing.is_some() || o.save.conflict.is_some()
+                    o.live.is_some()
+                        || o.dirty()
+                        || o.save.writing.is_some()
+                        || o.save.conflict.is_some()
                 });
             let show_editor = crate::markdown::plain_markdown_tile(raw_params, content, keep_dirty)
                 .is_some()
@@ -1449,17 +1452,38 @@ fn document_controls(leaf: &Leaf, cx: &TileCx) -> Option<El> {
         }
         _ => return None,
     };
-    Some(crate::markdown::sending::controls(
-        cx.marks,
-        cx.sessions,
-        cx.seeds.harnesses,
-        cx.desktop,
-        &leaf.id,
-        &uri,
-        &to,
-        cx.keys.send_marks.as_deref(),
-        cx.t,
-    ))
+    let collab_btn = if matches!(
+        to,
+        crate::markdown::sending::Kind::File { review: false, .. }
+    ) {
+        crate::notebook::collab::button_for_tile(cx.notebook, &leaf.id, cx.t)
+    } else {
+        None
+    };
+    let collab_active = cx
+        .notebook
+        .tiles
+        .get(&leaf.id)
+        .and_then(crate::notebook::collab::active_collab)
+        .is_some();
+    let sending = (!collab_active).then(|| {
+        crate::markdown::sending::controls(
+            cx.marks,
+            cx.sessions,
+            cx.seeds.harnesses,
+            cx.desktop,
+            &leaf.id,
+            &uri,
+            &to,
+            cx.keys.send_marks.as_deref(),
+            cx.t,
+        )
+    });
+    Some(
+        attn_ui::blocks::Inline::joined()
+            .children(collab_btn)
+            .children(sending),
+    )
 }
 
 /// Where the `index`th of a row's `len` entries paints among the others: over every entry

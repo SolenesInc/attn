@@ -718,6 +718,9 @@ func (d *Daemon) readStaleTileDocumentLocked(document tileDocument, held *heldTi
 			d.readStaleTileDocumentLocked(document, held)
 		}
 		delivery.mu.Unlock()
+		if err == nil {
+			d.notifyLiveDocKey(docBackingKey(document.host, document.path), answer.Content)
+		}
 		d.nudgeDesktopTileContent()
 	})
 }

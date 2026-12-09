@@ -45,6 +45,7 @@ pub(crate) type ReviewInputs<'a> = (
     Option<&'a crate::markdown::drafts::Draft>,
     Option<&'a str>,
     Option<(std::ops::Range<usize>, El)>,
+    bool,
 );
 
 /// Clears active editor interaction state when a primary press lands outside its scroll pane.
@@ -82,7 +83,7 @@ pub(crate) fn view(
     (key, scroll_key): (&str, &str),
     label: &str,
     (read, access): (Read, Access),
-    (file_uri, draft, glow, comment): ReviewInputs<'_>,
+    (file_uri, draft, glow, comment, rail_shown): ReviewInputs<'_>,
     now_ms: i64,
     t: &Tokens,
 ) -> El {
@@ -309,7 +310,11 @@ pub(crate) fn view(
             handled
         })
         .child(rows)
-        .children(super::margin::column(editor, key, now_ms, t))
+        .children(if rail_shown {
+            Vec::new()
+        } else {
+            super::margin::column(editor, key, now_ms, t)
+        })
         .children(super::margin::floating(
             editor,
             key,
@@ -1075,6 +1080,20 @@ fn text_row(
         highlights.push(TextHighlight::new(from..to, bg));
         if mark.deletion {
             deleted_marks.push(from..to);
+        }
+    }
+    if let Some(spans) = editor.margin.thread_lines.get(&i) {
+        for (cols, is_agent) in spans {
+            let from = shown.to_display(cols.start);
+            let to = shown.to_display(cols.end);
+            if to > from {
+                let bg = if *is_agent {
+                    t.accent.alpha(0.14)
+                } else {
+                    t.warning.alpha(0.16)
+                };
+                highlights.push(TextHighlight::new(from..to, bg));
+            }
         }
     }
     let (marks, tints) = editor.attribution.decorate(i, shown, t);

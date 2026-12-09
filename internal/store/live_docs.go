@@ -22,6 +22,128 @@ type LiveDocOp struct {
 	Entry json.RawMessage
 }
 
+// LiveDocCollabRow holds only the persisted collab snapshot field and subsequent collab journal
+// entries for a live document row, avoiding loading document text when querying Collab state.
+type LiveDocCollabRow struct {
+	Path          string
+	WrittenCollab json.RawMessage
+	CollabOps     []json.RawMessage
+}
+
+// HasLiveDoc answers whether a row exists in live_docs for path.
+func (s *Store) HasLiveDoc(path string) (bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var exists int
+	err := s.db.QueryRow(`SELECT 1 FROM live_docs WHERE path = ?`, path).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// LiveDocCollab answers the persisted collab metadata for path without decoding document text.
+func (s *Store) LiveDocCollab(path string) (LiveDocCollabRow, bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var writtenRev int
+	var writtenCollab sql.NullString
+	err := s.db.QueryRow(`SELECT written_rev, json_extract(written, '$.collab') FROM live_docs WHERE path = ?`, path).
+		Scan(&writtenRev, &writtenCollab)
+	if errors.Is(err, sql.ErrNoRows) {
+		return LiveDocCollabRow{}, false, nil
+	}
+	if err != nil {
+		return LiveDocCollabRow{}, false, err
+	}
+	out := LiveDocCollabRow{Path: path}
+	if writtenCollab.Valid {
+		out.WrittenCollab = json.RawMessage(writtenCollab.String)
+	}
+	rows, err := s.db.Query(`SELECT json_extract(entry, '$.collab') FROM live_doc_ops
+		WHERE path = ? AND rev > ? AND json_extract(entry, '$.kind') = 'collab' ORDER BY rev`, path, writtenRev)
+	if err != nil {
+		return LiveDocCollabRow{}, false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw sql.NullString
+		if err := rows.Scan(&raw); err != nil {
+			return LiveDocCollabRow{}, false, err
+		}
+		if raw.Valid {
+			out.CollabOps = append(out.CollabOps, json.RawMessage(raw.String))
+		} else {
+			out.CollabOps = append(out.CollabOps, nil)
+		}
+	}
+	return out, true, rows.Err()
+}
+
+// ListCollabLiveDocs returns rows that carry persisted collab metadata or uncompacted collab ops.
+func (s *Store) ListCollabLiveDocs() ([]LiveDocCollabRow, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(`SELECT path, written_rev, json_extract(written, '$.collab') FROM live_docs
+		WHERE json_extract(written, '$.collab.active') = 1
+		   OR EXISTS (
+		       SELECT 1 FROM live_doc_ops
+		       WHERE live_doc_ops.path = live_docs.path
+		         AND live_doc_ops.rev > live_docs.written_rev
+		         AND json_extract(live_doc_ops.entry, '$.kind') = 'collab'
+		   )`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	type seed struct {
+		row        LiveDocCollabRow
+		writtenRev int
+	}
+	var seeds []seed
+	for rows.Next() {
+		var item seed
+		var writtenCollab sql.NullString
+		if err := rows.Scan(&item.row.Path, &item.writtenRev, &writtenCollab); err != nil {
+			return nil, err
+		}
+		if writtenCollab.Valid {
+			item.row.WrittenCollab = json.RawMessage(writtenCollab.String)
+		}
+		seeds = append(seeds, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]LiveDocCollabRow, 0, len(seeds))
+	for _, item := range seeds {
+		opRows, err := s.db.Query(`SELECT json_extract(entry, '$.collab') FROM live_doc_ops
+			WHERE path = ? AND rev > ? AND json_extract(entry, '$.kind') = 'collab' ORDER BY rev`, item.row.Path, item.writtenRev)
+		if err != nil {
+			return nil, err
+		}
+		for opRows.Next() {
+			var raw sql.NullString
+			if err := opRows.Scan(&raw); err != nil {
+				_ = opRows.Close()
+				return nil, err
+			}
+			if raw.Valid {
+				item.row.CollabOps = append(item.row.CollabOps, json.RawMessage(raw.String))
+			} else {
+				item.row.CollabOps = append(item.row.CollabOps, nil)
+			}
+		}
+		err = opRows.Err()
+		_ = opRows.Close()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, item.row)
+	}
+	return out, nil
+}
+
 // LiveDoc answers the row of the document at path, with its journal, or false when it has none.
 func (s *Store) LiveDoc(path string) (LiveDoc, bool, error) {
 	s.mu.RLock()

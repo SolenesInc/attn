@@ -178,6 +178,30 @@ pub fn table_grid_bar(e: rune::El) -> rune::El {
     door::document::table_grid_bar(e)
 }
 
+pub fn collab_rail_frame(e: rune::El, width: f32, t: &Tokens) -> rune::El {
+    door::document::collab_rail_frame(e, width, t)
+}
+
+pub fn collab_rail_section(e: rune::El, bottom_rule: bool, t: &Tokens) -> rune::El {
+    door::document::collab_rail_section(e, bottom_rule, t)
+}
+
+pub fn collab_rail_list(e: rune::El) -> rune::El {
+    door::document::collab_rail_list(e)
+}
+
+pub fn collab_quote_bar(e: rune::El, agent: bool, t: &Tokens) -> rune::El {
+    door::document::collab_quote_bar(e, agent, t)
+}
+
+pub fn collab_menu_frame(e: rune::El, width: f32) -> rune::El {
+    door::document::collab_menu_frame(e, width)
+}
+
+pub fn collab_stack(e: rune::El, tight: bool) -> rune::El {
+    door::document::collab_stack(e, tight)
+}
+
 /// Header or body row styling matching [`document_style`]'s markdown table rules.
 pub fn table_grid_row(e: rune::El, header: bool, t: &Tokens) -> rune::El {
     door::document::table_grid_row(e, header, t)

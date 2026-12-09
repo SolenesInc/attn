@@ -89,6 +89,8 @@ type Document struct {
 	Fragment
 	Edits       map[string]Edit `json:"edits,omitempty"`
 	Suggestions []Suggestion    `json:"suggestions,omitempty"`
+	Threads     []Thread        `json:"threads,omitempty"`
+	Collab      *Collab         `json:"collab,omitempty"`
 }
 
 func NewDocument(text string) *Document {
@@ -142,6 +144,7 @@ func (d *Document) Apply(op Op, by Edit) error {
 		}
 	}
 	d.Suggestions = throughSplices(d.Suggestions, op.Splices)
+	d.Threads = threadsThroughSplices(d.Threads, d.Text, op.Splices)
 	return nil
 }
 
@@ -160,6 +163,7 @@ func (d *Document) Revert(id string) ([]Splice, error) {
 	d.Fragment, splices = d.Fragment.reverted(id)
 	d.dropUnreferencedEdits()
 	d.Suggestions = throughSplices(d.Suggestions, splices)
+	d.Threads = threadsThroughSplices(d.Threads, d.Text, splices)
 	return splices, nil
 }
 

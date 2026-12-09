@@ -22,7 +22,6 @@ pub mod list;
 pub mod machine;
 pub mod model;
 pub mod nav;
-pub mod notebook;
 pub mod onboarding;
 pub mod open;
 pub mod pr;

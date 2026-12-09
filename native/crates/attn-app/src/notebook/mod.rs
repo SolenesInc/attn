@@ -2,6 +2,7 @@
 //! editor tile beside the terminals.
 
 pub(crate) mod agent;
+pub(crate) mod collab;
 mod editor;
 mod file_kind;
 mod finder;
@@ -45,6 +46,30 @@ const SAVED_S: f64 = 2.5;
 /// The share of the desktop a new editor tile takes.
 const TILE_SHARE: f64 = 0.4;
 
+/// The canonical absolute `(path, host)` of an open document when its root is known.
+pub(crate) fn doc_target_of(
+    facts: &attn_client::Facts,
+    open: &model::Open,
+) -> Option<(String, Option<String>)> {
+    match &open.home {
+        Home::Folder(root) => Some((model::join_posix(root, &open.path), None)),
+        Home::Notebook(root) => {
+            let root = root.clone().or_else(|| notebook_root_of(facts))?;
+            Some((model::join_posix(&root, &open.path), None))
+        }
+        Home::Tile { host, root } => Some((model::join_posix(root, &open.path), host.clone())),
+    }
+}
+
+/// The `(path, host)` passed to daemon `doc_collab_*` / `live_doc_open` commands for surface `id`.
+pub(crate) fn doc_wire_target(state: &State, id: &SurfaceId) -> Option<(String, Option<String>)> {
+    let open = state.notebook.surface(id)?.open()?;
+    if let Some(target) = doc_target_of(&state.facts, open) {
+        return Some(target);
+    }
+    matches!(open.home, Home::Notebook(_)).then(|| (open.path.clone(), None))
+}
+
 /// The profile's notebook folder, as the daemon resolved it.
 pub(crate) fn notebook_root(state: &State) -> Option<String> {
     notebook_root_of(&state.facts)
@@ -80,9 +105,11 @@ pub(crate) fn open_fullscreen(state: &mut State, tx: &mut Tx) {
 }
 
 fn start_fullscreen(state: &mut State, tx: &mut Tx) {
+    let id = SurfaceId::Fullscreen;
+    collab::forget(state, &id);
+    live_docs::cancel_attach(state, &id);
     let changes = changes_of(state, None);
     state.notebook.fullscreen = Some(Surface::new(None, notebook_root(state), changes));
-    let id = SurfaceId::Fullscreen;
     io::list(state, &id, "", tx);
     match state.notebook.last_path.clone() {
         Some(path) => io::read(state, &id, path, tx),
@@ -93,6 +120,8 @@ fn start_fullscreen(state: &mut State, tx: &mut Tx) {
 /// Closes the fullscreen notebook once its edit is saved.
 pub(crate) fn close_fullscreen(state: &mut State, tx: &mut Tx) {
     io::leave_then(state, &SurfaceId::Fullscreen, tx, |state, _| {
+        collab::forget(state, &SurfaceId::Fullscreen);
+        live_docs::cancel_attach(state, &SurfaceId::Fullscreen);
         state.notebook.fullscreen = None;
         if state.window.layer == Some(Layer::Notebook) {
             state.window.layer = None;
@@ -264,30 +293,7 @@ pub(crate) fn open_markdown_paths(state: &State) -> Vec<(String, Option<String>)
         if open.kind != file_kind::FileKind::Markdown {
             continue;
         }
-        let entry = match &open.home {
-            Home::Folder(root) => Some((
-                format!("{}/{}", root.trim_end_matches('/'), open.path),
-                None,
-            )),
-            Home::Notebook(read_in) => read_in
-                .as_deref()
-                .or_else(|| {
-                    state
-                        .facts
-                        .settings
-                        .get(NOTEBOOK_ROOT)
-                        .filter(|r| !r.is_empty())
-                        .map(String::as_str)
-                })
-                .map(|root| {
-                    (
-                        format!("{}/{}", root.trim_end_matches('/'), open.path),
-                        None,
-                    )
-                }),
-            Home::Tile { host, root } => Some((model::join_posix(root, &open.path), host.clone())),
-        };
-        if let Some(entry) = entry
+        if let Some(entry) = doc_target_of(&state.facts, open)
             && !out.contains(&entry)
         {
             out.push(entry);
@@ -417,7 +423,10 @@ fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
                     let content = state.facts.tile_contents.get(&key);
                     let existing = state.notebook.tiles.get(&leaf.id);
                     let keep_dirty = existing.and_then(Surface::open).is_some_and(|o| {
-                        o.dirty() || o.save.writing.is_some() || o.save.conflict.is_some()
+                        o.live.is_some()
+                            || o.dirty()
+                            || o.save.writing.is_some()
+                            || o.save.conflict.is_some()
                     });
                     let (path, host) =
                         match crate::markdown::plain_markdown_tile(params, content, keep_dirty) {
@@ -481,6 +490,7 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         .notebook
         .agents
         .keys()
+        .chain(state.notebook.collab.keys())
         .any(|id| matches!(id, SurfaceId::Tile(_)));
     if state.notebook.tiles.is_empty() && !may_show && !has_tile_agent {
         return false;
@@ -507,14 +517,19 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         live_docs::flush(state, &SurfaceId::Tile(tile.clone()));
         let owner = state.notebook.tile_owners.remove(&tile);
         let Some(surface) = state.notebook.tiles.remove(&tile) else {
-            agent::forget(state, &SurfaceId::Tile(tile), tx);
+            let sid = SurfaceId::Tile(tile);
+            agent::forget(state, &sid, tx);
+            collab::forget(state, &sid);
             continue;
         };
         let keep_agent = tile_exists_same_file(state, &tile, &surface, owner.as_ref());
+        let sid = SurfaceId::Tile(tile.clone());
         if !keep_agent {
-            agent::forget(state, &SurfaceId::Tile(tile.clone()), tx);
+            agent::forget(state, &sid, tx);
+            collab::forget(state, &sid);
         } else {
-            agent::hide_popovers(state, &SurfaceId::Tile(tile.clone()), owner);
+            agent::hide_popovers(state, &sid, owner.clone());
+            collab::hide_popovers(state, &sid, owner);
         }
         state
             .notebook
@@ -528,6 +543,7 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         .notebook
         .agents
         .keys()
+        .chain(state.notebook.collab.keys())
         .any(|id| matches!(id, SurfaceId::Tile(t) if !state.notebook.tiles.contains_key(t)));
     let desktops_ptr = std::sync::Arc::as_ptr(&state.facts.desktops) as usize;
     if has_offscreen_tile_agent && desktops_ptr != state.notebook.last_agents_prune_desktops {
@@ -535,10 +551,10 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         let selected = &state.facts.profiles.selected;
         let desktops = &state.facts.desktops;
         let tiles = &state.notebook.tiles;
-        state.notebook.agents.retain(|id, agent| match id {
+        let owns_offscreen = |id: &SurfaceId, owner: Option<&(String, String)>| match id {
             SurfaceId::Fullscreen => true,
             SurfaceId::Tile(tile) if tiles.contains_key(tile) => true,
-            SurfaceId::Tile(tile) => agent.owner.as_ref().is_some_and(|(profile, desktop_id)| {
+            SurfaceId::Tile(tile) => owner.is_some_and(|(profile, desktop_id)| {
                 profile == selected
                     && desktops.iter().any(|d| {
                         d.id == *desktop_id
@@ -546,7 +562,15 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
                             && d.leaves().iter().any(|l| l.id == *tile)
                     })
             }),
-        });
+        };
+        state
+            .notebook
+            .agents
+            .retain(|id, agent| owns_offscreen(id, agent.owner.as_ref()));
+        state
+            .notebook
+            .collab
+            .retain(|id, ui| owns_offscreen(id, ui.owner.as_ref()));
     }
     for (tile, params, pinned, host) in shown {
         if let Some(owner) = drawn_owner.as_ref() {
@@ -582,15 +606,19 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         match (returning, params.path) {
             (Some(open), _) => show_returning(state, &tile, open, tx),
             (None, Some(path)) => {
-                if !(is_tile_doc
+                if is_tile_doc
                     && seed_tile_surface(
                         state,
                         &tile,
                         host.as_deref(),
                         params.root.as_deref(),
                         &path,
-                    ))
+                    )
                 {
+                    if file_kind::file_kind(&path) == file_kind::FileKind::Markdown {
+                        collab::probe(state, &id, tx);
+                    }
+                } else {
                     io::read(state, &id, path, tx);
                 }
             }
@@ -682,6 +710,9 @@ fn seed_tile_surface(
         return false;
     };
     surface.tile_content_rev = cached.revision;
+    if surface.open().is_some_and(|o| o.live.is_some()) {
+        return false;
+    }
     if let Some(error) = cached.message.error.as_deref().filter(|e| !e.is_empty()) {
         surface.doc = Doc::Failed {
             path: path.to_owned(),
@@ -736,11 +767,15 @@ fn show_returning(state: &mut State, tile: &str, open: model::Open, tx: &mut Tx)
         surface.notebook.clone_from(read_in);
     }
     surface.load += 1;
-    let backlinks = (open.kind == file_kind::FileKind::Markdown && surface.on_notebook())
-        .then(|| open.path.clone());
+    let is_markdown = open.kind == file_kind::FileKind::Markdown;
+    let backlinks = (is_markdown && surface.on_notebook()).then(|| open.path.clone());
     surface.show(open);
+    let sid = SurfaceId::Tile(tile.to_owned());
     if let Some(path) = backlinks {
-        io::backlinks(state, &SurfaceId::Tile(tile.to_owned()), path, tx);
+        io::backlinks(state, &sid, path, tx);
+    }
+    if is_markdown {
+        collab::probe(state, &sid, tx);
     }
 }
 
@@ -809,9 +844,9 @@ fn show_settled(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
     let Some(surface) = state.notebook.tiles.get(tile) else {
         return false;
     };
-    let shows_disk = surface
-        .open()
-        .is_none_or(|o| !o.dirty() && o.save.writing.is_none() && o.save.conflict.is_none());
+    let shows_disk = surface.open().is_none_or(|o| {
+        o.live.is_none() && !o.dirty() && o.save.writing.is_none() && o.save.conflict.is_none()
+    });
     if !shows_disk {
         return false;
     }
@@ -951,6 +986,9 @@ fn follow_notebook(state: &mut State, tx: &mut Tx) -> bool {
         io::leave_then(state, &id, tx, move |state, tx| match reopened {
             SurfaceId::Fullscreen => start_fullscreen(state, tx),
             SurfaceId::Tile(tile) => {
+                let sid = SurfaceId::Tile(tile.clone());
+                collab::forget(state, &sid);
+                live_docs::cancel_attach(state, &sid);
                 state.notebook.tiles.remove(&tile);
                 place_tiles(state, tx);
             }
@@ -1026,6 +1064,9 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
         return false;
     };
     surface.tile_content_rev = cached.revision;
+    if surface.open().is_some_and(|o| o.live.is_some()) {
+        return false;
+    }
     if let Some(error) = cached.message.error.as_deref().filter(|e| !e.is_empty()) {
         match &mut surface.doc {
             Doc::Open(open)
@@ -1047,6 +1088,9 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
     let hash = cached.message.hash.clone().unwrap_or_default();
     match &mut surface.doc {
         Doc::Open(open) => {
+            if open.live.is_some() {
+                return false;
+            }
             let had_error = open.save.error.take().is_some();
             if !open.dirty()
                 && open.save.writing.is_none()
@@ -1084,6 +1128,9 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
                 cached.message.content.clone(),
                 hash,
             ));
+            if kind == file_kind::FileKind::Markdown {
+                collab::probe(state, id, tx);
+            }
             true
         }
         _ => false,
@@ -1215,7 +1262,7 @@ pub(crate) fn disconnected(state: &mut State) {
 
 /// A live document's own message for one of this window's editors; false for anything else.
 pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx) -> bool {
-    live_docs::receive(state, reply, tx)
+    collab::receive(state, reply, tx) || live_docs::receive(state, reply, tx)
 }
 
 /// Whether the keys act on any editor surface (fullscreen, folder editor tile, or markdown tile
@@ -1371,6 +1418,7 @@ pub(crate) fn restore_table_focus(
 pub(crate) fn refine_menus(state: &State, t: &attn_ui::Tokens) -> Vec<rune::El> {
     let mut layers = editor::margin::menus(state, t);
     layers.extend(agent::menus(state, t));
+    layers.extend(collab::menus(state, t));
     layers
 }
 

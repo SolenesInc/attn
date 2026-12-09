@@ -78,9 +78,9 @@ const (
 	CodeNotAPRURL                   = "not_a_pr_url"
 	CodeNotATable                   = "not_a_table"
 	CodeNotBuiltIn                  = "not_built_in"
+	CodeNotCollaborator             = "not_collaborator"
 	CodeNotExported                 = "not_exported"
 	CodeNotFound                    = "not_found"
-	CodeNotInNotebook               = "not_in_notebook"
 	CodeNotOnScreen                 = "not_on_screen"
 	CodeNotShown                    = "not_shown"
 	CodeNotStamped                  = "not_stamped"
@@ -107,6 +107,7 @@ const (
 	CodeStepNeedsText               = "step_needs_text"
 	CodeStepTooLong                 = "step_too_long"
 	CodeTextAndClear                = "text_and_clear"
+	CodeThreadNotFound              = "thread_not_found"
 	CodeTimeout                     = "timeout"
 	CodeTooLarge                    = "too_large"
 	CodeTooManySteps                = "too_many_steps"
@@ -205,6 +206,10 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"delegate roles disable":  {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_role": "Use a role id that delegate_roles_show lists.", "conflict": "The table changed while the command ran; run it again."}},
 		"delegate roles apply":    {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_a_table": "Pass the table delegate_roles_show returns, with only its fields.", "conflict": "Export the table again with delegate_roles_show, change it, and apply that."}},
 		"delegate roles rollback": {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false},
+		"doc edit":                {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_collaborator": "Ask the user to invite this session via Collab on the document, or use your normal file tools outside Collab.", "passage_not_found": "Read the document again and copy {old} exactly as it holds it.", "passage_not_unique": "Include more of the surrounding text in {old}, so it appears once."}},
+		"doc comment":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_collaborator": "Ask the user to invite this session via Collab on the document.", "passage_not_found": "Read the document again and copy {quote} exactly as it holds it, or omit {quote} for an overall note.", "passage_not_unique": "Include more surrounding text in {quote} so it matches one passage."}},
+		"doc reply":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_collaborator": "Ask the user to invite this session via Collab on the document.", "thread_not_found": "List open threads with `doc_threads` and pass an existing {thread_id}."}},
+		"doc threads":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_collaborator": "Ask the user to invite this session via Collab on the document."}},
 		"guide":                   {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: true, fixes: map[string]string{"no_such_topic": "Use one of the topics `guide` without `topic` lists."}},
 		"handoff":                 {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"letter_and_retry": "Pass {letter} or {retry}, not both."}},
 		"home paths":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -219,7 +224,6 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"nav unlink":              {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav set":                 {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav rm":                  {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
-		"notebook edit":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_in_notebook": "Name a markdown file inside your profile's Notebook folder; {attn settings get notebook.root.effective} prints it.", "passage_not_found": "Read the note again and copy {old} exactly as it holds it.", "passage_not_unique": "Include more of the surrounding text in {old}, so it appears once."}},
 		"onboarding":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"onboarding done":         {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"onboarding again":        {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -739,6 +743,33 @@ type DelegateRolesRollbackArgs struct {
 	Message  string `json:"message,omitempty"`
 }
 
+type DocEditArgs struct {
+	Path string  `json:"path,omitempty"`
+	Old  string  `json:"old,omitempty"`
+	New  *string `json:"new,omitempty"`
+	Note string  `json:"note,omitempty"`
+	Mode string  `json:"mode,omitempty"`
+}
+
+type DocCommentArgs struct {
+	Path  string `json:"path,omitempty"`
+	Quote string `json:"quote,omitempty"`
+	Text  string `json:"text,omitempty"`
+	Kind  string `json:"kind,omitempty"`
+}
+
+type DocReplyArgs struct {
+	Path     string `json:"path,omitempty"`
+	ThreadID string `json:"thread_id,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Resolve  bool   `json:"resolve,omitempty"`
+}
+
+type DocThreadsArgs struct {
+	Path            string `json:"path,omitempty"`
+	IncludeResolved bool   `json:"include_resolved,omitempty"`
+}
+
 type GuideArgs struct {
 	Topic string `json:"topic,omitempty"`
 }
@@ -802,12 +833,6 @@ type NavSetArgs struct {
 type NavRmArgs struct {
 	Language   string `json:"language,omitempty"`
 	Repository string `json:"repository,omitempty"`
-}
-
-type NotebookEditArgs struct {
-	Path string  `json:"path,omitempty"`
-	Old  string  `json:"old,omitempty"`
-	New  *string `json:"new,omitempty"`
 }
 
 type OnboardingArgs struct {

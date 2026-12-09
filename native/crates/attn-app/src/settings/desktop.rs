@@ -119,7 +119,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
             )
             .build(t),
         Section::new("settings.block.agent-edits", "Agent edits to your notes")
-            .description("An agent that edits a Notebook note through attn either applies its edit or leaves it as a suggestion you accept or dismiss in the note. Suggest on my text holds an edit that changes text you wrote and applies the rest. Applied edits stay marked as the agent's until you review them. An edit an agent makes with its own file tools always applies.")
+            .description("Default edit policy when starting a Collab session on a markdown document. Invited agents calling doc_edit either apply edits live with attribution or hold them as suggestion cards you accept or dismiss in the margin rail. Suggest on my text holds edits that change text you wrote and applies the rest.")
             .push(Block::control(
                 "settings.agent-edits",
                 segmented(

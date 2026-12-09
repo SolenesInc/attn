@@ -30,6 +30,7 @@ type Suggestion struct {
 	Author       Author          `json:"author"`
 	Action       string          `json:"action,omitempty"`
 	Ask          string          `json:"ask,omitempty"`
+	Note         string          `json:"note,omitempty"`
 	Start        int             `json:"start"`
 	End          int             `json:"end"`
 	Asked        string          `json:"asked"`

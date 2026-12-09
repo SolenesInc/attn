@@ -176,8 +176,20 @@ fn surface_view(
                 .gutter_w
                 .map(|pw| crate::markdown::card_fit(Some(pw as u32), f32::INFINITY).0);
             let next_pad = crate::markdown::card_fit(Some(w as u32), f32::INFINITY).0;
-            if s.gutter_w.is_some_and(|prev| (prev - w).abs() <= 0.5) || prev_pad == Some(next_pad)
+            let collab_on = super::collab::active_collab(s).is_some();
+            let prev_wide = super::collab::is_wide(s);
+            let next_wide = w >= super::collab::WIDE_MIN_W;
+            if (s.gutter_w.is_some_and(|prev| (prev - w).abs() <= 0.5)
+                || prev_pad == Some(next_pad))
+                && (!collab_on || prev_wide == next_wide)
             {
+                let slot = match &width_id {
+                    SurfaceId::Fullscreen => state.notebook.fullscreen.as_mut(),
+                    SurfaceId::Tile(tile) => state.notebook.tiles.get_mut(tile),
+                };
+                if let Some(s) = slot {
+                    s.gutter_w = Some(w);
+                }
                 tx.live_only();
                 return;
             }
@@ -186,7 +198,7 @@ fn surface_view(
             }
         })
         .children(files_open.then(|| files_pane(id, surface, t)))
-        .child(document(id, surface, files_open, bar, t))
+        .child(document(notebook, id, surface, files_open, bar, t))
         .children(
             (!surface.pinned)
                 .then(|| super::finder::view(notebook, id, now_ms, t))
@@ -347,6 +359,7 @@ fn toggle_folder(state: &mut State, id: &SurfaceId, path: &str, tx: &mut Tx) {
 /// The note on its page: the bar with its path, the editor at the manuscript's measure, and
 /// the status line under it; or what stands in the page's place while nothing is open.
 fn document(
+    notebook: &super::Notebook,
     id: &SurfaceId,
     surface: &Surface,
     files_open: bool,
@@ -359,19 +372,21 @@ fn document(
     if surface.pinned {
         sheet = sheet.headless();
     } else {
-        sheet = sheet
-            .head(path_bar(
-                id,
-                surface,
-                (
-                    files_open,
-                    bar.keys.files.as_deref(),
-                    bar.keys.back.as_deref(),
-                    bar.keys.forward.as_deref(),
-                ),
-                t,
-            ))
-            .aside(search_button(id, bar.keys.find.clone(), t));
+        sheet = sheet.head(path_bar(
+            id,
+            surface,
+            (
+                files_open,
+                bar.keys.files.as_deref(),
+                bar.keys.back.as_deref(),
+                bar.keys.forward.as_deref(),
+            ),
+            t,
+        ));
+        if open.is_some_and(|o| matches!(o.draft, Draft::Note(_))) {
+            sheet = sheet.aside(super::collab::button(notebook, id, t));
+        }
+        sheet = sheet.aside(search_button(id, bar.keys.find.clone(), t));
     }
     for aside in std::mem::take(&mut bar.aside) {
         sheet = sheet.aside(aside);
@@ -391,8 +406,8 @@ fn document(
         )),
         Doc::Loading {
             shown: Some(open), ..
-        } => page(sheet, id, open, surface, &bar, t),
-        Doc::Open(open) => page(sheet, id, open, surface, &bar, t),
+        } => page(sheet, notebook, id, open, surface, &bar, t),
+        Doc::Open(open) => page(sheet, notebook, id, open, surface, &bar, t),
     };
     col()
         .key(key(id, "document"))
@@ -582,6 +597,7 @@ fn message(said: &str, t: &Tokens) -> El {
 /// editor, and the status line with who else wrote in it, its words and whether it is saved.
 fn page(
     sheet: Sheet,
+    notebook: &super::Notebook,
     id: &SurfaceId,
     open: &Open,
     surface: &Surface,
@@ -589,9 +605,16 @@ fn page(
     t: &Tokens,
 ) -> Sheet {
     let (keys, now_ms) = (&bar.keys, bar.now_ms);
-    let file_uri = bar.agent.uri.as_deref();
+    let collab_ui = notebook.collab.get(id);
+    let rail_shown = super::collab::rail_shown(surface, collab_ui);
+    let collab_label = super::collab::active_summary(surface);
+    let collab_active = collab_label.is_some();
+    let file_uri = (!collab_active)
+        .then_some(bar.agent.uri.as_deref())
+        .flatten();
     let file_draft = file_uri.and_then(|u| bar.drafts.get(u));
     let talk = &bar.agent;
+    let comment_target = collab_label.as_deref().or(talk.name.as_deref());
     let comment_range = match &open.draft {
         Draft::Note(editor) => editor.margin.comment_range.clone(),
         Draft::Field(_) => None,
@@ -599,7 +622,7 @@ fn page(
     let comment_popover = talk.comment.as_ref().map(|c| {
         (
             comment_range.unwrap_or_else(|| c.range.clone()),
-            super::agent::popover(id, c, talk.name.as_deref(), t),
+            super::agent::popover(id, c, comment_target, t),
         )
     });
     let (editor, find, words_written) = match &open.draft {
@@ -609,7 +632,7 @@ fn page(
                 (&key(id, "editor"), &key(id, "scroll")),
                 "Note",
                 (super::editor_of, super::editor_of_mut),
-                (file_uri, file_draft, bar.glow, comment_popover),
+                (file_uri, file_draft, bar.glow, comment_popover, rail_shown),
                 now_ms,
                 t,
             ),
@@ -642,7 +665,7 @@ fn page(
         1 => "1 word".to_owned(),
         n => format!("{n} words"),
     };
-    let chip = (!surface.pinned).then(|| {
+    let chip = (!surface.pinned && !collab_active).then(|| {
         super::agent::chip(
             id,
             talk,
@@ -678,9 +701,16 @@ fn page(
         .notices(conflict(id, open, surface.notice_actions, t))
         .notices(save_error(open));
     let sheet = match &open.draft {
-        Draft::Note(_) => {
-            let (padding, _) =
-                crate::markdown::card_fit(surface.gutter_w.map(|w| w as u32), f32::INFINITY);
+        Draft::Note(note_editor) => {
+            let avail_w = surface.gutter_w.map(|w| {
+                let w = if rail_shown {
+                    (w - super::collab::RAIL_W).max(0.0)
+                } else {
+                    w
+                };
+                w as u32
+            });
+            let (padding, _) = crate::markdown::card_fit(avail_w, f32::INFINITY);
             let card = UiSurface::document(editor, padding, t);
             let scroll_y = surface.scroll_y.clone();
             let outside_key = key(id, "editor");
@@ -688,8 +718,9 @@ fn page(
                 .key(key(id, "scroll"))
                 .role("article")
                 .label(note_title(&open.path))
-                .w_full()
-                .grow(1.0)
+                .grow_from(1.0, 0.0)
+                .min_w(0.0)
+                .h_full()
                 .min_h(0.0)
                 .scroll(rune::ScrollSpec {
                     stick_bottom: false,
@@ -701,9 +732,11 @@ fn page(
                 .items_center()
                 .child(card)
                 .scroll_bar_styled(attn_ui::document_scroll_bar(t));
+            let rail = super::collab::rail(id, surface, note_editor, collab_ui, now_ms, t);
             let framed =
-                UiSurface::gutter(col().key(key(id, "gutter")).w_full().grow(1.0).min_h(0.0))
-                    .child(scroll);
+                UiSurface::gutter(row().key(key(id, "gutter")).w_full().grow(1.0).min_h(0.0))
+                    .child(scroll)
+                    .children(rail);
             sheet.fill(framed)
         }
         Draft::Field(_) => sheet

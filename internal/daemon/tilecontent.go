@@ -86,18 +86,11 @@ func (d *Daemon) markdownTileID(document tileDocument) string {
 }
 
 func (d *Daemon) flushLiveDocForDocument(profileID string, document tileDocument) {
-	if document.host != "" || !strings.EqualFold(filepath.Ext(document.path), ".md") {
-		return
-	}
-	root, err := d.notebookRoot(profileID)
+	backing, err := d.resolveDocBacking(profileID, document.host, document.path, "")
 	if err != nil {
 		return
 	}
-	rel, err := filepath.Rel(root, document.path)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return
-	}
-	d.withOpenLiveDoc(root, filepath.ToSlash(rel), func(ld *liveDoc) {
+	d.withOpenLiveDocBacking(backing, func(ld *liveDoc) {
 		ld.writeOutNow()
 	})
 }
@@ -215,9 +208,7 @@ func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.Se
 	}
 	host = d.machineFor(host).Outpost()
 	document := tileDocument{host: host, path: filepath.Clean(path)}
-	if host == "" {
-		d.flushLiveDocForDocument(location.profileID, document)
-	}
+	d.flushLiveDocForDocument(location.profileID, document)
 	read := protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, Path: document.path}
 	if host != "" {
 		read.Host = protocol.Ptr(host)

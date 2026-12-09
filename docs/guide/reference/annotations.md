@@ -52,14 +52,15 @@ in a terminal, with Cmd+P (Ctrl+Shift+P on Linux), or with `attn open <file.md>`
 show you a file. `attn open <seed-id>` shows a seed the same way.
 
 Every plain markdown tile on the home or an outpost opens in a single unified
-view for reading, annotating, and in-place editing, with no separate Read or Edit
-mode. `.md` notes inside your profile's Notebook folder at the home connect as
-live co-written documents (with **Refine**, suggestions, and author review
-marks); all other plain markdown tiles, local or on an outpost, follow changes
-on disk and save edits back to the file's machine with conflict checks. In a
-plain markdown tile, typing over a selection edits the file directly; use the
-selection toolbar as described in [In a Notebook note](#in-a-notebook-note).
-Review documents and views stay read-only.
+view in Solo mode for reading, refining selections, annotating, and in-place
+editing, with no separate Read or Edit mode, saving edits back to the file's
+machine with conflict checks. Click **+ Collab** on any markdown file — in the
+Notebook, a local folder, or an outpost — to invite live same-profile agents
+into a shared session with live edits, suggestion cards, and two-way anchored
+threads in the steady right margin rail. In a plain markdown tile, typing over a
+selection edits the file directly; use the selection toolbar as described in
+[In a Notebook note](#in-a-notebook-note). Review documents and views stay
+read-only.
 
 In a seed tile (or a review document's prose), select text with no modifier. A
 toolbar opens with the three labels, ⚡ for more, a comment button and a delete
@@ -90,10 +91,9 @@ file in place over its shared batch annotation draft and draw marks inline
 (amber wash for comments and quick labels, red wash with strikethrough for
 deletions, accent glow when focused or under the caret):
 
-- Select a passage to show the annotation toolbar (**Delete**, **Comment**,
-  **Quick label** (⚡), and your three promoted quick labels, stacked above
-  **Refine** on live Notebook notes) in the right margin when the page has room,
-  or under the selection when narrow. Press Cmd+Option+/ (Ctrl+Alt+/ on Linux)
+- Select a passage to show the floating selection toolbar (**Delete**, **Comment**,
+  **Quick label** (⚡), your three promoted quick labels, and **Refine**)
+  anchored directly beside the selection. Press Cmd+Option+/ (Ctrl+Alt+/ on Linux)
   to jump straight to commenting.
 - When writing a comment, press Enter or Cmd+Enter (Ctrl+Enter on Linux) to add
   it to the file's batch draft. Escape drops the unsaved comment.

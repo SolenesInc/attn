@@ -1,0 +1,100 @@
+# The doc family: collaborative editing and two-way anchored comment threads on any markdown
+# document (Notebook, local repository, or outpost) when the calling session is invited to Collab.
+groups:
+  - name: doc
+    usage: "<command>"
+    summary: "collaborate on a markdown document or query the JSON document store"
+    map:
+      rows:
+        - {need: "Invited doc collab", tools: [doc_edit, doc_comment, doc_reply, doc_threads], references: [notebook]}
+    doc: |
+      Collaborative edits and anchored two-way discussion threads on any markdown file — Notebook, local repository, or outpost — during an active Collab session. These collaborative verbs require the user to have invited your session via Collab on that document; outside Collab, use your normal file tools. The CLI group also serves the JSON document store subcommands (`define`, `put`, `get`, `query`, `count`, `watch`).
+    flags:
+      - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
+    sections:
+      - title: Commands
+        commands: [doc edit, doc comment, doc reply, doc threads]
+
+commands:
+  - name: doc edit
+    summary: replace or suggest a change to a passage in a collab document
+    runs: home
+    grant: full
+    effect: act
+    upfront: true
+    doc: |
+      Replaces the one place `old` appears in a markdown document during an active Collab session you were invited to. The session's policy (`suggest_on_yours`, `suggest_all`, or `apply_all`) decides whether the change applies live with attribution or waits as a suggestion card in the margin rail; set `mode` to `suggest` to always hold it as a suggestion. Include `note` to explain why right on the suggestion card.
+    args:
+      - {name: path, type: path, required: true, cli: pos, placeholder: "<file>", doc: "the markdown document path"}
+      - {name: old, type: text, required: true, cli: "--old", doc: "the passage to replace, exactly as the document holds it"}
+      - {name: new, type: typed_text, required: true, cli: "--new", doc: "the replacement text; empty deletes the passage"}
+      - {name: note, type: text, required: false, cli: "--note", doc: "short explanation of why, shown on the margin suggestion card"}
+      - {name: mode, type: text, required: false, cli: "--mode", doc: "policy (default) or suggest to force a review card even under apply_all"}
+    result: DocEditResult
+    receipt: [path, outcome, suggestion]
+    errors:
+      - {code: not_collaborator, fix: 'Ask the user to invite this session via Collab on the document, or use your normal file tools outside Collab.'}
+      - {code: passage_not_found, fix: 'Read the document again and copy {old} exactly as it holds it.'}
+      - {code: passage_not_unique, fix: 'Include more of the surrounding text in {old}, so it appears once.'}
+    examples:
+      - {path: /repo/plan.md, old: "The daemon writes the file.", new: "The daemon writes the file after each change.", note: "Clarify flush timing."}
+
+  - name: doc comment
+    summary: open an anchored comment or question thread on a collab document
+    runs: home
+    grant: full
+    effect: record
+    upfront: true
+    doc: |
+      Opens a two-way comment or question thread in the document's margin rail without writing any markup into the markdown file. Omit `quote` to attach an overall document note; otherwise `quote` must appear once in the document.
+    args:
+      - {name: path, type: path, required: true, cli: pos, placeholder: "<file>", doc: "the markdown document path"}
+      - {name: quote, type: text, required: false, cli: "--quote", doc: "exact passage to anchor the thread to; omit for an overall document note"}
+      - {name: text, type: text, required: true, cli: "--text", doc: "the comment or question text"}
+      - {name: kind, type: text, required: false, cli: "--kind", doc: "comment (default) or question"}
+    result: DocCommentResult
+    receipt: [path, thread_id, anchored]
+    errors:
+      - {code: not_collaborator, fix: 'Ask the user to invite this session via Collab on the document.'}
+      - {code: passage_not_found, fix: 'Read the document again and copy {quote} exactly as it holds it, or omit {quote} for an overall note.'}
+      - {code: passage_not_unique, fix: 'Include more surrounding text in {quote} so it matches one passage.'}
+    examples:
+      - {path: /repo/plan.md, quote: "retries forever", text: "Should we cap backoff here?", kind: "question"}
+
+  - name: doc reply
+    summary: reply to an anchored thread on a collab document
+    runs: home
+    grant: full
+    effect: record
+    upfront: true
+    doc: |
+      Appends a reply to an existing discussion thread in a markdown document during an active Collab session. Pass `resolve` to mark the thread resolved alongside your reply.
+    args:
+      - {name: path, type: path, required: true, cli: pos, placeholder: "<file>", doc: "the markdown document path"}
+      - {name: thread_id, type: text, required: true, cli: "--thread", doc: "id of the thread to reply to"}
+      - {name: text, type: text, required: true, cli: "--text", doc: "reply text"}
+      - {name: resolve, type: bool, required: false, cli: "--resolve", doc: "mark the thread resolved"}
+    result: DocReplyResult
+    receipt: [path, thread_id, resolved]
+    errors:
+      - {code: not_collaborator, fix: 'Ask the user to invite this session via Collab on the document.'}
+      - {code: thread_not_found, fix: 'List open threads with `doc_threads` and pass an existing {thread_id}.'}
+    examples:
+      - {path: /repo/plan.md, thread_id: "t-1", text: "Capped at 30s in the paragraph above.", resolve: true}
+
+  - name: doc threads
+    summary: list discussion threads and collab policy on a collab document
+    runs: home
+    grant: full
+    effect: read
+    upfront: true
+    doc: |
+      Returns the document's active collaboration policy, invited collaborators, and published discussion threads. Excludes resolved threads unless `include_resolved` is true, and never exposes the user's unsent draft messages.
+    args:
+      - {name: path, type: path, required: true, cli: pos, placeholder: "<file>", doc: "the markdown document path"}
+      - {name: include_resolved, type: bool, required: false, cli: "--all", doc: "include resolved threads"}
+    result: DocThreadsResult
+    errors:
+      - {code: not_collaborator, fix: 'Ask the user to invite this session via Collab on the document.'}
+    examples:
+      - {path: /repo/plan.md}

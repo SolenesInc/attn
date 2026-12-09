@@ -1,5 +1,20 @@
 use super::*;
 
+fn start(disk: &Disk) -> World {
+    disk.enable_collab();
+    super::start(disk)
+}
+
+fn start_with(disk: &Disk, tree: Option<Value>) -> World {
+    disk.enable_collab();
+    super::start_with(disk, tree)
+}
+
+fn popped_out_editor(disk: &Disk) -> (World, String) {
+    disk.enable_collab();
+    super::popped_out_editor(disk)
+}
+
 impl Disk {
     /// Refuses the next `n` ops the app sends, as a daemon that could not keep them.
     fn refuse_ops(&self, n: usize) {
@@ -444,7 +459,7 @@ fn a_renamed_note_keeps_its_editor_and_takes_its_new_name() {
         "client": client, "path": "knowledge/home.md", "rev": 1, "document": { "text": "" } }),
     );
     world.settle();
-    assert_eq!(open["path"], "knowledge/index.md");
+    assert_eq!(open["path"], format!("{NOTEBOOK}/knowledge/index.md"));
     assert_eq!(
         world
             .screen()

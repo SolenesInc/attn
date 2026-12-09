@@ -503,17 +503,18 @@ func TestAnAgentsAppliedNotebookEditIsInTheFileWhenItAnswersAndLeavesNoDocumentO
 	setSetting(t, app, "notebook.agent_edits", "apply_all")
 	path := filepath.Join(root, "fox.md")
 	fsWriteFile(t, path, []byte("The quick brown fox jumps.\n"))
+	startDocCollab(t, w.TrustedApp(), path, "", []protocol.SessionID{"otter"}, "")
 	edit := func(old, replacement, want string) {
 		t.Helper()
-		var answer protocol.NotebookEditResult
-		if err := cli.RunCommand("notebook edit", "otter", map[string]any{"path": path, "old": old, "new": replacement}, &answer); err != nil {
-			t.Fatalf("notebook edit %q: %v", old, err)
+		var answer protocol.DocEditResult
+		if err := cli.RunCommand("doc edit", "otter", map[string]any{"path": path, "old": old, "new": replacement}, &answer); err != nil {
+			t.Fatalf("doc edit %q: %v", old, err)
 		}
-		if answer.Outcome != protocol.NotebookEditOutcomeApplied || answer.RelPath != "fox.md" {
-			t.Fatalf("notebook edit %q answered %+v, want applied to fox.md", old, answer)
+		if answer.Outcome != "applied" || answer.Path != "fox.md" {
+			t.Fatalf("doc edit %q answered %+v, want applied to fox.md", old, answer)
 		}
 		if got := liveFile(t, root, "fox.md"); got != want {
-			t.Fatalf("notebook edit %q answered applied while the file held %q, want %q", old, got, want)
+			t.Fatalf("doc edit %q answered applied while the file held %q, want %q", old, got, want)
 		}
 	}
 
@@ -525,8 +526,8 @@ func TestAnAgentsAppliedNotebookEditIsInTheFileWhenItAnswersAndLeavesNoDocumentO
 	editor := liveOpen(t, app, "fox.md")
 	edit("jumps", "leaps", "The slow brown fox leaps.\n")
 	entry := editor.next()
-	if entry.Edit == nil || entry.Edit.Author.SessionID != "otter" || entry.Edit.Activity != "Notebook edit" || entry.Edit.Reviewed {
-		t.Fatalf("the edit of the open note reached its editor as %+v, want an unreviewed notebook edit by otter", entry)
+	if entry.Edit == nil || entry.Edit.Author.SessionID != "otter" || entry.Edit.Activity != "Doc edit" || entry.Edit.Reviewed {
+		t.Fatalf("the edit of the open note reached its editor as %+v, want an unreviewed doc edit by otter", entry)
 	}
 	if written, _ := spanTexts(editor.confirmed, entry.Edit.ID); !slices.Equal(written, []string{"leaps"}) {
 		t.Fatalf("otter's edit wrote %q, want leaps", written)
@@ -540,13 +541,14 @@ func TestAnAgentsNotebookEditOfTheUsersTextWaitsAsASuggestionUnderTheDefaultPoli
 	placeSessions(t, w, w.App(), cli, "otter")
 	path := filepath.Join(root, "fox.md")
 	fsWriteFile(t, path, []byte("The quick brown fox jumps.\n"))
+	startDocCollab(t, w.TrustedApp(), path, "", []protocol.SessionID{"otter"}, "")
 
-	var answer protocol.NotebookEditResult
-	if err := cli.RunCommand("notebook edit", "otter", map[string]any{"path": path, "old": "quick", "new": "slow"}, &answer); err != nil {
-		t.Fatalf("notebook edit: %v", err)
+	var answer protocol.DocEditResult
+	if err := cli.RunCommand("doc edit", "otter", map[string]any{"path": path, "old": "quick", "new": "slow"}, &answer); err != nil {
+		t.Fatalf("doc edit: %v", err)
 	}
-	if answer.Outcome != protocol.NotebookEditOutcomeSuggested || answer.RelPath != "fox.md" {
-		t.Fatalf("notebook edit of the user's text answered %+v, want a suggestion in fox.md", answer)
+	if answer.Outcome != "suggested" || answer.Path != "fox.md" {
+		t.Fatalf("doc edit of the user's text answered %+v, want a suggestion in fox.md", answer)
 	}
 	if got := liveFile(t, root, "fox.md"); got != "The quick brown fox jumps.\n" {
 		t.Fatalf("the suggestion changed the user's file to %q", got)

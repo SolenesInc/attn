@@ -152,6 +152,56 @@ pub(crate) fn table_grid_bar(e: rune::El) -> rune::El {
         .w_full()
 }
 
+pub(crate) fn collab_rail_frame(e: rune::El, width: f32, t: &Tokens) -> rune::El {
+    e.w(width)
+        .h_full()
+        .min_h(0.0)
+        .fill(t.bg_panel)
+        .border_sides([0.0, 0.0, 0.0, 1.0], t.border.alpha(0.6))
+}
+
+pub(crate) fn collab_rail_section(e: rune::El, bottom_rule: bool, t: &Tokens) -> rune::El {
+    let base = e
+        .w_full()
+        .px(Space::S12.pt())
+        .py(Space::S8.pt())
+        .gap(Space::S4.pt());
+    if bottom_rule {
+        base.border_sides([0.0, 0.0, 1.0, 0.0], t.border.alpha(0.5))
+    } else {
+        base.border_sides([1.0, 0.0, 0.0, 0.0], t.border.alpha(0.5))
+    }
+}
+
+pub(crate) fn collab_rail_list(e: rune::El) -> rune::El {
+    e.w_full()
+        .px(Space::S12.pt())
+        .py(Space::S8.pt())
+        .gap(Space::S8.pt())
+}
+
+pub(crate) fn collab_quote_bar(e: rune::El, agent: bool, t: &Tokens) -> rune::El {
+    let accent = if agent { t.accent } else { t.warning };
+    e.w_full()
+        .pl(Space::S8.pt())
+        .border_sides([0.0, 0.0, 0.0, RAIL], accent.alpha(0.7))
+}
+
+pub(crate) fn collab_menu_frame(e: rune::El, width: f32) -> rune::El {
+    e.w(width)
+        .px(Space::S12.pt())
+        .py(Space::S12.pt())
+        .gap(Space::S8.pt())
+}
+
+pub(crate) fn collab_stack(e: rune::El, tight: bool) -> rune::El {
+    e.w_full().gap(if tight {
+        Space::S2.pt()
+    } else {
+        Space::S4.pt()
+    })
+}
+
 pub(crate) fn table_grid_row(e: rune::El, header: bool, t: &Tokens) -> rune::El {
     let fill = if header {
         t.bg_elevated.alpha(0.3)

@@ -144,6 +144,7 @@ fn a_note_named_in_the_launcher_is_written_to_the_inbox_and_opens_in_edit_mode_w
         "pinned document tile uses the header destination picker, not a duplicate footer chip"
     );
     world.gesture(|d| d.type_text("We ship next week."));
+    world.advance(Duration::from_secs(1));
     world.settle();
     assert_eq!(
         disk.get("writing-inbox/launch-post.md").as_deref(),

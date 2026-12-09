@@ -1,5 +1,10 @@
 use super::*;
 
+fn start(disk: &Disk) -> World {
+    disk.enable_collab();
+    super::start(disk)
+}
+
 const NOTE_PATH: &str = "knowledge/index.md";
 const NOTE: &str = "# Plan\n\n## Why\n\nWe ship on Friday.\n\n## How\n\nOne step at a time.\n";
 

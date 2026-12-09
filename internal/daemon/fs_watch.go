@@ -202,6 +202,7 @@ func (d *Daemon) sendFsChangedToWatchers(root string, msg protocol.FsChangedMess
 }
 
 func (d *Daemon) fileChanged(key fsWatchKey, paths []string) {
+	d.notifyOpenLocalLiveDocs(key.root, paths)
 	d.fsWatchMu.Lock()
 	rootRefs := d.fsWatchRefs[fsWatchKey{root: key.root}]
 	refs := d.fsWatchRefs[key]

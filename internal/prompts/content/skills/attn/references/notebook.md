@@ -5,11 +5,11 @@ profile's folder of notes, or write a document with the user. Any agent can
 read and write it, and the Chief maintains its structure. The Notebook
 outlives any single agent.
 
-The Notebook is a folder of files, mostly markdown. Read the files with your
-native tools (Read, `ls`, `rg`), and create a note with Write. Edit a note
-that exists with `attn notebook edit`, so the edit is yours and follows the
-user's choice. Append a journal entry with `attn journal append`. Both
-commands write through the home.
+The Notebook is a folder of files, mostly markdown. Read, create, and edit files
+with your native tools (Read, Edit, Write, `ls`, `rg`). Append a journal entry
+with `attn journal append`, which writes through the home. When the user invites
+your session to a Collab session on any markdown file (in the Notebook, a local
+repository, or an outpost), use the `doc` commands below.
 
 `attn settings get notebook.root.effective` prints the root, and the Chief gets
 the root at launch. Each profile sets its folder with `notebook.root`. A blank
@@ -86,65 +86,71 @@ Create a file under the right PARA directory, such as
 
     The Notebook's markdown files on disk are the source of truth.
 
-## Edit a note
+## Collaborate on a markdown document
 
-Read the note, then replace one passage of it, as your Edit tool does:
+Any markdown document — in the Notebook, a local repository, or an outpost —
+supports explicit Collab sessions started by the user with the `+ Collab`
+control. Until your session is invited to an active Collab session on that file,
+all `doc` commands refuse with `not_collaborator`; use your normal file tools
+instead.
 
-```sh
-attn notebook edit <root>/knowledge/areas/notebook.md --old 'The daemon writes the file.' --new 'The daemon writes the file after each change.'
-```
+While invited to Collab:
 
-`--old` must appear exactly once in the note. When it appears nowhere or more
-than once, nothing changes and the refusal says which. Copy it from the note
-again, or include more of the text around it. An empty `--new` deletes the
-passage.
+- **Propose or apply an edit (`doc_edit` / `attn doc edit`):**
 
-The user may have the note open and be typing in it. attn applies your edit
-beside their typing and marks it as yours until they review it. The user's
-`notebook.agent_edits` setting decides whether your edit applies or waits as a
-suggestion:
+  ```sh
+  attn doc edit /path/to/plan.md --old 'The daemon writes the file.' --new 'The daemon writes the file after each change.' --note 'Clarify flush timing.'
+  ```
 
-- `suggest_on_yours`, the default, holds an edit that changes text the user
-  wrote and applies the rest.
-- `suggest_all` holds every edit.
-- `apply_all` applies every edit.
+  `--old` must appear exactly once. An empty `--new` deletes the passage. The
+  session's edit policy (defaulting from `notebook.agent_edits`:
+  `suggest_on_yours`, `suggest_all`, or `apply_all`) decides whether the edit
+  applies live with attribution or waits as a suggestion card in the margin
+  rail. Pass `--mode suggest` to hold a suggestion card even under `apply_all`,
+  and pass `--note` to explain why on the card. Do not repeat a suggested change
+  with your file tools: that bypasses what the user chose to review.
+- **Open an anchored thread (`doc_comment` / `attn doc comment`):**
 
-The command says whether it applied or suggested your edit. An applied edit is
-in the file when the command answers, so your next Read sees it. A suggestion
-leaves the file as it was until the user accepts it in the note. Do not make
-the same change with your file tools: that applies what the user chose to
-review.
+  ```sh
+  attn doc comment /path/to/plan.md --quote 'retries forever' --text 'Should we cap backoff here?' --kind question
+  ```
 
-An edit with your file tools still lands, but it applies at once and is marked
-as yours only when your harness reports the write. `attn notebook edit` takes
-a path in the home's Notebook folder, so on an outpost, edit your copy with
-your file tools.
+  Threads live in the daemon and appear in the document's margin rail — never
+  written into the markdown file. Omit `--quote` to post an overall document
+  note.
+- **Reply or resolve (`doc_reply` / `attn doc reply`):**
+
+  ```sh
+  attn doc reply /path/to/plan.md --thread t-1234abcd --text 'Capped at 30s above.' --resolve
+  ```
+
+- **Read open threads (`doc_threads` / `attn doc threads`):** returns the active
+  policy, collaborators, and published threads (pass `--all` to include resolved
+  threads; the user's unsent draft messages are never returned).
+
+When the user batches comments or thread replies and hits Send, they arrive in
+one "Markdown Annotations" message carrying each `[thread_id]`, its quote, and
+the user's text.
 
 ## Write a document with the user
 
-When the user wants to write or shape a document with you, such as a post, a
-plan or a letter, write it in the Notebook so you both work in one file:
+When drafting a new post, plan, or letter in the Notebook:
 
-1. Create the note with Write in `<root>/writing-inbox/`, with a short
-   file name and `# <title>` as its first line.
-2. Run `attn open <root>/writing-inbox/<name>.md`. On the home, the note opens
-   as a live co-written document in a unified markdown tile beside your session,
-   bound to your session. On an outpost, it also opens directly editable and
-   saves to your copy with conflict checks, without live merging.
-3. On the home, propose each change with `attn notebook edit`, as above, so the
-   user sees it as yours. On an outpost, edit your copy with your file tools.
-
-The user reads, annotates, and types in the same note while you work, and may
-start the note from the launcher instead. Comments the user leaves queue into
-the note's annotation draft and reach you together when sent as a "Markdown
-Annotations" message with the note's path, each quoted passage, and the user's
-notes.
+1. Create the note with Write in `<root>/writing-inbox/`, with a short file name
+   and `# <title>` as its first line.
+2. Run `attn open <root>/writing-inbox/<name>.md` to open it directly editable
+   in a unified markdown tile beside your session.
+3. In Solo mode the user edits, runs inline `Refine`, and sends batched
+   annotations as a "Markdown Annotations" message; when the user starts Collab
+   and invites your session, switch to `doc_edit`, `doc_comment`, `doc_reply`,
+   and `doc_threads`. Local and outpost markdown files behave the same way.
 
 `writing-inbox/` holds plain markdown: no frontmatter and no `sources:`. When
 a document becomes durable knowledge, such as a project's plan, move it into
 its folder under `knowledge/` with `mv`, then give it the frontmatter and
-`sources:` the rules below ask for. The note keeps its marks of who wrote
-what, and an open editor follows the move.
+`sources:` the rules below ask for. For notes attached to Collab (or carrying
+retained Collab marks), the note keeps its marks of who wrote what and an open
+editor follows the move.
 
 ## Rules that keep the knowledge base trustworthy
 

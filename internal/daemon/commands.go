@@ -41,7 +41,7 @@ func (d *Daemon) commandLayer() *command.Layer {
 			d.terminalCommands(),
 			d.journalCommands(),
 			d.artifactCommands(),
-			d.notebookCommands(),
+			d.docCommands(),
 			d.keptViewCommands(),
 			d.viewStoreCommands(),
 			d.crewCommands(),
