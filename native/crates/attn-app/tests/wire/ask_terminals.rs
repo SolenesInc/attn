@@ -205,6 +205,13 @@ fn a_command_runs_in_a_terminal_the_ask_holds_where_its_block_names_and_holding_
         world.screen()
     );
     assert_eq!(name(&world, "asks.panel.tab.0"), "shop · far");
+    let shown = world.daemon.sent_of("pty_resize");
+    let shown = shown.iter().rfind(|r| r["id"] == "rt-1");
+    assert_eq!(
+        shown.map(|r| (&r["cols"], &r["rows"])),
+        Some((&spawn["cols"], &spawn["rows"])),
+        "the shell starts at the size the panel shows it at, so the home types the command at that width"
+    );
     assert!(has(&world, "asks.sheet"), "Asks stays open");
     assert!(
         world
