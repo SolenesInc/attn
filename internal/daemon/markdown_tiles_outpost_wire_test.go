@@ -15,7 +15,10 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/daemon"
+	"github.com/victorarias/attn/internal/fsdoc"
+	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -228,6 +231,261 @@ func TestTheAppReadsAMarkdownFileFromTheMachineThatHoldsItWithoutATile(t *testin
 		}
 		if sent := counted.snapshot()[protocol.CmdTileDocumentRead]; sent != 1 {
 			t.Errorf("the home asked the outpost %d times, want once, for the outpost's file alone", sent)
+		}
+	})
+}
+
+func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
+	t.Setenv("ATTN_BROWSER_HOST_TOKEN", "fs-browser-host-token")
+	inBubble(t, func(t *testing.T, w *world) {
+		farDir := t.TempDir()
+		farPath := filepath.Join(farDir, "notes.md")
+		if err := os.WriteFile(farPath, []byte("# far v1\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var farMu sync.Mutex
+		farVersion := 1
+		far := startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+			bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
+				var head struct {
+					Cmd string `json:"cmd"`
+				}
+				if err := json.Unmarshal(raw, &head); err != nil {
+					return nil, err
+				}
+				farMu.Lock()
+				defer farMu.Unlock()
+				switch head.Cmd {
+				case protocol.CmdTileDocumentsWatch:
+					var req protocol.TileDocumentsWatchMessage
+					if err := json.Unmarshal(raw, &req); err != nil {
+						return nil, err
+					}
+					docs := make([]protocol.TileDocumentVersion, 0, len(req.Documents))
+					for _, p := range req.Documents {
+						docs = append(docs, protocol.TileDocumentVersion{Path: p, Version: farVersion})
+					}
+					return protocol.TileDocumentVersions{Documents: docs}, nil
+				case protocol.CmdTileDocumentRead:
+					body, err := os.ReadFile(farPath)
+					if err != nil {
+						return nil, err
+					}
+					return protocol.TileDocument{
+						Content: string(body),
+						Hash:    protocol.Ptr(notebook.Hash(body)),
+						Version: farVersion,
+					}, nil
+				case protocol.CmdTileDocumentWrite:
+					var req protocol.TileDocumentWriteMessage
+					if err := json.Unmarshal(raw, &req); err != nil {
+						return nil, err
+					}
+					store := fsdoc.NewStore(filepath.Dir(req.Path)).WithDotPaths()
+					hash, conflict, err := store.Write(filepath.Base(req.Path), []byte(req.Content), protocol.Deref(req.BaseHash))
+					if err != nil {
+						return nil, err
+					}
+					res := protocol.TileDocumentWriteResultMessage{Event: protocol.EventTileDocumentWriteResult, Success: true}
+					if conflict != nil {
+						res.Conflict = protocol.Ptr(true)
+						if conflict.CurrentHash != "" {
+							res.CurrentHash = protocol.Ptr(conflict.CurrentHash)
+						}
+						return res, nil
+					}
+					farVersion++
+					res.Hash = protocol.Ptr(hash)
+					res.Version = protocol.Ptr(farVersion)
+					return res, nil
+				}
+				return struct{}{}, nil
+			})
+		}})
+
+		app, cli := pickerApp(w), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
+		}).Outposts[0].ID
+
+		opened := testworld.Request(app, protocol.OpenMarkdownMessage{
+			Cmd:       protocol.CmdOpenMarkdown,
+			Host:      protocol.Ptr(host),
+			Path:      farPath,
+			Mode:      protocol.Ptr(protocol.MarkdownTileModeEdit),
+			SessionID: protocol.Ptr(protocol.SessionID("s1")),
+			RequestID: protocol.Ptr("open-far-edit"),
+		}, protocol.EventOpenMarkdownResult, func(r protocol.OpenMarkdownResultMessage) bool {
+			return protocol.Deref(r.RequestID) == "open-far-edit"
+		})
+		if !opened.Success {
+			t.Fatalf("opening outpost file in edit mode failed: %s", protocol.Deref(opened.Error))
+		}
+		var sawFarEdit bool
+		for _, tile := range desktopTree(t, currentDesktop(t, w)).tiles() {
+			if tile.TileKind != "markdown" {
+				continue
+			}
+			var parsed struct {
+				Host string `json:"host"`
+				Path string `json:"path"`
+				Mode string `json:"mode"`
+			}
+			if json.Unmarshal([]byte(tile.TileParams), &parsed) == nil && parsed.Path == farPath {
+				if parsed.Host != host || parsed.Mode != "edit" {
+					t.Fatalf("opened outpost tile_params = %q, want host=%q mode=edit", tile.TileParams, host)
+				}
+				sawFarEdit = true
+			}
+		}
+		if !sawFarEdit {
+			t.Fatalf("opened outpost markdown tile for %s missing from desktop", farPath)
+		}
+		pushed := testworld.Await(app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+			return protocol.Deref(m.Host) == host && m.Path == farPath && m.Content == "# far v1\n"
+		})
+		if protocol.Deref(pushed.Hash) != notebook.Hash([]byte("# far v1\n")) {
+			t.Fatalf("desktop_tile_content hash = %q, want sha256 of # far v1", protocol.Deref(pushed.Hash))
+		}
+
+		hereDir := t.TempDir()
+		herePath := filepath.Join(hereDir, "local.md")
+		if err := os.WriteFile(herePath, []byte("# local v1\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		openHere := testworld.Request(app, protocol.OpenMarkdownMessage{
+			Cmd: protocol.CmdOpenMarkdown, Path: herePath, SessionID: protocol.Ptr(protocol.SessionID("s1")), RequestID: protocol.Ptr("open-here"),
+		}, protocol.EventOpenMarkdownResult, func(r protocol.OpenMarkdownResultMessage) bool {
+			return protocol.Deref(r.RequestID) == "open-here"
+		})
+		if !openHere.Success {
+			t.Fatalf("opening local tile failed: %s", protocol.Deref(openHere.Error))
+		}
+		testworld.Await(app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+			return protocol.Deref(m.Host) == "" && m.Path == herePath && m.Content == "# local v1\n"
+		})
+		readHere := testworld.Request(app, protocol.TileDocumentReadMessage{
+			Cmd: protocol.CmdTileDocumentRead, Path: herePath, RequestID: protocol.Ptr("r-here"),
+		}, protocol.EventTileDocumentReadResult, func(r protocol.TileDocumentReadResultMessage) bool {
+			return protocol.Deref(r.RequestID) == "r-here"
+		})
+		if !readHere.Success || protocol.Deref(readHere.Hash) != notebook.Hash([]byte("# local v1\n")) {
+			t.Fatalf("local tile_document_read = %+v, want success with hash", readHere)
+		}
+		writeHere := testworld.Request(app, protocol.TileDocumentWriteMessage{
+			Cmd: protocol.CmdTileDocumentWrite, Path: herePath, Content: "# local v2\n", BaseHash: readHere.Hash, RequestID: protocol.Ptr("w-here"),
+		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
+			return protocol.Deref(r.RequestID) == "w-here"
+		})
+		if !writeHere.Success || protocol.Deref(writeHere.Conflict) || protocol.Deref(writeHere.Hash) != notebook.Hash([]byte("# local v2\n")) {
+			t.Fatalf("local tile_document_write failed (error=%q): %+v", protocol.Deref(writeHere.Error), writeHere)
+		}
+		testworld.Await(app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+			return protocol.Deref(m.Host) == "" && m.Path == herePath && m.Content == "# local v2\n" && protocol.Deref(m.Hash) == protocol.Deref(writeHere.Hash)
+		})
+		staleHere := testworld.Request(app, protocol.TileDocumentWriteMessage{
+			Cmd: protocol.CmdTileDocumentWrite, Path: herePath, Content: "# stale\n", BaseHash: readHere.Hash, RequestID: protocol.Ptr("w-stale"),
+		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
+			return protocol.Deref(r.RequestID) == "w-stale"
+		})
+		if !staleHere.Success || !protocol.Deref(staleHere.Conflict) || protocol.Deref(staleHere.CurrentHash) != protocol.Deref(writeHere.Hash) {
+			t.Fatalf("stale tile_document_write = %+v, want conflict with current_hash %q", staleHere, protocol.Deref(writeHere.Hash))
+		}
+		relErr := testworld.Request(app, protocol.TileDocumentWriteMessage{
+			Cmd: protocol.CmdTileDocumentWrite, Path: "relative.md", Content: "x", RequestID: protocol.Ptr("w-rel"),
+		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
+			return protocol.Deref(r.RequestID) == "w-rel"
+		})
+		if relErr.Success || !strings.Contains(protocol.Deref(relErr.Error), "absolute") {
+			t.Fatalf("relative path write = %+v, want absolute-path error", relErr)
+		}
+		dataDirErr := testworld.Request(app, protocol.TileDocumentWriteMessage{
+			Cmd: protocol.CmdTileDocumentWrite, Path: filepath.Join(config.DataDir(), "evil.md"), Content: "x", RequestID: protocol.Ptr("w-datadir"),
+		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
+			return protocol.Deref(r.RequestID) == "w-datadir"
+		})
+		if dataDirErr.Success || !strings.Contains(protocol.Deref(dataDirErr.Error), "attn data dir") {
+			t.Fatalf("data dir write = %+v, want attn data dir refusal", dataDirErr)
+		}
+		symPath := filepath.Join(hereDir, "link.md")
+		if err := os.Symlink(herePath, symPath); err != nil {
+			t.Fatal(err)
+		}
+		symErr := testworld.Request(app, protocol.TileDocumentWriteMessage{
+			Cmd: protocol.CmdTileDocumentWrite, Path: symPath, Content: "# replaced\n", BaseHash: writeHere.Hash, RequestID: protocol.Ptr("w-sym"),
+		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
+			return protocol.Deref(r.RequestID) == "w-sym"
+		})
+		if symErr.Success || !strings.Contains(protocol.Deref(symErr.Error), "not a regular file") {
+			t.Fatalf("symlink write = %+v, want not-a-regular-file refusal", symErr)
+		}
+		if info, err := os.Lstat(symPath); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("symlink was altered: mode=%v err=%v", info, err)
+		}
+		browser := fsRemotePeer(w)
+		untrusted := testworld.Request(browser, protocol.TileDocumentWriteMessage{
+			Cmd: protocol.CmdTileDocumentWrite, Path: herePath, Content: "x", BaseHash: writeHere.Hash, RequestID: protocol.Ptr("w-cli"),
+		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
+			return protocol.Deref(r.RequestID) == "w-cli"
+		})
+		if untrusted.Success || !strings.Contains(protocol.Deref(untrusted.Error), "authenticated attn app client") {
+			t.Fatalf("untrusted client write = %+v, want refusal", untrusted)
+		}
+		if got, err := os.ReadFile(herePath); err != nil || string(got) != "# local v2\n" {
+			t.Fatalf("local disk after stale/symlink/untrusted writes = %q (%v), want # local v2\\n", string(got), err)
+		}
+
+		writeFar := testworld.Request(app, protocol.TileDocumentWriteMessage{
+			Cmd: protocol.CmdTileDocumentWrite, Host: protocol.Ptr(host), Path: farPath, Content: "# far v2\n", BaseHash: pushed.Hash, RequestID: protocol.Ptr("w-far"),
+		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
+			return protocol.Deref(r.RequestID) == "w-far"
+		})
+		if !writeFar.Success || protocol.Deref(writeFar.Conflict) || protocol.Deref(writeFar.Hash) == "" {
+			t.Fatalf("outpost tile_document_write failed (error=%q): %+v", protocol.Deref(writeFar.Error), writeFar)
+		}
+		if got, err := os.ReadFile(farPath); err != nil || string(got) != "# far v2\n" {
+			t.Fatalf("outpost disk = %q (%v), want # far v2\\n", string(got), err)
+		}
+		conflictFar := testworld.Request(app, protocol.TileDocumentWriteMessage{
+			Cmd: protocol.CmdTileDocumentWrite, Host: protocol.Ptr(host), Path: farPath, Content: "# far stale\n", BaseHash: pushed.Hash, RequestID: protocol.Ptr("w-far-stale"),
+		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
+			return protocol.Deref(r.RequestID) == "w-far-stale"
+		})
+		if !conflictFar.Success || !protocol.Deref(conflictFar.Conflict) || protocol.Deref(conflictFar.CurrentHash) != protocol.Deref(writeFar.Hash) {
+			t.Fatalf("stale outpost write = %+v, want conflict with %q", conflictFar, protocol.Deref(writeFar.Hash))
+		}
+
+		far.link.Store(int32(linkRefused))
+		far.network.Cut(true)
+		w.advance(bridge.LostAfter)
+		downFar := testworld.Request(app, protocol.TileDocumentWriteMessage{
+			Cmd: protocol.CmdTileDocumentWrite, Host: protocol.Ptr(host), Path: farPath, Content: "# while down\n", BaseHash: writeFar.Hash, RequestID: protocol.Ptr("w-far-down"),
+		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
+			return protocol.Deref(r.RequestID) == "w-far-down"
+		})
+		if downFar.Success || !strings.Contains(protocol.Deref(downFar.Error), "far") {
+			t.Fatalf("write to unreachable outpost = %+v, want error naming outpost", downFar)
+		}
+		desk := currentDesktop(t, w)
+		downEditParams, _ := json.Marshal(map[string]string{
+			"host": host,
+			"path": "/remote/unverified-review.md",
+			"mode": "edit",
+		})
+		downDock := testworld.Request(app, protocol.DesktopDockTileMessage{
+			Cmd:        protocol.CmdDesktopDockTile,
+			RequestID:  "dock-down-edit",
+			DesktopID:  desk.ID,
+			TileID:     "tile-down-edit",
+			TileKind:   "markdown",
+			TileParams: protocol.Ptr(string(downEditParams)),
+		}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
+			return r.RequestID == "dock-down-edit"
+		})
+		if downDock.Success || !strings.Contains(protocol.Deref(downDock.Error), "far") {
+			t.Fatalf("docking unverified remote tile in edit mode while unreachable = %+v, want refusal naming outpost", downDock)
 		}
 	})
 }

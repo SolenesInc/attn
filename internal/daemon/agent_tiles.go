@@ -141,7 +141,7 @@ func (d *Daemon) agentTileEdit(desktop profiles.Desktop, anchorPaneID string, ti
 		var update desktopTileUpdate
 		var err error
 		if hasParams || tile.sessionID != "" {
-			update, err = d.checkedDesktopTileUpdate(desktop.ID, desktopTileUpdate{tileID: tileID, params: tile.params, hasParams: hasParams, sessionID: tile.sessionID})
+			update, err = d.checkedDesktopTileUpdate(desktop.ID, desktopTileUpdate{tileID: tileID, params: tile.params, hasParams: hasParams, sessionID: tile.sessionID}, nil)
 		}
 		return func(desktop profiles.Desktop) (profiles.Desktop, error) {
 			updated := desktop
@@ -167,7 +167,7 @@ func (d *Daemon) agentTileEdit(desktop profiles.Desktop, anchorPaneID string, ti
 		sessionID: tile.sessionID,
 		anchorID:  anchorPaneID,
 		edge:      protocol.LayoutDockEdgeRight,
-	})
+	}, nil)
 	dock.keepActive = !takesFocus
 	return func(desktop profiles.Desktop) (profiles.Desktop, error) {
 		return dockTileOnDesktop(desktop, dock)

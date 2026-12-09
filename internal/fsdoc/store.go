@@ -161,6 +161,13 @@ func (s *Store) Write(p string, content []byte, baseHash string) (newHash string
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	info, lstatErr := os.Lstat(abs)
+	if lstatErr != nil && !os.IsNotExist(lstatErr) {
+		return "", nil, lstatErr
+	}
+	if lstatErr == nil && !info.Mode().IsRegular() {
+		return "", nil, fmt.Errorf("fsdoc: %q is not a regular file", p)
+	}
 	existing, statErr := os.ReadFile(abs)
 	exists := statErr == nil
 	if statErr != nil && !os.IsNotExist(statErr) {

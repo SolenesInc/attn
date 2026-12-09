@@ -50,13 +50,14 @@ or a turn that has scrolled out of reach, Attn shows a short notice instead.
 A markdown tile shows a file rendered in Read mode by default. Open a markdown
 tile by Cmd-clicking (Ctrl-clicking on Linux) a markdown path in a terminal, or
 with `attn open <file.md>`, which is how agents show you a file. Pass `--edit`
-to open a local plain markdown file in Edit mode. `attn open <seed-id>` shows a
-seed the same way. Every local plain markdown tile has a **Read | Edit** switch
-in its header (Cmd+Option+E, or Ctrl+Alt+Shift+E on Linux) that switches
-between rendered reading and in-place editing without losing your draft
-annotations. `.md` notes inside your profile's Notebook connect as live
-co-written documents in Edit mode. Outpost files, review documents, and views
-stay in Read mode.
+to open a plain markdown file in Edit mode on the home or an outpost.
+`attn open <seed-id>` shows a seed the same way. Every plain markdown tile on
+the home or an outpost has a **Read | Edit** switch in its header
+(Cmd+Option+E, or Ctrl+Alt+Shift+E on Linux) that switches between rendered
+reading and in-place editing without losing your draft annotations. In Edit
+mode, `.md` notes in your profile's Notebook folder at the home connect as live
+co-written documents, and outpost files save back to the outpost with conflict
+checks. Review documents and views stay in Read mode.
 
 In Read mode, select text in the tile. No modifier is needed. A toolbar opens with the
 three labels, ⚡ for more, a comment button and a delete button, which marks

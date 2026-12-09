@@ -321,7 +321,7 @@ pub(crate) fn controls(
 pub(crate) fn mode_switch(
     desktop_id: &str,
     tile: &str,
-    path: &str,
+    (path, host): (&str, Option<&str>),
     editing: bool,
     shortcut: Option<&str>,
     t: &Tokens,
@@ -330,7 +330,12 @@ pub(crate) fn mode_switch(
         Some(chord) => format!("{label} ({chord})"),
         None => label.to_owned(),
     };
-    let (rd, rt, rp) = (desktop_id.to_owned(), tile.to_owned(), path.to_owned());
+    let (rd, rt, rp, rh) = (
+        desktop_id.to_owned(),
+        tile.to_owned(),
+        path.to_owned(),
+        host.map(str::to_owned),
+    );
     let read = El::from(
         UiButton::new("Read")
             .size(Size::Compact)
@@ -338,7 +343,15 @@ pub(crate) fn mode_switch(
             .help(hint("Read and annotate"))
             .on_press_tx(move |state: &mut State, tx: &mut Tx| {
                 if editing {
-                    super::set_mode(state, rd.clone(), rt.clone(), rp.clone(), false, tx);
+                    super::set_mode(
+                        state,
+                        rd.clone(),
+                        rt.clone(),
+                        rp.clone(),
+                        rh.clone(),
+                        false,
+                        tx,
+                    );
                 }
             })
             .build(t)
@@ -349,7 +362,12 @@ pub(crate) fn mode_switch(
     } else {
         read.a11y_value("active")
     };
-    let (ed, et, ep) = (desktop_id.to_owned(), tile.to_owned(), path.to_owned());
+    let (ed, et, ep, eh) = (
+        desktop_id.to_owned(),
+        tile.to_owned(),
+        path.to_owned(),
+        host.map(str::to_owned),
+    );
     let edit = El::from(
         UiButton::new("Edit")
             .size(Size::Compact)
@@ -358,7 +376,15 @@ pub(crate) fn mode_switch(
             .help(hint("Edit document in place"))
             .on_press_tx(move |state: &mut State, tx: &mut Tx| {
                 if !editing {
-                    super::set_mode(state, ed.clone(), et.clone(), ep.clone(), true, tx);
+                    super::set_mode(
+                        state,
+                        ed.clone(),
+                        et.clone(),
+                        ep.clone(),
+                        eh.clone(),
+                        true,
+                        tx,
+                    );
                 }
             })
             .build(t)
@@ -415,10 +441,12 @@ fn tile_of<'a>(state: &'a State, tile: &str) -> Option<Tiled<'a>> {
                 return None;
             }
             match leaf.tile()? {
-                ("seed", params) if !params.is_empty() => Some((true, params.to_owned())),
-                ("markdown", params) if super::is_edit_mode(params) => {
-                    Some((false, super::path_from_params(params)?))
-                }
+                ("seed", params) if !params.is_empty() => Some((true, params.to_owned(), None)),
+                ("markdown", params) if super::is_edit_mode(params) => Some((
+                    false,
+                    super::path_from_params(params)?,
+                    super::host_from_params(params),
+                )),
                 _ => None,
             }
         })?;
@@ -428,7 +456,7 @@ fn tile_of<'a>(state: &'a State, tile: &str) -> Option<Tiled<'a>> {
                 desktop,
                 uri: drafts::Source::File {
                     path: found.1,
-                    host: None,
+                    host: found.2,
                 }
                 .uri(),
                 kind: Kind::File {

@@ -102,7 +102,7 @@ impl LiveDocs {
 fn notebook_of(home: &Home) -> Option<String> {
     match home {
         Home::Notebook(read_in) => read_in.clone(),
-        Home::Folder(_) => None,
+        Home::Folder(_) | Home::Remote { .. } => None,
     }
 }
 

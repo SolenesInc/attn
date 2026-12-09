@@ -33,6 +33,7 @@ type heldTileDocument struct {
 	reading       bool
 	serial        int
 	content       string
+	hash          string
 	review        *protocol.ReviewBundle
 	view          *protocol.ViewDocument
 	answers       map[string]*protocol.ViewAnswers
@@ -112,7 +113,7 @@ func (d *Daemon) markdownTilesOnCurrentDesktop(profile profiles.Profile, desktop
 			if leaf.TileKind != string(layouttree.TileKindMarkdown) || strings.TrimSpace(leaf.TileParams) == "" {
 				continue
 			}
-			if _, mode, err := d.parseMarkdownTileParams(leaf.TileParams); err == nil && mode == markdownModeEdit {
+			if doc, mode, err := d.parseMarkdownTileParams(leaf.TileParams); err == nil && mode == markdownModeEdit && doc.host == "" {
 				continue
 			}
 			tiles = append(tiles, desktopMarkdownTile{key: desktopTileKey{desktopID: desktop.ID, tileID: leaf.TileID}, params: leaf.TileParams})
@@ -174,6 +175,9 @@ func desktopTileContentMessage(key desktopTileKey, document tileDocument, held *
 		Content:   held.content,
 		Review:    held.review,
 		View:      view,
+	}
+	if held.hash != "" {
+		message.Hash = protocol.Ptr(held.hash)
 	}
 	if view != nil {
 		message.Answers = answers
@@ -403,6 +407,7 @@ func (d *Daemon) keepTileDocumentsWatched(ctx context.Context, host string, conn
 			delivery.documents[document] = &heldTileDocument{
 				serial:        held.serial,
 				content:       held.content,
+				hash:          held.hash,
 				review:        held.review,
 				view:          held.view,
 				answers:       held.answers,
@@ -635,9 +640,32 @@ func (d *Daemon) failTileDocuments(host string, err error) {
 func (d *Daemon) failTileDocumentsLocked(host string, err error) {
 	for document, held := range d.desktopTiles.documents {
 		if document.host == host {
-			held.content, held.review, held.view, held.commands, held.err = "", nil, nil, nil, err
+			held.content, held.hash, held.review, held.view, held.commands, held.err = "", "", nil, nil, nil, err
 			held.serial++
 		}
+	}
+}
+
+func (d *Daemon) recordWrittenTileDocument(document tileDocument, content, hash string, version int) {
+	if version <= 0 {
+		return
+	}
+	delivery := &d.desktopTiles
+	delivery.mu.Lock()
+	held := delivery.documents[document]
+	notify := false
+	if held != nil {
+		held.newest = max(held.newest, version)
+		if !held.reading && version > held.version {
+			held.version = version
+			held.content, held.hash, held.review, held.view, held.commands, held.answers, held.err = content, hash, nil, nil, nil, nil, nil
+			held.serial++
+			notify = true
+		}
+	}
+	delivery.mu.Unlock()
+	if notify {
+		d.nudgeDesktopTileContent()
 	}
 }
 
@@ -685,7 +713,7 @@ func (d *Daemon) readStaleTileDocumentLocked(document tileDocument, held *heldTi
 		held.reading = false
 		if delivery.documents[document] == held {
 			held.version = max(target, answer.Version)
-			held.content, held.review, held.view, held.answers, held.err = answer.Content, answer.Review, answer.View, nil, err
+			held.content, held.hash, held.review, held.view, held.answers, held.err = answer.Content, protocol.Deref(answer.Hash), answer.Review, answer.View, nil, err
 			if answer.View == nil {
 				held.commands = nil
 			}

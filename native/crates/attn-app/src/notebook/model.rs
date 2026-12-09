@@ -55,6 +55,8 @@ pub(crate) enum SurfaceId {
 }
 
 pub(crate) struct Surface {
+    /// The outpost holding this surface's file; `None` is the home machine.
+    pub(crate) host: Option<String>,
     /// The folder it reads; `None` is the profile's notebook.
     pub(crate) root: Option<String>,
     /// The profile's notebook folder when the surface opened on it.
@@ -72,6 +74,8 @@ pub(crate) struct Surface {
     pub(crate) folds: Folds,
     /// The last `Facts::file_changes` count it followed.
     pub(crate) changes: u64,
+    /// The last `TileContent::revision` applied for a remote pinned tile.
+    pub(crate) tile_content_rev: u64,
     /// Rises with each file it starts to open, so a late answer for another file is dropped.
     pub(crate) load: u64,
 }
@@ -215,6 +219,14 @@ pub(crate) enum Home {
     /// The profile's notebook, as the folder it was when the file was read.
     Notebook(Option<String>),
     Folder(String),
+    Remote {
+        host: String,
+        root: String,
+    },
+}
+
+pub(crate) fn join_posix(root: &str, path: &str) -> String {
+    format!("{}/{path}", root.trim_end_matches('/'))
 }
 
 #[derive(Clone, Default)]
@@ -244,6 +256,7 @@ pub(crate) struct Folds {
 impl Surface {
     pub(crate) fn new(root: Option<String>, notebook: Option<String>, changes: u64) -> Surface {
         Surface {
+            host: None,
             notebook: notebook.filter(|_| root.is_none()),
             root,
             pinned: false,
@@ -255,6 +268,7 @@ impl Surface {
             backlinks: Backlinks::None,
             folds: Folds::default(),
             changes,
+            tile_content_rev: 0,
             load: 0,
         }
     }
@@ -299,7 +313,7 @@ impl Surface {
 
     /// Whether it reads the profile's notebook, which alone has backlinks.
     pub(crate) fn on_notebook(&self) -> bool {
-        self.root.is_none()
+        self.host.is_none() && self.root.is_none()
     }
 }
 
@@ -443,28 +457,36 @@ pub(crate) struct Shelf {
 pub(crate) struct Shelved {
     id: u64,
     tile: String,
+    host: Option<String>,
     root: Option<String>,
     open: Open,
 }
 
 impl Shelved {
-    pub(crate) fn into_parts(self) -> (String, Option<String>, Open) {
-        (self.tile, self.root, self.open)
+    pub(crate) fn into_parts(self) -> (String, Option<String>, Option<String>, Open) {
+        (self.tile, self.host, self.root, self.open)
     }
 
-    fn of(&self, tile: &str, root: Option<&str>) -> bool {
-        self.tile == tile && self.root.as_deref() == root
+    fn of(&self, tile: &str, host: Option<&str>, root: Option<&str>) -> bool {
+        self.tile == tile && self.host.as_deref() == host && self.root.as_deref() == root
     }
 }
 
 impl Shelf {
-    /// Puts the edit of tile `tile`, reading `root`, beside any other edit waiting there.
-    pub(crate) fn put(&mut self, tile: String, root: Option<String>, open: Open) -> u64 {
+    /// Puts the edit of tile `tile`, reading `(host, root)`, beside any other edit waiting there.
+    pub(crate) fn put(
+        &mut self,
+        tile: String,
+        host: Option<String>,
+        root: Option<String>,
+        open: Open,
+    ) -> u64 {
         self.next += 1;
         let id = self.next;
         self.edits.push(Shelved {
             id,
             tile,
+            host,
             root,
             open,
         });
@@ -488,18 +510,28 @@ impl Shelf {
     }
 
     /// The edit the tile showed last when it left the screen, taken off the shelf.
-    pub(crate) fn take_newest(&mut self, tile: &str, root: Option<&str>) -> Option<Open> {
-        let at = self.edits.iter().rposition(|e| e.of(tile, root))?;
+    pub(crate) fn take_newest(
+        &mut self,
+        tile: &str,
+        host: Option<&str>,
+        root: Option<&str>,
+    ) -> Option<Open> {
+        let at = self.edits.iter().rposition(|e| e.of(tile, host, root))?;
         Some(self.edits.remove(at).open)
     }
 
     /// The oldest edit of the tile with no save in flight, which waits for the person, taken
     /// off the shelf.
-    pub(crate) fn take_settled(&mut self, tile: &str, root: Option<&str>) -> Option<Open> {
+    pub(crate) fn take_settled(
+        &mut self,
+        tile: &str,
+        host: Option<&str>,
+        root: Option<&str>,
+    ) -> Option<Open> {
         let at = self
             .edits
             .iter()
-            .position(|e| e.of(tile, root) && e.open.save.writing.is_none())?;
+            .position(|e| e.of(tile, host, root) && e.open.save.writing.is_none())?;
         Some(self.edits.remove(at).open)
     }
 

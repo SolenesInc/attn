@@ -361,7 +361,7 @@ fn shown<'a>(
     facts: &'a Facts,
     garden: &'a crate::garden::Garden,
     seeds: &[String],
-    notebook_files: &[String],
+    notebook_files: &[(String, Option<String>)],
 ) -> Vec<(Source, Shown<'a>)> {
     let files = facts
         .tile_contents
@@ -393,11 +393,11 @@ fn shown<'a>(
             },
         )
     });
-    let notes = notebook_files.iter().map(|path| {
+    let notes = notebook_files.iter().map(|(path, host)| {
         (
             Source::File {
                 path: path.clone(),
-                host: None,
+                host: host.clone(),
             },
             Shown {
                 text: None,

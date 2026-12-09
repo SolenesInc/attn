@@ -4,7 +4,8 @@
 use attn_protocol::{
     DesktopUpdateTileMessage, FsListMessage, FsListResultMessage, FsReadMessage,
     FsReadResultMessage, FsWriteMessage, FsWriteResultMessage, NotebookBacklinksMessage,
-    NotebookBacklinksResultMessage,
+    NotebookBacklinksResultMessage, TileDocumentReadMessage, TileDocumentReadResultMessage,
+    TileDocumentWriteMessage, TileDocumentWriteResultMessage,
 };
 use rune::Tx;
 
@@ -19,6 +20,9 @@ pub(crate) const PREFERRED: [&str; 2] = ["knowledge/index.md", "index.md"];
 /// The `root` a request carries: none for the notebook, else the folder the surface reads.
 pub(crate) fn root(state: &State, surface: &Surface) -> Option<String> {
     let root = surface.root.as_deref()?;
+    if surface.host.is_some() {
+        return Some(root.to_owned());
+    }
     Some(super::resolved_watch_root(
         state,
         root,
@@ -32,6 +36,14 @@ fn root_of(state: &State, id: &SurfaceId) -> Option<String> {
 
 /// The folder a file the surface reads now comes from.
 fn home_of(state: &State, id: &SurfaceId) -> Home {
+    if let Some(surface) = state.notebook.surface(id)
+        && let Some(host) = surface.host.clone()
+    {
+        return Home::Remote {
+            host,
+            root: surface.root.clone().unwrap_or_else(|| "/".to_owned()),
+        };
+    }
     match root_of(state, id) {
         Some(root) => Home::Folder(root),
         None => Home::Notebook(super::notebook_root(state)),
@@ -39,13 +51,14 @@ fn home_of(state: &State, id: &SurfaceId) -> Home {
 }
 
 /// The `root` a request about a file from `home` carries: none while the notebook is still
-/// the folder the file came from.
+/// the folder the file came from, or for remote files addressed by absolute path.
 fn home_root(state: &State, home: &Home) -> Option<String> {
     match home {
         Home::Folder(root) => Some(root.clone()),
         Home::Notebook(read_in) => read_in
             .clone()
             .filter(|r| Some(r) != super::notebook_root(state).as_ref()),
+        Home::Remote { .. } => None,
     }
 }
 
@@ -154,6 +167,7 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
     let abs_root = match &home {
         Home::Folder(r) => Some(r.clone()),
         Home::Notebook(r) => r.clone().or_else(|| super::notebook_root(state)),
+        Home::Remote { .. } => None,
     };
     if let Some(abs_root) = abs_root {
         let now_ms = state.wall_ms();
@@ -192,6 +206,33 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
     let load = surface.load;
     if super::live_docs::is_live(&home, &path) {
         return super::live_docs::open(state, id, path, home, load, tx);
+    }
+    if let Home::Remote { host, root } = home.clone() {
+        let full = super::model::join_posix(&root, &path);
+        let id = id.clone();
+        state.ask(
+            move |request_id| TileDocumentReadMessage {
+                host: Some(host),
+                path: full,
+                request_id: Some(request_id),
+                ..TileDocumentReadMessage::new()
+            },
+            move |state, answer, _| {
+                let read = parse_remote_read(answer);
+                let Some(surface) = state.notebook.surface_mut(&id).filter(|s| s.load == load)
+                else {
+                    return;
+                };
+                match read {
+                    Ok((content, hash)) => {
+                        surface.show(Open::read(home, path, kind, content, hash));
+                    }
+                    Err(error) => surface.doc = Doc::Failed { path, error },
+                }
+            },
+            tx,
+        );
+        return;
     }
     let (id, asked) = (id.clone(), path.clone());
     state.ask(
@@ -377,8 +418,36 @@ pub(crate) fn write(state: &mut State, place: Place, over: Option<Option<String>
     if notice_stood && let Place::Surface(id) = &place {
         notice_moves(state, id, tx);
     }
-    let root = home_root(state, &home);
     let sent = content.clone();
+    if let Home::Remote { host, root } = home {
+        let full = super::model::join_posix(&root, &path);
+        state.ask(
+            move |request_id| TileDocumentWriteMessage {
+                host: Some(host),
+                path: full,
+                content,
+                base_hash: base,
+                request_id: Some(request_id),
+                ..TileDocumentWriteMessage::new()
+            },
+            move |state, answer, tx| {
+                let outcome = answer.outcome().and_then(|reply| {
+                    let result = reply
+                        .parse::<TileDocumentWriteResultMessage>()
+                        .ok_or_else(|| "Could not save this file".to_owned())?;
+                    Ok(WriteOutcome {
+                        conflict: result.conflict.unwrap_or(false),
+                        current_hash: result.current_hash,
+                        hash: result.hash,
+                    })
+                });
+                finish_write(state, write_id, sent, outcome, tx);
+            },
+            tx,
+        );
+        return;
+    }
+    let root = home_root(state, &home);
     let asked = path.clone();
     state.ask(
         move |request_id| FsWriteMessage {
@@ -390,40 +459,76 @@ pub(crate) fn write(state: &mut State, place: Place, over: Option<Option<String>
             ..FsWriteMessage::new()
         },
         move |state, answer, tx| {
-            let result = answer.outcome().and_then(|reply| {
-                reply
+            let outcome = answer.outcome().and_then(|reply| {
+                let result = reply
                     .parse::<FsWriteResultMessage>()
                     .and_then(|r| r.result)
-                    .ok_or_else(|| "Could not save this file".to_owned())
+                    .ok_or_else(|| "Could not save this file".to_owned())?;
+                Ok(WriteOutcome {
+                    conflict: result.conflict,
+                    current_hash: result.current_hash,
+                    hash: result.hash,
+                })
             });
-            let now = tx.clock();
-            let Some(place) = writing(state, write_id) else {
-                return;
-            };
-            let Some(open) = open_at(state, &place) else {
-                return;
-            };
-            open.save.writing = None;
-            match result {
-                Ok(result) if result.conflict => {
-                    open.save.conflict = Some(result.current_hash.filter(|h| !h.is_empty()));
-                    failed(state, &place, tx);
-                }
-                Ok(result) => {
-                    open.disk = sent;
-                    open.hash = result.hash.unwrap_or_default();
-                    open.save.saved_at = Some(now);
-                    landed(state, &place, tx);
-                }
-                Err(error) => {
-                    open.save.error = Some(error);
-                    open.edited_at = Some(now);
-                    failed(state, &place, tx);
-                }
-            }
+            finish_write(state, write_id, sent, outcome, tx);
         },
         tx,
     );
+}
+
+struct WriteOutcome {
+    conflict: bool,
+    current_hash: Option<String>,
+    hash: Option<String>,
+}
+
+fn parse_remote_read(answer: crate::requests::Answer) -> Result<(String, String), String> {
+    answer.outcome().and_then(|reply| {
+        let result = reply
+            .parse::<TileDocumentReadResultMessage>()
+            .ok_or_else(|| "Could not read this file".to_owned())?;
+        let content = result
+            .content
+            .ok_or_else(|| "Could not read this file".to_owned())?;
+        Ok((content, result.hash.unwrap_or_default()))
+    })
+}
+
+fn finish_write(
+    state: &mut State,
+    write_id: u64,
+    sent: String,
+    result: Result<WriteOutcome, String>,
+    tx: &mut Tx,
+) {
+    let now = tx.clock();
+    let Some(place) = writing(state, write_id) else {
+        return;
+    };
+    let connected = state.facts.connection == attn_client::Connection::Connected;
+    let Some(open) = open_at(state, &place) else {
+        return;
+    };
+    open.save.writing = None;
+    match result {
+        Ok(result) if result.conflict => {
+            open.save.conflict = Some(result.current_hash.filter(|h| !h.is_empty()));
+            failed(state, &place, tx);
+        }
+        Ok(result) => {
+            open.disk = sent;
+            open.hash = result.hash.unwrap_or_default();
+            open.save.saved_at = Some(now);
+            landed(state, &place, tx);
+        }
+        Err(error) => {
+            open.save.error = Some(error);
+            if !connected {
+                open.edited_at = Some(now);
+            }
+            failed(state, &place, tx);
+        }
+    }
 }
 
 /// A save reached disk: what waited for the surface's edit goes on, saving again first when

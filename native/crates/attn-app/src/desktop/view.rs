@@ -1236,7 +1236,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             let content = cx.contents.get(&key);
             let raw_params = params.as_deref().unwrap_or("");
             let edit_mode = crate::markdown::is_edit_mode(raw_params)
-                && crate::markdown::editable_local_tile(raw_params, content).is_some();
+                && crate::markdown::editable_markdown_tile(raw_params, content).is_some();
             if edit_mode {
                 let agent = crate::notebook::agent::shown_in_tile(
                     cx.facts,
@@ -1418,7 +1418,7 @@ fn document_controls(leaf: &Leaf, cx: &TileCx) -> Option<El> {
                 }
                 None if crate::markdown::is_edit_mode(raw_params) => {
                     let path = crate::markdown::path_from_params(raw_params)?;
-                    (path, None, false)
+                    (path, crate::markdown::host_from_params(raw_params), false)
                 }
                 None => return None,
             };
@@ -1683,11 +1683,11 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
                     desktop: cx.desktop.id.clone(),
                     tile: leaf.id.clone(),
                 });
-                crate::markdown::editable_local_tile(raw, content).map(|path| {
+                crate::markdown::editable_markdown_tile(raw, content).map(|(path, host)| {
                     crate::markdown::sending::mode_switch(
                         &cx.desktop.id,
                         &leaf.id,
-                        &path,
+                        (&path, host.as_deref()),
                         crate::markdown::is_edit_mode(raw),
                         cx.keys.toggle_mode.as_deref(),
                         t,

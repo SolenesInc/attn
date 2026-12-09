@@ -88,7 +88,7 @@ func dockTileOnDesktop(desktop profiles.Desktop, dock desktopTileDock) (profiles
 
 func (d *Daemon) handleDesktopDockTile(client *wsClient, msg *protocol.DesktopDockTileMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		dock, err := d.resolvedDesktopTileDock(msg.DesktopID, desktopTileDock{
+		req := desktopTileDock{
 			tileID:    strings.TrimSpace(msg.TileID),
 			tileKind:  strings.TrimSpace(msg.TileKind),
 			params:    strings.TrimSpace(protocol.Deref(msg.TileParams)),
@@ -96,18 +96,63 @@ func (d *Daemon) handleDesktopDockTile(client *wsClient, msg *protocol.DesktopDo
 			anchorID:  protocol.Deref(msg.AnchorID),
 			edge:      msg.Edge,
 			share:     protocol.Deref(msg.TileShare),
-		})
-		if err != nil {
-			return profileActionOutcome{}, err
 		}
-		desktop, err := d.store.EditDesktopArrangement(msg.DesktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
-			return dockTileOnDesktop(desktop, dock)
-		})
-		return d.desktopChanged(desktop), err
+		apply := func(verified *tileDocument) (profileActionOutcome, error) {
+			dock, err := d.resolvedDesktopTileDock(msg.DesktopID, req, verified)
+			if err != nil {
+				return profileActionOutcome{}, err
+			}
+			desktop, err := d.store.EditDesktopArrangement(msg.DesktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
+				return dockTileOnDesktop(desktop, dock)
+			})
+			return d.desktopChanged(desktop), err
+		}
+		if doc, need := d.uncachedRemoteEditForDock(msg.DesktopID, req); need {
+			return profileActionOutcome{finish: func() (profileActionOutcome, error) {
+				if err := d.checkMarkdownEditAllowed(doc); err != nil {
+					return profileActionOutcome{}, err
+				}
+				return apply(&doc)
+			}}, nil
+		}
+		return apply(nil)
 	})
 }
 
-func (d *Daemon) resolvedDesktopTileDock(desktopID string, dock desktopTileDock) (desktopTileDock, error) {
+func (d *Daemon) uncachedRemoteEditDocument(params string) (tileDocument, bool) {
+	if _, named := profiles.ViewNamed(params); named {
+		return tileDocument{}, false
+	}
+	doc, mode, err := d.parseMarkdownTileParams(params)
+	if err != nil || mode != markdownModeEdit || doc.host == "" {
+		return tileDocument{}, false
+	}
+	if cached, _ := d.cachedMarkdownEditCheck(doc); cached {
+		return tileDocument{}, false
+	}
+	return doc, true
+}
+
+func (d *Daemon) uncachedRemoteEditForDock(desktopID string, dock desktopTileDock) (tileDocument, bool) {
+	if dock.tileID == "" || dock.tileKind != string(layouttree.TileKindMarkdown) {
+		return tileDocument{}, false
+	}
+	desktop, err := d.store.GetDesktop(desktopID)
+	if err != nil {
+		return tileDocument{}, false
+	}
+	if existing, docked := tileLeafByID(desktop.Tree, dock.tileID); docked {
+		if existing.TileKind != dock.tileKind || dock.params == "" || dock.params == existing.TileParams {
+			return tileDocument{}, false
+		}
+		shown, _, err := d.parseMarkdownTileParams(existing.TileParams)
+		doc, ok := d.uncachedRemoteEditDocument(dock.params)
+		return doc, ok && err == nil && shown == doc
+	}
+	return d.uncachedRemoteEditDocument(dock.params)
+}
+
+func (d *Daemon) resolvedDesktopTileDock(desktopID string, dock desktopTileDock, verified *tileDocument) (desktopTileDock, error) {
 	if dock.tileID == "" {
 		return dock, profiles.Errorf(profiles.CodeInvalid, "docking a tile needs tile_id")
 	}
@@ -120,7 +165,7 @@ func (d *Daemon) resolvedDesktopTileDock(desktopID string, dock desktopTileDock)
 	}
 	existing, docked := tileLeafByID(desktop.Tree, dock.tileID)
 	if !docked {
-		dock.params, err = d.validatedNewTileParams(desktop.ProfileID, dock.tileKind, dock.params)
+		dock.params, err = d.validatedNewTileParams(desktop.ProfileID, dock.tileKind, dock.params, verified)
 		if err == nil && dock.tileKind == string(layouttree.TileKindSeed) {
 			err = d.requireSeedInProfile(dock.params, desktop.ProfileID, false)
 		}
@@ -132,21 +177,21 @@ func (d *Daemon) resolvedDesktopTileDock(desktopID string, dock desktopTileDock)
 	if dock.sessionID == "" {
 		dock.sessionID = existing.TileSessionID
 	}
-	dock.params, err = d.effectiveTileParams(existing, dock.params)
+	dock.params, err = d.effectiveTileParams(existing, dock.params, verified)
 	if err == nil && dock.tileKind == string(layouttree.TileKindSeed) {
 		err = d.requireSeedInProfile(dock.params, desktop.ProfileID, false)
 	}
 	return dock, err
 }
 
-func (d *Daemon) effectiveTileParams(tile layouttree.TileLeaf, requested string) (string, error) {
+func (d *Daemon) effectiveTileParams(tile layouttree.TileLeaf, requested string, verified *tileDocument) (string, error) {
 	if requested == "" || requested == tile.TileParams {
 		return tile.TileParams, nil
 	}
 	if tile.TileKind == string(layouttree.TileKindMarkdown) {
 		want, wantMode, wantErr := d.parseMarkdownTileParams(requested)
 		if shown, _, err := d.parseMarkdownTileParams(tile.TileParams); wantErr == nil && err == nil && shown == want {
-			if wantMode == markdownModeEdit {
+			if wantMode == markdownModeEdit && (verified == nil || *verified != shown) {
 				if err := d.checkMarkdownEditAllowed(shown); err != nil {
 					return "", err
 				}
@@ -175,7 +220,7 @@ func (d *Daemon) checkedTileSession(desktop profiles.Desktop, sessionID protocol
 	return nil
 }
 
-func (d *Daemon) validatedNewTileParams(profileID, kind, params string) (string, error) {
+func (d *Daemon) validatedNewTileParams(profileID, kind, params string, verified *tileDocument) (string, error) {
 	switch layouttree.TileKind(kind) {
 	case layouttree.TileKindMarkdown:
 		if view, named := profiles.ViewNamed(params); named {
@@ -185,7 +230,7 @@ func (d *Daemon) validatedNewTileParams(profileID, kind, params string) (string,
 		if err != nil {
 			return "", profiles.Errorf(profiles.CodeInvalid, "%v", err)
 		}
-		if mode == markdownModeEdit {
+		if mode == markdownModeEdit && (verified == nil || *verified != document) {
 			if err := d.checkMarkdownEditAllowed(document); err != nil {
 				return "", err
 			}
@@ -232,7 +277,24 @@ type desktopTileUpdate struct {
 	sessionID protocol.SessionID
 }
 
-func (d *Daemon) checkedDesktopTileUpdate(desktopID string, update desktopTileUpdate) (desktopTileUpdate, error) {
+func (d *Daemon) uncachedRemoteEditForUpdate(desktopID string, update desktopTileUpdate) (tileDocument, bool) {
+	if update.tileID == "" || !update.hasParams || update.params == "" {
+		return tileDocument{}, false
+	}
+	desktop, err := d.store.GetDesktop(desktopID)
+	if err != nil {
+		return tileDocument{}, false
+	}
+	tile, found := tileLeafByID(desktop.Tree, update.tileID)
+	if !found || tile.TileKind != string(layouttree.TileKindMarkdown) || update.params == tile.TileParams {
+		return tileDocument{}, false
+	}
+	shown, _, err := d.parseMarkdownTileParams(tile.TileParams)
+	doc, ok := d.uncachedRemoteEditDocument(update.params)
+	return doc, ok && err == nil && shown == doc
+}
+
+func (d *Daemon) checkedDesktopTileUpdate(desktopID string, update desktopTileUpdate, verified *tileDocument) (desktopTileUpdate, error) {
 	if update.tileID == "" || (!update.hasParams && update.sessionID == "") {
 		return update, profiles.Errorf(profiles.CodeInvalid, "updating a tile needs tile_id and tile_params or tile_session_id")
 	}
@@ -262,7 +324,7 @@ func (d *Daemon) checkedDesktopTileUpdate(desktopID string, update desktopTileUp
 			return update, err
 		}
 	}
-	update.params, err = d.effectiveTileParams(tile, update.params)
+	update.params, err = d.effectiveTileParams(tile, update.params, verified)
 	return update, err
 }
 
@@ -283,24 +345,36 @@ func applyDesktopTileUpdate(desktop profiles.Desktop, update desktopTileUpdate) 
 
 func (d *Daemon) handleDesktopUpdateTile(client *wsClient, msg *protocol.DesktopUpdateTileMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		update, err := d.checkedDesktopTileUpdate(msg.DesktopID, desktopTileUpdate{
+		req := desktopTileUpdate{
 			tileID:    strings.TrimSpace(msg.TileID),
 			params:    strings.TrimSpace(protocol.Deref(msg.TileParams)),
 			hasParams: msg.TileParams != nil,
 			sessionID: protocol.TrimID(protocol.Deref(msg.TileSessionID)),
-		})
-		if err != nil {
-			return profileActionOutcome{}, err
 		}
-		desktop, err := d.store.EditDesktopArrangement(msg.DesktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
-			return applyDesktopTileUpdate(desktop, update)
-		})
-		if err == nil && update.hasParams && update.tileKind == string(layouttree.TileKindMarkdown) {
-			if doc, mode, parseErr := d.parseMarkdownTileParams(update.params); parseErr == nil && mode == "" {
-				d.flushLiveDocForDocument(desktop.ProfileID, doc)
-				d.bumpLocalTileDocument(doc)
+		apply := func(verified *tileDocument) (profileActionOutcome, error) {
+			update, err := d.checkedDesktopTileUpdate(msg.DesktopID, req, verified)
+			if err != nil {
+				return profileActionOutcome{}, err
 			}
+			desktop, err := d.store.EditDesktopArrangement(msg.DesktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
+				return applyDesktopTileUpdate(desktop, update)
+			})
+			if err == nil && update.hasParams && update.tileKind == string(layouttree.TileKindMarkdown) {
+				if doc, mode, parseErr := d.parseMarkdownTileParams(update.params); parseErr == nil && mode == "" {
+					d.flushLiveDocForDocument(desktop.ProfileID, doc)
+					d.bumpLocalTileDocument(doc)
+				}
+			}
+			return d.desktopChanged(desktop), err
 		}
-		return d.desktopChanged(desktop), err
+		if doc, need := d.uncachedRemoteEditForUpdate(msg.DesktopID, req); need {
+			return profileActionOutcome{finish: func() (profileActionOutcome, error) {
+				if err := d.checkMarkdownEditAllowed(doc); err != nil {
+					return profileActionOutcome{}, err
+				}
+				return apply(&doc)
+			}}, nil
+		}
+		return apply(nil)
 	})
 }

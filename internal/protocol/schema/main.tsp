@@ -4878,6 +4878,7 @@ model DesktopTileContentMessage {
   host?: string;
   path: string;
   content: string;
+  hash?: string;
   error?: string;
   review?: ReviewBundle;
   view?: ViewDocument;
@@ -4935,23 +4936,47 @@ model TileDocumentReadMessage {
 }
 
 // The app reads a markdown file from the machine that holds it, for a reader
-// that is not a tile, such as the Asks panel.
+// that is not a tile, such as the Asks panel, or for editing a remote markdown tile.
 model TileDocumentReadResultMessage {
   event: "tile_document_read_result";
   request_id?: string;
   success: boolean;
   content?: string;
+  hash?: string;
   error?: string;
 }
 
 model TileDocument {
   content: string;
+  hash?: string;
   version: safeint;
   error?: string;
   // Present for a review document.
   review?: ReviewBundle;
   // Present for a view while views_enabled is on.
   view?: ViewDocument;
+}
+
+// Hash-CAS write of a markdown tile document on the machine that holds it.
+@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
+model TileDocumentWriteMessage {
+  cmd: "tile_document_write";
+  host?: string;
+  path: string;
+  content: string;
+  base_hash?: string; // omitted = create-only; present = hash-CAS edit
+  request_id?: string;
+}
+
+model TileDocumentWriteResultMessage {
+  event: "tile_document_write_result";
+  request_id?: string;
+  success: boolean;
+  hash?: string;
+  version?: safeint;
+  conflict?: boolean;
+  current_hash?: string;
+  error?: string;
 }
 
 // A view, checked on the machine that holds its file, with the values of the

@@ -146,6 +146,7 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdGetRepoInfo:                commandMetadata(false, true),
 	protocol.CmdTileAssetRead:              commandMetadata(false, false),
 	protocol.CmdTileDocumentRead:           commandMetadata(false, false),
+	protocol.CmdTileDocumentWrite:          commandMetadata(false, true),
 	protocol.CmdChatWatch:                  commandMetadata(false, false),
 	protocol.CmdCourierAck:                 commandMetadata(false, false),
 	protocol.CmdCourierClose:               commandMetadata(false, false),

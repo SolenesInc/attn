@@ -1296,3 +1296,252 @@ fn sync_epoch() -> u64 { 42 }
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn outpost_markdown_tile_edits_saves_handles_conflict_and_follows_remote_changes() {
+    let host = "outpost-far";
+    let path = "/srv/notes/plan.md";
+    let read_params = json!({ "host": host, "path": path }).to_string();
+    let edit_params = json!({ "host": host, "path": path, "mode": "edit" }).to_string();
+    let disk = Disk::with(&[]);
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "m",
+        "tile_kind": "markdown",
+        "tile_params": read_params,
+        "tile_session_id": "s-a",
+    });
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), tile])));
+    let _drafts = super::agent::serve_annotations_with(&world, Vec::new());
+
+    let writes: std::sync::Arc<std::sync::Mutex<Vec<Value>>> = Default::default();
+    let next_conflict: std::sync::Arc<std::sync::Mutex<Option<String>>> = Default::default();
+    let fail_writes: std::sync::Arc<std::sync::Mutex<Option<String>>> = Default::default();
+    let writes_seen = writes.clone();
+    let conflict_flag = next_conflict.clone();
+    let fail_flag = fail_writes.clone();
+    world.daemon.on("tile_document_write", move |cmd| {
+        writes_seen.lock().unwrap().push(cmd.clone());
+        let id = cmd.get("request_id").cloned().unwrap_or(Value::Null);
+        if let Some(err) = fail_flag.lock().unwrap().clone() {
+            return Some(json!({
+                "event": "tile_document_write_result",
+                "request_id": id,
+                "success": false,
+                "error": err,
+            }));
+        }
+        if let Some(cur) = conflict_flag.lock().unwrap().take() {
+            return Some(json!({
+                "event": "tile_document_write_result",
+                "request_id": id,
+                "success": true,
+                "conflict": true,
+                "current_hash": cur,
+            }));
+        }
+        Some(json!({
+            "event": "tile_document_write_result",
+            "request_id": id,
+            "success": true,
+            "hash": "h-saved",
+        }))
+    });
+
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        host: Some(host.into()),
+        path: path.into(),
+        content: "# Remote Plan\n\nAlpha line.\n".into(),
+        hash: Some("h-1".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+
+    world.gesture(|d| d.click(Target::key("tile.m.document.mode.edit")));
+    world.settle();
+    let switched = world.daemon.sent_of("desktop_update_tile").pop().unwrap();
+    let switched_params: Value =
+        serde_json::from_str(switched["tile_params"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        switched_params,
+        json!({ "host": host, "path": path, "mode": "edit" })
+    );
+
+    let edit_tree = row(vec![
+        pane("a"),
+        json!({
+            "type": "tile",
+            "tile_id": "m",
+            "tile_kind": "markdown",
+            "tile_params": edit_params,
+            "tile_session_id": "s-a",
+        }),
+    ]);
+    let mut edit_desktop = desktop(edit_tree, 2);
+    edit_desktop.active_pane_id = "m".into();
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: DESKTOP.into(),
+            ..Profile::default()
+        },
+        desktops: vec![edit_desktop],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+
+    assert!(
+        world.daemon.sent_of("fs_watch").is_empty(),
+        "remote outpost tile relies on tile_documents_watch instead of local fs_watch"
+    );
+    assert!(shows_line(&world, "Alpha line."));
+
+    *next_conflict.lock().unwrap() = Some("h-remote-2".into());
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.m.editor.line.2"));
+        d.type_text("!");
+    });
+    world.advance(Duration::from_secs(2));
+    world.settle();
+    assert_eq!(writes.lock().unwrap().len(), 1);
+    assert_eq!(writes.lock().unwrap()[0]["host"], json!(host));
+    assert_eq!(writes.lock().unwrap()[0]["path"], json!(path));
+    assert_eq!(writes.lock().unwrap()[0]["base_hash"], json!("h-1"));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.m.document.overwrite"))
+            .is_some(),
+        "stale base_hash shows conflict banner:\n{}",
+        world.screen()
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.document.overwrite")));
+    world.settle();
+    assert_eq!(writes.lock().unwrap().len(), 2);
+    assert_eq!(writes.lock().unwrap()[1]["base_hash"], json!("h-remote-2"));
+    assert_eq!(
+        writes.lock().unwrap()[1]["content"],
+        json!("# Remote Plan\n\nAlpha line.!\n")
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.m.editor.line.2"));
+        d.type_text("!");
+    });
+    world.advance(Duration::from_secs(1));
+    world.settle();
+    assert_eq!(writes.lock().unwrap().len(), 3);
+    assert_eq!(writes.lock().unwrap()[2]["base_hash"], json!("h-saved"));
+    assert_eq!(
+        writes.lock().unwrap()[2]["content"],
+        json!("# Remote Plan\n\nAlpha line.!!\n")
+    );
+
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        host: Some(host.into()),
+        path: path.into(),
+        content: "# Remote Plan\n\nUpdated on outpost.\n".into(),
+        hash: Some("h-remote-3".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+    assert!(
+        shows_line(&world, "Updated on outpost."),
+        "clean remote edit tile reloads from desktop_tile_content push:\n{}",
+        world.screen()
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.m.editor.line.2"));
+        d.press("home");
+        d.press("shift+right");
+        d.press("shift+right");
+        d.press("shift+right");
+    });
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.delete-chip")));
+    world.settle();
+    let saved = world
+        .daemon
+        .sent_of("markdown_annotations_save")
+        .pop()
+        .expect("annotation save sent");
+    let doc_uri = saved["document_uri"].as_str().unwrap_or_default();
+    assert_eq!(
+        doc_uri, "attn://file/%2Fsrv%2Fnotes%2Fplan.md?host=outpost-far",
+        "remote editor annotations keep outpost host in draft URI"
+    );
+
+    *fail_writes.lock().unwrap() = Some("far is unreachable".into());
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.m.editor.line.2"));
+        d.type_text(" draft");
+    });
+    world.settle();
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        host: Some(host.into()),
+        path: path.into(),
+        content: String::new(),
+        error: Some("far is unreachable".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+    assert!(
+        world.screen().to_string().contains("draft")
+            && world.screen().to_string().contains("far is unreachable"),
+        "outpost disconnect preserves unsaved remote edits and surfaces the error:\n{}",
+        world.screen()
+    );
+
+    world.advance(Duration::from_secs(5));
+    world.settle();
+    assert_eq!(
+        writes.lock().unwrap().len(),
+        3,
+        "offline remote tile must not retry-storm tile_document_write"
+    );
+    assert!(
+        world.runtime_is_at_rest(),
+        "offline remote tile stays at rest with no repeating autosave timer"
+    );
+
+    *fail_writes.lock().unwrap() = None;
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        host: Some(host.into()),
+        path: path.into(),
+        content: "# Remote Plan\n\nUpdated on outpost.\n".into(),
+        hash: Some("h-remote-3".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+    assert!(
+        !world.screen().to_string().contains("far is unreachable"),
+        "reconnect clears stale disconnect error:\n{}",
+        world.screen()
+    );
+    world.advance(Duration::from_secs(1));
+    world.settle();
+    assert_eq!(writes.lock().unwrap().len(), 4);
+    assert_eq!(writes.lock().unwrap()[3]["base_hash"], json!("h-remote-3"));
+    assert_eq!(
+        writes.lock().unwrap()[3]["content"],
+        json!("# Remote Plan\n\nUpdated on outpost. draft\n")
+    );
+    world.advance(Duration::from_secs(3));
+    world.settle();
+    assert!(world.runtime_is_at_rest());
+}

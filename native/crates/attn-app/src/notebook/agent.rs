@@ -73,17 +73,18 @@ fn session_of<'a>(
 
 pub(crate) fn open_file_uri(facts: &Facts, notebook: &Notebook, id: &SurfaceId) -> Option<String> {
     let open = notebook.surface(id)?.open()?;
-    let root = match &open.home {
-        Home::Folder(root) => Some(root.clone()),
-        Home::Notebook(root) => root.clone().or_else(|| super::notebook_root_of(facts)),
-    }?;
-    Some(
-        Source::File {
-            path: format!("{}/{}", root.trim_end_matches('/'), open.path),
-            host: None,
+    let (path, host) = match &open.home {
+        Home::Folder(root) => (super::model::join_posix(root, &open.path), None),
+        Home::Notebook(root) => {
+            let root = root.clone().or_else(|| super::notebook_root_of(facts))?;
+            (super::model::join_posix(&root, &open.path), None)
         }
-        .uri(),
-    )
+        Home::Remote { host, root } => (
+            super::model::join_posix(root, &open.path),
+            Some(host.clone()),
+        ),
+    };
+    Some(Source::File { path, host }.uri())
 }
 
 /// What the status line of surface `id` shows of its agent, whose place names `placed`.
@@ -568,7 +569,7 @@ pub(crate) fn queue_mark(
 fn persist_mark(
     state: &mut State,
     id: &SurfaceId,
-    file: String,
+    source: Source,
     mark: attn_protocol::MarkdownAnnotation,
     restore: Option<Comment>,
     tx: &mut Tx,
@@ -576,10 +577,7 @@ fn persist_mark(
     let answered = id.clone();
     crate::markdown::drafts::add_mark(
         state,
-        Source::File {
-            path: file,
-            host: None,
-        },
+        source,
         mark,
         move |state, result, tx| {
             let Err(why) = result else {
@@ -622,13 +620,20 @@ fn quoted(passage: &str) -> String {
     }
 }
 
-/// The file surface `id`'s note is, on this machine.
-fn file_of(state: &State, open: &Open) -> Option<String> {
-    let root = match &open.home {
-        Home::Folder(root) => Some(root.clone()),
-        Home::Notebook(root) => root.clone().or_else(|| super::notebook_root(state)),
-    }?;
-    Some(format!("{}/{}", root.trim_end_matches('/'), open.path))
+/// The file source surface `id`'s note lives at (local or on an outpost).
+fn file_of(state: &State, open: &Open) -> Option<Source> {
+    let (path, host) = match &open.home {
+        Home::Folder(root) => (super::model::join_posix(root, &open.path), None),
+        Home::Notebook(root) => {
+            let root = root.clone().or_else(|| super::notebook_root(state))?;
+            (super::model::join_posix(&root, &open.path), None)
+        }
+        Home::Remote { host, root } => (
+            super::model::join_posix(root, &open.path),
+            Some(host.clone()),
+        ),
+    };
+    Some(Source::File { path, host })
 }
 
 /// Saves the comment of surface `id` into the note's batch annotation draft without sending.

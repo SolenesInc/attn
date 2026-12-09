@@ -106,6 +106,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdTileDocumentsWatch:         decodeInto[TileDocumentsWatchMessage],
 	CmdTileDocumentChanged:        decodeInto[TileDocumentChangedMessage],
 	CmdTileDocumentRead:           decodeInto[TileDocumentReadMessage],
+	CmdTileDocumentWrite:          decodeInto[TileDocumentWriteMessage],
 	CmdChatWatch:                  decodeInto[ChatWatchMessage],
 	CmdCourierAck:                 decodeInto[CourierAckMessage],
 	CmdCourierClose:               decodeInto[CourierCloseMessage],

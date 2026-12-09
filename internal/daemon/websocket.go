@@ -1352,6 +1352,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleTileAssetReadWS(client, msg.(*protocol.TileAssetReadMessage))
 	case protocol.CmdTileDocumentRead:
 		d.handleTileDocumentReadWS(client, msg.(*protocol.TileDocumentReadMessage))
+	case protocol.CmdTileDocumentWrite:
+		d.handleTileDocumentWriteWS(client, msg.(*protocol.TileDocumentWriteMessage))
 	case protocol.CmdViewAnswer:
 		d.handleViewAnswer(client, msg.(*protocol.ViewAnswerMessage))
 	case protocol.CmdViewSend:

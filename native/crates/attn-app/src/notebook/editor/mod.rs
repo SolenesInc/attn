@@ -1195,6 +1195,13 @@ impl Editor {
             .collect()
     }
 
+    pub(crate) fn image_sources(&self) -> impl Iterator<Item = &str> {
+        self.kinds().iter().filter_map(|k| match k {
+            LineKind::Image { src, .. } => Some(src.as_str()),
+            _ => None,
+        })
+    }
+
     /// The notes the document's links point at that nobody asked about yet.
     pub(crate) fn unchecked_links(&self) -> Vec<String> {
         let mut paths = std::collections::BTreeSet::new();

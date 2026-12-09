@@ -95,12 +95,8 @@ func (d *Daemon) tileDocumentOf(profileID, params string) (tileDocument, error) 
 	return d.markdownTileDocument(params)
 }
 
-func (d *Daemon) storedTileParams(document tileDocument) string {
-	return d.storedTileParamsWithMode(document, "")
-}
-
 func (d *Daemon) storedTileParamsWithMode(document tileDocument, mode string) string {
-	if document.host != "" || mode != markdownModeEdit {
+	if mode != markdownModeEdit {
 		mode = ""
 	}
 	encoded, _ := json.Marshal(locatedTileDocument{Host: d.machineFor(document.host).ID(), Path: document.path, Mode: mode})
@@ -115,7 +111,7 @@ func (d *Daemon) wireTileParamsWithMode(document tileDocument, mode string) stri
 		}
 		return document.path
 	}
-	return d.storedTileParams(document)
+	return d.storedTileParamsWithMode(document, mode)
 }
 
 func (d *Daemon) markdownTileID(document tileDocument) string {
@@ -148,19 +144,50 @@ func (d *Daemon) bumpLocalTileDocument(document tileDocument) {
 	}
 }
 
+func (d *Daemon) cachedMarkdownEditCheck(document tileDocument) (bool, error) {
+	d.desktopTiles.mu.Lock()
+	held := d.desktopTiles.documents[document]
+	cached := held != nil && held.serial > 0 && held.err == nil
+	blocked := cached && (held.review != nil || held.view != nil)
+	d.desktopTiles.mu.Unlock()
+	if !cached {
+		return false, nil
+	}
+	if blocked {
+		return true, profiles.Errorf(profiles.CodeInvalid, "a review document or view cannot open in edit mode")
+	}
+	return true, nil
+}
+
 func (d *Daemon) checkMarkdownEditAllowed(document tileDocument) error {
-	if document.host != "" {
-		return profiles.Errorf(profiles.CodeInvalid, "an outpost markdown tile cannot open in edit mode")
+	if cached, err := d.cachedMarkdownEditCheck(document); cached {
+		return err
 	}
 	if d.router() == nil {
 		return nil
 	}
-	opened, err := Call[protocol.TileDocument](d.life.Context(), d.router(), protocol.TileDocumentReadMessage{
+	read := protocol.TileDocumentReadMessage{
 		Cmd:  protocol.CmdTileDocumentRead,
 		Path: document.path,
-	})
-	if err != nil {
-		return nil
+	}
+	var (
+		opened protocol.TileDocument
+		err    error
+	)
+	if document.host != "" {
+		read.Host = protocol.Ptr(document.host)
+		opened, err = callMachine[protocol.TileDocument](d, d.life.Context(), read)
+		if err != nil {
+			return profiles.Errorf(profiles.CodeUnavailable, "%v", d.tileDocumentError(document.host, err))
+		}
+		if opened.Error != nil {
+			return profiles.Errorf(profiles.CodeUnavailable, "%s", *opened.Error)
+		}
+	} else {
+		opened, err = Call[protocol.TileDocument](d.life.Context(), d.router(), read)
+		if err != nil {
+			return nil
+		}
 	}
 	if opened.Review != nil || opened.View != nil {
 		return profiles.Errorf(profiles.CodeInvalid, "a review document or view cannot open in edit mode")
@@ -295,7 +322,7 @@ func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.Se
 		found.problems = openProblems(d.withUnkeptStoreProblem(opened.View, document, location.profileID))
 		found.commands = d.scopeViewCommands(opened.View, document, location.profileID).Commands
 	}
-	if host != "" || opened.Review != nil || opened.View != nil {
+	if opened.Review != nil || opened.View != nil {
 		mode = ""
 	}
 	if host == "" && mode == "" {

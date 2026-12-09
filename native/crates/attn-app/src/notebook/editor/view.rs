@@ -411,7 +411,7 @@ fn wrap_indented(
 
 fn line_row(
     editor: &Editor,
-    (pictures, place): (&crate::markdown::Pictures, &(Option<String>, String)),
+    (pictures, place): (&crate::markdown::Pictures, &crate::notebook::EditorPlace),
     marks: RowMarks<'_>,
     key: &str,
     i: usize,
@@ -1117,15 +1117,32 @@ fn mermaid_block(
 /// it could not be found.
 fn image_row(
     max_width: f32,
-    (pictures, (root, dir)): (&crate::markdown::Pictures, &(Option<String>, String)),
+    (pictures, place): (&crate::markdown::Pictures, &crate::notebook::EditorPlace),
     alt: &str,
     src: &str,
     t: &Tokens,
 ) -> El {
     let name = if alt.is_empty() { src } else { alt }.to_owned();
-    let found = match Editor::note_of(src, dir) {
-        Some(path) => pictures.of_notebook(root.as_deref()).get(&path).cloned(),
-        None => Some(None),
+    let found = if let Some(host) = place.host.as_deref() {
+        place
+            .doc_abs
+            .as_deref()
+            .and_then(|doc| crate::markdown::links::resolve(doc, src))
+            .and_then(|target| match target {
+                crate::markdown::links::Target::Local(abs) => {
+                    Some(pictures.of(Some(host)).get(&abs).cloned())
+                }
+                _ => None,
+            })
+            .unwrap_or(Some(None))
+    } else {
+        match Editor::note_of(src, &place.dir) {
+            Some(path) => pictures
+                .of_notebook(place.root.as_deref())
+                .get(&path)
+                .cloned(),
+            None => Some(None),
+        }
     };
     let body = match found {
         Some(Some(image)) => {

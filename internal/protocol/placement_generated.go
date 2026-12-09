@@ -233,6 +233,7 @@ var Placements = map[string][]Placement{
 	"tile_asset_read":                {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"tile_document_changed":          {Placement{LocatorHome, ""}},
 	"tile_document_read":             {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
+	"tile_document_write":            {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"tile_documents_watch":           {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"transcript_activity":            {Placement{LocatorSession, "session_id"}},
 	"unregister":                     {Placement{LocatorHome, ""}},
@@ -2850,6 +2851,24 @@ func (m TileDocumentReadMessage) Placement() Placement {
 }
 
 func (m TileDocumentReadMessage) Locate() string {
+	if m.Host != nil {
+		return string(*m.Host)
+	}
+	return ""
+}
+
+func (TileDocumentWriteMessage) CommandName() string {
+	return "tile_document_write"
+}
+
+func (m TileDocumentWriteMessage) Placement() Placement {
+	if m.Host != nil {
+		return Placement{LocatorMachine, "host"}
+	}
+	return Placement{LocatorHere, ""}
+}
+
+func (m TileDocumentWriteMessage) Locate() string {
 	if m.Host != nil {
 		return string(*m.Host)
 	}

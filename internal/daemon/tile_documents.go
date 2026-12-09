@@ -2,18 +2,23 @@ package daemon
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/victorarias/attn/internal/fsdoc"
+	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/review"
@@ -154,6 +159,46 @@ func (w *tileDocumentWatch) observe(kinds documentKinds, now time.Time) []protoc
 	return changed
 }
 
+func (w *tileDocumentWatch) bumpWritten(filePath string, content []byte, kinds documentKinds, now time.Time) (int, []protocol.TileDocumentVersion) {
+	sig := statSig(filePath)
+	if !sig.missing {
+		sig.hash = sha256.Sum256(content)
+		sig.hasHash = true
+		sig.hashCheckedAt = now
+	}
+	text := string(content)
+	isSpecial := (kinds.view && viewlang.IsView(text)) || review.IsReview(text)
+
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	doc := w.watched[filePath]
+	if doc == nil {
+		return 0, nil
+	}
+	wasSpecial := len(doc.shown) > 0
+	alreadyObserved := doc.sig.missing == sig.missing &&
+		doc.sig.mod == sig.mod &&
+		doc.sig.size == sig.size &&
+		doc.sig.hasHash == sig.hasHash &&
+		doc.sig.hash == sig.hash &&
+		doc.kinds == kinds
+	if alreadyObserved {
+		if isSpecial || wasSpecial {
+			return 0, nil
+		}
+		return doc.version, nil
+	}
+	doc.sig = sig
+	w.versions++
+	doc.version = w.versions
+	if isSpecial || wasSpecial {
+		doc.watchShown(filePath, kinds, now)
+		return 0, []protocol.TileDocumentVersion{{Path: filePath, Version: doc.version}}
+	}
+	doc.kinds = kinds
+	return doc.version, nil
+}
+
 // bump gives each watched document of paths a new version, so its tile reads
 // it again.
 func (w *tileDocumentWatch) bump(paths []string) []protocol.TileDocumentVersion {
@@ -249,6 +294,7 @@ func (d *Daemon) readTileDocument(ctx context.Context, msg protocol.TileDocument
 		answer.Error = protocol.Ptr(err.Error())
 		return answer, nil
 	}
+	answer.Hash = protocol.Ptr(notebook.Hash([]byte(content)))
 	kinds := d.documentKinds()
 	if kinds.view && viewlang.IsView(content) {
 		d.releaseCodeNavigation(msg.Path)
@@ -319,7 +365,109 @@ func (d *Daemon) handleTileDocumentReadWS(client *wsClient, msg *protocol.TileDo
 		default:
 			result.Success = true
 			result.Content = protocol.Ptr(document.Content)
+			result.Hash = document.Hash
 		}
+		d.sendToClient(client, &result)
+	})
+}
+
+func (d *Daemon) allowedTileWriteDir(dir string) error {
+	_, err := normalizeExternalRoot(dir)
+	if err == nil {
+		return nil
+	}
+	canonDir := canonicalizeForComparison(dir)
+	for root := range d.notebookRoots() {
+		canonRoot := canonicalizeForComparison(root)
+		if canonDir == canonRoot || strings.HasPrefix(canonDir, canonRoot+string(filepath.Separator)) {
+			return nil
+		}
+	}
+	return err
+}
+
+func (d *Daemon) writeTileDocument(_ context.Context, msg protocol.TileDocumentWriteMessage) (protocol.TileDocumentWriteResultMessage, error) {
+	if !filepath.IsAbs(msg.Path) {
+		return protocol.TileDocumentWriteResultMessage{}, fmt.Errorf("the path must be absolute: %s", msg.Path)
+	}
+	raw := []byte(msg.Content)
+	if len(raw) > maxMarkdownBytes {
+		return protocol.TileDocumentWriteResultMessage{}, fmt.Errorf("file is too large to write (%d bytes, max %d)", len(raw), maxMarkdownBytes)
+	}
+	clean := filepath.Clean(msg.Path)
+	dir := filepath.Dir(clean)
+	if err := d.allowedTileWriteDir(dir); err != nil {
+		return protocol.TileDocumentWriteResultMessage{}, err
+	}
+	base := filepath.Base(clean)
+	store := d.fsStore(dir).WithDotPaths()
+	var (
+		hash     string
+		conflict *fsdoc.Conflict
+		err      error
+	)
+	d.mutateRoot(dir, func() []notebook.SelfWrite {
+		hash, conflict, err = store.Write(base, raw, protocol.Deref(msg.BaseHash))
+		if err != nil || conflict != nil {
+			return nil
+		}
+		return []notebook.SelfWrite{{Rel: base, Hash: hash}}
+	})
+	if err != nil {
+		return protocol.TileDocumentWriteResultMessage{}, err
+	}
+	result := protocol.TileDocumentWriteResultMessage{
+		Event:   protocol.EventTileDocumentWriteResult,
+		Success: true,
+	}
+	if conflict != nil {
+		result.Conflict = protocol.Ptr(true)
+		if conflict.CurrentHash != "" {
+			result.CurrentHash = protocol.Ptr(conflict.CurrentHash)
+		}
+		return result, nil
+	}
+	result.Hash = protocol.Ptr(hash)
+	d.broadcastFsChanged(dir, originUI, base)
+	version, changed := d.tileDocuments.bumpWritten(clean, raw, d.documentKinds(), time.Now())
+	if version > 0 {
+		result.Version = protocol.Ptr(version)
+	}
+	if len(changed) > 0 {
+		d.life.Go("reportTileDocuments", func() {
+			d.reportTileDocuments(changed)
+		})
+	}
+	return result, nil
+}
+
+func (d *Daemon) handleTileDocumentWriteWS(client *wsClient, msg *protocol.TileDocumentWriteMessage) {
+	if !client.isTrustedAppClient() {
+		d.sendToClient(client, &protocol.TileDocumentWriteResultMessage{
+			Event:     protocol.EventTileDocumentWriteResult,
+			RequestID: msg.RequestID,
+			Error:     protocol.Ptr("tile document write requires the authenticated attn app client"),
+		})
+		return
+	}
+	d.life.Go("handleTileDocumentWriteWS", func() {
+		result, err := Call[protocol.TileDocumentWriteResultMessage](d.life.Context(), d.router(), *msg)
+		if err != nil {
+			result = protocol.TileDocumentWriteResultMessage{
+				Event: protocol.EventTileDocumentWriteResult,
+				Error: protocol.Ptr(d.tileDocumentError(protocol.Deref(msg.Host), err).Error()),
+			}
+		} else if result.Success && !protocol.Deref(result.Conflict) && result.Version != nil {
+			host := protocol.Deref(msg.Host)
+			docPath := msg.Path
+			if host == "" {
+				docPath = filepath.Clean(docPath)
+			} else {
+				docPath = path.Clean(docPath)
+			}
+			d.recordWrittenTileDocument(tileDocument{host: host, path: docPath}, msg.Content, protocol.Deref(result.Hash), *result.Version)
+		}
+		result.RequestID = msg.RequestID
 		d.sendToClient(client, &result)
 	})
 }

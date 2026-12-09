@@ -1,11 +1,16 @@
 package daemon_test
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"golang.org/x/crypto/ssh"
+
+	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -216,57 +221,111 @@ func TestRecentFilesIsolatesProfilesAfterSessionUnregistersAndPreservesSharedFil
 	}
 }
 
-func TestOutpostMarkdownTileRefusesEditModeOnDockAndUpdate(t *testing.T) {
-	w := newWorld(t)
-	app := w.App()
-	desk := currentDesktop(t, w)
-	remoteEdit, _ := json.Marshal(map[string]string{
-		"host": "outpost-far",
-		"path": "/remote/plan.md",
-		"mode": "edit",
-	})
-	remoteRead, _ := json.Marshal(map[string]string{
-		"host": "outpost-far",
-		"path": "/remote/plan.md",
-	})
-	docked := testworld.Request(app, protocol.DesktopDockTileMessage{
-		Cmd:        protocol.CmdDesktopDockTile,
-		RequestID:  "dock-remote-edit",
-		DesktopID:  desk.ID,
-		TileID:     "tile-remote",
-		TileKind:   "markdown",
-		TileParams: protocol.Ptr(string(remoteEdit)),
-	}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
-		return r.RequestID == "dock-remote-edit"
-	})
-	if docked.Success || !strings.Contains(protocol.Deref(docked.Error), "outpost markdown tile cannot open in edit mode") {
-		t.Fatalf("desktop_dock_tile = %+v, want outpost edit refusal", docked)
-	}
+func TestOutpostMarkdownTileAllowsEditModeAndRefusesReview(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+			bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
+				var call struct {
+					Cmd  string `json:"cmd"`
+					Path string `json:"path"`
+				}
+				if err := json.Unmarshal(raw, &call); err != nil {
+					return nil, err
+				}
+				switch call.Cmd {
+				case protocol.CmdTileDocumentRead:
+					if strings.HasSuffix(call.Path, "review.md") {
+						return protocol.TileDocument{
+							Content: "---\nattn: review\n---\n# Review\n",
+							Version: 1,
+							Review:  &protocol.ReviewBundle{},
+						}, nil
+					}
+					return protocol.TileDocument{Content: "# Remote plan\n", Version: 1}, nil
+				case protocol.CmdTileDocumentsWatch:
+					return protocol.TileDocumentVersions{Documents: []protocol.TileDocumentVersion{}}, nil
+				}
+				return struct{}{}, nil
+			})
+		}})
+		app := w.App()
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
+		}).Outposts[0].ID
 
-	dockedRead := testworld.Request(app, protocol.DesktopDockTileMessage{
-		Cmd:        protocol.CmdDesktopDockTile,
-		RequestID:  "dock-remote-read",
-		DesktopID:  desk.ID,
-		TileID:     "tile-remote",
-		TileKind:   "markdown",
-		TileParams: protocol.Ptr(string(remoteRead)),
-	}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
-		return r.RequestID == "dock-remote-read"
-	})
-	if !dockedRead.Success {
-		t.Fatalf("docking remote markdown tile in read mode failed: %+v", dockedRead)
-	}
+		desk := currentDesktop(t, w)
+		remoteEdit, _ := json.Marshal(map[string]string{
+			"host": host,
+			"path": "/remote/plan.md",
+			"mode": "edit",
+		})
+		remoteReviewEdit, _ := json.Marshal(map[string]string{
+			"host": host,
+			"path": "/remote/review.md",
+			"mode": "edit",
+		})
+		docked := testworld.Request(app, protocol.DesktopDockTileMessage{
+			Cmd:        protocol.CmdDesktopDockTile,
+			RequestID:  "dock-remote-edit",
+			DesktopID:  desk.ID,
+			TileID:     "tile-remote",
+			TileKind:   "markdown",
+			TileParams: protocol.Ptr(string(remoteEdit)),
+		}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
+			return r.RequestID == "dock-remote-edit"
+		})
+		if !docked.Success {
+			t.Fatalf("docking plain outpost markdown tile in edit mode failed: %+v", docked)
+		}
+		var foundEdit bool
+		for _, tile := range desktopTree(t, currentDesktop(t, w)).tiles() {
+			if tile.TileID != "tile-remote" {
+				continue
+			}
+			var parsed struct {
+				Host string `json:"host"`
+				Path string `json:"path"`
+				Mode string `json:"mode"`
+			}
+			if err := json.Unmarshal([]byte(tile.TileParams), &parsed); err != nil || parsed.Host != host || parsed.Path != "/remote/plan.md" || parsed.Mode != "edit" {
+				t.Fatalf("wire tile_params for tile-remote = %q, want host=%q path=%q mode=edit (err=%v)", tile.TileParams, host, "/remote/plan.md", err)
+			}
+			foundEdit = true
+		}
+		if !foundEdit {
+			t.Fatalf("tile-remote missing from current desktop")
+		}
 
-	updated := testworld.Request(app, protocol.DesktopUpdateTileMessage{
-		Cmd:        protocol.CmdDesktopUpdateTile,
-		RequestID:  "upd-remote-edit",
-		DesktopID:  desk.ID,
-		TileID:     "tile-remote",
-		TileParams: protocol.Ptr(string(remoteEdit)),
-	}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
-		return r.RequestID == "upd-remote-edit"
+		remoteReviewRead, _ := json.Marshal(map[string]string{
+			"host": host,
+			"path": "/remote/review.md",
+		})
+		dockedReview := testworld.Request(app, protocol.DesktopDockTileMessage{
+			Cmd:        protocol.CmdDesktopDockTile,
+			RequestID:  "dock-remote-review-read",
+			DesktopID:  desk.ID,
+			TileID:     "tile-remote-review",
+			TileKind:   "markdown",
+			TileParams: protocol.Ptr(string(remoteReviewRead)),
+		}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
+			return r.RequestID == "dock-remote-review-read"
+		})
+		if !dockedReview.Success {
+			t.Fatalf("docking outpost review tile in read mode failed: %s", protocol.Deref(dockedReview.Error))
+		}
+
+		updated := testworld.Request(app, protocol.DesktopUpdateTileMessage{
+			Cmd:        protocol.CmdDesktopUpdateTile,
+			RequestID:  "upd-remote-review-edit",
+			DesktopID:  desk.ID,
+			TileID:     "tile-remote-review",
+			TileParams: protocol.Ptr(string(remoteReviewEdit)),
+		}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool {
+			return r.RequestID == "upd-remote-review-edit"
+		})
+		if updated.Success || !strings.Contains(protocol.Deref(updated.Error), "review document or view cannot open in edit mode") {
+			t.Fatalf("updating outpost review tile to edit mode (error=%q) = %+v, want refusal", protocol.Deref(updated.Error), updated)
+		}
 	})
-	if updated.Success || !strings.Contains(protocol.Deref(updated.Error), "outpost markdown tile cannot open in edit mode") {
-		t.Fatalf("desktop_update_tile = %+v, want outpost edit refusal", updated)
-	}
 }

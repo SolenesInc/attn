@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "e02c0795825c";
+pub const PROTOCOL_VERSION: &str = "f81cdd4601c5";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -5332,6 +5332,8 @@ pub struct DesktopTileContentMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub path: String,
@@ -16137,6 +16139,8 @@ pub struct TileDocument {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<ReviewBundle>,
     pub version: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16185,6 +16189,8 @@ pub struct TileDocumentReadResultMessage {
     pub error: Option<String>,
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub success: bool,
 }
@@ -16207,6 +16213,55 @@ pub struct TileDocumentVersion {
 pub struct TileDocumentVersions {
     #[serde(deserialize_with = "null_as_default")]
     pub documents: Vec<TileDocumentVersion>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TileDocumentWriteMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_hash: Option<String>,
+    pub cmd: String,
+    pub content: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+}
+
+impl TileDocumentWriteMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "tile_document_write".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TileDocumentWriteResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub success: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i64>,
+}
+
+impl TileDocumentWriteResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "tile_document_write_result".to_string(),
+            ..Self::default()
+        }
+    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TileDocumentsWatchMessage {

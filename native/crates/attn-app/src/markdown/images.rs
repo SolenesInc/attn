@@ -274,6 +274,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         .then(|| state.window.asks.selected.clone())
         .flatten();
     let notebook = crate::notebook::images(state);
+    let remote_notebook_key = crate::notebook::remote_images_key(state);
     let nb_root = crate::notebook::notebook_root(state);
     let seeds = crate::garden::read_bodies(state);
     let panel = crate::asks::panel::shown_markdown(state);
@@ -285,6 +286,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         std::sync::Arc::as_ptr(&state.facts.asks) as usize,
         &shown_ask,
         &notebook,
+        remote_notebook_key,
         &nb_root,
     ));
     if state.pictures.followed != Some(followed) {
@@ -310,7 +312,12 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
                 None
             };
             let read = hash(&(&c.path, &host, &tile_nb_root, &c.content, &stops));
-            let fresh = state.pictures.documents.get(key) != Some(&read);
+            let self_write = c
+                .hash
+                .as_deref()
+                .filter(|h| !h.is_empty())
+                .is_some_and(|h| crate::notebook::remote_saved_hash(state, &key.tile) == Some(h));
+            let fresh = state.pictures.documents.get(key) != Some(&read) && !self_write;
             documents.insert(key.clone(), read);
             let source: std::borrow::Cow<str> = match &c.view {
                 Some(view) => crate::view::shown_markdown(view).into(),
@@ -391,6 +398,15 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             }
             seen.insert(root, changes);
             wanted.entry(source).or_default();
+        }
+        for (tile, host, path) in crate::notebook::remote_images(state) {
+            wanted
+                .entry(Source {
+                    reader: Reader::Tile { host: Some(host) },
+                    path,
+                })
+                .or_default()
+                .insert(Shows::Tile(tile));
         }
         state.pictures.notebook_changes = seen;
         state
