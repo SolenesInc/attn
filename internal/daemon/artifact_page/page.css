@@ -4,15 +4,20 @@ body { display: flex; flex-direction: column; font: 13px/1.4 system-ui, sans-ser
 header { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid color-mix(in srgb, CanvasText 20%, transparent); }
 #version { opacity: 0.7; }
 #said { flex: 1; text-align: right; opacity: 0.8; }
-#unshown { color: #b45309; }
 button { font: inherit; padding: 3px 10px; border: 1px solid color-mix(in srgb, CanvasText 35%, transparent); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: default; }
-#send, #newer { background: #f5a524; border-color: #f5a524; color: #111; }
+#send, #newer, #boxsend { background: #f5a524; border-color: #f5a524; color: #111; }
 #gathered { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; margin: 0; padding: 6px 10px 6px 32px; max-height: 30%; overflow: auto; background: Canvas; border-top: 1px solid color-mix(in srgb, CanvasText 20%, transparent); }
-#gathered li { padding: 2px 0; }
+#gathered li { padding: 2px 0; white-space: pre-line; }
 #gathered q { opacity: 0.7; quotes: none; }
 #gathered button { margin-left: 8px; padding: 0 8px; }
 main { position: relative; flex: 1; min-height: 0; }
 iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; color-scheme: light; background: #fff; }
 #cover { position: absolute; inset: 0; cursor: crosshair; }
 #outline { position: absolute; box-sizing: border-box; outline: 2px solid #f5a524; background: #f5a52422; pointer-events: none; }
+#box { position: absolute; z-index: 2; box-sizing: border-box; width: min(420px, calc(100% - 16px)); display: flex; flex-direction: column; gap: 6px; padding: 8px; background: Canvas; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius: 8px; box-shadow: 0 6px 24px color-mix(in srgb, CanvasText 25%, transparent); }
+#lost { text-align: left; color: #b45309; border-color: #b45309; }
+#on { opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#words { font: inherit; resize: vertical; min-height: 3.6em; padding: 4px 6px; border: 1px solid color-mix(in srgb, CanvasText 35%, transparent); border-radius: 6px; background: Canvas; color: CanvasText; }
+#words:focus { outline: 2px solid #f5a524; outline-offset: -1px; }
+#actions { display: flex; justify-content: flex-end; gap: 6px; }

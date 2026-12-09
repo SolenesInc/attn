@@ -9,13 +9,22 @@
   <span id="version"></span>
   <button id="newer" hidden></button>
   <span id="said" role="status"></span>
-  <span id="unshown" role="alert" hidden>The browser did not show the comment box. Send any comments you have, then <a href="" target="_blank" rel="noopener">open this page in a new tab</a> to comment again.</span>
   <button id="send" hidden></button>
   <button id="comment" hidden></button>
 </header>
 <main>
   <div id="cover" hidden><div id="outline" hidden></div></div>
   <ol id="gathered" hidden></ol>
+  <div id="box" role="group" aria-label="Your comment" hidden>
+    <div id="on"></div>
+    <button id="lost" role="alert" hidden>The artifact took the keyboard. Click here to type again.</button>
+    <textarea id="words" rows="3" aria-label="Your comment" placeholder="What should the agent change here?"></textarea>
+    <div id="actions">
+      <button id="cancel">Cancel</button>
+      <button id="add">Add ⏎</button>
+      <button id="boxsend"></button>
+    </div>
+  </div>
 </main>
 <script src="/page.js"></script>
 </html>
