@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "98c7674191428c166dea57906c5f20298e3bde2e",
+  "head": "d0d9f440120b73e5fd045fef019f984889c21160",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 410.634,
+    "ranOn": "d0d9f440120b73e5fd045fef019f984889c21160"
+  },
+  "noMediaReason": "Intermediate Slice 2 of 4 (floating overlays & universal Refine); full live-instance visual captures with idle CPU check accompany the final slice once grid table editing and Collab mode land.",
+  "recordings": []
+}
