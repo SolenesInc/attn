@@ -310,8 +310,17 @@ pub(crate) fn follow_disk(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
             match read {
                 Ok(file) if file.hash == open.hash => {}
                 Ok(file) => {
+                    let editor_key = super::view::key(&id, "editor");
+                    let had_cell = match &open.draft {
+                        super::model::Draft::Note(editor) => {
+                            editor.active_table_cell_key(&editor_key)
+                        }
+                        super::model::Draft::Field(_) => None,
+                    };
+                    let is_md = open.kind == FileKind::Markdown;
                     open.reread(file.content, file.hash);
-                    if open.kind == FileKind::Markdown && on_notebook {
+                    super::restore_table_focus(state, &id, had_cell, tx);
+                    if is_md && on_notebook {
                         backlinks(state, &id, path, tx);
                     }
                 }

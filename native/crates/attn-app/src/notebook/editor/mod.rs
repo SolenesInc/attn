@@ -9,6 +9,7 @@ mod keys;
 pub(crate) mod margin;
 pub(crate) mod markdown;
 mod table;
+mod table_view;
 mod view;
 
 use std::cell::RefCell;
@@ -77,6 +78,8 @@ pub(crate) struct Editor {
     pub(crate) dragging: bool,
     pub(crate) drag_marks: Option<(usize, Marks)>,
     pub(crate) editing_block: Option<u64>,
+    /// Active inline table editor (grid or explicit raw-markdown toggle), keyed by `lines.start` id.
+    pub(crate) table_edit: Option<table::TableEdit>,
     /// The width rows wrap at, in points, as the editor last laid out.
     pub(crate) width: f32,
     /// The full width of the editor's page container, in points, as last laid out.
@@ -204,6 +207,7 @@ impl Editor {
             dragging: false,
             drag_marks: None,
             editing_block: None,
+            table_edit: None,
             width: 600.0,
             page_width: 600.0,
             gutter: 0.0,
@@ -273,6 +277,245 @@ impl Editor {
             self.margin.menu = None;
         }
         self.sync_editing_block();
+        self.sync_table_edit();
+    }
+
+    pub(crate) fn table_grid_active(&self) -> bool {
+        self.table_edit
+            .as_ref()
+            .is_some_and(|te| self.editing_block == Some(te.block_id))
+    }
+
+    pub(crate) fn is_table_grid_shown(
+        &self,
+        lines: &std::ops::Range<usize>,
+        match_lines: &[usize],
+    ) -> bool {
+        let block_id = self.doc.id(lines.start);
+        self.editing_block == Some(block_id)
+            && self
+                .table_edit
+                .as_ref()
+                .is_some_and(|te| te.block_id == block_id)
+            && !range_has_line(match_lines, lines)
+    }
+
+    pub(crate) fn table_edit_lines(&self) -> Option<std::ops::Range<usize>> {
+        let block_id = self.table_edit.as_ref()?.block_id;
+        let start = self.doc.ids().iter().position(|&id| id == block_id)?;
+        match self.kinds().get(start)? {
+            LineKind::Table { lines, .. } => Some(lines.clone()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn active_table_cell_key(&self, editor_key: &str) -> Option<String> {
+        let te = self
+            .table_edit
+            .as_ref()
+            .filter(|te| self.editing_block == Some(te.block_id))?;
+        Some(table::cell_key(editor_key, te.block_id, te.row, te.col))
+    }
+
+    pub(crate) fn can_open_table_grid(&self, lines: &std::ops::Range<usize>) -> bool {
+        table::TableModel::parse(&self.doc.lines()[lines.clone()]).is_some()
+    }
+
+    pub(crate) fn open_table_grid(&mut self, block_start: usize, row: usize, col: usize) -> bool {
+        let Some(LineKind::Table { lines, .. }) = self.kinds().get(block_start).cloned() else {
+            return false;
+        };
+        let Some(model) = table::TableModel::parse(&self.doc.lines()[lines.clone()]) else {
+            return false;
+        };
+        let block_id = self.doc.id(lines.start);
+        self.editing_block = Some(block_id);
+        self.focused = false;
+        let at = Pos::new(lines.start, 0);
+        self.doc.select(at, at);
+        self.table_edit = Some(table::TableEdit::new(
+            block_id,
+            model,
+            row,
+            col,
+            self.doc.revision,
+        ));
+        true
+    }
+
+    pub(crate) fn open_table_raw(&mut self, block_start: usize, caret: Pos) {
+        let clamped_start = block_start.min(self.doc.len().saturating_sub(1));
+        self.table_edit = None;
+        self.editing_block = Some(self.doc.id(clamped_start));
+        self.focused = true;
+        let caret = self.doc.clamp(caret);
+        self.doc.select(caret, caret);
+        self.sync_editing_block();
+    }
+
+    pub(crate) fn clear_table_cell_selection(&mut self) {
+        if let Some(te) = self.table_edit.as_mut() {
+            te.cell.anchor = te.cell.focus;
+        }
+    }
+
+    pub(crate) fn realign_table(&mut self, now: f64) {
+        let should = self.table_edit.as_ref().is_some_and(|te| te.dirty);
+        if !should {
+            return;
+        }
+        let Some(lines) = self.table_edit_lines() else {
+            return;
+        };
+        if let Some(te) = self.table_edit.as_mut() {
+            te.trim_active_cell();
+            te.dirty = false;
+        }
+        table_view::write_back(self, lines, Kind::Typing, true, now);
+    }
+
+    pub(crate) fn commit_table_cell(&mut self, now: f64) -> bool {
+        let Some(lines) = self.table_edit_lines() else {
+            return false;
+        };
+        let (r, c, value, merge) = {
+            let Some(te) = self.table_edit.as_mut() else {
+                return false;
+            };
+            if te.model.rows[te.row][te.col] == te.cell.text {
+                return false;
+            }
+            let value = te.cell.text.clone();
+            te.model.rows[te.row][te.col] = value.clone();
+            te.bump_row(te.row);
+            (te.row, te.col, value, te.cell_edited)
+        };
+        let line_idx = if r == 0 {
+            lines.start
+        } else {
+            lines.start + r + 1
+        };
+        let prev_rev = self.doc.revision;
+        let escaped = table::escape_cell(&value);
+        let span = self
+            .doc
+            .lines()
+            .get(line_idx)
+            .and_then(|line| table::cell_spans(line).into_iter().nth(c));
+        match span {
+            Some(span) => {
+                let start = Pos::new(lines.start, 0);
+                self.doc.replace_minimal(
+                    (Pos::new(line_idx, span.start), Pos::new(line_idx, span.end)),
+                    &escaped,
+                    start,
+                    (Kind::Typing, merge),
+                    now,
+                );
+                if let Some(te) = self.table_edit.as_mut() {
+                    te.synced_rev = self.doc.revision;
+                    if self.doc.revision != prev_rev {
+                        te.cell_edited = true;
+                        te.dirty = true;
+                    }
+                }
+                self.refresh();
+            }
+            None => {
+                table_view::write_back(self, lines, Kind::Typing, merge, now);
+                if let Some(te) = self.table_edit.as_mut()
+                    && self.doc.revision != prev_rev
+                {
+                    te.cell_edited = true;
+                    te.dirty = false;
+                }
+            }
+        }
+        self.doc.revision != prev_rev
+    }
+
+    pub(crate) fn mutate_table(&mut self, now: f64, f: impl FnOnce(&mut table::TableEdit)) {
+        let Some(lines) = self.table_edit_lines() else {
+            return;
+        };
+        let Some(te) = self.table_edit.as_mut() else {
+            return;
+        };
+        te.trim_active_cell();
+        f(te);
+        te.bump_all();
+        te.cell_edited = false;
+        te.dirty = false;
+        table_view::write_back(self, lines, Kind::Other, false, now);
+    }
+
+    pub(crate) fn table_cell_selection(&self) -> Option<std::ops::Range<usize>> {
+        let te = self
+            .table_edit
+            .as_ref()
+            .filter(|te| self.editing_block == Some(te.block_id))?;
+        let (a, b) = (
+            te.cell.anchor.min(te.cell.focus),
+            te.cell.anchor.max(te.cell.focus),
+        );
+        if a >= b {
+            return None;
+        }
+        let selected = te.cell.text.get(a..b)?;
+        if !selected.chars().any(|c| !c.is_whitespace()) {
+            return None;
+        }
+        let lead = te.cell.text.len() - te.cell.text.trim_start().len();
+        let trimmed_len = te.cell.text.trim().len();
+        let u_start = a.saturating_sub(lead).min(trimmed_len);
+        let u_end = b.saturating_sub(lead).min(trimmed_len);
+        let lines = self.table_edit_lines()?;
+        let line_idx = if te.row == 0 {
+            lines.start
+        } else {
+            lines.start + te.row + 1
+        };
+        let line = self.doc.lines().get(line_idx)?;
+        let cols = table::cell_selection_in_line(line, te.col, u_start..u_end)?;
+        let base = self.doc.offset(Pos::new(line_idx, 0));
+        Some(base + cols.start..base + cols.end)
+    }
+
+    fn sync_table_edit(&mut self) {
+        let Some((block_id, synced_rev, row, col)) = self
+            .table_edit
+            .as_ref()
+            .map(|te| (te.block_id, te.synced_rev, te.row, te.col))
+        else {
+            return;
+        };
+        if self.editing_block != Some(block_id) {
+            self.table_edit = None;
+            return;
+        }
+        let Some(lines) = self.table_edit_lines() else {
+            self.table_edit = None;
+            return;
+        };
+        if synced_rev != self.doc.revision {
+            match table::TableModel::parse(&self.doc.lines()[lines]) {
+                Some(model) => {
+                    if let Some(te) = self.table_edit.as_mut()
+                        && te.matches_model(&model)
+                    {
+                        te.synced_rev = self.doc.revision;
+                        return;
+                    }
+                    let mut next =
+                        table::TableEdit::new(block_id, model, row, col, self.doc.revision);
+                    if let Some(prev) = self.table_edit.as_ref() {
+                        next.col_rev = prev.col_rev.wrapping_add(1);
+                    }
+                    self.table_edit = Some(next);
+                }
+                None => self.table_edit = None,
+            }
+        }
     }
 
     /// The line range of the composite block containing `line`, when walking onto it selects the
@@ -302,9 +545,17 @@ impl Editor {
     }
 
     pub(crate) fn block_open(&self, lines: &std::ops::Range<usize>) -> bool {
+        let block_id = self.doc.id(lines.start);
+        if self.editing_block == Some(block_id)
+            && self
+                .table_edit
+                .as_ref()
+                .is_some_and(|te| te.block_id == block_id)
+        {
+            return true;
+        }
         self.touches(lines)
-            && (self.doc.anchor != self.doc.caret
-                || self.editing_block == Some(self.doc.id(lines.start)))
+            && (self.doc.anchor != self.doc.caret || self.editing_block == Some(block_id))
     }
 
     pub(crate) fn is_composite_open(
@@ -347,11 +598,22 @@ impl Editor {
 
     pub(crate) fn open_block_at(&mut self, block_start: usize, caret: Pos) {
         let clamped_start = block_start.min(self.doc.len().saturating_sub(1));
+        if matches!(
+            self.kinds().get(clamped_start),
+            Some(LineKind::Table { .. })
+        ) {
+            let block_id = self.doc.id(clamped_start);
+            let already_raw = self.editing_block == Some(block_id) && self.table_edit.is_none();
+            if !already_raw && self.open_table_grid(clamped_start, 0, 0) {
+                return;
+            }
+        }
         self.focused = true;
         self.editing_block = Some(self.doc.id(clamped_start));
         let caret = self.doc.clamp(caret);
         self.doc.select(caret, caret);
         self.sync_editing_block();
+        self.sync_table_edit();
     }
 
     pub(crate) fn open_block_by_id(&mut self, block_id: u64) {
@@ -377,6 +639,7 @@ impl Editor {
             return false;
         }
         self.editing_block = None;
+        self.table_edit = None;
         let at = Pos::new(lines.start, 0);
         self.doc.select(at, at);
         true
@@ -402,16 +665,18 @@ impl Editor {
         true
     }
 
-    fn sync_editing_block(&mut self) {
+    pub(super) fn sync_editing_block(&mut self) {
         let Some(id) = self.editing_block else {
+            self.table_edit = None;
             return;
         };
-        let stays = self.focused
+        let stays = (self.focused || self.table_grid_active())
             && self
                 .composite_block(self.doc.caret.line)
                 .is_some_and(|lines| self.doc.id(lines.start) == id);
         if !stays {
             self.editing_block = None;
+            self.table_edit = None;
         }
     }
 
@@ -988,7 +1253,7 @@ impl Editor {
         let indent = self.row_indent(i, active);
         if matches!(
             self.kinds()[i],
-            LineKind::Fence { .. } | LineKind::Code { .. }
+            LineKind::Fence { .. } | LineKind::Code { .. } | LineKind::Table { .. }
         ) {
             indent - (view::wide_block_width(self) - self.width) / 2.0
         } else {
@@ -1001,6 +1266,7 @@ impl Editor {
             LineKind::Fence { .. } | LineKind::Code { .. } => {
                 (view::wide_block_width(self) - 2.0 * CODE_BAND_INSET).max(1.0)
             }
+            LineKind::Table { .. } => view::wide_block_width(self).max(1.0),
             LineKind::Mermaid { .. } => (self.width - 2.0 * CODE_BAND_INSET).max(1.0),
             _ => (self.width - self.row_indent(i, active)).max(1.0),
         }

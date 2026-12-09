@@ -51,14 +51,22 @@ pub(crate) type ReviewInputs<'a> = (
 pub(crate) fn press_outside(state: &mut State, key: &str, access: Access, tx: &mut Tx) {
     let mine = tx.focused() == Some(key);
     if let Some(editor) = access(state, key)
-        && (editor.focused || editor.dragging || editor.editing_block.is_some())
+        && (editor.focused
+            || editor.dragging
+            || editor.editing_block.is_some()
+            || editor.table_edit.is_some())
     {
+        let keep_for_menu = editor.margin.menu.is_some();
         editor.focused = false;
         editor.dragging = false;
         editor.drag_marks = None;
-        editor.editing_block = None;
+        if !keep_for_menu {
+            editor.realign_table(tx.clock());
+            editor.editing_block = None;
+            editor.table_edit = None;
+        }
         editor.preedit = None;
-        if mine {
+        if mine || (!keep_for_menu && tx.focused().is_some_and(|f| super::margin::holds(key, f))) {
             tx.blur();
         }
         state.notebook.revision += 1;
@@ -171,7 +179,11 @@ pub(crate) fn view(
         )
         .focusable(true)
         .w_full()
-        .on_focus_change(move |state: &mut State, focused, _: &mut Tx| {
+        .on_focus_change(move |state: &mut State, focused, tx: &mut Tx| {
+            let keep_block = !focused
+                && tx
+                    .focused()
+                    .is_some_and(|f| super::margin::holds(&key_for_focus, f));
             if let Some(editor) = access(state, &key_for_focus)
                 && !focused
                 && (editor.focused || editor.dragging || editor.editing_block.is_some())
@@ -179,9 +191,35 @@ pub(crate) fn view(
                 editor.focused = false;
                 editor.dragging = false;
                 editor.drag_marks = None;
-                editor.editing_block = None;
+                if !keep_block && !editor.table_grid_active() {
+                    editor.editing_block = None;
+                    editor.table_edit = None;
+                }
                 editor.preedit = None;
                 state.notebook.revision += 1;
+            }
+        })
+        .on_focus_within_change({
+            let key_for_within = key.to_owned();
+            move |state: &mut State, within: bool, tx: &mut Tx| {
+                if within {
+                    return;
+                }
+                let Some(next_focus) = tx.focused() else {
+                    return;
+                };
+                if next_focus == key_for_within || super::margin::holds(&key_for_within, next_focus)
+                {
+                    return;
+                }
+                if let Some(editor) = access(state, &key_for_within)
+                    && (editor.table_edit.is_some() || editor.editing_block.is_some())
+                {
+                    editor.realign_table(tx.clock());
+                    editor.editing_block = None;
+                    editor.table_edit = None;
+                    state.notebook.revision += 1;
+                }
             }
         })
         .on_key(move |state: &mut State, ev, tx: &mut Tx| {
@@ -226,6 +264,9 @@ pub(crate) fn view(
                 && !ev.mods.shift
                 && editor.enter_selected_block(has_comment)
             {
+                if let Some(cell) = editor.active_table_cell_key(&key_for_keys) {
+                    tx.focus_when_shown(cell, false);
+                }
                 crate::notebook::edited_editor(state, &key_for_keys, tx);
                 return true;
             }
@@ -256,6 +297,9 @@ pub(crate) fn view(
             let prev_caret = editor.doc.caret;
             let handled = super::on_key(editor, ev, now, has_comment, tx);
             if handled {
+                if let Some(cell) = editor.active_table_cell_key(&key_for_keys) {
+                    tx.focus_when_shown(cell, false);
+                }
                 if editor.doc.caret.line != prev_caret.line {
                     let line_id = editor.doc.id(editor.doc.caret.line);
                     tx.scroll_into_view(format!("{key_for_keys}.line.{line_id}"));
@@ -580,6 +624,67 @@ fn line_row(
             } else {
                 LineRow::hidden()
             }
+        }
+        LineKind::Table { lines, .. } if editor.is_table_grid_shown(lines, marks.match_lines) => {
+            let te = editor
+                .table_edit
+                .as_ref()
+                .expect("checked by is_table_grid_shown");
+            let width = wide_block_width(editor);
+            if i == lines.start {
+                let row_el = super::table_view::header_row(key, te, width, access, t);
+                let mark = hidden_mark_at(editor, lines.clone(), false, WIDE_MARK_OFFSET, t);
+                LineRow::shown(wide_wrap(width, row_el, mark), "")
+            } else if i == lines.start + 1 {
+                LineRow::hidden()
+            } else {
+                let r = i - lines.start - 1;
+                if r >= te.model.rows.len() {
+                    LineRow::hidden()
+                } else {
+                    let row_el = super::table_view::body_row(
+                        key,
+                        te,
+                        r,
+                        i + 1 == lines.end,
+                        width,
+                        access,
+                        t,
+                    );
+                    LineRow::shown(wide_wrap(width, row_el, None), "")
+                }
+            }
+        }
+        LineKind::Table { first, lines } => {
+            let width = wide_block_width(editor);
+            let (shown, spans, role) = editor.row_text(i, Some(t));
+            let row_line_marks = editor.line_marks(marks.draft, i);
+            let body = text_row(
+                editor,
+                key,
+                i,
+                &shown,
+                spans,
+                role,
+                t.text_primary,
+                false,
+                false,
+                (row_line_marks.as_deref().unwrap_or(&[]), marks.glow),
+                None,
+                access,
+                t,
+            )
+            .w(width)
+            .with_row_press(key, i, access);
+            let block_id = editor.doc.id(lines.start);
+            let show_bar = *first
+                && !super::range_has_line(marks.match_lines, lines)
+                && editor.can_open_table_grid(lines);
+            let header =
+                show_bar.then(|| super::table_view::raw_mode_bar(key, block_id, access, t));
+            let row_el = col().w_full().children(header).child(body);
+            let mark = hidden_mark_at(editor, i..i + 1, false, WIDE_MARK_OFFSET, t);
+            LineRow::shown(wide_wrap(width, row_el, mark), "")
         }
         LineKind::Details { first, lines }
             if !editor.is_composite_open(lines, marks.has_comment, marks.match_lines) =>
@@ -1353,6 +1458,8 @@ fn bind_row_drag(
         }
         editor.focused = true;
         if matches!(d.phase, Phase::Down) {
+            editor.realign_table(tx.clock());
+            editor.sync_editing_block();
             editor.adopt_editing_block();
         }
         tx.focus(key.clone(), false);
@@ -1491,7 +1598,11 @@ fn markdown_block(
                     }
                     if let Some(editor) = access(state, &edit_key) {
                         editor.open_block_by_id(block_id);
-                        tx.focus(edit_key.clone(), false);
+                        if let Some(cell) = editor.active_table_cell_key(&edit_key) {
+                            tx.focus_when_shown(cell, false);
+                        } else {
+                            tx.focus(edit_key.clone(), false);
+                        }
                     }
                     crate::notebook::edited_editor(state, &edit_key, tx);
                 });
@@ -1499,22 +1610,30 @@ fn markdown_block(
             md.style(style).build(attn_ui::kit(t))
         },
     );
+    let raw_toggle =
+        table.then(|| super::table_view::collapsed_raw_toggle(key, block_id, access, t));
     let key = key.to_owned();
     let selected = table && editor.block_selected(&lines);
     let block = col()
         .w_full()
         .label(label)
         .child(rendered)
+        .children(raw_toggle)
         .children(selection_ring(selected, t))
         .on_press_tx(move |state: &mut State, tx: &mut Tx| {
             if let Some(editor) = access(state, &key) {
                 if table {
                     editor.open_block_at(enter_line, Pos::new(enter_line, 0));
+                    if let Some(cell) = editor.active_table_cell_key(&key) {
+                        tx.focus_when_shown(cell, false);
+                    } else {
+                        tx.focus(key.clone(), false);
+                    }
                 } else {
                     editor.focused = true;
                     editor.move_to(Pos::new(enter_line, 0), false);
+                    tx.focus(key.clone(), false);
                 }
-                tx.focus(key.clone(), false);
             }
             crate::notebook::edited_editor(state, &key, tx);
         });

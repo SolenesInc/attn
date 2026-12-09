@@ -173,6 +173,51 @@ pub fn block_focus_ring(border: Color) -> rune::El {
     door::document::block_focus_ring(border)
 }
 
+/// Compact inline action strip above the editable table grid.
+pub fn table_grid_bar(e: rune::El) -> rune::El {
+    door::document::table_grid_bar(e)
+}
+
+/// Header or body row styling matching [`document_style`]'s markdown table rules.
+pub fn table_grid_row(e: rune::El, header: bool, t: &Tokens) -> rune::El {
+    door::document::table_grid_row(e, header, t)
+}
+
+/// Equal-width editable table cell matching [`document_style`]'s cell padding with an inset active ring.
+pub fn table_grid_cell(e: rune::El, active: bool, first_col: bool, t: &Tokens) -> rune::El {
+    door::document::table_grid_cell(e, active, first_col, t)
+}
+
+/// Resting text label inside an inactive inline table cell matching markdown table typography.
+pub fn table_grid_cell_text(
+    content: String,
+    header: bool,
+    align: rune::Align,
+    t: &Tokens,
+) -> rune::El {
+    door::document::table_grid_cell_text(content, header, align, t)
+}
+
+/// Top vertical block margin matching markdown tables for the header virtual row of the grid.
+pub fn table_grid_top(e: rune::El) -> rune::El {
+    door::document::table_grid_top(e)
+}
+
+/// Bottom vertical block margin matching markdown tables for the trailing virtual row of the grid.
+pub fn table_grid_bottom(e: rune::El) -> rune::El {
+    door::document::table_grid_bottom(e)
+}
+
+/// Subtle ghost strip along the bottom edge of an editable table grid for appending a row.
+pub fn table_ghost_row(e: rune::El, t: &Tokens) -> rune::El {
+    door::document::table_ghost_row(e, t)
+}
+
+/// Pinned top-right container holding the inline table's raw-markdown toggle button.
+pub fn table_raw_overlay(e: rune::El) -> rune::El {
+    door::document::table_raw_overlay(e)
+}
+
 /// How a document reads: its type by [`Reading`] role, its blocks spaced on the scale, list
 /// markers in the accent, ring checkboxes and struck finished tasks, italic quotes on an accent
 /// rail, code in GitHub's colours on a half-tinted card that scrolls sideways, and tables

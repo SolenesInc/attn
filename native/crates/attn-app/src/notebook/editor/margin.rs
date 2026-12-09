@@ -356,6 +356,7 @@ pub(crate) fn holds(editor: &str, focused: &str) -> bool {
             ".delete-chip",
             ".label",
             ".mark-card",
+            ".table.",
         ]
         .iter()
         .any(|p| rest.starts_with(p))
@@ -423,6 +424,9 @@ fn persistent_cards(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<
 
 /// The non-empty, non-whitespace selection in bytes of the editor's text.
 pub(crate) fn selected_range(editor: &Editor) -> Option<Range<usize>> {
+    if let Some(cell_range) = editor.table_cell_selection() {
+        return Some(cell_range);
+    }
     let (a, mut b) = editor.doc.range();
     while b.col == 0 && b.line > a.line {
         b = Pos::new(b.line - 1, editor.doc.line(b.line - 1).len());
@@ -579,8 +583,12 @@ pub(crate) fn floating(
         );
         (asking.range.clone(), Some(CARD_W), el)
     } else if !editor.dragging
-        && let Some(range) = selected_range(editor)
-            .filter(|_| editor.focused || margin.control_focused || margin.menu.is_some())
+        && let Some(range) = selected_range(editor).filter(|_| {
+            editor.focused
+                || editor.table_grid_active()
+                || margin.control_focused
+                || margin.menu.is_some()
+        })
     {
         let el = chip(key, margin.menu == Some(SelectionMenu::Labels), t);
         (range, None, el)
@@ -591,14 +599,27 @@ pub(crate) fn floating(
     } else {
         return Vec::new();
     };
-    let (x, y_top, line_h) = anchor_box(editor, key, &range);
-    let anchor_key = format!("{key}.overlay.anchor");
-    let anchor = el()
-        .key(anchor_key.clone())
-        .absolute(x, y_top)
-        .w(1.0)
-        .h(line_h)
-        .inert();
+    let cell_anchor = editor
+        .table_edit_lines()
+        .filter(|lines| {
+            let line = last_line(editor, &range);
+            line >= lines.start && line < lines.end
+        })
+        .and_then(|_| editor.active_table_cell_key(key));
+    let (anchor_el, anchor_key) = match cell_anchor {
+        Some(cell_key) => (None, cell_key),
+        None => {
+            let (x, y_top, line_h) = anchor_box(editor, key, &range);
+            let anchor_key = format!("{key}.overlay.anchor");
+            let anchor = el()
+                .key(anchor_key.clone())
+                .absolute(x, y_top)
+                .w(1.0)
+                .h(line_h)
+                .inert();
+            (Some(anchor), anchor_key)
+        }
+    };
     let positioned = content
         .anchored(anchor_key, Side::Top, Align::Center, POPUP_GAP)
         .anchored_in(scroll_key);
@@ -606,7 +627,10 @@ pub(crate) fn floating(
         Some(w) => positioned.w(w),
         None => positioned,
     };
-    vec![anchor, positioned]
+    anchor_el
+        .into_iter()
+        .chain(std::iter::once(positioned))
+        .collect()
 }
 
 fn track_control_focus(el: El, key: &str) -> El {
@@ -826,7 +850,10 @@ fn run(state: &mut State, key: &str, how: Refinement, ask: String, tx: &mut Tx) 
     let is_live = editor.margin.live;
     if let Some(range) = range {
         let end = editor.doc.pos(range.end);
-        editor.move_to(end, false);
+        editor.clear_table_cell_selection();
+        if !editor.table_grid_active() {
+            editor.move_to(end, false);
+        }
         if is_live {
             crate::notebook::live_docs::refine(state, key, range, how, ask);
         } else {
@@ -1079,15 +1106,29 @@ fn local_act(state: &mut State, key: &str, id: &str, what: Act, tx: &mut Tx) {
             if s.start > s.end || s.end > total {
                 return;
             }
+            let table_lines = {
+                let line = editor.doc.pos(s.start).line;
+                match editor.kinds().get(line) {
+                    Some(super::markdown::LineKind::Table { lines, .. }) => Some(lines.clone()),
+                    _ => None,
+                }
+            };
             match s.mode {
                 SuggestionMode::Replace => {
                     let from = editor.doc.pos(s.start);
                     let to = editor.doc.pos(s.end);
+                    let text = if table_lines.is_some() {
+                        super::table::escape_cell(&alt)
+                    } else {
+                        alt
+                    };
                     editor.doc.select(from, to);
-                    editor.doc.replace(&alt, Kind::Other, tx.clock());
+                    editor.doc.replace(&text, Kind::Other, tx.clock());
                 }
                 SuggestionMode::InsertAfter => {
-                    let end_line = editor.doc.pos(s.end).line;
+                    let end_line = table_lines
+                        .as_ref()
+                        .map_or_else(|| editor.doc.pos(s.end).line, |l| l.end.saturating_sub(1));
                     let line_end = Pos::new(end_line, editor.doc.line(end_line).len());
                     editor.doc.select(line_end, line_end);
                     editor.doc.replace(
@@ -1096,6 +1137,10 @@ fn local_act(state: &mut State, key: &str, id: &str, what: Act, tx: &mut Tx) {
                         tx.clock(),
                     );
                 }
+            }
+            if let Some(lines) = table_lines {
+                let start = Pos::new(lines.start, 0);
+                editor.doc.select(start, start);
             }
             editor.margin.suggestions.retain(|o| o.id != id);
             editor.margin.picked.remove(id);

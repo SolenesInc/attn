@@ -1126,12 +1126,22 @@ fn sync_epoch() -> u64 { 42 }
         "collapsed table draws parsed cell text: {table_labels:?}"
     );
 
-    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.line.15")));
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.15.raw")));
     world.settle();
     assert!(
-        shows_line(&world, "| Component | Notes |") && shows_line(&world, "| --- | --- |"),
-        "clicking a collapsed table opens raw pipe markdown for editing:\n{}",
+        world
+            .runtime()
+            .elements()
+            .iter()
+            .all(|e| e.key.as_deref() != Some("notebook.tile.m.editor.table.15.grid-view"))
+            && shows_line(&world, "| Component | Notes |")
+            && shows_line(&world, "| --- | --- |"),
+        "clicking collapsed raw markdown toggle opens raw pipe rows directly:\n{}",
         world.screen()
+    );
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor")
     );
 
     world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.line.19")));
@@ -1712,14 +1722,23 @@ fn cursor_walk_and_selection_keep_table_width_blank_lines_and_sibling_code_spans
     world.gesture(|d| d.press("enter"));
     world.settle();
     assert!(
-        shows_line(&world, header_raw),
-        "Enter opens the selected table"
+        world
+            .runtime()
+            .elements()
+            .iter()
+            .any(|e| e.key.as_deref().is_some_and(|k| k.ends_with(".grid-view"))),
+        "Enter opens the selected table in the inline grid editor"
     );
     world.gesture(|d| d.press("escape"));
     world.settle();
     assert!(
-        !shows_line(&world, header_raw),
-        "Escape closes the table back to its rendered grid"
+        world
+            .runtime()
+            .elements()
+            .iter()
+            .all(|e| e.key.as_deref().is_none_or(|k| !k.ends_with(".grid-view")))
+            && !shows_line(&world, header_raw),
+        "Escape closes the table grid back to its rendered display"
     );
     assert_eq!(
         world.screen().focused().and_then(|n| n.key).as_deref(),
@@ -2003,6 +2022,302 @@ fn floating_pill_waits_for_release_comment_anchors_inline_and_non_live_doc_refin
     assert!(find_card(&world).is_none());
     assert!(world.daemon.sent_of("live_doc_suggestion").is_empty());
     world.advance(Duration::from_secs(1));
+    world.settle();
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn inline_table_grid_edits_navigates_mutates_toggles_raw_and_undoes() {
+    let source = "Above table.\n\n| Service | Owner |\n| --- | --- |\n| api | ada |\n| web | lin |\n\nBelow table.\n";
+    let path = "/repo/grid.md";
+    let disk = Disk::default();
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "m",
+        "tile_kind": "markdown",
+        "tile_params": json!({ "path": path }).to_string(),
+        "tile_session_id": "s-a",
+    });
+    let mut world = start_in(
+        &disk,
+        Some(row(vec![tile])),
+        Window {
+            size: (1400.0, 900.0),
+            text: 1.0,
+        },
+    );
+    let _drafts = super::agent::serve_annotations_with(&world, Vec::new());
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: path.into(),
+        content: source.into(),
+        hash: Some("h-grid".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+    let el_rect = |w: &World, key: &str| -> Option<[f32; 4]> {
+        w.runtime()
+            .elements()
+            .iter()
+            .find(|e| e.key.as_deref() == Some(key) && e.rect[2] > 0.0)
+            .map(|e| e.rect)
+    };
+    let collapsed =
+        el_rect(&world, "notebook.tile.m.editor.line.2.table").expect("collapsed table");
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.line.2")));
+    world.settle();
+    let grid = el_rect(&world, "notebook.tile.m.editor.table.2.grid-view").expect("inline grid");
+    assert!(
+        (collapsed[2] - grid[2]).abs() <= 0.5,
+        "opening the inline grid preserves table width: collapsed={collapsed:?} grid={grid:?}"
+    );
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor.table.2.cell.0.0")
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.m.editor.table.2.del-row"))
+            .is_some_and(|n| n.states.iter().any(|s| s == "disabled")),
+        "delete-row is disabled on the header row"
+    );
+
+    world.gesture(|d| {
+        d.press("tab");
+        d.press("tab");
+        d.press("mod+a");
+        d.type_text("auth");
+        d.press("tab");
+        d.press("shift+tab");
+        d.press("shift+tab");
+        d.press("tab");
+        d.press("enter");
+        d.press("enter");
+        d.type_text("worker");
+        d.press("tab");
+        d.type_text("kai|ops");
+    });
+    world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor.table.2.cell.3.1")
+    );
+    world.gesture(|d| d.press("mod+z"));
+    world.settle();
+    assert!(
+        world
+            .runtime()
+            .elements()
+            .iter()
+            .find(|e| e.key.as_deref() == Some("notebook.tile.m.editor.table.2.cell.3.0"))
+            .and_then(|e| e.label.as_deref())
+            .is_some_and(|l| l.contains("worker")),
+        "rapid typing in adjacent cells splits undo steps so one undo keeps the prior cell"
+    );
+    world.gesture(|d| d.press("mod+shift+z"));
+    world.settle();
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.add-row-below")));
+    world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor.table.2.cell.4.1")
+    );
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.del-row")));
+    world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor.table.2.cell.3.1")
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.align")));
+    world.settle();
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.m.editor.table.2.add-col"));
+        d.type_text("Notes");
+    });
+    world.settle();
+    assert!(el_rect(&world, "notebook.tile.m.editor.table.2.cell.3.2").is_some());
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.del-col")));
+    world.settle();
+    assert!(el_rect(&world, "notebook.tile.m.editor.table.2.cell.3.2").is_none());
+    world.gesture(|d| d.press("mod+z"));
+    world.settle();
+    assert!(el_rect(&world, "notebook.tile.m.editor.table.2.cell.3.2").is_some());
+    world.gesture(|d| {
+        d.press("mod+z");
+        d.press("mod+z");
+    });
+    world.settle();
+    assert!(
+        el_rect(&world, "notebook.tile.m.editor.table.2.cell.3.2").is_none(),
+        "undo inside grid reverts deleted column, typed text, and added column"
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.raw")));
+    world.settle();
+    assert!(
+        world
+            .runtime()
+            .elements()
+            .iter()
+            .any(|e| e.text.as_deref().is_some_and(|s| s.contains("auth")))
+            && world
+                .runtime()
+                .elements()
+                .iter()
+                .any(|e| e.text.as_deref().is_some_and(|s| s.contains(r"kai\|ops")))
+            && world
+                .runtime()
+                .elements()
+                .iter()
+                .any(|e| e.text.as_deref().is_some_and(|s| s.contains(":------:"))),
+        "raw markdown view reflects edited cell, escaped pipe, and centered alignment:\n{}",
+        world.screen()
+    );
+    let raw_text = world
+        .runtime()
+        .elements()
+        .iter()
+        .find(|e| e.text.as_deref().is_some_and(|s| s.contains("Service")))
+        .map(|e| e.rect)
+        .expect("raw table header text rect");
+    assert!(
+        (raw_text[2] - collapsed[2]).abs() <= 2.0,
+        "raw table text row preserves full table width: raw={raw_text:?} collapsed={collapsed:?}"
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.grid")));
+    world.settle();
+    world.gesture(|d| d.press("up"));
+    world.settle();
+    assert!(
+        el_rect(&world, "notebook.tile.m.editor.table.2.grid-view").is_none(),
+        "pressing Up from header row exits the inline grid"
+    );
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor")
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.line.2")));
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.cell.3.1")));
+    world.settle();
+    world.gesture(|d| d.press("down"));
+    world.settle();
+    assert!(
+        el_rect(&world, "notebook.tile.m.editor.table.2.grid-view").is_none(),
+        "pressing Down from last row exits the inline grid"
+    );
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor")
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.line.2")));
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.cell.3.1")));
+    world.settle();
+    world.gesture(|d| d.press("mod+a"));
+    world.settle();
+    assert!(
+        el_rect(&world, "notebook.tile.m.editor.refine.button").is_some()
+            && el_rect(&world, "notebook.tile.m.editor.comment-chip").is_some(),
+        "selecting text inside an already-focused grid cell reveals the floating selection pill"
+    );
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.delete-chip")));
+    world.settle();
+    assert!(
+        el_rect(&world, "notebook.tile.m.editor.refine.button").is_none(),
+        "queuing a deletion clears the in-cell selection and dismisses the pill"
+    );
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor.table.2.cell.3.1"),
+        "queuing a mark restores focus to the active grid cell"
+    );
+    let saved_marks = world.daemon.sent_of("markdown_annotations_save");
+    assert!(
+        saved_marks
+            .last()
+            .and_then(|m| m["upserts"].as_array())
+            .and_then(|a| a.last())
+            .and_then(|m| m["anchor"]["exact"].as_str())
+            .is_some_and(|exact| exact.contains("kai|ops")),
+        "in-cell deletion anchor captures the exact cell text: {saved_marks:?}"
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.line.0")));
+    world.settle();
+    assert!(
+        el_rect(&world, "notebook.tile.m.editor.table.2.grid-view").is_none(),
+        "clicking prose outside the table closes the inline grid"
+    );
+
+    world.advance(Duration::from_secs(1));
+    world.settle();
+    let writes = world.daemon.sent_of("tile_document_write");
+    assert!(
+        writes.iter().any(|w| {
+            w["content"].as_str().is_some_and(|c| {
+                c.contains("auth") && c.contains("worker") && c.contains(r"kai\|ops")
+            })
+        }),
+        "table edits persist aligned GFM via tile_document_write: {writes:?}"
+    );
+    world
+        .daemon
+        .emit(attn_protocol::TileDocumentWriteResultMessage {
+            request_id: writes
+                .last()
+                .and_then(|w| w["request_id"].as_str())
+                .map(str::to_owned),
+            success: true,
+            hash: Some("h-grid-2".into()),
+            ..attn_protocol::TileDocumentWriteResultMessage::new()
+        });
+    world.settle();
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.line.2")));
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.cell.3.1")));
+    world.settle();
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: path.into(),
+        content: "Above table.\n\n| Service |\n| --- |\n| solo |\n\nBelow table.\n".into(),
+        hash: Some("h-grid-3".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor.table.2.cell.1.0"),
+        "remote table shrink clamps focus to the surviving cell"
+    );
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: path.into(),
+        content: "Above table.\n\nNo longer a table.\n".into(),
+        hash: Some("h-grid-4".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+    assert!(el_rect(&world, "notebook.tile.m.editor.table.2.grid-view").is_none());
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor"),
+        "removing the table delimiter remotely restores focus to the outer editor"
+    );
+    world.advance(Duration::from_secs(3));
     world.settle();
     assert!(world.runtime_is_at_rest());
 }

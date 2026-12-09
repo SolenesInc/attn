@@ -222,6 +222,10 @@ impl Doc {
 
     /// Puts `text` where `a..b` was, keeping the ids of lines that stay; returns where it ends.
     fn splice(&mut self, a: Pos, b: Pos, text: &str) -> Pos {
+        self.splice_inner(a, b, text, false)
+    }
+
+    fn splice_inner(&mut self, a: Pos, b: Pos, text: &str, keep_start_id: bool) -> Pos {
         if self.track_edits.get() && !self.edits_overflow {
             let at = self.offset(a);
             let del = if a.line == b.line {
@@ -278,7 +282,7 @@ impl Doc {
         let mut ids: Vec<u64> = std::iter::once(kept)
             .chain((0..fresh as u64).map(|k| self.next_id + k))
             .collect();
-        if a.col == 0 && !tail.is_empty() {
+        if !keep_start_id && a.col == 0 && !tail.is_empty() {
             ids.rotate_left(1);
         }
         self.next_id += fresh as u64;
@@ -329,6 +333,52 @@ impl Doc {
             ins: removed,
         };
         self.record(back, text.contains('\n'), before, kind, now);
+    }
+
+    /// Replaces `a..b` using only the minimal differing UTF-8 span between the current slice and
+    /// `text`, keeping `ids[a.line]` stable and placing the caret at `restore` before recording
+    /// undo so edits inside a single table cell merge into one undo step when `merge` is true.
+    pub(crate) fn replace_minimal(
+        &mut self,
+        (a, b): (Pos, Pos),
+        text: &str,
+        restore: Pos,
+        (kind, merge): (Kind, bool),
+        now: f64,
+    ) {
+        let old = self.slice(a, b);
+        let Some((prefix, end_a, ins)) = minimal_edit(&old, text) else {
+            return;
+        };
+        let base = self.offset(a);
+        let at = base + prefix;
+        let from = if a.line == b.line {
+            Pos::new(a.line, a.col + prefix)
+        } else {
+            self.pos(at)
+        };
+        let to = if a.line == b.line {
+            Pos::new(a.line, a.col + end_a)
+        } else {
+            self.pos(base + end_a)
+        };
+        let removed = old[prefix..end_a].to_owned();
+        let before = self.selection();
+        self.splice_inner(from, to, &ins, true);
+        let restore = self.clamp(restore);
+        self.select(restore, restore);
+        let ins_len = ins.len();
+        self.outbox.push(Splice {
+            at,
+            del: removed.len(),
+            ins,
+        });
+        let back = Splice {
+            at,
+            del: ins_len,
+            ins: removed,
+        };
+        self.record(back, !merge, before, kind, now);
     }
 
     fn selection(&self) -> (usize, usize) {
@@ -679,5 +729,74 @@ mod tests {
                 assert_eq!(format!("{}{}{}", &current[..f], i, &current[t..]), next);
             }
         }
+    }
+
+    #[test]
+    fn replace_minimal_handles_multibyte_utf8_noop_and_merge_grouping() {
+        for (initial, next) in [
+            ("\u{1F600}", "\u{1F601}"),
+            ("\u{00e1}", "\u{0121}"),
+            ("café noir", "café lait"),
+            ("a | b |", "| a | b |"),
+        ] {
+            let mut doc = Doc::new(initial);
+            let orig_id = doc.id(0);
+            let end = doc.end();
+            let rev_before = doc.revision;
+            doc.replace_minimal(
+                (Pos::default(), end),
+                initial,
+                Pos::default(),
+                (Kind::Typing, false),
+                1.0,
+            );
+            assert_eq!(doc.revision, rev_before);
+            assert!(doc.take_splices().is_empty());
+
+            doc.replace_minimal(
+                (Pos::default(), end),
+                next,
+                Pos::default(),
+                (Kind::Typing, false),
+                1.0,
+            );
+            assert_eq!(doc.text(), next);
+            assert_eq!(doc.id(0), orig_id);
+            let splices = doc.take_splices();
+            assert_eq!(splices.len(), 1);
+            assert!(initial.is_char_boundary(splices[0].at));
+            assert!(initial.is_char_boundary(splices[0].at + splices[0].del));
+        }
+
+        let mut doc = Doc::new("| a | b |");
+        doc.replace_minimal(
+            (Pos::new(0, 2), Pos::new(0, 3)),
+            "x",
+            Pos::default(),
+            (Kind::Typing, false),
+            1.0,
+        );
+        doc.replace_minimal(
+            (Pos::new(0, 2), Pos::new(0, 3)),
+            "xy",
+            Pos::default(),
+            (Kind::Typing, true),
+            1.1,
+        );
+        doc.replace_minimal(
+            (Pos::new(0, 7), Pos::new(0, 8)),
+            "z",
+            Pos::default(),
+            (Kind::Typing, false),
+            1.2,
+        );
+        assert_eq!(doc.text(), "| xy | z |");
+        assert!(doc.undo());
+        assert_eq!(doc.text(), "| xy | b |");
+        assert!(doc.redo());
+        assert_eq!(doc.text(), "| xy | z |");
+        assert!(doc.undo());
+        assert!(doc.undo());
+        assert_eq!(doc.text(), "| a | b |");
     }
 }

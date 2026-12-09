@@ -145,6 +145,94 @@ pub(crate) fn block_focus_ring(border: Color) -> rune::El {
         .inert()
 }
 
+pub(crate) fn table_grid_bar(e: rune::El) -> rune::El {
+    e.pb(Space::S4.pt())
+        .gap(Space::S4.pt())
+        .items_center()
+        .w_full()
+}
+
+pub(crate) fn table_grid_row(e: rune::El, header: bool, t: &Tokens) -> rune::El {
+    let fill = if header {
+        t.bg_elevated.alpha(0.3)
+    } else {
+        Color::TRANSPARENT
+    };
+    let rule = if header {
+        t.border
+    } else {
+        t.border.alpha(0.5)
+    };
+    e.w_full()
+        .fill(fill)
+        .border_sides([0.0, 0.0, 1.0, 0.0], rule)
+}
+
+pub(crate) fn table_grid_cell(e: rune::El, active: bool, first_col: bool, t: &Tokens) -> rune::El {
+    let mut cell = rune::col()
+        .grow_from(1.0, 0.0)
+        .min_w(0.0)
+        .px(Space::S12.pt())
+        .py(Space::S8.pt())
+        .child(e);
+    if !first_col {
+        cell = cell.border_sides([0.0, 0.0, 0.0, 1.0], t.border.alpha(0.25));
+    }
+    if active {
+        cell = cell.fill(t.accent.alpha(0.06)).child(
+            rune::el()
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .border(1.5, t.accent)
+                .inert(),
+        );
+    }
+    cell
+}
+
+pub(crate) fn table_grid_cell_text(
+    content: String,
+    header: bool,
+    align: rune::Align,
+    t: &Tokens,
+) -> rune::El {
+    let mut font = style(Reading::Item);
+    if header {
+        font.weight = HEAD_WEIGHT;
+    }
+    let ink = if header {
+        t.text_primary.alpha(0.9)
+    } else {
+        t.text_primary.alpha(0.8)
+    };
+    rune::text(content)
+        .font(font)
+        .color(ink)
+        .align(align)
+        .wrap()
+        .w_full()
+        .min_h(Reading::Item.line_height())
+}
+
+pub(crate) fn table_grid_top(e: rune::El) -> rune::El {
+    e.mt(Space::S16.pt()).w_full()
+}
+
+pub(crate) fn table_grid_bottom(e: rune::El) -> rune::El {
+    e.mb(Space::S16.pt()).w_full()
+}
+
+pub(crate) fn table_ghost_row(e: rune::El, t: &Tokens) -> rune::El {
+    e.center()
+        .fill(t.bg_elevated.alpha(0.14))
+        .w_full()
+        .h(26.0)
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.border.alpha(0.3))
+}
+
+pub(crate) fn table_raw_overlay(e: rune::El) -> rune::El {
+    e.pin(Some(Space::S4.pt()), Some(Space::S4.pt()), None, None)
+}
+
 pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
     let kit = crate::kit(t);
     let text = t.text_primary.alpha(0.9);

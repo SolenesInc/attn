@@ -965,7 +965,7 @@ fn follow_disk(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx) -> bool
         return false;
     };
     if surface.is_tile_doc() {
-        return follow_tile_surface(state, id, now);
+        return follow_tile_surface(state, id, now, tx);
     }
     let now = changes_of(state, surface.root.as_deref());
     if now == surface.changes {
@@ -998,7 +998,7 @@ fn follow_disk(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx) -> bool
     true
 }
 
-fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64) -> bool {
+fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx) -> bool {
     let SurfaceId::Tile(tile) = id else {
         return false;
     };
@@ -1054,7 +1054,13 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64) -> bool {
                 && (!hash.is_empty() && open.hash != hash
                     || hash.is_empty() && open.disk != cached.message.content)
             {
+                let editor_key = view::key(id, "editor");
+                let had_cell = match &open.draft {
+                    model::Draft::Note(editor) => editor.active_table_cell_key(&editor_key),
+                    model::Draft::Field(_) => None,
+                };
                 open.reread(cached.message.content.clone(), hash);
+                restore_table_focus(state, id, had_cell, tx);
                 return true;
             }
             if had_error
@@ -1288,7 +1294,9 @@ pub(crate) fn toggle_files(state: &mut State, tx: &mut Tx) -> bool {
         return false;
     };
     let editor = view::key(&id, "editor");
-    let in_note = tx.focused() == Some(editor.as_str());
+    let in_note = tx
+        .focused()
+        .is_some_and(|f| f == editor.as_str() || editor::margin::holds(&editor, f));
     let Some(surface) = state.notebook.surface_mut(&id) else {
         return false;
     };
@@ -1315,13 +1323,47 @@ pub(crate) fn toggle_files(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// Gives the keyboard back to the editor keyed `key`, its caret drawn where it was.
+/// Gives the keyboard back to the editor keyed `key`, keeping focus inside the active grid cell
+/// when a table editor is open.
 fn back_to_the_note(state: &mut State, key: &str, tx: &mut Tx) {
     if let Some(editor) = editor_of_mut(state, key) {
-        editor.focused = true;
-        tx.focus(key.to_owned(), false);
+        if let Some(cell) = editor.active_table_cell_key(key) {
+            editor.focused = false;
+            tx.focus_when_shown(cell, false);
+        } else {
+            editor.focused = true;
+            tx.focus(key.to_owned(), false);
+        }
     }
     state.notebook.revision += 1;
+}
+
+/// Keeps keyboard focus valid after an external or remote document update clamps or closes an
+/// open inline table grid whose cell previously held focus.
+pub(crate) fn restore_table_focus(
+    state: &mut State,
+    id: &SurfaceId,
+    had_cell: Option<String>,
+    tx: &mut Tx,
+) {
+    let Some(prev_cell) = had_cell else {
+        return;
+    };
+    if tx.focused() != Some(prev_cell.as_str()) {
+        return;
+    }
+    let key = view::key(id, "editor");
+    let Some(editor) = editor_of_mut(state, &key) else {
+        return;
+    };
+    match editor.active_table_cell_key(&key) {
+        Some(next) if next != prev_cell => tx.focus_when_shown(next, false),
+        Some(_) => {}
+        None => {
+            editor.focused = true;
+            tx.focus(key, false);
+        }
+    }
 }
 
 /// The refinements menu and the sessions list of each note that has one open, for the window's
@@ -1377,7 +1419,14 @@ pub(crate) fn reveal_mark(state: &mut State, tile: &str, mark_id: &str, tx: &mut
     };
     if let Some(pos) = pos {
         if let Some(lines) = editor.composite_block(pos.line) {
-            editor.open_block_at(lines.start, pos);
+            if matches!(
+                editor.kinds().get(lines.start),
+                Some(editor::markdown::LineKind::Table { .. })
+            ) {
+                editor.open_table_raw(lines.start, pos);
+            } else {
+                editor.open_block_at(lines.start, pos);
+            }
         } else {
             editor.focused = true;
             editor.move_to(pos, false);
@@ -1671,7 +1720,7 @@ pub(crate) fn open_tile_find(state: &mut State, tile: &str, tx: &mut Tx) -> bool
     let Some(editor) = editor_of_mut(state, &key) else {
         return false;
     };
-    if editor.focused {
+    if editor.focused || editor.table_grid_active() {
         editor::find::open(editor, &key, tx);
     } else {
         editor::find::open_for_reader(editor, &key, tx);

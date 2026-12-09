@@ -561,7 +561,10 @@ pub(crate) fn queue_mark(
         back_to_the_note(state, &view::key(id, "editor"), tx);
         return;
     };
-    editor.move_to(end, false);
+    editor.clear_table_cell_selection();
+    if !editor.table_grid_active() {
+        editor.move_to(end, false);
+    }
     let mark = crate::markdown::marks::new_mark(anchor, saying, state.wall_ms());
     if let Some(agent) = state.notebook.agents.get_mut(id) {
         agent.sent = None;
@@ -694,8 +697,9 @@ fn save_comment(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
         if let Some(range) = editor.margin.comment_range.take() {
             written.range = range;
         }
+        editor.clear_table_cell_selection();
         let (a, b) = editor.doc.range();
-        if a != b {
+        if a != b && !editor.table_grid_active() {
             editor.move_to(b, false);
         }
     }

@@ -646,7 +646,7 @@ fn reopen(state: &mut State, key: u64, tx: &mut Tx) {
                     for asking in &mut slot.asking {
                         asking.sent = false;
                     }
-                    apply_remote(state, key, &theirs);
+                    apply_remote(state, key, &theirs, tx);
                     attribute(state, key);
                     show_suggestions(state, key);
                 }
@@ -674,22 +674,26 @@ fn reopen(state: &mut State, key: u64, tx: &mut Tx) {
 }
 
 /// Applies another writer's splices to the editor that shows slot `key`, if one does.
-fn apply_remote(state: &mut State, key: u64, splices: &[Splice]) {
+fn apply_remote(state: &mut State, key: u64, splices: &[Splice], tx: &mut Tx) {
     if splices.is_empty() {
         return;
     }
     let Some(id) = shown(state).get(&key).cloned() else {
         return;
     };
+    let editor_key = super::view::key(&id, "editor");
+    let mut had_cell = None;
     if let Some(Open {
         draft: Draft::Note(editor),
         ..
     }) = state.notebook.surface_mut(&id).and_then(Surface::open_mut)
     {
+        had_cell = editor.active_table_cell_key(&editor_key);
         editor.doc.apply_remote(splices);
         editor.margin.carry(splices);
         editor.refresh();
     }
+    super::restore_table_focus(state, &id, had_cell, tx);
 }
 
 #[derive(Deserialize)]
@@ -741,7 +745,7 @@ pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx
                         {
                             slot.asking.retain(|a| a.shown.id != s.id);
                         }
-                        apply_remote(state, key, &theirs);
+                        apply_remote(state, key, &theirs, tx);
                     }
                     Err(_) => {
                         lose(state, key);
