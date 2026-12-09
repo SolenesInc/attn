@@ -613,7 +613,7 @@ pub(crate) fn floating(
 ) -> Vec<El> {
     let margin = &editor.margin;
     let (range, fixed_w, content) = if let Some((range, el)) = comment {
-        (range, Some(CARD_W), el)
+        (range, Some(crate::desktop::annotating::COMPOSE_W), el)
     } else if let Some(asking) = margin.asking.as_ref().filter(|a| a.of.is_none()) {
         let el = raised(
             track_control_focus(ask_card(key, None, asking, t), key),

@@ -6,9 +6,11 @@
 use attn_protocol::{DesktopUpdateTileMessage, MarkdownAnnotationAnchor, Session};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Card, Inline, Standing};
-use attn_ui::system::{Button, Look, Radius, Size, Type, keycaps, raised, words};
-use rune::{El, Key, KeyEvent, TextEdit, Tx};
-use rune_kit::{Menu, MenuItem, Placement, TextInput};
+use attn_ui::system::{
+    Button, FieldState, Look, Radius, Size, Type, area_box, keycaps, keys_hint, raised, words,
+};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, el};
+use rune_kit::{Menu, MenuItem, Placement, TextArea};
 
 use attn_client::Facts;
 
@@ -865,30 +867,35 @@ pub(crate) fn popover(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: 
         Some(name) => format!("Comment to {name} on “{}”", comment.quote),
         None => format!("Comment on “{}”", comment.quote),
     };
-    let field = TextInput::new(&comment.words)
-        .key(view::key(id, "comment.field"))
-        .label(to.clone())
-        .placeholder("Write a comment…")
-        .width(None)
-        .on_edit(move |state: &mut State| {
-            let notebook = &mut state.notebook;
-            match notebook
-                .agents
-                .get_mut(&edited)
-                .and_then(|a| a.comment.as_mut())
-            {
-                Some(comment) => &mut comment.words,
-                None => {
-                    notebook.closed_input = TextEdit::default();
-                    &mut notebook.closed_input
+    let field = El::from(area_box(
+        TextArea::new(&comment.words)
+            .key(view::key(id, "comment.field"))
+            .label(to.clone())
+            .placeholder("Write a comment…")
+            .auto_grow(3, 10)
+            .on_edit(move |state: &mut State| {
+                let notebook = &mut state.notebook;
+                match notebook
+                    .agents
+                    .get_mut(&edited)
+                    .and_then(|a| a.comment.as_mut())
+                {
+                    Some(comment) => &mut comment.words,
+                    None => {
+                        notebook.closed_input = TextEdit::default();
+                        &mut notebook.closed_input
+                    }
                 }
-            }
-        })
-        .on_change(|state: &mut State, _: &mut Tx| state.notebook.revision += 1)
-        .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| bar_key(state, &keyed, ev, tx))
-        .build(attn_ui::kit(t))
-        .w_full()
-        .min_w(0.0);
+            })
+            .on_change(|state: &mut State, _: &mut Tx| state.notebook.revision += 1)
+            .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                bar_key(state, &keyed, ev, tx)
+            }),
+        FieldState::Ready,
+        t,
+    ))
+    .w_full()
+    .min_w(0.0);
     let cancel_btn = Button::new("Cancel")
         .size(Size::Compact)
         .look(Look::Quiet)
@@ -915,7 +922,9 @@ pub(crate) fn popover(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: 
         .push(
             Inline::tight()
                 .w_full()
-                .justify_end()
+                .items_center()
+                .child(keys_hint(["⇧", "↵"], "new line", t))
+                .child(el().grow(1.0))
                 .child(El::from(cancel_btn))
                 .child(El::from(add_btn)),
         )

@@ -12,11 +12,11 @@ use attn_protocol::{
 use attn_ui::Tokens;
 use attn_ui::blocks::{Card, Inline, Standing};
 use attn_ui::system::{
-    Button, Look, Radius, Size, Type, collab_menu_frame, collab_quote_bar, collab_rail_frame,
-    collab_rail_list, collab_rail_section, collab_stack, raised, words,
+    Button, FieldState, Look, Radius, Size, Type, area_box, collab_menu_frame, collab_quote_bar,
+    collab_rail_frame, collab_rail_list, collab_rail_section, collab_stack, raised, words,
 };
 use rune::{Align, El, Key, Side, TextEdit, Tx, col, row};
-use rune_kit::{ScrollBar, TextInput};
+use rune_kit::{ScrollBar, TextArea};
 use serde::Deserialize;
 
 use super::editor::{Editor, Pos, margin};
@@ -1061,24 +1061,27 @@ fn thread_card(
     } else {
         let (edit_id, edit_tid) = (id.clone(), th.id.clone());
         let (enter_id, enter_tid) = (id.clone(), th.id.clone());
-        let input = TextInput::new(reply_state)
-            .key(format!("{card_key}.reply"))
-            .label("Reply to thread")
-            .placeholder("Reply (Enter queues draft)…")
-            .width(None)
-            .height(28.0)
-            .on_edit(move |state: &mut State| reply_edit(state, &edit_id, &edit_tid))
-            .on_change(|state: &mut State, _: &mut Tx| state.notebook.revision += 1)
-            .on_key(move |state: &mut State, ev, tx: &mut Tx| {
-                if ev.key == Key::Enter && !ev.mods.shift && !ev.mods.cmd && !ev.mods.ctrl {
-                    reply_thread(state, &enter_id, enter_tid.clone(), false, tx);
-                    return true;
-                }
-                false
-            })
-            .build(attn_ui::kit(t))
-            .w_full()
-            .min_w(0.0);
+        let input = El::from(area_box(
+            TextArea::new(reply_state)
+                .key(format!("{card_key}.reply"))
+                .label("Reply to thread")
+                .placeholder("Reply (Enter queues draft)…")
+                .auto_grow(1, 6)
+                .on_edit(move |state: &mut State| reply_edit(state, &edit_id, &edit_tid))
+                .on_change(|state: &mut State, _: &mut Tx| state.notebook.revision += 1)
+                .on_key(move |state: &mut State, ev, tx: &mut Tx| {
+                    let submit = !ev.mods.shift && !ev.mods.alt;
+                    if ev.key == Key::Enter && submit {
+                        reply_thread(state, &enter_id, enter_tid.clone(), false, tx);
+                        return true;
+                    }
+                    false
+                }),
+            FieldState::Ready,
+            t,
+        ))
+        .w_full()
+        .min_w(0.0);
         let has_text = !reply_state.text.trim().is_empty();
         let (send_id, send_tid) = (id.clone(), th.id.clone());
         let (resolve_id, resolve_tid) = (id.clone(), th.id.clone());
@@ -1174,33 +1177,36 @@ pub(crate) fn rail(
         let save_id = id.clone();
         let btn_save_id = id.clone();
         let cancel_id = id.clone();
-        let input = TextInput::new(&u.overall)
-            .key(view::key(id, "collab.overall-input"))
-            .label("Overall note")
-            .placeholder("Add an overall note…")
-            .width(None)
-            .height(28.0)
-            .on_edit(move |state: &mut State| overall_edit(state, &edit_id))
-            .on_change(|state: &mut State, _: &mut Tx| state.notebook.revision += 1)
-            .on_key(move |state: &mut State, ev, tx: &mut Tx| {
-                if ev.key == Key::Enter && !ev.mods.shift && !ev.mods.cmd && !ev.mods.ctrl {
-                    submit_overall(state, &save_id, tx);
-                    return true;
-                }
-                if ev.key == Key::Escape {
-                    if let Some(ui) = state.notebook.collab.get_mut(&save_id) {
-                        ui.overall_open = false;
-                        ui.overall.clear();
-                        ui.overall.focused = false;
+        let input = El::from(area_box(
+            TextArea::new(&u.overall)
+                .key(view::key(id, "collab.overall-input"))
+                .label("Overall note")
+                .placeholder("Add an overall note…")
+                .auto_grow(2, 8)
+                .on_edit(move |state: &mut State| overall_edit(state, &edit_id))
+                .on_change(|state: &mut State, _: &mut Tx| state.notebook.revision += 1)
+                .on_key(move |state: &mut State, ev, tx: &mut Tx| {
+                    let submit = !ev.mods.shift && !ev.mods.alt;
+                    if ev.key == Key::Enter && submit {
+                        submit_overall(state, &save_id, tx);
+                        return true;
                     }
-                    state.notebook.revision += 1;
-                    return true;
-                }
-                false
-            })
-            .build(attn_ui::kit(t))
-            .w_full()
-            .min_w(0.0);
+                    if ev.key == Key::Escape {
+                        if let Some(ui) = state.notebook.collab.get_mut(&save_id) {
+                            ui.overall_open = false;
+                            ui.overall.clear();
+                            ui.overall.focused = false;
+                        }
+                        state.notebook.revision += 1;
+                        return true;
+                    }
+                    false
+                }),
+            FieldState::Ready,
+            t,
+        ))
+        .w_full()
+        .min_w(0.0);
         collab_rail_section(
             col().child(input).child(
                 Inline::loose()

@@ -15,7 +15,7 @@ use crate::terminal::{Annotation, Marking, Notice, Outcome, Popup};
 const MARGIN: f32 = 8.0;
 const GAP: f32 = 10.0;
 /// The comment box's width.
-const COMPOSE_W: f32 = 320.0;
+pub(crate) const COMPOSE_W: f32 = 320.0;
 /// The tallest the cards stand before they scroll.
 const CARDS_H: f32 = 240.0;
 /// The widest a drag's notice stands.

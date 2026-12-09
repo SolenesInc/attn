@@ -95,8 +95,10 @@ deletions, accent glow when focused or under the caret):
   **Quick label** (⚡), your three promoted quick labels, and **Refine**)
   anchored directly beside the selection. Press Cmd+Option+/ (Ctrl+Alt+/ on Linux)
   to jump straight to commenting.
-- When writing a comment, press Enter or Cmd+Enter (Ctrl+Enter on Linux) to add
-  it to the file's batch draft. Escape drops the unsaved comment.
+- When writing a comment, press Shift+Enter for a new line. Press Enter or
+  Cmd+Enter (Ctrl+Enter on Linux) to save the comment to the file's batch draft.
+  In Collab mode, saving queues a draft thread in the right margin rail instead.
+  Press Escape to drop the unsaved comment.
 - Place the caret inside an existing mark to open its inspection card with
   **Remove**.
 - Send the whole batch with **Send** (showing the mark count) or Cmd+Enter

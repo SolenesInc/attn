@@ -2621,12 +2621,16 @@ fn solo_opens_without_live_doc_and_collab_drives_rail_threads_and_batch_send() {
     );
     world.gesture(|d| {
         d.type_text("Double-check rollback.");
+        d.press("shift+enter");
+        d.type_text("Include staging metrics.");
         d.press("enter");
     });
     world.settle();
     world.gesture(|d| {
         d.click(Target::key("notebook.tile.m.collab.thread.t-agent.reply"));
         d.type_text("Yes, full jitter.");
+        d.press("shift+enter");
+        d.type_text("Separate breakers too.");
         d.press("enter");
     });
     world.settle();
@@ -2677,6 +2681,14 @@ fn solo_opens_without_live_doc_and_collab_drives_rail_threads_and_batch_send() {
     assert_eq!(acts, vec!["open", "reply", "publish", "resolve", "resolve"]);
     let recorded = thread_acts.lock().unwrap().clone();
     assert_eq!(recorded[0]["base"], json!(1));
+    assert_eq!(
+        recorded[0]["text"],
+        json!("Double-check rollback.\nInclude staging metrics.")
+    );
+    assert_eq!(
+        recorded[1]["text"],
+        json!("Yes, full jitter.\nSeparate breakers too.")
+    );
     assert_eq!(recorded[3]["resolved"], json!(true));
     assert_eq!(recorded[4]["resolved"], json!(false));
 
@@ -2712,9 +2724,16 @@ fn solo_opens_without_live_doc_and_collab_drives_rail_threads_and_batch_send() {
     );
     world.gesture(|d| {
         d.type_text("Inline collab thought.");
+        d.press("shift+enter");
+        d.type_text("Line two.");
         d.press("enter");
     });
     world.settle();
+    assert_eq!(
+        thread_acts.lock().unwrap().last().unwrap()["text"],
+        json!("Inline collab thought.\nLine two."),
+        "Collab inline comment submits multiline text intact"
+    );
     assert_eq!(
         world
             .screen()
