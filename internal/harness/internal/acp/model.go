@@ -14,11 +14,13 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"time"
 
 	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 // config is an agent's own settings for one session: its config options, as its latest answer named them.
@@ -171,6 +173,12 @@ type signIn struct {
 	account string
 }
 
+// probeTripwire ends a probe whose agent never answers, or never says who is signed in. Receipt (2026-12-09):
+// claude-agent-acp 0.115.1 on a fresh config folder said it 899 ms after starting, three probes at once.
+const probeTripwire = 30 * time.Second
+
+const probeTimer stepclock.Name = "acp-probe"
+
 func (h *Harness) probe(ctx context.Context) (probed, error) {
 	executable, err := h.host.Executable(h.Facts(), "")
 	if err != nil {
@@ -201,14 +209,16 @@ func (h *Harness) probe(ctx context.Context) (probed, error) {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
 	}()
-	p, err := probeSession(stdin, stdout, dir)
+	tripwire := h.host.Clock().AfterFunc(probeTimer, probeTripwire, func() { _ = cmd.Process.Kill() })
+	defer tripwire.Stop()
+	p, err := probeSession(stdin, stdout, dir, h.def.SignInStatus)
 	if err != nil && ctx.Err() != nil {
 		err = ctx.Err()
 	}
 	return p, err
 }
 
-func probeSession(stdin io.Writer, stdout io.Reader, dir string) (probed, error) {
+func probeSession(stdin io.Writer, stdout io.Reader, dir string, awaitSignIn bool) (probed, error) {
 	var p probed
 	lines := bufio.NewScanner(stdout)
 	lines.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
@@ -266,6 +276,11 @@ func probeSession(stdin io.Writer, stdout io.Reader, dir string) (probed, error)
 		return probed{}, err
 	}
 	p.config = config(session.ConfigOptions)
+	for awaitSignIn && p.signIn.state == signInUnknown && lines.Scan() {
+		if m, err := acpconn.ParseMessage(lines.Bytes()); err == nil && m.IsNotification() && m.Method == acpconn.MethodAuthStatusUpdate {
+			p.signIn = signInOf(m.Params)
+		}
+	}
 	return p, nil
 }
 

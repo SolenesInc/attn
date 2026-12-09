@@ -2,7 +2,8 @@
 
 // A harness command for scenarios: an ACP agent on stdio that stands in for claude-agent-acp, as
 // internal/fakeagent/acp_scripted.go does for Go tests. Its sessions offer MOCK_ACP_MODELS and
-// MOCK_ACP_EFFORTS as config options and start on the first of each. It answers each prompt by its
+// MOCK_ACP_EFFORTS as config options and start on the first of each, and after each session/new it says
+// who is signed in, MOCK_ACP_ACCOUNT, as claude-agent-acp 0.115.1 does. It answers each prompt by its
 // words:
 //
 //   hold <name>     says "holding <name>", then holds the turn until attn cancels it
@@ -20,6 +21,7 @@ export const MOCK_ACP_MODELS = [
   { value: 'opus', name: 'Opus' },
 ];
 export const MOCK_ACP_EFFORTS = ['default', 'low', 'medium', 'high'];
+export const MOCK_ACP_ACCOUNT = 'Claude subscription';
 
 function serve() {
   const config = { model: MOCK_ACP_MODELS[0].value, effort: MOCK_ACP_EFFORTS[0] };
@@ -74,6 +76,7 @@ function serve() {
         break;
       case 'session/new':
         reply(id, { sessionId: `mock-${process.pid}`, configOptions: configOptions() });
+        send({ method: 'auth/status_update', params: { state: 'authenticated', accounts: [{ label: MOCK_ACP_ACCOUNT, active: true }] } });
         break;
       case 'session/resume':
       case 'session/load':

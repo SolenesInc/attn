@@ -38,6 +38,8 @@ type Definition struct {
 	// Login is the agent's own sign-in for an agent whose initialize lists no auth method of type terminal, as
 	// codex-acp 2.13.0 and OpenCode 2.4.5 list none.
 	Login *Login
+	// SignInStatus: the agent says who is signed in by auth/status_update, around its answer to session/new.
+	SignInStatus bool
 	// Download is the agent attn downloads into its own folder for a machine with no other, as Executable.Own.
 	Download *Download
 }
@@ -83,6 +85,7 @@ var ClaudeChat = Definition{
 	MarksBackground: true,
 	Models:          true,
 	Efforts:         true,
+	SignInStatus:    true,
 }
 
 // agentsSkills is the folder of Agent Skills that codex-acp, agy 1.5.24, OpenCode 2.4.5 and pi 1.3.0 all read.

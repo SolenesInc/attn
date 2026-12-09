@@ -324,8 +324,8 @@ func (a *scriptedACP) handle(l acpLine) {
 			a.replay(l.ID, ex, session)
 			return
 		}
-		a.send(map[string]any{"jsonrpc": "2.0", "method": "auth/status_update", "params": authStatus(a.name)})
 		a.reply(l.ID, map[string]any{"sessionId": session, "configOptions": a.configOptions()})
+		a.send(map[string]any{"jsonrpc": "2.0", "method": "auth/status_update", "params": authStatus(a.name)})
 	case l.Method == "session/resume" || l.Method == "session/load":
 		if resumed := a.session(l, ""); forgotten(resumed) {
 			a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32002, "message": "Resource not found: " + resumed}})
@@ -634,6 +634,8 @@ func authMethods(params json.RawMessage) []any {
 	return []any{map[string]any{"id": "claude-ai-login", "name": "Claude Subscription", "type": "terminal", "args": ACPLogin}}
 }
 
+// authStatus is who the agent says is signed in, which it says after its answer to session/new, as claude-agent-acp
+// 0.115.1 can.
 func authStatus(name string) map[string]any {
 	if signedOut(name) {
 		return map[string]any{"state": "unauthenticated"}
