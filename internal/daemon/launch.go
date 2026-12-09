@@ -262,18 +262,14 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 		req.terminal = d.launchTerminal(req)
 	}
 	session := d.spawnSessionRecord(req)
-	if err := d.store.AddCheckedUnlessTeardown(session, req.chosenLabel()); err != nil {
-		return &spawnRejection{err: fmt.Errorf("persist session launch intent: %w", err)}
-	}
-	pausepoint.At(pausepoint.LaunchSessionStored)
 	request, err := d.marshalLaunchRequest(req, launchPolicyOf(req.policy))
 	if err == nil {
-		err = d.store.PutSessionLaunch(id, store.SessionLaunch{Request: request, Steps: req.launch.wire()})
+		err = d.store.AddWithLaunchUnlessTeardown(session, req.chosenLabel(), store.SessionLaunch{Request: request, Steps: req.launch.wire()})
 	}
 	if err != nil {
-		d.discardSpawnSession(id)
 		return &spawnRejection{err: fmt.Errorf("persist the launch of session %s: %w", id, err)}
 	}
+	pausepoint.At(pausepoint.LaunchSessionStored)
 	req.launch.recorded = true
 	req.placed = d.placeAnnouncing(session, req.placement, req.policy.requester, FactSessionRegistered)
 	if req.placed.err != nil {
@@ -577,14 +573,11 @@ func (d *Daemon) prepareRetryLaunch(ctx context.Context, id protocol.SessionID, 
 // goes on with them.
 func (d *Daemon) recordChangedLaunch(req *spawnRequest, was launchRequest) *spawnRejection {
 	request, err := d.marshalLaunchRequest(req, was.Policy)
-	if err == nil {
-		err = d.store.AddCheckedUnlessTeardown(d.spawnSessionRecord(req), req.chosenLabel())
-	}
 	if err == nil && was.Spawn.Agent != req.msg.Agent {
 		err = d.store.SetSessionLifetime(req.msg.ID, harness.InTerminal)
 	}
 	if err == nil {
-		err = d.store.PutSessionLaunch(req.msg.ID, store.SessionLaunch{Request: request, Steps: req.launch.wire()}, busFact(FactSessionLaunchChanged, string(req.msg.ID)))
+		err = d.store.AddWithLaunchUnlessTeardown(d.spawnSessionRecord(req), req.chosenLabel(), store.SessionLaunch{Request: request, Steps: req.launch.wire()}, busFact(FactSessionLaunchChanged, string(req.msg.ID)))
 	}
 	if err != nil {
 		return &spawnRejection{err: fmt.Errorf("record the changed launch of session %s: %w", req.msg.ID, err)}

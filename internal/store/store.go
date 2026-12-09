@@ -301,9 +301,18 @@ func (s *Store) addCheckedLocked(session *protocol.Session, userLabel string, re
 		s.sessions[session.ID] = stored
 		return nil
 	}
+	return s.addCheckedIn(s.db, session, userLabel, rejectTeardown)
+}
+
+type sessionWriter interface {
+	execer
+	rowQuerier
+}
+
+func (s *Store) addCheckedIn(q sessionWriter, session *protocol.Session, userLabel string, rejectTeardown bool) error {
 	if rejectTeardown {
 		var closing int
-		if err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM session_teardown_tombstones WHERE session_id = ?)", session.ID).Scan(&closing); err != nil {
+		if err := q.QueryRow("SELECT EXISTS(SELECT 1 FROM session_teardown_tombstones WHERE session_id = ?)", session.ID).Scan(&closing); err != nil {
 			return fmt.Errorf("check session %s teardown before insert: %w", session.ID, err)
 		}
 		if closing == 1 {
@@ -311,10 +320,10 @@ func (s *Store) addCheckedLocked(session *protocol.Session, userLabel string, re
 		}
 	}
 
-	if s.sessionClosedLocked(session.ID) {
+	if sessionClosedIn(q, session.ID) {
 		return fmt.Errorf("add session %s: %w", session.ID, ErrSessionClosed)
 	}
-	if err := s.refuseJoiningDeletedProfileLocked(session); err != nil {
+	if err := refuseJoiningDeletedProfileIn(q, session); err != nil {
 		return fmt.Errorf("add session %s: %w", session.ID, err)
 	}
 
@@ -323,7 +332,7 @@ func (s *Store) addCheckedLocked(session *protocol.Session, userLabel string, re
 		return fmt.Errorf("add session %s: it names no agent", session.ID)
 	}
 	session.Agent = protocol.SessionAgent(normalizedAgent)
-	_, err := s.db.Exec(`
+	_, err := q.Exec(`
 		INSERT INTO sessions
 		(id, user_label, agent, directory, profile_id, parent_session_id, priority, created_at, host, command_terminal)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -349,19 +358,19 @@ func (s *Store) addCheckedLocked(session *protocol.Session, userLabel string, re
 	return nil
 }
 
-func (s *Store) refuseJoiningDeletedProfileLocked(session *protocol.Session) error {
+func refuseJoiningDeletedProfileIn(q rowQuerier, session *protocol.Session) error {
 	if session.ProfileID == "" {
 		return nil
 	}
 	var current string
-	err := s.db.QueryRow(`SELECT profile_id FROM sessions WHERE id = ?`, session.ID).Scan(&current)
+	err := q.QueryRow(`SELECT profile_id FROM sessions WHERE id = ?`, session.ID).Scan(&current)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	if current != "" {
 		return nil
 	}
-	_, err = loadLiveProfile(s.db, session.ProfileID)
+	_, err = loadLiveProfile(q, session.ProfileID)
 	return err
 }
 

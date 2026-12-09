@@ -266,9 +266,12 @@ func (s *Store) sessionClosedLocked(id protocol.SessionID) bool {
 		_, closed := s.sessionCloses[id]
 		return closed
 	}
+	return sessionClosedIn(s.db, id)
+}
+
+func sessionClosedIn(q rowQuerier, id protocol.SessionID) bool {
 	var closedAt string
-	err := s.db.QueryRow("SELECT closed_at FROM sessions WHERE id = ?", id).Scan(&closedAt)
-	if err != nil {
+	if err := q.QueryRow("SELECT closed_at FROM sessions WHERE id = ?", id).Scan(&closedAt); err != nil {
 		return false
 	}
 	return closedAt != ""

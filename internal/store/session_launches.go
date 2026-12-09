@@ -18,7 +18,8 @@ type SessionLaunch struct {
 	Steps   []protocol.LaunchStep
 }
 
-func (s *Store) PutSessionLaunch(id protocol.SessionID, launch SessionLaunch, facts ...BusEvent) error {
+// AddWithLaunchUnlessTeardown stores a session and its launch in one write, so no reader sees the session without it.
+func (s *Store) AddWithLaunchUnlessTeardown(session *protocol.Session, userLabel string, launch SessionLaunch, facts ...BusEvent) error {
 	steps, err := json.Marshal(launch.Steps)
 	if err != nil {
 		return err
@@ -28,26 +29,21 @@ func (s *Store) PutSessionLaunch(id protocol.SessionID, launch SessionLaunch, fa
 	if s.db == nil {
 		return errors.New("store has no database")
 	}
-	now := time.Now()
-	stamp := now.UTC().Format(time.RFC3339Nano)
-	if len(facts) == 0 {
-		_, err = s.db.Exec(`
-			INSERT INTO session_launches (session_id, request, steps, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT(session_id) DO UPDATE SET request = excluded.request, steps = excluded.steps, updated_at = excluded.updated_at`,
-			id, string(launch.Request), string(steps), stamp, stamp)
-		return err
-	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := s.addCheckedIn(tx, session, userLabel, true); err != nil {
+		return err
+	}
+	now := time.Now()
+	stamp := now.UTC().Format(time.RFC3339Nano)
 	if _, err := tx.Exec(`
 		INSERT INTO session_launches (session_id, request, steps, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(session_id) DO UPDATE SET request = excluded.request, steps = excluded.steps, updated_at = excluded.updated_at`,
-		id, string(launch.Request), string(steps), stamp, stamp); err != nil {
+		session.ID, string(launch.Request), string(steps), stamp, stamp); err != nil {
 		return err
 	}
 	if _, err := appendBusEventsWith(tx, facts, now); err != nil {
