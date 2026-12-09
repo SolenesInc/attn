@@ -54,12 +54,21 @@ func TestAChatAgentAttnDownloadsChatsFromAttnsOwnFolder(t *testing.T) {
 	if claude.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(claude.CanInstall) || protocol.Deref(claude.Version) != "1.0.0" {
 		t.Fatalf("a Claude chat with no agent on the machine lists as %+v; want not_installed, which attn can download at 1.0.0", claude)
 	}
+	claudeChatIs := func(installation protocol.HarnessInstallation) func(protocol.HarnessCatalogMessage) bool {
+		return func(m protocol.HarnessCatalogMessage) bool {
+			h, ok := testworld.FindHarness(m.Harnesses, string(fakeagent.ClaudeChat))
+			return ok && h.Installation == installation
+		}
+	}
+	testworld.Await(app, protocol.EventHarnessCatalog, claudeChatIs(protocol.HarnessInstallationMissing))
 
+	mark := app.EventCount()
 	ended := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", string(fakeagent.ClaudeChat), "claude", false))
 	download.AwaitRequest()
 	if !ended.Success || ended.Install.Phase != protocol.ChatInstallPhaseSucceeded || ended.Provider.Status != protocol.ChatProviderStatusReady {
 		t.Fatalf("the download ended as %+v %+v %q; want it succeeded and Claude ready", ended.Install, ended.Provider, protocol.Deref(ended.Error))
 	}
+	testworld.AwaitSince(app, mark, protocol.EventHarnessCatalog, claudeChatIs(protocol.HarnessInstallationInstalled))
 
 	session := acpChat(t, w, app, fakeagent.ClaudeChat, "hello")
 	if got, want := strings.Join(rowTexts(idleRows(t, app, session, 0)), " | "), "user: hello | assistant: you said: hello"; got != want {

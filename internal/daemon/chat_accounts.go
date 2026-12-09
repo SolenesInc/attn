@@ -62,7 +62,11 @@ func (d *Daemon) installChatProvider(ctx context.Context, msg protocol.ChatInsta
 	if err != nil {
 		return protocol.ChatInstallResult{}, err
 	}
-	return accounts.Install(ctx, msg.Provider, protocol.Deref(msg.Cancel))
+	result, err := accounts.Install(ctx, msg.Provider, protocol.Deref(msg.Cancel))
+	if err == nil && result.Install.Phase == protocol.ChatInstallPhaseSucceeded {
+		d.projectHarnessCatalog()
+	}
+	return result, err
 }
 
 func (d *Daemon) signOutOfChatProvider(ctx context.Context, msg protocol.ChatSignOutMessage) (protocol.ChatProvidersResult, error) {
