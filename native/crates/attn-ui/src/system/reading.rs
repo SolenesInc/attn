@@ -168,6 +168,11 @@ pub fn code_band_edge(
     door::document::code_band_edge(e, open, close, fill, border)
 }
 
+/// Out-of-flow focus ring overlaid around a selected collapsed composite block.
+pub fn block_focus_ring(border: Color) -> rune::El {
+    door::document::block_focus_ring(border)
+}
+
 /// How a document reads: its type by [`Reading`] role, its blocks spaced on the scale, list
 /// markers in the accent, ring checkboxes and struck finished tasks, italic quotes on an accent
 /// rail, code in GitHub's colours on a half-tinted card that scrolls sideways, and tables

@@ -10,7 +10,13 @@ use super::{Along, Editor, Kind, Pos, Word};
 const PAGE_LINES: isize = 16;
 
 /// Runs `ev` in the editor at time `now`; false when the editor leaves the key to the app.
-pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) -> bool {
+pub(crate) fn on_key(
+    editor: &mut Editor,
+    ev: &KeyEvent,
+    now: f64,
+    has_comment: bool,
+    tx: &mut Tx,
+) -> bool {
     let m = ev.mods;
     let shift = m.shift;
     let word = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
@@ -23,6 +29,54 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
     } else {
         false
     };
+    if let Some(lines) = editor.collapsed_block_at(editor.doc.caret.line, has_comment) {
+        let step_before = |ed: &mut Editor| {
+            let to = match lines.start.checked_sub(1) {
+                Some(prev) => Pos::new(prev, ed.doc.line(prev).len()),
+                None => Pos::new(0, 0),
+            };
+            ed.move_to(to, false);
+        };
+        let step_after = |ed: &mut Editor| {
+            let to = if lines.end < ed.doc.len() {
+                Pos::new(lines.end, 0)
+            } else {
+                ed.doc.end()
+            };
+            ed.move_to(to, false);
+        };
+        match &ev.key {
+            Key::Left if !shift => {
+                step_before(editor);
+                editor.refresh();
+                return true;
+            }
+            Key::Right if !shift => {
+                step_after(editor);
+                editor.refresh();
+                return true;
+            }
+            Key::Text(_) if !m.cmd && !m.ctrl => {
+                editor.enter_selected_block(has_comment);
+                return true;
+            }
+            Key::Tab if !m.cmd && !m.ctrl && !shift => {
+                editor.enter_selected_block(has_comment);
+                return true;
+            }
+            Key::Backspace | Key::Delete => {
+                editor.enter_selected_block(has_comment);
+                return true;
+            }
+            Key::Command('x') if !shift && !m.alt => {
+                editor.enter_selected_block(has_comment);
+                return true;
+            }
+            _ => {}
+        }
+    }
+    let prev_rev = editor.doc.revision;
+    let mut snap_collapsed = false;
     match &ev.key {
         Key::Text(t) if !m.cmd && !m.ctrl => editor.doc.replace(t, Kind::Typing, now),
         Key::Enter if !m.cmd => newline(editor, now),
@@ -33,8 +87,14 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
         Key::Delete => editor.doc.delete_forward(now),
         Key::Left if line_jump => editor.move_along(Along::LineStart, shift),
         Key::Right if line_jump => editor.move_along(Along::LineEnd, shift),
-        Key::Left if word => move_word(editor, Word::Left, shift),
-        Key::Right if word => move_word(editor, Word::Right, shift),
+        Key::Left if word => {
+            move_word(editor, Word::Left, shift);
+            snap_collapsed = !shift;
+        }
+        Key::Right if word => {
+            move_word(editor, Word::Right, shift);
+            snap_collapsed = !shift;
+        }
         Key::Left if editor.doc.has_selection() && !shift => {
             let (a, _) = editor.doc.range();
             editor.move_to(a, false);
@@ -57,6 +117,7 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
                 c
             };
             editor.move_to(to, shift);
+            snap_collapsed = !shift;
         }
         Key::Right => {
             let c = editor.doc.caret;
@@ -72,16 +133,17 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
                 c
             };
             editor.move_to(to, shift);
+            snap_collapsed = !shift;
         }
         Key::Up if m.cmd => editor.move_to(Pos::default(), shift),
         Key::Down if m.cmd => {
             let end = editor.doc.end();
             editor.move_to(end, shift);
         }
-        Key::Up => editor.vertical(-1, shift),
-        Key::Down => editor.vertical(1, shift),
-        Key::PageUp => editor.vertical(-PAGE_LINES, shift),
-        Key::PageDown => editor.vertical(PAGE_LINES, shift),
+        Key::Up => editor.vertical(-1, shift, has_comment),
+        Key::Down => editor.vertical(1, shift, has_comment),
+        Key::PageUp => editor.vertical(-PAGE_LINES, shift, has_comment),
+        Key::PageDown => editor.vertical(PAGE_LINES, shift, has_comment),
         Key::Home if m.cmd || m.ctrl => editor.move_to(Pos::default(), shift),
         Key::End if m.cmd || m.ctrl => {
             let end = editor.doc.end();
@@ -122,6 +184,13 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
         _ => return false,
     }
     editor.refresh();
+    if editor.doc.revision != prev_rev {
+        editor.adopt_editing_block();
+    } else if snap_collapsed
+        && let Some(dest) = editor.collapsed_block_at(editor.doc.caret.line, has_comment)
+    {
+        editor.move_to(Pos::new(dest.start, 0), false);
+    }
     true
 }
 
@@ -157,12 +226,17 @@ fn delete_word(editor: &mut Editor, word: Word, now: f64) {
     editor.doc.delete_to(to, Kind::Other, now);
 }
 
-/// Pastes `text` over the selection.
+/// Pastes `text` over the selection, opening a selected collapsed composite block instead of
+/// splicing raw bytes into hidden source.
 pub(crate) fn paste(editor: &mut Editor, text: &str, now: f64) {
+    if editor.enter_selected_block(false) {
+        return;
+    }
     editor
         .doc
         .replace(&text.replace("\r\n", "\n"), Kind::Other, now);
     editor.refresh();
+    editor.adopt_editing_block();
 }
 
 /// Return: in a list item it starts the next item, and on an empty item it ends the list, as

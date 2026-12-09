@@ -1376,8 +1376,12 @@ pub(crate) fn reveal_mark(state: &mut State, tile: &str, mark_id: &str, tx: &mut
         return false;
     };
     if let Some(pos) = pos {
-        editor.move_to(pos, false);
-        editor.focused = true;
+        if let Some(lines) = editor.composite_block(pos.line) {
+            editor.open_block_at(lines.start, pos);
+        } else {
+            editor.focused = true;
+            editor.move_to(pos, false);
+        }
         let row = format!("{key}.line.{}", editor.doc.id(pos.line));
         tx.scroll_into_view(row);
         tx.focus(key, false);

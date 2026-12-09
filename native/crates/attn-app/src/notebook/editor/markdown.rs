@@ -492,6 +492,51 @@ pub(crate) fn heading_level(line: &str) -> Option<u8> {
     }
 }
 
+fn heading_prefix_end(rest: &str) -> Option<usize> {
+    let lead = rest.len() - rest.trim_start_matches(' ').len();
+    if lead > 3 {
+        return None;
+    }
+    let after = &rest[lead..];
+    let hashes = after.bytes().take_while(|&b| b == b'#').count();
+    if !(1..=6).contains(&hashes) {
+        return None;
+    }
+    let space = after[hashes..]
+        .bytes()
+        .take_while(|&b| matches!(b, b' ' | b'\t'))
+        .count();
+    (after.len() == hashes || space > 0).then_some(lead + hashes + space)
+}
+
+/// Byte offset immediately past any leading quote, footnote definition, list, task, or heading prefix.
+pub(crate) fn block_prefix_end(line: &str) -> usize {
+    let quote = quote_prefix(line);
+    let mut end = if quote > 0 {
+        quote
+    } else if let Some((_, body_start)) = footnote_def_prefix(line) {
+        return body_start;
+    } else {
+        0
+    };
+    if let Some(lp) = list_prefix(&line[end..]) {
+        end += lp.ws_bytes + lp.marker_bytes + lp.space_bytes;
+        let bytes = &line.as_bytes()[end..];
+        if bytes.len() >= 3
+            && bytes[0] == b'['
+            && matches!(bytes[1], b' ' | b'x' | b'X')
+            && bytes[2] == b']'
+            && bytes.get(3).is_some_and(|b| matches!(b, b' ' | b'\t'))
+        {
+            end += 4;
+        }
+    }
+    if let Some(h) = heading_prefix_end(&line[end..]) {
+        end += h;
+    }
+    end
+}
+
 /// Computes visual nesting depth (`0..=6`) for every line using CommonMark-style indent stops so
 /// both 2-space and 4-space nested lists step one indent per level.
 pub(crate) fn list_depths(lines: &[String], kinds: &[LineKind]) -> Vec<u8> {
@@ -562,6 +607,8 @@ pub(crate) struct Shown {
     pub(crate) footnote_def: bool,
     /// The block's marks hung before the line rather than drawn in it.
     pub(crate) hung: Option<Hung>,
+    /// Byte offset immediately after the line's leading block prefix in source space.
+    pub(crate) block_prefix_end: usize,
 }
 
 /// Marks of a line's block drawn before it: their source bytes, and the display offset of what
@@ -572,16 +619,39 @@ pub(crate) struct Hung {
     pub(crate) before: usize,
 }
 
-/// How a line shows its markdown marks.
+/// How a line shows its leading block-level markdown prefix.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Marks {
-    /// Not at all, as a line away from the caret reads.
+pub(crate) enum BlockMarks {
     Hidden,
-    /// Every mark where it is written, as the caret's line reads on a page too narrow to hang
-    /// them.
     Inline,
-    /// Inline marks where they are written, and the block's marks hung before the line.
     Hung,
+}
+
+/// Which inline markdown delimiters a line reveals.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InlineMarks {
+    Hidden,
+    Near(usize),
+    All,
+}
+
+/// How a line shows its block prefix and inline markdown marks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Marks {
+    pub(crate) block: BlockMarks,
+    pub(crate) inline: InlineMarks,
+}
+
+impl Marks {
+    pub(crate) const HIDDEN: Marks = Marks {
+        block: BlockMarks::Hidden,
+        inline: InlineMarks::Hidden,
+    };
+
+    pub(crate) const ALL: Marks = Marks {
+        block: BlockMarks::Inline,
+        inline: InlineMarks::All,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -746,21 +816,28 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
     let quote_marks = quote_prefix(line);
     let quote = quote_marks > 0;
     let mut footnote_def = false;
+    let reveal_inline = |outer: &Range<usize>| match marks.inline {
+        InlineMarks::Hidden => false,
+        InlineMarks::Near(col) => outer.start <= col && col <= outer.end,
+        InlineMarks::All => true,
+    };
+    let show_block_inline = marks.block == BlockMarks::Inline;
     let prefix = if quote {
         block.push(0..quote_marks);
         quote_marks
     } else if let Some((id_range, body_start)) = footnote_def_prefix(line) {
         footnote_def = true;
-        if marks == Marks::Hung {
-            block.push(0..body_start);
-        } else {
-            hidden.push(0..id_range.start);
-            hidden.push(id_range.end..id_range.end + 1);
-            styles.push((0..id_range.start, Style::Mark));
-            styles.push((id_range.clone(), Style::FootnoteDef));
-            if marks == Marks::Hidden {
+        match marks.block {
+            BlockMarks::Hung => block.push(0..body_start),
+            BlockMarks::Hidden => {
+                hidden.push(0..id_range.start);
+                hidden.push(id_range.end..id_range.end + 1);
+                styles.push((id_range.clone(), Style::FootnoteDef));
                 styles.push((id_range.end + 1..id_range.end + 2, Style::FootnoteDef));
-            } else {
+            }
+            BlockMarks::Inline => {
+                styles.push((0..id_range.start, Style::Mark));
+                styles.push((id_range.clone(), Style::FootnoteDef));
                 styles.push((id_range.end..body_start, Style::Mark));
             }
         }
@@ -777,7 +854,9 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
         let marker_end = marker_start + lp.marker_bytes;
         let after_space = marker_end + lp.space_bytes;
         block.push(prefix..after_space);
-        styles.push((marker_start..marker_end, Style::Mark));
+        if show_block_inline {
+            styles.push((marker_start..marker_end, Style::Mark));
+        }
         marker_start
     } else {
         prefix
@@ -810,7 +889,9 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
                             .take_while(|c| *c == ' ' || *c == '\t')
                             .count();
                         block.push(outer.start..outer.start + marks + space);
-                        styles.push((outer.start..outer.start + marks + space, Style::Mark));
+                        if show_block_inline {
+                            styles.push((outer.start..outer.start + marks + space, Style::Mark));
+                        }
                         styles.push((inner.clone(), Style::Heading(level)));
                     }
                     Tag::Strong | Tag::Emphasis | Tag::Strikethrough => {
@@ -819,20 +900,26 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
                             Tag::Emphasis => Style::Emphasis,
                             _ => Style::Strike,
                         };
-                        hidden.push(outer.start..inner.start);
-                        hidden.push(inner.end..outer.end);
-                        styles.push((outer.start..inner.start, Style::Mark));
-                        styles.push((inner.end..outer.end, Style::Mark));
+                        if reveal_inline(&outer) {
+                            styles.push((outer.start..inner.start, Style::Mark));
+                            styles.push((inner.end..outer.end, Style::Mark));
+                        } else {
+                            hidden.push(outer.start..inner.start);
+                            hidden.push(inner.end..outer.end);
+                        }
                         styles.push((inner, style));
                     }
                     Tag::Link { dest_url, .. } => {
                         if may_have_footnotes {
                             excluded.push(outer.clone());
                         }
-                        hidden.push(outer.start..inner.start);
-                        hidden.push(inner.end..outer.end);
-                        styles.push((outer.start..inner.start, Style::Mark));
-                        styles.push((inner.end..outer.end, Style::Mark));
+                        if reveal_inline(&outer) {
+                            styles.push((outer.start..inner.start, Style::Mark));
+                            styles.push((inner.end..outer.end, Style::Mark));
+                        } else {
+                            hidden.push(outer.start..inner.start);
+                            hidden.push(inner.end..outer.end);
+                        }
                         styles.push((inner.clone(), Style::Link));
                         links.push((inner, dest_url.to_string()));
                     }
@@ -851,7 +938,9 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
                     close
                 };
                 block.push(open..end);
-                styles.push((open..close, Style::Mark));
+                if show_block_inline {
+                    styles.push((open..close, Style::Mark));
+                }
                 widen(&mut stack, &range);
             }
             Event::Code(_) => {
@@ -863,10 +952,13 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
                     .take_while(|c| *c == '`')
                     .count();
                 let inner = range.start + ticks..range.end - ticks;
-                hidden.push(range.start..inner.start);
-                hidden.push(inner.end..range.end);
-                styles.push((range.start..inner.start, Style::Mark));
-                styles.push((inner.end..range.end, Style::Mark));
+                if reveal_inline(&range) {
+                    styles.push((range.start..inner.start, Style::Mark));
+                    styles.push((inner.end..range.end, Style::Mark));
+                } else {
+                    hidden.push(range.start..inner.start);
+                    hidden.push(inner.end..range.end);
+                }
                 styles.push((inner, Style::Code));
                 widen(&mut stack, &range);
             }
@@ -877,14 +969,15 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
         for range in footnote_refs(line, parse_start, &mut excluded) {
             let inner = range.start + 2..range.end - 1;
             let label = &line[inner.clone()];
-            if marks == Marks::Hidden && label.bytes().all(|b| b.is_ascii_digit()) {
+            let revealed = reveal_inline(&range);
+            if !revealed && label.bytes().all(|b| b.is_ascii_digit()) {
                 hidden.push(range.clone());
                 put.push((
                     range.start,
                     Cow::Owned(superscript(label)),
                     Some(Style::FootnoteSup),
                 ));
-            } else if marks == Marks::Hidden {
+            } else if !revealed {
                 hidden.push(range.start + 1..range.start + 2);
                 styles.push((range, Style::FootnoteRef));
             } else {
@@ -900,18 +993,20 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
         at: 0,
     };
     block.retain(|r| !r.is_empty());
-    if marks == Marks::Inline {
+    let block_end = if footnote_def {
+        prefix
+    } else {
+        block.iter().map(|r| r.end).max().unwrap_or(0)
+    };
+    if marks == Marks::ALL {
         b.keep(line.len());
         b.shown.styles = styles;
         b.shown.links = links;
     } else {
-        if marks == Marks::Hidden {
+        if marks.block != BlockMarks::Inline {
             hidden.extend(block.iter().cloned());
-        } else {
-            hidden.clone_from(&block);
-            put.clear();
         }
-        let hung = (marks == Marks::Hung)
+        let hung = (marks.block == BlockMarks::Hung)
             .then(|| {
                 let start = block.iter().map(|r| r.start).min()?;
                 let end = block.iter().map(|r| r.end).max()?;
@@ -956,7 +1051,6 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
         let map = |r: &Range<usize>| shown.to_display(r.start)..shown.to_display(r.end);
         let mut styles: Vec<_> = styles
             .iter()
-            .filter(|(_, s)| *s != Style::Mark || marks == Marks::Hung)
             .map(|(r, s)| (map(r), *s))
             .filter(|(r, _)| !r.is_empty())
             .collect();
@@ -973,6 +1067,7 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
     b.shown.heading = heading;
     b.shown.quote = quote;
     b.shown.footnote_def = footnote_def;
+    b.shown.block_prefix_end = block_end;
     b.shown
 }
 
@@ -1142,7 +1237,7 @@ mod tests {
                 LineKind::Rule => out.push(String::new()),
                 LineKind::Image { .. } => out.push("[image]".to_owned()),
                 LineKind::Text => {
-                    let s = shown(line, Marks::Hidden);
+                    let s = shown(line, Marks::HIDDEN);
                     let lead = match (&s.task, &s.list) {
                         (Some((_, true)), _) => "\u{2611} ".to_owned(),
                         (Some((_, false)), _) => "\u{2610} ".to_owned(),
@@ -1218,7 +1313,7 @@ mod tests {
 
     #[test]
     fn the_caret_s_line_shows_its_source_styled_and_offsets_map_both_ways() {
-        let deep = shown("    - Log (`host`, **epoch**) and ~~old~~.", Marks::Hidden);
+        let deep = shown("    - Log (`host`, **epoch**) and ~~old~~.", Marks::HIDDEN);
         assert_eq!(deep.text, "Log (host, epoch) and old.");
         assert_eq!(deep.list, Some(ListMarker::Bullet));
         assert!(
@@ -1238,7 +1333,7 @@ mod tests {
         );
 
         let line = "x **bold** [a](/b.md)";
-        let active = shown(line, Marks::Inline);
+        let active = shown(line, Marks::ALL);
         assert_eq!(active.text, line);
         assert!(
             active
@@ -1246,7 +1341,7 @@ mod tests {
                 .iter()
                 .any(|(r, s)| *s == Style::Strong && &line[r.clone()] == "bold")
         );
-        let quiet = shown(line, Marks::Hidden);
+        let quiet = shown(line, Marks::HIDDEN);
         assert_eq!(quiet.text, "x bold a");
         assert_eq!(quiet.links, [(7..8, "/b.md".to_owned())]);
         assert_eq!(quiet.to_display(line.find("bold").unwrap()), 2);
@@ -1255,9 +1350,9 @@ mod tests {
             quiet.to_source(quiet.text.len()),
             line.len() - "](/b.md)".len()
         );
-        let task = shown("- [ ] todo", Marks::Hidden);
+        let task = shown("- [ ] todo", Marks::HIDDEN);
         assert_eq!(task.task, Some((2..5, false)));
-        assert_eq!(shown("## Title", Marks::Inline).heading, Some(2));
+        assert_eq!(shown("## Title", Marks::ALL).heading, Some(2));
     }
 
     #[test]
@@ -1268,7 +1363,7 @@ mod tests {
             (vec![1], "a gone b x ⚠ c"),
             (vec![0, 1], "a gone ⚠ b x ⚠ c"),
         ] {
-            let mut quiet = shown(line, Marks::Hidden);
+            let mut quiet = shown(line, Marks::HIDDEN);
             for i in links {
                 quiet.mark_broken(quiet.links[i].0.clone());
             }
@@ -1380,7 +1475,7 @@ mod tests {
     #[test]
     fn footnote_references_and_definitions_render_quietly_and_round_trip_offsets() {
         let numeric = "Alpha[^1] and beta[^12] plus `[^3]`.";
-        let quiet = shown(numeric, Marks::Hidden);
+        let quiet = shown(numeric, Marks::HIDDEN);
         assert_eq!(quiet.text, "Alpha¹ and beta¹² plus [^3].");
         assert!(
             quiet
@@ -1400,7 +1495,7 @@ mod tests {
             assert_eq!(&quiet.text[disp..disp + word.len()], word);
             assert_eq!(quiet.to_source(disp), src);
         }
-        let active = shown(numeric, Marks::Inline);
+        let active = shown(numeric, Marks::ALL);
         assert_eq!(active.text, numeric);
         assert!(
             active
@@ -1410,7 +1505,7 @@ mod tests {
         );
 
         let named = "See[^cache] and[^café].";
-        let quiet_named = shown(named, Marks::Hidden);
+        let quiet_named = shown(named, Marks::HIDDEN);
         assert_eq!(quiet_named.text, "See[cache] and[café].");
         assert!(
             quiet_named
@@ -1426,13 +1521,19 @@ mod tests {
         }
 
         let def = "[^café]: See **docs**[^2].";
-        let quiet_def = shown(def, Marks::Hidden);
+        let quiet_def = shown(def, Marks::HIDDEN);
         assert!(quiet_def.footnote_def);
         assert_eq!(quiet_def.text, "café: See docs².");
         let src_see = def.find("See").unwrap();
         assert_eq!(quiet_def.to_source(quiet_def.to_display(src_see)), src_see);
 
-        let hung_def = shown(def, Marks::Hung);
+        let hung_def = shown(
+            def,
+            Marks {
+                block: BlockMarks::Hung,
+                inline: InlineMarks::All,
+            },
+        );
         assert!(hung_def.footnote_def);
         assert_eq!(hung_def.text, "See **docs**[^2].");
         assert_eq!(
@@ -1440,21 +1541,21 @@ mod tests {
             Some("[^café]: ")
         );
 
-        let bare = shown("[^1]:", Marks::Hidden);
+        let bare = shown("[^1]:", Marks::HIDDEN);
         assert!(bare.footnote_def);
         assert_eq!(bare.text, "1:");
 
-        assert_eq!(shown("Claim[^1][^2][^3].", Marks::Hidden).text, "Claim¹²³.");
+        assert_eq!(shown("Claim[^1][^2][^3].", Marks::HIDDEN).text, "Claim¹²³.");
         assert_eq!(
-            shown("Claim[^alpha][^beta].", Marks::Hidden).text,
+            shown("Claim[^alpha][^beta].", Marks::HIDDEN).text,
             "Claim[alpha][beta]."
         );
         assert_eq!(
-            shown("Claim[^1][docs](https://example.com)", Marks::Hidden).text,
+            shown("Claim[^1][docs](https://example.com)", Marks::HIDDEN).text,
             "Claim¹docs"
         );
         assert_eq!(
-            shown("Not[^1](https://example.com) and[^a][ref].", Marks::Hidden).text,
+            shown("Not[^1](https://example.com) and[^a][ref].", Marks::HIDDEN).text,
             "Not^1 and[^a][ref]."
         );
     }
@@ -1536,5 +1637,71 @@ mod tests {
                 LineKind::Text
             ]
         );
+    }
+
+    #[test]
+    fn inline_marks_near_reveals_only_touching_span_and_preserves_offsets() {
+        let line = "Run `alpha`, **bold**, *em*, ~~old~~, [doc](a.md), and note[^1].";
+        let near = |col: usize| {
+            shown(
+                line,
+                Marks {
+                    block: BlockMarks::Hidden,
+                    inline: InlineMarks::Near(col),
+                },
+            )
+        };
+        assert_eq!(near(0).text, "Run alpha, bold, em, old, doc, and note¹.");
+        let code_start = line.find("`alpha`").unwrap();
+        let code_end = code_start + "`alpha`".len();
+        assert_eq!(
+            near(code_start - 1).text,
+            "Run alpha, bold, em, old, doc, and note¹."
+        );
+        for col in [code_start, code_start + 2, code_end] {
+            let s = near(col);
+            assert_eq!(
+                s.text, "Run `alpha`, bold, em, old, doc, and note¹.",
+                "col {col}"
+            );
+            assert_eq!(s.to_source(s.to_display(col)), col);
+        }
+        assert_eq!(
+            near(code_end + 1).text,
+            "Run alpha, bold, em, old, doc, and note¹."
+        );
+
+        let bold_mid = line.find("bold").unwrap() + 1;
+        assert_eq!(
+            near(bold_mid).text,
+            "Run alpha, **bold**, em, old, doc, and note¹."
+        );
+        let link_mid = line.find("doc").unwrap() + 1;
+        assert_eq!(
+            near(link_mid).text,
+            "Run alpha, bold, em, old, [doc](a.md), and note¹."
+        );
+        let fn_start = line.find("[^1]").unwrap();
+        assert_eq!(
+            near(fn_start).text,
+            "Run alpha, bold, em, old, doc, and note[^1]."
+        );
+
+        let nested = "See **outer `inner` end** and `other`.";
+        let inner_mid = nested.find("inner").unwrap() + 1;
+        let s = shown(
+            nested,
+            Marks {
+                block: BlockMarks::Hidden,
+                inline: InlineMarks::Near(inner_mid),
+            },
+        );
+        assert_eq!(s.text, "See **outer `inner` end** and other.");
+
+        assert_eq!(block_prefix_end("- [x] task"), 6);
+        assert_eq!(block_prefix_end("## Heading"), 3);
+        assert_eq!(block_prefix_end("> - item"), 4);
+        assert_eq!(block_prefix_end("[^note]: body"), 9);
+        assert_eq!(block_prefix_end("plain `code`"), 0);
     }
 }

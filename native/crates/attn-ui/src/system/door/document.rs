@@ -137,6 +137,14 @@ pub(crate) fn code_band_edge(
     e.corners(corners).fill(fill).border_sides(sides, border)
 }
 
+pub(crate) fn block_focus_ring(border: Color) -> rune::El {
+    rune::el()
+        .pin(Some(-2.0), Some(-2.0), Some(-2.0), Some(-2.0))
+        .radius(super::Radius::Card.pt())
+        .border(1.5, border)
+        .inert()
+}
+
 pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
     let kit = crate::kit(t);
     let text = t.text_primary.alpha(0.9);

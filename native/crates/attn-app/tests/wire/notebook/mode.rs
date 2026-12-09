@@ -713,8 +713,30 @@ fn callout_and_footnote_expand_raw_syntax_when_caret_enters_in_edit_mode() {
     });
     world.settle();
     assert!(
-        shows_line(&world, "Body text[^1] with named[^cache]."),
-        "moving caret onto footnote line reveals raw [^id] markers:\n{}",
+        shows_line(&world, "Body text¹ with named[cache]."),
+        "landing away from footnotes keeps them collapsed:\n{}",
+        world.screen()
+    );
+    world.gesture(|d| {
+        for _ in 0..9 {
+            d.press("right");
+        }
+    });
+    world.settle();
+    assert!(
+        shows_line(&world, "Body text[^1] with named[cache]."),
+        "moving caret onto [^1] reveals only [^1]:\n{}",
+        world.screen()
+    );
+    world.gesture(|d| {
+        for _ in 0..15 {
+            d.press("right");
+        }
+    });
+    world.settle();
+    assert!(
+        shows_line(&world, "Body text¹ with named[^cache]."),
+        "moving caret onto [^cache] reveals only [^cache]:\n{}",
         world.screen()
     );
     assert!(
@@ -1527,10 +1549,180 @@ Inside details body.
     world.settle();
     assert_eq!(
         world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor"),
+        "second Escape closes the open <details> block while keeping editor focus"
+    );
+    assert!(
+        !shows_line(&world, "<details>"),
+        "second Escape returns <details> to its rendered disclosure:\n{}",
+        world.screen()
+    );
+    world.gesture(|d| d.press("escape"));
+    world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
         Some("tile.m.document"),
-        "second Escape blurs tile editor back to reading"
+        "third Escape blurs tile editor back to reading"
     );
     world.advance(Duration::from_secs(4));
+    world.settle();
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn cursor_walk_and_selection_keep_table_width_blank_lines_and_sibling_code_spans_steady() {
+    let source = concat!(
+        "Run `alpha` then `beta` now.\n",
+        "\n",
+        "## Matrix\n",
+        "\n",
+        "| Col A | Col B | Col C | Col D |\n",
+        "| --- | --- | --- | --- |\n",
+        "| long cell value one | long cell value two | long cell value three | long cell value four |\n",
+        "\n",
+        "Below table words to select cleanly.\n",
+        "\n",
+        "```rust\n",
+        "fn stable() -> bool { true }\n",
+        "```\n",
+    );
+    let path = "/repo/steady.md";
+    let disk = Disk::default();
+    let plain = json!({
+        "type": "tile",
+        "tile_id": "m",
+        "tile_kind": "markdown",
+        "tile_params": json!({ "path": path }).to_string(),
+        "tile_session_id": "s-a",
+    });
+    let mut world = start_in(
+        &disk,
+        Some(row(vec![plain])),
+        Window {
+            size: (1900.0, 900.0),
+            text: 1.0,
+        },
+    );
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: path.into(),
+        content: source.into(),
+        hash: Some("h-steady".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+    let el_rect = |w: &World, pred: &dyn Fn(&str) -> bool| -> [f32; 4] {
+        w.runtime()
+            .elements()
+            .iter()
+            .find(|e| e.key.as_deref().is_some_and(pred) && e.rect[2] > 0.0)
+            .expect("matching visible element")
+            .rect
+    };
+
+    let table_before = el_rect(&world, &|k| k.ends_with(".table"));
+    assert!(
+        table_before[2] > attn_ui::system::WRITTEN_MEASURE + 100.0,
+        "table starts wider than prose measure: {table_before:?}"
+    );
+    let below_before = el_rect(&world, &|k| k == "notebook.tile.m.editor.line.8");
+    let heading_label_before = world
+        .screen()
+        .bounds(Target::role("label").name("Matrix"))
+        .expect("Matrix heading label bounds");
+
+    world.gesture(|d| {
+        d.click_at((below_before[0] + 4.0, below_before[1] + 8.0));
+        d.press("shift+right");
+        d.press("shift+right");
+        d.press("shift+right");
+        d.press("shift+right");
+    });
+    world.settle();
+    let table_selected = el_rect(&world, &|k| k.ends_with(".table"));
+    let below_selected = el_rect(&world, &|k| k == "notebook.tile.m.editor.line.8");
+    let chip = el_rect(&world, &|k| k == "notebook.tile.m.editor.delete-chip");
+    assert!(
+        chip[0] >= below_selected[0] + below_selected[2],
+        "selection controls must mount in the right margin so beside(editor) holds: chip={chip:?} row={below_selected:?}"
+    );
+    assert!(
+        (table_before[2] - table_selected[2]).abs() <= 0.5,
+        "selecting below table must keep table width steady: before={table_before:?} after={table_selected:?}"
+    );
+    assert!(
+        (below_before[1] - below_selected[1]).abs() <= 0.5,
+        "selecting below table must not jump the row vertically: before={below_before:?} after={below_selected:?}"
+    );
+
+    let line0 = el_rect(&world, &|k| k == "notebook.tile.m.editor.line.0");
+    world.gesture(|d| {
+        d.click_at((line0[0] + 1.0, line0[1] + 8.0));
+        d.press("home");
+    });
+    world.settle();
+    assert!(shows_line(&world, "Run alpha then beta now."));
+    world.gesture(|d| {
+        for _ in 0..4 {
+            d.press("right");
+        }
+    });
+    world.settle();
+    assert!(shows_line(&world, "Run `alpha` then beta now."));
+    world.gesture(|d| {
+        for _ in 0..13 {
+            d.press("right");
+        }
+    });
+    world.settle();
+    assert!(shows_line(&world, "Run alpha then `beta` now."));
+
+    world.gesture(|d| d.press("down"));
+    world.settle();
+    let heading_label_on_blank = world
+        .screen()
+        .bounds(Target::role("label").name("Matrix"))
+        .expect("Matrix heading label bounds on blank line");
+    assert!(
+        (heading_label_before[1] - heading_label_on_blank[1]).abs() <= 0.5,
+        "stepping onto blank line above heading must not bounce heading: before={heading_label_before:?} after={heading_label_on_blank:?}"
+    );
+    let table_on_blank = el_rect(&world, &|k| k.ends_with(".table"));
+    assert!(
+        (table_before[1] - table_on_blank[1]).abs() <= 0.5,
+        "stepping onto blank line above heading must not shift table vertically: before={table_before:?} after={table_on_blank:?}"
+    );
+
+    let header_raw = "| Col A | Col B | Col C | Col D |";
+    world.gesture(|d| {
+        d.press("down");
+        d.press("down");
+        d.press("down");
+    });
+    world.settle();
+    assert!(
+        !shows_line(&world, header_raw),
+        "arrowing onto a table keeps it rendered until Enter"
+    );
+    world.gesture(|d| d.press("enter"));
+    world.settle();
+    assert!(
+        shows_line(&world, header_raw),
+        "Enter opens the selected table"
+    );
+    world.gesture(|d| d.press("escape"));
+    world.settle();
+    assert!(
+        !shows_line(&world, header_raw),
+        "Escape closes the table back to its rendered grid"
+    );
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor")
+    );
+    world.advance(Duration::from_secs(1));
     world.settle();
     assert!(world.runtime_is_at_rest());
 }

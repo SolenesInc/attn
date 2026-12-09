@@ -25,7 +25,7 @@ pub(crate) use doc::{Doc, Kind, Pos};
 pub(crate) use keys::{on_key, paste};
 pub(crate) use view::view;
 
-use markdown::{LineKind, Marks, Shown};
+use markdown::{BlockMarks, InlineMarks, LineKind, Marks, Shown};
 
 /// A move of the caret to an edge of its row, read in the source: the line's start stands before
 /// the marks the row hangs.
@@ -59,6 +59,11 @@ pub(crate) struct Hanging {
 /// How far a code block's band reaches past its text on each side.
 pub(crate) const CODE_BAND_INSET: f32 = 16.0;
 
+pub(super) fn range_has_line(sorted: &[usize], lines: &std::ops::Range<usize>) -> bool {
+    let idx = sorted.partition_point(|&l| l < lines.start);
+    sorted.get(idx).is_some_and(|&l| l < lines.end)
+}
+
 /// The height in which `lines` of the note's body always show whole, wherever it is scrolled:
 /// a line cut at one edge leaves its rest at the other.
 pub(crate) fn room_for_whole_lines(lines: f32) -> f32 {
@@ -69,6 +74,9 @@ pub(crate) fn room_for_whole_lines(lines: f32) -> f32 {
 pub(crate) struct Editor {
     pub(crate) doc: Doc,
     pub(crate) focused: bool,
+    pub(crate) dragging: bool,
+    pub(crate) drag_marks: Option<(usize, Marks)>,
+    pub(crate) editing_block: Option<u64>,
     /// The width rows wrap at, in points, as the editor last laid out.
     pub(crate) width: f32,
     /// The full width of the editor's page container, in points, as last laid out.
@@ -193,6 +201,9 @@ impl Editor {
         Editor {
             doc,
             focused: false,
+            dragging: false,
+            drag_marks: None,
+            editing_block: None,
             width: 600.0,
             page_width: 600.0,
             gutter: 0.0,
@@ -255,6 +266,240 @@ impl Editor {
         if margin::selected_range(self).is_none() {
             self.margin.menu = None;
         }
+        self.sync_editing_block();
+    }
+
+    /// The line range of the composite block containing `line`, when walking onto it selects the
+    /// rendered block rather than switching immediately to raw source.
+    pub(crate) fn composite_block(&self, line: usize) -> Option<std::ops::Range<usize>> {
+        let kinds = self.kinds();
+        match kinds.get(line)? {
+            LineKind::FrontMatter { card: true, .. } => {
+                let start = kinds[..=line]
+                    .iter()
+                    .rposition(|k| matches!(k, LineKind::FrontMatter { first: true, .. }))
+                    .unwrap_or(0);
+                let end = kinds[start..]
+                    .iter()
+                    .position(|k| !matches!(k, LineKind::FrontMatter { .. }))
+                    .map_or(kinds.len(), |n| start + n);
+                Some(start..end)
+            }
+            LineKind::Table { lines, .. }
+            | LineKind::Details { lines, .. }
+            | LineKind::Mermaid { lines, .. } => Some(lines.clone()),
+            LineKind::Image { .. } | LineKind::Rule | LineKind::Callout { head: true, .. } => {
+                Some(line..line + 1)
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn block_open(&self, lines: &std::ops::Range<usize>) -> bool {
+        self.touches(lines)
+            && (self.doc.anchor != self.doc.caret
+                || self.editing_block == Some(self.doc.id(lines.start)))
+    }
+
+    pub(crate) fn is_composite_open(
+        &self,
+        lines: &std::ops::Range<usize>,
+        has_comment: bool,
+        match_lines: &[usize],
+    ) -> bool {
+        if self.block_open(lines) {
+            return true;
+        }
+        match self.kinds().get(lines.start) {
+            Some(LineKind::Table { .. }) => range_has_line(match_lines, lines),
+            Some(LineKind::Details { .. }) => {
+                self.attribution.shows_in(lines)
+                    || self.margin.shows_in(self, lines)
+                    || (has_comment && {
+                        let (a, b) = self.doc.range();
+                        a.line < lines.end && b.line >= lines.start
+                    })
+                    || range_has_line(match_lines, lines)
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn collapsed_block_at(
+        &self,
+        line: usize,
+        has_comment: bool,
+    ) -> Option<std::ops::Range<usize>> {
+        let lines = self.composite_block(line)?;
+        let match_lines = self.find_match_lines();
+        (!self.is_composite_open(&lines, has_comment, &match_lines)).then_some(lines)
+    }
+
+    pub(crate) fn block_selected(&self, lines: &std::ops::Range<usize>) -> bool {
+        self.touches(lines) && !self.block_open(lines)
+    }
+
+    pub(crate) fn open_block_at(&mut self, block_start: usize, caret: Pos) {
+        let clamped_start = block_start.min(self.doc.len().saturating_sub(1));
+        self.focused = true;
+        self.editing_block = Some(self.doc.id(clamped_start));
+        let caret = self.doc.clamp(caret);
+        self.doc.select(caret, caret);
+        self.sync_editing_block();
+    }
+
+    pub(crate) fn open_block_by_id(&mut self, block_id: u64) {
+        if let Some(line) = self.doc.ids().iter().position(|&id| id == block_id) {
+            self.open_block_at(line, Pos::new(line, 0));
+        }
+    }
+
+    pub(crate) fn adopt_editing_block(&mut self) {
+        if self.focused
+            && self.doc.anchor == self.doc.caret
+            && let Some(lines) = self.composite_block(self.doc.caret.line)
+        {
+            self.editing_block = Some(self.doc.id(lines.start));
+        }
+    }
+
+    pub(crate) fn close_block(&mut self) -> bool {
+        let Some(lines) = self.composite_block(self.doc.caret.line) else {
+            return self.editing_block.take().is_some();
+        };
+        if self.editing_block != Some(self.doc.id(lines.start)) {
+            return false;
+        }
+        self.editing_block = None;
+        let at = Pos::new(lines.start, 0);
+        self.doc.select(at, at);
+        true
+    }
+
+    pub(crate) fn enter_selected_block(&mut self, has_comment: bool) -> bool {
+        if !self.focused || self.doc.anchor != self.doc.caret {
+            return false;
+        }
+        let Some(lines) = self.collapsed_block_at(self.doc.caret.line, has_comment) else {
+            return false;
+        };
+        let caret = match self.kinds().get(lines.start) {
+            Some(LineKind::FrontMatter { .. } | LineKind::Mermaid { .. }) => {
+                Pos::new((lines.start + 1).min(lines.end.saturating_sub(1)), 0)
+            }
+            Some(LineKind::Callout { head: true, .. }) => {
+                Pos::new(lines.start, self.doc.line(lines.start).len())
+            }
+            _ => Pos::new(lines.start, 0),
+        };
+        self.open_block_at(lines.start, caret);
+        true
+    }
+
+    fn sync_editing_block(&mut self) {
+        let Some(id) = self.editing_block else {
+            return;
+        };
+        let stays = self.focused
+            && self
+                .composite_block(self.doc.caret.line)
+                .is_some_and(|lines| self.doc.id(lines.start) == id);
+        if !stays {
+            self.editing_block = None;
+        }
+    }
+
+    fn in_block_prefix(&self, i: usize, line: &str, prefix_end: usize, on_caret: bool) -> bool {
+        if matches!(self.kinds()[i], LineKind::Callout { head: true, .. })
+            && self.block_open(&(i..i + 1))
+        {
+            return true;
+        }
+        if !on_caret || prefix_end == 0 {
+            return false;
+        }
+        let col = self.doc.caret.col;
+        col < prefix_end
+            || (col == prefix_end
+                && prefix_end == line.len()
+                && markdown::heading_level(line).is_some())
+    }
+
+    pub(super) fn marks_for(&self, i: usize, active: bool) -> Marks {
+        if let Some((row, locked)) = self.drag_marks
+            && row == i
+        {
+            return locked;
+        }
+        if !active {
+            return Marks::HIDDEN;
+        }
+        let on_caret =
+            self.doc.anchor == self.doc.caret && !self.dragging && self.doc.caret.line == i;
+        let inline = if on_caret {
+            InlineMarks::Near(self.doc.caret.col)
+        } else {
+            InlineMarks::Hidden
+        };
+        let block = self.block_marks_uncached(i, on_caret);
+        Marks { block, inline }
+    }
+
+    fn block_marks_uncached(&self, i: usize, on_caret: bool) -> BlockMarks {
+        let line = self.doc.line(i);
+        let prefix_end = markdown::block_prefix_end(line);
+        let in_prefix = self.in_block_prefix(i, line, prefix_end, on_caret);
+        if self.gutter > 0.0 {
+            if prefix_end == 0 || self.hang_fits(&line[..prefix_end], i) {
+                BlockMarks::Hung
+            } else if in_prefix {
+                BlockMarks::Inline
+            } else {
+                BlockMarks::Hidden
+            }
+        } else if in_prefix {
+            BlockMarks::Inline
+        } else {
+            BlockMarks::Hidden
+        }
+    }
+
+    pub(crate) fn block_marks_for(&self, i: usize, active: bool) -> BlockMarks {
+        if let Some((row, locked)) = self.drag_marks
+            && row == i
+        {
+            return locked.block;
+        }
+        if !active {
+            return BlockMarks::Hidden;
+        }
+        let on_caret =
+            self.doc.anchor == self.doc.caret && !self.dragging && self.doc.caret.line == i;
+        self.block_marks_uncached(i, on_caret)
+    }
+
+    fn shows_block_inline(&self, i: usize, active: bool) -> bool {
+        if let Some((row, locked)) = self.drag_marks
+            && row == i
+        {
+            return locked.block == BlockMarks::Inline;
+        }
+        if !active {
+            return false;
+        }
+        let on_caret =
+            self.doc.anchor == self.doc.caret && !self.dragging && self.doc.caret.line == i;
+        let explicit = matches!(self.kinds()[i], LineKind::Callout { head: true, .. })
+            && self.block_open(&(i..i + 1));
+        if !on_caret && !explicit {
+            return false;
+        }
+        let line = self.doc.line(i);
+        let prefix_end = markdown::block_prefix_end(line);
+        if !self.in_block_prefix(i, line, prefix_end, on_caret) {
+            return false;
+        }
+        self.gutter <= 0.0 || (prefix_end > 0 && !self.hang_fits(&line[..prefix_end], i))
     }
 
     /// Whether line `i` shows its source: the caret's lines while the editor has the keyboard.
@@ -263,21 +508,12 @@ impl Editor {
         self.focused && a.line <= i && i <= b.line
     }
 
-    /// How line `i` shows, its source when `active` with its block's marks hung where the
-    /// page leaves room, else its markdown with a link to a missing note marked broken.
+    /// How line `i` shows: inline markers expand only when the caret touches their span, and block
+    /// prefixes hang in the gutter when space allows or stay rendered until the caret enters them.
     fn shown(&self, i: usize, active: bool) -> Shown {
         let line = self.doc.line(i);
-        let marks = match (active, self.gutter > 0.0) {
-            (false, _) => Marks::Hidden,
-            (true, false) => Marks::Inline,
-            (true, true) => Marks::Hung,
-        };
+        let marks = self.marks_for(i, active);
         let mut shown = markdown::shown(line, marks);
-        if let Some(hung) = &shown.hung
-            && !self.hang_fits(&line[hung.source.clone()], i)
-        {
-            shown = markdown::shown(line, Marks::Inline);
-        }
         if !active {
             for link in 0..shown.links.len() {
                 let (range, href) = shown.links[link].clone();
@@ -588,10 +824,18 @@ impl Editor {
 
     /// Whether `marks` of line `i` fit left of its text, clear of any rail or band.
     fn hang_fits(&self, marks: &str, i: usize) -> bool {
+        if self.gutter <= 0.0
+            || matches!(
+                self.kinds()[i],
+                LineKind::Fence { .. } | LineKind::Code { .. }
+            )
+        {
+            return false;
+        }
         let needs = rune::text::advance(marks, attn_ui::system::written_mark())
             + attn_ui::system::WRITTEN_MARK_GAP
             + self.edge_before(i);
-        self.gutter > 0.0 && needs <= self.gutter + self.row_indent(i, true)
+        needs <= self.gutter + self.row_indent_with(i, false)
     }
 
     /// The lines of the code block line `i` is in, its fences with them; an unclosed block
@@ -691,6 +935,14 @@ impl Editor {
     /// How far before its text line `i` starts: blockquote or alert rail + pad, plus list hanging
     /// indent per nesting level.
     pub(crate) fn row_indent(&self, i: usize, active: bool) -> f32 {
+        self.row_indent_calc(i, || self.shows_block_inline(i, active))
+    }
+
+    pub(super) fn row_indent_with(&self, i: usize, block_inline: bool) -> f32 {
+        self.row_indent_calc(i, || block_inline)
+    }
+
+    fn row_indent_calc(&self, i: usize, block_inline: impl FnOnce() -> bool) -> f32 {
         let line = self.doc.line(i);
         match self.kinds()[i] {
             LineKind::Callout { head: true, .. } => {
@@ -698,9 +950,7 @@ impl Editor {
             }
             LineKind::Callout { head: false, .. } => {
                 let q = markdown::quote_prefix(line);
-                let list_w = if (!active || self.gutter > 0.0)
-                    && markdown::list_prefix(&line[q..]).is_some()
-                {
+                let list_w = if markdown::list_prefix(&line[q..]).is_some() && !block_inline() {
                     (f32::from(self.list_depth(i)) + 1.0) * attn_ui::system::LIST_INDENT
                 } else {
                     0.0
@@ -714,9 +964,7 @@ impl Editor {
                 } else {
                     0.0
                 };
-                let list_w = if (!active || self.gutter > 0.0)
-                    && markdown::list_prefix(&line[q..]).is_some()
-                {
+                let list_w = if markdown::list_prefix(&line[q..]).is_some() && !block_inline() {
                     (f32::from(self.list_depth(i)) + 1.0) * attn_ui::system::LIST_INDENT
                 } else {
                     0.0
@@ -730,14 +978,26 @@ impl Editor {
         }
     }
 
+    fn row_x_origin(&self, i: usize, active: bool) -> f32 {
+        let indent = self.row_indent(i, active);
+        if matches!(
+            self.kinds()[i],
+            LineKind::Fence { .. } | LineKind::Code { .. }
+        ) {
+            indent - (view::wide_block_width(self) - self.width) / 2.0
+        } else {
+            indent
+        }
+    }
+
     pub(crate) fn row_text_width(&self, i: usize, active: bool) -> f32 {
-        let trailing = match self.kinds()[i] {
-            LineKind::Fence { .. } | LineKind::Code { .. } | LineKind::Mermaid { .. } => {
-                CODE_BAND_INSET
+        match self.kinds()[i] {
+            LineKind::Fence { .. } | LineKind::Code { .. } => {
+                (view::wide_block_width(self) - 2.0 * CODE_BAND_INSET).max(1.0)
             }
-            _ => 0.0,
-        };
-        (self.width - self.row_indent(i, active) - trailing).max(1.0)
+            LineKind::Mermaid { .. } => (self.width - 2.0 * CODE_BAND_INSET).max(1.0),
+            _ => (self.width - self.row_indent(i, active)).max(1.0),
+        }
     }
 
     /// How tall an inactive empty `LineKind::Text` separator row stands, matching Read mode's
@@ -811,10 +1071,8 @@ impl Editor {
                     return (0.0, 0.0);
                 }
                 if let Some(level) = markdown::heading_level(line) {
-                    let prev_blank = i > 0
-                        && kinds[i - 1] == LineKind::Text
-                        && self.doc.line(i - 1).is_empty()
-                        && !self.active(i - 1);
+                    let prev_blank =
+                        i > 0 && kinds[i - 1] == LineKind::Text && self.doc.line(i - 1).is_empty();
                     let top = if i == 0 {
                         0.0
                     } else {
@@ -873,9 +1131,9 @@ impl Editor {
             LineKind::Fence { .. } | LineKind::Code { .. } | LineKind::Mermaid { .. } => {
                 CODE_BAND_INSET
             }
-            LineKind::Callout { .. } => self.row_indent(i, true),
+            LineKind::Callout { .. } => self.row_indent_with(i, false),
             LineKind::Text if markdown::quote_prefix(self.doc.line(i)) > 0 => {
-                self.row_indent(i, true)
+                self.row_indent_with(i, false)
             }
             _ => 0.0,
         }
@@ -967,36 +1225,48 @@ impl Editor {
     }
 
     /// Moves the caret a visual line up or down, into the next row at the same x.
-    pub(crate) fn vertical(&mut self, lines: isize, extend: bool) {
+    pub(crate) fn vertical(&mut self, lines: isize, extend: bool, has_comment: bool) {
         let caret = self.doc.caret;
+        let collapsed_here = (!extend)
+            .then(|| self.collapsed_block_at(caret.line, has_comment))
+            .flatten();
         let (selection, layout) = self.cursor(caret);
-        let caret_indent = self.row_indent(caret.line, true);
+        let caret_origin = self.row_x_origin(caret.line, true);
         let x = self
             .doc
             .goal_x
-            .unwrap_or_else(|| caret_indent + selection.focus().geometry(&layout, 1.0).x0 as f32);
+            .unwrap_or_else(|| caret_origin + selection.focus().geometry(&layout, 1.0).x0 as f32);
         let moved = selection.move_lines(&layout, lines, false);
-        let same_row = line_of(&layout, moved.focus()) != line_of(&layout, selection.focus());
+        let same_row = collapsed_here.is_none()
+            && line_of(&layout, moved.focus()) != line_of(&layout, selection.focus());
         let target = if same_row {
             let (_, shown) = self.laid_out(caret.line, true);
             Pos::new(caret.line, shown.to_source(moved.focus().index()))
         } else {
-            let next = caret.line as isize + lines.signum();
+            let next = match collapsed_here {
+                Some(r) if lines > 0 => r.end as isize,
+                Some(r) => r.start as isize - 1,
+                None => caret.line as isize + lines.signum(),
+            };
             if next < 0 {
                 Pos::new(0, 0)
             } else if next as usize >= self.doc.len() {
                 self.doc.end()
             } else {
                 let line = next as usize;
-                let (layout, shown) = self.laid_out(line, true);
-                let next_indent = self.row_indent(line, true);
-                let y = if lines > 0 {
-                    1.0
+                if !extend && let Some(dest) = self.collapsed_block_at(line, has_comment) {
+                    Pos::new(dest.start, 0)
                 } else {
-                    layout.height() - 1.0
-                };
-                let found = Selection::from_point(&layout, (x - next_indent).max(0.0), y);
-                Pos::new(line, shown.to_source(found.focus().index()))
+                    let (layout, shown) = self.laid_out(line, true);
+                    let next_origin = self.row_x_origin(line, true);
+                    let y = if lines > 0 {
+                        1.0
+                    } else {
+                        layout.height() - 1.0
+                    };
+                    let found = Selection::from_point(&layout, (x - next_origin).max(0.0), y);
+                    Pos::new(line, shown.to_source(found.focus().index()))
+                }
             }
         };
         self.move_to(target, extend);
@@ -1023,12 +1293,13 @@ impl Editor {
             Along::LineStart => from.line_start(&layout, extend),
             Along::LineEnd => from.line_end(&layout, extend),
         };
-        let col = shown.to_source(moved.focus().index());
-        match (along, shown.hung) {
-            (Along::LineStart, Some(hung)) if col == hung.source.end => {
-                Pos::new(caret.line, hung.source.start)
+        let disp = moved.focus().index();
+        match along {
+            Along::LineStart if disp == 0 => Pos::new(caret.line, 0),
+            Along::LineEnd if disp == shown.text.len() => {
+                Pos::new(caret.line, self.doc.line(caret.line).len())
             }
-            _ => Pos::new(caret.line, col),
+            _ => Pos::new(caret.line, shown.to_source(disp)),
         }
     }
 
@@ -1052,6 +1323,14 @@ impl Editor {
         match (toward_marks, shown.hung.as_ref().map(|h| h.source.clone())) {
             (true, Some(m)) if m.start < caret.col && caret.col <= m.end => return at(m.start),
             (false, Some(m)) if m.start <= caret.col && caret.col < m.end => return at(m.end),
+            (true, None)
+                if !shown.footnote_def
+                    && shown.block_prefix_end > 0
+                    && caret.col > 0
+                    && caret.col <= shown.block_prefix_end =>
+            {
+                return at(0);
+            }
             _ => {}
         }
         let from =
@@ -1095,6 +1374,7 @@ impl Editor {
         let p = self.doc.clamp(p);
         let anchor = if extend { self.doc.anchor } else { p };
         self.doc.select(anchor, p);
+        self.sync_editing_block();
     }
 
     /// Where a press at `(x, y)` in row `line` lands, in the source: x before the row's start
@@ -1125,9 +1405,9 @@ impl Editor {
         (Pos::new(p.line, start), Pos::new(p.line, end))
     }
 
-    /// Toggles the task box of inactive row `line`, leaving the caret where it is.
+    /// Toggles the task box of row `line` when its checkbox is drawn, leaving the caret where it is.
     pub(crate) fn toggle_task_line(&mut self, line: usize, now: f64) -> bool {
-        if self.active(line) {
+        if self.active(line) && self.block_marks_for(line, true) != BlockMarks::Hidden {
             return false;
         }
         let shown = self.shown(line, false);
@@ -1165,10 +1445,15 @@ impl Editor {
         self.focused && a.line < lines.end && b.line >= lines.start
     }
 
-    /// Whether the caret is in the front matter, which then shows as YAML.
+    /// Whether the caret is in the front matter, opened for raw YAML editing.
     pub(crate) fn editing_front_matter(&self) -> bool {
         let (a, _) = self.doc.range();
-        self.focused && matches!(self.kinds().get(a.line), Some(LineKind::FrontMatter { .. }))
+        self.focused
+            && matches!(
+                self.kinds().get(a.line),
+                Some(LineKind::FrontMatter { card: true, .. })
+            )
+            && (self.doc.anchor != self.doc.caret || self.editing_block == Some(self.doc.id(0)))
     }
 
     /// The link under `(x, y)` in row `line`, as it shows.
@@ -1213,7 +1498,7 @@ impl Editor {
     pub(crate) fn unchecked_links(&self) -> Vec<String> {
         let mut paths = std::collections::BTreeSet::new();
         for line in self.doc.lines().iter().filter(|l| l.contains("](")) {
-            for (_, href) in markdown::shown(line, Marks::Inline).links {
+            for (_, href) in markdown::shown(line, Marks::ALL).links {
                 if let Some(path) =
                     Editor::note_of(&href, &self.dir).filter(|p| !self.checked.contains(p))
                 {

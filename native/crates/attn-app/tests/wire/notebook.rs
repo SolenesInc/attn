@@ -929,8 +929,11 @@ fn a_screen_reader_reads_the_note_as_an_editable_text_area_that_follows_the_care
 
 #[test]
 fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped_code_line() {
-    let code = "# a shell comment that runs on long enough to wrap across the editor several times over, \
-                as a code line drawn in the mono face and never as a heading, so its lines are the row's";
+    let code = concat!(
+        "# a shell comment that runs on long enough to wrap across the full-width editor several times over, ",
+        "as a code line drawn in the mono face and never as a heading, so its lines match the row even when ",
+        "the code block fills the widest fullscreen document canvas without collapsing to prose measure",
+    );
     let disk = Disk::with(&[("knowledge/index.md", &format!("```\n{code}\n```"))]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
@@ -1601,13 +1604,12 @@ fn typed_after(content: &str, line: usize, keys: &[&str]) -> String {
 }
 
 /// Notes whose first line hangs its marks while the caret is on it: a heading, a list item, a
-/// task, a quote and a code block's opening fence.
-const HUNG_NOTES: [&str; 5] = [
+/// task and a quote.
+const HUNG_NOTES: [&str; 4] = [
     "## Title words\n",
     "- item words\n",
     "- [ ] todo words\n",
     "> quoted words\n",
-    "```rust\nx\n```\n",
 ];
 
 #[test]
@@ -1633,7 +1635,6 @@ fn word_motion_crosses_a_hung_line_s_marks_as_one_word() {
             &["> quoted |words", "> |quoted words", "|> quoted words"][..],
             &["> |quoted words", "> quoted| words"][..],
         ),
-        (&["|```rust", "|```rust", "|```rust"][..], &["```rust|"][..]),
     ];
     let (left, right) = (word("left"), word("right"));
     for (content, (back, forward)) in HUNG_NOTES.into_iter().zip(cases) {
