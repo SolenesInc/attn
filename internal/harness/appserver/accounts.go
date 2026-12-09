@@ -83,6 +83,35 @@ func (c *Client) accounts(agent string) (*Link, error) {
 	return l, nil
 }
 
+// Accounts answers for the providers of one agent's server.
+type Accounts struct {
+	c     *Client
+	agent harness.ID
+}
+
+// Accounts answers for the providers of agent's server.
+func (c *Client) Accounts(agent harness.ID) Accounts { return Accounts{c: c, agent: agent} }
+
+func (a Accounts) Providers(ctx context.Context, refresh bool) ([]protocol.ChatProvider, error) {
+	return a.c.ChatProviders(ctx, a.agent, refresh)
+}
+
+func (a Accounts) SignIn(ctx context.Context, provider string) (protocol.ChatSignIn, error) {
+	return a.c.ChatSignIn(ctx, a.agent, provider)
+}
+
+func (a Accounts) SignInAnswer(ctx context.Context, provider, flow string, answer harness.SignInAnswer) (protocol.ChatSignIn, error) {
+	return a.c.ChatSignInAnswer(ctx, a.agent, provider, flow, answer)
+}
+
+func (a Accounts) SignOut(ctx context.Context, provider string) error {
+	return a.c.ChatSignOut(ctx, a.agent, provider)
+}
+
+func (a Accounts) Install(ctx context.Context, provider string, cancel bool) (protocol.ChatInstallResult, error) {
+	return a.c.ChatInstall(ctx, a.agent, provider, cancel)
+}
+
 // ChatProviders lists the providers of agent's server and what each needs; refresh rereads what the server caches.
 func (c *Client) ChatProviders(ctx context.Context, agent string, refresh bool) ([]protocol.ChatProvider, error) {
 	l, err := c.accounts(agent)

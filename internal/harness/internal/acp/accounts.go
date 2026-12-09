@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 
@@ -31,6 +33,9 @@ func (h *Harness) Providers(ctx context.Context, refresh bool) ([]protocol.ChatP
 	p := protocol.ChatProvider{ID: h.providerID(), Name: h.def.DisplayName, Kind: string(h.def.ID), SignIn: []string{}}
 	if health := h.Health(ctx); health.Installation == harness.Missing {
 		p.Status, p.Message = protocol.ChatProviderStatusNotInstalled, optional(health.Reason)
+		if version, ok := h.downloadable(); ok {
+			p.CanInstall, p.Version = protocol.Ptr(true), optional(version)
+		}
 		return []protocol.ChatProvider{p}, nil
 	}
 	said, err := h.said(ctx, refresh)
@@ -96,6 +101,12 @@ func (h *Harness) SignIn(ctx context.Context, provider string) (protocol.ChatSig
 		facts = harness.Facts{ID: login.Of, Executable: login.Executable}
 	}
 	executable, err := h.host.Executable(facts, "")
+	if login := h.def.Login; err != nil && login != nil && login.Beside != "" {
+		beside := filepath.Join(filepath.Dir(harness.OwnProgram(h.host.DataDir(), h.Facts())), login.Beside)
+		if _, statErr := os.Stat(beside); statErr == nil {
+			executable, err = beside, nil
+		}
+	}
 	if err != nil {
 		return protocol.ChatSignIn{}, err
 	}
@@ -144,10 +155,6 @@ func (h *Harness) SignInAnswer(ctx context.Context, provider, flow string, answe
 
 func (h *Harness) SignOut(context.Context, string) error {
 	return fmt.Errorf("attn cannot sign out of %s; sign out with its own command", h.def.DisplayName)
-}
-
-func (h *Harness) Install(context.Context, string, bool) (protocol.ChatInstallResult, error) {
-	return protocol.ChatInstallResult{}, fmt.Errorf("attn cannot install %s yet", h.def.DisplayName)
 }
 
 func (h *Harness) ownProvider(provider string) error {

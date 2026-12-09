@@ -34,6 +34,7 @@ type Harness struct {
 	chats map[harness.SessionID]*chat
 
 	accounts accounts
+	installs installs
 }
 
 func New(def acpdef.Definition, host harness.Host, deps Deps) *Harness {

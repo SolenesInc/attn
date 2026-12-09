@@ -173,7 +173,9 @@ pub(crate) fn view(state: &State, place: &Place, provider: &Provider, t: &Tokens
         Card::NotInstalled {
             can_install: true, ..
         } => setup(format!("Not installed on {machine}")).line(press(
-            "Download".to_owned(),
+            listed
+                .and_then(|p| p.version.as_deref())
+                .map_or_else(|| "Download".to_owned(), |v| format!("Download {v}")),
             Look::Primary,
             "install",
             accounts::install,

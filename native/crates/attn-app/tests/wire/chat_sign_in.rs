@@ -957,6 +957,24 @@ fn a_provider_not_installed_downloads_in_the_setup_then_signs_in_and_lands_on_it
 }
 
 #[test]
+fn a_download_names_the_version_it_fetches() {
+    let daemon = catalogued(Daemon::scripted());
+    daemon.on("chat_providers", |_| {
+        listed(ChatProvider {
+            version: Some("2.13.0".into()),
+            ..not_installed()
+        })
+    });
+    let mut world = start_as(with_sigma(daemon), sigma(None));
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    send_words(&mut world, "hello");
+    assert_eq!(
+        named(&world, &part("install")).as_deref(),
+        Some("Download 2.13.0")
+    );
+}
+
+#[test]
 fn a_cancelled_download_runs_until_its_install_ends_and_then_offers_it_again() {
     let daemon = Daemon::scripted();
     daemon.on("chat_providers", |_| listed(not_installed()));

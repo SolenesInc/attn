@@ -1,8 +1,10 @@
 package daemon_test
 
 import (
+	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -37,5 +39,89 @@ func TestAChatAgentSignsInThroughItsOwnLoginInATerminalAndThenSaysWhoItIs(t *tes
 	claude = testworld.ChatProviders(app, "", string(fakeagent.ClaudeChat))["claude"]
 	if claude.Status != protocol.ChatProviderStatusReady || protocol.Deref(claude.Account) != fakeagent.ACPAccount {
 		t.Fatalf("after the sign-in Claude lists as %+v; want ready as %q", claude, fakeagent.ACPAccount)
+	}
+}
+
+func TestAChatAgentAttnDownloadsChatsFromAttnsOwnFolder(t *testing.T) {
+	w := &world{World: prepareWorld(t, fakeagent.ClaudeChat)}
+	download := w.ServeAgentDownload(string(fakeagent.ClaudeChat), fakeagent.ScriptedACPAgentName)
+	w.LeaveOutAgent("ATTN_CLAUDE_CHAT_EXECUTABLE")
+	w.start()
+	app := w.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+
+	claude := testworld.ChatProviders(app, "", string(fakeagent.ClaudeChat))["claude"]
+	if claude.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(claude.CanInstall) || protocol.Deref(claude.Version) != "1.0.0" {
+		t.Fatalf("a Claude chat with no agent on the machine lists as %+v; want not_installed, which attn can download at 1.0.0", claude)
+	}
+
+	ended := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", string(fakeagent.ClaudeChat), "claude", false))
+	download.AwaitRequest()
+	if !ended.Success || ended.Install.Phase != protocol.ChatInstallPhaseSucceeded || ended.Provider.Status != protocol.ChatProviderStatusReady {
+		t.Fatalf("the download ended as %+v %+v %q; want it succeeded and Claude ready", ended.Install, ended.Provider, protocol.Deref(ended.Error))
+	}
+
+	session := acpChat(t, w, app, fakeagent.ClaudeChat, "hello")
+	if got, want := strings.Join(rowTexts(idleRows(t, app, session, 0)), " | "), "user: hello | assistant: you said: hello"; got != want {
+		t.Fatalf("a chat on the downloaded agent shows %q, want %q", got, want)
+	}
+}
+
+func TestADownloadThatIsCancelledOrDoesNotMatchItsDigestLeavesTheChatAgentNotInstalled(t *testing.T) {
+	w := &world{World: prepareWorld(t, fakeagent.ClaudeChat)}
+	download := w.ServeAgentDownload(string(fakeagent.ClaudeChat), fakeagent.ScriptedACPAgentName)
+	w.LeaveOutAgent("ATTN_CLAUDE_CHAT_EXECUTABLE")
+	w.start()
+	app := w.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	agent := string(fakeagent.ClaudeChat)
+
+	if idle := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, "claude", true)); idle.Success {
+		t.Fatalf("cancelling with no download running answered %+v; want it refused", idle)
+	}
+
+	download.Hold()
+	installing := testworld.SendChatInstall(app, "", agent, "claude", false)
+	download.AwaitRequest()
+	cancelled := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, "claude", true))
+	for _, answer := range []protocol.ChatInstallResultMessage{cancelled, testworld.AwaitChatInstall(app, installing)} {
+		if !answer.Success || answer.Install.Phase != protocol.ChatInstallPhaseCancelled || answer.Provider.Status != protocol.ChatProviderStatusNotInstalled {
+			t.Fatalf("a cancelled download answered %+v %+v %q; want it cancelled and Claude not installed", answer.Install, answer.Provider, protocol.Deref(answer.Error))
+		}
+	}
+
+	download.Corrupt()
+	failed := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, "claude", false))
+	download.AwaitRequest()
+	if !failed.Success || failed.Install.Phase != protocol.ChatInstallPhaseFailed || !strings.Contains(protocol.Deref(failed.Install.Message), "digest") || failed.Provider.Status != protocol.ChatProviderStatusNotInstalled {
+		t.Fatalf("a download that does not match its digest answered %+v %+v; want it failed for its digest and Claude not installed", failed.Install, failed.Provider)
+	}
+}
+
+func TestACodexChatAttnDownloadsComesFromNPMAtItsVersionWithNoInstallScripts(t *testing.T) {
+	w := &world{World: prepareWorld(t, fakeagent.CodexChat)}
+	installs := w.ServeNPM(fakeagent.CodexACPAgentName)
+	w.LeaveOutAgent("ATTN_CODEX_CHAT_EXECUTABLE")
+	w.start()
+	app := w.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	agent := string(fakeagent.CodexChat)
+
+	openai := testworld.ChatProviders(app, "", agent)["openai"]
+	if openai.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(openai.CanInstall) || protocol.Deref(openai.Version) != "2.13.0" {
+		t.Fatalf("a Codex chat with no codex-acp lists as %+v; want not_installed, which attn can download at 2.13.0", openai)
+	}
+	ended := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, "openai", false))
+	if !ended.Success || ended.Install.Phase != protocol.ChatInstallPhaseSucceeded || ended.Provider.Status == protocol.ChatProviderStatusNotInstalled {
+		t.Fatalf("the download ended as %+v %+v %q; want it succeeded and codex-acp found", ended.Install, ended.Provider, protocol.Deref(ended.Error))
+	}
+	args, err := os.ReadFile(installs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"--ignore-scripts", "@agentclientprotocol/codex-acp@2.13.0"} {
+		if !slices.Contains(strings.Split(string(args), "\n"), want) {
+			t.Fatalf("npm ran with %q, want %s among its arguments", args, want)
+		}
 	}
 }

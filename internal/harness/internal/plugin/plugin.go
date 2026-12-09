@@ -55,7 +55,7 @@ func (s *Source) Unconnected(id harness.ID) harness.Harness {
 }
 
 func (s *Source) harness(reg harness.PluginDriver) Harness {
-	return Harness{src: s, reg: reg, Chats: s.servers.Chats()}
+	return Harness{src: s, reg: reg, Chats: s.servers.Chats(), Accounts: s.servers.Accounts(reg.Agent)}
 }
 
 // Harness is one agent a plugin registered.
@@ -63,6 +63,7 @@ type Harness struct {
 	src *Source
 	reg harness.PluginDriver
 	appserver.Chats
+	appserver.Accounts
 }
 
 type targetsHarness struct {

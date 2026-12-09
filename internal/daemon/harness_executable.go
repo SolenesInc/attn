@@ -27,7 +27,15 @@ func (d *Daemon) machineExecutableOf(facts harness.Facts, configured string) (st
 	if name == "" {
 		name = facts.Executable.Default
 	}
-	return d.machineExecutable(name)
+	path, err := d.machineExecutable(name)
+	if err == nil || facts.Executable.Own == "" {
+		return path, err
+	}
+	own := harness.OwnProgram(d.dataRoot, facts)
+	if info, statErr := os.Stat(own); statErr == nil && info.Mode().IsRegular() {
+		return own, nil
+	}
+	return path, err
 }
 
 func (d *Daemon) machineExecutable(name string) (string, error) {

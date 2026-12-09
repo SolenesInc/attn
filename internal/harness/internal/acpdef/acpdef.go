@@ -38,13 +38,32 @@ type Definition struct {
 	// Login is the agent's own sign-in for an agent whose initialize lists no auth method of type terminal, as
 	// codex-acp 2.13.0 and OpenCode 2.4.5 list none.
 	Login *Login
+	// Download is the agent attn downloads into its own folder for a machine with no other, as Executable.Own.
+	Download *Download
+}
+
+// Download is an agent's archive for each platform attn downloads it on, keyed as "linux-amd64" or "darwin-arm64", with
+// the digest attn checks it against, or the npm packages attn installs with their own integrity hashes and no install
+// scripts.
+type Download struct {
+	Version  string             `json:"version"`
+	Archives map[string]Archive `json:"archives,omitempty"`
+	NPM      []string           `json:"npm,omitempty"`
+}
+
+// Archive is one download: its address and its "sha256:<hex>" or "sha512:<hex>" digest.
+type Archive struct {
+	URL    string `json:"url"`
+	Digest string `json:"digest"`
 }
 
 // Login is a sign-in command attn runs in a terminal: the executable of harness Of with Args, as Codex chat signs in
-// with Codex's own login, or the agent's own executable with Args when Of names none.
+// with Codex's own login, else Beside, the program beside the agent's own download, or the agent's own executable
+// with Args when Of names none.
 type Login struct {
 	Of         harness.ID
 	Executable harness.Executable
+	Beside     string
 	Args       []string
 }
 
@@ -54,7 +73,8 @@ var ClaudeChat = Definition{
 	DisplayName: "Claude",
 	Logo:        marks.Claude,
 	Provider:    harness.Provider{ID: "claude", Name: "Claude", Logo: marks.Claude},
-	Executable:  harness.Executable{Default: "claude-agent-acp", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"},
+	Executable:  harness.Executable{Default: "claude-agent-acp", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE", Own: "claude-agent-acp"},
+	Download:    &claudeAgentACP,
 	OwnWork:     true,
 	SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {
 		return []string{filepath.Join(homeDir, ".claude", "skills")}, nil
@@ -76,12 +96,13 @@ var CodexChat = Definition{
 	DisplayName: "Codex chat",
 	Logo:        marks.Codex,
 	Provider:    harness.Provider{ID: "openai", Name: "ChatGPT", Logo: marks.OpenAI},
-	Executable:  harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE"},
+	Executable:  harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE", Own: "node_modules/.bin/codex-acp"},
+	Download:    &codexACP,
 	SkillDirs:   agentsSkills,
 	HTTPTools:   true,
 	Models:      true,
 	Efforts:     true,
-	Login:       &Login{Of: "codex", Executable: harness.Executable{Default: "codex", Env: "ATTN_CODEX_EXECUTABLE"}, Args: []string{"login", "--device-auth"}},
+	Login:       &Login{Of: "codex", Executable: harness.Executable{Default: "codex", Env: "ATTN_CODEX_EXECUTABLE"}, Beside: "codex", Args: []string{"login", "--device-auth"}},
 }
 
 // Agy is Antigravity's agy, which speaks ACP itself.
@@ -90,7 +111,8 @@ var Agy = Definition{
 	DisplayName:      "agy",
 	Logo:             marks.Antigravity,
 	Provider:         harness.Provider{ID: "agy", Name: "Antigravity", Logo: marks.Antigravity},
-	Executable:       harness.Executable{Default: "agy", Env: "ATTN_AGY_EXECUTABLE"},
+	Executable:       harness.Executable{Default: "agy", Env: "ATTN_AGY_EXECUTABLE", Own: "antigravity"},
+	Download:         &antigravityCLI,
 	Args:             []string{"acp"},
 	SkillDirs:        agentsSkills,
 	HTTPTools:        true,
@@ -103,7 +125,8 @@ var Agy = Definition{
 var OpenCode = Definition{
 	ID:          "opencode",
 	DisplayName: "OpenCode",
-	Executable:  harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_EXECUTABLE"},
+	Executable:  harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_EXECUTABLE", Own: "opencode"},
+	Download:    &openCode,
 	Args:        []string{"acp"},
 	SkillDirs:   agentsSkills,
 	HTTPTools:   true,
@@ -115,7 +138,8 @@ var OpenCode = Definition{
 var Pi = Definition{
 	ID:          "pi",
 	DisplayName: "Pi",
-	Executable:  harness.Executable{Default: "pi-acp", Env: "ATTN_PI_EXECUTABLE"},
+	Executable:  harness.Executable{Default: "pi-acp", Env: "ATTN_PI_EXECUTABLE", Own: "node_modules/.bin/pi-acp"},
+	Download:    &piACP,
 	SkillDirs:   agentsSkills,
 }
 
@@ -140,3 +164,33 @@ func (def Definition) Facts() harness.Facts {
 		Chat:                  true,
 	}
 }
+
+// claudeAgentACP is the ACP registry's claude-acp 0.115.1, whose archive also holds the Claude Code it runs.
+var claudeAgentACP = Download{Version: "0.115.1", Archives: map[string]Archive{
+	"darwin-arm64": {URL: "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.1/claude-agent-acp-darwin-arm64.zip", Digest: "sha256:7f2e4e0ab0a6aebccf1a1cf361b32ebc57a98c9f5098e2966beedebca55451b1"},
+	"darwin-amd64": {URL: "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.1/claude-agent-acp-darwin-x64.zip", Digest: "sha256:284fd393a93d295890e07daa4264e8a1efb285cad73ba158674fe314f14f8c5e"},
+	"linux-amd64":  {URL: "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.1/claude-agent-acp-linux-x64.tar.gz", Digest: "sha256:a0b1b4e23c3472643cd0bd82097ec19ff3e83296e46cd09fa46cd8be0a9c2436"},
+	"linux-arm64":  {URL: "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.1/claude-agent-acp-linux-arm64.tar.gz", Digest: "sha256:d3592c8a45222e90e6e9f906761cbaf8a803b7eab3cc6840017af912c8cfcf77"},
+}}
+
+// antigravityCLI is the agy Google's updater named newest on 2026-12-09; agy updates itself in place once it runs.
+var antigravityCLI = Download{Version: "1.5.27", Archives: map[string]Archive{
+	"linux-amd64":  {URL: "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.27-6126849739325440/linux-x64/cli_linux_x64.tar.gz", Digest: "sha512:10e4b681c388e020d56f25e07c1838d5dee2a23a57b2cd36bc354c02a58d212b6cbc3b0b7e713c8acd697ac1e74317abbd60aeebb6351ae21c3a158c7ecef8be"},
+	"linux-arm64":  {URL: "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.27-6126849739325440/linux-arm/cli_linux_arm64.tar.gz", Digest: "sha512:a3fd0c0844122e9c49471dca97064a34767291243466465be87ade0a258c2f3f36b206b3d0b3c4d281464a8541f56f8675c179952bb258b75d018b95e4d2bf23"},
+	"darwin-arm64": {URL: "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.27-6126849739325440/darwin-arm/cli_mac_arm64.tar.gz", Digest: "sha512:3a6b3b50c27d2977439518818bfedb18f76df7248be7b0a9fe8cfdc2fd70e1fdd761be1fff08ef58311f9b90484ae80cf169d00a4925ecbdd8307875423b1ff2"},
+	"darwin-amd64": {URL: "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.27-6126849739325440/darwin-x64/cli_mac_x64.tar.gz", Digest: "sha512:bb9490c4279769d4e5a0c9e8719ef16e77a40815bc42f5ea5a7f67c6b93148d39c8e8ced5faacdd225532967f7b42bf6363dd525b9974a443bd0d30f5e75289a"},
+}}
+
+// openCode is OpenCode 2.4.5, with the digests its GitHub release gives.
+var openCode = Download{Version: "2.4.5", Archives: map[string]Archive{
+	"darwin-arm64": {URL: "https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-darwin-arm64.zip", Digest: "sha256:97077ee772f5ec5f6a5ab9c8365b1022c3fe83368f4aec83d38eb544dfb3400e"},
+	"darwin-amd64": {URL: "https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-darwin-x64.zip", Digest: "sha256:22dd67fc7d02acae1e9d0a3241fc39212aad43357bfee97bd2344f8da2bf1c86"},
+	"linux-amd64":  {URL: "https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-x64.tar.gz", Digest: "sha256:51a439e5522d4dd05c2ac8e97cf3cfddeffdc3d4116f644acb901741d940fdff"},
+	"linux-arm64":  {URL: "https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-linux-arm64.tar.gz", Digest: "sha256:d9728b00903624972871c9c19d5c66a1851f8499d532c93666acf5a465454a5e"},
+}}
+
+// codexACP is codex-acp 2.13.0 from npm, with the Codex it runs.
+var codexACP = Download{Version: "2.13.0", NPM: []string{"@agentclientprotocol/codex-acp@2.13.0", "@openai/codex@0.172.0"}}
+
+// piACP is pi-acp 0.0.35 from npm, with the pi 1.3.0 it runs.
+var piACP = Download{Version: "0.0.35", NPM: []string{"pi-acp@0.0.35", "@earendil-works/pi-coding-agent@1.3.0"}}

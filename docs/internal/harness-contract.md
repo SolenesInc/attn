@@ -4,7 +4,7 @@ Every coding agent harness sits behind the Go contract in `internal/harness/`
 (`Harness`, `Facts`, `Conversation`, `ConversationStore`, `Events`, `Host`,
 shared optional parts
 `OneShot`/`Trust`/`Transcript`/`FolderTrustReader`/`CallerResolver`/`Chat`/
-`ServerChat`, and `internal/harness/appserver` for `attn-app-server-v2`) and
+`ServerChat`/`Accounts`, and `internal/harness/appserver` for `attn-app-server-v2`) and
 the pushed wire catalog (`harness_catalog` / `harness_logo`). Adapters live
 under `internal/harness/internal/{claude,codex,sigma,plugin}`; only `builtin`
 and `conformance` may import them.

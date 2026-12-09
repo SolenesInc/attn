@@ -8,6 +8,7 @@ import (
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/transcript"
+	"path/filepath"
 	"time"
 
 	"github.com/victorarias/attn/internal/modeltiers"
@@ -377,6 +378,17 @@ type ModelChoice struct {
 type Executable struct {
 	Default string
 	Env     string
+	Own     string
+}
+
+// OwnPrograms is the folder of what attn downloaded for the harness of facts, in the data folder dataDir.
+func OwnPrograms(dataDir string, facts Facts) string {
+	return filepath.Join(dataDir, "programs", string(facts.ID))
+}
+
+// OwnProgram is where the program attn downloaded for the harness of facts runs from.
+func OwnProgram(dataDir string, facts Facts) string {
+	return filepath.Join(OwnPrograms(dataDir, facts), facts.Executable.Own)
 }
 
 // Options are the launch options a harness takes.

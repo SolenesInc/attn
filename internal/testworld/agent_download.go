@@ -1,0 +1,127 @@
+package testworld
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sync"
+	"testing"
+)
+
+// AgentDownload fakes the server attn downloads a chat agent from: its archive holds program, which runs the world's
+// fake of that agent.
+type AgentDownload struct {
+	t        testing.TB
+	requests chan struct{}
+
+	mu      sync.Mutex
+	held    bool
+	corrupt bool
+}
+
+// ServeAgentDownload points the daemon the world starts next at a download of agent from this machine's fake server.
+func (w *World) ServeAgentDownload(agent, program string) *AgentDownload {
+	w.T.Helper()
+	archive := agentArchive(w.T, program, "#!/bin/sh\nexec '"+filepath.Join(w.Dir, "bin", program)+"' \"$@\"\n")
+	d := &AgentDownload{t: w.T, requests: make(chan struct{}, 16)}
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		d.requests <- struct{}{}
+		d.mu.Lock()
+		held, corrupt := d.held, d.corrupt
+		d.held, d.corrupt = false, false
+		d.mu.Unlock()
+		if held {
+			<-r.Context().Done()
+			return
+		}
+		body := archive
+		if corrupt {
+			body = append([]byte("not "), archive...)
+		}
+		_, _ = rw.Write(body)
+	}))
+	w.T.Cleanup(server.Close)
+	sum := sha256.Sum256(archive)
+	downloads := map[string]any{agent: map[string]any{"version": "1.0.0", "archives": map[string]any{agentPlatform(): map[string]string{
+		"url": server.URL + "/" + program + ".tar.gz", "digest": "sha256:" + hex.EncodeToString(sum[:]),
+	}}}}
+	data, err := json.Marshal(downloads)
+	if err != nil {
+		w.T.Fatal(err)
+	}
+	path := filepath.Join(w.Dir, "agent-downloads.json")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		w.T.Fatal(err)
+	}
+	w.T.Setenv("ATTN_ACP_DOWNLOADS", path)
+	return d
+}
+
+// ServeNPM puts a fake npm on the machine's PATH, whose install puts program in its prefix's node_modules/.bin, running
+// the world's fake of that agent. It answers the file each install's arguments land in, one to a line.
+func (w *World) ServeNPM(program string) (args string) {
+	w.T.Helper()
+	args = filepath.Join(w.Dir, "npm-args")
+	agent := filepath.Join(w.Dir, "bin", program)
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '" + args + "'\nprefix=\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = --prefix ]; then prefix=$2; shift; fi\n  shift\ndone\n" +
+		"mkdir -p \"$prefix/node_modules/.bin\"\nprintf '#!/bin/sh\\nexec %s \"$@\"\\n' \"'" + agent + "'\" > \"$prefix/node_modules/.bin/" + program + "\"\nchmod +x \"$prefix/node_modules/.bin/" + program + "\"\n"
+	if err := os.WriteFile(filepath.Join(w.Dir, "bin", "npm"), []byte(script), 0o755); err != nil {
+		w.T.Fatal(err)
+	}
+	return args
+}
+
+// LeaveOutAgent starts the daemon on a machine that has no agent where env names it.
+func (w *World) LeaveOutAgent(env string) {
+	w.T.Setenv(env, filepath.Join(w.Dir, "left-out", env))
+}
+
+// Hold keeps the next download open, sending nothing, until attn gives it up.
+func (d *AgentDownload) Hold() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.held = true
+}
+
+// Corrupt makes the next download send bytes that do not match the archive's digest.
+func (d *AgentDownload) Corrupt() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.corrupt = true
+}
+
+// AwaitRequest waits until attn has asked for the archive once more.
+func (d *AgentDownload) AwaitRequest() {
+	d.t.Helper()
+	<-d.requests
+}
+
+func agentArchive(t testing.TB, program, script string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: program, Mode: 0o755, Size: int64(len(script)), Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write([]byte(script)); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func agentPlatform() string { return runtime.GOOS + "-" + runtime.GOARCH }
