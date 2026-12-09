@@ -1,0 +1,1 @@
+Switch the inline markdown comment popover (widened to reuse `desktop::annotating::COMPOSE_W`) and Collab rail overall-note and reply inputs to auto-growing multiline `area_box(TextArea)` fields so `Shift+Enter` inserts newlines and `Enter` or `Cmd/Ctrl+Enter` saves.
