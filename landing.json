@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "d0d9f440120b73e5fd045fef019f984889c21160",
+  "head": "4c71ab6bb611740c6612edf3b10f341c54f69387",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 341.874,
+    "ranOn": "4c71ab6bb611740c6612edf3b10f341c54f69387"
+  },
+  "noMediaReason": "Intermediate Slice 3 of 4 (inline WYSIWYG grid table editor); full live-instance visual captures with idle CPU check accompany the final slice once Collab mode lands.",
+  "recordings": []
+}
