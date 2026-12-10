@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Grid table editor drops an explicit-left ':---' alignment marker",
+  "at": "2026-12-10T11:37:02.942Z",
+  "detail": "4c71ab6bb: the grid table editor drops an explicit-left alignment marker.\n\nAlign has no \"none\" state (native/crates/attn-app/src/notebook/editor/table.rs:14-22, Align::parse and write_delimiter), so \":---\" / \":--\" and \"---\" all parse to Left and serialize as plain dashes. Any cell edit sets te.dirty; realign_table (Escape, click-outside, blur) and mutate_table then re-serialize the whole table through write_back (table_view.rs), which removes the untouched column's \":---\" marker from the user's file.\n\nTrigger: open an agent- or tool-written table with \":---\" columns in the grid, type in any cell, press Escape. Measured: TableModel::parse + serialize on \"| a |\\n| :--- |\\n| x |\" gives delimiter \"| --- |\". An independent verifier reproduced it.\n\nFix: add Align::None (or an explicit-left flag) that round-trips, and one \":---\" case in model_round_trips_alignments_escaped_pipes_and_rejects_lossy_shapes.\n"
+}
