@@ -9,6 +9,8 @@ use rune::TextEdit;
 /// Column alignment encoded in a GFM table's delimiter row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Align {
+    /// A delimiter cell with no colon, which a renderer draws unaligned.
+    None,
     Left,
     Center,
     Right,
@@ -21,13 +23,14 @@ impl Align {
         match (left, right) {
             (true, true) => Self::Center,
             (false, true) => Self::Right,
-            _ => Self::Left,
+            (true, false) => Self::Left,
+            (false, false) => Self::None,
         }
     }
 
     pub(crate) fn next(self) -> Self {
         match self {
-            Self::Left => Self::Center,
+            Self::None | Self::Left => Self::Center,
             Self::Center => Self::Right,
             Self::Right => Self::Left,
         }
@@ -35,7 +38,7 @@ impl Align {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Left => "Left",
+            Self::None | Self::Left => "Left",
             Self::Center => "Center",
             Self::Right => "Right",
         }
@@ -43,7 +46,7 @@ impl Align {
 
     pub(crate) fn rune_align(self) -> rune::Align {
         match self {
-            Self::Left => rune::Align::Start,
+            Self::None | Self::Left => rune::Align::Start,
             Self::Center => rune::Align::Center,
             Self::Right => rune::Align::End,
         }
@@ -52,7 +55,11 @@ impl Align {
     fn write_delimiter(self, out: &mut String, width: usize) {
         let width = width.max(3);
         match self {
-            Self::Left => push_repeat(out, '-', width),
+            Self::None => push_repeat(out, '-', width),
+            Self::Left => {
+                out.push(':');
+                push_repeat(out, '-', width.saturating_sub(1).max(2));
+            }
             Self::Center => {
                 out.push(':');
                 push_repeat(out, '-', width.saturating_sub(2).max(1));
@@ -149,7 +156,7 @@ impl TableModel {
 
     pub(crate) fn add_col(&mut self, at: usize) -> usize {
         let index = at.min(self.cols());
-        self.align.insert(index, Align::Left);
+        self.align.insert(index, Align::None);
         for row in &mut self.rows {
             row.insert(index, String::new());
         }
@@ -351,7 +358,7 @@ fn write_row(out: &mut String, row: &[String], widths: &[usize], align: &[Align]
         let pad = width.saturating_sub(len);
         out.push(' ');
         match col_align {
-            Align::Left => {
+            Align::None | Align::Left => {
                 write_escaped(out, trimmed);
                 push_repeat(out, ' ', pad);
             }
@@ -565,6 +572,15 @@ mod tests {
         assert!(serialized.contains(r"`x\|y`"));
         assert!(serialized.contains(":---:"));
         assert!(serialized.contains("-----:"));
+
+        let mixed = TableModel::parse(&lines("| A | B |\n| :--- | --- |\n| 1 | 2 |")).unwrap();
+        assert_eq!(mixed.align, vec![Align::Left, Align::None]);
+        let delimiter_row = mixed.serialize().lines().nth(1).unwrap().to_owned();
+        assert_eq!(delimiter_row, "| :-- | --- |");
+        assert_eq!(
+            TableModel::parse(&lines(&mixed.serialize())).unwrap(),
+            mixed
+        );
 
         assert_eq!(
             TableModel::parse(&lines("| A | B |\n| --- | --- |\n| 1 | 2 | extra |")),
