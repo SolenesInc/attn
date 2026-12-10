@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 
 use attn_protocol::{
     ChatInstallMessage, ChatInstallResultMessage, ChatProvider, ChatProvidersMessage,
-    ChatProvidersResultMessage, ChatSignIn, ChatSignInAnswerMessage, ChatSignInMessage,
-    ChatSignInResultMessage, ChatSignOutMessage, SpawnSessionMessage,
+    ChatProvidersResultMessage, ChatRemoveMessage, ChatSignIn, ChatSignInAnswerMessage,
+    ChatSignInMessage, ChatSignInResultMessage, ChatSignOutMessage, SpawnSessionMessage,
 };
 use rune::{TextEdit, Tx};
 
@@ -58,6 +58,8 @@ pub(crate) struct Accounts {
     /// changed since.
     reaches: HashMap<String, (Reach, u64)>,
     signing: HashMap<Provider, Signing>,
+    /// The providers whose running sign-in is a sign-out the person runs in a terminal.
+    signing_out: HashSet<Provider>,
     /// The sign-ins a model picker outside any chat started: they run until they end or the
     /// person cancels them.
     kept: HashSet<Provider>,
@@ -66,8 +68,9 @@ pub(crate) struct Accounts {
     installs: HashMap<Provider, Install>,
     /// The last end row that said each chat's provider signed it out, by session.
     signed_out: HashMap<String, String>,
-    /// Why the home refused each provider's last sign-out, until the next sign-out or sign-in.
-    sign_out_refused: HashMap<Provider, String>,
+    /// What failed of each provider's last sign-out or remove, and why, until the next action on
+    /// it.
+    failed: HashMap<Provider, String>,
     /// Counts each change to what the setups show.
     pub(crate) revision: u64,
 }
@@ -176,9 +179,14 @@ impl Accounts {
         }
     }
 
-    /// Why the home refused the last sign-out of `provider`.
-    pub(crate) fn sign_out_refused(&self, provider: &Provider) -> Option<&str> {
-        self.sign_out_refused.get(provider).map(String::as_str)
+    /// What failed of the last sign-out or remove of `provider`, and why.
+    pub(crate) fn failure(&self, provider: &Provider) -> Option<&str> {
+        self.failed.get(provider).map(String::as_str)
+    }
+
+    /// Whether the sign-in running for `provider` signs it out.
+    pub(crate) fn signing_out(&self, provider: &Provider) -> bool {
+        self.signing_out.contains(provider)
     }
 
     /// What `provider` is called, as its harness names it once listed.
@@ -194,6 +202,7 @@ impl Accounts {
 
     fn end_sign_in(&mut self, provider: &Provider) {
         self.signing.remove(provider);
+        self.signing_out.remove(provider);
         self.kept.remove(provider);
         self.pasted.remove(provider);
     }
@@ -363,8 +372,9 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
     );
 }
 
-/// Signs `provider` out on its machine; the answer lists the harness's providers as they are
-/// after, or says why the home refused, which the provider's row then shows.
+/// Signs `provider` out on its machine, or starts the sign-out the person runs in its sign-in
+/// shell; the answer lists the harness's providers as they are after, or says why the home
+/// refused, which the provider's row then shows.
 pub(crate) fn sign_out(state: &mut State, provider: Provider, tx: &mut Tx) {
     let message = ChatSignOutMessage {
         request_id: state.next_request_id(),
@@ -373,28 +383,91 @@ pub(crate) fn sign_out(state: &mut State, provider: Provider, tx: &mut Tx) {
         provider: provider.id.clone(),
         ..ChatSignOutMessage::new()
     };
-    if accounts(state).sign_out_refused.remove(&provider).is_some() {
+    ask_providers(
+        state,
+        provider,
+        "Sign out",
+        message.request_id.clone(),
+        &message,
+        tx,
+    );
+}
+
+/// Deletes the program of `provider` that attn downloaded onto its machine; the answer lists the
+/// harness's providers as they are after, or says why the home refused.
+pub(crate) fn remove(state: &mut State, provider: Provider, tx: &mut Tx) {
+    let message = ChatRemoveMessage {
+        request_id: state.next_request_id(),
+        host: provider.host.clone(),
+        agent: provider.agent.clone(),
+        provider: provider.id.clone(),
+        ..ChatRemoveMessage::new()
+    };
+    ask_providers(
+        state,
+        provider,
+        "Remove",
+        message.request_id.clone(),
+        &message,
+        tx,
+    );
+}
+
+/// Asks `message` of the home for `provider`, which answers the providers of its harness: a
+/// refusal says on the provider's row that `action` failed, and a sign-out to run in a terminal
+/// runs in the provider's sign-in shell.
+fn ask_providers(
+    state: &mut State,
+    provider: Provider,
+    action: &'static str,
+    request: String,
+    message: &impl serde::Serialize,
+    tx: &mut Tx,
+) {
+    if accounts(state).failed.remove(&provider).is_some() {
         accounts(state).changed();
     }
     state.ask_as(
-        message.request_id.clone(),
-        &message,
-        move |state: &mut State, answer: Answer, _: &mut Tx| {
+        request,
+        message,
+        move |state: &mut State, answer: Answer, tx: &mut Tx| {
             let accounts = accounts(state);
             match answer.parse::<ChatProvidersResultMessage>() {
                 Some(listed) if listed.success => {
                     (accounts.listed)
                         .insert(provider.harness(), listed.providers.unwrap_or_default());
+                    if let Some(sign_out) = listed.sign_out {
+                        accounts.end_sign_in(&provider);
+                        accounts.signing_out.insert(provider.clone());
+                        accounts.changed();
+                        wait_in_shell(state, provider, sign_out, tx);
+                        return;
+                    }
                 }
                 _ => {
                     let why = answer.outcome().err().unwrap_or_default();
-                    accounts.sign_out_refused.insert(provider, why);
+                    accounts
+                        .failed
+                        .insert(provider, format!("{action} failed: {why}"));
                 }
             }
             accounts.changed();
         },
         tx,
     );
+}
+
+/// The sign-in or sign-out of `provider` waits on `sign_in`'s command, which its sign-in shell
+/// runs.
+fn wait_in_shell(state: &mut State, provider: Provider, sign_in: ChatSignIn, tx: &mut Tx) {
+    let command = (sign_in.command.as_ref()).map(|command| typed(command, sign_in.env.as_ref()));
+    (accounts(state).signing).insert(provider.clone(), Signing::Waiting(sign_in));
+    accounts(state).changed();
+    if let Some(command) = command
+        && held_shell::held(state, &provider.shell()).is_none()
+    {
+        open_shell(state, &provider, command, tx);
+    }
 }
 
 /// Downloads the program of `provider` onto its machine; the answer comes once the install
@@ -553,7 +626,8 @@ fn signed_out_row(state: &State, session: &str, provider: &str) -> Option<String
 }
 
 fn follow_ready(state: &mut State, tx: &mut Tx) {
-    let ready: Vec<Provider> = (state.window.accounts.listed.iter())
+    let accounts = &state.window.accounts;
+    let ready: Vec<Provider> = (accounts.listed.iter())
         .flat_map(|(harness, providers)| {
             (providers.iter())
                 .filter(|p| p.status == "ready")
@@ -563,6 +637,7 @@ fn follow_ready(state: &mut State, tx: &mut Tx) {
                     id: p.id.clone(),
                 })
         })
+        .filter(|provider| !accounts.signing_out(provider))
         .collect();
     held_shell::close(
         state,
@@ -574,7 +649,7 @@ fn follow_ready(state: &mut State, tx: &mut Tx) {
 /// Starts signing in to `provider`, or picks up the sign-in already running for it.
 pub(crate) fn sign_in(state: &mut State, provider: Provider, tx: &mut Tx) {
     accounts(state).end_sign_in(&provider);
-    accounts(state).sign_out_refused.remove(&provider);
+    accounts(state).failed.remove(&provider);
     accounts(state)
         .signing
         .insert(provider.clone(), Signing::Starting);
@@ -683,12 +758,23 @@ fn signed(state: &mut State, provider: Provider, answer: Answer, tx: &mut Tx) {
     let signed_in = (result.as_ref().and_then(|r| r.sign_in.as_ref()))
         .filter(|sign_in| sign_in.phase == "succeeded")
         .map(|sign_in| sign_in.message.clone());
+    let signing_out = state.window.accounts.signing_out(&provider);
+    let mut refused = None;
     let next = match (answer.outcome(), result.and_then(|r| r.sign_in)) {
+        (Err(why), _) if signing_out => {
+            refused = Some(why);
+            None
+        }
         (Err(why), _) => Some(Signing::Failed(why)),
         (Ok(_), None) => None,
         (Ok(_), Some(sign_in)) => match sign_in.phase.as_str() {
             "starting" | "waiting" => Some(Signing::Waiting(sign_in)),
             "verifying" => Some(Signing::Ending(sign_in)),
+            "failed" if signing_out => {
+                refused = Some((sign_in.message).unwrap_or_else(|| "The sign-out failed.".into()));
+                None
+            }
+            "cancelled" if signing_out => None,
             "failed" => Some(Signing::Failed(
                 (sign_in.message).unwrap_or_else(|| "The sign-in failed.".into()),
             )),
@@ -716,6 +802,9 @@ fn signed(state: &mut State, provider: Provider, answer: Answer, tx: &mut Tx) {
     }
     if let Some(account) = signed_in {
         accounts(state).ready(&provider, account);
+    }
+    if let Some(why) = refused {
+        (accounts(state).failed).insert(provider.clone(), format!("Sign out failed: {why}"));
     }
     accounts(state).changed();
     match shell {

@@ -113,64 +113,103 @@ fn stop(state: &mut State, provider: Provider, tx: &mut Tx) {
 const SETUP_TALL: f32 = 302.0;
 
 /// What the row of `provider` says of its account, and the actions it offers.
-fn status(
-    state: &State,
-    provider: &Provider,
-) -> (String, Vec<(&'static str, Look, &'static str, Run)>) {
+fn status(state: &State, provider: &Provider) -> (String, Vec<(String, Look, &'static str, Run)>) {
     let accounts = &state.window.accounts;
     let listed = (accounts.listed(&provider.harness()))
         .and_then(|providers| providers.iter().find(|p| p.id == provider.id));
-    match (accounts.card(provider), listed.map(|p| p.status.as_str())) {
-        (Some(Card::Installing { .. } | Card::InstallFailed(_)), _) => {
-            ("Installing".to_owned(), Vec::new())
-        }
-        (Some(Card::Shell { .. } | Card::Browser { .. } | Card::Starting), _) => (
-            "Signing in".to_owned(),
-            vec![("Cancel", Look::Plain, "cancel", stop as Run)],
-        ),
-        _ if draws_setup(state, provider) => ("Signing in".to_owned(), Vec::new()),
-        (_, Some("ready")) => (
-            match accounts.sign_out_refused(provider) {
-                Some(why) => format!("Sign out failed: {why}"),
-                None => listed
+    let signing = if accounts.signing_out(provider) {
+        "Signing out"
+    } else {
+        "Signing in"
+    };
+    let (said, mut actions): (String, Vec<(String, Look, &'static str, Run)>) =
+        match (accounts.card(provider), listed.map(|p| p.status.as_str())) {
+            (Some(Card::Installing { .. } | Card::InstallFailed(_)), _) => {
+                return ("Installing".to_owned(), Vec::new());
+            }
+            (Some(Card::Shell { .. } | Card::Browser { .. } | Card::Starting), _) => {
+                return (
+                    signing.to_owned(),
+                    vec![("Cancel".to_owned(), Look::Plain, "cancel", stop as Run)],
+                );
+            }
+            _ if draws_setup(state, provider) => return (signing.to_owned(), Vec::new()),
+            (_, Some("ready")) => (
+                listed
                     .and_then(|p| p.account.clone())
                     .unwrap_or_else(|| "Signed in".to_owned()),
-            },
-            vec![(
-                "Sign out",
-                Look::Plain,
-                "sign_out",
-                accounts::sign_out as Run,
-            )],
-        ),
-        (_, Some("signed_out")) => (
-            "Not signed in".to_owned(),
-            vec![(
-                "Sign in",
-                Look::Primary,
-                "sign_in",
-                accounts::sign_in as Run,
-            )],
-        ),
-        (_, Some("not_installed")) => (
-            "Not installed".to_owned(),
-            (listed.and_then(|p| p.can_install) == Some(true))
-                .then_some((
-                    "Download",
+                Vec::new(),
+            ),
+            (_, Some("unconfirmed")) => (
+                format!(
+                    "{} does not say whether you are signed in",
+                    accounts.name(provider)
+                ),
+                vec![sign_in(Look::Plain)],
+            ),
+            (_, Some("signed_out")) => ("Not signed in".to_owned(), vec![sign_in(Look::Primary)]),
+            (_, Some("not_installed")) => {
+                let download = (
+                    "Download".to_owned(),
                     Look::Primary,
                     "install",
                     accounts::install as Run,
-                ))
-                .into_iter()
-                .collect(),
-        ),
-        _ => (
-            listed
-                .and_then(|p| p.message.clone())
-                .unwrap_or_else(|| "Not available".to_owned()),
-            Vec::new(),
-        ),
+                );
+                return (
+                    "Not installed".to_owned(),
+                    (listed.and_then(|p| p.can_install) == Some(true))
+                        .then_some(download)
+                        .into_iter()
+                        .collect(),
+                );
+            }
+            _ => {
+                return (
+                    listed
+                        .and_then(|p| p.message.clone())
+                        .unwrap_or_else(|| "Not available".to_owned()),
+                    Vec::new(),
+                );
+            }
+        };
+    let listed = listed.expect("a row with an account state is listed");
+    if let Some(version) = &listed.update {
+        actions.push((
+            format!("Update to {version}"),
+            Look::Plain,
+            "update",
+            accounts::install as Run,
+        ));
     }
+    if listed.can_remove == Some(true) {
+        actions.push((
+            "Remove".to_owned(),
+            Look::Plain,
+            "remove",
+            accounts::remove as Run,
+        ));
+    }
+    if listed.can_sign_out == Some(true) && listed.status != "signed_out" {
+        actions.push((
+            "Sign out".to_owned(),
+            Look::Plain,
+            "sign_out",
+            accounts::sign_out as Run,
+        ));
+    }
+    (
+        accounts.failure(provider).map_or(said, str::to_owned),
+        actions,
+    )
+}
+
+fn sign_in(look: Look) -> (String, Look, &'static str, Run) {
+    (
+        "Sign in".to_owned(),
+        look,
+        "sign_in",
+        accounts::sign_in as Run,
+    )
 }
 
 fn row(state: &State, provider: &Provider, scale: f32, t: &Tokens) -> Block {

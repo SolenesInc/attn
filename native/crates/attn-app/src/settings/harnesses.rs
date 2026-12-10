@@ -201,7 +201,7 @@ pub(crate) fn served(state: &State) -> Vec<Served> {
         })
         .collect();
     let ready = |h: &Harness, p: &ChatProvider| {
-        p.status == "ready"
+        matches!(p.status.as_str(), "ready" | "unconfirmed")
             && (state.window.accounts)
                 .card(&crate::accounts::Provider {
                     host: String::new(),

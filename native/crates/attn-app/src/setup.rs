@@ -110,7 +110,12 @@ pub(crate) fn view(state: &State, place: &Place, provider: &Provider, t: &Tokens
                     t,
                 ));
             }
-            setup(format!("Signing in in a terminal on {machine}…")).line(cancel())
+            let signing = if known.signing_out(provider) {
+                "Signing out"
+            } else {
+                "Signing in"
+            };
+            setup(format!("{signing} in a terminal on {machine}…")).line(cancel())
         }
         Card::Browser {
             url,

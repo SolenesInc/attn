@@ -13,6 +13,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::harness_catalogs::{harness, serve};
 use super::{accepting, click, named, open, press_close, state};
 use crate::wire::chat_sign_in::shell_bound_for;
+use crate::wire::terminal::output_frame_to;
+use crate::wire::terminal_blocks::ran;
 
 const WORK: &str = "settings.accounts.home.sigma.work";
 const SCRIPT: &str = "settings.accounts.home.sigma.script";
@@ -28,6 +30,7 @@ fn provider(id: &str, status: &str, account: Option<&str>) -> ChatProvider {
         status: status.into(),
         account: account.map(str::to_owned),
         sign_in: vec!["terminal".into()],
+        can_sign_out: (status == "ready").then_some(true),
         ..ChatProvider::default()
     }
 }
@@ -323,5 +326,207 @@ fn closing_settings_cancels_a_sign_in_it_started() {
         sent(&world, "unregister")
             .iter()
             .any(|r| r["id"] == "sess-sign-in")
+    );
+}
+
+fn sign_out_in_terminal() -> Value {
+    message(ChatProvidersResultMessage {
+        agent: "sigma".into(),
+        providers: Some(home_providers()),
+        sign_out: Some(ChatSignIn {
+            provider: "work".into(),
+            flow: "sign-out-1".into(),
+            phase: "waiting".into(),
+            command: Some(vec!["work-logout".into()]),
+            ..ChatSignIn::default()
+        }),
+        success: true,
+        ..ChatProvidersResultMessage::new()
+    })
+}
+
+fn sign_out_ended(phase: &str, why: Option<&str>) -> Value {
+    message(ChatSignInResultMessage {
+        sign_in: Some(ChatSignIn {
+            provider: "work".into(),
+            flow: "sign-out-1".into(),
+            phase: phase.into(),
+            message: why.map(str::to_owned),
+            ..ChatSignIn::default()
+        }),
+        success: true,
+        ..ChatSignInResultMessage::new()
+    })
+}
+
+#[test]
+fn sign_out_runs_the_agents_logout_in_a_shell_under_the_row_and_its_exit_signs_the_row_out() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_out", |_| sign_out_in_terminal());
+    let mut world = on_accounts(daemon);
+    click(&mut world, &format!("{WORK}.sign_out"));
+    world.settle();
+    let spawned = sent(&world, "spawn_session");
+    assert_eq!(spawned.len(), 1, "one shell runs the logout");
+    assert_eq!(spawned[0]["typed"], "work-logout");
+    shell_bound_for(&mut world, None, "work");
+    assert_eq!(
+        named(&world, &format!("{WORK}.status")).as_deref(),
+        Some("Signing out")
+    );
+    assert_eq!(
+        (world.screen().all(Target::key("terminal.rt-sign"))).len(),
+        1,
+        "the setup under the row draws the logout's shell, which a ready listing leaves open:\n{}",
+        world.screen()
+    );
+    assert!(sent(&world, "unregister").is_empty());
+
+    world.daemon.on("chat_sign_in_answer", |_| {
+        sign_out_ended("signed_out", None)
+    });
+    world.daemon.on("chat_providers", |_| {
+        listed("", vec![provider("work", "signed_out", None)])
+    });
+    world
+        .daemon
+        .emit_frame(output_frame_to("rt-sign", 1, &ran("work-logout", "")));
+    world.settle();
+    let answered = sent(&world, "chat_sign_in_answer");
+    assert_eq!(answered.len(), 1);
+    assert_eq!(
+        (&answered[0]["flow"], &answered[0]["exited"]),
+        (&serde_json::json!("sign-out-1"), &serde_json::json!(true))
+    );
+    assert_eq!(
+        named(&world, &format!("{WORK}.status")).as_deref(),
+        Some("Not signed in")
+    );
+    assert!(shows(&world, &format!("{WORK}.sign_in")));
+    assert!(!shows(&world, &format!("{WORK}.sign_out")));
+    assert!(
+        sent(&world, "unregister")
+            .iter()
+            .any(|r| r["id"] == "sess-sign-in"),
+        "the logout's shell ends with it"
+    );
+}
+
+#[test]
+fn a_sign_out_that_leaves_the_agent_signed_in_says_why_on_its_row() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_out", |_| sign_out_in_terminal());
+    daemon.on("chat_sign_in_answer", |_| {
+        sign_out_ended("failed", Some("Work still says you are signed in"))
+    });
+    let mut world = on_accounts(daemon);
+    click(&mut world, &format!("{WORK}.sign_out"));
+    world.settle();
+    shell_bound_for(&mut world, None, "work");
+    world
+        .daemon
+        .emit_frame(output_frame_to("rt-sign", 1, &ran("work-logout", "")));
+    world.settle();
+    assert_eq!(
+        named(&world, &format!("{WORK}.status")).as_deref(),
+        Some("Sign out failed: Work still says you are signed in")
+    );
+    assert!(shows(&world, &format!("{WORK}.sign_out")));
+    assert!(
+        !shows(&world, &format!("{WORK}.setup")),
+        "{}",
+        world.screen()
+    );
+}
+
+#[test]
+fn an_agent_that_never_says_whether_it_is_signed_in_offers_sign_in_and_sign_out() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_providers", |_| {
+        let mut work = provider("work", "unconfirmed", None);
+        work.can_sign_out = Some(true);
+        listed("", vec![work])
+    });
+    let world = accounts_page(daemon);
+    assert_eq!(
+        named(&world, &format!("{WORK}.status")).as_deref(),
+        Some("Work does not say whether you are signed in")
+    );
+    assert!(shows(&world, &format!("{WORK}.sign_in")));
+    assert!(shows(&world, &format!("{WORK}.sign_out")));
+}
+
+#[test]
+fn a_program_attn_downloaded_offers_update_and_remove_on_its_row() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_providers", |_| {
+        let mut work = provider("work", "ready", Some("me@example.com"));
+        work.update = Some("2.0.0".into());
+        work.can_remove = Some(true);
+        let mut script = provider("script", "signed_out", None);
+        script.can_remove = Some(true);
+        listed("", vec![work, script])
+    });
+    daemon.answer_in_turn(
+        "chat_remove",
+        [
+            attn_testkit::Answer::Reply(message(ChatProvidersResultMessage {
+                agent: "sigma".into(),
+                error: Some("a download of Script is running".into()),
+                ..ChatProvidersResultMessage::new()
+            })),
+            attn_testkit::Answer::Reply(listed(
+                "",
+                vec![
+                    ChatProvider {
+                        update: Some("2.0.0".into()),
+                        can_remove: Some(true),
+                        ..provider("work", "ready", Some("me@example.com"))
+                    },
+                    ChatProvider {
+                        can_install: Some(true),
+                        version: Some("2.0.0".into()),
+                        ..provider("script", "not_installed", None)
+                    },
+                ],
+            )),
+        ],
+    );
+    let mut world = accounts_page(daemon);
+    assert_eq!(
+        named(&world, &format!("{WORK}.update")).as_deref(),
+        Some("Update to 2.0.0")
+    );
+    assert!(shows(&world, &format!("{WORK}.remove")));
+    assert!(!shows(&world, &format!("{SCRIPT}.update")));
+
+    click(&mut world, &format!("{SCRIPT}.remove"));
+    world.settle();
+    assert_eq!(
+        named(&world, &format!("{SCRIPT}.status")).as_deref(),
+        Some("Remove failed: a download of Script is running")
+    );
+    click(&mut world, &format!("{SCRIPT}.remove"));
+    world.settle();
+    let removed = sent(&world, "chat_remove");
+    assert_eq!(removed.len(), 2);
+    assert_eq!(
+        (&removed[1]["agent"], &removed[1]["provider"]),
+        (&serde_json::json!("sigma"), &serde_json::json!("script"))
+    );
+    assert_eq!(
+        named(&world, &format!("{SCRIPT}.status")).as_deref(),
+        Some("Not installed")
+    );
+    assert!(shows(&world, &format!("{SCRIPT}.install")));
+
+    click(&mut world, &format!("{WORK}.update"));
+    world.settle();
+    let installs = sent(&world, "chat_install");
+    assert_eq!(installs.len(), 1);
+    assert_eq!(installs[0]["provider"], "work");
+    assert_eq!(
+        named(&world, &format!("{WORK}.status")).as_deref(),
+        Some("Installing")
     );
 }
