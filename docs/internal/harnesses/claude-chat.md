@@ -142,6 +142,9 @@ Claude Code through the Claude Agent SDK. Rules for adding claims:
   `--cli auth login --claudeai`) and `console-login` (args
   `--cli auth login --console`) `[0.115.1]`. attn runs the first as
   `claude-agent-acp` with those args in a terminal on the chat's machine.
+- **Its own logout:** `claude-agent-acp --cli auth logout` signs out and
+  exits 0, also when no one was signed in `[0.115.1]` (probe on 2026-12-10
+  with an empty `HOME`); attn runs it in a terminal as it runs the login.
 - **Download:** the ACP registry's claude-acp 0.115.1 archive for
   linux-x64 is 246,186,474 bytes and holds `claude-agent-acp` with the
   Claude Code 2.1.337 it runs, `claude`; its sha256 matches the registry's,

@@ -22,6 +22,7 @@ scripted agent does (`internal/fakeagent/journals/`).
 | Stops when idle | no | no | no |
 | Model and effort picked in the chat | both | model only | neither |
 | Live turn measured | yes | no sign-in | no sign-in |
+| Sign out attn runs | none | `opencode auth logout` | none |
 
 ## agy
 
@@ -68,7 +69,12 @@ scripted agent does (`internal/fakeagent/journals/`).
   and `acp` as agy does, its `initialize` listing the same `terminal-login`
   `[1.5.27]` (probe on 2026-12-09). The manifest names only the newest, so
   attn pins 1.5.27; agy updates itself in place once it runs (Sigma's
-  `packages/agy/src/install.ts`).
+  `packages/agy/src/install.ts`), so attn never offers Update for it: the
+  pinned version would replace a newer one.
+- **No sign-out:** neither `agy --help` nor `agy acp --help` lists a logout
+  `[1.5.27]` (probe on 2026-12-10), so attn hides Sign out for it.
+  `initialize` states `agentCapabilities.auth.logout` `[1.5.24]`, which
+  attn does not call.
 
 ## OpenCode
 
@@ -86,7 +92,12 @@ scripted agent does (`internal/fakeagent/journals/`).
 - **Its own login:** `initialize` lists `opencode-login`, whose
   description says to run `opencode auth login` and which is not of type
   `terminal` `[2.4.5]`, so attn runs `opencode auth login` in a
-  terminal. Nothing in a session says whether it is signed in.
+  terminal. Nothing in a session says whether it is signed in, so it lists
+  as `unconfirmed`, offering its sign-in beside its models
+  (`SignInUnconfirmed`).
+- **Its own logout:** `opencode auth logout` logs out of a saved account,
+  with an account picker when it names none `[2.4.5]` (probe on
+  2026-12-10).
 - **Skills:** `~/.agents/skills`, `~/.claude/skills` and
   `~/.config/opencode/skill(s)` are all listed after `session/new`
   `[2.4.5]` (probe on 2026-12-08).
@@ -107,6 +118,9 @@ scripted agent does (`internal/fakeagent/journals/`).
   turn was run. `initialize` lists `pi_terminal_login` of type
   `terminal` with args `--terminal-login`, which attn runs as
   `pi-acp --terminal-login` in a terminal `[0.0.35]`.
+- **No sign-out:** pi-acp has no logout flag, and pi signs out only with
+  `/logout` inside its own TUI `[0.0.35, pi 1.3.0]` (probe on 2026-12-10),
+  so attn hides Sign out for it.
 - **Download:** pi-acp ships on npm only and runs `pi` from `PATH`, so attn
   installs `pi-acp` 0.0.35 with `@earendil-works/pi-coding-agent` 1.3.0
   into its own folder.

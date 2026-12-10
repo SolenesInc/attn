@@ -708,8 +708,8 @@ act on what it runs.
   a job is a conversation of its own, which that interrupt does not reach.
 
 An accounts binding, one that declares `accounts`, lets the person sign in to
-the server's providers, sign out, and install a missing one and remove it
-again, on the server's machine. Attn holds no account state: it reads the
+the server's providers, sign out, and install a missing one, on the server's
+machine. Attn holds no account state: it reads the
 server each time, and keeps no token, code or address it passes on.
 
 - `providers/list {refresh?}` returns `[{id, name, driver, signIn, health,

@@ -56,7 +56,8 @@ package's. The journals behind each claim are on spike seed `s-0f85xz`, and
   required` `[2.13.0]` (probe on 2026-12-08 with an empty `HOME`). attn
   signs Codex chat in with Codex's own `codex login --device-auth` in a
   terminal, as the `codex` harness resolves its executable, because the
-  sign-in lands in the `CODEX_HOME` both share.
+  sign-in lands in the `CODEX_HOME` both share. It signs out the same way,
+  with `codex logout` `[codex 0.172.0]` (probe on 2026-12-10).
 - **Download:** codex-acp ships on npm only, with no archive in the ACP
   registry, and runs the `codex` it finds through `CODEX_PATH` or `PATH`;
   its package depends on `@openai/codex` `^0.172.0` `[2.13.0]`. attn installs
