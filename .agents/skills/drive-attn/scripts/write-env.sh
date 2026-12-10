@@ -22,6 +22,7 @@ cd '$root'
 unset ATTN_ANALYTICS_INGEST_URL ATTN_INSIDE_APP ATTN_TERMINAL_ID ATTN_SESSION_ID ATTN_AGENT ATTN_WRAPPER_PATH ATTN_CODEX_SHARED_PROFILE CODEX_THREAD_ID
 export ATTN_CLAUDE_EXECUTABLE='$mock_agent' ATTN_CODEX_EXECUTABLE='$mock_agent' ATTN_CLAUDE_CHAT_EXECUTABLE='$mock_acp_agent' ATTN_HEADLESS_TASKS=off ATTN_TEST_KEYCHAIN=none
 export ATTN_TOOL_HOME=$tool_home ATTN_SCRATCH_TOOL_HOME=1
+export ATTN_CODEX_CHAT_EXECUTABLE='$tool_home/absent/codex-acp' ATTN_AGY_EXECUTABLE='$tool_home/absent/agy' ATTN_OPENCODE_EXECUTABLE='$tool_home/absent/opencode' ATTN_PI_EXECUTABLE='$tool_home/absent/pi-acp'
 $pty_host_export
 export ATTN_MOCK_GH_URL=http://127.0.0.1:$mock_github_port ATTN_MOCK_GH_TOKEN=test-token ATTN_MOCK_GH_HOST=mock.github.local
 DRIVE_ENV=$env_file
