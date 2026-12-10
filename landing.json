@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "13b23dfff321af2228e2c1fb5db20b82ff8b01fc",
+  "head": "2886ccec3ddf69d430206b776e9e924f2aea8922",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 62.623,
+    "ranOn": "2886ccec3ddf69d430206b776e9e924f2aea8922"
+  },
+  "acknowledgedFlake": {
+    "test": "go vet ./... (stale cgo cache path from deleted worktree attn--c41-accounts)",
+    "owner": "s-9sphsw"
+  },
+  "recordings": []
+}
