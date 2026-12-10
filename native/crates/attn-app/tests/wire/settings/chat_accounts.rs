@@ -2,8 +2,8 @@
 //! in and Sign out there, and the provider's setup under a row while it signs in or downloads.
 
 use attn_protocol::{
-    ChatProvider, ChatProvidersResultMessage, ChatSignIn, ChatSignInResultMessage, Harness,
-    OutpostInfo, OutpostsUpdatedMessage,
+    ChatInstallResultMessage, ChatProvider, ChatProvidersResultMessage, ChatSignIn,
+    ChatSignInResultMessage, Harness, OutpostInfo, OutpostsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use serde_json::Value;
@@ -527,6 +527,72 @@ fn a_program_attn_downloaded_offers_update_and_remove_on_its_row() {
     assert_eq!(installs[0]["provider"], "work");
     assert_eq!(
         named(&world, &format!("{WORK}.status")).as_deref(),
-        Some("Installing")
+        Some("Updating")
     );
+    assert!(shows(&world, &format!("{WORK}.cancel")));
+}
+
+fn downloaded(id: &str, status: &str) -> ChatProvider {
+    ChatProvider {
+        update: Some("2.0.0".into()),
+        can_remove: Some(true),
+        ..provider(id, status, Some("me@example.com"))
+    }
+}
+
+#[test]
+fn a_failed_update_says_why_on_its_row_and_leaves_the_agent_as_it_was() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_providers", |_| {
+        listed("", vec![downloaded("work", "ready")])
+    });
+    daemon.on("chat_install", |_| {
+        message(ChatInstallResultMessage {
+            agent: "sigma".into(),
+            error: Some("offline".into()),
+            ..ChatInstallResultMessage::new()
+        })
+    });
+    let mut world = accounts_page(daemon);
+    click(&mut world, &format!("{WORK}.update"));
+    world.settle();
+    assert_eq!(sent(&world, "chat_install").len(), 1);
+    assert_eq!(
+        named(&world, &format!("{WORK}.status")).as_deref(),
+        Some("Update failed: offline")
+    );
+    assert!(
+        !shows(&world, &format!("{WORK}.setup")),
+        "a ready agent whose update failed needs no setup, so its chats go on:\n{}",
+        world.screen()
+    );
+    for action in ["update", "remove", "sign_out"] {
+        assert!(
+            shows(&world, &format!("{WORK}.{action}")),
+            "{action}: {}",
+            world.screen()
+        );
+    }
+}
+
+#[test]
+fn an_agent_attn_downloaded_that_does_not_start_still_offers_update_and_remove() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_providers", |_| {
+        listed(
+            "",
+            vec![ChatProvider {
+                message: Some("Work did not start".into()),
+                can_sign_out: None,
+                ..downloaded("work", "unavailable")
+            }],
+        )
+    });
+    let world = accounts_page(daemon);
+    assert_eq!(
+        named(&world, &format!("{WORK}.status")).as_deref(),
+        Some("Work did not start")
+    );
+    assert!(shows(&world, &format!("{WORK}.update")));
+    assert!(shows(&world, &format!("{WORK}.remove")));
 }

@@ -161,11 +161,15 @@ impl Accounts {
             }),
             (Some(Signing::Ending(_)), _) => Some(Card::Checking),
             (Some(Signing::Failed(why)), _) => Some(Card::Failed(why)),
-            (None, Some(Install::Running { refused })) => Some(Card::Installing {
-                refused: refused.as_deref(),
-            }),
-            (None, Some(Install::Failed(why))) => Some(Card::InstallFailed(why)),
-            (None, None) => {
+            (None, Some(Install::Running { refused })) if !self.updating(provider) => {
+                Some(Card::Installing {
+                    refused: refused.as_deref(),
+                })
+            }
+            (None, Some(Install::Failed(why))) if !self.updating(provider) => {
+                Some(Card::InstallFailed(why))
+            }
+            (None, _) => {
                 let listed = self.provider(provider)?;
                 match listed.status.as_str() {
                     "signed_out" => Some(Card::SignedOut),
@@ -182,6 +186,15 @@ impl Accounts {
     /// What failed of the last sign-out or remove of `provider`, and why.
     pub(crate) fn failure(&self, provider: &Provider) -> Option<&str> {
         self.failed.get(provider).map(String::as_str)
+    }
+
+    /// Whether the install of `provider` updates a program it runs, which its chats keep using
+    /// meanwhile, rather than fetching a missing one.
+    pub(crate) fn updating(&self, provider: &Provider) -> bool {
+        self.installs.contains_key(provider)
+            && self
+                .provider(provider)
+                .is_some_and(|listed| listed.status != "not_installed")
     }
 
     /// Whether the sign-in running for `provider` signs it out.
@@ -481,6 +494,7 @@ pub(crate) fn install(state: &mut State, provider: Provider, tx: &mut Tx) {
         ..ChatInstallMessage::new()
     };
     let running = Install::Running { refused: None };
+    accounts(state).failed.remove(&provider);
     accounts(state).installs.insert(provider.clone(), running);
     accounts(state).changed();
     state.ask_as(
@@ -499,10 +513,19 @@ pub(crate) fn install(state: &mut State, provider: Provider, tx: &mut Tx) {
                 }
                 (Ok(_), _) => None,
             };
+            let updating = accounts.updating(&provider);
+            accounts.installs.remove(&provider);
             match ended {
-                Some(why) => accounts.installs.insert(provider, Install::Failed(why)),
-                None => accounts.installs.remove(&provider),
-            };
+                Some(why) if updating => {
+                    accounts
+                        .failed
+                        .insert(provider, format!("Update failed: {why}"));
+                }
+                Some(why) => {
+                    accounts.installs.insert(provider, Install::Failed(why));
+                }
+                None => {}
+            }
             accounts.changed();
         },
         tx,

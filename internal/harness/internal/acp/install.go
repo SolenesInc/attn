@@ -160,7 +160,7 @@ func (h *Harness) downloaded() bool {
 // update is the version a download puts in place of the program attn downloaded before, when that program runs and
 // attn downloaded it at another version; empty for an agent that updates itself.
 func (h *Harness) update() string {
-	if h.def.UpdatesItself {
+	if _, ok := h.downloadable(); h.def.UpdatesItself || !ok {
 		return ""
 	}
 	if running, err := h.host.Executable(h.Facts(), ""); err != nil || running != harness.OwnProgram(h.host.DataDir(), h.Facts()) {
@@ -201,7 +201,7 @@ func (h *Harness) download(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if h.downloaded() && (h.def.UpdatesItself || h.update() == "") {
+	if h.downloaded() && h.update() == "" {
 		return nil
 	}
 	dir := harness.OwnPrograms(h.host.DataDir(), h.Facts())

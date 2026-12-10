@@ -127,6 +127,17 @@ fn status(state: &State, provider: &Provider) -> (String, Vec<(String, Look, &'s
             (Some(Card::Installing { .. } | Card::InstallFailed(_)), _) => {
                 return ("Installing".to_owned(), Vec::new());
             }
+            _ if accounts.updating(provider) => {
+                return (
+                    "Updating".to_owned(),
+                    vec![(
+                        "Cancel".to_owned(),
+                        Look::Plain,
+                        "cancel",
+                        accounts::cancel_install as Run,
+                    )],
+                );
+            }
             (Some(Card::Shell { .. } | Card::Browser { .. } | Card::Starting), _) => {
                 return (
                     signing.to_owned(),
@@ -163,16 +174,16 @@ fn status(state: &State, provider: &Provider) -> (String, Vec<(String, Look, &'s
                         .collect(),
                 );
             }
-            _ => {
-                return (
-                    listed
-                        .and_then(|p| p.message.clone())
-                        .unwrap_or_else(|| "Not available".to_owned()),
-                    Vec::new(),
-                );
-            }
+            _ => (
+                listed
+                    .and_then(|p| p.message.clone())
+                    .unwrap_or_else(|| "Not available".to_owned()),
+                Vec::new(),
+            ),
         };
-    let listed = listed.expect("a row with an account state is listed");
+    let Some(listed) = listed else {
+        return (said, actions);
+    };
     if let Some(version) = &listed.update {
         actions.push((
             format!("Update to {version}"),
