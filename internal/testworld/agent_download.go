@@ -21,6 +21,9 @@ import (
 type AgentDownload struct {
 	t        testing.TB
 	requests chan struct{}
+	agent    string
+	archive  map[string]any
+	listing  string
 
 	mu      sync.Mutex
 	held    bool
@@ -50,19 +53,25 @@ func (w *World) ServeAgentDownload(agent, program string) *AgentDownload {
 	}))
 	w.T.Cleanup(server.Close)
 	sum := sha256.Sum256(archive)
-	downloads := map[string]any{agent: map[string]any{"version": "1.0.0", "archives": map[string]any{agentPlatform(): map[string]string{
+	d.agent, d.listing = agent, filepath.Join(w.Dir, "agent-downloads.json")
+	d.archive = map[string]any{agentPlatform(): map[string]string{
 		"url": server.URL + "/" + program + ".tar.gz", "digest": "sha256:" + hex.EncodeToString(sum[:]),
-	}}}}
-	data, err := json.Marshal(downloads)
-	if err != nil {
-		w.T.Fatal(err)
-	}
-	path := filepath.Join(w.Dir, "agent-downloads.json")
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		w.T.Fatal(err)
-	}
-	w.T.Setenv("ATTN_ACP_DOWNLOADS", path)
+	}}
+	d.Publish("1.0.0")
+	w.T.Setenv("ATTN_ACP_DOWNLOADS", d.listing)
 	return d
+}
+
+// Publish makes version the one attn downloads of the agent from now on, with the same archive.
+func (d *AgentDownload) Publish(version string) {
+	d.t.Helper()
+	data, err := json.Marshal(map[string]any{d.agent: map[string]any{"version": version, "archives": d.archive}})
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	if err := os.WriteFile(d.listing, data, 0o600); err != nil {
+		d.t.Fatal(err)
+	}
 }
 
 // ServeNPM puts a fake npm on the machine's PATH, whose install puts program in its prefix's node_modules/.bin, running

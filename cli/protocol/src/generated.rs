@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "5d1971759485";
+pub const PROTOCOL_VERSION: &str = "935bc56dfa73";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2653,6 +2653,10 @@ pub struct ChatProvider {
     pub account: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can_install: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_remove: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_sign_out: Option<bool>,
     pub id: String,
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2665,6 +2669,8 @@ pub struct ChatProvider {
     #[serde(deserialize_with = "null_as_default")]
     pub sign_in: Vec<String>,
     pub status: ChatProviderStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
 }
@@ -2692,6 +2698,8 @@ impl ChatProvidersMessage {
 pub struct ChatProvidersResult {
     #[serde(deserialize_with = "null_as_default")]
     pub providers: Vec<ChatProvider>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_out: Option<ChatSignIn>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatProvidersResultMessage {
@@ -2703,6 +2711,8 @@ pub struct ChatProvidersResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub providers: Option<Vec<ChatProvider>>,
     pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_out: Option<ChatSignIn>,
     pub success: bool,
 }
 
@@ -2742,6 +2752,24 @@ impl ChatReasoningRow {
     pub fn new() -> Self {
         Self {
             _tag: "reasoning".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatRemoveMessage {
+    pub agent: String,
+    pub cmd: String,
+    pub host: String,
+    pub provider: String,
+    pub request_id: String,
+}
+
+impl ChatRemoveMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "chat_remove".to_string(),
             ..Self::default()
         }
     }

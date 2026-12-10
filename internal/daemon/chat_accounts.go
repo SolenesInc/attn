@@ -17,6 +17,7 @@ func (d *Daemon) registerChatAccountParts(parts map[string]machinePart) {
 	runs(parts, false, d.answerChatSignIn)
 	runs(parts, false, d.signOutOfChatProvider)
 	runs(parts, false, d.installChatProvider)
+	runs(parts, false, d.removeChatProvider)
 }
 
 // accounts are the accounts of agent's harness on this machine.
@@ -74,9 +75,23 @@ func (d *Daemon) signOutOfChatProvider(ctx context.Context, msg protocol.ChatSig
 	if err != nil {
 		return protocol.ChatProvidersResult{}, err
 	}
-	if err := accounts.SignOut(ctx, msg.Provider); err != nil {
+	signOut, err := accounts.SignOut(ctx, msg.Provider)
+	if err != nil {
 		return protocol.ChatProvidersResult{}, err
 	}
+	providers, err := accounts.Providers(ctx, signOut == nil)
+	return protocol.ChatProvidersResult{Providers: providers, SignOut: signOut}, err
+}
+
+func (d *Daemon) removeChatProvider(ctx context.Context, msg protocol.ChatRemoveMessage) (protocol.ChatProvidersResult, error) {
+	accounts, err := d.accounts(msg.Agent)
+	if err != nil {
+		return protocol.ChatProvidersResult{}, err
+	}
+	if err := accounts.Remove(ctx, msg.Provider); err != nil {
+		return protocol.ChatProvidersResult{}, err
+	}
+	d.projectHarnessCatalog()
 	providers, err := accounts.Providers(ctx, true)
 	return protocol.ChatProvidersResult{Providers: providers}, err
 }
@@ -88,7 +103,7 @@ func (d *Daemon) handleChatProviders(client *wsClient, msg protocol.Placed, requ
 		if err != nil {
 			result.Error = protocol.Ptr(err.Error())
 		} else {
-			result.Providers, result.Success = d.withLogos(agent, answer.Providers), true
+			result.Providers, result.SignOut, result.Success = d.withLogos(agent, answer.Providers), answer.SignOut, true
 		}
 		d.sendToClient(client, result)
 	})

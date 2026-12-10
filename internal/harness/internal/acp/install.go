@@ -35,6 +35,9 @@ const mostArchiveBytes = 1 << 30
 // serves them.
 const downloadsEnv = "ATTN_ACP_DOWNLOADS"
 
+// versionFile, in the folder of a program attn downloaded, holds the version attn downloaded.
+const versionFile = ".attn-version"
+
 // installs holds the one install of the agent that runs, which every chat_install for it joins.
 type installs struct {
 	mu      sync.Mutex
@@ -148,14 +151,57 @@ func readDownloads(path string) (map[string]*acpdef.Download, error) {
 
 func platform() string { return runtime.GOOS + "-" + runtime.GOARCH }
 
-// download puts the agent's program in attn's own folder, unless it is there: it builds in a folder of its own beside
-// it and moves the program in last, so a download that fails or is stopped leaves no program.
+// downloaded says attn downloaded the agent's program on this machine.
+func (h *Harness) downloaded() bool {
+	_, err := os.Stat(harness.OwnProgram(h.host.DataDir(), h.Facts()))
+	return err == nil
+}
+
+// update is the version a download puts in place of the program attn downloaded before, when that program runs and
+// attn downloaded it at another version; empty for an agent that updates itself.
+func (h *Harness) update() string {
+	if h.def.UpdatesItself {
+		return ""
+	}
+	if running, err := h.host.Executable(h.Facts(), ""); err != nil || running != harness.OwnProgram(h.host.DataDir(), h.Facts()) {
+		return ""
+	}
+	d, err := h.downloadOf()
+	if err != nil {
+		return ""
+	}
+	recorded, _ := os.ReadFile(filepath.Join(harness.OwnPrograms(h.host.DataDir(), h.Facts()), versionFile))
+	if strings.TrimSpace(string(recorded)) == d.Version {
+		return ""
+	}
+	return d.Version
+}
+
+// Remove deletes the program attn downloaded for the agent, never one installed otherwise, unless a download runs.
+func (h *Harness) Remove(_ context.Context, provider string) error {
+	if err := h.ownProvider(provider); err != nil {
+		return err
+	}
+	h.installs.mu.Lock()
+	defer h.installs.mu.Unlock()
+	if h.installs.running != nil {
+		return fmt.Errorf("a download of %s is running", h.def.DisplayName)
+	}
+	if !h.downloaded() {
+		return fmt.Errorf("attn downloaded no %s on this machine", h.def.DisplayName)
+	}
+	return os.RemoveAll(harness.OwnPrograms(h.host.DataDir(), h.Facts()))
+}
+
+// download puts the agent's program in attn's own folder, unless it is there at the version attn downloads or the
+// agent updates itself: it builds in a folder of its own beside it and moves the program in last, so a download that
+// fails or is stopped leaves the program that was there.
 func (h *Harness) download(ctx context.Context) error {
 	d, err := h.downloadOf()
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(harness.OwnProgram(h.host.DataDir(), h.Facts())); err == nil {
+	if h.downloaded() && (h.def.UpdatesItself || h.update() == "") {
 		return nil
 	}
 	dir := harness.OwnPrograms(h.host.DataDir(), h.Facts())
@@ -185,6 +231,9 @@ func (h *Harness) download(ctx context.Context) error {
 	}
 	if _, err := os.Stat(filepath.Join(unpacked, h.def.Executable.Own)); err != nil {
 		return fmt.Errorf("the download of %s holds no %s", h.def.DisplayName, h.def.Executable.Own)
+	}
+	if err := os.WriteFile(filepath.Join(unpacked, versionFile), []byte(d.Version+"\n"), 0o644); err != nil {
+		return err
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		return err

@@ -61,6 +61,7 @@ var Placements = map[string][]Placement{
 	"chat_job_stop":                  {Placement{LocatorSession, "session_id"}},
 	"chat_model":                     {Placement{LocatorSession, "session_id"}},
 	"chat_providers":                 {Placement{LocatorMachine, "host"}},
+	"chat_remove":                    {Placement{LocatorMachine, "host"}},
 	"chat_rows":                      {Placement{LocatorSession, "session_id"}},
 	"chat_sign_in":                   {Placement{LocatorMachine, "host"}},
 	"chat_sign_in_answer":            {Placement{LocatorMachine, "host"}},
@@ -694,6 +695,18 @@ func (m ChatProvidersMessage) Placement() Placement {
 }
 
 func (m ChatProvidersMessage) Locate() string {
+	return string(m.Host)
+}
+
+func (ChatRemoveMessage) CommandName() string {
+	return "chat_remove"
+}
+
+func (m ChatRemoveMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m ChatRemoveMessage) Locate() string {
 	return string(m.Host)
 }
 

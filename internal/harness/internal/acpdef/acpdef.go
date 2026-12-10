@@ -37,11 +37,19 @@ type Definition struct {
 	Models, Efforts bool
 	// Login is the agent's own sign-in for an agent whose initialize lists no auth method of type terminal, as
 	// codex-acp 2.13.0 and OpenCode 2.4.5 list none.
-	Login *Login
+	Login *Terminal
+	// Logout is the agent's own sign-out; agy 1.5.27 and pi-acp 0.0.35 have none.
+	Logout *Terminal
 	// SignInStatus: the agent says who is signed in by auth/status_update, around its answer to session/new.
 	SignInStatus bool
+	// SignInUnconfirmed: the agent opens a session signed out and never says whether it is signed in, as OpenCode
+	// 2.4.5 does, so attn offers its sign-in beside its models.
+	SignInUnconfirmed bool
 	// Download is the agent attn downloads into its own folder for a machine with no other, as Executable.Own.
 	Download *Download
+	// UpdatesItself: the agent replaces its own program with a newer one as it runs, as agy does, so attn never
+	// downloads its pinned version over it.
+	UpdatesItself bool
 }
 
 // Download is an agent's archive for each platform attn downloads it on, keyed as "linux-amd64" or "darwin-arm64", with
@@ -59,10 +67,10 @@ type Archive struct {
 	Digest string `json:"digest"`
 }
 
-// Login is a sign-in command attn runs in a terminal: the executable of harness Of with Args, as Codex chat signs in
-// with Codex's own login, else Beside, the program beside the agent's own download, or the agent's own executable
-// with Args when Of names none.
-type Login struct {
+// Terminal is a command attn runs in a terminal: the executable of harness Of with Args, as Codex chat signs in with
+// Codex's own login, else Beside, the program beside the agent's own download, or the agent's own executable with
+// Args when Of names none.
+type Terminal struct {
 	Of         harness.ID
 	Executable harness.Executable
 	Beside     string
@@ -86,6 +94,7 @@ var ClaudeChat = Definition{
 	Models:          true,
 	Efforts:         true,
 	SignInStatus:    true,
+	Logout:          &Terminal{Args: []string{"--cli", "auth", "logout"}},
 }
 
 // agentsSkills is the folder of Agent Skills that codex-acp, agy 1.5.24, OpenCode 2.4.5 and pi 1.3.0 all read.
@@ -105,8 +114,11 @@ var CodexChat = Definition{
 	HTTPTools:   true,
 	Models:      true,
 	Efforts:     true,
-	Login:       &Login{Of: "codex", Executable: harness.Executable{Default: "codex", Env: "ATTN_CODEX_EXECUTABLE"}, Beside: "codex", Args: []string{"login", "--device-auth"}},
+	Login:       &Terminal{Of: "codex", Executable: codexExecutable, Beside: "codex", Args: []string{"login", "--device-auth"}},
+	Logout:      &Terminal{Of: "codex", Executable: codexExecutable, Beside: "codex", Args: []string{"logout"}},
 }
+
+var codexExecutable = harness.Executable{Default: "codex", Env: "ATTN_CODEX_EXECUTABLE"}
 
 // Agy is Antigravity's agy, which speaks ACP itself.
 var Agy = Definition{
@@ -122,19 +134,22 @@ var Agy = Definition{
 	InstructionsMeta: []string{"antigravity", "systemPrompt", "append"},
 	Models:           true,
 	Efforts:          true,
+	UpdatesItself:    true,
 }
 
 // OpenCode is OpenCode, which speaks ACP itself.
 var OpenCode = Definition{
-	ID:          "opencode",
-	DisplayName: "OpenCode",
-	Executable:  harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_EXECUTABLE", Own: "opencode"},
-	Download:    &openCode,
-	Args:        []string{"acp"},
-	SkillDirs:   agentsSkills,
-	HTTPTools:   true,
-	Models:      true,
-	Login:       &Login{Args: []string{"auth", "login"}},
+	ID:                "opencode",
+	DisplayName:       "OpenCode",
+	Executable:        harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_EXECUTABLE", Own: "opencode"},
+	Download:          &openCode,
+	Args:              []string{"acp"},
+	SkillDirs:         agentsSkills,
+	HTTPTools:         true,
+	Models:            true,
+	Login:             &Terminal{Args: []string{"auth", "login"}},
+	Logout:            &Terminal{Args: []string{"auth", "logout"}},
+	SignInUnconfirmed: true,
 }
 
 // Pi is the pi coding agent, through pi-acp: pi itself speaks only its own RPC.

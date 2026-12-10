@@ -12385,22 +12385,30 @@ model ChatResultMessage {
 }
 
 // What a chat harness's provider needs on a machine, as the harness's server
-// lists it: ready, signed_out (installed, not signed in), not_installed (its
-// program is missing there; can_install says whether chat_install can fetch
-// it) or unavailable (not usable there; message says why and what to do).
-enum ChatProviderStatus { ready, signed_out, not_installed, unavailable }
+// lists it: ready, signed_out (installed, not signed in), unconfirmed
+// (installed, and the agent never says whether it is signed in, so it offers
+// both its sign-in and its models), not_installed (its program is missing there;
+// can_install says whether chat_install can fetch it) or unavailable (not
+// usable there; message says why and what to do).
+enum ChatProviderStatus { ready, signed_out, unconfirmed, not_installed, unavailable }
 
 // A provider of a chat harness's server on one machine, which people see
 // as name, as the server names it. sign_in lists the ways attn can sign in
 // to it there, the preferred first; empty when the provider signs in by
 // itself, as agy does, and message says how. logo is the hash harness_logo
 // answers with the provider's mark; absent, the app draws the generic mark.
+// can_sign_out says chat_sign_out can sign it out. can_remove says attn
+// downloaded its program there, which chat_remove deletes. update is the
+// version chat_install downloads in place of the one attn downloaded before.
 model ChatProvider {
   id: string;
   name: string;
   kind: string;
   status: ChatProviderStatus;
   can_install?: boolean;
+  can_sign_out?: boolean;
+  can_remove?: boolean;
+  update?: string;
   account?: string;
   version?: string;
   message?: string;
@@ -12423,16 +12431,20 @@ model ChatProvidersMessage {
 }
 model ChatProvidersResult {
   providers: ChatProvider[];
+  sign_out?: ChatSignIn;
 }
 
-// Answers chat_providers and chat_sign_out with the providers as they are
-// after it.
+// Answers chat_providers, chat_sign_out and chat_remove with the providers as
+// they are after it. sign_out is a sign-out the person runs in a terminal, as
+// a sign-in with a command, answered with chat_sign_in_answer; it ends
+// signed_out.
 model ChatProvidersResultMessage {
   event: "chat_providers_result";
   request_id: string;
   host: string;
   agent: string;
   providers?: ChatProvider[];
+  sign_out?: ChatSignIn;
   success: boolean;
   error?: string;
 }
@@ -12503,10 +12515,22 @@ model ChatSignInResultMessage {
   error?: string;
 }
 
-// Signs out of provider of agent's server on host.
+// Signs out of provider of agent's server on host, or starts the sign-out
+// the person runs in a terminal.
 @extension("x-on", #{ machine: "host" })
 model ChatSignOutMessage {
   cmd: "chat_sign_out";
+  request_id: string;
+  host: string;
+  agent: string;
+  provider: string;
+}
+
+// Deletes the program of provider that attn downloaded for agent on host, one
+// listed with can_remove, and never one installed otherwise.
+@extension("x-on", #{ machine: "host" })
+model ChatRemoveMessage {
+  cmd: "chat_remove";
   request_id: string;
   host: string;
   agent: string;

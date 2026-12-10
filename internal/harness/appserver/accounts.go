@@ -92,8 +92,15 @@ type Accounts struct {
 // Accounts answers for the providers of agent's server.
 func (c *Client) Accounts(agent harness.ID) Accounts { return Accounts{c: c, agent: agent} }
 
+// Providers are the server's providers; one signed in signs out through the server.
 func (a Accounts) Providers(ctx context.Context, refresh bool) ([]protocol.ChatProvider, error) {
-	return a.c.ChatProviders(ctx, a.agent, refresh)
+	providers, err := a.c.ChatProviders(ctx, a.agent, refresh)
+	for i := range providers {
+		if providers[i].Status == protocol.ChatProviderStatusReady {
+			providers[i].CanSignOut = protocol.Ptr(true)
+		}
+	}
+	return providers, err
 }
 
 func (a Accounts) SignIn(ctx context.Context, provider string) (protocol.ChatSignIn, error) {
@@ -104,12 +111,16 @@ func (a Accounts) SignInAnswer(ctx context.Context, provider, flow string, answe
 	return a.c.ChatSignInAnswer(ctx, a.agent, provider, flow, answer)
 }
 
-func (a Accounts) SignOut(ctx context.Context, provider string) error {
-	return a.c.ChatSignOut(ctx, a.agent, provider)
+func (a Accounts) SignOut(ctx context.Context, provider string) (*protocol.ChatSignIn, error) {
+	return nil, a.c.ChatSignOut(ctx, a.agent, provider)
 }
 
 func (a Accounts) Install(ctx context.Context, provider string, cancel bool) (protocol.ChatInstallResult, error) {
 	return a.c.ChatInstall(ctx, a.agent, provider, cancel)
+}
+
+func (a Accounts) Remove(context.Context, string) error {
+	return errors.New("attn removes no program a harness server installed")
 }
 
 // ChatProviders lists the providers of agent's server and what each needs; refresh rereads what the server caches.

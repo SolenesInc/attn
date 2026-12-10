@@ -125,6 +125,7 @@ const (
 	CmdChatSignInAnswer           = "chat_sign_in_answer"
 	CmdChatSignOut                = "chat_sign_out"
 	CmdChatInstall                = "chat_install"
+	CmdChatRemove                 = "chat_remove"
 	CmdTileAssetRead              = "tile_asset_read"
 	CmdAskCommandCheck            = "ask_command_check"
 	CmdAskCommandFileRead         = "ask_command_file_read"

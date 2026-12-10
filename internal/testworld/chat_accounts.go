@@ -19,9 +19,29 @@ func ChatSignOut(app *Peer, host, agent, provider string) map[string]protocol.Ch
 	return chatProvidersAnswer(app, protocol.ChatSignOutMessage{Cmd: protocol.CmdChatSignOut, RequestID: request, Host: host, Agent: agent, Provider: provider}, request)
 }
 
+// StartChatSignOut sends chat_sign_out and answers the daemon's reply as it came, with the sign-out the person runs
+// in a terminal when there is one.
+func StartChatSignOut(app *Peer, host, agent, provider string) protocol.ChatProvidersResultMessage {
+	app.T.Helper()
+	request := uuid.NewString()
+	return providersReply(app, protocol.ChatSignOutMessage{Cmd: protocol.CmdChatSignOut, RequestID: request, Host: host, Agent: agent, Provider: provider}, request)
+}
+
+// ChatRemove sends chat_remove and answers the daemon's reply as it came.
+func ChatRemove(app *Peer, host, agent, provider string) protocol.ChatProvidersResultMessage {
+	app.T.Helper()
+	request := uuid.NewString()
+	return providersReply(app, protocol.ChatRemoveMessage{Cmd: protocol.CmdChatRemove, RequestID: request, Host: host, Agent: agent, Provider: provider}, request)
+}
+
+func providersReply(app *Peer, msg any, request string) protocol.ChatProvidersResultMessage {
+	app.T.Helper()
+	return Request(app, msg, protocol.EventChatProvidersResult, func(r protocol.ChatProvidersResultMessage) bool { return r.RequestID == request })
+}
+
 func chatProvidersAnswer(app *Peer, msg any, request string) map[string]protocol.ChatProvider {
 	app.T.Helper()
-	answer := Request(app, msg, protocol.EventChatProvidersResult, func(r protocol.ChatProvidersResultMessage) bool { return r.RequestID == request })
+	answer := providersReply(app, msg, request)
 	if !answer.Success {
 		app.T.Fatalf("listing providers: %s", protocol.Deref(answer.Error))
 	}

@@ -3135,6 +3135,12 @@ type ChatProvider struct {
 	// CanInstall corresponds to the JSON schema field "can_install".
 	CanInstall *bool `json:"can_install,omitempty,omitzero"`
 
+	// CanRemove corresponds to the JSON schema field "can_remove".
+	CanRemove *bool `json:"can_remove,omitempty,omitzero"`
+
+	// CanSignOut corresponds to the JSON schema field "can_sign_out".
+	CanSignOut *bool `json:"can_sign_out,omitempty,omitzero"`
+
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
@@ -3159,6 +3165,9 @@ type ChatProvider struct {
 	// Status corresponds to the JSON schema field "status".
 	Status ChatProviderStatus `json:"status"`
 
+	// Update corresponds to the JSON schema field "update".
+	Update *string `json:"update,omitempty,omitzero"`
+
 	// Version corresponds to the JSON schema field "version".
 	Version *string `json:"version,omitempty,omitzero"`
 }
@@ -3169,6 +3178,7 @@ const ChatProviderStatusNotInstalled ChatProviderStatus = "not_installed"
 const ChatProviderStatusReady ChatProviderStatus = "ready"
 const ChatProviderStatusSignedOut ChatProviderStatus = "signed_out"
 const ChatProviderStatusUnavailable ChatProviderStatus = "unavailable"
+const ChatProviderStatusUnconfirmed ChatProviderStatus = "unconfirmed"
 
 type ChatProvidersMessage struct {
 	// Agent corresponds to the JSON schema field "agent".
@@ -3190,6 +3200,9 @@ type ChatProvidersMessage struct {
 type ChatProvidersResult struct {
 	// Providers corresponds to the JSON schema field "providers".
 	Providers []ChatProvider `json:"providers"`
+
+	// SignOut corresponds to the JSON schema field "sign_out".
+	SignOut *ChatSignIn `json:"sign_out,omitempty,omitzero"`
 }
 
 type ChatProvidersResultMessage struct {
@@ -3210,6 +3223,9 @@ type ChatProvidersResultMessage struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// SignOut corresponds to the JSON schema field "sign_out".
+	SignOut *ChatSignIn `json:"sign_out,omitempty,omitzero"`
 
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`
@@ -3247,6 +3263,23 @@ type ChatReasoningRow struct {
 
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
+}
+
+type ChatRemoveMessage struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent string `json:"agent"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// Provider corresponds to the JSON schema field "provider".
+	Provider string `json:"provider"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
 }
 
 type ChatResultMessage struct {

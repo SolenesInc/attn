@@ -193,8 +193,14 @@ type acpLine struct {
 }
 
 func runScriptedACP(name string) int {
-	if name == ScriptedACPAgentName && slices.Equal(os.Args[1:], ACPLogin) {
+	switch {
+	case name == ScriptedACPAgentName && slices.Equal(os.Args[1:], ACPLogin):
 		return signInToACP(name)
+	case name == ScriptedACPAgentName && slices.Equal(os.Args[1:], ACPLogout):
+		return signOutOfACP(name)
+	case name == OpenCodeACPAgentName && len(os.Args) > 1 && os.Args[1] == "auth":
+		fmt.Println("opencode auth " + strings.Join(os.Args[2:], " "))
+		return 0
 	}
 	recorded := map[string]acpExchange{}
 	if journal, ok := handshakeJournal(name); ok {
@@ -604,6 +610,9 @@ func (a *scriptedACP) setConfigOption(l acpLine) {
 // client runs logins in a terminal, as claude-agent-acp 0.115.1 lists "--cli auth login --claudeai".
 var ACPLogin = []string{"--cli", "auth", "login", "--claudeai"}
 
+// ACPLogout is the scripted agent's own sign-out, as claude-agent-acp 0.115.1 signs out with "--cli auth logout".
+var ACPLogout = []string{"--cli", "auth", "logout"}
+
 // ACPAccount is the account the scripted agent says it is signed in as.
 const ACPAccount = "Claude subscription"
 
@@ -620,6 +629,15 @@ func signInToACP(name string) int {
 		return 1
 	}
 	fmt.Println("Login successful.")
+	return 0
+}
+
+func signOutOfACP(name string) int {
+	if err := os.WriteFile(signedOutPath(name), nil, 0o600); err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
+		return 1
+	}
+	fmt.Println("Successfully logged out from your Anthropic account.")
 	return 0
 }
 
