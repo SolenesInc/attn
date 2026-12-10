@@ -1,0 +1,1 @@
+The notebook's table grid editor no longer drops a column's explicit left-alignment marker (`:---`). Editing any cell used to rewrite the whole table with `---` in every left column, changing markdown the user never touched. Unaligned (`---`) and left (`:---`) columns now round-trip separately. Closes bug 3fe00e2.
