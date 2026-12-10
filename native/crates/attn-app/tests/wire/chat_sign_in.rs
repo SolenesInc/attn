@@ -1508,3 +1508,39 @@ fn a_code_pasted_after_the_picker_closed_shows_in_the_field_and_is_sent_once() {
     press(&mut world, Key::Enter);
     assert_eq!(pasted(&world), ["code-1"]);
 }
+
+#[test]
+fn a_provider_that_never_says_whether_it_is_signed_in_offers_its_models_and_its_sign_in() {
+    let daemon = catalogued(Daemon::scripted());
+    daemon.on("chat_providers", |_| providers("unconfirmed"));
+    daemon.on("chat_sign_in", |_| sign_in("waiting", None));
+    let mut world = start_as(with_sigma(daemon), sigma(None));
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    send_words(&mut world, "hello");
+    assert!(!shows(&world, CARD), "its chat does not wait on a setup");
+
+    super::chat_tile::press_chord(&mut world, "mod+shift+m");
+    let offered: Vec<String> = (super::settings::harness_catalogs::options(&world, "models")
+        .into_iter())
+    .map(|(name, _, _)| name)
+    .collect();
+    assert!(
+        offered.iter().any(|name| name.starts_with("Model A")),
+        "its models are offered: {offered:?}"
+    );
+    assert_eq!(
+        named(&world, "settings.route-picker.unconfirmed").as_deref(),
+        Some("Script does not say whether you are signed in")
+    );
+    click(&mut world, "settings.route-picker.sign_in");
+    let asked: Vec<Value> = (sent(&world, "chat_sign_in").iter())
+        .map(|sent| sent["provider"].clone())
+        .collect();
+    assert_eq!(asked, [json!("script")]);
+    let spawned = sent(&world, "spawn_session");
+    assert_eq!(spawned.len(), 1, "the sign-in runs in its shell");
+    assert_eq!(
+        spawned[0]["typed"],
+        "CLAUDE_CONFIG_DIR='/home/me/.claude two' claude auth login"
+    );
+}

@@ -2062,8 +2062,10 @@ fn columns(state: &State, o: &Open, scale: f32, t: &Tokens) -> El {
     if let Some(provider) = o.setting_up() {
         return line.child(setup_pane(state, o, &provider, scale, t));
     }
+    let mut models = model_rows(o, t);
+    models.extend(unconfirmed_sign_in(state, o, t));
     line = line.child(
-        column_box(format!("{PICKER}.models"), "Model", model_rows(o, t))
+        column_box(format!("{PICKER}.models"), "Model", models)
             .grow(1.0)
             .min_w(0.0),
     );
@@ -2075,6 +2077,40 @@ fn columns(state: &State, o: &Open, scale: f32, t: &Tokens) -> El {
         );
     }
     line
+}
+
+/// Under the models of a provider that never says whether it is signed in, its sign-in, which
+/// shows its setup in their place while it runs.
+fn unconfirmed_sign_in(state: &State, o: &Open, t: &Tokens) -> Option<El> {
+    let Source::Provider { .. } = &o.source else {
+        return None;
+    };
+    let provider = provider_of(o.rules, &o.source);
+    let listed = state.window.accounts.listed_provider(&provider)?;
+    if listed.status != "unconfirmed" {
+        return None;
+    }
+    let said = format!("{} does not say whether you are signed in", listed.name);
+    let sign_in = system::Button::new("Sign in")
+        .look(system::Look::Plain)
+        .size(system::Size::Compact)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            crate::accounts::sign_in(state, provider.clone(), tx)
+        })
+        .build(t);
+    Some(
+        Inline::loose()
+            .w_full()
+            .child(
+                words(said.clone(), Type::Small, t.text_tertiary)
+                    .key(format!("{PICKER}.unconfirmed"))
+                    .label(said)
+                    .wrap()
+                    .grow(1.0)
+                    .min_w(0.0),
+            )
+            .child(El::from(sign_in).key(format!("{PICKER}.sign_in"))),
+    )
 }
 
 fn column_box(key: String, label: &str, rows: Vec<El>) -> El {
