@@ -62,8 +62,8 @@ func (s hookSet) exec(command string, input []byte) error {
 	cmd.Env = s.env
 	cmd.Stdin = bytes.NewReader(input)
 	out, err := cmd.CombinedOutput()
-	if diedBySIGKILL(err) {
-		dieWithTheSessionBeingKilled()
+	if sig, ok := killedBySessionTeardown(err); ok {
+		dieWithTheSessionBeingTornDown(sig)
 	}
 	if err != nil {
 		return fmt.Errorf("%v: %s", err, bytes.TrimSpace(out))
@@ -71,17 +71,25 @@ func (s hookSet) exec(command string, input []byte) error {
 	return nil
 }
 
-func diedBySIGKILL(err error) bool {
+func killedBySessionTeardown(err error) (syscall.Signal, bool) {
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) {
-		return false
+		return 0, false
 	}
 	status, ok := exit.Sys().(syscall.WaitStatus)
-	return ok && status.Signaled() && status.Signal() == syscall.SIGKILL
+	if !ok || !status.Signaled() {
+		return 0, false
+	}
+	switch sig := status.Signal(); sig {
+	case syscall.SIGTERM, syscall.SIGKILL:
+		return sig, true
+	default:
+		return 0, false
+	}
 }
 
-func dieWithTheSessionBeingKilled() {
-	os.Exit(signalExitBase + int(syscall.SIGKILL))
+func dieWithTheSessionBeingTornDown(sig syscall.Signal) {
+	os.Exit(signalExitBase + int(sig))
 }
 
 func matcherMatches(matcher, target string) bool {
