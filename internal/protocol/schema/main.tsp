@@ -6868,6 +6868,8 @@ model RestartSharedCodexResultMessage {
 // new one once its agents are idle.
 model InstallCodexUpdateMessage {
   cmd: "install_codex_update";
+  machine?: string;
+  all?: boolean;
   request_id?: string;
   desktop_id: string;
 }
@@ -6895,6 +6897,39 @@ model CodexStatusMessage {
   // profile always wins. Without either, the only profile.
   profile?: string;
   refresh?: boolean;
+}
+
+enum CodexMachineAction {
+  status,
+  update,
+  restart,
+  restart_now,
+}
+
+@extension("x-on", #{ home: true })
+model CodexMachinesMessage {
+  cmd: "codex_machines";
+  action: CodexMachineAction;
+  caller_session_id?: SessionID;
+  profile?: string;
+  machine?: string;
+  all?: boolean;
+}
+
+@extension("x-on", #{ machine: "host" })
+model CodexMachineMessage {
+  cmd: "codex_machine";
+  host: string;
+  action: CodexMachineAction;
+  profile_id: string;
+  profile_name: string;
+}
+
+model CodexMachineResult {
+  machine: string;
+  status?: CodexStatusResult;
+  output?: string;
+  error?: string;
 }
 
 model CodexStatusResult {
@@ -9455,6 +9490,7 @@ model Response {
   stage_fleet_result?: StageFleetResult;
   session_reopen_result?: SessionReopenResult;
   codex_status_result?: CodexStatusResult;
+  codex_machines?: CodexMachineResult[];
   quick_capture_result?: QuickCaptureResult;
   attachment_result?: AttachmentResult;
   sender_pairing?: SenderPairingRequest;

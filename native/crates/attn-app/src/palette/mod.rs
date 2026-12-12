@@ -453,6 +453,11 @@ fn route(state: &mut State, session: String, routing: Option<String>, tx: &mut T
     );
 }
 
+pub(crate) fn open_commands_matching(state: &mut State, query: &str, tx: &mut Tx) {
+    open(state, Face::Commands, tx);
+    state.window.search.query = at_end(format!("{COMMANDS}{query}"));
+}
+
 fn at_end(text: String) -> TextEdit {
     let mut edit = TextEdit::new(text);
     edit.set_caret(edit.text.len());

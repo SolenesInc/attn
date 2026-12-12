@@ -351,7 +351,7 @@ func (d *Daemon) runTerminalOpen(ctx context.Context, c command.Caller, a comman
 				pausepoint.At(pausepoint.TerminalOpenCommandAtPrompt)
 				return d.store.MarkTerminalOpenCommandSubmitting(terminal, id, time.Now())
 			}
-			err := d.typeFirstCommand(d.life.Context(), terminal, id, line, markSubmitting)
+			_, err := d.typeFirstCommand(d.life.Context(), terminal, id, line, markSubmitting)
 			switch {
 			case err == nil:
 				pausepoint.At(pausepoint.TerminalOpenCommandTyped)
@@ -366,7 +366,7 @@ func (d *Daemon) runTerminalOpen(ctx context.Context, c command.Caller, a comman
 		})
 	}
 	if line != "" && a.WaitForShell {
-		if err := d.typeFirstCommand(ctx, terminal, id, line, nil); err != nil {
+		if _, err := d.typeFirstCommand(ctx, terminal, id, line, nil); err != nil {
 			return nil, err
 		}
 	}
@@ -412,17 +412,22 @@ func terminalCommandNotice(opener protocol.SessionID, terminal protocol.Terminal
 	return inbox.Item{ID: "terminal-command-not-typed/" + string(terminal), To: who.ToSession(opener), Kind: inbox.Notice, Source: "terminal", Text: text}
 }
 
-func (d *Daemon) typeFirstCommand(ctx context.Context, terminal protocol.TerminalID, id protocol.SessionID, line string, beforeWrite func() error) error {
-	return d.atFirstPrompt(ctx, terminal, id, func(ctx context.Context) error {
-		state, err := Call[protocol.TerminalText](ctx, d.router(), protocol.TerminalReadTextMessage{Cmd: protocol.CmdTerminalReadText, TerminalID: terminal, Mode: protocol.TerminalReadModeScreen})
-		if err == nil && beforeWrite != nil {
-			err = beforeWrite()
+func (d *Daemon) typeFirstCommand(ctx context.Context, terminal protocol.TerminalID, id protocol.SessionID, line string, beforeWrite func() error) (string, error) {
+	var last string
+	err := d.atFirstPrompt(ctx, terminal, id, func(ctx context.Context) error {
+		screen, err := d.readTerminalScreen(ctx, terminal)
+		if err != nil {
+			return err
 		}
-		if err == nil {
-			err = d.typeInput(ctx, terminal, state, line+"\r")
+		if beforeWrite != nil {
+			if err := beforeWrite(); err != nil {
+				return err
+			}
 		}
-		return err
+		last = screen.LastBlockID
+		return d.typeInput(ctx, terminal, screen, line+"\r")
 	})
+	return last, err
 }
 
 func (d *Daemon) typeAtFirstPrompt(id protocol.SessionID, text string) {

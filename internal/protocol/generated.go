@@ -4093,6 +4093,64 @@ type CodeNavStatusResult struct {
 	Servers []CodeNavServer `json:"servers"`
 }
 
+type CodexMachineAction string
+
+const CodexMachineActionRestart CodexMachineAction = "restart"
+const CodexMachineActionRestartNow CodexMachineAction = "restart_now"
+const CodexMachineActionStatus CodexMachineAction = "status"
+const CodexMachineActionUpdate CodexMachineAction = "update"
+
+type CodexMachineMessage struct {
+	// Action corresponds to the JSON schema field "action".
+	Action CodexMachineAction `json:"action"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+
+	// ProfileName corresponds to the JSON schema field "profile_name".
+	ProfileName string `json:"profile_name"`
+}
+
+type CodexMachineResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine string `json:"machine"`
+
+	// Output corresponds to the JSON schema field "output".
+	Output *string `json:"output,omitempty,omitzero"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status *CodexStatusResult `json:"status,omitempty,omitzero"`
+}
+
+type CodexMachinesMessage struct {
+	// Action corresponds to the JSON schema field "action".
+	Action CodexMachineAction `json:"action"`
+
+	// All corresponds to the JSON schema field "all".
+	All *bool `json:"all,omitempty,omitzero"`
+
+	// CallerSessionID corresponds to the JSON schema field "caller_session_id".
+	CallerSessionID *SessionID `json:"caller_session_id,omitempty,omitzero"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine *string `json:"machine,omitempty,omitzero"`
+
+	// Profile corresponds to the JSON schema field "profile".
+	Profile *string `json:"profile,omitempty,omitzero"`
+}
+
 type CodexStatusMessage struct {
 	// CallerSessionID corresponds to the JSON schema field "caller_session_id".
 	CallerSessionID *SessionID `json:"caller_session_id,omitempty,omitzero"`
@@ -8878,11 +8936,17 @@ type InspectPathResultMessage struct {
 }
 
 type InstallCodexUpdateMessage struct {
+	// All corresponds to the JSON schema field "all".
+	All *bool `json:"all,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
 	// DesktopID corresponds to the JSON schema field "desktop_id".
 	DesktopID string `json:"desktop_id"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine *string `json:"machine,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -13185,6 +13249,9 @@ type Response struct {
 
 	// CallerSessionID corresponds to the JSON schema field "caller_session_id".
 	CallerSessionID *SessionID `json:"caller_session_id,omitempty,omitzero"`
+
+	// CodexMachines corresponds to the JSON schema field "codex_machines".
+	CodexMachines []CodexMachineResult `json:"codex_machines,omitempty,omitzero"`
 
 	// CodexStatusResult corresponds to the JSON schema field "codex_status_result".
 	CodexStatusResult *CodexStatusResult `json:"codex_status_result,omitempty,omitzero"`

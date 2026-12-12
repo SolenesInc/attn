@@ -15,7 +15,8 @@ use attn_protocol::go_values::{
 };
 use attn_protocol::session_id::short;
 use attn_protocol::{
-    CodexStatusMessage, CodexStatusResult, QueryMessage, RestartSharedCodexMessage,
+    CodexMachineResult, CodexMachinesMessage, CodexStatusMessage, CodexStatusResult, QueryMessage,
+    RestartSharedCodexMessage,
 };
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -24,7 +25,7 @@ use std::process::Command;
 
 pub const COMMAND: &str = "codex";
 
-const HELP: &str = r"usage: attn codex <command>
+const HELP: &str = r"usage: attn codex <command> [--machine <name|id> | --all]
 
   status [--profile <name|id>] [--json]
   update [--profile <name|id>]
@@ -33,13 +34,19 @@ const HELP: &str = r"usage: attn codex <command>
 status shows the profile's shared Codex: the Codex its app-server runs, the
 installed and latest ones, a restart and what it waits on, and the sessions
 whose terminals still run an older Codex.
-update runs Codex's own update here, with the Codex executable attn launches,
+update runs Codex's own update, with the Codex executable attn launches,
 then has attn read the installed Codex again. Shared Codex moves to it once
 no turn runs.
 restart restarts the app-server on the installed Codex once no turn runs,
 also when it already runs that Codex. --now stops turns waiting on an
 approval or a question, gives running turns a minute to finish, then stops
 them.
+
+By default each command runs here and update uses your terminal.
+--machine selects one machine by name or id (home selects the home).
+--all selects home and every outpost. With either flag, each daemon runs
+its own Codex without a terminal. A failure on any machine exits nonzero.
+status --json with either flag returns a list of machine results.
 
 Inside an attn session the profile is the session's; elsewhere pass
 --profile when there is more than one.
@@ -135,7 +142,13 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let flag_name = format!("codex {action}");
     let mut flags = FlagSet::new(
         &flag_name,
-        &[string_flag("profile"), bool_flag("json"), bool_flag("now")],
+        &[
+            string_flag("profile"),
+            bool_flag("json"),
+            bool_flag("now"),
+            string_flag("machine"),
+            bool_flag("all"),
+        ],
     );
     let positionals = parse_interspersed(run, &mut flags, &args[1..])
         .map_err(|error| flag_failure(&action, &error.to_string()))?;
@@ -153,6 +166,13 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     if now && action != "restart" {
         return Err(flag_failure(&action, "--now is only for restart"));
     }
+    let machine = flags
+        .is_set("machine")
+        .then(|| flags.string("machine").to_owned());
+    let all = flags.bool("all");
+    if all && machine.is_some() {
+        return Err(flag_failure(&action, "choose --machine or --all"));
+    }
     let caller = resolve_caller(run, &action)?;
     let codex = Codex {
         client: client(run),
@@ -160,6 +180,9 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         caller,
         profile: flags.string("profile").to_string(),
     };
+    if (all || machine.is_some()) && matches!(action.as_str(), "status" | "update" | "restart") {
+        return machines(run, &codex, machine, all, now, json);
+    }
     match action.as_str() {
         "status" => status(run, &codex, json),
         "update" => update(run, &codex),
@@ -172,6 +195,57 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
             Err(Stop(2))
         }
     }
+}
+
+fn machines(
+    run: &mut Run<'_>,
+    codex: &Codex<'_>,
+    machine: Option<String>,
+    all: bool,
+    now: bool,
+    json: bool,
+) -> Result<(), Stop> {
+    let message = CodexMachinesMessage {
+        action: if now {
+            "restart_now".into()
+        } else {
+            codex.action.clone()
+        },
+        machine,
+        all: Some(all),
+        caller_session_id: (!codex.caller.is_empty()).then(|| codex.caller.clone()),
+        profile: (!codex.profile.is_empty()).then(|| codex.profile.clone()),
+        ..CodexMachinesMessage::new()
+    };
+    let field = "codex_machines";
+    let reply = codex
+        .client
+        .call_field(&message, field, "daemon returned no Codex machines")
+        .map_err(|error| codex.failed(run, &error))?;
+    let results: Vec<CodexMachineResult> = reply
+        .value(field)
+        .map_err(|error| codex.failed(run, &error))?;
+    if json {
+        print_reply_field(&reply, &[field]).map_err(|error| codex.failed(run, &error))?;
+    } else {
+        let names = codex.session_names();
+        for result in &results {
+            print_stdout(&format!("machine    {}\n", result.machine));
+            if let Some(output) = &result.output {
+                print_stdout(output);
+            }
+            if let Some(status) = &result.status {
+                print_stdout(&render_status(status, &names));
+            }
+            if let Some(error) = &result.error {
+                eprintln!("{}: {error}", result.machine);
+            }
+        }
+    }
+    if results.iter().any(|r| r.error.is_some()) {
+        return Err(Stop(1));
+    }
+    Ok(())
 }
 
 fn status(run: &mut Run<'_>, codex: &Codex<'_>, json: bool) -> Result<(), Stop> {

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "935bc56dfa73";
+pub const PROTOCOL_VERSION: &str = "405793e7a710";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3488,6 +3488,58 @@ pub struct CodeNavStatusResult {
     pub origin: Option<String>,
     #[serde(deserialize_with = "null_as_default")]
     pub servers: Vec<CodeNavServer>,
+}
+pub type CodexMachineAction = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CodexMachineMessage {
+    pub action: CodexMachineAction,
+    pub cmd: String,
+    pub host: String,
+    pub profile_id: String,
+    pub profile_name: String,
+}
+
+impl CodexMachineMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "codex_machine".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CodexMachineResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub machine: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<CodexStatusResult>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CodexMachinesMessage {
+    pub action: CodexMachineAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller_session_id: Option<SessionID>,
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+}
+
+impl CodexMachinesMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "codex_machines".to_string(),
+            ..Self::default()
+        }
+    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CodexStatusMessage {
@@ -7982,8 +8034,12 @@ impl InspectPathResultMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct InstallCodexUpdateMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all: Option<bool>,
     pub cmd: String,
     pub desktop_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -11853,6 +11909,8 @@ pub struct Response {
     pub authors: Option<Vec<AuthorState>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_session_id: Option<SessionID>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex_machines: Option<Vec<CodexMachineResult>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codex_status_result: Option<CodexStatusResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

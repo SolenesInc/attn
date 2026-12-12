@@ -244,34 +244,26 @@ pub(crate) fn installing(state: &State) -> bool {
     state.window.shared_codex.installing
 }
 
-pub(crate) fn install_notifying(state: &mut State, tx: &mut Tx) {
-    let Some(desktop_id) = state.facts.current_desktop().map(|d| d.id.clone()) else {
-        return;
-    };
-    let window = &mut state.window.shared_codex;
-    if window.installing {
-        return;
+const INSTALL: &str = "Install Codex update";
+
+fn choose_install(state: &mut State, tx: &mut Tx, notify: bool) {
+    if state.facts.outposts.is_empty() {
+        request_install(state, Some("home".into()), notify, tx);
+    } else {
+        crate::palette::open_commands_matching(state, INSTALL, tx);
     }
-    window.installing = true;
-    state.ask(
-        |request_id| InstallCodexUpdateMessage {
-            desktop_id,
-            request_id: Some(request_id),
-            ..InstallCodexUpdateMessage::new()
-        },
-        |state, answer, tx| {
-            state.window.shared_codex.installing = false;
-            if let Err(why) = answer.outcome() {
-                state
-                    .window
-                    .notify(format!("Could not install the Codex update: {why}"), tx);
-            }
-        },
-        tx,
-    );
 }
 
-pub(crate) fn install(state: &mut State, tx: &mut Tx) {
+pub(crate) fn install_notifying(state: &mut State, tx: &mut Tx) {
+    choose_install(state, tx, true);
+}
+
+pub(crate) fn install_on(state: &mut State, machine: Option<String>, tx: &mut Tx) {
+    let notify = !state.facts.outposts.is_empty() || machine.as_deref() != Some("home");
+    request_install(state, machine, notify, tx);
+}
+
+fn request_install(state: &mut State, machine: Option<String>, notify: bool, tx: &mut Tx) {
     let Some(desktop_id) = state.facts.current_desktop().map(|d| d.id.clone()) else {
         return;
     };
@@ -284,16 +276,26 @@ pub(crate) fn install(state: &mut State, tx: &mut Tx) {
     state.ask(
         |request_id| InstallCodexUpdateMessage {
             desktop_id,
+            all: machine.is_none().then_some(true),
+            machine,
             request_id: Some(request_id),
             ..InstallCodexUpdateMessage::new()
         },
-        |state, answer, _| {
+        move |state, answer, tx| {
+            state.window.shared_codex.installing = false;
+            if notify {
+                if let Err(why) = answer.outcome() {
+                    state
+                        .window
+                        .notify(format!("Could not install the Codex update: {why}"), tx);
+                }
+                return;
+            }
             let dropped = matches!(answer, crate::requests::Answer::Dropped);
             let error = answer.outcome().err().filter(|_| !dropped);
             let versions =
                 current(state).map(|c| (c.installed_version.clone(), c.latest_version.clone()));
             let window = &mut state.window.shared_codex;
-            window.installing = false;
             window.versions = versions;
             window.install_error = error;
         },
@@ -384,12 +386,32 @@ fn dismiss_old_tiles(state: &mut State) {
 pub(crate) fn commands(state: &State) -> Vec<crate::palette::commands::Command> {
     use crate::action::Action;
     use crate::palette::commands::Command;
+    let mut commands = Vec::new();
+    let multi = !state.facts.outposts.is_empty();
+    if multi && !installing(state) {
+        let install = |id: &str, name: &str, machine: Option<String>| {
+            Command::new(
+                &format!("install-codex-update-{id}"),
+                &format!("{INSTALL} on {name}"),
+                &["codex", "update", "upgrade", "install", "version"],
+                Action::InstallCodexUpdate { machine },
+            )
+        };
+        commands.push(install("home", "home", Some("home".into())));
+        for outpost in state.facts.outposts.iter() {
+            commands.push(install(
+                &outpost.id,
+                &outpost.name,
+                Some(outpost.id.clone()),
+            ));
+        }
+        commands.push(install("all", "all machines", None));
+    }
     let Some(codex) = current(state) else {
-        return Vec::new();
+        return commands;
     };
     let installed = codex.installed_version.clone().unwrap_or_default();
     let latest = codex.latest_version.clone().unwrap_or_default();
-    let mut commands = Vec::new();
     if codex.restart == "failed" {
         commands.push(
             Command::new(
@@ -409,13 +431,15 @@ pub(crate) fn commands(state: &State) -> Vec<crate::palette::commands::Command> 
             .pin(),
         );
     }
-    if update_available(codex) && !state.window.shared_codex.installing {
+    if !multi && update_available(codex) && !installing(state) {
         commands.push(
             Command::new(
                 "install-codex-update",
-                "Install Codex update",
+                INSTALL,
                 &["codex", "update", "upgrade", "install", "version"],
-                Action::InstallCodexUpdate,
+                Action::InstallCodexUpdate {
+                    machine: Some("home".into()),
+                },
             )
             .describe(&format!("Install Codex {latest} in a terminal tile"))
             .pin(),
@@ -569,6 +593,9 @@ pub(crate) fn said(state: &State) -> Option<Banner> {
                 )
             }
         }
+        Stage::Installing if !state.facts.outposts.is_empty() => {
+            says("Installing Codex updates…".to_owned())
+        }
         Stage::Installing => says(format!("Installing Codex {latest} in a terminal tile…")),
         Stage::Available => {
             let banner = says(format!("Codex {latest} is available."));
@@ -580,7 +607,11 @@ pub(crate) fn said(state: &State) -> Option<Banner> {
                 None => banner,
             };
             banner
-                .action(format!("{BAND}.install"), Button::new("Install"), install)
+                .action(
+                    format!("{BAND}.install"),
+                    Button::new("Install"),
+                    |state, tx| choose_install(state, tx, false),
+                )
                 .dismiss(
                     format!("{BAND}.dismiss-update"),
                     "Dismiss Codex update",

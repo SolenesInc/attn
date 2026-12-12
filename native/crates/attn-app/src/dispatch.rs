@@ -178,7 +178,9 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         Action::StartCrewMember { member } => crate::crew::start(state, &member, tx),
         Action::ToggleNotifications => crate::notifications::toggle(state, tx),
         Action::StartUpdate => crate::update_run::start(state, None, tx),
-        Action::InstallCodexUpdate => crate::harness::codex::install(state, tx),
+        Action::InstallCodexUpdate { machine } => {
+            crate::harness::codex::install_on(state, machine, tx)
+        }
         Action::RetrySharedCodex => crate::harness::codex::retry(state, tx),
         Action::ConfirmSharedCodexRestart => {
             crate::harness::codex::open_confirm(state, crate::harness::codex::Confirm::Restart)

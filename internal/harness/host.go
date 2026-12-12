@@ -9,6 +9,7 @@ import (
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/launchcontract"
+	"github.com/victorarias/attn/internal/machinename"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -38,7 +39,9 @@ type Host interface {
 	// Files reads the conversations a harness writes as transcript files.
 	Files() FileConversations
 	Terminals() HostTerminals
-	RunInShellTile(ctx context.Context, profile, desktop, label, command string) (ran bool, err error)
+	Machines() ([]machinename.Machine, error)
+	CallMachine(context.Context, protocol.Placed) (protocol.Response, error)
+	RunInShellTile(ctx context.Context, host, profile, desktop, label, command string) (ran bool, err error)
 	Records() ServerRecords
 	Clock() Clock
 	// ListenAgentSocket opens the socket at path that attn's agents reach it on.

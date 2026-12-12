@@ -145,7 +145,7 @@ macro_rules! actions {
             /// Ask the daemon to update attn.
             StartUpdate,
             /// Install the newer Codex in a terminal tile.
-            InstallCodexUpdate,
+            InstallCodexUpdate { machine: Option<String> },
             /// Try starting the installed Codex again after it failed.
             RetrySharedCodex,
             /// Ask before restarting the shared Codex without waiting for idle agents.
@@ -218,7 +218,7 @@ macro_rules! actions {
                     Action::OpenShortcutEditor => "shortcuts.edit",
                     Action::OpenQuickCapture => "quickCapture.open",
                     Action::StartUpdate => "update.start",
-                    Action::InstallCodexUpdate => "codex.installUpdate",
+                    Action::InstallCodexUpdate { .. } => "codex.installUpdate",
                     Action::RetrySharedCodex => "codex.retryRestart",
                     Action::ConfirmSharedCodexRestart => "codex.restartNow",
                     Action::ConfirmReloadCodexTiles => "codex.reloadOldTiles",
@@ -286,7 +286,7 @@ macro_rules! actions {
                     Action::OpenShortcutEditor => "Customize keyboard shortcuts",
                     Action::OpenQuickCapture => "Quick Capture",
                     Action::StartUpdate => "Update attn",
-                    Action::InstallCodexUpdate => "Install Codex update",
+                    Action::InstallCodexUpdate { .. } => "Install Codex update",
                     Action::RetrySharedCodex => "Retry shared Codex restart",
                     Action::ConfirmSharedCodexRestart => "Restart shared Codex now",
                     Action::ConfirmReloadCodexTiles => "Reload old Codex tiles",

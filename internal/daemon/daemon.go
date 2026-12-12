@@ -376,7 +376,7 @@ type Daemon struct {
 	jobQueueRoleChanged  chan chan struct{}
 	homeMove             homeMoveRuntime
 	homePathsPush        homePathsPush
-	homeCrons            []homeCron
+	harnessCrons         []harnessCron
 	taskFailureRenderers map[string]taskFailureRenderer
 
 	forkOffers            forkOffers

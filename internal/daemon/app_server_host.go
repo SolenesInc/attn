@@ -21,6 +21,7 @@ import (
 	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/jobs"
 	"github.com/victorarias/attn/internal/layouttree"
+	"github.com/victorarias/attn/internal/machinename"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptybackend"
@@ -88,7 +89,7 @@ func (h adapterHost) RunBinary(ctx context.Context, binary string, args ...strin
 }
 
 func (h adapterHost) RegisterCron(kind string, interval time.Duration, runOnStart bool, fn func(context.Context) error) func() {
-	h.d.registerHomeCron(homeCron{
+	h.d.registerHarnessCron(harnessCron{
 		kind:       kind,
 		interval:   interval,
 		runOnStart: runOnStart,
@@ -404,51 +405,44 @@ func (h hostTerminals) RemoveExited(ctx context.Context, t harness.TerminalID, e
 	return h.d.removeExitedRuntime(ctx, t, exited.Lifecycle)
 }
 
-func (h adapterHost) RunInShellTile(ctx context.Context, profile, desktop, label, command string) (bool, error) {
-	shell := pty.GetUserLoginShell()
-	if !pty.ShellIntegrationExpected(shell, pty.MergeEnvironment(os.Environ(), h.d.latestLoginEnv())) {
-		return false, harness.NoShellMarksError{Shell: shell}
-	}
-	provider, err := h.d.terminalText()
+func (h adapterHost) Machines() ([]machinename.Machine, error) {
+	return h.d.machineNames()
+}
+
+func (h adapterHost) CallMachine(ctx context.Context, msg protocol.Placed) (protocol.Response, error) {
+	return Call[protocol.Response](ctx, h.d.router(), msg)
+}
+
+func (h adapterHost) RunInShellTile(ctx context.Context, host, profile, desktop, label, command string) (bool, error) {
+	d := h.d
+	shell, err := Call[protocol.TerminalShellResult](ctx, d.router(), protocol.TerminalShellMessage{Cmd: protocol.CmdTerminalShell, Host: host})
 	if err != nil {
 		return false, err
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return false, err
+	if !shell.IntegrationExpected {
+		return false, harness.NoShellMarksError{Shell: shell.Shell}
 	}
 	id := protocol.SessionID(uuid.NewString())
-	spawn := &protocol.SpawnSessionMessage{Cmd: protocol.CmdSpawnSession, ID: id, ProfileID: profile, Agent: protocol.AgentShellValue, Cwd: home, Cols: 80, Rows: 24, Label: protocol.Ptr(label)}
+	spawn := &protocol.SpawnSessionMessage{Cmd: protocol.CmdSpawnSession, ID: id, ProfileID: profile, Agent: protocol.AgentShellValue, Host: d.wireHost(host), Cwd: shell.Home, Cols: 80, Rows: 24, Label: protocol.Ptr(label)}
 	policy := internalSpawnPolicy{launchPlacement: &launchPlacement{desktopID: desktop, direction: layouttree.DirectionVertical}, userStarted: true}
-	if rejection := h.d.runSpawnPipeline(spawn, policy); rejection != nil {
+	if rejection := d.runSpawnPipeline(spawn, policy); rejection != nil {
 		return false, fmt.Errorf("open a terminal tile for %s: %w", label, rejection.reason())
 	}
-	terminal := h.d.primaryTerminal(id)
-
-	firstCtx, cancel := context.WithTimeout(ctx, terminalFirstPromptTripwire)
-	first, err := provider.WaitBlock(firstCtx, terminal, pty.WaitBlockParams{Until: "prompt", FirstPrompt: true})
-	cancel()
-	switch {
-	case errors.Is(firstCtx.Err(), context.DeadlineExceeded):
-		return true, fmt.Errorf("the shell in the new tile showed no prompt within limit=%s (%s); nothing was typed, so run %s there yourself", terminalFirstPromptTripwire, terminalFirstPromptReceipt, command)
-	case err != nil:
-		return true, fmt.Errorf("wait for the new tile's prompt: %w", err)
-	case first.Exited:
-		return true, errors.New("the new tile's shell exited before its first prompt")
-	}
-	state, err := provider.ReadText(ctx, terminal, "screen", 0)
+	terminal := d.primaryTerminal(id)
+	last, err := d.typeFirstCommand(ctx, terminal, id, command, nil)
 	if err != nil {
 		return true, err
 	}
-	last := state.LastBlockID
-	if err := h.d.writeTerminalPTY(ctx, terminal, []byte(command+"\r"), "agent"); err != nil {
-		return true, fmt.Errorf("type %s into the new tile: %w", label, err)
+	finished, err := Call[protocol.TerminalWaitResult](ctx, d.router(), protocol.TerminalWaitBlockMessage{
+		Cmd: protocol.CmdTerminalWaitBlock, TerminalID: terminal, Until: protocol.TerminalWaitUntilPrompt, AfterBlockID: &last,
+	})
+	if err != nil {
+		return true, fmt.Errorf("wait for %s: %w", label, err)
 	}
-	finished, err := provider.WaitBlock(ctx, terminal, pty.WaitBlockParams{Until: "prompt", AfterBlockID: &last})
-	switch {
-	case err != nil || finished.Exited:
+	if protocol.Deref(finished.Exited) {
 		return true, fmt.Errorf("the tile closed before %s finished", label)
-	case finished.Block != nil && finished.Block.ExitCode != nil && *finished.Block.ExitCode != 0:
+	}
+	if finished.Block != nil && protocol.Deref(finished.Block.ExitCode) != 0 {
 		return true, harness.ShellExitError{Code: int(*finished.Block.ExitCode)}
 	}
 	return true, nil

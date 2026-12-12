@@ -1,7 +1,7 @@
 # Shared Codex
 
-Codex sessions share one app-server. Every Codex terminal in a profile talks to
-one Codex app-server instead of running a Codex of its own, and attn keeps that
+Codex terminals on the same machine and in the same profile share one
+Codex app-server. attn keeps that
 app-server updated and restarts it. A conversation can then outlive the terminal
 that showed it. When a terminal switches to another conversation, the first
 conversation keeps running as a hidden session. A hidden session still queues
@@ -38,7 +38,7 @@ once no turn runs, and offers to reload the tiles still on the old Codex.
 
 ### Agents
 
-- `attn codex status [--profile <name|id>] [--json]`, `attn codex update [--profile]` and `attn codex restart [--now] [--profile]` (`cli/attn/src/commands/codex.rs`). Inside a session, these commands act on the session's profile.
+- `attn codex status [--profile <name|id>] [--json]`, `attn codex update [--profile]` and `attn codex restart [--now] [--profile]` (`cli/attn/src/commands/codex.rs`). Inside a session, these commands act on the session's profile. Each takes `--machine <name|id>` or `--all` and defaults to the machine running the command.
 - Prompts: `attn opened this conversation.`, typed into a conversation attn opens in the app-server (`internal/prompts/content/session/codex-opened.md`).
 
 ### Triggers
@@ -94,6 +94,7 @@ bridge --launch ping
 - **Restart now, from the palette and the band.** Start a shared terminal (`--id shared-slow`), send it `slow`, and wait for `working`. Run `./attn codex restart`: `./attn codex status` prints `restart    pending, waiting on shared-slow (turn)`, and the band says the restart waits on `shared-slow`, with `codex-updates.restart`. Run the palette's `restart-shared-codex-now`, "Restart shared Codex now": `shared-codex-confirm-dialog` asks `Restart shared Codex now?` and names the running turn. Press `shared-codex-confirm.confirm`, and `restart` goes back to `none`. Repeat with a new `slow` terminal and press `codex-updates.restart`, then the confirmation.
 - **Retry a failed start.** Copy `$X/codex` aside and replace it with a script that exits 1 when its first argument is `app-server`. Run `./attn codex restart --now`: `./attn codex status` prints `restart    failed: <its stderr>`, and `codex-updates.text` reads `Codex 1.2.0 didn’t start: … nothing was interrupted.` with `codex-updates.retry`. Run the palette's `retry-shared-codex-restart`, "Retry shared Codex restart": `./attn debug daemon-log --grep 'refused to start'` logs a second refusal. Put the working script back and press `codex-updates.retry`: `restart` reads `none` and the band closes.
 - **Install from the palette.** Run `echo 1.0.5 > $X/version` and `echo 1.1.0 > $X/latest`, then start another shared terminal: `./attn codex status` prints `installed  1.0.5` and the band offers 1.1.0. Run the palette's `install-codex-update`, "Install Codex update": `./attn codex status` reaches `installed  1.1.0` and `server  1.1.0`. Press `codex-updates.dismiss-old-tiles`, then `titlebar.notifications`: `notifications.panel` lists `Codex 1.1.0 is available`. Press `notifications.close`.
+- **Update across machines.** With a paired outpost and a mock install on each machine, press Install in the band or under the bell. The palette offers "Install Codex update on home", one row per outpost and "Install Codex update on all machines". Choose the outpost and check its tile and `./attn codex status --all`. Only its installed version moves. Open the palette directly after home is current and choose all machines. Each machine runs its own installer. Set one mock to fail and run `./attn codex update --all`. The command names the failure and exits nonzero after reporting both results. Retry with `./attn codex update --machine <name>` and check `./attn codex status --machine <name> --json` for that machine's restart. With a shared terminal on it, `./attn codex restart --machine <name>` requests a restart there.
 - **Last tile closes into the ledger.** With the shared tile on screen, press `mod+w` (`mod+shift+w` on Linux). The session the tile showed closes, `./attn session list --closed` lists it, `mod+shift+l` (`mod+alt+l` on Linux) shows it closed in the ledger, and the session's Codex conversation stays archived until someone resumes it from the ledger.
 - **The app-server stops.** Close every other shared session, hidden ones included (`wsctl rm-session --id <session>` for each in `./attn session list`): `./attn codex status` prints `server     not running; the next shared Codex terminal starts it`.
 - **Proof.** In `$P`, keep each `./attn codex` command with its output and exit code, `./attn session show shared-one` after the switch, `./attn agent peek shared-one` during the approval, `bridge find '{"target":{"key":"codex-updates.text"}}'` at each band stage, and `bridge shot '{"path":"<P>/codex-band.png"}'` with the band showing. Name each file for its way in, such as `codex-band-install.txt`. The `native-codex-shared` scenario runs the switch.
@@ -101,7 +102,7 @@ bridge --launch ping
 ## Contexts
 
 - **Durability across restarts**: the app-server runs as a terminal of its own, so it keeps running through app and daemon restarts, and the terminals reconnect and resume the conversations they show. When Linux's `/tmp` cleanup removes the app-server's socket link, attn keeps reaching the same app-server. If the app-server crashes, its running turns stop. attn starts the app-server again on the next connection, and hidden sessions whose turns stopped go idle.
-- **Profiles**: one app-server per profile. Inside a session, `attn codex` acts on the session's profile. Elsewhere, `attn codex` needs `--profile` when there is more than one profile.
+- **Profiles**: one app-server per profile on each machine. Inside a session, `attn codex` acts on the session's profile. Elsewhere, `attn codex` needs `--profile` when there is more than one profile.
 - **Performance and idle cost**: one app-server per profile replaces a Codex process per terminal and uses less memory. With no open shared session and no shared terminal left, the app-server stops.
 - **Harnesses**: Codex only. Claude Code has no link, so a second tile on one of its conversations is a second session ([harnesses.md](harnesses.md)).
 - **Keyboard and native input**: every band action is also a palette command while that action applies.

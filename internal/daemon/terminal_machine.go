@@ -21,6 +21,9 @@ import (
 
 func (d *Daemon) machineParts() map[string]machinePart {
 	parts := map[string]machinePart{}
+	runs(parts, false, func(ctx context.Context, msg protocol.CodexMachineMessage) (protocol.Response, error) {
+		return d.socketCommands[msg.CommandName()](ctx, &msg), nil
+	})
 	runs(parts, false, d.applySetting)
 	runs(parts, false, d.broutApply)
 	runs(parts, true, d.broutTest)

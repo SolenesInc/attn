@@ -451,3 +451,92 @@ func TestACodexUpdateOfferKeepsItsInstallActionAcrossADaemonRestart(t *testing.T
 		}
 	}
 }
+
+func TestCodexUpdatesRunOnTheChosenMachines(t *testing.T) {
+	t.Parallel()
+	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	away := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	away.Vars = append(away.Vars, "SHELL=/bin/bash")
+	home.SetCodexVersion("1.0.0")
+	home.SetCodexLatest("1.1.0")
+	away.SetCodexVersion("2.0.0")
+	away.SetCodexLatest("2.1.0")
+	pair := testworld.PrepareOutpostPair(t, home, away)
+	pair.Start()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+
+	away.SetCodexFolderTrust(away.Path("agent"), "trusted")
+	id := home.Spawn(pair.App, fakeagent.Codex, away.Path("agent"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
+	agent := away.LaunchedCarrying(pair.App.Terminal(id))
+	pair.App.TypeLine(id, "write the release notes")
+	agent.Prompted()
+	server := away.CodexServer()
+	desktop := ""
+	for _, profile := range pair.App.Initial.Profiles {
+		if profile.ID == pair.App.SelectedProfile() {
+			desktop = profile.CurrentDesktopID
+		}
+	}
+	requestID := uuid.NewString()
+	result := testworld.Request(pair.App, protocol.InstallCodexUpdateMessage{
+		Cmd: protocol.CmdInstallCodexUpdate, Machine: &pair.Host, DesktopID: desktop, RequestID: &requestID,
+	}, protocol.EventInstallCodexUpdateResult, func(m protocol.InstallCodexUpdateResultMessage) bool { return protocol.Deref(m.RequestID) == requestID })
+	if !result.Success {
+		t.Fatalf("install on outpost: %s", protocol.Deref(result.Error))
+	}
+	tile := testworld.Await(pair.App, protocol.EventSessionRegistered, func(e protocol.WebSocketEvent) bool {
+		return e.Session != nil && e.Session.Agent == protocol.SessionAgentShell && protocol.Deref(e.Session.Host) == pair.Host
+	})
+	pair.App.AwaitScreen(string(tile.Session.ID), "Codex updated to 2.1.0")
+	away.SetCodexLatest("2.2.0")
+	updated := home.Attn("codex", "update", "--machine", "outpost")
+	if updated.Code != 0 || !strings.Contains(updated.Stdout, "Codex updated to 2.2.0") {
+		t.Fatalf("update outpost = %+v", updated)
+	}
+	status := away.Attn("codex", "status", "--all", "--json")
+	var machines []protocol.CodexMachineResult
+	status.JSON(t, &machines)
+	if status.Code != 0 || len(machines) != 2 || machines[0].Machine == machines[1].Machine {
+		t.Fatalf("both machines from outpost = %+v", status)
+	}
+	if !slices.ContainsFunc(machines, func(m protocol.CodexMachineResult) bool { return m.Machine == "outpost" }) {
+		t.Fatalf("outpost missing: %s", status.Stdout)
+	}
+	for _, machine := range machines {
+		if machine.Status == nil || machine.Status.ProfileID != pair.App.SelectedProfile() || machine.Status.SharedCodex == nil {
+			t.Fatalf("missing status for selected profile: %s", status.Stdout)
+		}
+		state := machine.Status.SharedCodex
+		if machine.Machine == "outpost" {
+			if protocol.Deref(state.InstalledVersion) != "2.2.0" || protocol.Deref(state.RunningVersion) != "2.0.0" || state.Restart != protocol.SharedCodexRestartPending {
+				t.Fatalf("outpost should wait for its turn: %s", status.Stdout)
+			}
+		} else if protocol.Deref(state.InstalledVersion) != "1.0.0" {
+			t.Fatalf("home changed during outpost update: %s", status.Stdout)
+		}
+	}
+	restart := home.Attn("codex", "restart", "--machine", "outpost")
+	if restart.Code != 0 || !strings.Contains(restart.Stdout, "pending") {
+		t.Fatalf("restart on outpost: %+v", restart)
+	}
+	server.Reply(agent.ConversationID, "Wrote the release notes.")
+	server.AwaitStopped()
+	away.FailCodexUpdate("installer unavailable")
+	partial := home.Attn("codex", "update", "--all")
+	if partial.Code == 0 || !strings.Contains(partial.Stdout, "Codex updated to 1.1.0") || !strings.Contains(partial.Stderr, "installer unavailable") || !strings.Contains(partial.Stderr, "outpost") {
+		t.Fatalf("partial update = %+v", partial)
+	}
+
+	mark := len(pair.App.Log())
+	pair.Disconnect()
+	outpostStateSince(pair.App, "outpost", protocol.OutpostStateLost, mark)
+	home.SetCodexLatest("1.2.0")
+	offline := home.Attn("codex", "update", "--machine", "outpost")
+	if offline.Code == 0 || !strings.Contains(offline.Stderr, "unreachable") {
+		t.Fatalf("offline update = %+v", offline)
+	}
+	local := home.Attn("codex", "status", "--machine", "home")
+	if local.Code != 0 || !regexp.MustCompile(`(?m)^installed\s+1\.1\.0$`).MatchString(local.Stdout) {
+		t.Fatalf("home after an offline update = %+v", local)
+	}
+}

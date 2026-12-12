@@ -754,3 +754,36 @@ fn an_install_from_another_profile_finishing_keeps_the_profile_on_screen() {
         "Codex 0.164.0 is available. [Install] Install failed: codex update exited 1. [Dismiss Codex update]"
     );
 }
+
+#[test]
+fn install_offers_each_machine_and_all_even_when_home_is_current() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = initial(Some(latest("0.163.0")));
+    state.outposts = Some(vec![attn_protocol::OutpostInfo {
+        id: "machine-42".into(),
+        name: "studio".into(),
+        reach: "reachable".into(),
+        state: "connected".into(),
+        ..Default::default()
+    }]);
+    let mut world = launch(scripted_from(state), &dir.path().join("prefs.json"));
+    click_button(&mut world, "Install");
+    assert!(sent(&world, "install_codex_update").is_empty());
+    world.gesture(|app| app.type_text(" studio"));
+    press(&mut world, Key::Enter);
+    let request = sent(&world, "install_codex_update").remove(0);
+    assert_eq!(request["machine"], "machine-42");
+    assert!(request["all"].is_null());
+    assert_eq!(request["desktop_id"], "d1");
+    world
+        .daemon
+        .reply_to(&request, install_result(None, codex()));
+    world.settle();
+    run_command(&mut world, "Install Codex update on all machines");
+    let all = sent(&world, "install_codex_update").remove(1);
+    assert_eq!(all["all"], true);
+    assert!(all["machine"].is_null());
+    world.daemon.reply_to(&all, install_result(None, codex()));
+    world.settle();
+    assert!(world.runtime_is_at_rest());
+}

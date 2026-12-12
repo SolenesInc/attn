@@ -107,6 +107,7 @@ func (d *Daemon) startJobQueue(home bool) error {
 		); err != nil {
 			d.logf("session title: register session_title: %v", err)
 		}
+		d.registerHarnessCrons(runner)
 		d.registerWorktreeSweepCron(runner)
 		d.registerAutomationRetentionCron(runner)
 		if err := runner.RegisterCron(
@@ -199,7 +200,6 @@ func (d *Daemon) startJobQueue(home bool) error {
 		}
 		d.registerSessionPullRequestRefreshCron(runner)
 		d.registerConversationKeepCron(runner)
-		d.registerHomeCrons(runner)
 		d.registerSeedWaitDeadlineCron(runner)
 		d.registerAskDefaultCron(runner)
 		if err := runner.RegisterCron(
@@ -223,38 +223,38 @@ func (d *Daemon) startJobQueue(home bool) error {
 		return fmt.Errorf("start background jobs: %w", err)
 	}
 	d.setJobQueue(runner)
+	d.enqueueHarnessCronsOnStart(runner)
 	if !home {
 		return nil
 	}
 	if _, err := runner.Enqueue(conversationKeepKind+"_tick", jobs.EnqueueOptions{UniqueKey: jobs.CronKey, RunNow: true}); err != nil {
 		d.logf("conversation keep: enqueue startup: %v", err)
 	}
-	d.enqueueHomeCronsOnStart(runner)
 	d.settleHarvestConditions()
 	return nil
 }
 
-type homeCron struct {
+type harnessCron struct {
 	kind       string
 	interval   time.Duration
 	handler    jobs.HandlerFunc
 	runOnStart bool
 }
 
-func (d *Daemon) registerHomeCron(c homeCron) {
-	d.homeCrons = append(d.homeCrons, c)
+func (d *Daemon) registerHarnessCron(c harnessCron) {
+	d.harnessCrons = append(d.harnessCrons, c)
 }
 
-func (d *Daemon) registerHomeCrons(runner *jobs.Runner) {
-	for _, c := range d.homeCrons {
+func (d *Daemon) registerHarnessCrons(runner *jobs.Runner) {
+	for _, c := range d.harnessCrons {
 		if err := runner.RegisterCron(c.kind, c.interval, c.handler, jobs.HandlerConfig{}); err != nil {
 			d.logf("background jobs: register %s: %v", c.kind, err)
 		}
 	}
 }
 
-func (d *Daemon) enqueueHomeCronsOnStart(runner *jobs.Runner) {
-	for _, c := range d.homeCrons {
+func (d *Daemon) enqueueHarnessCronsOnStart(runner *jobs.Runner) {
+	for _, c := range d.harnessCrons {
 		if !c.runOnStart {
 			continue
 		}

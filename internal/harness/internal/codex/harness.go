@@ -36,6 +36,8 @@ func newCodexHarness(host harness.Host) codexHarness {
 	host.RegisterClientCommand(protocol.CmdRestartSharedCodex, true, h.handleRestartSharedCodex)
 	host.RegisterClientCommand(protocol.CmdInstallCodexUpdate, true, h.handleInstallCodexUpdate)
 	host.RegisterSocketCommand(protocol.CmdCodexStatus, h.handleCodexStatus)
+	host.RegisterSocketCommand(protocol.CmdCodexMachines, h.handleCodexMachines)
+	host.RegisterSocketCommand(protocol.CmdCodexMachine, h.handleCodexMachine)
 	host.RegisterSocketCommand(protocol.CmdRestartSharedCodex, h.handleRestartSharedCodexCLI)
 	host.RegisterCatalogCommand("session instructions", command.Typed(h.runSessionInstructions))
 	return h

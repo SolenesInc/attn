@@ -74,6 +74,8 @@ var Placements = map[string][]Placement{
 	"claude_mod_reach_report":        {Placement{LocatorHome, ""}},
 	"code_nav":                       {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"code_nav_setup":                 {Placement{LocatorHome, ""}},
+	"codex_machine":                  {Placement{LocatorMachine, "host"}},
+	"codex_machines":                 {Placement{LocatorHome, ""}},
 	"codex_status":                   {Placement{LocatorHere, ""}},
 	"collapse_repo":                  {Placement{LocatorHome, ""}},
 	"compacting_close_begin":         {Placement{LocatorSession, "session_id"}},
@@ -857,6 +859,30 @@ func (m CodeNavSetupMessage) Placement() Placement {
 }
 
 func (m CodeNavSetupMessage) Locate() string {
+	return ""
+}
+
+func (CodexMachineMessage) CommandName() string {
+	return "codex_machine"
+}
+
+func (m CodexMachineMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m CodexMachineMessage) Locate() string {
+	return string(m.Host)
+}
+
+func (CodexMachinesMessage) CommandName() string {
+	return "codex_machines"
+}
+
+func (m CodexMachinesMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m CodexMachinesMessage) Locate() string {
 	return ""
 }
 

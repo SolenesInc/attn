@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/machinename"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -16,9 +17,94 @@ const (
 	notificationSeverityInfo    = "info"
 )
 
+func (h codexHarness) targets(machine *string, all bool) ([]machinename.Machine, error) {
+	machines, err := h.host.Machines()
+	if err != nil {
+		return nil, err
+	}
+	if all {
+		if machine != nil {
+			return nil, errors.New("choose one machine or all machines")
+		}
+		return machines, nil
+	}
+	name := machinename.HomeName
+	if machine != nil {
+		name = *machine
+	}
+	target, err := machinename.Read(name, machines)
+	if err != nil {
+		return nil, err
+	}
+	return []machinename.Machine{target}, nil
+}
+
+func (h codexHarness) handleCodexMachines(ctx context.Context, raw any) protocol.Response {
+	msg := raw.(*protocol.CodexMachinesMessage)
+	profile, name, err := h.host.Profiles().Resolve(protocol.Deref(msg.CallerSessionID), protocol.Deref(msg.Profile))
+	if err != nil {
+		return protocol.Response{Error: protocol.Ptr(err.Error())}
+	}
+	targets, err := h.targets(msg.Machine, protocol.Deref(msg.All))
+	if err != nil {
+		return protocol.Response{Error: protocol.Ptr(err.Error())}
+	}
+	reply := protocol.Response{Ok: true}
+	for _, target := range targets {
+		result := h.onMachine(ctx, target, profile, name, msg.Action)
+		reply.CodexMachines = append(reply.CodexMachines, result)
+	}
+	return reply
+}
+
+func (h codexHarness) onMachine(ctx context.Context, target machinename.Machine, profile, name string, action protocol.CodexMachineAction) protocol.CodexMachineResult {
+	reply, err := h.host.CallMachine(ctx, protocol.CodexMachineMessage{
+		Cmd: protocol.CmdCodexMachine, Host: target.ID, Action: action, ProfileID: profile, ProfileName: name,
+	})
+	if err != nil {
+		reply.Error = protocol.Ptr(err.Error())
+	}
+	return protocol.CodexMachineResult{Machine: target.Name, Output: reply.Data, Status: reply.CodexStatusResult, Error: reply.Error}
+}
+
+func (h codexHarness) handleCodexMachine(ctx context.Context, raw any) protocol.Response {
+	msg := raw.(*protocol.CodexMachineMessage)
+	binary, err := h.shared.binary("")
+	if err != nil {
+		return protocol.Response{Error: protocol.Ptr(err.Error())}
+	}
+	var reply protocol.Response
+	switch msg.Action {
+	case protocol.CodexMachineActionUpdate:
+		var output []byte
+		output, err = h.host.RunBinary(ctx, binary, "update")
+		reply.Data = protocol.Ptr(string(output))
+		h.shared.refreshInstalled()
+	case protocol.CodexMachineActionStatus:
+		h.shared.refreshInstalled()
+	case protocol.CodexMachineActionRestart, protocol.CodexMachineActionRestartNow:
+		err = h.shared.requestRestart(msg.ProfileID, msg.Action == protocol.CodexMachineActionRestartNow)
+	default:
+		err = fmt.Errorf("unknown Codex action %q", msg.Action)
+	}
+	reply.Ok = err == nil
+	if err != nil {
+		reply.Error = protocol.Ptr(err.Error())
+	}
+	reply.CodexStatusResult = &protocol.CodexStatusResult{
+		ProfileID: msg.ProfileID, ProfileName: msg.ProfileName, Executable: binary, SharedCodex: h.shared.wireState(msg.ProfileID),
+	}
+	return reply
+}
+
 func (h codexHarness) handleInstallCodexUpdate(profile string, raw any) any {
 	msg := raw.(*protocol.InstallCodexUpdateMessage)
-	err := h.shared.installUpdate(profile, msg.DesktopID)
+	targets, err := h.targets(msg.Machine, protocol.Deref(msg.All))
+	for _, target := range targets {
+		if failure := h.installUpdate(target, profile, msg.DesktopID); failure != nil {
+			err = errors.Join(err, fmt.Errorf("%s: %w", target.Name, failure))
+		}
+	}
 	result := protocol.InstallCodexUpdateResultMessage{Event: protocol.EventInstallCodexUpdateResult, RequestID: msg.RequestID, Success: err == nil, ProfileID: profile, SharedCodex: h.shared.wireState(profile)}
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
@@ -26,19 +112,27 @@ func (h codexHarness) handleInstallCodexUpdate(profile string, raw any) any {
 	return result
 }
 
-func (r *codexShared) installUpdate(profileID, desktopID string) error {
-	binary, err := r.binary("")
-	if err != nil {
-		return err
+func (h codexHarness) installUpdate(target machinename.Machine, profileID, desktopID string) error {
+	ctx := h.host.Life().Context()
+	status := h.onMachine(ctx, target, profileID, "", protocol.CodexMachineActionStatus)
+	if status.Error != nil {
+		return errors.New(*status.Error)
 	}
-	command := codexShellQuote(binary) + " update"
-	ran, err := r.host.RunInShellTile(r.host.Life().Context(), profileID, desktopID, "Codex update", command)
+	command := codexShellQuote(status.Status.Executable) + " update"
+	label := "Codex update"
+	if !target.Home {
+		label += " on " + target.Name
+	}
+	ran, err := h.host.RunInShellTile(ctx, target.ID, profileID, desktopID, label, command)
 	if ran {
-		r.refreshInstalled()
+		after := h.onMachine(ctx, target, profileID, "", protocol.CodexMachineActionStatus)
+		if after.Error != nil {
+			return errors.Join(err, errors.New(*after.Error))
+		}
 	}
 	var noMarks harness.NoShellMarksError
 	if errors.As(err, &noMarks) {
-		return fmt.Errorf("your shell %s gives attn no command marks, so attn can't run Codex's update and tell when it finishes; run attn codex update in a terminal instead", noMarks.Shell)
+		return fmt.Errorf("your shell %s gives attn no command marks, so attn can't run Codex's update and tell when it finishes; run attn codex update --machine %s instead", noMarks.Shell, target.ID)
 	}
 	var exited harness.ShellExitError
 	if errors.As(err, &exited) {

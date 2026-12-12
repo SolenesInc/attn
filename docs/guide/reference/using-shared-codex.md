@@ -1,8 +1,8 @@
 # Using shared Codex
 
-Your Codex terminals talk to one Codex app-server per profile instead of each
-running a Codex of their own. Sharing the
-app-server lets a conversation outlive the terminal that showed it. When you
+Your Codex terminals talk to one Codex app-server per profile on each
+machine. Sharing the app-server lets a conversation outlive the terminal
+that showed it. When you
 switch a terminal to another conversation, the conversation you left keeps
 running as a hidden session instead of closing.
 
@@ -76,7 +76,8 @@ whole repository.
 
 Once a day Attn asks `codex doctor` whether a newer Codex is out. When a newer
 Codex is out, a banner at the top of Attn offers it with **Install**. Close the
-banner and the same offer stays under the bell in the sidebar. Install opens a
+banner and the same offer stays under the bell in the sidebar. With outposts, Install first
+[asks which machines to update](#update-more-than-one-machine). Each gets a
 terminal tile running Codex's own update, so whatever the update prints, a
 failure included, stays in that tile. Shared Codex terminals don't show Codex's
 own update prompt. Codex's Update now would exit the terminal, and exiting the
@@ -97,8 +98,8 @@ rest, and offers **Details**, which names each of them.
 - First Attn starts the installed Codex separately for a moment. If that Codex
   refuses to start, for example over a setting in your Codex config that the new
   version no longer supports, the app-server keeps running the Codex the
-  app-server already ran and nothing is interrupted. The banner shows what Codex
-  printed, with **Retry**. Attn also tries again once the installed Codex
+  app-server already ran and nothing is interrupted. For home, the banner shows what Codex
+  printed and offers **Retry**. Attn also tries again once the installed Codex
   changes.
 - **Restart now** doesn't wait. It first lists what each session would lose,
   then stops turns waiting on an approval or a question, gives running turns a
@@ -141,6 +142,35 @@ tiles**. From a terminal:
   is the one the app-server already runs.
   `attn codex restart --now` does what Restart now does, without first listing
   what each session would lose.
+
+### Update more than one machine
+
+With outposts, **Install** in the banner or under the bell opens the command
+palette. Choose **Install Codex update on home**, an outpost by name, or
+**Install Codex update on all machines**. You can also search the palette
+for **Install Codex update** when home is already up to date.
+
+Each machine runs its configured Codex in a separate terminal tile. Each
+app-server waits for its own agents to go idle. The banner follows home.
+Check each outpost for a pending or failed restart with
+`attn codex status --all`. After fixing a startup error on studio, for
+example, retry with `attn codex restart --machine studio`.
+
+By default the terminal commands act on the machine where you run them.
+Add `--machine <name|id>` to select one machine, or `--all` for home and
+every outpost. For example, to update only the machine named studio and
+check its restart, run
+
+```sh
+attn codex update --machine studio
+attn codex status --machine studio
+```
+
+With either flag, the daemon runs the installer without a terminal.
+`attn codex update --all` reports each result and exits nonzero if any
+machine was unreachable or its update failed. Run the command again with
+`--machine` to retry just that machine. The same flags work with
+`attn codex restart`, including `--now`.
 
 ## Switching conversations
 

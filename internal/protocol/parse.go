@@ -298,6 +298,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdRestartSharedCodex:         decodeInto[RestartSharedCodexMessage],
 	CmdInstallCodexUpdate:         decodeInto[InstallCodexUpdateMessage],
 	CmdCodexStatus:                decodeInto[CodexStatusMessage],
+	CmdCodexMachines:              decodeInto[CodexMachinesMessage],
 	CmdSetClientPresence:          decodeInto[SetClientPresenceMessage],
 	CmdSetTerminalTheme:           decodeInto[SetTerminalThemeMessage],
 	CmdOpenMarkdown:               decodeInto[OpenMarkdownMessage],

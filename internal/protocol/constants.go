@@ -315,6 +315,8 @@ const (
 	CmdRestartSharedCodex         = "restart_shared_codex"
 	CmdInstallCodexUpdate         = "install_codex_update"
 	CmdCodexStatus                = "codex_status"
+	CmdCodexMachines              = "codex_machines"
+	CmdCodexMachine               = "codex_machine"
 	CmdSetClientPresence          = "set_client_presence"
 	CmdSetTerminalTheme           = "set_terminal_theme"
 	CmdOpenMarkdown               = "open_markdown"
