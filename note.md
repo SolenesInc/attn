@@ -1,0 +1,1 @@
+With outposts, Install Codex update now lets you choose home, one outpost, or all machines. Use `attn codex update --all` and `attn codex status --all` to update and check each machine from one terminal, or select one with `--machine`.
