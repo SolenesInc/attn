@@ -414,9 +414,9 @@ fn a_refused_context_cap_keeps_its_group_open_and_the_dialog_with_it() {
 }
 
 #[test]
-fn a_chat_harness_launch_model_can_be_unpinned_after_its_providers_load() {
+fn a_stored_alias_shows_as_the_model_it_runs_once_providers_load_and_unpins_while_signed_out() {
     for status in ["ready", "signed_out"] {
-        let (daemon, stored) = accepting(&[("default_model_opencode", "claude/opus")]);
+        let (daemon, stored) = accepting(&[("default_model_opencode", "claude/auto")]);
         let opencode = Harness {
             chat: true,
             ..harness("opencode", "OpenCode")
@@ -440,8 +440,9 @@ fn a_chat_harness_launch_model_can_be_unpinned_after_its_providers_load() {
         assert_eq!(options(&world, "sources")[0].0, "Claude");
         if status == "ready" {
             assert!(
-                !(options(&world, "models").iter()).any(|(name, ..)| name.starts_with("Default")),
-                "a ready provider lists its models, with no row for a default"
+                !(options(&world, "models").iter())
+                    .any(|(name, ..)| name.starts_with("Default") || name == "Auto"),
+                "a ready provider lists its models, with no row for a default or an alias"
             );
             let chosen: Vec<String> = (options(&world, "models").into_iter())
                 .filter(|(_, selected, _)| *selected)

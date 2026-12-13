@@ -767,7 +767,7 @@ async function runMockAgent() {
 
 // `codex app-server` as internal/agent/codex_models.go drives it: answer initialize and
 // model/list over JSON-RPC lines, then leave when the daemon closes stdin.
-export const MOCK_AGENT_MODEL_LIST = [{ id: MOCK_AGENT_MODEL, model: MOCK_AGENT_MODEL, displayName: 'Mock agent 1', description: 'The harness stand-in model.', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }] }];
+export const MOCK_AGENT_MODEL_LIST = [{ id: MOCK_AGENT_MODEL, model: MOCK_AGENT_MODEL, displayName: 'Mock agent 1', description: 'The harness stand-in model.', isDefault: true, defaultReasoningEffort: 'medium', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }] }];
 export function answerAppServerLine(line) {
   const request = JSON.parse(line);
   if (request.id === undefined) return null;
@@ -777,7 +777,15 @@ export function answerAppServerLine(line) {
 }
 export function answerStreamJsonLine(line) {
   const request = JSON.parse(line);
-  if (request.type !== 'control_request' || request.request?.subtype !== 'initialize') return null;
+  if (request.type !== 'control_request') return null;
+  if (request.request?.subtype === 'get_settings') {
+    return { type: 'control_response', response: { subtype: 'success', request_id: request.request_id,
+      response: { applied: { model: MOCK_AGENT_MODEL, effort: 'medium' } } } };
+  }
+  if (request.request?.subtype !== 'initialize') {
+    return { type: 'control_response', response: { subtype: 'error', request_id: request.request_id,
+      error: `Unsupported control request subtype: ${request.request?.subtype}`, error_code: 'unsupported_request' } };
+  }
   return { type: 'control_response', response: { subtype: 'success', request_id: request.request_id,
     response: { models: [{ value: MOCK_AGENT_MODEL, displayName: 'Mock agent 1', supportsEffort: true,
       supportedEffortLevels: ['low', 'medium', 'high'] }] } } };

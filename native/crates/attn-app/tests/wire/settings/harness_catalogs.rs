@@ -160,6 +160,11 @@ pub(crate) fn catalog(harness: &str) -> Vec<HarnessModel> {
         "opencode" => vec![
             HarnessModel {
                 provider: "claude".into(),
+                alias_of: Some("claude/opus".into()),
+                ..model("opencode", "claude/auto", "Auto", None, EFFORTS)
+            },
+            HarnessModel {
+                provider: "claude".into(),
                 ..model("opencode", "claude/opus", "Opus 5.5", Some("deep"), EFFORTS)
             },
             HarnessModel {

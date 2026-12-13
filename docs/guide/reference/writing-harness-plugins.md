@@ -406,7 +406,11 @@ models in the pickers, so when several providers offer one model, give each
 its own `id`, such as `openrouter/deepseek-v4` and `fireworks/deepseek-v4`.
 `family` is the name Attn's built-in intelligence tiers recognize, such as
 `claude-opus-5` for `anthropic/claude-opus-5`. Without it, the tiers look at
-the `id`.
+the `id`. Set `default: true` on the model your harness runs when Attn sends
+no `model`, and `default_effort` on each model to the effort it runs at when
+Attn sends no `effort`: the pickers select them for a route that names none.
+Set `alias_of` on a model that only names another model you also list, such as
+`auto`: the pickers hide it and show a stored alias as the model it names.
 
 Plugin to Attn, for a run you launched:
 

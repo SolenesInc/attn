@@ -418,7 +418,10 @@ impl View<'_> {
         }
         for group in groups {
             for m in models {
-                if m.tier_source != "alias" && m.tier.as_deref().unwrap_or("no tier") == group {
+                if m.tier_source != "alias"
+                    && !listed_alias(m)
+                    && m.tier.as_deref().unwrap_or("no tier") == group
+                {
                     ordered.push(ModelOption {
                         model: Some(m.clone()),
                         label: display_name(m),
