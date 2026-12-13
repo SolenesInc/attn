@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -25,7 +26,7 @@ type claudeModelInfo struct {
 	SupportedEffortLevels []string `json:"supportedEffortLevels,omitempty"`
 }
 
-func discoverModels(ctx context.Context, host harness.Host, executable, workDir string) ([]claudeModelInfo, error) {
+func discoverModels(ctx context.Context, host harness.Host, executable, workDir string) (claudeCatalog, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, resolveExecutable(executable),
@@ -44,12 +45,12 @@ func discoverModels(ctx context.Context, host harness.Host, executable, workDir 
 	cmd.Stderr = io.Discard
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, fmt.Errorf("claude model discovery stdout: %w", err)
+		return claudeCatalog{}, fmt.Errorf("claude model discovery stdout: %w", err)
 	}
 	defer stdout.Close()
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, fmt.Errorf("claude model discovery stdin: %w", err)
+		return claudeCatalog{}, fmt.Errorf("claude model discovery stdin: %w", err)
 	}
 	defer stdin.Close()
 	cmd.Cancel = func() error {
@@ -58,7 +59,7 @@ func discoverModels(ctx context.Context, host harness.Host, executable, workDir 
 	}
 	cmd.WaitDelay = claudeDiscoveryExitLimit
 	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("start Claude model discovery: %w", err)
+		return claudeCatalog{}, fmt.Errorf("start Claude model discovery: %w", err)
 	}
 	defer func() {
 		_ = stdin.Close()
@@ -67,25 +68,46 @@ func discoverModels(ctx context.Context, host harness.Host, executable, workDir 
 			_ = cmd.Wait()
 		}
 	}()
-	const requestID = "attn-model-discovery"
-	request := map[string]any{
-		"type": "control_request", "request_id": requestID,
-		"request": map[string]string{"subtype": "initialize"},
+	encoder, decoder := json.NewEncoder(stdin), json.NewDecoder(stdout)
+	if err := encoder.Encode(discoveryRequest(claudeCatalogRequest, "initialize")); err != nil {
+		return claudeCatalog{}, fmt.Errorf("initialize Claude model discovery: %w", err)
 	}
-	if err := json.NewEncoder(stdin).Encode(request); err != nil {
-		return nil, fmt.Errorf("initialize Claude model discovery: %w", err)
+	models, err := readClaudeModels(decoder, claudeCatalogRequest)
+	if err != nil {
+		if ctx.Err() != nil {
+			return claudeCatalog{}, fmt.Errorf("claude model discovery: %w", ctx.Err())
+		}
+		return claudeCatalog{}, err
 	}
-	models, err := readClaudeModels(stdout, requestID)
-	if err != nil && ctx.Err() != nil {
-		return nil, fmt.Errorf("claude model discovery: %w", ctx.Err())
+	catalog := claudeCatalog{models: models}
+	if err := encoder.Encode(discoveryRequest(claudeSettingsRequest, "get_settings")); err == nil {
+		catalog.applied, _ = readClaudeApplied(decoder, claudeSettingsRequest)
 	}
-	return models, err
+	return catalog, nil
+}
+
+const (
+	claudeCatalogRequest  = "attn-model-discovery"
+	claudeSettingsRequest = "attn-model-default"
+)
+
+func discoveryRequest(id, subtype string) map[string]any {
+	return map[string]any{"type": "control_request", "request_id": id, "request": map[string]string{"subtype": subtype}}
+}
+
+type claudeCatalog struct {
+	models  []claudeModelInfo
+	applied claudeApplied
+}
+
+type claudeApplied struct {
+	Model  string `json:"model"`
+	Effort string `json:"effort"`
 }
 
 const claudeDiscoveryExitLimit = 5 * time.Second
 
-func readClaudeModels(reader io.Reader, requestID string) ([]claudeModelInfo, error) {
-	decoder := json.NewDecoder(reader)
+func readClaudeModels(decoder *json.Decoder, requestID string) ([]claudeModelInfo, error) {
 	for {
 		var message struct {
 			Type     string `json:"type"`
@@ -119,6 +141,31 @@ func readClaudeModels(reader io.Reader, requestID string) ([]claudeModelInfo, er
 	}
 }
 
+func readClaudeApplied(decoder *json.Decoder, requestID string) (claudeApplied, error) {
+	for {
+		var message struct {
+			Type     string `json:"type"`
+			Response struct {
+				Subtype   string `json:"subtype"`
+				RequestID string `json:"request_id"`
+				Response  struct {
+					Applied claudeApplied `json:"applied"`
+				} `json:"response"`
+			} `json:"response"`
+		}
+		if err := decoder.Decode(&message); err != nil {
+			return claudeApplied{}, err
+		}
+		if message.Type != "control_response" || message.Response.RequestID != requestID {
+			continue
+		}
+		if message.Response.Subtype != "success" {
+			return claudeApplied{}, errors.New("claude did not report its settings")
+		}
+		return message.Response.Response.Applied, nil
+	}
+}
+
 type claudeModelDiscoverer struct {
 	host harness.Host
 }
@@ -128,8 +175,14 @@ func (d claudeModelDiscoverer) DiscoverHarnessModels(ctx context.Context, execut
 	if err != nil {
 		return nil, err
 	}
-	result := make([]protocol.HarnessModel, 0, len(catalog))
-	for _, m := range catalog {
+	return claudeHarnessModels(catalog), nil
+}
+
+const claudeRecommendedAlias = "default"
+
+func claudeHarnessModels(catalog claudeCatalog) []protocol.HarnessModel {
+	result := make([]protocol.HarnessModel, 0, len(catalog.models))
+	for _, m := range catalog.models {
 		support := protocol.ModelCapabilitySupportUnknown
 		if m.SupportsEffort != nil {
 			if *m.SupportsEffort {
@@ -141,7 +194,33 @@ func (d claudeModelDiscoverer) DiscoverHarnessModels(ctx context.Context, execut
 		if len(m.SupportedEffortLevels) > 0 {
 			support = protocol.ModelCapabilitySupportSupported
 		}
-		result = append(result, protocol.HarnessModel{Harness: "claude", ID: m.Value, Name: m.DisplayName, Description: m.Description, EffortSupport: support, EffortLevels: append([]string{}, m.SupportedEffortLevels...), Access: protocol.ModelCapabilitySupportUnknown})
+		model := protocol.HarnessModel{Harness: "claude", ID: m.Value, Name: m.DisplayName, Description: m.Description, EffortSupport: support, EffortLevels: append([]string{}, m.SupportedEffortLevels...), Access: protocol.ModelCapabilitySupportUnknown}
+		if effort := catalog.applied.Effort; effort != "" && support != protocol.ModelCapabilitySupportUnsupported && (len(model.EffortLevels) == 0 || slices.Contains(model.EffortLevels, effort)) {
+			model.DefaultEffort = protocol.Ptr(effort)
+		}
+		result = append(result, model)
 	}
-	return result, nil
+	named := func(resolved string) int {
+		return slices.IndexFunc(catalog.models, func(m claudeModelInfo) bool {
+			return resolved != "" && m.ResolvedModel == resolved && m.Value != claudeRecommendedAlias
+		})
+	}
+	for i, m := range catalog.models {
+		if m.Value != claudeRecommendedAlias {
+			continue
+		}
+		if target := named(m.ResolvedModel); target >= 0 {
+			result[i].AliasOf = protocol.Ptr(catalog.models[target].Value)
+		}
+	}
+	runs := named(catalog.applied.Model)
+	if runs < 0 {
+		runs = slices.IndexFunc(catalog.models, func(m claudeModelInfo) bool {
+			return catalog.applied.Model != "" && m.ResolvedModel == catalog.applied.Model
+		})
+	}
+	if runs >= 0 {
+		result[runs].Default = protocol.Ptr(true)
+	}
+	return result
 }

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "b249a8b896b7";
+pub const PROTOCOL_VERSION: &str = "cd928ba55f37";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7207,6 +7207,10 @@ impl HarnessLogoResultMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HarnessModel {
     pub access: ModelCapabilitySupport,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alias_of: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_effort: Option<String>,
     pub description: String,

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"time"
 
 	"github.com/victorarias/attn/internal/harness"
@@ -81,9 +82,11 @@ func readCodexModels(stdout io.Reader, stdin io.Writer) ([]protocol.HarnessModel
 		return nil, err
 	}
 	result := []protocol.HarnessModel{}
+	listedDefault := ""
 	cursor := ""
 	seen := map[string]bool{}
-	for id := 2; ; id++ {
+	id := 2
+	for ; ; id++ {
 		var page struct {
 			Data *[]struct {
 				ID          string `json:"id"`
@@ -94,6 +97,7 @@ func readCodexModels(stdout io.Reader, stdin io.Writer) ([]protocol.HarnessModel
 					Effort string `json:"reasoningEffort"`
 				} `json:"supportedReasoningEfforts"`
 				DefaultEffort *string `json:"defaultReasoningEffort"`
+				IsDefault     bool    `json:"isDefault"`
 			} `json:"data"`
 			NextCursor *string `json:"nextCursor"`
 		}
@@ -128,6 +132,9 @@ func readCodexModels(stdout io.Reader, stdin io.Writer) ([]protocol.HarnessModel
 					support = protocol.ModelCapabilitySupportSupported
 				}
 			}
+			if m.IsDefault && listedDefault == "" {
+				listedDefault = modelID
+			}
 			result = append(result, protocol.HarnessModel{Harness: "codex", ID: modelID, Name: m.DisplayName, Description: m.Description, EffortSupport: support, EffortLevels: levels, DefaultEffort: m.DefaultEffort, Access: protocol.ModelCapabilitySupportUnknown})
 		}
 		if page.NextCursor == nil || *page.NextCursor == "" {
@@ -139,5 +146,33 @@ func readCodexModels(stdout io.Reader, stdin io.Writer) ([]protocol.HarnessModel
 		}
 		seen[cursor] = true
 	}
+	var configured struct {
+		Config struct {
+			Model  *string `json:"model"`
+			Effort *string `json:"model_reasoning_effort"`
+		} `json:"config"`
+	}
+	if err := call(id+1, "config/read", map[string]any{}, &configured); err != nil {
+		configured.Config.Model, configured.Config.Effort = nil, nil
+	}
+	markCodexDefaults(result, listedDefault, protocol.Deref(configured.Config.Model), protocol.Deref(configured.Config.Effort))
 	return result, nil
+}
+
+func markCodexDefaults(models []protocol.HarnessModel, listed, configuredModel, configuredEffort string) {
+	runs := slices.IndexFunc(models, func(m protocol.HarnessModel) bool { return configuredModel != "" && m.ID == configuredModel })
+	if runs < 0 && configuredModel == "" {
+		runs = slices.IndexFunc(models, func(m protocol.HarnessModel) bool { return m.ID == listed })
+	}
+	if runs >= 0 {
+		models[runs].Default = protocol.Ptr(true)
+	}
+	if configuredEffort == "" {
+		return
+	}
+	for i := range models {
+		if slices.Contains(models[i].EffortLevels, configuredEffort) {
+			models[i].DefaultEffort = protocol.Ptr(configuredEffort)
+		}
+	}
 }

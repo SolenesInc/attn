@@ -2,6 +2,7 @@ package claude
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -19,7 +20,7 @@ func TestClaudeModelCatalog(t *testing.T) {
 {"value":"no-effort","supportsEffort":false},
 {"value":"unknown"}
 ]}}}`
-	models, err := readClaudeModels(strings.NewReader(stream), "catalog")
+	models, err := readClaudeModels(json.NewDecoder(strings.NewReader(stream)), "catalog")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,17 +44,17 @@ func TestClaudeModelCatalogFailures(t *testing.T) {
 		{"missing ID", `{"type":"control_response","response":{"subtype":"success","request_id":"catalog","response":{"models":[{}]}}}`, "missing model ID"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := readClaudeModels(strings.NewReader(test.stream), "catalog")
+			_, err := readClaudeModels(json.NewDecoder(strings.NewReader(test.stream)), "catalog")
 			if err == nil || !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "private child output") {
 				t.Fatalf("error = %v", err)
 			}
 		})
 	}
-	models, err := readClaudeModels(strings.NewReader(`{"type":"control_response","response":{"subtype":"success","request_id":"catalog","response":{"models":[]}}}`), "catalog")
+	models, err := readClaudeModels(json.NewDecoder(strings.NewReader(`{"type":"control_response","response":{"subtype":"success","request_id":"catalog","response":{"models":[]}}}`)), "catalog")
 	if err != nil || models == nil || len(models) != 0 {
 		t.Fatalf("empty catalog = %#v, %v", models, err)
 	}
-	_, err = readClaudeModels(strings.NewReader(`{"type":"keep_alive"}`), "catalog")
+	_, err = readClaudeModels(json.NewDecoder(strings.NewReader(`{"type":"keep_alive"}`)), "catalog")
 	if !errors.Is(err, io.EOF) {
 		t.Fatalf("expected EOF, got %v", err)
 	}
@@ -71,6 +72,8 @@ exec 3>"` + terminated + `"
 trap 'echo released >&3; exit 0' TERM
 read -r request
 echo '{"type":"control_response","response":{"subtype":"success","request_id":"attn-model-discovery","response":{"models":[]}}}'
+read -r request
+echo '{"type":"control_response","response":{"subtype":"success","request_id":"attn-model-default","response":{"applied":{"model":"claude-sonnet-5","effort":"medium"}}}}'
 while :; do sleep 1 & wait $!; done
 `
 	if err := os.WriteFile(executable, []byte(script), 0o755); err != nil {

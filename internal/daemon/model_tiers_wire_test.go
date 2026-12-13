@@ -212,3 +212,36 @@ func TestCodexModelsCarryTheDefaultEffortCodexReports(t *testing.T) {
 		}
 	}
 }
+
+func TestEachHarnessMarksTheModelItRunsWithNoModelNamed(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	defaults := func(models []protocol.HarnessModel) []string {
+		var marked []string
+		for _, m := range models {
+			if protocol.Deref(m.Default) {
+				marked = append(marked, m.ID)
+			}
+		}
+		return marked
+	}
+	claude := harnessCatalog(w.App(), "claude", false)
+	if got := defaults(claude.Models); !slices.Equal(got, []string{fakeagent.ClaudeDefaultModel}) {
+		t.Errorf("Claude marks %v, want only %s, the model its settings run, over the recommended alias", got, fakeagent.ClaudeDefaultModel)
+	}
+	for _, m := range claude.Models {
+		wantAlias, wantEffort := "", ""
+		if m.ID == "default" {
+			wantAlias = "claude-sonnet-fake"
+		}
+		if m.EffortSupport == protocol.ModelCapabilitySupportSupported {
+			wantEffort = fakeagent.ClaudeDefaultEffort
+		}
+		if protocol.Deref(m.AliasOf) != wantAlias || protocol.Deref(m.DefaultEffort) != wantEffort {
+			t.Errorf("Claude model %s aliases %q at default effort %q, want %q at %q", m.ID, protocol.Deref(m.AliasOf), protocol.Deref(m.DefaultEffort), wantAlias, wantEffort)
+		}
+	}
+	codex := harnessCatalog(w.App(), "codex", false)
+	if got := defaults(codex.Models); !slices.Equal(got, []string{fakeagent.CodexDefaultModel}) {
+		t.Errorf("Codex marks %v, want only %s, the model/list default", got, fakeagent.CodexDefaultModel)
+	}
+}

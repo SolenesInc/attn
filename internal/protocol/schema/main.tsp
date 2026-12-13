@@ -1409,6 +1409,8 @@ model HarnessModel {
   effort_support: ModelCapabilitySupport;
   effort_levels: string[];
   default_effort?: string; // The effort the model runs at when none is asked, as its harness reports it.
+  default?: boolean; // The harness runs this model when attn names none, as its harness reports it.
+  alias_of?: string; // The id of the model this alias runs, when the harness lists that model too.
   access: ModelCapabilitySupport;
   one_shot: ModelCapabilitySupport;
   detail: string;
