@@ -173,6 +173,7 @@ const (
 	AttachmentOwnerChecked         = "attachment-owner-checked"
 	AskFilesDiscarding             = "ask-files-discarding"
 	ChatWatchCarried               = "chat-watch-carried"
+	ChatRowsRead                   = "chat-rows-read"
 	ACPBatchCommitting             = "acp-batch-committing"
 	ACPBatchCommitted              = "acp-batch-committed"
 	ACPLineWritten                 = "acp-line-written"

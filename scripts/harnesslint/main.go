@@ -31,7 +31,7 @@ const adapterPackages = "/internal/harness/internal/"
 
 var adapterImporters = []string{"/internal/harness/builtin", "/internal/harness/builtinfacts", "/internal/harness/conformance"}
 
-var leakOneParts = []string{"Keeper", "SpareStarter", "Targets", "ScreenReader", "Renamer", "Runs", "Channel"}
+var leakOneParts = []string{"Keeper", "SpareStarter", "ScreenReader", "Renamer", "Runs", "Channel"}
 
 var sharedParts = []string{"OneShot", "Trust", "CallerResolver", "Transcript", "FolderTrustReader", "Chat", "Accounts"}
 

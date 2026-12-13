@@ -15,7 +15,7 @@ const (
 	// Deflated load a courier sends ahead of its screen's acknowledgements. On the three recorded Claude Code runs of
 	// seed s-b7122f (link-lab-data.json, 2026-11-30) a chat's screen 2 s away holds at most 0.8 KB of plain load
 	// unacknowledged and one 5 s away 1.7 KB, after opening at 1.8 to 4.5 KB (6 KB on a scripted 301-run conversation).
-	// A measured chat's tool call with 3,000 lines of output changes the timeline by 5 to 15 KB at once (s-9afkpb,
+	// A measured tool call with 3,000 lines of output changed the timeline by 5 to 15 KB at once (s-9afkpb,
 	// live-5.txt). Deflated, those runs send 18 to 40% of their plain bytes (s-sww7cy), so the budget is further past them.
 	SendAhead = 16 << 10
 	// MessagesAhead is how many messages a chat's courier sends ahead of its screen's acknowledgements, so a screen that

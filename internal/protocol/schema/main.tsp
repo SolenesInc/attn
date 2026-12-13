@@ -3179,7 +3179,7 @@ model SessionPlacement {
   // the shell's terminal instead of a pane. Refused beside ask_id, desktop_id
   // or anchor_pane_id, for an agent, and without a host.
   move_check?: string;
-  // The sign-in to this provider of agent's server on the spawn's machine
+  // The sign-in to this provider of agent on the spawn's machine
   // holds the shell's terminal instead of a pane. Refused beside ask_id,
   // move_check, desktop_id or anchor_pane_id, and for an agent.
   chat_sign_in?: ChatSignInPlace;
@@ -12366,8 +12366,8 @@ model ChatProvider {
   one_shot?: boolean;
 }
 
-// Lists the providers of agent's server on host. refresh rereads what the
-// server caches, as after a terminal that installed or signed in to one ends.
+// Lists the providers of agent on host. refresh asks the agent again, as
+// after a terminal that installed or signed in to one ends.
 @extension("x-on", #{ machine: "host" })
 model ChatProvidersMessage {
   cmd: "chat_providers";
@@ -12411,9 +12411,7 @@ model ChatSignIn {
   message?: string;
 }
 
-// Starts signing in to provider of agent's server on host, or answers the
-// sign-in already running for it. The daemon cancels the sign-in once this
-// connection closes or selects another profile while it runs.
+// Starts signing in to provider of agent on host.
 @extension("x-on", #{ machine: "host" })
 model ChatSignInMessage {
   cmd: "chat_sign_in";
@@ -12448,7 +12446,7 @@ model ChatSignInResultMessage {
   error?: string;
 }
 
-// Signs out of provider of agent's server on host, or starts the sign-out
+// Signs out of provider of agent on host, or starts the sign-out
 // the person runs in a terminal.
 @extension("x-on", #{ machine: "host" })
 model ChatSignOutMessage {
@@ -12479,7 +12477,7 @@ model ChatInstall {
   message?: string;
 }
 
-// Installs provider's program for agent's server on host, or joins the
+// Installs provider's program for agent on host, or joins the
 // install already running for it; with cancel, cancels that install. Either
 // answers once the install has ended.
 @extension("x-on", #{ machine: "host" })

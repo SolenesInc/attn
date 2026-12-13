@@ -135,12 +135,10 @@ provider you name. Then, by provider:
   with `CLAUDE_CONFIG_DIR=<tool home>/.claude` and
   `ANTHROPIC_CONFIG_DIR=<tool home>/.config/anthropic`. Point
   `ATTN_CLAUDE_EXECUTABLE` at it.
-- `agy`: run agy the way the `install agy` output requires: `HOME` is the
-  tool home, `DBUS_SESSION_BUS_ADDRESS` names a socket that does not exist,
-  and `XDG_CONFIG_HOME` is `<tool home>/.config`, as the **agy, OpenCode and
-  Pi over ACP** recipe in [features/harnesses.md](features/harnesses.md)
-  does. Otherwise agy signs in with your own sign-in from the keyring, and can
-  overwrite it.
+- `agy`: it only installs the account. Run agy from a wrapper as the
+  **agy, OpenCode and Pi over ACP** recipe in
+  [features/harnesses.md](features/harnesses.md) says, or agy signs in with
+  your own sign-in from the keyring and can overwrite it.
 
 For an outpost's tool home, `outpost.sh --sign-in <provider>` runs the same
 script on the outpost ([features/outposts.md](features/outposts.md)).

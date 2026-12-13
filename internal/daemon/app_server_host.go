@@ -222,9 +222,6 @@ func (h hostSessions) Resolve(ref, profile string) (harness.SessionID, error) {
 	}
 	return match.ID(), nil
 }
-func (h hostSessions) LaunchedAt(id harness.SessionID) time.Time {
-	return h.d.store.SessionLaunchedAt(id)
-}
 func (h hostSessions) Lifetime(id harness.SessionID) (harness.ID, harness.Lifetime) {
 	agent, lifetime := h.d.store.SessionLifetime(id)
 	return harness.ID(agent), lifetime
@@ -294,14 +291,6 @@ func (h hostSessions) Evidence(id harness.SessionID) (harness.SessionEvidence, b
 		TerminalClaimsWorking: status != nil && status.Source == sessionstate.SourceProgramStatus && status.Claim == sessionstate.ClaimBusy,
 		FollowsServer:         status != nil && status.Source == sessionstate.SourceAppServer,
 	}, true
-}
-
-func (h hostSessions) TraceClaim(id harness.SessionID, quiet bool, status string, at time.Time) {
-	source := sessionmonitor.StateSourceServerReport
-	if quiet {
-		source = sessionmonitor.StateSourceServerQuiet
-	}
-	h.d.traceStateEvidence(id, sessionmonitor.Origin{Source: source, ObservedAt: at}, status)
 }
 
 func (h hostSessions) TraceServerStatus(id harness.SessionID, turn harness.Turn, at time.Time) {
@@ -582,29 +571,4 @@ func (h hostRecords) SaveTerminalView(v harness.TerminalView) error {
 
 func (h hostRecords) DeleteTerminalView(t harness.TerminalID) error {
 	return h.d.store.DeleteTerminalView(string(t))
-}
-
-func (h hostRecords) Feed(id harness.SessionID) harness.FeedRecord {
-	feed := h.d.store.ServerFeed(id)
-	return harness.FeedRecord{Entry: feed.Entry, UsageBaseline: feed.UsageBaseline, Completion: h.d.store.SessionRuntimeRecords(id).ServerCompletion}
-}
-
-func (h hostRecords) SaveFeedEntry(id harness.SessionID, entry int64) {
-	h.d.store.SaveServerFeedEntry(id, entry)
-}
-func (h hostRecords) SaveUsageBaseline(id harness.SessionID, baseline string) {
-	h.d.store.SaveServerUsageBaseline(id, baseline)
-}
-func (h hostRecords) SubagentFeed(id harness.SessionID, conversation string) harness.FeedRecord {
-	feed := h.d.store.SubagentServerFeed(id, conversation)
-	return harness.FeedRecord{Entry: feed.Entry, UsageBaseline: feed.UsageBaseline}
-}
-func (h hostRecords) SaveSubagentFeedEntry(id harness.SessionID, conversation string, entry int64) {
-	h.d.store.SaveSubagentServerFeedEntry(id, conversation, entry)
-}
-func (h hostRecords) SaveSubagentUsageBaseline(id harness.SessionID, conversation, baseline string) {
-	h.d.store.SaveSubagentServerUsageBaseline(id, conversation, baseline)
-}
-func (h hostRecords) ConversationSeen(conversation string) bool {
-	return h.d.store.ServerConversationSeen(conversation)
 }

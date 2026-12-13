@@ -427,6 +427,34 @@ func TestSwitchingProfileEndsTheCouriersOfChatsOutsideItAtOnce(t *testing.T) {
 	}
 }
 
+func TestAChatRowsReplyInFlightWhenTheClientLeavesTheChatsProfileIsNotSent(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
+	read := w.PauseAt(pausepoint.ChatRowsRead)
+	app := w.App()
+	side := createProfile(app, "Side")
+	session := idleChat(t, w, app)
+	sideSession := idleChat(t, w, w.AppOn(side.ID))
+
+	held := "held-read"
+	app.Send(protocol.ChatRowsMessage{Cmd: protocol.CmdChatRows, SessionID: protocol.SessionID(session), RequestID: &held})
+	read.Await()
+	selectProfile(app, side.ID)
+	read.Release()
+	if failure := chatRowsFailure(app, sideSession); failure != "" {
+		t.Fatalf("chat_rows of the chat in the profile the client switched to failed: %s", failure)
+	}
+	for _, raw := range app.Log() {
+		var reply struct {
+			Event     string `json:"event"`
+			RequestID string
+			Request   *string `json:"request_id"`
+		}
+		if json.Unmarshal(raw, &reply) == nil && (reply.Event == testworld.EventChatRowsFrame && reply.RequestID == held || reply.Event == protocol.EventChatRowsResult && protocol.Deref(reply.Request) == held) {
+			t.Errorf("the client got the chat_rows reply of a chat in the profile it left: %s", raw)
+		}
+	}
+}
+
 func TestAClientThatSwitchesProfileWhileACourierOpensGetsNothingMoreOfThatChat(t *testing.T) {
 	w := newWorld(t, fakeagent.ClaudeChat)
 	carried := w.PauseAt(pausepoint.ChatWatchCarried)

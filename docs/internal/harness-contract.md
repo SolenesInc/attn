@@ -50,17 +50,16 @@ unless the harness must ship built-in. For a built-in adapter:
 1. Implement the contract under `internal/harness/internal/<name>/`, with an
    embedded SVG `Logo`.
    - Answers through one account: state it as `Facts.Provider`, under the id a
-     chat harness's server lists it by.
+     chat harness lists it by.
 
    Marks more than one harness draws live in
    `internal/harness/internal/marks`.
 
    A harness whose sessions are chats states `Facts.Chat` and implements
-   `harness.Chat`. Its `Launch` starts the conversation on its server or in
-   the harness host and returns no command, and it must state
-   `Recovery: ByServer` and `ConversationIsSession`, which the conformance
-   suite checks. A chat's monitor is keyed on its `ServerTerminal`, or on
-   `chat/<session>` when it states none.
+   `harness.Chat`. Its `Launch` starts the conversation in the harness host
+   and returns no command, and it must state `Recovery: ByServer` and
+   `ConversationIsSession`, which the conformance suite checks. A chat's
+   monitor is keyed on `chat/<session>`.
 
    A coding harness that speaks ACP needs no adapter: add its harness
    definition to `internal/harness/internal/acpdef`, and the ACP adapter in

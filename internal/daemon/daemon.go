@@ -158,7 +158,6 @@ type Daemon struct {
 	harnessWSListenerFD     string
 	startedByHomeUnit       bool
 	wsHub                   *wsHub
-	signIns                 chatSignIns
 	startedAt               time.Time
 	analyticsUpload         analyticsUpload
 	analyticsOnSince        atomic.Pointer[time.Time]

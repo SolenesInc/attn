@@ -772,10 +772,6 @@ pub fn run_command(
         crate::commands::print_stdout(text);
         return Ok(());
     }
-    if parsed.session.is_empty() && run.terminal.is_empty() {
-        crate::hooks::server_caller_from_env()
-            .map_err(|message| family.fail(cmd.name, &message))?;
-    }
     family.before_send(cmd, &mut parsed)?;
     if let Some(done) = family.exchange(run, cmd, &parsed) {
         return done;

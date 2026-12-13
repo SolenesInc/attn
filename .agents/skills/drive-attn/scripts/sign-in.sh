@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="usage: sign-in.sh <tool home> <claude|openai|agy>..."
+usage="usage: sign-in.sh <tool home> <claude|agy>..."
 home=${1:?$usage}
 shift
 [ $# -gt 0 ] || { echo "$usage" >&2; exit 2; }

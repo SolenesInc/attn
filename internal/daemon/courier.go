@@ -228,6 +228,7 @@ func (d *Daemon) handleChatRowsWS(client *wsClient, msg *protocol.ChatRowsMessag
 	}
 	d.life.Go("handleChatRowsWS", func() {
 		rows, err := Call[chatRows](d.life.Context(), d.router(), *msg)
+		pausepoint.At(pausepoint.ChatRowsRead)
 		if client.selectedProfile() != profile {
 			return
 		}

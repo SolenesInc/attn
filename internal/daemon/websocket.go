@@ -56,8 +56,6 @@ type wsClient struct {
 	courierMu sync.Mutex
 	couriers  map[string]heldCourier
 
-	signIns heldSignIns
-
 	admitted          sync.Once
 	saidHello         bool
 	clientKind        string
@@ -821,7 +819,6 @@ func (d *Daemon) wsReadPump(client *wsClient) {
 		d.dropLiveDocClient(client)
 		d.detachAllSessions(client)
 		d.leaveCouriers(client)
-		d.leaveSignIns(client, true)
 		d.forgetScriptReports(client)
 		close(client.recv)
 		d.presenceDeparted(client)
@@ -1475,10 +1472,10 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleChatProviders(client, m, m.RequestID, m.Host, m.Agent)
 	case protocol.CmdChatSignIn:
 		m := *msg.(*protocol.ChatSignInMessage)
-		d.handleChatSignIn(client, m, m.RequestID, signInFlow{signInProvider: signInProvider{host: m.Host, agent: m.Agent, provider: m.Provider}})
+		d.handleChatSignIn(client, m, m.RequestID)
 	case protocol.CmdChatSignInAnswer:
 		m := *msg.(*protocol.ChatSignInAnswerMessage)
-		d.handleChatSignIn(client, m, m.RequestID, signInFlow{signInProvider: signInProvider{host: m.Host, agent: m.Agent, provider: m.Provider}, flow: m.Flow})
+		d.handleChatSignIn(client, m, m.RequestID)
 	case protocol.CmdChatInstall:
 		d.handleChatInstall(client, *msg.(*protocol.ChatInstallMessage))
 	case protocol.CmdDetachSession:

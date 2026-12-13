@@ -13,8 +13,6 @@ const (
 	StateSourceClassifier      = "classifier"
 	StateSourcePluginDriver    = "plugin_driver"
 	StateSourceLink            = "link"
-	StateSourceServerReport    = "server_report"
-	StateSourceServerQuiet     = "server_quiet"
 	StateSourceHookNotify      = "hook_notify"
 	StateSourceHookStopFailure = "hook_stop_failure"
 	StateSourceHookCompaction  = "hook_compaction"

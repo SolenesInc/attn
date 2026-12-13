@@ -1,7 +1,6 @@
 package harness
 
 import (
-	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -74,23 +73,7 @@ func ResolveTerminalFromEnv(callers ...CallerEnv) (TerminalID, error) {
 			return ServerCaller{Variable: c.Conversation, Scope: scope, Conversation: conversation}.Terminal(), nil
 		}
 	}
-	if id := os.Getenv("ATTN_SESSION_ID"); id != "" {
-		return TerminalID(id), nil
-	}
-	var names []string
-	var caller TerminalID
-	for _, entry := range os.Environ() {
-		name, conversation, ok := strings.Cut(entry, "=")
-		if ok && conversation != "" && len(name) > len("_ROOT_CONVERSATION") && strings.HasSuffix(name, "_ROOT_CONVERSATION") {
-			names = append(names, name)
-			caller = ServerCaller{Variable: name, Conversation: conversation}.Terminal()
-		}
-	}
-	if len(names) > 1 {
-		slices.Sort(names)
-		return "", fmt.Errorf("conflicting caller variables: %s; keep only the current server's root conversation", strings.Join(names, ", "))
-	}
-	return caller, nil
+	return TerminalID(os.Getenv("ATTN_SESSION_ID")), nil
 }
 
 // UserEnv is the environment a program the user starts from their shell sees: attn's own, under the login shell's,

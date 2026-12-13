@@ -71,7 +71,8 @@ Steps:
 
 ## Contexts
 
-- **Durability across restarts**: a terminal's credential outlives a daemon restart, so the agent's next call after the restart succeeds.- **Linux**: `/mcp` is served on the daemon's own port on every machine.
+- **Durability across restarts**: a terminal's credential outlives a daemon restart, so the agent's next call after the restart succeeds.
+- **Linux**: `/mcp` is served on the daemon's own port on every machine.
 - **Outposts**: a session on an outpost calls the outpost's `/mcp`. A `home` command runs at the home as that session; a `here` command runs on the outpost, even with the bridge down. With the bridge down, a `home` command is refused with `home_unreachable`.- **Profiles**: a call acts in its session's profile. Every command refuses or hides what belongs to another profile.
 - **Harnesses**: Claude Code presents its terminal's credential, so a call acts as the session the terminal shows, after `/clear` too. A chat over ACP presents its chat's credential, so a call acts as the chat's session. A subagent's call acts as its parent's session on Claude Code. Claude Code's REPL can chain tool calls in one script; attn does not turn it on.
 - **Compatibility across versions**: an agent whose harness listed the tools before they became four keeps the old list until its next start, and attn refuses each call of a tool it no longer serves as an unknown tool. An agent that launched before its build served the tools uses only the CLI until it launches again, and its notifications name attn commands until then: attn decides their words from what the session's launch carried, recorded at each spawn and reload, so a daemon restart keeps the decision. Sessions launched before attn recorded it count as launched without the tools. A plugin built on an SDK before 0.6.0 never declares `agent_tools`, so its agents use the CLI.
@@ -85,7 +86,8 @@ Steps:
 ## Gotchas
 
 - The daemon reads its environment once, at start. Append the wrappers to the env file first, then start the daemon in a later command: the command that appends still runs on the environment it sourced. Check the daemon's environment as the preconditions say before the first launch.
-- Agents get your login shell's variables on top of the daemon's, and a wrapper's export wins over both.- A note on the seed does not prove a tool call: an agent that runs `attn seed note` in its shell writes the same note under the same session. Only the `agent tools:` line proves the call. Working but wrong: the agent reports the note's id and the call log has no line for it.
+- Agents get your login shell's variables on top of the daemon's, and a wrapper's export wins over both.
+- A note on the seed does not prove a tool call: an agent that runs `attn seed note` in its shell writes the same note under the same session. Only the `agent tools:` line proves the call. Working but wrong: the agent reports the note's id and the call log has no line for it.
 - The credential in the line differs by harness: `by terminal <id>` for Claude Code and plugin drivers, `by chat <id>` for a chat over ACP. A request refused before it reaches a tool logs `agent tools: POST /mcp refused: <reason>` instead.
 - An agent may read `skill` first. Each call still logs its own line.
 - On the baseline the classifier is off, so a real harness's session can show `unknown` or stay on a state the classifier would have changed. The call log is the signal to wait on, not the session's state.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="usage: outpost.sh [--sign-in <claude|openai|agy>]... <name> <ssh-destination>"
+usage="usage: outpost.sh [--sign-in <claude|agy>]... <name> <ssh-destination>"
 providers=()
 while [ "${1:-}" = --sign-in ]; do
   providers+=("${2:?$usage}")

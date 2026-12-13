@@ -104,34 +104,7 @@ pub fn terminal_from_env(getenv: &dyn Fn(&str) -> String) -> String {
     if let Some(caller) = first(|h| h.caller(getenv, None)) {
         return caller;
     }
-    let legacy = getenv("ATTN_SESSION_ID");
-    if !legacy.is_empty() {
-        return legacy;
-    }
-    server_caller_from_env().unwrap_or_default()
-}
-
-pub fn server_caller_from_env() -> Result<String, String> {
-    let mut names = Vec::new();
-    let mut caller = String::new();
-    for (name, value) in std::env::vars_os() {
-        let name = name.to_string_lossy();
-        if name.len() > "_ROOT_CONVERSATION".len()
-            && name.ends_with("_ROOT_CONVERSATION")
-            && !value.is_empty()
-        {
-            names.push(name.to_string());
-            caller = server_caller(&name, "", &value.to_string_lossy());
-        }
-    }
-    if names.len() > 1 {
-        names.sort();
-        return Err(format!(
-            "conflicting caller variables: {}; keep only the current server's root conversation",
-            names.join(", ")
-        ));
-    }
-    Ok(caller)
+    getenv("ATTN_SESSION_ID")
 }
 
 pub fn server_caller(variable: &str, scope: &str, conversation: &str) -> String {

@@ -68,12 +68,6 @@ impl Family for Presence {
         }
         let terminal = crate::hooks::terminal_from_env(&env);
         let terminal = terminal.trim();
-        if terminal.is_empty()
-            && let Err(message) = crate::hooks::server_caller_from_env()
-        {
-            eprintln!("attn: resolve current session: {message}");
-            return Err(Stop(1));
-        }
         if env("ATTN_INSIDE_APP") != "1" && !terminal.starts_with(SERVER_CALLER_PREFIX) {
             if parsed.json {
                 print_json(NOT_IN_A_SESSION);

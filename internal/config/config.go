@@ -252,12 +252,6 @@ func unsetInheritedCaller() {
 	for _, name := range SessionScopedEnv {
 		os.Unsetenv(name)
 	}
-	for _, entry := range os.Environ() {
-		name, _, _ := strings.Cut(entry, "=")
-		if strings.HasSuffix(name, "_ROOT_CONVERSATION") {
-			os.Unsetenv(name)
-		}
-	}
 }
 
 // Git config injected through the environment (such as url.insteadOf rewrites) changes what attn's git calls see.

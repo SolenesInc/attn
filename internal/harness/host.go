@@ -106,7 +106,6 @@ type HostSessions interface {
 	StoredConversation(id SessionID) (conversation, path string)
 	ConversationOwner(session SessionID, conversation string) SessionID
 	Resolve(ref, profile string) (SessionID, error)
-	LaunchedAt(id SessionID) time.Time
 	Lifetime(id SessionID) (ID, Lifetime)
 	Conversation(id SessionID) string
 	Hidden(id SessionID) bool
@@ -130,8 +129,6 @@ type HostSessions interface {
 	ChannelUp(id SessionID) bool
 	// Evidence is what the session's monitor holds, and false when no monitor watches the session.
 	Evidence(id SessionID) (SessionEvidence, bool)
-	// TraceClaim records the status a server claimed for a session; quiet claims come from the server's silence, not a report.
-	TraceClaim(id SessionID, quiet bool, status string, at time.Time)
 	TraceServerStatus(id SessionID, turn Turn, at time.Time)
 	// BeginLaunch holds the reports of run until its launch is committed, so a report that arrives while the harness starts is applied after it.
 	BeginLaunch(id SessionID, owner, run, route string)
@@ -247,25 +244,12 @@ type ServerRecords interface {
 	TerminalViews(kind string) ([]TerminalView, error)
 	SaveTerminalView(v TerminalView) error
 	DeleteTerminalView(t TerminalID) error
-	Feed(id SessionID) FeedRecord
-	SaveFeedEntry(id SessionID, entry int64)
-	SaveUsageBaseline(id SessionID, baseline string)
-	SubagentFeed(id SessionID, conversation string) FeedRecord
-	SaveSubagentFeedEntry(id SessionID, conversation string, entry int64)
-	SaveSubagentUsageBaseline(id SessionID, conversation, baseline string)
-	ConversationSeen(conversation string) bool
 }
 
 type TerminalView struct {
 	Terminal TerminalID
 	Kind     string
 	Profile  string
-}
-
-type FeedRecord struct {
-	Entry         int64
-	UsageBaseline string
-	Completion    int64
 }
 
 // FileConversations reads conversations from the transcript files attn located for their sessions.
