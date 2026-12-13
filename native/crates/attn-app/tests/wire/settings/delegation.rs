@@ -755,7 +755,11 @@ fn the_row_saves_a_picked_model_an_alternative_with_its_condition_and_the_switch
             .is("checked")
     );
     assert_eq!(server.preferences().roles[0].choices.len(), 2);
-    assert_eq!(models_asked(&world).len(), 1);
+    assert_eq!(
+        models_asked(&world),
+        ["codex", "codex"],
+        "each opening of the picker asks Codex again, and nothing else does"
+    );
     rest(&mut world);
 }
 

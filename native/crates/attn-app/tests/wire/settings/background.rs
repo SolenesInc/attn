@@ -58,7 +58,7 @@ fn activity_stays_off_while_browsing_and_enables_once_a_light_default_is_saved()
         [
             (
                 "activity.config".to_owned(),
-                r#"{"agent":"codex","model":"gpt-6-luna"}"#.to_owned()
+                r#"{"agent":"codex"}"#.to_owned()
             ),
             ("activity.enabled".to_owned(), "true".to_owned()),
         ]
@@ -72,9 +72,9 @@ fn the_activity_route_saves_as_one_config_and_the_refresh_fields_as_one_pair() {
     let mut world = on_background(&[]);
     open_route(&mut world, "Session activity model");
     preview_harness(&mut world, "ChatGPT");
-    pick_model(&mut world, "gpt-6-luna");
+    pick_model(&mut world, "gpt-5.6-luna");
     open_route(&mut world, "Session activity model");
-    pick_effort(&mut world, "low");
+    pick_effort(&mut world, "high");
     assert!(!picker_open(&world));
     retype(&mut world, &field("activity.intervals#watching"), "90");
     retype(&mut world, &field("activity.intervals#present"), "600");
@@ -85,11 +85,11 @@ fn the_activity_route_saves_as_one_config_and_the_refresh_fields_as_one_pair() {
         [
             (
                 "activity.config".to_owned(),
-                r#"{"agent":"codex","model":"gpt-6-luna"}"#.to_owned()
+                r#"{"agent":"codex","model":"gpt-5.6-luna"}"#.to_owned()
             ),
             (
                 "activity.config".to_owned(),
-                r#"{"agent":"codex","model":"gpt-6-luna","effort":"low"}"#.to_owned()
+                r#"{"agent":"codex","model":"gpt-5.6-luna","effort":"high"}"#.to_owned()
             ),
             (
                 "activity.intervals".to_owned(),
@@ -354,7 +354,8 @@ fn the_light_model_is_preselected_for_a_cli_and_for_a_chat_harness_provider() {
     pick_model(&mut world, "Haiku 5.5");
     assert_eq!(
         writes(&world).last().unwrap().1,
-        r#"{"agent":"claude","model":"haiku"}"#
+        r#"{"agent":"claude"}"#,
+        "Claude Code's light model stores no model, so the light tier follows the harness"
     );
     rest(&mut world);
 

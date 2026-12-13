@@ -912,6 +912,9 @@ fn shown<'a>(
                 .any(|o| o.model.as_ref().is_some_and(|m| m.id == *id))
         })
         .unwrap_or_else(|| route.model.clone());
+    let writes_default = !pins
+        && !rules.model_required
+        && (rules.inherited.as_ref()).is_none_or(|i| !i.model.is_empty());
     for option in view.options() {
         let row = match &option.model {
             Some(m) if provider.is_some_and(|p| m.provider != p) => continue,
@@ -921,7 +924,9 @@ fn shown<'a>(
                 let stands_for_alias = !route.model.is_empty() && m.id == stored_runs;
                 ModelRow {
                     id: m.id.clone(),
-                    model: if stands_for_alias {
+                    model: if runs_by_default && writes_default {
+                        String::new()
+                    } else if stands_for_alias {
                         route.model.clone()
                     } else {
                         m.id.clone()
@@ -1023,7 +1028,11 @@ fn effort_pick(
         } else {
             picked.model
         },
-        effort: effort.to_owned(),
+        effort: if !rules.model_required && effort == row.default_effort {
+            String::new()
+        } else {
+            effort.to_owned()
+        },
         ..picked
     }
 }
@@ -1694,8 +1703,23 @@ pub(super) fn open(
         p.source = Some(source);
         p.column = column;
     }
+    refresh_catalogs(state, tx);
     tx.focus(FILTER.to_owned(), true);
     super::invalidate(state);
+}
+
+/// Asks each harness the open picker lists for its models again, so the row checked as its
+/// default follows a change made outside attn. The catalog on hand shows until the answer lands.
+fn refresh_catalogs(state: &mut State, tx: &mut Tx) {
+    let Some((_, rules)) = picker(state).and_then(|p| (p.target.read)(state, &p.target.id)) else {
+        return;
+    };
+    if rules.model_required {
+        return;
+    }
+    for h in rules.harnesses.iter().filter(|h| h.discovery) {
+        catalogs::discover_at(state, &rules.host, &h.id, true, tx);
+    }
 }
 
 pub(super) fn open_effort(state: &mut State, target: Target, opener: String, tx: &mut Tx) {
@@ -2311,7 +2335,7 @@ fn model_rows(o: &Open, t: &Tokens) -> Vec<El> {
         })
         .collect();
     let view = &o.shown.view;
-    if view.discovered.loading {
+    if view.discovered.loading && view.discovered.catalog.is_none() {
         rows.push(
             words("Discovering models…", Type::Small, t.text_tertiary)
                 .key(format!("{PICKER}.loading"))

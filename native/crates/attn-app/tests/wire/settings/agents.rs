@@ -324,7 +324,8 @@ fn auto_approve_starts_on_switches_both_ways_and_says_an_unreviewed_harness_skip
 }
 
 #[test]
-fn the_default_model_preselects_what_the_harness_runs_and_a_new_model_takes_its_default_effort() {
+fn the_default_model_preselects_what_the_harness_runs_and_picking_a_default_follows_the_harness_again()
+ {
     let mut world = on_agents(BOTH);
     assert_eq!(
         value(&world, "settings.route.default-claude"),
@@ -357,16 +358,65 @@ fn the_default_model_preselects_what_the_harness_runs_and_a_new_model_takes_its_
     pick_effort(&mut world, "high");
     assert!(!picker_open(&world));
     open_route(&mut world, "Claude default model");
+    pick_effort(&mut world, "medium");
+    open_route(&mut world, "Claude default model");
     pick_model(&mut world, "Opus 5.5");
     assert_eq!(
         writes(&world),
         saved(&[
             ("default_model_claude", "sonnet"),
             ("default_effort_claude", "high"),
-            ("default_model_claude", "opus"),
             ("default_effort_claude", ""),
-        ])
+            ("default_model_claude", ""),
+        ]),
+        "the model's default effort and the harness's default model store nothing, so the route follows the harness"
     );
+    rest(&mut world);
+}
+
+#[test]
+fn opening_the_picker_asks_the_harness_again_and_the_checked_row_follows_its_new_default() {
+    let (daemon, stored) = accepting(BOTH);
+    let mut world = on_agents_with(daemon, &stored);
+    assert_eq!(
+        value(&world, "settings.route.default-claude"),
+        "Claude › Opus 5.5 · medium"
+    );
+    world.daemon.on("harness_models", move |r| {
+        let harness = r["harness"].as_str().unwrap_or_default().to_owned();
+        let models = (super::harness_catalogs::catalog(&harness).into_iter())
+            .map(|m| attn_protocol::HarnessModel {
+                default: Some(m.id == "sonnet"),
+                ..m
+            })
+            .collect();
+        attn_testkit::message(super::harness_catalogs::reported(&harness, &stored, models))
+    });
+    open_route(&mut world, "Claude default model");
+    world.settle();
+    let asked_again = (world.daemon.sent_of("harness_models").iter())
+        .filter(|r| r["harness"] == "claude" && r["refresh"] == true)
+        .count();
+    assert_eq!(
+        asked_again, 1,
+        "opening the picker asks Claude for its models again"
+    );
+    let chosen: Vec<String> = (options(&world, "models").into_iter())
+        .filter(|(_, selected, _)| *selected)
+        .map(|(name, ..)| name)
+        .collect();
+    assert_eq!(
+        chosen,
+        ["Sonnet 5.5"],
+        "the checked row follows the default the harness now runs"
+    );
+    press(&mut world, Key::Escape);
+    assert!(!picker_open(&world));
+    assert_eq!(
+        value(&world, "settings.route.default-claude"),
+        "Claude › Sonnet 5.5 · medium"
+    );
+    assert!(writes(&world).is_empty());
     rest(&mut world);
 }
 
