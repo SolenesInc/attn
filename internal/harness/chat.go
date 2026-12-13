@@ -7,7 +7,6 @@ import (
 	"fmt"
 
 	"github.com/victorarias/attn/internal/courier"
-	"github.com/victorarias/attn/internal/protocol"
 )
 
 // Chat is the optional part of a harness whose sessions are chats: it carries a chat's timeline to a screen and takes
@@ -29,16 +28,6 @@ type Chat interface {
 type RowsQuery struct {
 	From, To, Limit *int
 	Work            *string
-}
-
-// ServerChat is the optional part of a chat harness whose server also answers approvals and runs calls as jobs.
-type ServerChat interface {
-	// Approve answers the call that waits for the person; accepted is false when another answer came first.
-	Approve(ctx context.Context, s SessionID, approval string, allow bool) (accepted bool, err error)
-	// Background moves the calls that hold the chat's run to the background as jobs, and answers those that stayed.
-	Background(ctx context.Context, s SessionID) (moved []protocol.ChatMovedCall, held []protocol.ChatHeldCall, err error)
-	// JobStop stops one job of the chat, or with no job every job of an idle chat.
-	JobStop(ctx context.Context, s SessionID, job, request string) error
 }
 
 var errNoTimeline = errors.New("its harness keeps no timeline attn can watch")

@@ -185,6 +185,5 @@ func (d *Daemon) bindMonitorTerminalsSkipping(skip protocol.SessionID) {
 			continue
 		}
 		d.startSessionMonitor(session.ID)
-		d.appServer.Reconcile(session.ID)
 	}
 }

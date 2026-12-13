@@ -245,7 +245,7 @@ location:
 `join_queue` is `true` when the field is missing, as [Two queues](#two-queues)
 says. An automation with `member` starts no agent, so it refuses `join_queue`.
 
-`launch.driver` accepts any offered harness that supports auto-approve: `claude`, `codex`, or `sigma` while [Sigma](using-sigma.md) is on.
+`launch.driver` accepts any offered harness that supports auto-approve: `claude` or `codex`.
 
 `launch.advisor` names the **Advisor**, as an alias such as `opus` or a full model id. Only `claude` takes one:
 
@@ -270,8 +270,6 @@ A run you start stands apart from the trigger, so you can test without changing 
 <summary>Do runs stop to ask me for permissions?</summary>
 
 Runs start unattended, with an approval reviewer in your place, so a routine permission prompt does not wait for you. A run still stops and is owed a turn when it finishes or asks you something.
-
-Sigma has no reviewer. A Sigma run starts its conversation with approvals `auto`, as [YOLO](using-sigma.md#how-a-session-runs) does, so it runs every call without review.
 </details>
 
 <details>

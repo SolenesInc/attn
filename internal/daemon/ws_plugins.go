@@ -205,9 +205,6 @@ func (d *Daemon) restorePreviousPlugin(name string, swap *plugins.SwapHandle, ca
 }
 
 func (d *Daemon) pluginBusyReason(name string) string {
-	if sessions := d.appServer.PluginSessions(name); sessions > 0 {
-		return fmt.Sprintf("plugin %q owns %d open server session(s)", name, sessions)
-	}
 	if runs := d.store.ListAgentDriverRuns(name); len(runs) > 0 {
 		return fmt.Sprintf("plugin %q owns %d active delegated run(s)", name, len(runs))
 	}
@@ -230,10 +227,6 @@ func (d *Daemon) uninstallPlugin(client *wsClient, name, action string) {
 		d.sendPluginActionResult(client, action, "", false, "plugin name is required")
 		return
 	}
-	if sessions := d.appServer.PluginSessions(name); sessions > 0 {
-		d.sendPluginActionResult(client, action, name, false, fmt.Sprintf("plugin %q owns %d open server session(s)", name, sessions))
-		return
-	}
 	if runs := d.store.ListAgentDriverRuns(name); len(runs) > 0 {
 		d.sendPluginActionResult(client, action, name, false, fmt.Sprintf("plugin %q owns %d active delegated run(s)", name, len(runs)))
 		return
@@ -246,12 +239,7 @@ func (d *Daemon) uninstallPlugin(client *wsClient, name, action string) {
 		d.sendPluginActionResult(client, action, name, false, err.Error())
 		return
 	}
-	if err := d.store.DeletePluginServerOwners(name); err != nil {
-		d.sendPluginActionResult(client, action, name, false, err.Error())
-		return
-	}
 	d.stopAndUnregisterPlugin(name)
-	d.appServer.ForgetPlugin(name)
 	_ = d.setPluginDisabled(name, false)
 	d.reconcileDeclarativePlugins()
 
@@ -391,7 +379,7 @@ func (d *Daemon) pluginsUpdatedMessage() *protocol.PluginsUpdatedMessage {
 			Connected:    connection != nil,
 			Running:      runtime.Running,
 			HealthStatus: protocol.Ptr(healthStatus),
-			CanUninstall: len(d.store.ListAgentDriverRuns(manifest.Name)) == 0 && d.appServer.PluginSessions(manifest.Name) == 0,
+			CanUninstall: len(d.store.ListAgentDriverRuns(manifest.Name)) == 0,
 		}
 		if surfaces := manifest.DeclaredSurfaces(); len(surfaces) > 0 {
 			info.Surfaces = surfaces

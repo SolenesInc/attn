@@ -307,7 +307,7 @@ enum LaunchStepKind {
   worktree_hook,  // one plugin's handler of a worktree hook surface
   worktree,       // fetch and check out, or a worktree provider plugin
   terminal,       // start the terminal and the agent in it
-  conversation,   // start a chat's conversation on its harness's server
+  conversation,   // start a chat's conversation with its agent
 }
 
 enum LaunchStepState {
@@ -1432,8 +1432,8 @@ model Harness {
   provider?: HarnessProvider;          // the account the harness answers through, when it names one
 }
 
-// An account a harness answers through, under the id a chat harness's server
-// lists it by. logo is the hash harness_logo answers with its mark.
+// An account a harness answers through, under the id a chat harness lists
+// it by. logo is the hash harness_logo answers with its mark.
 model HarnessProvider {
   id: string;
   name: string;
@@ -1548,28 +1548,6 @@ model MachineSignalResultMessage {
   request_id: string;
   success: boolean;
   error?: string;
-}
-
-model HarnessTargetsMessage {
-  cmd: "harness_targets";
-  request_id: string;
-  harness: string;
-  cwd: string;
-}
-
-model ExecutionTarget {
-  id: string;
-  name: string;
-  available: boolean;
-  detail: string; // What an unavailable target needs, or the available target's state
-}
-
-model HarnessTargetsResultMessage {
-  event: "harness_targets_result";
-  request_id: string;
-  success: boolean;
-  error?: string;
-  targets: ExecutionTarget[];
 }
 
 model HarnessModelsResultMessage {
@@ -3166,7 +3144,6 @@ model SpawnSessionMessage {
   executable?: string;         // Generic executable override for selected agent
   `model`?: string;            // Pin the launched agent's model; empty = agent default
   effort?: string;             // Pin the launched agent's reasoning effort; empty = agent default
-  execution_target?: string;   // Where a new conversation runs its tools, an id from harness_targets; empty = the harness default. The harness fixes it when it creates the conversation and never runs that conversation's tools elsewhere
   typed?: string;              // Agent "shell" only: pasted at the shell's first prompt and never submitted; control characters are stripped, except newlines and tabs once the shell turns on bracketed paste
   worktree?: LaunchWorktree;   // Start a new session in a new worktree of the repository at cwd, made by the launch's repository, worktree hook and worktree steps
   repository?: string;         // A new session in this repository, host/owner/name, with cwd empty. With no host the repository's pin or the least busy machine takes it; the launch's repository step then finds its clone there, or clones it. Needs repository_resolver_enabled
@@ -3208,7 +3185,7 @@ model SessionPlacement {
   chat_sign_in?: ChatSignInPlace;
 }
 
-// A sign-in to one provider of a chat harness's server, on the machine of the
+// A sign-in to one provider of a chat harness, on the machine of the
 // session whose terminal it holds.
 model ChatSignInPlace {
   agent: string;
@@ -11672,7 +11649,6 @@ alias DaemonEvent =
   | DelegationPreferencesResultMessage
   | DelegationPreferencesChangedMessage
   | HarnessModelsResultMessage
-  | HarnessTargetsResultMessage
   | MachinesReadResultMessage
   | RepositoryResolveResultMessage
   | RepositoriesReadResultMessage
@@ -12090,8 +12066,7 @@ model ChatRowsResultMessage {
 
 // A chat's timeline: the rows a screen draws and how the chat stands, made by
 // the owner from the chat's log. A screen holds a window of the newest
-// entries, and reads older rows with chat_rows. Sigma's server also sends
-// timelines until it leaves attn; the values marked Sigma's are only its.
+// entries, and reads older rows with chat_rows.
 model ChatTimeline {
   conversation: string;
   // Oldest first. Each row is the Chat*Row model its _tag names: user,
@@ -12151,7 +12126,6 @@ model ChatUserRow {
 model ChatAssistantRow {
   _tag: "assistant";
   id: string;
-  // Absent from Sigma's while it is written.
   entry?: safeint;
   text: string;
   streaming?: boolean;
@@ -12162,7 +12136,6 @@ model ChatAssistantRow {
 model ChatReasoningRow {
   _tag: "reasoning";
   id: string;
-  // Absent from Sigma's.
   entry?: safeint;
   text: string;
   streaming?: boolean;
@@ -12172,9 +12145,8 @@ model ChatReasoningRow {
 // What a call does, whichever agent named its tool.
 enum ChatToolKind { read, edit, execute, search, fetch, agent, plan, other }
 
-// interrupted: its run ended before it answered. waiting and denied are
-// Sigma's: it waits for a person, or a person refused it.
-enum ChatCallStatus { running, done, failed, interrupted, waiting, denied }
+// interrupted: its run ended before it answered.
+enum ChatCallStatus { running, done, failed, interrupted }
 
 // An edit's change.
 model ChatCallDiff {
@@ -12227,26 +12199,19 @@ model ChatWorkRow {
   ms?: safeint;
 }
 
-// reset: the chat's agent started over without what came before, as
-// Sigma's reset or an ACP agent that could not resume its session. started,
-// forked, withdrew, configured, target_changed and mcp_unlisted are Sigma's.
+// reset: the chat's agent started over without what came before, as an
+// agent that could not resume its session does.
 enum ChatNoticeEvent {
   interrupted,
   continued,
   `model`,
   compacted,
-  started,
-  forked,
-  withdrew,
   reset,
-  configured,
-  target_changed,
-  mcp_unlisted,
 }
 
 // An input a stop took back before the agent read it.
 model ChatWithdrawnInput {
-  // The input's id. Absent from Sigma's.
+  // The input's id.
   input?: string;
   author: ChatAuthor;
   text: string;
@@ -12268,8 +12233,7 @@ model ChatNoticeRow {
 }
 
 // cut_short: the agent's process was gone before the run ended.
-// restart_limit is Sigma's.
-enum ChatRunOutcome { interrupted, failed, cut_short, restart_limit }
+enum ChatRunOutcome { interrupted, failed, cut_short }
 
 // A run ended without an answer. A run that answered has no such row.
 model ChatEndRow {
@@ -12282,8 +12246,7 @@ model ChatEndRow {
   reason?: string;
 }
 
-// waiting is Sigma's: a call waits for a person.
-enum ChatStatus { idle, working, waiting }
+enum ChatStatus { idle, working }
 
 model ChatModelSelection {
   provider: string;
@@ -12293,7 +12256,7 @@ model ChatModelSelection {
 
 // An input the chat holds until the agent can take it.
 model ChatQueuedInput {
-  // The input's id. Absent from Sigma's.
+  // The input's id.
   input?: string;
   author?: ChatAuthor;
   text: string;
@@ -12316,8 +12279,8 @@ model ChatState {
 }
 
 // The person's words to a chat, from its composer. The home places them on
-// the chat's session as the user's words: the chat's server takes them into
-// the run that works, or starts a run with them. The app sends the same
+// the chat's session as the user's words: the chat takes them into the run
+// that works, or starts a run with them. The app sends the same
 // request_id again until it has an answer, and the chat takes the words of
 // one request_id once.
 model ChatSendMessage {
@@ -12344,54 +12307,8 @@ model ChatContinueMessage {
   session_id: SessionID;
 }
 
-// Moves what holds a chat's run to the background: each command the run waits
-// on goes on unbroken as a job, and the run goes on. The answer's moved and
-// held say what the chat's server did.
-@extension("x-on", #{ session: "session_id" })
-model ChatBackgroundMessage {
-  cmd: "chat_background";
-  request_id: string;
-  session_id: SessionID;
-}
-
-// Stops one background job of a chat: job is its id in the chat state's jobs.
-// With no job it stops every job of a chat that is idle, as the interrupt of an
-// idle chat does on its server. request_id names that interrupt on the chat's
-// interrupted row.
-@extension("x-on", #{ session: "session_id" })
-model ChatJobStopMessage {
-  cmd: "chat_job_stop";
-  request_id: string;
-  session_id: SessionID;
-  job?: string;
-}
-
-// A call chat_background moved, and the job it became.
-model ChatMovedCall {
-  call: string;
-  job: string;
-}
-
-// A call chat_background left holding the run, and why, in the words of the
-// chat's server.
-model ChatHeldCall {
-  call: string;
-  reason: string;
-}
-
-// Answers a call of a chat that waits for the person: approval is its key in
-// the chat state's approvals. The first answer counts.
-@extension("x-on", #{ session: "session_id" })
-model ChatApproveMessage {
-  cmd: "chat_approve";
-  request_id: string;
-  session_id: SessionID;
-  approval: string;
-  allow: boolean;
-}
-
 // Switches a chat's model and effort for its next request: model as
-// harness_models names it, an id typed for a model the chat's server takes
+// harness_models names it, an id typed for a model the chat's agent takes
 // but does not list, or empty to keep the model the chat runs and change only
 // the effort; effort absent for the model's own default. The home keeps them
 // as the last chat choice of the chat's harness (chat_model_<harness> and
@@ -12406,30 +12323,24 @@ model ChatModelMessage {
   effort?: string;
 }
 
-// Answers chat_send, chat_stop, chat_continue, chat_approve, chat_model,
-// chat_background and chat_job_stop. accepted answers chat_approve: false
-// when another answer came first, or the call no longer waits. moved and held
-// answer chat_background: both empty when nothing held the run.
+// Answers chat_send, chat_stop, chat_continue and chat_model.
 model ChatResultMessage {
   event: "chat_result";
   request_id: string;
   success: boolean;
   error?: string;
-  accepted?: boolean;
-  moved?: ChatMovedCall[];
-  held?: ChatHeldCall[];
 }
 
-// What a chat harness's provider needs on a machine, as the harness's server
-// lists it: ready, signed_out (installed, not signed in), unconfirmed
+// What a chat harness's provider needs on a machine, as the harness lists
+// it: ready, signed_out (installed, not signed in), unconfirmed
 // (installed, and the agent never says whether it is signed in, so it offers
 // both its sign-in and its models), not_installed (its program is missing there;
 // can_install says whether chat_install can fetch it) or unavailable (not
 // usable there; message says why and what to do).
 enum ChatProviderStatus { ready, signed_out, unconfirmed, not_installed, unavailable }
 
-// A provider of a chat harness's server on one machine, which people see
-// as name, as the server names it. sign_in lists the ways attn can sign in
+// A provider of a chat harness on one machine, which people see as name, as
+// the harness names it. sign_in lists the ways attn can sign in
 // to it there, the preferred first; empty when the provider signs in by
 // itself, as agy does, and message says how. logo is the hash harness_logo
 // answers with the provider's mark; absent, the app draws the generic mark.
@@ -12485,30 +12396,20 @@ model ChatProvidersResultMessage {
   error?: string;
 }
 
-enum ChatSignInPhase { starting, waiting, verifying, succeeded, failed, cancelled, signed_out }
+enum ChatSignInPhase { waiting, succeeded, failed, cancelled, signed_out }
 
 // One sign-in to a provider. While it waits, it names what the person does:
 // command, run with env in a terminal on the machine, then answered with
-// chat_sign_in_answer exited; or url to open in a browser anywhere, then
-// answered with chat_sign_in_answer pasted, the code the page shows or the
-// address the browser landed on, as paste says. message says who it signed in
-// as, why it failed, or, on a sign-in still waiting, why it refused the pasted
-// answer.
+// chat_sign_in_answer exited. message says who it signed in as or why it
+// failed.
 model ChatSignIn {
   provider: string;
   flow: string;
   phase: ChatSignInPhase;
   command?: string[];
   env?: Record<string>;
-  url?: string;
-  paste?: ChatSignInPaste;
   message?: string;
 }
-
-// What a sign-in with a url takes pasted: code, the code its page shows once
-// the person signed in; address, the address the browser ends on when that
-// page does not load.
-enum ChatSignInPaste { code, address }
 
 // Starts signing in to provider of agent's server on host, or answers the
 // sign-in already running for it. The daemon cancels the sign-in once this
@@ -12523,11 +12424,8 @@ model ChatSignInMessage {
 }
 
 // Answers the sign-in flow: exited tells how its terminal command ended (true
-// for a zero exit), pasted gives the code or address the person pasted for a
-// sign-in with a url, and cancel cancels it. Then answers once the sign-in has
-// ended, or at once with the sign-in still waiting when it refuses a pasted
-// answer as not its own, so the person pastes again. With none, it only waits
-// for the end, as for a browser that calls back.
+// for a zero exit), and cancel cancels it. Then answers once the sign-in has
+// ended. With neither, it only waits for the end.
 @extension("x-on", #{ machine: "host" })
 model ChatSignInAnswerMessage {
   cmd: "chat_sign_in_answer";
@@ -12537,7 +12435,6 @@ model ChatSignInAnswerMessage {
   provider: string;
   flow: string;
   exited?: boolean;
-  pasted?: string;
   cancel?: boolean;
 }
 

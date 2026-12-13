@@ -2804,23 +2804,6 @@ type CancelCountdownMessage struct {
 	SessionID SessionID `json:"session_id"`
 }
 
-type ChatApproveMessage struct {
-	// Allow corresponds to the JSON schema field "allow".
-	Allow bool `json:"allow"`
-
-	// Approval corresponds to the JSON schema field "approval".
-	Approval string `json:"approval"`
-
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// SessionID corresponds to the JSON schema field "session_id".
-	SessionID SessionID `json:"session_id"`
-}
-
 type ChatAssistantRow struct {
 	// Tag corresponds to the JSON schema field "_tag".
 	Tag string `json:"_tag"`
@@ -2847,17 +2830,6 @@ type ChatAuthor struct {
 
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
-}
-
-type ChatBackgroundMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// SessionID corresponds to the JSON schema field "session_id".
-	SessionID SessionID `json:"session_id"`
 }
 
 type ChatCallDiff struct {
@@ -2919,12 +2891,10 @@ type ChatCallRow struct {
 
 type ChatCallStatus string
 
-const ChatCallStatusDenied ChatCallStatus = "denied"
 const ChatCallStatusDone ChatCallStatus = "done"
 const ChatCallStatusFailed ChatCallStatus = "failed"
 const ChatCallStatusInterrupted ChatCallStatus = "interrupted"
 const ChatCallStatusRunning ChatCallStatus = "running"
-const ChatCallStatusWaiting ChatCallStatus = "waiting"
 
 type ChatContinueMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
@@ -2955,14 +2925,6 @@ type ChatEndRow struct {
 
 	// Reason corresponds to the JSON schema field "reason".
 	Reason *string `json:"reason,omitempty,omitzero"`
-}
-
-type ChatHeldCall struct {
-	// Call corresponds to the JSON schema field "call".
-	Call string `json:"call"`
-
-	// Reason corresponds to the JSON schema field "reason".
-	Reason string `json:"reason"`
 }
 
 type ChatInstall struct {
@@ -3038,20 +3000,6 @@ type ChatInstallResultMessage struct {
 	Success bool `json:"success"`
 }
 
-type ChatJobStopMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Job corresponds to the JSON schema field "job".
-	Job *string `json:"job,omitempty,omitzero"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// SessionID corresponds to the JSON schema field "session_id".
-	SessionID SessionID `json:"session_id"`
-}
-
 type ChatModelMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -3080,27 +3028,13 @@ type ChatModelSelection struct {
 	Provider string `json:"provider"`
 }
 
-type ChatMovedCall struct {
-	// Call corresponds to the JSON schema field "call".
-	Call string `json:"call"`
-
-	// Job corresponds to the JSON schema field "job".
-	Job string `json:"job"`
-}
-
 type ChatNoticeEvent string
 
 const ChatNoticeEventCompacted ChatNoticeEvent = "compacted"
-const ChatNoticeEventConfigured ChatNoticeEvent = "configured"
 const ChatNoticeEventContinued ChatNoticeEvent = "continued"
-const ChatNoticeEventForked ChatNoticeEvent = "forked"
 const ChatNoticeEventInterrupted ChatNoticeEvent = "interrupted"
-const ChatNoticeEventMcpUnlisted ChatNoticeEvent = "mcp_unlisted"
 const ChatNoticeEventModel ChatNoticeEvent = "model"
 const ChatNoticeEventReset ChatNoticeEvent = "reset"
-const ChatNoticeEventStarted ChatNoticeEvent = "started"
-const ChatNoticeEventTargetChanged ChatNoticeEvent = "target_changed"
-const ChatNoticeEventWithdrew ChatNoticeEvent = "withdrew"
 
 type ChatNoticeRow struct {
 	// Tag corresponds to the JSON schema field "_tag".
@@ -3283,20 +3217,11 @@ type ChatRemoveMessage struct {
 }
 
 type ChatResultMessage struct {
-	// Accepted corresponds to the JSON schema field "accepted".
-	Accepted *bool `json:"accepted,omitempty,omitzero"`
-
 	// Error corresponds to the JSON schema field "error".
 	Error *string `json:"error,omitempty,omitzero"`
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
-
-	// Held corresponds to the JSON schema field "held".
-	Held []ChatHeldCall `json:"held,omitempty,omitzero"`
-
-	// Moved corresponds to the JSON schema field "moved".
-	Moved []ChatMovedCall `json:"moved,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -3352,7 +3277,6 @@ type ChatRunOutcome string
 const ChatRunOutcomeCutShort ChatRunOutcome = "cut_short"
 const ChatRunOutcomeFailed ChatRunOutcome = "failed"
 const ChatRunOutcomeInterrupted ChatRunOutcome = "interrupted"
-const ChatRunOutcomeRestartLimit ChatRunOutcome = "restart_limit"
 
 type ChatSendMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
@@ -3381,17 +3305,11 @@ type ChatSignIn struct {
 	// Message corresponds to the JSON schema field "message".
 	Message *string `json:"message,omitempty,omitzero"`
 
-	// Paste corresponds to the JSON schema field "paste".
-	Paste *ChatSignInPaste `json:"paste,omitempty,omitzero"`
-
 	// Phase corresponds to the JSON schema field "phase".
 	Phase ChatSignInPhase `json:"phase"`
 
 	// Provider corresponds to the JSON schema field "provider".
 	Provider string `json:"provider"`
-
-	// URL corresponds to the JSON schema field "url".
-	URL *string `json:"url,omitempty,omitzero"`
 }
 
 type ChatSignInAnswerMessage struct {
@@ -3412,9 +3330,6 @@ type ChatSignInAnswerMessage struct {
 
 	// Host corresponds to the JSON schema field "host".
 	Host string `json:"host"`
-
-	// Pasted corresponds to the JSON schema field "pasted".
-	Pasted *string `json:"pasted,omitempty,omitzero"`
 
 	// Provider corresponds to the JSON schema field "provider".
 	Provider string `json:"provider"`
@@ -3440,19 +3355,12 @@ type ChatSignInMessage struct {
 	RequestID string `json:"request_id"`
 }
 
-type ChatSignInPaste string
-
-const ChatSignInPasteAddress ChatSignInPaste = "address"
-const ChatSignInPasteCode ChatSignInPaste = "code"
-
 type ChatSignInPhase string
 
 const ChatSignInPhaseCancelled ChatSignInPhase = "cancelled"
 const ChatSignInPhaseFailed ChatSignInPhase = "failed"
 const ChatSignInPhaseSignedOut ChatSignInPhase = "signed_out"
-const ChatSignInPhaseStarting ChatSignInPhase = "starting"
 const ChatSignInPhaseSucceeded ChatSignInPhase = "succeeded"
-const ChatSignInPhaseVerifying ChatSignInPhase = "verifying"
 const ChatSignInPhaseWaiting ChatSignInPhase = "waiting"
 
 type ChatSignInPlace struct {
@@ -3543,7 +3451,6 @@ type ChatState struct {
 type ChatStatus string
 
 const ChatStatusIdle ChatStatus = "idle"
-const ChatStatusWaiting ChatStatus = "waiting"
 const ChatStatusWorking ChatStatus = "working"
 
 type ChatStopMessage struct {
@@ -6881,20 +6788,6 @@ type EvidenceExcerpt struct {
 	TurnID string `json:"turn_id"`
 }
 
-type ExecutionTarget struct {
-	// Available corresponds to the JSON schema field "available".
-	Available bool `json:"available"`
-
-	// Detail corresponds to the JSON schema field "detail".
-	Detail string `json:"detail"`
-
-	// ID corresponds to the JSON schema field "id".
-	ID string `json:"id"`
-
-	// Name corresponds to the JSON schema field "name".
-	Name string `json:"name"`
-}
-
 type FetchPRDetailsMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -8259,37 +8152,6 @@ type HarnessProvider struct {
 
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
-}
-
-type HarnessTargetsMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Cwd corresponds to the JSON schema field "cwd".
-	Cwd string `json:"cwd"`
-
-	// Harness corresponds to the JSON schema field "harness".
-	Harness string `json:"harness"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-}
-
-type HarnessTargetsResultMessage struct {
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
-
-	// Targets corresponds to the JSON schema field "targets".
-	Targets []ExecutionTarget `json:"targets"`
 }
 
 type HeatState string
@@ -17840,9 +17702,6 @@ type SpawnSessionMessage struct {
 
 	// Executable corresponds to the JSON schema field "executable".
 	Executable *string `json:"executable,omitempty,omitzero"`
-
-	// ExecutionTarget corresponds to the JSON schema field "execution_target".
-	ExecutionTarget *string `json:"execution_target,omitempty,omitzero"`
 
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`

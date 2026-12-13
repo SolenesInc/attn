@@ -61,15 +61,6 @@ var (
 		Since:   "2026-12-08",
 		Search:  "chat acp harness agent courier",
 	})
-	SigmaEnabled = feature("sigma_enabled", "Offer Sigma as a harness: true or false. Experimental; off by default; open Sigma sessions keep working when it is turned off.", Info{
-		Name:    "Sigma",
-		Summary: "Offer Sigma as a harness for new agents and delegations.",
-		Group:   Agents,
-		Applies: NewAgents,
-		Stage:   Experimental,
-		Since:   "2026-11-19",
-		Search:  "harness sigma pi server",
-	})
 	AttentionSupervisor = feature("attention_supervisor", "Let the attention supervisor look after agents that stopped quietly or wait on a background task: it opens the turn of one that still needs the user, and first asks the agent, or a delegate's dispatcher, in their inbox when they can settle it. When its rules cannot decide, it asks the models in brout.config's routing list, or a small model on your harness account while that list is empty. Off, only its rules decide and no model is asked: true or false. Experimental; off by default.", Info{
 		Name:    "Attention supervisor",
 		Summary: "Open the turn of an agent that stopped quietly but holds a result or waits on something that will never come, after asking the agent or its dispatcher first. When its rules cannot decide, it asks the decision models brout routes to, and otherwise a small model on your harness account.",
@@ -209,7 +200,7 @@ var (
 	AutoSettleCountdownSeconds   = add(&Setting{Key: "auto_settle_countdown_seconds", Class: Home, Kind: Checked, Description: "Automatic settlement countdown, in seconds. Empty uses the default countdown."})
 	HeadlessContextWindowCap     = add(&Setting{Key: "headless_context_window_cap", Class: Home, Kind: Checked, Description: "Background model context budget in tokens, from 10000 to 2000000. Empty uses the default budget."})
 	ActivityConfig               = add(&Setting{Key: "activity.config", Class: Home, Kind: Checked, Description: "Session activity tracking configuration as JSON. Empty leaves no agent selected; activity requires a selected agent."})
-	ModelCallsAgent              = add(&Setting{Key: "model_calls.agent", Class: Home, Kind: Checked, Description: "Harness that answers model calls from paired senders when a call names none: claude, codex, or sigma while it is on. Empty uses the harness for new sessions."})
+	ModelCallsAgent              = add(&Setting{Key: "model_calls.agent", Class: Home, Kind: Checked, Description: "Harness that answers model calls from paired senders when a call names none: claude or codex. Empty uses the harness for new sessions."})
 	ModelCallsModel              = add(&Setting{Key: "model_calls.model", Class: Home, Kind: Checked, Description: "Tier or model that answers model calls when a call names neither: light, standard, deep or a model id. Empty uses standard."})
 	ActivityIntervals            = add(&Setting{Key: "activity.intervals", Class: Home, Kind: Checked, Description: "Activity sampling intervals as JSON. Empty uses defaults."})
 	ActivityPresenceIdleSeconds  = add(&Setting{Key: "activity.presence_idle_seconds", Class: Home, Kind: Checked, Description: "Seconds without input to the computer before you count as away, from 60 to 3600. 90 by default."})

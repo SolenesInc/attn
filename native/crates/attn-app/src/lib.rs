@@ -529,7 +529,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     };
     if aged {
         ledger::follow_clock(state, tx);
-        chat::follow_clock(state, tx);
+        chat::follow_clock(state);
         state.tick(tx);
         asks::motion::sync(state, tx);
     }

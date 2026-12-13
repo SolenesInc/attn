@@ -57,18 +57,17 @@ func TestCrewDisablesClaudeMemoryAtLaunch(t *testing.T) {
 	}
 }
 
-func TestACrewMemberRunsOneSigmaChatWithTheOperatingModelAsItsInstructions(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.Sigma)
+func TestACrewMemberRunsOneChatWithTheOperatingModelAsItsInstructions(t *testing.T) {
+	w := newCrewWorld(t, fakeagent.ClaudeChat)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "sigma_enabled", "true")
-	setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr("sigma")})
+	setSetting(t, app, "chat_agents_enabled", "true")
+	setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr(string(fakeagent.ClaudeChat))})
 	day := string(startCrew(t, cli, "keel", "").SessionID)
-	server := w.AppServer(fakeagent.Sigma)
-	if got, want := server.Prompted(day).Text, prompts.RenderText("crew", "new-session", nil); got != want {
-		t.Fatalf("wake prompt = %q, want %q", got, want)
+	if instructions := w.AwaitACPRead(acpNew).Instructions; !strings.Contains(instructions, "## How you work") {
+		t.Fatalf("the chat member's session started without the crew priming as its instructions: %q", instructions)
 	}
-	if instructions := server.Started(day).Instructions; !strings.Contains(instructions, "## How you work") {
-		t.Fatalf("the Sigma member's conversation started without the crew priming as its instructions: %q", instructions)
+	if got, want := w.AwaitACPRead(acpPrompt).Text, prompts.RenderText("crew", "new-session", nil); got != want {
+		t.Fatalf("wake prompt = %q, want %q", got, want)
 	}
 	if again := startCrew(t, cli, "keel", ""); !again.AlreadyInSession || string(again.SessionID) != day {
 		t.Fatalf("starting keel while its chat runs = %+v, want it already in session %s", again, day)

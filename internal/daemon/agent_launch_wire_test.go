@@ -20,13 +20,10 @@ func flagValue(argv []string, flag string) (string, bool) {
 
 func TestAutoApproveDefaultsOnAndRespectsAnExplicitChoice(t *testing.T) {
 	storedChoices := []string{"", "false", "true"}
-	for _, agent := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex, fakeagent.Sigma} {
+	for _, agent := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
 		t.Run(string(agent), func(t *testing.T) {
 			w := newWorld(t, agent)
 			app := w.App()
-			if agent == fakeagent.Sigma {
-				setSetting(t, app, "sigma_enabled", "true")
-			}
 			for _, stored := range storedChoices {
 				if stored != "" {
 					setSetting(t, app, "auto_approve_enabled", stored)
@@ -44,8 +41,6 @@ func TestAutoApproveDefaultsOnAndRespectsAnExplicitChoice(t *testing.T) {
 					auto = mode == "auto"
 				case fakeagent.Codex:
 					auto = w.CodexServer().Permissions(w.Launched(session).ConversationID).ApprovalsReviewer == "auto_review"
-				case fakeagent.Sigma:
-					auto = w.AppServer(fakeagent.Sigma).Started(session).Approvals == "auto"
 				}
 				if auto != want {
 					t.Errorf("stored=%q: %s ran with auto-approve %t, want %t", stored, agent, auto, want)

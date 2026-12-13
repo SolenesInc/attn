@@ -102,16 +102,10 @@ repository root.
   before launch; no fixture means a silent agent. A mock `claude` also plays
   attn's Claude Code mod, so a ring reaches it as it reaches a real Claude
   ([drive-attn](../../../.agents/skills/drive-attn/SKILL.md#drive) says what the
-  mock does with it). For `sigma` they launch the
-  mock Sigma server, which plays recorded timeline runs that
-  `writeMockSigmaFixture` puts in the session cwd, one per submitted prompt. It
-  serves under the daemon's tool home, so a Sigma scenario turns on
-  `sigma_enabled` and restarts the daemon with its own short
-  `ATTN_TOOL_HOME`, as `scenario-native-chat-talk.mjs` does. For
-  `claude-chat` they launch `mockAcpAgent.mjs`, an ACP agent whose header
-  says what it answers; a scenario turns on `chat_agents_enabled`, as
-  `scenario-native-acp-chat.mjs` does. Real providers need
-  `allowRealAgents` and a reason.
+  mock does with it). For `claude-chat` they launch `mockAcpAgent.mjs`, an
+  ACP agent whose header says what it answers; a scenario turns on
+  `chat_agents_enabled`, as `scenario-native-acp-chat.mjs` does. Real
+  providers need `allowRealAgents` and a reason.
 - In those scenarios the agent tripwire fails any real agent or headless model
   task. `allowRealAgents: ['codex']` exempts only the named agents; `true`
   exempts every agent and turns headless tasks back on. `mockModelCalls: true`

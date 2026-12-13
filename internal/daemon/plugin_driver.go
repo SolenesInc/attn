@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/appserver"
 	"github.com/victorarias/attn/internal/harness/builtinfacts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptybackend"
@@ -19,12 +18,11 @@ import (
 const pluginDriverCallTimeout = 30 * time.Second
 
 type pluginDriverRegisterParams struct {
-	Agent        string                 `json:"agent"`
-	DisplayName  string                 `json:"display_name,omitempty"`
-	Capabilities map[string]bool        `json:"capabilities,omitempty"`
-	Server       *appserver.Declaration `json:"server,omitempty"`
-	SkillDirs    []pluginSkillDir       `json:"skill_dirs,omitempty"`
-	Logo         *pluginLogo            `json:"logo,omitempty"`
+	Agent        string           `json:"agent"`
+	DisplayName  string           `json:"display_name,omitempty"`
+	Capabilities map[string]bool  `json:"capabilities,omitempty"`
+	SkillDirs    []pluginSkillDir `json:"skill_dirs,omitempty"`
+	Logo         *pluginLogo      `json:"logo,omitempty"`
 }
 
 type pluginLogo struct {
@@ -140,7 +138,7 @@ type pendingPluginReport struct {
 	Prompt     *pluginReportPromptParams
 }
 
-func (r *pluginRegistry) registerDriver(plugin *pluginConnection, params pluginDriverRegisterParams, bindServer func() error) error {
+func (r *pluginRegistry) registerDriver(plugin *pluginConnection, params pluginDriverRegisterParams) error {
 	agent := normalizePluginAgent(params.Agent)
 	if agent == "" {
 		return errors.New("driver.register params.agent must contain lowercase letters, numbers, hyphens, or underscores")
@@ -166,9 +164,6 @@ func (r *pluginRegistry) registerDriver(plugin *pluginConnection, params pluginD
 	if existing, exists := r.drivers[agent]; exists && existing.Plugin != plugin.name {
 		return fmt.Errorf("agent %q is already registered by plugin %q", agent, existing.Plugin)
 	}
-	if err := bindServer(); err != nil {
-		return err
-	}
 	skillDirs := params.SkillDirs
 	r.drivers[agent] = harness.PluginDriver{
 		Plugin:       plugin.name,
@@ -182,16 +177,6 @@ func (r *pluginRegistry) registerDriver(plugin *pluginConnection, params pluginD
 	}
 	r.announceRegistrationLocked()
 	return nil
-}
-
-func (r *pluginRegistry) driverConnection(agent, owner string) (harness.PluginDriver, *pluginConnection) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	reg, ok := r.drivers[agent]
-	if !ok || reg.Plugin != owner {
-		return harness.PluginDriver{}, nil
-	}
-	return reg, r.plugins[owner]
 }
 
 func (d *Daemon) resolvePluginDriverRoutes(plugin, agent string) {
@@ -250,7 +235,6 @@ func normalizePluginAgent(value string) string {
 
 func validatePluginDriverCapabilities(values map[string]bool) (map[string]bool, error) {
 	allowed := map[string]struct{}{
-		"server_binding":         {},
 		"resume":                 {},
 		"resume_availability":    {},
 		"yolo":                   {},
@@ -297,10 +281,6 @@ func (d *Daemon) handlePluginDriverMethod(plugin *pluginConnection, msg jsonRPCM
 		}
 		d.logf("plugin driver registered plugin=%s agent=%s", plugin.name, normalizePluginAgent(params.Agent))
 		d.resolvePluginDriverRoutes(plugin.name, normalizePluginAgent(params.Agent))
-		if l := d.appServer.Link(normalizePluginAgent(params.Agent)); l != nil && l.Plugin() == plugin.name {
-			l.Recover(d.life.Context(), harness.RecoverProcesses)
-			l.Recover(d.life.Context(), harness.RecoverViews)
-		}
 		d.pushMonitorPolicies()
 		d.publishFact(FactPluginDriverRegistered, plugin.name, nil)
 		d.life.Go("reviveAgentsOfRegisteredDriver", func() {
@@ -663,4 +643,29 @@ func (r pendingPluginReport) runID() string {
 	default:
 		return ""
 	}
+}
+
+func (d *Daemon) registerPluginDriver(plugin *pluginConnection, params pluginDriverRegisterParams) error {
+	if _, err := validatePluginDriverCapabilities(params.Capabilities); err != nil {
+		return err
+	}
+	for _, dir := range params.SkillDirs {
+		if err := dir.validate(); err != nil {
+			return err
+		}
+	}
+	registry := d.ensurePluginRegistry()
+	if registry.get(plugin.name) != plugin {
+		return fmt.Errorf("plugin %q is not connected", plugin.name)
+	}
+	if len(params.SkillDirs) > 0 {
+		d.ensureEnabledWorkflowSkillsIn(d.pluginSkillsDirs(params.SkillDirs))
+	}
+	if err := registry.registerDriver(plugin, params); err != nil {
+		return err
+	}
+	if len(params.SkillDirs) > 0 {
+		d.ensurePluginSkills()
+	}
+	return nil
 }

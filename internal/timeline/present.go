@@ -8,19 +8,19 @@ import (
 )
 
 const (
-	// SubjectWidth is the characters of a subject or summary a row carries. Receipt (Sigma present.ts): of 132,956
+	// SubjectWidth is the characters of a subject or summary a row carries. Receipt: of 132,956
 	// calls in 400 Claude Code sessions, 83% of commands, paths and patterns are this long or shorter; a row draws one
 	// line of it either way.
 	SubjectWidth = 240
-	// DiffLines is the lines of a diff a row carries. Receipt (Sigma present.ts): of 7,387 edits in those sessions the
+	// DiffLines is the lines of a diff a row carries. Receipt: of 7,387 edits in those sessions the
 	// largest changed 375 lines and 99% changed 62 or fewer.
 	DiffLines = 200
-	// ErrorChars is what a failed call shows at least. Receipt (Sigma present.ts): of 2,741 errors in those sessions 95%
+	// ErrorChars is what a failed call shows at least. Receipt: of 2,741 errors in those sessions 95%
 	// fit.
 	ErrorChars = 4096
 )
 
-// outputChars is the characters of a call's output a row carries, by kind. Receipt (Sigma present.ts): of 58,656
+// outputChars is the characters of a call's output a row carries, by kind. Receipt: of 58,656
 // commands in those sessions 94.6% print 4,096 characters or fewer; of 71,538 other results 80.5% fit 1,024. An edit
 // shows its diff and a plan nothing.
 var outputChars = map[chatlog.ToolKind]int{

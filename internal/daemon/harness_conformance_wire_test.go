@@ -18,12 +18,11 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 	t.Setenv("ATTN_FAKE_PLUG_DISPLAY_NAME", "House")
 	t.Setenv(fakeagent.PlugCapabilitiesEnv, "resume,model_pin,effort_pin,yolo,launch_instructions,state_reporting,pull_request_reporting")
 	t.Setenv(fakeagent.PlugSkillDirsEnv, `[{"home_env":"HOUSE_HOME","default_home":".house"}]`)
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Sigma, fakeagent.Plug, fakeagent.ClaudeChat, fakeagent.CodexChat, fakeagent.Agy, fakeagent.OpenCode, fakeagent.Pi)
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Plug, fakeagent.ClaudeChat, fakeagent.CodexChat, fakeagent.Agy, fakeagent.OpenCode, fakeagent.Pi)
 	app := w.App()
-	setSetting(t, app, "sigma_enabled", "true")
 	setSetting(t, app, "chat_agents_enabled", "true")
 	testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
-		for _, id := range []string{"claude", "codex", "sigma", "house", "claude-chat", "codex-chat", "agy", "opencode", "pi"} {
+		for _, id := range []string{"claude", "codex", "house", "claude-chat", "codex-chat", "agy", "opencode", "pi"} {
 			h, ok := testworld.FindHarness(m.Harnesses, id)
 			if !ok || !h.Offered || h.Installation != protocol.HarnessInstallationInstalled {
 				return false
@@ -37,7 +36,6 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 	claudeOptions.Advisor = true
 	codexOptions := terminalOptions
 	codexOptions.AutomationExecutable = false
-	sigmaOptions := harness.Options{Resume: true, Yolo: true, AutoApprove: true, AutoApproveUnreviewed: true, InitialPrompt: true, LaunchInstructions: true, ModelPin: true, EffortPin: true}
 	home := conformance.Home
 	conformance.Run(t, w.daemon.Harnesses(), []conformance.Row{
 		{
@@ -53,13 +51,6 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 				Signals: harness.Signals{TurnStarts: harness.TurnStartsReported, ReportsTools: true, Heartbeat: 500 * time.Millisecond, ReviewerDwell: time.Minute, ConfirmsFirstTurn: true, Titles: harness.TitlesCodex, StopsReadable: true, StopsClassified: true, ForgetsRecoveredClaim: true}},
 			SkillDirs:      []string{home + "/.agents/skills"},
 			ServerTerminal: "codex-server-6c1d6ced",
-			Offered:        true,
-			OneShot:        true,
-		},
-		{
-			Facts:          harness.Facts{ID: "sigma", DisplayName: "Sigma", Logo: adapterLogo(t, 24, "../harness/internal/sigma/logo.svg"), ProviderLogos: map[string]harness.Logo{"claude": adapterLogo(t, 257, "../harness/internal/marks/claude.svg"), "openai": adapterLogo(t, 411, "../harness/internal/marks/openai.svg"), "agy": adapterLogo(t, 24, "../harness/internal/marks/antigravity.svg")}, Options: sigmaOptions, Executable: harness.Executable{Default: "sigma", Env: "ATTN_SIGMA_EXECUTABLE"}, Signals: harness.Signals{Heartbeat: 500 * time.Millisecond}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ToolImages: true, ConversationIsSession: true, Chat: true},
-			SkillDirs:      []string{home + "/.sigma/skills", home + "/.claude/skills"},
-			ServerTerminal: "sigma-server",
 			Offered:        true,
 			OneShot:        true,
 		},

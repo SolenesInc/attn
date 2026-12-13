@@ -23,7 +23,7 @@ fn timeline(rows: Value, before: Option<i64>) -> Value {
     let mut timeline = json!({
         "conversation": "c1",
         "rows": rows,
-        "state": {"status": "idle", "tokens": 0, "approvals": []},
+        "state": {"status": "idle", "tokens": 0},
     });
     if let Some(before) = before {
         timeline["before"] = json!(before);
@@ -100,8 +100,8 @@ fn opened() -> World {
 }
 
 /// Seed s-b7122f's three recorded Claude Code runs (`link-lab-data.json`): each run's first
-/// timeline and its changes as Sigma's `timeline/watch` sent them, the timeline Sigma's own
-/// applier (`packages/delta`) ends at, and the rows the window let go as it moved on.
+/// timeline and its changes as a chat's courier sent them, the timeline a whole applier ends at,
+/// and the rows the window let go as it moved on.
 const RECORDED_RUNS: &str = include_str!("../fixtures/chat/link-lab-runs.json");
 
 #[test]

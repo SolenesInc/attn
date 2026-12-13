@@ -109,37 +109,8 @@ refuses those roles on a harness that declares none.
 
 From SDK 0.6.0, `client.driver({ ..., agentTools: true })` asks for attn's MCP
 server. While the user has attn's tools on, `spawn` and `resume` receive
-`agent_tools`: `{url, credential, description}` for a harness in the terminal,
-or `{name, description}` for the view of a shared server that declares
-`callerConversationHeader`, which attn registers its server with. The guide's
-"Give the harness attn's tools" says how the harness uses each.
-
-## Bind a shared app-server
-
-With SDK 0.7.0, `client.driver({ id, spawn, resume, server })` binds a harness
-speaking `attn-app-server-v2`, the only server protocol attn speaks. SDK 0.7.0
-breaks 0.3.0 to 0.6.0 declarations: `protocol` is `"attn-app-server-v2"`,
-`initialize` keeps only `server`, and `abilities` replaces `targets` and
-`conversationWatch`. The daemon handles direct input, status and model
-discovery. The plugin prepares native terminal views with the host's
-`conversation_id` and optional `execution_target`. A server view does not use
-`DriverRun` reports, `sessionClosed` or `recover`; the server owns the conversation.
-
-`server` cannot be combined with `deliver`, `compact`, `models`,
-`stateReporting`, `attributedInput` or `safeDuringQuestion`. The SDK negotiates
-`server_binding`; an older daemon refuses that capability clearly. This addition
-does not change API 7 for existing plugins.
-
-`attn guide writing-harness-plugins` describes the declaration, RPC contract
-and install recipe.
-`examples/plugins/sample-server` prepares views of a server speaking
-`attn-app-server-v2` and runs
-against the repository's fake app-server in the stack verification.
-
-A plugin disconnect leaves an established server binding usable. After a daemon
-restart, existing sessions wait for the owning plugin to register again. Input
-never falls back to the terminal, including for an open session with no view.
-Attn refuses uninstall while the plugin owns an open server session.
+`agent_tools`: `{url, credential, description}`. The guide's "Give the
+harness attn's tools" says how the harness uses them.
 
 ## Hook worktree creation
 

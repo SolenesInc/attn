@@ -1267,8 +1267,8 @@ fn sidebar_automations(dark: bool) {
     sessions.push(Session {
         label: "Sheriff: land drive".into(),
         state_since: "2026-09-26T10:00:00Z".into(),
-        automation: Some(auto(4, "sigma sheriff", "r-4")),
-        ..session("auto-sigma", "idle")
+        automation: Some(auto(4, "docs sheriff", "r-4")),
+        ..session("auto-docs", "idle")
     });
     sessions.push(Session {
         label: "Land feature map".into(),
@@ -1307,7 +1307,7 @@ fn sidebar_automations(dark: bool) {
         ("auto-d1", "91", "Sheriff", "p-a1", "auto-sheriff"),
         ("auto-d2", "92", "Feature map audit", "p-a2", "auto-audit"),
         ("auto-d3", "93", "Review main", "p-a3", "auto-review"),
-        ("auto-d4", "94", "sigma sheriff", "p-a4", "auto-sigma"),
+        ("auto-d4", "94", "docs sheriff", "p-a4", "auto-docs"),
         ("auto-d5", "95", "land drive", "p-a5", "auto-land"),
     ] {
         desktops.push(Desktop {
@@ -2606,7 +2606,7 @@ fn settings_agents(dark: bool) {
     snap(&mut world, "settings-agents", dark);
 }
 
-/// The Agents page's chat accounts: Claude signed in, ChatGPT signing in on its page.
+/// The Agents page's chat accounts: Claude signed in, ChatGPT signing in in a terminal.
 fn settings_chat_accounts(dark: bool) {
     let mut world = settings_world(
         dark,
@@ -2617,8 +2617,8 @@ fn settings_chat_accounts(dark: bool) {
         |daemon| {
             let mut list = attn_testkit::built_in_harnesses();
             list.push(attn_protocol::Harness {
-                id: "sigma".into(),
-                name: "Sigma".into(),
+                id: "opencode".into(),
+                name: "OpenCode".into(),
                 installation: "installed".into(),
                 offered: true,
                 chat: true,
@@ -2627,7 +2627,7 @@ fn settings_chat_accounts(dark: bool) {
             daemon.set_harnesses(list);
             daemon.on("chat_providers", |_| {
                 message(attn_protocol::ChatProvidersResultMessage {
-                    agent: "sigma".into(),
+                    agent: "opencode".into(),
                     providers: Some(vec![
                         attn_protocol::ChatProvider {
                             id: "claude".into(),
@@ -2663,7 +2663,7 @@ fn settings_chat_accounts(dark: bool) {
                         provider: "openai".into(),
                         flow: "flow-1".into(),
                         phase: "waiting".into(),
-                        url: Some("https://auth.example.com/authorize".into()),
+                        command: Some(vec!["codex".into(), "login".into()]),
                         ..Default::default()
                     }),
                     success: true,
@@ -2673,7 +2673,7 @@ fn settings_chat_accounts(dark: bool) {
         },
     );
     world.settle();
-    let row = "settings.accounts.home.sigma.openai";
+    let row = "settings.accounts.home.opencode.openai";
     world.gesture(|app| app.update(|_, tx| tx.scroll_into_view_in("settings.body", row)));
     snap(&mut world, "settings-chat-accounts", dark);
     click(&mut world, Target::key(format!("{row}.sign_in")));
@@ -4305,7 +4305,7 @@ fn analytics_populated(dark: bool, smallest: bool, chosen: Chosen) {
             model: Some("claude-opus-5-5".into()),
             model_requested: Some("opus".into()),
             build: build.clone(),
-            experimental: vec!["asks_enabled".into(), "sigma_enabled".into()],
+            experimental: vec!["asks_enabled".into(), "chat_agents_enabled".into()],
             ..attn_protocol::VentContext::default()
         },
         ..attn_protocol::Vent::default()
@@ -4967,7 +4967,7 @@ The daemon reads each harness's hooks and its transcript. A session that ended i
 
 - [x] Claude Code reports every turn through hooks
 - [x] Codex reports through hooks and its transcript
-- [ ] Sigma: decide whether screen reading is enough
+- [ ] OpenCode: decide whether screen reading is enough
 
 > The queue never moves you while you are typing.
 
@@ -4988,7 +4988,7 @@ func next(waiting []Session) Session {
 | --- | --- | --- |
 | Claude Code | Hooks | Transcript |
 | Codex | Hooks, transcript | Screen |
-| Sigma | Server events | Screen |
+| OpenCode | Chat events | Screen |
 
 ## Flow
 
@@ -5994,8 +5994,8 @@ fn route_picker_callers(dark: bool) {
     );
 }
 
-/// Background agents' picker on a home whose Sigma is signed in to Claude and signed out of
-/// ChatGPT, with Codex missing: None chosen, Claude's models on Sigma, and ChatGPT's sign-in in
+/// Background agents' picker on a home whose OpenCode is signed in to Claude and signed out of
+/// ChatGPT, with Codex missing: None chosen, Claude's models on OpenCode, and ChatGPT's sign-in in
 /// place of its models.
 fn background_provider_picker(dark: bool) {
     for (state, downs) in [("none", 0), ("ready", 1), ("setup", 2)] {
@@ -6013,8 +6013,8 @@ fn background_provider_picker(dark: bool) {
                 let mut list = attn_testkit::built_in_harnesses();
                 list[1].installation = "missing".into();
                 list.push(attn_protocol::Harness {
-                    id: "sigma".into(),
-                    name: "Sigma".into(),
+                    id: "opencode".into(),
+                    name: "OpenCode".into(),
                     installation: "installed".into(),
                     offered: true,
                     chat: true,
@@ -6035,12 +6035,12 @@ fn background_provider_picker(dark: bool) {
                     kind: id.into(),
                     status: status.into(),
                     logo: Some(format!("mark-{id}")),
-                    sign_in: vec!["browser".into()],
+                    sign_in: vec!["terminal".into()],
                     ..attn_protocol::ChatProvider::default()
                 };
                 daemon.on("chat_providers", move |_| {
                     message(attn_protocol::ChatProvidersResultMessage {
-                        agent: "sigma".into(),
+                        agent: "opencode".into(),
                         providers: Some(vec![
                             provider("claude", "Claude", "ready"),
                             provider("openai", "ChatGPT", "signed_out"),
@@ -6051,7 +6051,7 @@ fn background_provider_picker(dark: bool) {
                 });
                 daemon.on("harness_models", |r: &Request| {
                     let model = |provider: &str, id: &str, name: &str, tier: &str| HarnessModel {
-                        harness: "sigma".into(),
+                        harness: "opencode".into(),
                         provider: provider.into(),
                         id: format!("{provider}/{id}"),
                         name: name.into(),
@@ -9225,7 +9225,7 @@ fn markdown_reader(dark: bool) {
     snap(&mut world, "markdown-reader", dark);
 }
 
-/// A Sigma chat beside agent `a`, the chat's tile active, its rows those `load` sends; its work
+/// An OpenCode chat beside agent `a`, the chat's tile active, its rows those `load` sends; its work
 /// row's calls answer `calls` when it unfolds.
 fn chat_beside(dark: bool, load: Value, calls: Value) -> World {
     chat_beside_answering(dark, load, calls, |_| {})
@@ -9240,7 +9240,7 @@ fn chat_beside_answering(
 ) -> World {
     let mut state = initial(dark, pane("c"), vec![]);
     let chat = Session {
-        agent: "sigma".into(),
+        agent: "opencode".into(),
         label: "Chat about the parser".into(),
         ..session("chat", "idle")
     };
@@ -9279,7 +9279,7 @@ fn chat_timeline(rows: Value, state: Value) -> Value {
 
 fn chat_state(status: &str) -> Value {
     json!({"status": status, "since": 0, "model": {"provider": "anthropic", "model": "claude-opus-5-5", "effort": "high"},
-           "cwd": "/repo", "auto": false, "approvals": [], "inbox": [], "jobs": [], "tokens": 48210})
+           "inbox": [], "tokens": 48210})
 }
 
 fn chat_call(id: &str, kind: &str, name: &str, subject: &str, status: &str) -> Value {
@@ -9310,7 +9310,6 @@ fn chat_tile(dark: bool) {
         run
     ]);
     let rows = json!([
-        {"_tag": "notice", "id": "n1", "entry": 0, "event": "started", "text": "Started with claude-opus-5-5"},
         {"_tag": "user", "id": "u1", "entry": 1, "text": "The parser drops the last token of a file with no trailing newline. Can you fix it?"},
         {"_tag": "work", "id": "w1", "from": 2, "to": 5, "calls": {"read": 1, "edit": 1, "execute": 1}, "files": 1, "ms": 16000},
         {"_tag": "assistant", "id": "a1", "entry": 6, "text": CHAT_ANSWER},
@@ -9338,7 +9337,7 @@ fn chat_tile(dark: bool) {
     snap(&mut world, "chat-tile", dark);
 }
 
-/// The official marks Sigma's providers carry, served by the hash each provider names.
+/// The official marks chat providers carry, served by the hash each provider names.
 fn serve_marks(daemon: &Daemon) {
     daemon.on("harness_logo", |r: &Request| {
         let (view, body) = match r["hash"].as_str().unwrap_or_default() {
@@ -9386,8 +9385,8 @@ fn chat_model_picker(dark: bool) {
             chat_beside_answering(dark, chat_timeline(rows, chat), json!([]), |daemon| {
                 let mut list = attn_testkit::built_in_harnesses();
                 list.push(attn_protocol::Harness {
-                    id: "sigma".into(),
-                    name: "Sigma".into(),
+                    id: "opencode".into(),
+                    name: "OpenCode".into(),
                     installation: "installed".into(),
                     offered: true,
                     chat: true,
@@ -9407,12 +9406,12 @@ fn chat_model_picker(dark: bool) {
                     kind: id.into(),
                     status: status.into(),
                     logo: Some(format!("mark-{id}")),
-                    sign_in: vec!["browser".into()],
+                    sign_in: vec!["terminal".into()],
                     ..attn_protocol::ChatProvider::default()
                 };
                 daemon.on("chat_providers", move |_| {
                     message(attn_protocol::ChatProvidersResultMessage {
-                        agent: "sigma".into(),
+                        agent: "opencode".into(),
                         providers: Some(vec![
                             provider("claude", "Claude", "ready"),
                             provider("openai", "ChatGPT", "ready"),
@@ -9425,7 +9424,7 @@ fn chat_model_picker(dark: bool) {
                 daemon.on("harness_models", |r: &Request| {
                     let model = |provider: &str, id: &str, name: &str, default: Option<&str>| {
                         HarnessModel {
-                            harness: "sigma".into(),
+                            harness: "opencode".into(),
                             provider: provider.into(),
                             id: format!("{provider}/{id}"),
                             family: Some(id.into()),
@@ -9490,11 +9489,11 @@ fn chat_tile_signed_out(dark: bool) {
     let mut state = chat_state("idle");
     state["model"]["provider"] = json!("claude");
     let mut world = chat_beside_answering(dark, chat_timeline(rows, state), json!([]), |daemon| {
-        offer_sigma(daemon);
+        offer_opencode(daemon);
         serve_marks(daemon);
         daemon.on("chat_providers", |_| {
             message(attn_protocol::ChatProvidersResultMessage {
-                agent: "sigma".into(),
+                agent: "opencode".into(),
                 providers: Some(vec![attn_protocol::ChatProvider {
                     logo: Some("mark-claude".into()),
                     id: "claude".into(),
@@ -9514,14 +9513,12 @@ fn chat_tile_signed_out(dark: bool) {
     snap(&mut world, "chat-tile-signed-out", dark);
 }
 
-/// The model picker's setup of a chat's provider, one picture per step: signed out, the page open
-/// in the browser, a code to paste, not installed, downloading, signing in in a terminal,
-/// checking the account, and done, on the provider's models.
+/// The model picker's setup of a chat's provider, one picture per step: signed out, not
+/// installed, downloading, signing in in a terminal, checking the account once its command
+/// exits, and done, on the provider's models.
 fn chat_setup(dark: bool) {
     let steps = [
         "sign-in",
-        "waiting",
-        "code",
         "download",
         "downloading",
         "terminal",
@@ -9550,28 +9547,23 @@ fn chat_setup(dark: bool) {
             tap(&mut world, Key::Enter);
         }
         match step {
-            "code" => {
-                world.gesture(|app| app.type_text("4/0AVG7fiQ"));
-                world.settle();
-            }
-            "checking" => {
-                world.gesture(|app| app.type_text("4/0AVG7fiQ"));
-                world.settle();
-                tap(&mut world, Key::Enter);
-            }
-            "terminal" => sign_in_shell(&mut world),
+            "terminal" => sign_in_shell(&mut world, ""),
+            "checking" => sign_in_shell(
+                &mut world,
+                "4/0AVG7fiQ\r\nSigned in as me@example.com\r\n\x1b]133;D;0\x07\x1b]133;A\x07$ ",
+            ),
             _ => {}
         }
         snap(&mut world, &name, dark);
     }
 }
 
-/// A home that offers Sigma, whose chats' pickers list its providers.
-fn offer_sigma(daemon: &Daemon) {
+/// A home that offers OpenCode, whose chats' pickers list its providers.
+fn offer_opencode(daemon: &Daemon) {
     let mut list = attn_testkit::built_in_harnesses();
     list.push(attn_protocol::Harness {
-        id: "sigma".into(),
-        name: "Sigma".into(),
+        id: "opencode".into(),
+        name: "OpenCode".into(),
         installation: "installed".into(),
         offered: true,
         chat: true,
@@ -9586,10 +9578,10 @@ fn offer_sigma(daemon: &Daemon) {
     daemon.set_harnesses(list);
 }
 
-/// What the home answers in `chat_setup`'s `step`: Sigma, whose provider Claude is signed out
+/// What the home answers in `chat_setup`'s `step`: OpenCode, whose provider Claude is signed out
 /// or not installed, and the sign-in or download that step shows.
 fn setup_answers(daemon: &Daemon, step: &'static str) {
-    offer_sigma(daemon);
+    offer_opencode(daemon);
     serve_marks(daemon);
     let claude = |status: &str| {
         let listed = attn_protocol::ChatProvider {
@@ -9599,18 +9591,11 @@ fn setup_answers(daemon: &Daemon, step: &'static str) {
             status: status.into(),
             logo: Some("mark-claude".into()),
             can_install: Some(true),
-            sign_in: vec![
-                if step == "terminal" {
-                    "terminal"
-                } else {
-                    "browser"
-                }
-                .into(),
-            ],
+            sign_in: vec!["terminal".into()],
             ..attn_protocol::ChatProvider::default()
         };
         attn_testkit::Answer::Reply(message(attn_protocol::ChatProvidersResultMessage {
-            agent: "sigma".into(),
+            agent: "opencode".into(),
             providers: Some(vec![listed]),
             success: true,
             ..attn_protocol::ChatProvidersResultMessage::new()
@@ -9624,7 +9609,7 @@ fn setup_answers(daemon: &Daemon, step: &'static str) {
     daemon.answer_in_turn("chat_providers", [claude(first), claude("ready")]);
     daemon.on("harness_models", |r: &Request| {
         let model = |id: &str, name: &str, default: Option<&str>| HarnessModel {
-            harness: "sigma".into(),
+            harness: "opencode".into(),
             provider: "claude".into(),
             id: format!("claude/{id}"),
             family: Some(id.into()),
@@ -9653,10 +9638,7 @@ fn setup_answers(daemon: &Daemon, step: &'static str) {
                 provider: "claude".into(),
                 flow: "flow-1".into(),
                 phase: phase.into(),
-                url: (phase == "waiting" && step != "terminal")
-                    .then(|| "https://claude.ai/oauth/authorize?code=true".into()),
-                paste: (step == "code").then(|| "code".into()),
-                command: (phase == "waiting" && step == "terminal")
+                command: (phase == "waiting")
                     .then(|| vec!["claude".into(), "auth".into(), "login".into()]),
                 message: (phase == "succeeded").then(|| "me@example.com".into()),
                 ..Default::default()
@@ -9671,9 +9653,6 @@ fn setup_answers(daemon: &Daemon, step: &'static str) {
         "waiting"
     };
     daemon.on("chat_sign_in", move |_| sign_in(first));
-    daemon.on("chat_sign_in_answer", move |request| {
-        (!request["pasted"].is_null()).then(|| sign_in("verifying"))
-    });
     daemon.answer_in_turn("chat_install", [attn_testkit::Answer::Hold]);
     daemon.on("attach_session", |r: &Request| {
         message(attn_protocol::AttachResultMessage {
@@ -9686,8 +9665,8 @@ fn setup_answers(daemon: &Daemon, step: &'static str) {
 }
 
 /// The home starts the sign-in's shell, bound to Claude's sign-in, and the shell runs
-/// `claude auth login`.
-fn sign_in_shell(world: &mut World) {
+/// `claude auth login` and then prints `after`.
+fn sign_in_shell(world: &mut World, after: &str) {
     world.daemon.emit(attn_protocol::SessionRegisteredMessage {
         session: Session {
             id: "sess-sign-in".into(),
@@ -9707,7 +9686,7 @@ fn sign_in_shell(world: &mut World) {
                 ask_id: None,
                 move_check: None,
                 chat_sign_in: Some(attn_protocol::ChatSignInPlace {
-                    agent: "sigma".into(),
+                    agent: "opencode".into(),
                     provider: "claude".into(),
                 }),
                 session_id: "sess-sign-in".into(),
@@ -9719,95 +9698,32 @@ fn sign_in_shell(world: &mut World) {
     write_to(
         world,
         "rt-sign",
-        "\x1b]133;A\x07$ \x1b]133;B\x07claude auth login\r\n\x1b]133;C\x07Opening the sign-in page in your browser…\r\n\r\nIf it does not open, visit:\r\nhttps://claude.ai/oauth/authorize?code=true&client_id=9d1c250a\r\n\r\nPaste code here if prompted > ",
+        &format!(
+            "\x1b]133;A\x07$ \x1b]133;B\x07claude auth login\r\n\x1b]133;C;cmdline_url=claude%20auth%20login\x07Opening the sign-in page in your browser…\r\n\r\nIf it does not open, visit:\r\nhttps://claude.ai/oauth/authorize?code=true&client_id=9d1c250a\r\n\r\nPaste code here if prompted > {after}"
+        ),
     );
 }
 
 fn chat_tile_working(dark: bool) {
-    let mut state = chat_state("waiting");
-    state["approvals"] = json!([{"approval": "ap1", "call": "c5", "kind": "execute", "name": "bash", "subject": "rm -rf target", "at": 0}]);
-    state["jobs"] = json!([{"id": "j1", "kind": "command", "title": "cargo watch", "call": "c4"}]);
-    let mut waits = chat_call("c5", "execute", "bash", "rm -rf target", "waiting");
-    waits["summary"] = json!("Clear the build cache");
+    let mut state = chat_state("working");
+    state["since"] = json!(null);
+    let mut clears = chat_call("c4", "execute", "bash", "rm -rf target", "done");
+    clears["summary"] = json!("Clear the build cache");
     let rows = json!([
         {"_tag": "user", "id": "u1", "entry": 1, "text": "Clean the build and run the suite again."},
         {"_tag": "reasoning", "id": "r1", "text": "The cache holds stale artifacts from the old parser."},
-        chat_call("c4", "execute", "bash", "cargo watch -x test", "running"),
-        waits,
-        {"_tag": "assistant", "id": "a1", "text": "I'll clear the cache first, then", "streaming": true},
+        clears,
+        chat_call("c5", "execute", "bash", "cargo test --workspace", "running"),
+        {"_tag": "assistant", "id": "a1", "text": "The cache is clear, so the suite runs on a fresh build", "streaming": true},
     ]);
     let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
     snap(&mut world, "chat-tile-working", dark);
 }
 
-/// A chat's background jobs over its composer: while a command holds the run, and while the
-/// chat is idle with the keyboard on one of more jobs than the list shows at once.
-fn chat_jobs(dark: bool) {
-    let background = |id: &str, subject: &str, state: &str| {
-        let mut call = chat_call(id, "execute", "bash", subject, "done");
-        call["background"] = json!(state);
-        call
-    };
-    let command = |id: &str, title: &str, call: &str| json!({"id": id, "by": "sigma", "kind": "command", "title": title, "call": call});
-    let scout = json!({"id": "/root/scout", "by": "sigma", "kind": "agent", "title": "scout", "call": "c0", "conversation": "w1"});
-    let working_rows = json!([
-        {"_tag": "user", "id": "u1", "entry": 1, "text": "Start the dev server, then run the whole suite."},
-        background("c1", "bun run dev", "working"),
-        {"_tag": "assistant", "id": "a1", "entry": 4, "text": "The dev server is up on port 4310. Running the suite now."},
-        chat_call("c9", "execute", "bash", "cargo test --workspace", "running"),
-    ]);
-    let mut working = chat_state("working");
-    working["since"] = json!(null);
-    working["jobs"] = json!([command("1", "bun run dev", "c1"), scout]);
-    let mut world = chat_beside(dark, chat_timeline(working_rows, working), json!([]));
-    snap(&mut world, "chat-jobs-working", dark);
-
-    let idle_rows = json!([
-        {"_tag": "user", "id": "u1", "entry": 1, "text": "Start the dev server and the watchers, then build the docs."},
-        background("c1", "bun run dev", "working"),
-        background("c2", "cargo watch -x 'test -p parser'", "working"),
-        background("c3", "bun run docs:build", "done"),
-        background("c4", "scripts/sync-fixtures.sh --all", "failed"),
-        background("c5", "tail -f /var/log/app.log", "stopped"),
-        {"_tag": "inbound", "id": "i1", "entry": 9, "source": "job", "name": "bun run docs:build", "status": "done", "text": "The background command \"bun run docs:build\" completed."},
-        {"_tag": "assistant", "id": "a1", "entry": 10, "text": "The docs are built. The dev server and the watchers are still running."},
-    ]);
-    let mut idle = chat_state("idle");
-    idle["jobs"] = json!([
-        command("1", "bun run dev", "c1"),
-        command("2", "cargo watch -x 'test -p parser'", "c2"),
-        command(
-            "6",
-            "while true; do curl -fsS http://127.0.0.1:4310/health || echo down; sleep 5; done",
-            "c6"
-        ),
-        json!({"id": "t-81", "by": "Claude Code", "kind": "command", "title": "pnpm --dir website dev --port 4320", "call": "c7"}),
-        command("7", "bun run storybook", "c8"),
-        command("8", "docker compose up postgres", "c10"),
-        command(
-            "9",
-            "stripe listen --forward-to localhost:4310/hooks",
-            "c11"
-        ),
-        scout,
-    ]);
-    let mut world = chat_beside(dark, chat_timeline(idle_rows, idle), json!([]));
-    for _ in 0..3 {
-        world.gesture(|app| {
-            app.key(KeyEvent {
-                key: Key::Up,
-                mods: Mods::default(),
-            })
-        });
-    }
-    world.settle();
-    snap(&mut world, "chat-jobs-idle", dark);
-}
-
 fn chat_tile_opening(dark: bool) {
     let mut state = initial(dark, pane("c"), vec![]);
     state.sessions.get_or_insert_default().push(Session {
-        agent: "sigma".into(),
+        agent: "opencode".into(),
         ..session("chat", "idle")
     });
     if let Some(desktops) = state.desktops.as_mut() {
@@ -12066,7 +11982,6 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("chat_tile_signed_out", || chat_tile_signed_out(dark));
         scene("chat_setup", || chat_setup(dark));
         scene("chat_tile_opening", || chat_tile_opening(dark));
-        scene("chat_jobs", || chat_jobs(dark));
         scene("chat_model_picker", || chat_model_picker(dark));
         scene("snooze_menu", || snooze_menu(dark));
         scene("rename_session", || rename_session(dark));

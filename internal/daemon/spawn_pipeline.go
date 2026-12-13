@@ -167,7 +167,7 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 			return nil, &spawnRejection{err: err}
 		}
 	}
-	if conversation := protocol.Deref(msg.ResumeSessionID); conversation != "" && hasPluginDriver && !pluginDriver.Capabilities["resume"] && !pluginDriver.Capabilities["server_binding"] {
+	if conversation := protocol.Deref(msg.ResumeSessionID); conversation != "" && hasPluginDriver && !pluginDriver.Capabilities["resume"] {
 		return nil, &spawnRejection{err: fmt.Errorf("agent %q cannot pick up conversation %s: its driver does not support resume", agent, conversation)}
 	}
 	profile, err := d.liveLaunchProfile(msg.ProfileID)
@@ -369,13 +369,6 @@ func (d *Daemon) resolveSpawnIntent(ctx context.Context, req *spawnRequest) (*sp
 			plan.rollback(d, msg.ID)
 			return nil, &spawnRejection{err: err}
 		}
-	}
-	if target := strings.TrimSpace(protocol.Deref(msg.ExecutionTarget)); target != "" {
-		if _, ok := d.targetsOf(req.agent); !ok {
-			plan.rollback(d, msg.ID)
-			return nil, &spawnRejection{err: fmt.Errorf("agent %q has no execution targets", req.agent)}
-		}
-		plan.spawnOpts.ExecutionTarget = target
 	}
 	if launch := req.policy.unattendedLaunch; !launch.IsZero() {
 		if err := launch.Validate(); err != nil {

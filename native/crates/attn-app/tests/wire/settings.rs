@@ -826,7 +826,7 @@ fn an_acknowledgement_leaves_what_was_typed_since_and_does_not_write_it() {
 
 #[test]
 fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_saves_both_ways() {
-    let (daemon, _) = accepting(&[("sigma_enabled", "true")]);
+    let (daemon, _) = accepting(&[("chat_agents_enabled", "true")]);
     let mut world = World::start(daemon);
     open(&mut world);
     click(&mut world, "settings.nav.experimental");
@@ -842,7 +842,7 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
         })
         .filter_map(|n| n.name)
         .collect();
-    assert!(groups.contains(&"Agents, 1 of 4 on".to_owned()));
+    assert!(groups.contains(&"Agents, 1 of 3 on".to_owned()));
     for promoted in ["asks_enabled", "analytics.enabled", "artifacts_enabled"] {
         assert!(
             world

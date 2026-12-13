@@ -33,15 +33,6 @@ not edit.
    lint ran on the checkout, not on those commits.
 2. Read each changed function outside `internal/harness/internal/` whole,
    skipping generated files.
-   - For `internal/harness/appserver/`, judge against the `attn-app-server-v2`
-     protocol it implements for Sigma and every server-backed plugin.
-     Wire-protocol work, such as building `provider/id` from `models/list`,
-     belongs there. Behavior specific to Sigma belongs in
-     `internal/harness/internal/sigma/`. Shared server behavior belongs in
-     `appserver/` only when
-     [Writing a harness plugin](../../../docs/guide/reference/writing-harness-plugins.md)
-     documents it and, for anything beyond the required calls, a declared
-     ability gates it.
    - For per-harness hook adapters in `cli/attn/src/hooks/` (`claude.rs`,
      `codex.rs`), check that they translate harness payloads into the existing
      neutral evidence messages. Shared files in `cli/attn/src/hooks/` are
@@ -73,8 +64,7 @@ not edit.
      `internal/fakeagent/`.
 4. For each field harnesses fill that the change adds, removes, or gives a new
    meaning, list the adapters that set it. Search
-   `internal/harness/internal/` and `internal/harness/appserver/`. When only
-   one adapter sets the field, generic code that depends on it is a
+   `internal/harness/internal/`. When only one adapter sets the field, generic code that depends on it is a
    single-implementer part, which the contract allows only with the user's
    approval.
 5. For each new or changed contract member, check test and plugin-doc coverage:
@@ -82,38 +72,34 @@ not edit.
      `Conversation` handles, confirm that
      `TestEveryHarnessAnswersTheContractWithItsFake`
      (`internal/daemon/harness_conformance_wire_test.go`) exercises it,
-     including any changed meaning, across Claude Code, Codex, Sigma, and a
-     terminal plugin (`house`). Because that test has no server-backed plugin
-     row, also check wire test coverage for server-backed plugins when the
-     member applies to them.
+     including any changed meaning, across Claude Code, Codex, the chats over
+     ACP, and a terminal plugin (`house`).
    - For any other part of the contract, name the wire tests that cover each
-     kind of harness (including `eachAppServer` for Sigma and server-backed
-     plugins), and report any kind none of them covers.
+     kind of harness, and report any kind none of them covers.
    - When plugins supply or rely on the member, check that
      [Writing a harness plugin](../../../docs/guide/reference/writing-harness-plugins.md)
      matches the code.
 
 ## Test each lead against every harness
 
-For each lead in generic code, work out what the code does for five harnesses:
-Claude Code, Codex, Sigma, a plugin harness that runs in a terminal, and a
-server-backed plugin. Start with the `Facts` field or optional part that
+For each lead in generic code, work out what the code does for four harnesses:
+Claude Code, Codex, a chat over ACP, and a plugin harness that runs in a
+terminal. Start with the `Facts` field or optional part that
 decides which harnesses reach the code at all. Then read each adapter's side
-instead of assuming it. All four Go adapters live in
-`internal/harness/internal/` (`claude`, `codex`, `sigma`, and `plugin`), and
-Sigma and server-backed plugins share `internal/harness/appserver/`. For the
+instead of assuming it. The Go adapters live in
+`internal/harness/internal/` (`claude`, `codex`, `acp`, and `plugin`). For the
 plugin process itself, read its checkout when you have one, and otherwise read
 the fake harnesses in `internal/fakeagent/`. Code whose rule holds for all
-five without knowing which harness it has is not a leak. Display-only
+four without knowing which harness it has is not a leak. Display-only
 formatting that degrades cleanly for any value shape, such as omitting a
 repeated provider label from the start of an id, is not a leak either. Code
 that is right for some harnesses and wrong for others is a finding, even when
 no test fails today.
 
-The five differ most in how attn learns what they do and how they live across
+The four differ most in how attn learns what they do and how they live across
 machines. Claude Code and Codex report through CLI hooks and a transcript file,
-and Codex also runs a server. Sigma and server-backed plugins report
-over `attn-app-server-v2` and keep conversations in the server. A terminal
+and Codex also runs a server. A chat over ACP reports over ACP from the
+harness host and keeps its rows in attn's chat log. A terminal
 plugin may report nothing but its screen. Any harness can have a missing
 executable, and a plugin harness can be unregistered after a restart or owned
 by another plugin on an outpost. Code that reads state, delivers input, caches
@@ -164,18 +150,17 @@ Apply every rule below to the changed code anyway.
 
 | Do not | Example | What else guards it |
 | --- | --- | --- |
-| Branch on a harness id in code, a migration, or an app view | A migration that joins `provider/model` for Sigma but not for plugins | `harnesslint` for built-in ids, this review for plugin names and migrations |
+| Branch on a harness id in code, a migration, or an app view | A migration that joins `provider/model` for one built-in harness but not for plugins | `harnesslint` for built-in ids, this review for plugin names and migrations |
 | Gate generic behavior on an option or fact only one kind of harness sets | `Options.Provider` marked the harnesses that took a separate provider, and attn joined it to the model for them | This review. A single-implementer part needs the user's approval |
-| Rewrite stored data a harness owns in a migration that assumes one shape for it | A migration cannot read catalogs. Its rewrite is safe when, for every harness, the new value is what attn launched before. Joining a saved provider and model gives Sigma's old launch name, and a wrong name for a plugin whose ids do not start with the provider | This review |
+| Rewrite stored data a harness owns in a migration that assumes one shape for it | A migration cannot read catalogs. Its rewrite is safe when, for every harness, the new value is what attn launched before. Joining a saved provider and model gives one harness's old launch name, and a wrong name for a plugin whose ids do not start with the provider | This review |
 | Work out in the app what the catalog already pushes, or read the catalog before it loads | The app split saved models at the first `/` to find a provider (`settings/route.rs`), and deep links acted before `state.facts.harnesses_loaded` was true (eadc651ef) | `harnesslint` for literals, this review otherwise |
-| Put Sigma-only or undocumented protocol behavior into `internal/harness/appserver/`, or skip an ability gate for optional behavior | Every server-backed plugin shares `appserver`. Uncontracted event kinds, fields, or defaults break other `attn-app-server-v2` servers or drift from `writing-harness-plugins.md` | `harnesslint` for `"sigma"` literals, this review otherwise |
 
 ### Prompts, docs, and tests
 
 | Do not | Example | What else guards it |
 | --- | --- | --- |
 | Write a prompt, skill, or doc for every agent that assumes one harness | A product prompt that tells every agent to use a tool, file, or skill directory only one harness has | This review |
-| Test generic behavior with one harness's fake | A wire test for delivery that drives only the Claude Code fake proves nothing for server-backed harnesses. Drive a fake of each kind the behavior differs for (`eachAppServer`, plugin fakes), or use the conformance test | This review |
+| Test generic behavior with one harness's fake | A wire test for delivery that drives only the Claude Code fake proves nothing for chats over ACP. Drive a fake of each kind the behavior differs for (`chatFakes`, plugin fakes), or use the conformance test | This review |
 
 ## Report
 

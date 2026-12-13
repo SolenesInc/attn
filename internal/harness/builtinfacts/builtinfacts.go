@@ -9,7 +9,6 @@ import (
 	"github.com/victorarias/attn/internal/harness/internal/acpdef"
 	"github.com/victorarias/attn/internal/harness/internal/claude"
 	"github.com/victorarias/attn/internal/harness/internal/codex"
-	"github.com/victorarias/attn/internal/harness/internal/sigma"
 )
 
 func FactsFor(id harness.ID) (harness.Facts, bool) {
@@ -37,7 +36,7 @@ func IDs() []harness.ID {
 }
 
 func allFacts() []harness.Facts {
-	facts := []harness.Facts{claude.Facts(), codex.Facts(), sigma.Facts()}
+	facts := []harness.Facts{claude.Facts(), codex.Facts()}
 	for _, def := range acpdef.Definitions {
 		facts = append(facts, def.Facts())
 	}

@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -27,6 +28,8 @@ type chatRow struct {
 	Outcome   string `json:"outcome"`
 	Message   string `json:"message"`
 	Reason    string `json:"reason"`
+	From      int64  `json:"from"`
+	To        int64  `json:"to"`
 	RequestID string `json:"requestId"`
 	Withdrawn []struct {
 		Text string `json:"text"`
@@ -138,71 +141,68 @@ func (s *chatScreen) entries() []int64 {
 	return entries
 }
 
-func chatSession(t *testing.T, w *world, app *testworld.Peer) (string, string, *fakeagent.AppServer) {
+func chatTurn(t *testing.T, app *testworld.Peer, session, request, words string) {
 	t.Helper()
-	session, server := sigmaChat(t, w, app)
-	server.Started(session)
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	return session, session, server
+	mark := len(app.Log())
+	requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: words}))
+	working := testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 }
 
-func bashCall(output string) fakeagent.ServerToolCall {
-	return fakeagent.ServerToolCall{Name: "bash", Input: map[string]any{"command": "make test"}, Output: output}
+func idleChat(t *testing.T, w *world, app *testworld.Peer) string {
+	t.Helper()
+	return acpChatFake(fakeagent.ClaudeChat).idle(t, w, app)
+}
+
+func allChatRows(t *testing.T, app *testworld.Peer, session string) int {
+	t.Helper()
+	return len(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows)
 }
 
 func TestACourierSendsAheadOnlyWithinItsBudgetAndCatchesASilentScreenUpInOneChange(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
+	w := newWorld(t, fakeagent.ClaudeChat)
 	app := w.App()
-	session, conversation, server := chatSession(t, w, app)
+	session := idleChat(t, w, app)
 
 	screen := watchChat(t, app, session, "screen-1", nil)
 	unacknowledged := len(screen.next().Load)
-	opened := len(screen.rows)
-	const calls = 40
-	for i := range calls {
-		server.ToolCall(conversation, bashCall(testworld.Incompressible(uint64(i), 1700)))
+	for i := range 4 {
+		chatTurn(t, app, session, "words-"+strconv.Itoa(i), testworld.Incompressible(uint64(i), 9000))
 	}
-	sent := server.TimelineHeld(conversation)
-
-	for screen.n < sent-1 {
+	for unacknowledged < courier.SendAhead {
+		if screen.n >= courier.MessagesAhead {
+			t.Fatalf("the courier sent %d messages with %d bytes unacknowledged, want the %d-byte budget reached first", screen.n, unacknowledged, courier.SendAhead)
+		}
 		unacknowledged += len(screen.next().Load)
 	}
-	if unacknowledged >= courier.SendAhead {
-		t.Errorf("the owner asked for message %d with %d bytes unacknowledged, past the %d-byte budget", sent, unacknowledged, courier.SendAhead)
-	}
-	if unacknowledged += len(screen.next().Load); unacknowledged < courier.SendAhead {
-		t.Errorf("the server held a change with %d bytes unacknowledged, under the %d-byte budget", unacknowledged, courier.SendAhead)
-	}
 
-	screen.ack(sent)
+	held := screen.n
+	screen.ack(held)
 	caughtUp := screen.next()
-	if caughtUp.N != sent+1 || caughtUp.Fresh {
-		t.Fatalf("after the screen acknowledged %d it got n %d fresh %v, want one change numbered %d", sent, caughtUp.N, caughtUp.Fresh, sent+1)
+	if caughtUp.N != held+1 || caughtUp.Fresh {
+		t.Fatalf("after the screen acknowledged %d it got n %d fresh %v, want one change numbered %d", held, caughtUp.N, caughtUp.Fresh, held+1)
 	}
-	if got, want := len(screen.rows), opened+2*calls; got != want {
+	if got, want := len(screen.rows), allChatRows(t, app, session); got != want {
 		t.Errorf("one change after the acknowledgement left the screen with %d rows, want every row of the chat, %d", got, want)
 	}
 }
 
-func TestWithChatAgentsOnACourierSendsAScreenThatFallsBehindAtMostItsMessagesAheadAndThenOneChange(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
+func TestACourierSendsAScreenThatFallsBehindAtMostItsMessagesAheadAndThenOneChange(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
 	app := w.App()
-	setSetting(t, app, "chat_agents_enabled", "true")
-	session, conversation, server := chatSession(t, w, app)
+	session := idleChat(t, w, app)
 
 	screen := watchChat(t, app, session, "screen-1", nil)
 	screen.next()
-	opened := len(screen.rows)
-	for range courier.MessagesAhead - 1 {
-		server.ToolCall(conversation, bashCall("ok"))
-		screen.next()
+	for i := 0; screen.n < courier.MessagesAhead; i++ {
+		words := "turn " + strconv.Itoa(i)
+		chatTurn(t, app, session, "words-"+strconv.Itoa(i), words)
+		for screen.n < courier.MessagesAhead && !slices.ContainsFunc(screen.rows, func(r chatRow) bool { return r.Text == "you said: "+words }) {
+			screen.next()
+		}
 	}
-	const later = 2 * courier.MessagesAhead
-	for range later {
-		server.ToolCall(conversation, bashCall("ok"))
-	}
-	if sent := server.TimelineHeld(conversation); sent != courier.MessagesAhead {
-		t.Fatalf("the owner asked for %d messages of small changes before an acknowledgement, want %d", sent, courier.MessagesAhead)
+	for i := range 2 {
+		chatTurn(t, app, session, "after-"+strconv.Itoa(i), "after "+strconv.Itoa(i))
 	}
 
 	screen.ack(screen.n)
@@ -210,21 +210,8 @@ func TestWithChatAgentsOnACourierSendsAScreenThatFallsBehindAtMostItsMessagesAhe
 	if caughtUp.N != courier.MessagesAhead+1 || caughtUp.Fresh {
 		t.Fatalf("after the screen acknowledged %d it got n %d fresh %v, want one change numbered %d", courier.MessagesAhead, caughtUp.N, caughtUp.Fresh, courier.MessagesAhead+1)
 	}
-	if got, want := len(screen.rows), opened+2*(courier.MessagesAhead-1+later); got != want {
+	if got, want := len(screen.rows), allChatRows(t, app, session); got != want {
 		t.Errorf("one change after the acknowledgement left the screen with %d rows, want every row of the chat, %d", got, want)
-	}
-}
-
-func TestWithChatAgentsOffACourierSendsEachSmallChangeWithoutWaitingForAcknowledgements(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	session, conversation, server := chatSession(t, w, app)
-
-	screen := watchChat(t, app, session, "screen-1", nil)
-	screen.next()
-	for range 2 * courier.MessagesAhead {
-		server.ToolCall(conversation, bashCall("ok"))
-		screen.next()
 	}
 }
 
@@ -280,77 +267,22 @@ func TestAResumedCourierResendsWhatTheScreenReceivedButNeverAppliedAsItsStreamGo
 }
 
 func TestAScreenThatComesBackAfterTheGraceTimeGetsAFreshTimeline(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
+	w := newWorld(t, fakeagent.ClaudeChat)
 	app := w.App()
-	session, conversation, server := chatSession(t, w, app)
+	sender := w.App()
+	session := idleChat(t, w, app)
 	screen := watchChat(t, app, session, "screen-1", nil)
 	screen.ack(screen.next().N)
-	server.ToolCall(conversation, bashCall("ok"))
-	screen.ack(screen.next().N)
+	chatTurn(t, sender, session, "words-1", "call 1")
+	screen.awaitRow(func(r chatRow) bool { return r.Text == "made 1 calls" })
 
 	app.Close()
 	w.awaitTimer(courier.GraceTimer)
 	w.clock.Fire(courier.GraceTimer)
-	server.TimelineUnwatched(conversation)
 
 	back := watchChat(t, w.App(), session, "screen-1", protocol.Ptr(screen.n))
 	if fresh := back.next(); fresh.N != 1 || !fresh.Fresh || len(back.rows) != len(screen.rows) {
 		t.Errorf("a courier resumed past the grace time sent n %d fresh %v with %d rows, want a fresh n 1 with the %d rows of the chat", fresh.N, fresh.Fresh, len(back.rows), len(screen.rows))
-	}
-}
-
-func TestACourierStartsFreshWithItsNumbersGoingOnWhenItsSigmaServerComesBack(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	session, conversation, server := chatSession(t, w, app)
-	launched := w.AppServers(fakeagent.Sigma)
-	screen := watchChat(t, app, session, "screen-1", nil)
-	screen.ack(screen.next().N)
-	server.ToolCall(conversation, bashCall("before the crash"))
-	screen.ack(screen.next().N)
-	before, rows := screen.n, len(screen.rows)
-
-	server.Crash()
-	server = w.AppServerAfter(fakeagent.Sigma, launched)
-	server.ToolCall(conversation, bashCall("after the crash"))
-
-	back := screen.next()
-	if back.N != before+1 || !back.Fresh {
-		t.Fatalf("after its Sigma server came back the courier sent n %d fresh %v, want a fresh n %d", back.N, back.Fresh, before+1)
-	}
-	screen.ack(back.N)
-	for len(screen.rows) < rows+2 {
-		screen.ack(screen.next().N)
-	}
-	if len(screen.rows) != rows+2 {
-		t.Errorf("the screen holds %d rows, want the %d it had and the 2 of the call after the crash", len(screen.rows), rows)
-	}
-	if watches := server.TimelineWatches(conversation); watches != 1 {
-		t.Errorf("the Sigma server that came back was asked for %d timeline watches, want 1", watches)
-	}
-}
-
-func TestACourierWatchesAgainWhenSigmaEndsItsWatchAndEndsWhenTheNextWatchEndsAtOnce(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	session, conversation, server := chatSession(t, w, app)
-	screen := watchChat(t, app, session, "screen-1", nil)
-	screen.ack(screen.next().N)
-
-	server.EndTimeline(conversation, false)
-	again := screen.next()
-	if again.N != 2 || !again.Fresh {
-		t.Fatalf("after Sigma ended its watch the courier sent n %d fresh %v, want a fresh n 2", again.N, again.Fresh)
-	}
-	screen.ack(again.N)
-
-	server.EndTimeline(conversation, true)
-	ended := testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == "screen-1" })
-	if !strings.Contains(ended.Reason, "timeline ended") {
-		t.Errorf("the courier ended with %q, want it to say the timeline ended", ended.Reason)
-	}
-	if watches := server.TimelineWatches(conversation); watches != 3 {
-		t.Errorf("Sigma was asked for %d timeline watches, want 3: the first, one after it ended, and one that ended at once", watches)
 	}
 }
 
@@ -385,73 +317,50 @@ func readChatRows(t *testing.T, app *testworld.Peer, msg protocol.ChatRowsMessag
 	return page
 }
 
-func rowEntries(rows []chatRow) []int64 {
-	var entries []int64
+func rowIDs(rows []chatRow) []string {
+	var ids []string
 	for _, row := range rows {
-		entries = append(entries, row.Entry)
+		ids = append(ids, row.Tag+":"+row.ID)
 	}
-	return entries
+	return ids
 }
 
 func TestChatRowsReadsAPageARangeAndAWorkRowOfTheChat(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
+	w := newWorld(t, fakeagent.ClaudeChat)
 	app := w.App()
-	session, conversation, server := chatSession(t, w, app)
-	for range 3 {
-		server.ToolCall(conversation, bashCall("ok"))
-	}
+	session := acpChat(t, w, app, fakeagent.ClaudeChat, "call 3")
+	idleRows(t, app, session, 0)
+	chatTurn(t, app, session, "words-1", "call 2")
 	screen := watchChat(t, app, session, "screen-1", nil)
-	screen.ack(screen.next().N)
-	server.ToolCall(conversation, bashCall("a courier deflates this with what it sent before"))
 	screen.next()
-	entries := screen.entries()
+	rows := screen.rows
+	if got := strings.Join(rowTexts(rows), " | "); len(rows) != 6 || rows[1].Tag != "work" || rows[4].Tag != "work" {
+		t.Fatalf("the chat shows %q, want two runs, each folding its calls into a work row", got)
+	}
 	id := protocol.SessionID(session)
 
 	mark := app.EventCount()
-	page := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: id, Limit: protocol.Ptr(2)})
+	page := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: id, Limit: protocol.Ptr(1)})
 	if frames := chatRowsFrames(app.Log()[mark:]); frames != 1 {
 		t.Errorf("a read came in %d frames, want its page whole in 1", frames)
 	}
-	if got, want := rowEntries(page.Rows), entries[len(entries)-2:]; !slices.Equal(got, want) || page.Before != entries[len(entries)-3] {
-		t.Errorf("a page of 2 read entries %v before %d, want %v before %d", got, page.Before, want, entries[len(entries)-3])
+	if got, want := rowIDs(page.Rows), rowIDs(rows[3:]); !slices.Equal(got, want) || page.Before == 0 {
+		t.Errorf("a page of 1 read %v before %d, want the whole last run %v and where it begins", got, page.Before, want)
 	}
-	from, to := int(entries[1]), int(entries[3])
+	before := int(page.Before)
+	earlier := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: id, To: &before, Limit: protocol.Ptr(1)})
+	if got, want := rowIDs(earlier.Rows), rowIDs(rows[:3]); !slices.Equal(got, want) || earlier.Before != 0 {
+		t.Errorf("the page before %d read %v before %d, want the first run %v and nothing before it", before, got, earlier.Before, want)
+	}
+	work := rows[1]
+	from, to := int(work.From), int(work.To)
 	ranged := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: id, From: &from, To: &to})
-	if got, want := rowEntries(ranged.Rows), entries[1:4]; !slices.Equal(got, want) {
-		t.Errorf("the range %d to %d read entries %v, want %v", from, to, got, want)
+	if got, want := rowIDs(ranged.Rows), rowIDs(rows[1:2]); !slices.Equal(got, want) {
+		t.Errorf("the range %d to %d read %v, want the work row of its calls, %v", from, to, got, want)
 	}
-	work := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: id, From: &from, To: &to, Work: protocol.Ptr("work-1")})
-	if got, want := rowEntries(work.Rows), entries[1:4]; !slices.Equal(got, want) || work.Rows[0].Tag != "call" || work.Rows[0].Work != "work-1" {
-		t.Errorf("work row work-1 read %v as %q of %q, want the calls %v it stands for", got, work.Rows[0].Tag, work.Rows[0].Work, want)
-	}
-}
-
-func TestClosingAChatsSessionEndsItsCourier(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	session, _, _ := chatSession(t, w, app)
-	screen := watchChat(t, app, session, "screen-1", nil)
-	screen.next()
-
-	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(session)})
-	testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == "screen-1" })
-}
-
-func TestClosingAChatsSessionWhileItsSigmaServerComesBackEndsItsCourier(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	session, _, server := chatSession(t, w, app)
-	screen := watchChat(t, app, session, "screen-1", nil)
-	screen.ack(screen.next().N)
-
-	boot := w.HoldNextBoot()
-	server.Crash()
-	boot.Await()
-	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(session)})
-	ended := testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == "screen-1" })
-	boot.Release()
-	if !strings.Contains(ended.Reason, "session closed") {
-		t.Errorf("the courier ended with %q, want it to say the session closed", ended.Reason)
+	calls := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: id, From: &from, To: &to, Work: protocol.Ptr(work.ID)})
+	if len(calls.Rows) != 3 || slices.ContainsFunc(calls.Rows, func(r chatRow) bool { return r.Tag != "call" }) {
+		t.Errorf("work row %s read %q, want the 3 calls it stands for", work.ID, rowTexts(calls.Rows))
 	}
 }
 
@@ -467,13 +376,12 @@ func courierEnded(app *testworld.Peer, id string) protocol.CourierEndedEvent {
 }
 
 func TestAChatOfAnotherProfileAnswersAsIfItDidNotExist(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
+	w := newWorld(t, fakeagent.ClaudeChat)
 	app := w.App()
 	side := createProfile(app, "Side")
 	sideApp := w.AppOn(side.ID)
-	session, conversation, _ := chatSession(t, w, sideApp)
+	session := idleChat(t, w, sideApp)
 	watchChat(t, sideApp, session, "side-screen", nil).next()
-	server := w.AppServer(fakeagent.Sigma)
 	missing := uuid.NewString()
 	asIfMissing := func(answer string) string { return strings.ReplaceAll(answer, missing, session) }
 
@@ -489,29 +397,27 @@ func TestAChatOfAnotherProfileAnswersAsIfItDidNotExist(t *testing.T) {
 	if foreignRows == "" || foreignRows != asIfMissing(absentRows) || strings.Contains(foreignRows, side.ID) {
 		t.Errorf("chat_rows of profile %s's chat from another profile failed with %q, want what a missing session gets, %q", side.ID, foreignRows, absentRows)
 	}
-	if watches := server.TimelineWatches(conversation); watches != 1 {
-		t.Errorf("Sigma was asked for %d timeline watches, want only the 1 of the chat's own profile", watches)
-	}
 	if failure := chatRowsFailure(sideApp, session); failure != "" {
 		t.Errorf("chat_rows from the chat's own profile failed: %s", failure)
 	}
 }
 
 func TestSwitchingProfileEndsTheCouriersOfChatsOutsideItAtOnce(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
+	w := newWorld(t, fakeagent.ClaudeChat)
 	app := w.App()
 	home := app.SelectedProfile()
 	side := createProfile(app, "Side")
-	session, conversation, server := chatSession(t, w, app)
+	session := idleChat(t, w, app)
 	first := watchChat(t, app, session, "screen-1", nil)
 	first.ack(first.next().N)
 	second := watchChat(t, app, session, "screen-2", nil)
 	second.ack(second.next().N)
 
 	selectProfile(app, home)
-	server.ToolCall(conversation, bashCall("still in its profile"))
-	first.ack(first.next().N)
-	second.ack(second.next().N)
+	chatTurn(t, app, session, "words-1", "still in its profile")
+	for _, screen := range []*chatScreen{first, second} {
+		screen.awaitRow(func(r chatRow) bool { return r.Text == "you said: still in its profile" })
+	}
 
 	selectProfile(app, side.ID)
 	for _, id := range []string{"screen-1", "screen-2"} {
@@ -519,51 +425,22 @@ func TestSwitchingProfileEndsTheCouriersOfChatsOutsideItAtOnce(t *testing.T) {
 			t.Errorf("courier %s ended with %q, which names the profile it left", id, ended.Reason)
 		}
 	}
-	server.TimelineUnwatched(conversation)
-}
-
-func TestAChatRowsReplyInFlightWhenTheClientLeavesTheChatsProfileIsNotSent(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	side := createProfile(app, "Side")
-	session, _, server := chatSession(t, w, app)
-	sideSession, _, _ := chatSession(t, w, w.AppOn(side.ID))
-
-	arrived, release := server.HoldNextRows()
-	held := "held-read"
-	app.Send(protocol.ChatRowsMessage{Cmd: protocol.CmdChatRows, SessionID: protocol.SessionID(session), RequestID: &held})
-	arrived()
-	selectProfile(app, side.ID)
-	release()
-	if failure := chatRowsFailure(app, sideSession); failure != "" {
-		t.Fatalf("chat_rows of the chat in the profile the client switched to failed: %s", failure)
-	}
-	for _, raw := range app.Log() {
-		var reply struct {
-			Event     string `json:"event"`
-			RequestID string
-			Request   *string `json:"request_id"`
-		}
-		if json.Unmarshal(raw, &reply) == nil && (reply.Event == testworld.EventChatRowsFrame && reply.RequestID == held || reply.Event == protocol.EventChatRowsResult && protocol.Deref(reply.Request) == held) {
-			t.Errorf("the client got the chat_rows reply of a chat in the profile it left: %s", raw)
-		}
-	}
 }
 
 func TestAClientThatSwitchesProfileWhileACourierOpensGetsNothingMoreOfThatChat(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
+	w := newWorld(t, fakeagent.ClaudeChat)
 	carried := w.PauseAt(pausepoint.ChatWatchCarried)
 	app := w.App()
+	sender := w.App()
 	side := createProfile(app, "Side")
-	session, conversation, server := chatSession(t, w, app)
+	session := idleChat(t, w, app)
 	screen := watchChat(t, app, session, "screen-1", nil)
 	carried.Await()
 	screen.next()
 
 	selectProfile(app, side.ID)
 	switched := app.EventCount()
-	server.ToolCall(conversation, bashCall("after the switch"))
-	server.TimelineCaughtUp(conversation)
+	chatTurn(t, sender, session, "words-1", "after the switch")
 	carried.Release()
 	courierEnded(app, "screen-1")
 	for _, raw := range app.Log()[switched:] {
@@ -575,5 +452,15 @@ func TestAClientThatSwitchesProfileWhileACourierOpensGetsNothingMoreOfThatChat(t
 			t.Errorf("the client got a courier message of a chat in the profile it left: %s", raw)
 		}
 	}
-	server.TimelineUnwatched(conversation)
+}
+
+func TestClosingAChatsSessionEndsItsCourier(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
+	app := w.App()
+	session := idleChat(t, w, app)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.next()
+
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(session)})
+	testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == "screen-1" })
 }

@@ -122,7 +122,7 @@ Where you manage marks and pick the destination depends on the surface:
 
 Attn holds a batch in two cases. A held batch stays as it is, and the panel, tile header, or status line says why.
 
-**The agent waits on an approval prompt.** Typed into a terminal, the Enter that submits the batch would answer the prompt. So during an approval, Attn sends a batch only to an agent whose harness takes it without answering the prompt, and holds it everywhere else. Answer the prompt, then send again. Each harness's page says when it takes a batch during an approval: [the Claude mod](using-claude-mod.md#what-you-see), [Sigma](using-sigma.md#messages) and [harness plugins](writing-harness-plugins.md) (`safeDuringQuestion`). A harness whose page doesn't say so takes none.
+**The agent waits on an approval prompt.** Typed into a terminal, the Enter that submits the batch would answer the prompt. So during an approval, Attn sends a batch only to an agent whose harness takes it without answering the prompt, and holds it everywhere else. Answer the prompt, then send again. Each harness's page says when it takes a batch during an approval: [the Claude mod](using-claude-mod.md#what-you-see) and [harness plugins](writing-harness-plugins.md) (`safeDuringQuestion`). A harness whose page doesn't say so takes none.
 
 **The harness's own channel into the session is not connected.** A harness that delivers through its own channel, such as the [Claude mod](using-claude-mod.md), gets a batch only through that channel, and Attn never types the batch while the channel is not connected. Send again once it has connected. The harness's page says when that happens and what to do if it never connects.
 </details>

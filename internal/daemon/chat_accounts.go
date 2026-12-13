@@ -55,7 +55,7 @@ func (d *Daemon) answerChatSignIn(ctx context.Context, msg protocol.ChatSignInAn
 	if err != nil {
 		return protocol.ChatSignIn{}, err
 	}
-	return accounts.SignInAnswer(ctx, msg.Provider, msg.Flow, harness.SignInAnswer{Exited: msg.Exited, Pasted: msg.Pasted, Cancel: protocol.Deref(msg.Cancel)})
+	return accounts.SignInAnswer(ctx, msg.Provider, msg.Flow, harness.SignInAnswer{Exited: msg.Exited, Cancel: protocol.Deref(msg.Cancel)})
 }
 
 func (d *Daemon) installChatProvider(ctx context.Context, msg protocol.ChatInstallMessage) (protocol.ChatInstallResult, error) {

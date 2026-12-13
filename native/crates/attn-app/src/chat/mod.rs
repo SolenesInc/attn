@@ -1,7 +1,6 @@
 //! The chat tile: the rows of a chat as the app holds them, read by keyboard. A chat pane on a
 //! shown desktop keeps its chat's courier open; the tile lists the chat's rows, and the rows a
-//! work row stands for while it is open, in one list it reads by index. Its background jobs stand
-//! over its composer, and the keyboard walks on from the newest row into them.
+//! work row stands for while it is open, in one list it reads by index.
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -18,7 +17,6 @@ use serde_json::Value;
 use crate::State;
 use crate::settings::route::{ChipSaid, ChipWords};
 
-mod jobs;
 mod minimap;
 mod rows;
 mod state_line;
@@ -194,9 +192,8 @@ struct Tile {
     generation: u64,
     open: HashSet<String>,
     closed: HashSet<String>,
-    on: Option<On>,
-    /// The chat's background jobs as last read, by id.
-    jobs: Vec<String>,
+    /// The key of the item the keyboard is on.
+    on: Option<String>,
     detail: DetailPreset,
     user_tall: HashSet<String>,
     user_expanded: HashSet<String>,
@@ -209,13 +206,6 @@ struct Tile {
     minimap_hover: Option<usize>,
     estimate: f32,
     revisions: u64,
-}
-
-/// What the keyboard is on: one of the tile's items, by its key, or one of the chat's background
-/// jobs, by its id.
-enum On {
-    Row(String),
-    Job(String),
 }
 
 /// A row as the tile lists it: one of the chat's, or one an open work row stands for, keyed
@@ -282,21 +272,13 @@ fn is_error_call(row: &Row) -> bool {
     row.kind() == Some(RowKind::Call)
         && matches!(
             row.value().get("status").and_then(Value::as_str),
-            Some("failed" | "denied")
+            Some("failed")
         )
 }
 
 fn is_live_call(row: &Row) -> bool {
     row.kind() == Some(RowKind::Call)
-        && (matches!(
-            row.value().get("status").and_then(Value::as_str),
-            Some("running" | "waiting")
-        ) || row.value().get("background").and_then(Value::as_str) == Some("working"))
-}
-
-fn is_waiting_call(row: &Row) -> bool {
-    row.kind() == Some(RowKind::Call)
-        && row.value().get("status").and_then(Value::as_str) == Some("waiting")
+        && row.value().get("status").and_then(Value::as_str) == Some("running")
 }
 
 fn is_edit_work(row: &Row) -> bool {
@@ -312,7 +294,7 @@ fn is_edit_work(row: &Row) -> bool {
 
 fn row_visible(row: &Row, detail: DetailPreset) -> bool {
     match row.kind() {
-        Some(RowKind::User | RowKind::Assistant | RowKind::Inbound | RowKind::End) => true,
+        Some(RowKind::User | RowKind::Assistant | RowKind::End) => true,
         Some(RowKind::Work) => match detail {
             DetailPreset::Compact | DetailPreset::Detailed => true,
             DetailPreset::Quiet => is_edit_work(row),
@@ -325,17 +307,12 @@ fn row_visible(row: &Row, detail: DetailPreset) -> bool {
                     || is_live_call(row)
                     || row.value().get("kind").and_then(Value::as_str) == Some("edit")
             }
-            DetailPreset::TextOnly => is_error_call(row) || is_waiting_call(row),
+            DetailPreset::TextOnly => is_error_call(row),
         },
         Some(RowKind::Reasoning) => {
             matches!(detail, DetailPreset::Compact | DetailPreset::Detailed)
         }
-        Some(RowKind::Notice) => match detail {
-            DetailPreset::Compact | DetailPreset::Detailed => true,
-            DetailPreset::Quiet | DetailPreset::TextOnly => {
-                row.value().get("event").and_then(Value::as_str) == Some("error")
-            }
-        },
+        Some(RowKind::Notice) => matches!(detail, DetailPreset::Compact | DetailPreset::Detailed),
         None => false,
     }
 }
@@ -352,11 +329,7 @@ fn same_repeatable_call(a: &Row, b: &Row) -> bool {
     if field_str(av, "status") != Some("done") || field_str(bv, "status") != Some("done") {
         return false;
     }
-    if av.get("diff").is_some()
-        || bv.get("diff").is_some()
-        || av.get("background").is_some()
-        || bv.get("background").is_some()
-    {
+    if av.get("diff").is_some() || bv.get("diff").is_some() {
         return false;
     }
     if field_str(av, "kind") != field_str(bv, "kind")
@@ -378,7 +351,7 @@ impl Tile {
         Tile {
             open: kept.open,
             closed: kept.closed,
-            on: kept.selected.map(On::Row),
+            on: kept.selected,
             detail: kept.detail,
             user_expanded: kept.user_expanded,
             ..Tile::default()
@@ -480,17 +453,7 @@ impl Tile {
     }
 
     pub(super) fn row(&self) -> Option<&str> {
-        match &self.on {
-            Some(On::Row(key)) => Some(key),
-            _ => None,
-        }
-    }
-
-    fn job(&self) -> Option<&str> {
-        match &self.on {
-            Some(On::Job(id)) => Some(id),
-            _ => None,
-        }
+        self.on.as_deref()
     }
 
     fn work_rows_needing_unfold(&self, session: &str) -> Vec<String> {
@@ -508,18 +471,6 @@ impl Tile {
     }
 
     fn read(&mut self, session: &str) {
-        let jobs: Vec<String> = (self.chat.iter())
-            .flat_map(|chat| jobs::of(chat))
-            .map(|job| job.id)
-            .collect();
-        let ended = (self.job())
-            .filter(|on| !jobs.iter().any(|id| id == on))
-            .and_then(|on| self.jobs.iter().position(|id| id == on));
-        if let Some(was) = ended {
-            let takes_its_place = jobs.get(was.min(jobs.len().saturating_sub(1)));
-            self.on = takes_its_place.cloned().map(On::Job);
-        }
-        self.jobs = jobs;
         let Some(chat) = &self.chat else {
             self.generation += 1;
             self.items.clear();
@@ -729,12 +680,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     for (session, work_id) in to_unfold {
         state.daemon.unfold_work(&session, &work_id);
     }
-    let held = held(state);
-    talk::follow(
-        state,
-        held.as_ref().map(|(s, p)| (s.as_str(), p.as_str())),
-        tx,
-    );
+    talk::follow(state, tx);
     let shown: Vec<String> = state.window.desk.chats.tiles.keys().cloned().collect();
     talk::discover(state, &shown, tx);
     crate::accounts::follow(state, &shown, tx);
@@ -750,19 +696,10 @@ pub(crate) fn set_up_new(state: &mut State, tx: &mut Tx) {
     }
 }
 
-pub(crate) fn follow_clock(state: &mut State, tx: &mut Tx) -> bool {
+pub(crate) fn follow_clock(state: &mut State) -> bool {
     let now_ms = state.wall_ms();
     state.window.now_ms = now_ms;
-    let changed = talk::follow_clock(state, now_ms, tx);
-    if changed {
-        let held = held(state);
-        talk::follow(
-            state,
-            held.as_ref().map(|(s, p)| (s.as_str(), p.as_str())),
-            tx,
-        );
-    }
-    changed
+    talk::follow_clock(state, now_ms)
 }
 
 pub(crate) fn follow_scroll(state: &mut State) -> bool {
@@ -1007,11 +944,7 @@ pub(crate) fn body(
         .child(list)
         .children(lane)
         .children(anchor_spacer);
-    let on_job = tile.job().map(|job| jobs::line_key(pane, job));
-    let harness = (facts.sessions.iter())
-        .find(|held| held.id == session)
-        .map(|held| held.agent.as_str());
-    let rows = match on_job.as_deref().or(tile.row()) {
+    let rows = match tile.row() {
         Some(item) => rows.active_descendant(item.to_owned()),
         None => rows,
     }
@@ -1041,15 +974,7 @@ pub(crate) fn body(
             now_ms,
             t,
         ))
-        .child(talk::dock(
-            (pane, session),
-            chat,
-            talk,
-            tiles,
-            chip,
-            jobs::card((pane, session), (chat, harness), tile.job(), t),
-            t,
-        ))
+        .child(talk::dock((pane, session), chat, talk, tiles, chip, t))
 }
 
 /// A chat's model chip and the session it belongs to.
@@ -1265,8 +1190,6 @@ pub(crate) fn paste(state: &mut State, text: &str, tx: &mut Tx) -> bool {
     let Some((session, pane)) = held(state) else {
         return false;
     };
-    let now = state.wall_ms();
-    state.window.now_ms = now;
     let chats = &mut state.window.desk.chats;
     if chats
         .stash_menu
@@ -1279,7 +1202,6 @@ pub(crate) fn paste(state: &mut State, text: &str, tx: &mut Tx) -> bool {
     talk.writing = false;
     talk.history_nav = None;
     talk.draft.insert(text);
-    talk.guard.on_type(now);
     chats.revision += 1;
     tx.focus(talk::composer_key(&pane), false);
     state.tick(tx);
@@ -1370,10 +1292,9 @@ fn read_of(
 }
 
 /// A key the window heard while nothing has focus, which the chat holding the keyboard reads
-/// by: Up and Down move along its rows and on into its background jobs, Enter or Space opens the
-/// row, Home and End go to the first row and the newest, Page Up and Page Down page, Escape lets
-/// go of the row or the job, the stop chord stops the job the keyboard is on, and the chat's
-/// chords act as from its composer.
+/// by: Up and Down move along its rows, Enter or Space opens the row, Home and End go to the first
+/// row and the newest, Page Up and Page Down page, Escape lets go of the row, and the chat's chords
+/// act as from its composer.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() {
         return false;
@@ -1382,14 +1303,6 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     if talk::chords(state, &pane, &session, ev, tx) {
-        return true;
-    }
-    let on_job = (state.window.desk.chats.tiles.get(&session))
-        .and_then(|tile| tile.job().map(str::to_owned));
-    if let Some(job) = on_job
-        && talk::chord(jobs::STOP_CHORD).matches(ev)
-    {
-        jobs::stop(state, &session, Some(&job), tx);
         return true;
     }
     let view = view_key(&pane);
@@ -1403,8 +1316,6 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(read) = read_of(state, &view, writing, ev, tx) else {
         return false;
     };
-    let now = state.wall_ms();
-    state.window.now_ms = now;
     let chats = &mut state.window.desk.chats;
     chats.revision += 1;
     let Some(tile) = chats.tiles.get_mut(&session) else {
@@ -1433,7 +1344,6 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             talk.writing = true;
             talk.history_nav = None;
             talk.draft.insert(&typed);
-            talk.guard.on_type(now);
             tx.focus(talk::composer_key(&pane), false);
             state.tick(tx);
             return true;
@@ -1462,32 +1372,21 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             tile.clear_anchor();
             tile.on = last
                 .and_then(|i| tile.items.get(i))
-                .map(|item| On::Row(item.key.clone()));
+                .map(|item| item.key.clone());
             tx.scroll_to_bottom_instant(view);
             return true;
         }
         Read::Step(by) => {
             tile.clear_anchor();
-            let rows = tile.items.len();
-            let at = (tile.job())
-                .and_then(|on| tile.jobs.iter().position(|id| id == on))
-                .map(|job| rows + job)
-                .or(at);
-            let to = match (at, (rows + tile.jobs.len()).checked_sub(1)) {
+            match (at, last) {
                 (_, None) => None,
                 (None, Some(last)) => Some(last),
                 (Some(at), Some(last)) => Some(at.saturating_add_signed(by).min(last)),
-            };
-            if let Some(job) = to.and_then(|to| tile.jobs.get(to.checked_sub(rows)?)) {
-                tx.scroll_into_view_in(jobs::list_key(&pane), jobs::line_key(&pane, job));
-                tile.on = Some(On::Job(job.clone()));
-                return true;
             }
-            to
         }
     };
     if let Some(item) = to.and_then(|i| tile.items.get(i)) {
-        tile.on = Some(On::Row(item.key.clone()));
+        tile.on = Some(item.key.clone());
         tx.scroll_row_into_view_in(view_key(&pane), item.key.clone());
     }
     true
@@ -1538,7 +1437,7 @@ pub(super) fn jump_to_turn_key(
         return;
     };
     tile.clear_anchor();
-    tile.on = Some(On::Row(row_key.to_owned()));
+    tile.on = Some(row_key.to_owned());
     tile.minimap_hover = None;
     chats.revision += 1;
     tx.scroll_row_into_view_in(view_key(pane), row_key.to_owned());
@@ -1553,7 +1452,7 @@ pub(crate) fn toggle(state: &mut State, session: &str, key: &str) {
     let Some(item) = tile.at(key).and_then(|i| tile.items.get(i)).cloned() else {
         return;
     };
-    tile.on = Some(On::Row(key.to_owned()));
+    tile.on = Some(key.to_owned());
     if !rows::opens(&item.row) {
         return;
     }
@@ -1595,7 +1494,7 @@ pub(super) fn collapse_work(
     if tile.default_open(&item.row) {
         tile.closed.insert(work_key.to_owned());
     }
-    tile.on = Some(On::Row(work_key.to_owned()));
+    tile.on = Some(work_key.to_owned());
     tile.read(session);
     tx.scroll_row_into_view_in(view_key(pane), work_key.to_owned());
 }

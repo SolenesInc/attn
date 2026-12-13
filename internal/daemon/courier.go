@@ -10,7 +10,6 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -128,11 +127,7 @@ func (d *Daemon) carryCourier(session protocol.SessionID, id string, resume *int
 		}
 		return chat.Timeline(ctx, session)
 	}
-	ahead := 0
-	if d.on(setting.ChatAgentsEnabled) {
-		ahead = courier.MessagesAhead
-	}
-	channel, err := d.couriers.Carry(string(session)+"/"+id, resume, screen, ahead, open)
+	channel, err := d.couriers.Carry(string(session)+"/"+id, resume, screen, open)
 	if err != nil {
 		return nil, err
 	}

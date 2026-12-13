@@ -1,22 +1,16 @@
 //! What the person says to a chat from its tile: words from the composer, which the tile sends
-//! again under their request until the daemon answers them; an answer to a call the chat asks
-//! about; stop and continue; the move of a command that holds the run to the background; and the
-//! model and effort the chat asks next.
-use std::collections::HashSet;
-
+//! again under their request until the daemon answers them; stop and continue; and the model and
+//! effort the chat asks next.
 use attn_client::{Chat, RowKind};
 use attn_protocol::{
-    ChatApproveMessage, ChatBackgroundMessage, ChatContinueMessage, ChatModelMessage,
-    ChatResultMessage, ChatSendMessage, ChatStopMessage,
+    ChatContinueMessage, ChatModelMessage, ChatResultMessage, ChatSendMessage, ChatStopMessage,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    Block, Popover, chat_ask, chat_composer, chat_dock, chat_field, chat_footer, chat_queue_tray,
+    Block, Popover, chat_composer, chat_dock, chat_field, chat_footer, chat_queue_tray,
     chat_stash_drawer, chat_stash_row, chat_stash_shoulder,
 };
-use attn_ui::system::{
-    Button, FieldState, ListRow, Look, Size, Type, keycaps, keys_hint, line_box, words,
-};
+use attn_ui::system::{Button, FieldState, ListRow, Look, Size, Type, keys_hint, line_box, words};
 use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col};
 use rune_kit::{Placement, ScrollBar, TextInput};
 use serde_json::Value;
@@ -27,95 +21,17 @@ use crate::requests::{Answer, Refused};
 use crate::settings::route::ChipWords;
 use crate::settings::{Route, RouteHarness, RouteTarget, Rules};
 
-const TYPING_GUARD_MS: i64 = 1500;
 const STOP_CLICK_GUARD_MS: i64 = 500;
 const MAX_STASH: usize = 32;
 const MAX_HISTORY: usize = 200;
 const STASH_SNIPPET_CHARS: usize = 90;
 
-const BACKGROUND_CHORD: &str = "ctrl+b";
 const CONTINUE_CHORD: &str = "mod+enter";
 const MODEL_CHORD: &str = "mod+shift+m";
 const EFFORT_CHORD: &str = "mod+alt+f";
 const STASH_CHORD: &str = "mod+s";
 const DETAIL_CHORD: &str = "mod+alt+v";
 const DELETE_STASH_CHORD: &str = "mod+backspace";
-
-#[derive(Default)]
-pub(super) struct TypingGuard {
-    seen: HashSet<String>,
-    held: HashSet<String>,
-    focused: bool,
-    last_typed_ms: Option<i64>,
-}
-
-impl TypingGuard {
-    pub(super) fn on_type(&mut self, now_ms: i64) {
-        self.last_typed_ms = Some(now_ms);
-        self.focused = true;
-    }
-
-    pub(super) fn on_focus(&mut self) {
-        self.focused = true;
-    }
-
-    pub(super) fn on_blur(&mut self) -> bool {
-        let released = !self.held.is_empty();
-        self.focused = false;
-        self.last_typed_ms = None;
-        self.held.clear();
-        released
-    }
-
-    pub(super) fn on_send(&mut self) -> bool {
-        let released = !self.held.is_empty();
-        self.last_typed_ms = None;
-        self.held.clear();
-        released
-    }
-
-    pub(super) fn expire(&mut self, now_ms: i64) -> bool {
-        if self.held.is_empty() {
-            return false;
-        }
-        if self
-            .last_typed_ms
-            .is_none_or(|typed| now_ms - typed >= TYPING_GUARD_MS)
-        {
-            self.last_typed_ms = None;
-            self.held.clear();
-            return true;
-        }
-        false
-    }
-
-    fn sync_requests(&mut self, ids: &[String], now_ms: i64) -> bool {
-        let mut changed = self.expire(now_ms);
-        let prev_len = self.held.len();
-        self.held.retain(|id| ids.iter().any(|cur| cur == id));
-        self.seen.retain(|id| ids.iter().any(|cur| cur == id));
-        changed |= self.held.len() != prev_len;
-        let active_typing = self.focused
-            && self
-                .last_typed_ms
-                .is_some_and(|typed| now_ms - typed < TYPING_GUARD_MS);
-        for id in ids {
-            if !self.seen.contains(id) && active_typing {
-                changed |= self.held.insert(id.clone());
-            }
-            self.seen.insert(id.clone());
-        }
-        changed
-    }
-
-    fn next_deadline(&self, now_ms: i64) -> Option<i64> {
-        if self.held.is_empty() {
-            return None;
-        }
-        let until = self.last_typed_ms? + TYPING_GUARD_MS;
-        (until > now_ms).then_some(until)
-    }
-}
 
 #[derive(Clone)]
 pub(super) struct StashEntry {
@@ -148,13 +64,10 @@ pub(super) struct HistoryPopover {
 pub(super) struct Talk {
     pub(super) draft: TextEdit,
     unanswered: Vec<Said>,
-    answered: HashSet<String>,
-    asked: Option<String>,
     stops: Vec<String>,
     pub(super) writing: bool,
     /// The model picker opened on the provider's setup as the new chat opened, once.
     set_up_on_open: bool,
-    pub(super) guard: TypingGuard,
     stop_pending: bool,
     stop_guard_until_ms: Option<i64>,
     history: Vec<String>,
@@ -163,28 +76,12 @@ pub(super) struct Talk {
 
 struct Said {
     request: String,
-    what: What,
+    text: String,
     sent: bool,
-}
-
-#[derive(Clone)]
-enum What {
-    Words(String),
-    Answer { approval: String, allow: bool },
-}
-
-pub(super) struct Asking {
-    pub(super) approval: String,
-    name: String,
-    subject: Option<String>,
 }
 
 pub(super) fn composer_key(pane: &str) -> String {
     format!("tile.{pane}.chat.composer")
-}
-
-pub(super) fn ask_key(pane: &str) -> String {
-    format!("tile.{pane}.chat.ask")
 }
 
 fn stash_menu_key(pane: &str) -> String {
@@ -207,17 +104,6 @@ pub(super) fn idle(chat: &Chat) -> bool {
     status(chat) == Some("idle")
 }
 
-/// Whether the run waits on a command the chat runs, which can move to the background.
-fn waits_on_a_command(chat: &Chat) -> bool {
-    working(chat)
-        && chat.rows().rev().any(|row| {
-            let call = row.value();
-            row.kind() == Some(RowKind::Call)
-                && call.get("kind").and_then(Value::as_str) == Some("execute")
-                && call.get("status").and_then(Value::as_str) == Some("running")
-        })
-}
-
 /// Whether the chat's last run ended with no answer, so it can run again from there.
 fn ended_unanswered(chat: &Chat) -> bool {
     idle(chat)
@@ -225,35 +111,6 @@ fn ended_unanswered(chat: &Chat) -> bool {
             .rows()
             .next_back()
             .is_some_and(|row| row.kind() == Some(RowKind::End))
-}
-
-pub(super) fn asking(chat: &Chat, talk: &Talk) -> Option<Asking> {
-    let approvals = chat.state()?.get("approvals")?.as_array()?;
-    approvals.iter().find_map(|a| {
-        let approval = a.get("approval")?.as_str()?;
-        (!talk.answered.contains(approval) && !talk.guard.held.contains(approval)).then(|| Asking {
-            approval: approval.to_owned(),
-            name: a
-                .get("name")
-                .and_then(Value::as_str)
-                .unwrap_or("a tool")
-                .to_owned(),
-            subject: a.get("subject").and_then(Value::as_str).map(str::to_owned),
-        })
-    })
-}
-
-fn has_unanswered_approval(chat: &Chat, talk: &Talk) -> bool {
-    chat.state()
-        .and_then(|s| s.get("approvals"))
-        .and_then(Value::as_array)
-        .is_some_and(|approvals| {
-            approvals.iter().any(|a| {
-                a.get("approval")
-                    .and_then(Value::as_str)
-                    .is_some_and(|id| !talk.answered.contains(id))
-            })
-        })
 }
 
 fn talk_of<'a>(state: &'a mut State, session: &str) -> &'a mut Talk {
@@ -324,41 +181,19 @@ pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
     if text.is_empty() {
         return;
     }
-    let visible_approval = state
-        .facts
-        .chats
-        .get(session)
-        .zip(state.window.desk.chats.talks.get(session))
-        .and_then(|(chat, talk)| asking(chat, talk))
-        .map(|a| a.approval);
-    if let Some(approval) = visible_approval {
-        answer(state, session, &approval, false, tx);
-    }
     let request = state.next_request_id();
     super::arm_new_turn_anchor(state, session);
-    let released = {
-        let talk = talk_of(state, session);
-        record_history(talk, &text);
-        talk.history_nav = None;
-        talk.draft.clear();
-        let released = talk.guard.on_send();
-        talk.unanswered.push(Said {
-            request: request.clone(),
-            what: What::Words(text),
-            sent: false,
-        });
-        released
-    };
+    let talk = talk_of(state, session);
+    record_history(talk, &text);
+    talk.history_nav = None;
+    talk.draft.clear();
+    talk.unanswered.push(Said {
+        request: request.clone(),
+        text,
+        sent: false,
+    });
     changed(state);
     deliver(state, session, &request, tx);
-    if released {
-        let held = super::held(state);
-        follow(
-            state,
-            held.as_ref().map(|(s, p)| (s.as_str(), p.as_str())),
-            tx,
-        );
-    }
     state.tick(tx);
 }
 
@@ -388,50 +223,12 @@ fn stop_guarded(state: &State, session: &str) -> bool {
         .is_some_and(|until| now_ms < until)
 }
 
-pub(super) fn answer(state: &mut State, session: &str, approval: &str, allow: bool, tx: &mut Tx) {
-    let request = state.next_request_id();
-    let talk = talk_of(state, session);
-    if !talk.answered.insert(approval.to_owned()) {
-        return;
-    }
-    talk.guard.held.remove(approval);
-    talk.unanswered.push(Said {
-        request: request.clone(),
-        what: What::Answer {
-            approval: approval.to_owned(),
-            allow,
-        },
-        sent: false,
-    });
-    changed(state);
-    deliver(state, session, &request, tx);
-}
-
-fn answer_here(
-    state: &mut State,
-    (pane, session): (&str, &str),
-    approval: &str,
-    allow: bool,
-    tx: &mut Tx,
-) {
-    answer(state, session, approval, allow, tx);
-    let waits = state
-        .facts
-        .chats
-        .get(session)
-        .zip(state.window.desk.chats.talks.get(session))
-        .is_some_and(|(chat, talk)| asking(chat, talk).is_some());
-    if !waits {
-        tx.focus(composer_key(pane), true);
-    }
-}
-
 fn deliver(state: &mut State, session: &str, request: &str, tx: &mut Tx) {
-    let Some(what) = talk_of(state, session)
+    let Some(text) = talk_of(state, session)
         .unanswered
         .iter()
         .find(|said| said.request == request)
-        .map(|said| said.what.clone())
+        .map(|said| said.text.clone())
     else {
         return;
     };
@@ -441,27 +238,13 @@ fn deliver(state: &mut State, session: &str, request: &str, tx: &mut Tx) {
             answered(state, &session, &request, answer, tx)
         }
     };
-    let sent = match what {
-        What::Words(text) => {
-            let message = ChatSendMessage {
-                request_id: request.to_owned(),
-                session_id: session.to_owned(),
-                text,
-                ..ChatSendMessage::new()
-            };
-            state.ask_as(request.to_owned(), &message, then, tx)
-        }
-        What::Answer { approval, allow } => {
-            let message = ChatApproveMessage {
-                request_id: request.to_owned(),
-                session_id: session.to_owned(),
-                approval,
-                allow,
-                ..ChatApproveMessage::new()
-            };
-            state.ask_as(request.to_owned(), &message, then, tx)
-        }
+    let message = ChatSendMessage {
+        request_id: request.to_owned(),
+        session_id: session.to_owned(),
+        text,
+        ..ChatSendMessage::new()
     };
+    let sent = state.ask_as(request.to_owned(), &message, then, tx);
     if let Some(said) = talk_of(state, session)
         .unanswered
         .iter_mut()
@@ -496,19 +279,10 @@ fn answered(state: &mut State, session: &str, request: &str, answer: Answer, tx:
     let Some(why) = refused else {
         return changed(state);
     };
-    let notice = match said.what {
-        What::Words(text) => {
-            give_back(&mut talk.draft, [text]);
-            super::cancel_pending_anchor(state, session);
-            format!("Could not send to the chat: {why}")
-        }
-        What::Answer { approval, .. } => {
-            talk.answered.remove(&approval);
-            format!("Could not answer the chat: {why}")
-        }
-    };
+    give_back(&mut talk.draft, [said.text]);
+    super::cancel_pending_anchor(state, session);
     changed(state);
-    state.window.notify(notice, tx);
+    (state.window).notify(format!("Could not send to the chat: {why}"), tx);
 }
 
 pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
@@ -634,40 +408,6 @@ fn continue_run(state: &mut State, session: &str, tx: &mut Tx) {
     );
 }
 
-/// Moves the command the run of the chat of `session` waits on to the background, where it goes
-/// on as a job while the run goes on. When the chat's server moves nothing, says why in its words.
-fn background(state: &mut State, session: &str, tx: &mut Tx) {
-    let session = session.to_owned();
-    state.act(
-        |request_id| ChatBackgroundMessage {
-            request_id,
-            session_id: session,
-            ..ChatBackgroundMessage::new()
-        },
-        Refused::Prefixed("Could not move the command to the background"),
-        |state, reply, tx| {
-            let Some(result) = reply.parse::<ChatResultMessage>() else {
-                return;
-            };
-            if result.moved.is_some_and(|moved| !moved.is_empty()) {
-                return;
-            }
-            let mut reasons: Vec<String> = Vec::new();
-            for held in result.held.unwrap_or_default() {
-                if !reasons.contains(&held.reason) {
-                    reasons.push(held.reason);
-                }
-            }
-            let why = match reasons.is_empty() {
-                true => "no command holds the run".to_owned(),
-                false => reasons.join("; "),
-            };
-            (state.window).notify(format!("Nothing moved to the background: {why}"), tx);
-        },
-        tx,
-    );
-}
-
 pub(super) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
     let tiles_show =
         state.window.tile.is_some() || state.window.view == crate::shell::View::Desktop;
@@ -681,24 +421,17 @@ pub(super) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
         .tiles
         .keys()
         .filter_map(|session| state.window.desk.chats.talks.get(session))
-        .flat_map(|talk| {
-            let guard = talk.guard.next_deadline(now_ms);
-            let stop = talk.stop_guard_until_ms.filter(|&until| until > now_ms);
-            [guard, stop].into_iter().flatten()
-        })
+        .filter_map(|talk| talk.stop_guard_until_ms.filter(|&until| until > now_ms))
         .min()
 }
 
-pub(super) fn follow_clock(state: &mut State, now_ms: i64, _tx: &mut Tx) -> bool {
+pub(super) fn follow_clock(state: &mut State, now_ms: i64) -> bool {
     let mut any = false;
     let sessions: Vec<String> = state.window.desk.chats.tiles.keys().cloned().collect();
     for session in sessions {
         let Some(talk) = state.window.desk.chats.talks.get_mut(&session) else {
             continue;
         };
-        if talk.guard.expire(now_ms) {
-            any = true;
-        }
         if talk
             .stop_guard_until_ms
             .is_some_and(|until| now_ms >= until)
@@ -713,10 +446,9 @@ pub(super) fn follow_clock(state: &mut State, now_ms: i64, _tx: &mut Tx) -> bool
     any
 }
 
-/// Sends again, under their own requests, the words and answers that left while the app could
-/// not reach the daemon or whose answer a lost connection took; keeps a newly asked call's
-/// answer in front of the keyboard of the chat `held` names.
-pub(super) fn follow(state: &mut State, held: Option<(&str, &str)>, tx: &mut Tx) {
+/// Sends again, under their own requests, the words that left while the app could not reach the
+/// daemon or whose answer a lost connection took.
+pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     let now_ms = state.wall_ms();
     state.window.now_ms = now_ms;
     let connected = state.facts.connection == attn_client::Connection::Connected;
@@ -728,67 +460,24 @@ pub(super) fn follow(state: &mut State, held: Option<(&str, &str)>, tx: &mut Tx)
             .chats
             .get(&session)
             .is_some_and(|chat| working(chat));
-        let still_asked_vec: Vec<String> = state
-            .facts
-            .chats
-            .get(&session)
-            .and_then(|chat| chat.state()?.get("approvals")?.as_array().cloned())
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|a| a.get("approval")?.as_str().map(str::to_owned))
-            .collect();
-        let still_asked: HashSet<String> = still_asked_vec.iter().cloned().collect();
-        let mut revision_bump = false;
-        {
-            let talk = talk_of(state, &session);
-            talk.answered
-                .retain(|approval| still_asked.contains(approval));
-            let unanswered_ids: Vec<String> = still_asked_vec
-                .into_iter()
-                .filter(|id| !talk.answered.contains(id))
-                .collect();
-            if talk.guard.sync_requests(&unanswered_ids, now_ms) {
-                revision_bump = true;
-            }
-            if talk.stop_pending && !is_working {
-                talk.stop_pending = false;
-                talk.stop_guard_until_ms = Some(now_ms + STOP_CLICK_GUARD_MS);
-                revision_bump = true;
-            } else if is_working && talk.stop_guard_until_ms.is_some() {
-                talk.stop_guard_until_ms = None;
-                revision_bump = true;
-            }
-        }
+        let talk = talk_of(state, &session);
+        let revision_bump = if talk.stop_pending && !is_working {
+            talk.stop_pending = false;
+            talk.stop_guard_until_ms = Some(now_ms + STOP_CLICK_GUARD_MS);
+            true
+        } else if is_working && talk.stop_guard_until_ms.is_some() {
+            talk.stop_guard_until_ms = None;
+            true
+        } else {
+            false
+        };
         if revision_bump {
             changed(state);
-        }
-        let asking_id = state
-            .facts
-            .chats
-            .get(&session)
-            .zip(state.window.desk.chats.talks.get(&session))
-            .and_then(|(chat, talk)| asking(chat, talk))
-            .map(|asking| asking.approval);
-        let talk = talk_of(state, &session);
-        if talk.asked != asking_id {
-            talk.asked = asking_id.clone();
-            if let Some((held_session, pane)) = held
-                && held_session == session
-            {
-                let answered_here = tx.focused() == Some(ask_key(pane).as_str());
-                let composing = talk.writing || tx.focused() == Some(composer_key(pane).as_str());
-                match asking_id {
-                    Some(_) if composing => {}
-                    Some(_) => tx.focus(ask_key(pane), true),
-                    None if answered_here => tx.focus(composer_key(pane), true),
-                    None => {}
-                }
-            }
         }
         if !connected {
             continue;
         }
-        let waiting: Vec<String> = talk
+        let waiting: Vec<String> = talk_of(state, &session)
             .unanswered
             .iter()
             .filter(|said| !said.sent)
@@ -801,45 +490,10 @@ pub(super) fn follow(state: &mut State, held: Option<(&str, &str)>, tx: &mut Tx)
 }
 
 fn inbox_items(chat: &Chat) -> Vec<String> {
-    let Some(inbox) = chat.state().and_then(|s| s.get("inbox")) else {
-        return Vec::new();
-    };
-    match inbox {
-        Value::Array(items) => items
-            .iter()
-            .map(|item| {
-                if let Some(s) = item.as_str() {
-                    return one_line(s);
-                }
-                let pick = |k: &str| {
-                    item.get(k)
-                        .and_then(Value::as_str)
-                        .map(one_line)
-                        .filter(|s| !s.is_empty())
-                };
-                pick("text")
-                    .or_else(|| pick("message"))
-                    .or_else(|| pick("summary"))
-                    .or_else(|| pick("prompt"))
-                    .or_else(|| pick("title"))
-                    .or_else(|| pick("subject"))
-                    .or_else(|| pick("from"))
-                    .or_else(|| pick("name"))
-                    .unwrap_or_else(|| "Queued message".to_owned())
-            })
-            .collect(),
-        Value::Number(n) => {
-            let count = n.as_u64().unwrap_or(0);
-            if count == 0 {
-                Vec::new()
-            } else if count == 1 {
-                vec!["1 message queued".to_owned()]
-            } else {
-                vec![format!("{count} messages queued")]
-            }
-        }
-        _ => Vec::new(),
-    }
+    let inbox = chat.state().and_then(|s| s.get("inbox")?.as_array());
+    (inbox.into_iter().flatten())
+        .filter_map(|item| item.get("text")?.as_str().map(one_line))
+        .collect()
 }
 
 fn one_line(text: &str) -> String {
@@ -856,25 +510,16 @@ fn stash_snippet(text: &str) -> String {
     }
 }
 
-/// What the person writes and answers with, under a chat's rows: its background `jobs`, the
-/// call it asks about, while it asks, then stash, queued messages, the composer and what it can
-/// do now.
+/// What the person writes with, under a chat's rows: stash, queued messages, the composer and
+/// what it can do now.
 pub(super) fn dock(
     (pane, session): (&str, &str),
     chat: &Chat,
     talk: &Talk,
     tiles: &Tiles,
     chip: Option<&ChipWords>,
-    jobs: Option<El>,
     t: &Tokens,
 ) -> El {
-    let visible_asking = asking(chat, talk);
-    let placeholder = if visible_asking.is_some() {
-        "Message to decline and redirect"
-    } else {
-        "Message the chat"
-    };
-    let asked = visible_asking.map(|asking| ask(pane, session, &asking, t));
     let stash_count = tiles.stash.len();
     let stash_menu_open = tiles
         .stash_menu
@@ -906,14 +551,12 @@ pub(super) fn dock(
             .collect();
         chat_queue_tray(format!("tile.{pane}.chat.queue_tray"), items, t)
     });
-    let parts = jobs
+    let parts = shoulder
         .into_iter()
-        .chain(asked)
-        .chain(shoulder)
         .chain(stash_drawer)
         .chain(queue_tray)
         .chain([
-            chat_composer(field(pane, session, talk, placeholder, t), t)
+            chat_composer(field(pane, session, talk, t), t)
                 .key(format!("tile.{pane}.chat.composer.frame")),
             footer(pane, session, chat, chip, t),
         ])
@@ -1184,64 +827,7 @@ fn smart_stash(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
     }
 }
 
-fn ask(pane: &str, session: &str, asking: &Asking, t: &Tokens) -> El {
-    let question = match &asking.subject {
-        Some(subject) => format!("Allow {} on {subject}?", asking.name),
-        None => format!("Allow {}?", asking.name),
-    };
-    let answer_with = |allow: bool| {
-        let (pane, session, approval) =
-            (pane.to_owned(), session.to_owned(), asking.approval.clone());
-        move |state: &mut State, tx: &mut Tx| {
-            answer_here(state, (&pane, &session), &approval, allow, tx)
-        }
-    };
-    let allow = El::from(
-        Button::new("Allow")
-            .look(Look::Primary)
-            .size(Size::Compact)
-            .on_press_tx(answer_with(true))
-            .build(t),
-    )
-    .key(format!("{}.allow", ask_key(pane)))
-    .description("Return");
-    let deny = El::from(
-        Button::new("Deny")
-            .size(Size::Compact)
-            .on_press_tx(answer_with(false))
-            .build(t),
-    )
-    .key(format!("{}.deny", ask_key(pane)))
-    .description("Escape");
-    let keys = {
-        let (pane, session, approval) =
-            (pane.to_owned(), session.to_owned(), asking.approval.clone());
-        move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-            if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift {
-                return false;
-            }
-            let allow = match ev.key {
-                Key::Enter => true,
-                Key::Escape => false,
-                _ => return false,
-            };
-            answer_here(state, (&pane, &session), &approval, allow, tx);
-            true
-        }
-    };
-    chat_ask(
-        words(question.clone(), Type::Body, t.text_primary).wrap(),
-        vec![allow, deny, keys_hint(["↩", "esc"], "allow · deny", t)],
-        t,
-    )
-    .key(ask_key(pane))
-    .role("alertdialog")
-    .label(question)
-    .focusable(true)
-    .on_key(keys)
-}
-
-fn field(pane: &str, session: &str, talk: &Talk, placeholder: &str, t: &Tokens) -> El {
+fn field(pane: &str, session: &str, talk: &Talk, t: &Tokens) -> El {
     let (edited, typed, left, focused_s, keyed) = (
         session.to_owned(),
         session.to_owned(),
@@ -1251,24 +837,14 @@ fn field(pane: &str, session: &str, talk: &Talk, placeholder: &str, t: &Tokens) 
     );
     let pane_focus = pane.to_owned();
     let pane = pane.to_owned();
-    chat_field(&talk.draft, placeholder, t)
+    chat_field(&talk.draft, "Message the chat", t)
         .key(composer_key(&pane))
         .label("Message")
         .return_breaks_line()
         .on_edit(move |state: &mut State| &mut talk_of(state, &edited).draft)
-        .on_input_change(move |state: &mut State, tx: &mut Tx| {
-            let now = state.wall_ms();
-            state.window.now_ms = now;
-            let has_held = {
-                let talk = talk_of(state, &typed);
-                talk.guard.on_type(now);
-                talk.history_nav = None;
-                !talk.guard.held.is_empty()
-            };
+        .on_input_change(move |state: &mut State, _: &mut Tx| {
+            talk_of(state, &typed).history_nav = None;
             changed(state);
-            if has_held {
-                state.tick(tx);
-            }
         })
         .on_focus_lost(move |state: &mut State, _: &mut Tx| {
             talk_of(state, &left).draft.focused = false
@@ -1285,25 +861,12 @@ fn field(pane: &str, session: &str, talk: &Talk, placeholder: &str, t: &Tokens) 
                 if closed_stash {
                     state.window.desk.chats.stash_menu = None;
                 }
-                let talk = talk_of(state, &focused_s);
-                talk.guard.on_focus();
-                talk.writing = false;
+                talk_of(state, &focused_s).writing = false;
                 if closed_stash {
                     changed(state);
                 } else {
                     tx.live_only();
                 }
-            } else if tx.focused() == Some(composer_key(&pane_focus).as_str()) {
-                tx.live_only();
-            } else if talk_of(state, &focused_s).guard.on_blur() {
-                changed(state);
-                let held = super::held(state);
-                follow(
-                    state,
-                    held.as_ref().map(|(s, p)| (s.as_str(), p.as_str())),
-                    tx,
-                );
-                state.tick(tx);
             } else {
                 tx.live_only();
             }
@@ -1351,10 +914,6 @@ pub(super) fn chords(
             composer_key(pane),
             tx,
         );
-        return true;
-    }
-    if chord(BACKGROUND_CHORD).matches(ev) && waits_on_a_command(chat) {
-        background(state, session, tx);
         return true;
     }
     if chord(CONTINUE_CHORD).matches(ev) && ended_unanswered(chat) {
@@ -1704,20 +1263,7 @@ fn composer_keys(
             if is_working {
                 stop(state, session, tx);
             } else {
-                if talk_of(state, session).guard.on_blur() {
-                    changed(state);
-                }
-                let waits = state
-                    .facts
-                    .chats
-                    .get(session)
-                    .zip(state.window.desk.chats.talks.get(session))
-                    .is_some_and(|(chat, talk)| has_unanswered_approval(chat, talk));
-                if waits {
-                    tx.focus(ask_key(pane), true);
-                } else {
-                    tx.blur();
-                }
+                tx.blur();
             }
             state.tick(tx);
         }
@@ -1754,17 +1300,6 @@ fn footer(pane: &str, session: &str, chat: &Chat, chip: Option<&ChipWords>, t: &
     };
     let mut acts = Vec::new();
     if working(chat) {
-        if waits_on_a_command(chat) {
-            let keys = chord(BACKGROUND_CHORD).keycaps_on(rune::KeyPlatform::current());
-            acts.push(keycaps(keys, t).a11y_hidden());
-            acts.push(act(
-                "Background",
-                "background",
-                chord_label(BACKGROUND_CHORD),
-                Look::Plain,
-                background,
-            ));
-        }
         acts.push(act(
             "Queue",
             "send",

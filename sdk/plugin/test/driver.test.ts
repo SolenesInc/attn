@@ -96,44 +96,6 @@ describe("AttnPluginClient driver", () => {
     });
   });
 
-  test("registers a shared server binding without terminal delivery handlers", async () => {
-    const daemon = await startDaemon();
-    const client = connectable(daemon);
-    const definition: DriverDefinition = {
-      ...baseDriver,
-      server: {
-        protocol: "attn-app-server-v2", executable: "sample", serveArgs: ["serve"],
-        homeEnv: "SAMPLE_HOME", defaultHome: ".sample", socketName: "sample.sock",
-        initialize: { server: "sample" },
-        callerConversationEnv: "SAMPLE_ROOT_CONVERSATION", callerConversationHeader: "Sample-Root-Conversation", onClose: "leave-running",
-        recovery: "numbered-completions", abilities: ["targets", "watch"],
-      },
-    };
-    client.driver(definition);
-    await client.connect();
-    const registered = daemon.requests.find(request => request.method === "driver.register");
-    expect(registered?.params).toEqual({
-      agent: "sample", capabilities: { server_binding: true },
-      server: {
-        protocol: "attn-app-server-v2", executable: "sample", serve_args: ["serve"],
-        home_env: "SAMPLE_HOME", default_home: ".sample", socket_name: "sample.sock",
-        initialize: { server: "sample" },
-        caller_conversation_env: "SAMPLE_ROOT_CONVERSATION", caller_conversation_header: "Sample-Root-Conversation", on_close: "leave-running",
-        recovery: "numbered-completions", abilities: ["targets", "watch"],
-      },
-    });
-    const legacyDaemon = await startDaemon({ "driver.register": new Error('unsupported driver capability "server_binding"') });
-    const legacyClient = connectable(legacyDaemon);
-    legacyClient.driver(definition);
-    await expect(legacyClient.connect()).rejects.toThrow(/does not support server_binding.*attn-app-server-v2/);
-    expect(() => connectable(daemon).driver({ ...baseDriver, server: {
-      protocol: "attn-app-server-v2", executable: "sample", serveArgs: ["serve"],
-      homeEnv: "SAMPLE_HOME", defaultHome: ".sample", socketName: "sample.sock",
-      callerConversationEnv: "SAMPLE_ROOT_CONVERSATION",
-      onClose: "interrupt", recovery: "last-run",
-    }, deliver: () => accepted() })).toThrow("server binding supplies");
-  });
-
   test("passes attribution to deliver and returns each outcome unchanged", async () => {
     const daemon = await startDaemon();
     const client = connectable(daemon);

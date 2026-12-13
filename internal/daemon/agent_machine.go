@@ -96,7 +96,7 @@ func launchRequestOf(sessionID protocol.SessionID, opts ptybackend.SpawnOptions,
 		Conversation: opts.ResumeSessionID, Picker: opts.ResumePicker, InitialPrompt: launch.InitialPrompt,
 		Options: harness.LaunchOptions{
 			Yolo: opts.YoloMode, AutoApprove: opts.AutoApprove, Model: opts.Model, Effort: opts.Effort,
-			Target: opts.ExecutionTarget, ContextCap: opts.ContextWindowCap,
+			ContextCap: opts.ContextWindowCap,
 		},
 		Executable: opts.Executable, Unattended: opts.UnattendedLaunch,
 		Guidance: launch.Context, AwarenessDirs: launch.AwarenessDirs, Trust: launch.RepositoryTrust,

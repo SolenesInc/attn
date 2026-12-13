@@ -14,11 +14,14 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func acpChatOutpostPair(t *testing.T) *testworld.OutpostPair {
+func acpChatOutpostPair(t *testing.T, beforeStart ...func(*testworld.OutpostPair)) *testworld.OutpostPair {
 	t.Helper()
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.ClaudeChat))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.ClaudeChat))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	for _, fn := range beforeStart {
+		fn(pair)
+	}
 	pair.Start()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
 	requireStdout(t, home.Attn("settings", "set", "chat_agents_enabled", "true"), "true")

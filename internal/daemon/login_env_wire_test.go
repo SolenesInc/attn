@@ -186,31 +186,6 @@ func TestAClientWhoseInitialStateRacesTheCaptureEndsUpWithTheAnswer(t *testing.T
 	testworld.AwaitSince(app, mark, protocol.EventHarnessCatalog, settled)
 }
 
-func TestAnAppServerSessionDoesNotHoldTheFirstScreenForTheCapture(t *testing.T) {
-	t.Setenv("ATTN_PTY_HOST_BINARY", testworld.SharedHostBinary(t))
-	w := &world{World: prepareWorld(t, fakeagent.SampleServer)}
-	t.Cleanup(func() { ptyhost.ReapDataDir(w.Dir) })
-	shell := installBlockedLoginShell(t, w)
-	w.start()
-	app := w.App()
-	session, view, server := appServerSession(t, w, app, fakeagent.SampleServer)
-	conversation := view.ConversationID
-	promptUntilWorking(app, session, view, server, "migrate the orders table")
-
-	shell.block()
-	w.restart()
-	registerSampleServerDriver(t, w, w.App())
-	app = w.App()
-	initialCatalog := testworld.Await(app, protocol.EventHarnessCatalog, func(protocol.HarnessCatalogMessage) bool { return true })
-	if got, ok := testworld.FindHarness(initialCatalog.Harnesses, "claude"); !ok || got.Installation != protocol.HarnessInstallationChecking {
-		t.Fatalf("initial harness_catalog carries claude=%+v during the capture, want checking", got)
-	}
-	shell.release()
-
-	server.Reply(conversation, "Migrated. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-}
-
 func TestADelegationToAPluginHarnessWaitsForItsPluginAcrossARestartDuringTheCapture(t *testing.T) {
 	for _, row := range []struct {
 		name   string

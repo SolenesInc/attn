@@ -41,7 +41,6 @@ import (
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/github"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/appserver"
 	"github.com/victorarias/attn/internal/harness/builtin"
 	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/jobs"
@@ -239,7 +238,6 @@ type Daemon struct {
 	socketCommands              map[string]func(ctx context.Context, msg any) protocol.Response
 	catalogCommands             map[string]command.Handler
 	profileSnapshots            []harness.ProfileSnapshot
-	appServer                   *appserver.Client
 	couriers                    *courier.Couriers
 	builtins                    []harness.Harness
 	pluginHarnesses             builtin.PluginHarnesses
@@ -650,9 +648,6 @@ func (d *Daemon) Start() error {
 	if err := d.openStore(); err != nil {
 		return err
 	}
-	if err := d.restorePluginServerOwners(); err != nil {
-		return fmt.Errorf("restore server ownership: %w", err)
-	}
 	if err := d.ensureEnrollment(); err != nil {
 		return fmt.Errorf("ensure enrollment record: %w", err)
 	}
@@ -1045,18 +1040,16 @@ func (d *Daemon) performStartupPTYRecovery(previousRunSessions map[protocol.Sess
 			)
 		}
 	}
-	d.backfillLegacyServerTerminals(context.Background(), false)
 	if recoverErr == nil && recoveryReport.Missing == 0 && recoveryReport.Failed == 0 {
 		d.sweepAdapterTerminals(context.Background())
 	}
 
 	d.recoverHarnesses(context.Background(), harness.RecoverProcesses)
 	if _, ok := d.ptyBackend.(ptybackend.RecoverableRuntime); ok {
-		listed := d.reconcileStartupWorkerSessions(recoveryReport, recoverErr, previousRunSessions, recoveryStartedAt)
+		d.reconcileStartupWorkerSessions(recoveryReport, recoverErr, previousRunSessions, recoveryStartedAt)
 		d.recoverHarnesses(context.Background(), harness.RecoverViews)
 		d.restoreTranscriptWatchers()
 		d.replayPendingConversations()
-		d.backfillLegacyServerTerminals(context.Background(), listed)
 		d.pruneRuntimesWithoutSession(context.Background())
 		return
 	}
@@ -1070,7 +1063,6 @@ func (d *Daemon) performStartupPTYRecovery(previousRunSessions map[protocol.Sess
 		)
 	}
 	d.recoverHarnesses(context.Background(), harness.RecoverViews)
-	d.backfillLegacyServerTerminals(context.Background(), recoverErr == nil && recoveryReport.Failed == 0)
 	d.pruneRuntimesWithoutSession(context.Background())
 	d.restoreTranscriptWatchers()
 }
@@ -1104,17 +1096,15 @@ func (d *Daemon) recoverPTYBackend(timeout time.Duration) (ptybackend.RecoveryRe
 	return d.ptyBackend.Recover(recoveryCtx)
 }
 
-func (d *Daemon) reconcileStartupWorkerSessions(recoveryReport ptybackend.RecoveryReport, recoverErr error, previousRunSessions map[protocol.SessionID]struct{}, recoveryStartedAt time.Time) bool {
+func (d *Daemon) reconcileStartupWorkerSessions(recoveryReport ptybackend.RecoveryReport, recoverErr error, previousRunSessions map[protocol.SessionID]struct{}, recoveryStartedAt time.Time) {
 	allowIdleDemotion := recoverErr == nil && recoveryReport.Missing == 0 && recoveryReport.Failed == 0
-	listed := recoverErr == nil && recoveryReport.Failed == 0
 	if !allowIdleDemotion {
 		for attempt := 1; attempt <= startupRecoveryRetryMax; attempt++ {
 			// A recovery cut short would read as no live PTYs; stop leaves reconciliation to the next daemon.
 			if d.stopping() {
-				return listed
+				return
 			}
 			retryReport, retryErr := d.recoverPTYBackend(5 * time.Second)
-			listed = listed || (retryErr == nil && retryReport.Failed == 0)
 			if retryErr == nil && retryReport.Missing == 0 && retryReport.Failed == 0 {
 				recoveryReport = retryReport
 				recoverErr = nil
@@ -1209,7 +1199,6 @@ func (d *Daemon) reconcileStartupWorkerSessions(recoveryReport ptybackend.Recove
 	if reconcile.SkippedIdle > 0 || reconcile.SkippedRecent > 0 || reconcile.LivenessUnknown > 0 || reconcile.MissingMetadata > 0 {
 		d.scheduleDeferredWorkerReconciliation(previousRunSessions, recoveryStartedAt)
 	}
-	return listed
 }
 
 type recoveryRules struct {

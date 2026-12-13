@@ -15,7 +15,7 @@ import (
 func TestAChatSignInHoldsAShellWithNoTileThatOnlyItsProfileSees(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	signIn := protocol.ChatSignInPlace{Agent: "sigma", Provider: "claude"}
+	signIn := protocol.ChatSignInPlace{Agent: string(fakeagent.ClaudeChat), Provider: "claude"}
 	held := func(p *testworld.Peer, h fakeagent.Harness, placement protocol.SessionPlacement) protocol.SpawnResultMessage {
 		t.Helper()
 		result, desktopID, paneID := w.RequestSpawn(p, h, w.Path("shell"), func(m *protocol.SpawnSessionMessage) {
@@ -41,7 +41,7 @@ func TestAChatSignInHoldsAShellWithNoTileThatOnlyItsProfileSees(t *testing.T) {
 	inSignIn := protocol.SessionPlacement{ChatSignIn: &signIn}
 	shell := held(app, shellHarness, inSignIn)
 	if !shell.Success {
-		t.Fatalf("spawning a shell into the sign-in to claude of sigma: %q", protocol.Deref(shell.Error))
+		t.Fatalf("spawning a shell into the sign-in to claude of claude-chat: %q", protocol.Deref(shell.Error))
 	}
 	testworld.Await(app, protocol.EventTerminalBindingsUpdated, func(m protocol.TerminalBindingsUpdatedMessage) bool {
 		return holding(m.TerminalBindings, shell.ID)
@@ -66,7 +66,7 @@ func TestAChatSignInHoldsAShellWithNoTileThatOnlyItsProfileSees(t *testing.T) {
 	refused(held(app, shellHarness, protocol.SessionPlacement{ChatSignIn: &signIn, DesktopID: protocol.Ptr(fresh.Initial.Desktops[0].ID)}), "beside chat_sign_in")
 	refused(held(app, shellHarness, protocol.SessionPlacement{ChatSignIn: &signIn, MoveCheck: protocol.Ptr("linger")}), "beside chat_sign_in")
 	refused(held(app, fakeagent.Claude, inSignIn), "holds only a shell")
-	refused(held(app, shellHarness, protocol.SessionPlacement{ChatSignIn: &protocol.ChatSignInPlace{Agent: "sigma"}}), "name both")
+	refused(held(app, shellHarness, protocol.SessionPlacement{ChatSignIn: &protocol.ChatSignInPlace{Agent: string(fakeagent.ClaudeChat)}}), "name both")
 
 	mark := len(app.Log())
 	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: shell.ID})

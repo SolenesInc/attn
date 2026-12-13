@@ -1,19 +1,18 @@
 //! The gallery's story for a chat's rows: a person's message, a work row open on its calls, an
 //! open call with its change and output (cut short in `Cut`), a notice, the strip under them, and
-//! the dock with the chat's background jobs over its composer.
+//! the dock over its composer.
 
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
-    CallLine, CallMark, DiffSign, Kept, RowGap, Setup, UserRun, call_detail, chat_ask,
-    chat_composer, chat_dock, chat_field, chat_footer, chat_jobs, chat_notice, chat_queue_tray,
-    chat_row, chat_rows, chat_stash_drawer, chat_stash_row, chat_stash_shoulder, chat_state,
-    chat_state_aside, chat_state_part, folded_body, inbound_pill, job_line, minimap_preview,
-    minimap_tick, person_said, spaced_row, status_lane, thought_row, within_work, work_line,
-    work_rail,
+    CallLine, CallMark, DiffSign, Kept, RowGap, Setup, UserRun, call_detail, chat_composer,
+    chat_dock, chat_field, chat_footer, chat_notice, chat_queue_tray, chat_row, chat_rows,
+    chat_stash_drawer, chat_stash_row, chat_stash_shoulder, chat_state, chat_state_aside,
+    chat_state_part, folded_body, minimap_preview, minimap_tick, person_said, spaced_row,
+    status_lane, thought_row, within_work, work_line, work_rail,
 };
 use crate::colors::scheme_for;
-use crate::system::{Button, FieldState, Look, Size, Type, keys_hint, line_box, words};
+use crate::system::{Button, Look, Size, Type, keys_hint, words};
 
 #[derive(Default)]
 pub struct Chats {
@@ -21,7 +20,6 @@ pub struct Chats {
     pub width: Width,
     pub cut: bool,
     pub step: Step,
-    pub paste: rune::TextEdit,
 }
 
 /// Which step the setup's story shows.
@@ -29,8 +27,6 @@ pub struct Chats {
 pub enum Step {
     #[default]
     SignIn,
-    Browser,
-    Code,
     Download,
     Downloading,
     Terminal,
@@ -61,15 +57,7 @@ pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] = &[
     (
         "Blocks/Setup",
         &["setup.stage"],
-        &[
-            "Browser",
-            "Code",
-            "Download",
-            "Downloading",
-            "Terminal",
-            "Checking",
-            "Failed",
-        ],
+        &["Download", "Downloading", "Terminal", "Checking", "Failed"],
     ),
 ];
 
@@ -80,8 +68,6 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
         story.variant(name, move |s| s.step = step)
     };
     let setup = [
-        ("Browser", Step::Browser),
-        ("Code", Step::Code),
         ("Download", Step::Download),
         ("Downloading", Step::Downloading),
         ("Terminal", Step::Terminal),
@@ -162,20 +148,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
     let rows = chat_rows("chat")
         .w(s.width.points())
         .child(spaced_row(
-            chat_notice("Started with claude-opus-5-5", t.text_tertiary),
-            RowGap::Large,
-        ))
-        .child(spaced_row(
-            inbound_pill(
-                "chief".to_owned(),
-                if s.long {
-                    LONG_SUBJECT.to_owned()
-                } else {
-                    "Seed s-123 needs a fix".to_owned()
-                },
-                &t,
-            )
-            .key("chat.inbound"),
+            chat_notice("Switched to Opus 5.5", t.text_tertiary),
             RowGap::Large,
         ))
         .child(spaced_row(
@@ -287,21 +260,6 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                 false,
                 &t,
             ),
-            RowGap::Small,
-        ))
-        .child(spaced_row(
-            chat_row(
-                call(
-                    "chat.waiting",
-                    "Wants to run",
-                    "rm -rf target",
-                    CallMark::Waiting,
-                    None,
-                    None,
-                ),
-                false,
-                &t,
-            ),
             RowGap::Medium,
         ))
         .child(spaced_row(
@@ -313,8 +271,8 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         "chat.state",
         vec![chat_state_part(
             "chat.status",
-            "Waiting for you: 1 approval".to_owned(),
-            t.state_approval,
+            "Working for 16s".to_owned(),
+            t.state_working,
         )],
         vec![
             button("Compact", "chat.detail", Look::Quiet),
@@ -324,66 +282,6 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         &t,
     );
     let width = s.width.points();
-    let question = if s.long {
-        format!("Allow bash on {LONG_SUBJECT}?")
-    } else {
-        "Allow bash on cargo test?".to_owned()
-    };
-    let asked = chat_dock(
-        "chat.dock.ask",
-        vec![chat_ask(
-            words(question, Type::Body, t.text_primary).wrap(),
-            vec![
-                button("Allow", "chat.ask.allow", Look::Primary),
-                button("Deny", "chat.ask.deny", Look::Plain),
-                keys_hint(["↩", "esc"], "allow · deny", &t),
-            ],
-            &t,
-        )],
-        &t,
-    );
-    let job = |key: &str, kind: &'static rune::Icon, title: &str, by: Option<&str>, on: bool| {
-        let stop = El::from(
-            Button::new("Stop")
-                .look(Look::Quiet)
-                .size(Size::Small)
-                .build(&t),
-        )
-        .key(format!("{key}.stop"));
-        job_line(kind, subject(title), by.map(str::to_owned), stop, on, &t).key(key.to_owned())
-    };
-    let jobs = chat_jobs(
-        "chat.jobs",
-        "3 jobs in the background".to_owned(),
-        vec![
-            keys_hint(["⌘", "⌫"], "stop", &t),
-            El::from(
-                Button::new("Stop all")
-                    .look(Look::Quiet)
-                    .size(Size::Small)
-                    .build(&t),
-            )
-            .key("chat.jobs.stop_all"),
-        ],
-        vec![
-            job(
-                "chat.job.dev",
-                &crate::icon::TERMINAL,
-                "bun run dev",
-                None,
-                false,
-            ),
-            job(
-                "chat.job.site",
-                &crate::icon::TERMINAL,
-                "pnpm --dir website dev",
-                Some("Claude Code"),
-                true,
-            ),
-            job("chat.job.scout", &crate::icon::AGENT, "scout", None, false),
-        ],
-        &t,
-    );
     let queued = chat_queue_tray(
         "chat.queue_tray",
         vec![
@@ -428,7 +326,6 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
     let writing = chat_dock(
         "chat.dock",
         vec![
-            jobs,
             chat_stash_shoulder(button("Stash · 2", "chat.stash_badge", Look::Quiet)),
             stash,
             queued,
@@ -466,7 +363,6 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         .child(rows)
         .child(lane)
         .child(strip.w(width))
-        .child(asked.w(width))
         .child(writing.w(width))
         .child(minimap_sample)
 }
@@ -485,55 +381,27 @@ fn setup(s: &Chats, cx: &mut Cx<Chats>) -> El {
     } else {
         "this Mac"
     };
-    let field = |placeholder: &'static str| {
-        let input = rune_kit::TextInput::new(&s.paste)
-            .key("setup.paste")
-            .label(placeholder)
-            .placeholder(placeholder)
-            .on_edit(|s: &mut Chats| &mut s.paste);
-        El::from(line_box(input, FieldState::Ready, &t))
-    };
-    let page = || {
-        crate::blocks::Inline::loose()
-            .w_full()
-            .child(button("Open again", "setup.open", Look::Plain).grow(1.0))
-            .child(button("Copy link", "setup.copy", Look::Plain).grow(1.0))
-    };
     let mark = || &crate::icon::AGENT;
     let pane = match s.step {
-        Step::SignIn => Setup::new("setup", "ChatGPT", format!("Not signed in on {machine}"))
+        Step::SignIn => Setup::new("setup", "Claude", format!("Not signed in on {machine}"))
             .mark(mark())
-            .line(primary("Sign in with ChatGPT")),
-        Step::Browser => Setup::new("setup", "ChatGPT", "Finish signing in in your browser")
-            .mark(mark())
-            .toward(&crate::icon::BROWSER)
-            .line(page())
-            .line(field("Page didn’t load? Paste its address")),
-        Step::Code => Setup::new("setup", "agy", "Paste the code Google shows you")
-            .mark(mark())
-            .line(
-                crate::blocks::Inline::loose()
-                    .w_full()
-                    .child(field("Code").grow(1.0).min_w(0.0))
-                    .child(button("Continue", "setup.continue", Look::Primary)),
-            )
-            .line(page()),
-        Step::Download => Setup::new("setup", "agy", format!("Not installed on {machine}"))
+            .line(primary("Sign in")),
+        Step::Download => Setup::new("setup", "OpenCode", format!("Not installed on {machine}"))
             .mark(mark())
             .line(primary("Download")),
-        Step::Downloading => Setup::new("setup", "agy", format!("Downloading to {machine}…"))
+        Step::Downloading => Setup::new("setup", "OpenCode", format!("Downloading to {machine}…"))
             .mark(mark())
             .line(button("Cancel", "setup.cancel", Look::Plain)),
         Step::Checking => {
-            Setup::new("setup", "agy", "Checking your account…").mark(mark())
+            Setup::new("setup", "OpenCode", "Checking your account…").mark(mark())
         }
         Step::Failed => Setup::new(
             "setup",
-            "agy",
+            "OpenCode",
             if s.long {
-                "That code did not work. The page gives a new code each time you open it, so open it again and paste the code it shows now."
+                "OpenCode's sign-in ended with an error. Sign in again, and finish in the terminal before you close it."
             } else {
-                "That code did not work."
+                "OpenCode still asks you to sign in"
             },
         )
         .mark(mark())

@@ -92,7 +92,6 @@ type LaunchOptions struct {
 	AutoApprove bool
 	Model       string
 	Effort      string
-	Target      string
 	ContextCap  int
 }
 
@@ -289,8 +288,6 @@ type Facts struct {
 	Chat bool
 	// ServerTerminal is the terminal a session's monitor is anchored on while its conversation runs in the harness's server. Nil for a harness with no server.
 	ServerTerminal func(profile string) TerminalID
-	// ReservesServer is whether a plugin agent whose server would be named kind collides with this harness's own servers. Nil reserves none.
-	ReservesServer func(kind string) bool
 	// Owner is the plugin that registered the agent, or "" for a built-in harness.
 	Owner string
 	// Caller names the environment variables a server-backed harness sets for its tool callers.

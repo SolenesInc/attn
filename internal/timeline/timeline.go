@@ -1,5 +1,4 @@
-// Package timeline makes a chat's timeline from its log, as Sigma's timeline/watch and timeline/rows did: the rows a
-// screen draws and how the chat stands, the window of newest entries a screen opens with, older rows on request, and
+// Package timeline makes a chat's timeline from its log: the rows a screen draws and how the chat stands, the window of newest entries a screen opens with, older rows on request, and
 // the operations that turn the timeline a screen holds into the newest one. Its wire shapes are the Chat* models of
 // internal/protocol/schema/main.tsp.
 package timeline
@@ -12,12 +11,10 @@ import (
 
 const (
 	// WindowMin is how many of the newest entries a window holds at least, and WindowMax how many it holds before the
-	// oldest leave it down to WindowMin: Sigma's Window defaults, which the app's chat reader was built and tested
-	// against (Sigma protocol Window, 3c47d5f).
+	// oldest leave it down to WindowMin: the window the app's chat reader was built and tested against (3c47d5f).
 	WindowMin = 50
 	WindowMax = 2 * WindowMin
-	// PageRows is how many rows chat_rows answers when its caller names no limit: Sigma's TIMELINE_ROWS, a default the
-	// app overrides.
+	// PageRows is how many rows chat_rows answers when its caller names no limit, a default the app overrides.
 	PageRows = 40
 )
 

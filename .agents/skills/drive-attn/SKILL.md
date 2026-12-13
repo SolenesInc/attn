@@ -59,10 +59,9 @@ launches the mock agent for `claude` and `codex` and the mock ACP agent for
 machine's, so it never runs one on your own sign-in, refuses headless model
 tasks, keeps secrets such as `brout.secrets` in its database instead of your
 keychain, and talks to the mock GitHub. `ATTN_TOOL_HOME` gives the instance a
-scratch harness home. The daemon looks for Claude Code's, Codex's and Sigma's
-homes under it, so a mock conversation that a fixture makes resumable and a
-Sigma session's server stay there and not in your `~/.claude`, `~/.codex` or
-`~/.sigma`. A real `claude` or `codex` uses your own home unless a wrapper
+scratch harness home. The daemon looks for Claude Code's and Codex's
+homes under it, so a mock conversation that a fixture makes resumable stays
+there and not in your `~/.claude` or `~/.codex`. A real `claude` or `codex` uses your own home unless a wrapper
 points it at the tool home, as [features/agent-tools.md](features/agent-tools.md)
 does, and signs it in as [Sign in to real accounts](#sign-in-to-real-accounts)
 says. `ATTN_SCRATCH_TOOL_HOME` gives each outpost the instance adds a scratch
@@ -119,14 +118,14 @@ variable in the daemon's environment, do these steps in order:
 
 ## Sign in to real accounts
 
-A recipe that runs a real Claude Code, or Sigma on ChatGPT or agy, signs the
+A recipe that runs a real Claude Code or agy signs the
 instance's tool home in to the user's test accounts. Never copy your own
 sign-in into a tool home. `ATTN_TEST_ACCOUNTS` names the command that signs a
 tool home in, by the same name on every machine the recipe runs on. Set it in
 your own environment: attn never sets it.
 
 ```bash
-. /tmp/drive-attn-<name>.env && .agents/skills/drive-attn/scripts/sign-in.sh $ATTN_TOOL_HOME claude openai agy
+. /tmp/drive-attn-<name>.env && .agents/skills/drive-attn/scripts/sign-in.sh $ATTN_TOOL_HOME claude agy
 ```
 
 The script runs `$ATTN_TEST_ACCOUNTS install <provider> <tool home>` for each
@@ -136,14 +135,11 @@ provider you name. Then, by provider:
   with `CLAUDE_CONFIG_DIR=<tool home>/.claude` and
   `ANTHROPIC_CONFIG_DIR=<tool home>/.config/anthropic`. Point
   `ATTN_CLAUDE_EXECUTABLE` at it.
-- `openai`: `install` has already given Sigma's `openai` provider a
-  `credential_command` in `<tool home>/.sigma/config.toml`.
-- `agy`: it adds Sigma's `[providers.agy]` to that file, which runs agy the
-  way the `install agy` output requires. `HOME` is the tool home and
-  `DBUS_SESSION_BUS_ADDRESS` names a socket that does not exist.
-  `XDG_CONFIG_HOME` is `<tool home>/.config`, the folder agy uses when the
-  variable is unset, so a value Sigma inherits never reaches agy. Without this
-  entry, agy signs in with your own sign-in from the keyring, and can
+- `agy`: run agy the way the `install agy` output requires: `HOME` is the
+  tool home, `DBUS_SESSION_BUS_ADDRESS` names a socket that does not exist,
+  and `XDG_CONFIG_HOME` is `<tool home>/.config`, as the **agy, OpenCode and
+  Pi over ACP** recipe in [features/harnesses.md](features/harnesses.md)
+  does. Otherwise agy signs in with your own sign-in from the keyring, and can
   overwrite it.
 
 For an outpost's tool home, `outpost.sh --sign-in <provider>` runs the same
@@ -153,8 +149,7 @@ If `ATTN_TEST_ACCOUNTS` is unset, the script says so and exits 1. Stop the
 recipe there. If the command reports that a provider has no sign-in, ask the
 user to run `$ATTN_TEST_ACCOUNTS enroll <provider>`, with the command written
 out. Ask the user about accounts only then. Never sign a test account out. A
-recipe that drives a sign-out signs in to a provider of its own first, as
-**Sigma, accounts** in [features/harnesses.md](features/harnesses.md) does.
+recipe that drives a sign-out signs in to a provider of its own first.
 
 Claude Code takes an Anthropic profile (`~/.config/anthropic`, found through
 `ANTHROPIC_CONFIG_DIR`, `XDG_CONFIG_HOME` or `HOME`) before its own sign-in,

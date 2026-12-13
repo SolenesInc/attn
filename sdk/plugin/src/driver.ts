@@ -12,26 +12,6 @@ export type DriverLaunchInstructions = {
   profile_id?: string;
 };
 
-/** What a server can do beyond the base protocol. attn sends a request for an ability only to a server that declares it. */
-export type ServerAbility = "compact" | "watch" | "targets" | "steer" | "interrupt" | "question_safe" | "timeline";
-
-export type ServerBinding = {
- protocol: "attn-app-server-v2";
- executable: string;
- executableEnv?: string;
- serveArgs: string[];
- homeEnv: string;
- defaultHome: string;
- socketName: string;
- initialize?: { server?: string };
- callerConversationEnv: `${string}_ROOT_CONVERSATION`;
- /** The HTTP header the server names the calling root conversation in on each request to attn's MCP server. With `agentTools`, attn registers its MCP server with the server (`mcp/register`). */
- callerConversationHeader?: string;
- onClose: "interrupt" | "leave-running";
- recovery: "last-run" | "numbered-completions";
- abilities?: ServerAbility[];
-};
-
 /** A home whose `skills` folder the harness reads user skills from: `$homeEnv`, or else `defaultHome`, absolute or relative to the user's home. */
 export type SkillDir = {
  homeEnv?: string;
@@ -42,26 +22,12 @@ export function skillDirsRegistration(dirs: SkillDir[] | undefined): Record<stri
  return dirs?.map((dir) => ({ home_env: dir.homeEnv, default_home: dir.defaultHome }));
 }
 
-export function serverRegistration(server: ServerBinding | undefined): Record<string, unknown> | undefined {
- if (!server) return undefined;
- return {
-  protocol: server.protocol, executable: server.executable, executable_env: server.executableEnv,
-  serve_args: server.serveArgs, home_env: server.homeEnv, default_home: server.defaultHome,
-  socket_name: server.socketName, initialize: server.initialize ?? {},
-  caller_conversation_env: server.callerConversationEnv, caller_conversation_header: server.callerConversationHeader, on_close: server.onClose,
-  recovery: server.recovery, abilities: server.abilities,
- };
-}
-
 /**
- * attn's MCP server for the launch, sent while the user has attn's tools on.
- * A harness in the terminal gets the endpoint and its credential, which acts as
- * whichever session the terminal shows at each call. A shared-server client gets
- * the name attn registered its MCP server under with the server.
+ * attn's MCP server for the launch, sent while the user has attn's tools on: the
+ * endpoint and its credential, which acts as whichever session the terminal shows
+ * at each call.
  */
-export type DriverAgentTools =
-  | { url: string; credential: string; description: string; name?: never }
-  | { name: string; description: string; url?: never; credential?: never };
+export type DriverAgentTools = { url: string; credential: string; description: string };
 
 export type DriverSpawnParams = {
   executable?: string;
@@ -74,8 +40,6 @@ export type DriverSpawnParams = {
   model?: string;
   effort?: string;
   initial_prompt?: string;
-  conversation_id?: string;
-  execution_target?: string;
   metadata?: unknown;
   resume_session_id?: string;
   instructions?: DriverLaunchInstructions;
@@ -219,7 +183,6 @@ export type DriverDefinition = DriverHandlers & DriverPromises & {
   displayName?: string;
   /** The harness's mark: an SVG body drawn in currentColor inside a square view box of side `view`. */
   logo?: { view: number; body: string };
-  server?: ServerBinding;
   /** Where the harness finds user skills. attn installs the skills its Attn roles need there, and refuses those roles without it. */
   skillDirs?: SkillDir[];
 };
@@ -249,21 +212,14 @@ const minimumDaemonBuilds: Record<string, string> = {
 };
 
 export function driverCapabilities(definition: DriverDefinition): Record<string, boolean> {
-  const { deliver, resume, resumeAvailable, compact, models, server } = definition;
- if (server && (deliver || compact || models || definition.stateReporting || definition.attributedInput || definition.safeDuringQuestion)) {
- throw new Error("server binding supplies delivery, models and state; separate handlers are not supported");
- }
+  const { deliver, resume, resumeAvailable, compact, models } = definition;
   if (typeof definition.spawn !== "function") {
     throw new Error("driver spawn handler is required");
   }
   if (resumeAvailable && !resume) {
     throw new Error("driver resumeAvailable requires resume");
   }
-  if (server && (!server.callerConversationEnv.endsWith("_ROOT_CONVERSATION") || server.callerConversationEnv === "_ROOT_CONVERSATION")) {
-    throw new Error("server callerConversationEnv must be named <NAME>_ROOT_CONVERSATION");
-  }
   const capabilities: Record<string, boolean> = {
-    server_binding: !!server,
     resume: !!resume,
     resume_availability: !!resumeAvailable,
     model_discovery: !!models,
@@ -286,7 +242,6 @@ export function driverCapabilities(definition: DriverDefinition): Record<string,
 /** Turns the daemon's "unsupported driver capability" refusal into an upgrade instruction. */
 export function explainRegistrationError(error: Error): Error {
   const unsupported = /unsupported driver capability "([a-z_]+)"/.exec(error.message)?.[1];
-  if (unsupported === "server_binding") { return new Error("this attn daemon does not support server_binding; upgrade attn to a build supporting attn-app-server-v2"); }
   const minimum = unsupported && minimumDaemonBuilds[unsupported];
   if (!minimum) {
     return error;

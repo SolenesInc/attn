@@ -180,9 +180,6 @@ func (d *Daemon) reconcileDeclarativePlugins() {
 	removedViews, activeViews := d.refreshDeclarativePlugins()
 	d.reconcilePluginViewFolders(removedViews, activeViews)
 	d.ensurePluginSkills()
-	if d.appServer != nil {
-		d.appServer.ReconcilePluginMCP()
-	}
 }
 
 func (d *Daemon) reconcilePluginViewFolders(removedViews, activeViews []string) {

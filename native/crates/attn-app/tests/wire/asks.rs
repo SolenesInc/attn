@@ -1363,7 +1363,7 @@ fn a_prompt_and_its_choices_show_their_inline_markdown_with_links_that_open_and_
         vec![ask(
             "a-sign",
             "api",
-            "Sign in to *Sigma*",
+            "Sign in to *OpenCode*",
             30,
             vec![sign_in],
         )],
@@ -1371,11 +1371,11 @@ fn a_prompt_and_its_choices_show_their_inline_markdown_with_links_that_open_and_
     );
     assert_eq!(
         drawn_text(&world, "home.ask.a-sign.subject"),
-        "Sign in to Sigma"
+        "Sign in to OpenCode"
     );
     open_sheet(&mut world);
 
-    assert_eq!(name(&world, "asks.subject"), "Sign in to Sigma");
+    assert_eq!(name(&world, "asks.subject"), "Sign in to OpenCode");
     assert_eq!(
         name(&world, "asks.q.q1.choice.0"),
         "Signed in",

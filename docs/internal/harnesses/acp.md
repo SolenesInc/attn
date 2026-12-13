@@ -38,8 +38,7 @@ scripted agent does (`internal/fakeagent/journals/`).
   recurring `/schedule`, inside the prompt that started it, and answers that
   prompt only when the work ends. Probe on 2026-12-08: no update arrived with
   no prompt open `[1.5.24]`. A user sees the chat working until the work
-  ends or they stop it, and a stop ends the schedule with the prompt. Sigma's
-  `packages/agy/README.md` describes own turns on 1.5.13; 1.5.24 starts none,
+  ends or they stop it, and a stop ends the schedule with the prompt. 1.5.24 starts no turn of its own,
   so its definition leaves `OwnWork` unset and no turn ends without a Stop
   hook.
 - **A late end after a stop:** after it answers a cancelled prompt
@@ -52,8 +51,7 @@ scripted agent does (`internal/fakeagent/journals/`).
   `model` and `thought_level` (`low`, `medium`, `high`, `xhigh`), so a chat
   picks both as Claude chat does `[1.5.24]`. agy signs in through the
   keyring and `~/.config`: run it with `HOME` and `XDG_CONFIG_HOME` in a
-  tool home and `DBUS_SESSION_BUS_ADDRESS` naming no socket, as
-  `sign-in.sh` does for Sigma's agy, or it uses and can overwrite the
+  tool home and `DBUS_SESSION_BUS_ADDRESS` naming no socket, or it uses and can overwrite the
   user's own sign-in `[1.5.24]`.
 - **Its own login:** with the client's `auth.terminal`, `initialize` adds
   `terminal-login` of type `terminal` with args `--login` ("Log in with
@@ -68,8 +66,7 @@ scripted agent does (`internal/fakeagent/journals/`).
   the archive holds one program, `antigravity`, which answers `--version`
   and `acp` as agy does, its `initialize` listing the same `terminal-login`
   `[1.5.27]` (probe on 2026-12-09). The manifest names only the newest, so
-  attn pins 1.5.27; agy updates itself in place once it runs (Sigma's
-  `packages/agy/src/install.ts`), so attn never offers Update for it: the
+  attn pins 1.5.27; agy updates itself in place once it runs, so attn never offers Update for it: the
   pinned version would replace a newer one.
 - **No sign-out:** neither `agy --help` nor `agy acp --help` lists a logout
   `[1.5.27]` (probe on 2026-12-10), so attn hides Sign out for it.

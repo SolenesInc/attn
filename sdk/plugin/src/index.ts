@@ -1,7 +1,7 @@
 import { createConnection, type Socket } from "node:net";
 
 import {
-  driverCapabilities, serverRegistration, skillDirsRegistration,
+  driverCapabilities, skillDirsRegistration,
   explainRegistrationError,
   type DriverCompactParams,
   type DriverCompactionOutcome,
@@ -284,7 +284,6 @@ export class AttnPluginClient {
         display_name: definition.displayName,
         logo: definition.logo,
         capabilities: driverCapabilities(definition),
-        server: serverRegistration(definition.server),
         skill_dirs: skillDirsRegistration(definition.skillDirs),
       });
     } catch (error) {
@@ -293,9 +292,6 @@ export class AttnPluginClient {
   }
 
   private runFor(terminalId: string, runId: string): ClientRun {
-    if (this.definition?.server) {
-      return new ClientRun(terminalId, runId, () => Promise.reject(new Error("server views do not report terminal runs")));
-    }
     let run = this.runs.get(runId);
     if (!run) {
       run = new ClientRun(terminalId, runId, (method, params) => this.request(method, params));

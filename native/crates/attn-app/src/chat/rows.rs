@@ -2,7 +2,7 @@ use attn_client::{Row, RowKind};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
     CallLine, CallMark, DiffSign, Kept, call_detail, chat_notice, chat_row, folded_body,
-    inbound_pill, person_said, spaced_row, thought_row, within_work, work_line, work_rail,
+    person_said, spaced_row, thought_row, within_work, work_line, work_rail,
 };
 use attn_ui::system::{Button, Look, Size};
 use rune::{El, Tx, col, memo};
@@ -205,15 +205,6 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             markdown(text(value, "text"), streaming, t)
         }
         Some(RowKind::Reasoning) => reasoning(value, ctx.open, ctx.streaming_thought, t),
-        Some(RowKind::Inbound) => {
-            let name = text(value, "name");
-            let from = if name.is_empty() { "Inbound" } else { name };
-            let one_line = text(value, "text")
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ");
-            inbound_pill(from.to_owned(), one_line, t)
-        }
         Some(RowKind::Call) => call(
             value,
             opens(ctx.row).then_some(ctx.open),
@@ -259,41 +250,30 @@ fn call(
     t: &Tokens,
 ) -> El {
     let status = text(value, "status");
-    let background = value.get("background").and_then(Value::as_str);
-    let over = !matches!(status, "running" | "waiting");
+    let over = status != "running";
     let diff = value.get("diff");
-    let does = |status| verb(text(value, "kind"), text(value, "name"), status);
     let line = CallLine {
         kind: kind_icon(text(value, "kind")),
-        verb: match background {
-            Some("working") => format!("{} in the background", does("running")),
-            Some(_) => format!("{} in the background", does(status)),
-            None => does(status),
-        },
+        verb: verb(text(value, "kind"), text(value, "name"), status),
         subject: value
             .get("subject")
             .and_then(Value::as_str)
             .map(str::to_owned),
-        summary: match background {
-            Some("stopped") => Some("stopped".to_owned()),
-            Some("cut off") => Some("cut off by a restart".to_owned()),
-            _ => value
-                .get("summary")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-        },
+        summary: value
+            .get("summary")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
         added: diff.and_then(|d| d.get("added")).and_then(Value::as_i64),
         removed: diff.and_then(|d| d.get("removed")).and_then(Value::as_i64),
         repeat: (repeat > 1).then_some(repeat),
-        took: (over && background.is_none())
+        took: over
             .then(|| combined_ms.or_else(|| value.get("ms").and_then(Value::as_f64)))
             .flatten()
             .map(took),
-        mark: match background.unwrap_or(status) {
-            "running" | "working" => CallMark::Running,
-            "waiting" => CallMark::Waiting,
-            "failed" | "denied" => CallMark::Failed,
-            "interrupted" | "stopped" | "cut off" => CallMark::Interrupted,
+        mark: match status {
+            "running" => CallMark::Running,
+            "failed" => CallMark::Failed,
+            "interrupted" => CallMark::Interrupted,
             _ => CallMark::Done,
         },
         opens,
@@ -359,26 +339,19 @@ fn kind_icon(kind: &str) -> &'static rune::Icon {
 }
 
 pub(super) fn verb(kind: &str, name: &str, status: &str) -> String {
-    let (running, waiting, over) = match kind {
-        "read" => ("Reading", "Wants to read", "Read"),
-        "edit" if name.to_lowercase().starts_with("write") => {
-            ("Writing", "Wants to write", "Wrote")
-        }
-        "edit" => ("Editing", "Wants to edit", "Edited"),
-        "execute" => ("Running", "Wants to run", "Ran"),
-        "search" => ("Searching", "Wants to search", "Searched"),
-        "fetch" => ("Fetching", "Wants to fetch", "Fetched"),
-        "agent" => (
-            "Starting an agent",
-            "Wants to start an agent",
-            "Started an agent",
-        ),
-        "plan" => ("Planning", "Wants to plan", "Planned"),
+    let (running, over) = match kind {
+        "read" => ("Reading", "Read"),
+        "edit" if name.to_lowercase().starts_with("write") => ("Writing", "Wrote"),
+        "edit" => ("Editing", "Edited"),
+        "execute" => ("Running", "Ran"),
+        "search" => ("Searching", "Searched"),
+        "fetch" => ("Fetching", "Fetched"),
+        "agent" => ("Starting an agent", "Started an agent"),
+        "plan" => ("Planning", "Planned"),
         _ => return name.to_owned(),
     };
     match status {
         "running" => running,
-        "waiting" => waiting,
         _ => over,
     }
     .to_owned()
@@ -456,7 +429,6 @@ fn work(value: &Value, open: bool, reading: Unfolding, t: &Tokens) -> El {
 fn ended(value: &Value, t: &Tokens) -> El {
     let said = match text(value, "outcome") {
         "interrupted" => "Stopped before it answered".to_owned(),
-        "restart_limit" => "Stopped after restarting too often".to_owned(),
         _ => "The run failed".to_owned(),
     };
     let said = match value.get("message").and_then(Value::as_str) {

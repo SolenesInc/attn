@@ -33,7 +33,7 @@ type corpusRun struct {
 }
 
 // TestTheAppsCorpusIsWhatGoMakesNow keeps go-changes.json, which the app's wire test applies with Chat::apply, the
-// changes that this package's Diff and Source make: from each of the recorded Sigma runs, read by a screen that takes
+// changes that this package's Diff and Source make: from each of the recorded chat runs, read by a screen that takes
 // every change and by one that lags, and from a chat the projector draws from a log.
 func TestTheAppsCorpusIsWhatGoMakesNow(t *testing.T) {
 	var corpus struct {

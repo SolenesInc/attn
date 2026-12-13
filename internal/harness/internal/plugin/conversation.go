@@ -10,9 +10,6 @@ import (
 )
 
 func (h Harness) Conversation(facts harness.SessionFacts) harness.Conversation {
-	if l := h.src.servers.Link(facts.Harness); l != nil && facts.Lifetime == harness.InServer {
-		return l.Conversation(facts)
-	}
 	if facts.Run == "" || facts.Route == "terminal" {
 		return harness.TypedConversation(harness.NoCompaction(facts.Harness))
 	}

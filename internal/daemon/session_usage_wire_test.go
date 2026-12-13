@@ -6,9 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -48,48 +46,6 @@ func TestAResumedConversationCountsOnlyTheUsageAfterTheResume(t *testing.T) {
 	}
 }
 
-func TestAResumedAppServerConversationCountsOnlyTheUsageAfterTheResume(t *testing.T) {
-	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-		w := newWorld(t, h)
-		app := w.App()
-		first, _, server := appServerSession(t, w, app, h)
-		server.StartedElsewhere("earlier-conversation", w.Path("shop"), "price the cart")
-		server.SetUsage("earlier-conversation", "openai/gpt-5.5", serverUsage(5000))
-
-		started := w.PauseAt(pausepoint.AgentTerminalStarted)
-		baselined := w.PauseAt(pausepoint.ServerFeedBaselined)
-		resume := protocol.SpawnSessionMessage{
-			Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(uuid.NewString()), Agent: string(h),
-			Cwd: w.Path("shop"), ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
-			ResumeSessionID: protocol.Ptr("earlier-conversation"),
-		}
-		app.Send(resume)
-		started.Await()
-		baselined.Await()
-		baselined.Release()
-		started.Release()
-		resumed := testworld.Await(app, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return r.ID == resume.ID })
-		if !resumed.Success {
-			t.Fatalf("resume the earlier conversation: %s", protocol.Deref(resumed.Error))
-		}
-		session := string(resumed.ID)
-		promptUntilWorking(app, session, w.Launched(session), server, "carry on")
-		server.SetUsage("earlier-conversation", "openai/gpt-5.5", serverUsage(5100))
-		awaitUsageTokens(app, session, 100)
-
-		launched := w.AppServers(h)
-		w.restart()
-		app = w.App()
-		rejoinAppServer(t, w, h)
-		started.Await()
-		started.Release()
-		server = w.AppServerAfter(h, launched)
-		w.Launched(first)
-		w.Launched(session)
-		server.SetUsage("earlier-conversation", "openai/gpt-5.5", serverUsage(5150))
-		awaitUsageTokens(app, session, 150)
-	})
-}
 func TestAReplacedTranscriptFlagsTheUsageIncomplete(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

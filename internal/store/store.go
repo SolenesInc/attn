@@ -95,7 +95,6 @@ type LaunchIntent struct {
 	Executable       string                              `json:"executable,omitempty"`
 	Model            string                              `json:"model,omitempty"`
 	Effort           string                              `json:"effort,omitempty"`
-	ExecutionTarget  string                              `json:"execution_target,omitempty"`
 	Asks             bool                                `json:"asks,omitempty"`
 	AgentTools       bool                                `json:"agent_tools,omitempty"`
 	Vent             bool                                `json:"vent,omitempty"`

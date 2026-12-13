@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::courier::{Arrival, Courier};
 
-/// The rows the first read of older rows asks for: Sigma's own page (`timeline/rows`'s default
+/// The rows the first read of older rows asks for: the home's own page (`chat_rows`'s default
 /// limit), past the 23 rows a chat's window shows (scroll spike, seed s-84dp0k). Each read after
 /// asks for twice the one before, so the 2,386 rows of a 301-run history are whole in 6 reads.
 const FIRST_READ: i64 = 40;
@@ -15,11 +15,11 @@ const FIRST_READ: i64 = 40;
 /// What the request id of a read of older rows starts with.
 pub(crate) const READ_PREFIX: &str = "chat_rows:";
 
-/// A row's kind, as Sigma's timeline tags it.
+/// A row's kind, as a chat's timeline tags it (`internal/protocol/schema/main.tsp`'s `Chat*Row`
+/// models).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowKind {
     User,
-    Inbound,
     Assistant,
     Reasoning,
     Call,
@@ -32,7 +32,6 @@ impl RowKind {
     fn of(tag: &str) -> Option<RowKind> {
         Some(match tag {
             "user" => RowKind::User,
-            "inbound" => RowKind::Inbound,
             "assistant" => RowKind::Assistant,
             "reasoning" => RowKind::Reasoning,
             "call" => RowKind::Call,
@@ -44,8 +43,8 @@ impl RowKind {
     }
 }
 
-/// One row of a chat, as Sigma's timeline has it: its kind is read, the rest is left for the
-/// tile to read the fields it draws.
+/// One row of a chat, as its timeline has it: its kind is read, the rest is left for the tile to
+/// read the fields it draws.
 #[derive(Clone, Debug)]
 pub struct Row {
     kind: Option<RowKind>,
@@ -154,7 +153,7 @@ impl Unfolded {
     }
 }
 
-/// What a courier carries for a chat: Sigma's `Timeline`.
+/// What a courier carries for a chat: its `ChatTimeline`.
 #[derive(Clone, Debug)]
 struct Window {
     conversation: String,
@@ -306,7 +305,7 @@ impl Chat {
         }))
     }
 
-    /// Sigma's `TimelineState`: what is true of the conversation now.
+    /// The timeline's `ChatState`: what is true of the conversation now.
     pub fn state(&self) -> Option<&Value> {
         self.window.as_ref().map(|w| &w.state)
     }
@@ -513,7 +512,7 @@ impl Chat {
         }))
     }
 
-    /// Applies a courier's load, Sigma's `TimelineItem`s, whole or not at all. Rows that come to
+    /// Applies a courier's load, a `ChatTimeline` or `ChatTimelineChange`s, whole or not at all. Rows that come to
     /// lie before the window, as its start moves on or a fresh window starts later, join the
     /// older rows.
     fn apply(&mut self, load: Value) -> Result<(), Unapplied> {
@@ -790,8 +789,8 @@ impl Window {
     }
 }
 
-/// One of the ops a timeline changes by (Sigma's `TimelineOp`): set, delete, append text, and
-/// splice. Sigma's other ops never reach a timeline, so one is a message the screen cannot apply.
+/// One of the ops a timeline changes by (`ChatTimelineChange`'s ops): set, delete, append text,
+/// and splice. Any other op is a message the screen cannot apply.
 enum Edit {
     Set(Value),
     Delete,

@@ -937,11 +937,6 @@ func (r rowDesktop) dockBrowser(id, anchor string, edge protocol.LayoutDockEdge)
 	}
 }
 
-var (
-	sigmaChatGPTModels = []fakeagent.ServerModel{{ID: "gpt-6.1-sol", Name: "GPT-6.1 Sol", Efforts: []string{"low", "high"}}, {ID: "gpt-6-luna", Name: "GPT-6 Luna", Efforts: []string{"low", "high"}}}
-	sigmaClaudeModels  = []fakeagent.ServerModel{{ID: "opus", Name: "Opus", Efforts: []string{"low", "high"}}, {ID: "haiku", Name: "Haiku", Efforts: []string{}}}
-)
-
 func snoozeReport(t *testing.T, w *world, cli *client.Client, id, state string) protocol.Session {
 	t.Helper()
 	// Each report observes only updates after connecting, so earlier snapshots cannot satisfy it.

@@ -34,7 +34,7 @@ const grid = flag("grid")
 const product = resolve(arg("product") ?? repository)
 const builtAttn = resolve(arg("attn") ?? join(product, "attn"))
 if (!existsSync(builtAttn)) throw new Error(`${builtAttn} does not exist: run make build, or pass --attn <binary>`)
-const withoutAttnEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(ATTN_|CLAUDE|CODEX_|SIGMA_)/.test(key)))
+const withoutAttnEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(ATTN_|CLAUDE|CODEX_)/.test(key)))
 
 function newInstance(requested: string | undefined) {
   const usage = "pass --instance <name>: a new instance this run creates, changes and cleans"
@@ -92,12 +92,12 @@ const runsOf = (task: Task) => Number(arg("runs") ?? ((grid && !PROBES.includes(
 const tasks = taskIds.map((id) => ALL.find((t) => t.id === id) ?? (() => { throw new Error(`no task ${id}; tasks: ${ALL.map((t) => t.id).join(", ")}`) })())
 
 /** A harness as a cell names it: the agent attn launches, whether Claude Code's code mode is on, and the model. */
-type Harness = { name: string; agent: "claude" | "codex" | "sigma"; codeMode: boolean; model: string; effort: string }
+type Harness = { name: string; agent: "claude" | "codex"; codeMode: boolean; model: string; effort: string }
 const harnesses: Harness[] = list(arg("harness"), "claude,codex").map((spec) => {
   const [name, pin = ""] = spec.split("@") as [string, string?]
   const [model = "", effort = ""] = pin.split(":")
   const agent = name === "claude-code-mode" ? "claude" : name
-  if (agent !== "claude" && agent !== "codex" && agent !== "sigma") throw new Error(`no harness ${name}: claude, claude-code-mode, codex or sigma, each with an optional @model or @model:effort`)
+  if (agent !== "claude" && agent !== "codex") throw new Error(`no harness ${name}: claude, claude-code-mode or codex, each with an optional @model or @model:effort`)
   return { name: spec, agent, codeMode: name === "claude-code-mode", model, effort }
 })
 const outposts = list(arg("outpost"), "").map((spec) => {
@@ -167,7 +167,7 @@ id=\${SRANDOM:?}.$SRANDOM
 argv=$([ $# -eq 0 ] || printf '%s\\0' "$@" | base64 | tr -d '\\n')
 note() { { printf '%s\\n' "$*" 1<>'${recorder}'; } 2>/dev/null; }
 for ((i = 0; i < \${#argv}; i += 3000)); do note arg "$id" "\${argv:i:3000}"; done
-note start "$id" "$EPOCHREALTIME" "\${ATTN_TERMINAL_ID:--}" "\${CODEX_THREAD_ID:-\${SIGMA_ROOT_CONVERSATION:--}}"
+note start "$id" "$EPOCHREALTIME" "\${ATTN_TERMINAL_ID:--}" "\${CODEX_THREAD_ID:--}"
 exec 3>&1 4>&2
 blocked=$(
   '${attnBinary}' "$@" 2>&1 >&3 3>&- 4>&- | while IFS= read -r line || [ -n "$line" ]; do
@@ -199,7 +199,7 @@ const baseEnv = (): NodeJS.ProcessEnv => {
     ...withoutAttnEnv(),
     ATTN_INSTANCE: instance,
     ATTN_HEADLESS_TASKS: "off",
-    ...(toolHome ? { ATTN_TOOL_HOME: toolHome, CLAUDE_CONFIG_DIR: join(toolHome, ".claude"), CODEX_HOME: join(toolHome, ".codex"), SIGMA_HOME: join(toolHome, ".sigma") } : {}),
+    ...(toolHome ? { ATTN_TOOL_HOME: toolHome, CLAUDE_CONFIG_DIR: join(toolHome, ".claude"), CODEX_HOME: join(toolHome, ".codex") } : {}),
   }
 }
 let daemonEnv = baseEnv()
@@ -311,10 +311,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const screen = (session: string) => run(attnBinary, ["agent", "peek", session], daemonEnv).stdout
 
 /** Waits for a new session to reach its prompt, answering a trust screen for the bench's own folder. Claude Code's drops the
- * keys it gets before it is ready, so each poll presses what the screen shows is next. Sigma's TUI
- * drops what is typed before its composer shows (s-rc8kfp), so a Sigma session also waits for the composer on screen. */
-const SIGMA_COMPOSER = /❯ type a message/
-async function atPrompt(session: string, agent: Harness["agent"]) {
+ * keys it gets before it is ready, so each poll presses what the screen shows is next. */
+async function atPrompt(session: string) {
   const deadline = Date.now() + LAUNCH_DEADLINE_MS
   let trusted = false
   while (Date.now() < deadline) {
@@ -326,12 +324,12 @@ async function atPrompt(session: string, agent: Harness["agent"]) {
       trusted = true
     } else {
       const me = agents().find((a) => a.id === session)
-      if (me && ["idle", "waiting_input"].includes(me.state) && (agent !== "sigma" || SIGMA_COMPOSER.test(shown))) return
+      if (me && ["idle", "waiting_input"].includes(me.state)) return
     }
     await wait(POLL_MS)
   }
   const state = agents().find((a) => a.id === session)?.state ?? "gone"
-  throw new Error(`the session never reached its prompt: ${state}${agent === "sigma" ? ", or Sigma's composer never showed on screen (the bench waits for it until s-rc8kfp keeps Sigma's typeahead)" : ""}`)
+  throw new Error(`the session never reached its prompt: ${state}`)
 }
 
 /** When a turn ends, Claude Code may show a dialog, such as its offer to set up auto mode, over an idle composer or above
@@ -437,8 +435,8 @@ const since = (now: Usage, before: Usage): Usage => ({
 
 const onPlace = (place: Place, command: string) => (place.ssh ? run("ssh", [place.ssh, command], process.env) : run("bash", ["-c", command], daemonEnv)).stdout
 
-/** What the harness recorded of the conversations in a run's folder: Claude Code, also under Sigma's Claude path, in its
- * conversation files, and Codex in its rollouts, here their tools and usage only. Sigma's own loop keeps no such file. */
+/** What the harness recorded of the conversations in a run's folder: Claude Code in its conversation files, and Codex in
+ * its rollouts, here their tools and usage only. */
 function harnessRecord(cell: Cell, directory: string, startedAt: number): any[] {
   const newer = `-newermt @${Math.floor(startedAt / 1000) - 1}`
   if (cell.harness.agent === "codex") {
@@ -539,7 +537,7 @@ const homeClaude = join(out, "claude-in-tool-home")
 function homeExports() {
   const vars = [
     ...(connectors === "off" ? ["ENABLE_CLAUDEAI_MCP_SERVERS=false"] : []),
-    ...(toolHome ? [`CLAUDE_CONFIG_DIR='${join(toolHome, ".claude")}'`, `CODEX_HOME='${join(toolHome, ".codex")}'`, `SIGMA_HOME='${join(toolHome, ".sigma")}'`] : []),
+    ...(toolHome ? [`CLAUDE_CONFIG_DIR='${join(toolHome, ".claude")}'`, `CODEX_HOME='${join(toolHome, ".codex")}'`] : []),
   ]
   return vars.length === 0 ? "" : `export ${vars.join(" ")}`
 }
@@ -560,7 +558,7 @@ function outpostShell(o: { name: string; ssh: string }, command: string, stdin?:
  * while the home is not dialing it, and the home's next dial finds it running. Its executables are the outpost's own machine settings. */
 function useOutpostToolHome(o: { name: string; ssh: string }, home: string) {
   const bin = `${home}/bench-bin`
-  const env = { ATTN_INSTANCE: instance, ATTN_HEADLESS_TASKS: "off", ATTN_TOOL_HOME: home, CLAUDE_CONFIG_DIR: `${home}/.claude`, CODEX_HOME: `${home}/.codex`, SIGMA_HOME: `${home}/.sigma`, DISABLE_AUTOUPDATER: "1" }
+  const env = { ATTN_INSTANCE: instance, ATTN_HEADLESS_TASKS: "off", ATTN_TOOL_HOME: home, CLAUDE_CONFIG_DIR: `${home}/.claude`, CODEX_HOME: `${home}/.codex`, DISABLE_AUTOUPDATER: "1" }
   const attn = `env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY ${Object.entries(env).map(([k, v]) => `${k}='${v}'`).join(" ")} ~/.local/share/attn-outpost-instances/${instance}/attn`
   outpostShell(o, `mkdir -p '${bin}' && cat > '${bin}/claude' && chmod +x '${bin}/claude'`, claudeScript(`${home}/bin/claude`, "", { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }, hooks: BENCH_HOOKS }))
   outpostShell(o, `cat > '${bin}/codex' && chmod +x '${bin}/codex'`, plainCodexScript(o, `${home}/bin/codex`))
@@ -606,7 +604,6 @@ function harnessSettings(cell: Cell) {
   setting(`default_effort_${cell.harness.agent}`, cell.harness.effort)
   if (cell.harness.agent === "claude") setting("claude_executable", standIn ? MOCK_AGENT : cell.harness.codeMode ? homeClaude : plainClaude)
   if (cell.harness.agent === "codex") setting("codex_executable", plainCodex)
-  if (cell.harness.agent === "sigma") setting("sigma_enabled", "true")
 }
 let current: Cell | undefined
 
@@ -622,7 +619,7 @@ const askJudge: Judge = async ({ picture, prompt, profile }) => {
   const session = crypto.randomUUID()
   try {
     wsctl(["add-session", "--cwd", dir, "--agent", "claude", "--profile", profile, "--label", "judge", "--id", session])
-    await atPrompt(session, "claude")
+    await atPrompt(session)
     await declineDialogs(session)
     wsctl(["input", "--id", session, "--text", "Read ./judge.md and do what it says."])
     await wait(500)
@@ -710,7 +707,7 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
       if (remote) await afterFirstSync(() => wsctl(spawned))
       else wsctl(spawned)
     }
-    await atPrompt(session, cell.harness.agent)
+    await atPrompt(session)
     const terminals: string[] = json(attnRaw(["terminal", "ls", "--all", "--session", session, "--json"])).filter((t: any) => t.session_id === session).map((t: any) => t.terminal_id)
     if (task.launch === "chief") await settled(session, 0)
     const scoped = (args: string[], who?: string) => [...args, ...(who ? ["--session", who] : takesProfile(args) ? ["--profile", profile] : [])]
@@ -867,55 +864,6 @@ function table(results: RunResult[]) {
   return lines.join("\n")
 }
 
-/** A 95% percentile interval for the mean of `xs`, from 10,000 resamples with a fixed seed. */
-function interval(xs: number[]): [number, number] {
-  let state = 1
-  const next = () => {
-    state = (state * 1664525 + 1013904223) >>> 0
-    return state / 2 ** 32
-  }
-  const means = Array.from({ length: 10_000 }, () => xs.reduce((a) => a + xs[Math.floor(next() * xs.length)]!, 0) / xs.length).sort((a, b) => a - b)
-  return [means[Math.floor(means.length * 0.025)]!, means[Math.floor(means.length * 0.975)]!]
-}
-
-/** D22 asks one way, whether Sigma is worse. Five pairs all worse come by chance 0.5^5 = 3% of the time, four 6%, so a
- * verdict at 95% needs five. */
-const D22_PAIRS = 5
-
-const strata: [string, Task[]][] = [["the tasks", [...TASKS, ...HARDER_TASKS]], ["the ask tasks", ASK_TASKS], ["the probes", PROBES]]
-
-/** D22, with the task as the paired unit: over a group of tasks, Sigma's mean pass-rate difference to Claude Code and to
- * Codex per setting and place. It fails when the 95% interval lies below zero. A task flags for a rerun only on a clear
- * gap: Sigma in at most 1 of 3 runs against every run of the other. Faulted runs are left out. */
-function judgeD22(results: RunResult[]) {
-  const lines: string[] = []
-  const rate = (cell: Cell, task: Task) => {
-    const rs = results.filter((r) => r.task === task.id && r.cell === cell.id && !r.fault)
-    return rs.length === 0 ? undefined : { rate: rs.filter((r) => r.pass).length / rs.length, n: rs.length }
-  }
-  const points = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(0)}`
-  for (const sigma of cells.filter((c) => c.harness.agent === "sigma"))
-    for (const other of cells.filter((c) => c.harness.agent !== "sigma" && c.place.name === sigma.place.name)) {
-      const against = `${sigma.place.name}: ${sigma.harness.name} against ${other.harness.name}`
-      for (const [group, members] of strata) {
-        const pairs = tasks.filter((t) => members.includes(t)).flatMap((task) => {
-          const [s, o] = [rate(sigma, task), rate(other, task)]
-          return s && o ? [{ task, s, o, gap: s.rate - o.rate }] : []
-        })
-        if (pairs.length === 0) continue
-        const [low, high] = interval(pairs.map((p) => p.gap))
-        const mean = pairs.reduce((a, p) => a + p.gap, 0) / pairs.length
-        const verdict = pairs.length < D22_PAIRS ? `too few pairs for a verdict (${D22_PAIRS} needed)` : high < 0 ? "FAILS" : "holds"
-        lines.push(`${verdict}  ${group}, ${against}: ${points(mean)} points (95% ${points(low)} to ${points(high)}) over ${pairs.length} tasks, better on ${pairs.filter((p) => p.gap > 0).length}, worse on ${pairs.filter((p) => p.gap < 0).length}`)
-        for (const p of pairs.filter((p) => Math.min(p.s.n, p.o.n) >= 3 && p.s.rate <= 1 / 3 && p.o.rate === 1))
-          lines.push(`RERUN  ${p.task.id}, ${against}: ${Math.round(p.s.rate * p.s.n)}/${p.s.n} against ${p.o.n}/${p.o.n}`)
-      }
-    }
-  const faults = results.filter((r) => r.fault).length
-  if (faults > 0) lines.push(`${faults} faulted run(s) left out`)
-  return lines.length === 0 ? "D22 not judged: the run had no Sigma cell beside a Claude Code or Codex cell." : `D22 (Sigma at least as often right as Claude Code and Codex, paired by task):\n${lines.join("\n")}`
-}
-
 /** A sheet of the tuned view runs' pictures, labelled by brief and run, beside the tables, and one of the held-out runs'
  * apart, so a report a round's Builder reads can leave the held-out pictures out. */
 function pictures(results: RunResult[], folder = out) {
@@ -1025,7 +973,7 @@ try {
 
 function writeResults() {
   writeFileSync(join(out, "results.json"), JSON.stringify({ instance, cells: cells.map((c) => c.id), results }, null, 1))
-  const report = `${table(results)}\n${cells.some((c) => c.harness.agent === "sigma") ? `\n${judgeD22(results)}\n` : ""}${results.some((r) => r.view) ? `\n${viewTables(results)}\n${pictures(results)}\n` : ""}${results.some((r) => r.unasked) ? `\n${noViewTable(results)}\n` : ""}`
+  const report = `${table(results)}\n${results.some((r) => r.view) ? `\n${viewTables(results)}\n${pictures(results)}\n` : ""}${results.some((r) => r.unasked) ? `\n${noViewTable(results)}\n` : ""}`
   writeFileSync(join(out, "table.md"), report)
   console.log(report)
 }

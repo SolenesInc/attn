@@ -1237,9 +1237,9 @@ fn desktop_sidebar_unifies_automation_desktops_folds_finished_runs_and_cleans_ra
     working_run.automations_queue = Some(true);
 
     let mut finished_old = session("run-fin-old", "idle");
-    finished_old.label = "Sigma sheriff".into();
+    finished_old.label = "Docs sheriff".into();
     finished_old.state_since = "2026-09-26T08:00:00Z".into();
-    finished_old.automation = Some(auto(4, "sigma sheriff", "r-4"));
+    finished_old.automation = Some(auto(4, "docs sheriff", "r-4"));
     finished_old.automations_queue = Some(true);
 
     let mut finished_new = session("run-fin-new", "idle");
@@ -1283,7 +1283,7 @@ fn desktop_sidebar_unifies_automation_desktops_folds_finished_runs_and_cleans_ra
     let d_auto_4 = desktop(
         "auto-4",
         "f",
-        "sigma sheriff",
+        "docs sheriff",
         vec![pane("auto-4", "p-a4", "run-fin-old")],
     );
     let d_auto_5 = desktop(

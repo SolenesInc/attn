@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/victorarias/attn/internal/harness/appserver"
 	"github.com/victorarias/attn/internal/pty"
 )
 
@@ -17,10 +16,10 @@ type pluginSkillDir struct {
 }
 
 func (s pluginSkillDir) validate() error {
-	if s.HomeEnv != "" && !appserver.ValidEnvironmentName(s.HomeEnv) {
+	if s.HomeEnv != "" && !validEnvironmentName(s.HomeEnv) {
 		return fmt.Errorf("skill_dirs home_env %q must be a valid variable name", s.HomeEnv)
 	}
-	if s.DefaultHome == "" || !filepath.IsAbs(s.DefaultHome) && !appserver.StaysInside(s.DefaultHome) {
+	if s.DefaultHome == "" || !filepath.IsAbs(s.DefaultHome) && !staysInside(s.DefaultHome) {
 		return fmt.Errorf("skill_dirs default_home %q must be absolute or relative to the user's home", s.DefaultHome)
 	}
 	return nil
@@ -79,4 +78,21 @@ func resolvePluginSkillsDirs(skillDirs []pluginSkillDir, lookupEnv func(string) 
 		dirs = append(dirs, dir.resolve(lookupEnv, homeDir))
 	}
 	return dirs
+}
+
+func validEnvironmentName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for i, c := range name {
+		if c != '_' && !(c >= 'A' && c <= 'Z') && !(c >= 'a' && c <= 'z') && !(i > 0 && c >= '0' && c <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+func staysInside(relative string) bool {
+	clean := filepath.Clean(relative)
+	return !filepath.IsAbs(clean) && clean != ".." && !strings.HasPrefix(clean, ".."+string(filepath.Separator))
 }

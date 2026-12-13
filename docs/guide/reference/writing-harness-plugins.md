@@ -17,8 +17,7 @@ registration with `unsupported driver capability "attributed_input"`,
 `"safe_during_question"` or `"compaction"`, and the SDK turns that refusal into
 the revision to upgrade to. A terminal-only plugin that declares none of those
 runs on any API 7 daemon. Declaring `agent_tools` needs a daemon built from
-revision `327521b2fb82f71a2f146f51b9aa6a85b18fb969` or later. Shared servers additionally need the
-`server_binding` capability described below.
+revision `327521b2fb82f71a2f146f51b9aa6a85b18fb969` or later.
 
 ## From nothing to a running harness
 
@@ -117,7 +116,7 @@ client.driver({
 
 The folder is `$homeEnv/skills`, or `~/defaultHome/skills` when `homeEnv` is
 unset or empty. Attn reads the variable from its own environment and your
-login shell's, as it does for a server home. `defaultHome` is absolute, or
+login shell's. `defaultHome` is absolute, or
 relative to your home. When a harness reads skills from several homes, such as
 one per model provider, list each one. Attn keeps attn-workflow in each folder matching its
 own copy: when your driver registers, when roles are added, and before each
@@ -150,14 +149,11 @@ JavaScript script in which each attn command is a function, `attn_record` when
 no command in the script acts and `attn_do` when one does, and `ask` and
 `skill` are commands themselves. With `agentTools: true`, from SDK 0.6.0,
 `spawn` and `resume` receive `agent_tools`. Without the declaration the field
-is absent and the agent uses the attn CLI. A terminal harness that declares `agentTools` also gets attn's
+is absent and the agent uses the attn CLI. A harness that declares `agentTools` also gets attn's
 messages to its agent, such as a delegation's brief or a seed update, with
-each command written as a call. A server harness's agents keep the CLI words
-in them, since a conversation gets the tools only once the server has
-registered them.
+each command written as a call.
 
-A harness that runs in the terminal gets
-`{url, credential, description}`. Give it to the harness however the harness
+`agent_tools` is `{url, credential, description}`. Give it to the harness however the harness
 takes an MCP server: a Streamable HTTP server at `url`, with the header
 `Authorization: Bearer <credential>` on every request. The credential belongs
 to the terminal, not to one conversation: each call acts as the session the
@@ -177,9 +173,6 @@ When your driver also declares `launchInstructions`, a launch that carries
 command families the tools teach, because the intent map teaches them. Show
 your agent the server's `instructions`, or it learns those families from
 neither.
-
-A shared server gets the endpoint from attn itself; see
-[Shared servers and attn's tools](#shared-servers-and-attns-tools).
 
 A daemon built before `agent_tools` refuses the registration, and the SDK
 names the build to upgrade to.
@@ -250,7 +243,7 @@ drives:
 To turn an installed plugin off without deleting its files, run
 `attn plugin disable <name>`. Attn stops its process if it has one and withdraws
 its declared views, skills, and MCP servers. Disable refuses a plugin that owns
-an open server session or active driver run. Run `attn plugin enable <name>` to
+an active driver run. Run `attn plugin enable <name>` to
 turn it back on.
 
 Both commands act on the plugin installed on the machine you run them on.
@@ -347,422 +340,14 @@ time.
   resolves inside the plugin directory. Header and environment values accept
   `${ENV_VAR}` references resolved from the user's environment without placing
   secrets in process `argv`. Enabled servers are offered to interactive sessions
-  on Claude Code (`--mcp-config`), Codex (`mcp_servers.*` in each conversation's
-  config), and Sigma (HTTP servers via `mcp/register` and `conversation/start`,
-  alongside Attn's own tools), and omitted on headless or tool-free runs. Codex
+  on Claude Code (`--mcp-config`) and Codex (`mcp_servers.*` in each conversation's
+  config), and omitted on headless or tool-free runs. Codex
   leaves out a plugin server whose name the user's own Codex configuration
   already has, in `config.toml` or in a trusted project's `.codex/config.toml`.
   Codex would otherwise merge the two and send the user's token to the plugin's
   URL. The user then does not get that plugin tool in Codex, and
   `attn debug daemon-log --grep 'left out'` says why.
 
-## Bind a shared app-server
-
-A harness with a shared server can declare `server` instead of a `deliver`
-handler. Attn joins a running server or starts one for its home, submits input
-directly and follows the server's status. The plugin prepares terminal views.
-An open conversation can keep receiving input after its last view moves on.
-
-The declaration needs SDK 0.7.0, which speaks `attn-app-server-v2`, and a
-daemon that speaks it too. A daemon without `server_binding` refuses that
-capability, and a daemon on v2 refuses a declaration of `attn-app-server-v1`. To make your own from the sample:
-
-```bash
-cp -R examples/plugins/sample-server /tmp/my-server-plugin
-# In src/index.ts, change harnessId to your own ID and adapt view() to your CLI.
-attn plugin install /tmp/my-server-plugin
-```
-
-The sample expects an executable speaking `attn-app-server-v2`, supplied by
-`ATTN_SAMPLE_SERVER_EXECUTABLE` or `sample-server` on PATH. Set `SAMPLE_SERVER_HOME` in the
-daemon's environment to select an existing server home. The default is
-`~/.sample-server`. The isolated stack check supplies the fake app-server,
-packs the SDK, and installs the example outside the checkout:
-
-```bash
-scripts/verify-plugin-server.sh
-```
-
-The server declaration in the sample is:
-
-```ts
-server: {
-  protocol: "attn-app-server-v2",
-  executable: "sample-server",
-  executableEnv: "ATTN_SAMPLE_SERVER_EXECUTABLE",
-  serveArgs: ["serve"],
-  homeEnv: "SAMPLE_SERVER_HOME",
-  defaultHome: ".sample-server",
-  socketName: "sample-server.sock",
-  initialize: { server: "sample-server" },
-  callerConversationEnv: "SAMPLE_SERVER_ROOT_CONVERSATION",
-  onClose: "leave-running",
-  recovery: "numbered-completions",
-  abilities: ["targets", "watch"],
-}
-```
-
-`protocol` selects Attn's RPC contract, and `attn-app-server-v2` is the only
-one. `initialize.server`, when set, checks the server's identity. A server
-that answers `initialize` with another identity or protocol refuses the
-operation before a view starts. Use `onClose: "interrupt"` to interrupt a
-conversation when its last owning session closes, or `"leave-running"` to
-leave the server's run going. `recovery` is `"last-run"` or
-`"numbered-completions"`.
-
-`abilities` lists what the server can do beyond the required calls. Attn reads
-them from the declaration, before any server runs, and never sends a request
-for an ability the declaration leaves out. An ability Attn does not know is
-ignored.
-
-| Ability | The server answers | Attn then |
-|---|---|---|
-| `watch` | `conversation/watch` and `conversation/entries` | follows each open session's conversation, as the watching binding below describes. Without it, a server session has no transcript, last reply, activity line, title from its prompt, usage, recent files or pull requests from its tools |
-| `targets` | `targets/list` | offers execution targets at launch |
-| `compact` | `conversation/compact` | compacts the conversation when an agent closes with `--compact` or stands by |
-| `steer` | `steer: true` on `conversation/submit` | sends input into the run in flight at its next step instead of after the run, passes on another agent's `attn agent msg --steer`, and tells a run that has lasted 20 minutes about new mail at its next step |
-| `interrupt` | `conversation/interrupt` that stops the run in flight at once, then a `conversation/submit` that starts the next run | passes on another agent's `attn agent msg --interrupt`: it interrupts the run, submits the message without `steer`, then submits again the inputs the interrupt withdrew. Without it, Attn holds the message until the run ends |
-| `question_safe` | input while a call waits on an approval or a question | delivers input during that wait instead of holding it until the wait ends. Another agent's interrupt still waits for the wait to end |
-| `timeline` | `timeline/watch`, `timeline/rows`, `conversation/continue`, `approval/resolve`, `conversation/select_model`, `conversation/background` and `job/stop`, as the timeline binding below describes | lets a protocol client follow a session's chat with `chat_watch`, read older rows with `chat_rows`, and continue the chat, answer its approvals, switch its model, move the command its run waits on to the background and stop its background jobs |
-| `accounts` | `providers/list`, `auth/start`, `auth/respond`, `auth/cancel`, `auth/logout`, `auth/watch`, `install/start`, `install/cancel` and `install/watch`, as the accounts binding below describes | lets a protocol client list the server's providers on a machine with `chat_providers`, sign in to one with `chat_sign_in` and `chat_sign_in_answer` (a terminal's exit, or a pasted code or address), sign out with `chat_sign_out` and install a missing one with `chat_install` |
-
-The executable, optional executable override, home variable and default home
-resolve in the daemon's machine and login environment. `socketName` is a filename inside that home. `callerConversationEnv` names the
-variable the server sets on its shell tools to the root conversation of the
-caller's tree (the user-started conversation, or the worker itself for a worker
-and its subagents), including tools of a server started outside Attn. Its name
-must end in `_ROOT_CONVERSATION`, with a nonempty prefix. Without terminal or
-Codex identity, the Go and Rust CLIs scan their own environment for that suffix.
-They send the variable name and native conversation ID. The daemon matches both
-to the owning session, adopting a worker under an open Attn session into its own
-session first if needed, and keeps that session's profile. If more than one
-nonempty root variable exists, commands needing a caller refuse with the
-conflicting names; keep only the current server's root variable.
-
-`executable`, when supplied, is the explicit per-session executable selection.
-Use it before the plugin's environment override or default executable.
-
-`spawn` and `resume` receive `conversation_id`, the exact native conversation
-that the view must open, and optional `execution_target`. Keep that ID on every
-view. A target-capable plugin forwards the target on both launch and resume.
-An invalid target must fail without creating a replacement conversation or
-falling back to another target.
-
-A server binding supplies delivery, models and state, and its abilities
-supply compaction and input during a question. Leave out `deliver`, `compact`,
-`models`, `stateReporting`, `attributedInput` and `safeDuringQuestion`.
-The terminal-driver reports described above do not apply to server views.
-A server view has no active terminal driver run to recover. Attn owns the
-session and view associations, and the server owns its native conversation.
-
-A plugin restart keeps the established binding and direct delivery usable.
-After a daemon restart, Attn retains ownership and waits for that plugin's
-registration before reconnecting. Registration and view recovery can happen
-in either order. Missing bindings remain unavailable, and input never falls
-back to PTY. Uninstall refuses an owner with any open server session, including
-one with no view. Close those sessions first. A different plugin cannot take
-the harness ID. An open native conversation has one server-harness and profile
-owner, so another harness ID cannot open it while that session stays open. To change a registered server declaration, restart the daemon
-and register the changed declaration from the same owner.
-
-### Shared servers and attn's tools
-
-With `agentTools: true`, also set `callerConversationHeader` in the server
-declaration, such as `"Sample-Server-Root-Conversation"`. attn registers its
-MCP server with your server, with `mcp/register` described below, and `spawn` and `resume` get
-`agent_tools: {name, description}` once your server has confirmed the
-registration. A server that refuses `mcp/register` or does not answer it gets
-no `agent_tools` for its views, and attn's log says why. The view starts its
-conversation with that name and description and never sees a secret.
-
-Several harness IDs can share one server. They share one registration, which
-attn makes when it connects, or when a harness ID that declares the header
-launches on a connection that has none. The registration lasts while one such
-harness ID remains: uninstalling one leaves the tools working for the others.
-attn ends it when the last one is uninstalled.
-
-Your server sends the registered headers on every request to attn's MCP
-server, and adds the declared header with the root conversation of the caller's
-tree: the conversation the user started, or the worker itself for a worker and
-any subagent running under that worker. One registration covers every
-conversation of the server, and attn acts as the session that holds the named
-conversation. If the header names a worker under an attn session that attn has
-not adopted yet, attn adopts that worker into its own session first and runs
-the call as it. Any other conversation no session holds, such as a fork nobody
-opened in attn yet or a conversation started outside attn, is refused with a
-message that names it. Once a fork opens in attn, it is its own session, and
-its calls act as that session. `examples/plugins/sample-server` passes the name
-and description to its view.
-
-### Shared server RPC contract
-
-The server uses the existing line-delimited Effect RPC framing. A request is
-`{ jsonrpc: "2.0", id, method, params }`. A unary response has the same `id`
-and `result` or `error`. A streamed response has `chunk: true` and a `result`
-array. The client acknowledges each chunk with `@effect/rpc/Ack` and
-`{ requestId }`.
-
-The required calls are `initialize`, `status/watch`, `conversation/list`,
-`conversation/submit`, `conversation/interrupt` and `models/list`:
-
-- `initialize {client, version, protocol: 9}` answers `{protocol: 9}`, and
-  `server` when the declaration checks the identity. The answer carries the
-  version only: abilities come from the declaration. Protocol 9 is the
-  first that moves a running call to the background
-  (`conversation/background`) and stops one job (`job/stop`), and whose
-  timeline lists a worker with an assignment in flight as a job of kind
-  `agent`. Protocol 8 was the first whose jobs document is `jobs` and whose
-  job report is `job_report`, each naming who runs the job (`by`).
-  Protocol 7 was the first whose kinds
-  carry no `pi.` or `sigma.` prefix (`assistant`, `tool_result`, `input`,
-  `live`, `usage`). Protocol 6 was the first whose
-  providers carry `name`, and whose sign-ins take a pasted code or address
-  and last while a connection that started them is open, as the accounts
-  binding below describes. Attn refuses a
-  server that answers an older protocol with a message that names what it
-  speaks and the server process to stop. Attn never restarts a server that is
-  running, so the user stops it and Attn starts a new one when it next needs
-  one.
-- `conversation/submit {conversation, requestId, author: {id, name}, text,
-  steer?: true}`. `steer` comes only to a server that declares `steer`.
-  What the user writes comes with their user name as `id` and `name`.
-  Everything Attn delivers itself comes with `id` `attn`, including a
-  message another agent passes on as the user's words, which keeps the user's
-  name.
-- `conversation/interrupt {conversation, author: {id, name}, requestId?}`,
-  sent in four cases:
-  - the last session holding a conversation closes and `onClose` is
-    `"interrupt"`;
-  - the user stops a chat's run from its tile, to a server that declares
-    `timeline`;
-  - the user stops the background jobs of an idle chat from its tile, to a
-    server that declares `timeline`;
-  - another agent's interrupt arrives, to a server that declares `interrupt`,
-    before the submit that carries it.
-
-  `onClose` does not declare `interrupt`. The server may answer
-  `{withdrawn: [{requestId, author, text}]}` with the inputs waiting in the
-  conversation's queue that it withdrew. After an agent's interrupt, Attn
-  submits each again behind the message, with its `author` and without
-  `steer`, so they run after it. The user's stop of a run names itself with a
-  `requestId`, and the timeline shows it as a notice row with `event`
-  `interrupted`, that `requestId`, and the inputs it withdrew as
-  `withdrawn`, in the shape the answer lists them. Attn puts the inputs of
-  that row written by the row's `author` back in the chat's composer, so they
-  come back also when the connection drops before the answer. Attn takes its
-  own inbox messages among the answer's inputs back into the inbox, matched by
-  the `requestId` it submitted them with, and holds its input to the
-  conversation until the user's next words or for 5 minutes after the stop,
-  whichever ends first. The user's stop of an idle chat's jobs names itself
-  the same way and shows the same notice row, and Attn holds none of its
-  input after it. When the server
-  stops the run but refuses the message, Attn shows the run's interrupted end
-  and keeps the message queued.
-
-A server that declares `compact` answers
-`conversation/compact {conversation, author: {id, name}}` once the compaction
-has ended, with `outcome` `compacted`, `nothing_to_compact`, `failed` with a
-`message`, or `stopped`. A server that declares `targets` answers
-`targets/list {cwd}` with `[{id, name, available, detail}]`. A binding
-with `caller_conversation_header` supports `mcp/register {name, url, headers}`,
-a stream whose first item `{name}` confirms the registration. The registration
-lasts while the stream does: attn ends it with `@effect/rpc/Interrupt`, and
-closing the connection ends it too. `conversation/start` then takes
-`mcpServers: [{name, description}]`.
-
-`conversation/submit` takes durable custody before replying. Repeating its
-`requestId` must return the original admission without submitting twice.
-The `author` is the user's name, as both `id` and `name`, for user input, and
-`{id: "attn", name: "attn"}` for notices.
-`models/list` returns providers with `provider` and `models`, where each model
-has `id`, `name`, `description` and `efforts`, and optionally `defaultEffort`,
-one of its `efforts`, which the model runs at when none is named and which the
-model picker shows on its Default row. Attn lists each model as `provider/id`,
-with `id` as its `family`, and passes that name as `model` when it launches a
-view.
-
-`status/watch` starts with `{_tag: "trees", trees: [...]}` for busy
-conversation trees (each user-started conversation and each worker is its own
-tree), then streams `{conversation, status, ended?}` changes.
-`status` is `working`, `waiting` for approval, or `idle`.
-`ended` has `outcome` (`answered`, `interrupted`, or a failure), optional
-`message`, `said`, and, with numbered recovery, `completion`.
-`conversation/list` returns `[{id, title?, ended?, fork?, lineage?, model?}]`. `model` is `{provider, model?, effort?}`, what the conversation runs, which a chat's effort-only change keeps. `ended`
-recovers the last run. `fork: {of, at}` names the conversation a fork came from
-and the last entry it inherits. `lineage: {parent, root, title, task?}` places
-a child conversation under the conversation that started it and the root of its
-tree. A conversation with `lineage.task` (such as `/root/explore`) is a worker:
-its `lineage.root` is its own ID, it starts a tree of its own, takes direct
-input, and gets its own Attn session titled `lineage.title` whenever its
-ancestor chain reaches an open Attn session (adopting any unheld parent workers
-first). Attn opens a visible tile for the adopted worker with `driver.resume`
-(or `driver.spawn` carrying `conversation_id` when the driver omits `resume`).
-A worker whose chain reaches no Attn session stays outside Attn. A closed worker
-session resumes when its worker runs again or calls Attn while an ancestor
-session is open. On an outpost, the outpost asks the home to adopt the worker
-with the outpost as its host and retries when the bridge reconnects. A child with no `task` is a
-subagent: its `lineage.root` is its nearest worker or user-started root, it
-stays in that root's tree and takes input only through its parent.
-Numbered recovery accepts `status/watch {after: {conversation: completion}}`
-and replays newer idle completions. Completion numbers ascend per conversation.
-
-A watching binding, one that declares `watch`, also supports
-`conversation/watch` and `conversation/entries`. Attn then judges resume from `conversation/list`
-instead of `driver.resume_available`: a conversation attn has seen entries of
-and the list of a running server no longer holds cannot be resumed.
-
-- `conversation/watch {conversation, window: {min, max, from?}}` streams
-  `{_tag: "view", view: {entries, before?, docs}}`, then
-  `{_tag: "change", ops}`. An op is `["r", value]`, which replaces the whole
-  view, `["s", path, value]`, `["d", path]`, `["a", path, text]`, which appends
-  text, `["t", path, length]`, which truncates, `["p", path, at, deleteCount,
-  items]`, which splices an array, or `["m", path, order]`, which reorders one.
-  New entries are spliced onto the end of `["entries"]`. `before` names the
-  entry just before the window, so attn reads any gap with
-  `conversation/entries`. With `from`,
-  the view starts at that entry when the server still holds it. Past `max`
-  entries, the window drops its oldest down to `min`.
-- `conversation/entries {conversation, from?, to?, order, limit, cursor?}`
-  returns `{entries, next?}`; `next` is the `cursor` of the next page.
-- Attn asks for at most 8 entries a call and a window of 4 to 8, because it
-  closes the connection on a reply line over 64 MiB.
-- An entry is `{id, kind, model}`. Ids ascend across the server, and attn
-  remembers the last one it saw. `model` holds messages with a `role` of
-  `user`, `assistant` or `toolResult`, a `timestamp` in milliseconds and
-  `content`, a string or blocks of `{type: "text", text}` and
-  `{type: "toolCall", id, name, arguments}`. A tool result names its
-  `toolCallId` and `toolName`, and `isError` when the call failed. attn reads
-  the kinds `input`, `assistant` and `tool_result`. Entries written
-  before a session launched are history: they title a resumed session and
-  count toward nothing else.
-- `docs["usage"].models` maps `provider/model` to
-  `{input, output, cacheRead, cacheWrite, cost: {total}}`, the conversation's
-  totals so far. `docs["live"].compactions` lists the compactions running,
-  each with its `trigger`.
-- Attn finds edited markdown files in `Edit`, `Write`, `MultiEdit`,
-  `NotebookEdit`, `edit` and `write` calls, by `file_path`, `notebook_path` or
-  `path`, and in `apply_patch` calls. It finds a pull request in a `bash`,
-  `shell` or `exec_command` call that runs `gh pr create`, by the pull request
-  URL in its output.
-- Attn watches each subagent under a session's conversation (whether the
-  session holds a user-started conversation or a worker) the same way, and
-  counts its files, pull requests and `usage` toward that session. A worker
-  has its own session, which counts its own `usage`, files and pull requests
-  from zero (skipping any entries inherited up to `fork.at` for a forked
-  worker) and never toward the session that started it.
-
-A timeline binding, one that declares `timeline`, also supports
-`timeline/watch`, `timeline/rows`, `conversation/continue`, `approval/resolve`,
-`conversation/select_model`, `conversation/background` and `job/stop`. Attn
-passes what the watch and the rows answer to the client unread, and the chat a
-client draws reads the rows and state as Sigma's protocol defines `TimelineRow`
-and `TimelineState`. The last five calls let the person talk in the chat and
-act on what it runs.
-
-- `timeline/watch {conversation}` streams
-  `{_tag: "timeline", timeline: {conversation, rows, before?, state}}`, then
-  `{_tag: "change", ops}`. An op is `["s", path, value]`, `["d", path]`,
-  `["a", path, text]` or `["p", path, at, deleteCount, items]`, on a path
-  into that timeline. Send the next item only after attn acknowledges the one
-  before it (`@effect/rpc/Ack`), and fold everything that changed meanwhile
-  into that item. Attn acknowledges late while its client falls behind. When
-  the connection closes, attn watches again on its next connection and expects
-  a new timeline. When the server ends a watch that sent something, attn
-  watches again at once; a watch that ends before it sends anything ends the
-  client's chat.
-- `timeline/rows {conversation, from?, to?, limit?, work?}` returns
-  `{rows, before?}`: the rows of the entries from `from` to `to` or, without
-  `from`, back from `to` (or the end) until `limit` rows (40 when absent).
-  `before` names the entry just before them, to pass as `to` for the rows
-  before. With a work row's id as `work`, and its `from` and `to`, it
-  answers the calls that row stands for.
-- `conversation/continue {conversation, author}` runs the conversation again
-  from where its last run ended without an answer. Refuse it while a run works
-  or when nothing waits to continue; attn shows the refusal to the person.
-- `approval/resolve {conversation, approval, author, allow}` answers a call
-  that waits for the person, by the key the timeline state's `approvals` list
-  it under. Answer `{accepted: true}` for the first answer and
-  `{accepted: false}` for any later one, since attn sends an answer again when
-  its connection drops before the reply.
-- `conversation/select_model {conversation, author, selection: {provider,
-  model?, effort?}}` switches the model and effort the conversation's next
-  request asks. Attn sends the provider and id that `models/list` gives the
-  model the person picked. For an id the person typed that `models/list` does
-  not give, Attn reads it as `provider/id` against the providers the list
-  names, and refuses an id that names none of them or that more than one could
-  name. When the person changes only the effort, Attn sends back the
-  `provider` and `model` that `conversation/list` gives the conversation.
-- `conversation/background {conversation, author}` moves each command the
-  conversation's run waits on to a background job, and lets the run go on
-  without its result. Answer `{moved: [{call, job}], held: [{call, reason}]}`:
-  the job each moved call became, and each call that still holds the run, with
-  a sentence that tells the person why. Attn offers the move while a call row
-  of kind `execute` is `running`, and shows the reasons when nothing moved.
-- `job/stop {conversation, job, author}` stops one job of the timeline state's
-  `jobs`, by its `id`. Refuse it with a message for the person when the job has
-  ended, or when the server stops a conversation's jobs only all at once; attn
-  shows the refusal. The chat lists each job by its `title` and names who runs
-  it, its `by`, unless that is the harness's own id. To stop every job of a
-  conversation that is idle, Attn sends `conversation/interrupt`, and
-  `job/stop` for each job of kind `agent` that the harness itself runs: such
-  a job is a conversation of its own, which that interrupt does not reach.
-
-An accounts binding, one that declares `accounts`, lets the person sign in to
-the server's providers, sign out, and install a missing one, on the server's
-machine. Attn holds no account state: it reads the
-server each time, and keeps no token, code or address it passes on.
-
-- `providers/list {refresh?}` returns `[{id, name, driver, signIn, health,
-  ephemeral?}]`, with `name` what people see, such as Claude or ChatGPT.
-  `ephemeral` false says the provider answers only in a conversation, never a
-  one-shot call, so **Settings → Background agents** leaves it out; absent, it
-  is listed.
-  `signIn` lists the ways to sign in, the preferred first: `terminal`,
-  `paste_code` or `browser`. `health` is `{status, canInstall?,
-  account?, version?, message?}`, with `status` `ready`, `signed_out`,
-  `not_installed` or `unavailable`, and `canInstall` true when
-  `install/start` can fetch a missing provider.
-- `auth/start {provider}` starts a sign-in, or answers the one running for the
-  provider, as `{provider, flow, phase, interaction?, message?}`. `phase` is
-  `starting`, `waiting`, `verifying`, `succeeded`, `failed`, `cancelled` or
-  `signed_out`. Attn reads `auth/watch` until the flow leaves `starting`.
-- While a flow waits, `interaction` says what the person does:
-  `{_tag: "terminal", command, env}` runs in a terminal on the server's
-  machine; `{_tag: "paste_code", url}` and `{_tag: "browser", url}` open in a
-  browser anywhere. A browser on the server's machine may call back itself.
-- `auth/respond {provider, flow, response}` answers the flow with
-  `{_tag: "terminal_exited", success}`, `{_tag: "code", text}` for a
-  `paste_code` flow or `{_tag: "callback", url}` for a `browser` one, the
-  address the browser landed on. Attn chooses the tag from the waiting flow's
-  interaction. It answers `{accepted, message?}`: a server that refuses an
-  answer, such as an address from another sign-in, keeps the flow waiting and
-  says why in `message`, which attn shows the person. `auth/cancel {provider,
-  flow}` cancels it, as attn does once every client that started or joined
-  the flow has disconnected or left its profile, and answers `{accepted}`, false when the
-  flow no longer waits.
-- Attn calls `auth/start` on a connection it keeps open until the flow ends,
-  so a server may end a flow `cancelled` once every connection that started it
-  has closed.
-- `auth/logout {provider}` signs out and answers the provider as
-  `providers/list` does. A server that cannot sign the provider out, such as
-  one still signed in by something the server cannot clear, answers an error
-  whose `message` says why, which attn shows on the provider's row in
-  Settings.
-- A run that ends because its provider has no account, a compaction included,
-  names `reason: "signed_out"` and the `provider` on its end row. Attn then
-  reads `providers/list` again, the chat's model chip asks to sign in, and
-  sending opens the provider's setup in the model picker; a run that
-  ends any other way leaves the provider as attn last listed it.
-- `auth/watch` streams each provider's last sign-in state first, then every
-  change. The server stays up while a sign-in or an install runs, even with
-  no conversation open, since the person can take minutes to answer.
-- `install/start {provider}` starts installing the provider's program, or
-  answers the install running for it, as `{provider, install, phase,
-  message?}`, where `install` is new for each start, with `phase` `downloading`, `verifying`, `succeeded`, `failed` or `cancelled`.
-  `install/cancel {provider}` cancels it and answers `{accepted}`.
-  `install/watch` streams each provider's last install state first, then
-  every change. Attn answers `chat_install` when the install ends, so a
-  failed or cancelled install must leave no partial program behind.
 ## The wire, for any language
 
 Attn starts an installed plugin with these environment variables:
@@ -797,22 +382,12 @@ know, or one that needs `message_delivery` without it, is refused.
 `skillDirs` is `skill_dirs` on the wire, a list of objects with
 `default_home` and optional `home_env`. `logo` is `{"view": 24, "body": "…"}`.
 
-A shared-server registration adds `capabilities: {"server_binding": true}` and
-`server` to `driver.register`. Its keys are `protocol`, `executable`, optional
-`executable_env`, `serve_args`, `home_env`, `default_home`, `socket_name`,
-`initialize`, `caller_conversation_env`, `on_close`, `recovery`, and optional
-`caller_conversation_header` and `abilities`. Their values
-match the SDK declaration above. The SDK translates camel case option names to
-these snake case wire names. `server_binding` and `message_delivery` are
-mutually exclusive. The server supplies models and state without
-`model_discovery` or `state_reporting`.
-
 Attn to plugin, each answered with a result or a JSON-RPC error:
 
 | Method | Params | Result |
 |---|---|---|
 | `attn.health` | `now` | `{"ok":true}` or `{"ok":false,"message":"…"}`, every 15 seconds |
-| `driver.spawn`, `driver.resume` | `agent`, `session_id`, `run_id`, `cwd`, and when set `label`, `executable`, `yolo`, `model`, `effort`, `initial_prompt`, `metadata`, `resume_session_id`, `instructions`, `agent_tools`, and for server views `conversation_id`, `execution_target` | `{"argv":["…"],"env":{…},"cwd":"…"}` |
+| `driver.spawn`, `driver.resume` | `agent`, `session_id`, `run_id`, `cwd`, and when set `label`, `executable`, `yolo`, `model`, `effort`, `initial_prompt`, `metadata`, `resume_session_id`, `instructions`, `agent_tools` | `{"argv":["…"],"env":{…},"cwd":"…"}` |
 | `driver.resume_available` | `conversations`: `agent`, `cwd`, `resume_session_id` | `{"availability":[` the same fields plus `available` and `reason` `]}` |
 | `driver.models` | `agent` | `{"models":[…],"detail":"…"}` |
 | `driver.deliver_message` | `session_id`, `run_id`, `input_id`, `text`, and with `attributed_input` `voice` and `conversation_id` | `{"ok":true}`; `{"ok":false,"status":"deferred"}`; `{"ok":false,"status":"rejected","reason":"…"}`; `{"ok":false,"status":"target_ended"}` |

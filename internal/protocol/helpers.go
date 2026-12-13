@@ -21,11 +21,7 @@ func TrimID[T ~string](id T) T {
 }
 
 func (p ChatSignInPhase) Running() bool {
-	switch p {
-	case ChatSignInPhaseStarting, ChatSignInPhaseWaiting, ChatSignInPhaseVerifying:
-		return true
-	}
-	return false
+	return p == ChatSignInPhaseWaiting
 }
 
 type Timestamp string

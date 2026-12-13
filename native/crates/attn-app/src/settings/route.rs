@@ -1114,8 +1114,8 @@ impl Open<'_> {
         (self.setup().is_some() && !self.searching()).then(|| provider_of(self.rules, &self.source))
     }
 
-    /// Where the keyboard belongs: in the setup's shell or field while the setup has it, else in
-    /// the search.
+    /// Where the keyboard belongs: in the setup's shell while the setup has it, else in the
+    /// search.
     fn keys_in(&self, state: &State) -> String {
         let provider = self.setting_up().filter(|_| self.column() == Column::Setup);
         match provider
@@ -1125,7 +1125,6 @@ impl Open<'_> {
             Some(Card::Shell { .. }) => {
                 provider.map_or_else(String::new, |p| p.shell().terminal_key())
             }
-            Some(Card::Browser { .. }) => crate::setup::paste_key(SETUP),
             _ => FILTER.to_owned(),
         }
     }
@@ -2352,7 +2351,6 @@ fn setup_pane(state: &State, o: &Open, provider: &Provider, scale: f32, t: &Toke
         key: SETUP,
         draws_shell: true,
         scale,
-        field_keys: Some(setup_field_key),
     };
     let setup = crate::setup::view(state, &place, provider, t)
         .unwrap_or_else(|| note(SETUP, "", t))
@@ -2415,26 +2413,15 @@ pub(crate) fn shell_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool 
         return false;
     };
     let shows = setup_shown(state).is_some_and(|(_, provider)| provider.shell() == keys);
-    shows && picker_keeps(key, true) && on_key(state, key, tx)
+    shows && picker_keeps(key) && on_key(state, key, tx)
 }
 
-/// A key in the setup's field: the picker keeps Escape and Command with Up or Down, and Left
-/// while the field is empty; every other key edits the field.
-fn setup_field_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
-    let empty = with_open(state, |o| {
-        o.setting_up()
-            .is_none_or(|p| state.window.accounts.pasted(&p).text.is_empty())
-    })
-    .unwrap_or(true);
-    picker_keeps(key, empty) && on_key(state, key, tx)
-}
-
-fn picker_keeps(key: &KeyEvent, left: bool) -> bool {
+fn picker_keeps(key: &KeyEvent) -> bool {
     let mods = key.mods;
     let command = (mods.cmd || mods.ctrl) && !mods.alt && !mods.shift;
     let plain = !(mods.cmd || mods.ctrl || mods.alt || mods.shift);
     command && matches!(key.key, Key::Up | Key::Down)
-        || plain && (key.key == Key::Escape || left && key.key == Key::Left)
+        || plain && matches!(key.key, Key::Escape | Key::Left)
 }
 
 fn footer(state: &State, o: &Open, t: &Tokens) -> El {

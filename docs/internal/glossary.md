@@ -85,8 +85,8 @@ terminal                one PTY process, shown in a terminal tile or where
 │                      omitted on the wire when it runs on the home's machine
 └─ offline             its host is unreachable (bridge lost or refused);
                        typing is not sent
-harness                 the agent CLI: Claude Code, Codex, Sigma, or one a
-                        plugin adds
+harness                 the agent CLI: Claude Code, Codex, or one a plugin
+                        adds
 ├─ adapter (1)          the code that implements attn's harness contract for it
 └─ offered              enabled for new sessions (for a harness behind a
                         feature, turned on), whether installed or missing
@@ -94,9 +94,9 @@ model                   the AI model a harness runs
 ├─ tier (at most 1)      the intelligence a task needs: light, standard or deep
 └─ effort (at most 1)    how much reasoning the model uses
 link                    a connection attn holds to a harness besides its
-                        terminal, such as the shared Codex app-server or the
-                        Sigma server; a session runs over the link its
-                        conversation runs on now
+                        terminal, such as the shared Codex app-server; a
+                        session runs over the link its conversation runs on
+                        now
 coding harness          a vendor's agent program that attn runs: Claude Code,
 │                       Codex, agy, OpenCode, Pi
 ├─ harness command (1)  the command attn starts that speaks ACP for a coding
@@ -133,8 +133,7 @@ session                 attn's record of one conversation in one profile; like
 │  │                    or in a server that outlives the terminal
 │  └─ subagent (0..n)   a helper the agent starts inside the conversation; its
 │                       work counts as the session's. Claude Code's and Codex's
-│                       subagents, and Claude Code's inside Sigma; like a
-│                       function call
+│                       subagents; like a function call
 ├─ terminal (0..n)      the terminals showing it; a terminal shows 1 session
 │                       at a time; when its agent moves to another
 │                       conversation (/clear, /new, /resume, Codex /agents),
@@ -159,10 +158,9 @@ session                 attn's record of one conversation in one profile; like
                            runs on, and keeps its live state: state, turn,
                            cost, PR links
 chat                    a session that a chat tile draws as a timeline, in
-                        place of a terminal; it runs over the Sigma link
-timeline                the rows that a chat draws for 1 conversation; the
-│                       Sigma server makes it and a courier carries it; like
-│                       a rendered transcript
+                        place of a terminal
+timeline                the rows that a chat draws for 1 conversation; a
+│                       courier carries it; like a rendered transcript
 └─ row (0..n)           one item the user sees in a chat: a message, a tool
    │                    call or a notice
    └─ work row          the finished work of a stretch, folded into 1 row
@@ -377,10 +375,6 @@ delegation              one agent starts another agent to work on a seed
 │                       instructions, harness, model and effort
 ├─ dispatcher (1)       the session that started the delegation
 └─ delegate (1)         the session that does the work
-Sigma worker            a conversation a Sigma agent starts with its own task;
-                        like a delegation inside Sigma. Each Sigma worker is its
-                        own session, never a subagent of the session that
-                        started it
 handover                a new session takes over a seed and its claim
 ```
 

@@ -319,6 +319,16 @@ func TestAChatOverACPCostsWhatEachRunAddedToTheCostItsAgentReports(t *testing.T)
 	}
 }
 
+func recentCount(app *testworld.Peer, path string) int {
+	app.T.Helper()
+	for _, file := range recentFiles(app, 0) {
+		if file.Path == path {
+			return file.Count
+		}
+	}
+	return 0
+}
+
 func TestAChatOverACPRecordsTheMarkdownFileItsCallEditedAndThePullRequestItsCommandOpened(t *testing.T) {
 	w := newWorld(t, fakeagent.ClaudeChat)
 	app := w.App()
@@ -354,42 +364,7 @@ type chatFake struct {
 }
 
 func chatFakes() []chatFake {
-	return []chatFake{sigmaChatFake(), acpChatFake(fakeagent.ClaudeChat), acpChatFake(fakeagent.CodexChat)}
-}
-
-func sigmaChatFake() chatFake {
-	return chatFake{
-		name:    "sigma",
-		harness: fakeagent.Sigma,
-		idle: func(t *testing.T, w *world, app *testworld.Peer) string {
-			session, _, _ := chatSession(t, w, app)
-			return session
-		},
-		held: func(*testing.T) (string, func()) { return "find the flaky checkout test", func() {} },
-		prompted: func(t *testing.T, w *world, session string) string {
-			got := w.AppServer(fakeagent.Sigma).Prompted(session)
-			if got.AuthorID == "" || got.AuthorID == "attn" {
-				t.Fatalf("the chat got %q from %q, want it from the user", got.Text, got.AuthorID)
-			}
-			return got.Text
-		},
-		taken: func(w *world, session string) int { return w.AppServer(fakeagent.Sigma).Submissions(session) },
-		steered: func(t *testing.T, w *world, session, words string, _ func()) {
-			if got := w.AppServer(fakeagent.Sigma).Prompted(session); got.Text != words || !got.Steer {
-				t.Fatalf("words sent while the chat worked reached it as %+v, want them steering the run", got)
-			}
-		},
-		stopped: func(_ *testing.T, w *world, session string) { w.AppServer(fakeagent.Sigma).AwaitInterrupted(session) },
-		continued: func(t *testing.T, w *world, session string) {
-			if got := w.AppServer(fakeagent.Sigma).Started(session).Continued; got != 1 {
-				t.Fatalf("the chat was continued %d times, want once", got)
-			}
-		},
-		activity: func(_ *testing.T, w *world, _ *testworld.Peer, session string) {
-			w.AppServer(fakeagent.Sigma).ToolCall(session, bashCall("the same output each time"))
-		},
-		activityRows: 2,
-	}
+	return []chatFake{acpChatFake(fakeagent.ClaudeChat), acpChatFake(fakeagent.CodexChat)}
 }
 
 func acpChatFake(h fakeagent.Harness) chatFake {

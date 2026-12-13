@@ -7,9 +7,7 @@ import (
 
 	"github.com/victorarias/attn/internal/claudemod"
 	"github.com/victorarias/attn/internal/client"
-	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -101,24 +99,6 @@ func TestASteerReachesAWorkingModdedClaudeAtItsNextToolCallWithoutStoppingTheTur
 			t.Fatalf("the steer's status = %+v, want delivered as a steer", status)
 		}
 	})
-	t.Run("sigma", func(t *testing.T) {
-		w := newWorld(t, fakeagent.Sigma)
-		app, cli := w.App(), w.Client()
-		registerSessions(t, w, cli, "lead")
-		session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-
-		sent := sendPeerMessage(t, cli, "lead", session, "New code logs through slog, not log.Printf.", "steer")
-		if sent.Status != protocol.AgentMsgStatusSteered {
-			t.Fatalf("a steer to a working Sigma = %+v, want steered", sent)
-		}
-		got := server.Prompted(session)
-		if !got.Steer || got.Author != "attn" || !strings.Contains(got.Text, "New code logs through slog") || !strings.Contains(got.Text, steerLine) {
-			t.Fatalf("Sigma took %+v, want the steer under the peer header, from attn, into the running turn", got)
-		}
-		if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnSteer {
-			t.Fatalf("the steer's status = %+v, want delivered as a steer", status)
-		}
-	})
 }
 
 func TestAnInterruptStopsAWorkingModdedClaudeAndStartsItsNextTurn(t *testing.T) {
@@ -181,36 +161,6 @@ func TestAnInterruptStopsAWorkingModdedClaudeAndStartsItsNextTurn(t *testing.T) 
 					t.Fatalf("the next turn started with %q, want the interrupt (as the user: %t)", got, asUser)
 				}
 				stayedWorkingOnOneTurn(t, app, session, before, func() { w.CodexServer().Reply(run.ConversationID, "Left it. <!-- attn:state=idle -->") })
-				if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnInterrupt {
-					t.Fatalf("the interrupt's status = %+v, want delivered as an interrupt", status)
-				}
-			})
-		}
-	})
-	t.Run("sigma", func(t *testing.T) {
-		const words = "Leave the migration for tonight."
-		for _, asUser := range []bool{false, true} {
-			t.Run(fmt.Sprintf("as the user %t", asUser), func(t *testing.T) {
-				w := newWorld(t, fakeagent.Sigma)
-				app, cli := w.App(), w.Client()
-				registerSessions(t, w, cli, "lead")
-				session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-				flags := []string{"interrupt"}
-				if asUser {
-					flags = append(flags, "as_user")
-				}
-
-				before := shownNow(app, session)
-				sent := sendPeerMessage(t, cli, "lead", session, words, flags...)
-				if sent.Status != protocol.AgentMsgStatusInterrupted {
-					t.Fatalf("an interrupt to a working Sigma = %+v, want interrupted", sent)
-				}
-				server.AwaitInterrupted(session)
-				got := server.Prompted(session)
-				if got.Steer || got.AuthorID != "attn" || asUser && (got.Text != words || got.Author == "attn") || !asUser && (got.Author != "attn" || !strings.Contains(got.Text, words) || !strings.Contains(got.Text, interruptOrigin)) {
-					t.Fatalf("after the interrupt Sigma took %+v, want the message as its next run (as the user: %t)", got, asUser)
-				}
-				stayedWorkingOnOneTurn(t, app, session, before, func() { server.Reply(session, "Left it. <!-- attn:state=idle -->") })
 				if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnInterrupt {
 					t.Fatalf("the interrupt's status = %+v, want delivered as an interrupt", status)
 				}
@@ -347,16 +297,6 @@ func TestAMessageSentAsTheUserReachesAWorkingModdedClaudeBareAndAsTheUser(t *tes
 				}
 				stayedWorkingOnOneTurn(t, app, session, before, func() { run.Reply("Left staging alone and checked the totals. <!-- attn:state=idle -->") })
 			}},
-			{"sigma takes it into the running turn from the user", func(t *testing.T) {
-				w := newWorld(t, fakeagent.Sigma)
-				app, cli := w.App(), w.Client()
-				registerSessions(t, w, cli, "lead")
-				session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-				notifiedAsTheUser(t, sendPeerMessage(t, cli, "lead", session, words, "as_user"))
-				if got := server.Prompted(session); !got.Steer || got.Author == "attn" || got.Text != words {
-					t.Fatalf("Sigma took %+v, want the user's words from the user steered into the running turn", got)
-				}
-			}},
 			{"a plugin driver is asked to deliver it in the user's voice", func(t *testing.T) {
 				inBubbleWithAgents(t, func(t *testing.T, w *world) {
 					w.finishStartupWork()
@@ -469,22 +409,6 @@ func TestASteerOrInterruptToAnAgentThatIsNotWorkingRingsAtOnceAsAPlainMessage(t 
 				t.Fatalf("msg-status says a running turn took the message as %s, but no turn was running", *status.DeliveredAs)
 			}
 		})
-		t.Run(flag+" to an app server", func(t *testing.T) {
-			eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
-				w := newWorld(t, h)
-				app, cli := w.App(), w.Client()
-				registerSessions(t, w, cli, "lead")
-				session, view, server := appServerSession(t, w, app, h)
-				testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-				sent := sendPeerMessage(t, cli, "lead", session, words, flag)
-				if sent.Status != protocol.AgentMsgStatusNotified {
-					t.Fatalf("a %s to an idle %s = %+v, want it notified at once", flag, h, sent)
-				}
-				if submitted := server.Prompted(view.ConversationID); !strings.Contains(submitted.Text, cliInboxDoorbell) {
-					t.Fatalf("the idle %s took %+v, want the doorbell", h, submitted)
-				}
-			})
-		})
 	}
 }
 
@@ -503,116 +427,6 @@ func TestAnInterruptSentAfterTheUserStoppedClaudeNeverStopsTheUsersNextTurn(t *t
 	}
 	if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.DeliveredAs != nil {
 		t.Fatalf("the interrupt's status = %+v, want no turn use", status)
-	}
-}
-
-func TestAnAgentsSteerThatTheUsersStopWithdrewWaitsUnreadUntilTheyRunTheChatAgainAndReachesTheAgentAfterThatRun(t *testing.T) {
-	for _, tc := range []struct{ name, again string }{
-		{name: "their words", again: "words"},
-		{name: "continue", again: "continue"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			w := newWorld(t, fakeagent.Sigma)
-			app, cli := w.App(), w.Client()
-			registerSessions(t, w, cli, "lead")
-			session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-			sent := sendPeerMessage(t, cli, "lead", session, "New code logs through slog, not log.Printf.", "steer")
-			if sent.Status != protocol.AgentMsgStatusSteered {
-				t.Fatalf("a steer to a working Sigma = %+v, want steered", sent)
-			}
-			server.Prompted(session)
-
-			chat := protocol.SessionID(session)
-			settled := w.PauseAt(pausepoint.InboxRingSettled)
-			requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: chat}))
-			server.AwaitInterrupted(session)
-			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-			settled.Await()
-			settled.Release()
-			if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.ReadAt != nil || status.DeliveredAs != nil {
-				t.Fatalf("the withdrawn steer reads %+v, want it unread with no turn use", status)
-			}
-
-			mark := len(app.Log())
-			if tc.again == "words" {
-				requireTalked(t, "the user's next prompt", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: chat, Text: "carry on with the cache"}))
-				if got := server.Prompted(session); got.Text != "carry on with the cache" {
-					t.Fatalf("after the stop Sigma took %+v first, want the user's next prompt", got)
-				}
-			} else {
-				requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: chat}))
-			}
-			testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-			server.Reply(session, "Carried on. <!-- attn:state=idle -->")
-			if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, cliInboxDoorbell) || strings.Contains(got.Text, "slog") {
-				t.Fatalf("after the user's run Sigma took %+v, want the doorbell for the withdrawn steer", got)
-			}
-		})
-	}
-}
-
-func TestAttnsMailToASigmaChatTheUserStoppedWaitsOutTheStopHoldThenReachesTheChat(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "lead")
-	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-	chat := protocol.SessionID(session)
-	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: chat}))
-	server.AwaitInterrupted(session)
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-
-	sent := sendAgentMessage(t, cli, "lead", session, "New code logs through slog, not log.Printf.")
-	if want := "or in " + harness.StopHold.String() + " at most"; !strings.Contains(sent.Detail, want) {
-		t.Fatalf("the sender was told %q, want it to say the message lands after the user's next prompt %s", sent.Detail, want)
-	}
-
-	w.awaitTimer(daemon.StopHoldTimer)
-	w.advance(harness.StopHold)
-	if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, cliInboxDoorbell) {
-		t.Fatalf("once the stop's hold ended Sigma took %+v, want the doorbell from attn", got)
-	}
-}
-
-func TestAnInterruptToSigmaKeepsTheUsersQueuedPromptsForAfterItsMessage(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "lead")
-	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-	server.QueueFromTile(session, "Then bump the cache TTL.")
-	queued := server.Prompted(session)
-
-	sent := sendPeerMessage(t, cli, "lead", session, "Leave the migration for tonight.", "interrupt")
-	if sent.Status != protocol.AgentMsgStatusInterrupted {
-		t.Fatalf("an interrupt to a working Sigma = %+v, want interrupted", sent)
-	}
-	server.AwaitInterrupted(session)
-	if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, "Leave the migration for tonight.") {
-		t.Fatalf("after the interrupt Sigma took %+v first, want the interrupt's message to start the next run", got)
-	}
-	again := server.Prompted(session)
-	if again.Text != queued.Text || again.Author != queued.Author || again.AuthorID != queued.AuthorID || again.Steer || again.RequestID == queued.RequestID {
-		t.Fatalf("after the message Sigma took %+v, want the user's withdrawn prompt %+v submitted again as theirs, without steer, under a new request id", again, queued)
-	}
-}
-
-func TestAnInterruptWhoseMessageSigmaRefusesEndsTheRunAndQueuesTheMessage(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "lead")
-	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-	server.RefuseNextSubmit(session, "TargetUnavailable")
-
-	sent := sendPeerMessage(t, cli, "lead", session, "Leave the migration for tonight.", "interrupt")
-	if sent.Status != protocol.AgentMsgStatusQueued || !strings.Contains(sent.Detail, "TargetUnavailable") {
-		t.Fatalf("an interrupt whose message Sigma refused = %+v, want it queued with the refusal", sent)
-	}
-	server.AwaitInterrupted(session)
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
-	if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, cliInboxDoorbell) {
-		t.Fatalf("once the interrupted run ended Sigma took %+v, want the inbox doorbell for the queued message", got)
-	}
-	if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.DeliveredAs != nil {
-		t.Fatalf("the interrupt's status = %+v, want it queued with no turn use", status)
 	}
 }
 
@@ -703,32 +517,6 @@ func TestASteerOrInterruptSentDuringAPermissionQuestionWaitsForItAndTheTurnGoesO
 				t.Fatalf("the interrupt's status = %+v, want delivered as an interrupt", status)
 			}
 		})
-	})
-	t.Run("sigma_approval", func(t *testing.T) {
-		w := newWorld(t, fakeagent.Sigma)
-		app, cli := w.App(), w.Client()
-		registerSessions(t, w, cli, "lead")
-		session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-		server.AskApproval(session)
-		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
-		submitted := server.Submissions(session)
-
-		sent := sendPeerMessage(t, cli, "lead", session, "Leave the migration for tonight.", "interrupt")
-		if sent.Status != protocol.AgentMsgStatusQueued || !strings.Contains(sent.Detail, "approval") {
-			t.Fatalf("an interrupt while Sigma waits on an approval = %+v, want it kept back until the approval closes", sent)
-		}
-		if got := server.Submissions(session); got != submitted {
-			t.Fatalf("Sigma took %d submissions during its approval, want none", got-submitted)
-		}
-		server.Work(session)
-		server.AwaitInterrupted(session)
-		if got := server.Prompted(session); got.Steer || !strings.Contains(got.Text, "Leave the migration for tonight.") || !strings.Contains(got.Text, interruptOrigin) {
-			t.Fatalf("after the approval Sigma took %+v, want the interrupt as its next run", got)
-		}
-		sendPeerMessage(t, cli, "lead", session, "The TTL lives in config/cache.yaml.")
-		if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnInterrupt {
-			t.Fatalf("the interrupt's status = %+v, want delivered as an interrupt", status)
-		}
 	})
 }
 

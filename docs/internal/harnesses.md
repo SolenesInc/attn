@@ -13,8 +13,6 @@ replace superseded findings rather than appending probe logs.
   memories, updates, `codex exec`.
 - [Codex app-server](harnesses/codex-app-server.md): shared app-server,
   `--remote` TUI, drain/restarts, trust, MCP, ephemeral model calls.
-- [Sigma](harnesses/sigma.md): Sigma server (formerly Nisse), authors,
-  steering/interrupt, lineage, timeline, MCP, ephemeral runs.
 - [Claude chat](harnesses/claude-chat.md): `claude-agent-acp` over ACP,
   capabilities, restarts, attn's tools and instructions, work it starts by
   itself, usage, titles, calls, permissions, model and sign-in.
@@ -33,14 +31,11 @@ replace superseded findings rather than appending probe logs.
     get `CODEX_THREAD_ID`, MCP `tools/call` gets `_meta.threadId`. Ephemeral
     `/side` shell tools get the terminal's `ATTN_TERMINAL_ID` and credential;
     its hooks resolve to no session.
-  - Sigma (server-bound): shell tools get `SIGMA_ROOT_CONVERSATION`, MCP
-    requests carry header `Sigma-Root-Conversation` (root of the conversation
-    or worker tree).
   - Plugin drivers retain `session_id` as the wire spelling for the terminal.
 - **Agent credential never appears in argv:** any local user can read `ps`.
   Pass the credential only via env (`ATTN_AGENT_CREDENTIAL` expanded by Claude
   `${ATTN_AGENT_CREDENTIAL}`) or over the server channel (Codex
-  per-conversation `config`, Sigma in-memory `mcp/register`). Guarded by
+  per-conversation `config`). Guarded by
   `TestNoProcessALaunchStartsHoldsTheAgentCredentialInItsArguments` (`cmd/attnd`).
 - **Running version in transcripts** (stays accurate after on-disk updates):
   - Claude Code `[2.1.302–310]`: top-level `version` on every JSONL line

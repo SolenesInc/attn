@@ -2,7 +2,9 @@ package main_test
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/victorarias/attn/internal/bridge"
@@ -102,15 +104,6 @@ func (s *courierScreen) ack() {
 	s.held = 0
 }
 
-func (s *courierScreen) until(rows int) {
-	s.t.Helper()
-	for len(s.rows) < rows {
-		s.next()
-		s.ack()
-	}
-	s.requireInOrder()
-}
-
 func (s *courierScreen) requireInOrder() {
 	s.t.Helper()
 	var entries []int64
@@ -122,22 +115,9 @@ func (s *courierScreen) requireInOrder() {
 	}
 }
 
-func courierBash(output string) fakeagent.ServerToolCall {
-	return fakeagent.ServerToolCall{Name: "bash", Input: map[string]any{"command": "make test"}, Output: output}
-}
-
-func spawnSigmaOn(t *testing.T, home, owner *testworld.Stack, app *testworld.Peer, machine string) (string, *fakeagent.AppServer) {
-	t.Helper()
-	id := home.Spawn(app, fakeagent.Sigma, owner.Path("chat"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(machine) })
-	server := owner.AppServer(fakeagent.Sigma)
-	server.Started(id)
-	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	return id, server
-}
-
 func requireChatRows(t *testing.T, app *testworld.Peer, session string, want []courierRow) {
 	t.Helper()
-	raw, failure := testworld.ChatRows(app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session), Limit: protocol.Ptr(2)})
+	raw, failure := testworld.ChatRows(app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)})
 	if failure != "" {
 		t.Fatalf("chat_rows for the chat on the outpost failed: %s", failure)
 	}
@@ -147,19 +127,33 @@ func requireChatRows(t *testing.T, app *testworld.Peer, session string, want []c
 	if err := json.Unmarshal(raw, &page); err != nil {
 		t.Fatalf("chat_rows page: %v: %s", err, raw)
 	}
-	if !slices.Equal(page.Rows, want[len(want)-2:]) {
-		t.Fatalf("chat_rows read the last two rows as %v, want %v", page.Rows, want[len(want)-2:])
+	if !slices.Equal(page.Rows, want) {
+		t.Fatalf("chat_rows read the chat as %v, want the rows its courier sent, %v", page.Rows, want)
 	}
+}
+
+func chatTurnOn(t *testing.T, pair *testworld.OutpostPair, session, request, words string) {
+	t.Helper()
+	mark := pair.App.EventCount()
+	sendToChat(t, pair.App, session, request, words)
+	if got := pair.Outpost.AwaitACPRead(acpPrompt).Text; got != words {
+		t.Fatalf("the outpost's agent took %q, want the words sent", got)
+	}
+	working := testworld.AwaitSessionSince(pair.App, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	testworld.AwaitStateAfter(pair.App, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 }
 
 func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) {
 	t.Parallel()
-	pair := sigmaOutpostPair(t, func(p *testworld.OutpostPair) { p.Outpost.Vars = append(p.Outpost.Vars, "SHELL=/bin/bash") })
+	pair := acpChatOutpostPair(t, func(p *testworld.OutpostPair) { p.Outpost.Vars = append(p.Outpost.Vars, "SHELL=/bin/bash") })
 	app := pair.App
-	session, server := spawnSigmaOn(t, pair.Home, pair.Outpost, app, pair.Host)
-	conversation := session
-	shell := pair.Home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), pair.Outpost.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
-	requireNoHomeSigmaServer(t, pair)
+	onOutpost := func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) }
+	session := pair.Home.Spawn(app, fakeagent.ClaudeChat, pair.Outpost.Path("chat"), onOutpost)
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	shell := pair.Home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), pair.Outpost.Path("shell"), onOutpost)
+	if hosts, _ := filepath.Glob(filepath.Join(pair.Home.Dir, "harness-hosts", "*")); len(hosts) != 0 {
+		t.Fatalf("the home started harness hosts %v for a chat on the outpost", hosts)
+	}
 
 	screen := watchCourier(t, app, session, "screen-1", nil)
 	if first := screen.next(); first.N != 1 || !first.Fresh {
@@ -167,30 +161,28 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 	}
 	screen.ack()
 	opened := len(screen.rows)
-	for range 3 {
-		server.ToolCall(conversation, courierBash("ok"))
-	}
-	screen.until(opened + 6)
+	chatTurnOn(t, pair, session, "words-1", "hello")
+	screen.awaitRows(countTag("assistant", 1))
 	t.Logf("(1) the home's app got the outpost's chat fresh at n 1, then %d rows in order by n %d", len(screen.rows)-opened, screen.n)
 
 	slow := watchCourier(t, pair.Home.App(), session, "slow-screen", nil)
 	slow.next()
-	const calls = 40
-	for i := range calls {
-		server.ToolCall(conversation, courierBash(testworld.Incompressible(uint64(i), 1700)))
+	const turns = 4
+	for i := range turns {
+		chatTurnOn(t, pair, session, "big-"+strconv.Itoa(i), testworld.Incompressible(uint64(i), 9000))
 	}
 	app.TypeLine(shell, "seq 1 20000 | tail -n 1; echo beside-$((20+22))")
-	screen.until(opened + 6 + 2*calls)
+	screen.awaitRows(countTag("assistant", 1+turns))
 	app.AwaitScreen(shell, "beside-42")
 	slow.toBudget()
-	if sent := server.TimelineHeld(conversation); slow.n != sent || len(slow.rows) >= len(screen.rows) {
-		t.Fatalf("the screen that applies nothing holds n %d and %d rows while its Sigma watch sent %d items and the other screen holds %d rows; want it held at what Sigma sent, behind the other", slow.n, len(slow.rows), sent, len(screen.rows))
+	if len(slow.rows) >= len(screen.rows) {
+		t.Fatalf("the screen that applies nothing holds n %d and %d rows while the other screen holds %d rows; want it held behind the other", slow.n, len(slow.rows), len(screen.rows))
 	}
-	t.Logf("(2) a screen that applies nothing stopped at n %d holding %d unacknowledged bytes, with its Sigma watch held, while the other screen got all %d rows and a terminal on the same bridge printed 20000 lines", slow.n, slow.held, len(screen.rows))
+	t.Logf("(2) a screen that applies nothing stopped at n %d holding %d unacknowledged bytes, while the other screen got all %d rows and a terminal on the same bridge printed 20000 lines", slow.n, slow.held, len(screen.rows))
 
 	slow.ack()
-	for len(slow.rows) < len(screen.rows) {
-		slow.next()
+	if caughtUp := slow.next(); caughtUp.Fresh || len(slow.rows) != len(screen.rows) {
+		t.Fatalf("after its acknowledgement the slow screen got n %d fresh %v holding %d rows, want one change bringing all %d rows", caughtUp.N, caughtUp.Fresh, len(slow.rows), len(screen.rows))
 	}
 	slow.requireInOrder()
 	t.Logf("(3) its acknowledgement crossed the bridge to the owner, which caught it up to %d rows by n %d", len(slow.rows), slow.n)
@@ -208,12 +200,18 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 	}
 	t.Log("(3b) a watch sent while the bridge stalled left the app's typing to a home terminal untouched, and opened once the bridge recovered")
 
+	gated, release := acpGate(t)
+	sendToChat(t, app, session, "gated", gated)
+	if got := pair.Outpost.AwaitACPRead(acpPrompt).Text; got != gated {
+		t.Fatalf("the outpost's agent took %q, want %q", got, gated)
+	}
+	screen.awaitRows(countTag("call", 1))
 	pair.Disconnect()
 	lost := testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == screen.courier })
 	mark := app.EventCount()
 	watchCourier(t, app, session, screen.courier, protocol.Ptr(screen.n))
 	unrouted := testworld.AwaitSince(app, mark, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == screen.courier })
-	server.ToolCall(conversation, courierBash("missed while the bridge was down"))
+	release()
 	mark = app.EventCount()
 	pair.Reconnect()
 	stopRetries := pair.Home.FireTimers(bridge.RetryTimer)
@@ -232,14 +230,13 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 	}
 	t.Logf("(4b) the reachable outpost refused a watch on a shell session with %q, an end that names no outpost", refused.Reason)
 	back := screen.resumeOn(app, session)
-	gap := back.next()
-	if gap.N != screen.n+1 || gap.Fresh || len(back.rows) != len(screen.rows)+2 {
-		t.Fatalf("after the bridge returned the courier sent n %d fresh %v and left %d rows, want only the gap: n %d with the 2 rows missed", gap.N, gap.Fresh, len(back.rows), screen.n+1)
+	if gap := back.next(); gap.N != screen.n+1 || gap.Fresh {
+		t.Fatalf("after the bridge returned the courier sent n %d fresh %v, want only the gap from n %d", gap.N, gap.Fresh, screen.n+1)
 	}
 	back.ack()
-	back.requireInOrder()
-	t.Logf("(4) after the bridge dropped and returned, the watch resumed from n %d with only the gap (n %d, 2 rows)", screen.n, gap.N)
+	back.awaitRows(countTag("assistant", 3+turns))
+	t.Logf("(4) after the bridge dropped and returned, the watch resumed from n %d with only the gap, which ran on to the end of the turn let go while the bridge was down", screen.n)
 
 	requireChatRows(t, app, session, back.rows)
-	t.Log("(5) chat_rows reached the outpost's Sigma server and answered the last two rows")
+	t.Log("(5) chat_rows reached the outpost's chat and answered the rows its courier sent")
 }

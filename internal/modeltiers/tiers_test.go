@@ -77,12 +77,12 @@ func TestShippedRulesMatchTheFamilyAHarnessReports(t *testing.T) {
 		{"claude/haiku", "", modeltiers.Assignment{Source: "none"}},
 		{"gemini/gemini-4-carbon", "gemini-4-carbon", modeltiers.Assignment{Source: "none"}},
 	} {
-		if got := modeltiers.Assign(nil, modeltiers.Key{Harness: "sigma", Model: row.model}, row.family); got != row.want {
+		if got := modeltiers.Assign(nil, modeltiers.Key{Harness: "opencode", Model: row.model}, row.family); got != row.want {
 			t.Errorf("%s of family %q = %+v, want %+v", row.model, row.family, got, row.want)
 		}
 	}
-	overrides := modeltiers.Overrides{{Harness: "sigma", Model: "claude/haiku"}: modeltiers.Deep}
-	if got := modeltiers.Assign(overrides, modeltiers.Key{Harness: "sigma", Model: "claude/haiku"}, "haiku"); got.Tier != modeltiers.Deep || got.Shipped != modeltiers.Light {
+	overrides := modeltiers.Overrides{{Harness: "opencode", Model: "claude/haiku"}: modeltiers.Deep}
+	if got := modeltiers.Assign(overrides, modeltiers.Key{Harness: "opencode", Model: "claude/haiku"}, "haiku"); got.Tier != modeltiers.Deep || got.Shipped != modeltiers.Light {
 		t.Errorf("an override on the full id assigned %+v, want deep over the shipped light tier", got)
 	}
 }

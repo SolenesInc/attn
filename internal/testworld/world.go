@@ -443,20 +443,6 @@ func (w *World) ACPReadCount(method string) int {
 	return w.kit.ACPReadCount(method)
 }
 
-func (w *World) AppServer(h fakeagent.Harness) *fakeagent.AppServer {
-	w.T.Helper()
-	return w.kit.AppServer(h)
-}
-
-func (w *World) AppServerAfter(h fakeagent.Harness, launched int) *fakeagent.AppServer {
-	w.T.Helper()
-	return w.kit.AppServerAfter(h, launched)
-}
-
-func (w *World) AppServers(h fakeagent.Harness) int {
-	return w.kit.AppServers(h)
-}
-
 func (w *World) CodexServerOf(profile string) *fakeagent.CodexServer {
 	w.T.Helper()
 	return w.kit.CodexServerOf(profile)

@@ -23,10 +23,8 @@ type Accounts interface {
 	Remove(ctx context.Context, provider string) error
 }
 
-// SignInAnswer is what the person did in a sign-in: how its terminal command ended, the code or address they pasted,
-// or a cancel. The zero answer only waits for the sign-in to end.
+// SignInAnswer is what the person did in a sign-in: how its terminal command ended, or a cancel. The zero answer only waits for the sign-in to end.
 type SignInAnswer struct {
 	Exited *bool
-	Pasted *string
 	Cancel bool
 }

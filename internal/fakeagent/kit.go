@@ -91,7 +91,7 @@ func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper, rea
 	if wrapper != "" {
 		links[attnName] = wrapper
 	}
-	for _, h := range []Harness{Claude, Codex, Plug, Sigma, SampleServer} {
+	for _, h := range []Harness{Claude, Codex, Plug} {
 		links[string(h)] = binary
 	}
 	links[ScriptedACPAgentName] = binary
@@ -176,15 +176,11 @@ func (k *Kit) Env() []string {
 		"PATH=" + k.cfg.Bin + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"ATTN_CLAUDE_EXECUTABLE=" + k.claude,
 		"ATTN_CODEX_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(Codex)),
-		"ATTN_SIGMA_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(Sigma)),
 		"ATTN_CLAUDE_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, ScriptedACPAgentName),
 		"ATTN_CODEX_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, CodexACPAgentName),
 		"ATTN_AGY_EXECUTABLE=" + filepath.Join(k.cfg.Bin, "agy"),
 		"ATTN_OPENCODE_EXECUTABLE=" + filepath.Join(k.cfg.Bin, "opencode"),
 		"ATTN_PI_EXECUTABLE=" + filepath.Join(k.cfg.Bin, "pi-acp"),
-		"SIGMA_HOME=" + appServerHome(filepath.Dir(k.cfg.Control), Sigma),
-		"ATTN_SAMPLE_SERVER_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(SampleServer)),
-		"SAMPLE_SERVER_HOME=" + appServerHome(filepath.Dir(k.cfg.Control), SampleServer),
 		"ATTN_WRAPPER_PATH=" + filepath.Join(k.cfg.Bin, attnName),
 	}
 }

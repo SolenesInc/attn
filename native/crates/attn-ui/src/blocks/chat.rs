@@ -1,4 +1,4 @@
-use rune::{El, ScrollSpec, col, row};
+use rune::{El, col, row};
 use rune_kit::ScrollBar;
 
 use crate::Tokens;
@@ -96,35 +96,6 @@ pub fn folded_body(body: El, folded: bool) -> El {
         .child(body)
 }
 
-pub fn inbound_pill(from: String, text: String, t: &Tokens) -> El {
-    let pill = door::gap(
-        door::inset(
-            row()
-                .items_center()
-                .max_w_frac(1.0)
-                .min_w(0.0)
-                .fill(t.bg_panel)
-                .border(1.0, t.border_subtle),
-            Space::S8,
-            Space::S4,
-        ),
-        Space::S6,
-    )
-    .child(icon(&crate::icon::ASKS, IconSize::Small, t.text_tertiary))
-    .child(words(from, Type::Control, t.text_secondary).single_line())
-    .child(
-        words(text, Type::Small, t.text_tertiary)
-            .single_line()
-            .truncate()
-            .shrink()
-            .min_w(0.0),
-    );
-    row()
-        .w_full()
-        .items_center()
-        .child(door::corner(pill, Radius::Round))
-}
-
 pub fn chat_notice(said: impl Into<String>, ink: rune::Color) -> El {
     words(said.into(), Type::Small, ink).w_full().wrap()
 }
@@ -191,7 +162,6 @@ pub fn status_lane(key: impl Into<String>, label: Option<String>, t: &Tokens) ->
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CallMark {
     Running,
-    Waiting,
     Done,
     Failed,
     Interrupted,
@@ -212,12 +182,7 @@ pub struct CallLine {
 
 impl CallLine {
     pub fn build(self, t: &Tokens) -> El {
-        let asks = self.mark == CallMark::Waiting;
-        let ink = if asks {
-            t.text_primary
-        } else {
-            t.text_secondary
-        };
+        let ink = t.text_secondary;
         let mut line = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
             .min_h(CALL_LINE)
             .child(icon(self.kind, IconSize::Small, t.text_tertiary))
@@ -256,7 +221,6 @@ impl CallLine {
         }
         let (mark, mark_ink) = match self.mark {
             CallMark::Running => (&crate::icon::WORKING, t.state_working),
-            CallMark::Waiting => (&crate::icon::NEEDS_YOU, t.state_approval),
             CallMark::Done => (&crate::icon::CHECK, t.text_tertiary),
             CallMark::Failed => (&crate::icon::FAILED, t.error),
             CallMark::Interrupted => (&crate::icon::UNFOCUS, t.text_dimmed),
@@ -414,79 +378,6 @@ pub fn chat_row(inner: El, selected: bool, t: &Tokens) -> El {
         Radius::Control,
     )
 }
-
-/// One background job of a chat on one line: its kind, what its call said of its work, who runs
-/// it when `by` names someone, that it still works, and its `stop` at the line's end.
-pub fn job_line(
-    kind: &'static rune::Icon,
-    title: String,
-    by: Option<String>,
-    stop: El,
-    selected: bool,
-    t: &Tokens,
-) -> El {
-    let line = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
-        .min_h(CALL_LINE)
-        .child(icon(kind, IconSize::Small, t.text_tertiary))
-        .child(
-            words(title, Type::Mono, t.text_secondary)
-                .single_line()
-                .truncate()
-                .grow(1.0)
-                .min_w(0.0),
-        )
-        .children(by.map(|by| words(by, Type::Small, t.text_dimmed).single_line()))
-        .child(icon(
-            &crate::icon::WORKING,
-            IconSize::Small,
-            t.state_working,
-        ))
-        .child(stop);
-    chat_row(line, selected, t)
-}
-
-/// A chat's background jobs over its composer: `head` says how many there are, `aside` what a
-/// key or one press does to them, then `lines`, one each, in a list keyed `key` that scrolls
-/// past [`JOBS_SHOWN`] of them.
-pub fn chat_jobs(
-    key: impl Into<String>,
-    head: String,
-    aside: Vec<El>,
-    lines: Vec<El>,
-    t: &Tokens,
-) -> El {
-    let head = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
-        .child(
-            words(head, Type::Small, t.text_tertiary)
-                .single_line()
-                .truncate()
-                .shrink()
-                .min_w(0.0),
-        )
-        .child(el_fill())
-        .children(aside);
-    let line = CALL_LINE + 2.0 * Space::S4.pt();
-    let list = col()
-        .key(key.into())
-        .role("list")
-        .label("Background jobs")
-        .w_full()
-        .max_h(JOBS_SHOWN * line)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .children(lines)
-        .scroll_bar_styled(crate::scroll_bar(t));
-    let card = door::gap(col().w_full().fill(t.bg_elevated), Space::S4)
-        .child(door::inset(head, Space::S8, Space::S4))
-        .child(list);
-    door::corner(door::inset(card, Space::S4, Space::S4), Radius::Panel)
-}
-
-/// How many jobs the list shows before it scrolls. A chat rarely leaves more than three things
-/// running; six lines stand 192 points, which leaves the smallest tile, 600 points less its
-/// dock, more than half its height for the chat's rows.
-const JOBS_SHOWN: f32 = 6.0;
 
 pub fn chat_state_part(key: impl Into<String>, said: String, ink: rune::Color) -> El {
     words(said.clone(), Type::Small, ink)
@@ -727,14 +618,6 @@ pub fn chat_composer(field: El, t: &Tokens) -> El {
         ),
         Radius::Panel,
     )
-}
-
-pub fn chat_ask(question: El, answers: Vec<El>, t: &Tokens) -> El {
-    let answers = door::gap(row().items_center(), Space::S8).children(answers);
-    let card = door::gap(col().w_full().fill(t.bg_elevated), Space::S8)
-        .child(question)
-        .child(answers);
-    door::corner(door::inset(card, Space::S12, Space::S8), Radius::Panel)
 }
 
 pub fn chat_footer(model: Option<El>, acts: Vec<El>) -> El {

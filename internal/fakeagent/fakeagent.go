@@ -119,14 +119,12 @@ type exitParams struct {
 }
 
 var programs = map[string]func(config) int{
-	string(Claude):       runClaude,
-	string(Codex):        runCodex,
-	string(Plug):         runPlugTerminal,
-	string(Sigma):        appServerProgram(Sigma),
-	string(SampleServer): appServerProgram(SampleServer),
-	plugPluginName:       runPlugDriver,
-	attnName:             runAttnTripwire,
-	miseName:             runMise,
+	string(Claude): runClaude,
+	string(Codex):  runCodex,
+	string(Plug):   runPlugTerminal,
+	plugPluginName: runPlugDriver,
+	attnName:       runAttnTripwire,
+	miseName:       runMise,
 }
 
 func Main() {

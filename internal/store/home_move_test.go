@@ -46,7 +46,7 @@ func TestHomeMovePreservesMachineTablesOutpostHomeIDAndEachMachinesProjectsDirec
 	if _, err := homeStore.db.Exec(`INSERT INTO supervised_parks (child, parked_at) VALUES ('home-child', '2026-11-20T00:00:00Z')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := targetStore.db.Exec(`INSERT INTO adapter_terminals (terminal_id, owner) VALUES ('target-term', 'sigma')`); err != nil {
+	if _, err := targetStore.db.Exec(`INSERT INTO adapter_terminals (terminal_id, owner) VALUES ('target-term', 'claude')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := targetStore.db.Exec(`INSERT INTO supervised_parks (child, parked_at) VALUES ('target-child', '2026-11-20T00:00:00Z')`); err != nil {

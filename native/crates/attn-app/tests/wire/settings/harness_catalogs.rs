@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::{Settings, click};
 
 pub(crate) fn harness(id: &str, name: &str) -> Harness {
-    let builtin = matches!(id, "claude" | "codex" | "sigma");
+    let builtin = matches!(id, "claude" | "codex" | "opencode");
     let mut options = attn_protocol::HarnessOptions {
         resume: true,
         yolo: builtin,
@@ -29,14 +29,14 @@ pub(crate) fn harness(id: &str, name: &str) -> Harness {
     if id == "claude" || id == "codex" {
         options.context_cap = true;
     }
-    if id == "claude" || id == "sigma" {
+    if id == "claude" || id == "opencode" {
         options.automation_executable = true;
     }
     if id == "claude" {
         options.keeps_conversations = true;
         options.advisor = true;
     }
-    if id == "sigma" {
+    if id == "opencode" {
         options.auto_approve_unreviewed = true;
     }
     Harness {
@@ -143,15 +143,15 @@ pub(crate) fn catalog(harness: &str) -> Vec<HarnessModel> {
             ..m
         })
         .to_vec(),
-        "sigma" => vec![
+        "opencode" => vec![
             HarnessModel {
                 provider: "claude".into(),
-                ..model("sigma", "claude/opus", "Opus 5.5", Some("deep"), EFFORTS)
+                ..model("opencode", "claude/opus", "Opus 5.5", Some("deep"), EFFORTS)
             },
             HarnessModel {
                 provider: "openai".into(),
                 ..model(
-                    "sigma",
+                    "opencode",
                     "openai/gpt-6.1-terra",
                     "gpt-6.1-terra",
                     Some("light"),

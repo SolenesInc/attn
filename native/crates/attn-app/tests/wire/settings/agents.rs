@@ -291,7 +291,8 @@ fn artifacts_start_on_beside_asks_with_nothing_stored_and_switch_both_ways() {
 }
 
 #[test]
-fn auto_approve_starts_on_switches_both_ways_and_says_sigma_skips_review_while_offered() {
+fn auto_approve_starts_on_switches_both_ways_and_says_an_unreviewed_harness_skips_review_while_offered()
+ {
     let mut world = on_agents(&both(&[("auto_approve_enabled", "false")]));
     let approve = toggle("auto_approve_enabled");
     assert_eq!(node(&world, &approve).name.as_deref(), Some("Auto-approve"));
@@ -313,7 +314,7 @@ fn auto_approve_starts_on_switches_both_ways_and_says_sigma_skips_review_while_o
     assert!(node(&world, &approve).is("checked"));
     assert!(!says_unreviewed(&world));
     let mut listed = default_harnesses();
-    listed.push(harness("sigma", "Sigma"));
+    listed.push(harness("opencode", "OpenCode"));
     push_harnesses(&mut world, listed);
     assert!(says_unreviewed(&world));
     click(&mut world, &approve);
@@ -374,16 +375,16 @@ fn a_refused_context_cap_keeps_its_group_open_and_the_dialog_with_it() {
 }
 
 #[test]
-fn the_sigma_launch_model_can_be_unpinned_after_its_providers_load() {
+fn a_chat_harness_launch_model_can_be_unpinned_after_its_providers_load() {
     for status in ["ready", "signed_out"] {
-        let (daemon, stored) = accepting(&[("default_model_sigma", "claude/opus")]);
-        let sigma = Harness {
+        let (daemon, stored) = accepting(&[("default_model_opencode", "claude/opus")]);
+        let opencode = Harness {
             chat: true,
-            ..harness("sigma", "Sigma")
+            ..harness("opencode", "OpenCode")
         };
         daemon.on("chat_providers", move |_| {
             attn_testkit::message(attn_protocol::ChatProvidersResultMessage {
-                agent: "sigma".into(),
+                agent: "opencode".into(),
                 providers: Some(vec![attn_protocol::ChatProvider {
                     id: "claude".into(),
                     name: "Claude".into(),
@@ -394,46 +395,49 @@ fn the_sigma_launch_model_can_be_unpinned_after_its_providers_load() {
                 ..attn_protocol::ChatProvidersResultMessage::new()
             })
         });
-        let mut world = on_agents_with_harnesses(daemon, &stored, vec![sigma]);
-        open_group(&mut world, "sigma");
-        open_route(&mut world, "Sigma default model");
+        let mut world = on_agents_with_harnesses(daemon, &stored, vec![opencode]);
+        open_group(&mut world, "opencode");
+        open_route(&mut world, "OpenCode default model");
         assert_eq!(options(&world, "sources")[0].0, "Claude");
         if status == "ready" {
             pick_model(&mut world, "Default");
         } else {
-            press_named(&mut world, "button", "Use Sigma default");
+            press_named(&mut world, "button", "Use OpenCode default");
         }
-        assert_eq!(writes(&world), saved(&[("default_model_sigma", "")]));
+        assert_eq!(writes(&world), saved(&[("default_model_opencode", "")]));
         rest(&mut world);
     }
 }
 
 #[test]
-fn sigma_shows_its_executable_and_default_route_and_no_context_cap_it_cannot_apply() {
+fn a_chat_harness_shows_its_executable_and_default_route_and_no_context_cap_it_cannot_apply() {
     let mut listed = default_harnesses();
-    listed.push(harness("sigma", "Sigma"));
+    listed.push(harness("opencode", "OpenCode"));
     let mut world = on_agents_catalog(
-        &both(&[("sigma_executable", "/opt/sigma/bin/sigma")]),
+        &both(&[("opencode_executable", "/opt/opencode/bin/opencode")]),
         listed,
     );
-    assert!(groups(&world).contains(&"Sigma".to_owned()));
-    open_advanced(&mut world, "sigma");
-    assert!(shows(&world, "settings.route.default-sigma"));
+    assert!(groups(&world).contains(&"OpenCode".to_owned()));
+    open_advanced(&mut world, "opencode");
+    assert!(shows(&world, "settings.route.default-opencode"));
     assert_eq!(
-        value(&world, &field("sigma_executable")),
-        "/opt/sigma/bin/sigma"
+        value(&world, &field("opencode_executable")),
+        "/opt/opencode/bin/opencode"
     );
-    assert!(!shows(&world, &field("default_context_window_cap_sigma")));
-    assert!(capabilities(&world, "sigma").contains(&"Context cap Unavailable".to_owned()));
+    assert!(!shows(
+        &world,
+        &field("default_context_window_cap_opencode")
+    ));
+    assert!(capabilities(&world, "opencode").contains(&"Context cap Unavailable".to_owned()));
     retype(
         &mut world,
-        &field("sigma_executable"),
-        "/usr/local/bin/sigma",
+        &field("opencode_executable"),
+        "/usr/local/bin/opencode",
     );
     click(&mut world, "settings.heading");
     assert_eq!(
         writes(&world),
-        saved(&[("sigma_executable", "/usr/local/bin/sigma")])
+        saved(&[("opencode_executable", "/usr/local/bin/opencode")])
     );
     rest(&mut world);
 }

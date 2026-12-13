@@ -69,20 +69,20 @@ fn arrange(world: &mut World, tree: Value, revision: i64) {
     world.settle();
 }
 
-pub(super) fn sigma(launch: Option<SessionLaunch>) -> Session {
+pub(super) fn chat_session(launch: Option<SessionLaunch>) -> Session {
     Session {
         id: SESSION.into(),
         label: "Chat".into(),
         directory: "/work/a".into(),
         profile_id: "work".into(),
-        agent: "sigma".into(),
+        agent: "opencode".into(),
         launch,
         ..Session::default()
     }
 }
 
 fn start(daemon: Daemon) -> World {
-    start_as(daemon, sigma(None))
+    start_as(daemon, chat_session(None))
 }
 
 pub(super) fn start_as(daemon: Daemon, session: Session) -> World {
@@ -121,7 +121,7 @@ pub(super) fn timeline(rows: Value, state: Value) -> Value {
 }
 
 pub(super) fn idle() -> Value {
-    json!({"status": "idle", "tokens": 1200, "approvals": [], "model": {"provider": "script", "model": "script-code-mode"}})
+    json!({"status": "idle", "tokens": 1200, "model": {"provider": "script", "model": "script-code-mode"}})
 }
 
 fn work_row() -> Value {
@@ -415,17 +415,17 @@ fn a_chat_still_launching_is_watched_once_its_launch_ends() {
     let starting = SessionLaunch {
         steps: vec![LaunchStep {
             kind: "harness".into(),
-            label: "Start Sigma".into(),
+            label: "Start OpenCode".into(),
             state: "running".into(),
             ..LaunchStep::default()
         }],
         ..SessionLaunch::default()
     };
-    let mut world = start_as(Daemon::scripted(), sigma(Some(starting)));
+    let mut world = start_as(Daemon::scripted(), chat_session(Some(starting)));
     assert!(world.daemon.sent_of("chat_watch").is_empty());
 
     world.daemon.emit(SessionStateChangedMessage {
-        session: sigma(None),
+        session: chat_session(None),
         ..SessionStateChangedMessage::new()
     });
     world.settle();
@@ -437,14 +437,9 @@ fn a_chat_still_launching_is_watched_once_its_launch_ends() {
 }
 
 const COMPOSER: &str = "tile.c.chat.composer";
-const ASK: &str = "tile.c.chat.ask";
 
 pub(crate) fn talked() -> Value {
     json!({"event": "chat_result", "success": true})
-}
-
-fn accepted() -> Value {
-    json!({"event": "chat_result", "success": true, "accepted": true})
 }
 
 pub(super) fn change(world: &mut World, n: i64, ops: Value) {
@@ -604,335 +599,6 @@ fn a_stop_whose_answer_the_dropped_link_lost_gives_back_its_words_from_the_chat_
     assert_eq!(composed(&world), "only the payment step\n\nand the cart");
 }
 
-const BACKGROUND: &str = "tile.c.chat.background";
-
-fn command(id: &str, status: &str, background: Option<&str>) -> Value {
-    let mut call = json!({"_tag": "call", "id": id, "entry": 5, "kind": "execute", "name": "bash",
-                          "status": status, "subject": "cargo test"});
-    if let Some(background) = background {
-        call["background"] = background.into();
-    }
-    call
-}
-
-fn moved_notices(world: &World) -> Vec<String> {
-    (world.screen().all(Target::role("status")).into_iter())
-        .filter_map(|node| node.name)
-        .filter(|said| said.contains("background"))
-        .collect()
-}
-
-#[test]
-fn a_command_the_run_waits_on_moves_to_the_background_from_its_button_or_its_key_and_a_move_of_nothing_says_why()
- {
-    let daemon = Daemon::scripted();
-    daemon.answer_in_turn(
-        "chat_background",
-        [
-            Answer::Reply(json!({"event": "chat_result", "success": true,
-                                 "moved": [{"call": "c9", "job": "1"}]})),
-            Answer::Reply(json!({"event": "chat_result", "success": true,
-                                 "held": [{"call": "c9", "reason": "Claude Code cannot move a running call"}]})),
-        ],
-    );
-    let mut world = opened(daemon);
-    change(
-        &mut world,
-        2,
-        json!([["s", ["state", "status"], "working"]]),
-    );
-    assert!(
-        world.screen().find(Target::key(BACKGROUND)).is_none(),
-        "a run that waits on no command offers no move"
-    );
-
-    let running = json!([["p", ["rows"], 3, 0, [command("c9", "running", None)]]]);
-    change(&mut world, 3, running);
-    assert!(says(&world, "Running"));
-    world.gesture(|app| app.click(Target::key(BACKGROUND)));
-    world.settle();
-    assert_eq!(
-        sent(&world, "chat_background"),
-        [json!({"cmd": "chat_background", "session_id": SESSION})]
-    );
-    assert_eq!(
-        moved_notices(&world),
-        [] as [&str; 0],
-        "a command that moved needs no notice"
-    );
-
-    let in_background =
-        |state: &str| json!([["p", ["rows"], 3, 1, [command("c9", "done", Some(state))]]]);
-    change(&mut world, 4, in_background("working"));
-    assert!(says(&world, "Running in the background"));
-    assert!(
-        world.screen().find(Target::key(BACKGROUND)).is_none(),
-        "the run waits on nothing once its command moved"
-    );
-    change(&mut world, 5, in_background("stopped"));
-    assert!(says(&world, "Ran in the background") && says(&world, "stopped"));
-
-    let again = json!([["p", ["rows"], 3, 1, [command("c9", "running", None)]]]);
-    change(&mut world, 6, again);
-    press_chord(&mut world, "ctrl+b");
-    assert_eq!(world.daemon.sent_of("chat_background").len(), 2);
-    assert_eq!(
-        moved_notices(&world),
-        ["Nothing moved to the background: Claude Code cannot move a running call"],
-        "a move that moved nothing says why in the words of the chat's server"
-    );
-    assert!(
-        world.screen().find(Target::key(BACKGROUND)).is_some(),
-        "the command still holds the run, so the move stays offered"
-    );
-}
-
-const JOBS: &str = "tile.c.chat.jobs";
-const STOP_ALL: &str = "tile.c.chat.jobs.stop_all";
-
-fn job(id: &str, by: &str, kind: &str, title: &str) -> Value {
-    json!({"id": id, "by": by, "kind": kind, "title": title, "call": format!("call-{id}")})
-}
-
-fn job_line(id: &str) -> String {
-    format!("tile.c.chat.job.{id}")
-}
-
-fn jobs_listed(world: &World) -> Vec<String> {
-    (world.screen().children(Target::key(JOBS)).into_iter())
-        .filter_map(|line| line.name)
-        .collect()
-}
-
-#[test]
-fn a_chat_lists_its_background_jobs_and_stops_one_by_key_or_from_its_line_and_all_of_them_while_idle()
- {
-    const REFUSED: &str =
-        "agy cannot stop one job alone, only all of a conversation's jobs at once";
-    let daemon = Daemon::scripted();
-    daemon.answer_in_turn(
-        "chat_job_stop",
-        [
-            Answer::Reply(json!({"event": "chat_result", "success": false, "error": REFUSED})),
-            Answer::Reply(talked()),
-            Answer::Reply(talked()),
-            Answer::Reply(talked()),
-        ],
-    );
-    daemon.answer_in_turn(
-        "chat_rows",
-        [Answer::Rows(json!({"rows": [call("c1", 2)]}))],
-    );
-    let mut world = opened(daemon);
-    assert!(
-        world.screen().find(Target::key(JOBS)).is_none(),
-        "a chat that left nothing running lists no jobs"
-    );
-
-    let dev = job("1", "sigma", "command", "bun run dev");
-    let search = job("t-9", "agy", "agent", "search the docs");
-    let scout = job("/root/scout", "sigma", "agent", "scout");
-    let running = |jobs: Value, status: &str| {
-        json!([
-            ["s", ["state", "jobs"], jobs],
-            ["s", ["state", "status"], status]
-        ])
-    };
-    change(
-        &mut world,
-        2,
-        running(json!([dev, search, scout]), "working"),
-    );
-    assert_eq!(
-        jobs_listed(&world),
-        ["bun run dev", "search the docs", "scout"]
-    );
-    assert!(says(&world, "3 jobs in the background"));
-    let names = |world: &World, who: &str| {
-        (world.screen().descendants(Target::key(JOBS)).iter())
-            .any(|node| [&node.name, &node.value].contains(&&Some(who.to_owned())))
-    };
-    assert!(
-        names(&world, "agy"),
-        "a job another harness runs names that harness"
-    );
-    assert!(
-        !names(&world, "sigma"),
-        "a job the chat's own harness runs names no one"
-    );
-    assert!(
-        world.screen().find(Target::key(STOP_ALL)).is_none(),
-        "a stop while the chat works stops its run, not its jobs"
-    );
-
-    press(&mut world, Key::Up);
-    assert_eq!(selected(&world), Some(job_line("/root/scout")));
-    press(&mut world, Key::Up);
-    assert_eq!(selected(&world), Some(job_line("t-9")));
-    press_chord(&mut world, "mod+backspace");
-    assert_eq!(
-        sent(&world, "chat_job_stop"),
-        [json!({"cmd": "chat_job_stop", "session_id": SESSION, "job": "t-9"})]
-    );
-    let refusals: Vec<String> = (world.screen().all(Target::role("status")).into_iter())
-        .filter_map(|node| node.name)
-        .filter(|said| said.contains("stop the job"))
-        .collect();
-    assert_eq!(
-        refusals,
-        [format!("Could not stop the job: {REFUSED}")],
-        "a stop the chat's server refuses says why in its words"
-    );
-
-    press(&mut world, Key::Up);
-    press(&mut world, Key::Up);
-    assert_eq!(
-        selected(&world),
-        Some(row("a1")),
-        "above the first job stands the chat's newest row"
-    );
-    press(&mut world, Key::Down);
-    assert_eq!(selected(&world), Some(job_line("1")));
-
-    world.gesture(|app| app.click(Target::key(row("w1"))));
-    world.settle();
-    assert_eq!(
-        selected(&world),
-        Some(row("w1")),
-        "a row clicked takes the keyboard from the job"
-    );
-    press_chord(&mut world, "mod+backspace");
-    assert_eq!(
-        sent(&world, "chat_job_stop").len(),
-        1,
-        "the stop key stops no job while the keyboard is on a row"
-    );
-    world.gesture(|app| app.click(Target::key(row("w1"))));
-    world.settle();
-    press(&mut world, Key::Down);
-    press(&mut world, Key::Down);
-    assert_eq!(selected(&world), Some(job_line("1")));
-
-    world.gesture(|app| app.click(Target::key(format!("{}.stop", job_line("1")))));
-    world.settle();
-    assert_eq!(
-        sent(&world, "chat_job_stop")[1],
-        json!({"cmd": "chat_job_stop", "session_id": SESSION, "job": "1"})
-    );
-    change(&mut world, 3, running(json!([search, scout]), "waiting"));
-    assert_eq!(jobs_listed(&world), ["search the docs", "scout"]);
-    assert_eq!(
-        selected(&world),
-        Some(job_line("t-9")),
-        "the keyboard stays in the list, on the job that took the stopped one's place"
-    );
-    assert!(
-        world.screen().find(Target::key(STOP_ALL)).is_none(),
-        "a stop while the chat's run waits for an answer would stop that run, not its jobs"
-    );
-
-    change(&mut world, 4, running(json!([search, scout]), "idle"));
-    world.gesture(|app| app.click(Target::key(STOP_ALL)));
-    world.settle();
-    assert_eq!(
-        sent(&world, "chat_job_stop")[2..],
-        [
-            json!({"cmd": "chat_job_stop", "session_id": SESSION}),
-            json!({"cmd": "chat_job_stop", "session_id": SESSION, "job": "/root/scout"}),
-        ],
-        "an idle chat stops its jobs at once, and by itself its worker, which that stop does not reach"
-    );
-    world.advance(Duration::from_secs(60));
-    world.settle();
-    assert!(
-        world.runtime_is_at_rest(),
-        "an idle chat's jobs draw nothing once the refusal's notice has gone"
-    );
-    change(&mut world, 5, running(json!([]), "idle"));
-    assert!(world.screen().find(Target::key(JOBS)).is_none());
-    assert_eq!(selected(&world), None);
-}
-
-#[test]
-fn a_call_the_chat_asks_about_waits_for_the_words_being_written_then_return_allows_it_and_escape_denies_the_next()
- {
-    let daemon = Daemon::scripted();
-    daemon.on("chat_approve", |_| accepted());
-    daemon.on("chat_send", |_| talked());
-    let mut world = opened(daemon);
-    world.gesture(|app| app.type_text("half a thought"));
-    world.settle();
-
-    let asks = |id: &str| {
-        json!([
-            ["s", ["state", "status"], "waiting"],
-            ["s", ["state", "approvals"], [{"approval": id, "call": id, "kind": "execute", "name": "bash", "subject": "cargo test", "at": 1}]]
-        ])
-    };
-    change(&mut world, 2, asks("ap1"));
-    assert!(
-        !says(&world, "Allow bash on cargo test?"),
-        "an approval arriving while typing stays held during the typing guard:\n{}",
-        world.screen()
-    );
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some(COMPOSER),
-        "a call asked while the user writes leaves the keyboard in the composer"
-    );
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        sent(&world, "chat_send"),
-        [json!({"cmd": "chat_send", "session_id": SESSION, "text": "half a thought"})]
-    );
-    assert!(
-        sent(&world, "chat_approve").is_empty(),
-        "Return meant for the words never answers the call"
-    );
-    assert!(
-        says(&world, "Allow bash on cargo test?"),
-        "sending releases the held approval so it docks above the composer:\n{}",
-        world.screen()
-    );
-
-    press(&mut world, Key::Escape);
-    assert_eq!(focused(&world).as_deref(), Some(ASK));
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        sent(&world, "chat_approve"),
-        [json!({"cmd": "chat_approve", "session_id": SESSION, "approval": "ap1", "allow": true})]
-    );
-    assert!(!says(&world, "Allow bash"), "an answered call stops asking");
-    world.gesture(|app| app.type_text("more"));
-    world.settle();
-    assert_eq!(
-        composed(&world),
-        "more",
-        "typing writes in the composer again once no call waits"
-    );
-    press(&mut world, Key::Escape);
-
-    change(&mut world, 3, asks("ap2"));
-    assert_eq!(
-        focused(&world).as_deref(),
-        Some(ASK),
-        "a call asked while the user writes nothing takes the keyboard"
-    );
-    press(&mut world, Key::Escape);
-    assert_eq!(
-        sent(&world, "chat_approve")[1],
-        json!({"cmd": "chat_approve", "session_id": SESSION, "approval": "ap2", "allow": false})
-    );
-    press(&mut world, Key::Escape);
-    assert_eq!(
-        sent(&world, "chat_approve").len(),
-        2,
-        "a call answered is answered once"
-    );
-    world.advance(Duration::from_millis(1500));
-    assert!(world.runtime_is_at_rest());
-}
-
 #[test]
 fn words_being_written_stay_in_the_composer_while_the_chat_leaves_the_desktop() {
     let mut world = opened(Daemon::scripted());
@@ -977,19 +643,25 @@ fn words_being_written_stay_in_the_composer_while_the_chat_leaves_the_desktop() 
 #[test]
 fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_that_model() {
     use super::settings::harness_catalogs::{model, options};
-    let mut sigma = built_in_harnesses()[0].clone();
-    sigma.id = "sigma".into();
-    sigma.name = "Sigma".into();
-    sigma.chat = true;
-    sigma.options.discovery = true;
-    let daemon = Daemon::scripted().harnesses(vec![sigma]);
+    let mut opencode = built_in_harnesses()[0].clone();
+    opencode.id = "opencode".into();
+    opencode.name = "OpenCode".into();
+    opencode.chat = true;
+    opencode.options.discovery = true;
+    let daemon = Daemon::scripted().harnesses(vec![opencode]);
     daemon.on("harness_models", |_| {
         message(attn_protocol::HarnessModelsResultMessage {
             success: true,
             models: vec![attn_protocol::HarnessModel {
                 provider: "openai".into(),
                 family: Some("gpt-5.5".into()),
-                ..model("sigma", "openai/gpt-5.5", "GPT-5.5", None, &["low", "high"])
+                ..model(
+                    "opencode",
+                    "openai/gpt-5.5",
+                    "GPT-5.5",
+                    None,
+                    &["low", "high"],
+                )
             }],
             ..attn_protocol::HarnessModelsResultMessage::new()
         })
@@ -1003,7 +675,7 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_
     };
     daemon.on("chat_providers", move |_| {
         message(attn_protocol::ChatProvidersResultMessage {
-            agent: "sigma".into(),
+            agent: "opencode".into(),
             providers: Some(vec![
                 provider("openai", "OpenAI"),
                 provider("claude", "Claude"),
@@ -1019,7 +691,7 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_
         true,
         timeline(
             rows(),
-            json!({"status": "idle", "approvals": [], "model": {"provider": "claude", "model": "default"}}),
+            json!({"status": "idle", "model": {"provider": "claude", "model": "default"}}),
         ),
     );
     world.gesture(|app| app.click(Target::key(COMPOSER)));
@@ -1052,7 +724,7 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_
             .any(|(name, selected, _)| name.starts_with("default") && *selected)
             && !models
                 .iter()
-                .any(|(name, _, _)| name.starts_with("Sigma default")),
+                .any(|(name, _, _)| name.starts_with("OpenCode default")),
         "the picker shows the model the chat runs on as its pick, and offers no harness default: {models:?}"
     );
 }
@@ -1060,18 +732,18 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_
 #[test]
 fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_effort_alone() {
     use super::settings::harness_catalogs::{model, options, pick_effort, picker_open};
-    let mut sigma = built_in_harnesses()[0].clone();
-    sigma.id = "sigma".into();
-    sigma.name = "Sigma".into();
-    sigma.chat = true;
-    sigma.options.discovery = true;
-    let daemon = Daemon::scripted().harnesses(vec![sigma]);
+    let mut opencode = built_in_harnesses()[0].clone();
+    opencode.id = "opencode".into();
+    opencode.name = "OpenCode".into();
+    opencode.chat = true;
+    opencode.options.discovery = true;
+    let daemon = Daemon::scripted().harnesses(vec![opencode]);
     let listed = |provider: &str, id: &str, name: &str, default_effort: Option<&str>| {
         attn_protocol::HarnessModel {
             provider: provider.into(),
             family: Some(name.to_lowercase()),
             default_effort: default_effort.map(str::to_owned),
-            ..model("sigma", id, name, None, &["low", "medium", "high"])
+            ..model("opencode", id, name, None, &["low", "medium", "high"])
         }
     };
     let models = vec![
@@ -1096,7 +768,7 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
     daemon.on("chat_providers", move |_| {
         message(attn_protocol::ChatProvidersResultMessage {
             host: String::new(),
-            agent: "sigma".into(),
+            agent: "opencode".into(),
             providers: Some(vec![
                 provider("openai", "OpenAI"),
                 provider("claude", "Claude"),
@@ -1113,7 +785,7 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
         true,
         timeline(
             rows(),
-            json!({"status": "idle", "approvals": [], "model": {"provider": "openai", "model": "gpt-5.5"}}),
+            json!({"status": "idle", "model": {"provider": "openai", "model": "gpt-5.5"}}),
         ),
     );
     world.gesture(|app| app.click(Target::key(COMPOSER)));
@@ -1277,7 +949,7 @@ fn the_model_chord_of_a_chat_harness_without_accounts_picks_from_its_models_and_
         daemon,
         Session {
             agent: "claude-chat".into(),
-            ..sigma(None)
+            ..chat_session(None)
         },
     );
     emit(
@@ -1286,7 +958,7 @@ fn the_model_chord_of_a_chat_harness_without_accounts_picks_from_its_models_and_
         true,
         timeline(
             rows(),
-            json!({"status": "idle", "approvals": [], "model": {"provider": "claude", "model": "default"}}),
+            json!({"status": "idle", "model": {"provider": "claude", "model": "default"}}),
         ),
     );
     press_chord(&mut world, "mod+shift+m");
@@ -1313,15 +985,15 @@ fn the_model_chord_of_a_chat_harness_without_accounts_picks_from_its_models_and_
 #[test]
 fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_the_home() {
     let mut harness = built_in_harnesses()[0].clone();
-    harness.id = "sigma".into();
-    harness.name = "Sigma".into();
+    harness.id = "opencode".into();
+    harness.name = "OpenCode".into();
     harness.options.discovery = true;
     let daemon = Daemon::scripted().harnesses(vec![harness]);
     let models = vec![attn_protocol::HarnessModel {
         provider: "openai".into(),
         family: Some("gpt-5.5".into()),
         ..super::settings::harness_catalogs::model(
-            "sigma",
+            "opencode",
             "openai/gpt-5.5",
             "Studio GPT-5.5",
             None,
@@ -1345,7 +1017,7 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
         daemon,
         Session {
             host: Some("studio".into()),
-            ..sigma(None)
+            ..chat_session(None)
         },
     );
     emit(&mut world, 1, true, timeline(rows(), idle()));
@@ -1362,7 +1034,7 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
 
     assert!(
         sent(&world, "agent_catalog").iter().all(|asked| *asked
-            == json!({"cmd": "agent_catalog", "host": "studio", "models_for": "sigma"}))
+            == json!({"cmd": "agent_catalog", "host": "studio", "models_for": "opencode"}))
             && !sent(&world, "agent_catalog").is_empty(),
         "the chat's models are asked of its outpost: {:?}",
         sent(&world, "agent_catalog")
@@ -1545,56 +1217,6 @@ fn detail_presets_filter_timeline_via_menu_chord_and_palette_while_always_keepin
 }
 
 #[test]
-fn typing_guard_holds_arriving_approval_for_1500ms_and_visible_approval_declines_and_redirects() {
-    let daemon = Daemon::scripted();
-    daemon.on("chat_approve", |_| accepted());
-    daemon.on("chat_send", |_| talked());
-    let mut world = opened(daemon);
-
-    world.gesture(|app| app.type_text("checking"));
-    world.settle();
-
-    change(
-        &mut world,
-        2,
-        json!([
-            ["s", ["state", "status"], "waiting"],
-            ["s", ["state", "approvals"], [{"approval": "ap1", "name": "bash", "subject": "rm -rf build"}]]
-        ]),
-    );
-    assert!(!says(&world, "Allow bash on rm -rf build?"));
-    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
-
-    world.advance(Duration::from_millis(1000));
-    assert!(!says(&world, "Allow bash on rm -rf build?"));
-
-    world.advance(Duration::from_millis(500));
-    assert!(
-        says(&world, "Allow bash on rm -rf build?"),
-        "approval surfaces after 1500ms typing idle:\n{}",
-        world.screen()
-    );
-    assert!(
-        world.screen().find(Target::key(COMPOSER)).is_some(),
-        "approval docks above live composer without replacing it"
-    );
-
-    world.gesture(|app| app.type_text(" instead"));
-    world.settle();
-    press(&mut world, Key::Enter);
-
-    assert_eq!(
-        sent(&world, "chat_approve"),
-        [json!({"cmd": "chat_approve", "session_id": SESSION, "approval": "ap1", "allow": false})]
-    );
-    assert_eq!(
-        sent(&world, "chat_send"),
-        [json!({"cmd": "chat_send", "session_id": SESSION, "text": "checking instead"})]
-    );
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
 fn smart_stash_saves_pops_opens_menu_and_shares_across_chat_tiles() {
     let daemon = Daemon::scripted();
     let other_session = "sess-chat-2";
@@ -1635,11 +1257,11 @@ fn smart_stash_saves_pops_opens_menu_and_shares_across_chat_tiles() {
             ..Profile::default()
         }]),
         sessions: Some(vec![
-            sigma(None),
+            chat_session(None),
             Session {
                 id: other_session.into(),
                 label: "Chat 2".into(),
-                ..sigma(None)
+                ..chat_session(None)
             },
         ]),
         desktops: Some(vec![two_panes]),
@@ -1822,15 +1444,15 @@ fn prompt_history_cycles_at_edges_and_shift_up_searches_with_live_preview() {
 fn working_footer_keeps_queue_beside_stop_guards_post_stop_click_paste_focuses_and_effort_chord_jumps()
  {
     let mut harness = built_in_harnesses()[0].clone();
-    harness.id = "sigma".into();
-    harness.name = "Sigma".into();
+    harness.id = "opencode".into();
+    harness.name = "OpenCode".into();
     harness.options.discovery = true;
     let daemon = Daemon::scripted().harnesses(vec![harness]);
     let models = vec![attn_protocol::HarnessModel {
         provider: "openai".into(),
         family: Some("gpt-5.5".into()),
         ..super::settings::harness_catalogs::model(
-            "sigma",
+            "opencode",
             "openai/gpt-5.5",
             "GPT-5.5",
             None,
@@ -1854,7 +1476,7 @@ fn working_footer_keeps_queue_beside_stop_guards_post_stop_click_paste_focuses_a
         true,
         timeline(
             rows(),
-            json!({"status": "working", "approvals": [], "model": {"provider": "openai", "model": "gpt-5.5", "effort": "low"}}),
+            json!({"status": "working", "model": {"provider": "openai", "model": "gpt-5.5", "effort": "low"}}),
         ),
     );
 
@@ -1945,7 +1567,7 @@ fn many_turns(count: usize) -> Vec<Value> {
 fn the_settle_chord_settles_the_chat_from_its_composer_and_the_chat_chords_leave_it_alone() {
     let owed = Session {
         turn_owed: Some(true),
-        ..sigma(None)
+        ..chat_session(None)
     };
     let mut world = start_with(Daemon::scripted(), owed, super::queue::queue);
     world.gesture(|app| app.click(Target::key("queue.desktop.1")));

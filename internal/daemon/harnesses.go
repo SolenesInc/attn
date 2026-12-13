@@ -8,18 +8,15 @@ import (
 
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/appserver"
 	"github.com/victorarias/attn/internal/harness/builtin"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionstate"
 )
 
 func (d *Daemon) adapt() {
-	host := d.host(appServerTerminalOwner)
-	d.appServer = appserver.New(host)
 	d.couriers = courier.New(&d.life, hostClock{d: d})
-	d.builtins = builtin.All(d.host, d.appServer, d.chats())
-	d.pluginHarnesses = builtin.Plugins(host, d.appServer, pluginHost{d})
+	d.builtins = builtin.All(d.host, d.chats())
+	d.pluginHarnesses = builtin.Plugins(d.host(""), pluginHost{d})
 }
 
 func (d *Daemon) harnesses() []harness.Harness {
@@ -168,11 +165,10 @@ func (d *Daemon) terminalEvent(t harness.TerminalID, e harness.TerminalEvent) {
 	for _, h := range d.harnesses() {
 		h.Terminal(t, e)
 	}
-	d.appServer.Terminal(t, e)
 }
 
 func (d *Daemon) callerResolvers() []harness.CallerResolver {
-	resolvers := []harness.CallerResolver{d.appServer}
+	var resolvers []harness.CallerResolver
 	for _, h := range d.harnesses() {
 		if r, ok := harness.As[harness.CallerResolver](h); ok {
 			resolvers = append(resolvers, r)

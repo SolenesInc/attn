@@ -341,13 +341,12 @@ front, the editor tile and the file opener (Cmd+P) start at your notebook root.
 
 ## Run agents on an outpost
 
-Install and log in to Claude Code, Codex or Sigma on the outpost. Each machine uses its own harness executable and credentials, because harness executables are machine settings. See [Read and change settings](#read-and-change-settings).
+Install and log in to Claude Code or Codex on the outpost. Each machine uses its own harness executable and credentials, because harness executables are machine settings. See [Read and change settings](#read-and-change-settings).
 
 Attn starts a harness on an outpost when that outpost offers it, and refuses
 the start, naming the outpost, when it doesn't. An outpost offers the harnesses
 it finds, the same way the home does. A plugin harness also needs its plugin at
-the home, because the home builds every launch. A harness that runs on a shared
-server, such as Sigma, uses the outpost's own server.
+the home, because the home builds every launch.
 
 An agent starts on an outpost once the first sync of its profile's Notebook
 folder finishes. Attn refuses an earlier start and names the folder and the

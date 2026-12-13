@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "405793e7a710";
+pub const PROTOCOL_VERSION: &str = "b249a8b896b7";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2369,24 +2369,6 @@ impl CancelCountdownMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ChatApproveMessage {
-    pub allow: bool,
-    pub approval: String,
-    pub cmd: String,
-    pub request_id: String,
-    pub session_id: SessionID,
-}
-
-impl ChatApproveMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            cmd: "chat_approve".to_string(),
-            ..Self::default()
-        }
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatAssistantRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2412,22 +2394,6 @@ impl ChatAssistantRow {
 pub struct ChatAuthor {
     pub id: String,
     pub name: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ChatBackgroundMessage {
-    pub cmd: String,
-    pub request_id: String,
-    pub session_id: SessionID,
-}
-
-impl ChatBackgroundMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            cmd: "chat_background".to_string(),
-            ..Self::default()
-        }
-    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatCallDiff {
@@ -2511,11 +2477,6 @@ impl ChatEndRow {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ChatHeldCall {
-    pub call: String,
-    pub reason: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatInstall {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -2573,24 +2534,6 @@ impl ChatInstallResultMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ChatJobStopMessage {
-    pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub job: Option<String>,
-    pub request_id: String,
-    pub session_id: SessionID,
-}
-
-impl ChatJobStopMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            cmd: "chat_job_stop".to_string(),
-            ..Self::default()
-        }
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatModelMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2616,11 +2559,6 @@ pub struct ChatModelSelection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     pub provider: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ChatMovedCall {
-    pub call: String,
-    pub job: String,
 }
 pub type ChatNoticeEvent = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2777,14 +2715,8 @@ impl ChatRemoveMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub accepted: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub event: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub held: Option<Vec<ChatHeldCall>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub moved: Option<Vec<ChatMovedCall>>,
     pub request_id: String,
     pub success: bool,
 }
@@ -2874,12 +2806,8 @@ pub struct ChatSignIn {
     pub flow: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub paste: Option<ChatSignInPaste>,
     pub phase: ChatSignInPhase,
     pub provider: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatSignInAnswerMessage {
@@ -2891,8 +2819,6 @@ pub struct ChatSignInAnswerMessage {
     pub exited: Option<bool>,
     pub flow: String,
     pub host: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pasted: Option<String>,
     pub provider: String,
     pub request_id: String,
 }
@@ -2924,7 +2850,6 @@ impl ChatSignInMessage {
         }
     }
 }
-pub type ChatSignInPaste = String;
 pub type ChatSignInPhase = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatSignInPlace {
@@ -5985,13 +5910,6 @@ pub struct EvidenceExcerpt {
     pub turn_id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ExecutionTarget {
-    pub available: bool,
-    pub detail: String,
-    pub id: String,
-    pub name: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FetchPRDetailsMessage {
     pub cmd: String,
     pub id: String,
@@ -7374,43 +7292,6 @@ pub struct HarnessProvider {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<String>,
     pub name: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct HarnessTargetsMessage {
-    pub cmd: String,
-    pub cwd: String,
-    pub harness: String,
-    pub request_id: String,
-}
-
-impl HarnessTargetsMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            cmd: "harness_targets".to_string(),
-            ..Self::default()
-        }
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct HarnessTargetsResultMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    pub request_id: String,
-    pub success: bool,
-    #[serde(deserialize_with = "null_as_default")]
-    pub targets: Vec<ExecutionTarget>,
-}
-
-impl HarnessTargetsResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            event: "harness_targets_result".to_string(),
-            ..Self::default()
-        }
-    }
 }
 pub type HeatState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -15588,8 +15469,6 @@ pub struct SpawnSessionMessage {
     pub effort: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub executable: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub execution_target: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub id: SessionID,

@@ -67,9 +67,6 @@ func Facts() harness.Facts {
 		SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {
 			return []string{filepath.Join(homeDir, ".agents", "skills")}, nil
 		},
-		ReservesServer: func(kind string) bool {
-			return kind == codexLinkKind || strings.HasPrefix(kind, codexServerTerminalPrefix)
-		},
 		Tiers: map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "gpt-6-luna", Effort: "low"}, modeltiers.Standard: {Model: "gpt-6.1-terra"}, modeltiers.Deep: {Model: "gpt-6.1-sol"}},
 		Signals: harness.Signals{
 			TurnStarts:             harness.TurnStartsReported,

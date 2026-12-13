@@ -15,8 +15,7 @@ start and close like any member's.
 The Chief sits first in the sidebar's Crew section as a compact pill in both
 flows. A new Chief has no harness, so it stays between
 sessions and keeps its mail. Until you set it up, clicking it opens the setup:
-pick Claude Code, Codex or, in the native app while [Sigma](using-sigma.md) is
-on, Sigma, the model and effort, and the profile's Notebook folder, then press
+pick Claude Code or Codex, the model and effort, and the profile's Notebook folder, then press
 Enter to start the Chief's first session. The Chief's home moves into the folder
 you pick. If no harness is installed, the setup says so. Install one and choose
 "Check again".

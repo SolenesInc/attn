@@ -478,10 +478,8 @@ func (d *Daemon) buildReloadSpawnOptionsFromLaunchParams(session *protocol.Sessi
 		}
 	}
 
-	executionTarget := ""
 	if intent, ok := d.store.LaunchIntent(sessionID); ok {
 		params.Executable = intent.Executable
-		executionTarget = intent.ExecutionTarget
 	} else if params.Executable == "" {
 		params.Executable = recordedLegacyExecutable(agent, params)
 	}
@@ -499,7 +497,6 @@ func (d *Daemon) buildReloadSpawnOptionsFromLaunchParams(session *protocol.Sessi
 		Executable:       params.Executable,
 		Model:            params.Model,
 		Effort:           params.Effort,
-		ExecutionTarget:  executionTarget,
 		AutoApprove:      false,
 		ContextWindowCap: d.launchContextWindowCap(sessionID, session.Agent),
 	}

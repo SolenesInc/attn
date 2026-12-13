@@ -15,7 +15,7 @@ const (
 	// Deflated load a courier sends ahead of its screen's acknowledgements. On the three recorded Claude Code runs of
 	// seed s-b7122f (link-lab-data.json, 2026-11-30) a chat's screen 2 s away holds at most 0.8 KB of plain load
 	// unacknowledged and one 5 s away 1.7 KB, after opening at 1.8 to 4.5 KB (6 KB on a scripted 301-run conversation).
-	// A real Sigma's tool call with 3,000 lines of output changes the timeline by 5 to 15 KB at once (s-9afkpb,
+	// A measured chat's tool call with 3,000 lines of output changes the timeline by 5 to 15 KB at once (s-9afkpb,
 	// live-5.txt). Deflated, those runs send 18 to 40% of their plain bytes (s-sww7cy), so the budget is further past them.
 	SendAhead = 16 << 10
 	// MessagesAhead is how many messages a chat's courier sends ahead of its screen's acknowledgements, so a screen that
@@ -132,15 +132,13 @@ type courier struct {
 	leaves  int
 	closed  bool
 
-	window        []byte
-	messagesAhead int
+	window []byte
 }
 
 // Carry gives screen what courier id carries. With resume, the number of the last message the screen applied, a kept
 // courier of that id sends only what the screen missed. Otherwise open's source starts the courier over, with a fresh
-// message numbered 1, sending at most messagesAhead messages ahead of the screen's acknowledgements, or with 0 as many
-// as SendAhead allows.
-func (cs *Couriers) Carry(id string, resume *int, screen Screen, messagesAhead int, open func(context.Context) (Source, error)) (*Channel, error) {
+// message numbered 1, sending at most MessagesAhead messages and SendAhead bytes ahead of the screen's acknowledgements.
+func (cs *Couriers) Carry(id string, resume *int, screen Screen, open func(context.Context) (Source, error)) (*Channel, error) {
 	ch := &Channel{screen: screen}
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -159,7 +157,7 @@ func (cs *Couriers) Carry(id string, resume *int, screen Screen, messagesAhead i
 		cancel()
 		return nil, err
 	}
-	c := &courier{cs: cs, id: id, channel: ch, cancel: cancel, messagesAhead: messagesAhead}
+	c := &courier{cs: cs, id: id, channel: ch, cancel: cancel}
 	c.pull = sync.NewCond(&c.mu)
 	ch.c = c
 	if !cs.life.Go("courier", func() { c.run(ctx, source) }) {
@@ -280,7 +278,7 @@ func (c *courier) run(ctx context.Context, source Source) {
 	})()
 	for {
 		c.mu.Lock()
-		for !c.closed && ctx.Err() == nil && (c.unacked >= SendAhead || c.messagesAhead > 0 && len(c.sent) >= c.messagesAhead) {
+		for !c.closed && ctx.Err() == nil && (c.unacked >= SendAhead || len(c.sent) >= MessagesAhead) {
 			c.pull.Wait()
 		}
 		c.mu.Unlock()

@@ -81,7 +81,6 @@ var allowedNonAtomic = map[string]string{
 	"internal/daemon/worktree_sweep.go (*Daemon).recordSweepVerdict":                              "legacy non-atomic write; pass store.BusEvent into SetWorktreeSweep and call d.announceCommitted()",
 	"internal/daemon/worktree_sweep.go (*Daemon).recordSweptWorktreeFailure":                      "legacy non-atomic write; pass store.BusEvent into AppendWorktreeSweepLog and call d.announceCommitted()",
 	"internal/daemon/worktree_sweep.go (*Daemon).recordWorktreeRemoval":                           "legacy non-atomic write; pass store.BusEvent into AppendWorktreeSweepLog and call d.announceCommitted()",
-	"internal/daemon/ws_plugins.go (*Daemon).uninstallPlugin":                                     "uninstall deletes plugin files on disk; DeletePluginServerOwners only cleans leftover owner rows before FactPluginUninstalled",
 	"internal/daemon/ws_pr.go (*Daemon).handleMuteAuthorWS":                                       "legacy non-atomic write; pass store.BusEvent into ToggleMuteAuthor and call d.announceCommitted()",
 	"internal/daemon/ws_pr.go (*Daemon).handleMutePRWS":                                           "legacy non-atomic write; pass store.BusEvent into ToggleMutePR and call d.announceCommitted()",
 	"internal/daemon/ws_pr.go (*Daemon).handleMuteRepoWS":                                         "legacy non-atomic write; pass store.BusEvent into ToggleMuteRepo and call d.announceCommitted()",

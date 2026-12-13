@@ -556,11 +556,11 @@ describe('asks on the phone', () => {
             recommended: null,
           }
           yield* arrive(w, personal, [
-            ask('a-sign', 1, [{ markdown: null, question: signIn }], 'Sign in to *Sigma*'),
+            ask('a-sign', 1, [{ markdown: null, question: signIn }], 'Sign in to *Claude*'),
           ])
-          assert.include((yield* w.texts(testId('ask-entry')))[0], 'Sign in to Sigma')
+          assert.include((yield* w.texts(testId('ask-entry')))[0], 'Sign in to Claude')
           yield* openFirstAsk(w)
-          yield* w.expect(role('header', 'Sign in to Sigma')).toExist()
+          yield* w.expect(role('header', 'Sign in to Claude')).toExist()
           assert.strictEqual(yield* w.prop(role('link', device), 'accessibilityHint'), device)
           assert.strictEqual(yield* w.prop(role('link', 'the guide'), 'accessibilityHint'), guide)
           const signedIn = role('radio', /^Signed in/)

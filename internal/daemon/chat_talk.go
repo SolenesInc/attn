@@ -10,19 +10,15 @@ import (
 	"github.com/victorarias/attn/internal/setting"
 )
 
-// chatAnswer is the owner's answer to a call on a chat's server.
+// chatAnswer is the owner's answer to a call on a chat.
 type chatAnswer struct {
-	Accepted *bool                    `json:"accepted,omitempty"`
-	Model    string                   `json:"model,omitempty"`
-	Moved    []protocol.ChatMovedCall `json:"moved,omitempty"`
-	Held     []protocol.ChatHeldCall  `json:"held,omitempty"`
+	Model string `json:"model,omitempty"`
 }
 
 func (d *Daemon) registerChatParts(parts map[string]machinePart) {
 	runs(parts, false, d.stopChat)
 	runs(parts, false, d.continueChat)
 	runs(parts, false, d.chooseChatModel)
-	d.registerServerChatParts(parts)
 }
 
 func (d *Daemon) handleChatSend(client *wsClient, msg *protocol.ChatSendMessage) {
@@ -76,12 +72,11 @@ func (d *Daemon) inChatProfile(client *wsClient, session protocol.SessionID, req
 		return
 	}
 	d.life.Go("answerChat", func() {
-		answer, err := call(d.life.Context())
+		_, err := call(d.life.Context())
 		if client.selectedProfile() != profile {
 			return
 		}
-		result.Success, result.Accepted = err == nil, answer.Accepted
-		result.Moved, result.Held = answer.Moved, answer.Held
+		result.Success = err == nil
 		if err != nil {
 			result.Error = protocol.Ptr(err.Error())
 		}

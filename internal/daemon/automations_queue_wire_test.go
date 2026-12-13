@@ -155,29 +155,22 @@ func TestEachOccurrenceAKeptAgentReceivesCarriesTheQueueGuidanceOfItsAutomationW
 }
 
 func TestAKeptAgentOpensItsTurnAfterAQuietOccurrenceWhenTheResultNeedsTheUser(t *testing.T) {
-	for _, surface := range []string{"cli", "tools"} {
-		for _, joinQueue := range []string{"true", "false"} {
-			t.Run(surface+"/join_queue_"+joinQueue, func(t *testing.T) {
-				keptAgentFollowsAQuietOccurrence(t, surface, joinQueue)
-			})
-		}
+	for _, joinQueue := range []string{"true", "false"} {
+		t.Run("join_queue_"+joinQueue, func(t *testing.T) {
+			keptAgentFollowsAQuietOccurrence(t, joinQueue)
+		})
 	}
 }
 
-func keptAgentFollowsAQuietOccurrence(t *testing.T, surface, joinQueue string) {
-	w := newWorld(t, fakeagent.Claude, fakeagent.Sigma)
+func keptAgentFollowsAQuietOccurrence(t *testing.T, joinQueue string) {
+	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	if err := os.MkdirAll(w.Path(""), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	setSetting(t, app, "queue_mode_enabled", "true")
 	setSetting(t, app, "queue_quiet_notifications", "true")
-	harness := fakeagent.Claude
-	var toolless *fakeagent.AppServer
-	if surface == "cli" {
-		harness, toolless = fakeagent.Sigma, sigmaServerRefusingTheTools(t, w, app)
-	}
-	spec := strings.NewReplacer("*/2 * * * *", "@every 1s", "driver: claude", "driver: "+string(harness)).Replace(automationSingletonSpec(w, "Sweep", "latest", ""))
+	spec := strings.NewReplacer("*/2 * * * *", "@every 1s").Replace(automationSingletonSpec(w, "Sweep", "latest", ""))
 	id := applyAutomation(t, cli, strings.Replace(spec, "trigger:", "join_queue: "+joinQueue+"\ntrigger:", 1)).ID
 	occurrence := func(earlier ...string) protocol.AutomationRunSummary {
 		t.Helper()
@@ -189,18 +182,15 @@ func keptAgentFollowsAQuietOccurrence(t *testing.T, surface, joinQueue string) {
 
 	first := occurrence()
 	session, seed := protocol.Deref(first.SessionID), protocol.Deref(first.SeedID)
-	agent := keptAgentOf(w, app, toolless, string(session))
-	agent.takes()
+	agent := w.Launched(string(session))
+	agent.DeliveredPrompt()
 	working := testworld.AwaitSession(app, string(session), func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	agent.stops("Swept.")
+	agent.Reply("Swept. <!-- attn:state=idle -->")
 	stopped := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	if protocol.Deref(stopped.TurnOwed) {
 		stopped = settleFromApp(app, stopped)
 	}
-	var tools agentToolsCaller
-	if surface == "tools" {
-		tools = agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(string(session)))}
-	}
+	tools := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(string(session)))}
 
 	since := regexp.MustCompile("(?:--since |since: )([0-9]+)")
 	recorded := w.PauseEvery(pausepoint.InboxRingRecorded)
@@ -209,7 +199,7 @@ func keptAgentFollowsAQuietOccurrence(t *testing.T, surface, joinQueue string) {
 		if protocol.Deref(run.SessionID) != session || protocol.Deref(run.SeedID) != seed {
 			t.Fatalf("occurrence %s ran on %s/%s, want the kept session %s on %s", run.ID, protocol.Deref(run.SessionID), protocol.Deref(run.SeedID), session, seed)
 		}
-		agent.takes()
+		agent.DeliveredPrompt()
 		recorded.Await()
 		recorded.Release()
 		working := testworld.AwaitStateAfter(app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
@@ -234,19 +224,11 @@ func keptAgentFollowsAQuietOccurrence(t *testing.T, surface, joinQueue string) {
 	follow := func(note string, needsUser bool) {
 		t.Helper()
 		switch {
-		case needsUser && surface == "cli" && strings.Contains(note, "run `attn turn open`"):
-			if _, err := cli.AgentTurn(session, protocol.AgentTurnActionOpen); err != nil {
-				t.Fatal(err)
-			}
-		case needsUser && surface == "tools" && strings.Contains(note, "pass `turn_open()` to `attn_record`"):
+		case needsUser && strings.Contains(note, "pass `turn_open()` to `attn_record`"):
 			if text, failed := tools.script(t, "attn_record", "turn_open()"); failed {
 				t.Fatalf("turn_open refused: %s", text)
 			}
-		case !needsUser && surface == "cli" && strings.Contains(note, "run `attn agent close --self"):
-			if _, err := cli.AgentClose(string(session), session, "Nothing to act on."); err != nil {
-				t.Fatal(err)
-			}
-		case !needsUser && surface == "tools" && strings.Contains(note, "pass `agent_close({self: true"):
+		case !needsUser && strings.Contains(note, "pass `agent_close({self: true"):
 			if text, failed := tools.script(t, "attn_do", `agent_close({self: true, reason: "Nothing to act on."})`); failed {
 				t.Fatalf("agent_close refused: %s", text)
 			}
@@ -256,7 +238,7 @@ func keptAgentFollowsAQuietOccurrence(t *testing.T, surface, joinQueue string) {
 	second := occurrence(first.ID)
 	working, note := quietOccurrence(second)
 	follow(note, true)
-	agent.stops("The sweep found a regression to review.")
+	agent.Reply("The sweep found a regression to review. <!-- attn:state=idle -->")
 	stopped = testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	if !protocol.Deref(stopped.TurnOwed) {
 		t.Fatalf("after following the note %q with a result for the user, the kept session stopped with no turn owed", note)
@@ -267,51 +249,17 @@ func keptAgentFollowsAQuietOccurrence(t *testing.T, surface, joinQueue string) {
 	working, note = quietOccurrence(third)
 	follow(note, false)
 	if joinQueue == "false" {
-		agent.gone()
+		agent.AwaitGone()
 		if by := protocol.Deref(showSession(t, cli, string(session)).ClosedBy); by != string(session) {
 			t.Fatalf("after following the note %q with nothing for the user, the session was closed by %q, want itself", note, by)
 		}
 		return
 	}
-	agent.stops("Nothing to act on.")
+	agent.Reply("Nothing to act on. <!-- attn:state=idle -->")
 	stopped = testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	if protocol.Deref(stopped.TurnOwed) || !slices.Contains(queriedIDs(t, cli, ""), string(session)) {
 		t.Fatalf("a queue run with nothing for the user stopped as %+v, want it open with no turn owed", stopped)
 	}
-}
-
-type keptAgent struct {
-	takes func()
-	stops func(answer string)
-	gone  func()
-}
-
-func keptAgentOf(w *world, app *testworld.Peer, sigma *fakeagent.AppServer, session string) keptAgent {
-	if sigma != nil {
-		return keptAgent{
-			takes: func() { sigma.Prompted(session) },
-			stops: func(answer string) { sigma.Reply(session, answer+" <!-- attn:state=idle -->") },
-			gone:  func() { awaitClosed(app, session) },
-		}
-	}
-	claude := w.Launched(session)
-	return keptAgent{
-		takes: func() { claude.DeliveredPrompt() },
-		stops: func(answer string) { claude.Reply(answer + " <!-- attn:state=idle -->") },
-		gone:  claude.AwaitGone,
-	}
-}
-
-func sigmaServerRefusingTheTools(t *testing.T, w *world, app *testworld.Peer) *fakeagent.AppServer {
-	t.Helper()
-	booting, server := sigmaChat(t, w, app)
-	server.RefuseMCPRegistration("McpServerUnreachable")
-	if closed := closeFromApp(app, booting); !closed.Accepted {
-		t.Fatal(protocol.Deref(closed.Error))
-	}
-	awaitClosed(app, booting)
-	server.AwaitMCPRegistration("attn", false)
-	return server
 }
 
 // twoQueues is an ordinary agent, a run of an automation that stays out of

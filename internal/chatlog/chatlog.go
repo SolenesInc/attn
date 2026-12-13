@@ -136,8 +136,16 @@ func (l *Log) Remove(ctx context.Context, chat string) error {
 		return err
 	}
 	l.mu.Lock()
+	removed := l.chats[chat]
 	delete(l.chats, chat)
 	l.mu.Unlock()
+	if removed != nil {
+		removed.mu.Lock()
+		removed.removed = true
+		close(removed.commit)
+		removed.commit = make(chan struct{})
+		removed.mu.Unlock()
+	}
 	return nil
 }
 
@@ -149,6 +157,7 @@ type Chat struct {
 	known    bool
 	position int64
 	commit   chan struct{}
+	removed  bool
 }
 
 // Head is what a chat's log stands at.
@@ -264,6 +273,9 @@ type Read struct {
 
 // ErrConflict marks a batch that contradicts the log; Commit refused it whole.
 var ErrConflict = errors.New("chatlog: batch contradicts the log")
+
+// ErrRemoved is what Wait answers once the chat's log is removed.
+var ErrRemoved = errors.New("chatlog: the chat's log is removed")
 
 // Commit applies b whole or not at all. It refuses a batch that contradicts the log, such as an entry that exists or
 // is missing, or an input that is not stored; the log is then unchanged. A batch that changes nothing returns the
@@ -706,10 +718,14 @@ func (c *Chat) Waiting(ctx context.Context) ([]Wait, error) {
 	return waits, rows.Err()
 }
 
-// Wait returns the chat's position once it is past after, or ctx's error.
+// Wait returns the chat's position once it is past after, ErrRemoved once the chat's log is removed, or ctx's error.
 func (c *Chat) Wait(ctx context.Context, after int64) (int64, error) {
 	for {
 		c.mu.Lock()
+		if c.removed {
+			c.mu.Unlock()
+			return 0, ErrRemoved
+		}
 		if !c.known {
 			c.mu.Unlock()
 			head, err := c.Head(ctx)

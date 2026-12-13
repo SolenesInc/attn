@@ -251,18 +251,17 @@ func TestADelegateStillBootingHoldsItsCheckoutAgainstAnother(t *testing.T) {
 	}
 }
 
-func TestARunningSigmaChatHoldsItsCheckoutAgainstAnotherDelegation(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
+func TestARunningChatHoldsItsCheckoutAgainstAnotherDelegation(t *testing.T) {
+	w := newWorld(t, fakeagent.ClaudeChat)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "sigma_enabled", "true")
+	setSetting(t, app, "chat_agents_enabled", "true")
 	repo := newRepo(t, "shop")
-	chat := w.Spawn(app, fakeagent.Sigma, repo)
-	w.AppServer(fakeagent.Sigma).Started(chat)
-	testworld.AwaitSession(app, chat, func(s protocol.Session) bool { return s.Launch == nil })
+	chat := w.Spawn(app, fakeagent.ClaudeChat, repo)
+	testworld.AwaitSession(app, chat, func(s protocol.Session) bool { return s.Launch == nil && s.State == protocol.SessionStateIdle })
 
 	second := delegateCheckoutAt(repo, &protocol.DelegateCheckout{Kind: protocol.DelegateCheckoutKindReuse, Branch: "main"})
-	second.Agent = protocol.Ptr("sigma")
+	second.Agent = protocol.Ptr(string(fakeagent.ClaudeChat))
 	if result, err := cli.Delegate(second); err == nil || !strings.Contains(err.Error(), "checkout "+repo+" is used by active Attn session "+chat) {
-		t.Errorf("delegating into the checkout a Sigma chat runs in = %+v, %v; want it refused", result, err)
+		t.Errorf("delegating into the checkout a chat runs in = %+v, %v; want it refused", result, err)
 	}
 }

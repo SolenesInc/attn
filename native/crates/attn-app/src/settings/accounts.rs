@@ -138,7 +138,7 @@ fn status(state: &State, provider: &Provider) -> (String, Vec<(String, Look, &'s
                     )],
                 );
             }
-            (Some(Card::Shell { .. } | Card::Browser { .. } | Card::Starting), _) => {
+            (Some(Card::Shell { .. } | Card::Starting), _) => {
                 return (
                     signing.to_owned(),
                     vec![("Cancel".to_owned(), Look::Plain, "cancel", stop as Run)],
@@ -250,7 +250,6 @@ fn row(state: &State, provider: &Provider, scale: f32, t: &Tokens) -> Block {
         draws_shell: crate::settings::route::setup_shown(state)
             .is_none_or(|(_, shown)| shown != *provider),
         scale,
-        field_keys: None,
     };
     let under = Stack::tight()
         .w_full()

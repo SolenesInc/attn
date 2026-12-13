@@ -10,7 +10,6 @@ import (
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/appserver"
 	"github.com/victorarias/attn/internal/harness/builtin"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -88,8 +87,7 @@ func generate(path string) error {
 	}
 
 	host := &stubHost{}
-	servers := appserver.New(host)
-	harnesses := builtin.All(func(string) harness.Host { return host }, servers, builtin.Chats{})
+	harnesses := builtin.All(func(string) harness.Host { return host }, builtin.Chats{})
 	slices.SortFunc(harnesses, func(a, b harness.Harness) int {
 		return strings.Compare(a.Facts().ID, b.Facts().ID)
 	})
@@ -182,7 +180,7 @@ func renderTable(host *stubHost, harnesses []harness.Harness) string {
 		{
 			label:  "Model discovery",
 			cell:   func(h harness.Harness) string { return yesNo(h.Facts().ModelDiscovery) },
-			plugin: "Declared (`model_discovery` or `server_binding`)",
+			plugin: "Declared (`model_discovery`)",
 		},
 		{
 			label:  "Context window cap",
@@ -205,7 +203,7 @@ func renderTable(host *stubHost, harnesses []harness.Harness) string {
 		{
 			label:  "Session activity lines",
 			cell:   func(h harness.Harness) string { return yesNo(h.Facts().Activity) },
-			plugin: "With `server_binding` and `watch` ability",
+			plugin: "No",
 		},
 		{
 			label: "Lost-terminal state recovery",
@@ -215,7 +213,7 @@ func renderTable(host *stubHost, harnesses []harness.Harness) string {
 				}
 				return "From terminal claims"
 			},
-			plugin: "From terminal claims, or from server (`server_binding`)",
+			plugin: "From terminal claims",
 		},
 		{
 			label: "Folder trust pre-check",

@@ -2412,16 +2412,17 @@ fn an_assistive_scroll_moves_the_crew_roster_when_its_members_overflow_as_on_mai
 
 #[test]
 fn a_sign_in_started_in_the_crew_picker_runs_on_after_it_closes_until_it_is_left() {
-    use super::chat_sign_in::{browser_sign_in, providers, sent, with_sigma};
-    let daemon = with_sigma(daemon(vec![member("keel", 1)], vec![], vec![]));
+    use super::chat_sign_in::{providers, sent, shell_bound_for, sign_in, with_opencode};
+    let daemon = with_opencode(daemon(vec![member("keel", 1)], vec![], vec![]));
     daemon.on("chat_providers", |_| providers("signed_out"));
-    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
+    daemon.on("chat_sign_in", |_| sign_in("waiting", None));
     daemon.on("chat_sign_in_answer", |_| ());
     let mut world = World::start(daemon);
     open(&mut world);
     open_route(&mut world, "Crew launch model");
-    click(&mut world, "settings.route-picker.source.sigma.script");
+    click(&mut world, "settings.route-picker.source.opencode.script");
     assert_eq!(sent(&world, "chat_sign_in").len(), 1);
+    shell_bound_for(&mut world, None, "script");
     press(&mut world, Key::Escape);
     assert!(!picker_open(&world));
     roster_push(&mut world, vec![member("keel", 2)]);
@@ -2431,10 +2432,10 @@ fn a_sign_in_started_in_the_crew_picker_runs_on_after_it_closes_until_it_is_left
     );
 
     open_route(&mut world, "Crew launch model");
-    click(&mut world, "settings.route-picker.source.sigma.script");
+    click(&mut world, "settings.route-picker.source.opencode.script");
     assert_eq!(
-        named(&world, "settings.route-picker.setup.said").as_deref(),
-        Some("Finish signing in in your browser"),
+        named(&world, "settings.route-picker.setup.command").as_deref(),
+        Some("claude auth login"),
         "the setup opens again on the step it was at"
     );
     assert_eq!(sent(&world, "chat_sign_in").len(), 1);
@@ -2444,6 +2445,6 @@ fn a_sign_in_started_in_the_crew_picker_runs_on_after_it_closes_until_it_is_left
         cancels
             .iter()
             .any(|a| a["cancel"] == true && a["flow"] == "flow-1"),
-        "Left in the empty field cancels the sign-in: {cancels:?}"
+        "Left in the shell cancels the sign-in: {cancels:?}"
     );
 }

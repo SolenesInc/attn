@@ -162,12 +162,12 @@ fn activity_keeps_model_unpinned_on_effort_change_and_clears_pins_to_defaults() 
 
 const SOURCE: &str = "settings.route-picker.source";
 
-fn sigma_model(provider: &str, id: &str, name: &str, one_shot: &str) -> HarnessModel {
+fn opencode_model(provider: &str, id: &str, name: &str, one_shot: &str) -> HarnessModel {
     HarnessModel {
         provider: provider.into(),
         one_shot: one_shot.into(),
         ..model(
-            "sigma",
+            "opencode",
             &format!("{provider}/{id}"),
             name,
             Some("light"),
@@ -176,16 +176,16 @@ fn sigma_model(provider: &str, id: &str, name: &str, one_shot: &str) -> HarnessM
     }
 }
 
-fn sigma_catalog() -> Vec<HarnessModel> {
+fn opencode_catalog() -> Vec<HarnessModel> {
     vec![
         HarnessModel {
             tier: Some("deep".into()),
-            ..sigma_model("claude", "opus", "Sigma Opus", "supported")
+            ..opencode_model("claude", "opus", "OpenCode Opus", "supported")
         },
-        sigma_model("agy", "gemini-4-neon", "Gemini 4 Neon", "unsupported"),
-        sigma_model("claude", "haiku", "Sigma Haiku", "supported"),
-        sigma_model("openai", "gpt-6-luna", "Sigma Luna", "supported"),
-        sigma_model("openai-work", "gpt-6-luna", "Work Luna", "supported"),
+        opencode_model("agy", "gemini-4-neon", "Gemini 4 Neon", "unsupported"),
+        opencode_model("claude", "haiku", "OpenCode Haiku", "supported"),
+        opencode_model("openai", "gpt-6-luna", "OpenCode Luna", "supported"),
+        opencode_model("openai-work", "gpt-6-luna", "Work Luna", "supported"),
     ]
 }
 
@@ -196,13 +196,13 @@ fn chat_provider(id: &str, name: &str, status: &str) -> ChatProvider {
         kind: id.into(),
         status: status.into(),
         can_install: (status == "not_installed").then_some(true),
-        sign_in: vec!["browser".into()],
+        sign_in: vec!["terminal".into()],
         one_shot: Some(true),
         ..ChatProvider::default()
     }
 }
 
-/// Settings → Background on a home whose Sigma is turned on when it lists `providers`, and
+/// Settings → Background on a home whose OpenCode is turned on when it lists `providers`, and
 /// whose Codex is installed when `codex` says so.
 fn on_providers(
     settings: &[(&str, &str)],
@@ -214,15 +214,15 @@ fn on_providers(
     if !codex {
         listed[1].installation = "missing".into();
     }
-    let mut sigma = harness("sigma", "Sigma");
-    sigma.offered = providers.is_some();
-    sigma.chat = true;
-    listed.push(sigma);
+    let mut opencode = harness("opencode", "OpenCode");
+    opencode.offered = providers.is_some();
+    opencode.chat = true;
+    listed.push(opencode);
     serve(&daemon, &stored, listed);
     daemon.on("harness_models", move |r| {
         let harness = r["harness"].as_str().unwrap_or_default().to_owned();
-        let models = if harness == "sigma" {
-            sigma_catalog()
+        let models = if harness == "opencode" {
+            opencode_catalog()
         } else {
             catalog(&harness)
         };
@@ -231,7 +231,7 @@ fn on_providers(
     let providers = providers.unwrap_or_default();
     daemon.on("chat_providers", move |_| {
         message(ChatProvidersResultMessage {
-            agent: "sigma".into(),
+            agent: "opencode".into(),
             success: true,
             providers: Some(providers.clone()),
             ..ChatProvidersResultMessage::new()
@@ -268,7 +268,7 @@ fn listed(rows: &[(&str, Option<&str>)]) -> Vec<(String, Option<String>)> {
 }
 
 #[test]
-fn provider_rows_follow_sigmas_setting_and_sign_ins_and_the_installed_clis() {
+fn provider_rows_follow_the_chat_harness_and_its_sign_ins_and_the_installed_clis() {
     let mut world = on_providers(&[], None, true);
     open_route(&mut world, "Session activity model");
     assert_eq!(
@@ -278,7 +278,7 @@ fn provider_rows_follow_sigmas_setting_and_sign_ins_and_the_installed_clis() {
             ("claude.claude", None),
             ("codex.openai", None)
         ]),
-        "with Sigma off, each installed CLI serves its provider"
+        "with OpenCode off, each installed CLI serves its provider"
     );
     rest(&mut world);
 
@@ -307,10 +307,10 @@ fn provider_rows_follow_sigmas_setting_and_sign_ins_and_the_installed_clis() {
         sources(&world),
         listed(&[
             ("none", None),
-            ("sigma.claude", None),
+            ("opencode.claude", None),
             ("codex.openai", None),
         ]),
-        "Sigma runs what it is signed in to; Codex runs ChatGPT while Sigma is signed out of it; \
+        "OpenCode runs what it is signed in to; Codex runs ChatGPT while OpenCode is signed out of it; \
          agy, which answers no one-shot call, has no row"
     );
     rest(&mut world);
@@ -321,12 +321,12 @@ fn provider_rows_follow_sigmas_setting_and_sign_ins_and_the_installed_clis() {
         sources(&world),
         listed(&[
             ("none", None),
-            ("sigma.claude", None),
-            ("sigma.openai", Some("Sign in")),
+            ("opencode.claude", None),
+            ("opencode.openai", Some("Sign in")),
         ]),
-        "without Codex, Sigma offers to set up ChatGPT"
+        "without Codex, OpenCode offers to set up ChatGPT"
     );
-    click(&mut world, &format!("{SOURCE}.sigma.openai"));
+    click(&mut world, &format!("{SOURCE}.opencode.openai"));
     assert!(
         world
             .screen()
@@ -339,7 +339,7 @@ fn provider_rows_follow_sigmas_setting_and_sign_ins_and_the_installed_clis() {
 }
 
 #[test]
-fn light_default_writes_no_model_for_a_cli_and_the_providers_light_model_for_sigma() {
+fn light_default_writes_no_model_for_a_cli_and_the_providers_light_model_for_a_chat_harness() {
     let mut world = on_providers(&[], None, true);
     open_route(&mut world, "Session activity model");
     preview_harness(&mut world, "Claude");
@@ -360,20 +360,20 @@ fn light_default_writes_no_model_for_a_cli_and_the_providers_light_model_for_sig
         .get(Target::key("settings.route-picker.model.0"));
     assert_eq!(
         (light.name.as_deref(), light.description.as_deref()),
-        (Some("Light default"), Some("Sigma Haiku")),
-        "Sigma's light default is Claude's, not the catalog's first light model"
+        (Some("Light default"), Some("OpenCode Haiku")),
+        "OpenCode's light default is Claude's, not the catalog's first light model"
     );
     assert_eq!(
         options(&world, "efforts")
             .first()
             .map(|(name, _, _)| name.as_str()),
         Some("Default"),
-        "Sigma activity has no low-effort override (s-hd06eq)"
+        "OpenCode activity has no low-effort override (s-hd06eq)"
     );
     pick_model(&mut world, "Light default");
     assert_eq!(
         writes(&world).last().unwrap().1,
-        r#"{"agent":"sigma","model":"claude/haiku"}"#
+        r#"{"agent":"opencode","model":"claude/haiku"}"#
     );
     rest(&mut world);
 }
@@ -387,8 +387,8 @@ fn a_stored_route_reads_back_as_its_providers_row_and_none_writes_no_route() {
             "Claude › Haiku 5.5",
         ),
         (
-            r#"{"agent":"sigma","model":"claude/haiku"}"#,
-            "Claude › Sigma Haiku",
+            r#"{"agent":"opencode","model":"claude/haiku"}"#,
+            "Claude › OpenCode Haiku",
         ),
     ] {
         let mut world = on_providers(&[("activity.config", stored)], ready(), true);
@@ -409,19 +409,19 @@ fn a_stored_route_reads_back_as_its_providers_row_and_none_writes_no_route() {
     }
 
     let mut world = on_providers(
-        &[("activity.config", r#"{"agent":"sigma"}"#)],
+        &[("activity.config", r#"{"agent":"opencode"}"#)],
         ready(),
         true,
     );
     open_route(&mut world, "Session activity model");
-    let sigma: Vec<(String, bool, bool)> = options(&world, "sources")
+    let opencode: Vec<(String, bool, bool)> = options(&world, "sources")
         .into_iter()
-        .filter(|(name, _, _)| name.starts_with("Sigma"))
+        .filter(|(name, _, _)| name.starts_with("OpenCode"))
         .collect();
     assert_eq!(
-        sigma,
-        [("Sigma".to_owned(), true, false)],
-        "a Sigma route with no model names no provider, so it reads as Sigma, disabled"
+        opencode,
+        [("OpenCode".to_owned(), true, false)],
+        "an OpenCode route with no model names no provider, so it reads as OpenCode, disabled"
     );
     rest(&mut world);
 
@@ -436,7 +436,7 @@ fn a_stored_route_reads_back_as_its_providers_row_and_none_writes_no_route() {
 }
 
 #[test]
-fn a_sigma_model_of_a_named_instance_saves_and_reads_back_as_its_own_row() {
+fn a_chat_harness_model_of_a_named_instance_saves_and_reads_back_as_its_own_row() {
     let work = || {
         Some(vec![ChatProvider {
             kind: "openai".into(),
@@ -450,11 +450,11 @@ fn a_sigma_model_of_a_named_instance_saves_and_reads_back_as_its_own_row() {
     let saved: serde_json::Value = serde_json::from_str(&writes(&world).last().unwrap().1).unwrap();
     assert_eq!(
         (saved["agent"].as_str(), saved["model"].as_str()),
-        (Some("sigma"), Some("openai-work/gpt-6-luna"))
+        (Some("opencode"), Some("openai-work/gpt-6-luna"))
     );
     rest(&mut world);
 
-    let stored = r#"{"agent":"sigma","model":"openai-work/gpt-6-luna"}"#;
+    let stored = r#"{"agent":"opencode","model":"openai-work/gpt-6-luna"}"#;
     let mut world = on_providers(&[("activity.config", stored)], work(), true);
     open_route(&mut world, "Session activity model");
     let selected = |list: &str| -> Vec<String> {

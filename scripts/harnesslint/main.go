@@ -25,7 +25,7 @@ const (
 	selfDir   = "scripts/harnesslint"
 )
 
-var builtinHarnessIDs = []string{"claude-chat", "claude", "codex-chat", "codex", "sigma", "agy", "opencode", "pi"}
+var builtinHarnessIDs = []string{"claude-chat", "claude", "codex-chat", "codex", "agy", "opencode", "pi"}
 
 const adapterPackages = "/internal/harness/internal/"
 
@@ -33,7 +33,7 @@ var adapterImporters = []string{"/internal/harness/builtin", "/internal/harness/
 
 var leakOneParts = []string{"Keeper", "SpareStarter", "Targets", "ScreenReader", "Renamer", "Runs", "Channel"}
 
-var sharedParts = []string{"OneShot", "Trust", "CallerResolver", "Transcript", "FolderTrustReader", "Chat", "ServerChat", "Accounts"}
+var sharedParts = []string{"OneShot", "Trust", "CallerResolver", "Transcript", "FolderTrustReader", "Chat", "Accounts"}
 
 var appRoots = []string{"pty-host", "native", "cli", "mobile"}
 

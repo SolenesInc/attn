@@ -1,5 +1,5 @@
-//! The strip under a chat that says how it stands: working and for how long, what waits for the
-//! person, whether it is live, and its model and spend.
+//! The strip under a chat that says how it stands: working and for how long, whether it is live,
+//! what it holds queued, and its model and spend.
 
 use attn_client::{Chat, Connection, Facts, Live, RowKind};
 use attn_ui::Tokens;
@@ -33,51 +33,17 @@ pub(super) fn build(
         };
         said.push(chat_state_part(key("live"), why, t.warning));
     }
-    let approvals = state
-        .get("approvals")
-        .and_then(Value::as_array)
-        .map_or(0, Vec::len);
-    let status = match state.get("status").and_then(Value::as_str) {
+    let (status, ink) = match state.get("status").and_then(Value::as_str) {
         Some("working") => match state.get("since").and_then(Value::as_f64) {
-            Some(since) => format!("Working for {}", elapsed(now_ms - since as i64)),
-            None => "Working".to_owned(),
+            Some(since) => (
+                format!("Working for {}", elapsed(now_ms - since as i64)),
+                t.state_working,
+            ),
+            None => ("Working".to_owned(), t.state_working),
         },
-        Some("waiting") if approvals == 1 => "Waiting for you: 1 approval".to_owned(),
-        Some("waiting") if approvals > 1 => format!("Waiting for you: {approvals} approvals"),
-        Some("waiting") => "Waiting for you".to_owned(),
-        _ => "Ready".to_owned(),
-    };
-    let ink = match state.get("status").and_then(Value::as_str) {
-        Some("working") => t.state_working,
-        Some("waiting") => t.state_approval,
-        _ => t.text_tertiary,
+        _ => ("Ready".to_owned(), t.text_tertiary),
     };
     said.push(chat_state_part(key("status"), status, ink));
-    if state.get("compacting").is_some() {
-        said.push(chat_state_part(
-            key("compacting"),
-            "Compacting".to_owned(),
-            t.text_tertiary,
-        ));
-    }
-    if let Some(error) = state
-        .get("retry")
-        .and_then(|r| r.get("error"))
-        .and_then(Value::as_str)
-    {
-        said.push(chat_state_part(
-            key("retry"),
-            format!("Retrying: {error}"),
-            t.warning,
-        ));
-    }
-    if let Some(why) = state.get("compactionFailed").and_then(Value::as_str) {
-        said.push(chat_state_part(
-            key("compaction"),
-            format!("Compaction failed: {why}"),
-            t.warning,
-        ));
-    }
     let queued = state
         .get("inbox")
         .and_then(Value::as_array)
@@ -144,20 +110,8 @@ fn model_id(state: &Value) -> Option<String> {
 
 pub(super) fn status_lane_label(chat: &Chat) -> Option<Option<String>> {
     let state = chat.state()?;
-    let working = state.get("status").and_then(Value::as_str) == Some("working");
-    let compacting = state.get("compacting").is_some();
-    let retry = state
-        .get("retry")
-        .and_then(|r| r.get("error"))
-        .and_then(Value::as_str);
-    if !working && !compacting && retry.is_none() {
+    if state.get("status").and_then(Value::as_str) != Some("working") {
         return None;
-    }
-    if compacting {
-        return Some(Some("Compacting…".to_owned()));
-    }
-    if let Some(err) = retry {
-        return Some(Some(format!("Retrying: {err}")));
     }
     if let Some(last) = chat.rows().next_back() {
         let v = last.value();

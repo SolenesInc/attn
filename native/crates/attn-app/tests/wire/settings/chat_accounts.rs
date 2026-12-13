@@ -16,9 +16,9 @@ use crate::wire::chat_sign_in::shell_bound_for;
 use crate::wire::terminal::output_frame_to;
 use crate::wire::terminal_blocks::ran;
 
-const WORK: &str = "settings.accounts.home.sigma.work";
-const SCRIPT: &str = "settings.accounts.home.sigma.script";
-const STUDIO_WORK: &str = "settings.accounts.outpost-1.sigma.work";
+const WORK: &str = "settings.accounts.home.opencode.work";
+const SCRIPT: &str = "settings.accounts.home.opencode.script";
+const STUDIO_WORK: &str = "settings.accounts.outpost-1.opencode.work";
 
 fn provider(id: &str, status: &str, account: Option<&str>) -> ChatProvider {
     let mut name = id.to_owned();
@@ -38,7 +38,7 @@ fn provider(id: &str, status: &str, account: Option<&str>) -> ChatProvider {
 fn listed(host: &str, providers: Vec<ChatProvider>) -> Value {
     message(ChatProvidersResultMessage {
         host: host.into(),
-        agent: "sigma".into(),
+        agent: "opencode".into(),
         providers: Some(providers),
         success: true,
         ..ChatProvidersResultMessage::new()
@@ -57,12 +57,12 @@ fn chats() -> Vec<Harness> {
         harness("claude", "Claude"),
         Harness {
             chat: true,
-            ..harness("sigma", "Sigma")
+            ..harness("opencode", "OpenCode")
         },
     ]
 }
 
-/// Settings → Agents on a home with Sigma and a reachable outpost, each listing its providers.
+/// Settings → Agents on a home with OpenCode and a reachable outpost, each listing its providers.
 fn on_accounts(daemon: Daemon) -> World {
     daemon.on("chat_providers", |request| match request["host"].as_str() {
         Some("outpost-1") => listed("outpost-1", vec![provider("work", "signed_out", None)]),
@@ -87,7 +87,7 @@ fn outpost(world: &mut World, reach: &str) {
     world.settle();
 }
 
-/// Settings → Agents on a home with Sigma and a reachable outpost, its providers as the daemon
+/// Settings → Agents on a home with OpenCode and a reachable outpost, its providers as the daemon
 /// answers them.
 fn accounts_page(daemon: Daemon) -> World {
     let (_, stored) = accepting(&[]);
@@ -123,8 +123,8 @@ fn each_machine_lists_its_chat_accounts_with_sign_in_or_sign_out() {
     assert_eq!(
         asked,
         vec![
-            ("".into(), "sigma".into()),
-            ("outpost-1".into(), "sigma".into())
+            ("".into(), "opencode".into()),
+            ("outpost-1".into(), "opencode".into())
         ],
         "only the chat harness is asked, once on each machine"
     );
@@ -155,7 +155,7 @@ fn sign_out_says_why_the_home_refused_and_then_signs_the_provider_out_on_its_mac
         "chat_sign_out",
         [
             attn_testkit::Answer::Reply(message(ChatProvidersResultMessage {
-                agent: "sigma".into(),
+                agent: "opencode".into(),
                 error: Some(why.into()),
                 ..ChatProvidersResultMessage::new()
             })),
@@ -181,7 +181,7 @@ fn sign_out_says_why_the_home_refused_and_then_signs_the_provider_out_on_its_mac
     let out = sent(&world, "chat_sign_out");
     assert_eq!(out.len(), 2);
     assert_eq!(out[1]["host"], "");
-    assert_eq!(out[1]["agent"], "sigma");
+    assert_eq!(out[1]["agent"], "opencode");
     assert_eq!(out[1]["provider"], "work");
     assert_eq!(
         named(&world, &format!("{WORK}.status")).as_deref(),
@@ -261,7 +261,7 @@ fn a_row_signs_in_through_its_setup_and_then_names_the_account() {
                 provider: "script".into(),
                 flow: "flow-1".into(),
                 phase: "waiting".into(),
-                url: Some("https://auth.example.com/authorize".into()),
+                command: Some(vec!["script".into(), "login".into()]),
                 ..ChatSignIn::default()
             }),
             success: true,
@@ -270,7 +270,7 @@ fn a_row_signs_in_through_its_setup_and_then_names_the_account() {
     });
     let marks = signed_in.clone();
     daemon.on("chat_sign_in_answer", move |request| {
-        if request["pasted"].is_null() {
+        if request["exited"] != true {
             return Vec::new();
         }
         marks.store(true, Ordering::SeqCst);
@@ -289,13 +289,14 @@ fn a_row_signs_in_through_its_setup_and_then_names_the_account() {
     let mut world = accounts_page(daemon);
     click(&mut world, &format!("{SCRIPT}.sign_in"));
     world.settle();
+    shell_bound_for(&mut world, None, "script");
     assert_eq!(
-        named(&world, &format!("{SCRIPT}.setup.said")).as_deref(),
-        Some("Finish signing in in your browser")
+        named(&world, &format!("{SCRIPT}.setup.command")).as_deref(),
+        Some("script login")
     );
-    click(&mut world, &format!("{SCRIPT}.setup.paste"));
-    world.gesture(|app| app.type_text("code-1"));
-    world.gesture(|app| app.key(rune::KeyEvent::from(rune::Key::Enter)));
+    world
+        .daemon
+        .emit_frame(output_frame_to("rt-sign", 1, &ran("script login", "")));
     world.settle();
     assert!(
         !shows(&world, &format!("{SCRIPT}.setup")),
@@ -331,7 +332,7 @@ fn closing_settings_cancels_a_sign_in_it_started() {
 
 fn sign_out_in_terminal() -> Value {
     message(ChatProvidersResultMessage {
-        agent: "sigma".into(),
+        agent: "opencode".into(),
         providers: Some(home_providers()),
         sign_out: Some(ChatSignIn {
             provider: "work".into(),
@@ -471,7 +472,7 @@ fn a_program_attn_downloaded_offers_update_and_remove_on_its_row() {
         "chat_remove",
         [
             attn_testkit::Answer::Reply(message(ChatProvidersResultMessage {
-                agent: "sigma".into(),
+                agent: "opencode".into(),
                 error: Some("a download of Script is running".into()),
                 ..ChatProvidersResultMessage::new()
             })),
@@ -512,7 +513,7 @@ fn a_program_attn_downloaded_offers_update_and_remove_on_its_row() {
     assert_eq!(removed.len(), 2);
     assert_eq!(
         (&removed[1]["agent"], &removed[1]["provider"]),
-        (&serde_json::json!("sigma"), &serde_json::json!("script"))
+        (&serde_json::json!("opencode"), &serde_json::json!("script"))
     );
     assert_eq!(
         named(&world, &format!("{SCRIPT}.status")).as_deref(),
@@ -548,7 +549,7 @@ fn a_failed_update_says_why_on_its_row_and_leaves_the_agent_as_it_was() {
     });
     daemon.on("chat_install", |_| {
         message(ChatInstallResultMessage {
-            agent: "sigma".into(),
+            agent: "opencode".into(),
             error: Some("offline".into()),
             ..ChatInstallResultMessage::new()
         })

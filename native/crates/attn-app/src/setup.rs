@@ -4,26 +4,20 @@
 
 use attn_client::Facts;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Inline, Setup, setup_terminal};
-use attn_ui::system::{Button, FieldState, IconSize, Look, Type, icon, line_box, words};
-use rune::{El, KeyEvent, Tx};
+use attn_ui::blocks::{Setup, setup_terminal};
+use attn_ui::system::{Button, IconSize, Look, Type, icon, words};
+use rune::{El, Tx};
 
 use crate::State;
 use crate::accounts::{self, Card, Provider};
 use crate::held_shell::{self, Owner, Shown};
 
-/// Where a setup stands: its key, whether it draws the sign-in shell, which has one key wherever
-/// it is drawn, and the keys its paste field hands on before it types.
+/// Where a setup stands: its key, and whether it draws the sign-in shell, which has one key
+/// wherever it is drawn.
 pub(crate) struct Place<'a> {
     pub(crate) key: &'a str,
     pub(crate) draws_shell: bool,
     pub(crate) scale: f32,
-    pub(crate) field_keys: Option<fn(&mut State, &KeyEvent, &mut Tx) -> bool>,
-}
-
-/// The key of the field a setup keyed `key` takes what the sign-in page gives back in.
-pub(crate) fn paste_key(key: &str) -> String {
-    format!("{key}.paste")
 }
 
 /// The setup of `provider` while it is not ready.
@@ -39,8 +33,6 @@ pub(crate) fn view(state: &State, place: &Place, provider: &Provider, t: &Tokens
         let button = Button::new(label).look(look);
         let mark = match name {
             "install" => Some(&attn_ui::icon::DOWNLOAD),
-            "open" => Some(&attn_ui::icon::POP_OUT),
-            "copy" => Some(&attn_ui::icon::COPY),
             _ => None,
         };
         let ink = if look == Look::Primary {
@@ -84,20 +76,12 @@ pub(crate) fn view(state: &State, place: &Place, provider: &Provider, t: &Tokens
         }
     };
     let pane = match card {
-        Card::SignedOut => {
-            let in_terminal = listed.is_some_and(|p| p.sign_in.iter().any(|m| m == "terminal"));
-            let label = if in_terminal {
-                "Sign in"
-            } else {
-                "Sign in with your browser"
-            };
-            setup(format!("Not signed in on {machine}")).line(press(
-                label.to_owned(),
-                Look::Primary,
-                "sign_in",
-                accounts::sign_in,
-            ))
-        }
+        Card::SignedOut => setup(format!("Not signed in on {machine}")).line(press(
+            "Sign in".to_owned(),
+            Look::Primary,
+            "sign_in",
+            accounts::sign_in,
+        )),
         Card::Starting => setup("Starting the sign-in…".to_owned()),
         Card::Shell { command } => {
             let owner = provider.shell();
@@ -116,57 +100,6 @@ pub(crate) fn view(state: &State, place: &Place, provider: &Provider, t: &Tokens
                 "Signing in"
             };
             setup(format!("{signing} in a terminal on {machine}…")).line(cancel())
-        }
-        Card::Browser {
-            url,
-            paste: takes,
-            refused,
-        } => {
-            let page = url.is_some().then(|| {
-                Inline::loose()
-                    .w_full()
-                    .child(
-                        press(
-                            "Open again".to_owned(),
-                            Look::Plain,
-                            "open",
-                            accounts::open_again,
-                        )
-                        .grow(1.0),
-                    )
-                    .child(
-                        press(
-                            "Copy link".to_owned(),
-                            Look::Plain,
-                            "copy",
-                            accounts::copy_link,
-                        )
-                        .grow(1.0),
-                    )
-            });
-            let page = page.unwrap_or_else(|| Inline::loose().w_full().child(cancel().grow(1.0)));
-            if takes == Some("code") {
-                let field = paste(state, place, provider, "Code", true, t);
-                setup(format!("Paste the code {name}'s page shows you"))
-                    .line(field)
-                    .line(page)
-                    .lines(refusal(key, refused, t))
-            } else {
-                let placeholder = match (takes, provider.host.is_empty()) {
-                    (Some("address"), true) => "Page didn’t load? Paste its address",
-                    (Some("address"), false) => "Paste the address the page ends on",
-                    _ => "Paste what the page gives you",
-                };
-                let field = paste(state, place, provider, placeholder, false, t);
-                let setup = setup("Finish signing in in your browser".to_owned())
-                    .toward(&attn_ui::icon::BROWSER);
-                let setup = if provider.host.is_empty() {
-                    setup.line(page).line(field)
-                } else {
-                    setup.line(field).line(page)
-                };
-                setup.lines(refusal(key, refused, t))
-            }
         }
         Card::Checking => setup("Checking your account…".to_owned()),
         Card::Failed(why) => setup(why.to_owned()).line(press(
@@ -212,58 +145,6 @@ fn machine(provider: &Provider, facts: &Facts) -> String {
     } else {
         crate::desktop::host::outpost_name(&provider.host, &facts.outposts)
     }
-}
-
-fn refusal(key: &str, refused: Option<&str>, t: &Tokens) -> Option<El> {
-    refused.map(|why| {
-        words(why.to_owned(), Type::Small, t.error)
-            .key(format!("{key}.refused"))
-            .wrap()
-    })
-}
-
-/// The field the person pastes what the sign-in page gives back into, with Continue beside a
-/// code's.
-fn paste(
-    state: &State,
-    place: &Place,
-    provider: &Provider,
-    label: &str,
-    code: bool,
-    t: &Tokens,
-) -> El {
-    let (edited, sent) = (provider.clone(), provider.clone());
-    let input = rune_kit::TextInput::new(&state.window.accounts.pasted(provider))
-        .key(paste_key(place.key))
-        .label(label)
-        .placeholder(label)
-        .on_edit(move |state: &mut State| accounts::paste_field(state, &edited))
-        .on_submit(move |state: &mut State, tx: &mut Tx| {
-            accounts::send_pasted(state, sent.clone(), tx)
-        });
-    let input = match place.field_keys {
-        Some(keys) => input.on_key(keys),
-        None => input,
-    };
-    let field = El::from(line_box(input, FieldState::Ready, t))
-        .grow(1.0)
-        .min_w(0.0);
-    if !code {
-        return field;
-    }
-    let sent = provider.clone();
-    Inline::loose().w_full().child(field).child(
-        El::from(
-            Button::new("Continue")
-                .look(Look::Primary)
-                .keycap("↩")
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    accounts::send_pasted(state, sent.clone(), tx)
-                })
-                .build(t),
-        )
-        .key(format!("{}.continue", place.key)),
-    )
 }
 
 fn shell(state: &State, owner: &Owner, key: &str, scale: f32, t: &Tokens) -> El {

@@ -306,7 +306,7 @@ fn a_handover_with_no_harness_to_suggest_names_none_and_starts_nothing_until_one
             offered("codex", "Codex"),
             attn_protocol::Harness {
                 offered: false,
-                ..offered("sigma", "Sigma")
+                ..offered("opencode", "OpenCode")
             },
         ],
         ..attn_protocol::HarnessCatalogMessage::new()

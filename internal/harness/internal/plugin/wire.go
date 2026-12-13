@@ -22,8 +22,6 @@ type spawnParams struct {
 	Yolo            bool                `json:"yolo,omitempty"`
 	Model           string              `json:"model,omitempty"`
 	Effort          string              `json:"effort,omitempty"`
-	ExecutionTarget string              `json:"execution_target,omitempty"`
-	ConversationID  string              `json:"conversation_id,omitempty"`
 	InitialPrompt   string              `json:"initial_prompt,omitempty"`
 	Metadata        json.RawMessage     `json:"metadata,omitempty"`
 	ResumeSessionID string              `json:"resume_session_id,omitempty"`
@@ -34,7 +32,6 @@ type spawnParams struct {
 type agentTools struct {
 	URL         string `json:"url,omitempty"`
 	Credential  string `json:"credential,omitempty"`
-	Name        string `json:"name,omitempty"`
 	Description string `json:"description"`
 }
 

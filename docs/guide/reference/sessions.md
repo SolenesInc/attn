@@ -11,13 +11,10 @@ launcher: pick a harness or a plain shell, type a project or a path, and press
 Enter. Cmd+T (Ctrl+Shift+T on Linux) opens it with a shell picked. An empty
 desktop shows the launcher in place of its tiles.
 
-Attn runs Claude Code, Codex, and Sigma, and other harnesses through plugins.
+Attn runs Claude Code and Codex, and other harnesses through plugins.
 See [Harnesses](harnesses.md) for what each harness supports, and
-[Writing a harness plugin](writing-harness-plugins.md) to add one. Sigma is
-experimental: turn on **Sigma** in **Settings → Experimental** to offer it, and
-see [Using Sigma](using-sigma.md). You get each harness as its makers built it,
-and you can still use its bare CLI whenever you want. A Sigma session is a chat
-instead, which Attn runs on the Sigma server.
+[Writing a harness plugin](writing-harness-plugins.md) to add one. You get each harness as its makers built it,
+and you can still use its bare CLI whenever you want.
 
 - Type a project or a path, and use ↑ and ↓ to move through the list. Enter
   starts on the selected row. The launcher searches your recent projects, and
@@ -258,7 +255,7 @@ request after it:
 
 The command prints one JSON line with `text`, `harness`, `model` and
 `model_ms`, the model's own time, and exits 0. A request can name a `harness`
-(`claude`, `codex`, or `sigma` while Sigma is on) and a `tier` (`light`, `standard` or `deep`) or a
+(`claude` or `codex`) and a `tier` (`light`, `standard` or `deep`) or a
 `model`. What it leaves out comes from two settings: `model_calls.agent`, the
 harness (empty uses the harness for new sessions; plugin harnesses do not
 answer model calls), and
@@ -278,8 +275,7 @@ when the call arrives and waits for that start too. A call to Codex runs on
 the Codex app-server your Codex sessions use, while one runs for your profile,
 and starts Codex for the call otherwise. Every Codex call sends the
 `AGENTS.md` in your Codex home folder to the model with the call's
-instructions. A call to Sigma runs on the Sigma server, which Attn starts if
-none runs, and Sigma keeps nothing of it: no conversation and no usage. Run
+instructions. Run
 `attn model call --help` for the details.
 
 `attn model log` lists the newest 100 model calls Attn made for the profile,
@@ -297,7 +293,7 @@ was answered, failed, passed its limit or was stopped. The cost is what the
 harness reported. Codex and TypeSafe report none, so Attn prices their tokens
 at the price it knows for the model, or the one you set in
 `session_cost.price.<model>`. The log marks such a cost with `~`, and shows
-`-` when no price is known, as for Sigma, which reports no usage. Attn keeps
+`-` when no price is known. Attn keeps
 no instructions, input or answer, in the log or anywhere else. `--task <task>`
 keeps one task's calls, `--sender <name>` one program's calls, `--profile`
 chooses the profile outside a session, and `--json` prints the calls as JSON.

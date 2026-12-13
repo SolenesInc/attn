@@ -1,12 +1,9 @@
 package daemon_test
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -61,57 +58,4 @@ func lostRuntimeAgentAtRest(s *testworld.Stack, app *testworld.Peer, session str
 	run.Reply("Done. <!-- attn:state=idle -->")
 	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
 	return run
-}
-
-func restartOnANewerHostBuild(t *testing.T, s *testworld.Stack) {
-	t.Helper()
-	s.Stop()
-	s.UseSharedHostBinary(nextSharedHostBuild(t))
-	s.Vars = append(s.Vars, "ATTN_PTY_SKIP_STARTUP_PROBE=")
-	promoted := s.PauseAt(pausepoint.PtyHostPromoted)
-	s.Start()
-	promoted.Await()
-	promoted.Release()
-}
-
-func nextSharedHostBuild(t *testing.T) string {
-	t.Helper()
-	current, err := os.ReadFile(testworld.SharedHostBinary(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	next := filepath.Join(t.TempDir(), "attn-pty-host")
-	if err := fakeagent.WriteExecutable(next, append(current, 0), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return next
-}
-
-func TestASigmaChatComesBackFromARestartWaitingOnTheApprovalItsServerAskedWhileTheDaemonWasDown(t *testing.T) {
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Sigma))
-	s.Start()
-	app := s.App()
-	setSetting(t, app, "sigma_enabled", "true")
-	session := s.Spawn(app, fakeagent.Sigma, s.Path("shop"), func(m *protocol.SpawnSessionMessage) {
-		m.InitialPrompt = protocol.Ptr("rename the orders table")
-	})
-	server := s.AppServer(fakeagent.Sigma)
-	server.Prompted(session)
-	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
-	profile := app.SelectedProfile()
-
-	s.Stop()
-	server.AskApproval(session)
-	s.Start()
-	app = s.App()
-	kept := testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStatePendingApproval })
-	if kept.ProfileID != profile {
-		t.Fatal("startup moved the session to another profile")
-	}
-	if pane := app.Pane(session); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
-		t.Fatalf("after the restart the session shows in pane %+v, want its chat pane", pane)
-	}
-	if servers := s.AppServers(fakeagent.Sigma); servers != 1 {
-		t.Fatalf("the startup started %d servers, want the existing one", servers)
-	}
 }

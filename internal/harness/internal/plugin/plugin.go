@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/appserver"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/transcript"
@@ -26,12 +25,11 @@ const resumeAvailabilityTimeout = 10 * time.Second
 // Source is the plugin harnesses: one for each agent a connected plugin registered.
 type Source struct {
 	host    harness.Host
-	servers *appserver.Client
 	plugins harness.PluginHost
 }
 
-func New(host harness.Host, servers *appserver.Client, plugins harness.PluginHost) *Source {
-	return &Source{host: host, servers: servers, plugins: plugins}
+func New(host harness.Host, plugins harness.PluginHost) *Source {
+	return &Source{host: host, plugins: plugins}
 }
 
 // Harnesses are the harnesses of the registered agents.
@@ -39,12 +37,7 @@ func (s *Source) Harnesses() []harness.Harness {
 	registered := s.plugins.Drivers()
 	all := make([]harness.Harness, 0, len(registered))
 	for _, reg := range registered {
-		h := s.harness(reg)
-		if l := s.servers.Link(reg.Agent); l != nil && l.Can(appserver.AbilityTargets) {
-			all = append(all, targetsHarness{Harness: h, link: l})
-			continue
-		}
-		all = append(all, h)
+		all = append(all, s.harness(reg))
 	}
 	return all
 }
@@ -55,27 +48,14 @@ func (s *Source) Unconnected(id harness.ID) harness.Harness {
 }
 
 func (s *Source) harness(reg harness.PluginDriver) Harness {
-	return Harness{src: s, reg: reg, Chats: s.servers.Chats(), Accounts: s.servers.Accounts(reg.Agent)}
+	return Harness{src: s, reg: reg}
 }
 
 // Harness is one agent a plugin registered.
 type Harness struct {
 	src *Source
 	reg harness.PluginDriver
-	appserver.Chats
-	appserver.Accounts
 }
-
-type targetsHarness struct {
-	Harness
-	link *appserver.Link
-}
-
-func (h targetsHarness) Targets(ctx context.Context, cwd string) ([]protocol.ExecutionTarget, error) {
-	return h.link.Targets(ctx, cwd)
-}
-
-func (h Harness) link() *appserver.Link { return h.src.servers.Link(h.reg.Agent) }
 
 func (h Harness) displayName() string {
 	if h.reg.DisplayName != "" {
@@ -85,7 +65,7 @@ func (h Harness) displayName() string {
 }
 
 func route(reg harness.PluginDriver) string {
-	if reg.Capabilities["message_delivery"] || reg.Capabilities["server_binding"] {
+	if reg.Capabilities["message_delivery"] {
 		return "direct"
 	}
 	return "terminal"
@@ -107,14 +87,10 @@ func (h Harness) Facts() harness.Facts {
 		},
 		SkillDirs:      h.reg.SkillDirs,
 		Signals:        signals(h.reg),
-		Recovery:       h.recovery(),
-		ModelDiscovery: declared["model_discovery"] || declared["server_binding"],
-		Activity:       h.link().WatchesConversations(),
-		AgentTools:     declared["agent_tools"] && !declared["server_binding"],
+		Recovery:       harness.ByTerminal,
+		ModelDiscovery: declared["model_discovery"],
+		AgentTools:     declared["agent_tools"],
 		Owner:          h.reg.Plugin,
-	}
-	if l := h.link(); l != nil {
-		facts.ServerTerminal = l.ServerTerminal
 	}
 	return facts
 }
@@ -125,26 +101,15 @@ func signals(reg harness.PluginDriver) harness.Signals {
 	if declared["state_reporting"] {
 		s.StateAuthority = harness.StateByHarness
 	}
-	s.LaunchesWorking = reg.Plugin != "" && !declared["state_reporting"] && !declared["server_binding"]
+	s.LaunchesWorking = reg.Plugin != "" && !declared["state_reporting"]
 	return s
-}
-
-func (h Harness) recovery() harness.Recovery {
-	if h.link() != nil {
-		return harness.ByServer
-	}
-	return harness.ByTerminal
 }
 
 func (h Harness) Plan(req harness.LaunchRequest) (harness.Planned, error) {
 	if req.Reason == harness.Reload && !h.reg.Capabilities["resume"] {
 		return harness.Planned{}, fmt.Errorf("agent %q requires the resume capability to reload", h.reg.Agent)
 	}
-	planned := h.link().Plan(h.reg.Plugin, req)
-	if h.reg.Capabilities["server_binding"] {
-		planned.Conversation = harness.ResumedOrTerminal(req)
-	}
-	return planned, nil
+	return harness.Planned{Lifetime: harness.InTerminal}, nil
 }
 
 func (h Harness) Launch(_ context.Context, req harness.LaunchRequest) (harness.Command, error) {
@@ -165,7 +130,6 @@ func (h Harness) Launch(_ context.Context, req harness.LaunchRequest) (harness.C
 		Yolo:            req.Options.Yolo,
 		Model:           req.Options.Model,
 		Effort:          req.Options.Effort,
-		ExecutionTarget: req.Options.Target,
 		InitialPrompt:   req.InitialPrompt,
 		Metadata:        req.Note,
 		ResumeSessionID: strings.TrimSpace(req.Conversation),
@@ -173,39 +137,18 @@ func (h Harness) Launch(_ context.Context, req harness.LaunchRequest) (harness.C
 	if params.Executable == "" {
 		params.Executable = strings.TrimSpace(h.src.host.Setting(setting.Executable.For(reg.Agent)))
 	}
-	if req.Lifetime == harness.InServer {
-		params.ConversationID, _ = harness.ResumedOrTerminal(req).Recorded()
+	if reg.Capabilities["agent_tools"] {
+		if tools, offered := h.src.host.TerminalTools(req.Terminal); offered {
+			params.AgentTools = &agentTools{URL: tools.URL, Credential: tools.Credential, Description: tools.Description}
+		}
 	}
-	serverBound := reg.Capabilities["server_binding"]
-	var server *appserver.Link
-	if serverBound {
-		server = h.src.servers.Link(reg.Agent)
-		params.Executable = server.Executable(req)
-		if err := server.Launch(req); err != nil {
-			return harness.Command{}, err
-		}
-		if reg.Capabilities["agent_tools"] {
-			if tools := server.SharedTools(); tools != nil {
-				params.AgentTools = &agentTools{Name: tools.Name, Description: tools.Description}
-			}
-		}
-	} else {
-		if reg.Capabilities["agent_tools"] {
-			if tools, offered := h.src.host.TerminalTools(req.Terminal); offered {
-				params.AgentTools = &agentTools{URL: tools.URL, Credential: tools.Credential, Description: tools.Description}
-			}
-		}
-		h.src.host.Sessions().BeginLaunch(req.Session, reg.Plugin, params.RunID, route(reg))
-	}
+	h.src.host.Sessions().BeginLaunch(req.Session, reg.Plugin, params.RunID, route(reg))
 	if reg.Capabilities["launch_instructions"] {
 		guidance := req.Guidance
 		guidance.AgentTools = params.AgentTools != nil
 		params.Instructions = &launchInstructions{Kind: "agent", Content: guidance.Instructions(), ProfileID: req.Profile}
 	}
 	resume := req.Reason == harness.Reload || req.Reason == harness.Resume && reg.Capabilities["resume"]
-	if serverBound && !resume {
-		params.ResumeSessionID = ""
-	}
 	result, err := h.spawn(reg, params, resume)
 	if err != nil {
 		return harness.Command{}, err
@@ -213,9 +156,6 @@ func (h Harness) Launch(_ context.Context, req harness.LaunchRequest) (harness.C
 	env, err := commandEnv(result.Env)
 	if err != nil {
 		return harness.Command{}, err
-	}
-	if serverBound {
-		env = append(env, server.HomeEnv())
 	}
 	return harness.Command{Argv: append([]string(nil), result.Argv...), Env: env, Dir: strings.TrimSpace(result.CWD)}, nil
 }
@@ -273,23 +213,17 @@ func commandEnv(values map[string]string) ([]string, error) {
 
 func (Harness) Start(context.Context) error { return nil }
 
-func (h Harness) Recover(ctx context.Context, point harness.RecoverPoint) {
-	h.link().Recover(ctx, point)
-}
+func (Harness) Recover(context.Context, harness.RecoverPoint) {}
 
 func (Harness) SettingChanged(string) {}
 
-func (h Harness) Released(string) { h.link().Release() }
+func (Harness) Released(string) {}
 
 func (Harness) Stop() {}
 
 func (Harness) Terminal(harness.TerminalID, harness.TerminalEvent) {}
 
-func (h Harness) End(_ context.Context, e harness.Ending) {
-	if l := h.link(); l != nil {
-		l.SessionClosed(e.Session, e.Profile, e.Released)
-	}
-}
+func (Harness) End(context.Context, harness.Ending) {}
 
 // RunEnded tells the plugin the run ended, addressing it by the terminal the driver launched it in.
 func (h Harness) RunEnded(e harness.RunEnd) {
@@ -332,9 +266,6 @@ func (s *Source) ownedDriver(agent harness.ID, owner string) (harness.PluginDriv
 }
 
 func (h Harness) Models(ctx context.Context) (harness.Models, error) {
-	if server := h.link(); server != nil {
-		return server.Models(ctx, false)
-	}
 	if h.reg.Plugin == "" {
 		return harness.Models{}, fmt.Errorf("harness %q is not available", h.reg.Agent)
 	}
@@ -375,16 +306,7 @@ type conversations struct {
 	plugin string
 }
 
-func (c conversations) watching(ref harness.ConversationRef) *appserver.Link {
-	if l := c.src.servers.Link(string(ref.Harness)); l.WatchesConversations() {
-		return l
-	}
-	return nil
-}
-
-func (c conversations) Admit(ref harness.ConversationRef) error {
-	return c.src.servers.Link(string(ref.Harness)).Admit(ref)
-}
+func (conversations) Admit(harness.ConversationRef) error { return nil }
 
 func (conversations) Prepare(context.Context, harness.ConversationRef) (bool, error) {
 	return true, nil
@@ -392,27 +314,21 @@ func (conversations) Prepare(context.Context, harness.ConversationRef) (bool, er
 
 func (c conversations) Check(_ context.Context, refs []harness.ConversationRef) map[harness.ConversationRef]harness.Availability {
 	availability := make(map[harness.ConversationRef]harness.Availability, len(refs))
-	onServer := map[*appserver.Link][]harness.ConversationRef{}
 	var asked []harness.ConversationRef
 	for _, ref := range refs {
 		reg, ok := c.src.plugins.Driver(string(ref.Harness))
-		switch l := c.src.servers.Link(reg.Agent); {
+		switch {
 		case !ok:
 			availability[ref] = harness.Availability{Reason: fmt.Sprintf("agent %q is not installed here, so its conversation cannot be resumed", ref.Harness)}
 		case !reg.Capabilities["resume"]:
 			availability[ref] = harness.Availability{Reason: fmt.Sprintf("agent %q does not resume conversations, so conversation %s cannot be picked up", ref.Harness, ref.ID)}
 		case ref.DirMissing && reg.Capabilities["resume_availability"]:
 			availability[ref] = harness.Availability{Resumable: true}
-		case l.WatchesConversations():
-			onServer[l] = append(onServer[l], ref)
 		case !reg.Capabilities["resume_availability"]:
 			availability[ref] = harness.Availability{Resumable: true}
 		default:
 			asked = append(asked, ref)
 		}
-	}
-	for l, refs := range onServer {
-		maps.Copy(availability, l.ConversationsResumable(refs))
 	}
 	if len(asked) > 0 {
 		maps.Copy(availability, c.resumable(asked))
@@ -453,56 +369,22 @@ func (c conversations) resumable(refs []harness.ConversationRef) map[harness.Con
 }
 
 func (c conversations) Page(ctx context.Context, ref harness.ConversationRef, cursor string, limit int) (transcript.EventPage, error) {
-	l := c.watching(ref)
-	switch {
-	case l == nil:
-		return c.src.host.Files().Page(ctx, ref, cursor, limit)
-	case ref.ID == "":
-		return transcript.EventPage{}, harness.ErrTranscriptUnavailable
-	}
-	return l.TranscriptPage(ctx, ref.ID, cursor, limit)
+	return c.src.host.Files().Page(ctx, ref, cursor, limit)
 }
 
 func (c conversations) LastReply(ctx context.Context, ref harness.ConversationRef, max int) (string, error) {
-	l := c.watching(ref)
-	switch {
-	case l == nil:
-		return c.src.host.Files().LastReply(ctx, ref, max)
-	case ref.ID == "":
-		return "", nil
-	}
-	message, err := l.LastReply(ctx, ref.ID)
-	if runes := []rune(message); len(runes) > max {
-		message = string(runes[len(runes)-max:])
-	}
-	return message, err
+	return c.src.host.Files().LastReply(ctx, ref, max)
 }
 
 func (c conversations) Window(ctx context.Context, ref harness.ConversationRef) (harness.AssistantWindow, bool) {
-	l := c.watching(ref)
-	switch {
-	case l == nil:
-		return c.src.host.Files().Window(ctx, ref)
-	case ref.ID == "":
-		return harness.AssistantWindow{}, false
-	}
-	return l.AssistantWindow(ctx, ref.ID)
+	return c.src.host.Files().Window(ctx, ref)
 }
 
 func (c conversations) Activity(ctx context.Context, ref harness.ConversationRef, kind, cursor string) (protocol.TranscriptActivityResult, error) {
-	l := c.watching(ref)
-	switch {
-	case l == nil:
-		return c.src.host.Files().Activity(ctx, ref, kind, cursor)
-	case ref.ID == "":
-		return protocol.TranscriptActivityResult{}, nil
-	}
-	return l.Activity(ctx, ref.ID, kind, cursor)
+	return c.src.host.Files().Activity(ctx, ref, kind, cursor)
 }
 
-func (c conversations) Version(ref harness.ConversationRef) string {
-	return c.src.servers.Link(string(ref.Harness)).Version()
-}
+func (conversations) Version(harness.ConversationRef) string { return "" }
 
 func (conversations) Locate(ref harness.ConversationRef) string { return ref.Path }
 

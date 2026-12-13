@@ -90,7 +90,7 @@ The label emoji draw from the system's emoji font, so a Linux machine without on
 
 - A terminal mark needs ⌥ down for the whole drag and prose from a finished message. A drag over the prompt, tool output or a shell opens nothing, and a plain drag only selects text to copy.
 - The marked text must still line up with the message, and the app must hold the message's key. Mark after the reply has settled and `terminal-view:<agent>` lists the key in `annotations.messages`. Read rows from `terminal:<agent>`, never from a screenshot.
-- attn refuses to send to a terminal session that waits on an approval, and says so, because the Enter that sends would answer the approval. Answer the approval, then send again. A Sigma session takes the send during an approval: the agent reads it after the approval is answered, or at once when only a subagent waits.
+- attn refuses to send to a terminal session that waits on an approval, and says so, because the Enter that sends would answer the approval. Answer the approval, then send again.
 - ⌘↩ sends only from the tile that holds the keyboard. With focus elsewhere it does nothing. Press into the tile or use the send button.
 - attn removes a mark that has no label or comment when the mark's popup closes. Give a mark a label before you mark the next passage.
 - A reply whose text repeats an earlier reply in the same conversation cannot be marked: the drag shows "Only what the agent wrote can be annotated". The mock's fixed replies repeat, so mark each reply text once per session, or start another session.

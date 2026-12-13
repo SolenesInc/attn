@@ -609,63 +609,6 @@ trust_level = "trusted"
 	}
 }
 
-func TestDeclarativePluginMCPServersReachSigmaAndReconcileOnDisableAndEnable(t *testing.T) {
-	const (
-		apiSecret    = "sigma-api-secret-99"
-		customSecret = "sigma-custom-secret-88"
-	)
-	t.Setenv("ACME_API_TOKEN", apiSecret)
-	t.Setenv("ACME_CUSTOM_SECRET", customSecret)
-
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	installMCPKit(t, w, app)
-
-	session1, server := sigmaChat(t, w, app)
-	registered := server.MCPRegistered()
-	if _, hasAttn := registered["attn"]; !hasAttn {
-		t.Errorf("sigma MCPRegistered = %+v, want attn beside the plugin servers", registered)
-	}
-	if _, hasStdio := registered["acme-local"]; hasStdio {
-		t.Errorf("sigma registered stdio server acme-local, want HTTP only: %+v", registered)
-	}
-	acmeReg, ok := registered["acme-api"]
-	if !ok || acmeReg.URL != "https://mcp.acme.example/v1" {
-		t.Fatalf("sigma MCPRegistered = %+v, want acme-api", registered)
-	}
-	if got := server.MCPHeader("acme-api", "Authorization"); got != "Bearer "+apiSecret {
-		t.Errorf("sigma acme-api Authorization header = %q, want Bearer %s", got, apiSecret)
-	}
-	if got := server.MCPHeader("acme-api", "X-Composite"); got != "prefix-"+customSecret {
-		t.Errorf("sigma acme-api X-Composite header = %q, want prefix-%s", got, customSecret)
-	}
-	var names []string
-	for _, srv := range server.Started(session1).MCPServers {
-		names = append(names, srv.Name)
-		if srv.Name == "acme-api" && srv.Description != "Acme incidents API" {
-			t.Errorf("sigma conversation/start describes acme-api as %q, want the manifest's description", srv.Description)
-		}
-	}
-	slices.Sort(names)
-	if !slices.Equal(names, []string{"acme-api", "attn"}) {
-		t.Fatalf("sigma conversation/start MCPServers = %v, want [acme-api attn]", names)
-	}
-
-	pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "mcp-kit", Enabled: false}, "disable", "mcp-kit")
-	server.AwaitMCPRegistration("acme-api", false)
-	if _, stillHasAttn := server.MCPRegistered()["attn"]; !stillHasAttn {
-		t.Errorf("disabling mcp-kit dropped attn MCP registration")
-	}
-	session3 := w.Spawn(app, fakeagent.Sigma, w.Path("shop"))
-	started3 := server.Started(session3)
-	if len(started3.MCPServers) != 1 || started3.MCPServers[0].Name != "attn" {
-		t.Fatalf("sigma conversation/start after disable = %+v, want only attn", started3.MCPServers)
-	}
-
-	pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "mcp-kit", Enabled: true}, "enable", "mcp-kit")
-	server.AwaitMCPRegistration("acme-api", true)
-}
-
 func TestMixedRPCAndDeclarativePluginRunsProcessAndExposesDeclarativeSurfaces(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()

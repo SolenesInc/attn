@@ -163,26 +163,6 @@ func TestASharedCodexRunPastTwentyMinutesTakesItsMailAndTheUsersWordsInItsRunnin
 	stayedWorkingOnOneTurn(t, app, session, before, func() { run.Reply("Rebased. <!-- attn:state=idle -->") })
 }
 
-func TestASigmaRunPastTwentyMinutesTakesItsMailAndTheUsersWordsInItsRunningTurn(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "lead")
-	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-	w.awaitArmed(sessionmonitor.OvertimeTimer)
-	if early := sendAgentMessage(t, cli, "lead", session, "rebase onto main"); early.Status != protocol.AgentMsgStatusQueued {
-		t.Fatalf("a message to a run under 20 minutes = %+v, want queued for the turn's end", early)
-	}
-
-	w.advance(sessionmonitor.OvertimeAfter)
-	if got := server.Prompted(session); !got.Steer || got.Author != "attn" || !strings.Contains(got.Text, "unread items in your attn inbox") || strings.Contains(got.Text, "rebase") {
-		t.Fatalf("Sigma took %+v, want one inbox doorbell from attn steered into the running turn", got)
-	}
-	delivered(t, app, session, "check the rounding")
-	if got := server.Prompted(session); !got.Steer || got.Author == "attn" || got.Text != "check the rounding" {
-		t.Fatalf("Sigma took %+v, want the annotation from the user steered into the running turn", got)
-	}
-}
-
 func TestAPluginDriverRunPastTwentyMinutesKeepsItsMailForTheTurnsEnd(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
