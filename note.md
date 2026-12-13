@@ -1,0 +1,1 @@
+Fix main CI: `TestRefusalsNameCommandsByMention` failed because Codex's "your shell gives attn no command marks" update error named `attn codex update` in a plain error. It is now a `protocol.Refuse` refusal that writes the command as `{attn codex update --machine …}`, so the catalog checks it. The stale `knownPlainErrors` entry is removed. Users see the same text.
