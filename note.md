@@ -1,0 +1,4 @@
+Opening a model picker now asks each harness it lists for its models again, so the checked default follows a change made in Claude Code's or Codex's own settings; the catalog on hand shows until the answer lands. Picking the checked default row, or the default effort, stores nothing, so the setting follows that default again. Every other row pins. Delegation roles, automations and crew now check the model and effort attn launches them on (the Agents defaults when set), so a default pick runs what it showed.
+
+![After Claude's settings changed to Haiku, the picker checks Haiku](https://land-feed.caketroll.cloud/m/SolenesInc/attn/8d370958967e640771023d753e1b92815badaaa3b1c4e5b0de3656083c40bfde.png)
+![Picking Haiku, the marked default, stored no model or effort](https://land-feed.caketroll.cloud/m/SolenesInc/attn/7adda792ea0188881eadce8d523a02c5e7b1936f194039bfdf2edb177613c558.png)
