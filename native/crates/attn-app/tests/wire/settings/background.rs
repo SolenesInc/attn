@@ -41,7 +41,16 @@ fn activity_stays_off_while_browsing_and_enables_once_a_light_default_is_saved()
     open_route(&mut world, "Session activity model");
     preview_harness(&mut world, "ChatGPT");
     assert!(writes(&world).is_empty());
-    pick_model(&mut world, "Light default");
+    assert_eq!(
+        world
+            .screen()
+            .active_option()
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("gpt-6-luna"),
+        "the source opens on its light tier's model"
+    );
+    pick_model(&mut world, "gpt-6-luna");
     assert!(!picker_open(&world));
     click(&mut world, "settings.activity.toggle");
     assert_eq!(
@@ -49,7 +58,7 @@ fn activity_stays_off_while_browsing_and_enables_once_a_light_default_is_saved()
         [
             (
                 "activity.config".to_owned(),
-                r#"{"agent":"codex"}"#.to_owned()
+                r#"{"agent":"codex","model":"gpt-6-luna"}"#.to_owned()
             ),
             ("activity.enabled".to_owned(), "true".to_owned()),
         ]
@@ -127,7 +136,7 @@ fn a_refresh_outside_its_range_is_refused_beside_the_fields_without_a_write() {
 }
 
 #[test]
-fn activity_keeps_model_unpinned_on_effort_change_and_clears_pins_to_defaults() {
+fn activity_keeps_model_unpinned_on_effort_change_and_a_new_model_takes_its_default_effort() {
     for agent in ["codex", "claude"] {
         let stored = format!(r#"{{"agent":"{agent}"}}"#);
         let mut world = on_background(&[("activity.config", &stored)]);
@@ -149,14 +158,11 @@ fn activity_keeps_model_unpinned_on_effort_change_and_clears_pins_to_defaults() 
         r#"{"agent":"codex","model":"gpt-6-luna","effort":"high"}"#,
     )]);
     open_route(&mut world, "Session activity model");
-    pick_model(&mut world, "Light default");
+    pick_model(&mut world, "gpt-5.6-luna");
     assert_eq!(
         writes(&world).last().unwrap().1,
-        r#"{"agent":"codex","effort":"high"}"#
+        r#"{"agent":"codex","model":"gpt-5.6-luna"}"#
     );
-    open_route(&mut world, "Session activity model");
-    pick_effort(&mut world, "Default");
-    assert_eq!(writes(&world).last().unwrap().1, r#"{"agent":"codex"}"#);
     rest(&mut world);
 }
 
@@ -339,15 +345,16 @@ fn provider_rows_follow_the_chat_harness_and_its_sign_ins_and_the_installed_clis
 }
 
 #[test]
-fn light_default_writes_no_model_for_a_cli_and_the_providers_light_model_for_a_chat_harness() {
+fn the_light_model_is_preselected_for_a_cli_and_for_a_chat_harness_provider() {
+    let active = |world: &World| world.screen().active_option().and_then(|n| n.name);
     let mut world = on_providers(&[], None, true);
     open_route(&mut world, "Session activity model");
     preview_harness(&mut world, "Claude");
-    pick_model(&mut world, "Light default");
+    assert_eq!(active(&world).as_deref(), Some("Haiku 5.5"));
+    pick_model(&mut world, "Haiku 5.5");
     assert_eq!(
         writes(&world).last().unwrap().1,
-        r#"{"agent":"claude"}"#,
-        "Claude Code picks its own light model"
+        r#"{"agent":"claude","model":"haiku"}"#
     );
     rest(&mut world);
 
@@ -355,22 +362,16 @@ fn light_default_writes_no_model_for_a_cli_and_the_providers_light_model_for_a_c
     let mut world = on_providers(&[], ready, true);
     open_route(&mut world, "Session activity model");
     preview_harness(&mut world, "Claude");
-    let light = world
-        .screen()
-        .get(Target::key("settings.route-picker.model.0"));
     assert_eq!(
-        (light.name.as_deref(), light.description.as_deref()),
-        (Some("Light default"), Some("OpenCode Haiku")),
-        "OpenCode's light default is Claude's, not the catalog's first light model"
+        active(&world).as_deref(),
+        Some("OpenCode Haiku"),
+        "OpenCode's light model is Claude's, not the catalog's first light model"
     );
-    assert_eq!(
-        options(&world, "efforts")
-            .first()
-            .map(|(name, _, _)| name.as_str()),
-        Some("Default"),
-        "OpenCode activity has no low-effort override (s-hd06eq)"
+    assert!(
+        !(options(&world, "efforts").iter()).any(|(_, selected, _)| *selected),
+        "OpenCode activity has no low-effort override (s-hd06eq), so no effort is preselected"
     );
-    pick_model(&mut world, "Light default");
+    pick_model(&mut world, "OpenCode Haiku");
     assert_eq!(
         writes(&world).last().unwrap().1,
         r#"{"agent":"opencode","model":"claude/haiku"}"#

@@ -376,7 +376,7 @@ fn a_new_manual_automation_applies_the_spec_it_built_and_the_list_shows_again() 
     let mut expected = with(
         manual_spec("My automation"),
         "launch",
-        json!({"driver": "codex"}),
+        json!({"driver": "codex", "model": "gpt-6.1-sol"}),
     );
     expected.as_object_mut().unwrap().remove("id");
     assert_eq!(applied(&world), [(expected, 0, 0)]);
@@ -443,7 +443,7 @@ fn a_new_schedule_saves_its_guard_and_missed_runs_in_the_zone_of_this_machine() 
                     "api_version": API_VERSION,
                     "name": "My automation",
                     "prompt": "Do the work",
-                    "launch": {"driver": "codex"},
+                    "launch": {"driver": "codex", "model": "gpt-6.1-sol"},
                     "location": {"type": "directory", "path": "/tmp/work"},
                 }),
                 "trigger",
@@ -687,7 +687,11 @@ fn a_stored_launch_saves_unchanged_whatever_the_catalog_reports() {
             }
         }
         if launch == json!({"driver": "codex"}) {
-            assert!(route(&world).contains("Codex default"), "{}", route(&world));
+            assert!(
+                route(&world).contains("gpt-6.1-sol"),
+                "a launch with no model shows the model Codex runs: {}",
+                route(&world)
+            );
         }
         press(&mut world, "save");
         assert_eq!(applied(&world)[0].0["launch"], launch);

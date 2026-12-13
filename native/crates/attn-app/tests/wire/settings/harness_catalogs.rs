@@ -106,20 +106,34 @@ pub(crate) fn model(
 
 pub(crate) fn catalog(harness: &str) -> Vec<HarnessModel> {
     match harness {
-        "claude" => vec![
-            model("claude", "default", "Default (recommended)", None, EFFORTS),
-            model("claude", "opus", "Opus 5.5", Some("deep"), EFFORTS),
+        "claude" => [
+            HarnessModel {
+                alias_of: Some("sonnet".into()),
+                ..model("claude", "default", "Default (recommended)", None, EFFORTS)
+            },
+            HarnessModel {
+                default: Some(true),
+                ..model("claude", "opus", "Opus 5.5", Some("deep"), EFFORTS)
+            },
             model("claude", "sonnet", "Sonnet 5.5", Some("standard"), EFFORTS),
             model("claude", "haiku", "Haiku 5.5", Some("light"), EFFORTS),
-        ],
+        ]
+        .map(|m| HarnessModel {
+            default_effort: Some("medium".into()),
+            ..m
+        })
+        .to_vec(),
         "codex" => [
-            model(
-                "codex",
-                "gpt-6.1-sol",
-                "gpt-6.1-sol",
-                Some("deep"),
-                &["low", "medium", "high", "xhigh", "max", "ultra"],
-            ),
+            HarnessModel {
+                default: Some(true),
+                ..model(
+                    "codex",
+                    "gpt-6.1-sol",
+                    "gpt-6.1-sol",
+                    Some("deep"),
+                    &["low", "medium", "high", "xhigh", "max", "ultra"],
+                )
+            },
             model("codex", "gpt-6-astra", "gpt-6-astra", Some("deep"), EFFORTS),
             model("codex", "gpt-6-luna", "gpt-6-luna", Some("light"), EFFORTS),
             model(

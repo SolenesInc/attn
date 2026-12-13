@@ -2086,7 +2086,7 @@ fn the_launch_settings_follow_what_the_daemon_derives_at_one_revision_and_drop_a
 fn a_conflicting_launch_edit_takes_in_what_changed_elsewhere_keeps_what_the_user_cleared_and_retries()
  {
     let d = daemon(
-        vec![routed(member("keel", 7), "codex", "gpt-6-astra", "low")],
+        vec![routed(member("keel", 7), "codex", "gpt-6-astra", "")],
         vec![session("s1", "claude")],
         Vec::new(),
     );
@@ -2126,12 +2126,12 @@ fn a_conflicting_launch_edit_takes_in_what_changed_elsewhere_keeps_what_the_user
 
     open_route(&mut world, "Crew launch model");
     preview_harness(&mut world, "Claude");
-    pick_model(&mut world, "Default");
+    pick_model(&mut world, "Opus");
     assert_eq!(launch_status(&world).as_deref(), Some("Not saved"));
     click(&mut world, "crew.launch.retry");
     assert_eq!(
         sets(&world)[3],
-        json!({"expected_revision": 10, "agent": "claude", "model": "", "effort": ""})
+        json!({"expected_revision": 10, "agent": "claude", "model": "opus", "effort": ""})
     );
     assert_eq!(launch_status(&world).as_deref(), Some("Saved"));
 }
@@ -2220,7 +2220,7 @@ fn a_failed_member_edit_survives_roster_navigation_and_retries() {
     open(&mut world);
     open_route(&mut world, "Crew launch model");
     preview_harness(&mut world, "Codex");
-    pick_model(&mut world, "Default");
+    pick_model(&mut world, "gpt-6.1-sol");
     assert_eq!(launch_status(&world).as_deref(), Some("Not saved"));
     assert_eq!(
         named(&world, "crew.launch.error").as_deref(),

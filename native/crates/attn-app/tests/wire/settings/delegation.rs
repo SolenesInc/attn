@@ -1103,12 +1103,11 @@ fn typed_row(world: &World, id: &str) -> (String, bool) {
 }
 
 #[test]
-fn a_harness_that_chooses_its_model_commits_only_when_its_default_row_is_chosen() {
+fn a_harness_that_lists_no_models_is_picked_alone() {
     let (mut world, _, _) = picker(DelegationSelection::default(), false);
     preview_harness(&mut world, "House");
-    assert!(saves(&world).is_empty());
-    pick_model(&mut world, "Default");
     assert_eq!(build_route(&world), route_of("house", "", ""));
+    assert!(!picker_open(&world), "picking it closes the picker");
     assert!(
         !models_asked(&world).iter().any(|h| h == "house"),
         "a harness without discovery is asked for no models"
@@ -1180,15 +1179,18 @@ fn the_picker_moves_between_sources_and_columns_and_return_takes_a_typed_id_or_c
     press(&mut world, Key::Down);
     press(&mut world, Key::Down);
     assert_eq!(active(&world), "House");
-    assert_eq!(names(&world, "models"), ["Default"]);
-    press(&mut world, Key::Right);
-    assert_eq!(active(&world), "Default");
-    super::super::chat_tile::press_chord(&mut world, "mod+down");
-    assert_eq!(
-        names(&world, "models"),
-        ["Default"],
-        "Command-Down moves to Plug from the models"
+    assert!(
+        names(&world, "models").is_empty(),
+        "a harness that lists no models offers no row for its default"
     );
+    press(&mut world, Key::Right);
+    assert_eq!(
+        active(&world),
+        "House",
+        "with no models, Right stays in the sources"
+    );
+    super::super::chat_tile::press_chord(&mut world, "mod+down");
+    assert_eq!(active(&world), "Plug", "Command-Down moves to Plug");
     world.gesture(|app| app.type_text("my-model"));
     world.settle();
     assert_eq!(names(&world, "found"), ["Use “my-model”"]);

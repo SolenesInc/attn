@@ -324,31 +324,70 @@ fn auto_approve_starts_on_switches_both_ways_and_says_an_unreviewed_harness_skip
 }
 
 #[test]
-fn the_default_model_keeps_its_harness_saves_the_model_then_the_effort_and_default_clears_it() {
+fn the_default_model_preselects_what_the_harness_runs_and_a_new_model_takes_its_default_effort() {
     let mut world = on_agents(BOTH);
     assert_eq!(
         value(&world, "settings.route.default-claude"),
-        "Claude › Claude default"
+        "Claude › Opus 5.5 · medium",
+        "an unset default names the model and effort the harness runs"
     );
     open_route(&mut world, "Claude default model");
     assert!(
         !shows(&world, "settings.route-picker.sources"),
         "a route that keeps its harness lists no sources"
     );
-    pick_model(&mut world, "Opus 5.5");
+    let selected = |world: &World, list: &str| -> Vec<String> {
+        (options(world, list).into_iter())
+            .filter(|(_, selected, _)| *selected)
+            .map(|(name, ..)| name)
+            .collect()
+    };
+    assert_eq!(
+        (options(&world, "models").into_iter())
+            .map(|(name, ..)| name)
+            .collect::<Vec<_>>(),
+        ["Opus 5.5", "Sonnet 5.5", "Haiku 5.5"],
+        "no row stands for the default, and the alias of a listed model is not listed"
+    );
+    assert_eq!(selected(&world, "models"), ["Opus 5.5"]);
+    assert_eq!(selected(&world, "efforts"), ["medium"]);
+    pick_model(&mut world, "Sonnet 5.5");
     assert!(!picker_open(&world), "a model picked closes the picker");
     open_route(&mut world, "Claude default model");
     pick_effort(&mut world, "high");
     assert!(!picker_open(&world));
     open_route(&mut world, "Claude default model");
-    pick_model(&mut world, "Default");
+    pick_model(&mut world, "Opus 5.5");
     assert_eq!(
         writes(&world),
         saved(&[
-            ("default_model_claude", "opus"),
+            ("default_model_claude", "sonnet"),
             ("default_effort_claude", "high"),
-            ("default_model_claude", ""),
+            ("default_model_claude", "opus"),
+            ("default_effort_claude", ""),
         ])
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn a_stored_alias_shows_as_the_model_it_runs_and_saves_unchanged() {
+    let mut world = on_agents(&both(&[("default_model_claude", "default")]));
+    assert_eq!(
+        value(&world, "settings.route.default-claude"),
+        "Claude › Sonnet 5.5 · medium"
+    );
+    open_route(&mut world, "Claude default model");
+    let chosen: Vec<String> = (options(&world, "models").into_iter())
+        .filter(|(_, selected, _)| *selected)
+        .map(|(name, ..)| name)
+        .collect();
+    assert_eq!(chosen, ["Sonnet 5.5"]);
+    pick_effort(&mut world, "high");
+    assert_eq!(
+        writes(&world),
+        saved(&[("default_effort_claude", "high")]),
+        "an effort picked under the alias keeps the stored alias"
     );
     rest(&mut world);
 }
@@ -400,11 +439,20 @@ fn a_chat_harness_launch_model_can_be_unpinned_after_its_providers_load() {
         open_route(&mut world, "OpenCode default model");
         assert_eq!(options(&world, "sources")[0].0, "Claude");
         if status == "ready" {
-            pick_model(&mut world, "Default");
+            assert!(
+                !(options(&world, "models").iter()).any(|(name, ..)| name.starts_with("Default")),
+                "a ready provider lists its models, with no row for a default"
+            );
+            let chosen: Vec<String> = (options(&world, "models").into_iter())
+                .filter(|(_, selected, _)| *selected)
+                .map(|(name, ..)| name)
+                .collect();
+            assert_eq!(chosen, ["Opus 5.5"]);
+            assert!(writes(&world).is_empty());
         } else {
             press_named(&mut world, "button", "Use OpenCode default");
+            assert_eq!(writes(&world), saved(&[("default_model_opencode", "")]));
         }
-        assert_eq!(writes(&world), saved(&[("default_model_opencode", "")]));
         rest(&mut world);
     }
 }
@@ -775,17 +823,15 @@ fn the_picker_s_keys_move_through_models_and_efforts_and_return_the_keyboard_to_
     press(&mut world, Key::Right);
     assert_eq!(
         active(&world),
-        "Default",
-        "Right moves into the efforts of the model highlighted"
+        "medium",
+        "Right moves into the efforts of the model highlighted, on its default"
     );
     press(&mut world, Key::Down);
-    press(&mut world, Key::Down);
-    assert_eq!(active(&world), "medium");
+    assert_eq!(active(&world), "high");
     press(&mut world, Key::Left);
     assert_eq!(active(&world), "Sonnet 5.5");
     press(&mut world, Key::Right);
-    assert_eq!(active(&world), "medium", "the efforts keep their highlight");
-    press(&mut world, Key::Down);
+    assert_eq!(active(&world), "high", "the efforts keep their highlight");
     press(&mut world, Key::Enter);
     assert!(!picker_open(&world), "Return on an effort picks and closes");
     assert_eq!(

@@ -82,7 +82,8 @@ pub(crate) struct Rules {
     pub(crate) inherited: Option<Route>,
     /// The route runs one-shot calls, so a model that cannot answer one is refused.
     pub(crate) one_shot: bool,
-    /// The route always runs a model, so the picker offers no harness default.
+    /// The route always runs a model, as a running chat's does: the picker offers no harness
+    /// default, its effort column keeps a Default row, and a model pick keeps the effort.
     pub(crate) model_required: bool,
     /// The provider the route runs on, when the target knows it apart from the catalog, as a
     /// chat does from its state.
@@ -227,10 +228,14 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
             })
         }),
         (None, Some(i)) if !i.model.is_empty() => models.iter().find(|m| m.id == i.model),
-        (None, _) => None,
+        (None, _) => models.iter().find(|m| m.default == Some(true)),
     };
+    let shown_model = selected
+        .and_then(|m| m.alias_of.as_ref())
+        .and_then(|id| models.iter().find(|m| m.id == *id))
+        .or(selected);
     let runs = if !value.model.is_empty() {
-        selected
+        shown_model
     } else {
         default_model
     };
@@ -277,32 +282,16 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
         || (catalog.is_none()
             && discovered.error.is_none()
             && harness.is_some_and(|h| h.discovery));
-    let unset_label = match rules.tier {
-        Some(tier) => {
-            let runs = if checking {
-                "checking models…".to_owned()
-            } else if let Some(m) = default_model {
-                display_name(m)
-            } else {
-                format!("none found, {effective_name} decides")
-            };
-            format!("{} default → {runs}", tier_label(tier))
-        }
-        None => match inherited.filter(|i| !i.model.is_empty()) {
-            Some(i) => format!(
-                "Launch default → {}",
-                default_model
-                    .map(|m| m.name.clone())
-                    .filter(|n| !n.is_empty())
-                    .unwrap_or_else(|| i.model.clone())
-            ),
-            None => format!("{effective_name} default"),
-        },
+    let unset_label = match (default_model, inherited.filter(|i| !i.model.is_empty())) {
+        (Some(m), _) => display_name(m),
+        (None, Some(i)) => i.model.clone(),
+        (None, None) if checking && rules.tier.is_some() => "checking models…".to_owned(),
+        (None, None) => String::new(),
     };
     let model_label = if value.model.is_empty() {
         unset_label
     } else {
-        selected
+        shown_model
             .map(|m| m.name.clone())
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| value.model.clone())
@@ -315,7 +304,10 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
     };
     let effort_mode = if effective.is_empty() || harness.is_some_and(|h| !h.effort_pin) {
         EffortMode::Hidden
-    } else if (value.model.is_empty() && rules.tier.is_none() && inherited_model.is_empty())
+    } else if (value.model.is_empty()
+        && rules.tier.is_none()
+        && inherited_model.is_empty()
+        && default_model.is_none())
         || harness.is_none_or(|h| !h.discovery)
         || discovered.error.is_some()
         || missing
@@ -341,13 +333,19 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
         .filter(|e| !e.is_empty())
         .or_else(|| inherited.map(|i| i.effort.as_str()))
         .unwrap_or("");
-    let default_effort = if value.effort.is_empty()
-        && (effort_levels.iter().any(|l| l == surface) || effort_mode == EffortMode::Free)
-    {
-        surface.to_owned()
-    } else {
-        String::new()
-    };
+    let reported = effort_model
+        .filter(|_| !rules.model_required)
+        .and_then(|m| m.default_effort.as_deref());
+    let default_effort = [Some(surface), reported]
+        .into_iter()
+        .flatten()
+        .find(|e| {
+            value.effort.is_empty()
+                && !e.is_empty()
+                && (effort_levels.iter().any(|l| l == e) || effort_mode == EffortMode::Free)
+        })
+        .unwrap_or("")
+        .to_owned();
     let effort_missing = !value.effort.is_empty()
         && effort_mode == EffortMode::Levels
         && !effort_levels.contains(&value.effort);
@@ -390,9 +388,14 @@ impl View<'_> {
             return Vec::new();
         }
         let models: &[HarnessModel] = self.discovered.catalog.map_or(&[], |c| &c.models);
+        let listed_alias = |m: &HarnessModel| {
+            m.alias_of
+                .as_ref()
+                .is_some_and(|id| models.iter().any(|t| t.id == *id))
+        };
         let mut ordered: Vec<ModelOption> = models
             .iter()
-            .filter(|m| m.tier_source == "alias")
+            .filter(|m| m.tier_source == "alias" && !listed_alias(m))
             .map(|m| ModelOption {
                 model: Some(m.clone()),
                 label: display_name(m),
@@ -540,6 +543,8 @@ impl Setup {
 
 struct SourceRow {
     source: Source,
+    /// The source lists no models to pick, so picking it writes the harness alone.
+    alone: bool,
     name: String,
     mark: Option<rune::IconSource>,
     group: Option<&'static str>,
@@ -554,6 +559,7 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
     let mut rows = Vec::new();
     if rules.allow_none {
         rows.push(SourceRow {
+            alone: false,
             source: Source::None,
             name: rules.none_label().to_owned(),
             mark: None,
@@ -571,7 +577,13 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
         let unavailable = rules.require_available && !h.available;
         let listed = state.window.accounts.listed(&harness_at(rules, &h.id));
         let Some(listed) = listed else {
+            let discovered = catalogs::at(state, &rules.host, &h.id, h.discovery);
             rows.push(SourceRow {
+                alone: !rules.model_required
+                    && (!h.model_pin
+                        || !h.discovery
+                        || discovered.error.is_some()
+                        || discovered.catalog.is_some_and(|c| c.models.is_empty())),
                 source: Source::Harness(h.id.clone()),
                 name: h.name.clone(),
                 mark: Some(crate::harness::logo::of(state, &h.id)),
@@ -599,6 +611,7 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
                 continue;
             }
             rows.push(SourceRow {
+                alone: false,
                 source,
                 name: provider.name.clone(),
                 mark: Some(crate::harness::logo::provider(
@@ -614,6 +627,7 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
     }
     if !stored.harness.is_empty() && !rules.harnesses.iter().any(|h| h.id == stored.harness) {
         rows.push(SourceRow {
+            alone: false,
             source: Source::Harness(stored.harness.clone()),
             name: format!("{} (not offered here)", stored.harness),
             mark: None,
@@ -653,6 +667,7 @@ fn served_rows(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
                 id: s.id.clone(),
             };
             SourceRow {
+                alone: false,
                 setup: setup_of(state.window.accounts.card(&provider_of(rules, &source))),
                 source,
                 name: s.name.clone(),
@@ -675,6 +690,7 @@ fn served_rows(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
             None
         }
         Some(provider) => Some(SourceRow {
+            alone: false,
             source: Source::Provider {
                 harness: provider.runner,
                 id: provider.id,
@@ -690,6 +706,7 @@ fn served_rows(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
             note: Some("Unavailable on this daemon"),
         }),
         None => Some(SourceRow {
+            alone: false,
             source: Source::Harness(stored.harness.clone()),
             name: crate::harness::catalog::by_id(&state.facts.harnesses, &stored.harness)
                 .map_or_else(
@@ -823,6 +840,8 @@ struct ModelRow {
     default_effort: String,
     /// The harness picks the model and says nothing of its efforts, so any effort stands.
     free_effort: bool,
+    /// The model the route runs when it names none.
+    runs_by_default: bool,
 }
 
 /// What the picker shows for one source: its rows, and what its harness says about them.
@@ -878,51 +897,44 @@ fn shown<'a>(
         _ if pins => None,
         _ => view.default_model,
     };
-    if !rules.model_required && !route.harness.is_empty() {
-        let name = view
-            .harness
-            .map(|h| h.name.clone())
-            .unwrap_or_else(|| route.harness.clone());
-        let (label, hint) = match rules.tier {
-            Some(tier) => (
-                format!("{} default", tier_label(tier)),
-                default_model.map(display_name).unwrap_or_default(),
-            ),
-            None => match default_model {
-                Some(m) => ("Default".to_owned(), display_name(m)),
-                None => ("Default".to_owned(), format!("{name} picks")),
-            },
-        };
-        let (efforts, default_effort) = efforts_of(default_model);
-        rows.push(ModelRow {
-            id: String::new(),
-            model: (default_model.filter(|_| pins)).map_or_else(String::new, |m| m.id.clone()),
-            label,
-            hint,
-            chosen: route.model.is_empty()
-                && (value.harness.is_empty() || harness == value.harness)
-                && source == stored,
-            enabled: !view.pins_unavailable && (!pins || default_model.is_some()),
-            efforts,
-            default_effort,
-            free_effort: effort_pin && default_model.is_none(),
-        });
-    }
+    let follows_default = route.model.is_empty()
+        && (value.harness.is_empty() || harness == value.harness)
+        && source == stored;
+    let stored_runs = view
+        .selected
+        .and_then(|m| m.alias_of.clone())
+        .filter(|id| {
+            view.options()
+                .iter()
+                .any(|o| o.model.as_ref().is_some_and(|m| m.id == *id))
+        })
+        .unwrap_or_else(|| route.model.clone());
     for option in view.options() {
         let row = match &option.model {
             Some(m) if provider.is_some_and(|p| m.provider != p) => continue,
             Some(m) => {
                 let (efforts, default_effort) = efforts_of(Some(m));
+                let runs_by_default = default_model.is_some_and(|d| d.id == m.id);
+                let stands_for_alias = !route.model.is_empty() && m.id == stored_runs;
                 ModelRow {
                     id: m.id.clone(),
-                    model: m.id.clone(),
+                    model: if stands_for_alias {
+                        route.model.clone()
+                    } else {
+                        m.id.clone()
+                    },
                     label: option.label,
                     hint: String::new(),
-                    chosen: !route.model.is_empty() && m.id == route.model,
+                    chosen: if route.model.is_empty() {
+                        follows_default && runs_by_default
+                    } else {
+                        m.id == stored_runs
+                    },
                     enabled: !view.pins_unavailable && !rules.refuses(m),
                     efforts,
                     default_effort,
                     free_effort: false,
+                    runs_by_default,
                 }
             }
             None if provider.is_some() && source != stored => continue,
@@ -940,6 +952,7 @@ fn shown<'a>(
                 efforts: Vec::new(),
                 default_effort: view.surface_effort.to_owned(),
                 free_effort: false,
+                runs_by_default: false,
             },
         };
         rows.push(row);
@@ -947,14 +960,18 @@ fn shown<'a>(
     Shown { view, rows }
 }
 
-/// The efforts a model row offers, as the third column lists them: Default, its levels, and a
-/// stored effort the model no longer lists.
-fn efforts(row: &ModelRow, stored: &Route) -> Vec<String> {
+/// The efforts a model row offers, as the third column lists them: a chat's Default, its levels,
+/// and a stored effort the model no longer lists.
+fn efforts(row: &ModelRow, stored: &Route, rules: &Rules) -> Vec<String> {
     let keeps_stored = row.chosen && !stored.effort.is_empty();
     if row.efforts.is_empty() && !keeps_stored {
         return Vec::new();
     }
-    let mut out = vec![String::new()];
+    let mut out = if rules.model_required {
+        vec![String::new()]
+    } else {
+        Vec::new()
+    };
     out.extend(row.efforts.iter().cloned());
     if keeps_stored && !out.contains(&stored.effort) {
         out.push(stored.effort.clone());
@@ -970,10 +987,11 @@ fn effort_label(effort: &str, row: &ModelRow) -> String {
     }
 }
 
-/// The route picking `row` from `source` writes: the route's effort when the model offers it,
-/// else the default.
-fn pick_of(source: &Source, row: &ModelRow, stored: &Route) -> Route {
+/// The route picking `row` from `source` writes: the model's default effort, except that the
+/// stored model, or any model of a chat, keeps the route's effort when it offers it.
+fn pick_of(source: &Source, row: &ModelRow, stored: &Route, rules: &Rules) -> Route {
     let keeps = stored.harness == source.harness()
+        && (rules.model_required || row.model == stored.model)
         && (row.free_effort || row.efforts.contains(&stored.effort));
     Route {
         harness: source.harness().to_owned(),
@@ -983,6 +1001,27 @@ fn pick_of(source: &Source, row: &ModelRow, stored: &Route) -> Route {
         } else {
             String::new()
         },
+    }
+}
+
+/// The route picking `effort` under `row` writes: the model as the route stores it when the row
+/// is the one chosen, so an effort alone pins no model.
+fn effort_pick(
+    source: &Source,
+    row: &ModelRow,
+    stored: &Route,
+    rules: &Rules,
+    effort: &str,
+) -> Route {
+    let picked = pick_of(source, row, stored, rules);
+    Route {
+        model: if row.chosen {
+            stored.model.clone()
+        } else {
+            picked.model
+        },
+        effort: effort.to_owned(),
+        ..picked
     }
 }
 
@@ -1186,9 +1225,15 @@ fn read<'a>(state: &'a State, p: &'a Picker, rules: &'a Rules, value: Route) -> 
                 .then(|| shown.rows.iter().position(|r| r.chosen))
                 .flatten()
         })
+        .or_else(|| {
+            shown
+                .rows
+                .iter()
+                .position(|r| r.runs_by_default && r.enabled)
+        })
         .or_else(|| shown.rows.iter().position(|r| r.enabled))
         .or((!shown.rows.is_empty()).then_some(0));
-    let efforts = model.map_or_else(Vec::new, |i| efforts(&shown.rows[i], &value));
+    let efforts = model.map_or_else(Vec::new, |i| efforts(&shown.rows[i], &value, rules));
     let effort = model.and_then(|i| {
         let row = &shown.rows[i];
         let want = p.effort.clone().unwrap_or_else(|| {
@@ -1203,6 +1248,7 @@ fn read<'a>(state: &'a State, p: &'a Picker, rules: &'a Rules, value: Route) -> 
         efforts
             .iter()
             .position(|e| *e == want)
+            .or_else(|| efforts.iter().position(|e| *e == row.default_effort))
             .or((!efforts.is_empty()).then_some(0))
     });
     Open {
@@ -1375,7 +1421,8 @@ fn chip_words(state: &State, value: &Route, rules: &Rules, target: &str) -> Chip
             .and_then(|r| r.mark.clone()),
         said: ChipSaid {
             name,
-            model: (!view.effective.is_empty()).then(|| view.model_label.clone()),
+            model: (!view.effective.is_empty() && !view.model_label.is_empty())
+                .then(|| view.model_label.clone()),
             effort,
             setup: row.and_then(|r| r.setup),
             missing: view.missing,
@@ -1717,7 +1764,7 @@ enum Act {
 fn act_of(o: &Open) -> Act {
     if o.searching() {
         return match o.found.get(o.p.found) {
-            Some(found) => Act::Write(pick_of(&found.source, &found.row, &o.value)),
+            Some(found) => Act::Write(pick_of(&found.source, &found.row, &o.value, o.rules)),
             None => match &o.typed {
                 Some(typed) if !typed.refused => Act::Write(typed.route.clone()),
                 _ => Act::Nothing,
@@ -1733,20 +1780,31 @@ fn act_of(o: &Open) -> Act {
             Some(row) if row.disabled => Act::Nothing,
             Some(row) if row.source == Source::None => Act::Write(Route::default()),
             Some(row) if row.setup.is_some() => Act::SetUp(row.source.clone()),
+            Some(row) if row.alone => Act::Write(alone(&row.source)),
             Some(row) => Act::Enter(row.source.clone()),
         },
         Column::Models => match o.row() {
-            Some(row) if row.enabled => Act::Write(pick_of(&o.source, row, &o.value)),
+            Some(row) if row.enabled => Act::Write(pick_of(&o.source, row, &o.value, o.rules)),
             _ => Act::Nothing,
         },
         Column::Efforts => match (o.row(), o.effort) {
-            (Some(row), Some(i)) if row.enabled => Act::Write(Route {
-                effort: o.efforts[i].clone(),
-                ..pick_of(&o.source, row, &o.value)
-            }),
+            (Some(row), Some(i)) if row.enabled => Act::Write(effort_pick(
+                &o.source,
+                row,
+                &o.value,
+                o.rules,
+                &o.efforts[i],
+            )),
             _ => Act::Nothing,
         },
         Column::Setup => Act::Nothing,
+    }
+}
+
+fn alone(source: &Source) -> Route {
+    Route {
+        harness: source.harness().to_owned(),
+        ..Route::default()
     }
 }
 
@@ -2199,9 +2257,12 @@ fn source_rows(o: &Open, t: &Tokens) -> Vec<El> {
         if !r.disabled {
             let source = r.source.clone();
             let setup = r.setup.is_some();
+            let alone = r.alone;
             item = item.on_press_tx(move |state: &mut State, tx: &mut Tx| {
                 if source == Source::None {
                     write(state, Route::default(), tx);
+                } else if alone {
+                    write(state, self::alone(&source), tx);
                 } else if setup {
                     set_up(state, &source, tx);
                 } else {
@@ -2238,7 +2299,7 @@ fn model_rows(o: &Open, t: &Tokens) -> Vec<El> {
                     .description(r.hint.clone());
             }
             if r.enabled {
-                let next = pick_of(&o.source, r, &o.value);
+                let next = pick_of(&o.source, r, &o.value, o.rules);
                 item = item.on_press_tx(move |state: &mut State, tx: &mut Tx| {
                     write(state, next.clone(), tx)
                 });
@@ -2271,11 +2332,10 @@ fn effort_rows(o: &Open, t: &Tokens) -> Vec<El> {
         .enumerate()
         .map(|(i, effort)| {
             let highlighted = o.effort == Some(i);
-            let chosen = row.chosen && *effort == o.value.effort;
-            let next = Route {
-                effort: effort.clone(),
-                ..pick_of(&o.source, row, &o.value)
-            };
+            let chosen = row.chosen
+                && (*effort == o.value.effort
+                    || (o.value.effort.is_empty() && *effort == row.default_effort));
+            let next = effort_pick(&o.source, row, &o.value, o.rules, effort);
             let mut item = option(
                 effort_key(i),
                 &effort_label(effort, row),
@@ -2301,7 +2361,7 @@ fn found_rows(o: &Open, t: &Tokens) -> Vec<El> {
         .iter()
         .enumerate()
         .map(|(i, f)| {
-            let next = pick_of(&f.source, &f.row, &o.value);
+            let next = pick_of(&f.source, &f.row, &o.value, o.rules);
             let mut item = option(found_key(i), &f.row.label, o.p.found == i, false, false, t)
                 .aside(words(f.source_name.clone(), Type::Small, t.text_tertiary))
                 .description(f.source_name.clone());
@@ -2356,11 +2416,13 @@ fn setup_pane(state: &State, o: &Open, provider: &Provider, scale: f32, t: &Toke
         .unwrap_or_else(|| note(SETUP, "", t))
         .grow(1.0)
         .min_w(0.0);
-    let falls_back = (o.shown.rows.iter()).find(|row| row.id.is_empty() && row.enabled);
-    let Some(default) = falls_back.filter(|_| !o.rules.one_shot) else {
+    if o.rules.one_shot || o.rules.model_required || o.shown.view.pins_unavailable {
         return setup;
+    }
+    let route = Route {
+        harness: o.source.harness().to_owned(),
+        ..Route::default()
     };
-    let route = pick_of(&o.source, default, &o.value);
     col()
         .grow(1.0)
         .min_w(0.0)
