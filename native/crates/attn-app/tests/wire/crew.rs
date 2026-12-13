@@ -14,7 +14,7 @@ use attn_protocol::{
     CrewRenameResult, CrewRenameResultMessage, CrewSetResultMessage, CrewStartResultMessage,
     CrewUpdatedMessage, Desktop, DesktopPane, InitialStateMessage, LaunchDesktopResultMessage,
     LaunchDesktopSetting, OpenSeedResultMessage, Profile, ProfileArrangementChangedMessage, Seed,
-    Session,
+    Session, SettingsUpdatedMessage,
 };
 use attn_testkit::{Answer, Daemon, Request, Target, World, message, tree};
 use rune::{Key, KeyEvent, Mods};
@@ -2195,6 +2195,43 @@ fn a_harness_pick_writes_one_selection_and_close_stays_available_while_it_saves(
         route_shows(&world, "alder").contains("Claude Code"),
         "{}",
         route_shows(&world, "alder")
+    );
+}
+
+#[test]
+fn a_default_pick_follows_the_crew_default_only_where_the_app_knows_what_crew_launches() {
+    let unpinned = with(routed(member("alder", 7), "codex", "", ""), |m| {
+        m.resolved_model = Some("gpt-6-astra".into());
+    });
+    let d = daemon(vec![unpinned], vec![session("s1", "claude")], Vec::new());
+    d.answer_in_turn(
+        "crew_set",
+        [
+            saved(routed(member("alder", 8), "claude", "opus", "")),
+            saved(routed(member("alder", 9), "claude", "", "")),
+        ],
+    );
+    let mut world = World::start(d);
+    open(&mut world);
+    open_route(&mut world, "Crew launch model");
+    preview_harness(&mut world, "Claude Code");
+    pick_model(&mut world, "Opus");
+    assert_eq!(
+        sets(&world)[0],
+        json!({"expected_revision": 7, "agent": "claude", "model": "opus", "effort": ""}),
+        "crew launches Claude Code on a model of its own when Agents name none, so the model Claude marks pins"
+    );
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some([("default_model_claude".to_owned(), "sonnet".to_owned())].into()),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    open_route(&mut world, "Crew launch model");
+    pick_model(&mut world, "Sonnet");
+    assert_eq!(
+        sets(&world)[1],
+        json!({"expected_revision": 8, "agent": "claude", "model": "", "effort": ""}),
+        "the model Agents name for Claude Code is what crew launches, so picking it stores none"
     );
 }
 

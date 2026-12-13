@@ -270,6 +270,7 @@ pub(crate) fn headless(state: &State, configured: &str) -> Vec<RouteHarness> {
             effort_pin: true,
             discovery: entry.is_some_and(|h| h.options.discovery),
             chat: entry.is_some_and(|h| h.chat),
+            default_model: String::new(),
             default_effort: entry
                 .and_then(|h| h.activity_effort.as_deref())
                 .unwrap_or_default()

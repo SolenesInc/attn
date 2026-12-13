@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 use attn_protocol::{
     DelegationChoice, DelegationFallback, DelegationPreferences,
     DelegationPreferencesChangedMessage, DelegationPreferencesResultMessage, DelegationRole,
-    DelegationSelection, Harness, HarnessModelsResultMessage, TierDefaults,
+    DelegationSelection, Harness, HarnessModel, HarnessModelsResultMessage, SettingsUpdatedMessage,
+    TierDefaults,
 };
 use attn_testkit::{Request, Target, World, message};
 use rune::Key;
@@ -990,6 +991,74 @@ fn picker(selection: DelegationSelection, held: bool) -> (World, Server, Arc<Mut
     });
     open_route(&mut world, "Model for Build");
     (world, server, requests)
+}
+
+#[test]
+fn a_role_without_a_model_checks_and_returns_to_what_attn_launches_the_harness_on() {
+    let (mut world, _server) = on_delegation(Spec {
+        roles: vec![build_on(selection("claude", "", ""))],
+        harnesses: Some(picker_harnesses()),
+        ..Spec::default()
+    });
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(
+            [
+                ("default_model_claude".to_owned(), "sonnet".to_owned()),
+                ("default_effort_claude".to_owned(), "high".to_owned()),
+            ]
+            .into(),
+        ),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.daemon.on("harness_models", |_| {
+        let efforts = &["medium", "high"];
+        message(HarnessModelsResultMessage {
+            success: true,
+            models: vec![
+                HarnessModel {
+                    default: Some(true),
+                    ..claude_model("opus", "Opus", Some("deep"), efforts)
+                },
+                claude_model("sonnet", "Sonnet", Some("standard"), efforts),
+            ]
+            .into_iter()
+            .map(|m| HarnessModel {
+                default_effort: Some("medium".into()),
+                ..m
+            })
+            .collect(),
+            ..HarnessModelsResultMessage::new()
+        })
+    });
+    world.settle();
+    let chosen = |world: &World, list: &str| -> Vec<String> {
+        (options(world, list).into_iter())
+            .filter(|(_, selected, _)| *selected)
+            .map(|(name, ..)| name)
+            .collect()
+    };
+    open_route(&mut world, "Model for Build");
+    assert_eq!(
+        (chosen(&world, "models"), chosen(&world, "efforts")),
+        (vec!["Sonnet".to_owned()], vec!["high".to_owned()]),
+        "a role that names nothing runs the default model and effort from Agents"
+    );
+    pick_model(&mut world, "Opus");
+    assert_eq!(
+        build_route(&world),
+        route_of("claude", "opus", ""),
+        "the model Claude marks as its own pins, since the role would launch on Sonnet"
+    );
+    open_route(&mut world, "Model for Build");
+    pick_effort(&mut world, "medium");
+    assert_eq!(build_route(&world), route_of("claude", "opus", "medium"));
+    open_route(&mut world, "Model for Build");
+    pick_effort(&mut world, "high");
+    assert_eq!(build_route(&world), route_of("claude", "opus", ""));
+    open_route(&mut world, "Model for Build");
+    pick_model(&mut world, "Sonnet");
+    assert_eq!(build_route(&world), route_of("claude", "", ""));
+    rest(&mut world);
 }
 
 fn build_route(world: &World) -> (String, String, String) {

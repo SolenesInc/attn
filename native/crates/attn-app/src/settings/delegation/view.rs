@@ -174,7 +174,7 @@ fn harness_rules(state: &State) -> Rules {
     Rules {
         harnesses: harnesses::listed(state)
             .iter()
-            .map(RouteHarness::from)
+            .map(|h| RouteHarness::from(h).launching(state))
             .collect(),
         allow_none: true,
         ..Rules::default()

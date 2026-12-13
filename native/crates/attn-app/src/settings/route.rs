@@ -46,7 +46,24 @@ pub(crate) struct RouteHarness {
     pub(crate) effort_pin: bool,
     pub(crate) discovery: bool,
     pub(crate) chat: bool,
+    pub(crate) default_model: String,
     pub(crate) default_effort: String,
+}
+
+impl RouteHarness {
+    /// With the model and effort attn launches this harness on when a route names none.
+    pub(crate) fn launching(self, state: &State) -> RouteHarness {
+        let setting = |name: &str| {
+            (state.facts.settings.get(&format!("{name}_{}", self.id)))
+                .map(|v| v.trim().to_owned())
+                .unwrap_or_default()
+        };
+        RouteHarness {
+            default_model: setting("default_model"),
+            default_effort: setting("default_effort"),
+            ..self
+        }
+    }
 }
 
 impl From<&attn_protocol::Harness> for RouteHarness {
@@ -59,6 +76,7 @@ impl From<&attn_protocol::Harness> for RouteHarness {
             effort_pin: h.options.effort_pin,
             discovery: h.options.discovery,
             chat: h.chat,
+            default_model: String::new(),
             default_effort: String::new(),
         }
     }
@@ -228,7 +246,15 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
             })
         }),
         (None, Some(i)) if !i.model.is_empty() => models.iter().find(|m| m.id == i.model),
-        (None, _) => models.iter().find(|m| m.default == Some(true)),
+        (None, _) => match harness.map_or("", |h| h.default_model.as_str()) {
+            "" => models.iter().find(|m| m.default == Some(true)),
+            named => {
+                let listed = models.iter().find(|m| m.id == named);
+                (listed.and_then(|m| m.alias_of.as_ref()))
+                    .and_then(|id| models.iter().find(|m| m.id == *id))
+                    .or(listed)
+            }
+        },
     };
     let shown_model = selected
         .and_then(|m| m.alias_of.as_ref())
@@ -914,7 +940,13 @@ fn shown<'a>(
         .unwrap_or_else(|| route.model.clone());
     let writes_default = !pins
         && !rules.model_required
-        && (rules.inherited.as_ref()).is_none_or(|i| !i.model.is_empty());
+        && (rules.inherited.as_ref()).is_none_or(|i| {
+            if i.harness == harness {
+                !i.model.is_empty()
+            } else {
+                view.harness.is_some_and(|h| !h.default_model.is_empty())
+            }
+        });
     for option in view.options() {
         let row = match &option.model {
             Some(m) if provider.is_some_and(|p| m.provider != p) => continue,
