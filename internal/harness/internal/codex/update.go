@@ -132,7 +132,7 @@ func (h codexHarness) installUpdate(target machinename.Machine, profileID, deskt
 	}
 	var noMarks harness.NoShellMarksError
 	if errors.As(err, &noMarks) {
-		return fmt.Errorf("your shell %s gives attn no command marks, so attn can't run Codex's update and tell when it finishes; run attn codex update --machine %s instead", noMarks.Shell, target.ID)
+		return protocol.Refuse(protocol.RefusalWrongState, "your shell %s gives attn no command marks, so attn can't run Codex's update and tell when it finishes; run {attn codex update --machine %s} instead", noMarks.Shell, target.ID)
 	}
 	var exited harness.ShellExitError
 	if errors.As(err, &exited) {
