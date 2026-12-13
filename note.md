@@ -1,0 +1,5 @@
+Model and effort pickers no longer offer a "Default" row. With nothing pinned, the picker checks the model the harness actually runs, and that model's default effort. Claude Code reports these through `get_settings`, and Codex through `config/read` or `isDefault`, as the new `default` mark on catalog models. Claude's "Default (recommended)" alias is folded into the model it runs. Stored settings, roles, crew and automations are unchanged and keep launching what they did; Chat's picker is untouched.
+
+![Settings › Agents, Claude Code with nothing pinned](https://land-feed.caketroll.cloud/m/SolenesInc/attn/f679f3c308e56ed660a646ce0dd871d693e4569ade191b653ba63ca2bcff29a8.png)
+![Session activity keeps production's stored route](https://land-feed.caketroll.cloud/m/SolenesInc/attn/aa83aefb40df5e9326ef6c78719f624dce8aff998d9107678a53446dc0508944.png)
+![Crew member with no model: crew's launch default is checked](https://land-feed.caketroll.cloud/m/SolenesInc/attn/ad8d0ac768fcd1795d389d29f253ada775c440140afa2f9853305e0d1e26124b.png)
