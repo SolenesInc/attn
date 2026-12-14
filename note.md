@@ -1,0 +1,1 @@
+The Codex live check (s-8cnd36) showed the continue prompt rendering "Carry on from where you stopped." inside the last item of the list of calls that had not returned, both in the chat's user row and in what the agent reads. A blank line after the list now ends it. The continue test's expectations change with it.
