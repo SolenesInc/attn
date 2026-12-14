@@ -815,15 +815,21 @@ fn pull_requests_h_opens_choose_harness_anchored_to_the_row_and_does_not_collide
             attn_protocol::Harness {
                 id: "claude".into(),
                 name: "Claude Code".into(),
-                offered: true,
-                installation: "installed".into(),
+                terminal: Some(attn_protocol::HarnessAdapter {
+                    offered: true,
+                    installation: "installed".into(),
+                    ..attn_protocol::HarnessAdapter::default()
+                }),
                 ..attn_protocol::Harness::default()
             },
             attn_protocol::Harness {
                 id: "codex".into(),
                 name: "Codex".into(),
-                offered: true,
-                installation: "installed".into(),
+                terminal: Some(attn_protocol::HarnessAdapter {
+                    offered: true,
+                    installation: "installed".into(),
+                    ..attn_protocol::HarnessAdapter::default()
+                }),
                 ..attn_protocol::Harness::default()
             },
         ],

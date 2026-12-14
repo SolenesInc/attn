@@ -59,7 +59,7 @@ func TestAReloadedPluginSessionResumesWithItsPins(t *testing.T) {
 	t.Setenv(fakeagent.PlugCapabilitiesEnv, "launch_instructions,model_pin,effort_pin,yolo")
 	w := newWorld(t, fakeagent.Plug)
 	app := w.App()
-	awaitHarnessOffered(app, "plug")
+	awaitTerminalOffered(app, "plug")
 	session := w.Spawn(app, fakeagent.Plug, w.Path("planner"), func(m *protocol.SpawnSessionMessage) {
 		m.Model = protocol.Ptr("provider/model")
 		m.Effort = protocol.Ptr("high")
@@ -84,7 +84,7 @@ func TestAPluginSessionKeepsRunningWhenItsDriverCannotRelaunchIt(t *testing.T) {
 	t.Setenv(fakeagent.PlugCapabilitiesEnv, "launch_instructions")
 	w := newWorld(t, fakeagent.Plug)
 	app := w.App()
-	awaitHarnessOffered(app, "plug")
+	awaitTerminalOffered(app, "plug")
 	planner := w.Spawn(app, fakeagent.Plug, w.Path("planner"))
 	worker := w.Spawn(app, fakeagent.Plug, w.Path("worker"))
 	runs := map[string]*fakeagent.Run{planner: w.Launched(planner), worker: w.Launched(worker)}

@@ -37,7 +37,7 @@ type Harness struct {
 	installs installs
 }
 
-func New(def acpdef.Definition, host harness.Host, deps Deps) *Harness {
+func New(def acpdef.Definition, host harness.Host, deps Deps) harness.ChatAdapter {
 	return &Harness{def: def, host: host, deps: deps, chats: map[harness.SessionID]*chat{}}
 }
 
@@ -45,10 +45,10 @@ var errOff = fmt.Errorf("chats over ACP are off: turn on %s", setting.ChatAgents
 
 func (h *Harness) enabled() bool { return setting.ParseBool(h.host.Setting(setting.ChatAgentsEnabled)) }
 
-func (h *Harness) Facts() harness.Facts { return h.def.Facts() }
+func (h *Harness) Facts() harness.AdapterFacts { return h.def.Facts() }
 
 func (h *Harness) Health(context.Context) harness.Health {
-	return h.host.ExecutableHealth(h.Facts(), h.enabled())
+	return h.host.ExecutableHealth(h.def.ID, h.def.Executable, h.enabled())
 }
 
 func (h *Harness) Plan(req harness.LaunchRequest) (harness.Planned, error) {

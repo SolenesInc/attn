@@ -183,7 +183,7 @@ func (d *Daemon) delegateStoppedAt(agent string, sessionID protocol.SessionID) (
 			screen = peeked.Text
 		}
 	}
-	if reader, ok := harness.As[harness.FolderTrustReader](d.harnessOf(agent)); ok && reader.ShowsFolderTrustQuestion(screen) {
+	if reader, ok := harness.As[harness.FolderTrustReader](d.adapterOf(agent, d.kindOf(sessionID, agent))); ok && reader.ShowsFolderTrustQuestion(screen) {
 		question = fmt.Sprintf("%s is stopped at its folder-trust question and starts only after someone answers it in session %s", agent, shortSessionID(sessionID))
 	}
 	return question, screen

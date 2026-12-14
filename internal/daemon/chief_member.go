@@ -118,7 +118,7 @@ func (d *Daemon) prefillChiefFromLegacySession(member *crew.Member) {
 	if intent, ok := d.store.LaunchIntent(previous); ok {
 		member.Model, member.Effort = strings.TrimSpace(intent.Model), intent.Effort
 	}
-	if member.Model == "" && d.factsOrNone(member.Harness()).CrewModel != "" {
+	if member.Model == "" && d.factsOrNone(member.Harness(), d.newSessionKind(member.Harness())).CrewModel != "" {
 		member.Model = crew.HarnessDefaultModel
 	}
 	if dir := d.localDirectory(session); dir != "" {

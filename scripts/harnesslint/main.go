@@ -33,7 +33,7 @@ var adapterImporters = []string{"/internal/harness/builtin", "/internal/harness/
 
 var leakOneParts = []string{"Keeper", "SpareStarter", "ScreenReader", "Renamer", "Runs", "Channel"}
 
-var sharedParts = []string{"OneShot", "Trust", "CallerResolver", "Transcript", "FolderTrustReader", "Chat", "Accounts"}
+var sharedParts = []string{"OneShot", "Trust", "CallerResolver", "Transcript", "FolderTrustReader", "Accounts"}
 
 var appRoots = []string{"pty-host", "native", "cli", "mobile"}
 

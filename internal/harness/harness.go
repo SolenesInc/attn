@@ -8,6 +8,7 @@ import (
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/transcript"
+	"iter"
 	"path/filepath"
 	"time"
 
@@ -17,9 +18,67 @@ import (
 // ID names a harness: a built-in's name, or the agent a plugin registered.
 type ID = string
 
-// Harness is one adapter: everything attn knows about a harness and asks of it.
-type Harness interface {
-	Facts() Facts
+// Kind is a session's kind: what draws it, the harness in a terminal or attn as a chat.
+type Kind = protocol.SessionKind
+
+const (
+	Terminal Kind = protocol.SessionKindTerminal
+	Chat     Kind = protocol.SessionKindChat
+)
+
+// Kinds are every session kind, in the order a walk over a harness's adapters takes them.
+var Kinds = []Kind{Terminal, Chat}
+
+// Harness is who an agent is, the same in every kind of session, and the adapters that run it.
+type Harness struct {
+	ID          ID
+	DisplayName string
+	Logo        Logo
+	// Provider is the account the harness answers through, under the id a chat adapter's server lists it by; zero when it answers through several or names none.
+	Provider  Provider
+	SkillDirs func(lookupEnv func(string) string, homeDir string) ([]string, error)
+	// Owner is the plugin that registered the agent, or "" for a built-in harness.
+	Owner string
+	// Terminal runs the harness in terminal sessions; nil when it runs in none.
+	Terminal Adapter
+	// Chat runs the harness in chats; nil when it runs in none.
+	Chat ChatAdapter
+}
+
+// Adapter is the harness's adapter for sessions of kind k, or nil when it runs in none.
+func (h Harness) Adapter(k Kind) Adapter {
+	switch {
+	case k == Terminal && h.Terminal != nil:
+		return h.Terminal
+	case k == Chat && h.Chat != nil:
+		return h.Chat
+	}
+	return nil
+}
+
+// NewSessionKind is the kind of session a launch of the harness starts: its terminal adapter's, else its chat
+// adapter's.
+func (h Harness) NewSessionKind() Kind {
+	if h.Terminal == nil && h.Chat != nil {
+		return Chat
+	}
+	return Terminal
+}
+
+// Adapters are the harness's adapters by the kind each runs, in the order of Kinds.
+func (h Harness) Adapters() iter.Seq2[Kind, Adapter] {
+	return func(yield func(Kind, Adapter) bool) {
+		for _, k := range Kinds {
+			if a := h.Adapter(k); a != nil && !yield(k, a) {
+				return
+			}
+		}
+	}
+}
+
+// Adapter runs one harness in one kind of session: everything attn asks of it there.
+type Adapter interface {
+	Facts() AdapterFacts
 	Health(ctx context.Context) Health
 	Models(ctx context.Context) (Models, error)
 	// Plan decides, at the home and before anything starts, where the launch's conversation runs.
@@ -61,11 +120,11 @@ type LaunchRequest struct {
 	Note          json.RawMessage
 	// Lifecycle names this run of the terminal, minted before the launch.
 	Lifecycle string
-	// Owner is the Facts.Owner the home planned the launch with.
+	// Owner is the Harness.Owner the home planned the launch with.
 	Owner string
 }
 
-func (r LaunchRequest) Normalize(facts Facts) LaunchRequest {
+func (r LaunchRequest) Normalize(facts AdapterFacts) LaunchRequest {
 	if !r.Unattended.IsZero() {
 		r.Options.AutoApprove = true
 		r.Options.Model, r.Options.Effort = r.Unattended.Model, r.Unattended.Effort
@@ -256,18 +315,10 @@ type Provider struct {
 	Logo Logo
 }
 
-// Facts are what a harness is, constant for a built-in and fixed by the registration for a plugin.
-type Facts struct {
-	ID          ID
-	DisplayName string
-	Logo        Logo
-	// ProviderLogos are the marks of the providers the harness's server lists, by provider id.
-	ProviderLogos map[string]Logo
-	// Provider is the account the harness answers through, under the id a chat harness's server lists it by; zero when it answers through several or names none.
-	Provider   Provider
+// AdapterFacts are how an adapter runs its harness, constant for a built-in and fixed by the registration for a plugin.
+type AdapterFacts struct {
 	Options    Options
 	Executable Executable
-	SkillDirs  func(lookupEnv func(string) string, homeDir string) ([]string, error)
 	Tiers      map[modeltiers.Tier]ModelChoice
 	CrewModel  string
 	Signals    Signals
@@ -284,12 +335,8 @@ type Facts struct {
 	ConversationIsSession bool
 	// ScrollToBottom is the input that brings the harness's own scrolled view back to its latest output after a client scrolled it with wheel reports; "" when it has none, and the client sends as many wheel-downs as it sent wheel-ups.
 	ScrollToBottom string
-	// Chat: every session is a chat. Its launch starts its conversation on the harness's server or in the harness host, no terminal ever runs it, and a desktop shows it in a chat pane.
-	Chat bool
 	// ServerTerminal is the terminal a session's monitor is anchored on while its conversation runs in the harness's server. Nil for a harness with no server.
 	ServerTerminal func(profile string) TerminalID
-	// Owner is the plugin that registered the agent, or "" for a built-in harness.
-	Owner string
 	// Caller names the environment variables a server-backed harness sets for its tool callers.
 	Caller CallerEnv
 }
@@ -378,14 +425,14 @@ type Executable struct {
 	Own     string
 }
 
-// OwnPrograms is the folder of what attn downloaded for the harness of facts, in the data folder dataDir.
-func OwnPrograms(dataDir string, facts Facts) string {
-	return filepath.Join(dataDir, "programs", string(facts.ID))
+// OwnPrograms is the folder of what attn downloaded for harness id, in the data folder dataDir.
+func OwnPrograms(dataDir string, id ID) string {
+	return filepath.Join(dataDir, "programs", string(id))
 }
 
-// OwnProgram is where the program attn downloaded for the harness of facts runs from.
-func OwnProgram(dataDir string, facts Facts) string {
-	return filepath.Join(OwnPrograms(dataDir, facts), facts.Executable.Own)
+// OwnProgram is where the program exe that attn downloaded for harness id runs from.
+func OwnProgram(dataDir string, id ID, exe Executable) string {
+	return filepath.Join(OwnPrograms(dataDir, id), exe.Own)
 }
 
 // Options are the launch options a harness takes.
@@ -417,8 +464,8 @@ type Request struct {
 	Advisor              bool
 }
 
-// Accept refuses the first option in r that the harness does not take.
-func (f Facts) Accept(r Request) error {
+// Accept refuses the first option in r that the harness's adapter of facts f does not take.
+func (h Harness) Accept(f AdapterFacts, r Request) error {
 	for _, option := range []struct {
 		asked, taken bool
 		refusal      string
@@ -432,11 +479,11 @@ func (f Facts) Accept(r Request) error {
 		{r.Advisor, f.Options.Advisor, "takes no advisor model"},
 	} {
 		if option.asked && !option.taken {
-			return fmt.Errorf("agent %q %s", f.ID, option.refusal)
+			return fmt.Errorf("agent %q %s", h.ID, option.refusal)
 		}
 	}
 	if r.AutomationExecutable && !f.Options.AutomationExecutable {
-		return protocol.Refuse(protocol.RefusalInvalidInput, "launch.executable cannot be set for %s: every %s session runs on its profile's shared app server; set %s_executable with {attn settings set %s_executable <path>} instead", f.ID, f.DisplayName, f.ID, f.ID)
+		return protocol.Refuse(protocol.RefusalInvalidInput, "launch.executable cannot be set for %s: every %s session runs on its profile's shared app server; set %s_executable with {attn settings set %s_executable <path>} instead", h.ID, h.DisplayName, h.ID, h.ID)
 	}
 	return nil
 }

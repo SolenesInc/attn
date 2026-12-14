@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"github.com/victorarias/attn/internal/bus"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
@@ -43,10 +44,10 @@ func (d *Daemon) monitorPolicyFrom(sources monitorPolicySources, sessionID proto
 	policy := sessionmonitor.Policy{AutoSettle: sources.autoSettle, Headless: sources.headless, QuietNotifications: sources.quiet, ReplaysStates: sources.replays, CrewBound: sources.crewBound[sessionID]}
 	session := d.store.Get(sessionID)
 	if session == nil {
-		policy.Signals = d.signalsOf("")
+		policy.Signals = d.signalsOf("", harness.Terminal)
 		return policy
 	}
-	policy.Signals = d.signalsOf(session.Agent)
+	policy.Signals = d.signalsOf(session.Agent, session.Kind)
 	policy.ChiefOfStaff = session.ProfileID != "" && sources.chiefs[session.ProfileID] == sessionID
 	policy.TitlesAllowed = sources.titles && !policy.CrewBound &&
 		d.store.SessionLabels(sessionID).UserLabel == "" &&

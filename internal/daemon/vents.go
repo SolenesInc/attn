@@ -259,7 +259,7 @@ func (d *Daemon) ventContext(session *protocol.Session) protocol.VentContext {
 		file.Close()
 	}
 	ref := harness.ConversationRef{Harness: session.Agent, Session: session.ID}
-	if version := d.harnessOf(session.Agent).Conversations().Version(ref); version != "" {
+	if version := d.adapterOf(session.Agent, session.Kind).Conversations().Version(ref); version != "" {
 		context.HarnessVersion = &version
 	}
 	return context

@@ -64,7 +64,7 @@ func (d *Daemon) closeAgentMachine(_ context.Context, msg protocol.AgentLaunchCl
 		}
 		d.forgetMonitor(msg.SessionID)
 	case "released":
-		d.harnessOf(protocol.Deref(msg.Agent)).End(d.life.Context(), harness.Ending{Session: msg.SessionID, Profile: protocol.Deref(msg.Profile), Released: protocol.Deref(msg.Conversation)})
+		d.adapterOf(protocol.Deref(msg.Agent), d.kindOf(msg.SessionID, protocol.Deref(msg.Agent))).End(d.life.Context(), harness.Ending{Session: msg.SessionID, Profile: protocol.Deref(msg.Profile), Released: protocol.Deref(msg.Conversation)})
 	case "notify":
 		var driver sessionmonitor.RunRecord
 		if msg.Driver != nil {
@@ -73,7 +73,7 @@ func (d *Daemon) closeAgentMachine(_ context.Context, msg protocol.AgentLaunchCl
 			}
 		}
 		if driver.ID != "" {
-			d.runEnded(protocol.Deref(msg.Agent), harness.RunEnd{Session: msg.SessionID, Terminal: protocol.Deref(msg.TerminalID), Owner: driver.Owner, Run: driver.ID, Reason: harness.RunKilled, Signal: protocol.Deref(msg.Signal)})
+			d.runEnded(d.adapterOf(protocol.Deref(msg.Agent), d.kindOf(msg.SessionID, protocol.Deref(msg.Agent))), harness.RunEnd{Session: msg.SessionID, Terminal: protocol.Deref(msg.TerminalID), Owner: driver.Owner, Run: driver.ID, Reason: harness.RunKilled, Signal: protocol.Deref(msg.Signal)})
 		}
 	default:
 		return result, fmt.Errorf("unknown agent close phase %q", msg.Phase)

@@ -95,11 +95,11 @@ func conversationArchive(agent, resumeID string) string {
 }
 
 func (d *Daemon) keeperOf(agent string) (harness.Keeper, bool) {
-	return harness.As[harness.Keeper](d.harnessOf(harness.ID(agent)))
+	return harness.As[harness.Keeper](d.newSessionAdapter(harness.ID(agent)))
 }
 
-func keepsConversations(h harness.Harness) bool {
-	_, ok := harness.As[harness.Keeper](h)
+func keepsConversations(a harness.Adapter) bool {
+	_, ok := harness.As[harness.Keeper](a)
 	return ok
 }
 
@@ -614,7 +614,8 @@ func (d *Daemon) conversationReady(agent, resumeID string) bool {
 	if strings.TrimSpace(resumeID) == "" {
 		return false
 	}
-	ready, err := d.harnessOf(harness.ID(agent)).Conversations().Prepare(d.life.Context(), harness.ConversationRef{Harness: harness.ID(agent), ID: resumeID})
+	ref := harness.ConversationRef{Harness: harness.ID(agent), ID: resumeID}
+	ready, err := d.conversationsOf(ref).Prepare(d.life.Context(), ref)
 	return err == nil && ready
 }
 

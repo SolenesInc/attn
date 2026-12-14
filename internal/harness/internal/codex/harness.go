@@ -23,7 +23,7 @@ type codexHarness struct {
 	trust  *sync.Mutex
 }
 
-func New(host func(owner string) harness.Host) harness.Harness {
+func New(host func(owner string) harness.Host) harness.Adapter {
 	return newCodexHarness(host(codexSharedTerminalOwner))
 }
 
@@ -43,14 +43,24 @@ func newCodexHarness(host harness.Host) codexHarness {
 	return h
 }
 
-func (codexHarness) Facts() harness.Facts { return Facts() }
+func (codexHarness) Facts() harness.AdapterFacts { return Facts() }
 
-func Facts() harness.Facts {
-	return harness.ApplyCapabilityEnv(harness.Facts{
+// Harness is who Codex is.
+func Harness() harness.Harness {
+	return harness.Harness{
 		ID:          codexID,
 		DisplayName: codexDisplayName,
 		Logo:        marks.Codex,
 		Provider:    harness.Provider{ID: "openai", Name: "ChatGPT", Logo: marks.OpenAI},
+		SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {
+			return []string{filepath.Join(homeDir, ".agents", "skills")}, nil
+		},
+	}
+}
+
+// Facts are how the terminal adapter runs Codex.
+func Facts() harness.AdapterFacts {
+	return harness.ApplyCapabilityEnv(codexID, harness.AdapterFacts{
 		Options: harness.Options{
 			Resume:               true,
 			Yolo:                 true,
@@ -64,10 +74,7 @@ func Facts() harness.Facts {
 			Picker:               true,
 		},
 		Executable: harness.Executable{Default: codexDefaultExecutable, Env: codexExecutableEnvVar},
-		SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {
-			return []string{filepath.Join(homeDir, ".agents", "skills")}, nil
-		},
-		Tiers: map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "gpt-6-luna", Effort: "low"}, modeltiers.Standard: {Model: "gpt-6.1-terra"}, modeltiers.Deep: {Model: "gpt-6.1-sol"}},
+		Tiers:      map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "gpt-6-luna", Effort: "low"}, modeltiers.Standard: {Model: "gpt-6.1-terra"}, modeltiers.Deep: {Model: "gpt-6.1-sol"}},
 		Signals: harness.Signals{
 			TurnStarts:             harness.TurnStartsReported,
 			Heartbeat:              500 * time.Millisecond,
@@ -122,7 +129,7 @@ func (h codexHarness) Launch(_ context.Context, req harness.LaunchRequest) (harn
 	}
 	configured := req.Executable
 	if configured == "" {
-		configured = strings.TrimSpace(h.host.Setting(setting.Executable.For(h.Facts().ID)))
+		configured = strings.TrimSpace(h.host.Setting(setting.Executable.For(codexID)))
 	}
 	var remote, executable string
 	var err error
@@ -208,7 +215,7 @@ func (h codexHarness) End(_ context.Context, e harness.Ending) {
 }
 
 func (h codexHarness) Health(context.Context) harness.Health {
-	return h.host.ExecutableHealth(h.Facts(), true)
+	return h.host.ExecutableHealth(codexID, h.Facts().Executable, true)
 }
 
 func (h codexHarness) Page(ctx context.Context, ref harness.ConversationRef, cursor string, limit int) (transcript.EventPage, error) {

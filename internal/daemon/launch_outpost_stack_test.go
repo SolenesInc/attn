@@ -76,7 +76,7 @@ func TestARetriedOutpostLaunchAdoptsTheWorktreeWhoseAfterHookFailedAndRunsTheHoo
 	fixHook := outpost.FailPlugWorktreeHook("worktree.after_create", "npm install failed")
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
-	awaitHarnessOffered(outpost.App(), "plug")
+	awaitTerminalOffered(outpost.App(), "plug")
 	app := pair.App
 	testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 		return slices.ContainsFunc(m.Outposts, func(row protocol.OutpostInfo) bool {

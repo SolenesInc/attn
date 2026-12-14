@@ -94,7 +94,7 @@ func (m *Monitor) ClassifyStop(transcriptPath string, stop StopClassification) {
 
 	m.recordClassifierStarted(classificationStartTime)
 
-	signals := m.registry.host.Harness(agent).Facts().Signals
+	signals := m.registry.host.Adapter(m.session, agent).Facts().Signals
 	transcriptEnabled, classifierEnabled := signals.StopsReadable, signals.StopsClassified
 
 	decision := classifyPreTranscript(transcriptEnabled, classifierEnabled, stop)

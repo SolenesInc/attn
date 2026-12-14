@@ -224,7 +224,7 @@ impl Sheet<'_> {
                     .key(spot.key("share")),
             ));
         }
-        let harnesses = self.harnesses.iter().filter(|h| h.offered).map(|harness| {
+        let harnesses = crate::harness::catalog::offered(self.harnesses).map(|harness| {
             let id = harness.id.clone();
             let spot = spot.clone();
             attn_ui::system::Segment::new(spot.key(&format!("agent.{id}")), harness.name.clone())

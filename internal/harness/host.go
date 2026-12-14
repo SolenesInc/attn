@@ -33,8 +33,8 @@ type Host interface {
 	ChatTools(s SessionID) (AgentTools, bool)
 	// PluginMCPServers are the MCP servers enabled plugins declare, in priority order.
 	PluginMCPServers() []MCPServer
-	// ExecutableHealth reports whether the harness's executable is installed on this machine, without waiting for the login environment.
-	ExecutableHealth(facts Facts, offered bool) Health
+	// ExecutableHealth reports whether harness id's program exe is installed on this machine, without waiting for the login environment.
+	ExecutableHealth(id ID, exe Executable, offered bool) Health
 	Sessions() HostSessions
 	// Files reads the conversations a harness writes as transcript files.
 	Files() FileConversations
@@ -46,8 +46,8 @@ type Host interface {
 	Clock() Clock
 	// ListenAgentSocket opens the socket at path that attn's agents reach it on.
 	ListenAgentSocket(path string) (net.Listener, error)
-	// Executable resolves the harness's executable on this machine: configured, else its setting, else its login-environment variable, else its default.
-	Executable(facts Facts, configured string) (string, error)
+	// Executable resolves harness id's program exe on this machine: configured, else its setting, else its login-environment variable, else its default.
+	Executable(id ID, exe Executable, configured string) (string, error)
 	RunBinary(ctx context.Context, binary string, args ...string) ([]byte, error)
 	RegisterCron(kind string, interval time.Duration, runOnStart bool, fn func(context.Context) error) (enqueueNow func())
 	Notifications() HostNotifications

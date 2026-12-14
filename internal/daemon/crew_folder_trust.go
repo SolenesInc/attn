@@ -11,7 +11,7 @@ func (d *Daemon) trustCrewHome(member crew.Member, agent, home string) {
 	if strings.TrimSpace(member.CWD) != "" {
 		return
 	}
-	trust, ok := harness.As[harness.Trust](d.harnessOf(agent))
+	trust, ok := harness.As[harness.Trust](d.newSessionAdapter(agent))
 	if !ok {
 		return
 	}

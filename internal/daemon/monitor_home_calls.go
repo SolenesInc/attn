@@ -204,11 +204,11 @@ func (d *Daemon) classifierHarness(agent protocol.SessionAgent) (id harness.ID, 
 
 func (d *Daemon) classifierChoice(ctx context.Context, id harness.ID) harness.ModelChoice {
 	env := "ATTN_" + strings.ToUpper(id) + "_CLASSIFIER_"
-	choice := harness.ModelChoice{Effort: d.factsOrNone(id).Tiers[modeltiers.Light].Effort}
+	choice := harness.ModelChoice{Effort: d.factsOrNone(id, harness.Terminal).Tiers[modeltiers.Light].Effort}
 	if effort := strings.TrimSpace(strings.ToLower(os.Getenv(env + "REASONING_EFFORT"))); effort != "" {
 		choice.Effort = effort
 	}
-	choice.Model = d.resolveTierModel(ctx, id, modeltiers.Light, os.Getenv(env+"MODEL"), d.factsOrNone(id).Tiers[modeltiers.Light].Model)
+	choice.Model = d.resolveTierModel(ctx, id, modeltiers.Light, os.Getenv(env+"MODEL"), d.factsOrNone(id, harness.Terminal).Tiers[modeltiers.Light].Model)
 	return choice
 }
 

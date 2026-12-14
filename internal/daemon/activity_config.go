@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/victorarias/attn/internal/harness"
 	"slices"
 	"strings"
 	"time"
@@ -60,7 +61,7 @@ func (d *Daemon) parseActivityConfig(raw string) (activityConfig, error) {
 	}
 
 	if config.Effort == "" {
-		config.Effort = d.factsOrNone(config.Agent).Tiers[modeltiers.Light].Effort
+		config.Effort = d.factsOrNone(config.Agent, harness.Terminal).Tiers[modeltiers.Light].Effort
 	}
 
 	if !d.knowsHarness(config.Agent) {

@@ -646,8 +646,8 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_
     let mut opencode = built_in_harnesses()[0].clone();
     opencode.id = "opencode".into();
     opencode.name = "OpenCode".into();
-    opencode.chat = true;
-    opencode.options.discovery = true;
+    opencode.terminal.as_mut().unwrap().options.discovery = true;
+    opencode.chat = opencode.terminal.take();
     let daemon = Daemon::scripted().harnesses(vec![opencode]);
     daemon.on("harness_models", |_| {
         message(attn_protocol::HarnessModelsResultMessage {
@@ -735,8 +735,8 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
     let mut opencode = built_in_harnesses()[0].clone();
     opencode.id = "opencode".into();
     opencode.name = "OpenCode".into();
-    opencode.chat = true;
-    opencode.options.discovery = true;
+    opencode.terminal.as_mut().unwrap().options.discovery = true;
+    opencode.chat = opencode.terminal.take();
     let daemon = Daemon::scripted().harnesses(vec![opencode]);
     let listed = |provider: &str, id: &str, name: &str, default_effort: Option<&str>| {
         attn_protocol::HarnessModel {
@@ -921,8 +921,8 @@ fn the_model_chord_of_a_chat_harness_without_accounts_picks_from_its_models_and_
     let mut chat = built_in_harnesses()[0].clone();
     chat.id = "claude-chat".into();
     chat.name = "Claude".into();
-    chat.chat = true;
-    chat.options.discovery = true;
+    chat.terminal.as_mut().unwrap().options.discovery = true;
+    chat.chat = chat.terminal.take();
     let daemon = Daemon::scripted().harnesses(vec![chat]);
     daemon.on("harness_models", |_| {
         let offered = |id: &str, name: &str| attn_protocol::HarnessModel {
@@ -987,7 +987,8 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
     let mut harness = built_in_harnesses()[0].clone();
     harness.id = "opencode".into();
     harness.name = "OpenCode".into();
-    harness.options.discovery = true;
+    harness.terminal.as_mut().unwrap().options.discovery = true;
+    harness.chat = harness.terminal.take();
     let daemon = Daemon::scripted().harnesses(vec![harness]);
     let models = vec![attn_protocol::HarnessModel {
         provider: "openai".into(),
@@ -1446,7 +1447,8 @@ fn working_footer_keeps_queue_beside_stop_guards_post_stop_click_paste_focuses_a
     let mut harness = built_in_harnesses()[0].clone();
     harness.id = "opencode".into();
     harness.name = "OpenCode".into();
-    harness.options.discovery = true;
+    harness.terminal.as_mut().unwrap().options.discovery = true;
+    harness.chat = harness.terminal.take();
     let daemon = Daemon::scripted().harnesses(vec![harness]);
     let models = vec![attn_protocol::HarnessModel {
         provider: "openai".into(),

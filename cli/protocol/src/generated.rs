@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "7d992cefdd2a";
+pub const PROTOCOL_VERSION: &str = "3ce6d2bc61b8";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7134,17 +7134,23 @@ pub type GitOperationStatus = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Harness {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub activity_effort: Option<String>,
-    pub chat: bool,
+    pub chat: Option<HarnessAdapter>,
     pub id: String,
-    pub installation: HarnessInstallation,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<String>,
     pub name: String,
-    pub offered: bool,
-    pub options: HarnessOptions,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<HarnessProvider>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<HarnessAdapter>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HarnessAdapter {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity_effort: Option<String>,
+    pub installation: HarnessInstallation,
+    pub offered: bool,
+    pub options: HarnessOptions,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HarnessCatalogMessage {
@@ -7235,6 +7241,7 @@ pub struct HarnessModel {
 pub struct HarnessModelsMessage {
     pub cmd: String,
     pub harness: String,
+    pub kind: SessionKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh: Option<bool>,
     pub request_id: String,

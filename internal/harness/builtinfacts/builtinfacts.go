@@ -11,43 +11,73 @@ import (
 	"github.com/victorarias/attn/internal/harness/internal/codex"
 )
 
-func FactsFor(id harness.ID) (harness.Facts, bool) {
-	id = strings.TrimSpace(strings.ToLower(id))
-	for _, f := range allFacts() {
-		if f.ID == id {
-			return f, true
+type builtin struct {
+	harness  harness.Harness
+	adapters map[harness.Kind]harness.AdapterFacts
+}
+
+// NewSessionAdapter is what the adapter a new session of the built-in harness id runs in states: its terminal
+// adapter's, else its chat adapter's.
+func NewSessionAdapter(id harness.ID) (harness.AdapterFacts, bool) {
+	b, ok := find(id)
+	for _, kind := range harness.Kinds {
+		if facts, has := b.adapters[kind]; ok && has {
+			return facts, true
 		}
 	}
-	return harness.Facts{}, false
+	return harness.AdapterFacts{}, false
+}
+
+// Adapter is what the built-in harness id's adapter for sessions of kind states, when it has one.
+func Adapter(id harness.ID, kind harness.Kind) (harness.AdapterFacts, bool) {
+	b, ok := find(id)
+	facts, has := b.adapters[kind]
+	return facts, ok && has
 }
 
 func Has(id harness.ID) bool {
-	_, ok := FactsFor(id)
+	_, ok := find(id)
 	return ok
 }
 
 func IDs() []harness.ID {
-	all := allFacts()
+	all := builtins()
 	ids := make([]harness.ID, len(all))
-	for i, f := range all {
-		ids[i] = f.ID
+	for i, b := range all {
+		ids[i] = b.harness.ID
 	}
 	return ids
 }
 
-func allFacts() []harness.Facts {
-	facts := []harness.Facts{claude.Facts(), codex.Facts()}
-	for _, def := range acpdef.Definitions {
-		facts = append(facts, def.Facts())
+func find(id harness.ID) (builtin, bool) {
+	id = strings.TrimSpace(strings.ToLower(id))
+	for _, b := range builtins() {
+		if b.harness.ID == id {
+			return b, true
+		}
 	}
-	return facts
+	return builtin{}, false
 }
 
+func builtins() []builtin {
+	all := []builtin{
+		{claude.Harness(), map[harness.Kind]harness.AdapterFacts{harness.Terminal: claude.Facts()}},
+		{codex.Harness(), map[harness.Kind]harness.AdapterFacts{harness.Terminal: codex.Facts()}},
+	}
+	for _, def := range acpdef.Definitions {
+		all = append(all, builtin{def.Harness(), map[harness.Kind]harness.AdapterFacts{harness.Chat: def.Facts()}})
+	}
+	return all
+}
+
+// CallerEnvs are the environment variables every built-in adapter's server sets for its tool callers.
 func CallerEnvs() []harness.CallerEnv {
 	var callers []harness.CallerEnv
-	for _, f := range allFacts() {
-		if caller := f.Caller; caller != (harness.CallerEnv{}) {
-			callers = append(callers, caller)
+	for _, b := range builtins() {
+		for _, facts := range b.adapters {
+			if caller := facts.Caller; caller != (harness.CallerEnv{}) {
+				callers = append(callers, caller)
+			}
 		}
 	}
 	return callers

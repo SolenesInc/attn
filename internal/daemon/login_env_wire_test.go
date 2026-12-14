@@ -110,7 +110,7 @@ func TestTheDaemonAnswersWhileTheLoginShellRuns(t *testing.T) {
 	app := w.App()
 
 	initialCatalog := testworld.Await(app, protocol.EventHarnessCatalog, func(protocol.HarnessCatalogMessage) bool { return true })
-	if got, ok := testworld.FindHarness(initialCatalog.Harnesses, "claude"); !ok || got.Installation != protocol.HarnessInstallationChecking || !got.Available() {
+	if got, ok := testworld.FindHarness(initialCatalog.Harnesses, "claude"); !ok || got.Terminal == nil || got.Terminal.Installation != protocol.HarnessInstallationChecking || !got.Terminal.Available() {
 		t.Fatalf("initial harness_catalog carries claude=%+v during the capture, want checking and available", got)
 	}
 
@@ -135,9 +135,9 @@ func TestTheDaemonAnswersWhileTheLoginShellRuns(t *testing.T) {
 
 	settled := testworld.AwaitSince(app, mark, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
 		h, ok := testworld.FindHarness(m.Harnesses, "claude")
-		return ok && h.Installation == protocol.HarnessInstallationInstalled
+		return ok && h.Terminal != nil && h.Terminal.Installation == protocol.HarnessInstallationInstalled
 	})
-	if got, ok := testworld.FindHarness(settled.Harnesses, "codex"); !ok || got.Installation != protocol.HarnessInstallationMissing {
+	if got, ok := testworld.FindHarness(settled.Harnesses, "codex"); !ok || got.Terminal == nil || got.Terminal.Installation != protocol.HarnessInstallationMissing {
 		t.Fatalf("harness_catalog after the capture carries codex=%+v, want missing", got)
 	}
 
@@ -171,7 +171,7 @@ func TestAClientWhoseInitialStateRacesTheCaptureEndsUpWithTheAnswer(t *testing.T
 	built.Await()
 	settled := func(m protocol.HarnessCatalogMessage) bool {
 		h, ok := testworld.FindHarness(m.Harnesses, "claude")
-		return ok && h.Installation == protocol.HarnessInstallationInstalled
+		return ok && h.Terminal != nil && h.Terminal.Installation == protocol.HarnessInstallationInstalled
 	}
 	shell.release()
 	testworld.Await(app, protocol.EventHarnessCatalog, settled)
@@ -180,7 +180,7 @@ func TestAClientWhoseInitialStateRacesTheCaptureEndsUpWithTheAnswer(t *testing.T
 
 	testworld.AwaitSince[protocol.InitialStateMessage](app, mark, protocol.EventInitialState, nil)
 	initial := testworld.AwaitSince[protocol.HarnessCatalogMessage](app, mark, protocol.EventHarnessCatalog, nil)
-	if got, ok := testworld.FindHarness(initial.Harnesses, "claude"); !ok || got.Installation != protocol.HarnessInstallationChecking {
+	if got, ok := testworld.FindHarness(initial.Harnesses, "claude"); !ok || got.Terminal == nil || got.Terminal.Installation != protocol.HarnessInstallationChecking {
 		t.Fatalf("the paused harness_catalog carries claude=%+v, want the checking it was built with", got)
 	}
 	testworld.AwaitSince(app, mark, protocol.EventHarnessCatalog, settled)
@@ -301,7 +301,7 @@ func plugWorldBehindALoginShell(t *testing.T) (*world, *blockedLoginShell) {
 	writeCrewHomes(t, w)
 	shell := installBlockedLoginShell(t, w)
 	w.start()
-	awaitHarnessOffered(w.App(), "plug")
+	awaitTerminalOffered(w.App(), "plug")
 	return w, shell
 }
 
@@ -643,7 +643,7 @@ func TestAHarnessOnlyTheLoginPathHasStaysSelectableAfterAFailedCapture(t *testin
 	shell.release()
 	testworld.AwaitSince(app, mark, protocol.EventNotificationsUpdated, func(m protocol.NotificationsUpdatedMessage) bool { return m.UnreadCount == 1 })
 	afterFail := testworld.Await(w.AppOn(""), protocol.EventHarnessCatalog, func(protocol.HarnessCatalogMessage) bool { return true })
-	if got, ok := testworld.FindHarness(afterFail.Harnesses, "claude"); !ok || got.Installation != protocol.HarnessInstallationChecking {
+	if got, ok := testworld.FindHarness(afterFail.Harnesses, "claude"); !ok || got.Terminal == nil || got.Terminal.Installation != protocol.HarnessInstallationChecking {
 		t.Fatalf("after a failed capture a harness outside the bare PATH reads claude=%+v, want checking, so the app still offers the launch that tries again", got)
 	}
 
@@ -654,7 +654,7 @@ func TestAHarnessOnlyTheLoginPathHasStaysSelectableAfterAFailedCapture(t *testin
 	}
 	testworld.AwaitSince(app, mark, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
 		h, ok := testworld.FindHarness(m.Harnesses, "claude")
-		return ok && h.Installation == protocol.HarnessInstallationInstalled
+		return ok && h.Terminal != nil && h.Terminal.Installation == protocol.HarnessInstallationInstalled
 	})
 	if got := shell.captureCount(); got != 2 {
 		t.Fatalf("the login shell ran %d captures, want the failed one and the one the launch waited for", got)

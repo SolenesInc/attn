@@ -176,8 +176,8 @@ func (d *Daemon) sessionHasLiveWorker(sessionID protocol.SessionID) bool {
 	return d.sessionLive(context.Background(), sessionID)
 }
 
-func (d *Daemon) agentSupportsChiefReload(agent string) bool {
-	options := d.factsOrNone(agent).Options
+func (d *Daemon) agentSupportsChiefReload(agent string, kind harness.Kind) bool {
+	options := d.factsOrNone(agent, kind).Options
 	return options.LaunchInstructions && options.Resume
 }
 
@@ -203,7 +203,7 @@ func (d *Daemon) reloadSessionAgent(sessionID protocol.SessionID) {
 		return
 	}
 	agent := session.Agent
-	if !d.agentSupportsChiefReload(agent) {
+	if !d.agentSupportsChiefReload(agent, session.Kind) {
 		d.logf("reload: agent %q for session %s has no chief-guidance launch path; skipping", agent, sessionID)
 		return
 	}
@@ -320,7 +320,7 @@ func (d *Daemon) executePreparedSessionReload(sessionID protocol.SessionID, opts
 	previousLifetime := d.lifetime(sessionID)
 	if opts.Agent != protocol.AgentShellValue {
 		var err error
-		planned, err = d.harnessOf(opts.Agent).Plan(harness.LaunchRequest{Reason: harness.Reload, Session: sessionID, Terminal: opts.ID, Lifetime: previousLifetime, Conversation: opts.ResumeSessionID, Picker: opts.ResumePicker})
+		planned, err = d.adapterOf(opts.Agent, d.kindOf(sessionID, opts.Agent)).Plan(harness.LaunchRequest{Reason: harness.Reload, Session: sessionID, Terminal: opts.ID, Lifetime: previousLifetime, Conversation: opts.ResumeSessionID, Picker: opts.ResumePicker})
 		if err != nil {
 			return nil, err
 		}
@@ -382,7 +382,7 @@ func (d *Daemon) announceReload(sessionID protocol.SessionID, opts ptybackend.Sp
 func (d *Daemon) recordReload(sessionID protocol.SessionID, opts ptybackend.SpawnOptions) {
 	intent := launchIntentFromSpawnOptions(opts)
 	intent.Asks = d.launchedWithAsks(sessionID)
-	intent.AgentTools = d.carriesAgentTools(string(opts.Agent))
+	intent.AgentTools = d.carriesAgentTools(string(opts.Agent), d.kindOf(sessionID, opts.Agent))
 	d.launchVentIntent(sessionID).applyTo(&intent)
 	if prior, ok := d.store.LaunchIntent(sessionID); ok {
 		intent.Command = prior.Command
@@ -461,7 +461,7 @@ func (d *Daemon) buildReloadSpawnOptionsFromLaunchParams(session *protocol.Sessi
 		if err != nil {
 			return ptybackend.SpawnOptions{}, fmt.Errorf("agent %q is not available", session.Agent)
 		}
-		agent = h.Facts().ID
+		agent = h.ID
 	}
 	resumeSessionID := d.resumeTarget(agent, sessionID, "")
 	if resumeSessionID != "" {

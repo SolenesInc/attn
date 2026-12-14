@@ -215,7 +215,7 @@ func claudeShortSession(id protocol.SessionID) string {
 }
 
 func (m *claudeMod) claudeVersionLabel() string {
-	binary, err := m.host.Executable(Facts(), "")
+	binary, err := m.host.Executable(claudeID, Facts().Executable, "")
 	if err != nil {
 		return claudeVersionUnknown
 	}

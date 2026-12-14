@@ -321,7 +321,7 @@ func TestChiefSetupPicksTheProfilesNotebookFolderAndMovesTheChiefsHomeThere(t *t
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	chief := profileChief(t, w)
-	if !awaitHarnessOffered(app, "claude").Options.LaunchInstructions {
+	if !awaitTerminalOffered(app, "claude").Options.LaunchInstructions {
 		t.Fatal("claude launch_instructions = false, want true so setup offers Claude Code")
 	}
 	root := w.Path("work-notebook")

@@ -123,8 +123,8 @@ func (d *Daemon) agentToolsServed() bool {
 	return d.agentKey.err == nil
 }
 
-func (d *Daemon) carriesAgentTools(agent string) bool {
-	return d.agentToolsServed() && d.factsOrNone(agent).AgentTools
+func (d *Daemon) carriesAgentTools(agent string, kind harness.Kind) bool {
+	return d.agentToolsServed() && d.factsOrNone(agent, kind).AgentTools
 }
 
 func (d *Daemon) sessionCarriesAgentTools(id protocol.SessionID) bool {
@@ -144,7 +144,7 @@ func (d *Daemon) addressCarriesAgentTools(a who.Address) bool {
 		return false
 	}
 	member, _, err := d.crewMember(memberID)
-	return err == nil && d.carriesAgentTools(member.Harness())
+	return err == nil && d.carriesAgentTools(member.Harness(), d.newSessionKind(member.Harness()))
 }
 
 func (d *Daemon) agentToolsFor(c agentCredential) *harness.AgentTools {

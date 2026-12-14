@@ -9,13 +9,13 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func awaitHarnessOffered(app *testworld.Peer, agent string) protocol.Harness {
+func awaitTerminalOffered(app *testworld.Peer, agent string) protocol.HarnessAdapter {
 	app.T.Helper()
-	var found protocol.Harness
+	var found protocol.HarnessAdapter
 	testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
 		h, ok := testworld.FindHarness(m.Harnesses, agent)
-		if ok && h.Offered && h.Installation == protocol.HarnessInstallationInstalled {
-			found = h
+		if ok && h.Terminal != nil && h.Terminal.Offered && h.Terminal.Installation == protocol.HarnessInstallationInstalled {
+			found = *h.Terminal
 			return true
 		}
 		return false
@@ -27,7 +27,7 @@ func TestAPluginDriverWithoutResumeIsRefusedANamedConversation(t *testing.T) {
 	t.Setenv(fakeagent.PlugWithoutResumeEnv, "1")
 	w := newWorld(t, fakeagent.Plug)
 	app := w.App()
-	if awaitHarnessOffered(app, "plug").Options.Resume {
+	if awaitTerminalOffered(app, "plug").Options.Resume {
 		t.Fatal("the app sees plug resume = true, want false from a driver registered without resume")
 	}
 	refused := refuseSpawnLikeTheApp(w, app, fakeagent.Plug, w.Path("named-conversation"), func(m *protocol.SpawnSessionMessage) {
@@ -44,7 +44,7 @@ func TestAPluginSessionFollowsItsDriversReportsAndResumesItsConversationAfterItE
 	t.Setenv(fakeagent.PlugCapabilitiesEnv, "resume_availability=false")
 	w := newWorld(t, fakeagent.Plug)
 	app := w.App()
-	awaitHarnessOffered(app, "plug")
+	awaitTerminalOffered(app, "plug")
 	cwd := w.Path("shop")
 	session := w.Spawn(app, fakeagent.Plug, cwd, func(m *protocol.SpawnSessionMessage) {
 		m.InitialPrompt = protocol.Ptr("price the checkout")
@@ -86,7 +86,7 @@ func TestAPluginSessionFollowsItsDriversReportsAndResumesItsConversationAfterItE
 func TestAPluginDriverPublishesItsCapabilitiesAndIsRefusedLaunchesBeyondThem(t *testing.T) {
 	w := newWorld(t, fakeagent.Plug)
 	app := w.App()
-	plug := awaitHarnessOffered(app, "plug")
+	plug := awaitTerminalOffered(app, "plug")
 	if !plug.Options.InitialPrompt || !plug.Options.Resume || plug.Options.ModelPin || plug.Options.EffortPin {
 		t.Errorf("the app sees plug options %+v, want initial_prompt and resume without model or effort pins", plug.Options)
 	}

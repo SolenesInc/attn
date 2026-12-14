@@ -2619,9 +2619,11 @@ fn settings_chat_accounts(dark: bool) {
             list.push(attn_protocol::Harness {
                 id: "opencode".into(),
                 name: "OpenCode".into(),
-                installation: "installed".into(),
-                offered: true,
-                chat: true,
+                chat: Some(attn_protocol::HarnessAdapter {
+                    installation: "installed".into(),
+                    offered: true,
+                    ..attn_protocol::HarnessAdapter::default()
+                }),
                 ..Default::default()
             });
             daemon.set_harnesses(list);
@@ -2692,7 +2694,7 @@ fn settings_agents_missing_hovered(dark: bool) {
         |_| {},
         |daemon| {
             let mut list = attn_testkit::built_in_harnesses();
-            list[0].installation = "missing".into();
+            list[0].terminal.as_mut().unwrap().installation = "missing".into();
             daemon.set_harnesses(list);
         },
     );
@@ -3806,12 +3808,15 @@ fn launcher_missing_harness(dark: bool) {
                         .map(|id| Harness {
                             id: (*id).into(),
                             name: (*id).into(),
-                            installation: if *id == "codex" {
-                                "installed"
-                            } else {
-                                "missing"
-                            }
-                            .into(),
+                            terminal: Some(attn_protocol::HarnessAdapter {
+                                installation: if *id == "codex" {
+                                    "installed"
+                                } else {
+                                    "missing"
+                                }
+                                .into(),
+                                ..attn_protocol::HarnessAdapter::default()
+                            }),
                             ..Harness::default()
                         })
                         .collect(),
@@ -3902,7 +3907,10 @@ fn launcher_outposts_from(dark: bool, inline: bool, typed: Option<&str>, relayin
                         .map(|id| Harness {
                             id: (*id).into(),
                             name: (*id).into(),
-                            installation: "installed".into(),
+                            terminal: Some(attn_protocol::HarnessAdapter {
+                                installation: "installed".into(),
+                                ..attn_protocol::HarnessAdapter::default()
+                            }),
                             ..Harness::default()
                         })
                         .collect(),
@@ -6011,20 +6019,22 @@ fn background_provider_picker(dark: bool) {
             |_| {},
             |daemon| {
                 let mut list = attn_testkit::built_in_harnesses();
-                list[1].installation = "missing".into();
+                list[1].terminal.as_mut().unwrap().installation = "missing".into();
                 list.push(attn_protocol::Harness {
                     id: "opencode".into(),
                     name: "OpenCode".into(),
-                    installation: "installed".into(),
-                    offered: true,
-                    chat: true,
-                    options: attn_protocol::HarnessOptions {
-                        discovery: true,
-                        model_pin: true,
-                        effort_pin: true,
-                        one_shot: true,
-                        ..attn_protocol::HarnessOptions::default()
-                    },
+                    chat: Some(attn_protocol::HarnessAdapter {
+                        installation: "installed".into(),
+                        offered: true,
+                        options: attn_protocol::HarnessOptions {
+                            discovery: true,
+                            model_pin: true,
+                            effort_pin: true,
+                            one_shot: true,
+                            ..attn_protocol::HarnessOptions::default()
+                        },
+                        ..attn_protocol::HarnessAdapter::default()
+                    }),
                     ..Default::default()
                 });
                 daemon.set_harnesses(list);
@@ -6491,20 +6501,23 @@ fn settings_smallest_pages(dark: bool) {
         |_| {},
         |daemon| {
             let mut list = attn_testkit::built_in_harnesses();
-            list[0].installation = "checking".into();
-            list[1].installation = "missing".into();
+            list[0].terminal.as_mut().unwrap().installation = "checking".into();
+            list[1].terminal.as_mut().unwrap().installation = "missing".into();
             list.push(Harness {
                 id: "snipe".into(),
                 name: "Engineering observability staging review agent with a long name".into(),
-                installation: "installed".into(),
-                offered: true,
-                options: attn_protocol::HarnessOptions {
-                    initial_prompt: true,
-                    model_pin: true,
-                    effort_pin: true,
-                    discovery: true,
-                    ..attn_protocol::HarnessOptions::default()
-                },
+                terminal: Some(attn_protocol::HarnessAdapter {
+                    installation: "installed".into(),
+                    offered: true,
+                    options: attn_protocol::HarnessOptions {
+                        initial_prompt: true,
+                        model_pin: true,
+                        effort_pin: true,
+                        discovery: true,
+                        ..attn_protocol::HarnessOptions::default()
+                    },
+                    ..attn_protocol::HarnessAdapter::default()
+                }),
                 ..Harness::default()
             });
             daemon.set_harnesses(list);
@@ -6656,15 +6669,18 @@ fn settings_smallest_pages(dark: bool) {
             list.push(Harness {
                 id: "plug".into(),
                 name: "Build `東京` _staging_ *driver*".into(),
-                installation: "installed".into(),
-                offered: true,
-                options: attn_protocol::HarnessOptions {
-                    initial_prompt: true,
-                    model_pin: true,
-                    effort_pin: true,
-                    discovery: true,
-                    ..attn_protocol::HarnessOptions::default()
-                },
+                terminal: Some(attn_protocol::HarnessAdapter {
+                    installation: "installed".into(),
+                    offered: true,
+                    options: attn_protocol::HarnessOptions {
+                        initial_prompt: true,
+                        model_pin: true,
+                        effort_pin: true,
+                        discovery: true,
+                        ..attn_protocol::HarnessOptions::default()
+                    },
+                    ..attn_protocol::HarnessAdapter::default()
+                }),
                 ..Harness::default()
             });
             daemon.set_harnesses(list);
@@ -9387,15 +9403,17 @@ fn chat_model_picker(dark: bool) {
                 list.push(attn_protocol::Harness {
                     id: "opencode".into(),
                     name: "OpenCode".into(),
-                    installation: "installed".into(),
-                    offered: true,
-                    chat: true,
-                    options: attn_protocol::HarnessOptions {
-                        discovery: true,
-                        model_pin: true,
-                        effort_pin: true,
-                        ..attn_protocol::HarnessOptions::default()
-                    },
+                    chat: Some(attn_protocol::HarnessAdapter {
+                        installation: "installed".into(),
+                        offered: true,
+                        options: attn_protocol::HarnessOptions {
+                            discovery: true,
+                            model_pin: true,
+                            effort_pin: true,
+                            ..attn_protocol::HarnessOptions::default()
+                        },
+                        ..attn_protocol::HarnessAdapter::default()
+                    }),
                     ..Default::default()
                 });
                 daemon.set_harnesses(list);
@@ -9564,15 +9582,17 @@ fn offer_opencode(daemon: &Daemon) {
     list.push(attn_protocol::Harness {
         id: "opencode".into(),
         name: "OpenCode".into(),
-        installation: "installed".into(),
-        offered: true,
-        chat: true,
-        options: attn_protocol::HarnessOptions {
-            discovery: true,
-            model_pin: true,
-            effort_pin: true,
-            ..attn_protocol::HarnessOptions::default()
-        },
+        chat: Some(attn_protocol::HarnessAdapter {
+            installation: "installed".into(),
+            offered: true,
+            options: attn_protocol::HarnessOptions {
+                discovery: true,
+                model_pin: true,
+                effort_pin: true,
+                ..attn_protocol::HarnessOptions::default()
+            },
+            ..attn_protocol::HarnessAdapter::default()
+        }),
         ..Default::default()
     });
     daemon.set_harnesses(list);

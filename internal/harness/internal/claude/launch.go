@@ -13,7 +13,7 @@ import (
 func (h claudeHarness) Launch(_ context.Context, req harness.LaunchRequest) (harness.Command, error) {
 	configured, executable := "", claudeExplicitExecutable(req)
 	if executable == "" {
-		configured = strings.TrimSpace(h.host.Setting(setting.Executable.For(h.Facts().ID)))
+		configured = strings.TrimSpace(h.host.Setting(setting.Executable.For(claudeID)))
 		executable = configured
 	}
 	if err := h.settleFolderTrust(req); err != nil {
@@ -26,11 +26,11 @@ func (h claudeHarness) Launch(_ context.Context, req harness.LaunchRequest) (har
 	pluginMCP := h.host.PluginMCPServers()
 	mod, err := h.mod.forLaunch(req.Terminal)
 	if err != nil {
-		return harness.Command{}, fmt.Errorf("launch %s: %w", h.Facts().ID, err)
+		return harness.Command{}, fmt.Errorf("launch %s: %w", claudeID, err)
 	}
 	command, err := h.directCommand(req, executable, tools, pluginMCP, mod)
 	if err != nil {
-		return harness.Command{}, fmt.Errorf("prepare %s launch: %w", h.Facts().ID, err)
+		return harness.Command{}, fmt.Errorf("prepare %s launch: %w", claudeID, err)
 	}
 	command.Executable = configured
 	command.TitleSignals = h.Facts().Signals.Titles

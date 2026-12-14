@@ -36,7 +36,7 @@ func (h *stubHost) Setting(s *setting.Setting) string {
 
 func (*stubHost) Terminals() harness.HostTerminals { return nil }
 
-func (*stubHost) ExecutableHealth(_ harness.Facts, offered bool) harness.Health {
+func (*stubHost) ExecutableHealth(_ harness.ID, _ harness.Executable, offered bool) harness.Health {
 	return harness.Health{Offered: offered}
 }
 
@@ -49,8 +49,14 @@ func (*stubHost) RegisterProfileSnapshot(harness.ProfileSnapshot) func(...string
 
 type capabilityRow struct {
 	label  string
-	cell   func(harness.Harness) string
+	cell   func(column) string
 	plugin string
+}
+
+type column struct {
+	harness harness.Harness
+	kind    harness.Kind
+	adapter harness.Adapter
 }
 
 func main() {
@@ -89,10 +95,16 @@ func generate(path string) error {
 	host := &stubHost{}
 	harnesses := builtin.All(func(string) harness.Host { return host }, builtin.Chats{})
 	slices.SortFunc(harnesses, func(a, b harness.Harness) int {
-		return strings.Compare(a.Facts().ID, b.Facts().ID)
+		return strings.Compare(a.ID, b.ID)
 	})
+	var columns []column
+	for _, h := range harnesses {
+		for kind, a := range h.Adapters() {
+			columns = append(columns, column{h, kind, a})
+		}
+	}
 
-	table := renderTable(host, harnesses)
+	table := renderTable(host, columns)
 	updated := content[:start+len(beginMarker)] + "\n" + table + content[end:]
 	if bytes.Equal(raw, []byte(updated)) {
 		return nil
@@ -100,14 +112,14 @@ func generate(path string) error {
 	return os.WriteFile(path, []byte(updated), 0o644)
 }
 
-func renderTable(host *stubHost, harnesses []harness.Harness) string {
+func renderTable(host *stubHost, columns []column) string {
 	ctx := context.Background()
 	rows := []capabilityRow{
 		{
 			label: "Offered by default",
-			cell: func(h harness.Harness) string {
+			cell: func(c column) string {
 				host.lastSetting = ""
-				if h.Health(ctx).Offered {
+				if c.adapter.Health(ctx).Offered {
 					return "Yes"
 				}
 				if host.lastSetting != "" {
@@ -119,29 +131,29 @@ func renderTable(host *stubHost, harnesses []harness.Harness) string {
 		},
 		{
 			label: "Executable setting",
-			cell: func(h harness.Harness) string {
-				f := h.Facts()
-				if f.Executable.Default == "" {
+			cell: func(c column) string {
+				exe := c.adapter.Facts().Executable
+				if exe.Default == "" {
 					return "No"
 				}
-				return fmt.Sprintf("`%s_executable` (`%s`, default `%s`)", f.ID, f.Executable.Env, f.Executable.Default)
+				return fmt.Sprintf("`%s_executable` (`%s`, default `%s`)", c.harness.ID, exe.Env, exe.Default)
 			},
 			plugin: "Owned by plugin (optional `<harness>_executable`)",
 		},
 		{
 			label:  "Resume closed session",
-			cell:   func(h harness.Harness) string { return yesNo(h.Facts().Options.Resume) },
+			cell:   func(c column) string { return yesNo(c.adapter.Facts().Options.Resume) },
 			plugin: "Declared (`resume`)",
 		},
 		{
 			label:  "YOLO approval bypass",
-			cell:   func(h harness.Harness) string { return yesNo(h.Facts().Options.Yolo) },
+			cell:   func(c column) string { return yesNo(c.adapter.Facts().Options.Yolo) },
 			plugin: "Declared (`yolo`)",
 		},
 		{
 			label: "Auto-approve",
-			cell: func(h harness.Harness) string {
-				opts := h.Facts().Options
+			cell: func(c column) string {
+				opts := c.adapter.Facts().Options
 				if !opts.AutoApprove {
 					return "No"
 				}
@@ -154,61 +166,61 @@ func renderTable(host *stubHost, harnesses []harness.Harness) string {
 		},
 		{
 			label:  "Automation executable override",
-			cell:   func(h harness.Harness) string { return yesNo(h.Facts().Options.AutomationExecutable) },
+			cell:   func(c column) string { return yesNo(c.adapter.Facts().Options.AutomationExecutable) },
 			plugin: "No",
 		},
 		{
 			label:  "Initial prompt and delegation",
-			cell:   func(h harness.Harness) string { return yesNo(h.Facts().Options.InitialPrompt) },
+			cell:   func(c column) string { return yesNo(c.adapter.Facts().Options.InitialPrompt) },
 			plugin: "Declared (`initial_prompt`)",
 		},
 		{
 			label:  "Launch guidance",
-			cell:   func(h harness.Harness) string { return yesNo(h.Facts().Options.LaunchInstructions) },
+			cell:   func(c column) string { return yesNo(c.adapter.Facts().Options.LaunchInstructions) },
 			plugin: "Declared (`launch_instructions`)",
 		},
 		{
 			label:  "Model pin",
-			cell:   func(h harness.Harness) string { return yesNo(h.Facts().Options.ModelPin) },
+			cell:   func(c column) string { return yesNo(c.adapter.Facts().Options.ModelPin) },
 			plugin: "Declared (`model_pin`)",
 		},
 		{
 			label:  "Effort pin",
-			cell:   func(h harness.Harness) string { return yesNo(h.Facts().Options.EffortPin) },
+			cell:   func(c column) string { return yesNo(c.adapter.Facts().Options.EffortPin) },
 			plugin: "Declared (`effort_pin`)",
 		},
 		{
 			label:  "Model discovery",
-			cell:   func(h harness.Harness) string { return yesNo(h.Facts().ModelDiscovery) },
+			cell:   func(c column) string { return yesNo(c.adapter.Facts().ModelDiscovery) },
 			plugin: "Declared (`model_discovery`)",
 		},
 		{
 			label:  "Context window cap",
-			cell:   func(h harness.Harness) string { return yesNo(h.Facts().Options.ContextCap) },
+			cell:   func(c column) string { return yesNo(c.adapter.Facts().Options.ContextCap) },
 			plugin: "No",
 		},
 		{
 			label:  "Automation advisor model",
-			cell:   func(h harness.Harness) string { return yesNo(h.Facts().Options.Advisor) },
+			cell:   func(c column) string { return yesNo(c.adapter.Facts().Options.Advisor) },
 			plugin: "No",
 		},
 		{
 			label: "One-shot calls (background tasks and `attn model`)",
-			cell: func(h harness.Harness) string {
-				_, ok := harness.As[harness.OneShot](h)
+			cell: func(c column) string {
+				_, ok := harness.As[harness.OneShot](c.adapter)
 				return yesNo(ok)
 			},
 			plugin: "No",
 		},
 		{
 			label:  "Session activity lines",
-			cell:   func(h harness.Harness) string { return yesNo(h.Facts().Activity) },
+			cell:   func(c column) string { return yesNo(c.adapter.Facts().Activity) },
 			plugin: "No",
 		},
 		{
 			label: "Lost-terminal state recovery",
-			cell: func(h harness.Harness) string {
-				if h.Facts().Recovery == harness.ByServer {
+			cell: func(c column) string {
+				if c.adapter.Facts().Recovery == harness.ByServer {
 					return "From server"
 				}
 				return "From terminal claims"
@@ -217,8 +229,8 @@ func renderTable(host *stubHost, harnesses []harness.Harness) string {
 		},
 		{
 			label: "Folder trust pre-check",
-			cell: func(h harness.Harness) string {
-				_, ok := harness.As[harness.Trust](h)
+			cell: func(c column) string {
+				_, ok := harness.As[harness.Trust](c.adapter)
 				return yesNo(ok)
 			},
 			plugin: "No",
@@ -227,21 +239,21 @@ func renderTable(host *stubHost, harnesses []harness.Harness) string {
 
 	var b strings.Builder
 	b.WriteString("| Capability |")
-	for _, h := range harnesses {
-		fmt.Fprintf(&b, " %s |", h.Facts().DisplayName)
+	for _, c := range columns {
+		fmt.Fprintf(&b, " %s (%s) |", c.harness.DisplayName, c.kind)
 	}
 	b.WriteString(" Plugin harness |\n")
 
 	b.WriteString("|---|")
-	for range harnesses {
+	for range columns {
 		b.WriteString("---|")
 	}
 	b.WriteString("---|\n")
 
 	for _, row := range rows {
 		fmt.Fprintf(&b, "| %s |", row.label)
-		for _, h := range harnesses {
-			fmt.Fprintf(&b, " %s |", row.cell(h))
+		for _, c := range columns {
+			fmt.Fprintf(&b, " %s |", row.cell(c))
 		}
 		fmt.Fprintf(&b, " %s |\n", row.plugin)
 	}

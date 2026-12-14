@@ -363,7 +363,7 @@ func (d *Daemon) refine(ctx context.Context, profile string, s livedoc.Suggestio
 	}
 	call.profile = profile
 	tier := editorRefineTiers[action]
-	facts := d.factsOrNone(name).Tiers[tier]
+	facts := d.factsOrNone(name, harness.Terminal).Tiers[tier]
 	model := d.resolveTierModel(ctx, name, tier, "", facts.Model)
 	author.Harness, author.Name = name, model
 	var asked prompts.Values

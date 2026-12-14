@@ -194,7 +194,7 @@ func TestRetryOfAnExistingBranchCheckoutAfterAFailedAfterHookRunsTheHookAgainAnd
 func TestARetryWithAnotherHarnessGoesOnInTheWorktreeTheLaunchMadeAndRunsItsFailedHookAgain(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Plug)
 	app := w.App()
-	awaitHarnessOffered(app, "plug")
+	awaitTerminalOffered(app, "plug")
 	repo := newRepo(t, "shop")
 	path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
 	deps := connectPlugin(t, w, "deps", "worktree.after_create")
@@ -333,7 +333,7 @@ func TestClosingAFailedWorktreeLaunchRemovesItsWorktreeAndBranchWithWhatItsHooks
 func TestClosingAFailedStartThatAdoptedAnExistingWorktreeKeepsIt(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Plug)
 	app := w.App()
-	awaitHarnessOffered(app, "plug")
+	awaitTerminalOffered(app, "plug")
 	repo := newRepo(t, "shop")
 	pluginWorktreeOrigin(t, repo, "feature/remote")
 	path := filepath.Join(filepath.Dir(repo), "shop--feature-remote")

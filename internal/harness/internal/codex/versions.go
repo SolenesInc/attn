@@ -26,7 +26,7 @@ const (
 )
 
 func (r *codexShared) binary(configured string) (string, error) {
-	return r.host.Executable(r.facts(), configured)
+	return r.host.Executable(codexID, r.facts().Executable, configured)
 }
 
 func codexReleaseVersion(version string) bool {

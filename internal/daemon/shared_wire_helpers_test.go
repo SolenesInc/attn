@@ -96,7 +96,7 @@ func launchGuidance(t *testing.T, w *world, run *fakeagent.Run) string {
 
 func awaitAgentAvailable(p *testworld.Peer, agent string) {
 	p.T.Helper()
-	awaitHarnessOffered(p, agent)
+	awaitTerminalOffered(p, agent)
 }
 
 func withIDPrefix(prefix string) func(*protocol.SpawnSessionMessage) {

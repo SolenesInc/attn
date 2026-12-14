@@ -82,12 +82,15 @@ fn harness_item(id: &str, name: &str, installation: &str, yolo: bool) -> Harness
     Harness {
         id: id.into(),
         name: name.into(),
-        installation: installation.into(),
-        offered: true,
-        options: attn_protocol::HarnessOptions {
-            yolo,
-            ..attn_protocol::HarnessOptions::default()
-        },
+        terminal: Some(attn_protocol::HarnessAdapter {
+            installation: installation.into(),
+            offered: true,
+            options: attn_protocol::HarnessOptions {
+                yolo,
+                ..attn_protocol::HarnessOptions::default()
+            },
+            ..attn_protocol::HarnessAdapter::default()
+        }),
         ..Harness::default()
     }
 }

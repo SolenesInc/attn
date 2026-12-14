@@ -93,7 +93,7 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
   wheel-downs in one write moved 54. `CLAUDE_CODE_SCROLL_SPEED` sets the base
   step and `wheelScrollAccelerationEnabled: false` stops the speed-up.
   ctrl+End (`\x1b[1;5F`) is bound to `scroll:bottom` and returns to the latest
-  output exactly, keeping the composer's draft, so `Facts.ScrollToBottom`
+  output exactly, keeping the composer's draft, so `AdapterFacts.ScrollToBottom`
   names it `[2.1.332]`.
 
 ## Skills

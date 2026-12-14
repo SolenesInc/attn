@@ -211,8 +211,8 @@ func (d *Daemon) launchHarnessName(req *spawnRequest) string {
 	if req.hasPluginDriver && req.pluginDriver.DisplayName != "" {
 		return req.pluginDriver.DisplayName
 	}
-	if h, err := d.harness(req.agent); err == nil && h.Facts().DisplayName != "" {
-		return h.Facts().DisplayName
+	if h, err := d.harness(req.agent); err == nil && h.DisplayName != "" {
+		return h.DisplayName
 	}
 	return req.agent
 }
@@ -284,9 +284,9 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 }
 
 func (d *Daemon) launchKind(req *spawnRequest) (protocol.SessionKind, error) {
-	runs := protocol.SessionKindTerminal
-	if !req.isShell && d.factsOrNone(req.agent).Chat {
-		runs = protocol.SessionKindChat
+	runs := harness.Terminal
+	if !req.isShell {
+		runs = d.newSessionKind(req.agent)
 	}
 	session := d.store.Get(req.msg.ID)
 	if session == nil || session.Kind == runs {

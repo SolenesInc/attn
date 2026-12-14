@@ -28,13 +28,13 @@ func (d *Daemon) chatProfile(client *wsClient, id protocol.SessionID) (string, e
 	return session.ProfileID, nil
 }
 
-func (d *Daemon) chatOf(id protocol.SessionID) (harness.Chat, error) {
+func (d *Daemon) chatOf(id protocol.SessionID) (harness.ChatAdapter, error) {
 	session := d.store.Get(id)
 	if !d.chat(session) {
 		return nil, harness.NoChat(id)
 	}
-	chat, ok := harness.As[harness.Chat](d.harnessOf(session.Agent))
-	if !ok {
+	chat := d.harnessOf(session.Agent).Chat
+	if chat == nil {
 		return nil, harness.NoChat(id)
 	}
 	return chat, nil

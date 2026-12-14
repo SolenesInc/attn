@@ -136,7 +136,7 @@ func (d *Daemon) execSessionTitleHeadless(ctx context.Context, session protocol.
 		Model:  model,
 		System: sessionTitleInstructions(),
 		Input:  prompts.RenderText("session-title", "generate", prompts.Values{"conversation": conversation}),
-		Effort: d.factsOrNone(agent).Tiers[modeltiers.Light].Effort,
+		Effort: d.factsOrNone(agent, harness.Terminal).Tiers[modeltiers.Light].Effort,
 		Bound:  harness.Bound{MaxTurns: 2, MaxCostUSD: "0.05"},
 	}
 
@@ -197,7 +197,7 @@ func sessionAutoTitleEnabled() bool {
 
 func (d *Daemon) sessionTitleModel(ctx context.Context, agent string) string {
 	explicit := os.Getenv("ATTN_" + strings.ToUpper(agent) + "_TITLE_MODEL")
-	return d.resolveTierModel(ctx, agent, modeltiers.Light, explicit, d.factsOrNone(agent).Tiers[modeltiers.Light].Model)
+	return d.resolveTierModel(ctx, agent, modeltiers.Light, explicit, d.factsOrNone(agent, harness.Terminal).Tiers[modeltiers.Light].Model)
 }
 
 func (d *Daemon) bindMonitorTitle(monitor *sessionmonitor.Monitor) {

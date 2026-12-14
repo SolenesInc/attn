@@ -319,7 +319,7 @@ func agentAtWork(w *world, app *testworld.Peer, harness fakeagent.Harness, dir, 
 func TestMailForAMemberWhoseLaunchFailsWaitsForItsNextDay(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude, fakeagent.Plug)
 	app, cli := w.App(), w.Client()
-	awaitHarnessOffered(app, "plug")
+	awaitTerminalOffered(app, "plug")
 	sender := spawnPanes(w, app, w.Path("sender"))[0].session
 	setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr("plug")})
 	before := paneSessions(w)

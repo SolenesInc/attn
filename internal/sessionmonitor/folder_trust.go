@@ -69,7 +69,7 @@ func (m *Monitor) screenShowsFolderTrustQuestion(agent string, terminal harness.
 }
 
 func (m *Monitor) folderTrustReader(agent string) (harness.FolderTrustReader, bool) {
-	return harness.As[harness.FolderTrustReader](m.registry.host.Harness(agent))
+	return harness.As[harness.FolderTrustReader](m.registry.host.Adapter(m.session, agent))
 }
 
 func (m *Monitor) recordFolderTrustQuestion() {

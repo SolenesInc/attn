@@ -19,12 +19,8 @@ import (
 func (d *Daemon) delegationHarnesses() []protocol.Harness {
 	result := []protocol.Harness{}
 	for _, h := range d.harnesses() {
-		facts := h.Facts()
-		if !facts.Options.InitialPrompt {
-			continue
-		}
-		health := h.Health(d.life.Context())
-		if !health.Offered {
+		a := h.Adapter(h.NewSessionKind())
+		if !a.Facts().Options.InitialPrompt || !a.Health(d.life.Context()).Offered {
 			continue
 		}
 		result = append(result, harnessRecord(d.life.Context(), h))

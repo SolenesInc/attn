@@ -359,8 +359,10 @@ fn session_activity(state: &State, t: &Tokens) -> Block {
     );
     if state.facts.harnesses_loaded
         && saved.agent.is_empty()
-        && !crate::harness::catalog::offered(&state.facts.harnesses)
-            .any(|h| h.available() && h.options.one_shot)
+        && !crate::harness::catalog::offered(&state.facts.harnesses).any(|h| {
+            crate::harness::catalog::available(h)
+                && crate::harness::catalog::new_session_options(h).is_some_and(|o| o.one_shot)
+        })
     {
         section = section.push(
             Notice::warn(

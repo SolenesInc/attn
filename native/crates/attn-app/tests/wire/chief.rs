@@ -446,7 +446,7 @@ fn with_no_harness_for_the_chief_check_again_reads_them_and_the_one_last_picked_
     let first = initial(true, chief(false), Vec::new());
     let mut missing = attn_testkit::built_in_harnesses();
     for h in &mut missing {
-        h.installation = "missing".into();
+        h.terminal.as_mut().unwrap().installation = "missing".into();
     }
     let held = daemon(first).harnesses(missing);
     held.on("harness_models", |_: &Request| Value::Null);
@@ -462,7 +462,7 @@ fn with_no_harness_for_the_chief_check_again_reads_them_and_the_one_last_picked_
     let mut codex_only = settings(true);
     codex_only.insert("new_session_agent".into(), "codex".into());
     let mut catalog_codex = attn_testkit::built_in_harnesses();
-    catalog_codex[0].installation = "missing".into();
+    catalog_codex[0].terminal.as_mut().unwrap().installation = "missing".into();
     world.daemon.on("get_settings", move |_| {
         vec![
             message(SettingsUpdatedMessage {

@@ -264,7 +264,7 @@ fn local_with(overrides: &[(&str, &str)]) -> Vec<Harness> {
     let mut list = attn_testkit::built_in_harnesses();
     for (id, installation) in overrides {
         if let Some(h) = list.iter_mut().find(|h| h.id == *id) {
-            h.installation = (*installation).into();
+            h.terminal.as_mut().unwrap().installation = (*installation).into();
         }
     }
     list
@@ -324,14 +324,15 @@ fn world(setup: Setup) -> World {
                     machine,
                     harnesses: harnesses(&["claude", "codex"])
                         .into_iter()
-                        .map(|h| Harness {
-                            installation: if installed.contains(&h.id.as_str()) {
-                                "installed"
-                            } else {
-                                "missing"
-                            }
-                            .into(),
-                            ..h
+                        .map(|mut h| {
+                            h.terminal.as_mut().unwrap().installation =
+                                if installed.contains(&h.id.as_str()) {
+                                    "installed"
+                                } else {
+                                    "missing"
+                                }
+                                .into();
+                            h
                         })
                         .collect(),
                     ..AgentCatalogResult::default()
@@ -377,7 +378,10 @@ fn harnesses(ids: &[&str]) -> Vec<Harness> {
         .map(|id| Harness {
             id: (*id).into(),
             name: (*id).into(),
-            installation: "installed".into(),
+            terminal: Some(attn_protocol::HarnessAdapter {
+                installation: "installed".into(),
+                ..attn_protocol::HarnessAdapter::default()
+            }),
             ..Harness::default()
         })
         .collect()

@@ -23,7 +23,7 @@ func (d *Daemon) accounts(agent string) (harness.Accounts, error) {
 	if err != nil {
 		return nil, err
 	}
-	accounts, ok := harness.As[harness.Accounts](h)
+	accounts, ok := harness.As[harness.Accounts](h.Adapter(harness.Chat))
 	if !ok {
 		return nil, fmt.Errorf("%s has no accounts to sign in to", agent)
 	}
@@ -100,24 +100,10 @@ func (d *Daemon) handleChatProviders(client *wsClient, msg protocol.Placed, requ
 		if err != nil {
 			result.Error = protocol.Ptr(err.Error())
 		} else {
-			result.Providers, result.SignOut, result.Success = d.withLogos(agent, answer.Providers), answer.SignOut, true
+			result.Providers, result.SignOut, result.Success = answer.Providers, answer.SignOut, true
 		}
 		d.sendToClient(client, result)
 	})
-}
-
-func (d *Daemon) withLogos(agent string, providers []protocol.ChatProvider) []protocol.ChatProvider {
-	h, err := d.harness(agent)
-	if err != nil {
-		return providers
-	}
-	logos := h.Facts().ProviderLogos
-	for i := range providers {
-		if hash := logos[providers[i].ID].Hash(); hash != "" {
-			providers[i].Logo = protocol.Ptr(hash)
-		}
-	}
-	return providers
 }
 
 func (d *Daemon) handleChatSignIn(client *wsClient, msg protocol.Placed, request string) {
@@ -140,8 +126,7 @@ func (d *Daemon) handleChatInstall(client *wsClient, msg protocol.ChatInstallMes
 		if err != nil {
 			result.Error = protocol.Ptr(err.Error())
 		} else {
-			provider := d.withLogos(msg.Agent, []protocol.ChatProvider{answer.Provider})[0]
-			result.Install, result.Provider, result.Success = &answer.Install, &provider, true
+			result.Install, result.Provider, result.Success = &answer.Install, &answer.Provider, true
 		}
 		d.sendToClient(client, result)
 	})

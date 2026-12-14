@@ -304,7 +304,7 @@ func TestDeclarativePluginSkillsSyncWithProvenanceAndPreserveUserSkills(t *testi
 		testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
 			c, okC := testworld.FindHarness(m.Harnesses, "claude")
 			x, okX := testworld.FindHarness(m.Harnesses, "codex")
-			return okC && okX && c.Installation == protocol.HarnessInstallationInstalled && x.Installation == protocol.HarnessInstallationInstalled
+			return okC && okX && c.Terminal.Available() && c.Terminal.Installation == protocol.HarnessInstallationInstalled && x.Terminal.Available() && x.Terminal.Installation == protocol.HarnessInstallationInstalled
 		})
 
 		prefs := *loadDelegationPreferences(app).Preferences

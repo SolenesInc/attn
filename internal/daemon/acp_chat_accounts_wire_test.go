@@ -89,7 +89,7 @@ func TestAChatAgentAttnDownloadsChatsFromAttnsOwnFolder(t *testing.T) {
 	claudeChatIs := func(installation protocol.HarnessInstallation) func(protocol.HarnessCatalogMessage) bool {
 		return func(m protocol.HarnessCatalogMessage) bool {
 			h, ok := testworld.FindHarness(m.Harnesses, string(fakeagent.ClaudeChat))
-			return ok && h.Installation == installation
+			return ok && h.Chat != nil && h.Chat.Installation == installation
 		}
 	}
 	testworld.Await(app, protocol.EventHarnessCatalog, claudeChatIs(protocol.HarnessInstallationMissing))
@@ -266,7 +266,7 @@ func TestOpenCodeOffersItsSignInBesideItsModelsAndSignsInAndOutInATerminal(t *te
 	if opencode.Status != protocol.ChatProviderStatusUnconfirmed || !slices.Equal(opencode.SignIn, []string{"terminal"}) || !protocol.Deref(opencode.CanSignOut) {
 		t.Fatalf("OpenCode, which never says whether it is signed in, lists as %+v; want unconfirmed, offering its sign-in and sign-out", opencode)
 	}
-	if models := harnessCatalog(app, agent, true); !models.Success || len(models.Models) == 0 {
+	if models := harnessCatalog(app, agent, protocol.SessionKindChat, true); !models.Success || len(models.Models) == 0 {
 		t.Fatalf("OpenCode's models answered %+v; want the models it offers beside its sign-in", models)
 	}
 
@@ -298,7 +298,7 @@ func TestOpenCodeOffersItsSignInBesideItsModelsAndSignsInAndOutInATerminal(t *te
 func chatAgentIs(agent string, installation protocol.HarnessInstallation) func(protocol.HarnessCatalogMessage) bool {
 	return func(m protocol.HarnessCatalogMessage) bool {
 		h, ok := testworld.FindHarness(m.Harnesses, agent)
-		return ok && h.Installation == installation
+		return ok && h.Chat != nil && h.Chat.Installation == installation
 	}
 }
 

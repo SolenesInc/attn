@@ -52,8 +52,8 @@ func CapabilityEnv(id ID, suffix string) (bool, bool) {
 	return false, false
 }
 
-func ApplyCapabilityEnv(f Facts) Facts {
-	if v, ok := CapabilityEnv(f.ID, "HOOKS"); ok {
+func ApplyCapabilityEnv(id ID, f AdapterFacts) AdapterFacts {
+	if v, ok := CapabilityEnv(id, "HOOKS"); ok {
 		if v {
 			f.Signals.TurnStarts = TurnStartsReported
 			f.Signals.ReportsTools = true
@@ -64,31 +64,31 @@ func ApplyCapabilityEnv(f Facts) Facts {
 			f.Signals.ReportsSteps = false
 		}
 	}
-	if v, ok := CapabilityEnv(f.ID, "TRANSCRIPT"); ok {
+	if v, ok := CapabilityEnv(id, "TRANSCRIPT"); ok {
 		f.Signals.StopsReadable = v
 	}
-	if v, ok := CapabilityEnv(f.ID, "CLASSIFIER"); ok {
+	if v, ok := CapabilityEnv(id, "CLASSIFIER"); ok {
 		f.Signals.StopsClassified = v
 	}
-	if v, ok := CapabilityEnv(f.ID, "HARNESS_SIGNALS"); ok && !v {
+	if v, ok := CapabilityEnv(id, "HARNESS_SIGNALS"); ok && !v {
 		f.Signals.Titles = TitlesNone
 	}
-	if v, ok := CapabilityEnv(f.ID, "RESUME"); ok {
+	if v, ok := CapabilityEnv(id, "RESUME"); ok {
 		f.Options.Resume = v
 	}
-	if v, ok := CapabilityEnv(f.ID, "YOLO"); ok {
+	if v, ok := CapabilityEnv(id, "YOLO"); ok {
 		f.Options.Yolo = v
 	}
-	if v, ok := CapabilityEnv(f.ID, "INITIAL_PROMPT"); ok {
+	if v, ok := CapabilityEnv(id, "INITIAL_PROMPT"); ok {
 		f.Options.InitialPrompt = v
 	}
-	if v, ok := CapabilityEnv(f.ID, "LAUNCH_INSTRUCTIONS"); ok {
+	if v, ok := CapabilityEnv(id, "LAUNCH_INSTRUCTIONS"); ok {
 		f.Options.LaunchInstructions = v
 	}
-	if v, ok := CapabilityEnv(f.ID, "MODEL_PIN"); ok {
+	if v, ok := CapabilityEnv(id, "MODEL_PIN"); ok {
 		f.Options.ModelPin = v
 	}
-	if v, ok := CapabilityEnv(f.ID, "EFFORT_PIN"); ok {
+	if v, ok := CapabilityEnv(id, "EFFORT_PIN"); ok {
 		f.Options.EffortPin = v
 	}
 	return f

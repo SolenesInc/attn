@@ -44,7 +44,7 @@ func (d *Daemon) workflowSkillsDirs(harnesses []string) func(homeDir string) ([]
 		var dirs []string
 		var refusals []error
 		for _, id := range harnesses {
-			skillDirs := d.factsOrNone(id).SkillDirs
+			skillDirs := d.harnessOf(id).SkillDirs
 			if skillDirs == nil {
 				continue
 			}

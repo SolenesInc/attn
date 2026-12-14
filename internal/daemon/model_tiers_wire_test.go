@@ -15,16 +15,16 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func harnessCatalog(app *testworld.Peer, harness string, refresh bool) protocol.HarnessModelsResultMessage {
+func harnessCatalog(app *testworld.Peer, harness string, kind protocol.SessionKind, refresh bool) protocol.HarnessModelsResultMessage {
 	id := uuid.NewString()
-	return testworld.Request(app, protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, Harness: harness, RequestID: id, Refresh: protocol.Ptr(refresh)},
+	return testworld.Request(app, protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, Harness: harness, Kind: kind, RequestID: id, Refresh: protocol.Ptr(refresh)},
 		protocol.EventHarnessModelsResult, func(result protocol.HarnessModelsResultMessage) bool { return result.RequestID == id })
 }
 
 func TestModelTiersAndDefaultsFollowReportedOrderAndOverridesWithoutRediscovery(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()
-	claude := harnessCatalog(app, "claude", false)
+	claude := harnessCatalog(app, "claude", protocol.SessionKindTerminal, false)
 	if !claude.Success || len(claude.Models) != len(fakeagent.ClaudeModels) {
 		t.Fatalf("Claude catalog = %+v, want the %d models its CLI reports", claude, len(fakeagent.ClaudeModels))
 	}
@@ -50,7 +50,7 @@ func TestModelTiersAndDefaultsFollowReportedOrderAndOverridesWithoutRediscovery(
 	if protocol.Deref(claude.TierDefaults.Light) != "claude-haiku-fake" || protocol.Deref(claude.TierDefaults.Deep) != "claude-opus-fake" {
 		t.Errorf("Claude defaults = %+v", claude.TierDefaults)
 	}
-	codex := harnessCatalog(app, "codex", false)
+	codex := harnessCatalog(app, "codex", protocol.SessionKindTerminal, false)
 	if !codex.Success || protocol.Deref(codex.TierDefaults.Light) != "gpt-6-luna" || protocol.Deref(codex.TierDefaults.Standard) != "gpt-6.1-terra" || protocol.Deref(codex.TierDefaults.Deep) != "gpt-6.1-sol" {
 		t.Errorf("Codex catalog = %+v", codex)
 	}
@@ -60,22 +60,22 @@ func TestModelTiersAndDefaultsFollowReportedOrderAndOverridesWithoutRediscovery(
 	}
 	t.Cleanup(func() { _ = os.Rename(executable+"-saved", executable) })
 	setSetting(t, app, "model_tier_overrides", `[{"harness":"claude","model":"claude-sonnet-fake","tier":"light"}]`)
-	changed := harnessCatalog(app, "claude", false)
+	changed := harnessCatalog(app, "claude", protocol.SessionKindTerminal, false)
 	if !changed.Success || protocol.Deref(changed.TierDefaults.Light) != "claude-sonnet-fake" || changed.Models[2].TierSource != protocol.ModelTierSourceOverride || protocol.Deref(changed.Models[2].ShippedTier) != protocol.ModelTierStandard {
 		t.Fatalf("override without a discovery executable = %+v", changed)
 	}
 	setSetting(t, app, "model_tier_overrides", `[]`)
-	reset := harnessCatalog(app, "claude", false)
+	reset := harnessCatalog(app, "claude", protocol.SessionKindTerminal, false)
 	if !reset.Success || protocol.Deref(reset.TierDefaults.Light) != "claude-haiku-fake" || reset.Models[2].TierSource != protocol.ModelTierSourceShipped {
 		t.Errorf("reset = %+v, want shipped tiers without rediscovery", reset)
 	}
-	if refreshed := harnessCatalog(app, "claude", true); refreshed.Success || refreshed.Error == nil {
+	if refreshed := harnessCatalog(app, "claude", protocol.SessionKindTerminal, true); refreshed.Success || refreshed.Error == nil {
 		t.Errorf("refresh with missing executable = %+v, want discovery failure", refreshed)
 	}
 	if err := os.Rename(executable+"-saved", executable); err != nil {
 		t.Fatal(err)
 	}
-	if recovered := harnessCatalog(app, "claude", false); !recovered.Success {
+	if recovered := harnessCatalog(app, "claude", protocol.SessionKindTerminal, false); !recovered.Success {
 		t.Errorf("read after repair = %+v, want recovered discovery", recovered)
 	}
 }
@@ -137,7 +137,7 @@ func tierCallAfterTheExecutableReturns(t *testing.T, configured bool) {
 	const chosen = "claude-sonnet-fake"
 	checkCatalog := func() {
 		t.Helper()
-		catalog := harnessCatalog(app, "claude", true)
+		catalog := harnessCatalog(app, "claude", protocol.SessionKindTerminal, true)
 		if !catalog.Success || protocol.Deref(catalog.TierDefaults.Light) != chosen {
 			t.Fatalf("Settings refresh = %+v, want saved tier %q", catalog, chosen)
 		}
@@ -183,7 +183,7 @@ func tierCallAfterTheExecutableReturns(t *testing.T, configured bool) {
 	if err := os.Rename(claude, claude+"-saved"); err != nil {
 		t.Fatal(err)
 	}
-	if failed := harnessCatalog(app, "claude", true); failed.Success || failed.Error == nil {
+	if failed := harnessCatalog(app, "claude", protocol.SessionKindTerminal, true); failed.Success || failed.Error == nil {
 		t.Fatalf("Settings refresh while Claude is absent = %+v, want failure", failed)
 	}
 	if err := os.Rename(claude+"-saved", claude); err != nil {
@@ -202,7 +202,7 @@ func tierCallAfterTheExecutableReturns(t *testing.T, configured bool) {
 
 func TestCodexModelsCarryTheDefaultEffortCodexReports(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
-	codex := harnessCatalog(w.App(), "codex", false)
+	codex := harnessCatalog(w.App(), "codex", protocol.SessionKindTerminal, false)
 	if !codex.Success || len(codex.Models) == 0 {
 		t.Fatalf("Codex catalog = %+v, want its models", codex)
 	}
@@ -224,7 +224,7 @@ func TestEachHarnessMarksTheModelItRunsWithNoModelNamed(t *testing.T) {
 		}
 		return marked
 	}
-	claude := harnessCatalog(w.App(), "claude", false)
+	claude := harnessCatalog(w.App(), "claude", protocol.SessionKindTerminal, false)
 	if got := defaults(claude.Models); !slices.Equal(got, []string{fakeagent.ClaudeDefaultModel}) {
 		t.Errorf("Claude marks %v, want only %s, the model its settings run, over the recommended alias", got, fakeagent.ClaudeDefaultModel)
 	}
@@ -240,7 +240,7 @@ func TestEachHarnessMarksTheModelItRunsWithNoModelNamed(t *testing.T) {
 			t.Errorf("Claude model %s aliases %q at default effort %q, want %q at %q", m.ID, protocol.Deref(m.AliasOf), protocol.Deref(m.DefaultEffort), wantAlias, wantEffort)
 		}
 	}
-	codex := harnessCatalog(w.App(), "codex", false)
+	codex := harnessCatalog(w.App(), "codex", protocol.SessionKindTerminal, false)
 	if got := defaults(codex.Models); !slices.Equal(got, []string{fakeagent.CodexDefaultModel}) {
 		t.Errorf("Codex marks %v, want only %s, the model/list default", got, fakeagent.CodexDefaultModel)
 	}

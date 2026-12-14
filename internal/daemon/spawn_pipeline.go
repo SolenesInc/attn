@@ -125,7 +125,7 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 	startsSession := policy.fromLedger || policy.resumesLaunch || d.store.Get(msg.ID) == nil
 	if hasPluginDriver {
 		agent = pluginDriver.Agent
-	} else if requestedAgent != "" && requestedAgent != protocol.AgentShellValue && (!d.knowsHarness(requestedAgent) || startsSession && !d.offered(requestedAgent)) {
+	} else if requestedAgent != "" && requestedAgent != protocol.AgentShellValue && (!d.knowsHarness(requestedAgent) || startsSession && !d.offered(requestedAgent, d.kindOf(msg.ID, requestedAgent))) {
 		return nil, &spawnRejection{err: fmt.Errorf("agent %q is not available", requestedAgent)}
 	}
 	isShell := agent == protocol.AgentShellValue
@@ -161,7 +161,7 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 	if asked := (harness.Request{InitialPrompt: strings.TrimSpace(initialPrompt) != "", Model: !isShell && strings.TrimSpace(protocol.Deref(msg.Model)) != "", Effort: !isShell && strings.TrimSpace(protocol.Deref(msg.Effort)) != ""}); asked != (harness.Request{}) {
 		h, err := d.harness(agent)
 		if err == nil {
-			err = h.Facts().Accept(asked)
+			err = h.Accept(d.factsOrNone(agent, d.kindOf(msg.ID, agent)), asked)
 		}
 		if err != nil {
 			return nil, &spawnRejection{err: err}
@@ -304,13 +304,13 @@ func (d *Daemon) normalizeSpawnRequest(req *spawnRequest) *spawnRejection {
 
 func (d *Daemon) resolveSpawnIntent(ctx context.Context, req *spawnRequest) (*spawnPlan, *spawnRejection) {
 	msg := req.msg
-	var facts harness.Facts
+	var facts harness.AdapterFacts
 	if !req.isShell {
-		h, err := d.harness(req.agent)
+		a, err := d.adapter(req.agent, req.kind)
 		if err != nil {
 			return nil, &spawnRejection{err: err}
 		}
-		facts = h.Facts()
+		facts = a.Facts()
 	}
 	if facts.Options.Picker && protocol.Deref(msg.ResumePicker) && req.resumeSessionID != "" {
 		readiness, err := d.placedConversationReadiness(msg.ID, protocol.Deref(msg.Host), req.agent, req.profile.ID, req.resumeSessionID, true)
@@ -365,7 +365,7 @@ func (d *Daemon) resolveSpawnIntent(ctx context.Context, req *spawnRequest) (*sp
 		return nil, &spawnRejection{err: fmt.Errorf("resolve launch model: %w", err)}
 	}
 	if !req.isShell {
-		if err := facts.Accept(harness.Request{Model: plan.spawnOpts.Model != "", Effort: plan.spawnOpts.Effort != "", Yolo: plan.spawnOpts.YoloMode}); err != nil {
+		if err := d.harnessOf(req.agent).Accept(facts, harness.Request{Model: plan.spawnOpts.Model != "", Effort: plan.spawnOpts.Effort != "", Yolo: plan.spawnOpts.YoloMode}); err != nil {
 			plan.rollback(d, msg.ID)
 			return nil, &spawnRejection{err: err}
 		}
@@ -445,7 +445,7 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 	}
 	intent := launchIntentFromSpawnOptions(plan.spawnOpts)
 	intent.Asks = d.launchedWithAsks(session.ID)
-	intent.AgentTools = d.carriesAgentTools(req.agent)
+	intent.AgentTools = d.carriesAgentTools(req.agent, req.kind)
 	d.launchVentIntent(session.ID).applyTo(&intent)
 	intent.Command = req.policy.command
 	if err := d.store.SetLaunchIntent(session.ID, intent); err != nil {
@@ -535,7 +535,7 @@ func (d *Daemon) spawnShownLabel(req *spawnRequest) string {
 }
 
 func (d *Daemon) spawnSessionRecord(req *spawnRequest) *protocol.Session {
-	session := buildSpawnSessionRecord(req.msg, req.agent, req.cwd, d.spawnShownLabel(req), req.profile.ID, req.existingSession, req.policy.startsLaunching, req.isShell, !req.isShell && d.factsOrNone(req.agent).Signals.LaunchesWorking, req.parentSessionID, nil)
+	session := buildSpawnSessionRecord(req.msg, req.agent, req.cwd, d.spawnShownLabel(req), req.profile.ID, req.existingSession, req.policy.startsLaunching, req.isShell, !req.isShell && d.factsOrNone(req.agent, req.kind).Signals.LaunchesWorking, req.parentSessionID, nil)
 	session.Kind = req.kind
 	session.Host = req.msg.Host
 	if req.policy.command != nil {
@@ -800,9 +800,9 @@ func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtectio
 		return placementOutcome{session: msg.ID, shown: req.askCommand.openShell}, nil
 	}
 	req.repository = repository
-	if h := d.harnessOf(harness.ID(req.agent)); !req.isShell && h.Facts().Recovery == harness.ByServer {
-		ref := harness.ConversationRef{Harness: h.Facts().ID, Profile: req.profile.ID, Host: protocol.Deref(msg.Host), ID: protocol.Deref(msg.ResumeSessionID), Lifetime: harness.InServer}
-		if err := h.Conversations().Admit(ref); err != nil {
+	if a := d.adapterOf(harness.ID(req.agent), d.kindOf(msg.ID, req.agent)); !req.isShell && a.Facts().Recovery == harness.ByServer {
+		ref := harness.ConversationRef{Harness: d.harnessOf(harness.ID(req.agent)).ID, Profile: req.profile.ID, Host: protocol.Deref(msg.Host), ID: protocol.Deref(msg.ResumeSessionID), Lifetime: harness.InServer}
+		if err := a.Conversations().Admit(ref); err != nil {
 			return placementOutcome{}, &spawnRejection{err: err}
 		}
 	}

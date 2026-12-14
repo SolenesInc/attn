@@ -12,6 +12,7 @@ use rune_kit::popover::anchored;
 
 use super::{Phase, View};
 use crate::State;
+use crate::harness::catalog;
 use crate::settings::{EffortMode, Route, RouteHarness, Rules};
 
 pub(crate) const POP: &str = "chief-setup";
@@ -98,9 +99,13 @@ struct Form {
     can_save: bool,
 }
 
+fn runs_the_chief(harness: &attn_protocol::Harness) -> bool {
+    catalog::new_session_options(harness).is_some_and(|o| o.initial_prompt && o.launch_instructions)
+}
+
 fn chief_harnesses(state: &State) -> Vec<RouteHarness> {
-    crate::harness::catalog::offered(&state.facts.harnesses)
-        .filter(|h| h.available() && h.options.initial_prompt && h.options.launch_instructions)
+    catalog::offered(&state.facts.harnesses)
+        .filter(|h| catalog::available(h) && runs_the_chief(h))
         .map(|h| {
             let mut route = RouteHarness::from(h);
             route.default_effort = "low".into();
@@ -110,8 +115,8 @@ fn chief_harnesses(state: &State) -> Vec<RouteHarness> {
 }
 
 fn missing_chief_copy(harnesses: &[attn_protocol::Harness]) -> String {
-    let names: Vec<&str> = crate::harness::catalog::offered(harnesses)
-        .filter(|h| !h.available() && h.options.initial_prompt && h.options.launch_instructions)
+    let names: Vec<&str> = catalog::offered(harnesses)
+        .filter(|h| !catalog::available(h) && runs_the_chief(h))
         .map(|h| h.name.trim())
         .filter(|n| !n.is_empty())
         .collect();

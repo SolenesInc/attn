@@ -110,7 +110,7 @@ func TestAttachingWithReviveRelaunchesARecoverableSession(t *testing.T) {
 			}
 			app = attachReviveMakeRecoverable(t, w, app, session, first, tc.withTask)
 			if tc.agent == fakeagent.Plug {
-				awaitHarnessOffered(app, "plug")
+				awaitTerminalOffered(app, "plug")
 			}
 
 			revived := attachRevive(app, session, 101, 37)

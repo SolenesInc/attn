@@ -23,6 +23,7 @@ const (
 type SessionFacts struct {
 	Session  SessionID
 	Harness  ID
+	Kind     Kind
 	Profile  string
 	Lifetime Lifetime
 	Terminal TerminalID

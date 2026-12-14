@@ -533,7 +533,7 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 		if api >= homeGatewayPushClearAPI && protocol.Deref(session.TurnOwed) {
 			out.TurnOwed = protocol.Ptr(true)
 		}
-		if bottom := d.harnessOf(session.Agent).Facts().ScrollToBottom; bottom != "" {
+		if bottom := d.adapterOf(session.Agent, session.Kind).Facts().ScrollToBottom; bottom != "" {
 			out.ScrollToBottom = protocol.Ptr(bottom)
 		}
 		if api >= homeGatewayPushBellAPI {

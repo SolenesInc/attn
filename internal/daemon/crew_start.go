@@ -28,7 +28,7 @@ func (d *Daemon) crewStartModel(member crew.Member, agent string) *string {
 	if model := d.defaultLaunchModel(agent); model != "" {
 		return protocol.Ptr(model)
 	}
-	if fallback := d.factsOrNone(agent).CrewModel; fallback != "" && !(ownHarness && chosen == crew.HarnessDefaultModel) {
+	if fallback := d.factsOrNone(agent, d.newSessionKind(agent)).CrewModel; fallback != "" && !(ownHarness && chosen == crew.HarnessDefaultModel) {
 		return protocol.Ptr(fallback)
 	}
 	return nil
@@ -50,7 +50,7 @@ func (d *Daemon) crewAgentAvailable(agent string) bool {
 	agent = strings.TrimSpace(strings.ToLower(agent))
 	for _, harness := range d.delegationHarnesses() {
 		if harness.ID == agent {
-			return harness.Available()
+			return harness.Adapter(d.newSessionKind(agent)).Available()
 		}
 	}
 	return false
@@ -345,7 +345,7 @@ func (d *Daemon) crewStartPrompt(member crew.Member, cause string) string {
 	return prompts.RenderText("crew", "new-session", prompts.Values{
 		"start_cause":     cause,
 		"charter_decides": fmt.Sprint(crew.CharterWritten(d.crewCharterText(member)) && !onboarding && !member.Chief),
-		"agent_tools":     fmt.Sprint(d.carriesAgentTools(member.Harness())),
+		"agent_tools":     fmt.Sprint(d.carriesAgentTools(member.Harness(), d.newSessionKind(member.Harness()))),
 	})
 }
 
@@ -569,27 +569,26 @@ func (d *Daemon) applyCrewSettings(member *crew.Member, msg *protocol.CrewSetMes
 
 func (d *Daemon) validateCrewLaunchSelection(member crew.Member, requireAvailable bool) error {
 	agent := member.Harness()
-	var harness *protocol.Harness
+	var adapter *protocol.HarnessAdapter
 	for _, candidate := range d.delegationHarnesses() {
 		if candidate.ID == agent {
-			copy := candidate
-			harness = &copy
+			adapter = candidate.Adapter(d.newSessionKind(agent))
 			break
 		}
 	}
-	if harness == nil {
+	if adapter == nil {
 		return fmt.Errorf("agent %q is not available; the harness catalog names what this daemon can launch", agent)
 	}
-	if requireAvailable && !harness.Available() {
+	if requireAvailable && !adapter.Available() {
 		return fmt.Errorf("agent %q is installed but its executable or driver is unavailable", agent)
 	}
 	if err := d.validateHarnessModelEffort(agent, member.Model, member.Effort); err != nil {
 		return err
 	}
-	if member.Model == "" || !harness.Options.Discovery || !harness.Available() {
+	if member.Model == "" || !adapter.Options.Discovery || !adapter.Available() {
 		return nil
 	}
-	model, listed, err := d.harnessModel(context.Background(), agent, member.Model, signedOut)
+	model, listed, err := d.harnessModel(context.Background(), agent, d.newSessionKind(agent), member.Model, signedOut)
 	if err != nil {
 		return fmt.Errorf("validate model %q: %w", member.Model, err)
 	}

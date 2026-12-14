@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::harness_catalogs::{harness, serve};
+use super::harness_catalogs::{chat_harness, harness, serve};
 use super::{accepting, click, named, open, press_close, state};
 use crate::wire::chat_sign_in::shell_bound_for;
 use crate::wire::terminal::output_frame_to;
@@ -55,10 +55,7 @@ fn home_providers() -> Vec<ChatProvider> {
 fn chats() -> Vec<Harness> {
     vec![
         harness("claude", "Claude"),
-        Harness {
-            chat: true,
-            ..harness("opencode", "OpenCode")
-        },
+        chat_harness("opencode", "OpenCode"),
     ]
 }
 

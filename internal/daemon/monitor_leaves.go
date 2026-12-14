@@ -163,7 +163,7 @@ func (d *Daemon) saveSessionPullRequest(ctx context.Context, msg protocol.Sessio
 }
 
 func (d *Daemon) renameLink(_ context.Context, msg protocol.LinkRenameMessage) (struct{}, error) {
-	if renamer, ok := harness.As[harness.Renamer](d.harnessOf(d.agentOf(msg.SessionID))); ok {
+	if renamer, ok := harness.As[harness.Renamer](d.sessionAdapter(msg.SessionID)); ok {
 		renamer.Rename(msg.SessionID, msg.Label)
 	}
 	return struct{}{}, nil
@@ -174,7 +174,7 @@ func (d *Daemon) readTranscriptActivity(ctx context.Context, msg protocol.Transc
 	if session := d.monitorTranscriptSession(msg.SessionID); session != nil {
 		ref = d.ledgerConversation(session)
 	}
-	return d.harnessOf(ref.Harness).Conversations().Activity(ctx, ref, string(msg.Kind), protocol.Deref(msg.Cursor))
+	return d.conversationsOf(ref).Activity(ctx, ref, string(msg.Kind), protocol.Deref(msg.Cursor))
 }
 
 func (d *Daemon) readMonitorAssistantWindow(ctx context.Context, msg protocol.MonitorAssistantWindowMessage) (protocol.MonitorAssistantWindowResult, error) {
@@ -216,13 +216,13 @@ func (d *Daemon) readMonitorLastAssistant(ctx context.Context, msg protocol.Moni
 		return protocol.MonitorLastAssistantResult{}, fmt.Errorf("session_not_found")
 	}
 	ref := d.ledgerConversation(session)
-	message, err := d.harnessOf(ref.Harness).Conversations().LastReply(ctx, ref, agentPeekMessageMaxChars)
+	message, err := d.conversationsOf(ref).LastReply(ctx, ref, agentPeekMessageMaxChars)
 	return protocol.MonitorLastAssistantResult{Text: message}, err
 }
 
 func (d *Daemon) transcriptPage(ctx context.Context, session *protocol.SessionLedgerEntry, cursor string) (transcript.EventPage, error) {
 	ref := d.ledgerConversation(session)
-	return d.harnessOf(ref.Harness).Conversations().Page(ctx, ref, cursor, sessionTranscriptPageSize)
+	return d.conversationsOf(ref).Page(ctx, ref, cursor, sessionTranscriptPageSize)
 }
 
 func (d *Daemon) ledgerConversation(session *protocol.SessionLedgerEntry) harness.ConversationRef {
@@ -242,5 +242,5 @@ func (d *Daemon) monitorTranscriptSession(id protocol.SessionID) *protocol.Sessi
 
 func (d *Daemon) assistantWindow(ctx context.Context, session *protocol.Session) (sessionmonitor.AssistantWindow, bool) {
 	ref := harness.ConversationRef{Harness: session.Agent, Session: session.ID, ID: d.store.GetSessionConversation(session.ID).NativeID}
-	return d.harnessOf(ref.Harness).Conversations().Window(ctx, ref)
+	return d.conversationsOf(ref).Window(ctx, ref)
 }

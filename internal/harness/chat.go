@@ -9,9 +9,15 @@ import (
 	"github.com/victorarias/attn/internal/courier"
 )
 
-// Chat is the optional part of a harness whose sessions are chats: it carries a chat's timeline to a screen and takes
-// what the person does to the chat.
-type Chat interface {
+// ChatAdapter runs its harness in chats.
+type ChatAdapter interface {
+	Adapter
+	ChatPart
+}
+
+// ChatPart is what a chat adapter adds to an adapter: it carries a chat's timeline to a screen and takes what the
+// person does to the chat.
+type ChatPart interface {
 	// Timeline is the session's timeline as a courier carries it.
 	Timeline(ctx context.Context, s SessionID) (courier.Source, error)
 	// Rows reads the rows of the session's timeline that q names.

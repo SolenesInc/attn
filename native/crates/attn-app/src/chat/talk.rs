@@ -1352,9 +1352,9 @@ pub(super) fn model_target(session: &str) -> RouteTarget {
             let effort = model.get("effort").and_then(Value::as_str).unwrap_or("");
             let rules = Rules {
                 host,
-                harnesses: crate::harness::catalog::offered(&state.facts.harnesses)
-                    .filter(|h| h.id == agent)
-                    .map(RouteHarness::from)
+                harnesses: (state.facts.harnesses.iter())
+                    .filter(|h| h.id == agent && h.chat.as_ref().is_some_and(|a| a.offered))
+                    .map(|h| RouteHarness::through(h, h.chat.as_ref()))
                     .collect(),
                 fixed_harness: true,
                 model_required: true,
@@ -1413,11 +1413,8 @@ fn machine_and_agent(state: &State, session: &str) -> Option<(String, String)> {
 }
 
 fn models<'a>(state: &'a State, host: &str, agent: &str) -> &'a [attn_protocol::HarnessModel] {
-    let discovery = state
-        .facts
-        .harnesses
-        .iter()
-        .any(|h| h.id == agent && h.options.discovery);
+    let discovery = (state.facts.harnesses.iter())
+        .any(|h| h.id == agent && h.chat.as_ref().is_some_and(|a| a.options.discovery));
     crate::settings::discovered_models(state, host, agent, discovery)
 }
 

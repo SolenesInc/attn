@@ -14,6 +14,7 @@ use attn_ui::system::Button;
 
 use super::route::{TierInfo, TierOverride, tier_label, tier_overrides};
 use crate::State;
+use crate::harness::catalog;
 
 const TIERS: [&str; 3] = ["light", "standard", "deep"];
 
@@ -35,7 +36,10 @@ pub(super) fn fields() -> Vec<(String, Codec)> {
 pub(super) fn wanted(state: &State) -> Vec<(String, bool)> {
     harnesses::listed(state)
         .into_iter()
-        .map(|h| (h.id, h.options.discovery))
+        .map(|h| {
+            let discovery = catalog::new_session_options(&h).is_some_and(|o| o.discovery);
+            (h.id, discovery)
+        })
         .collect()
 }
 
@@ -239,7 +243,8 @@ fn default_name(
 }
 
 fn harness_block(state: &State, harness: &Harness, entries: &[TierOverride], t: &Tokens) -> Block {
-    let found = catalogs::of(state, &harness.id, harness.options.discovery);
+    let discovery = catalog::new_session_options(harness).is_some_and(|o| o.discovery);
+    let found = catalogs::of(state, &harness.id, discovery);
     let models: &[HarnessModel] = found.catalog.map_or(&[], |c| c.models.as_slice());
     let key = format!("settings.models.{}", harness.id);
     let mut section = Section::new(key.clone(), harness.name.clone())
@@ -258,7 +263,7 @@ fn harness_block(state: &State, harness: &Harness, entries: &[TierOverride], t: 
                 )
                 .build(t),
         );
-    if harness.options.discovery {
+    if discovery {
         let id = harness.id.clone();
         section = section.push(
             Actions::new(format!("{key}.actions"))
@@ -277,7 +282,7 @@ fn harness_block(state: &State, harness: &Harness, entries: &[TierOverride], t: 
     if let Some(error) = found.error {
         section = section.push(Notice::warn(format!("{key}.error"), error.to_owned()).build(t));
     }
-    if !harness.options.discovery {
+    if !discovery {
         section = section.push(
             Prose::hint(
                 format!("{key}.no-catalog"),
@@ -297,10 +302,10 @@ fn harness_block(state: &State, harness: &Harness, entries: &[TierOverride], t: 
                 .build(t),
         );
     }
-    let shows_orphans = !harness.options.discovery
+    let shows_orphans = !discovery
         || found.catalog.is_some()
         || found.error.is_some()
-        || !harness.available();
+        || !catalog::available(harness);
     let orphans: Vec<&TierOverride> = entries
         .iter()
         .filter(|e| {
@@ -308,7 +313,7 @@ fn harness_block(state: &State, harness: &Harness, entries: &[TierOverride], t: 
         })
         .collect();
     if !orphans.is_empty() {
-        let title = if found.error.is_some() || !harness.available() {
+        let title = if found.error.is_some() || !catalog::available(harness) {
             "Saved overrides"
         } else {
             "No longer reported"

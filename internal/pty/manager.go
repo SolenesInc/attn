@@ -565,7 +565,7 @@ func titleSignalsOfLaunch(kind harness.TitleKind, agent string) harness.TitleKin
 	if kind != harness.TitlesNone {
 		return kind
 	}
-	if facts, ok := builtinfacts.FactsFor(agent); ok {
+	if facts, ok := builtinfacts.Adapter(agent, harness.Terminal); ok {
 		return facts.Signals.Titles
 	}
 	return harness.TitlesNone

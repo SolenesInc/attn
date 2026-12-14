@@ -338,7 +338,7 @@ func (run *scriptRun) result(out script.Output) mcpserver.Result {
 }
 
 func (run *scriptRun) show(tool agentTool, result any) {
-	if !run.d.harnessOf(run.d.agentOf(run.call.caller.Session)).Facts().ToolImages {
+	if !run.d.sessionAdapter(run.call.caller.Session).Facts().ToolImages {
 		return
 	}
 	if len(run.pictures) == scriptPictureLimit {

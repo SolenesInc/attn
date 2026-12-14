@@ -2,8 +2,6 @@ package daemon
 
 import (
 	"context"
-	"maps"
-	"slices"
 	"sort"
 	"strings"
 
@@ -29,15 +27,32 @@ func (d *Daemon) harnessCatalog() []protocol.Harness {
 }
 
 func harnessRecord(ctx context.Context, h harnessapi.Harness) protocol.Harness {
-	facts := h.Facts()
-	health := h.Health(ctx)
-	_, oneShot := harnessapi.As[harnessapi.OneShot](h)
-	record := protocol.Harness{
-		ID:           facts.ID,
-		Name:         facts.DisplayName,
+	record := protocol.Harness{ID: h.ID, Name: h.DisplayName}
+	if hash := h.Logo.Hash(); hash != "" {
+		record.Logo = protocol.Ptr(hash)
+	}
+	if provider := h.Provider; provider.ID != "" {
+		record.Provider = &protocol.HarnessProvider{ID: provider.ID, Name: provider.Name}
+		if hash := provider.Logo.Hash(); hash != "" {
+			record.Provider.Logo = protocol.Ptr(hash)
+		}
+	}
+	if h.Terminal != nil {
+		record.Terminal = adapterRecord(ctx, h.Terminal)
+	}
+	if h.Chat != nil {
+		record.Chat = adapterRecord(ctx, h.Chat)
+	}
+	return record
+}
+
+func adapterRecord(ctx context.Context, a harnessapi.Adapter) *protocol.HarnessAdapter {
+	facts := a.Facts()
+	health := a.Health(ctx)
+	_, oneShot := harnessapi.As[harnessapi.OneShot](a)
+	record := &protocol.HarnessAdapter{
 		Offered:      health.Offered,
 		Installation: installationOnWire[health.Installation],
-		Chat:         facts.Chat,
 		Options: protocol.HarnessOptions{
 			Resume:                facts.Options.Resume,
 			Yolo:                  facts.Options.Yolo,
@@ -54,20 +69,11 @@ func harnessRecord(ctx context.Context, h harnessapi.Harness) protocol.Harness {
 			ExecutableSetting:     facts.Executable.Default != "",
 			OneShot:               oneShot,
 			Activity:              facts.Activity,
-			KeepsConversations:    keepsConversations(h),
+			KeepsConversations:    keepsConversations(a),
 		},
 	}
 	if effort := facts.Tiers[modeltiers.Light].Effort; effort != "" {
 		record.ActivityEffort = protocol.Ptr(effort)
-	}
-	if hash := facts.Logo.Hash(); hash != "" {
-		record.Logo = protocol.Ptr(hash)
-	}
-	if provider := facts.Provider; provider.ID != "" {
-		record.Provider = &protocol.HarnessProvider{ID: provider.ID, Name: provider.Name}
-		if hash := provider.Logo.Hash(); hash != "" {
-			record.Provider.Logo = protocol.Ptr(hash)
-		}
 	}
 	return record
 }
@@ -86,8 +92,7 @@ func (d *Daemon) handleHarnessLogo(client *wsClient, msg *protocol.HarnessLogoMe
 	result := protocol.HarnessLogoResultMessage{Event: protocol.EventHarnessLogoResult, RequestID: msg.RequestID}
 	hash := strings.TrimSpace(msg.Hash)
 	for _, h := range d.harnesses() {
-		facts := h.Facts()
-		for _, logo := range append([]harnessapi.Logo{facts.Logo, facts.Provider.Logo}, slices.Collect(maps.Values(facts.ProviderLogos))...) {
+		for _, logo := range []harnessapi.Logo{h.Logo, h.Provider.Logo} {
 			if hash != "" && logo.Hash() == hash {
 				result.Success = true
 				result.Logo = &protocol.HarnessLogo{View: logo.View, Body: logo.Body}

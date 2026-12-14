@@ -1,6 +1,6 @@
 ---
 name: verify-harness
-description: Use before landing or opening a pull request whose changes touch internal/harness, harness Facts or Options, the harness catalog, model catalogs or model ids, launch options, CLI hooks, or code in the daemon, session monitor, store, CLI, PTY host, native app, or phone app that reads data a harness supplies or branches on harness behavior.
+description: Use before landing or opening a pull request whose changes touch internal/harness, harness or adapter facts or Options, the harness catalog, model catalogs or model ids, launch options, CLI hooks, or code in the daemon, session monitor, store, CLI, PTY host, native app, or phone app that reads data a harness supplies or branches on harness behavior.
 ---
 
 # Verify the harness contract
@@ -68,8 +68,8 @@ not edit.
    single-implementer part, which the contract allows only with the user's
    approval.
 5. For each new or changed contract member, check test and plugin-doc coverage:
-   - When the change touches `Facts`, `Health`, `OneShot`, or unreached
-     `Conversation` handles, confirm that
+   - When the change touches `Harness`, `AdapterFacts`, `Health`, `OneShot`,
+     or unreached `Conversation` handles, confirm that
      `TestEveryHarnessAnswersTheContractWithItsFake`
      (`internal/daemon/harness_conformance_wire_test.go`) exercises it,
      including any changed meaning, across Claude Code, Codex, the chats over
@@ -84,7 +84,7 @@ not edit.
 
 For each lead in generic code, work out what the code does for four harnesses:
 Claude Code, Codex, a chat over ACP, and a plugin harness that runs in a
-terminal. Start with the `Facts` field or optional part that
+terminal. Start with the `AdapterFacts` field or optional part that
 decides which harnesses reach the code at all. Then read each adapter's side
 instead of assuming it. The Go adapters live in
 `internal/harness/internal/` (`claude`, `codex`, `acp`, and `plugin`). For the
@@ -143,8 +143,8 @@ Apply every rule below to the changed code anyway.
 | --- | --- | --- |
 | Fit state or recovery logic to hook-based or server-based harnesses only | After a restart, recovered state trusted the terminal's last waiting or approval claim unless an adapter overrode it. A harness that forgets that claim now states `Signals.ForgetsRecoveredClaim` (cfcb2614a) | This review |
 | Treat one harness's delivery outcomes as all of them | Code that counts only `Taken` as delivered treats a `Held` input as lost or retries a `Rejected` input. Handle every `Outcome` a `Custody` can carry, and `Custody.Uncertain` | This review |
-| Pick a default harness or give generic behavior a default only one harness needs | Empty agent fields defaulted to Claude Code or Codex (71ee65bea). Session activity set effort `low` for Codex and the garden advisor accepted only `claude` and `codex` (b92f5c7cf). Empty harnesses are now refused, `Facts.Tiers` holds each harness's Light choice, and any `harness.OneShot` qualifies | `harnesslint` for built-in ids, this review otherwise |
-| Assume every harness is installed, offered, or owned by the same plugin on every machine | Cached model catalogs outlived a missing executable or unregistered plugin (93986a6af), and an outpost could launch an agent under another plugin until `Facts.Owner` traveled with the launch (d9e455f06) | This review |
+| Pick a default harness or give generic behavior a default only one harness needs | Empty agent fields defaulted to Claude Code or Codex (71ee65bea). Session activity set effort `low` for Codex and the garden advisor accepted only `claude` and `codex` (b92f5c7cf). Empty harnesses are now refused, `AdapterFacts.Tiers` holds each harness's Light choice, and any `harness.OneShot` qualifies | `harnesslint` for built-in ids, this review otherwise |
+| Assume every harness is installed, offered, or owned by the same plugin on every machine | Cached model catalogs outlived a missing executable or unregistered plugin (93986a6af), and an outpost could launch an agent under another plugin until `Harness.Owner` traveled with the launch (d9e455f06) | This review |
 
 ### Boundaries, migrations, and the app
 
@@ -171,7 +171,7 @@ it. For each finding, give:
 - the `file:line` and the rule it breaks (table row or lint check)
 - the harnesses it is wrong for, and what goes wrong for each
 - the change: move the knowledge into the adapter, gate it on a declared
-  ability or `Facts` field every adapter states, or align the plugin doc, and
+  ability or `AdapterFacts` field every adapter states, or align the plugin doc, and
   say why behavior stays the same for the other harnesses
 
 If no change has a finding, say so in one line, and name the lint runs.

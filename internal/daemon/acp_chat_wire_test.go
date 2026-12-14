@@ -484,7 +484,7 @@ func TestAChatHarnessListsTheModelsAndEffortsItsAgentOffersANewChat(t *testing.T
 	w := newWorld(t, fakeagent.ClaudeChat)
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
-	found := testworld.Request(app, protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, Harness: string(fakeagent.ClaudeChat), RequestID: "models"},
+	found := testworld.Request(app, protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, Harness: string(fakeagent.ClaudeChat), Kind: protocol.SessionKindChat, RequestID: "models"},
 		protocol.EventHarnessModelsResult, func(r protocol.HarnessModelsResultMessage) bool { return r.RequestID == "models" })
 	if !found.Success {
 		t.Fatalf("listing the chat harness's models: %s", protocol.Deref(found.Error))

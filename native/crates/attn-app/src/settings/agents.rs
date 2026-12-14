@@ -101,7 +101,10 @@ fn override_agents(state: &State) -> Vec<String> {
     let listed = ordered(state);
     let mut list: Vec<String> = listed
         .iter()
-        .filter(|h| (h.options.model_pin || h.options.effort_pin) && h.available())
+        .filter(|h| {
+            catalog::new_session_options(h).is_some_and(|o| o.model_pin || o.effort_pin)
+                && catalog::available(h)
+        })
         .map(|h| h.id.clone())
         .collect();
     for h in &listed {
@@ -118,7 +121,7 @@ fn override_agents(state: &State) -> Vec<String> {
 fn executable_agents(state: &State) -> Vec<String> {
     ordered(state)
         .into_iter()
-        .filter(|h| h.options.executable_setting)
+        .filter(|h| catalog::new_session_options(h).is_some_and(|o| o.executable_setting))
         .map(|h| h.id)
         .collect()
 }
@@ -272,7 +275,10 @@ fn default_agent(state: &State, t: &Tokens) -> Control {
 
 fn auto_approve_description(harnesses: &[attn_protocol::Harness]) -> String {
     let unreviewed: Vec<&str> = catalog::offered(harnesses)
-        .filter(|h| h.options.auto_approve && h.options.auto_approve_unreviewed)
+        .filter(|h| {
+            catalog::new_session_options(h)
+                .is_some_and(|o| o.auto_approve && o.auto_approve_unreviewed)
+        })
         .map(|h| h.name.as_str())
         .filter(|name| !name.is_empty())
         .collect();
@@ -539,7 +545,9 @@ fn route_badge(state: &State, agent: &str) -> String {
 }
 
 fn capabilities(harness: &attn_protocol::Harness, t: &Tokens) -> Block {
-    let options = &harness.options;
+    let options = catalog::new_session_options(harness)
+        .cloned()
+        .unwrap_or_default();
     let list = [
         ("yolo", "YOLO", options.yolo),
         ("resume", "Resume", options.resume),
@@ -602,7 +610,7 @@ fn advanced(
             }
         },
     );
-    if harness.options.executable_setting {
+    if catalog::new_session_options(harness).is_some_and(|o| o.executable_setting) {
         part = part.push(
             SettingField::new(executable_key(agent), "Executable")
                 .placeholder(agent)
@@ -610,7 +618,7 @@ fn advanced(
                 .build(state, t),
         );
     }
-    if overrides && harness.options.context_cap {
+    if overrides && catalog::new_session_options(harness).is_some_and(|o| o.context_cap) {
         part = part.push(
             SettingField::new(cap_key(agent), "Context cap (tokens)")
                 .placeholder("Agent default")
@@ -628,7 +636,7 @@ fn agent_group(state: &State, harness: &attn_protocol::Harness, t: &Tokens) -> B
     let label = catalog::name(&state.facts.harnesses, agent);
     let status = catalog::availability(harness);
     let overrides = override_agents(state).iter().any(|a| a == agent);
-    let executable = harness.options.executable_setting;
+    let executable = catalog::new_session_options(harness).is_some_and(|o| o.executable_setting);
     let refusal_inside = (executable && refused(state, &executable_key(agent)))
         || (overrides && refused(state, &cap_key(agent)));
     let open = refusal_inside

@@ -405,7 +405,9 @@ fn read_route(state: &State, _: &str) -> Option<(Route, Rules)> {
     let overridden = overridden(state, f);
     let mut harnesses: Vec<RouteHarness> = Vec::new();
     for h in state.facts.harnesses.iter() {
-        let keep = h.id == f.agent || (h.offered && h.options.auto_approve);
+        let keep = h.id == f.agent
+            || crate::harness::catalog::new_session_adapter(h)
+                .is_some_and(|a| a.offered && a.options.auto_approve);
         if keep && !harnesses.iter().any(|o| o.id == h.id) {
             let mut h = RouteHarness::from(h).launching(state);
             h.discovery &= !overridden;

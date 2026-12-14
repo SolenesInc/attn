@@ -218,11 +218,11 @@ fn on_providers(
     let (daemon, stored) = accepting(settings);
     let mut listed = harnesses();
     if !codex {
-        listed[1].installation = "missing".into();
+        listed[1].terminal.as_mut().unwrap().installation = "missing".into();
     }
     let mut opencode = harness("opencode", "OpenCode");
-    opencode.offered = providers.is_some();
-    opencode.chat = true;
+    opencode.terminal.as_mut().unwrap().offered = providers.is_some();
+    opencode.chat = opencode.terminal.take();
     listed.push(opencode);
     serve(&daemon, &stored, listed);
     daemon.on("harness_models", move |r| {

@@ -167,13 +167,13 @@ func (h *Harness) inTerminal(provider, kind string, command acpdef.Terminal, env
 
 // terminalExecutable is the program command runs: harness Of's, else the agent's, else Beside the agent's download.
 func (h *Harness) terminalExecutable(command acpdef.Terminal) (string, error) {
-	facts := h.Facts()
+	id, exe := h.def.ID, h.def.Executable
 	if command.Of != "" {
-		facts = harness.Facts{ID: command.Of, Executable: command.Executable}
+		id, exe = command.Of, command.Executable
 	}
-	executable, err := h.host.Executable(facts, "")
+	executable, err := h.host.Executable(id, exe, "")
 	if err != nil && command.Beside != "" {
-		beside := filepath.Join(filepath.Dir(harness.OwnProgram(h.host.DataDir(), h.Facts())), command.Beside)
+		beside := filepath.Join(filepath.Dir(harness.OwnProgram(h.host.DataDir(), h.def.ID, h.def.Executable)), command.Beside)
 		if _, statErr := os.Stat(beside); statErr == nil {
 			return beside, nil
 		}

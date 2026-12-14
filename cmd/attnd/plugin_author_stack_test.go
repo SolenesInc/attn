@@ -193,7 +193,7 @@ func TestAnAuthorsInstalledHarnessLaunchesTakesInputAndSurvivesADaemonRestart(t 
 	}
 	app.AwaitScreen(session, "[attn]")
 
-	models := testworld.Request(app, protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, Harness: harnessID, RequestID: "models"},
+	models := testworld.Request(app, protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, Harness: harnessID, Kind: protocol.SessionKindTerminal, RequestID: "models"},
 		protocol.EventHarnessModelsResult, func(r protocol.HarnessModelsResultMessage) bool { return r.RequestID == "models" })
 	if len(models.Models) != 0 || !strings.Contains(models.Detail, "does not expose model discovery") {
 		t.Fatalf("a harness that omits models offers %+v, want none and the explanation", models)

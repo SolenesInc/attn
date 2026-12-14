@@ -1,8 +1,8 @@
 package harness
 
-// As returns h as the optional part T, when h has it.
-func As[T any](h Harness) (T, bool) {
-	part, ok := h.(T)
+// As returns a as the optional part T, when a has it.
+func As[T any](a Adapter) (T, bool) {
+	part, ok := a.(T)
 	return part, ok
 }
 

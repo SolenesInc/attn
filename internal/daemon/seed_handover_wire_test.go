@@ -204,7 +204,7 @@ func seedHandoverHeldBy(t *testing.T, cli *client.Client, seedID, sessionID stri
 func TestAHandoverWhoseSuccessorCannotStartLeavesTheSeedWithItsPredecessor(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex, fakeagent.Plug)
 	app, cli := w.App(), w.Client()
-	awaitHarnessOffered(app, "plug")
+	awaitTerminalOffered(app, "plug")
 	predecessor := seedResumeDelegate(t, w, fakeagent.Codex, "api")
 	w.Launched(string(predecessor.SessionID))
 

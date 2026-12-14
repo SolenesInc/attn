@@ -50,7 +50,7 @@ func (d *Daemon) handleObserveAgentConversation(ctx context.Context, conn net.Co
 
 func (d *Daemon) startsFork(t protocol.TerminalID, source string) bool {
 	session := d.store.Get(d.sessionInTerminal(t))
-	return session != nil && source != "" && source == d.signalsOf(session.Agent).ForkStart
+	return session != nil && source != "" && source == d.signalsOf(session.Agent, session.Kind).ForkStart
 }
 
 func refused(err error) func(context.Context) error {
@@ -111,7 +111,7 @@ func (d *Daemon) conversationIn(t harness.TerminalID, observation agentConversat
 func (d *Daemon) acceptMonitorConversation(source *sessionmonitor.Monitor, proposed sessionmonitor.Conversation, observation agentConversationObservation) bool {
 	t := proposed.Terminal
 	cur, placed := d.terminals().Showing(t)
-	if current := d.store.Get(cur); !placed || (current != nil && d.lifetime(current.ID) != harness.InServer && !d.factsOrNone(current.Agent).ConversationIsSession) {
+	if current := d.store.Get(cur); !placed || (current != nil && d.lifetime(current.ID) != harness.InServer && !d.factsOrNone(current.Agent, current.Kind).ConversationIsSession) {
 		observation.SessionID = d.sessionInTerminal(t)
 		defer d.lockSessionLifecycles(observation.SessionID)()
 		if source != nil {

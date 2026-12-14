@@ -28,15 +28,16 @@ func (d *Daemon) agentCatalog() []harness.Descriptor {
 	all := d.harnesses()
 	agents := make([]harness.Descriptor, 0, len(all))
 	for _, h := range all {
-		health := h.Health(d.life.Context())
+		a := h.Adapter(h.NewSessionKind())
+		health := a.Health(d.life.Context())
 		if !health.Offered {
 			continue
 		}
-		facts := h.Facts()
+		facts := a.Facts()
 		entry := harness.Descriptor{
-			Name:        facts.ID,
-			DisplayName: facts.DisplayName,
-			Plugin:      providers[facts.ID],
+			Name:        h.ID,
+			DisplayName: h.DisplayName,
+			Plugin:      providers[h.ID],
 			Executable:  health.Executable,
 			Health:      descriptorHealth[health.Installation],
 			Detail:      health.Reason,

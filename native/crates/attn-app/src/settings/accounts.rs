@@ -24,7 +24,7 @@ fn harnesses(state: &State) -> Vec<Harness> {
             .map(|outpost| outpost.id.clone()),
     );
     let chats: Vec<&str> = (state.facts.harnesses.iter())
-        .filter(|harness| harness.chat && harness.offered)
+        .filter(|harness| harness.chat.as_ref().is_some_and(|a| a.offered))
         .map(|harness| harness.id.as_str())
         .collect();
     machines

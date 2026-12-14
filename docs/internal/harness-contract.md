@@ -1,13 +1,26 @@
 # Harness contract
 
 Every coding agent harness sits behind the Go contract in `internal/harness/`
-(`Harness`, `Facts`, `Conversation`, `ConversationStore`, `Events`, `Host`,
-shared optional parts
-`OneShot`/`Trust`/`Transcript`/`FolderTrustReader`/`CallerResolver`/`Chat`/
-`Accounts`) and
-the pushed wire catalog (`harness_catalog` / `harness_logo`). Adapters live
-under `internal/harness/internal/{claude,codex,acp,plugin}`; only `builtin`
-and `conformance` may import them.
+and the pushed wire catalog (`harness_catalog` / `harness_logo`).
+
+- `Harness` says who an agent is: its id, name, logo, provider, skill
+  folders and owning plugin. It holds one `Adapter` per kind of session it
+  runs in, `Terminal` or `Chat`.
+- `Adapter` runs the harness in one kind of session and states its
+  `AdapterFacts`. Its parts are `Conversation`, `ConversationStore`,
+  `Events`, and the shared optional parts
+  `OneShot`/`Trust`/`Transcript`/`FolderTrustReader`/`CallerResolver`/
+  `Accounts`. It reaches attn through `Host`.
+- `ChatAdapter` is an `Adapter` with the `ChatPart`; `Harness.Chat` holds
+  only that type.
+
+Code that holds a session resolves the adapter by the session's harness and
+kind. Sessionless code names the kind it means or walks every adapter. The wire
+`Harness` record carries one entry per harness with its `terminal` and
+`chat` adapters, and model catalog requests name the kind.
+
+Adapters live under `internal/harness/internal/{claude,codex,acp,plugin}`;
+only `builtin`, `builtinfacts` and `conformance` may import them.
 
 ## Leak policy
 
@@ -37,7 +50,7 @@ harness id or assume single-harness behavior.
     (Claude mod)
   - `Custody.Uncertain`, `LaunchRequest.Note` (plugin RPC)
   - `TerminalEvent.{Handed,Working,Restarting}` (shared Codex)
-- **Not leaks:** `Facts` fields (every adapter states all of them), CLI hook
+- **Not leaks:** `AdapterFacts` fields (every adapter states all of them), CLI hook
   adapters in `cli/attn/src/hooks/{claude,codex}.rs`, and `pty-host` title
   parsers selected via spawn `TitleKind`.
 
@@ -47,16 +60,16 @@ Prefer a plugin (`driver.register`, see
 [Writing a harness plugin](../guide/reference/writing-harness-plugins.md))
 unless the harness must ship built-in. For a built-in adapter:
 
-1. Implement the contract under `internal/harness/internal/<name>/`, with an
-   embedded SVG `Logo`.
-   - Answers through one account: state it as `Facts.Provider`, under the id a
+1. Implement the contract under `internal/harness/internal/<name>/`: a
+   `Harness` record with an embedded SVG `Logo`, and an adapter per kind
+   of session.
+   - Answers through one account: state it as `Harness.Provider`, under the id a
      chat harness lists it by.
 
    Marks more than one harness draws live in
    `internal/harness/internal/marks`.
 
-   A harness whose sessions are chats states `Facts.Chat` and implements
-   `harness.Chat`. Its `Launch` starts the conversation in the harness host
+   A chat adapter implements `harness.ChatAdapter`. Its `Launch` starts the conversation in the harness host
    and returns no command, and it must state `Recovery: ByServer` and
    `ConversationIsSession`, which the conformance suite checks. A chat's
    monitor is keyed on `chat/<session>`.
@@ -72,11 +85,11 @@ unless the harness must ship built-in. For a built-in adapter:
    models and efforts from its config options of category `model` and
    `thought_level`, so an agent that offers neither has no model choice.
 2. Register in `internal/harness/builtin/builtin.go` (`All`), its
-   facts in `internal/harness/builtinfacts`, and add `<name>` to
+   facts by harness and kind in `internal/harness/builtinfacts`, and add `<name>` to
    `builtinHarnessIDs` in `scripts/harnesslint/main.go`.
 3. If hook-based, add `cli/attn/src/hooks/<name>.rs` emitting existing neutral
    evidence messages.
-4. Add a fake in `internal/fakeagent/` and a conformance row in
+4. Add a fake in `internal/fakeagent/` and a conformance row per adapter in
    `internal/daemon/harness_conformance_wire_test.go`.
 5. Run `make generate-types` (updates `docs/guide/reference/harnesses.md` via
    `scripts/harnessdoc`).

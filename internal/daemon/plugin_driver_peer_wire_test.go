@@ -277,7 +277,7 @@ func (d *driverPeer) hangUp() {
 func (d *driverPeer) leave(w *world) {
 	d.t.Helper()
 	observer := w.App()
-	awaitHarnessOffered(observer, d.agent)
+	awaitTerminalOffered(observer, d.agent)
 	mark := observer.EventCount()
 	d.hangUp()
 	testworld.AwaitSince(observer, mark, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
@@ -303,7 +303,7 @@ func spawnDriven(w *world, app *testworld.Peer, driver *driverPeer, cwd string, 
 
 func awaitDriverAvailable(app *testworld.Peer, agent string) {
 	app.T.Helper()
-	awaitHarnessOffered(app, agent)
+	awaitTerminalOffered(app, agent)
 }
 
 func errorSays(err error, want string) bool {

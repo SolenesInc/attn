@@ -52,15 +52,18 @@ fn codex() -> Harness {
     Harness {
         id: "codex".into(),
         name: "Codex".into(),
-        installation: "installed".into(),
-        offered: true,
-        options: attn_protocol::HarnessOptions {
-            initial_prompt: true,
-            model_pin: true,
-            effort_pin: true,
-            discovery: true,
-            ..attn_protocol::HarnessOptions::default()
-        },
+        terminal: Some(attn_protocol::HarnessAdapter {
+            installation: "installed".into(),
+            offered: true,
+            options: attn_protocol::HarnessOptions {
+                initial_prompt: true,
+                model_pin: true,
+                effort_pin: true,
+                discovery: true,
+                ..attn_protocol::HarnessOptions::default()
+            },
+            ..attn_protocol::HarnessAdapter::default()
+        }),
         ..Harness::default()
     }
 }
@@ -914,14 +917,15 @@ fn picker_harnesses() -> Vec<Harness> {
     let mut house = codex();
     house.id = "house".into();
     house.name = "House".into();
-    house.options.model_pin = false;
-    house.options.effort_pin = false;
-    house.options.discovery = false;
+    let options = &mut house.terminal.as_mut().unwrap().options;
+    options.model_pin = false;
+    options.effort_pin = false;
+    options.discovery = false;
 
     let mut plug = codex();
     plug.id = "plug".into();
     plug.name = "Plug".into();
-    plug.options.discovery = false;
+    plug.terminal.as_mut().unwrap().options.discovery = false;
 
     vec![
         Harness {

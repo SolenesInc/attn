@@ -201,8 +201,8 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 	} else {
 		d.publishFact(FactSettingChanged, key, nil)
 	}
-	for _, h := range d.harnesses() {
-		h.SettingChanged(key)
+	for _, a := range d.adapters() {
+		a.SettingChanged(key)
 	}
 }
 

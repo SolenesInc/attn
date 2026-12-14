@@ -10,7 +10,7 @@ import (
 func TestAPluginSessionWhoseAgentDiedWithTheDaemonComesBackResumable(t *testing.T) {
 	w := newWorld(t, fakeagent.Plug)
 	app := w.App()
-	awaitHarnessOffered(app, "plug")
+	awaitTerminalOffered(app, "plug")
 	cwd := w.Path("shop")
 	session := w.Spawn(app, fakeagent.Plug, cwd)
 	first := w.Launched(session)
@@ -27,7 +27,7 @@ func TestAPluginSessionWhoseAgentDiedWithTheDaemonComesBackResumable(t *testing.
 	if came.State != protocol.SessionStateRecoverable {
 		t.Fatalf("after its agent died with the daemon the plug session is %q, want recoverable", came.State)
 	}
-	awaitHarnessOffered(app, "plug")
+	awaitTerminalOffered(app, "plug")
 	w.Spawn(app, fakeagent.Plug, cwd, func(m *protocol.SpawnSessionMessage) { m.ID = protocol.SessionID(session) })
 	if resumed := w.Launched(session); !resumed.Resumed || resumed.ConversationID != first.ConversationID {
 		t.Fatalf("reopening the plug session resumed=%v conversation %s, want %s", resumed.Resumed, resumed.ConversationID, first.ConversationID)
@@ -37,7 +37,7 @@ func TestAPluginSessionWhoseAgentDiedWithTheDaemonComesBackResumable(t *testing.
 func TestAPlugAgentComesBackOnItsOwnOnceItsDriverRegistersAfterARestart(t *testing.T) {
 	w := newWorld(t, fakeagent.Plug)
 	app := w.App()
-	awaitHarnessOffered(app, "plug")
+	awaitTerminalOffered(app, "plug")
 	session := w.Spawn(app, fakeagent.Plug, w.Path("shop"))
 	first := w.Launched(session)
 	converse(t, app, session, first, "price the checkout")

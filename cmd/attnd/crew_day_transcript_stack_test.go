@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,6 +96,8 @@ func awaitAgentAvailable(app *testworld.Peer, agent fakeagent.Harness) {
 	app.T.Helper()
 	testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
 		h, ok := testworld.FindHarness(m.Harnesses, string(agent))
-		return ok && h.Offered && h.Installation == protocol.HarnessInstallationInstalled
+		return ok && slices.ContainsFunc([]*protocol.HarnessAdapter{h.Terminal, h.Chat}, func(a *protocol.HarnessAdapter) bool {
+			return a != nil && a.Offered && a.Installation == protocol.HarnessInstallationInstalled
+		})
 	})
 }

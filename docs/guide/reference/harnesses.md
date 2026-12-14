@@ -5,7 +5,7 @@ Attn hosts coding agent CLIs as they are. Claude Code and Codex are built into A
 ## Capability table
 
 <!-- BEGIN GENERATED HARNESS TABLE -->
-| Capability | agy | Claude Code | Claude | Codex | Codex chat | OpenCode | Pi | Plugin harness |
+| Capability | agy (chat) | Claude Code (terminal) | Claude (chat) | Codex (terminal) | Codex chat (chat) | OpenCode (chat) | Pi (chat) | Plugin harness |
 |---|---|---|---|---|---|---|---|---|
 | Offered by default | Experimental (`chat_agents_enabled`) | Yes | Experimental (`chat_agents_enabled`) | Yes | Experimental (`chat_agents_enabled`) | Experimental (`chat_agents_enabled`) | Experimental (`chat_agents_enabled`) | While plugin is connected |
 | Executable setting | `agy_executable` (`ATTN_AGY_EXECUTABLE`, default `agy`) | `claude_executable` (`ATTN_CLAUDE_EXECUTABLE`, default `claude`) | `claude-chat_executable` (`ATTN_CLAUDE_CHAT_EXECUTABLE`, default `claude-agent-acp`) | `codex_executable` (`ATTN_CODEX_EXECUTABLE`, default `codex`) | `codex-chat_executable` (`ATTN_CODEX_CHAT_EXECUTABLE`, default `codex-acp`) | `opencode_executable` (`ATTN_OPENCODE_EXECUTABLE`, default `opencode`) | `pi_executable` (`ATTN_PI_EXECUTABLE`, default `pi-acp`) | Owned by plugin (optional `<harness>_executable`) |

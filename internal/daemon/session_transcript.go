@@ -100,7 +100,8 @@ func (d *Daemon) openInspectableTranscript(sessionID protocol.SessionID, agent s
 	if _, keeps := d.keeperOf(agent); keeps && !d.conversationReady(agent, binding.NativeID) {
 		return nil
 	}
-	located := d.harnessOf(harness.ID(agent)).Conversations().Locate(harness.ConversationRef{Harness: harness.ID(agent), ID: binding.NativeID})
+	ref := harness.ConversationRef{Harness: harness.ID(agent), ID: binding.NativeID}
+	located := d.conversationsOf(ref).Locate(ref)
 	if located == "" {
 		return nil
 	}
@@ -137,7 +138,7 @@ func (f fileConversations) Page(_ context.Context, ref harness.ConversationRef, 
 	defer file.Close()
 	pausepoint.At(pausepoint.TranscriptPageResolved)
 	var format transcript.Format
-	if t, ok := harness.As[harness.Transcript](f.d.harnessOf(ref.Harness)); ok {
+	if t, ok := harness.As[harness.Transcript](f.d.adapterOf(ref.Harness, f.d.kindOf(ref.Session, ref.Harness))); ok {
 		format = t.Format()
 	}
 	return transcript.ReadEventPageFrom(file, format, cursor, limit)

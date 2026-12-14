@@ -121,11 +121,10 @@ func (d *Daemon) resolveDelegationAgent(sourceAgent string, requested *string) (
 	if err != nil {
 		return "", err
 	}
-	facts := h.Facts()
-	if err := facts.Accept(harness.Request{InitialPrompt: true}); err != nil {
+	if err := h.Accept(h.Adapter(h.NewSessionKind()).Facts(), harness.Request{InitialPrompt: true}); err != nil {
 		return "", err
 	}
-	return facts.ID, nil
+	return h.ID, nil
 }
 
 func (d *Daemon) validateHarnessModelEffort(agent, model, effort string) error {
@@ -136,14 +135,14 @@ func (d *Daemon) validateHarnessModelEffort(agent, model, effort string) error {
 	if err != nil {
 		return err
 	}
-	return h.Facts().Accept(harness.Request{Model: model != "", Effort: effort != ""})
+	return h.Accept(h.Adapter(h.NewSessionKind()).Facts(), harness.Request{Model: model != "", Effort: effort != ""})
 }
 
 func (d *Daemon) defaultDelegationEffort(agent, effort string) string {
 	if effort != "" {
 		return effort
 	}
-	if h, err := d.harness(agent); err == nil && h.Facts().Options.EffortPin {
+	if h, err := d.harness(agent); err == nil && h.Adapter(h.NewSessionKind()).Facts().Options.EffortPin {
 		return "medium"
 	}
 	return ""
@@ -229,7 +228,7 @@ func (d *Daemon) createDelegationWorktree(protection foregroundCleanupProtection
 }
 
 func (d *Daemon) spawnDelegatedRuntimeProtected(protection foregroundCleanupProtection, msg *resolvedDelegationLaunch, sessionID protocol.SessionID, profileID string, placement *launchPlacement, directory, name, agent, model, effort, seedID, seedTitle string, guidance string, tend func() error) (placementOutcome, error) {
-	initialPrompt, err := d.delegatedSeedPrompt(profileID, seedID, seedTitle, guidance, d.carriesAgentTools(agent), msg)
+	initialPrompt, err := d.delegatedSeedPrompt(profileID, seedID, seedTitle, guidance, d.carriesAgentTools(agent, d.newSessionKind(agent)), msg)
 	if err != nil {
 		return placementOutcome{}, err
 	}

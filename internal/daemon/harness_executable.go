@@ -11,27 +11,27 @@ import (
 )
 
 func (d *Daemon) machineAgentExecutable(id harness.ID, configured string) (string, error) {
-	return d.machineExecutableOf(d.factsOrNone(id), configured)
+	return d.machineExecutableOf(id, d.factsOrNone(id, harness.Terminal).Executable, configured)
 }
 
-func (d *Daemon) machineExecutableOf(facts harness.Facts, configured string) (string, error) {
+func (d *Daemon) machineExecutableOf(id harness.ID, exe harness.Executable, configured string) (string, error) {
 	name := strings.TrimSpace(configured)
 	if name == "" && d.store != nil {
-		name = strings.TrimSpace(d.setting(executableSetting(facts.ID)))
+		name = strings.TrimSpace(d.setting(executableSetting(id)))
 	}
-	if name == "" && facts.Executable.Env != "" {
+	if name == "" && exe.Env != "" {
 		env := pty.MergeEnvironment(os.Environ(), d.latestLoginEnv())
-		name, _ = pty.LookupEnv(env, facts.Executable.Env)
+		name, _ = pty.LookupEnv(env, exe.Env)
 		name = strings.TrimSpace(name)
 	}
 	if name == "" {
-		name = facts.Executable.Default
+		name = exe.Default
 	}
 	path, err := d.machineExecutable(name)
-	if err == nil || facts.Executable.Own == "" {
+	if err == nil || exe.Own == "" {
 		return path, err
 	}
-	own := harness.OwnProgram(d.dataRoot, facts)
+	own := harness.OwnProgram(d.dataRoot, id, exe)
 	if info, statErr := os.Stat(own); statErr == nil && info.Mode().IsRegular() {
 		return own, nil
 	}

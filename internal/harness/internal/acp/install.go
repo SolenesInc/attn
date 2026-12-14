@@ -153,7 +153,7 @@ func platform() string { return runtime.GOOS + "-" + runtime.GOARCH }
 
 // downloaded says attn downloaded the agent's program on this machine.
 func (h *Harness) downloaded() bool {
-	_, err := os.Stat(harness.OwnProgram(h.host.DataDir(), h.Facts()))
+	_, err := os.Stat(harness.OwnProgram(h.host.DataDir(), h.def.ID, h.def.Executable))
 	return err == nil
 }
 
@@ -163,14 +163,14 @@ func (h *Harness) update() string {
 	if _, ok := h.downloadable(); h.def.UpdatesItself || !ok {
 		return ""
 	}
-	if running, err := h.host.Executable(h.Facts(), ""); err != nil || running != harness.OwnProgram(h.host.DataDir(), h.Facts()) {
+	if running, err := h.host.Executable(h.def.ID, h.def.Executable, ""); err != nil || running != harness.OwnProgram(h.host.DataDir(), h.def.ID, h.def.Executable) {
 		return ""
 	}
 	d, err := h.downloadOf()
 	if err != nil {
 		return ""
 	}
-	recorded, _ := os.ReadFile(filepath.Join(harness.OwnPrograms(h.host.DataDir(), h.Facts()), versionFile))
+	recorded, _ := os.ReadFile(filepath.Join(harness.OwnPrograms(h.host.DataDir(), h.def.ID), versionFile))
 	if strings.TrimSpace(string(recorded)) == d.Version {
 		return ""
 	}
@@ -190,7 +190,7 @@ func (h *Harness) Remove(_ context.Context, provider string) error {
 	if !h.downloaded() {
 		return fmt.Errorf("attn downloaded no %s on this machine", h.def.DisplayName)
 	}
-	return os.RemoveAll(harness.OwnPrograms(h.host.DataDir(), h.Facts()))
+	return os.RemoveAll(harness.OwnPrograms(h.host.DataDir(), h.def.ID))
 }
 
 // download puts the agent's program in attn's own folder, unless it is there at the version attn downloads or the
@@ -204,7 +204,7 @@ func (h *Harness) download(ctx context.Context) error {
 	if h.downloaded() && h.update() == "" {
 		return nil
 	}
-	dir := harness.OwnPrograms(h.host.DataDir(), h.Facts())
+	dir := harness.OwnPrograms(h.host.DataDir(), h.def.ID)
 	programs := filepath.Dir(dir)
 	if err := os.MkdirAll(programs, 0o755); err != nil {
 		return err
@@ -312,7 +312,7 @@ func (h *Harness) agentEnv(executable string) []string {
 
 // ownPATH is the PATH in env with the folder of executable first, when executable is the program attn downloaded.
 func (h *Harness) ownPATH(executable string, env []string) (string, bool) {
-	own := harness.OwnProgram(h.host.DataDir(), h.Facts())
+	own := harness.OwnProgram(h.host.DataDir(), h.def.ID, h.def.Executable)
 	if h.def.Executable.Own == "" || executable != own {
 		return "", false
 	}

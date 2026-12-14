@@ -42,17 +42,22 @@ func (d *Daemon) availableSkillHarnesses() []string {
 	d.latestLoginEnv()
 	var harnesses []string
 	for _, h := range d.harnesses() {
-		if h.Facts().SkillDirs == nil {
-			continue
+		if h.SkillDirs != nil && d.installedAndOffered(h) {
+			harnesses = append(harnesses, h.ID)
 		}
-		health := h.Health(d.life.Context())
-		if !health.Offered || health.Installation == harnessapi.Missing {
-			continue
-		}
-		harnesses = append(harnesses, h.Facts().ID)
 	}
 	slices.Sort(harnesses)
 	return harnesses
+}
+
+// installedAndOffered reports whether an adapter of h is offered and not missing on this machine.
+func (d *Daemon) installedAndOffered(h harnessapi.Harness) bool {
+	for _, a := range h.Adapters() {
+		if health := a.Health(d.life.Context()); health.Offered && health.Installation != harnessapi.Missing {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *Daemon) ensureEnabledWorkflowSkills() {
@@ -62,7 +67,7 @@ func (d *Daemon) ensureEnabledWorkflowSkills() {
 func (d *Daemon) availableDelegationHarnesses() []string {
 	var harnesses []string
 	for _, harness := range d.delegationHarnesses() {
-		if harness.Available() {
+		if harness.Adapter(d.newSessionKind(harness.ID)).Available() {
 			harnesses = append(harnesses, harness.ID)
 		}
 	}

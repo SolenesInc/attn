@@ -250,7 +250,7 @@ func (d *Daemon) armAttentionStop(session protocol.SessionID, view sessionmonito
 }
 
 func (d *Daemon) armAttentionElapsed(session protocol.SessionID, agent protocol.SessionAgent, view sessionmonitor.View) {
-	signals := d.signalsOf(agent)
+	signals := d.signalsOf(agent, d.kindOf(session, agent))
 	silent := elapsedSince(view)
 	now := d.clock.Now()
 	a := &d.attention

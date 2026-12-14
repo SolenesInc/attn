@@ -17,7 +17,7 @@ func TestAWorktreeLaunchCutShortAfterItsCheckoutAdoptsTheWorktreeAfterTheRestart
 	s.HookWorktreesWithPlug()
 	s.StartCrashingAt("launch-worktree-made-crash")
 	app := s.App()
-	awaitHarnessOffered(app, "plug")
+	awaitTerminalOffered(app, "plug")
 	repo := newRepo(t, "shop")
 	path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
 
@@ -61,7 +61,7 @@ func TestAWorktreeLaunchResumedAfterARestartWaitsForItsProviderAndTakesTheWorktr
 	s.ProvideWorktreesWithPlug()
 	s.StartCrashingAt("launch-worktree-made-crash")
 	app := s.App()
-	awaitHarnessOffered(app, "plug")
+	awaitTerminalOffered(app, "plug")
 	repo := newRepo(t, "shop")
 	path := filepath.Join(filepath.Dir(repo), "plug-brisk-heron")
 

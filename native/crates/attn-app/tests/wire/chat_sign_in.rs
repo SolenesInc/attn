@@ -109,9 +109,8 @@ pub(super) fn with_opencode(daemon: Daemon) -> Daemon {
     let mut harness = attn_testkit::built_in_harnesses()[0].clone();
     harness.id = "opencode".into();
     harness.name = "OpenCode".into();
-    harness.options.discovery = true;
-    harness.chat = true;
-    harness.offered = true;
+    harness.terminal.as_mut().unwrap().options.discovery = true;
+    harness.chat = harness.terminal.take();
     daemon.harnesses(vec![harness])
 }
 
@@ -1069,7 +1068,8 @@ fn other_signed_out() -> World {
     let mut harness = attn_testkit::built_in_harnesses()[0].clone();
     harness.id = "opencode".into();
     harness.name = "OpenCode".into();
-    harness.options.discovery = true;
+    harness.terminal.as_mut().unwrap().options.discovery = true;
+    harness.chat = harness.terminal.take();
     let daemon = Daemon::scripted().harnesses(vec![harness]);
     let model = |provider: &str, id: &str, name: &str| attn_protocol::HarnessModel {
         provider: provider.into(),
@@ -1147,7 +1147,8 @@ fn the_model_picker_offers_to_download_a_provider_and_hides_one_that_cannot_be_i
     let mut harness = attn_testkit::built_in_harnesses()[0].clone();
     harness.id = "opencode".into();
     harness.name = "OpenCode".into();
-    harness.options.discovery = true;
+    harness.terminal.as_mut().unwrap().options.discovery = true;
+    harness.chat = harness.terminal.take();
     let daemon = Daemon::scripted().harnesses(vec![harness]);
     daemon.on("harness_models", |_| {
         message(attn_protocol::HarnessModelsResultMessage {

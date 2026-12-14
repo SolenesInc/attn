@@ -40,7 +40,7 @@ func TestAPluginInboxRetryKeepsTheExactInputAcrossLostRepliesAndRestartWithoutPT
 				app = s.TrustedApp()
 			} else {
 				observer := s.App()
-				awaitHarnessOffered(observer, "independent")
+				awaitTerminalOffered(observer, "independent")
 				mark := observer.EventCount()
 				driver.hangUp()
 				testworld.AwaitSince(observer, mark, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {

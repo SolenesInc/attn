@@ -1301,12 +1301,12 @@ func (d *Daemon) resumeMonitor(existing *protocol.Session, live liveTerminal) (s
 		return false
 	}
 	if run := d.store.GetAgentDriverRun(sessionID); run.RunID != "" &&
-		(d.signalsOf(existing.Agent).StateAuthority == harness.StateByHarness ||
+		(d.signalsOf(existing.Agent, existing.Kind).StateAuthority == harness.StateByHarness ||
 			existing.State == protocol.SessionStateWaitingInput ||
 			existing.State == protocol.SessionStatePendingApproval) {
 		return false
 	}
-	nextState, ok := sessionStateFromRecoveredInfo(live.info, d.signalsOf(harnessID(live.info.Agent)))
+	nextState, ok := sessionStateFromRecoveredInfo(live.info, d.signalsOf(harnessID(live.info.Agent), harness.Terminal))
 	if !ok && !sessionmonitor.ResolverOwnedStates[existing.State] {
 		nextState, ok = protocol.SessionStateLaunching, true
 	}
@@ -1484,7 +1484,7 @@ func (d *Daemon) adoptLiveTerminal(sessionID protocol.SessionID, live liveTermin
 		report.MissingMetadata++
 		return
 	}
-	state, ok := sessionStateFromRecoveredInfo(info, d.signalsOf(harnessID(info.Agent)))
+	state, ok := sessionStateFromRecoveredInfo(info, d.signalsOf(harnessID(info.Agent), harness.Terminal))
 	if !ok {
 		state = protocol.SessionStateLaunching
 	}
@@ -2443,7 +2443,7 @@ func (d *Daemon) handlePTYState(terminal harness.TerminalID, obs pty.Observation
 		return
 	}
 	agent := session.Agent
-	if d.signalsOf(agent).TurnStarts == harness.TurnStartsReported {
+	if d.signalsOf(agent, session.Kind).TurnStarts == harness.TurnStartsReported {
 		d.traceStateVeto(sessionID, origin, state, "harness_reports_its_own_start")
 		return
 	}
@@ -3389,7 +3389,7 @@ func (d *Daemon) stopHookReported(msg *protocol.StopMessage) {
 
 	if monitor != nil {
 		target, _ := monitor.TitleTarget()
-		native := d.harnessOf(target.Agent).Conversations().IDFromPath(msg.TranscriptPath)
+		native := d.adapterOf(target.Agent, d.kindOf(monitor.Session(), target.Agent)).Conversations().IDFromPath(msg.TranscriptPath)
 		if native != "" {
 			monitor.ProposeConversation(sessionmonitor.ConversationObservation{NativeID: native, TranscriptPath: msg.TranscriptPath}, sessionmonitor.ConversationObserved, "", "")
 		}

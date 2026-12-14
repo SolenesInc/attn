@@ -7,6 +7,7 @@ use rune::{El, Key, KeyEvent, Tx};
 use rune_kit::MenuItem;
 
 use crate::State;
+use crate::harness::catalog::offered;
 
 const MENU: &str = "harness-menu";
 
@@ -20,10 +21,6 @@ pub(crate) enum Start {
 pub(crate) struct Open {
     start: Start,
     under: String,
-}
-
-fn offered(harnesses: &[Harness]) -> impl Iterator<Item = &Harness> {
-    harnesses.iter().filter(|h| h.offered)
 }
 
 /// The harness the user last picked, while the daemon offers it.

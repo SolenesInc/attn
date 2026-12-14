@@ -467,10 +467,7 @@ fn a_refused_context_cap_keeps_its_group_open_and_the_dialog_with_it() {
 fn a_stored_alias_shows_as_the_model_it_runs_once_providers_load_and_unpins_while_signed_out() {
     for status in ["ready", "signed_out"] {
         let (daemon, stored) = accepting(&[("default_model_opencode", "claude/auto")]);
-        let opencode = Harness {
-            chat: true,
-            ..harness("opencode", "OpenCode")
-        };
+        let opencode = super::harness_catalogs::chat_harness("opencode", "OpenCode");
         daemon.on("chat_providers", move |_| {
             attn_testkit::message(attn_protocol::ChatProvidersResultMessage {
                 agent: "opencode".into(),
@@ -581,7 +578,7 @@ fn a_default_agent_reversal_made_while_the_first_choice_saves_is_kept() {
 fn an_agent_missing_from_path_cannot_be_the_default_and_none_found_says_so() {
     let mut missing = default_harnesses();
     for h in &mut missing {
-        h.installation = "missing".into();
+        h.terminal.as_mut().unwrap().installation = "missing".into();
     }
     let mut world = on_agents_catalog(&[], missing);
     let claude = node(&world, "settings.default-agent.claude");

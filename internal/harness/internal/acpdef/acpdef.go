@@ -164,22 +164,22 @@ var Pi = Definition{
 // Definitions are the harness commands attn ships.
 var Definitions = []Definition{ClaudeChat, CodexChat, Agy, OpenCode, Pi}
 
-func (def Definition) Facts() harness.Facts {
-	return harness.Facts{
-		ID:                    def.ID,
-		DisplayName:           def.DisplayName,
-		Logo:                  def.Logo,
-		Provider:              def.Provider,
+// Harness is who the definition's harness is.
+func (def Definition) Harness() harness.Harness {
+	return harness.Harness{ID: def.ID, DisplayName: def.DisplayName, Logo: def.Logo, Provider: def.Provider, SkillDirs: def.SkillDirs}
+}
+
+// Facts are how the chat adapter runs the definition's harness.
+func (def Definition) Facts() harness.AdapterFacts {
+	return harness.AdapterFacts{
 		Options:               harness.Options{InitialPrompt: true, ModelPin: def.Models, EffortPin: def.Efforts},
 		ModelDiscovery:        def.Models,
 		Executable:            def.Executable,
-		SkillDirs:             def.SkillDirs,
 		Signals:               harness.Signals{StateAuthority: harness.StateByHarness},
 		Recovery:              harness.ByServer,
 		Activity:              true,
 		ConversationIsSession: true,
 		AgentTools:            def.HTTPTools,
-		Chat:                  true,
 	}
 }
 

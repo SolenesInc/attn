@@ -397,7 +397,7 @@ fn the_harness_list_marks_an_unavailable_harness_the_member_keeps_and_follows_av
         Vec::new(),
     ));
     let mut codex_missing = attn_testkit::built_in_harnesses();
-    codex_missing[1].installation = "missing".into();
+    codex_missing[1].terminal.as_mut().unwrap().installation = "missing".into();
     world.daemon.emit(attn_protocol::HarnessCatalogMessage {
         harnesses: codex_missing,
         ..attn_protocol::HarnessCatalogMessage::new()

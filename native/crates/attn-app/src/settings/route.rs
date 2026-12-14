@@ -51,6 +51,25 @@ pub(crate) struct RouteHarness {
 }
 
 impl RouteHarness {
+    /// `h` as it runs through `adapter`; without one it is unavailable and takes no pins.
+    pub(crate) fn through(
+        h: &attn_protocol::Harness,
+        adapter: Option<&attn_protocol::HarnessAdapter>,
+    ) -> RouteHarness {
+        let options = adapter.map(|a| &a.options);
+        RouteHarness {
+            id: h.id.clone(),
+            name: h.name.clone(),
+            available: adapter.is_some_and(|a| a.offered && a.available()),
+            model_pin: options.is_some_and(|o| o.model_pin),
+            effort_pin: options.is_some_and(|o| o.effort_pin),
+            discovery: options.is_some_and(|o| o.discovery),
+            chat: h.chat.is_some(),
+            default_model: String::new(),
+            default_effort: String::new(),
+        }
+    }
+
     /// With the model and effort attn launches this harness on when a route names none.
     pub(crate) fn launching(self, state: &State) -> RouteHarness {
         let setting = |name: &str| {
@@ -68,17 +87,7 @@ impl RouteHarness {
 
 impl From<&attn_protocol::Harness> for RouteHarness {
     fn from(h: &attn_protocol::Harness) -> RouteHarness {
-        RouteHarness {
-            id: h.id.clone(),
-            name: h.name.clone(),
-            available: h.offered && h.available(),
-            model_pin: h.options.model_pin,
-            effort_pin: h.options.effort_pin,
-            discovery: h.options.discovery,
-            chat: h.chat,
-            default_model: String::new(),
-            default_effort: String::new(),
-        }
+        RouteHarness::through(h, crate::harness::catalog::new_session_adapter(h))
     }
 }
 
@@ -765,7 +774,9 @@ fn stored_provider(state: &State, rules: &Rules, value: &Route) -> Option<Served
             runner: entry.id.clone(),
         });
     }
-    let catalog = catalogs::at(state, &rules.host, &entry.id, entry.options.discovery).catalog?;
+    let discovery =
+        crate::harness::catalog::new_session_options(entry).is_some_and(|o| o.discovery);
+    let catalog = catalogs::at(state, &rules.host, &entry.id, discovery).catalog?;
     let id = (catalog.models.iter())
         .find(|m| m.id == value.model && !m.provider.is_empty())?
         .provider
@@ -1650,7 +1661,7 @@ pub(crate) fn discover_wanted(state: &mut State, wanted: Vec<(String, bool)>, tx
         if discovery {
             asked |= catalogs::discover(state, &id, false, tx);
         }
-        let chat = (state.facts.harnesses.iter()).any(|h| h.id == id && h.chat);
+        let chat = (state.facts.harnesses.iter()).any(|h| h.id == id && h.chat.is_some());
         let at = Harness {
             host: String::new(),
             agent: id,

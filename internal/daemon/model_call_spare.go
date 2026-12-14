@@ -114,7 +114,7 @@ func (d *Daemon) spareWanted(lastUse time.Time) (harness.ID, harness.SpareStarte
 	if !paired {
 		return id, nil, "no sender is paired"
 	}
-	starter, ok := harness.As[harness.SpareStarter](d.harnessOf(id))
+	starter, ok := harness.As[harness.SpareStarter](d.adapterOf(id, harness.Terminal))
 	if !ok {
 		return id, nil, id + " cannot start ahead"
 	}

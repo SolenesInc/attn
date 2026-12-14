@@ -109,7 +109,7 @@ func (d *Daemon) oneShot(id harness.ID) (harness.OneShot, error) {
 	if err != nil {
 		return nil, err
 	}
-	if oneShot, ok := harness.As[harness.OneShot](h); ok {
+	if oneShot, ok := harness.As[harness.OneShot](h.Adapter(harness.Terminal)); ok {
 		return oneShot, nil
 	}
 	return nil, fmt.Errorf("agent %s does not support headless tasks", id)

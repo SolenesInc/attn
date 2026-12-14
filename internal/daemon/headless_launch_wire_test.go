@@ -100,7 +100,7 @@ func TestToolFreeHeadlessTasksRunReadOnlyWithOnlyTheirProvidersEnvironment(t *te
 				t.Setenv(name, "")
 			}
 			w := newTitlingWorld(t, tc.harness)
-			if !awaitHarnessOffered(w.App(), string(tc.harness)).Options.OneShot {
+			if !awaitTerminalOffered(w.App(), string(tc.harness)).Options.OneShot {
 				t.Fatalf("the app is told %s cannot run headless tasks, want one_shot true", tc.harness)
 			}
 			for key, value := range map[string]string{

@@ -42,9 +42,12 @@ pub(crate) fn harness(id: &str, name: &str) -> Harness {
     Harness {
         id: id.into(),
         name: name.into(),
-        installation: "installed".into(),
-        offered: true,
-        activity_effort: (id == "codex").then(|| "low".into()),
+        terminal: Some(attn_protocol::HarnessAdapter {
+            installation: "installed".into(),
+            offered: true,
+            activity_effort: (id == "codex").then(|| "low".into()),
+            options,
+        }),
         provider: match id {
             "claude" => Some(("claude", "Claude")),
             "codex" => Some(("openai", "ChatGPT")),
@@ -55,9 +58,15 @@ pub(crate) fn harness(id: &str, name: &str) -> Harness {
             name: name.into(),
             logo: None,
         }),
-        options,
         ..Harness::default()
     }
+}
+
+/// `harness` as a chat harness: it runs only in chats.
+pub(crate) fn chat_harness(id: &str, name: &str) -> Harness {
+    let mut harness = harness(id, name);
+    harness.chat = harness.terminal.take();
+    harness
 }
 
 pub(crate) fn harnesses() -> Vec<Harness> {

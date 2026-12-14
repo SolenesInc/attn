@@ -129,9 +129,9 @@ func (d *Daemon) memberTenderResume(seedID string, session protocol.SessionID) (
 	}
 	channel := false
 	if holder := d.store.Get(session); holder != nil {
-		channel = d.hasChannel(holder.Agent)
+		channel = d.hasChannel(d.adapterOf(holder.Agent, holder.Kind))
 	} else if entry := d.store.SessionLedgerEntry(session); entry != nil {
-		channel = d.hasChannel(entry.Agent)
+		channel = d.hasChannel(d.newSessionAdapter(entry.Agent))
 	}
 	return newTenderResume(session, seed, wait, channel), nil
 }
@@ -209,7 +209,7 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 	}
 	channel := false
 	if entry := d.store.SessionLedgerEntry(sessionID); entry != nil {
-		channel = d.hasChannel(entry.Agent)
+		channel = d.hasChannel(d.newSessionAdapter(entry.Agent))
 	}
 	if reopensAt, tripped := d.tenderResumes.reopensAt(seed.ID, d.clock.Now()); tripped {
 		receipt.Detail = d.blockTenderResume(a, seed, tenderResumeTripwire{reopensAt: reopensAt}.Error())

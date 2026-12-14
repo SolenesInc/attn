@@ -482,7 +482,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		receipt.Detail = agentMessageQueuedDetail(errInboxNoPromptReader)
 		return receipt, nil
 	}
-	if d.hasChannel(holder.Agent) {
+	if d.hasChannel(d.adapterOf(holder.Agent, holder.Kind)) {
 		if reach := d.channelReach(session); !reach.Up {
 			receipt.Detail = fmt.Sprintf("queued (%s: %s; lands once it connects)", sessionDisplayName(holder), reach.Reason)
 			if finishingStart && opening.memberID != "" {

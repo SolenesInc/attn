@@ -37,21 +37,26 @@ func (s *Source) Harnesses() []harness.Harness {
 	registered := s.plugins.Drivers()
 	all := make([]harness.Harness, 0, len(registered))
 	for _, reg := range registered {
-		all = append(all, s.harness(reg))
+		all = append(all, s.record(reg))
 	}
 	return all
 }
 
 // Unconnected is the harness of an agent no connected plugin registers.
 func (s *Source) Unconnected(id harness.ID) harness.Harness {
-	return s.harness(harness.PluginDriver{Agent: id})
+	return s.record(harness.PluginDriver{Agent: id})
+}
+
+func (s *Source) record(reg harness.PluginDriver) harness.Harness {
+	a := s.harness(reg)
+	return harness.Harness{ID: reg.Agent, DisplayName: a.displayName(), Logo: reg.Logo, SkillDirs: reg.SkillDirs, Owner: reg.Plugin, Terminal: a}
 }
 
 func (s *Source) harness(reg harness.PluginDriver) Harness {
 	return Harness{src: s, reg: reg}
 }
 
-// Harness is one agent a plugin registered.
+// Harness is the terminal adapter of one agent a plugin registered.
 type Harness struct {
 	src *Source
 	reg harness.PluginDriver
@@ -71,12 +76,9 @@ func route(reg harness.PluginDriver) string {
 	return "terminal"
 }
 
-func (h Harness) Facts() harness.Facts {
+func (h Harness) Facts() harness.AdapterFacts {
 	declared := h.reg.Capabilities
-	facts := harness.Facts{
-		ID:          h.reg.Agent,
-		DisplayName: h.displayName(),
-		Logo:        h.reg.Logo,
+	facts := harness.AdapterFacts{
 		Options: harness.Options{
 			Resume:             declared["resume"],
 			Yolo:               declared["yolo"],
@@ -85,12 +87,10 @@ func (h Harness) Facts() harness.Facts {
 			ModelPin:           declared["model_pin"],
 			EffortPin:          declared["effort_pin"],
 		},
-		SkillDirs:      h.reg.SkillDirs,
 		Signals:        signals(h.reg),
 		Recovery:       harness.ByTerminal,
 		ModelDiscovery: declared["model_discovery"],
 		AgentTools:     declared["agent_tools"],
-		Owner:          h.reg.Plugin,
 	}
 	return facts
 }
@@ -168,7 +168,7 @@ func explicitExecutable(req harness.LaunchRequest) string {
 }
 
 func (h Harness) spawn(reg harness.PluginDriver, params spawnParams, resume bool) (spawnResult, error) {
-	if err := h.src.harness(reg).Facts().Accept(harness.Request{Yolo: params.Yolo, Model: params.Model != "", Effort: params.Effort != ""}); err != nil {
+	if err := h.src.record(reg).Accept(h.src.harness(reg).Facts(), harness.Request{Yolo: params.Yolo, Model: params.Model != "", Effort: params.Effort != ""}); err != nil {
 		return spawnResult{}, err
 	}
 	if resume && !reg.Capabilities["resume"] {

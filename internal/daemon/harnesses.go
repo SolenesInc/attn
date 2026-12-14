@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 
@@ -23,10 +24,23 @@ func (d *Daemon) harnesses() []harness.Harness {
 	return append(d.builtinHarnesses(), d.pluginHarnesses.Harnesses()...)
 }
 
+// adapters walks every adapter of every harness, with its harness.
+func (d *Daemon) adapters() iter.Seq2[harness.Harness, harness.Adapter] {
+	return func(yield func(harness.Harness, harness.Adapter) bool) {
+		for _, h := range d.harnesses() {
+			for _, a := range h.Adapters() {
+				if !yield(h, a) {
+					return
+				}
+			}
+		}
+	}
+}
+
 func (d *Daemon) harnessIDs() []string {
 	var ids []string
 	for _, h := range d.harnesses() {
-		ids = append(ids, h.Facts().ID)
+		ids = append(ids, h.ID)
 	}
 	return ids
 }
@@ -39,8 +53,8 @@ func (d *Daemon) builtinHarnesses() []harness.Harness {
 func (d *Daemon) harnessChoices() string {
 	var offered []string
 	for _, h := range d.harnesses() {
-		if h.Health(d.life.Context()).Offered {
-			offered = append(offered, h.Facts().ID)
+		if d.offered(h.ID, h.NewSessionKind()) {
+			offered = append(offered, h.ID)
 		}
 	}
 	return "one of " + strings.Join(offered, ", ")
@@ -49,19 +63,69 @@ func (d *Daemon) harnessChoices() string {
 func (d *Daemon) harness(id string) (harness.Harness, error) {
 	id = strings.TrimSpace(strings.ToLower(id))
 	for _, h := range d.harnesses() {
-		if h.Facts().ID == id {
+		if h.ID == id {
 			return h, nil
 		}
 	}
-	return nil, fmt.Errorf("agent %q is not available", id)
+	return harness.Harness{}, fmt.Errorf("agent %q is not available", id)
+}
+
+// adapter is the adapter that runs harness id in sessions of kind.
+func (d *Daemon) adapter(id string, kind harness.Kind) (harness.Adapter, error) {
+	h, err := d.harness(id)
+	if err != nil {
+		return nil, err
+	}
+	if a := h.Adapter(kind); a != nil {
+		return a, nil
+	}
+	return nil, fmt.Errorf("agent %q does not run in a %s session", h.ID, kind)
+}
+
+// adapterOf is the adapter that runs harness id in sessions of kind, or for an agent no harness runs there, the
+// adapter of an agent no connected plugin registers.
+func (d *Daemon) adapterOf(id harness.ID, kind harness.Kind) harness.Adapter {
+	if a, err := d.adapter(id, kind); err == nil {
+		return a
+	}
+	return d.pluginHarnesses.Unconnected(id).Terminal
+}
+
+// kindOf is the session's kind while the store holds the session, else the kind a new session of harness agent runs as.
+func (d *Daemon) kindOf(sessionID protocol.SessionID, agent harness.ID) harness.Kind {
+	if session := d.store.Get(sessionID); session != nil {
+		return session.Kind
+	}
+	return d.newSessionKind(agent)
+}
+
+// newSessionKind is the kind a new session of harness id runs as.
+func (d *Daemon) newSessionKind(id harness.ID) harness.Kind {
+	return d.harnessOf(id).NewSessionKind()
+}
+
+// newSessionAdapter is the adapter a new session of harness id runs in.
+func (d *Daemon) newSessionAdapter(id harness.ID) harness.Adapter {
+	return d.adapterOf(id, d.newSessionKind(id))
+}
+
+// conversationsOf is the conversation store of the adapter that runs ref's session.
+func (d *Daemon) conversationsOf(ref harness.ConversationRef) harness.ConversationStore {
+	return d.adapterOf(ref.Harness, d.kindOf(ref.Session, ref.Harness)).Conversations()
+}
+
+// sessionAdapter is the adapter that runs the session's harness in the session's kind.
+func (d *Daemon) sessionAdapter(sessionID protocol.SessionID) harness.Adapter {
+	agent, kind, _ := d.store.SessionLifetime(sessionID)
+	return d.adapterOf(agent, kind)
 }
 
 func (d *Daemon) conversation(sessionID protocol.SessionID) harness.Conversation {
 	return d.conversationFor(d.sessionFacts(sessionID))
 }
 
-func (d *Daemon) hasChannel(agent harness.ID) bool {
-	_, ok := harness.As[harness.Channel](d.harnessOf(agent))
+func (d *Daemon) hasChannel(a harness.Adapter) bool {
+	_, ok := harness.As[harness.Channel](a)
 	return ok
 }
 
@@ -75,7 +139,7 @@ func (d *Daemon) channelReach(sessionID protocol.SessionID) harness.Reach {
 
 func (d *Daemon) localChannelReach(ctx context.Context, sessionID protocol.SessionID) harness.Reach {
 	facts := d.sessionFacts(sessionID)
-	channel, ok := harness.As[harness.Channel](d.harnessOf(facts.Harness))
+	channel, ok := harness.As[harness.Channel](d.adapterOf(facts.Harness, facts.Kind))
 	if !ok {
 		return harness.Reach{}
 	}
@@ -103,7 +167,7 @@ func (d *Daemon) receiveClaudeModReachReport(_ context.Context, msg protocol.Cla
 func (d *Daemon) sessionFacts(sessionID protocol.SessionID) harness.SessionFacts {
 	facts := harness.SessionFacts{Session: sessionID, Lifetime: d.lifetime(sessionID), Terminal: d.primaryTerminal(sessionID)}
 	if session := d.store.Get(sessionID); session != nil {
-		facts.Harness, facts.Profile = session.Agent, session.ProfileID
+		facts.Harness, facts.Kind, facts.Profile = session.Agent, session.Kind, session.ProfileID
 	}
 	conversation := d.store.GetSessionConversation(sessionID)
 	facts.Conversation, facts.Path = conversation.NativeID, conversation.TranscriptPath
@@ -113,7 +177,7 @@ func (d *Daemon) sessionFacts(sessionID protocol.SessionID) harness.SessionFacts
 }
 
 func (d *Daemon) conversationFor(facts harness.SessionFacts) harness.Conversation {
-	return d.harnessOf(facts.Harness).Conversation(facts)
+	return d.adapterOf(facts.Harness, facts.Kind).Conversation(facts)
 }
 
 func (d *Daemon) harnessOf(id harness.ID) harness.Harness {
@@ -138,39 +202,39 @@ func (d *Daemon) planLaunch(req *spawnRequest, plan *spawnPlan) (harness.Planned
 	if req.existingSession != nil && !req.policy.fromLedger {
 		launch.Lifetime = d.lifetime(req.msg.ID)
 	}
-	return d.harnessOf(req.agent).Plan(launch)
+	return d.adapterOf(req.agent, req.kind).Plan(launch)
 }
 
 func (d *Daemon) startHarnesses(ctx context.Context) {
-	for _, h := range d.harnesses() {
-		if err := h.Start(ctx); err != nil {
-			d.logf("%s: %v", h.Facts().ID, err)
+	for h, a := range d.adapters() {
+		if err := a.Start(ctx); err != nil {
+			d.logf("%s: %v", h.ID, err)
 		}
 	}
 }
 
 func (d *Daemon) recoverHarnesses(ctx context.Context, point harness.RecoverPoint) {
-	for _, h := range d.harnesses() {
-		h.Recover(ctx, point)
+	for _, a := range d.adapters() {
+		a.Recover(ctx, point)
 	}
 }
 
 func (d *Daemon) stopHarnesses() {
-	for _, h := range d.harnesses() {
-		h.Stop()
+	for _, a := range d.adapters() {
+		a.Stop()
 	}
 }
 
 func (d *Daemon) terminalEvent(t harness.TerminalID, e harness.TerminalEvent) {
-	for _, h := range d.harnesses() {
-		h.Terminal(t, e)
+	for _, a := range d.adapters() {
+		a.Terminal(t, e)
 	}
 }
 
 func (d *Daemon) callerResolvers() []harness.CallerResolver {
 	var resolvers []harness.CallerResolver
-	for _, h := range d.harnesses() {
-		if r, ok := harness.As[harness.CallerResolver](h); ok {
+	for _, a := range d.adapters() {
+		if r, ok := harness.As[harness.CallerResolver](a); ok {
 			resolvers = append(resolvers, r)
 		}
 	}
@@ -195,14 +259,14 @@ func (d *Daemon) credentialOwner(subject string) harness.CallerResolver {
 	return nil
 }
 
-func (d *Daemon) runEnded(agent harness.ID, e harness.RunEnd) {
-	if runs, ok := harness.As[harness.Runs](d.harnessOf(agent)); ok {
+func (d *Daemon) runEnded(a harness.Adapter, e harness.RunEnd) {
+	if runs, ok := harness.As[harness.Runs](a); ok {
 		runs.RunEnded(e)
 	}
 }
 
 func (d *Daemon) runRoute(facts harness.SessionFacts) (string, bool) {
-	if runs, ok := harness.As[harness.Runs](d.harnessOf(facts.Harness)); ok {
+	if runs, ok := harness.As[harness.Runs](d.adapterOf(facts.Harness, facts.Kind)); ok {
 		return runs.Route(facts)
 	}
 	return "", false
@@ -220,13 +284,13 @@ func (d *Daemon) endRun(sessionID protocol.SessionID, reason harness.RunEndReaso
 		return
 	}
 	d.sessionMonitor(sessionID).ResolveSoon()
-	d.runEnded(session.Agent, harness.RunEnd{Session: sessionID, Terminal: d.primaryTerminal(sessionID), Owner: run.PluginName, Run: run.RunID, Reason: reason, ExitCode: exitCode, Signal: signal})
+	d.runEnded(d.adapterOf(session.Agent, session.Kind), harness.RunEnd{Session: sessionID, Terminal: d.primaryTerminal(sessionID), Owner: run.PluginName, Run: run.RunID, Reason: reason, ExitCode: exitCode, Signal: signal})
 }
 
 func (d *Daemon) abortLaunch(sessionID protocol.SessionID) {
 	owner, run, launching := d.sessionMonitor(sessionID).AbortLaunch()
 	if launching {
-		d.runEnded(d.agentOf(sessionID), harness.RunEnd{Session: sessionID, Terminal: d.primaryTerminal(sessionID), Owner: owner, Run: run, Reason: harness.RunLaunchFailed})
+		d.runEnded(d.sessionAdapter(sessionID), harness.RunEnd{Session: sessionID, Terminal: d.primaryTerminal(sessionID), Owner: owner, Run: run, Reason: harness.RunLaunchFailed})
 	}
 }
 
@@ -235,24 +299,24 @@ func (d *Daemon) knowsHarness(id string) bool {
 	return err == nil
 }
 
-func (d *Daemon) factsOrNone(id string) harness.Facts {
-	if h, err := d.harness(id); err == nil {
-		return h.Facts()
+func (d *Daemon) factsOrNone(id string, kind harness.Kind) harness.AdapterFacts {
+	if a, err := d.adapter(id, kind); err == nil {
+		return a.Facts()
 	}
-	return harness.Facts{ID: id}
+	return harness.AdapterFacts{}
 }
 
-func (d *Daemon) offered(id string) bool {
-	h, err := d.harness(id)
-	return err == nil && h.Health(d.life.Context()).Offered
+func (d *Daemon) offered(id string, kind harness.Kind) bool {
+	a, err := d.adapter(id, kind)
+	return err == nil && a.Health(d.life.Context()).Offered
 }
 
-func (d *Daemon) signalsOf(agent protocol.SessionAgent) harness.Signals {
+func (d *Daemon) signalsOf(agent protocol.SessionAgent, kind harness.Kind) harness.Signals {
 	if agent == protocol.SessionAgentShell {
 		return sessionstate.Shell
 	}
-	if h, err := d.harness(string(agent)); err == nil {
-		return h.Facts().Signals
+	if a, err := d.adapter(string(agent), kind); err == nil {
+		return a.Facts().Signals
 	}
 	return sessionstate.Unregistered
 }
@@ -262,15 +326,15 @@ func (d *Daemon) harnessOwnsState(sessionID protocol.SessionID) bool {
 		return false
 	}
 	session := d.store.Get(sessionID)
-	return session != nil && d.signalsOf(session.Agent).StateAuthority == harness.StateByHarness
+	return session != nil && d.signalsOf(session.Agent, session.Kind).StateAuthority == harness.StateByHarness
 }
 
-func (d *Daemon) executableHealth(facts harness.Facts, offered bool) harness.Health {
-	checking := harness.Health{Installation: harness.Unknown, Offered: offered, Executable: facts.Executable.Default, Reason: "checking the login environment for " + facts.DisplayName}
+func (d *Daemon) executableHealth(id harness.ID, exe harness.Executable, offered bool) harness.Health {
+	checking := harness.Health{Installation: harness.Unknown, Offered: offered, Executable: exe.Default, Reason: "checking the login environment for " + d.harnessOf(id).DisplayName}
 	if d.capturingLoginEnv() {
 		return checking
 	}
-	executable, err := d.machineExecutableOf(facts, "")
+	executable, err := d.machineExecutableOf(id, exe, "")
 	if err != nil {
 		if d.loginEnvFailed() {
 			return checking

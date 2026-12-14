@@ -51,7 +51,7 @@ exec "$@"
 type codexShared struct {
 	host               harness.Host
 	terminals          harness.HostTerminals
-	facts              func() harness.Facts
+	facts              func() harness.AdapterFacts
 	notifySnapshot     func(profiles ...string)
 	enqueueUpdateCheck func()
 
@@ -113,7 +113,7 @@ type codexView struct {
 	unprompted map[string]bool
 }
 
-func newCodexShared(host harness.Host, facts func() harness.Facts) *codexShared {
+func newCodexShared(host harness.Host, facts func() harness.AdapterFacts) *codexShared {
 	r := &codexShared{
 		host:                host,
 		terminals:           host.Terminals(),

@@ -23,7 +23,7 @@ func (d *Daemon) opened(t harness.TerminalID, from *protocol.Session, observatio
 		Close: store.SessionClose{Reason: string("cleared; its terminal moved on to " + to)},
 	}
 	if d.lifetime(from.ID) == harness.InServer {
-		startedWithTools := d.carriesAgentTools(from.Agent)
+		startedWithTools := d.carriesAgentTools(from.Agent, from.Kind)
 		sc.AgentTools = &startedWithTools
 	}
 	if member, bound := d.crewMemberForSession(from.ID); bound && !d.othersRun(from.ID, t) {

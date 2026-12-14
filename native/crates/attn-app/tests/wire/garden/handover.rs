@@ -293,21 +293,21 @@ fn a_handover_with_no_harness_to_suggest_names_none_and_starts_nothing_until_one
         ..placed()
     };
     let mut world = opened(vec![continued(unnamed)], |r| Some(handed_over(r)));
-    let offered = |id: &str, name: &str| attn_protocol::Harness {
+    let harness = |id: &str, name: &str, offered: bool| attn_protocol::Harness {
         id: id.into(),
         name: name.into(),
-        offered: true,
-        installation: "installed".into(),
+        terminal: Some(attn_protocol::HarnessAdapter {
+            offered,
+            installation: "installed".into(),
+            ..attn_protocol::HarnessAdapter::default()
+        }),
         ..attn_protocol::Harness::default()
     };
     world.daemon.emit(attn_protocol::HarnessCatalogMessage {
         harnesses: vec![
-            offered("claude", "Claude Code"),
-            offered("codex", "Codex"),
-            attn_protocol::Harness {
-                offered: false,
-                ..offered("opencode", "OpenCode")
-            },
+            harness("claude", "Claude Code", true),
+            harness("codex", "Codex", true),
+            harness("opencode", "OpenCode", false),
         ],
         ..attn_protocol::HarnessCatalogMessage::new()
     });

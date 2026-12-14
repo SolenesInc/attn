@@ -19,7 +19,7 @@ pub(crate) struct Read {
     pub(crate) expanded_roles: Vec<DelegationRole>,
 }
 
-type Signature = Vec<(String, bool, String, bool, bool, bool, bool)>;
+type Signature = Vec<(String, Option<(bool, String, bool, bool, bool, bool)>)>;
 
 #[derive(Default)]
 pub(crate) struct Harnesses {
@@ -38,15 +38,17 @@ fn signature(harnesses: &[Harness]) -> Signature {
     harnesses
         .iter()
         .map(|h| {
-            (
-                h.id.clone(),
-                h.offered,
-                h.installation.clone(),
-                h.options.initial_prompt,
-                h.options.model_pin,
-                h.options.effort_pin,
-                h.options.discovery,
-            )
+            let adapter = catalog::new_session_adapter(h).map(|a| {
+                (
+                    a.offered,
+                    a.installation.clone(),
+                    a.options.initial_prompt,
+                    a.options.model_pin,
+                    a.options.effort_pin,
+                    a.options.discovery,
+                )
+            });
+            (h.id.clone(), adapter)
         })
         .collect()
 }
@@ -173,9 +175,19 @@ pub(crate) fn remember(state: &mut State, read: Read) {
 /// The offered harnesses that accept an initial prompt, in catalog order.
 pub(crate) fn listed(state: &State) -> Vec<Harness> {
     catalog::offered(&state.facts.harnesses)
-        .filter(|h| h.options.initial_prompt)
+        .filter(|h| catalog::new_session_options(h).is_some_and(|o| o.initial_prompt))
         .cloned()
         .collect()
+}
+
+fn answers_one_shot(harness: &Harness) -> bool {
+    catalog::available(harness) && catalog::new_session_options(harness).is_some_and(|o| o.one_shot)
+}
+
+fn activity_effort(harness: &Harness) -> &str {
+    catalog::new_session_adapter(harness)
+        .and_then(|a| a.activity_effort.as_deref())
+        .unwrap_or_default()
 }
 
 /// The providers a background route offers, each with the harness that runs it: the chat
@@ -186,10 +198,10 @@ pub(crate) fn served(state: &State) -> Vec<Served> {
     let preferred = catalog::picked_default(&state.facts.settings, &state.facts.harnesses);
     let runners: Vec<&Harness> = catalog::ordered(&state.facts.harnesses, Some(&preferred))
         .into_iter()
-        .filter(|h| h.available() && h.options.one_shot)
+        .filter(|h| answers_one_shot(h))
         .collect();
     let listed: Vec<(&Harness, &ChatProvider)> = (runners.iter())
-        .filter(|h| h.chat)
+        .filter(|h| h.chat.is_some())
         .flat_map(|h| {
             let at = crate::accounts::Harness {
                 host: String::new(),
@@ -217,7 +229,7 @@ pub(crate) fn served(state: &State) -> Vec<Served> {
         runner: h.id.clone(),
     };
     let mut out: Vec<Served> = Vec::new();
-    for h in runners.iter().filter(|h| !h.chat) {
+    for h in runners.iter().filter(|h| h.chat.is_none()) {
         let Some(p) = &h.provider else { continue };
         if out.iter().any(|s| s.id == p.id) {
             continue;
@@ -250,12 +262,12 @@ pub(crate) fn headless(state: &State, configured: &str) -> Vec<RouteHarness> {
     let preferred = catalog::picked_default(&state.facts.settings, &state.facts.harnesses);
     let mut out: Vec<RouteHarness> = catalog::ordered(&state.facts.harnesses, Some(&preferred))
         .into_iter()
-        .filter(|h| h.available() && h.options.one_shot)
+        .filter(|h| answers_one_shot(h))
         .map(|h| {
             let mut route = RouteHarness::from(h);
             route.model_pin = true;
             route.effort_pin = true;
-            route.default_effort = h.activity_effort.as_deref().unwrap_or_default().to_owned();
+            route.default_effort = activity_effort(h).to_owned();
             route
         })
         .collect();
@@ -268,13 +280,12 @@ pub(crate) fn headless(state: &State, configured: &str) -> Vec<RouteHarness> {
             available: false,
             model_pin: true,
             effort_pin: true,
-            discovery: entry.is_some_and(|h| h.options.discovery),
-            chat: entry.is_some_and(|h| h.chat),
+            discovery: entry
+                .and_then(catalog::new_session_options)
+                .is_some_and(|o| o.discovery),
+            chat: entry.is_some_and(|h| h.chat.is_some()),
             default_model: String::new(),
-            default_effort: entry
-                .and_then(|h| h.activity_effort.as_deref())
-                .unwrap_or_default()
-                .to_owned(),
+            default_effort: entry.map(activity_effort).unwrap_or_default().to_owned(),
         });
     }
     out

@@ -270,7 +270,7 @@ fn a_catalog_push_updates_harnesses_and_a_plugin_health_timestamp_triggers_no_re
     };
     let mut listed = harnesses();
     let mut demo = harness("demo", "Demo");
-    demo.options.discovery = false;
+    demo.terminal.as_mut().unwrap().options.discovery = false;
     listed.push(demo);
     push_harnesses(&mut world, listed);
     assert!(region(&world, "Demo"));

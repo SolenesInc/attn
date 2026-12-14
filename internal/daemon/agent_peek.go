@@ -150,7 +150,7 @@ func (d *Daemon) agentPeekScreen(session *protocol.Session) *protocol.AgentPeekS
 		Cols: protocol.Deref(snapshot.Cols),
 		Rows: protocol.Deref(snapshot.Rows),
 	}
-	if reader, ok := harness.As[harness.ScreenReader](d.harnessOf(session.Agent)); ok && reader.ShowsComposerSuggestion(snapshot) {
+	if reader, ok := harness.As[harness.ScreenReader](d.adapterOf(session.Agent, session.Kind)); ok && reader.ShowsComposerSuggestion(snapshot) {
 		screen.ComposerSuggestion = protocol.Ptr(true)
 	}
 	return screen

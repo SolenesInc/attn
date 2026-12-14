@@ -202,7 +202,7 @@ func seedResumeDesktops(w *world) []string {
 func TestAResumeWhoseAgentCannotStartKeepsItsPaneAndReleasesItsClaim(t *testing.T) {
 	w := newWorld(t, fakeagent.Plug)
 	app, cli := w.App(), w.Client()
-	awaitHarnessOffered(app, "plug")
+	awaitTerminalOffered(app, "plug")
 	delegated := seedResumeDelegate(t, w, fakeagent.Plug, "api")
 	w.Launched(string(delegated.SessionID))
 	lifeMove(t, cli, string(delegated.SessionID), delegated.SeedID, "park", "", "")
@@ -268,7 +268,7 @@ func TestSeedEditsAndHarvestSurviveResume(t *testing.T) {
 func TestPluginResumeAndReopenRequireTheSavedConversation(t *testing.T) {
 	w := newWorld(t, fakeagent.Plug)
 	app, cli := w.App(), w.Client()
-	awaitHarnessOffered(app, "plug")
+	awaitTerminalOffered(app, "plug")
 	delegated := seedResumeDelegate(t, w, fakeagent.Plug, "api")
 	first := w.Launched(string(delegated.SessionID))
 	close := func() {

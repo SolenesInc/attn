@@ -9,8 +9,8 @@ use attn_client::Pulse;
 
 use crate::courier::{Owners, rows_frame};
 use attn_protocol::{
-    Harness, HarnessCatalogMessage, HarnessOptions, HarnessProvider, InitialStateMessage,
-    PROTOCOL_VERSION,
+    Harness, HarnessAdapter, HarnessCatalogMessage, HarnessOptions, HarnessProvider,
+    InitialStateMessage, PROTOCOL_VERSION,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -900,58 +900,63 @@ pub fn built_in_harnesses() -> Vec<Harness> {
         Harness {
             id: "claude".into(),
             name: "Claude Code".into(),
-            installation: "installed".into(),
-            offered: true,
             provider: Some(HarnessProvider {
                 id: "claude".into(),
                 name: "Claude".into(),
                 logo: None,
             }),
-            options: HarnessOptions {
-                resume: true,
-                yolo: true,
-                auto_approve: true,
-                initial_prompt: true,
-                launch_instructions: true,
-                model_pin: true,
-                effort_pin: true,
-                discovery: true,
-                context_cap: true,
-                automation_executable: true,
-                executable_setting: true,
-                one_shot: true,
-                activity: true,
-                keeps_conversations: true,
-                ..HarnessOptions::default()
-            },
+            terminal: Some(HarnessAdapter {
+                installation: "installed".into(),
+                offered: true,
+                options: HarnessOptions {
+                    resume: true,
+                    yolo: true,
+                    auto_approve: true,
+                    initial_prompt: true,
+                    launch_instructions: true,
+                    model_pin: true,
+                    effort_pin: true,
+                    discovery: true,
+                    context_cap: true,
+                    automation_executable: true,
+                    executable_setting: true,
+                    one_shot: true,
+                    activity: true,
+                    keeps_conversations: true,
+                    ..HarnessOptions::default()
+                },
+                ..HarnessAdapter::default()
+            }),
             ..Harness::default()
         },
         Harness {
             id: "codex".into(),
             name: "Codex".into(),
-            installation: "installed".into(),
-            offered: true,
             provider: Some(HarnessProvider {
                 id: "openai".into(),
                 name: "ChatGPT".into(),
                 logo: None,
             }),
-            activity_effort: Some("low".into()),
-            options: HarnessOptions {
-                resume: true,
-                yolo: true,
-                auto_approve: true,
-                initial_prompt: true,
-                launch_instructions: true,
-                model_pin: true,
-                effort_pin: true,
-                discovery: true,
-                context_cap: true,
-                executable_setting: true,
-                one_shot: true,
-                activity: true,
-                ..HarnessOptions::default()
-            },
+            terminal: Some(HarnessAdapter {
+                installation: "installed".into(),
+                offered: true,
+                activity_effort: Some("low".into()),
+                options: HarnessOptions {
+                    resume: true,
+                    yolo: true,
+                    auto_approve: true,
+                    initial_prompt: true,
+                    launch_instructions: true,
+                    model_pin: true,
+                    effort_pin: true,
+                    discovery: true,
+                    context_cap: true,
+                    executable_setting: true,
+                    one_shot: true,
+                    activity: true,
+                    ..HarnessOptions::default()
+                },
+            }),
             ..Harness::default()
         },
     ]

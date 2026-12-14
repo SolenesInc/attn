@@ -112,7 +112,7 @@ func (h codexHarness) askSessionInstructions(ctx context.Context, target protoco
 }
 
 func (h codexHarness) runInstructionsModel(ctx context.Context, target protocol.SessionID, request ModelRequest) (ModelAnswer, error) {
-	call, err := h.host.Headless(string(headless.TaskSessionInstructions), h.Facts().ID, target)
+	call, err := h.host.Headless(string(headless.TaskSessionInstructions), codexID, target)
 	if err != nil {
 		return ModelAnswer{}, err
 	}

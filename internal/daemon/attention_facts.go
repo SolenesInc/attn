@@ -25,7 +25,7 @@ func (d *Daemon) attentionFacts(ctx context.Context, session *protocol.Session, 
 		TurnOwed:     turn.OpenedAt.After(turn.SettledAt),
 		OpenTool:     openTool(session, since, now),
 		Background: attention.Background{
-			Reported: d.signalsOf(session.Agent).ReportsBackgroundTasks && view.BackgroundReported.V,
+			Reported: d.signalsOf(session.Agent, session.Kind).ReportsBackgroundTasks && view.BackgroundReported.V,
 			Tasks:    backgroundFacts(view.BackgroundTasks.V, now),
 		},
 		Launch:       attention.LaunchedByUser,

@@ -67,7 +67,7 @@ func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable b
 				case protocol.CmdAgentCatalog:
 					harnesses := []protocol.Harness{}
 					if o.hasClaude.Load() {
-						harnesses = append(harnesses, protocol.Harness{ID: "claude", Name: "Claude Code", Offered: true, Installation: protocol.HarnessInstallationInstalled})
+						harnesses = append(harnesses, protocol.Harness{ID: "claude", Name: "Claude Code", Terminal: &protocol.HarnessAdapter{Offered: true, Installation: protocol.HarnessInstallationInstalled}})
 					}
 					return protocol.AgentCatalogResult{Machine: "far", Harnesses: harnesses}, nil
 				case protocol.CmdRepositoryScan:

@@ -7929,17 +7929,11 @@ const GitOperationStatusRunning GitOperationStatus = "running"
 const GitOperationStatusSucceeded GitOperationStatus = "succeeded"
 
 type Harness struct {
-	// ActivityEffort corresponds to the JSON schema field "activity_effort".
-	ActivityEffort *string `json:"activity_effort,omitempty,omitzero"`
-
 	// Chat corresponds to the JSON schema field "chat".
-	Chat bool `json:"chat"`
+	Chat *HarnessAdapter `json:"chat,omitempty,omitzero"`
 
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
-
-	// Installation corresponds to the JSON schema field "installation".
-	Installation HarnessInstallation `json:"installation"`
 
 	// Logo corresponds to the JSON schema field "logo".
 	Logo *string `json:"logo,omitempty,omitzero"`
@@ -7947,14 +7941,25 @@ type Harness struct {
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
+	// Provider corresponds to the JSON schema field "provider".
+	Provider *HarnessProvider `json:"provider,omitempty,omitzero"`
+
+	// Terminal corresponds to the JSON schema field "terminal".
+	Terminal *HarnessAdapter `json:"terminal,omitempty,omitzero"`
+}
+
+type HarnessAdapter struct {
+	// ActivityEffort corresponds to the JSON schema field "activity_effort".
+	ActivityEffort *string `json:"activity_effort,omitempty,omitzero"`
+
+	// Installation corresponds to the JSON schema field "installation".
+	Installation HarnessInstallation `json:"installation"`
+
 	// Offered corresponds to the JSON schema field "offered".
 	Offered bool `json:"offered"`
 
 	// Options corresponds to the JSON schema field "options".
 	Options HarnessOptions `json:"options"`
-
-	// Provider corresponds to the JSON schema field "provider".
-	Provider *HarnessProvider `json:"provider,omitempty,omitzero"`
 }
 
 type HarnessCatalogMessage struct {
@@ -8066,6 +8071,9 @@ type HarnessModelsMessage struct {
 
 	// Harness corresponds to the JSON schema field "harness".
 	Harness string `json:"harness"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind SessionKind `json:"kind"`
 
 	// Refresh corresponds to the JSON schema field "refresh".
 	Refresh *bool `json:"refresh,omitempty,omitzero"`

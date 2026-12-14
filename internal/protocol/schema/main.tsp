@@ -1431,16 +1431,21 @@ enum HarnessInstallation { installed, missing, checking }
 model Harness {
   id: string;
   name: string;
-  offered: boolean;                    // false: the user turned the harness off
-  installation: HarnessInstallation;
   logo?: string;                       // the logo's content hash, for harness_logo; absent draws the generic mark
-  options: HarnessOptions;
-  chat: boolean;                       // every session of this harness is a chat
-  activity_effort?: string;            // the harness's default effort for light-tier background tasks, when it sets one
   provider?: HarnessProvider;          // the account the harness answers through, when it names one
+  terminal?: HarnessAdapter;           // how attn runs the harness in a terminal; absent: it runs in none
+  chat?: HarnessAdapter;               // how attn runs the harness in a chat; absent: it runs in none
 }
 
-// An account a harness answers through, under the id a chat harness lists
+// One adapter of a harness: how attn runs it in one kind of session.
+model HarnessAdapter {
+  offered: boolean;                    // false: the user turned the adapter off
+  installation: HarnessInstallation;
+  options: HarnessOptions;
+  activity_effort?: string;            // the adapter's default effort for light-tier background tasks, when it sets one
+}
+
+// An account a harness answers through, under the id a chat adapter lists
 // it by. logo is the hash harness_logo answers with its mark.
 model HarnessProvider {
   id: string;
@@ -1526,6 +1531,7 @@ model HarnessModelsMessage {
   cmd: "harness_models";
   request_id: string;
   harness: string;
+  kind: SessionKind;                   // the adapter whose models to list
   refresh?: boolean;
 }
 

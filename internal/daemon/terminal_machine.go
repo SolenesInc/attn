@@ -309,7 +309,7 @@ func (d *Daemon) restartPreparedTerminal(ctx context.Context, msg protocol.Termi
 	}
 	activated = true
 	if run.ID != "" && previous.ID != "" && previous.ID != run.ID {
-		d.runEnded(d.agentOf(sessionID), harness.RunEnd{Session: sessionID, Terminal: d.primaryTerminal(sessionID), Owner: previous.Owner, Run: previous.ID, Reason: harness.RunReloaded})
+		d.runEnded(d.sessionAdapter(sessionID), harness.RunEnd{Session: sessionID, Terminal: d.primaryTerminal(sessionID), Owner: previous.Owner, Run: previous.ID, Reason: harness.RunReloaded})
 	}
 	unlockEnds()
 	d.sessionMonitor(sessionID).ResetInput()
@@ -448,7 +448,7 @@ func (d *Daemon) killTerminal(ctx context.Context, msg protocol.TerminalKillMess
 		d.terminals().takeEnding(terminal)
 	}
 	if errors.Is(err, pty.ErrSessionNotFound) && stop && d.sessionMonitor(stoppedSession).RetireRun(driver.ID) {
-		d.runEnded(d.agentOf(stoppedSession), harness.RunEnd{Session: stoppedSession, Terminal: terminal, Owner: driver.Owner, Run: driver.ID, Reason: harness.RunKilled, Signal: msg.Signal})
+		d.runEnded(d.sessionAdapter(stoppedSession), harness.RunEnd{Session: stoppedSession, Terminal: terminal, Owner: driver.Owner, Run: driver.ID, Reason: harness.RunKilled, Signal: msg.Signal})
 	}
 	return struct{}{}, err
 }

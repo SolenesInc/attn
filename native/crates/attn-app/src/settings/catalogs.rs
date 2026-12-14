@@ -186,10 +186,15 @@ pub(crate) fn discover_at(
     };
     let id = harness.to_owned();
     if host.is_empty() {
+        let kind = crate::harness::catalog::by_id(&state.facts.harnesses, harness).map_or(
+            crate::harness::catalog::TERMINAL_KIND,
+            crate::harness::catalog::new_session_kind,
+        );
         state.ask(
             |request_id| HarnessModelsMessage {
                 request_id,
                 harness: id,
+                kind: kind.to_owned(),
                 refresh: refresh.then_some(true),
                 ..HarnessModelsMessage::new()
             },

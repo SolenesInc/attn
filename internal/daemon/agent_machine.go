@@ -56,11 +56,12 @@ func decodeAgentLaunch(raw *string) (*AgentLaunch, error) {
 }
 
 func (d *Daemon) agentLaunchContext(sessionID protocol.SessionID, agent string) (*AgentLaunch, error) {
-	launch, awareness, err := d.prepareLaunchContext(sessionID, !d.signalsOf(protocol.SessionAgent(agent)).ReportsTools, d.carriesAgentTools(agent))
+	kind := d.kindOf(sessionID, agent)
+	launch, awareness, err := d.prepareLaunchContext(sessionID, !d.signalsOf(protocol.SessionAgent(agent), kind).ReportsTools, d.carriesAgentTools(agent, kind))
 	if err != nil {
 		return nil, err
 	}
-	return &AgentLaunch{Context: launch, AwarenessDirs: awareness, Owner: d.factsOrNone(agent).Owner}, nil
+	return &AgentLaunch{Context: launch, AwarenessDirs: awareness, Owner: d.harnessOf(agent).Owner}, nil
 }
 
 func (d *Daemon) prepareMachineAgent(ctx context.Context, sessionID protocol.SessionID, opts *ptybackend.SpawnOptions, launch *AgentLaunch, reload bool) error {
@@ -73,7 +74,7 @@ func (d *Daemon) prepareMachineAgent(ctx context.Context, sessionID protocol.Ses
 		}
 	}
 	req := launchRequestOf(sessionID, *opts, launch, reload)
-	command, err := d.harnessOf(opts.Agent).Launch(ctx, req)
+	command, err := d.adapterOf(opts.Agent, d.kindOf(sessionID, opts.Agent)).Launch(ctx, req)
 	if err != nil {
 		d.abortLaunch(sessionID)
 		return err
@@ -124,14 +125,14 @@ func (d *Daemon) seedAgentMonitor(session *protocol.Session, opts ptybackend.Spa
 	if launch.AddedTerminal {
 		return
 	}
-	signals := d.signalsOf(protocol.SessionAgent(opts.Agent))
+	signals := d.signalsOf(protocol.SessionAgent(opts.Agent), session.Kind)
 	fresh.InitialPromptOwed = strings.TrimSpace(launch.InitialPrompt) != "" && (signals.TurnStarts == harness.TurnStartsReported || signals.StateAuthority == harness.StateByHarness)
 	seed := d.monitorLaunch(session.ID)
 	if !d.store.HasSessionRuntime(session.ID) {
 		seed = launch.Monitor
 	}
 	monitor := d.startSessionMonitor(session.ID)
-	if d.ownedByServer(opts.Agent, launch.Lifetime) && opts.ResumeSessionID != "" {
+	if d.ownedByServer(opts.Agent, session.Kind, launch.Lifetime) && opts.ResumeSessionID != "" {
 		if monitor.Snapshot().State.V.State == protocol.SessionStateRecoverable {
 			monitor.Begin(withSeed(seed, session))
 		}
@@ -175,8 +176,8 @@ func (d *Daemon) commitAgentLaunch(_ context.Context, msg protocol.LaunchCommitt
 			d.terminalEvent(msg.TerminalID, harness.Dropped{})
 		}
 		d.life.Go("releaseLinksAfterLaunchAbort", func() {
-			for _, h := range d.harnesses() {
-				h.Released(msg.ProfileID)
+			for _, a := range d.adapters() {
+				a.Released(msg.ProfileID)
 			}
 		})
 		d.terminals().unexpect(msg.TerminalID)
@@ -235,11 +236,12 @@ func (d *Daemon) readConversationReadiness(ctx context.Context, msg protocol.Con
 	if msg.Conversation == "" {
 		return protocol.ConversationReadinessResult{}, nil
 	}
-	if h.Facts().Recovery == harness.ByServer {
+	a := h.Adapter(h.NewSessionKind())
+	if a.Facts().Recovery == harness.ByServer {
 		return protocol.ConversationReadinessResult{Known: true, Ready: true}, nil
 	}
-	ref := harness.ConversationRef{Harness: h.Facts().ID, Profile: msg.Profile, ID: msg.Conversation, Lifetime: harness.Lifetime(msg.Lifetime)}
-	conversations := h.Conversations()
+	ref := harness.ConversationRef{Harness: h.ID, Profile: msg.Profile, ID: msg.Conversation, Lifetime: harness.Lifetime(msg.Lifetime)}
+	conversations := a.Conversations()
 	known := func() bool { return conversations.Check(ctx, []harness.ConversationRef{ref})[ref].Resumable }
 	if !msg.Restore {
 		return protocol.ConversationReadinessResult{Known: known()}, nil
@@ -273,7 +275,7 @@ func (d *Daemon) readAgentCatalog(ctx context.Context, msg protocol.AgentCatalog
 	}
 	result := protocol.AgentCatalogResult{Machine: name, Harnesses: d.delegationHarnesses()}
 	if agent := protocol.Deref(msg.ModelsFor); agent != "" {
-		catalog, err := d.harnessModels(ctx, agent, protocol.Deref(msg.RefreshModels))
+		catalog, err := d.harnessModels(ctx, agent, d.newSessionKind(agent), protocol.Deref(msg.RefreshModels))
 		if err != nil {
 			return result, err
 		}
@@ -301,7 +303,7 @@ func (d *Daemon) requireCatalogAgent(ctx context.Context, host, agent, explicit 
 		return err
 	}
 	i := slices.IndexFunc(catalog.Harnesses, func(h protocol.Harness) bool { return h.ID == agent })
-	if listed := i >= 0; listed && (catalog.Harnesses[i].Available() || explicit != "") || !listed && !startsSession {
+	if listed := i >= 0; listed && (catalog.Harnesses[i].Adapter(d.newSessionKind(agent)).Available() || explicit != "") || !listed && !startsSession {
 		return nil
 	}
 	return fmt.Errorf("agent %q is not available on %s", agent, catalog.Machine)

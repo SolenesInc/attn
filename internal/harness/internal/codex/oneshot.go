@@ -52,7 +52,7 @@ func (h codexHarness) Run(ctx context.Context, req harness.OneShotRequest) (harn
 	if socket := h.shared.runningSocket(req.Profile); socket != "" {
 		return runOneShotOnSharedCodex(ctx, socket, codexConfigPath(user), req)
 	}
-	executable, err := h.host.Executable(h.Facts(), "")
+	executable, err := h.host.Executable(codexID, h.Facts().Executable, "")
 	if err != nil {
 		return harness.OneShotResult{}, fmt.Errorf("resolve codex executable: %w", err)
 	}
@@ -60,7 +60,7 @@ func (h codexHarness) Run(ctx context.Context, req harness.OneShotRequest) (harn
 }
 
 func (h codexHarness) Models(ctx context.Context) (harness.Models, error) {
-	executable, err := h.host.Executable(h.Facts(), "")
+	executable, err := h.host.Executable(codexID, h.Facts().Executable, "")
 	if err != nil {
 		return harness.Models{}, err
 	}

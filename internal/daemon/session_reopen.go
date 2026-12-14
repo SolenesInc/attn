@@ -250,11 +250,10 @@ func (d *Daemon) reopenConversation(execution garden.Execution, resumeID string,
 }
 
 func (d *Daemon) conversationResumable(ref harness.ConversationRef) harness.Availability {
-	h, err := d.harness(string(ref.Harness))
-	if err != nil {
+	if _, err := d.harness(string(ref.Harness)); err != nil {
 		return harness.Availability{Reason: fmt.Sprintf("agent %q is not installed here, so its conversation cannot be resumed", ref.Harness)}
 	}
-	return h.Conversations().Check(context.Background(), []harness.ConversationRef{ref})[ref]
+	return d.conversationsOf(ref).Check(context.Background(), []harness.ConversationRef{ref})[ref]
 }
 
 type sessionReopenOutcome struct {

@@ -454,7 +454,7 @@ fn launch_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
         && !follows.is_empty()
         && !crate::settings::harnesses::listed(state)
             .iter()
-            .any(|h| h.id == follows && h.available());
+            .any(|h| h.id == follows && crate::harness::catalog::available(h));
     let warning = unavailable.then(|| "This harness is unavailable on this daemon.".to_owned());
     let id = member.id.clone();
     let ack = &shown.acknowledged;

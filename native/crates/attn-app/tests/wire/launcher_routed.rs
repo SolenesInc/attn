@@ -204,7 +204,10 @@ fn world_having(routed: bool, answers_read: bool, here: Option<Vec<Harness>>) ->
                     harnesses: vec![Harness {
                         id: "claude".into(),
                         name: "Claude Code".into(),
-                        installation: "installed".into(),
+                        terminal: Some(attn_protocol::HarnessAdapter {
+                            installation: "installed".into(),
+                            ..attn_protocol::HarnessAdapter::default()
+                        }),
                         ..Harness::default()
                     }],
                     ..AgentCatalogResult::default()
@@ -472,7 +475,7 @@ fn a_repository_on_two_machines_is_one_row_with_no_machine_and_enter_routes_it()
 fn a_routed_start_of_a_harness_this_machine_lacks_is_sent_for_the_home_to_place() {
     let mut here = attn_testkit::built_in_harnesses();
     for harness in here.iter_mut().filter(|h| h.id == "claude") {
-        harness.installation = "missing".into();
+        harness.terminal.as_mut().unwrap().installation = "missing".into();
     }
     let mut world = world_having(true, true, Some(here));
 

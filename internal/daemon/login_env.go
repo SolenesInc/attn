@@ -271,8 +271,11 @@ func (d *Daemon) awaitHarness(agent string) {
 	}
 	d.latestLoginEnv()
 	if h, err := d.harness(agent); err == nil {
-		if h.Health(d.life.Context()).Installation == harness.Unknown && d.loginEnvFailed() {
-			_, _ = d.launchEnv(d.life.Context())
+		for _, a := range h.Adapters() {
+			if a.Health(d.life.Context()).Installation == harness.Unknown && d.loginEnvFailed() {
+				_, _ = d.launchEnv(d.life.Context())
+				break
+			}
 		}
 		return
 	}

@@ -75,8 +75,8 @@ func parseModelCallTier(raw string) (modeltiers.Tier, error) {
 func (d *Daemon) modelCallHarnesses() []string {
 	var names []string
 	for _, h := range d.harnesses() {
-		if _, ok := harness.As[harness.OneShot](h); ok && h.Health(d.life.Context()).Offered {
-			names = append(names, h.Facts().ID)
+		if _, ok := harness.As[harness.OneShot](h.Terminal); ok && h.Terminal.Health(d.life.Context()).Offered {
+			names = append(names, h.ID)
 		}
 	}
 	slices.Sort(names)
@@ -153,7 +153,7 @@ func (d *Daemon) modelCallTarget(ctx context.Context, msg *protocol.SenderModelC
 	}
 	model := choice.model
 	if model == "" {
-		model = d.resolveTierModel(ctx, name, choice.tier, "", d.factsOrNone(name).Tiers[choice.tier].Model)
+		model = d.resolveTierModel(ctx, name, choice.tier, "", d.factsOrNone(name, harness.Terminal).Tiers[choice.tier].Model)
 	}
 	return modelCallTarget{harness: name, call: call, model: model}, nil
 }

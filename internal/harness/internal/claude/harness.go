@@ -20,23 +20,33 @@ type claudeHarness struct {
 }
 
 // New is the Claude Code harness, reaching attn through host.
-func New(host harness.Host) harness.Harness { return newClaudeHarness(host) }
+func New(host harness.Host) harness.Adapter { return newClaudeHarness(host) }
 
 func newClaudeHarness(host harness.Host) claudeHarness {
 	return claudeHarness{host: host, mod: newClaudeMod(host)}
 }
 
-func (claudeHarness) Facts() harness.Facts { return Facts() }
+func (claudeHarness) Facts() harness.AdapterFacts { return Facts() }
 
 // Claude Code 2.1.332 binds ctrl+End to scroll:bottom. Its wheel scroll speeds up with the events' timing and drops the first event after a turn, so equal wheel-downs left it 9 to 28 lines short in 3 of 3 runs on an Android phone.
 const claudeScrollToBottom = "\x1b[1;5F"
 
-func Facts() harness.Facts {
-	return harness.ApplyCapabilityEnv(harness.Facts{
+// Harness is who Claude Code is.
+func Harness() harness.Harness {
+	return harness.Harness{
 		ID:          claudeID,
 		DisplayName: claudeDisplayName,
 		Logo:        marks.Claude,
 		Provider:    harness.Provider{ID: "claude", Name: "Claude", Logo: marks.Claude},
+		SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {
+			return []string{filepath.Join(homeDir, ".claude", "skills")}, nil
+		},
+	}
+}
+
+// Facts are how the terminal adapter runs Claude Code.
+func Facts() harness.AdapterFacts {
+	return harness.ApplyCapabilityEnv(claudeID, harness.AdapterFacts{
 		Options: harness.Options{
 			Resume:               true,
 			Yolo:                 true,
@@ -51,11 +61,8 @@ func Facts() harness.Facts {
 			Advisor:              true,
 		},
 		Executable: harness.Executable{Default: claudeDefaultExecutable, Env: claudeExecutableEnvVar},
-		SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {
-			return []string{filepath.Join(homeDir, ".claude", "skills")}, nil
-		},
-		Tiers:     map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "haiku"}, modeltiers.Standard: {Model: "sonnet"}, modeltiers.Deep: {Model: "opus"}},
-		CrewModel: "fable",
+		Tiers:      map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "haiku"}, modeltiers.Standard: {Model: "sonnet"}, modeltiers.Deep: {Model: "opus"}},
+		CrewModel:  "fable",
 		Signals: harness.Signals{
 			TurnStarts:             harness.TurnStartsReported,
 			Heartbeat:              1500 * time.Millisecond,
@@ -135,7 +142,7 @@ func (h claudeHarness) Prepare(_ context.Context, ref harness.ConversationRef) (
 }
 
 func (h claudeHarness) Health(context.Context) harness.Health {
-	return h.host.ExecutableHealth(h.Facts(), true)
+	return h.host.ExecutableHealth(claudeID, h.Facts().Executable, true)
 }
 
 func (h claudeHarness) Page(ctx context.Context, ref harness.ConversationRef, cursor string, limit int) (transcript.EventPage, error) {

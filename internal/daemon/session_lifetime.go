@@ -14,19 +14,19 @@ import (
 
 func (d *Daemon) lifetime(sessionID protocol.SessionID) harness.Lifetime {
 	agent, kind, lifetime := d.store.SessionLifetime(sessionID)
-	if lifetime == harness.InServer && d.harnessOf(agent).Facts().ServerTerminal == nil && kind != protocol.SessionKindChat {
+	if lifetime == harness.InServer && d.adapterOf(agent, kind).Facts().ServerTerminal == nil && kind != protocol.SessionKindChat {
 		return harness.InTerminal
 	}
 	return lifetime
 }
 
 func (d *Daemon) serverOwns(sessionID protocol.SessionID) bool {
-	agent, _, lifetime := d.store.SessionLifetime(sessionID)
-	return d.ownedByServer(agent, lifetime)
+	agent, kind, lifetime := d.store.SessionLifetime(sessionID)
+	return d.ownedByServer(agent, kind, lifetime)
 }
 
-func (d *Daemon) ownedByServer(agent string, lifetime harness.Lifetime) bool {
-	return lifetime == harness.InServer && d.harnessOf(agent).Facts().Recovery == harness.ByServer
+func (d *Daemon) ownedByServer(agent string, kind harness.Kind, lifetime harness.Lifetime) bool {
+	return lifetime == harness.InServer && d.adapterOf(agent, kind).Facts().Recovery == harness.ByServer
 }
 
 func (d *Daemon) terminalCarriesLaunch(sessionID protocol.SessionID) bool {
@@ -45,7 +45,7 @@ func (d *Daemon) monitorAnchor(sessionID protocol.SessionID) (harness.TerminalID
 	if lifetime != harness.InServer {
 		return "", false
 	}
-	anchor := d.harnessOf(agent).Facts().ServerTerminal
+	anchor := d.adapterOf(agent, kind).Facts().ServerTerminal
 	if anchor == nil && kind == protocol.SessionKindChat {
 		return chatAnchor(sessionID), true
 	}
@@ -66,11 +66,13 @@ func (d *Daemon) admitConversation(session *protocol.Session, conversation strin
 	if !d.serverOwns(session.ID) {
 		return nil
 	}
-	return d.harnessOf(session.Agent).Conversations().Admit(harness.ConversationRef{Harness: harness.ID(session.Agent), Session: session.ID, Profile: session.ProfileID, Host: protocol.Deref(session.Host), ID: conversation, Lifetime: harness.InServer})
+	return d.adapterOf(session.Agent, session.Kind).Conversations().Admit(harness.ConversationRef{Harness: harness.ID(session.Agent), Session: session.ID, Profile: session.ProfileID, Host: protocol.Deref(session.Host), ID: conversation, Lifetime: harness.InServer})
 }
 
 func (d *Daemon) released(agent, profile string) {
-	d.harnessOf(agent).Released(profile)
+	for _, a := range d.harnessOf(agent).Adapters() {
+		a.Released(profile)
+	}
 }
 
 func (d *Daemon) serverConversation(sessionID protocol.SessionID) string {
