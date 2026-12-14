@@ -1,0 +1,3 @@
+Every session now records its kind, `terminal` or `chat`, once at the launch that creates it, and "is this a chat" is read from the session instead of from the harness's `Facts.Chat` (seed s-ce5c56, first child of plot s-00zpq1). The kind is a new `sessions.kind` column (existing rows are terminal sessions), `Session.kind` on the wire, and travels with adoption, succession, reopen and the outpost copy.
+
+One visible change, only with chats on: Change… on a failed launch to a harness of the other kind is now refused with an error that names the session's kind, because a session's kind never changes. Before, it re-derived the kind from the new harness.
