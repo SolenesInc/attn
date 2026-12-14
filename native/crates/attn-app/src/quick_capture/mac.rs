@@ -13,7 +13,7 @@ use objc2::runtime::{AnyClass, AnyObject};
 use objc2_foundation::{NSMouseInRect, NSPoint, NSRect};
 use rune::{AppHandle, DisplayTarget, OverlayPlacement, Shortcut, ShortcutId, WindowOptions};
 
-use super::{Panel, SIZE, Update, Window};
+use super::{HandBack, Panel, SIZE, Update, Window};
 
 const MODAL_PANEL_LEVEL: isize = 8;
 const CAN_JOIN_ALL_SPACES: usize = 1 << 0;
@@ -137,21 +137,27 @@ impl Window for MacPanel {
         self.handle.focus();
     }
 
-    fn hide(&self, holding_keys: bool) {
+    fn hide(&self, holding_keys: bool) -> HandBack {
         self.handle.hide();
         let Some(front) = self.front.lock().unwrap().take() else {
-            return;
+            return HandBack::NoOrigin;
         };
         let attn_in_front = frontmost_pid() == Some(std::process::id() as i32);
         if attn_in_front && !holding_keys {
-            return;
+            return HandBack::KeptByAttn;
         }
         if front.app_hidden {
             hide_app();
-        } else if let Some(pid) = front.pid
-            && attn_in_front
-        {
-            activate(pid);
+            return HandBack::HidAttn;
+        }
+        if !attn_in_front {
+            return HandBack::AttnNotInFront;
+        }
+        match front.pid {
+            Some(pid) => HandBack::Returned {
+                accepted: activate(pid),
+            },
+            None => HandBack::NoOrigin,
         }
     }
 
@@ -244,18 +250,16 @@ fn frontmost_pid() -> Option<i32> {
     }
 }
 
-/// Hands the active app back to `pid`; a process that has quit is skipped.
-fn activate(pid: i32) {
+/// Hands the active app back to `pid`. False when macOS refuses or the process has quit.
+fn activate(pid: i32) -> bool {
     let Some(class) = AnyClass::get(c"NSRunningApplication") else {
-        return;
+        return false;
     };
     // SAFETY: the receiver is a live object or nil, and the option is `0`: none.
     unsafe {
         let target: Option<Retained<AnyObject>> =
             msg_send![class, runningApplicationWithProcessIdentifier: pid];
-        if let Some(target) = target {
-            let _: bool = msg_send![&target, activateWithOptions: 0usize];
-        }
+        target.is_some_and(|target| msg_send![&target, activateWithOptions: 0usize])
     }
 }
 

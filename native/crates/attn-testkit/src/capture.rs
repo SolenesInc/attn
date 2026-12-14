@@ -118,10 +118,15 @@ impl quick_capture::Window for HeadlessPanel {
         self.took_keys.fetch_add(1, Ordering::AcqRel);
     }
 
-    fn hide(&self, holding_keys: bool) {
+    fn hide(&self, holding_keys: bool) -> quick_capture::HandBack {
         *self.handed_back.lock().unwrap() = Some(holding_keys);
         self.shown.store(false, Ordering::Release);
         self.pulse.beat();
+        if holding_keys {
+            quick_capture::HandBack::Returned { accepted: true }
+        } else {
+            quick_capture::HandBack::KeptByAttn
+        }
     }
 
     fn update(&self, update: Update) {

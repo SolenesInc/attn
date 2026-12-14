@@ -49,7 +49,7 @@ pub trait Window: Send + Sync {
     fn show(&self);
     /// Hides the panel and, when it holds the keyboard, gives the keyboard back to the app that
     /// had it. Once the person has moved to another window, that window keeps it.
-    fn hide(&self, holding_keys: bool);
+    fn hide(&self, holding_keys: bool) -> HandBack;
     /// Gives the shown panel the keyboard again, leaving the app in front where it is.
     fn take_keys(&self);
     /// Runs `update` on the panel's state.
@@ -57,6 +57,22 @@ pub trait Window: Send + Sync {
     /// Has the system open the panel on `shortcut` from any app, in place of the shortcut it
     /// held, or on none. A shortcut the system refuses leaves the previous one held.
     fn bind(&self, shortcut: Option<&rune::Shortcut>) -> Result<(), String>;
+}
+
+/// What a hide did with the keyboard: whether the app that had it before the panel got it back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HandBack {
+    /// The panel came up over no other app.
+    NoOrigin,
+    /// The person had moved to another attn window, which keeps the keyboard.
+    KeptByAttn,
+    /// attn was hidden when the panel came up, so attn hid again.
+    HidAttn,
+    /// attn was not in front, so the app in front keeps the keyboard.
+    AttnNotInFront,
+    /// The panel asked macOS to make that app active again; `accepted` is false when macOS
+    /// refused or the app had quit.
+    Returned { accepted: bool },
 }
 
 /// Which of its two faces the panel shows.
@@ -165,6 +181,8 @@ pub struct Panel {
     pub(crate) dropping: bool,
     /// The panel's window holds the keyboard.
     pub(crate) key_window: bool,
+    /// What the last hide did with the keyboard.
+    pub(crate) hand_back: Option<HandBack>,
     pub(crate) previews: previews::Previews,
     wall: crate::WallClock,
     /// The user's calendar day when the panel last drew.
@@ -383,7 +401,7 @@ impl Panel {
     pub(crate) fn hide(&mut self) {
         self.flush();
         if let Some(window) = &self.window {
-            window.hide(self.key_window);
+            self.hand_back = Some(window.hide(self.key_window));
         }
         hidden(self);
     }

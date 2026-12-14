@@ -302,14 +302,24 @@ func axMenuKeys(bundleId: String) throws -> [[String: Any]] {
     return axKeyEquivalents(rawMenuBar as! AXUIElement)
 }
 
-func waitForFrontmost(bundleId: String) {
+// Passing waits took 7-63 ms (60 CI rounds, s-0ahn5a, 2026-11); the harness kills the driver at 15 s.
+let frontmostTripwire: TimeInterval = 10
+
+func waitForFrontmost(bundleId: String) throws {
     let loop = CFRunLoopGetCurrent()
     let center = NSWorkspace.shared.notificationCenter
-    let observer = center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in
+    var activated = [String]()
+    let observer = center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { notification in
+        let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        activated.append(app?.bundleIdentifier ?? "")
         if frontmostBundleIdentifier() == bundleId { CFRunLoopStop(loop) }
     }
     defer { center.removeObserver(observer) }
-    if frontmostBundleIdentifier() != bundleId { CFRunLoopRun() }
+    if frontmostBundleIdentifier() != bundleId { _ = CFRunLoopRunInMode(.defaultMode, frontmostTripwire, false) }
+    let front = frontmostBundleIdentifier()
+    if front != bundleId {
+        throw DriverError.eventCreationFailed("\(bundleId) did not come to the front within \(Int(frontmostTripwire)) s: \(front) is in front; activated meanwhile: \(activated)")
+    }
 }
 
 // The whole hidden_origin_escape step took 0.9-1.5 s when hides were not watched for a second (88 macOS CI runs, 2026-11).
@@ -1125,7 +1135,7 @@ do {
     case "permissions":
         print("{\"accessibility\":\(AXIsProcessTrusted()),\"screenCapture\":\(CGPreflightScreenCaptureAccess())}")
     case "wait_frontmost":
-        waitForFrontmost(bundleId: options.bundleId)
+        try waitForFrontmost(bundleId: options.bundleId)
         print(frontmostBundleIdentifier())
     case "hide":
         try ensureAccessibility(prompt: options.promptAccessibility)

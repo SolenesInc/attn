@@ -6,7 +6,7 @@ use rune::Tx;
 use serde_json::{Value, json};
 
 use super::attach::Phase;
-use super::{Busy, Face, Panel};
+use super::{Busy, Face, HandBack, Panel};
 
 pub struct CaptureHooks;
 
@@ -89,5 +89,13 @@ fn capture(panel: &Panel) -> Value {
         "fontScale": (f64::from(crate::settings::text_scale(&panel.facts.settings)) * 10.0).round() / 10.0,
         "error": panel.error,
         "recentRows": recent,
+        "handBack": panel.hand_back.map(|hand_back| match hand_back {
+            HandBack::NoOrigin => "no_origin",
+            HandBack::KeptByAttn => "kept_by_attn",
+            HandBack::HidAttn => "hid_attn",
+            HandBack::AttnNotInFront => "attn_not_in_front",
+            HandBack::Returned { accepted: true } => "returned",
+            HandBack::Returned { accepted: false } => "refused",
+        }),
     })
 }
