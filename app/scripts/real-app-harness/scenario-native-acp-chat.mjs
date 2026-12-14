@@ -23,6 +23,12 @@ function said(tree, key) {
   return (top ? nodes(top) : []).flatMap((node) => [node.name, node.value]).filter(Boolean).join(' ');
 }
 
+function pickerRows(tree, list) {
+  const top = nodes(tree).find((node) => node.key === `settings.route-picker.${list}`);
+  return (top ? nodes(top) : []).filter((node) => node.role === 'list-box-option')
+    .map((node) => ({ name: node.name, selected: node.states?.includes('selected') ?? false }));
+}
+
 function focusedKey(tree) {
   return nodes(tree).find((node) => node.states?.includes('focused'))?.key;
 }
@@ -30,7 +36,7 @@ function focusedKey(tree) {
 const options = parseCommonArgs(process.argv.slice(2));
 const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-ACP-CHAT', tier: 'tier2-local-mock-agent', prefix: 'native-acp-chat',
-  metadata: { focus: 'A chat started from the launcher\'s Chat entry opens on Claude Code over ACP, the new chat default, and leaves the launcher\'s last harness alone; it is talked to from its tile, all by keyboard: the model chord picks the model and effort before the first turn, which runs on them; a model of another chat harness switches the chat to it behind a dim row, and back; words sent while it works steer it, Escape stops the run, and the continue chord runs it again' },
+  metadata: { focus: 'A chat started from the launcher\'s Chat entry opens on Claude Code over ACP, the new chat default, and leaves the launcher\'s last harness alone; it is talked to from its tile, all by keyboard: the model chord opens on the model the agent\'s "Default (recommended)" runs, with no row named Default, and picks the model and effort before the first turn, which runs on them; a model of another chat harness switches the chat to it behind a dim row, and back; words sent while it works steer it, Escape stops the run, and the continue chord runs it again' },
 });
 const client = new UiAutomationClient({ appPath: options.appPath });
 const observer = new DaemonObserver({ wsUrl: options.wsUrl });
@@ -82,6 +88,7 @@ try {
     const log = await driver.waitFor({ role: 'log', name: 'Chat' });
     pane = (part) => `${log.key}.${part}`;
     await driver.waitFor({ key: pane('status'), name: 'Ready' });
+    await driver.waitFor({ key: pane('model'), name: 'Opus 5.5' });
     runner.assert(launched === HARNESS && observer.getSetting(LAUNCHED) === HARNESS, 'a chat leaves the launcher\'s last harness alone', { before: launched, after: observer.getSetting(LAUNCHED) });
     await driver.click({ key: pane('composer') });
   });
@@ -90,18 +97,29 @@ try {
     await driver.pressKey('mod+shift+m');
     await driver.waitFor({ key: FILTER });
     runner.assert(focusedKey(await driver.tree()) === FILTER, 'the picker opens with the keyboard in its filter', focusedKey(await driver.tree()));
+    const models = pickerRows(await driver.tree(), 'models');
+    runner.assert(
+      JSON.stringify(models.map((row) => row.name).sort()) === JSON.stringify(['Haiku 5.5', 'Opus 5.5'])
+        && JSON.stringify(models.filter((row) => row.selected).map((row) => row.name)) === JSON.stringify(['Opus 5.5']),
+      'the picker lists no "Default (recommended)" row and selects the model it runs, Opus 5.5', models,
+    );
+    await driver.screenshot(path.join(runner.runDir, 'native-acp-chat-picker.png'));
     await driver.typeInto(null, 'haiku');
     await driver.pressKey('Enter');
-    await driver.waitFor({ key: pane('model'), name: 'Haiku' });
+    await driver.waitFor({ key: pane('model'), name: 'Haiku 5.5' });
     await driver.waitFor({ key: FILTER }, { gone: true });
     await driver.pressKey('mod+shift+m');
     await driver.waitFor({ key: FILTER });
     await driver.pressKey('Right');
-    await driver.pressKey('Down');
+    const efforts = pickerRows(await driver.tree(), 'efforts');
+    runner.assert(
+      JSON.stringify(efforts.map((row) => row.name)) === JSON.stringify(['low', 'medium', 'high']) && !efforts.some((row) => row.selected),
+      'the efforts list no "default" row, and none is selected, since the agent names no effort for its own', efforts,
+    );
     await driver.pressKey('Down');
     await driver.pressKey('Down');
     await driver.pressKey('Enter');
-    await driver.waitFor({ key: pane('model'), name: 'Haiku · high' });
+    await driver.waitFor({ key: pane('model'), name: 'Haiku 5.5 · high' });
     await driver.waitFor({ key: FILTER }, { gone: true });
   });
 

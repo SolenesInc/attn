@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -448,6 +449,17 @@ func chatModelShown(t *testing.T, app *testworld.Peer, session, screen string) p
 	return *items[0].Timeline.State.Model
 }
 
+func TestAChatOnTheEffortItsAgentLeavesToItselfShowsNoEffort(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Claude, "")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	chatTurn(t, app, session, "words-1", "model")
+	if got := chatModelShown(t, app, session, "screen-1"); protocol.Deref(got.Model) != "default" || got.Effort != nil {
+		t.Fatalf("the chat shows %+v, want the agent's own model and no effort, since its effort \"default\" names none", got)
+	}
+}
+
 func TestAModelPickedBeforeAChatsFirstTurnRunsIt(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
@@ -478,7 +490,7 @@ func TestAModelPickedBeforeAChatsFirstTurnRunsIt(t *testing.T) {
 	}
 }
 
-func TestAChatHarnessListsTheModelsAndEffortsItsAgentOffersANewChat(t *testing.T) {
+func TestAChatHarnessListsTheModelsAndEffortsItsAgentOffersANewChatWithItsStandInsAsWhatTheyRun(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
@@ -488,20 +500,27 @@ func TestAChatHarnessListsTheModelsAndEffortsItsAgentOffersANewChat(t *testing.T
 		t.Fatalf("listing the chat harness's models: %s", protocol.Deref(found.Error))
 	}
 	var ids, defaults []string
+	aliases := map[string]string{}
 	for _, m := range found.Models {
 		ids = append(ids, m.ID)
 		if protocol.Deref(m.Default) {
 			defaults = append(defaults, m.ID)
 		}
-		if m.Provider != "claude" || protocol.Deref(m.Family) != m.ID || !slices.Equal(m.EffortLevels, fakeagent.FakeACPEfforts) || m.EffortSupport != protocol.ModelCapabilitySupportSupported {
-			t.Fatalf("model %+v, want it on provider claude, its family its id, and the agent's efforts", m)
+		if m.AliasOf != nil {
+			aliases[m.ID] = *m.AliasOf
+		}
+		if m.Provider != "claude" || protocol.Deref(m.Family) != m.ID || !slices.Equal(m.EffortLevels, []string{"low", "medium", "high"}) || m.EffortSupport != protocol.ModelCapabilitySupportSupported || m.DefaultEffort != nil {
+			t.Fatalf("model %+v, want it on provider claude, its family its id, the agent's efforts without its stand-in, and no default effort, since the agent's \"default\" names none", m)
 		}
 	}
 	if !slices.Equal(ids, fakeagent.FakeACPModels) {
 		t.Fatalf("the harness lists %q, want the agent's %q", ids, fakeagent.FakeACPModels)
 	}
-	if !slices.Equal(defaults, fakeagent.FakeACPModels[:1]) {
-		t.Fatalf("the harness marks %q as its default, want the model a new session of the agent runs, %q", defaults, fakeagent.FakeACPModels[0])
+	if want := map[string]string{"default": fakeagent.FakeACPDefaultRuns}; !maps.Equal(aliases, want) {
+		t.Fatalf("the harness's aliases are %v, want %v: the agent's \"Default (recommended)\" runs the model its description names", aliases, want)
+	}
+	if !slices.Equal(defaults, []string{fakeagent.FakeACPDefaultRuns}) {
+		t.Fatalf("the harness marks %q as its default, want the model a new session of the agent runs, %q", defaults, fakeagent.FakeACPDefaultRuns)
 	}
 }
 

@@ -80,7 +80,8 @@ const promptSignedOut = "signed-out"
 // than the turn before, and the answer to the prompt carries ACPTurnTokens.
 //
 // Its sessions offer the models FakeACPModels and the efforts FakeACPEfforts as config options, and start on the
-// first of each.
+// first of each, the stand-ins claude-agent-acp 0.115.1 lists: a model "Default (recommended)" whose description
+// names the model it runs, FakeACPDefaultRuns, and an effort "Default" that names none.
 // It tells the kit of each session call it reads before it acts on it, and tells it ACPStopped when attn stops it.
 const ScriptedACPAgentName = "claude-agent-acp"
 
@@ -104,6 +105,8 @@ var (
 	FakeACPModels  = []string{"default", "haiku", "opus"}
 	FakeACPEfforts = []string{"default", "low", "medium", "high"}
 )
+
+const FakeACPDefaultRuns = "opus"
 
 // ACPRead is a session call a scripted ACP agent read: session/new, resume, load, prompt, cancel, or
 // set_config_option, whose Text is "<config id>=<value>". A session call
@@ -598,14 +601,22 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 func (a *scriptedACP) configOptions() []any {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	option := func(id, category, current string, values []string) map[string]any {
+	named := func(v string) string { return strings.ToUpper(v[:1]) + v[1:] }
+	option := func(id, category, current string, values []string, entry func(string) map[string]any) map[string]any {
 		var options []any
 		for _, v := range values {
-			options = append(options, map[string]any{"value": v, "name": strings.ToUpper(v[:1]) + v[1:]})
+			options = append(options, entry(v))
 		}
 		return map[string]any{"id": id, "name": id, "category": category, "type": "select", "currentValue": current, "options": options}
 	}
-	return []any{option("model", "model", a.model, FakeACPModels), option("effort", "thought_level", a.effort, FakeACPEfforts)}
+	model := func(v string) map[string]any {
+		if v == "default" {
+			return map[string]any{"value": v, "name": "Default (recommended)", "description": named(FakeACPDefaultRuns)}
+		}
+		return map[string]any{"value": v, "name": named(v) + " 5.5", "description": named(v) + " 5.5 · a scripted model"}
+	}
+	effort := func(v string) map[string]any { return map[string]any{"value": v, "name": named(v)} }
+	return []any{option("model", "model", a.model, FakeACPModels, model), option("effort", "thought_level", a.effort, FakeACPEfforts, effort)}
 }
 
 // recordedValues are the values of the config option id the recorded session/new offered, which the recorded agent

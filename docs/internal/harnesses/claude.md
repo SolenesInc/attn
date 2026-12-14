@@ -517,6 +517,18 @@ package's.
   `session/new` in a scratch folder, and sends the model the person picks,
   then the effort, with `session/set_config_option` before the chat's next
   prompt.
+- **Stand-ins:** the `default` model's description names the listed model
+  it runs by that model's display name without its version ("Sonnet" beside
+  "Sonnet 5.5"), or by its resolved id when no listed model runs it
+  (`buildModelConfigOption` in `dist/session-model.js`) `[0.115.1]`. The
+  `default` effort names none, and leaves the effort to Claude Code
+  (`dist/v1/acp-agent.js`) `[0.115.1]`. A session is on both unless
+  `model` or `effortLevel` in Claude Code's settings names one. Only a
+  JetBrains AIR client (`_meta.jetbrains.air` with `recommendedValue`) gets
+  concrete values instead, and that turns on every AIR extension. attn lists
+  `default` as an alias of the model its description names, marks that
+  model as the default, lists no `default` effort and marks no default
+  effort for it, and records a chat on that effort as naming none.
 - **Sign-in and transcripts:** it reads `CLAUDE_CONFIG_DIR` and
   `ANTHROPIC_CONFIG_DIR` as Claude Code does. Probe on 2026-12-08: with both
   pointing at a tool home signed in to a test account and

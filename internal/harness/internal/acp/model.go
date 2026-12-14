@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"time"
 
 	acpconn "github.com/victorarias/attn/internal/acp"
@@ -57,9 +58,49 @@ func (c config) offers(category, value string) bool {
 	return o != nil && slices.ContainsFunc(o.Options, func(v acpconn.ConfigOptionValue) bool { return v.Value == value })
 }
 
-// model is what the agent runs on, as a chat's model notice names it.
+// model is what the agent runs on, as a chat's model notice names it: no effort when the agent picks its own.
 func (h *Harness) model(c config) chatlog.Model {
-	return chatlog.Model{Harness: h.def.ID(), ID: c.current(acpconn.CategoryModel), Effort: c.current(acpconn.CategoryThoughtLevel)}
+	return chatlog.Model{Harness: h.def.ID(), ID: c.current(acpconn.CategoryModel), Effort: named(c.current(acpconn.CategoryThoughtLevel))}
+}
+
+// standIn is the value claude-agent-acp 0.115.1 lists for a model or an effort it leaves to Claude Code: its model
+// "Default (recommended)", whose description names the listed model it runs, and its effort "Default", which names
+// none. No other chat adapter attn downloads lists one.
+const standIn = "default"
+
+func named(value string) string {
+	if value == standIn {
+		return ""
+	}
+	return value
+}
+
+// standsFor is the model the stand-in runs: the one listed under the name its description gives, as it is or with
+// the version the agent adds to a name ("Sonnet" for "Sonnet 5.5"). Empty when no one listed model has that name.
+func standsFor(models []acpconn.ConfigOptionValue) string {
+	i := slices.IndexFunc(models, func(m acpconn.ConfigOptionValue) bool { return m.Value == standIn })
+	if i < 0 || models[i].Description == "" {
+		return ""
+	}
+	name := models[i].Description
+	var runs []string
+	for _, m := range models {
+		words := strings.Fields(m.Name)
+		if i := slices.IndexFunc(words, isVersion); i >= 0 {
+			words = slices.Delete(words, i, i+1)
+		}
+		if m.Value != standIn && (m.Name == name || strings.Join(words, " ") == name) {
+			runs = append(runs, m.Value)
+		}
+	}
+	if len(runs) != 1 {
+		return ""
+	}
+	return runs[0]
+}
+
+func isVersion(word string) bool {
+	return word != "" && word[0] >= '0' && word[0] <= '9' && strings.Trim(word, "0123456789.") == ""
 }
 
 // chatModel is the model of the chat's newest model notice, or nil before its agent first said what it runs on.
@@ -328,7 +369,8 @@ func signInOf(params json.RawMessage) signIn {
 }
 
 // catalog is each model a session offers, with the efforts it offers, and the model and effort a new session runs
-// marked as the defaults.
+// marked as the defaults. The stand-in model is an alias of the model it runs, or named after what it runs when no
+// listed model is that one; the stand-in effort is no level, and marks no default.
 func (h *Harness) catalog(offered config) []protocol.HarnessModel {
 	models := offered.option(acpconn.CategoryModel)
 	if models == nil {
@@ -336,21 +378,35 @@ func (h *Harness) catalog(offered config) []protocol.HarnessModel {
 	}
 	support, levels, effort := protocol.ModelCapabilitySupportUnsupported, []string{}, ""
 	if o := offered.option(acpconn.CategoryThoughtLevel); o != nil {
-		support, effort = protocol.ModelCapabilitySupportSupported, offered.current(acpconn.CategoryThoughtLevel)
+		support, effort = protocol.ModelCapabilitySupportSupported, named(offered.current(acpconn.CategoryThoughtLevel))
 		for _, v := range o.Options {
-			levels = append(levels, v.Value)
+			if v.Value != standIn {
+				levels = append(levels, v.Value)
+			}
 		}
 	}
+	runs := standsFor(models.Options)
 	current := offered.current(acpconn.CategoryModel)
+	if current == standIn && runs != "" {
+		current = runs
+	}
 	list := make([]protocol.HarnessModel, 0, len(models.Options))
 	for _, m := range models.Options {
+		name, aliasOf := m.Name, ""
+		if m.Value == standIn {
+			aliasOf = runs
+			if runs == "" && m.Description != "" {
+				name = m.Description
+			}
+		}
 		list = append(list, protocol.HarnessModel{
 			Default:       optionalTrue(m.Value == current),
+			AliasOf:       optional(aliasOf),
 			Harness:       h.def.ID(),
 			Provider:      h.providerID(),
 			ID:            m.Value,
 			Family:        protocol.Ptr(m.Value),
-			Name:          m.Name,
+			Name:          name,
 			Description:   m.Description,
 			EffortSupport: support,
 			EffortLevels:  slices.Clone(levels),

@@ -2,7 +2,9 @@
 
 // A harness command for scenarios: an ACP agent on stdio that stands in for claude-agent-acp, as
 // internal/fakeagent/acp_scripted.go does for Go tests. Its sessions offer MOCK_ACP_MODELS and
-// MOCK_ACP_EFFORTS as config options and start on the first of each, and after each session/new it says
+// MOCK_ACP_EFFORTS as config options and start on the first of each, the stand-ins claude-agent-acp
+// 0.115.1 lists: a model "Default (recommended)" whose description names the model it runs, and an
+// effort "Default" that names none. After each session/new it says
 // who is signed in, MOCK_ACP_ACCOUNT, as claude-agent-acp 0.115.1 does. It answers each prompt by the
 // words of its last block, the user's, after the catch-up attn puts in front when the chat switched to it:
 //
@@ -16,9 +18,9 @@ import { fileURLToPath } from 'node:url';
 
 export const MOCK_ACP_AGENT_EXECUTABLE = fileURLToPath(import.meta.url);
 export const MOCK_ACP_MODELS = [
-  { value: 'default', name: 'Default' },
-  { value: 'haiku', name: 'Haiku' },
-  { value: 'opus', name: 'Opus' },
+  { value: 'default', name: 'Default (recommended)', description: 'Opus' },
+  { value: 'haiku', name: 'Haiku 5.5', description: 'Haiku 5.5 · a scripted model' },
+  { value: 'opus', name: 'Opus 5.5', description: 'Opus 5.5 · a scripted model' },
 ];
 export const MOCK_ACP_EFFORTS = ['default', 'low', 'medium', 'high'];
 export const MOCK_ACP_ACCOUNT = 'Claude subscription';

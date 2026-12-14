@@ -912,7 +912,7 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
 }
 
 #[test]
-fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_reported_defaults_and_shows_a_refused_switch()
+fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_reported_defaults_and_shows_a_refused_switch_with_no_row_for_a_stand_in()
  {
     use super::settings::harness_catalogs::{model, options, picker_open};
     let mut harnesses = built_in_harnesses();
@@ -931,10 +931,22 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
             default_effort: default.then(|| "medium".to_owned()),
             ..model(&harness, id, name, None, &["low", "medium", "high"])
         };
+        let stand_in = |id: &str, name: &str, runs: &str| attn_protocol::HarnessModel {
+            provider: harness.clone(),
+            family: Some(id.into()),
+            alias_of: Some(runs.into()),
+            ..model(&harness, id, name, None, &["low", "medium", "high"])
+        };
+        let runs_by_default = |id: &str, name: &str| attn_protocol::HarnessModel {
+            default: Some(true),
+            default_effort: None,
+            ..offered(id, name, true)
+        };
         let models = match (harness.as_str(), r["kind"].as_str()) {
             ("claude", Some("chat")) => vec![
-                offered("opus", "Opus", false),
-                offered("sonnet", "Sonnet", true),
+                stand_in("default", "Default (recommended)", "opus"),
+                offered("haiku", "Haiku 5.5", false),
+                runs_by_default("opus", "Opus 5.5"),
             ],
             ("codex", Some("chat")) => vec![
                 offered("gpt-a", "GPT A", false),
@@ -973,7 +985,7 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
         true,
         timeline(
             rows(),
-            json!({"status": "idle", "model": {"harness": "claude", "model": "sonnet"}}),
+            json!({"status": "idle", "model": {"harness": "claude", "model": "default"}}),
         ),
     );
     let names = |world: &World, column: &str| -> Vec<String> {
@@ -991,25 +1003,35 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
     };
     let active = |world: &World| world.screen().active_option().and_then(|n| n.name);
 
+    world.settle();
+    let (strip, chip) = strip_and_chip(&world);
+    assert!(
+        strip.starts_with("Opus 5.5") && chip.ends_with("Opus 5.5"),
+        "a chat on the agent's stand-in names the model it runs and no effort: strip {strip:?}, chip {chip:?}"
+    );
     press_chord(&mut world, "mod+shift+m");
     world.settle();
     assert_eq!(names(&world, "sources"), ["Claude Code", "Codex"]);
     assert_eq!(picked(&world, "sources"), ["Claude Code"]);
-    assert_eq!(names(&world, "models"), ["Opus", "Sonnet"]);
-    assert_eq!(picked(&world, "models"), ["Sonnet"]);
-    assert_eq!(active(&world).as_deref(), Some("Sonnet"));
+    assert_eq!(names(&world, "models"), ["Haiku 5.5", "Opus 5.5"]);
+    assert_eq!(
+        picked(&world, "models"),
+        ["Opus 5.5"],
+        "the model the stand-in runs is the one selected"
+    );
+    assert_eq!(active(&world).as_deref(), Some("Opus 5.5"));
     press(&mut world, Key::Right);
     assert_eq!(names(&world, "efforts"), ["low", "medium", "high"]);
-    assert_eq!(
-        active(&world).as_deref(),
-        Some("medium"),
-        "the effort the model reports as its default is the one highlighted"
+    assert!(
+        picked(&world, "efforts").is_empty(),
+        "an agent that names no effort for its stand-in has none selected: {:?}",
+        picked(&world, "efforts")
     );
     for column in ["sources", "models", "efforts"] {
         assert!(
             !names(&world, column)
                 .iter()
-                .any(|n| n.starts_with("Default")),
+                .any(|n| n.to_lowercase().starts_with("default")),
             "no row in {column} is named Default: {:?}",
             names(&world, column)
         );
