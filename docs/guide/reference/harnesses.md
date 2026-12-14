@@ -15,9 +15,9 @@ Attn hosts coding agent CLIs as they are. Claude Code and Codex are built into A
 | Automation executable override | No | Yes | No | No | No | No | No | No |
 | Initial prompt and delegation | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Declared (`initial_prompt`) |
 | Launch guidance | No | Yes | No | Yes | No | No | No | Declared (`launch_instructions`) |
-| Model pin | Yes | Yes | Yes | Yes | Yes | Yes | No | Declared (`model_pin`) |
-| Effort pin | Yes | Yes | Yes | Yes | Yes | No | No | Declared (`effort_pin`) |
-| Model discovery | Yes | Yes | Yes | Yes | Yes | Yes | No | Declared (`model_discovery`) |
+| Model pin | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Declared (`model_pin`) |
+| Effort pin | Yes | Yes | Yes | Yes | Yes | No | Yes | Declared (`effort_pin`) |
+| Model discovery | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Declared (`model_discovery`) |
 | Context window cap | No | Yes | No | Yes | No | No | No | No |
 | Automation advisor model | No | Yes | No | No | No | No | No | No |
 | One-shot calls (background tasks and `attn model`) | No | Yes | No | Yes | No | No | No | No |
