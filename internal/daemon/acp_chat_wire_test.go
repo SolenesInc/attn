@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -71,6 +72,21 @@ func TestAChatOverACPAnswersItsFirstPromptAndTheWordsSentToItInItsTimeline(t *te
 	rows = idleRows(t, app, session, asking)
 	if got := rowTexts(rows); got[len(got)-1] != "assistant: allowed once" {
 		t.Fatalf("after the agent asked, the chat's rows are %q, want it allowed once, which leaves no rule behind", got)
+	}
+}
+
+func TestAChatOpenThroughADaemonRestartKeepsItsStatePastThePluginDriverSilenceGrace(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
+	idleRows(t, app, session, 0)
+
+	w.restart()
+	app = w.App()
+	testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	w.advance(3 * time.Minute)
+	if got := listedState(t, w, session).State; got != protocol.SessionStateIdle {
+		t.Fatalf("three minutes after a daemon restart the chat is %s, want it still idle", got)
 	}
 }
 

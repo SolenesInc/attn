@@ -252,7 +252,7 @@ func (d *Daemon) armPluginDriverSilenceWatchForEveryRun() {
 	if d.store == nil {
 		return
 	}
-	for _, run := range d.store.ListActiveAgentDriverRuns() {
+	for _, run := range d.store.ListPluginDriverRuns() {
 		d.sessionMonitor(run.SessionID).ArmDriverSilence(run.RunID, run.PluginName)
 	}
 }

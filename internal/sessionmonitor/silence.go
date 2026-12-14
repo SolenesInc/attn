@@ -4,9 +4,13 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
-const pluginDriverSilenceGrace = 2 * time.Minute
+const (
+	pluginDriverSilenceGrace                = 2 * time.Minute
+	PluginDriverSilenceTimer stepclock.Name = "plugin-driver-silence"
+)
 
 func (m *Monitor) ArmDriverSilence(run, plugin string) {
 	if m == nil {
@@ -20,7 +24,10 @@ func (m *Monitor) ArmDriverSilence(run, plugin string) {
 	if m.silence != nil {
 		m.silence.Stop()
 	}
-	m.silence = m.registry.host.AfterFunc("pluginDriverSilence", pluginDriverSilenceGrace, func() { m.declareDriverSilent(run, plugin) })
+	host := m.registry.host
+	m.silence = host.Clock().AfterFunc(PluginDriverSilenceTimer, pluginDriverSilenceGrace, func() {
+		host.Do(string(PluginDriverSilenceTimer), func() { m.declareDriverSilent(run, plugin) })
+	})
 }
 
 func (m *Monitor) declareDriverSilent(run, plugin string) {

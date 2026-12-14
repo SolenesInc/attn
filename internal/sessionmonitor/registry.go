@@ -127,7 +127,7 @@ type Monitor struct {
 	classifiedTurn       string
 	classifyingTurn      string
 	forcedStop           time.Time
-	silence              *time.Timer
+	silence              stepclock.Timer
 	input                *lane
 	runs                 runRecorder
 	autoSettle           *autoSettleTimer

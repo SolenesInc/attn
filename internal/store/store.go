@@ -1276,14 +1276,14 @@ func (s *Store) ListAgentDriverRuns(pluginName string) []ActiveAgentDriverRun {
 	return runs
 }
 
-func (s *Store) ListActiveAgentDriverRuns() []ActiveAgentDriverRun {
+func (s *Store) ListPluginDriverRuns() []ActiveAgentDriverRun {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	if s.db == nil {
 		var runs []ActiveAgentDriverRun
 		for sessionID, cursor := range s.agentDriverRuns {
-			if strings.TrimSpace(cursor.RunID) == "" || s.sessions[sessionID] == nil {
+			if strings.TrimSpace(cursor.PluginName) == "" || strings.TrimSpace(cursor.RunID) == "" || s.sessions[sessionID] == nil {
 				continue
 			}
 			runs = append(runs, ActiveAgentDriverRun{
@@ -1301,7 +1301,7 @@ func (s *Store) ListActiveAgentDriverRuns() []ActiveAgentDriverRun {
 	rows, err := s.db.Query(`
 		SELECT id, agent_driver_run_id, agent_metadata, agent_driver_report_seq, agent_driver_plugin_name
 		FROM sessions_with_runtime
-		WHERE agent_driver_run_id <> '' AND closed_at = ''
+		WHERE agent_driver_plugin_name <> '' AND agent_driver_run_id <> '' AND closed_at = ''
 		ORDER BY id`)
 	if err != nil {
 		return nil
