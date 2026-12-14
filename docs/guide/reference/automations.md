@@ -84,7 +84,7 @@ the ones you changed:
   With a worktree, **Run now** asks for the pull request's URL.
 - **Local clones**, for a worktree. Repositories to fetch from one of your
   clones.
-- **Executable override**. A specific binary of the harness, for harnesses other than Codex. Every Codex session uses the profile's shared app-server, so set `codex_executable` instead.
+- **Executable override**. A specific binary of the harness, for harnesses other than Codex. Every Codex session uses the profile's shared app-server, so set `codex_terminal_executable` instead.
 - **Show definition**, on a saved automation. The read-only YAML, with **Copy**.
 
 ## Message a crew member

@@ -269,7 +269,7 @@ func TestAChatWhoseAgentCannotStartShowsTheWordsFailedAndContinueSendsThemAgain(
 	if err := os.WriteFile(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	setSetting(t, app, "claude-chat_executable", gone)
+	setSetting(t, app, "claude-chat_chat_executable", gone)
 	if err := os.Remove(gone); err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func TestAChatWhoseAgentCannotStartShowsTheWordsFailedAndContinueSendsThemAgain(
 		t.Fatalf("the chat's rows are %q, want %q", got, want)
 	}
 
-	setSetting(t, app, "claude-chat_executable", "")
+	setSetting(t, app, "claude-chat_chat_executable", "")
 	requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: protocol.SessionID(session)}))
 	s.AwaitACPRead("session/resume")
 	if got := s.AwaitACPRead(acpPrompt).Text; got != "hello" {

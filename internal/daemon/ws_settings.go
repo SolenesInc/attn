@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -264,23 +265,22 @@ func (d *Daemon) withProfileSettings(base map[string]interface{}, profileID stri
 	return settings
 }
 
-func executableSetting(agent string) *setting.Setting {
-	return setting.Executable.For(strings.TrimSpace(strings.ToLower(agent)))
+func executableSetting(agent string, kind harness.Kind) *setting.Setting {
+	family := setting.TerminalExecutable
+	if kind == harness.Chat {
+		family = setting.ChatExecutable
+	}
+	return family.For(strings.TrimSpace(strings.ToLower(agent)))
 }
 
 func isAgentExecutableSettingKey(key string) (agent string, ok bool) {
 	lower := strings.TrimSpace(strings.ToLower(key))
-	if !strings.HasSuffix(lower, "_executable") {
-		return "", false
+	for _, kind := range []harness.Kind{harness.Terminal, harness.Chat} {
+		if agent, found := strings.CutSuffix(lower, "_"+string(kind)+"_executable"); found && normalizePluginAgent(agent) != "" {
+			return agent, true
+		}
 	}
-	agent = strings.TrimSuffix(lower, "_executable")
-	if agent == "" {
-		return "", false
-	}
-	if normalizePluginAgent(agent) == "" {
-		return "", false
-	}
-	return agent, true
+	return "", false
 }
 
 func (d *Daemon) daemonSettingsSnapshot() map[string]interface{} {
@@ -332,38 +332,27 @@ func (d *Daemon) daemonSettingsSnapshot() map[string]interface{} {
 }
 
 func settingShapesCrewLaunch(key string) bool {
-	return setting.DefaultModel.Matches(key) || setting.DefaultEffort.Matches(key)
+	return setting.DefaultTerminalModel.Matches(key) || setting.DefaultTerminalEffort.Matches(key)
 }
 
-func (d *Daemon) defaultLaunchModel(agent string) string {
-	return strings.TrimSpace(d.setting(setting.DefaultModel.For(strings.ToLower(strings.TrimSpace(agent)))))
+func (d *Daemon) defaultTerminalModel(agent string) string {
+	return strings.TrimSpace(d.setting(setting.DefaultTerminalModel.For(strings.ToLower(strings.TrimSpace(agent)))))
 }
 
-func (d *Daemon) defaultLaunchEffort(agent string) string {
-	return strings.TrimSpace(d.setting(setting.DefaultEffort.For(strings.ToLower(strings.TrimSpace(agent)))))
-}
-
-func (d *Daemon) resolveLaunchModel(agent string, requested string) string {
-	if requested != "" {
-		return requested
-	}
-	return d.defaultLaunchModel(agent)
-}
-
-func (d *Daemon) resolveLaunchEffort(agent string, requested string) string {
-	if requested != "" {
-		return requested
-	}
-	return d.defaultLaunchEffort(agent)
+func (d *Daemon) defaultTerminalEffort(agent string) string {
+	return strings.TrimSpace(d.setting(setting.DefaultTerminalEffort.For(strings.ToLower(strings.TrimSpace(agent)))))
 }
 
 func (d *Daemon) launchContextWindowCap(sessionID protocol.SessionID, agent string) int {
+	if d.kindOf(protocol.TrimID(sessionID), agent) != harness.Terminal {
+		return 0
+	}
 	if session := d.store.Get(protocol.TrimID(sessionID)); session != nil {
 		if cap := protocol.Deref(session.ContextWindowCap); cap > 0 {
 			return cap
 		}
 	}
-	if v := strings.TrimSpace(d.setting(setting.DefaultContextWindowCap.For(strings.ToLower(strings.TrimSpace(agent))))); v != "" {
+	if v := strings.TrimSpace(d.setting(setting.DefaultTerminalContextCap.For(strings.ToLower(strings.TrimSpace(agent))))); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			return n
 		}

@@ -62,19 +62,23 @@ pub(crate) struct Agents {
 }
 
 fn model_key(agent: &str) -> String {
-    format!("default_model_{agent}")
+    format!("default_terminal_model_{agent}")
 }
 
 fn effort_key(agent: &str) -> String {
-    format!("default_effort_{agent}")
+    format!("default_terminal_effort_{agent}")
 }
 
 fn cap_key(agent: &str) -> String {
-    format!("default_context_window_cap_{agent}")
+    format!("default_terminal_context_window_cap_{agent}")
 }
 
-fn executable_key(agent: &str) -> String {
-    format!("{agent}_executable")
+fn executable_key(harness: &attn_protocol::Harness) -> String {
+    format!(
+        "{}_{}_executable",
+        harness.id,
+        catalog::new_session_kind(harness)
+    )
 }
 
 const DEFAULT_AGENT_CODEC: Codec = Codec {
@@ -94,11 +98,14 @@ fn ordered(state: &State) -> Vec<attn_protocol::Harness> {
         .collect()
 }
 
-/// The harnesses whose model, effort and context cap the page sets: those this machine
-/// has that take a pin, and any offered harness with one of them stored.
+/// The harnesses whose model, effort and context cap the page sets: those that start terminals,
+/// this machine has and take a pin, and any such harness with one of them stored.
 fn override_agents(state: &State) -> Vec<String> {
     let settings = &state.facts.settings;
-    let listed = ordered(state);
+    let listed: Vec<_> = ordered(state)
+        .into_iter()
+        .filter(|h| catalog::new_session_kind(h) == catalog::TERMINAL_KIND)
+        .collect();
     let mut list: Vec<String> = listed
         .iter()
         .filter(|h| {
@@ -118,11 +125,11 @@ fn override_agents(state: &State) -> Vec<String> {
     list
 }
 
-fn executable_agents(state: &State) -> Vec<String> {
+fn executable_keys(state: &State) -> Vec<String> {
     ordered(state)
-        .into_iter()
+        .iter()
         .filter(|h| catalog::new_session_options(h).is_some_and(|o| o.executable_setting))
-        .map(|h| h.id)
+        .map(executable_key)
         .collect()
 }
 
@@ -134,8 +141,8 @@ pub(super) fn fields(state: &State) -> Vec<(String, Codec)> {
         fields.push((effort_key(&agent), PLAIN));
         fields.push((cap_key(&agent), TRIMMED));
     }
-    for agent in executable_agents(state) {
-        fields.push((executable_key(&agent), PLAIN));
+    for key in executable_keys(state) {
+        fields.push((key, PLAIN));
     }
     fields.extend(pricing::fields(state));
     fields
@@ -612,7 +619,7 @@ fn advanced(
     );
     if catalog::new_session_options(harness).is_some_and(|o| o.executable_setting) {
         part = part.push(
-            SettingField::new(executable_key(agent), "Executable")
+            SettingField::new(executable_key(harness), "Executable")
                 .placeholder(agent)
                 .hint("Empty uses the executable on PATH.")
                 .build(state, t),
@@ -637,7 +644,7 @@ fn agent_group(state: &State, harness: &attn_protocol::Harness, t: &Tokens) -> B
     let status = catalog::availability(harness);
     let overrides = override_agents(state).iter().any(|a| a == agent);
     let executable = catalog::new_session_options(harness).is_some_and(|o| o.executable_setting);
-    let refusal_inside = (executable && refused(state, &executable_key(agent)))
+    let refusal_inside = (executable && refused(state, &executable_key(harness)))
         || (overrides && refused(state, &cap_key(agent)));
     let open = refusal_inside
         || page.shown.get(agent).copied().unwrap_or_else(|| {

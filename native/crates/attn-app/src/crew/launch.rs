@@ -268,8 +268,16 @@ fn inherited(state: &State, shown: &Shown) -> Option<Route> {
     };
     Some(Route::new(
         &harness,
-        &part(&member.model, "default_model", &member.resolved_model),
-        &part(&member.effort, "default_effort", &member.resolved_effort),
+        &part(
+            &member.model,
+            "default_terminal_model",
+            &member.resolved_model,
+        ),
+        &part(
+            &member.effort,
+            "default_terminal_effort",
+            &member.resolved_effort,
+        ),
     ))
 }
 

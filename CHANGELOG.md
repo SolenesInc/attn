@@ -6,6 +6,20 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-14]
+
+### Changed
+- **A harness's settings say which kind of session they set.** The program
+  setting `<harness>_executable` is now `<harness>_terminal_executable`, and
+  `default_model_<harness>`, `default_effort_<harness>` and
+  `default_context_window_cap_<harness>` are now
+  `default_terminal_model_<harness>`, `default_terminal_effort_<harness>` and
+  `default_terminal_context_window_cap_<harness>`. attn moves your stored
+  values to the new names when it upgrades, on every machine. Scripts that set
+  the old names must use the new ones; the old names are refused. A chat's
+  program is `<harness>_chat_executable`, and a chat no longer starts on a
+  terminal's default model.
+
 ## [2026-12-07]
 
 ### Changed

@@ -26,7 +26,7 @@ const (
 )
 
 func (r *codexShared) binary(configured string) (string, error) {
-	return r.host.Executable(codexID, r.facts().Executable, configured)
+	return r.host.Executable(codexID, harness.Terminal, r.facts().Executable, configured)
 }
 
 func codexReleaseVersion(version string) bool {
@@ -213,7 +213,7 @@ func (r *codexShared) versionsChanged(profiles ...string) {
 }
 
 func (r *codexShared) settingChanged(key string) {
-	if key == setting.CodexExecutable.Key {
+	if key == setting.CodexTerminalExecutable.Key {
 		r.refreshInstalledSoon()
 		r.mu.Lock()
 		enqueue := r.enqueueUpdateCheck

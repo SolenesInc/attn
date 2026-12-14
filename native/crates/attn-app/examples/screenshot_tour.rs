@@ -6495,7 +6495,7 @@ fn settings_smallest_pages(dark: bool) {
         "agents",
         "agents",
         &[(
-            "default_model_claude",
+            "default_terminal_model_claude",
             "anthropic.claude-opus-5-5-20261101-v1:0-with-extended-thinking-eu-north-1",
         )],
         |_| {},
@@ -8801,7 +8801,7 @@ fn crew_page_with(dark: bool, smallest: bool) -> World {
             .collect(),
     );
     if let Some(settings) = state.settings.as_mut() {
-        settings.insert("default_model_claude".into(), "fable".into());
+        settings.insert("default_terminal_model_claude".into(), "fable".into());
     }
     let daemon = scripted().state(state);
     daemon.set_harnesses(attn_testkit::built_in_harnesses());

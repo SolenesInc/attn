@@ -2222,7 +2222,13 @@ fn a_default_pick_follows_the_crew_default_only_where_the_app_knows_what_crew_la
         "crew launches Claude Code on a model of its own when Agents name none, so the model Claude marks pins"
     );
     world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some([("default_model_claude".to_owned(), "sonnet".to_owned())].into()),
+        settings: Some(
+            [(
+                "default_terminal_model_claude".to_owned(),
+                "sonnet".to_owned(),
+            )]
+            .into(),
+        ),
         ..SettingsUpdatedMessage::new()
     });
     world.settle();

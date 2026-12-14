@@ -483,7 +483,7 @@ func (h Harness) Accept(f AdapterFacts, r Request) error {
 		}
 	}
 	if r.AutomationExecutable && !f.Options.AutomationExecutable {
-		return protocol.Refuse(protocol.RefusalInvalidInput, "launch.executable cannot be set for %s: every %s session runs on its profile's shared app server; set %s_executable with {attn settings set %s_executable <path>} instead", h.ID, h.DisplayName, h.ID, h.ID)
+		return protocol.Refuse(protocol.RefusalInvalidInput, "launch.executable cannot be set for %s: every %s session runs on its profile's shared app server; set %s_terminal_executable with {attn settings set %s_terminal_executable <path>} instead", h.ID, h.DisplayName, h.ID, h.ID)
 	}
 	return nil
 }

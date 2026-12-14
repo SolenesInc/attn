@@ -36,7 +36,7 @@ export ATTN_TOOL_HOME=$tool_home
 exec $(command -v node) $tool_home/bin/mockAgent.mjs "\$@"
 WRAPPER
 chmod +x "$tool_home/bin/mock-agent"
-$attn settings set claude_executable "$claude" > /dev/null
-$attn settings set codex_executable "$tool_home/bin/mock-agent" > /dev/null
+$attn settings set claude_terminal_executable "$claude" > /dev/null
+$attn settings set codex_terminal_executable "$tool_home/bin/mock-agent" > /dev/null
 EOF
 echo "$tool_home"

@@ -329,12 +329,12 @@ func (d *Daemon) harnessOwnsState(sessionID protocol.SessionID) bool {
 	return session != nil && d.signalsOf(session.Agent, session.Kind).StateAuthority == harness.StateByHarness
 }
 
-func (d *Daemon) executableHealth(id harness.ID, exe harness.Executable, offered bool) harness.Health {
+func (d *Daemon) executableHealth(id harness.ID, kind harness.Kind, exe harness.Executable, offered bool) harness.Health {
 	checking := harness.Health{Installation: harness.Unknown, Offered: offered, Executable: exe.Default, Reason: "checking the login environment for " + d.harnessOf(id).DisplayName}
 	if d.capturingLoginEnv() {
 		return checking
 	}
-	executable, err := d.machineExecutableOf(id, exe, "")
+	executable, err := d.machineExecutableOf(id, kind, exe, "")
 	if err != nil {
 		if d.loginEnvFailed() {
 			return checking

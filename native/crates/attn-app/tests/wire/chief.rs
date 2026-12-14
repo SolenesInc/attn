@@ -332,7 +332,7 @@ fn while_agents_run_the_first_setup_waits_for_the_user_to_ask_and_escape_returns
     world.daemon.emit(SettingsUpdatedMessage {
         settings: {
             let mut s = settings(true);
-            s.insert("claude_executable".into(), "/updated".into());
+            s.insert("claude_terminal_executable".into(), "/updated".into());
             Some(s)
         },
         ..SettingsUpdatedMessage::new()
@@ -1049,7 +1049,10 @@ fn refreshed_catalog(world: &mut World) {
     world.daemon.emit(SettingsUpdatedMessage {
         settings: {
             let mut s = settings(true);
-            s.insert("claude_executable".into(), "/refreshed-harness".into());
+            s.insert(
+                "claude_terminal_executable".into(),
+                "/refreshed-harness".into(),
+            );
             Some(s)
         },
         ..SettingsUpdatedMessage::new()

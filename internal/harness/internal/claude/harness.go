@@ -142,7 +142,7 @@ func (h claudeHarness) Prepare(_ context.Context, ref harness.ConversationRef) (
 }
 
 func (h claudeHarness) Health(context.Context) harness.Health {
-	return h.host.ExecutableHealth(claudeID, h.Facts().Executable, true)
+	return h.host.ExecutableHealth(claudeID, harness.Terminal, h.Facts().Executable, true)
 }
 
 func (h claudeHarness) Page(ctx context.Context, ref harness.ConversationRef, cursor string, limit int) (transcript.EventPage, error) {

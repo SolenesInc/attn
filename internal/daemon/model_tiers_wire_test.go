@@ -104,7 +104,7 @@ func TestActivityUsesTheLightTierWhenModelDiscoveryFails(t *testing.T) {
 	if err := fakeagent.WriteExecutable(executable, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	setSetting(t, app, "claude_executable", executable)
+	setSetting(t, app, "claude_terminal_executable", executable)
 	activityTurn(t, w, app, agent, session, "continue the tests", "The tests are running.")
 	task := w.HeadlessTask()
 	if task.Model != "haiku" {

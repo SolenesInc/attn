@@ -179,7 +179,7 @@ const probeTripwire = 30 * time.Second
 const probeTimer stepclock.Name = "acp-probe"
 
 func (h *Harness) probe(ctx context.Context) (probed, error) {
-	executable, err := h.host.Executable(h.def.ID, h.def.Executable, "")
+	executable, err := h.host.Executable(h.def.ID, harness.Chat, h.def.Executable, "")
 	if err != nil {
 		return probed{}, err
 	}

@@ -226,7 +226,10 @@ fn a_new_executable_rediscovers_the_harness_models() {
             )],
         ))
     });
-    change_settings(&mut world, &[("codex_executable", "/another/codex")]);
+    change_settings(
+        &mut world,
+        &[("codex_terminal_executable", "/another/codex")],
+    );
     assert_eq!(codex(&world), before + 1);
     assert_eq!(light_default(&world), "Light default Replacement Luna");
     assert!(

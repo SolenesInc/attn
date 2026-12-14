@@ -153,7 +153,7 @@ func TestASharedCodexTerminalOpenedAfterADaemonRestartRunsTheAppServersCodexWhil
 	s.Start()
 	app := s.App()
 	codex := s.InstallStandaloneCodex("standalone", "0.162.1")
-	setSetting(t, app, "codex_executable", codex)
+	setSetting(t, app, "codex_terminal_executable", codex)
 	spawn := func(project string) (string, *fakeagent.Run) {
 		session := s.Spawn(app, fakeagent.Codex, s.Path(project), func(m *protocol.SpawnSessionMessage) {
 			m.Executable = protocol.Ptr(codex)
@@ -317,7 +317,7 @@ func TestRestartNowLetsARunningTurnFinishWhenCodexIsInstalledWithNpm(t *testing.
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	s.Start()
 	app := s.App()
-	setSetting(t, app, "codex_executable", s.InstallNpmCodex("npm", "0.162.1"))
+	setSetting(t, app, "codex_terminal_executable", s.InstallNpmCodex("npm", "0.162.1"))
 	session := s.Spawn(app, fakeagent.Codex, s.Path("shop"))
 	codex := s.Launched(session)
 	app.TypeLine(session, "write the release notes")

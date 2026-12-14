@@ -21,10 +21,10 @@ func TestOutpostSettingsCopyRoutePersistAndRestoreLocalValues(t *testing.T) {
 		s          *testworld.Stack
 		key, value string
 	}{
-		{outpost, "theme", "light"}, {outpost, "default_model_codex", "outpost-only"}, {outpost, "default_model_claude", "standalone"},
-		{outpost, "default_context_window_cap_codex", "128000"},
-		{home, "theme", "dark"}, {home, "default_model_claude", "home-model"},
-		{home, "default_context_window_cap_codex", "256000"},
+		{outpost, "theme", "light"}, {outpost, "default_terminal_model_codex", "outpost-only"}, {outpost, "default_terminal_model_claude", "standalone"},
+		{outpost, "default_terminal_context_window_cap_codex", "128000"},
+		{home, "theme", "dark"}, {home, "default_terminal_model_claude", "home-model"},
+		{home, "default_terminal_context_window_cap_codex", "256000"},
 	} {
 		requireStdout(t, change.s.Attn("settings", "set", change.key, change.value), change.value)
 	}
@@ -35,17 +35,17 @@ func TestOutpostSettingsCopyRoutePersistAndRestoreLocalValues(t *testing.T) {
 		testworld.Await(remote, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return m.Settings[key] == value })
 	}
 	testworld.Await(remote, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return m.Settings["theme"] == "dark" && m.Settings["default_model_claude"] == "home-model" && m.Settings["default_context_window_cap_codex"] == "256000"
+		return m.Settings["theme"] == "dark" && m.Settings["default_terminal_model_claude"] == "home-model" && m.Settings["default_terminal_context_window_cap_codex"] == "256000"
 	})
 	requireStdout(t, outpost.Attn("settings", "get", "theme"), "dark")
-	requireStdout(t, outpost.Attn("settings", "get", "default_model_claude"), "home-model")
-	requireStdout(t, outpost.Attn("settings", "get", "default_context_window_cap_codex"), "256000")
-	if got := outpost.Attn("settings", "get", "default_model_codex"); got.Code != 0 || strings.TrimSpace(got.Stdout) != "" {
+	requireStdout(t, outpost.Attn("settings", "get", "default_terminal_model_claude"), "home-model")
+	requireStdout(t, outpost.Attn("settings", "get", "default_terminal_context_window_cap_codex"), "256000")
+	if got := outpost.Attn("settings", "get", "default_terminal_model_codex"); got.Code != 0 || strings.TrimSpace(got.Stdout) != "" {
 		t.Fatalf("home's unset family must mask the old local value: %+v", got)
 	}
 	var entries protocol.SettingsListResult
 	outpost.Attn("settings", "list", "--all", "--json").JSON(t, &entries)
-	for _, key := range []string{"theme", "default_model_claude"} {
+	for _, key := range []string{"theme", "default_terminal_model_claude"} {
 		found := false
 		for _, entry := range entries.Entries {
 			if entry.Key == key {
@@ -63,15 +63,15 @@ func TestOutpostSettingsCopyRoutePersistAndRestoreLocalValues(t *testing.T) {
 	requireStdout(t, outpost.Attn("settings", "set", "theme", "system"), "theme = system")
 	await("theme", "system")
 	requireStdout(t, home.Attn("settings", "get", "theme"), "system")
-	remote.Send(protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "default_model_claude", Value: "from-outpost-websocket"})
-	await("default_model_claude", "from-outpost-websocket")
-	requireStdout(t, home.Attn("settings", "get", "default_model_claude"), "from-outpost-websocket")
+	remote.Send(protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "default_terminal_model_claude", Value: "from-outpost-websocket"})
+	await("default_terminal_model_claude", "from-outpost-websocket")
+	requireStdout(t, home.Attn("settings", "get", "default_terminal_model_claude"), "from-outpost-websocket")
 	requireStdout(t, outpost.Attn("settings", "set", "worktree_sweep_enabled", "false"), "false")
 	if got := home.Attn("settings", "get", "worktree_sweep_enabled"); got.Code != 0 || strings.TrimSpace(got.Stdout) != "true" {
 		t.Fatalf("machine write reached the home: %+v", got)
 	}
-	requireStdout(t, home.Attn("settings", "set", "default_model_claude", ""))
-	await("default_model_claude", "")
+	requireStdout(t, home.Attn("settings", "set", "default_terminal_model_claude", ""))
+	await("default_terminal_model_claude", "")
 	requireStdout(t, home.Attn("settings", "set", "auto_settle_enabled", "true"), "true")
 	await("auto_settle_enabled", "true")
 	home.Stop()
@@ -86,7 +86,7 @@ func TestOutpostSettingsCopyRoutePersistAndRestoreLocalValues(t *testing.T) {
 	}
 	requireStdout(t, outpost.Attn("settings", "set", "worktree_sweep_enabled", "true"), "true")
 	requireStdout(t, outpost.Attn("enrollment", "leave"), "no longer enrolled")
-	for key, value := range map[string]string{"theme": "light", "default_model_codex": "outpost-only", "default_model_claude": "standalone", "worktree_sweep_enabled": "true"} {
+	for key, value := range map[string]string{"theme": "light", "default_terminal_model_codex": "outpost-only", "default_terminal_model_claude": "standalone", "worktree_sweep_enabled": "true"} {
 		requireStdout(t, outpost.Attn("settings", "get", key), value)
 	}
 	t.Log("home setting copied and read-only; outpost home write reached home; machine write stayed local; offline restart retained home values; leave restored standalone values including family keys")

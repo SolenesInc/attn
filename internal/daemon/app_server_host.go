@@ -68,8 +68,8 @@ func (h adapterHost) Headless(task string, id harness.ID, session protocol.Sessi
 	return h.d.headless(headless.Task(task), id, session)
 }
 
-func (h adapterHost) Executable(id harness.ID, exe harness.Executable, configured string) (string, error) {
-	return h.d.machineExecutableOf(id, exe, configured)
+func (h adapterHost) Executable(id harness.ID, kind harness.Kind, exe harness.Executable, configured string) (string, error) {
+	return h.d.machineExecutableOf(id, kind, exe, configured)
 }
 
 func (h adapterHost) RunBinary(ctx context.Context, binary string, args ...string) ([]byte, error) {
@@ -190,8 +190,8 @@ func (h adapterHost) PluginMCPServers() []harness.MCPServer {
 	return h.d.enabledPluginMCPServers()
 }
 
-func (h adapterHost) ExecutableHealth(id harness.ID, exe harness.Executable, offered bool) harness.Health {
-	return h.d.executableHealth(id, exe, offered)
+func (h adapterHost) ExecutableHealth(id harness.ID, kind harness.Kind, exe harness.Executable, offered bool) harness.Health {
+	return h.d.executableHealth(id, kind, exe, offered)
 }
 
 type hostSessions adapterHost

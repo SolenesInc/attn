@@ -278,9 +278,9 @@ try {
     queueDaemonSettingRestore(observer, 'uiScale');
     await panel.waitForManifest(20_000);
     await panel.waitForReady(20_000);
-    const previousCodex = runAttn(['settings', 'get', 'codex_executable']).trim();
-    runner.registerCleanup('codex-executable', () => runAttn(['settings', 'set', 'codex_executable', previousCodex]));
-    runAttn(['settings', 'set', 'codex_executable', MOCK_AGENT_EXECUTABLE]);
+    const previousCodex = runAttn(['settings', 'get', 'codex_terminal_executable']).trim();
+    runner.registerCleanup('codex-executable', () => runAttn(['settings', 'set', 'codex_terminal_executable', previousCodex]));
+    runAttn(['settings', 'set', 'codex_terminal_executable', MOCK_AGENT_EXECUTABLE]);
     const initialBinding = await binding();
     assert.ok(initialBinding === '' || initialBinding === testBinding, 'This named instance must be Off or retain its own test binding');
     runner.writeJson('initial-binding.json', { binding: initialBinding, testBinding });

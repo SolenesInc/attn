@@ -35,7 +35,7 @@ func (d *Daemon) loadHarnessModels(ctx context.Context, harness string, kind har
 		return harnessModelCatalog{}, false, err
 	}
 	a := d.adapterOf(harness, kind)
-	key := harness + "\x00" + string(kind) + "\x00" + d.setting(executableSetting(harness))
+	key := harness + "\x00" + string(kind) + "\x00" + d.setting(executableSetting(harness, kind))
 	if refresh {
 		d.harnessModelCatalogs.Delete(key)
 		d.harnessModelQueries.Forget(key)

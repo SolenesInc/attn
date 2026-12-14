@@ -110,12 +110,12 @@ func (d *Daemon) chooseChatModel(ctx context.Context, msg protocol.ChatModelMess
 }
 
 // chatLaunchModel is the model and effort a chat the user starts runs on: the model the launch named, else the last
-// choice in a chat of its harness, else the harness's default model.
+// choice in a chat of its harness, else none, which the harness reads as its default model.
 func (d *Daemon) chatLaunchModel(agent, model, effort string) (string, string) {
 	if model == "" {
 		if last := strings.TrimSpace(d.setting(setting.ChatModel.For(agent))); last != "" {
 			return last, cmp.Or(effort, strings.TrimSpace(d.setting(setting.ChatEffort.For(agent))))
 		}
 	}
-	return d.resolveLaunchModel(agent, model), d.resolveLaunchEffort(agent, effort)
+	return model, effort
 }

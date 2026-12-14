@@ -1007,8 +1007,14 @@ fn a_role_without_a_model_checks_and_returns_to_what_attn_launches_the_harness_o
     world.daemon.emit(SettingsUpdatedMessage {
         settings: Some(
             [
-                ("default_model_claude".to_owned(), "sonnet".to_owned()),
-                ("default_effort_claude".to_owned(), "high".to_owned()),
+                (
+                    "default_terminal_model_claude".to_owned(),
+                    "sonnet".to_owned(),
+                ),
+                (
+                    "default_terminal_effort_claude".to_owned(),
+                    "high".to_owned(),
+                ),
             ]
             .into(),
         ),

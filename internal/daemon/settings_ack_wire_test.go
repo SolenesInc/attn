@@ -25,7 +25,7 @@ func TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged(t *
 		{"activity.presence_idle_seconds", "59"},
 		{"activity.presence_idle_seconds", "3601"},
 		{"outpost_state", "elsewhere"},
-		{"default_context_window_cap_codex", "1"},
+		{"default_terminal_context_window_cap_codex", "1"},
 	} {
 		ack := trySetSetting(app, refused.key, refused.value)
 		if protocol.Deref(ack.Success) || protocol.Deref(ack.Error) == "" || protocol.Deref(ack.ChangedKey) != refused.key {
@@ -37,8 +37,8 @@ func TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged(t *
 	}
 
 	for key, value := range map[string]string{
-		"queue_mode_enabled":               "true",
-		"default_context_window_cap_codex": "128000",
+		"queue_mode_enabled":                        "true",
+		"default_terminal_context_window_cap_codex": "128000",
 	} {
 		if ack := trySetSetting(app, key, value); !protocol.Deref(ack.Success) || protocol.Deref(ack.ChangedKey) != key {
 			t.Errorf("set %s = %s acknowledged %+v, want success", key, value, ack)
@@ -71,11 +71,11 @@ func TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged(t *
 		t.Errorf("after a restart capture.shortcut = %q (present %v), want it present and empty, the shortcut off", got, exists)
 	}
 	for key, want := range map[string]string{
-		"queue_mode_enabled":               "true",
-		"activity.presence_idle_seconds":   "90",
-		"default_context_window_cap_codex": "128000",
-		"theme":                            "dark",
-		"projects_directory":               "~/projects",
+		"queue_mode_enabled":                        "true",
+		"activity.presence_idle_seconds":            "90",
+		"default_terminal_context_window_cap_codex": "128000",
+		"theme":              "dark",
+		"projects_directory": "~/projects",
 	} {
 		if got := w.App().Initial.Settings[key]; got != want {
 			t.Errorf("after a restart %s = %q, want %q", key, got, want)

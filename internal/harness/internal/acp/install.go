@@ -163,7 +163,7 @@ func (h *Harness) update() string {
 	if _, ok := h.downloadable(); h.def.UpdatesItself || !ok {
 		return ""
 	}
-	if running, err := h.host.Executable(h.def.ID, h.def.Executable, ""); err != nil || running != harness.OwnProgram(h.host.DataDir(), h.def.ID, h.def.Executable) {
+	if running, err := h.host.Executable(h.def.ID, harness.Chat, h.def.Executable, ""); err != nil || running != harness.OwnProgram(h.host.DataDir(), h.def.ID, h.def.Executable) {
 		return ""
 	}
 	d, err := h.downloadOf()

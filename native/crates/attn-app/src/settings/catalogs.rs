@@ -66,9 +66,16 @@ fn executable(state: &State, host: &str, harness: &str) -> String {
     state
         .facts
         .settings
-        .get(&format!("{harness}_executable"))
+        .get(&format!("{harness}_{}_executable", kind_of(state, harness)))
         .cloned()
         .unwrap_or_default()
+}
+
+fn kind_of(state: &State, harness: &str) -> &'static str {
+    crate::harness::catalog::by_id(&state.facts.harnesses, harness).map_or(
+        crate::harness::catalog::TERMINAL_KIND,
+        crate::harness::catalog::new_session_kind,
+    )
 }
 
 /// The catalog of `harness` on the home as discovered for its executable now.
@@ -186,10 +193,7 @@ pub(crate) fn discover_at(
     };
     let id = harness.to_owned();
     if host.is_empty() {
-        let kind = crate::harness::catalog::by_id(&state.facts.harnesses, harness).map_or(
-            crate::harness::catalog::TERMINAL_KIND,
-            crate::harness::catalog::new_session_kind,
-        );
+        let kind = kind_of(state, harness);
         state.ask(
             |request_id| HarnessModelsMessage {
                 request_id,

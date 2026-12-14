@@ -1467,7 +1467,7 @@ model HarnessOptions {
   discovery: boolean;                  // exposes model discovery
   context_cap: boolean;
   advisor: boolean;                    // a launch can name a second model the agent consults
-  executable_setting: boolean;         // the user can name its program in the <id>_executable setting
+  executable_setting: boolean;         // the user can name its program in the <id>_<kind>_executable setting
   one_shot: boolean;                   // answers headless tasks and model calls
   activity: boolean;                   // attn reads its conversations for activity lines
   keeps_conversations: boolean;        // attn keeps copies of this harness's conversations at the home

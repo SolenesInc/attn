@@ -111,7 +111,7 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
 - Waiting for one signal and then asserting a state that comes after it.
   The wait passes on a precursor and the read races: the first
   `settings_updated` with `theme=dark` before the frame carrying
-  `default_model_claude`, `session_unregistered` before the arrangement
+  `default_terminal_model_claude`, `session_unregistered` before the arrangement
   without the pane, an earlier toast still showing, half a terminal row.
   Make the wait the assertion: await every value the test then reads, in
   `testworld.Await`'s predicate, in the native driver's `state` `expect`,

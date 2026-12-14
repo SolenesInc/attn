@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -354,11 +355,12 @@ func (d *Daemon) resolveSpawnIntent(ctx context.Context, req *spawnRequest) (*sp
 	if req.askCommand != nil {
 		plan.spawnOpts.Shell = req.askCommand.shell
 	}
-	if req.chat() && req.policy.userStarted && req.existingSession == nil && req.resumeSessionID == "" {
+	switch {
+	case !req.chat():
+		plan.spawnOpts.Model = cmp.Or(plan.spawnOpts.Model, d.defaultTerminalModel(req.agent))
+		plan.spawnOpts.Effort = cmp.Or(plan.spawnOpts.Effort, d.defaultTerminalEffort(req.agent))
+	case req.policy.userStarted && req.existingSession == nil && req.resumeSessionID == "":
 		plan.spawnOpts.Model, plan.spawnOpts.Effort = d.chatLaunchModel(req.agent, plan.spawnOpts.Model, plan.spawnOpts.Effort)
-	} else {
-		plan.spawnOpts.Model = d.resolveLaunchModel(req.agent, plan.spawnOpts.Model)
-		plan.spawnOpts.Effort = d.resolveLaunchEffort(req.agent, plan.spawnOpts.Effort)
 	}
 	if err := ctx.Err(); err != nil {
 		plan.rollback(d, msg.ID)

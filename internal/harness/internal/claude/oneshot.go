@@ -9,7 +9,7 @@ import (
 )
 
 func (h claudeHarness) Run(ctx context.Context, req harness.OneShotRequest) (harness.OneShotResult, error) {
-	executable, err := h.host.Executable(claudeID, h.Facts().Executable, "")
+	executable, err := h.host.Executable(claudeID, harness.Terminal, h.Facts().Executable, "")
 	if err != nil {
 		return harness.OneShotResult{}, fmt.Errorf("resolve claude executable: %w", err)
 	}
@@ -17,7 +17,7 @@ func (h claudeHarness) Run(ctx context.Context, req harness.OneShotRequest) (har
 }
 
 func (h claudeHarness) Models(ctx context.Context) (harness.Models, error) {
-	executable, err := h.host.Executable(claudeID, h.Facts().Executable, "")
+	executable, err := h.host.Executable(claudeID, harness.Terminal, h.Facts().Executable, "")
 	if err != nil {
 		return harness.Models{}, err
 	}
@@ -25,7 +25,7 @@ func (h claudeHarness) Models(ctx context.Context) (harness.Models, error) {
 }
 
 func (h claudeHarness) StartSpare(ctx context.Context) (harness.Spare, error) {
-	executable, err := h.host.Executable(claudeID, h.Facts().Executable, "")
+	executable, err := h.host.Executable(claudeID, harness.Terminal, h.Facts().Executable, "")
 	if err != nil {
 		return nil, fmt.Errorf("claude executable was not found: %w", err)
 	}

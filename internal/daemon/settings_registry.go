@@ -34,9 +34,9 @@ func (d *Daemon) on(s *setting.Setting) bool {
 }
 
 var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error{
-	setting.BroutListen:      func(d *Daemon, key, value string) error { return validateBroutListen(value) },
-	setting.ClaudeExecutable: func(d *Daemon, key, value string) error { return d.validateExecutableSetting(value) },
-	setting.CodexExecutable:  func(d *Daemon, key, value string) error { return d.validateExecutableSetting(value) },
+	setting.BroutListen:              func(d *Daemon, key, value string) error { return validateBroutListen(value) },
+	setting.ClaudeTerminalExecutable: func(d *Daemon, key, value string) error { return d.validateExecutableSetting(value) },
+	setting.CodexTerminalExecutable:  func(d *Daemon, key, value string) error { return d.validateExecutableSetting(value) },
 	setting.ModelTierOverrides: func(d *Daemon, key, value string) error {
 		_, err := modeltiers.ParseOverrides(value)
 		return err
@@ -161,12 +161,13 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 	setting.SessionsFilters: func(d *Daemon, key, value string) error {
 		return validateSessionsFilters(value)
 	},
-	setting.Executable:              func(d *Daemon, key, value string) error { return d.validateExecutableSetting(value) },
-	setting.NewSessionDestination:   func(d *Daemon, key, value string) error { return validateNewSessionDestination(value) },
-	setting.DefaultContextWindowCap: func(d *Daemon, key, value string) error { return validateContextWindowCap(value) },
-	setting.CodeNavIdleStop:         func(d *Daemon, key, value string) error { return validateCodeNavIdleStop(value) },
-	setting.CodeNavDefinition:       func(d *Daemon, key, value string) error { return validateCodeNavDefinition(value) },
-	setting.CodeNavSetupOffer:       func(d *Daemon, key, value string) error { return validateCodeNavSetupOffer(value) },
+	setting.TerminalExecutable:        func(d *Daemon, key, value string) error { return d.validateExecutableSetting(value) },
+	setting.ChatExecutable:            func(d *Daemon, key, value string) error { return d.validateExecutableSetting(value) },
+	setting.NewSessionDestination:     func(d *Daemon, key, value string) error { return validateNewSessionDestination(value) },
+	setting.DefaultTerminalContextCap: func(d *Daemon, key, value string) error { return validateContextWindowCap(value) },
+	setting.CodeNavIdleStop:           func(d *Daemon, key, value string) error { return validateCodeNavIdleStop(value) },
+	setting.CodeNavDefinition:         func(d *Daemon, key, value string) error { return validateCodeNavDefinition(value) },
+	setting.CodeNavSetupOffer:         func(d *Daemon, key, value string) error { return validateCodeNavSetupOffer(value) },
 	setting.SessionCostPrice: func(d *Daemon, key, value string) error {
 		_, err := sessioncost.ParseOverrides(map[string]string{key: value})
 		return err
@@ -187,7 +188,7 @@ func lookupSetting(key string) (*setting.Setting, bool) {
 	if !ok || spec.Internal {
 		return nil, false
 	}
-	if spec == setting.Executable && spec.Key != key {
+	if (spec == setting.TerminalExecutable || spec == setting.ChatExecutable) && spec.Key != key {
 		if _, known := isAgentExecutableSettingKey(key); !known {
 			return nil, false
 		}

@@ -76,7 +76,7 @@ func (c *chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 			dir = session.Directory
 		}
 	}
-	executable, err := c.h.host.Executable(c.h.def.ID, c.h.def.Executable, "")
+	executable, err := c.h.host.Executable(c.h.def.ID, harness.Chat, c.h.def.Executable, "")
 	if err != nil {
 		return err
 	}

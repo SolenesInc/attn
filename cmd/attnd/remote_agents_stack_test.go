@@ -161,7 +161,7 @@ func shareOutpostCodex(t *testing.T, pair *testworld.OutpostPair) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if configured := pair.Home.Attn("settings", "set", "codex_executable", noCodex); configured.Code != 0 {
+	if configured := pair.Home.Attn("settings", "set", "codex_terminal_executable", noCodex); configured.Code != 0 {
 		t.Fatal(configured)
 	}
 	pair.Outpost.SetCodexFolderTrust(pair.Outpost.Path("agent"), "trusted")

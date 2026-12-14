@@ -70,16 +70,19 @@ impl RouteHarness {
         }
     }
 
-    /// With the model and effort attn launches this harness on when a route names none.
+    /// With the model and effort attn launches this harness's terminal on when a route names none.
     pub(crate) fn launching(self, state: &State) -> RouteHarness {
+        if self.chat {
+            return self;
+        }
         let setting = |name: &str| {
             (state.facts.settings.get(&format!("{name}_{}", self.id)))
                 .map(|v| v.trim().to_owned())
                 .unwrap_or_default()
         };
         RouteHarness {
-            default_model: setting("default_model"),
-            default_effort: setting("default_effort"),
+            default_model: setting("default_terminal_model"),
+            default_effort: setting("default_terminal_effort"),
             ..self
         }
     }

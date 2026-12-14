@@ -135,7 +135,7 @@ func (h Harness) Launch(_ context.Context, req harness.LaunchRequest) (harness.C
 		ResumeSessionID: strings.TrimSpace(req.Conversation),
 	}
 	if params.Executable == "" {
-		params.Executable = strings.TrimSpace(h.src.host.Setting(setting.Executable.For(reg.Agent)))
+		params.Executable = strings.TrimSpace(h.src.host.Setting(setting.TerminalExecutable.For(reg.Agent)))
 	}
 	if reg.Capabilities["agent_tools"] {
 		if tools, offered := h.src.host.TerminalTools(req.Terminal); offered {

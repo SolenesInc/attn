@@ -11,13 +11,13 @@ import (
 )
 
 func (d *Daemon) machineAgentExecutable(id harness.ID, configured string) (string, error) {
-	return d.machineExecutableOf(id, d.factsOrNone(id, harness.Terminal).Executable, configured)
+	return d.machineExecutableOf(id, harness.Terminal, d.factsOrNone(id, harness.Terminal).Executable, configured)
 }
 
-func (d *Daemon) machineExecutableOf(id harness.ID, exe harness.Executable, configured string) (string, error) {
+func (d *Daemon) machineExecutableOf(id harness.ID, kind harness.Kind, exe harness.Executable, configured string) (string, error) {
 	name := strings.TrimSpace(configured)
 	if name == "" && d.store != nil {
-		name = strings.TrimSpace(d.setting(executableSetting(id)))
+		name = strings.TrimSpace(d.setting(executableSetting(id, kind)))
 	}
 	if name == "" && exe.Env != "" {
 		env := pty.MergeEnvironment(os.Environ(), d.latestLoginEnv())

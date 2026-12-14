@@ -129,7 +129,7 @@ func (h codexHarness) Launch(_ context.Context, req harness.LaunchRequest) (harn
 	}
 	configured := req.Executable
 	if configured == "" {
-		configured = strings.TrimSpace(h.host.Setting(setting.Executable.For(codexID)))
+		configured = strings.TrimSpace(h.host.Setting(setting.TerminalExecutable.For(codexID)))
 	}
 	var remote, executable string
 	var err error
@@ -215,7 +215,7 @@ func (h codexHarness) End(_ context.Context, e harness.Ending) {
 }
 
 func (h codexHarness) Health(context.Context) harness.Health {
-	return h.host.ExecutableHealth(codexID, h.Facts().Executable, true)
+	return h.host.ExecutableHealth(codexID, harness.Terminal, h.Facts().Executable, true)
 }
 
 func (h codexHarness) Page(ctx context.Context, ref harness.ConversationRef, cursor string, limit int) (transcript.EventPage, error) {

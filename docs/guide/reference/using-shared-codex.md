@@ -26,7 +26,7 @@ An automation that starts shared Codex runs with its own model, effort and
 auto-approval. An automation cannot name its own Codex executable, because the
 app-server runs one Codex for the whole profile. Attn refuses to save one that
 does, and the upgrade to this version cleared the executable from any saved
-Codex automation. Set **Codex executable** in Settings, or `codex_executable`, instead.
+Codex automation. Set **Codex executable** in Settings, or `codex_terminal_executable`, instead.
 
 If the app-server cannot start, the launch fails with an error naming the Codex
 version it tried.

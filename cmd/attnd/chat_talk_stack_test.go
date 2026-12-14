@@ -13,7 +13,6 @@ func TestEachWayOfTalkingToAChatReachesItsAgentOnAnOutpostAndTheNextChatStartsOn
 	t.Parallel()
 	pair := acpChatOutpostPair(t)
 	app := pair.App
-	setSetting(t, app, "default_model_claude-chat", "opus")
 	onOutpost := func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) }
 	answered := func(what, id, want string) {
 		t.Helper()
@@ -26,8 +25,11 @@ func TestEachWayOfTalkingToAChatReachesItsAgentOnAnOutpostAndTheNextChatStartsOn
 			t.Fatalf("%s: the chat on the outpost reads %s, want %q", what, raw, want)
 		}
 	}
-	session := pair.Home.Spawn(app, fakeagent.ClaudeChat, pair.Outpost.Path("agent"), onOutpost, func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr("model") })
-	answered("a chat with no pick yet", session, "on opus at default")
+	session := pair.Home.Spawn(app, fakeagent.ClaudeChat, pair.Outpost.Path("agent"), onOutpost, func(m *protocol.SpawnSessionMessage) {
+		m.InitialPrompt = protocol.Ptr("model")
+		m.Model = protocol.Ptr("opus")
+	})
+	answered("a chat that named its model", session, "on opus at default")
 	pair.Outpost.AwaitACPRead(acpPrompt)
 	sent := protocol.SessionID(session)
 	talk := func(what, request string, msg any) {

@@ -562,7 +562,7 @@ function useOutpostToolHome(o: { name: string; ssh: string }, home: string) {
   const attn = `env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY ${Object.entries(env).map(([k, v]) => `${k}='${v}'`).join(" ")} ~/.local/share/attn-outpost-instances/${instance}/attn`
   outpostShell(o, `mkdir -p '${bin}' && cat > '${bin}/claude' && chmod +x '${bin}/claude'`, claudeScript(`${home}/bin/claude`, "", { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }, hooks: BENCH_HOOKS }))
   outpostShell(o, `cat > '${bin}/codex' && chmod +x '${bin}/codex'`, plainCodexScript(o, `${home}/bin/codex`))
-  outpostShell(o, `${attn} daemon stop && ${attn} daemon ensure && ${attn} settings set claude_executable '${bin}/claude' && ${attn} settings set codex_executable '${bin}/codex'`)
+  outpostShell(o, `${attn} daemon stop && ${attn} daemon ensure && ${attn} settings set claude_terminal_executable '${bin}/claude' && ${attn} settings set codex_terminal_executable '${bin}/codex'`)
 }
 
 const pinned = (harness: Harness) => harness.model.split("/").at(-1)!
@@ -600,10 +600,10 @@ const stoppedView = (v: Check, stopped: string): Check => ({ pass: false, why: s
 /** Points new sessions of `cell`'s harness at its model, effort and executable. */
 function harnessSettings(cell: Cell) {
   current = cell
-  setting(`default_model_${cell.harness.agent}`, cell.harness.model)
-  setting(`default_effort_${cell.harness.agent}`, cell.harness.effort)
-  if (cell.harness.agent === "claude") setting("claude_executable", standIn ? MOCK_AGENT : cell.harness.codeMode ? homeClaude : plainClaude)
-  if (cell.harness.agent === "codex") setting("codex_executable", plainCodex)
+  setting(`default_terminal_model_${cell.harness.agent}`, cell.harness.model)
+  setting(`default_terminal_effort_${cell.harness.agent}`, cell.harness.effort)
+  if (cell.harness.agent === "claude") setting("claude_terminal_executable", standIn ? MOCK_AGENT : cell.harness.codeMode ? homeClaude : plainClaude)
+  if (cell.harness.agent === "codex") setting("codex_terminal_executable", plainCodex)
 }
 let current: Cell | undefined
 
@@ -614,8 +614,8 @@ const askJudge: Judge = async ({ picture, prompt, profile }) => {
   const dir = mkdtempSync(join(workRoot, "judge-"))
   copyFileSync(picture, join(dir, "tile.png"))
   writeFileSync(join(dir, "judge.md"), prompt)
-  setting("default_model_claude", JUDGE_MODEL)
-  setting("claude_executable", plainClaude)
+  setting("default_terminal_model_claude", JUDGE_MODEL)
+  setting("claude_terminal_executable", plainClaude)
   const session = crypto.randomUUID()
   try {
     wsctl(["add-session", "--cwd", dir, "--agent", "claude", "--profile", profile, "--label", "judge", "--id", session])

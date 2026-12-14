@@ -136,9 +136,9 @@ func TestTheModelLastPickedInAChatStartsTheNextChatOfItsHarnessAndCrewKeepsTheDe
 	}
 
 	runsOn("a chat with no pick and no default", session, "default", "default")
-	setSetting(t, app, "default_model_claude-chat", "opus")
-	runsOn("a chat with no pick", newChat("default"), "opus", "default")
-	setSetting(t, app, "default_model_claude-chat", "")
+	setSetting(t, app, "default_terminal_model_claude-chat", "opus")
+	runsOn("a chat with no pick and a terminal default", newChat("default"), "default", "default")
+	setSetting(t, app, "default_terminal_model_claude-chat", "")
 
 	requireTalked(t, "pick haiku at high", pickModel(t, app, session, "model-1", "haiku", "high"))
 	runsOn("the chat that picked", session, "haiku", "high")
@@ -153,7 +153,7 @@ func TestTheModelLastPickedInAChatStartsTheNextChatOfItsHarnessAndCrewKeepsTheDe
 	named := newChat("named", func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr("opus") })
 	runsOn("a chat that names its model", named, "opus", "default")
 	requireTalked(t, "pick opus at low", pickModel(t, app, named, "model-3", "opus", "low"))
-	setSetting(t, app, "default_model_claude-chat", "haiku")
-	runsOn("a chat after a pick, with a default", newChat("after"), "opus", "low")
-	crewRunsOn("a crew member on the harness default", "rowan", "haiku", "default")
+	setSetting(t, app, "default_terminal_model_claude-chat", "haiku")
+	runsOn("a chat after a pick, with a terminal default", newChat("after"), "opus", "low")
+	crewRunsOn("a crew member with a terminal default", "rowan", "default", "default")
 }

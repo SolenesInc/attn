@@ -33,8 +33,8 @@ func TestACodexAutomationThatNamesItsOwnExecutableIsRefusedNamingTheSetting(t *t
 	}
 	spec := strings.Replace(manualCodexAutomationIn(w.Path("check")), "driver: codex", "driver: codex, executable: /opt/codex", 1)
 	_, err := w.Client().AutomationApply(spec)
-	if err == nil || !strings.Contains(err.Error(), "launch.executable") || !strings.Contains(err.Error(), "codex_executable") {
-		t.Fatalf("apply answered %v, want a refusal naming launch.executable and codex_executable", err)
+	if err == nil || !strings.Contains(err.Error(), "launch.executable") || !strings.Contains(err.Error(), "codex_terminal_executable") {
+		t.Fatalf("apply answered %v, want a refusal naming launch.executable and codex_terminal_executable", err)
 	}
 }
 

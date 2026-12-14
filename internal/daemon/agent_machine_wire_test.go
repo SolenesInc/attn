@@ -26,7 +26,7 @@ func TestAgentLaunchUsesTheMachineExecutableSettingAndReloadReadsItAgain(t *test
 		return path
 	}
 	first, second := executable("first"), executable("second")
-	setSetting(t, app, "claude_executable", first)
+	setSetting(t, app, "claude_terminal_executable", first)
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	assertLauncher := func(want string) {
 		t.Helper()
@@ -36,7 +36,7 @@ func TestAgentLaunchUsesTheMachineExecutableSettingAndReloadReadsItAgain(t *test
 		}
 	}
 	assertLauncher("first")
-	setSetting(t, app, "claude_executable", second)
+	setSetting(t, app, "claude_terminal_executable", second)
 	launchIntentReload(t, app, session)
 	assertLauncher("second")
 }
@@ -122,4 +122,42 @@ func TestAFailedRespawnPlacementKeepsTheStoppedAgentsConversationAndUsage(t *tes
 	resumed.Prompted()
 	resumed.Reply(answer)
 	awaitUsageTokens(app, session, 2*claudeTokens(answer))
+}
+
+func TestATerminalLaunchRunsItsHarnessTerminalExecutableAndAReleasedKeyIsRefused(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	program := func(name, body string) string {
+		path := filepath.Join(w.Dir, name)
+		if err := fakeagent.WriteExecutable(path, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+
+	claude := program("my-claude", fmt.Sprintf("export LAUNCHED_BY=my-claude\nexec %s/bin/claude \"$@\"", w.Dir))
+	setSetting(t, app, "claude_terminal_executable", claude)
+	if run := w.Launched(w.Spawn(app, fakeagent.Claude, w.Path("shop"))); !slices.Contains(run.Env, "LAUNCHED_BY=my-claude") {
+		t.Errorf("a Claude Code terminal ran %q, want claude_terminal_executable %s", run.Argv, claude)
+	}
+
+	driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true})
+	awaitDriverAvailable(app, "snipe")
+	snipe := program("my-snipe", "exec cat")
+	setSetting(t, app, "snipe_terminal_executable", snipe)
+	if _, launch := spawnDriven(w, app, driver, w.Path("cart")); launch.Executable != snipe {
+		t.Errorf("the snipe plugin was asked to run %q, want snipe_terminal_executable %s", launch.Executable, snipe)
+	}
+
+	editor := program("my-editor", "exit 0") + " --wait"
+	setSetting(t, app, "editor_executable", editor)
+	if got := w.App().Initial.Settings["editor_executable"]; got != editor {
+		t.Errorf("editor_executable reads %v, want %q as set", got, editor)
+	}
+
+	for _, released := range []string{"claude_executable", "snipe_executable", "default_model_claude", "default_effort_claude", "default_context_window_cap_claude"} {
+		if result := trySetSetting(app, released, "x"); protocol.Deref(result.Success) || !strings.Contains(protocol.Deref(result.Error), "unknown setting") {
+			t.Errorf("a write of the released key %s answered %+v, want an unknown setting", released, result)
+		}
+	}
 }

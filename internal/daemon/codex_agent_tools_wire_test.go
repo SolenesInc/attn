@@ -165,7 +165,7 @@ func TestASharedCodexCallThatNamesNoConversationOfItsProfileIsRefusedNamingIt(t 
 func TestAHiddenSharedCodexConversationThatAttnWakesKeepsItsAttnToolsAndContextCap(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	setSetting(t, app, "default_context_window_cap_codex", "200000")
+	setSetting(t, app, "default_terminal_context_window_cap_codex", "200000")
 	seed := plantForTools(t, w)
 	checkout, codex, terminal := sharedCodexWaiting(t, w, app)
 	conversation := codex.ConversationID

@@ -13,6 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/garden"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/pty"
@@ -25,7 +26,7 @@ func (d *Daemon) crewStartModel(member crew.Member, agent string) *string {
 	if ownHarness && chosen != "" && chosen != crew.HarnessDefaultModel {
 		return protocol.Ptr(chosen)
 	}
-	if model := d.defaultLaunchModel(agent); model != "" {
+	if model := d.crewDefault(agent, d.defaultTerminalModel); model != "" {
 		return protocol.Ptr(model)
 	}
 	if fallback := d.factsOrNone(agent, d.newSessionKind(agent)).CrewModel; fallback != "" && !(ownHarness && chosen == crew.HarnessDefaultModel) {
@@ -40,10 +41,17 @@ func (d *Daemon) crewStartEffort(member crew.Member, agent string) *string {
 			return protocol.Ptr(effort)
 		}
 	}
-	if effort := d.defaultLaunchEffort(agent); effort != "" {
+	if effort := d.crewDefault(agent, d.defaultTerminalEffort); effort != "" {
 		return protocol.Ptr(effort)
 	}
 	return nil
+}
+
+func (d *Daemon) crewDefault(agent string, terminalDefault func(string) string) string {
+	if d.newSessionKind(agent) != harness.Terminal {
+		return ""
+	}
+	return terminalDefault(agent)
 }
 
 func (d *Daemon) crewAgentAvailable(agent string) bool {

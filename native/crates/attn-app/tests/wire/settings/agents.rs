@@ -324,7 +324,7 @@ fn auto_approve_starts_on_switches_both_ways_and_says_an_unreviewed_harness_skip
 }
 
 #[test]
-fn the_default_model_preselects_what_the_harness_runs_and_picking_a_default_follows_the_harness_again()
+fn the_default_terminal_model_preselects_what_the_harness_runs_and_picking_a_default_follows_the_harness_again()
  {
     let mut world = on_agents(BOTH);
     assert_eq!(
@@ -364,10 +364,10 @@ fn the_default_model_preselects_what_the_harness_runs_and_picking_a_default_foll
     assert_eq!(
         writes(&world),
         saved(&[
-            ("default_model_claude", "sonnet"),
-            ("default_effort_claude", "high"),
-            ("default_effort_claude", ""),
-            ("default_model_claude", ""),
+            ("default_terminal_model_claude", "sonnet"),
+            ("default_terminal_effort_claude", "high"),
+            ("default_terminal_effort_claude", ""),
+            ("default_terminal_model_claude", ""),
         ]),
         "the model's default effort and the harness's default model store nothing, so the route follows the harness"
     );
@@ -422,7 +422,7 @@ fn opening_the_picker_asks_the_harness_again_and_the_checked_row_follows_its_new
 
 #[test]
 fn a_stored_alias_shows_as_the_model_it_runs_and_saves_unchanged() {
-    let mut world = on_agents(&both(&[("default_model_claude", "default")]));
+    let mut world = on_agents(&both(&[("default_terminal_model_claude", "default")]));
     assert_eq!(
         value(&world, "settings.route.default-claude"),
         "Claude › Sonnet 5.5 · medium"
@@ -436,7 +436,7 @@ fn a_stored_alias_shows_as_the_model_it_runs_and_saves_unchanged() {
     pick_effort(&mut world, "high");
     assert_eq!(
         writes(&world),
-        saved(&[("default_effort_claude", "high")]),
+        saved(&[("default_terminal_effort_claude", "high")]),
         "an effort picked under the alias keeps the stored alias"
     );
     rest(&mut world);
@@ -446,13 +446,17 @@ fn a_stored_alias_shows_as_the_model_it_runs_and_saves_unchanged() {
 fn a_refused_context_cap_keeps_its_group_open_and_the_dialog_with_it() {
     let reason = "context window cap must be between 10000 and 2000000";
     let (daemon, stored) = keeping(BOTH, move |key, _| {
-        (key == "default_context_window_cap_claude").then(|| reason.to_owned())
+        (key == "default_terminal_context_window_cap_claude").then(|| reason.to_owned())
     });
     let mut world = on_agents_with(daemon, &stored);
     open_advanced(&mut world, "claude");
-    retype(&mut world, &field("default_context_window_cap_claude"), "1");
+    retype(
+        &mut world,
+        &field("default_terminal_context_window_cap_claude"),
+        "1",
+    );
     click(&mut world, "settings.heading");
-    let refusal = "settings.refusal.default_context_window_cap_claude";
+    let refusal = "settings.refusal.default_terminal_context_window_cap_claude";
     assert_eq!(node(&world, refusal).name.as_deref(), Some(reason));
 
     click(&mut world, "settings.agent.claude.toggle");
@@ -464,76 +468,36 @@ fn a_refused_context_cap_keeps_its_group_open_and_the_dialog_with_it() {
 }
 
 #[test]
-fn a_stored_alias_shows_as_the_model_it_runs_once_providers_load_and_unpins_while_signed_out() {
-    for status in ["ready", "signed_out"] {
-        let (daemon, stored) = accepting(&[("default_model_opencode", "claude/auto")]);
-        let opencode = super::harness_catalogs::chat_harness("opencode", "OpenCode");
-        daemon.on("chat_providers", move |_| {
-            attn_testkit::message(attn_protocol::ChatProvidersResultMessage {
-                agent: "opencode".into(),
-                providers: Some(vec![attn_protocol::ChatProvider {
-                    id: "claude".into(),
-                    name: "Claude".into(),
-                    status: status.into(),
-                    ..Default::default()
-                }]),
-                success: true,
-                ..attn_protocol::ChatProvidersResultMessage::new()
-            })
-        });
-        let mut world = on_agents_with_harnesses(daemon, &stored, vec![opencode]);
-        open_group(&mut world, "opencode");
-        open_route(&mut world, "OpenCode default model");
-        assert_eq!(options(&world, "sources")[0].0, "Claude");
-        if status == "ready" {
-            assert!(
-                !(options(&world, "models").iter())
-                    .any(|(name, ..)| name.starts_with("Default") || name == "Auto"),
-                "a ready provider lists its models, with no row for a default or an alias"
-            );
-            let chosen: Vec<String> = (options(&world, "models").into_iter())
-                .filter(|(_, selected, _)| *selected)
-                .map(|(name, ..)| name)
-                .collect();
-            assert_eq!(chosen, ["Opus 5.5"]);
-            assert!(writes(&world).is_empty());
-        } else {
-            press_named(&mut world, "button", "Use OpenCode default");
-            assert_eq!(writes(&world), saved(&[("default_model_opencode", "")]));
-        }
-        rest(&mut world);
-    }
-}
-
-#[test]
-fn a_chat_harness_shows_its_executable_and_default_route_and_no_context_cap_it_cannot_apply() {
+fn a_chat_harness_shows_its_executable_and_no_terminal_default_route_or_context_cap() {
     let mut listed = default_harnesses();
-    listed.push(harness("opencode", "OpenCode"));
+    listed.push(super::harness_catalogs::chat_harness(
+        "opencode", "OpenCode",
+    ));
     let mut world = on_agents_catalog(
-        &both(&[("opencode_executable", "/opt/opencode/bin/opencode")]),
+        &both(&[("opencode_chat_executable", "/opt/opencode/bin/opencode")]),
         listed,
     );
     assert!(groups(&world).contains(&"OpenCode".to_owned()));
     open_advanced(&mut world, "opencode");
-    assert!(shows(&world, "settings.route.default-opencode"));
+    assert!(!shows(&world, "settings.route.default-opencode"));
     assert_eq!(
-        value(&world, &field("opencode_executable")),
+        value(&world, &field("opencode_chat_executable")),
         "/opt/opencode/bin/opencode"
     );
     assert!(!shows(
         &world,
-        &field("default_context_window_cap_opencode")
+        &field("default_terminal_context_window_cap_opencode")
     ));
     assert!(capabilities(&world, "opencode").contains(&"Context cap Unavailable".to_owned()));
     retype(
         &mut world,
-        &field("opencode_executable"),
+        &field("opencode_chat_executable"),
         "/usr/local/bin/opencode",
     );
     click(&mut world, "settings.heading");
     assert_eq!(
         writes(&world),
-        saved(&[("opencode_executable", "/usr/local/bin/opencode")])
+        saved(&[("opencode_chat_executable", "/usr/local/bin/opencode")])
     );
     rest(&mut world);
 }
@@ -595,7 +559,7 @@ fn an_agent_missing_from_path_cannot_be_the_default_and_none_found_says_so() {
 }
 
 #[test]
-fn each_default_model_save_settles_by_its_own_request_and_only_the_refused_one_shows() {
+fn each_default_terminal_model_save_settles_by_its_own_request_and_only_the_refused_one_shows() {
     let (daemon, stored) = accepting(BOTH);
     let held = held_saves(&daemon);
     let mut world = on_agents_with(daemon, &stored);
@@ -614,12 +578,18 @@ fn each_default_model_save_settles_by_its_own_request_and_only_the_refused_one_s
         let held = held.lock().unwrap();
         (held[0].clone(), held[1].clone())
     };
-    assert_eq!(first["key"], "default_model_claude");
-    assert_eq!(second["key"], "default_model_codex");
+    assert_eq!(first["key"], "default_terminal_model_claude");
+    assert_eq!(second["key"], "default_terminal_model_codex");
 
     world.daemon.emit(SettingsUpdatedMessage {
-        changed_key: Some("default_model_claude".into()),
-        settings: Some([("default_model_claude".to_owned(), "sonnet".to_owned())].into()),
+        changed_key: Some("default_terminal_model_claude".into()),
+        settings: Some(
+            [(
+                "default_terminal_model_claude".to_owned(),
+                "sonnet".to_owned(),
+            )]
+            .into(),
+        ),
         ..SettingsUpdatedMessage::new()
     });
     world.daemon.emit(SettingsUpdatedMessage {
@@ -630,7 +600,10 @@ fn each_default_model_save_settles_by_its_own_request_and_only_the_refused_one_s
     world.settle();
     let status = || "settings.autosave";
     assert_eq!(node(&world, status()).name.as_deref(), Some("Saving…"));
-    assert!(!shows(&world, "settings.refusal.default_model_codex"));
+    assert!(!shows(
+        &world,
+        "settings.refusal.default_terminal_model_codex"
+    ));
 
     world.daemon.emit(SettingsUpdatedMessage {
         request_id: second["request_id"].as_str().map(str::to_owned),
@@ -640,7 +613,7 @@ fn each_default_model_save_settles_by_its_own_request_and_only_the_refused_one_s
     });
     world.settle();
     assert_eq!(
-        node(&world, "settings.refusal.default_model_codex")
+        node(&world, "settings.refusal.default_terminal_model_codex")
             .name
             .as_deref(),
         Some("Storage unavailable")
@@ -851,7 +824,7 @@ fn a_saved_override_with_a_missing_rate_or_an_unknown_field_says_it_is_invalid_a
 
 #[test]
 fn the_picker_s_keys_move_through_models_and_efforts_and_return_the_keyboard_to_the_chip() {
-    let mut world = on_agents(&both(&[("default_model_claude", "opus")]));
+    let mut world = on_agents(&both(&[("default_terminal_model_claude", "opus")]));
     click(&mut world, "settings.route.default-claude");
     assert!(picker_open(&world));
     let active = |world: &World| {
@@ -885,8 +858,8 @@ fn the_picker_s_keys_move_through_models_and_efforts_and_return_the_keyboard_to_
     assert_eq!(
         writes(&world),
         saved(&[
-            ("default_model_claude", "sonnet"),
-            ("default_effort_claude", "high"),
+            ("default_terminal_model_claude", "sonnet"),
+            ("default_terminal_effort_claude", "high"),
         ])
     );
     assert_eq!(

@@ -13,7 +13,7 @@ import (
 func (h claudeHarness) Launch(_ context.Context, req harness.LaunchRequest) (harness.Command, error) {
 	configured, executable := "", claudeExplicitExecutable(req)
 	if executable == "" {
-		configured = strings.TrimSpace(h.host.Setting(setting.Executable.For(claudeID)))
+		configured = strings.TrimSpace(h.host.Setting(setting.TerminalExecutable.For(claudeID)))
 		executable = configured
 	}
 	if err := h.settleFolderTrust(req); err != nil {

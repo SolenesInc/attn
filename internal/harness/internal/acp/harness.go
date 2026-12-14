@@ -48,7 +48,7 @@ func (h *Harness) enabled() bool { return setting.ParseBool(h.host.Setting(setti
 func (h *Harness) Facts() harness.AdapterFacts { return h.def.Facts() }
 
 func (h *Harness) Health(context.Context) harness.Health {
-	return h.host.ExecutableHealth(h.def.ID, h.def.Executable, h.enabled())
+	return h.host.ExecutableHealth(h.def.ID, harness.Chat, h.def.Executable, h.enabled())
 }
 
 func (h *Harness) Plan(req harness.LaunchRequest) (harness.Planned, error) {

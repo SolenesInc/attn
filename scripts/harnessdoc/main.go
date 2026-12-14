@@ -36,7 +36,7 @@ func (h *stubHost) Setting(s *setting.Setting) string {
 
 func (*stubHost) Terminals() harness.HostTerminals { return nil }
 
-func (*stubHost) ExecutableHealth(_ harness.ID, _ harness.Executable, offered bool) harness.Health {
+func (*stubHost) ExecutableHealth(_ harness.ID, _ harness.Kind, _ harness.Executable, offered bool) harness.Health {
 	return harness.Health{Offered: offered}
 }
 
@@ -136,9 +136,9 @@ func renderTable(host *stubHost, columns []column) string {
 				if exe.Default == "" {
 					return "No"
 				}
-				return fmt.Sprintf("`%s_executable` (`%s`, default `%s`)", c.harness.ID, exe.Env, exe.Default)
+				return fmt.Sprintf("`%s_%s_executable` (`%s`, default `%s`)", c.harness.ID, c.kind, exe.Env, exe.Default)
 			},
-			plugin: "Owned by plugin (optional `<harness>_executable`)",
+			plugin: "Owned by plugin (optional `<harness>_terminal_executable`)",
 		},
 		{
 			label:  "Resume closed session",

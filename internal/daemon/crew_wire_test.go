@@ -452,7 +452,7 @@ func TestAStartLaunchesTheMembersHarnessAndEffort(t *testing.T) {
 		})
 	}
 
-	defaultReachesRoster("default_model_claude", "claude-opus-4-1", func(m protocol.CrewMember) string { return protocol.Deref(m.ResolvedModel) })
+	defaultReachesRoster("default_terminal_model_claude", "claude-opus-4-1", func(m protocol.CrewMember) string { return protocol.Deref(m.ResolvedModel) })
 	wake("the harness's configured default model wins over the historical one", "trellis", "",
 		launch{harness: fakeagent.Claude, model: "claude-opus-4-1", registeredAgent: "claude", roster: "claude-opus-4-1"})
 
@@ -462,11 +462,11 @@ func TestAStartLaunchesTheMembersHarnessAndEffort(t *testing.T) {
 	wake("the flag wins for one day without moving the member", "alder", "claude",
 		launch{harness: fakeagent.Claude, model: "claude-opus-4-1", registeredAgent: "codex"})
 
-	setSetting(t, app, "default_model_codex", "gpt-5.6-sol")
+	setSetting(t, app, "default_terminal_model_codex", "gpt-5.6-sol")
 	wake("a one-day codex wake takes codex's configured default model", "keel", "codex",
 		launch{harness: fakeagent.Codex, model: "gpt-5.6-sol"})
 
-	defaultReachesRoster("default_effort_claude", "medium", func(m protocol.CrewMember) string { return protocol.Deref(m.ResolvedEffort) })
+	defaultReachesRoster("default_terminal_effort_claude", "medium", func(m protocol.CrewMember) string { return protocol.Deref(m.ResolvedEffort) })
 	set := setCrew(t, cli, "trellis", protocol.CrewSetMessage{Effort: protocol.Ptr("HIGH")})
 	if protocol.Deref(set.Effort) != "high" || protocol.Deref(set.ResolvedEffort) != "high" {
 		t.Fatalf("effort HIGH stored %q resolving to %q, want high", protocol.Deref(set.Effort), protocol.Deref(set.ResolvedEffort))
