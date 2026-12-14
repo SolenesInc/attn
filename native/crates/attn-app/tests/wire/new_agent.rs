@@ -508,6 +508,77 @@ fn the_launcher_offers_one_chat_entry_beside_the_terminal_harnesses_only_while_a
     rest(&mut world);
 }
 
+/// Each harness entry's name with the name of the mark drawn before it.
+fn marks(world: &World) -> Vec<(String, String)> {
+    (world.screen().all(Target::role("radio-button")).into_iter())
+        .filter_map(|n| {
+            let key = n.key.filter(|k| k.starts_with("new-session.agent."))?;
+            let mark = (world.runtime().element(&format!("{key}.mark"))).and_then(|e| e.test_id);
+            Some((n.name.unwrap_or_default(), mark.unwrap_or_default()))
+        })
+        .collect()
+}
+
+#[test]
+fn every_launcher_entry_leads_with_its_mark_and_chat_with_attns_own() {
+    let mut world = busy_desktop_with(&[], &[]);
+    world.daemon.on("harness_logo", |r| {
+        let corner = if r["hash"] == "c1a0de" { 2 } else { 6 };
+        message(attn_protocol::HarnessLogoResultMessage {
+            success: true,
+            logo: Some(attn_protocol::HarnessLogo {
+                view: 24.0,
+                body: format!(r#"<path fill="currentColor" d="M{corner} 4h12v12H{corner}Z"/>"#),
+            }),
+            ..attn_protocol::HarnessLogoResultMessage::new()
+        })
+    });
+    let with_logos = |mut listed: Vec<Harness>| {
+        for h in &mut listed {
+            h.logo = match h.id.as_str() {
+                "claude" => Some("c1a0de".into()),
+                "codex" => Some("c0dec5".into()),
+                _ => None,
+            };
+        }
+        listed.push(harness_item("sample", "Sample", "installed", false));
+        listed
+    };
+    let terminal_entries = [
+        ("Terminal", "harness-shell"),
+        ("Note", "attn-NOTEBOOK"),
+        ("Claude Code", "harness-logo-c1a0de"),
+        ("Codex", "harness-logo-c0dec5"),
+        ("Sample", "harness-other"),
+    ];
+    let named = |entries: &[(&str, &str)]| -> Vec<(String, String)> {
+        (entries.iter())
+            .map(|(name, mark)| ((*name).to_owned(), (*mark).to_owned()))
+            .collect()
+    };
+
+    push_harnesses(&mut world, with_logos(chats_on()));
+    open_dialog(&mut world);
+    let mut with_chat = terminal_entries.to_vec();
+    with_chat.push(("Chat", "harness-chat"));
+    assert_eq!(
+        marks(&world),
+        named(&with_chat),
+        "a terminal shows the shell's mark, Note the Notebook's, a harness its own logo or, without one, the generic mark, and Chat attn's Chat mark"
+    );
+    rest(&mut world);
+    press(&mut world, Key::Escape);
+
+    push_harnesses(&mut world, with_logos(attn_testkit::built_in_harnesses()));
+    open_dialog(&mut world);
+    assert_eq!(
+        marks(&world),
+        named(&terminal_entries),
+        "with chats off every entry still leads with its mark"
+    );
+    rest(&mut world);
+}
+
 #[test]
 fn a_chat_started_from_the_launcher_names_no_harness_saves_no_pick_and_the_launcher_opens_on_the_last_harness_again()
  {

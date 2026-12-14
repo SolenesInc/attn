@@ -28,6 +28,7 @@ pub struct Segment {
     help: Option<String>,
     shortcut: Option<String>,
     room: Option<Said>,
+    leading: Option<rune::IconSource>,
     trailing: Option<El>,
     press: Option<Box<dyn FnOnce(El) -> El>>,
 }
@@ -44,6 +45,7 @@ impl Segment {
             help: None,
             shortcut: None,
             room: None,
+            leading: None,
             trailing: None,
             press: None,
         }
@@ -96,6 +98,12 @@ impl Segment {
         self
     }
 
+    /// A mark before the name, such as the harness it starts, in the name's ink.
+    pub fn leading(mut self, mark: impl Into<rune::IconSource>) -> Self {
+        self.leading = Some(mark.into());
+        self
+    }
+
     /// A mark after the name, such as a sign that it is still being checked.
     pub fn trailing(mut self, mark: El) -> Self {
         self.trailing = Some(mark);
@@ -124,6 +132,13 @@ impl Segment {
         } else {
             name.truncate()
         };
+        let leading = self.leading.map(|mark| {
+            let drawn = mark.name().to_owned();
+            super::icon(mark, super::IconSize::Regular, ink)
+                .key(format!("{}.mark", self.key))
+                .test_id(drawn)
+                .a11y_hidden()
+        });
         let option = row()
             .key(self.key)
             .role("radio")
@@ -137,6 +152,7 @@ impl Segment {
             .min_w(0.0)
             .center()
             .fill(fill)
+            .children(leading)
             .child(room_for(
                 cut_name_help(name, &self.name, self.help.as_deref())
                     .shrink()

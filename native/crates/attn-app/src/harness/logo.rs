@@ -29,6 +29,12 @@ static OTHER: Icon = Icon {
     body: r#"<g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 10v2m8-2v2m-7 4h6"/></g>"#,
 };
 
+static CHAT: Icon = Icon {
+    name: "harness-chat",
+    view: 24.0,
+    body: r#"<path fill="currentColor" fill-rule="evenodd" d="M1 2.7Q1 .8 2.6 1.8L8 5h8l5.4-3.2Q23 .8 23 2.7v10.1a6.7 6.7 0 0 1-6.7 6.7H11l-5.8 3.4q-1.2.7-1.2-.7v-3.8a6.7 6.7 0 0 1-3-5.6ZM7 8h3.5q2.5 0 2.5 2.6V16H8.5a2.5 2.5 0 0 1 0-5H11q0-1.1-1.1-1.1H7ZM11 12.7H8.8a.8.8 0 0 0 0 1.6H11ZM14.5 14h4v2h-4Z"/>"#,
+};
+
 enum Entry {
     LoadingDisk,
     Fetching,
@@ -278,6 +284,11 @@ pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
 /// or the generic mark while loading or absent.
 pub(crate) fn of(state: &State, harness_id: &str) -> IconSource {
     state.logos.of(&state.facts.harnesses, harness_id)
+}
+
+/// attn's own mark for a chat that names no harness, such as the launcher's Chat entry.
+pub(crate) fn chat() -> IconSource {
+    IconSource::Static(&CHAT)
 }
 
 /// The mark of a provider, by the hash of its logo: the cached logo, or the generic mark while

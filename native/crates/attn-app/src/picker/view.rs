@@ -178,6 +178,7 @@ pub(crate) fn harness_toggle(
                     .label("checking")
             }));
         let mut segment = Segment::new(key, option.label.clone())
+            .leading(mark_of(state, &option.agent))
             .chosen(option.chosen)
             .disabled(!option.selectable)
             .missing(option.absent)
@@ -210,6 +211,16 @@ pub(crate) fn harness_toggle(
                 .role("status")
                 .label(agents::choose_one())
         }))
+}
+
+/// The mark before an entry's name: the Notebook's for Note, attn's Chat mark for Chat, and the
+/// harness's own for the rest, a terminal's included.
+fn mark_of(state: &State, agent: &str) -> rune::IconSource {
+    match agent {
+        super::NOTE => (&attn_ui::icon::NOTEBOOK).into(),
+        agents::CHAT => crate::harness::logo::chat(),
+        _ => crate::harness::logo::of(state, agent),
+    }
 }
 
 /// The YOLO switch and the keys that flip it. Its keys flip it, so it takes no Tab stop.

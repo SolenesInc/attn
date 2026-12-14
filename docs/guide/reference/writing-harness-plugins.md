@@ -126,9 +126,9 @@ and keeps refusing those roles.
 
 ### Your harness's logo
 
-Attn draws your harness's mark next to its sessions. Give it with `logo`: an
-SVG body drawn in `currentColor`, inside a square view box whose side is
-`view`. Attn colors it with the session's state, so leave colors out.
+Attn draws your harness's mark next to its sessions and before its name in the
+launcher. Give it with `logo`: an SVG body drawn in `currentColor`, inside a
+square view box whose side is `view`. Attn colors it with the session's state, so leave colors out.
 
 ```ts
 client.driver({
