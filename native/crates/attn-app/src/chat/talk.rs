@@ -1343,7 +1343,7 @@ pub(super) fn model_target(session: &str) -> RouteTarget {
         id: format!("{TARGET}{session}"),
         read: |state, id| {
             let session = session_of_target(id)?;
-            let (host, agent) = machine_and_agent(state, session)?;
+            let (host, agent) = machine_and_picked_harness(state, session)?;
             (state.facts.desktops.iter().flat_map(|d| d.panes.iter()))
                 .any(|pane| pane.session_id == session)
                 .then_some(())?;
@@ -1367,10 +1367,11 @@ pub(super) fn model_target(session: &str) -> RouteTarget {
             let Some(session) = session_of_target(id).map(str::to_owned) else {
                 return;
             };
-            let runs = machine_and_agent(state, &session).map(|(_, agent)| agent);
-            let switches = runs.as_deref() != Some(route.harness.as_str());
-            let keeps_model =
-                !switches && running_model(state, &session).as_deref() == Some(&route.model);
+            let keeps_model = machine_and_picked_harness(state, &session)
+                .is_some_and(|(_, picked)| picked == route.harness)
+                && running_model(state, &session).as_deref() == Some(&route.model);
+            let switches =
+                machine_and_agent(state, &session).is_some_and(|(_, agent)| agent != route.harness);
             state.act(
                 |request_id| ChatModelMessage {
                     request_id,
@@ -1393,7 +1394,7 @@ pub(super) fn model_target(session: &str) -> RouteTarget {
 }
 
 fn running_model(state: &State, session: &str) -> Option<String> {
-    let (host, agent) = machine_and_agent(state, session)?;
+    let (host, agent) = machine_and_picked_harness(state, session)?;
     let model = state.facts.chats.get(session)?.state()?.get("model")?;
     let ours = model.get("harness").and_then(Value::as_str) == Some(agent.as_str());
     let asked = model.get("model").and_then(Value::as_str);
@@ -1403,6 +1404,19 @@ fn running_model(state: &State, session: &str) -> Option<String> {
             .find(|m| ours && m.family.as_deref() == asked)
             .map_or_else(|| asked.unwrap_or_default().to_owned(), |m| m.id.clone()),
     )
+}
+
+/// The chat's machine and the harness its model pick names: the session's, or the one a switch
+/// waits to apply when the running reply ends.
+fn machine_and_picked_harness(state: &State, session: &str) -> Option<(String, String)> {
+    let (host, agent) = machine_and_agent(state, session)?;
+    let picked = (state.facts.chats.get(session))
+        .and_then(|chat| chat.state())
+        .and_then(|chat| chat.get("model"))
+        .and_then(|model| model.get("harness"))
+        .and_then(Value::as_str)
+        .map_or(agent, str::to_owned);
+    Some((host, picked))
 }
 
 fn machine_and_agent(state: &State, session: &str) -> Option<(String, String)> {

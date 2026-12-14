@@ -958,7 +958,7 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
     });
     daemon.on("chat_model", |_| {
         json!({"event": "chat_result", "success": false,
-            "error": "this chat runs on claude; a model of codex is not one it can switch to yet"})
+            "error": "a chat cannot switch to codex: not offered"})
     });
     let mut world = start_as(
         daemon,
@@ -1035,8 +1035,77 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
     );
     let screen = world.screen().to_string();
     assert!(
-        screen.contains("Could not switch the model: this chat runs on claude"),
+        screen.contains("Could not switch the model: a chat cannot switch to codex"),
         "the picker's refusal shows:\n{screen}"
+    );
+}
+
+#[test]
+fn a_chat_s_picker_shows_the_harness_a_waiting_switch_names_and_a_pick_back_sends_no_harness() {
+    use super::settings::harness_catalogs::{model, options};
+    let mut harnesses = built_in_harnesses();
+    for h in &mut harnesses {
+        let chat = h.chat.as_mut().unwrap();
+        chat.offered = true;
+        chat.options.discovery = true;
+    }
+    let daemon = Daemon::scripted().harnesses(harnesses);
+    daemon.on("harness_models", |r| {
+        let harness = r["harness"].as_str().unwrap_or_default().to_owned();
+        let offered = |id: &str, name: &str| attn_protocol::HarnessModel {
+            provider: harness.clone(),
+            family: Some(id.into()),
+            ..model(&harness, id, name, None, &["low", "high"])
+        };
+        let models = match harness.as_str() {
+            "codex" => vec![offered("gpt-a", "GPT A"), offered("gpt-b", "GPT B")],
+            _ => vec![offered("opus", "Opus"), offered("sonnet", "Sonnet")],
+        };
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models,
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    daemon.on("chat_model", |_| talked());
+    let mut world = start_as(
+        daemon,
+        Session {
+            agent: "claude".into(),
+            ..chat_session(None)
+        },
+    );
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(
+            rows(),
+            json!({"status": "working", "model": {"harness": "codex", "model": "gpt-b"}}),
+        ),
+    );
+    let picked = |world: &World, column: &str| -> Vec<String> {
+        options(world, column)
+            .into_iter()
+            .filter(|(_, selected, _)| *selected)
+            .map(|(name, ..)| name)
+            .collect()
+    };
+
+    press_chord(&mut world, "mod+shift+m");
+    world.settle();
+    assert_eq!(picked(&world, "sources"), ["Codex"]);
+    assert_eq!(picked(&world, "models"), ["GPT B"]);
+
+    press(&mut world, Key::Left);
+    press(&mut world, Key::Up);
+    press(&mut world, Key::Right);
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        sent(&world, "chat_model"),
+        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "sonnet"})],
+        "a pick of the harness the chat runs names no harness, so the waiting switch is dropped"
     );
 }
 
