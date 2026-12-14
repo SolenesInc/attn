@@ -103,7 +103,8 @@ repository root.
   attn's Claude Code mod, so a ring reaches it as it reaches a real Claude
   ([drive-attn](../../../.agents/skills/drive-attn/SKILL.md#drive) says what the
   mock does with it). For a chat on `claude` they launch `mockAcpAgent.mjs`, an
-  ACP agent whose header says what it answers; a scenario turns on
+  ACP agent whose header says what it answers, and for one on `codex`
+  `mockAcpCodexAgent.mjs`, the same with Codex's models; a scenario turns on
   `chat_agents_enabled`, as `scenario-native-acp-chat.mjs` does. Real
   providers need `allowRealAgents` and a reason.
 - In those scenarios the agent tripwire fails any real agent or headless model

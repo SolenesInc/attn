@@ -3,8 +3,8 @@
 // A harness command for scenarios: an ACP agent on stdio that stands in for claude-agent-acp, as
 // internal/fakeagent/acp_scripted.go does for Go tests. Its sessions offer MOCK_ACP_MODELS and
 // MOCK_ACP_EFFORTS as config options and start on the first of each, and after each session/new it says
-// who is signed in, MOCK_ACP_ACCOUNT, as claude-agent-acp 0.115.1 does. It answers each prompt by its
-// words:
+// who is signed in, MOCK_ACP_ACCOUNT, as claude-agent-acp 0.115.1 does. It answers each prompt by the
+// words of its last block, the user's, after the catch-up attn puts in front when the chat switched to it:
 //
 //   hold <name>     says "holding <name>", then holds the turn until attn cancels it
 //   model           answers "on <model> at <effort>", the config options it runs the turn on
@@ -23,8 +23,8 @@ export const MOCK_ACP_MODELS = [
 export const MOCK_ACP_EFFORTS = ['default', 'low', 'medium', 'high'];
 export const MOCK_ACP_ACCOUNT = 'Claude subscription';
 
-function serve() {
-  const config = { model: MOCK_ACP_MODELS[0].value, effort: MOCK_ACP_EFFORTS[0] };
+export function serve({ models = MOCK_ACP_MODELS, account = MOCK_ACP_ACCOUNT } = {}) {
+  const config = { model: models[0].value, effort: MOCK_ACP_EFFORTS[0] };
   let cancel = null;
   const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
   const reply = (id, result) => send({ id, result });
@@ -34,7 +34,7 @@ function serve() {
     params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } },
   });
   const configOptions = () => [
-    { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: config.model, options: MOCK_ACP_MODELS },
+    { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: config.model, options: models },
     {
       id: 'effort', name: 'Effort', category: 'thought_level', type: 'select', currentValue: config.effort,
       options: MOCK_ACP_EFFORTS.map((value) => ({ value, name: value[0].toUpperCase() + value.slice(1) })),
@@ -76,14 +76,14 @@ function serve() {
         break;
       case 'session/new':
         reply(id, { sessionId: `mock-${process.pid}`, configOptions: configOptions() });
-        send({ method: 'auth/status_update', params: { state: 'authenticated', accounts: [{ label: MOCK_ACP_ACCOUNT, active: true }] } });
+        if (account) send({ method: 'auth/status_update', params: { state: 'authenticated', accounts: [{ label: account, active: true }] } });
         break;
       case 'session/resume':
       case 'session/load':
         reply(id, { configOptions: configOptions() });
         break;
       case 'session/set_config_option': {
-        const values = params.configId === 'model' ? MOCK_ACP_MODELS.map((m) => m.value) : params.configId === 'effort' ? MOCK_ACP_EFFORTS : [];
+        const values = params.configId === 'model' ? models.map((m) => m.value) : params.configId === 'effort' ? MOCK_ACP_EFFORTS : [];
         if (!values.includes(params.value)) {
           refuse(id, -32602, `no value ${params.value} for ${params.configId}`);
           break;
@@ -96,7 +96,7 @@ function serve() {
         cancel?.();
         break;
       case 'session/prompt':
-        prompt(id, params.sessionId, (params.prompt ?? []).map((block) => block.text ?? '').join(''));
+        prompt(id, params.sessionId, (params.prompt ?? []).at(-1)?.text ?? '');
         break;
       default:
         if (id !== undefined && method) refuse(id, -32601, `no ${method}`);

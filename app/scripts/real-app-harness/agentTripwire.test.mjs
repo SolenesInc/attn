@@ -21,6 +21,7 @@ import {
 } from './agentTripwire.mjs';
 import { MOCK_AGENT_EXECUTABLE } from './mockAgent.mjs';
 import { MOCK_ACP_AGENT_EXECUTABLE } from './mockAcpAgent.mjs';
+import { MOCK_ACP_CODEX_EXECUTABLE } from './mockAcpCodexAgent.mjs';
 
 let tmpDir;
 let runDir;
@@ -62,7 +63,7 @@ describe('the shim a real agent exec lands in', () => {
 describe('what a scenario arms', () => {
 
   it('arms the binaries a scenario did not name', () => {
-    assert.deepEqual(armedBinaries(['codex']), ['claude', 'claude-agent-acp']);
+    assert.deepEqual(armedBinaries(['codex']), ['claude', 'claude-agent-acp', 'codex-acp']);
   });
 
 });
@@ -107,6 +108,7 @@ describe('how the tripwire reaches the app, the daemon and the CLI', () => {
       ATTN_CLAUDE_EXECUTABLE: MOCK_AGENT_EXECUTABLE,
       ATTN_CODEX_EXECUTABLE: MOCK_AGENT_EXECUTABLE,
       ATTN_CLAUDE_CHAT_EXECUTABLE: MOCK_ACP_AGENT_EXECUTABLE,
+      ATTN_CODEX_CHAT_EXECUTABLE: MOCK_ACP_CODEX_EXECUTABLE,
     });
   });
 });

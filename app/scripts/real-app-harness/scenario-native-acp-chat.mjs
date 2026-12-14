@@ -10,6 +10,7 @@ import { UiAutomationClient } from './uiAutomationClient.mjs';
 
 const HARNESS = 'claude';
 const LAUNCHED = 'new_session_agent';
+const OTHER = 'codex';
 const FILTER = 'settings.route-picker.filter';
 const STEER = 'Only the last token.';
 
@@ -29,7 +30,7 @@ function focusedKey(tree) {
 const options = parseCommonArgs(process.argv.slice(2));
 const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-ACP-CHAT', tier: 'tier2-local-mock-agent', prefix: 'native-acp-chat',
-  metadata: { focus: 'A chat started from the launcher\'s Chat entry opens on Claude Code over ACP, the new chat default, and leaves the launcher\'s last harness alone; it is talked to from its tile, all by keyboard: the model chord picks the model and effort before the first turn, which runs on them, words sent while it works steer it, Escape stops the run, and the continue chord runs it again' },
+  metadata: { focus: 'A chat started from the launcher\'s Chat entry opens on Claude Code over ACP, the new chat default, and leaves the launcher\'s last harness alone; it is talked to from its tile, all by keyboard: the model chord picks the model and effort before the first turn, which runs on them; a model of another chat harness switches the chat to it behind a dim row, and back; words sent while it works steer it, Escape stops the run, and the continue chord runs it again' },
 });
 const client = new UiAutomationClient({ appPath: options.appPath });
 const observer = new DaemonObserver({ wsUrl: options.wsUrl });
@@ -109,6 +110,37 @@ try {
     await driver.pressKey('Enter');
     await driver.waitFor({ role: 'label', name: 'on haiku at high' });
     await driver.screenshot(path.join(runner.runDir, 'native-acp-chat-model.png'));
+  });
+
+  await runner.step('a_model_of_another_chat_harness_switches_the_chat_to_it_and_back', async () => {
+    await driver.pressKey('mod+shift+m');
+    await driver.waitFor({ key: FILTER });
+    await driver.pressKey('Left');
+    await driver.pressKey('Down');
+    await driver.pressKey('Right');
+    await driver.waitFor({ role: 'list-box-option', name: 'GPT-6.2 Astra' });
+    await driver.typeInto(null, 'astra');
+    await driver.pressKey('Enter');
+    await driver.waitFor({ key: FILTER }, { gone: true });
+    await observer.waitFor(() => observer.getSession(id)?.agent === OTHER, 'the chat runs on Codex');
+    await type('model');
+    await driver.pressKey('Enter');
+    await driver.waitFor({ role: 'label', name: 'on gpt-6.2-astra at default' });
+    const rowNames = nodes(await driver.tree()).map((node) => node.name ?? '');
+    runner.assert(rowNames.some((name) => name.endsWith(' switched from Claude Code · haiku · high to Codex · gpt-6.2-astra')), 'a dim row marks the switch', rowNames.filter((name) => name.includes('switched')));
+    runner.assert(rowNames.includes('on haiku at high'), 'the rows from before the switch stay', null);
+    await driver.atRest();
+    await driver.screenshot(path.join(runner.runDir, 'native-acp-chat-switched.png'));
+    await driver.pressKey('mod+shift+m');
+    await driver.waitFor({ key: FILTER });
+    await driver.pressKey('Left');
+    await driver.pressKey('Up');
+    await driver.pressKey('Right');
+    await driver.typeInto(null, 'haiku');
+    await driver.pressKey('Enter');
+    await driver.waitFor({ key: FILTER }, { gone: true });
+    await observer.waitFor(() => observer.getSession(id)?.agent === HARNESS, 'the chat runs on Claude again');
+    await driver.waitFor({ key: pane('status'), name: 'Ready' });
   });
 
   await runner.step('words_sent_while_it_works_steer_it', async () => {
