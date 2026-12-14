@@ -678,6 +678,7 @@ const (
 	CmdSessionPlace           = "session_place"
 	CmdPullRequestLink        = "pull_request_link"
 	CmdSessionPullRequestSave = "session_pull_request_save"
+	CmdSessionAgentSave       = "session_agent_save"
 	CmdLinkRename             = "link_rename"
 	CmdInboxRingSettle        = "inbox_ring_settle"
 	CmdClaudeModReach         = "claude_mod_reach"

@@ -181,6 +181,9 @@ func (h *Harness) Recover(ctx context.Context, point harness.RecoverPoint) {
 		if err == nil {
 			err = c.recover(ctx)
 		}
+		if err == nil {
+			err = c.claim(ctx)
+		}
 		if err != nil {
 			h.host.Logf("%s: recover chat %s: %v", h.def.ID(), session.ID, err)
 		}

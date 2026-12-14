@@ -140,6 +140,9 @@ type Events interface {
 	Reach(session SessionID, r Reach)
 	// Reloaded says the harness's instance in this session was replaced; anything handed to the old one may need placing again.
 	Reloaded(session SessionID)
+	// Left says the harness parked its session for the chat, which waits for the harness of to. It can come again for
+	// the same switch.
+	Left(session SessionID, to Choice)
 }
 
 type CompactionResult uint8

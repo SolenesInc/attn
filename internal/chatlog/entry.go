@@ -176,7 +176,9 @@ type End struct {
 	Cost       *Cost    `json:"cost,omitempty"`
 	Context    *Context `json:"context,omitempty"`
 	Model      string   `json:"model,omitempty"`
-	At         int64    `json:"at"`
+	// Harness ran the run: a chat that switches harness runs each one's session in turn.
+	Harness string `json:"harness,omitempty"`
+	At      int64  `json:"at"`
 }
 
 // Usage is the tokens a run spent.

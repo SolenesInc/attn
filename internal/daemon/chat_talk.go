@@ -17,6 +17,7 @@ func (d *Daemon) registerChatParts(parts map[string]machinePart) {
 	runs(parts, false, d.stopChat)
 	runs(parts, false, d.continueChat)
 	runs(parts, false, d.chooseChatModel)
+	runs(parts, false, d.saveSessionAgent)
 }
 
 func (d *Daemon) handleChatSend(client *wsClient, msg *protocol.ChatSendMessage) {
@@ -78,8 +79,11 @@ func (d *Daemon) chooseChatModel(ctx context.Context, msg protocol.ChatModelMess
 	if err != nil {
 		return chatAnswer{}, err
 	}
-	if runs := d.agentOf(msg.SessionID); msg.Harness != nil && *msg.Harness != runs {
-		return chatAnswer{}, protocol.Refuse(protocol.RefusalInvalidInput, "this chat runs on %s; a model of %s is not one it can switch to yet", runs, *msg.Harness)
+	if to := protocol.Deref(msg.Harness); to != "" && to != d.agentOf(msg.SessionID) {
+		if _, err := d.adapter(to, harness.Chat); err != nil {
+			return chatAnswer{}, protocol.Refuse(protocol.RefusalInvalidInput, "a chat cannot switch to %s: %v", to, err)
+		}
+		return chatAnswer{}, chat.Leave(ctx, msg.SessionID, harness.Choice{Harness: to, Model: msg.Model, Effort: protocol.Deref(msg.Effort)})
 	}
 	_, err = chat.Model(ctx, msg.SessionID, msg.Model, protocol.Deref(msg.Effort))
 	return chatAnswer{}, err

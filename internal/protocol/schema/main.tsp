@@ -11986,6 +11986,23 @@ model PullRequestLinkMessage {
 }
 model PullRequestLinkResult { applied: boolean; }
 
+// A chat's machine asks the home to make agent the chat's harness, as the chat
+// switches to it, and to launch the chat on model and effort from then on. It
+// answers a chat on an outpost with the session's copy, which the outpost
+// applies before the joining harness takes the chat.
+@extension("x-on", #{ home: true })
+model SessionAgentSaveMessage {
+  cmd: "session_agent_save";
+  session_id: SessionID;
+  agent: string;
+  `model`?: string;
+  effort?: string;
+}
+
+model SessionAgentSaveResult {
+  copy?: CopyRow[];
+}
+
 // Saves a pull request link on a session at the home, for a report its monitor stopped before saving.
 @extension("x-on", #{ home: true })
 model SessionPullRequestSaveMessage {
@@ -12337,7 +12354,8 @@ model ChatContinueMessage {
 // but does not list, or empty to keep the model the chat runs and change only
 // the effort; effort absent for the model's own default. The pick changes
 // this chat alone: a new chat opens on new_chat_harness, new_chat_model and
-// new_chat_effort.
+// new_chat_effort. With harness naming another harness than the
+// chat's, the chat switches to it once its running reply ends.
 @extension("x-on", #{ session: "session_id" })
 model ChatModelMessage {
   cmd: "chat_model";

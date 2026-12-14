@@ -180,7 +180,6 @@ type scriptedACP struct {
 	cancel   chan struct{}
 	nextID   int
 	servers  []ACPServer
-	spent    float64
 	mu       sync.Mutex
 	recorded map[string]acpExchange
 	model    string
@@ -294,12 +293,20 @@ func (a *scriptedACP) update(session string, update map[string]any) {
 	a.send(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": session, "update": update}})
 }
 
-// closeUsage sends the usage_update that closes a turn: the conversation's cost so far, ACPTurnCost more than the
-// turn before, with meta as its _meta.
+func sessionCostPath(session string) string {
+	return filepath.Join(programDir(), "acp-session-cost-"+filepath.Base(session))
+}
+
+// closeUsage sends the usage_update that closes a turn: the session's cost so far, as ACP defines it, also after a
+// resume by another process, ACPTurnCost more than the turn before, with meta as its _meta.
 func (a *scriptedACP) closeUsage(session string, meta map[string]any) {
 	a.mu.Lock()
-	a.spent += ACPTurnCost
-	spent := a.spent
+	spent := ACPTurnCost
+	if data, err := os.ReadFile(sessionCostPath(session)); err == nil {
+		before, _ := strconv.ParseFloat(string(data), 64)
+		spent += before
+	}
+	_ = os.WriteFile(sessionCostPath(session), []byte(strconv.FormatFloat(spent, 'g', -1, 64)), 0o600)
 	a.mu.Unlock()
 	usage := map[string]any{"sessionUpdate": "usage_update", "used": 100, "size": 1000, "cost": map[string]any{"amount": spent, "currency": "USD"}}
 	if meta != nil {
@@ -601,6 +608,35 @@ func (a *scriptedACP) configOptions() []any {
 	return []any{option("model", "model", a.model, FakeACPModels), option("effort", "thought_level", a.effort, FakeACPEfforts)}
 }
 
+// recordedValues are the values of the config option id the recorded session/new offered, which the recorded agent
+// takes as the real one does.
+func (a *scriptedACP) recordedValues(id string) []string {
+	var values []string
+	for _, line := range a.recorded["session/new"].reply {
+		var answer struct {
+			Result struct {
+				ConfigOptions []struct {
+					ID      string `json:"id"`
+					Options []struct {
+						Value string `json:"value"`
+					} `json:"options"`
+				} `json:"configOptions"`
+			} `json:"result"`
+		}
+		if json.Unmarshal(line, &answer) != nil {
+			continue
+		}
+		for _, o := range answer.Result.ConfigOptions {
+			if o.ID == id {
+				for _, v := range o.Options {
+					values = append(values, v.Value)
+				}
+			}
+		}
+	}
+	return values
+}
+
 func (a *scriptedACP) setConfigOption(l acpLine) {
 	var p struct {
 		ConfigID string `json:"configId"`
@@ -610,7 +646,7 @@ func (a *scriptedACP) setConfigOption(l acpLine) {
 	a.tell(ACPRead{Method: "session/set_config_option", Text: p.ConfigID + "=" + p.Value})
 	a.mu.Lock()
 	switch {
-	case p.ConfigID == "model" && slices.Contains(FakeACPModels, p.Value):
+	case p.ConfigID == "model" && (slices.Contains(FakeACPModels, p.Value) || slices.Contains(a.recordedValues("model"), p.Value)):
 		a.model = p.Value
 	case p.ConfigID == "effort" && slices.Contains(FakeACPEfforts, p.Value):
 		a.effort = p.Value

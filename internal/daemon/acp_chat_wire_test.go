@@ -476,10 +476,6 @@ func TestAModelPickedBeforeAChatsFirstTurnRunsIt(t *testing.T) {
 	if r := pickModel(t, app, session, "model-2", "sonnet", ""); r.Success {
 		t.Fatalf("a model the agent does not offer was picked: %+v", r)
 	}
-	other := talkToChat(app, "model-other", protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-other", SessionID: protocol.SessionID(session), Harness: protocol.Ptr(string(fakeagent.Codex)), Model: "haiku"})
-	if other.Success || !strings.Contains(protocol.Deref(other.Error), string(fakeagent.Codex)) {
-		t.Fatalf("a pick of a Codex model in a Claude chat answered %+v (%q), want a refusal that names codex", other, protocol.Deref(other.Error))
-	}
 }
 
 func TestAChatHarnessListsTheModelsAndEffortsItsAgentOffersANewChat(t *testing.T) {

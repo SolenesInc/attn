@@ -340,6 +340,16 @@ func (m *Monitor) Agent() protocol.SessionAgent {
 	return m.agent
 }
 
+// Switched makes agent the session's harness, as a chat that switches harness does.
+func (m *Monitor) Switched(agent protocol.SessionAgent) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.agent = agent
+}
+
 func (m *Monitor) RunLastMessage(run Run, maxChars int) (string, error) {
 	if run.Answer != nil {
 		message := statemarker.Strip(*run.Answer)

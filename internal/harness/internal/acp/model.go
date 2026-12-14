@@ -89,6 +89,18 @@ func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort 
 	if err != nil {
 		return "", err
 	}
+	stays := c.leavesFor(head) != nil
+	if stays && head.Harness != h.def.ID() {
+		return "", switching(s, *head.LeavingFor)
+	}
+	if head.Harness != h.def.ID() {
+		if err := c.claim(ctx); err != nil {
+			return "", err
+		}
+		if head, err = c.log.Head(ctx); err != nil {
+			return "", err
+		}
+	}
 	if offered := configOf(head.AgentConfig); model != "" && offered.option(acpconn.CategoryModel) != nil && !offered.offers(acpconn.CategoryModel, model) {
 		return "", fmt.Errorf("%s offers no model %q", h.def.Harness.DisplayName, model)
 	}
@@ -101,12 +113,23 @@ func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort 
 			model = now.ID
 		}
 	}
+	picked := chatlog.Model{Harness: h.def.ID(), ID: model, Effort: effort, Asked: true}
+	now, err := chatModel(ctx, c.log)
+	if err != nil {
+		return "", err
+	}
+	if !stays && now != nil && *now == picked {
+		return model, nil
+	}
 	pick, err := pickID()
 	if err != nil {
 		return "", err
 	}
-	asked := chatlog.Notice{Event: chatlog.NoticeModel, Author: ptr(author(harness.VoiceUser)), Model: &chatlog.Model{Harness: h.def.ID(), ID: model, Effort: effort, Asked: true}, At: c.now()}
-	if _, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: pick, Data: asked}}}); err != nil {
+	asked := chatlog.Notice{Event: chatlog.NoticeModel, Author: ptr(author(harness.VoiceUser)), Model: &picked, At: c.now()}
+	if now != nil && now.Harness != h.def.ID() {
+		asked.Text = switched(now, picked)
+	}
+	if _, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: pick, Data: asked}}, Stays: stays}); err != nil {
 		return "", err
 	}
 	return model, nil

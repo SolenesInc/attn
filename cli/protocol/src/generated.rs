@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "7a39ac72c18e";
+pub const PROTOCOL_VERSION: &str = "8f3e2dc933cd";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -14061,6 +14061,31 @@ pub struct Session {
     pub turn_snoozed_until: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<SessionUsage>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SessionAgentSaveMessage {
+    pub agent: String,
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    pub session_id: SessionID,
+}
+
+impl SessionAgentSaveMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "session_agent_save".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SessionAgentSaveResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<Vec<CopyRow>>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SessionAnnotation {

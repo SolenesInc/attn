@@ -193,4 +193,86 @@ func TestAnACPChatOnAnOutpostStreamsToTheHomeAndLosesNoRowWhenItsBridgeDropsOrIt
 	t.Log("(5) closing the chat at the home stopped its agent on the outpost")
 }
 
+func chatTexts(t *testing.T, app *testworld.Peer, session string) []string {
+	t.Helper()
+	raw, failure := testworld.ChatRows(app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)})
+	if failure != "" {
+		t.Fatalf("chat_rows: %s", failure)
+	}
+	var page struct {
+		Rows []struct {
+			courierRow
+			Text string `json:"text"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal(raw, &page); err != nil {
+		t.Fatalf("chat_rows page: %v: %s", err, raw)
+	}
+	var texts []string
+	for _, r := range page.Rows {
+		texts = append(texts, r.Tag+": "+r.Text)
+	}
+	return texts
+}
+
+func requireRowsName(t *testing.T, pair *testworld.OutpostPair, session string, agent fakeagent.Harness, when string) {
+	t.Helper()
+	for _, side := range []struct {
+		name  string
+		stack *testworld.Stack
+	}{{"the home's session row", pair.Home}, {"the outpost's copy", pair.Outpost}} {
+		listed, err := side.stack.Client().Query("")
+		if err != nil {
+			t.Fatalf("query %s: %v", side.name, err)
+		}
+		i := slices.IndexFunc(listed, func(s protocol.Session) bool { return string(s.ID) == session })
+		if i < 0 || listed[i].Agent != string(agent) {
+			t.Fatalf("%s %s lists the chat as %+v, want it on %s", when, side.name, listed, agent)
+		}
+	}
+}
+
+func TestAChatOnAnOutpostSwitchesHarnessAndEveryRowOfItNamesTheNewOneAlsoAfterTheHomeCopiesItAgain(t *testing.T) {
+	t.Parallel()
+	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude, fakeagent.Codex))
+	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude, fakeagent.Codex))
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.Start()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	requireStdout(t, home.Attn("settings", "set", "chat_agents_enabled", "true"), "true")
+	awaitAgentAvailable(outpost.App(), fakeagent.Codex)
+	app := pair.App
+	session := pair.Home.Spawn(app, fakeagent.Claude, pair.Outpost.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	mark := app.EventCount()
+	picked := testworld.Request(app, protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-1", SessionID: protocol.SessionID(session), Harness: protocol.Ptr(string(fakeagent.Codex)), Model: "gpt-6.2-astra"},
+		protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == "model-1" })
+	if !picked.Success {
+		t.Fatalf("picking Codex's Astra in the chat on the outpost: %s", protocol.Deref(picked.Error))
+	}
+	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.Agent == string(fakeagent.Codex) })
+	requireRowsName(t, pair, session, fakeagent.Codex, "after the switch")
+
+	renamed := testworld.Request(app, protocol.RenameSessionMessage{Cmd: protocol.CmdRenameSession, SessionID: protocol.SessionID(session), Label: "Flaky test"},
+		protocol.EventRenameResult, func(r protocol.RenameResultMessage) bool { return string(r.ID) == session })
+	if !renamed.Success {
+		t.Fatalf("renaming the chat on the outpost: %+v", renamed)
+	}
+	mark = app.EventCount()
+	sendToChat(t, app, session, "words-1", "model")
+	worked := false
+	listed := testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool {
+		worked = worked || s.State == protocol.SessionStateWorking
+		return worked && s.State == protocol.SessionStateIdle
+	})
+	if listed.Agent != string(fakeagent.Codex) || listed.Label != "Flaky test" {
+		t.Fatalf("the app lists the chat as %+v, want the renamed chat on Codex", listed)
+	}
+	requireRowsName(t, pair, session, fakeagent.Codex, "after the home copied the renamed row again")
+	if rows := chatTexts(t, app, session); rows[len(rows)-1] != "assistant: on gpt-6.2-astra at default" {
+		t.Fatalf("the chat on the outpost reads %q, want its turn after the switch and a rename answered by Codex's Astra", rows)
+	}
+}
+
 const acpPrompt = "session/prompt"

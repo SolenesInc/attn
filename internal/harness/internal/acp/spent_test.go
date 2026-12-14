@@ -21,6 +21,7 @@ func TestARunCostsWhatItsEndAddsToTheSessionsCostSoFar(t *testing.T) {
 		{"a run before any model is named counts in the first run that has one", []chatlog.End{{Usage: tokens, Cost: usd(0.01)}, {Model: "m", Usage: tokens, Cost: usd(0.03)}}, map[string]float64{"1": 0.03}},
 		{"a cost in another currency is not counted", []chatlog.End{{Model: "m", Usage: tokens, Cost: &chatlog.Cost{Amount: 7, Currency: "EUR"}}}, map[string]float64{"0": 0}},
 		{"a run with no tokens and no cost spent nothing", []chatlog.End{{Model: "m"}}, map[string]float64{}},
+		{"each harness's session costs from its own last run", []chatlog.End{{Harness: "claude", Model: "m", Usage: tokens, Cost: usd(0.01)}, {Harness: "codex", Model: "m", Usage: tokens, Cost: usd(0.04)}, {Harness: "claude", Usage: tokens, Cost: usd(0.03)}}, map[string]float64{"0": 0.01, "1": 0.04, "2": 0.02}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var entries []chatlog.Entry

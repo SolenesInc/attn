@@ -27,7 +27,20 @@ type ChatPart interface {
 	// Continue runs the chat again from where its last run ended without an answer.
 	Continue(ctx context.Context, s SessionID) error
 	// Model switches the model and effort the chat asks next, and answers the model it chose as the catalog names it.
+	// A chat another harness left for this one is this harness's from then on.
 	Model(ctx context.Context, s SessionID, model, effort string) (chosen string, err error)
+	// Leave hands the chat to the harness of to: the chat shows the pick at once, sends this harness nothing more once
+	// its running reply ends, parks this harness's session for the chat and reports Left. A second Leave with the same
+	// pick changes nothing, and a Leave after a restart goes on where the last one stopped. An empty model keeps the
+	// model of the pick a waiting switch to the same harness names.
+	Leave(ctx context.Context, s SessionID, to Choice) error
+}
+
+// Choice is a harness, model and effort the person chose for a chat.
+type Choice struct {
+	Harness ID     `json:"harness"`
+	Model   string `json:"model,omitempty"`
+	Effort  string `json:"effort,omitempty"`
 }
 
 // RowsQuery names rows of a timeline: a page, a range, or one work row.

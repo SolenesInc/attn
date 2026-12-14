@@ -12,6 +12,10 @@ import (
 	"github.com/victorarias/attn/internal/tooldetect"
 )
 
+// usageSource is the one source of a chat's cost, whichever harness runs it, so a report of any of them replaces the
+// last.
+const usageSource = "chat"
+
 // reportUsage tells attn what each run of the chat spent, read whole from its ends, so a report replaces the last.
 func (h *handler) reportUsage(ctx context.Context) {
 	marks, err := h.c.log.Marks(ctx, math.MaxInt64)
@@ -20,24 +24,25 @@ func (h *handler) reportUsage(ctx context.Context) {
 		return
 	}
 	if spent := spentBy(marks.Entries); len(spent) > 0 {
-		h.c.h.host.Events().Usage(h.c.id, h.c.h.def.ID(), true, spent)
+		h.c.h.host.Events().Usage(h.c.id, usageSource, true, spent)
 	}
 }
 
-// spentBy is one observation for each run that spent tokens or money. An end's cost is the session's so far, as ACP's
-// usage_update defines it, so a run's is what it adds to the last one counted; a lower one is a new session, which
-// starts from nothing.
+// spentBy is one observation for each run that spent tokens or money. An end's cost is its harness's session's so
+// far, as ACP's usage_update defines it, so a run's is what it adds to the last one counted of that harness; a lower
+// one is a new session, which starts from nothing.
 func spentBy(entries []chatlog.Entry) []sessioncost.Observation {
 	var spent []sessioncost.Observation
-	model, paid := "", 0.0
+	models, paidBy := map[string]string{}, map[string]float64{}
 	for _, e := range entries {
 		end, ok := e.Data.(chatlog.End)
 		if !ok {
 			continue
 		}
 		if end.Model != "" {
-			model = end.Model
+			models[end.Harness] = end.Model
 		}
+		model, paid := models[end.Harness], paidBy[end.Harness]
 		var usage sessioncost.Usage
 		if u := end.Usage; u != nil {
 			usage = sessioncost.Usage{InputTokens: u.Input, OutputTokens: u.Output, CacheReadInputTokens: u.CachedRead, UnclassifiedCacheWriteTokens: u.CachedWrite}
@@ -52,7 +57,7 @@ func spentBy(entries []chatlog.Entry) []sessioncost.Observation {
 		if model == "" || !usage.HasUsage() {
 			continue
 		}
-		paid = counted
+		paidBy[end.Harness] = counted
 		spent = append(spent, sessioncost.Observation{ObservationID: e.ID, Model: model, Purpose: sessioncost.PurposeAgent, Usage: usage})
 	}
 	return spent

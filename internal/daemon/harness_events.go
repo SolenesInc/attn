@@ -234,6 +234,10 @@ func (e harnessEvents) Settled(delivery string, ring protocol.InboxRingRecord, p
 	e.daemon.enqueueHomeReport(protocol.InboxRingSettleMessage{Cmd: protocol.CmdInboxRingSettle, DeliveryID: delivery, Outcome: outcome, Ring: ring, TakenAs: takenAs}, done)
 }
 
+func (e harnessEvents) Left(session protocol.SessionID, to harness.Choice) {
+	e.daemon.chatLeft(session, to)
+}
+
 func (e harnessEvents) Reloaded(session protocol.SessionID) {
 	e.daemon.placeReturned(session)
 }

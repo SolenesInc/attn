@@ -166,6 +166,7 @@ func (h *handler) answered(s *step, got acpconn.Received, w chatlog.Wait, stored
 		}
 		s.session = session.SessionID
 		s.SetAgentSession(session.SessionID)
+		h.unprompted = true
 		h.started(s, got, session.ConfigOptions)
 	case acpconn.MethodSessionResume, acpconn.MethodSessionLoad:
 		if m.Error == nil {
@@ -501,6 +502,12 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 		h.run.cancelled = true
 		return s.Notify(acpconn.MethodSessionCancel, acpconn.CancelParams{SessionID: s.session})
 	}
+	if h.c.leavesFor(s.Head) != nil {
+		if !h.c.leaving(h.agent) {
+			h.c.stopAgent(h.agent)
+		}
+		return nil
+	}
 	if s.session == "" || s.waiting(setupMethods...) != nil || h.c.leaving(h.agent) {
 		return nil
 	}
@@ -514,7 +521,18 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 	if interrupt := firstInterrupt(stored); interrupt != nil {
 		in = *interrupt
 	}
-	prompt := append(h.promptInstructions(), acpconn.TextBlock(in.Text))
+	prompt := h.promptInstructions()
+	if owed := s.Head.Owed; owed != nil {
+		told, err := h.catchUp(h.c.h.host.Life().Context(), *owed)
+		if err != nil {
+			return err
+		}
+		if told != "" {
+			prompt = append(prompt, acpconn.TextBlock(told))
+		}
+		s.SetCaughtUp()
+	}
+	prompt = append(prompt, acpconn.TextBlock(in.Text))
 	if err := s.call(acpconn.MethodSessionPrompt, acpconn.PromptParams{SessionID: s.session, Prompt: prompt}, in.ID); err != nil {
 		return err
 	}
@@ -548,6 +566,7 @@ func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 func (h *handler) endRun(s *step, got acpconn.Received, end chatlog.End) {
 	end.At = got.At
+	end.Harness = string(h.c.h.def.ID())
 	id := "end/" + h.agent.ID + "/" + itoa(got.End)
 	if got.Exited != nil {
 		id = "end/" + h.agent.ID + "/exit"
@@ -830,7 +849,7 @@ func (h *handler) switchModel(s *step) (bool, error) {
 		return true, nil
 	}
 	want := h.model
-	if want == nil || s.config.option(acpconn.CategoryModel) == nil {
+	if want == nil || want.Harness != h.c.h.def.ID() || s.config.option(acpconn.CategoryModel) == nil {
 		return false, nil
 	}
 	now := h.c.h.model(s.config)

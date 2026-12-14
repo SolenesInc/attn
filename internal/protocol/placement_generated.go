@@ -200,6 +200,7 @@ var Placements = map[string][]Placement{
 	"sender_pair":                    {Placement{LocatorHome, ""}},
 	"sender_sessions":                {Placement{LocatorHome, ""}},
 	"sender_unpair":                  {Placement{LocatorHome, ""}},
+	"session_agent_save":             {Placement{LocatorHome, ""}},
 	"session_input_reopened":         {Placement{LocatorHome, ""}},
 	"session_list":                   {Placement{LocatorHome, ""}},
 	"session_place":                  {Placement{LocatorSession, "session_id"}},
@@ -2446,6 +2447,18 @@ func (m SenderUnpairMessage) Placement() Placement {
 }
 
 func (m SenderUnpairMessage) Locate() string {
+	return ""
+}
+
+func (SessionAgentSaveMessage) CommandName() string {
+	return "session_agent_save"
+}
+
+func (m SessionAgentSaveMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m SessionAgentSaveMessage) Locate() string {
 	return ""
 }
 

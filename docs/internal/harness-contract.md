@@ -74,7 +74,12 @@ unless the harness must ship built-in. For a built-in adapter:
    `ConversationIsSession`, which the conformance suite checks. A chat's
    monitor is keyed on `chat/<session>`, and its agent's process carries that
    name as its caller id in the environment a terminal's agent gets
-   (`launchenv.Agent`).
+   (`launchenv.Agent`). A chat that switches harness asks
+   the adapter it leaves to `Leave`: once its running reply ends, the adapter
+   parks its own session for the chat and reports `Events.Left`. The daemon
+   then saves the picked harness on the session at the home and calls the
+   joining adapter's `Model`, which takes the chat and resumes its own parked
+   session or starts one. Each step can repeat after a crash.
 
    A harness whose chat speaks ACP needs no chat adapter of its own: add its
    harness definition, keyed by the harness id, to

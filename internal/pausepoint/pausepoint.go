@@ -178,6 +178,10 @@ const (
 	ACPBatchCommitted              = "acp-batch-committed"
 	ACPLineWritten                 = "acp-line-written"
 	ACPPromptOwed                  = "acp-prompt-owed"
+	ChatSwitchLeaving              = "chat-switch-leaving"
+	ChatSwitchParked               = "chat-switch-parked"
+	ChatSwitchSaved                = "chat-switch-saved"
+	ChatSwitchHeld                 = "chat-switch-held"
 	ViewStartedTaking              = "view-started-taking"
 	PhonePushSent                  = "phone-push-sent"
 )

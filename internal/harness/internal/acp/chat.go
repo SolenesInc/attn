@@ -67,6 +67,21 @@ func (c *chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 		_, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs})
 		return err
 	}
+	head, err := c.log.Head(ctx)
+	if err != nil {
+		return err
+	}
+	if c.leavesFor(head) != nil {
+		if len(inputs) > 0 {
+			if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs}); err != nil {
+				return err
+			}
+		}
+		return c.parkLocked(ctx)
+	}
+	if err := c.holdLocked(ctx, head); err != nil {
+		return err
+	}
 	hosts, err := c.h.deps.Hosts()
 	if err != nil {
 		return err
@@ -142,9 +157,15 @@ func (c *chat) run(agent acpconn.Agent) {
 	case again:
 		_ = c.serve(ctx)
 	default:
-		if head, err := c.log.Head(ctx); err == nil {
-			c.report(head.Position, false, true)
+		head, err := c.log.Head(ctx)
+		if err != nil {
+			return
 		}
+		if c.leavesFor(head) != nil {
+			_ = c.claim(ctx)
+			return
+		}
+		c.report(head.Position, false, true)
 	}
 }
 

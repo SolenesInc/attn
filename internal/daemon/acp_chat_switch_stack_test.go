@@ -1,0 +1,125 @@
+package daemon_test
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func TestAChatSwitchInterruptedByADaemonKilledAtEachStepEndsOnThePickedHarnessWithEachInputSentOnce(t *testing.T) {
+	t.Parallel()
+	for _, point := range []string{pausepoint.ChatSwitchLeaving, pausepoint.ChatSwitchParked, pausepoint.ChatSwitchSaved, pausepoint.ChatSwitchHeld} {
+		t.Run(point, func(t *testing.T) {
+			t.Parallel()
+			s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude, fakeagent.Codex))
+			s.Start()
+			app := s.App()
+			setSetting(t, app, "chat_agents_enabled", "true")
+			session := s.Spawn(app, fakeagent.Claude, s.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr("first") })
+			s.AwaitACPRead(acpPrompt)
+			testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+
+			pick := protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-1", SessionID: protocol.SessionID(session), Harness: protocol.Ptr(string(fakeagent.Codex)), Model: "gpt-6.2-astra"}
+			s.Stop()
+			s.StartCrashingAt(point)
+			s.App().Send(pick)
+			s.AwaitCrash()
+			s.Start()
+			app = s.App()
+			requireTalked(t, "the pick sent again after the restart", talkToChat(app, "model-1", pick))
+			testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.Agent == string(fakeagent.Codex) })
+
+			prompts := s.ACPReadCount(acpPrompt)
+			rows := talkUntilIdle(t, app, session, "words-1", "model")
+			requireEachRowOnce(t, rows)
+			if last := rows[len(rows)-1]; last.Tag != "assistant" || last.Text != "on gpt-6.2-astra at default" {
+				t.Fatalf("the chat's rows are %q, want the words answered by Codex on its Astra", rowTexts(rows))
+			}
+			if got := s.ACPReadCount(acpPrompt) - prompts; got != 1 {
+				t.Fatalf("the words sent after the switch reached the agents %d times, want once", got)
+			}
+			if rows = talkUntilIdle(t, app, session, "words-2", "again"); rows[len(rows)-1].Text != "you said: again" {
+				t.Fatalf("the chat's rows are %q, want the next words answered once more", rowTexts(rows))
+			}
+			if got := s.ACPReadCount(acpPrompt) - prompts; got != 2 {
+				t.Fatalf("two sends after the switch reached the agents %d times, want twice: one harness holds the chat", got)
+			}
+		})
+	}
+}
+
+func TestAChatSwitchedFromTheModelItWasLaunchedOrDelegatedOnRunsThePickThroughAReloadAndARestart(t *testing.T) {
+	t.Parallel()
+	for _, row := range []struct {
+		name   string
+		launch func(t *testing.T, s *testworld.Stack, app *testworld.Peer) string
+	}{
+		{"launched-on-opus-at-high", func(t *testing.T, s *testworld.Stack, app *testworld.Peer) string {
+			return s.Spawn(app, fakeagent.Claude, s.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) {
+				m.Model, m.Effort, m.InitialPrompt = protocol.Ptr("opus"), protocol.Ptr("high"), protocol.Ptr("model")
+			})
+		}},
+		{"delegated-on-haiku", func(t *testing.T, s *testworld.Stack, _ *testworld.Peer) string {
+			cwd := s.Path("shop")
+			if err := os.MkdirAll(cwd, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			request := brief(cwd, "model")
+			request.Agent, request.Kind, request.Model = protocol.Ptr(string(fakeagent.Claude)), protocol.Ptr(protocol.SessionKindChat), protocol.Ptr("haiku")
+			result, err := s.Client().Delegate(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(result.SessionID)
+		}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude, fakeagent.Codex))
+			s.Start()
+			app := s.App()
+			setSetting(t, app, "chat_agents_enabled", "true")
+			session := row.launch(t, s, app)
+			s.AwaitACPRead(acpPrompt)
+			testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+
+			switching := len(app.Log())
+			requireTalked(t, "a pick of Codex's Astra at low", talkToChat(app, "model-1", protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-1", SessionID: protocol.SessionID(session), Harness: protocol.Ptr(string(fakeagent.Codex)), Model: "gpt-6.2-astra", Effort: protocol.Ptr("low")}))
+			testworld.AwaitSessionSince(app, switching, session, func(x protocol.Session) bool { return x.Agent == string(fakeagent.Codex) })
+			runsThePick := func(when, request string) {
+				t.Helper()
+				rows := talkUntilIdle(t, app, session, request, "model")
+				if last := rows[len(rows)-1]; last.Text != "on gpt-6.2-astra at low" {
+					t.Fatalf("%s the chat's rows are %q, want its turn on Codex's Astra at low", when, rowTexts(rows))
+				}
+			}
+			runsThePick("after the switch", "words-1")
+
+			reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 80, Rows: 24}, protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == session })
+			if !reloaded.Success {
+				t.Fatalf("reloading the switched chat failed: %s", protocol.Deref(reloaded.Error))
+			}
+			runsThePick("after a reload", "words-2")
+
+			s.Stop()
+			s.Start()
+			app = s.App()
+			testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.Agent == string(fakeagent.Codex) })
+			runsThePick("after a restart", "words-3")
+			if got := chatModelShown(t, app, session, "screen-1"); got.Harness != string(fakeagent.Codex) || protocol.Deref(got.Model) != "gpt-6.2-astra" || protocol.Deref(got.Effort) != "low" {
+				t.Fatalf("after a restart the chat shows %+v, want Codex's Astra at low", got)
+			}
+
+			closeSession(t, s.Client(), session, "done")
+			awaitClosed(app, session)
+			if verdict := reopenVerdict(t, s.Client(), session); verdict.Reopenable || !strings.Contains(protocol.Deref(verdict.Reason), "log goes when the chat closes") {
+				t.Fatalf("the verdict on the closed switched chat = %+v, want no reopen because its log went", verdict)
+			}
+		})
+	}
+}

@@ -103,6 +103,25 @@ type LaunchIntent struct {
 	UnattendedLaunch launchcontract.UnattendedLaunchSpec `json:"unattended_launch,omitzero"`
 }
 
+// ChatHarness is the harness a chat switches to, on the model and effort picked, and whether that harness takes attn's
+// tools.
+type ChatHarness struct {
+	Agent      string
+	Model      string
+	Effort     string
+	AgentTools bool
+}
+
+// Switched is the launch of a chat that switched to another harness, built as a new chat of that harness builds it:
+// nothing of it names the harness that left.
+func (i LaunchIntent) Switched(to ChatHarness) LaunchIntent {
+	i.Model, i.Effort, i.Executable, i.AgentTools = to.Model, to.Effort, "", to.AgentTools
+	if !i.UnattendedLaunch.IsZero() {
+		i.UnattendedLaunch.Agent, i.UnattendedLaunch.Model, i.UnattendedLaunch.Effort, i.UnattendedLaunch.Advisor, i.UnattendedLaunch.Executable = to.Agent, to.Model, to.Effort, "", ""
+	}
+	return i
+}
+
 func New() *Store {
 	db, writes, _, err := openUpgradedDB(":memory:")
 	if err != nil {
@@ -838,6 +857,55 @@ func (s *Store) UpdateSessionLabel(id protocol.SessionID, label string, facts ..
 	if n, err := res.RowsAffected(); err != nil {
 		return err
 	} else if n > 0 {
+		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// ErrTerminalKeepsItsHarness refuses to change the harness of a terminal session: only a chat switches harness.
+var ErrTerminalKeepsItsHarness = errors.New("a terminal session keeps its harness")
+
+// SetSessionAgent makes agent the harness of the open chat id and replaces its launch intent with launch's answer, in
+// one transaction, with facts when the harness changes. A save of the harness the chat already has changes only the
+// intent, which launch answers the same for the same pick.
+func (s *Store) SetSessionAgent(id protocol.SessionID, to ChatHarness, facts ...BusEvent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return errors.New("a chat's harness requires a database")
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var was, kind, intentJSON string
+	err = tx.QueryRow(`SELECT agent, kind, launch_intent FROM sessions WHERE id = ? AND closed_at = ''`, id).Scan(&was, &kind, &intentJSON)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("session %s: %w", id, ErrSessionClosed)
+	}
+	if err != nil {
+		return err
+	}
+	if protocol.SessionKind(kind) != protocol.SessionKindChat {
+		return fmt.Errorf("session %s: %w", id, ErrTerminalKeepsItsHarness)
+	}
+	var intent LaunchIntent
+	if strings.TrimSpace(intentJSON) != "" {
+		if err := json.Unmarshal([]byte(intentJSON), &intent); err != nil {
+			return fmt.Errorf("session %s's launch intent: %w", id, err)
+		}
+	}
+	replaced, err := json.Marshal(intent.Switched(to))
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE sessions SET agent = ?, launch_intent = ? WHERE id = ?`, to.Agent, string(replaced), id); err != nil {
+		return err
+	}
+	if was != to.Agent {
 		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
 			return err
 		}

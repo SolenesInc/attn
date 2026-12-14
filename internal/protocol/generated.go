@@ -16142,6 +16142,28 @@ type Session struct {
 	Usage *SessionUsage `json:"usage,omitempty,omitzero"`
 }
 
+type SessionAgentSaveMessage struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent string `json:"agent"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Effort corresponds to the JSON schema field "effort".
+	Effort *string `json:"effort,omitempty,omitzero"`
+
+	// Model corresponds to the JSON schema field "model".
+	Model *string `json:"model,omitempty,omitzero"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
+type SessionAgentSaveResult struct {
+	// Copy corresponds to the JSON schema field "copy".
+	Copy []CopyRow `json:"copy,omitempty,omitzero"`
+}
+
 type SessionAnnotation struct {
 	// Comment corresponds to the JSON schema field "comment".
 	Comment string `json:"comment"`

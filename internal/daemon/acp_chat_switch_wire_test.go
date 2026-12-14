@@ -1,0 +1,177 @@
+package daemon_test
+
+import (
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func pickHarnessModel(t *testing.T, app *testworld.Peer, session, request string, h fakeagent.Harness, model string) protocol.ChatResultMessage {
+	t.Helper()
+	return talkToChat(app, request, protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: request, SessionID: protocol.SessionID(session), Harness: protocol.Ptr(string(h)), Model: model})
+}
+
+// switchTo picks a model of harness h in the chat and waits until the session runs on h.
+func switchTo(t *testing.T, app *testworld.Peer, session, request string, h fakeagent.Harness, model string) {
+	t.Helper()
+	switching := len(app.Log())
+	requireTalked(t, "a pick of "+string(h)+"'s "+model, pickHarnessModel(t, app, session, request, h, model))
+	testworld.AwaitSessionSince(app, switching, session, func(s protocol.Session) bool { return s.Agent == string(h) })
+}
+
+// turnRows are the chat's rows once a turn that worked after mark went idle.
+func turnRows(t *testing.T, app *testworld.Peer, session string, mark int) []string {
+	t.Helper()
+	worked := false
+	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool {
+		worked = worked || s.State == protocol.SessionStateWorking
+		return worked && s.State == protocol.SessionStateIdle
+	})
+	return rowTexts(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows)
+}
+
+func requireTold(t *testing.T, who, prompt string, want, notWant []string, words string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(prompt, w) {
+			t.Fatalf("%s's prompt is %q, want %q in it", who, prompt, w)
+		}
+	}
+	for _, w := range notWant {
+		if strings.Contains(prompt, w) {
+			t.Fatalf("%s's prompt is %q, want no %q in it", who, prompt, w)
+		}
+	}
+	if !strings.HasSuffix(prompt, words) {
+		t.Fatalf("%s's prompt is %q, want it to end with the words sent, %q", who, prompt, words)
+	}
+}
+
+func TestAChatSwitchesHarnessAndBackAndEachHarnessResumesItsOwnSessionToldOnlyWhatItMissed(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
+	claude := w.AwaitACPRead("session/new").Session
+	w.AwaitACPRead(acpPrompt)
+	idleRows(t, app, session, 0)
+
+	switchTo(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra")
+	w.AwaitACPRead(fakeagent.ACPStopped)
+	sending := sendToChat(t, app, session, "words-1", "model")
+	if codex := w.AwaitACPRead("session/new").Session; codex == "" || codex == claude {
+		t.Fatalf("Codex opened session %q, want a session of its own beside Claude's %q", codex, claude)
+	}
+	requireTold(t, "Codex", w.AwaitACPRead(acpPrompt).Text, []string{"<user>\nfind the flaky test\n</user>", "<assistant>\nyou said: find the flaky test\n</assistant>"}, nil, "model")
+	rows := turnRows(t, app, session, sending)
+	if len(rows) != 5 || rows[0] != "user: find the flaky test" || rows[1] != "assistant: you said: find the flaky test" ||
+		!strings.Contains(rows[2], " switched from Claude Code") || !strings.HasSuffix(rows[2], " to Codex · gpt-6.2-astra") || rows[4] != "assistant: on gpt-6.2-astra at default" {
+		t.Fatalf("the chat's rows are %q, want Claude's turn, a row for the switch, then the turn on Codex's Astra", rows)
+	}
+	if got := chatModelShown(t, app, session, "screen-1"); got.Harness != string(fakeagent.Codex) || protocol.Deref(got.Model) != "gpt-6.2-astra" {
+		t.Fatalf("the chat shows %+v, want Codex's Astra", got)
+	}
+
+	switchTo(t, app, session, "model-2", fakeagent.Claude, "haiku")
+	sending = sendToChat(t, app, session, "words-2", "and now?")
+	if resumed := w.AwaitACPRead("session/resume").Session; resumed != claude {
+		t.Fatalf("Claude resumed session %q, want its own %q", resumed, claude)
+	}
+	requireTold(t, "Claude", w.AwaitACPRead(acpPrompt).Text, []string{"<user>\nmodel\n</user>", "<assistant>\non gpt-6.2-astra at default\n</assistant>"}, []string{"find the flaky test"}, "and now?")
+	rows = turnRows(t, app, session, sending)
+	if last := rows[len(rows)-1]; last != "assistant: you said: and now?" || len(rows) != 8 {
+		t.Fatalf("the chat's rows are %q, want every earlier row, the switch back, and Claude's answer", rows)
+	}
+}
+
+func TestAPickOfAnotherHarnessDuringAReplyShowsAtOnceAndSwitchesWhenTheReplyEnds(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Claude, "")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	held, release := acpChatFake(fakeagent.Claude).held(t)
+	working := sendToChat(t, app, session, "words-1", held)
+	w.AwaitACPRead(acpPrompt)
+	testworld.AwaitSessionSince(app, working, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+
+	requireTalked(t, "a pick of Codex's Astra while Claude replies", pickHarnessModel(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra"))
+	if got := chatModelShown(t, app, session, "screen-1"); got.Harness != string(fakeagent.Codex) || protocol.Deref(got.Model) != "gpt-6.2-astra" {
+		t.Fatalf("while Claude replies the chat shows %+v, want the pick of Codex's Astra at once", got)
+	}
+	effortAlone := protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-2", SessionID: protocol.SessionID(session), Harness: protocol.Ptr(string(fakeagent.Codex)), Effort: protocol.Ptr("low")}
+	requireTalked(t, "an effort alone while the switch waits", talkToChat(app, "model-2", effortAlone))
+	if got := chatModelShown(t, app, session, "screen-2"); got.Harness != string(fakeagent.Codex) || protocol.Deref(got.Model) != "gpt-6.2-astra" || protocol.Deref(got.Effort) != "low" {
+		t.Fatalf("after an effort alone the chat shows %+v, want Codex's Astra kept at low", got)
+	}
+	sendToChat(t, app, session, "words-2", "model")
+	if got := testworld.AwaitSession(app, session, func(protocol.Session) bool { return true }).Agent; got != string(fakeagent.Claude) {
+		t.Fatalf("the chat runs on %s while Claude's reply runs, want Claude until it ends", got)
+	}
+
+	switching := len(app.Log())
+	release()
+	testworld.AwaitSessionSince(app, switching, session, func(s protocol.Session) bool { return s.Agent == string(fakeagent.Codex) })
+	requireTold(t, "Codex", w.AwaitACPRead(acpPrompt).Text, []string{"<user>\n" + held + "\n</user>"}, nil, "model")
+	rows := turnRows(t, app, session, switching)
+	if last := rows[len(rows)-1]; last != "assistant: on gpt-6.2-astra at low" {
+		t.Fatalf("the chat's rows are %q, want the words sent during Claude's reply answered by Codex's Astra", rows)
+	}
+}
+
+func TestATerminalSessionRefusesAModelOfAnotherHarness(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app := w.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	if r := pickHarnessModel(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra"); r.Success {
+		t.Fatalf("a pick of Codex's model in a terminal Claude Code session answered %+v, want it refused", r)
+	}
+	if got := testworld.AwaitSession(app, session, func(protocol.Session) bool { return true }).Agent; got != string(fakeagent.Claude) {
+		t.Fatalf("the terminal session runs on %s after the refused pick, want Claude Code still", got)
+	}
+}
+
+func TestAChatSwitchedToAHarnessWithoutAttnsToolsReadsItsInboxAsShellCommandsAndAsToolCallsOnceBack(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Pi)
+	app, cli := w.App(), w.Client()
+	session := acpChat(t, w, app, fakeagent.Claude, "")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	registerSessions(t, w, cli, "planter")
+	seed := plantSeedAs(t, cli, "planter", "discount field")
+	gardenNudgeWatch(t, cli, session, seed, false)
+
+	switchTo(t, app, session, "model-1", fakeagent.Pi, "")
+	gardenNudgeNote(t, cli, "planter", seed, "on pi", true)
+	if items := readInbox(t, cli, session, 0).Items; len(items) != 1 || !strings.Contains(items[0].Content, "attn seed show "+seed) {
+		t.Fatalf("on Pi, which takes no attn tools, the chat's inbox holds %q, want its read written as a shell command", inboxContents(items))
+	}
+
+	switchTo(t, app, session, "model-2", fakeagent.Claude, "haiku")
+	gardenNudgeNote(t, cli, "planter", seed, "back on claude", true)
+	if items := readInbox(t, cli, session, 0).Items; len(items) != 1 || !strings.Contains(items[0].Content, `seed_show({seed: "`+seed) {
+		t.Fatalf("back on Claude the chat's inbox holds %q, want its read written as a tool call", inboxContents(items))
+	}
+}
+
+func TestAChatSwitchedAwayAndBackCostsTheSumOfItsRuns(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Claude, "first")
+	idleRows(t, app, session, 0)
+	awaitUsageTokens(app, session, fakeagent.ACPTurnTokens)
+
+	switchTo(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra")
+	turnRows(t, app, session, sendToChat(t, app, session, "words-1", "second"))
+	awaitUsageTokens(app, session, 2*fakeagent.ACPTurnTokens)
+	switchTo(t, app, session, "model-2", fakeagent.Claude, "haiku")
+	turnRows(t, app, session, sendToChat(t, app, session, "words-2", "third"))
+	usage := awaitUsageTokens(app, session, 3*fakeagent.ACPTurnTokens)
+	if want := 3 * fakeagent.ACPTurnCost; usage.CostUsd == nil || math.Abs(*usage.CostUsd-want) > 1e-12 {
+		t.Fatalf("after three runs on two harnesses the chat's usage = %+v, want it to cost %v, the sum of its runs", usage, want)
+	}
+}
