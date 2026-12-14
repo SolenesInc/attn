@@ -1,0 +1,1 @@
+A chat's model picker no longer shows Claude Code's "Default (recommended)" model or its "Default" effort as rows. The chat adapter reports the stand-in model as an alias of the model it runs, so the picker selects that model, and leaves the effort unselected because the agent names none. Chats stay behind `chat_agents_enabled`.
