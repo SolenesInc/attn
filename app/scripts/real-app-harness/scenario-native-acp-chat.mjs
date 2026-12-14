@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { launchFreshAppAndConnect, parseCommonArgs, queueDaemonSettingRestore } from './common.mjs';
 import { DaemonObserver } from './daemonObserver.mjs';
 import { createWindowDriver } from './platform.mjs';
@@ -11,6 +9,7 @@ import { createScenarioRunner } from './scenarioRunner.mjs';
 import { UiAutomationClient } from './uiAutomationClient.mjs';
 
 const HARNESS = 'claude';
+const LAUNCHED = 'new_session_agent';
 const FILTER = 'settings.route-picker.filter';
 const STEER = 'Only the last token.';
 
@@ -30,7 +29,7 @@ function focusedKey(tree) {
 const options = parseCommonArgs(process.argv.slice(2));
 const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-ACP-CHAT', tier: 'tier2-local-mock-agent', prefix: 'native-acp-chat',
-  metadata: { focus: 'A chat on Claude Code over ACP is talked to from its tile, all by keyboard: the model chord picks the model and effort before the first turn, which runs on them, words sent while it works steer it, Escape stops the run, and the continue chord runs it again' },
+  metadata: { focus: 'A chat started from the launcher\'s Chat entry opens on Claude Code over ACP, the new chat default, and leaves the launcher\'s last harness alone; it is talked to from its tile, all by keyboard: the model chord picks the model and effort before the first turn, which runs on them, words sent while it works steer it, Escape stops the run, and the continue chord runs it again' },
 });
 const client = new UiAutomationClient({ appPath: options.appPath });
 const observer = new DaemonObserver({ wsUrl: options.wsUrl });
@@ -49,9 +48,10 @@ try {
   await runner.step('launch_app', () => launchFreshAppAndConnect(client, observer));
 
   await runner.step('offer_chat_harnesses', async () => {
-    for (const key of ['chat_agents_enabled', `chat_model_${HARNESS}`, `chat_effort_${HARNESS}`]) queueDaemonSettingRestore(observer, key);
+    for (const key of ['chat_agents_enabled', LAUNCHED]) queueDaemonSettingRestore(observer, key);
     observer.send({ cmd: 'set_setting', key: 'chat_agents_enabled', value: 'true' });
-    await observer.waitFor(() => observer.getSetting('chat_agents_enabled') === 'true', 'chat harnesses offered');
+    observer.send({ cmd: 'set_setting', key: LAUNCHED, value: HARNESS });
+    await observer.waitFor(() => observer.getSetting('chat_agents_enabled') === 'true' && observer.getSetting(LAUNCHED) === HARNESS, 'chat harnesses offered and the launcher on Claude Code');
   });
 
   let desktop;
@@ -66,26 +66,26 @@ try {
 
   const cwd = path.join(runner.sessionDir, 'acp-chat');
   fs.mkdirSync(cwd, { recursive: true });
-  execFileSync('git', ['init', '-q', cwd]);
   let id;
-  await runner.step('a_chat_spawn_starts_a_claude_chat', async () => {
-    id = crypto.randomUUID();
-    const spawned = observer.waitForMessage((message) => message.event === 'spawn_result' && message.id === id && message, 'chat spawned');
-    observer.send({ cmd: 'spawn_session', id, agent: HARNESS, kind: 'chat', cwd, profile_id: observer.profileId, placement: { desktop_id: desktop.id }, label: 'chat', cols: 80, rows: 24 });
-    const result = await spawned;
-    runner.assert(result.success && result.pane_id, 'spawn_session starts the chat', result);
-    runner.registerCleanup('unregister_chat', () => observer.unregisterSession(id));
-    const session = await observer.waitForSession({ directory: cwd });
-    runner.assert(session.agent === HARNESS && session.kind === 'chat', 'the chat runs on its harness in a chat session', session);
-    await driver.click({ key: `tile.${result.pane_id}.chat.composer` });
-  });
-
   let pane;
-  let log;
-  await runner.step('the_model_chord_picks_a_model_and_effort_before_the_first_turn', async () => {
-    log = await driver.waitFor({ role: 'log', name: 'Chat' });
+  await runner.step('the_launchers_chat_entry_starts_a_chat_on_the_new_chat_default', async () => {
+    const launched = observer.getSetting(LAUNCHED);
+    await driver.click({ key: 'launcher.agent.chat' });
+    await driver.typeInto({ key: 'launcher.path.field' }, cwd);
+    await driver.screenshot(path.join(runner.runDir, 'native-acp-chat-launcher.png'));
+    await driver.pressKey('Enter');
+    const session = await observer.waitForSession({ directory: cwd });
+    id = session.id;
+    runner.registerCleanup('unregister_chat', () => observer.unregisterSession(id));
+    runner.assert(session.agent === HARNESS && session.kind === 'chat', 'the chat opens on the new chat default, Claude Code, in a chat session', session);
+    const log = await driver.waitFor({ role: 'log', name: 'Chat' });
     pane = (part) => `${log.key}.${part}`;
     await driver.waitFor({ key: pane('status'), name: 'Ready' });
+    runner.assert(launched === HARNESS && observer.getSetting(LAUNCHED) === HARNESS, 'a chat leaves the launcher\'s last harness alone', { before: launched, after: observer.getSetting(LAUNCHED) });
+    await driver.click({ key: pane('composer') });
+  });
+
+  await runner.step('the_model_chord_picks_a_model_and_effort_before_the_first_turn', async () => {
     await driver.pressKey('mod+shift+m');
     await driver.waitFor({ key: FILTER });
     runner.assert(focusedKey(await driver.tree()) === FILTER, 'the picker opens with the keyboard in its filter', focusedKey(await driver.tree()));
