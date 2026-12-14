@@ -55,7 +55,7 @@ fn listed(provider: ChatProvider) -> Value {
     message(ChatProvidersResultMessage {
         host: String::new(),
         agent: "opencode".into(),
-        providers: Some(vec![provider]),
+        provider: Some(provider),
         success: true,
         ..ChatProvidersResultMessage::new()
     })
@@ -1104,7 +1104,7 @@ fn pi_signed_out() -> World {
         message(ChatProvidersResultMessage {
             host: String::new(),
             agent: agent.into(),
-            providers: Some(vec![account]),
+            provider: Some(account),
             success: true,
             ..ChatProvidersResultMessage::new()
         })
@@ -1186,7 +1186,7 @@ fn the_model_picker_offers_to_download_a_harness_and_hides_one_that_cannot_be_in
         message(ChatProvidersResultMessage {
             host: String::new(),
             agent: agent.into(),
-            providers: Some(vec![account]),
+            provider: Some(account),
             success: true,
             ..ChatProvidersResultMessage::new()
         })

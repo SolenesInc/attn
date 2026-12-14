@@ -73,7 +73,7 @@ fn listed(host: &str, account: ChatProvider) -> Value {
     message(ChatProvidersResultMessage {
         host: host.into(),
         agent: account.id.clone(),
-        providers: Some(vec![account]),
+        provider: Some(account),
         success: true,
         ..ChatProvidersResultMessage::new()
     })
@@ -824,7 +824,7 @@ fn closing_settings_cancels_a_sign_in_it_started() {
 fn sign_out_in_terminal() -> Value {
     message(ChatProvidersResultMessage {
         agent: "claude".into(),
-        providers: Some(vec![account("claude", "ready", Some("me@example.com"))]),
+        provider: Some(account("claude", "ready", Some("me@example.com"))),
         sign_out: Some(ChatSignIn {
             provider: "claude".into(),
             flow: "sign-out-1".into(),

@@ -19,7 +19,7 @@ func TestAChatAgentSignsInThroughItsOwnLoginInATerminalAndThenSaysWhoItIs(t *tes
 	setSetting(t, app, "chat_agents_enabled", "true")
 	w.SignOutOfACP(fakeagent.ScriptedACPAgentName)
 
-	claude := testworld.ChatProviders(app, "", string(fakeagent.Claude))["claude"]
+	claude := testworld.ChatProvider(app, "", string(fakeagent.Claude))
 	if claude.Status != protocol.ChatProviderStatusSignedOut || !slices.Equal(claude.SignIn, []string{"terminal"}) {
 		t.Fatalf("a signed-out Claude chat lists as %+v; want signed_out, signing in in a terminal", claude)
 	}
@@ -37,7 +37,7 @@ func TestAChatAgentSignsInThroughItsOwnLoginInATerminalAndThenSaysWhoItIs(t *tes
 		t.Fatalf("the sign-in ended as %+v %q; want it succeeded as %q", ended.SignIn, protocol.Deref(ended.Error), fakeagent.ACPAccount)
 	}
 
-	claude = testworld.ChatProviders(app, "", string(fakeagent.Claude))["claude"]
+	claude = testworld.ChatProvider(app, "", string(fakeagent.Claude))
 	if claude.Status != protocol.ChatProviderStatusReady || protocol.Deref(claude.Account) != fakeagent.ACPAccount {
 		t.Fatalf("after the sign-in Claude lists as %+v; want ready as %q", claude, fakeagent.ACPAccount)
 	}
@@ -53,14 +53,8 @@ func TestASignedOutChatAgentThatRefusesItsSessionEndsTheRunSignedOutAndNamesItsH
 		t.Fatalf("the chat's rows are %+v, want its run ended signed out", rows)
 	}
 	named := chatModelShown(t, app, session, "screen-1").Harness
-	providers := testworld.ChatProviders(app, "", named)
-	if len(providers) != 1 {
-		t.Fatalf("the chat names harness %q, which lists providers %+v; want its one provider, so the app offers its sign-in", named, providers)
-	}
-	for id, provider := range providers {
-		if provider.Status != protocol.ChatProviderStatusSignedOut {
-			t.Fatalf("the chat's harness %q lists provider %s as %+v; want it signed out", named, id, provider)
-		}
+	if provider := testworld.ChatProvider(app, "", named); provider.Status != protocol.ChatProviderStatusSignedOut {
+		t.Fatalf("the chat's harness %q lists its account as %+v; want it signed out, so the app offers its sign-in", named, provider)
 	}
 }
 
@@ -73,8 +67,8 @@ func TestAgyAndOpenCodeMissingFromTheMachineOfferTheVersionsAttnPinned(t *testin
 	setSetting(t, app, "chat_agents_enabled", "true")
 
 	for _, want := range []struct{ agent, provider, version string }{{"agy", "agy", "1.5.27"}, {"opencode", "opencode", "2.4.5"}} {
-		listed := testworld.ChatProviders(app, "", want.agent)[want.provider]
-		if listed.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(listed.CanInstall) || protocol.Deref(listed.Version) != want.version {
+		listed := testworld.ChatProvider(app, "", want.agent)
+		if listed.ID != want.provider || listed.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(listed.CanInstall) || protocol.Deref(listed.Version) != want.version {
 			t.Errorf("%s with no program on the machine lists as %+v; want not_installed, which attn can download at %s", want.agent, listed, want.version)
 		}
 	}
@@ -88,7 +82,7 @@ func TestAChatAgentAttnDownloadsChatsFromAttnsOwnFolder(t *testing.T) {
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
 
-	claude := testworld.ChatProviders(app, "", string(fakeagent.Claude))["claude"]
+	claude := testworld.ChatProvider(app, "", string(fakeagent.Claude))
 	if claude.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(claude.CanInstall) || protocol.Deref(claude.Version) != "1.0.0" {
 		t.Fatalf("a Claude chat with no agent on the machine lists as %+v; want not_installed, which attn can download at 1.0.0", claude)
 	}
@@ -187,8 +181,8 @@ func TestACodexChatAttnDownloadsComesFromNPMAtItsVersionWithNoInstallScripts(t *
 	setSetting(t, app, "chat_agents_enabled", "true")
 	agent := string(fakeagent.Codex)
 
-	openai := testworld.ChatProviders(app, "", agent)["openai"]
-	if openai.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(openai.CanInstall) || protocol.Deref(openai.Version) != "2.13.0" {
+	openai := testworld.ChatProvider(app, "", agent)
+	if openai.ID != "openai" || openai.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(openai.CanInstall) || protocol.Deref(openai.Version) != "2.13.0" {
 		t.Fatalf("a Codex chat with no codex-acp lists as %+v; want not_installed, which attn can download at 2.13.0", openai)
 	}
 	ended := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, false))
@@ -212,7 +206,7 @@ func TestAChatAgentSignsOutThroughItsOwnLogoutInATerminal(t *testing.T) {
 	setSetting(t, app, "chat_agents_enabled", "true")
 	agent := string(fakeagent.Claude)
 
-	if claude := testworld.ChatProviders(app, "", agent)["claude"]; claude.Status != protocol.ChatProviderStatusReady || !protocol.Deref(claude.CanSignOut) {
+	if claude := testworld.ChatProvider(app, "", agent); claude.Status != protocol.ChatProviderStatusReady || !protocol.Deref(claude.CanSignOut) {
 		t.Fatalf("a signed-in Claude chat lists as %+v; want ready, and able to sign out", claude)
 	}
 	started := testworld.StartChatSignOut(app, "", agent)
@@ -227,7 +221,7 @@ func TestAChatAgentSignsOutThroughItsOwnLogoutInATerminal(t *testing.T) {
 	if !ended.Success || ended.SignIn.Phase != protocol.ChatSignInPhaseSignedOut {
 		t.Fatalf("the sign-out ended as %+v %q; want it signed out", ended.SignIn, protocol.Deref(ended.Error))
 	}
-	if claude := testworld.ChatProviders(app, "", agent)["claude"]; claude.Status != protocol.ChatProviderStatusSignedOut || claude.CanSignOut != nil || !slices.Equal(claude.SignIn, []string{"terminal"}) {
+	if claude := testworld.ChatProvider(app, "", agent); claude.Status != protocol.ChatProviderStatusSignedOut || claude.CanSignOut != nil || !slices.Equal(claude.SignIn, []string{"terminal"}) {
 		t.Fatalf("after the sign-out Claude lists as %+v; want signed out, offering its sign-in and no sign-out", claude)
 	}
 }
@@ -248,7 +242,7 @@ func TestASignOutThatFailsOrLeavesTheChatAgentSignedInSaysWhyAndTheAgentStaysRea
 			t.Fatalf("a sign-out whose terminal exited %v with the agent still signed in ended as %+v; want it failed: %q", c.exited, ended.SignIn, c.why)
 		}
 	}
-	if claude := testworld.ChatProviders(app, "", agent)["claude"]; claude.Status != protocol.ChatProviderStatusReady {
+	if claude := testworld.ChatProvider(app, "", agent); claude.Status != protocol.ChatProviderStatusReady {
 		t.Fatalf("after failed sign-outs Claude lists as %+v; want it still ready", claude)
 	}
 }
@@ -260,13 +254,11 @@ func TestAgyAndPiHaveNoSignOutAttnCanRun(t *testing.T) {
 			app := w.App()
 			setSetting(t, app, "chat_agents_enabled", "true")
 
-			for _, listed := range testworld.ChatProviders(app, "", string(agent)) {
-				if listed.CanSignOut != nil {
-					t.Fatalf("%s lists %+v; want no sign-out, since it has no logout command", agent, listed)
-				}
-				if refused := testworld.StartChatSignOut(app, "", string(agent)); refused.Success || refused.SignOut != nil {
-					t.Fatalf("signing out of %s answered %+v; want it refused", agent, refused)
-				}
+			if listed := testworld.ChatProvider(app, "", string(agent)); listed.CanSignOut != nil {
+				t.Fatalf("%s lists %+v; want no sign-out, since it has no logout command", agent, listed)
+			}
+			if refused := testworld.StartChatSignOut(app, "", string(agent)); refused.Success || refused.SignOut != nil {
+				t.Fatalf("signing out of %s answered %+v; want it refused", agent, refused)
 			}
 		})
 	}
@@ -278,7 +270,7 @@ func TestOpenCodeOffersItsSignInBesideItsModelsAndSignsInAndOutInATerminal(t *te
 	setSetting(t, app, "chat_agents_enabled", "true")
 	agent := string(fakeagent.OpenCode)
 
-	opencode := testworld.ChatProviders(app, "", agent)["opencode"]
+	opencode := testworld.ChatProvider(app, "", agent)
 	if opencode.Status != protocol.ChatProviderStatusUnconfirmed || !slices.Equal(opencode.SignIn, []string{"terminal"}) || !protocol.Deref(opencode.CanSignOut) {
 		t.Fatalf("OpenCode, which never says whether it is signed in, lists as %+v; want unconfirmed, offering its sign-in and sign-out", opencode)
 	}
@@ -306,7 +298,7 @@ func TestOpenCodeOffersItsSignInBesideItsModelsAndSignsInAndOutInATerminal(t *te
 			t.Fatalf("opencode %q ended as %+v %q; want %s", step.args, ended.SignIn, protocol.Deref(ended.Error), step.phase)
 		}
 	}
-	if opencode := testworld.ChatProviders(app, "", agent)["opencode"]; opencode.Status != protocol.ChatProviderStatusUnconfirmed || !slices.Equal(opencode.SignIn, []string{"terminal"}) {
+	if opencode := testworld.ChatProvider(app, "", agent); opencode.Status != protocol.ChatProviderStatusUnconfirmed || !slices.Equal(opencode.SignIn, []string{"terminal"}) {
 		t.Fatalf("after signing out OpenCode lists as %+v; want unconfirmed, still offering its sign-in", opencode)
 	}
 }
@@ -333,10 +325,10 @@ func TestRemoveDeletesTheChatAgentAttnDownloaded(t *testing.T) {
 	download.AwaitRequest()
 	mark := app.EventCount()
 	removed := testworld.ChatRemove(app, "", agent)
-	if len(removed.Providers) != 1 {
+	if removed.Provider == nil {
 		t.Fatalf("removing Claude answered %+v; want Claude as it is after", removed)
 	}
-	if claude := removed.Providers[0]; !removed.Success || claude.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(claude.CanInstall) || claude.CanRemove != nil {
+	if claude := *removed.Provider; !removed.Success || claude.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(claude.CanInstall) || claude.CanRemove != nil {
 		t.Fatalf("after removing it Claude lists as %+v %q; want not installed, which attn can download again", claude, protocol.Deref(removed.Error))
 	}
 	testworld.AwaitSince(app, mark, protocol.EventHarnessCatalog, chatAgentIs(agent, protocol.HarnessInstallationMissing))
@@ -351,13 +343,13 @@ func TestAChatAgentInstalledOtherwiseIsNeverRemoved(t *testing.T) {
 	setSetting(t, app, "chat_agents_enabled", "true")
 	agent := string(fakeagent.Claude)
 
-	if claude := testworld.ChatProviders(app, "", agent)["claude"]; claude.CanRemove != nil || claude.Update != nil {
+	if claude := testworld.ChatProvider(app, "", agent); claude.CanRemove != nil || claude.Update != nil {
 		t.Fatalf("a Claude chat on the machine's own agent lists as %+v; want neither Remove nor Update", claude)
 	}
 	if removed := testworld.ChatRemove(app, "", agent); removed.Success {
 		t.Fatalf("removing the machine's own Claude answered %+v; want it refused", removed)
 	}
-	if claude := testworld.ChatProviders(app, "", agent)["claude"]; claude.Status != protocol.ChatProviderStatusReady {
+	if claude := testworld.ChatProvider(app, "", agent); claude.Status != protocol.ChatProviderStatusReady {
 		t.Fatalf("after a refused remove Claude lists as %+v; want it still ready", claude)
 	}
 }
@@ -377,7 +369,7 @@ func TestUpdateDownloadsAttnsPinnedVersionInPlaceOfTheOneAttnDownloadedBefore(t 
 	download.AwaitRequest()
 
 	download.Publish("1.1.0")
-	if claude := testworld.ChatProviders(app, "", agent)["claude"]; protocol.Deref(claude.Update) != "1.1.0" || !protocol.Deref(claude.CanRemove) {
+	if claude := testworld.ChatProvider(app, "", agent); protocol.Deref(claude.Update) != "1.1.0" || !protocol.Deref(claude.CanRemove) {
 		t.Fatalf("with attn pinning 1.1.0 over its 1.0.0, Claude lists as %+v; want Update 1.1.0", claude)
 	}
 	updated := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, false))
@@ -406,7 +398,7 @@ func TestAgyAttnDownloadedNeverOffersAnUpdateSinceItUpdatesItself(t *testing.T) 
 	}
 	download.AwaitRequest()
 	download.Publish("1.1.0")
-	if agy := testworld.ChatProviders(app, "", agent)["agy"]; agy.Update != nil || !protocol.Deref(agy.CanRemove) {
+	if agy := testworld.ChatProvider(app, "", agent); agy.Update != nil || !protocol.Deref(agy.CanRemove) {
 		t.Fatalf("an agy attn downloaded lists as %+v with a newer version pinned; want it removable and never updated by attn", agy)
 	}
 }

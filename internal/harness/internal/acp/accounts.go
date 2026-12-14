@@ -26,11 +26,11 @@ type accounts struct {
 // providerID names the agent's account: its provider's, or the harness's own for an agent that names no provider.
 func (h *Harness) providerID() string { return cmp.Or(h.def.Harness.Provider.ID, string(h.def.ID())) }
 
-// Providers is the agent as one account on this machine: whether it is installed, whether it says it is signed in,
+// Provider is the agent as one account on this machine: whether it is installed, whether it says it is signed in,
 // and what attn can do to its sign-in and to the program attn downloaded.
-func (h *Harness) Providers(ctx context.Context, refresh bool) ([]protocol.ChatProvider, error) {
+func (h *Harness) Provider(ctx context.Context, refresh bool) (protocol.ChatProvider, error) {
 	if !h.enabled() {
-		return nil, errOff
+		return protocol.ChatProvider{}, errOff
 	}
 	p := protocol.ChatProvider{ID: h.providerID(), Name: h.def.Harness.DisplayName, Kind: string(h.def.ID()), SignIn: []string{}}
 	if health := h.Health(ctx); health.Installation == harness.Missing {
@@ -38,7 +38,7 @@ func (h *Harness) Providers(ctx context.Context, refresh bool) ([]protocol.ChatP
 		if version, ok := h.downloadable(); ok {
 			p.CanInstall, p.Version = protocol.Ptr(true), optional(version)
 		}
-		return []protocol.ChatProvider{p}, nil
+		return p, nil
 	}
 	if h.downloaded() {
 		p.CanRemove = protocol.Ptr(true)
@@ -47,7 +47,7 @@ func (h *Harness) Providers(ctx context.Context, refresh bool) ([]protocol.ChatP
 	said, err := h.said(ctx, refresh)
 	if err != nil {
 		p.Status, p.Message = protocol.ChatProviderStatusUnavailable, optional(err.Error())
-		return []protocol.ChatProvider{p}, nil
+		return p, nil
 	}
 	p.Version = optional(said.version)
 	if _, _, ok := h.login(said); ok {
@@ -60,7 +60,7 @@ func (h *Harness) Providers(ctx context.Context, refresh bool) ([]protocol.ChatP
 	if h.def.Logout != nil && p.Status != protocol.ChatProviderStatusSignedOut {
 		p.CanSignOut = protocol.Ptr(true)
 	}
-	return []protocol.ChatProvider{p}, nil
+	return p, nil
 }
 
 // status is how the agent stands by what it last said: signed out when it said so or refused a session, unconfirmed

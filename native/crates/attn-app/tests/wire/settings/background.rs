@@ -208,20 +208,16 @@ fn chat_provider(id: &str, name: &str, status: &str) -> ChatProvider {
     }
 }
 
-/// Settings → Background on a home whose OpenCode is turned on when it lists `providers`, and
+/// Settings → Background on a home whose OpenCode is turned on when it has `account`, and
 /// whose Codex is installed when `codex` says so.
-fn on_providers(
-    settings: &[(&str, &str)],
-    providers: Option<Vec<ChatProvider>>,
-    codex: bool,
-) -> World {
-    on_accounts(settings, providers, None, codex)
+fn on_providers(settings: &[(&str, &str)], account: Option<ChatProvider>, codex: bool) -> World {
+    on_accounts(settings, account, None, codex)
 }
 
 /// As [`on_providers`], with a Pi that runs in a chat on `pi`'s account when given.
 fn on_accounts(
     settings: &[(&str, &str)],
-    providers: Option<Vec<ChatProvider>>,
+    account: Option<ChatProvider>,
     pi: Option<ChatProvider>,
     codex: bool,
 ) -> World {
@@ -231,7 +227,7 @@ fn on_accounts(
         listed[1].terminal.as_mut().unwrap().installation = "missing".into();
     }
     let mut opencode = harness("opencode", "OpenCode");
-    opencode.terminal.as_mut().unwrap().offered = providers.is_some();
+    opencode.terminal.as_mut().unwrap().offered = account.is_some();
     opencode.chat = opencode.terminal.take();
     listed.push(opencode);
     if pi.is_some() {
@@ -250,17 +246,16 @@ fn on_accounts(
         };
         message(reported(&harness, &stored, models))
     });
-    let providers = providers.unwrap_or_default();
     daemon.on("chat_providers", move |r| {
         let agent = r["agent"].as_str().unwrap_or_default().to_owned();
         let listed = match agent.as_str() {
-            "pi" => pi.clone().into_iter().collect(),
-            _ => providers.clone(),
+            "pi" => pi.clone(),
+            _ => account.clone(),
         };
         message(ChatProvidersResultMessage {
             agent,
             success: true,
-            providers: Some(listed),
+            provider: listed,
             ..ChatProvidersResultMessage::new()
         })
     });
@@ -318,7 +313,7 @@ fn provider_rows_follow_the_chat_harnesses_and_their_sign_ins_and_the_installed_
     );
     rest(&mut world);
 
-    let opencode_on_claude = || Some(vec![chat_provider("claude", "Claude", "ready")]);
+    let opencode_on_claude = || Some(chat_provider("claude", "Claude", "ready"));
     let pi_on_chatgpt = || Some(chat_provider("openai", "ChatGPT", "signed_out"));
     let mut world = on_accounts(&[], opencode_on_claude(), pi_on_chatgpt(), true);
     open_route(&mut world, "Session activity model");
@@ -388,7 +383,7 @@ fn the_light_model_is_preselected_for_a_cli_and_for_a_chat_harness_provider() {
     );
     rest(&mut world);
 
-    let ready = Some(vec![chat_provider("claude", "Claude", "ready")]);
+    let ready = Some(chat_provider("claude", "Claude", "ready"));
     let mut world = on_providers(&[], ready, true);
     open_route(&mut world, "Session activity model");
     preview_harness(&mut world, "Claude");
@@ -411,7 +406,7 @@ fn the_light_model_is_preselected_for_a_cli_and_for_a_chat_harness_provider() {
 
 #[test]
 fn a_stored_route_reads_back_as_its_providers_row_and_none_writes_no_route() {
-    let ready = || Some(vec![chat_provider("claude", "Claude", "ready")]);
+    let ready = || Some(chat_provider("claude", "Claude", "ready"));
     for (stored, chip) in [
         (
             r#"{"agent":"claude","model":"haiku"}"#,
@@ -469,10 +464,10 @@ fn a_stored_route_reads_back_as_its_providers_row_and_none_writes_no_route() {
 #[test]
 fn a_chat_harness_model_of_a_named_instance_saves_and_reads_back_as_its_own_row() {
     let work = || {
-        Some(vec![ChatProvider {
+        Some(ChatProvider {
             kind: "openai".into(),
             ..chat_provider("openai-work", "Work", "ready")
-        }])
+        })
     };
     let mut world = on_providers(&[], work(), true);
     open_route(&mut world, "Session activity model");

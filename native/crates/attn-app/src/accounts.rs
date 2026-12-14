@@ -306,7 +306,7 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
             }
             let account = (answer.parse::<ChatProvidersResultMessage>())
                 .filter(|l| l.success)
-                .and_then(|l| l.providers?.into_iter().next());
+                .and_then(|l| l.provider);
             accounts(state).listing.remove(&harness);
             let Some(account) = account else {
                 let now = (state.window.accounts).reach_changes(&state.facts, &harness.host);
@@ -398,7 +398,7 @@ fn ask_account(
             let accounts = accounts(state);
             match answer.parse::<ChatProvidersResultMessage>() {
                 Some(listed) if listed.success => {
-                    if let Some(account) = listed.providers.into_iter().flatten().next() {
+                    if let Some(account) = listed.provider {
                         accounts.listed.insert(harness.clone(), account);
                     }
                     if let Some(sign_out) = listed.sign_out {

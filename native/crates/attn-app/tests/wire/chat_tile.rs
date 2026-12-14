@@ -669,13 +669,13 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_harness_and_picks_that_
     daemon.on("chat_providers", move |_| {
         message(attn_protocol::ChatProvidersResultMessage {
             agent: "opencode".into(),
-            providers: Some(vec![attn_protocol::ChatProvider {
+            provider: Some(attn_protocol::ChatProvider {
                 id: "opencode".into(),
                 name: "OpenCode".into(),
                 kind: "opencode".into(),
                 status: "ready".into(),
                 ..attn_protocol::ChatProvider::default()
-            }]),
+            }),
             success: true,
             ..attn_protocol::ChatProvidersResultMessage::new()
         })
@@ -768,13 +768,13 @@ fn the_chat_s_model_picker_walks_and_searches_harnesses_keeps_the_model_for_an_e
         message(attn_protocol::ChatProvidersResultMessage {
             host: String::new(),
             agent: agent.clone(),
-            providers: Some(vec![attn_protocol::ChatProvider {
+            provider: Some(attn_protocol::ChatProvider {
                 id: agent.clone(),
                 name: agent.clone(),
                 kind: agent,
                 status: "ready".into(),
                 ..attn_protocol::ChatProvider::default()
-            }]),
+            }),
             success: true,
             ..attn_protocol::ChatProvidersResultMessage::new()
         })

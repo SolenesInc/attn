@@ -3138,8 +3138,8 @@ type ChatProvidersMessage struct {
 }
 
 type ChatProvidersResult struct {
-	// Providers corresponds to the JSON schema field "providers".
-	Providers []ChatProvider `json:"providers"`
+	// Provider corresponds to the JSON schema field "provider".
+	Provider ChatProvider `json:"provider"`
 
 	// SignOut corresponds to the JSON schema field "sign_out".
 	SignOut *ChatSignIn `json:"sign_out,omitempty,omitzero"`
@@ -3158,8 +3158,8 @@ type ChatProvidersResultMessage struct {
 	// Host corresponds to the JSON schema field "host".
 	Host string `json:"host"`
 
-	// Providers corresponds to the JSON schema field "providers".
-	Providers []ChatProvider `json:"providers,omitempty,omitzero"`
+	// Provider corresponds to the JSON schema field "provider".
+	Provider *ChatProvider `json:"provider,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`

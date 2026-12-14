@@ -35,8 +35,8 @@ func (d *Daemon) listChatProviders(ctx context.Context, msg protocol.ChatProvide
 	if err != nil {
 		return protocol.ChatProvidersResult{}, err
 	}
-	providers, err := accounts.Providers(ctx, protocol.Deref(msg.Refresh))
-	return protocol.ChatProvidersResult{Providers: providers}, err
+	provider, err := accounts.Provider(ctx, protocol.Deref(msg.Refresh))
+	return protocol.ChatProvidersResult{Provider: provider}, err
 }
 
 func (d *Daemon) signInToChatProvider(ctx context.Context, msg protocol.ChatSignInMessage) (protocol.ChatSignIn, error) {
@@ -76,8 +76,8 @@ func (d *Daemon) signOutOfChatProvider(ctx context.Context, msg protocol.ChatSig
 	if err != nil {
 		return protocol.ChatProvidersResult{}, err
 	}
-	providers, err := accounts.Providers(ctx, signOut == nil)
-	return protocol.ChatProvidersResult{Providers: providers, SignOut: signOut}, err
+	provider, err := accounts.Provider(ctx, signOut == nil)
+	return protocol.ChatProvidersResult{Provider: provider, SignOut: signOut}, err
 }
 
 func (d *Daemon) removeChatProvider(ctx context.Context, msg protocol.ChatRemoveMessage) (protocol.ChatProvidersResult, error) {
@@ -89,8 +89,8 @@ func (d *Daemon) removeChatProvider(ctx context.Context, msg protocol.ChatRemove
 		return protocol.ChatProvidersResult{}, err
 	}
 	d.projectHarnessCatalog()
-	providers, err := accounts.Providers(ctx, true)
-	return protocol.ChatProvidersResult{Providers: providers}, err
+	provider, err := accounts.Provider(ctx, true)
+	return protocol.ChatProvidersResult{Provider: provider}, err
 }
 
 func (d *Daemon) handleChatProviders(client *wsClient, msg protocol.Placed, request, host, agent string) {
@@ -100,7 +100,7 @@ func (d *Daemon) handleChatProviders(client *wsClient, msg protocol.Placed, requ
 		if err != nil {
 			result.Error = protocol.Ptr(err.Error())
 		} else {
-			result.Providers, result.SignOut, result.Success = answer.Providers, answer.SignOut, true
+			result.Provider, result.SignOut, result.Success = &answer.Provider, answer.SignOut, true
 		}
 		d.sendToClient(client, result)
 	})

@@ -2660,7 +2660,7 @@ fn settings_chat(dark: bool) {
                 message(attn_protocol::ChatProvidersResultMessage {
                     host,
                     agent: agent.clone(),
-                    providers: Some(vec![account(&agent, status)]),
+                    provider: Some(account(&agent, status)),
                     success: true,
                     ..attn_protocol::ChatProvidersResultMessage::new()
                 })
@@ -6118,10 +6118,7 @@ fn background_provider_picker(dark: bool) {
                 daemon.on("chat_providers", move |_| {
                     message(attn_protocol::ChatProvidersResultMessage {
                         agent: "opencode".into(),
-                        providers: Some(vec![
-                            provider("claude", "Claude", "ready"),
-                            provider("openai", "ChatGPT", "signed_out"),
-                        ]),
+                        provider: Some(provider("claude", "Claude", "ready")),
                         success: true,
                         ..attn_protocol::ChatProvidersResultMessage::new()
                     })
@@ -9497,11 +9494,7 @@ fn chat_model_picker(dark: bool) {
                 daemon.on("chat_providers", move |_| {
                     message(attn_protocol::ChatProvidersResultMessage {
                         agent: "opencode".into(),
-                        providers: Some(vec![
-                            provider("claude", "Claude", "ready"),
-                            provider("openai", "ChatGPT", "ready"),
-                            provider("agy", "Antigravity", "signed_out"),
-                        ]),
+                        provider: Some(provider("claude", "Claude", "ready")),
                         success: true,
                         ..attn_protocol::ChatProvidersResultMessage::new()
                     })
@@ -9578,7 +9571,7 @@ fn chat_tile_signed_out(dark: bool) {
         daemon.on("chat_providers", |_| {
             message(attn_protocol::ChatProvidersResultMessage {
                 agent: "opencode".into(),
-                providers: Some(vec![attn_protocol::ChatProvider {
+                provider: Some(attn_protocol::ChatProvider {
                     logo: Some("mark-claude".into()),
                     id: "claude".into(),
                     name: "Claude".into(),
@@ -9586,7 +9579,7 @@ fn chat_tile_signed_out(dark: bool) {
                     status: "signed_out".into(),
                     sign_in: vec!["terminal".into()],
                     ..attn_protocol::ChatProvider::default()
-                }]),
+                }),
                 success: true,
                 ..attn_protocol::ChatProvidersResultMessage::new()
             })
@@ -9682,7 +9675,7 @@ fn setup_answers(daemon: &Daemon, step: &'static str) {
         };
         attn_testkit::Answer::Reply(message(attn_protocol::ChatProvidersResultMessage {
             agent: "opencode".into(),
-            providers: Some(vec![listed]),
+            provider: Some(listed),
             success: true,
             ..attn_protocol::ChatProvidersResultMessage::new()
         }))

@@ -5,15 +5,15 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// ChatProviders lists the providers of agent's server on host, reread, and fails the test when the daemon refuses.
-func ChatProviders(app *Peer, host, agent string) map[string]protocol.ChatProvider {
+// ChatProvider reads the account of agent's harness on host, reread, and fails the test when the daemon refuses.
+func ChatProvider(app *Peer, host, agent string) protocol.ChatProvider {
 	app.T.Helper()
 	request := uuid.NewString()
 	return chatProvidersAnswer(app, protocol.ChatProvidersMessage{Cmd: protocol.CmdChatProviders, RequestID: request, Host: host, Agent: agent, Refresh: protocol.Ptr(true)}, request)
 }
 
-// ChatSignOut signs agent out and answers the providers as they are after it.
-func ChatSignOut(app *Peer, host, agent string) map[string]protocol.ChatProvider {
+// ChatSignOut signs agent out and answers the account as it is after it.
+func ChatSignOut(app *Peer, host, agent string) protocol.ChatProvider {
 	app.T.Helper()
 	request := uuid.NewString()
 	return chatProvidersAnswer(app, protocol.ChatSignOutMessage{Cmd: protocol.CmdChatSignOut, RequestID: request, Host: host, Agent: agent}, request)
@@ -39,17 +39,13 @@ func providersReply(app *Peer, msg any, request string) protocol.ChatProvidersRe
 	return Request(app, msg, protocol.EventChatProvidersResult, func(r protocol.ChatProvidersResultMessage) bool { return r.RequestID == request })
 }
 
-func chatProvidersAnswer(app *Peer, msg any, request string) map[string]protocol.ChatProvider {
+func chatProvidersAnswer(app *Peer, msg any, request string) protocol.ChatProvider {
 	app.T.Helper()
 	answer := providersReply(app, msg, request)
-	if !answer.Success {
-		app.T.Fatalf("listing providers: %s", protocol.Deref(answer.Error))
+	if !answer.Success || answer.Provider == nil {
+		app.T.Fatalf("reading the account: %+v", answer)
 	}
-	providers := map[string]protocol.ChatProvider{}
-	for _, p := range answer.Providers {
-		providers[p.ID] = p
-	}
-	return providers
+	return *answer.Provider
 }
 
 // StartChatSignIn starts signing agent in and answers the daemon's reply as it came.

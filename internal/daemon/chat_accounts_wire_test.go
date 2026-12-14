@@ -89,7 +89,7 @@ func TestACancelledOrFailedSignInLeavesTheProviderSignedOut(t *testing.T) {
 	if ended := answerSignIn(app, startSignIn(app), protocol.ChatSignInAnswerMessage{Exited: protocol.Ptr(true)}); ended.Phase != protocol.ChatSignInPhaseFailed || protocol.Deref(ended.Message) == "" {
 		t.Fatalf("a sign-in whose terminal exited without signing in ended %+v, want failed with why", ended)
 	}
-	if claude := testworld.ChatProviders(app, "", string(fakeagent.Claude))["claude"]; claude.Status != protocol.ChatProviderStatusSignedOut {
+	if claude := testworld.ChatProvider(app, "", string(fakeagent.Claude)); claude.Status != protocol.ChatProviderStatusSignedOut {
 		t.Fatalf("claude after a cancelled or failed sign-in = %+v, want still signed out", claude)
 	}
 }

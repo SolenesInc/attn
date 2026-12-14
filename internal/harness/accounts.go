@@ -9,8 +9,8 @@ import (
 // Accounts is the optional part of a chat adapter whose agent the person installs and signs in to from attn, on the
 // machine the harness runs on. A harness has one account on a machine.
 type Accounts interface {
-	// Providers are the account the harness's agent signs in to, and what it needs; refresh asks the agent again.
-	Providers(ctx context.Context, refresh bool) ([]protocol.ChatProvider, error)
+	// Provider is the account the harness's agent signs in to, and what it needs; refresh asks the agent again.
+	Provider(ctx context.Context, refresh bool) (protocol.ChatProvider, error)
 	// SignIn starts signing in and answers the sign-in once it shows what the person does or has ended.
 	SignIn(ctx context.Context) (protocol.ChatSignIn, error)
 	// SignInAnswer gives the sign-in the person's answer and answers the sign-in once it has ended.

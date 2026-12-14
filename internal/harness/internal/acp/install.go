@@ -66,11 +66,11 @@ func (h *Harness) Install(ctx context.Context, cancel bool) (protocol.ChatInstal
 	case <-ctx.Done():
 		return protocol.ChatInstallResult{}, ctx.Err()
 	}
-	providers, err := h.Providers(ctx, true)
+	provider, err := h.Provider(ctx, true)
 	if err != nil {
 		return protocol.ChatInstallResult{}, err
 	}
-	return protocol.ChatInstallResult{Install: run.ended, Provider: providers[0]}, nil
+	return protocol.ChatInstallResult{Install: run.ended, Provider: provider}, nil
 }
 
 func (h *Harness) installRun(cancel bool) (*install, error) {

@@ -12422,8 +12422,8 @@ model ChatProvider {
   one_shot?: boolean;
 }
 
-// Lists the providers of agent on host. refresh asks the agent again, as
-// after a terminal that installed or signed in to one ends.
+// Reads the one account of agent on host. refresh asks the agent again, as
+// after a terminal that installed or signed in to it ends.
 @extension("x-on", #{ machine: "host" })
 model ChatProvidersMessage {
   cmd: "chat_providers";
@@ -12433,12 +12433,12 @@ model ChatProvidersMessage {
   refresh?: boolean;
 }
 model ChatProvidersResult {
-  providers: ChatProvider[];
+  provider: ChatProvider;
   sign_out?: ChatSignIn;
 }
 
-// Answers chat_providers, chat_sign_out and chat_remove with the providers as
-// they are after it. sign_out is a sign-out the person runs in a terminal, as
+// Answers chat_providers, chat_sign_out and chat_remove with the account as it
+// is after it. sign_out is a sign-out the person runs in a terminal, as
 // a sign-in with a command, answered with chat_sign_in_answer; it ends
 // signed_out.
 model ChatProvidersResultMessage {
@@ -12446,7 +12446,7 @@ model ChatProvidersResultMessage {
   request_id: string;
   host: string;
   agent: string;
-  providers?: ChatProvider[];
+  provider?: ChatProvider;
   sign_out?: ChatSignIn;
   success: boolean;
   error?: string;
