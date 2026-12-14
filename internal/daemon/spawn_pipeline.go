@@ -125,7 +125,7 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 	startsSession := policy.fromLedger || policy.resumesLaunch || d.store.Get(msg.ID) == nil
 	if hasPluginDriver {
 		agent = pluginDriver.Agent
-	} else if requestedAgent != "" && requestedAgent != protocol.AgentShellValue && (!d.knowsHarness(requestedAgent) || startsSession && !d.offered(requestedAgent, d.kindOf(msg.ID, requestedAgent))) {
+	} else if requestedAgent != "" && requestedAgent != protocol.AgentShellValue && (!d.knowsHarness(requestedAgent) || startsSession && !d.offered(requestedAgent, d.newSessionKind(requestedAgent))) {
 		return nil, &spawnRejection{err: fmt.Errorf("agent %q is not available", requestedAgent)}
 	}
 	isShell := agent == protocol.AgentShellValue
@@ -161,7 +161,7 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 	if asked := (harness.Request{InitialPrompt: strings.TrimSpace(initialPrompt) != "", Model: !isShell && strings.TrimSpace(protocol.Deref(msg.Model)) != "", Effort: !isShell && strings.TrimSpace(protocol.Deref(msg.Effort)) != ""}); asked != (harness.Request{}) {
 		h, err := d.harness(agent)
 		if err == nil {
-			err = h.Accept(d.factsOrNone(agent, d.kindOf(msg.ID, agent)), asked)
+			err = h.Accept(d.factsOrNone(agent, d.newSessionKind(agent)), asked)
 		}
 		if err != nil {
 			return nil, &spawnRejection{err: err}
