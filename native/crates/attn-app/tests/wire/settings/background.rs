@@ -215,6 +215,16 @@ fn on_providers(
     providers: Option<Vec<ChatProvider>>,
     codex: bool,
 ) -> World {
+    on_accounts(settings, providers, None, codex)
+}
+
+/// As [`on_providers`], with a Pi that runs in a chat on `pi`'s account when given.
+fn on_accounts(
+    settings: &[(&str, &str)],
+    providers: Option<Vec<ChatProvider>>,
+    pi: Option<ChatProvider>,
+    codex: bool,
+) -> World {
     let (daemon, stored) = accepting(settings);
     let mut listed = harnesses();
     if !codex {
@@ -224,6 +234,12 @@ fn on_providers(
     opencode.terminal.as_mut().unwrap().offered = providers.is_some();
     opencode.chat = opencode.terminal.take();
     listed.push(opencode);
+    if pi.is_some() {
+        let mut harness = harness("pi", "Pi");
+        harness.terminal.as_mut().unwrap().options.one_shot = true;
+        harness.chat = harness.terminal.take();
+        listed.push(harness);
+    }
     serve(&daemon, &stored, listed);
     daemon.on("harness_models", move |r| {
         let harness = r["harness"].as_str().unwrap_or_default().to_owned();
@@ -235,11 +251,16 @@ fn on_providers(
         message(reported(&harness, &stored, models))
     });
     let providers = providers.unwrap_or_default();
-    daemon.on("chat_providers", move |_| {
+    daemon.on("chat_providers", move |r| {
+        let agent = r["agent"].as_str().unwrap_or_default().to_owned();
+        let listed = match agent.as_str() {
+            "pi" => pi.clone().into_iter().collect(),
+            _ => providers.clone(),
+        };
         message(ChatProvidersResultMessage {
-            agent: "opencode".into(),
+            agent,
             success: true,
-            providers: Some(providers.clone()),
+            providers: Some(listed),
             ..ChatProvidersResultMessage::new()
         })
     });
@@ -274,7 +295,7 @@ fn listed(rows: &[(&str, Option<&str>)]) -> Vec<(String, Option<String>)> {
 }
 
 #[test]
-fn provider_rows_follow_the_chat_harness_and_its_sign_ins_and_the_installed_clis() {
+fn provider_rows_follow_the_chat_harnesses_and_their_sign_ins_and_the_installed_clis() {
     let mut world = on_providers(&[], None, true);
     open_route(&mut world, "Session activity model");
     assert_eq!(
@@ -297,17 +318,9 @@ fn provider_rows_follow_the_chat_harness_and_its_sign_ins_and_the_installed_clis
     );
     rest(&mut world);
 
-    let signed_in_to_claude = || {
-        Some(vec![
-            chat_provider("claude", "Claude", "ready"),
-            chat_provider("openai", "ChatGPT", "signed_out"),
-            ChatProvider {
-                one_shot: Some(false),
-                ..chat_provider("agy", "agy", "not_installed")
-            },
-        ])
-    };
-    let mut world = on_providers(&[], signed_in_to_claude(), true);
+    let opencode_on_claude = || Some(vec![chat_provider("claude", "Claude", "ready")]);
+    let pi_on_chatgpt = || Some(chat_provider("openai", "ChatGPT", "signed_out"));
+    let mut world = on_accounts(&[], opencode_on_claude(), pi_on_chatgpt(), true);
     open_route(&mut world, "Session activity model");
     assert_eq!(
         sources(&world),
@@ -316,23 +329,39 @@ fn provider_rows_follow_the_chat_harness_and_its_sign_ins_and_the_installed_clis
             ("opencode.claude", None),
             ("codex.openai", None),
         ]),
-        "OpenCode runs what it is signed in to; Codex runs ChatGPT while OpenCode is signed out of it; \
-         agy, which answers no one-shot call, has no row"
+        "OpenCode runs the provider it is signed in to; Codex runs ChatGPT while Pi is signed out of it"
     );
     rest(&mut world);
 
-    let mut world = on_providers(&[], signed_in_to_claude(), false);
+    let mut world = on_accounts(
+        &[],
+        opencode_on_claude(),
+        Some(ChatProvider {
+            one_shot: Some(false),
+            ..chat_provider("openai", "ChatGPT", "ready")
+        }),
+        false,
+    );
+    open_route(&mut world, "Session activity model");
+    assert_eq!(
+        sources(&world),
+        listed(&[("none", None), ("opencode.claude", None)]),
+        "a chat harness that answers no one-shot call has no row"
+    );
+    rest(&mut world);
+
+    let mut world = on_accounts(&[], opencode_on_claude(), pi_on_chatgpt(), false);
     open_route(&mut world, "Session activity model");
     assert_eq!(
         sources(&world),
         listed(&[
             ("none", None),
             ("opencode.claude", None),
-            ("opencode.openai", Some("Sign in")),
+            ("pi.openai", Some("Sign in")),
         ]),
-        "without Codex, OpenCode offers to set up ChatGPT"
+        "without Codex, Pi offers to set up ChatGPT"
     );
-    click(&mut world, &format!("{SOURCE}.opencode.openai"));
+    click(&mut world, &format!("{SOURCE}.pi.openai"));
     assert!(
         world
             .screen()

@@ -30,6 +30,9 @@ func TestANewChatOpensOnTheNewChatDefaultAndAPickInsideAChatChangesThatChatAlone
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
+	if harness := homeSettings(app)["new_chat_harness"]; harness != "claude" {
+		t.Fatalf("with no new_chat_harness set the settings name %q as the harness new chats open on, want claude", harness)
+	}
 
 	if _, agent, rows := newChat(t, w, app, "out-of-the-box"); agent != "claude" || rows != "user: model | assistant: on default at default" {
 		t.Fatalf("a new chat with no default set runs %s with rows %q, want Claude Code on its own default model", agent, rows)

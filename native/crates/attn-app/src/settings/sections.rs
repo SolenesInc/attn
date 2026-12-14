@@ -10,6 +10,7 @@ pub(crate) enum Section {
     Desktop,
     Hygiene,
     Agents,
+    Chat,
     Models,
     Decision,
     BackgroundAgents,
@@ -117,6 +118,15 @@ pub(crate) const GROUPS: &[Group] = &[
                 "Agents and models",
                 "Defaults for new sessions, with configuration for each agent.",
                 "agents executables default asks questions answer decisions drawer artifacts pages html publish web prototype mockup capabilities model effort pricing context window cap tokens compaction auto-approve unattended seeds waiting wait resume pull request pr comments ring quiet",
+            ),
+            part_of(
+                "chat_agents_enabled",
+                item(
+                    Section::Chat,
+                    "Chat",
+                    "What new chats start on, and the harnesses on each machine that run in a chat: their sign-in, download and program.",
+                    "chat chats new chat start on default harness model effort sign in sign out download update remove account installed program executable",
+                ),
             ),
             item(
                 Section::Models,
@@ -244,6 +254,7 @@ impl Section {
             Section::Desktop => "desktop",
             Section::Hygiene => "hygiene",
             Section::Agents => "agents",
+            Section::Chat => "chat",
             Section::Models => "models",
             Section::Decision => "decision",
             Section::BackgroundAgents => "backgroundAgents",
@@ -289,6 +300,13 @@ impl Item {
                 .join(" ")
         } else if self.section == Section::Agents {
             crate::harness::catalog::offered(harnesses)
+                .filter(|h| h.terminal.is_some())
+                .map(|h| format!("{} {}", h.id, h.name))
+                .collect::<Vec<_>>()
+                .join(" ")
+        } else if self.section == Section::Chat {
+            (harnesses.iter())
+                .filter(|h| h.chat.as_ref().is_some_and(|a| a.offered))
                 .map(|h| format!("{} {}", h.id, h.name))
                 .collect::<Vec<_>>()
                 .join(" ")

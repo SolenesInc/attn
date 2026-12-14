@@ -641,7 +641,7 @@ fn words_being_written_stay_in_the_composer_while_the_chat_leaves_the_desktop() 
 }
 
 #[test]
-fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_that_model() {
+fn a_chat_on_a_model_its_catalog_does_not_list_names_its_harness_and_picks_that_model() {
     use super::settings::harness_catalogs::{model, options};
     let mut opencode = built_in_harnesses()[0].clone();
     opencode.id = "opencode".into();
@@ -666,17 +666,16 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_
             ..attn_protocol::HarnessModelsResultMessage::new()
         })
     });
-    let provider = |id: &str, name: &str| attn_protocol::ChatProvider {
-        id: id.into(),
-        name: name.into(),
-        kind: id.into(),
-        status: "ready".into(),
-        ..attn_protocol::ChatProvider::default()
-    };
     daemon.on("chat_providers", move |_| {
         message(attn_protocol::ChatProvidersResultMessage {
             agent: "opencode".into(),
-            providers: Some(vec![provider("claude", "Claude")]),
+            providers: Some(vec![attn_protocol::ChatProvider {
+                id: "opencode".into(),
+                name: "OpenCode".into(),
+                kind: "opencode".into(),
+                status: "ready".into(),
+                ..attn_protocol::ChatProvider::default()
+            }]),
             success: true,
             ..attn_protocol::ChatProvidersResultMessage::new()
         })
@@ -698,10 +697,10 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_
         .get(Target::key(format!("settings.route.chat.{SESSION}")))
         .value
         .unwrap_or_default();
-    assert_eq!(chip, "Claude › default");
+    assert_eq!(chip, "OpenCode › default");
     assert_eq!(
         strip_and_chip(&world),
-        ("default".into(), "Claude › default".into()),
+        ("default".into(), "OpenCode › default".into()),
         "the strip names an unlisted model by the server's own name, as the chip does"
     );
     press_chord(&mut world, "mod+shift+m");
@@ -711,8 +710,8 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_
         .collect();
     assert_eq!(
         selected,
-        ["Claude"],
-        "the picker opens on the chat's provider"
+        ["OpenCode"],
+        "the picker opens on the chat's harness"
     );
     let models = options(&world, "models");
     assert!(
@@ -727,49 +726,55 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_
 }
 
 #[test]
-fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_effort_alone() {
+fn the_chat_s_model_picker_walks_and_searches_harnesses_keeps_the_model_for_an_effort_alone() {
     use super::settings::harness_catalogs::{model, options, pick_effort, picker_open};
-    let mut opencode = built_in_harnesses()[0].clone();
-    opencode.id = "opencode".into();
-    opencode.name = "OpenCode".into();
-    opencode.terminal.as_mut().unwrap().options.discovery = true;
-    opencode.chat = opencode.terminal.take();
-    let daemon = Daemon::scripted().harnesses(vec![opencode]);
-    let listed = |provider: &str, id: &str, name: &str, default_effort: Option<&str>| {
+    let chat_only = |id: &str, name: &str| {
+        let mut harness = built_in_harnesses()[0].clone();
+        harness.id = id.into();
+        harness.name = name.into();
+        harness.terminal.as_mut().unwrap().options.discovery = true;
+        harness.chat = harness.terminal.take();
+        harness
+    };
+    let daemon = Daemon::scripted().harnesses(vec![
+        chat_only("opencode", "OpenCode"),
+        chat_only("pi", "Pi"),
+    ]);
+    let listed = |harness: &str, id: &str, name: &str, default_effort: Option<&str>| {
         attn_protocol::HarnessModel {
-            provider: provider.into(),
             family: Some(name.to_lowercase()),
             default_effort: default_effort.map(str::to_owned),
-            ..model("opencode", id, name, None, &["low", "medium", "high"])
+            ..model(harness, id, name, None, &["low", "medium", "high"])
         }
     };
-    let models = vec![
-        listed("openai", "openai/gpt-5.5", "GPT-5.5", Some("medium")),
-        listed("claude", "claude/opus", "Opus", None),
-    ];
-    daemon.on("harness_models", move |_| {
+    daemon.on("harness_models", move |request| {
+        let models = match request["harness"].as_str() {
+            Some("pi") => vec![listed("pi", "claude/opus", "Opus", None)],
+            _ => vec![listed(
+                "opencode",
+                "openai/gpt-5.5",
+                "GPT-5.5",
+                Some("medium"),
+            )],
+        };
         message(attn_protocol::HarnessModelsResultMessage {
             success: true,
-            models: models.clone(),
+            models,
             ..attn_protocol::HarnessModelsResultMessage::new()
         })
     });
-    let provider = |id: &str, name: &str| attn_protocol::ChatProvider {
-        id: id.into(),
-        name: name.into(),
-        kind: id.into(),
-        status: "ready".into(),
-        logo: Some(format!("mark-{id}")),
-        ..attn_protocol::ChatProvider::default()
-    };
-    daemon.on("chat_providers", move |_| {
+    daemon.on("chat_providers", move |request| {
+        let agent = request["agent"].as_str().unwrap_or_default().to_owned();
         message(attn_protocol::ChatProvidersResultMessage {
             host: String::new(),
-            agent: "opencode".into(),
-            providers: Some(vec![
-                provider("openai", "OpenAI"),
-                provider("claude", "Claude"),
-            ]),
+            agent: agent.clone(),
+            providers: Some(vec![attn_protocol::ChatProvider {
+                id: agent.clone(),
+                name: agent.clone(),
+                kind: agent,
+                status: "ready".into(),
+                ..attn_protocol::ChatProvider::default()
+            }]),
             success: true,
             ..attn_protocol::ChatProvidersResultMessage::new()
         })
@@ -782,7 +787,7 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
         true,
         timeline(
             rows(),
-            json!({"status": "idle", "model": {"harness": "opencode", "model": "gpt-5.5"}}),
+            json!({"status": "idle", "model": {"harness": "opencode", "model": "openai/gpt-5.5"}}),
         ),
     );
     world.gesture(|app| app.click(Target::key(COMPOSER)));
@@ -807,39 +812,26 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
         .value
         .unwrap_or_default();
     assert_eq!(
-        chip, "OpenAI › GPT-5.5 · medium",
-        "the chip names the provider, the catalog's name for the model and the effort it reports as its default"
+        chip, "OpenCode › GPT-5.5 · medium",
+        "the chip names the harness, the catalog's name for the model and the effort it reports as its default"
     );
     assert_eq!(
         strip_and_chip(&world).0,
         "GPT-5.5 · medium",
-        "the strip names the model as the chip does, without the provider"
+        "the strip names the model as the chip does, without the harness"
     );
     press_chord(&mut world, "mod+shift+m");
-    assert_eq!(names(&world, "sources"), ["OpenAI", "Claude"]);
+    assert_eq!(names(&world, "sources"), ["OpenCode", "Pi"]);
     assert!(
         world.runtime_is_at_rest(),
         "the open picker draws nothing while it sits"
-    );
-    let mut marks: Vec<String> = (world.daemon.sent_of("harness_logo").iter())
-        .filter_map(|asked| asked["hash"].as_str().map(str::to_owned))
-        .collect();
-    marks.sort();
-    assert_eq!(
-        marks,
-        ["mark-claude", "mark-openai"],
-        "the listing asks for each provider's mark at once"
     );
     assert_eq!(
         active(&world),
         "GPT-5.5",
         "the picker opens on the model the chat runs"
     );
-    assert_eq!(
-        names(&world, "models"),
-        ["GPT-5.5"],
-        "a chat's model is always one"
-    );
+    assert_eq!(names(&world, "models"), ["GPT-5.5"]);
     press(&mut world, Key::Right);
     assert_eq!(
         active(&world),
@@ -848,16 +840,16 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
     );
     press(&mut world, Key::Left);
     press(&mut world, Key::Left);
-    assert_eq!(active(&world), "OpenAI");
+    assert_eq!(active(&world), "OpenCode");
     press(&mut world, Key::Down);
-    assert_eq!(active(&world), "Claude");
+    assert_eq!(active(&world), "Pi");
     press(&mut world, Key::Right);
     assert_eq!(active(&world), "Opus");
     press_chord(&mut world, "mod+up");
     assert_eq!(
         names(&world, "models"),
         ["GPT-5.5"],
-        "Command-Up moves to the provider above"
+        "Command-Up moves to the harness above"
     );
 
     world.gesture(|app| app.type_text("opus"));
@@ -865,7 +857,7 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
     assert_eq!(
         names(&world, "found"),
         ["Opus"],
-        "the search finds every provider's models and offers no typed id for a chat"
+        "the search finds every harness's models and offers no typed id for a chat"
     );
     press(&mut world, Key::Escape);
     assert!(picker_open(&world), "the first Escape clears the search");
@@ -893,7 +885,7 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
     );
     assert_eq!(
         strip_and_chip(&world),
-        ("GPT-5.5 · high".into(), "OpenAI › GPT-5.5 · high".into()),
+        ("GPT-5.5 · high".into(), "OpenCode › GPT-5.5 · high".into()),
         "the strip and the chip name the effort the chat runs at"
     );
 
@@ -901,10 +893,10 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
     world.gesture(|app| app.type_text("opus"));
     press(&mut world, Key::Enter);
     assert!(!picker_open(&world));
-    let picked: Vec<Value> = (world.daemon.sent_of("chat_model").iter())
-        .map(|sent| sent["model"].clone())
+    let picked: Vec<(Value, Value)> = (world.daemon.sent_of("chat_model").iter())
+        .map(|sent| (sent["model"].clone(), sent["harness"].clone()))
         .collect();
-    assert_eq!(picked, [json!(""), json!("claude/opus")]);
+    assert_eq!(picked[1], (json!("claude/opus"), json!("pi")), "{picked:?}");
     assert_eq!(
         world.screen().focused().and_then(|n| n.key).as_deref(),
         Some(COMPOSER)

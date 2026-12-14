@@ -113,21 +113,6 @@ fn verdicts(world: &World) -> Vec<String> {
         .collect()
 }
 
-/// The agent groups, by name, in the page's order.
-fn groups(world: &World) -> Vec<String> {
-    world
-        .screen()
-        .all(Target::role("group"))
-        .into_iter()
-        .filter(|n| {
-            n.key
-                .as_deref()
-                .is_some_and(|k| k.starts_with("settings.agent.") && k.ends_with(".toggle.part"))
-        })
-        .filter_map(|n| n.name)
-        .collect()
-}
-
 fn open_group(world: &mut World, agent: &str) {
     let key = format!("settings.agent.{agent}.toggle");
     if !node(world, &key).is("expanded") {
@@ -138,15 +123,6 @@ fn open_group(world: &mut World, agent: &str) {
 fn open_advanced(world: &mut World, agent: &str) {
     open_group(world, agent);
     click(world, &format!("settings.agent.{agent}.advanced"));
-}
-
-fn capabilities(world: &World, agent: &str) -> Vec<String> {
-    world
-        .screen()
-        .children(Target::key(format!("settings.agent.{agent}.capabilities")))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect()
 }
 
 fn held_saves(daemon: &Daemon) -> Arc<Mutex<Vec<Request>>> {
@@ -464,41 +440,6 @@ fn a_refused_context_cap_keeps_its_group_open_and_the_dialog_with_it() {
     press(&mut world, Key::Escape);
     assert_eq!(state(&mut world)["open"], true);
     assert_eq!(node(&world, refusal).name.as_deref(), Some(reason));
-    rest(&mut world);
-}
-
-#[test]
-fn a_chat_harness_shows_its_executable_and_no_terminal_default_route_or_context_cap() {
-    let mut listed = default_harnesses();
-    listed.push(super::harness_catalogs::chat_harness(
-        "opencode", "OpenCode",
-    ));
-    let mut world = on_agents_catalog(
-        &both(&[("opencode_chat_executable", "/opt/opencode/bin/opencode")]),
-        listed,
-    );
-    assert!(groups(&world).contains(&"OpenCode".to_owned()));
-    open_advanced(&mut world, "opencode");
-    assert!(!shows(&world, "settings.route.default-opencode"));
-    assert_eq!(
-        value(&world, &field("opencode_chat_executable")),
-        "/opt/opencode/bin/opencode"
-    );
-    assert!(!shows(
-        &world,
-        &field("default_terminal_context_window_cap_opencode")
-    ));
-    assert!(capabilities(&world, "opencode").contains(&"Context cap Unavailable".to_owned()));
-    retype(
-        &mut world,
-        &field("opencode_chat_executable"),
-        "/usr/local/bin/opencode",
-    );
-    click(&mut world, "settings.heading");
-    assert_eq!(
-        writes(&world),
-        saved(&[("opencode_chat_executable", "/usr/local/bin/opencode")])
-    );
     rest(&mut world);
 }
 

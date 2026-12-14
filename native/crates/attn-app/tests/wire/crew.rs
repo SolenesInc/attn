@@ -2465,7 +2465,7 @@ fn a_sign_in_started_in_the_crew_picker_runs_on_after_it_closes_until_it_is_left
     let mut world = World::start(daemon);
     open(&mut world);
     open_route(&mut world, "Crew launch model");
-    click(&mut world, "settings.route-picker.source.opencode.script");
+    click(&mut world, "settings.route-picker.source.opencode");
     assert_eq!(sent(&world, "chat_sign_in").len(), 1);
     shell_bound_for(&mut world, None);
     press(&mut world, Key::Escape);
@@ -2477,7 +2477,7 @@ fn a_sign_in_started_in_the_crew_picker_runs_on_after_it_closes_until_it_is_left
     );
 
     open_route(&mut world, "Crew launch model");
-    click(&mut world, "settings.route-picker.source.opencode.script");
+    click(&mut world, "settings.route-picker.source.opencode");
     assert_eq!(
         named(&world, "settings.route-picker.setup.command").as_deref(),
         Some("claude auth login"),

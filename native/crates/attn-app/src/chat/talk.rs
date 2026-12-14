@@ -358,27 +358,27 @@ fn give_back(draft: &mut TextEdit, words: impl IntoIterator<Item = String>) {
     draft.replace_text(words.collect::<Vec<_>>().join("\n\n"));
 }
 
-/// Opens the model picker of the chat of `session` on its provider's setup, while the provider
-/// needs it; whether it does.
+/// Opens the model picker of the chat of `session` on its harness's setup, while the harness's
+/// account needs it; whether it does.
 fn set_up(state: &mut State, session: &str, tx: &mut Tx) -> bool {
     if !crate::accounts::waits(state, session) {
         return false;
     }
-    let provider = crate::accounts::of_chat(state, session).map(|p| p.id);
+    let harness = crate::accounts::of_chat(&state.facts, session).map(|h| h.agent);
     let composer = (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter())
         .find(|pane| pane.is_chat() && pane.session_id == session)
         .map(|pane| composer_key(&pane.pane_id));
-    if let Some(provider) = provider
+    if let Some(harness) = harness
         && state.window.settings.route_picker.is_none()
     {
         let target = model_target(session);
-        crate::settings::open_route_picker_on(state, target, &provider, composer, tx);
+        crate::settings::open_route_picker_on(state, target, &harness, composer, tx);
     }
     true
 }
 
-/// Opens the model picker on the provider's setup as a new chat whose provider is not ready
-/// opens in front of the person.
+/// Opens the model picker on the harness's setup as a new chat whose account is not ready opens
+/// in front of the person.
 pub(super) fn set_up_new_chat(state: &mut State, session: &str, tx: &mut Tx) {
     let new = (state.facts.chats.get(session)).is_some_and(|chat| {
         (chat.rows()).all(|row| row.kind() == Some(attn_client::chat::RowKind::Notice))
@@ -1358,7 +1358,6 @@ pub(super) fn model_target(session: &str) -> RouteTarget {
                     .map(|h| RouteHarness::through(h, crate::harness::catalog::CHAT_KIND))
                     .collect(),
                 model_required: true,
-                provider: crate::accounts::of_chat(state, session).map(|p| p.id),
                 ..Rules::default()
             };
             Some((Route::new(&agent, &named, effort), rules))

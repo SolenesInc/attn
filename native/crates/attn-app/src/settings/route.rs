@@ -2,7 +2,7 @@
 //! model picker: sources, their models and the model's efforts in three columns, with a search
 //! across every source.
 
-use attn_protocol::{ChatProvider, HarnessModel};
+use attn_protocol::HarnessModel;
 use attn_ui::Frame;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Refusal, Stack};
@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use super::catalogs::{self, Catalog, Discovered, TIER_OVERRIDES};
 use crate::State;
-use crate::accounts::{Card, Harness, Provider};
+use crate::accounts::{Card, Harness};
 use crate::held_shell::Owner;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -123,9 +123,6 @@ pub(crate) struct Rules {
     /// The route always runs a model, as a running chat's does: the picker offers no harness
     /// default, its effort column keeps a Default row, and a model pick keeps the effort.
     pub(crate) model_required: bool,
-    /// The provider the route runs on, when the target knows it apart from the catalog, as a
-    /// chat does from its state.
-    pub(crate) provider: Option<String>,
     /// The providers a one-shot route offers in place of its harnesses, each with the harness
     /// that runs it.
     pub(crate) served: Vec<Served>,
@@ -600,11 +597,9 @@ struct SourceRow {
     note: Option<&'static str>,
 }
 
-/// The rows of the picker's first column for `rules`: None, then each harness, a chat harness as
-/// each provider it lists, under Terminal and Chat when a session target lists both. A chat's
-/// picker lists only chat harnesses, each one's providers under its name.
+/// The rows of the picker's first column for `rules`: None, then each harness, under Terminal and
+/// Chat when a session target lists both. A chat harness's row carries its account's setup.
 fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
-    let by_harness = !rules.harnesses.is_empty() && rules.harnesses.iter().all(|h| h.chat);
     let mut rows = Vec::new();
     if rules.allow_none {
         rows.push(SourceRow {
@@ -623,67 +618,34 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
         return rows;
     }
     for h in &rules.harnesses {
-        let unavailable = rules.require_available && !h.available;
-        let listed = state.window.accounts.listed(&harness_at(rules, &h.id));
-        let Some(listed) = listed else {
-            let discovered = catalogs::at(state, &rules.host, &h.id, h.kind(), h.discovery);
-            rows.push(SourceRow {
-                alone: !rules.model_required
-                    && (!h.model_pin
-                        || !h.discovery
-                        || discovered.error.is_some()
-                        || discovered.catalog.is_some_and(|c| c.models.is_empty())),
-                source: Source::Harness(h.id.clone()),
-                name: h.name.clone(),
-                mark: Some(crate::harness::logo::of(state, &h.id)),
-                group: Some(if by_harness {
-                    h.name.clone()
-                } else if h.chat {
-                    "Chat".to_owned()
-                } else {
-                    "Terminal".to_owned()
-                }),
-                setup: None,
-                disabled: unavailable,
-                note: (!h.available).then_some("Unavailable on this daemon"),
-            });
+        let card = (h.chat)
+            .then(|| state.window.accounts.card(&harness_at(rules, &h.id)))
+            .flatten();
+        let cannot_install = matches!(
+            card,
+            Some(Card::NotInstalled {
+                can_install: false,
+                ..
+            })
+        );
+        if cannot_install && h.id != stored.harness {
             continue;
-        };
-        let offered: Vec<(Source, Option<Card>, &ChatProvider)> = listed
-            .iter()
-            .map(|provider| {
-                let source = Source::Provider {
-                    harness: h.id.clone(),
-                    id: provider.id.clone(),
-                };
-                let card = state.window.accounts.card(&provider_of(rules, &source));
-                (source, card, provider)
-            })
-            .filter(|(_, card, provider)| {
-                !matches!(
-                    card,
-                    Some(Card::NotInstalled {
-                        can_install: false,
-                        ..
-                    })
-                ) || rules.provider.as_deref() == Some(provider.id.as_str())
-            })
-            .collect();
-        for (source, card, provider) in offered {
-            rows.push(SourceRow {
-                alone: false,
-                source,
-                name: provider.name.clone(),
-                mark: Some(crate::harness::logo::provider(
-                    state,
-                    provider.logo.as_deref(),
-                )),
-                group: Some(if by_harness { &h.name } else { "Chat" }.to_owned()),
-                setup: setup_of(card),
-                disabled: unavailable,
-                note: None,
-            });
         }
+        let discovered = catalogs::at(state, &rules.host, &h.id, h.kind(), h.discovery);
+        rows.push(SourceRow {
+            alone: !rules.model_required
+                && (!h.model_pin
+                    || !h.discovery
+                    || discovered.error.is_some()
+                    || discovered.catalog.is_some_and(|c| c.models.is_empty())),
+            source: Source::Harness(h.id.clone()),
+            name: h.name.clone(),
+            mark: Some(crate::harness::logo::of(state, &h.id)),
+            group: Some(if h.chat { "Chat" } else { "Terminal" }.to_owned()),
+            setup: setup_of(card),
+            disabled: rules.require_available && !h.available,
+            note: (!h.available).then_some("Unavailable on this daemon"),
+        });
     }
     if !stored.harness.is_empty() && !rules.harnesses.iter().any(|h| h.id == stored.harness) {
         rows.push(SourceRow {
@@ -699,7 +661,7 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
     }
     let grouped = rows.iter().any(|r| r.group.as_deref() == Some("Terminal"))
         && rows.iter().any(|r| r.group.as_deref() == Some("Chat"));
-    if !by_harness && !grouped {
+    if !grouped {
         for row in &mut rows {
             row.group = None;
         }
@@ -728,7 +690,7 @@ fn served_rows(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
             };
             SourceRow {
                 alone: false,
-                setup: setup_of(state.window.accounts.card(&provider_of(rules, &source))),
+                setup: setup_of(state.window.accounts.card(&harness_at(rules, &s.runner))),
                 source,
                 name: s.name.clone(),
                 mark: Some(crate::harness::logo::provider(state, s.logo.as_deref())),
@@ -804,14 +766,8 @@ fn stored_provider(state: &State, rules: &Rules, value: &Route) -> Option<Served
         .find(|m| m.id == value.model && !m.provider.is_empty())?
         .provider
         .clone();
-    let source = Source::Provider {
-        harness: entry.id.clone(),
-        id: id.clone(),
-    };
-    let listed = state
-        .window
-        .accounts
-        .listed_provider(&provider_of(rules, &source));
+    let listed = (state.window.accounts.listed(&harness_at(rules, &entry.id)))
+        .filter(|account| account.id == id);
     Some(Served {
         name: listed.map_or_else(|| id.clone(), |p| p.name.clone()),
         logo: listed.and_then(|p| p.logo.clone()),
@@ -827,19 +783,8 @@ fn harness_at(rules: &Rules, harness: &str) -> Harness {
     }
 }
 
-fn provider_of(rules: &Rules, source: &Source) -> Provider {
-    Provider {
-        host: rules.host.clone(),
-        agent: source.harness().to_owned(),
-        id: match source {
-            Source::Provider { id, .. } => id.clone(),
-            _ => String::new(),
-        },
-    }
-}
-
-/// The source the stored route runs from: the provider the target names, or the catalog's for
-/// the model.
+/// The source the stored route runs from: its harness, or for a one-shot route the provider its
+/// model runs on.
 fn stored_source(state: &State, rules: &Rules, value: &Route, rows: &[SourceRow]) -> Source {
     let harness = if !value.harness.is_empty() || rules.allow_none {
         value.harness.clone()
@@ -861,34 +806,7 @@ fn stored_source(state: &State, rules: &Rules, value: &Route, rows: &[SourceRow]
             .find(|r| provider.is_some() && r.source.provider() == provider.as_ref())
             .map_or(Source::Harness(harness), |r| r.source.clone());
     }
-    let providers: Vec<&Source> = rows
-        .iter()
-        .map(|r| &r.source)
-        .filter(|s| matches!(s, Source::Provider { harness: h, .. } if *h == harness))
-        .collect();
-    if providers.is_empty() {
-        return Source::Harness(harness);
-    }
-    let routed = rules.harnesses.iter().find(|h| h.id == harness);
-    let provider = rules.provider.clone().or_else(|| {
-        let routed = routed?;
-        catalogs::at(
-            state,
-            &rules.host,
-            &harness,
-            routed.kind(),
-            routed.discovery,
-        )
-        .catalog
-        .and_then(|c| c.models.iter().find(|m| m.id == value.model))
-        .map(|m| m.provider.clone())
-    });
-    providers
-        .iter()
-        .find(|s| matches!(s, Source::Provider { id, .. } if Some(id) == provider.as_ref()))
-        .or(providers.first())
-        .map(|s| (*s).clone())
-        .unwrap_or(Source::Harness(harness))
+    Source::Harness(harness)
 }
 
 /// A row of the models column: what picking it writes, and the efforts it offers.
@@ -1213,9 +1131,10 @@ impl Open<'_> {
         }
     }
 
-    /// The provider whose setup the pane shows.
-    fn setting_up(&self) -> Option<Provider> {
-        (self.setup().is_some() && !self.searching()).then(|| provider_of(self.rules, &self.source))
+    /// The chat harness whose account's setup the pane shows.
+    fn setting_up(&self) -> Option<Harness> {
+        (self.setup().is_some() && !self.searching())
+            .then(|| harness_at(self.rules, self.source.harness()))
     }
 
     /// Where the keyboard belongs: in the setup's shell while the setup has it, else in the
@@ -1709,12 +1628,12 @@ pub(super) fn toggle(state: &mut State, target: Target, opener: String, tx: &mut
     open(state, target, (None, Some(opener)), tx);
 }
 
-/// Opens the picker of `target`, on the provider `provider` of its harness when given; closing
-/// it gives the keyboard to `opener`, else to what holds it now.
+/// Opens the picker of `target`, on the harness `harness` when given; closing it gives the
+/// keyboard to `opener`, else to what holds it now.
 pub(super) fn open(
     state: &mut State,
     target: Target,
-    (provider, opener): (Option<&str>, Option<String>),
+    (harness, opener): (Option<&str>, Option<String>),
     tx: &mut Tx,
 ) {
     let opener = opener.or_else(|| {
@@ -1737,13 +1656,7 @@ pub(super) fn open(
         keys_in: FILTER.to_owned(),
     });
     let landing = with_open(state, |o| {
-        let source = match provider {
-            Some(id) => Source::Provider {
-                harness: o.source.harness().to_owned(),
-                id: id.to_owned(),
-            },
-            None => o.source.clone(),
-        };
+        let source = harness.map_or_else(|| o.source.clone(), |id| Source::Harness(id.to_owned()));
         let row = o.sources.iter().find(|r| r.source == source);
         let column = match row {
             Some(r) if r.disabled || r.source == Source::None => Column::Sources,
@@ -1763,20 +1676,27 @@ pub(super) fn open(
 }
 
 /// Asks each harness the open picker lists for its models again, so the row checked as its
-/// default follows a change made outside attn. The catalog on hand shows until the answer lands.
+/// default follows a change made outside attn, and each chat harness for its account once. The
+/// catalog on hand shows until the answer lands.
 fn refresh_catalogs(state: &mut State, tx: &mut Tx) {
     let Some((_, rules)) = picker(state).and_then(|p| (p.target.read)(state, &p.target.id)) else {
         return;
     };
-    for h in rules.harnesses.iter().filter(|h| h.discovery) {
-        catalogs::discover_at(
-            state,
-            &rules.host,
-            &h.id,
-            h.kind(),
-            !rules.model_required,
-            tx,
-        );
+    for h in &rules.harnesses {
+        if h.discovery {
+            catalogs::discover_at(
+                state,
+                &rules.host,
+                &h.id,
+                h.kind(),
+                !rules.model_required,
+                tx,
+            );
+        }
+        let at = harness_at(&rules, &h.id);
+        if h.chat && state.window.accounts.listed(&at).is_none() {
+            crate::accounts::list(state, at, false, tx);
+        }
     }
 }
 
@@ -1815,8 +1735,8 @@ fn write(state: &mut State, route: Route, tx: &mut Tx) {
     }
 }
 
-/// Takes the setup of `source`'s provider into the pane and its next step: signing in, or
-/// downloading the provider's program.
+/// Takes the setup of `source`'s account into the pane and its next step: signing in, or
+/// downloading its program.
 fn set_up(state: &mut State, source: &Source, tx: &mut Tx) {
     let Some(p) = picker_mut(state) else { return };
     p.source = Some(source.clone());
@@ -1825,7 +1745,7 @@ fn set_up(state: &mut State, source: &Source, tx: &mut Tx) {
     let Some((_, rules)) = (target.read)(state, &target.id) else {
         return;
     };
-    crate::accounts::act(state, provider_of(&rules, source), tx);
+    crate::accounts::act(state, harness_at(&rules, source.harness()), tx);
 }
 
 /// Leaves the setup for the sources, stopping what it runs.
@@ -2221,14 +2141,14 @@ fn columns(state: &State, o: &Open, scale: f32, t: &Tokens) -> El {
     line
 }
 
-/// Under the models of a provider that never says whether it is signed in, its sign-in, which
+/// Under the models of a chat harness that never says whether it is signed in, its sign-in, which
 /// shows its setup in their place while it runs.
 fn unconfirmed_sign_in(state: &State, o: &Open, t: &Tokens) -> Option<El> {
-    let Source::Provider { .. } = &o.source else {
+    let Source::Harness(id) = &o.source else {
         return None;
     };
-    let provider = provider_of(o.rules, &o.source);
-    let listed = state.window.accounts.listed_provider(&provider)?;
+    let provider = harness_at(o.rules, id);
+    let listed = state.window.accounts.listed(&provider)?;
     if listed.status != "unconfirmed" {
         return None;
     }
@@ -2494,7 +2414,7 @@ fn found_rows(o: &Open, t: &Tokens) -> Vec<El> {
 
 /// The setup of `provider` in place of its models and efforts, and for a route that can fall back
 /// to its harness's default, the button that writes the default instead.
-fn setup_pane(state: &State, o: &Open, provider: &Provider, scale: f32, t: &Tokens) -> El {
+fn setup_pane(state: &State, o: &Open, provider: &Harness, scale: f32, t: &Tokens) -> El {
     let place = crate::setup::Place {
         key: SETUP,
         draws_shell: true,
@@ -2528,15 +2448,15 @@ fn setup_pane(state: &State, o: &Open, provider: &Provider, scale: f32, t: &Toke
         )
 }
 
-/// The setup shown in the open picker's pane, by its key, with its provider.
-pub(crate) fn setup_shown(state: &State) -> Option<(String, Provider)> {
+/// The setup shown in the open picker's pane, by its key, with its chat harness.
+pub(crate) fn setup_shown(state: &State) -> Option<(String, Harness)> {
     with_open(state, |o| o.setting_up())
         .flatten()
         .map(|provider| (SETUP.to_owned(), provider))
 }
 
-/// The provider whose setup the picker shows while it picks a route other than a chat's.
-pub(crate) fn setup_outside_chat(state: &State) -> Option<Provider> {
+/// The chat harness whose setup the picker shows while it picks a route other than a chat's.
+pub(crate) fn setup_outside_chat(state: &State) -> Option<Harness> {
     let p = picker(state)?;
     if crate::chat::session_of_target(&p.target.id).is_some() {
         return None;

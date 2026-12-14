@@ -70,6 +70,11 @@ impl<'a> Machines<'a> {
             .unwrap_or_else(|| this_machine_title().to_owned())
     }
 
+    /// The machine `host` names as a sentence says it: by name, or "this Mac" for this one.
+    pub(crate) fn place(&self, host: Option<&str>) -> String {
+        self.away(host).unwrap_or_else(|| this_machine().to_owned())
+    }
+
     /// Where the home runs, as a sentence says it: the home's machine by name, or "this machine".
     pub(crate) fn home_place(&self) -> String {
         self.away(None).unwrap_or_else(|| "this machine".to_owned())

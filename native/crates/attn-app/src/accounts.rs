@@ -1,6 +1,6 @@
-//! What the window knows of the accounts of chat harnesses' providers, from the daemon's last
-//! answers: the providers each machine's harness lists, and the setup running for each
-//! provider. The model picker and Settings → Agents draw each provider's setup from it.
+//! What the window knows of the account of each harness that runs in a chat, on each machine,
+//! from the daemon's last answers, and the setup running for each. The model picker and
+//! Settings → Chat draw each harness's setup from it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -15,29 +15,15 @@ use crate::State;
 use crate::held_shell::{self, Owner};
 use crate::requests::Answer;
 
-/// A chat harness on one machine: `host` is empty for the home.
+/// A harness's chat adapter on one machine, whose one account it signs in to: `host` is empty for
+/// the home.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Harness {
     pub(crate) host: String,
     pub(crate) agent: String,
 }
 
-/// One provider of a chat harness on one machine.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct Provider {
-    pub(crate) host: String,
-    pub(crate) agent: String,
-    pub(crate) id: String,
-}
-
-impl Provider {
-    pub(crate) fn harness(&self) -> Harness {
-        Harness {
-            host: self.host.clone(),
-            agent: self.agent.clone(),
-        }
-    }
-
+impl Harness {
     pub(crate) fn shell(&self) -> Owner {
         Owner::SignIn {
             host: self.host.clone(),
@@ -48,26 +34,26 @@ impl Provider {
 
 #[derive(Default)]
 pub(crate) struct Accounts {
-    listed: HashMap<Harness, Vec<ChatProvider>>,
+    listed: HashMap<Harness, ChatProvider>,
     listing: HashSet<Harness>,
     /// The harnesses whose listing the daemon refused, with how many times their machine's
     /// reach had changed when asked; asked again once it changes again.
     refused: HashMap<Harness, u64>,
-    /// The reach of each machine asked for its providers, as last seen, with how many times it
+    /// The reach of each machine asked for its accounts, as last seen, with how many times it
     /// changed since.
     reaches: HashMap<String, (Reach, u64)>,
-    signing: HashMap<Provider, Signing>,
-    /// The providers whose running sign-in is a sign-out the person runs in a terminal.
-    signing_out: HashSet<Provider>,
+    signing: HashMap<Harness, Signing>,
+    /// The harnesses whose running sign-in is a sign-out the person runs in a terminal.
+    signing_out: HashSet<Harness>,
     /// The sign-ins a model picker outside any chat started: they run until they end or the
     /// person cancels them.
-    kept: HashSet<Provider>,
-    installs: HashMap<Provider, Install>,
-    /// The last end row that said each chat's provider signed it out, by session.
+    kept: HashSet<Harness>,
+    installs: HashMap<Harness, Install>,
+    /// The last end row that said each chat's harness signed it out, by session.
     signed_out: HashMap<String, String>,
-    /// What failed of each provider's last sign-out or remove, and why, until the next action on
+    /// What failed of each harness's last sign-out or remove, and why, until the next action on
     /// it.
-    failed: HashMap<Provider, String>,
+    failed: HashMap<Harness, String>,
     /// Counts each change to what the setups show.
     pub(crate) revision: u64,
 }
@@ -88,17 +74,17 @@ enum Install {
     Failed(String),
 }
 
-/// The step a provider's setup stands at; none while the provider is ready or not listed yet.
+/// The step a harness's setup stands at; none while the harness is ready or not listed yet.
 pub(crate) enum Card<'a> {
     SignedOut,
     Starting,
-    /// The sign-in runs `command` in a shell on the provider's machine.
+    /// The sign-in runs `command` in a shell on the harness's machine.
     Shell {
         command: &'a [String],
     },
     Checking,
     Failed(&'a str),
-    /// The provider's program is not on the machine; `can_install` when attn can download it.
+    /// The harness's program is not on the machine; `can_install` when attn can download it.
     NotInstalled {
         can_install: bool,
         message: Option<&'a str>,
@@ -110,50 +96,41 @@ pub(crate) enum Card<'a> {
 }
 
 impl Accounts {
-    /// The providers `harness` listed last, once it answered.
-    pub(crate) fn listed(&self, harness: &Harness) -> Option<&[ChatProvider]> {
-        self.listed.get(harness).map(Vec::as_slice)
+    /// The account `harness` answered last, once it answered.
+    pub(crate) fn listed(&self, harness: &Harness) -> Option<&ChatProvider> {
+        self.listed.get(harness)
     }
 
-    /// What the harness of `provider` listed of it.
-    pub(crate) fn listed_provider(&self, provider: &Provider) -> Option<&ChatProvider> {
-        self.provider(provider)
-    }
-
-    /// The providers whose sign-in runs its command in a shell now.
-    pub(crate) fn in_shells(&self) -> impl Iterator<Item = &Provider> {
+    /// The harnesses whose sign-in runs its command in a shell now.
+    pub(crate) fn in_shells(&self) -> impl Iterator<Item = &Harness> {
         (self.signing.iter())
             .filter(|(_, signing)| matches!(signing, Signing::Waiting(_)))
-            .map(|(provider, _)| provider)
+            .map(|(harness, _)| harness)
     }
 
-    /// The hashes of the marks of every provider listed.
+    /// The hashes of the marks of every harness listed.
     pub(crate) fn logos(&self) -> impl Iterator<Item = &str> {
-        (self.listed.values().flatten()).filter_map(|p| p.logo.as_deref())
+        (self.listed.values()).filter_map(|p| p.logo.as_deref())
     }
 
-    fn provider(&self, provider: &Provider) -> Option<&ChatProvider> {
-        (self.listed.get(&provider.harness())?.iter()).find(|p| p.id == provider.id)
-    }
-
-    pub(crate) fn card(&self, provider: &Provider) -> Option<Card<'_>> {
-        match (self.signing.get(provider), self.installs.get(provider)) {
+    pub(crate) fn card(&self, harness: &Harness) -> Option<Card<'_>> {
+        match (self.signing.get(harness), self.installs.get(harness)) {
             (Some(Signing::Starting), _) => Some(Card::Starting),
             (Some(Signing::Waiting(sign_in)), _) => Some(Card::Shell {
                 command: sign_in.command.as_deref().unwrap_or_default(),
             }),
             (Some(Signing::Ending(_)), _) => Some(Card::Checking),
             (Some(Signing::Failed(why)), _) => Some(Card::Failed(why)),
-            (None, Some(Install::Running { refused })) if !self.updating(provider) => {
+            (None, Some(Install::Running { refused })) if !self.updating(harness) => {
                 Some(Card::Installing {
                     refused: refused.as_deref(),
                 })
             }
-            (None, Some(Install::Failed(why))) if !self.updating(provider) => {
+            (None, Some(Install::Failed(why))) if !self.updating(harness) => {
                 Some(Card::InstallFailed(why))
             }
             (None, _) => {
-                let listed = self.provider(provider)?;
+                let listed = self.listed(harness)?;
                 match listed.status.as_str() {
                     "signed_out" => Some(Card::SignedOut),
                     "not_installed" => Some(Card::NotInstalled {
@@ -166,54 +143,48 @@ impl Accounts {
         }
     }
 
-    /// What failed of the last sign-out or remove of `provider`, and why.
-    pub(crate) fn failure(&self, provider: &Provider) -> Option<&str> {
-        self.failed.get(provider).map(String::as_str)
+    /// What failed of the last sign-out or remove of `harness`, and why.
+    pub(crate) fn failure(&self, harness: &Harness) -> Option<&str> {
+        self.failed.get(harness).map(String::as_str)
     }
 
-    /// Whether the install of `provider` updates a program it runs, which its chats keep using
+    /// Whether the install of `harness` updates a program it runs, which its chats keep using
     /// meanwhile, rather than fetching a missing one.
-    pub(crate) fn updating(&self, provider: &Provider) -> bool {
-        self.installs.contains_key(provider)
+    pub(crate) fn updating(&self, harness: &Harness) -> bool {
+        self.installs.contains_key(harness)
             && self
-                .provider(provider)
+                .listed(harness)
                 .is_some_and(|listed| listed.status != "not_installed")
     }
 
-    /// Whether the sign-in running for `provider` signs it out.
-    pub(crate) fn signing_out(&self, provider: &Provider) -> bool {
-        self.signing_out.contains(provider)
+    /// Whether the sign-in running for `harness` signs it out.
+    pub(crate) fn signing_out(&self, harness: &Harness) -> bool {
+        self.signing_out.contains(harness)
     }
 
-    /// What `provider` is called, as its harness names it once listed.
-    pub(crate) fn name<'a>(&'a self, provider: &'a Provider) -> &'a str {
-        self.provider(provider)
-            .map_or(provider.id.as_str(), |listed| listed.name.as_str())
+    /// What `harness` is called, as its account names it once answered.
+    pub(crate) fn name<'a>(&'a self, harness: &'a Harness) -> &'a str {
+        self.listed(harness)
+            .map_or(harness.agent.as_str(), |listed| listed.name.as_str())
     }
 
-    fn end_sign_in(&mut self, provider: &Provider) {
-        self.signing.remove(provider);
-        self.signing_out.remove(provider);
-        self.kept.remove(provider);
+    fn end_sign_in(&mut self, harness: &Harness) {
+        self.signing.remove(harness);
+        self.signing_out.remove(harness);
+        self.kept.remove(harness);
     }
 
-    /// Takes `provider` as ready once its sign-in succeeded, until the listing read again says
+    /// Takes `harness` as ready once its sign-in succeeded, until the listing read again says
     /// how it stands.
-    fn ready(&mut self, provider: &Provider, account: Option<String>) {
-        let listed = (self.listed.get_mut(&provider.harness()))
-            .and_then(|providers| providers.iter_mut().find(|p| p.id == provider.id));
-        if let Some(listed) = listed {
+    fn ready(&mut self, harness: &Harness, account: Option<String>) {
+        if let Some(listed) = self.listed.get_mut(harness) {
             listed.status = "ready".into();
             listed.account = account.or(listed.account.take());
         }
     }
 
-    fn keep(&mut self, harness: Harness, provider: ChatProvider) {
-        let providers = self.listed.entry(harness).or_default();
-        match providers.iter_mut().find(|p| p.id == provider.id) {
-            Some(listed) => *listed = provider,
-            None => providers.push(provider),
-        }
+    fn keep(&mut self, harness: Harness, account: ChatProvider) {
+        self.listed.insert(harness, account);
     }
 
     fn changed(&mut self) {
@@ -227,7 +198,7 @@ fn accounts(state: &mut State) -> &mut Accounts {
 
 /// The harness of the chat of `session` on the chat's machine, once the chat says the model it
 /// runs on.
-fn harness_of_chat(facts: &attn_client::Facts, session: &str) -> Option<Harness> {
+pub(crate) fn of_chat(facts: &attn_client::Facts, session: &str) -> Option<Harness> {
     let chat = facts.chats.get(session)?;
     let named = chat.state()?.get("model")?.get("harness")?.as_str()?;
     let session = facts.sessions.iter().find(|s| s.id == session)?;
@@ -237,51 +208,41 @@ fn harness_of_chat(facts: &attn_client::Facts, session: &str) -> Option<Harness>
     })
 }
 
-/// The provider the chat of `session` asks: the one its harness lists, on the chat's machine.
-pub(crate) fn of_chat(state: &State, session: &str) -> Option<Provider> {
-    let harness = harness_of_chat(&state.facts, session)?;
-    let id = state.window.accounts.listed(&harness)?.first()?.id.clone();
-    Some(Provider {
-        host: harness.host,
-        agent: harness.agent,
-        id,
-    })
-}
-
-/// Whether the chat of `session` waits on its provider's setup before it takes words.
+/// Whether the chat of `session` waits on its harness's setup before it takes words.
 pub(crate) fn waits(state: &State, session: &str) -> bool {
-    of_chat(state, session).is_some_and(|provider| state.window.accounts.card(&provider).is_some())
+    of_chat(&state.facts, session)
+        .is_some_and(|harness| state.window.accounts.card(&harness).is_some())
 }
 
-/// The setup's next step for `provider`, as its main button or Return takes it: signing in, or
-/// downloading the provider's program.
-pub(crate) fn act(state: &mut State, provider: Provider, tx: &mut Tx) {
-    match state.window.accounts.card(&provider) {
-        Some(Card::SignedOut | Card::Failed(_)) => sign_in(state, provider, tx),
+/// The setup's next step for `harness`, as its main button or Return takes it: signing in, or
+/// downloading the harness's program.
+pub(crate) fn act(state: &mut State, harness: Harness, tx: &mut Tx) {
+    match state.window.accounts.card(&harness) {
+        Some(Card::SignedOut | Card::Failed(_)) => sign_in(state, harness, tx),
         Some(
             Card::NotInstalled {
                 can_install: true, ..
             }
             | Card::InstallFailed(_),
-        ) => install(state, provider, tx),
+        ) => install(state, harness, tx),
         _ => {}
     }
 }
 
-/// Stops what the setup of `provider` runs: its sign-in and shell, or its download.
-pub(crate) fn stop(state: &mut State, provider: &Provider, tx: &mut Tx) {
-    match state.window.accounts.card(provider) {
-        Some(Card::Starting | Card::Shell { .. }) => cancel(state, provider, tx),
-        Some(Card::Installing { refused: None }) => cancel_install(state, provider.clone(), tx),
+/// Stops what the setup of `harness` runs: its sign-in and shell, or its download.
+pub(crate) fn stop(state: &mut State, harness: &Harness, tx: &mut Tx) {
+    match state.window.accounts.card(harness) {
+        Some(Card::Starting | Card::Shell { .. }) => cancel(state, harness, tx),
+        Some(Card::Installing { refused: None }) => cancel_install(state, harness.clone(), tx),
         _ => {}
     }
 }
 
 /// Whether the app is connected, and how the outpost `host` names is reached: what a refused
 /// listing waits to change.
-type Reach = (bool, Option<String>);
+pub(crate) type Reach = (bool, Option<String>);
 
-fn reach(facts: &attn_client::Facts, host: &str) -> Reach {
+pub(crate) fn reach(facts: &attn_client::Facts, host: &str) -> Reach {
     let outpost = (facts.outposts.iter()).find(|outpost| outpost.id == host);
     (
         facts.connection == attn_client::Connection::Connected,
@@ -319,7 +280,7 @@ pub(crate) fn forget_refusals(state: &mut State) {
     });
 }
 
-/// Asks the providers of `harness` once at a time; `refresh` reads their accounts again.
+/// Asks `harness` for its account once at a time; `refresh` reads it again.
 pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
     if state.facts.connection != attn_client::Connection::Connected
         || !refresh && state.window.accounts.refused.contains_key(&harness)
@@ -343,9 +304,11 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
                 accounts(state).listing.remove(&harness);
                 return;
             }
-            let listed = answer.parse::<ChatProvidersResultMessage>();
+            let account = (answer.parse::<ChatProvidersResultMessage>())
+                .filter(|l| l.success)
+                .and_then(|l| l.providers?.into_iter().next());
             accounts(state).listing.remove(&harness);
-            let Some(listed) = listed.filter(|l| l.success) else {
+            let Some(account) = account else {
                 let now = (state.window.accounts).reach_changes(&state.facts, &harness.host);
                 if now == asked_under {
                     accounts(state).refused.insert(harness, asked_under);
@@ -356,9 +319,7 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
             };
             let accounts = accounts(state);
             accounts.refused.remove(&harness);
-            accounts
-                .listed
-                .insert(harness.clone(), listed.providers.unwrap_or_default());
+            accounts.listed.insert(harness.clone(), account);
             accounts.changed();
             if refresh {
                 crate::settings::discover_models_at(
@@ -377,19 +338,19 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
     );
 }
 
-/// Signs `provider` out on its machine, or starts the sign-out the person runs in its sign-in
-/// shell; the answer lists the harness's providers as they are after, or says why the home
-/// refused, which the provider's row then shows.
-pub(crate) fn sign_out(state: &mut State, provider: Provider, tx: &mut Tx) {
+/// Signs `harness` out on its machine, or starts the sign-out the person runs in its sign-in
+/// shell; the answer gives the account as it is after, or says why the home refused, which the
+/// harness's row then shows.
+pub(crate) fn sign_out(state: &mut State, harness: Harness, tx: &mut Tx) {
     let message = ChatSignOutMessage {
         request_id: state.next_request_id(),
-        host: provider.host.clone(),
-        agent: provider.agent.clone(),
+        host: harness.host.clone(),
+        agent: harness.agent.clone(),
         ..ChatSignOutMessage::new()
     };
-    ask_providers(
+    ask_account(
         state,
-        provider,
+        harness,
         "Sign out",
         message.request_id.clone(),
         &message,
@@ -397,18 +358,18 @@ pub(crate) fn sign_out(state: &mut State, provider: Provider, tx: &mut Tx) {
     );
 }
 
-/// Deletes the program of `provider` that attn downloaded onto its machine; the answer lists the
-/// harness's providers as they are after, or says why the home refused.
-pub(crate) fn remove(state: &mut State, provider: Provider, tx: &mut Tx) {
+/// Deletes the program of `harness` that attn downloaded onto its machine; the answer gives the
+/// account as it is after, or says why the home refused.
+pub(crate) fn remove(state: &mut State, harness: Harness, tx: &mut Tx) {
     let message = ChatRemoveMessage {
         request_id: state.next_request_id(),
-        host: provider.host.clone(),
-        agent: provider.agent.clone(),
+        host: harness.host.clone(),
+        agent: harness.agent.clone(),
         ..ChatRemoveMessage::new()
     };
-    ask_providers(
+    ask_account(
         state,
-        provider,
+        harness,
         "Remove",
         message.request_id.clone(),
         &message,
@@ -416,18 +377,18 @@ pub(crate) fn remove(state: &mut State, provider: Provider, tx: &mut Tx) {
     );
 }
 
-/// Asks `message` of the home for `provider`, which answers the providers of its harness: a
-/// refusal says on the provider's row that `action` failed, and a sign-out to run in a terminal
-/// runs in the provider's sign-in shell.
-fn ask_providers(
+/// Asks `message` of the home for `harness`, which answers with its account: a
+/// refusal says on the harness's row that `action` failed, and a sign-out to run in a terminal
+/// runs in the harness's sign-in shell.
+fn ask_account(
     state: &mut State,
-    provider: Provider,
+    harness: Harness,
     action: &'static str,
     request: String,
     message: &impl serde::Serialize,
     tx: &mut Tx,
 ) {
-    if accounts(state).failed.remove(&provider).is_some() {
+    if accounts(state).failed.remove(&harness).is_some() {
         accounts(state).changed();
     }
     state.ask_as(
@@ -437,13 +398,14 @@ fn ask_providers(
             let accounts = accounts(state);
             match answer.parse::<ChatProvidersResultMessage>() {
                 Some(listed) if listed.success => {
-                    (accounts.listed)
-                        .insert(provider.harness(), listed.providers.unwrap_or_default());
+                    if let Some(account) = listed.providers.into_iter().flatten().next() {
+                        accounts.listed.insert(harness.clone(), account);
+                    }
                     if let Some(sign_out) = listed.sign_out {
-                        accounts.end_sign_in(&provider);
-                        accounts.signing_out.insert(provider.clone());
+                        accounts.end_sign_in(&harness);
+                        accounts.signing_out.insert(harness.clone());
                         accounts.changed();
-                        wait_in_shell(state, provider, sign_out, tx);
+                        wait_in_shell(state, harness, sign_out, tx);
                         return;
                     }
                 }
@@ -451,7 +413,7 @@ fn ask_providers(
                     let why = answer.outcome().err().unwrap_or_default();
                     accounts
                         .failed
-                        .insert(provider, format!("{action} failed: {why}"));
+                        .insert(harness, format!("{action} failed: {why}"));
                 }
             }
             accounts.changed();
@@ -460,31 +422,31 @@ fn ask_providers(
     );
 }
 
-/// The sign-in or sign-out of `provider` waits on `sign_in`'s command, which its sign-in shell
+/// The sign-in or sign-out of `harness` waits on `sign_in`'s command, which its sign-in shell
 /// runs.
-fn wait_in_shell(state: &mut State, provider: Provider, sign_in: ChatSignIn, tx: &mut Tx) {
+fn wait_in_shell(state: &mut State, harness: Harness, sign_in: ChatSignIn, tx: &mut Tx) {
     let command = (sign_in.command.as_ref()).map(|command| typed(command, sign_in.env.as_ref()));
-    (accounts(state).signing).insert(provider.clone(), Signing::Waiting(sign_in));
+    (accounts(state).signing).insert(harness.clone(), Signing::Waiting(sign_in));
     accounts(state).changed();
     if let Some(command) = command
-        && held_shell::held(state, &provider.shell()).is_none()
+        && held_shell::held(state, &harness.shell()).is_none()
     {
-        open_shell(state, &provider, command, tx);
+        open_shell(state, &harness, command, tx);
     }
 }
 
-/// Downloads the program of `provider` onto its machine; the answer comes once the install
-/// ended, with the provider as it is after.
-pub(crate) fn install(state: &mut State, provider: Provider, tx: &mut Tx) {
+/// Downloads the program of `harness` onto its machine; the answer comes once the install
+/// ended, with the harness as it is after.
+pub(crate) fn install(state: &mut State, harness: Harness, tx: &mut Tx) {
     let message = ChatInstallMessage {
         request_id: state.next_request_id(),
-        host: provider.host.clone(),
-        agent: provider.agent.clone(),
+        host: harness.host.clone(),
+        agent: harness.agent.clone(),
         ..ChatInstallMessage::new()
     };
     let running = Install::Running { refused: None };
-    accounts(state).failed.remove(&provider);
-    accounts(state).installs.insert(provider.clone(), running);
+    accounts(state).failed.remove(&harness);
+    accounts(state).installs.insert(harness.clone(), running);
     accounts(state).changed();
     state.ask_as(
         message.request_id.clone(),
@@ -493,7 +455,7 @@ pub(crate) fn install(state: &mut State, provider: Provider, tx: &mut Tx) {
             let result = answer.parse::<ChatInstallResultMessage>();
             let accounts = accounts(state);
             if let Some(listed) = result.as_ref().and_then(|r| r.provider.clone()) {
-                accounts.keep(provider.harness(), listed);
+                accounts.keep(harness.clone(), listed);
             }
             let ended = match (answer.outcome(), result.and_then(|r| r.install)) {
                 (Err(why), _) => Some(why),
@@ -502,16 +464,16 @@ pub(crate) fn install(state: &mut State, provider: Provider, tx: &mut Tx) {
                 }
                 (Ok(_), _) => None,
             };
-            let updating = accounts.updating(&provider);
-            accounts.installs.remove(&provider);
+            let updating = accounts.updating(&harness);
+            accounts.installs.remove(&harness);
             match ended {
                 Some(why) if updating => {
                     accounts
                         .failed
-                        .insert(provider, format!("Update failed: {why}"));
+                        .insert(harness, format!("Update failed: {why}"));
                 }
                 Some(why) => {
-                    accounts.installs.insert(provider, Install::Failed(why));
+                    accounts.installs.insert(harness, Install::Failed(why));
                 }
                 None => {}
             }
@@ -521,13 +483,13 @@ pub(crate) fn install(state: &mut State, provider: Provider, tx: &mut Tx) {
     );
 }
 
-/// Asks the home to cancel the install of `provider`, which ends once the install answers; a
+/// Asks the home to cancel the install of `harness`, which ends once the install answers; a
 /// refused cancel says why on the card.
-pub(crate) fn cancel_install(state: &mut State, provider: Provider, tx: &mut Tx) {
+pub(crate) fn cancel_install(state: &mut State, harness: Harness, tx: &mut Tx) {
     let message = ChatInstallMessage {
         request_id: state.next_request_id(),
-        host: provider.host.clone(),
-        agent: provider.agent.clone(),
+        host: harness.host.clone(),
+        agent: harness.agent.clone(),
         cancel: Some(true),
         ..ChatInstallMessage::new()
     };
@@ -538,8 +500,7 @@ pub(crate) fn cancel_install(state: &mut State, provider: Provider, tx: &mut Tx)
             let Err(why) = answer.outcome() else {
                 return;
             };
-            if let Some(Install::Running { refused }) = accounts(state).installs.get_mut(&provider)
-            {
+            if let Some(Install::Running { refused }) = accounts(state).installs.get_mut(&harness) {
                 *refused = Some(why);
                 accounts(state).changed();
             }
@@ -548,12 +509,12 @@ pub(crate) fn cancel_install(state: &mut State, provider: Provider, tx: &mut Tx)
     );
 }
 
-/// Lists, once, the providers of each chat shown; lists again those whose chat a sign-out
-/// ended; ends the sign-in shells of providers that read ready.
+/// Asks, once, the account of each chat's harness shown; asks again those whose chat a sign-out
+/// ended; ends the sign-in shells of accounts that read ready.
 pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
     forget_refusals(state);
     for session in shown {
-        let Some(harness) = harness_of_chat(&state.facts, session) else {
+        let Some(harness) = of_chat(&state.facts, session) else {
             continue;
         };
         if !state.window.accounts.listed.contains_key(&harness) {
@@ -570,7 +531,7 @@ pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
             Some(row) if known.as_ref() != Some(&row) => {
                 accounts(state).signed_out.insert(session.clone(), row);
                 accounts(state).changed();
-                list(state, harness, true, tx);
+                list(state, harness.clone(), true, tx);
             }
             None if known.is_some() => {
                 accounts(state).signed_out.remove(session.as_str());
@@ -578,13 +539,10 @@ pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
             }
             _ => {}
         }
-        let Some(provider) = of_chat(state, session) else {
-            continue;
-        };
-        let left = matches!(state.window.accounts.card(&provider), Some(Card::SignedOut))
-            && held_shell::held(state, &provider.shell()).is_some();
+        let left = matches!(state.window.accounts.card(&harness), Some(Card::SignedOut))
+            && held_shell::held(state, &harness.shell()).is_some();
         if left {
-            let shell = provider.shell();
+            let shell = harness.shell();
             held_shell::close(state, |owner| *owner == shell, tx);
         }
     }
@@ -593,12 +551,12 @@ pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
 }
 
 /// A sign-in that neither a chat on the window's desktops nor the model picker's setup asks for
-/// any more, as when its tile closed, ends while Settings → Agents does not show it: a waiting
-/// flow holds the provider's sign-in server until it is cancelled. A sign-in a picker outside
+/// any more, as when its tile closed, ends while Settings → Chat does not show it: a waiting
+/// flow holds the harness's sign-in server until it is cancelled. A sign-in a picker outside
 /// any chat started runs on.
 pub(crate) fn end_unasked(state: &mut State, tx: &mut Tx) {
     if state.facts.connection != attn_client::Connection::Connected
-        || crate::settings::accounts::open(state)
+        || crate::settings::chat::open(state)
     {
         return;
     }
@@ -610,18 +568,18 @@ pub(crate) fn end_unasked(state: &mut State, tx: &mut Tx) {
             host: session.host.clone().unwrap_or_default(),
             agent: session.agent.clone(),
         })
-        .chain(crate::settings::route::setup_shown(state).map(|(_, provider)| provider.harness()))
+        .chain(crate::settings::route::setup_shown(state).map(|(_, harness)| harness))
         .collect();
-    let unasked: Vec<Provider> = (state.window.accounts.signing.iter())
-        .filter(|(provider, signing)| {
+    let unasked: Vec<Harness> = (state.window.accounts.signing.iter())
+        .filter(|(harness, signing)| {
             !matches!(signing, Signing::Starting | Signing::Ending(_))
-                && !asked.contains(&provider.harness())
-                && !state.window.accounts.kept.contains(*provider)
+                && !asked.contains(*harness)
+                && !state.window.accounts.kept.contains(*harness)
         })
-        .map(|(provider, _)| provider.clone())
+        .map(|(harness, _)| harness.clone())
         .collect();
-    for provider in unasked {
-        cancel(state, &provider, tx);
+    for harness in unasked {
+        cancel(state, &harness, tx);
     }
 }
 
@@ -636,60 +594,52 @@ fn signed_out_row(state: &State, session: &str) -> Option<String> {
 
 fn follow_ready(state: &mut State, tx: &mut Tx) {
     let accounts = &state.window.accounts;
-    let ready: Vec<Provider> = (accounts.listed.iter())
-        .flat_map(|(harness, providers)| {
-            (providers.iter())
-                .filter(|p| p.status == "ready")
-                .map(|p| Provider {
-                    host: harness.host.clone(),
-                    agent: harness.agent.clone(),
-                    id: p.id.clone(),
-                })
-        })
-        .filter(|provider| !accounts.signing_out(provider))
+    let ready: Vec<Harness> = (accounts.listed.iter())
+        .filter(|(harness, account)| account.status == "ready" && !accounts.signing_out(harness))
+        .map(|(harness, _)| harness.clone())
         .collect();
     held_shell::close(
         state,
-        |owner| ready.iter().any(|provider| provider.shell() == *owner),
+        |owner| ready.iter().any(|harness| harness.shell() == *owner),
         tx,
     );
 }
 
-/// Starts signing in to `provider`, or picks up the sign-in already running for it.
-pub(crate) fn sign_in(state: &mut State, provider: Provider, tx: &mut Tx) {
-    accounts(state).end_sign_in(&provider);
-    accounts(state).failed.remove(&provider);
+/// Starts signing in to `harness`, or picks up the sign-in already running for it.
+pub(crate) fn sign_in(state: &mut State, harness: Harness, tx: &mut Tx) {
+    accounts(state).end_sign_in(&harness);
+    accounts(state).failed.remove(&harness);
     accounts(state)
         .signing
-        .insert(provider.clone(), Signing::Starting);
-    if crate::settings::route::setup_outside_chat(state).as_ref() == Some(&provider) {
-        accounts(state).kept.insert(provider.clone());
+        .insert(harness.clone(), Signing::Starting);
+    if crate::settings::route::setup_outside_chat(state).as_ref() == Some(&harness) {
+        accounts(state).kept.insert(harness.clone());
     }
     accounts(state).changed();
     let message = ChatSignInMessage {
         request_id: state.next_request_id(),
-        host: provider.host.clone(),
-        agent: provider.agent.clone(),
+        host: harness.host.clone(),
+        agent: harness.agent.clone(),
         ..ChatSignInMessage::new()
     };
     state.ask_as(
         message.request_id.clone(),
         &message,
-        move |state: &mut State, answer: Answer, tx: &mut Tx| signed(state, provider, answer, tx),
+        move |state: &mut State, answer: Answer, tx: &mut Tx| signed(state, harness, answer, tx),
         tx,
     );
 }
 
-/// What the sign-in of `provider` stands at, as the daemon answered.
-fn signed(state: &mut State, provider: Provider, answer: Answer, tx: &mut Tx) {
-    if !state.window.accounts.signing.contains_key(&provider) {
+/// What the sign-in of `harness` stands at, as the daemon answered.
+fn signed(state: &mut State, harness: Harness, answer: Answer, tx: &mut Tx) {
+    if !state.window.accounts.signing.contains_key(&harness) {
         return;
     }
     let result = answer.parse::<ChatSignInResultMessage>();
     let signed_in = (result.as_ref().and_then(|r| r.sign_in.as_ref()))
         .filter(|sign_in| sign_in.phase == "succeeded")
         .map(|sign_in| sign_in.message.clone());
-    let signing_out = state.window.accounts.signing_out(&provider);
+    let signing_out = state.window.accounts.signing_out(&harness);
     let mut refused = None;
     let next = match (answer.outcome(), result.and_then(|r| r.sign_in)) {
         (Err(why), _) if signing_out => {
@@ -723,34 +673,34 @@ fn signed(state: &mut State, provider: Provider, answer: Answer, tx: &mut Tx) {
     };
     match next {
         Some(next) => {
-            accounts(state).signing.insert(provider.clone(), next);
+            accounts(state).signing.insert(harness.clone(), next);
         }
         None => {
-            accounts(state).end_sign_in(&provider);
-            list(state, provider.harness(), true, tx);
+            accounts(state).end_sign_in(&harness);
+            list(state, harness.clone(), true, tx);
         }
     }
     if let Some(account) = signed_in {
-        accounts(state).ready(&provider, account);
+        accounts(state).ready(&harness, account);
     }
     if let Some(why) = refused {
-        (accounts(state).failed).insert(provider.clone(), format!("Sign out failed: {why}"));
+        (accounts(state).failed).insert(harness.clone(), format!("Sign out failed: {why}"));
     }
     accounts(state).changed();
     match shell {
-        Some(command) if held_shell::held(state, &provider.shell()).is_none() => {
-            open_shell(state, &provider, command, tx)
+        Some(command) if held_shell::held(state, &harness.shell()).is_none() => {
+            open_shell(state, &harness, command, tx)
         }
         Some(_) => {}
-        None => held_shell::close(state, |owner| *owner == provider.shell(), tx),
+        None => held_shell::close(state, |owner| *owner == harness.shell(), tx),
     }
 }
 
-fn open_shell(state: &mut State, provider: &Provider, command: String, tx: &mut Tx) {
+fn open_shell(state: &mut State, harness: &Harness, command: String, tx: &mut Tx) {
     let spawn = SpawnSessionMessage {
         id: uuid::Uuid::new_v4().to_string(),
         agent: "shell".into(),
-        host: Some(provider.host.clone()).filter(|host| !host.is_empty()),
+        host: Some(harness.host.clone()).filter(|host| !host.is_empty()),
         cwd: "~".into(),
         typed: Some(command),
         cols: 80,
@@ -758,7 +708,7 @@ fn open_shell(state: &mut State, provider: &Provider, command: String, tx: &mut 
         profile_id: state.facts.profiles.selected.clone(),
         ..SpawnSessionMessage::new()
     };
-    held_shell::open(state, provider.shell(), spawn, tx);
+    held_shell::open(state, harness.shell(), spawn, tx);
 }
 
 /// The line the sign-in shell types: the command with its environment, each word quoted for a
@@ -786,8 +736,8 @@ enum Reply {
     Cancel,
 }
 
-fn answer(state: &mut State, provider: &Provider, reply: Reply, tx: &mut Tx) {
-    let flow = match state.window.accounts.signing.get(provider) {
+fn answer(state: &mut State, harness: &Harness, reply: Reply, tx: &mut Tx) {
+    let flow = match state.window.accounts.signing.get(harness) {
         Some(Signing::Waiting(sign_in) | Signing::Ending(sign_in)) => sign_in.flow.clone(),
         _ => return,
     };
@@ -797,14 +747,14 @@ fn answer(state: &mut State, provider: &Provider, reply: Reply, tx: &mut Tx) {
     };
     let message = ChatSignInAnswerMessage {
         request_id: state.next_request_id(),
-        host: provider.host.clone(),
-        agent: provider.agent.clone(),
+        host: harness.host.clone(),
+        agent: harness.agent.clone(),
         flow,
         exited,
         cancel,
         ..ChatSignInAnswerMessage::new()
     };
-    let answered = provider.clone();
+    let answered = harness.clone();
     state.ask_as(
         message.request_id.clone(),
         &message,
@@ -813,29 +763,28 @@ fn answer(state: &mut State, provider: &Provider, reply: Reply, tx: &mut Tx) {
     );
 }
 
-/// The sign-in shell of `provider` ran its command: its exit answers the sign-in.
+/// The sign-in shell of `harness` ran its command: its exit answers the sign-in.
 pub(crate) fn shell_exited(state: &mut State, harness: Harness, exit: Option<i32>, tx: &mut Tx) {
     let waiting = (accounts(state).signing.iter())
-        .find(|(p, s)| p.harness() == harness && matches!(s, Signing::Waiting(_)))
-        .map(|(p, _)| p.clone());
-    let Some(provider) = waiting else {
+        .any(|(p, s)| *p == harness && matches!(s, Signing::Waiting(_)));
+    if !waiting {
         return;
-    };
-    let Some(Signing::Waiting(sign_in)) = accounts(state).signing.remove(&provider) else {
+    }
+    let Some(Signing::Waiting(sign_in)) = accounts(state).signing.remove(&harness) else {
         return;
     };
     accounts(state)
         .signing
-        .insert(provider.clone(), Signing::Ending(sign_in));
+        .insert(harness.clone(), Signing::Ending(sign_in));
     accounts(state).changed();
-    answer(state, &provider, Reply::Exited(exit == Some(0)), tx);
-    held_shell::close(state, |owner| *owner == provider.shell(), tx);
+    answer(state, &harness, Reply::Exited(exit == Some(0)), tx);
+    held_shell::close(state, |owner| *owner == harness.shell(), tx);
 }
 
-/// Cancels the sign-in of `provider` and ends its shell; the setup shows the provider as it was.
-pub(crate) fn cancel(state: &mut State, provider: &Provider, tx: &mut Tx) {
-    answer(state, provider, Reply::Cancel, tx);
-    accounts(state).end_sign_in(provider);
+/// Cancels the sign-in of `harness` and ends its shell; the setup shows the harness as it was.
+pub(crate) fn cancel(state: &mut State, harness: &Harness, tx: &mut Tx) {
+    answer(state, harness, Reply::Cancel, tx);
+    accounts(state).end_sign_in(harness);
     accounts(state).changed();
-    held_shell::close(state, |owner| *owner == provider.shell(), tx);
+    held_shell::close(state, |owner| *owner == harness.shell(), tx);
 }

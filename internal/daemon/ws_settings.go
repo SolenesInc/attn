@@ -317,6 +317,7 @@ func (d *Daemon) daemonSettingsSnapshot() map[string]interface{} {
 	delete(settings, setting.AnalyticsClearedAt.Key)
 
 	settings[setting.NotebookSyncState.Key], settings[setting.NotebookSyncLastError.Key] = d.notebookSyncSettings()
+	settings[setting.NewChatHarness.Key] = d.newChatHarness()
 	d.lastBackupMu.Lock()
 	lastBackupAt := d.lastBackupAt
 	d.lastBackupMu.Unlock()

@@ -1,6 +1,6 @@
-//! A provider's setup: what a chat harness's provider needs before its models run, and the next
-//! step, drawn from what the window knows of the provider's account. The model picker shows it
-//! in place of its models; Settings → Agents shows it under the provider's row while it runs.
+//! A chat harness's setup: what its account on a machine needs before its models run, and the
+//! next step, drawn from what the window knows of the account. The model picker shows it in place
+//! of its models; Settings → Chat shows it under the harness's row while it runs.
 
 use attn_client::Facts;
 use attn_ui::Tokens;
@@ -9,7 +9,7 @@ use attn_ui::system::{Button, IconSize, Look, Type, icon, words};
 use rune::{El, Tx};
 
 use crate::State;
-use crate::accounts::{self, Card, Provider};
+use crate::accounts::{self, Card, Harness};
 use crate::held_shell::{self, Owner, Shown};
 
 /// Where a setup stands: its key, and whether it draws the sign-in shell, which has one key
@@ -20,16 +20,16 @@ pub(crate) struct Place<'a> {
     pub(crate) scale: f32,
 }
 
-/// The setup of `provider` while it is not ready.
-pub(crate) fn view(state: &State, place: &Place, provider: &Provider, t: &Tokens) -> Option<El> {
+/// The setup of `harness`'s account while it is not ready.
+pub(crate) fn view(state: &State, place: &Place, harness: &Harness, t: &Tokens) -> Option<El> {
     let known = &state.window.accounts;
-    let card = known.card(provider)?;
-    let name = known.name(provider).to_owned();
-    let machine = machine(provider, &state.facts);
+    let card = known.card(harness)?;
+    let name = known.name(harness).to_owned();
+    let machine = machine(harness, &state.facts);
     let key = place.key;
     let part = |name: &str| format!("{key}.{name}");
-    let press = |label: String, look: Look, name: &str, run: fn(&mut State, Provider, &mut Tx)| {
-        let provider = provider.clone();
+    let press = |label: String, look: Look, name: &str, run: fn(&mut State, Harness, &mut Tx)| {
+        let harness = harness.clone();
         let button = Button::new(label).look(look);
         let mark = match name {
             "install" => Some(&attn_ui::icon::DOWNLOAD),
@@ -51,7 +51,7 @@ pub(crate) fn view(state: &State, place: &Place, provider: &Provider, t: &Tokens
         };
         El::from(
             button
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| run(state, provider.clone(), tx))
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| run(state, harness.clone(), tx))
                 .build(t),
         )
         .key(part(name))
@@ -61,10 +61,10 @@ pub(crate) fn view(state: &State, place: &Place, provider: &Provider, t: &Tokens
             "Cancel".to_owned(),
             Look::Plain,
             "cancel",
-            |state, provider, tx| accounts::stop(state, &provider, tx),
+            |state, harness, tx| accounts::stop(state, &harness, tx),
         )
     };
-    let listed = known.listed_provider(provider);
+    let listed = known.listed(harness);
     let setup = |said: String| {
         let setup = Setup::new(key, name.clone(), said);
         match listed {
@@ -84,7 +84,7 @@ pub(crate) fn view(state: &State, place: &Place, provider: &Provider, t: &Tokens
         )),
         Card::Starting => setup("Starting the sign-in…".to_owned()),
         Card::Shell { command } => {
-            let owner = provider.shell();
+            let owner = harness.shell();
             if place.draws_shell {
                 return Some(setup_terminal(
                     key,
@@ -94,7 +94,7 @@ pub(crate) fn view(state: &State, place: &Place, provider: &Provider, t: &Tokens
                     t,
                 ));
             }
-            let signing = if known.signing_out(provider) {
+            let signing = if known.signing_out(harness) {
                 "Signing out"
             } else {
                 "Signing in"
@@ -137,13 +137,13 @@ pub(crate) fn view(state: &State, place: &Place, provider: &Provider, t: &Tokens
     Some(pane.build(t))
 }
 
-/// Where a setup's words name the provider's machine: the home's as a sentence names it, or the
+/// Where a setup's words name the harness's machine: the home's as a sentence names it, or the
 /// outpost by name.
-fn machine(provider: &Provider, facts: &Facts) -> String {
-    if provider.host.is_empty() {
+fn machine(harness: &Harness, facts: &Facts) -> String {
+    if harness.host.is_empty() {
         crate::machine::Machines::of(facts).home_place()
     } else {
-        crate::desktop::host::outpost_name(&provider.host, &facts.outposts)
+        crate::desktop::host::outpost_name(&harness.host, &facts.outposts)
     }
 }
 
@@ -181,28 +181,28 @@ fn shell(state: &State, owner: &Owner, key: &str, scale: f32, t: &Tokens) -> El 
 /// command's exit answers the sign-in while the picker is closed.
 pub(crate) fn shells_running(state: &State) -> Vec<Owner> {
     (state.window.accounts.in_shells())
-        .map(Provider::shell)
+        .map(Harness::shell)
         .collect()
 }
 
-/// The setups shown now, with the provider each draws: the model picker's by its key, then
-/// Settings → Agents' by the key of the Cancel that stops each.
-fn shown(state: &State) -> Vec<(String, Provider)> {
+/// The setups shown now, with the chat harness each draws: the model picker's by its key, then
+/// Settings → Chat's by the key of the Cancel that stops each.
+fn shown(state: &State) -> Vec<(String, Harness)> {
     (crate::settings::route::setup_shown(state).into_iter())
-        .chain(crate::settings::accounts::setups_shown(state))
+        .chain(crate::settings::chat::setups_shown(state))
         .collect()
 }
 
 /// The sign-in shells the setups shown draw.
 pub(crate) fn shells_shown(state: &State) -> Vec<Owner> {
     let mut owners: Vec<Owner> = (shown(state).into_iter())
-        .filter(|(_, provider)| {
+        .filter(|(_, harness)| {
             matches!(
-                state.window.accounts.card(provider),
+                state.window.accounts.card(harness),
                 Some(Card::Shell { .. })
             )
         })
-        .map(|(_, provider)| provider.shell())
+        .map(|(_, harness)| harness.shell())
         .collect();
     owners.dedup();
     owners
@@ -213,7 +213,7 @@ pub(crate) fn hand_back(state: &mut State, owner: &Owner, tx: &mut Tx) {
     if crate::settings::route::take_back_from_shell(state, owner, tx) {
         return;
     }
-    let settings = crate::settings::accounts::setups_shown(state);
+    let settings = crate::settings::chat::setups_shown(state);
     if let Some((cancel, _)) = (settings.into_iter()).find(|(_, p)| p.shell() == *owner) {
         tx.focus(cancel, false);
     }

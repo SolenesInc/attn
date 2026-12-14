@@ -1,6 +1,5 @@
 //! The settings dialog: its pages, its search and the autosave that keeps each change.
 
-pub(crate) mod accounts;
 mod agents;
 mod analytics;
 pub(crate) mod appearance;
@@ -9,6 +8,7 @@ mod background;
 mod brout;
 mod bus;
 mod catalogs;
+pub(crate) mod chat;
 mod costs;
 mod delegation;
 mod desktop;
@@ -95,16 +95,16 @@ pub(crate) fn open_route_picker(
     route::toggle(state, target, opener, tx);
 }
 
-/// Opens the picker of `target` on `provider`, a provider of its harness; closing it gives the
-/// keyboard to `opener`, else to what holds it now.
+/// Opens the picker of `target` on `harness`; closing it gives the keyboard to `opener`, else
+/// to what holds it now.
 pub(crate) fn open_route_picker_on(
     state: &mut State,
     target: RouteTarget,
-    provider: &str,
+    harness: &str,
     opener: Option<String>,
     tx: &mut Tx,
 ) {
-    route::open(state, target, (Some(provider), opener), tx);
+    route::open(state, target, (Some(harness), opener), tx);
 }
 
 /// Opens the model picker over the window for `target` on its effort column, or closes it when
@@ -186,6 +186,7 @@ pub(crate) struct Dialog {
     senders: senders::Senders,
     costs: costs::Costs,
     brout: brout::Brout,
+    chat: chat::Chat,
     pub(crate) route_picker: Option<route::Picker>,
     /// Whether what the page lists changed since it was last brought up to date: the
     /// settings, plugins, harnesses or connection, or the page itself.
@@ -218,6 +219,7 @@ pub(crate) fn part_field_key(setting: &str, part: &str) -> String {
 fn page_fields(state: &State) -> Vec<(String, autosave::Codec)> {
     match state.window.settings.section {
         Section::Agents => agents::fields(state),
+        Section::Chat => chat::fields(state),
         Section::BackgroundAgents => background::fields(),
         Section::Models => models::fields(),
         _ => Vec::new(),
@@ -250,7 +252,7 @@ fn refresh(state: &mut State, tx: &mut Tx) -> bool {
     let mut shown = ensure_page_fields(state);
     shown |= background::follow(state);
     shown |= agents::follow(state);
-    accounts::follow(state, tx);
+    chat::follow(state, tx);
     shown | harnesses::ensure(state, tx) | discover(state, tx)
 }
 
@@ -373,6 +375,7 @@ fn go_to(state: &mut State, to: Leave, tx: &mut Tx) {
     match to {
         Leave::Close => {
             brout::forget(state);
+            chat::forget(state);
             if is_open(state) {
                 state.window.settings.route_picker = None;
                 state.window.layer = None;
@@ -383,6 +386,7 @@ fn go_to(state: &mut State, to: Leave, tx: &mut Tx) {
             state.window.settings.section = section;
             state.window.settings.route_picker = None;
             brout::forget(state);
+            chat::forget(state);
             ensure_page_fields(state);
             invalidate(state);
             arrive(state, tx);
@@ -415,7 +419,7 @@ pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: 
     catalogs::follow(state);
     tasks::follow(state, tx);
     machines::follow(state, changed, home_closed, tx);
-    accounts::follow(state, tx);
+    chat::follow(state, tx);
     phones::follow(state, changed);
 }
 
@@ -438,6 +442,9 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
 
 /// Discovers the models the page's route fields and the open picker show.
 fn discover(state: &mut State, tx: &mut Tx) -> bool {
+    if state.window.settings.section == Section::Chat {
+        return discover_routes(state, &[chat::target()], tx);
+    }
     let wanted = match state.window.settings.section {
         Section::Agents => agents::wanted(state),
         Section::BackgroundAgents => background::wanted(state),

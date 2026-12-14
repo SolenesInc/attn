@@ -2606,63 +2606,108 @@ fn settings_agents(dark: bool) {
     snap(&mut world, "settings-agents", dark);
 }
 
-/// The Agents page's chat accounts: Claude signed in, ChatGPT signing in in a terminal.
-fn settings_chat_accounts(dark: bool) {
+/// Settings → Chat on a home with an outpost, studio, each harness in another account state:
+/// signed in, signed out, not installed and does not say; then Codex signing in in a terminal.
+fn settings_chat(dark: bool) {
+    let account = |agent: &str, status: &str| attn_protocol::ChatProvider {
+        id: agent.into(),
+        name: agent.into(),
+        kind: agent.into(),
+        status: status.into(),
+        account: (status == "ready").then(|| "me@example.com".into()),
+        can_sign_out: (status == "ready" || status == "unconfirmed").then_some(true),
+        can_install: (status == "not_installed").then_some(true),
+        version: (status == "not_installed").then(|| "1.5.27".into()),
+        sign_in: vec!["terminal".into()],
+        ..Default::default()
+    };
     let mut world = settings_world(
         dark,
-        "agents",
+        "chat",
         "",
-        &[],
+        &[
+            ("chat_agents_enabled", "true"),
+            ("new_chat_harness", "claude"),
+        ],
         |_| {},
         |daemon| {
-            let mut list = attn_testkit::built_in_harnesses();
-            list.push(attn_protocol::Harness {
-                id: "opencode".into(),
-                name: "OpenCode".into(),
+            let chat_only = |id: &str, name: &str| attn_protocol::Harness {
+                id: id.into(),
+                name: name.into(),
                 chat: Some(attn_protocol::HarnessAdapter {
                     installation: "installed".into(),
                     offered: true,
                     ..attn_protocol::HarnessAdapter::default()
                 }),
                 ..Default::default()
-            });
+            };
+            let mut list = attn_testkit::built_in_harnesses();
+            for harness in &mut list {
+                harness.chat = harness.terminal.clone();
+            }
+            list.push(chat_only("agy", "agy"));
+            list.push(chat_only("opencode", "OpenCode"));
             daemon.set_harnesses(list);
-            daemon.on("chat_providers", |_| {
+            daemon.on("chat_providers", move |request| {
+                let host = request["host"].as_str().unwrap_or_default().to_owned();
+                let agent = request["agent"].as_str().unwrap_or_default().to_owned();
+                let status = match (host.is_empty(), agent.as_str()) {
+                    (true, "claude") | (false, "codex") => "ready",
+                    (_, "agy") => "not_installed",
+                    (_, "opencode") => "unconfirmed",
+                    _ => "signed_out",
+                };
                 message(attn_protocol::ChatProvidersResultMessage {
-                    agent: "opencode".into(),
-                    providers: Some(vec![
-                        attn_protocol::ChatProvider {
-                            id: "claude".into(),
-                            name: "Claude".into(),
-                            kind: "claude".into(),
-                            status: "ready".into(),
-                            account: Some("me@example.com".into()),
-                            ..Default::default()
-                        },
-                        attn_protocol::ChatProvider {
-                            id: "openai".into(),
-                            name: "ChatGPT".into(),
-                            kind: "openai".into(),
-                            status: "signed_out".into(),
-                            ..Default::default()
-                        },
-                        attn_protocol::ChatProvider {
-                            id: "agy".into(),
-                            name: "agy".into(),
-                            kind: "agy".into(),
-                            status: "ready".into(),
-                            account: Some("me@gmail.com".into()),
-                            ..Default::default()
-                        },
-                    ]),
+                    host,
+                    agent: agent.clone(),
+                    providers: Some(vec![account(&agent, status)]),
                     success: true,
                     ..attn_protocol::ChatProvidersResultMessage::new()
+                })
+            });
+            daemon.on("harness_models", |r: &Request| {
+                let harness = r["harness"].as_str().unwrap_or_default().to_owned();
+                let model = |id: &str, name: &str, default: bool| HarnessModel {
+                    harness: harness.clone(),
+                    id: id.into(),
+                    name: name.into(),
+                    access: "unknown".into(),
+                    effort_support: "supported".into(),
+                    effort_levels: ["low", "medium", "high"].map(String::from).to_vec(),
+                    default_effort: Some("medium".into()),
+                    default: default.then_some(true),
+                    tier_source: "none".into(),
+                    ..HarnessModel::default()
+                };
+                message(HarnessModelsResultMessage {
+                    request_id: r["request_id"].as_str().unwrap_or_default().into(),
+                    success: true,
+                    models: vec![
+                        model("sonnet", "Sonnet", true),
+                        model("opus", "Opus", false),
+                    ],
+                    ..HarnessModelsResultMessage::new()
+                })
+            });
+            daemon.on("get_settings", |_| {
+                message(attn_protocol::SettingsReadResultMessage {
+                    machine: "outpost-1".into(),
+                    settings: Some(attn_protocol::SettingsListResult {
+                        entries: vec![attn_protocol::SettingEntry {
+                            key: "agy_chat_executable".into(),
+                            value: Some("/opt/agy/bin/agy".into()),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }),
+                    success: true,
+                    ..attn_protocol::SettingsReadResultMessage::new()
                 })
             });
             daemon.on("chat_sign_in", |_| {
                 message(attn_protocol::ChatSignInResultMessage {
                     sign_in: Some(attn_protocol::ChatSignIn {
-                        provider: "openai".into(),
+                        provider: "codex".into(),
                         flow: "flow-1".into(),
                         phase: "waiting".into(),
                         command: Some(vec!["codex".into(), "login".into()]),
@@ -2674,13 +2719,34 @@ fn settings_chat_accounts(dark: bool) {
             });
         },
     );
+    world.daemon.emit(attn_protocol::OutpostsUpdatedMessage {
+        outposts: vec![attn_protocol::OutpostInfo {
+            id: "outpost-1".into(),
+            name: "studio".into(),
+            destination: "studio:7777".into(),
+            state: "connected".into(),
+            reach: "reachable".into(),
+            state_since: "2026-11-30T12:00:00Z".into(),
+            ..Default::default()
+        }],
+        ..attn_protocol::OutpostsUpdatedMessage::new()
+    });
     world.settle();
-    let row = "settings.accounts.home.opencode.openai";
+    snap(&mut world, "settings-chat", dark);
+    for (section, name) in [
+        ("settings.chat.outpost-1", "settings-chat-outpost"),
+        ("settings.chat.advanced.home", "settings-chat-advanced"),
+    ] {
+        world.gesture(|app| app.update(|_, tx| tx.scroll_into_view_in("settings.body", section)));
+        snap(&mut world, name, dark);
+    }
+    world.gesture(|app| app.update(|_, tx| tx.scroll_to_bottom_instant("settings.body")));
+    snap(&mut world, "settings-chat-bottom", dark);
+    let row = "settings.chat.home.codex";
     world.gesture(|app| app.update(|_, tx| tx.scroll_into_view_in("settings.body", row)));
-    snap(&mut world, "settings-chat-accounts", dark);
     click(&mut world, Target::key(format!("{row}.sign_in")));
     world.gesture(|app| app.update(|_, tx| tx.scroll_into_view_in("settings.body", row)));
-    snap(&mut world, "settings-chat-accounts-signing-in", dark);
+    snap(&mut world, "settings-chat-signing-in", dark);
 }
 
 /// The Agents page with Claude missing and Codex installed, the pointer resting on the dimmed
@@ -11812,7 +11878,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("garden_seed_tile", || garden_seed_tile(dark));
         scene("settings_page", || settings_page(dark));
         scene("settings_agents", || settings_agents(dark));
-        scene("settings_chat_accounts", || settings_chat_accounts(dark));
+        scene("settings_chat", || settings_chat(dark));
         scene("settings_agents_missing_hovered", || {
             settings_agents_missing_hovered(dark)
         });

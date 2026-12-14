@@ -17,7 +17,7 @@ mod attn_stack;
 mod background;
 mod brout;
 mod bus;
-mod chat_accounts;
+mod chat;
 mod delegation;
 mod desktop;
 pub(crate) mod harness_catalogs;

@@ -60,6 +60,9 @@ pub(crate) struct Field {
     /// The field's Saved mark shows until this time.
     saved_mark: Option<f64>,
     codec: Codec,
+    /// The machine and setting of a field that edits a setting of one outpost, read from that
+    /// machine rather than from the daemon's settings.
+    on: Option<(String, String)>,
 }
 
 impl Default for Field {
@@ -76,6 +79,7 @@ impl Default for Field {
             confirmed: false,
             saved_mark: None,
             codec: PLAIN,
+            on: None,
         }
     }
 }
@@ -114,10 +118,54 @@ impl Autosave {
         });
     }
 
+    /// Starts following the setting `key` of the outpost `machine`, seeded with `settings`, what
+    /// that machine answered; the field is named by [`on_machine`].
+    pub(crate) fn ensure_on(
+        &mut self,
+        machine: &str,
+        key: &str,
+        settings: &BTreeMap<String, String>,
+        codec: Codec,
+    ) {
+        self.fields
+            .entry(on_machine(machine, key))
+            .or_insert_with(|| {
+                let actual = (codec.actual)(settings, key);
+                Field {
+                    draft: TextEdit::new(actual.clone()),
+                    saved: actual.clone(),
+                    actual,
+                    codec,
+                    on: Some((machine.to_owned(), key.to_owned())),
+                    ..Field::default()
+                }
+            });
+    }
+
     /// Takes the daemon's values: a field the user has not changed shows the new value; a
     /// field with a change of its own keeps it.
     pub(crate) fn sync(&mut self, settings: &BTreeMap<String, String>) {
-        for (key, field) in &mut self.fields {
+        self.sync_where(settings, |on| on.is_none());
+    }
+
+    /// Takes the values the outpost `machine` answered, as [`Autosave::sync`] takes the daemon's.
+    pub(crate) fn sync_on(&mut self, machine: &str, settings: &BTreeMap<String, String>) {
+        self.sync_where(settings, |on| on.is_some_and(|(m, _)| m == machine));
+    }
+
+    fn sync_where(
+        &mut self,
+        settings: &BTreeMap<String, String>,
+        follows: impl Fn(Option<&(String, String)>) -> bool,
+    ) {
+        for (id, field) in &mut self.fields {
+            if !follows(field.on.as_ref()) {
+                continue;
+            }
+            let key = field
+                .on
+                .as_ref()
+                .map_or(id.as_str(), |(_, key)| key.as_str());
             let actual = (field.codec.actual)(settings, key);
             if field.actual == actual {
                 continue;
@@ -179,6 +227,11 @@ impl Autosave {
         }
         went
     }
+}
+
+/// The field that edits the setting `key` of the outpost `machine`.
+pub(crate) fn on_machine(machine: &str, key: &str) -> String {
+    format!("{machine}.{key}")
 }
 
 fn autosave(state: &mut State) -> &mut Autosave {
@@ -273,16 +326,25 @@ fn send(state: &mut State, key: &str, cause: Cause, tx: &mut Tx) {
     };
     tx.instant();
     field.pending = true;
+    let (machine, setting) = match &field.on {
+        Some((machine, setting)) => (Some(machine.clone()), setting.clone()),
+        None => (None, key.to_owned()),
+    };
     let key = key.to_owned();
     let id = state.next_request_id();
+    let reach = match machine {
+        Some(_) => attn_client::Reach::Home,
+        None => crate::machine::reach(&state.facts, &setting),
+    };
     let command = SetSettingMessage {
-        key: key.clone(),
+        key: setting,
         value,
+        machine,
         request_id: Some(id.clone()),
         ..SetSettingMessage::new()
     };
     state.ask_on(
-        crate::machine::reach(&state.facts, &key),
+        reach,
         id,
         &command,
         move |state, answer, tx| {

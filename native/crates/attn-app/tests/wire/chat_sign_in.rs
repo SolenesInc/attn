@@ -8,7 +8,8 @@ use attn_protocol::{
     AttachResultMessage, ChatInstall, ChatInstallResultMessage, ChatProvider,
     ChatProvidersResultMessage, ChatSignIn, ChatSignInPlace, ChatSignInResultMessage, Desktop,
     OutpostInfo, OutpostsUpdatedMessage, Profile, ProfileArrangementChangedMessage, Session,
-    SessionRegisteredMessage, TerminalBinding, TerminalBindingsUpdatedMessage,
+    SessionRegisteredMessage, SettingsUpdatedMessage, TerminalBinding,
+    TerminalBindingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World, key_event, message};
 use rune::Key;
@@ -38,6 +39,15 @@ fn script(status: &str) -> ChatProvider {
         status: status.into(),
         sign_in: vec!["terminal".into()],
         ..ChatProvider::default()
+    }
+}
+
+fn account_of(id: &str, name: &str, status: &str) -> ChatProvider {
+    ChatProvider {
+        id: id.into(),
+        name: name.into(),
+        kind: id.into(),
+        ..script(status)
     }
 }
 
@@ -178,6 +188,12 @@ fn shell_bound(world: &mut World, host: Option<&str>) {
 /// The home answers the sign-in shell's spawn: the shell's session on `host`, then its binding
 /// to OpenCode's sign-in.
 pub(crate) fn shell_bound_for(world: &mut World, host: Option<&str>) {
+    shell_bound_as(world, host, "opencode");
+}
+
+/// The home answers the sign-in shell's spawn: the shell's session on `host`, then its binding
+/// to the sign-in of `agent`.
+pub(crate) fn shell_bound_as(world: &mut World, host: Option<&str>, agent: &str) {
     world.daemon.emit(SessionRegisteredMessage {
         session: Session {
             id: SHELL.into(),
@@ -196,7 +212,7 @@ pub(crate) fn shell_bound_for(world: &mut World, host: Option<&str>) {
             ask_id: None,
             move_check: None,
             chat_sign_in: Some(ChatSignInPlace {
-                agent: "opencode".into(),
+                agent: agent.into(),
             }),
             session_id: SHELL.into(),
             terminal_id: "rt-sign".into(),
@@ -605,9 +621,14 @@ fn a_sign_in_from_settings_takes_the_keys_back_there_and_the_chat_s_setup_shows_
     let daemon = Daemon::scripted();
     daemon.on("chat_sign_in", |_| sign_in("waiting", None));
     let mut world = opened(daemon, chat_session(None), "signed_out");
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some([("chat_agents_enabled".to_owned(), "true".to_owned())].into()),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
     settings_chord(&mut world);
-    click(&mut world, "settings.nav.agents");
-    let row = "settings.accounts.home.opencode.script";
+    click(&mut world, "settings.nav.chat");
+    let row = "settings.chat.home.opencode";
     world
         .automate(
             "press",
@@ -628,7 +649,7 @@ fn a_sign_in_from_settings_takes_the_keys_back_there_and_the_chat_s_setup_shows_
     );
     settings_chord(&mut world);
     assert!(
-        !shows(&world, "settings.nav.agents"),
+        !shows(&world, "settings.nav.chat"),
         "the chord closes Settings"
     );
     assert!(
@@ -696,26 +717,6 @@ fn a_chat_whose_listing_was_refused_opens_its_setup_once_its_outpost_is_reached_
     assert_eq!(sent(&world, "chat_providers").len(), asked + 1);
     send_words(&mut world, "carry on");
     assert!(shows(&world, CARD), "{}", world.screen());
-}
-
-#[test]
-fn a_chat_harness_that_lists_no_providers_is_not_asked_again() {
-    let daemon = Daemon::scripted();
-    daemon.on("chat_providers", |_| {
-        message(ChatProvidersResultMessage {
-            host: "outpost-1".into(),
-            agent: "opencode".into(),
-            providers: Some(Vec::new()),
-            success: true,
-            ..ChatProvidersResultMessage::new()
-        })
-    });
-    let mut world = start_as(with_opencode(daemon), on_outpost());
-    emit(&mut world, 1, true, timeline(rows(), idle()));
-    reached(&mut world, "unreachable");
-    reached(&mut world, "reachable");
-    assert_eq!(sent(&world, "chat_providers").len(), 1);
-    assert!(!shows(&world, CARD));
 }
 
 fn focused(world: &World) -> Option<String> {
@@ -1057,63 +1058,64 @@ fn a_sign_in_that_ends_after_the_person_moved_on_leaves_the_keyboard_where_they_
     assert!(sent(&world, "chat_send").is_empty());
 }
 
-/// A chat on `script`, ready, on a harness whose provider `other` is signed out until its
-/// sign-in's shell ran its command; `other`'s model is listed once it signed in.
-fn other_signed_out() -> World {
-    let mut harness = attn_testkit::built_in_harnesses()[0].clone();
-    harness.id = "opencode".into();
-    harness.name = "OpenCode".into();
-    harness.terminal.as_mut().unwrap().options.discovery = true;
-    harness.chat = harness.terminal.take();
-    let daemon = Daemon::scripted().harnesses(vec![harness]);
-    let model = |provider: &str, id: &str, name: &str| attn_protocol::HarnessModel {
-        provider: provider.into(),
-        family: Some(id.rsplit('/').next().unwrap_or(id).into()),
-        ..super::settings::harness_catalogs::model("opencode", id, name, None, &[])
+/// A chat on OpenCode, ready, on a machine where Pi runs chats too and is signed out until its
+/// sign-in's shell ran its command.
+fn pi_signed_out() -> World {
+    let chat_only = |id: &str, name: &str| {
+        let mut harness = attn_testkit::built_in_harnesses()[0].clone();
+        harness.id = id.into();
+        harness.name = name.into();
+        harness.terminal.as_mut().unwrap().options.discovery = true;
+        harness.chat = harness.terminal.take();
+        harness
     };
-    let models = |listed: Vec<attn_protocol::HarnessModel>| {
-        attn_testkit::Answer::Reply(message(attn_protocol::HarnessModelsResultMessage {
-            success: true,
-            models: listed,
-            ..attn_protocol::HarnessModelsResultMessage::new()
-        }))
-    };
-    daemon.answer_in_turn(
-        "harness_models",
-        [
-            models(vec![model("script", "script/model-a", "Model A")]),
-            models(vec![
-                model("script", "script/model-a", "Model A"),
-                model("other", "other/model-b", "Model B"),
-            ]),
-        ],
-    );
-    let both = |other: &str| {
-        let other = ChatProvider {
-            id: "other".into(),
-            name: "Other".into(),
-            kind: "other".into(),
-            status: other.into(),
-            sign_in: vec!["terminal".into()],
-            ..ChatProvider::default()
+    let daemon = Daemon::scripted().harnesses(vec![
+        chat_only("opencode", "OpenCode"),
+        chat_only("pi", "Pi"),
+    ]);
+    daemon.on("harness_models", |request| {
+        let harness = request["harness"].as_str().unwrap_or_default().to_owned();
+        let (id, name) = if harness == "pi" {
+            ("other/model-b", "Model B")
+        } else {
+            ("script/model-a", "Model A")
         };
-        attn_testkit::Answer::Reply(message(ChatProvidersResultMessage {
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models: vec![super::settings::harness_catalogs::model(
+                &harness,
+                id,
+                name,
+                None,
+                &[],
+            )],
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    let signed_in = Arc::new(AtomicBool::new(false));
+    let reads = signed_in.clone();
+    daemon.on("chat_providers", move |request| {
+        let agent = request["agent"].as_str().unwrap_or_default();
+        let account = match agent {
+            "pi" if reads.load(Ordering::SeqCst) => account_of("pi", "Pi", "ready"),
+            "pi" => account_of("pi", "Pi", "signed_out"),
+            _ => script("ready"),
+        };
+        message(ChatProvidersResultMessage {
             host: String::new(),
-            agent: "opencode".into(),
-            providers: Some(vec![script("ready"), other]),
+            agent: agent.into(),
+            providers: Some(vec![account]),
             success: true,
             ..ChatProvidersResultMessage::new()
-        }))
-    };
-    daemon.answer_in_turn("chat_providers", [both("signed_out"), both("ready")]);
-    let other_sign_in = |phase: &str| {
+        })
+    });
+    let pi_sign_in = |phase: &str| {
         message(ChatSignInResultMessage {
             sign_in: Some(ChatSignIn {
-                provider: "other".into(),
+                provider: "pi".into(),
                 flow: "flow-1".into(),
                 phase: phase.into(),
-                command: (phase == "waiting")
-                    .then(|| vec!["claude".into(), "auth".into(), "login".into()]),
+                command: (phase == "waiting").then(|| vec!["pi".into(), "login".into()]),
                 message: (phase == "succeeded").then(|| "me@example.com".into()),
                 ..ChatSignIn::default()
             }),
@@ -1121,68 +1123,75 @@ fn other_signed_out() -> World {
             ..ChatSignInResultMessage::new()
         })
     };
-    daemon.on("chat_sign_in", move |_| other_sign_in("waiting"));
+    daemon.on("chat_sign_in", move |_| pi_sign_in("waiting"));
     daemon.on(
         "chat_sign_in_answer",
         move |request| match request["exited"] {
-            Value::Bool(true) => vec![other_sign_in("succeeded")],
+            Value::Bool(true) => {
+                signed_in.store(true, Ordering::SeqCst);
+                vec![pi_sign_in("succeeded")]
+            }
             _ => Vec::new(),
         },
     );
     daemon.on("attach_session", attached);
     daemon.on("chat_model", |_| super::chat_tile::talked());
     daemon.on("chat_send", |_| super::chat_tile::talked());
-    let mut world = start_as(with_opencode(daemon), chat_session(None));
+    let mut world = start_as(daemon, chat_session(None));
     emit(&mut world, 1, true, timeline(rows(), idle()));
     world
 }
 
 #[test]
-fn the_model_picker_offers_to_download_a_provider_and_hides_one_that_cannot_be_installed() {
-    let mut harness = attn_testkit::built_in_harnesses()[0].clone();
-    harness.id = "opencode".into();
-    harness.name = "OpenCode".into();
-    harness.terminal.as_mut().unwrap().options.discovery = true;
-    harness.chat = harness.terminal.take();
-    let daemon = Daemon::scripted().harnesses(vec![harness]);
+fn the_model_picker_offers_to_download_a_harness_and_hides_one_that_cannot_be_installed() {
+    let chat_only = |id: &str, name: &str| {
+        let mut harness = attn_testkit::built_in_harnesses()[0].clone();
+        harness.id = id.into();
+        harness.name = name.into();
+        harness.terminal.as_mut().unwrap().options.discovery = true;
+        harness.chat = harness.terminal.take();
+        harness
+    };
+    let daemon = Daemon::scripted().harnesses(vec![
+        chat_only("opencode", "OpenCode"),
+        chat_only("pi", "Pi"),
+        chat_only("agy", "Agy"),
+    ]);
     daemon.on("harness_models", |_| {
         message(attn_protocol::HarnessModelsResultMessage {
             success: true,
-            models: vec![attn_protocol::HarnessModel {
-                provider: "script".into(),
-                family: Some("model-a".into()),
-                ..super::settings::harness_catalogs::model(
-                    "opencode",
-                    "script/model-a",
-                    "Model A",
-                    None,
-                    &[],
-                )
-            }],
+            models: vec![super::settings::harness_catalogs::model(
+                "opencode",
+                "script/model-a",
+                "Model A",
+                None,
+                &[],
+            )],
             ..attn_protocol::HarnessModelsResultMessage::new()
         })
     });
-    let missing = |id: &str, name: &str, can_install: bool| ChatProvider {
-        id: id.into(),
-        name: name.into(),
-        kind: id.into(),
-        can_install: Some(can_install),
-        ..script("not_installed")
-    };
-    daemon.on("chat_providers", move |_| {
+    daemon.on("chat_providers", |request| {
+        let agent = request["agent"].as_str().unwrap_or_default();
+        let account = match agent {
+            "pi" => ChatProvider {
+                can_install: Some(true),
+                ..account_of("pi", "Pi", "not_installed")
+            },
+            "agy" => ChatProvider {
+                can_install: Some(false),
+                ..account_of("agy", "Agy", "not_installed")
+            },
+            _ => script("ready"),
+        };
         message(ChatProvidersResultMessage {
             host: String::new(),
-            agent: "opencode".into(),
-            providers: Some(vec![
-                script("ready"),
-                missing("other", "Other", true),
-                missing("locked", "Locked", false),
-            ]),
+            agent: agent.into(),
+            providers: Some(vec![account]),
             success: true,
             ..ChatProvidersResultMessage::new()
         })
     });
-    let mut world = start_as(with_opencode(daemon), chat_session(None));
+    let mut world = start_as(daemon, chat_session(None));
     emit(&mut world, 1, true, timeline(rows(), idle()));
 
     super::chat_tile::press_chord(&mut world, "mod+shift+m");
@@ -1192,11 +1201,11 @@ fn the_model_picker_offers_to_download_a_provider_and_hides_one_that_cannot_be_i
     .collect();
     assert_eq!(
         sources,
-        ["Script", "Other"],
-        "a provider that cannot be installed here is not offered"
+        ["OpenCode", "Pi"],
+        "a harness that cannot be installed here is not offered"
     );
     assert_eq!(
-        named(&world, "settings.route-picker.source.opencode.other.setup").as_deref(),
+        named(&world, "settings.route-picker.source.pi.setup").as_deref(),
         Some("Download")
     );
     super::chat_tile::press_chord(&mut world, "mod+down");
@@ -1204,7 +1213,7 @@ fn the_model_picker_offers_to_download_a_provider_and_hides_one_that_cannot_be_i
     let downloads: Vec<Value> = (sent(&world, "chat_install").iter())
         .map(|sent| sent["agent"].clone())
         .collect();
-    assert_eq!(downloads, [json!("opencode")], "Return downloads it");
+    assert_eq!(downloads, [json!("pi")], "Return downloads it");
     assert_eq!(
         said(&world).as_deref(),
         Some("Downloading to this machine…")
@@ -1212,12 +1221,12 @@ fn the_model_picker_offers_to_download_a_provider_and_hides_one_that_cannot_be_i
 }
 
 #[test]
-fn left_in_the_setup_stops_it_and_the_chat_s_own_ready_provider_sends() {
-    let mut world = other_signed_out();
+fn left_in_the_setup_stops_it_and_the_chat_s_own_ready_harness_sends() {
+    let mut world = pi_signed_out();
     super::chat_tile::press_chord(&mut world, "mod+shift+m");
     super::chat_tile::press_chord(&mut world, "mod+down");
     press(&mut world, Key::Enter);
-    shell_bound_for(&mut world, None);
+    shell_bound_as(&mut world, None, "pi");
     press(&mut world, Key::Left);
     let cancels = (sent(&world, "chat_sign_in_answer").iter())
         .filter(|a| a["cancel"] == true)

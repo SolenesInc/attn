@@ -1,0 +1,512 @@
+//! Settings → Chat: what new chats start on; each machine's harnesses that run in a chat, with
+//! their account and Sign in, Download, Update, Remove and Sign out, and a harness's setup under
+//! its row while it signs in or downloads; and the program each harness runs in a chat.
+
+use std::collections::{BTreeMap, HashMap};
+
+use attn_protocol::{GetSettingsMessage, SettingsReadResultMessage};
+use attn_ui::Tokens;
+use attn_ui::blocks::{Block, Section, SettingRow, Stack};
+use attn_ui::system::{Button, Look, Size, Type, words};
+use rune::{El, Tx};
+
+use super::autosave::{self, Codec, PLAIN, TRIMMED};
+use super::controls::SettingField;
+use super::route::{self, Route, RouteHarness, Rules, Target};
+use crate::State;
+use crate::accounts::{self, Card, Harness};
+use crate::harness::catalog::{self, CHAT_KIND};
+use crate::requests::Answer;
+
+const HARNESS: &str = "new_chat_harness";
+const MODEL: &str = "new_chat_model";
+const EFFORT: &str = "new_chat_effort";
+
+/// What each outpost answered when the page read its settings, by outpost, while the page shows.
+#[derive(Default)]
+pub(super) struct Chat {
+    reads: HashMap<String, Read>,
+}
+
+enum Read {
+    Reading,
+    Answered,
+    Refused { why: String, under: accounts::Reach },
+}
+
+/// Forgets what the outposts answered, so the page reads them again when it next shows.
+pub(super) fn forget(state: &mut State) {
+    state.window.settings.chat.reads.clear();
+}
+
+/// Whether Settings shows the Chat section now.
+pub(crate) fn open(state: &State) -> bool {
+    super::is_open(state) && state.window.settings.section == super::Section::Chat
+}
+
+/// The harnesses the home offers in a chat, in catalog order.
+fn chat_harnesses(state: &State) -> impl Iterator<Item = &attn_protocol::Harness> {
+    (state.facts.harnesses.iter()).filter(|h| h.chat.as_ref().is_some_and(|a| a.offered))
+}
+
+fn executable_key(harness: &str) -> String {
+    format!("{harness}_{CHAT_KIND}_executable")
+}
+
+/// The page's fields, with how each reads and saves.
+pub(super) fn fields(state: &State) -> Vec<(String, Codec)> {
+    [
+        (HARNESS.to_owned(), TRIMMED),
+        (MODEL.to_owned(), TRIMMED),
+        (EFFORT.to_owned(), PLAIN),
+    ]
+    .into_iter()
+    .chain(chat_harnesses(state).map(|h| (executable_key(&h.id), PLAIN)))
+    .collect()
+}
+
+/// The route new chats start on, picked from the harnesses that run in a chat.
+pub(crate) fn target() -> Target {
+    Target {
+        id: "new-chat".to_owned(),
+        read: read_route,
+        write: write_route,
+    }
+}
+
+/// What new chats start on: the stored harness, else the first that runs in a chat, as the daemon
+/// takes it.
+fn read_route(state: &State, _: &str) -> Option<(Route, Rules)> {
+    let drafts = &state.window.settings.autosave;
+    let harnesses: Vec<RouteHarness> = chat_harnesses(state)
+        .map(|h| RouteHarness::through(h, CHAT_KIND))
+        .collect();
+    Some((
+        Route::new(
+            drafts.draft(HARNESS),
+            drafts.draft(MODEL),
+            drafts.draft(EFFORT),
+        ),
+        Rules {
+            harnesses,
+            ..Rules::default()
+        },
+    ))
+}
+
+fn write_route(state: &mut State, _: &str, route: Route, tx: &mut Tx) {
+    for (key, value) in [
+        (HARNESS, &route.harness),
+        (MODEL, &route.model),
+        (EFFORT, &route.effort),
+    ] {
+        if value != state.window.settings.autosave.draft(key) {
+            autosave::apply(state, key, value, tx);
+        }
+    }
+}
+
+/// The outposts the home reaches now.
+fn outposts(state: &State) -> impl Iterator<Item = &str> {
+    (state.facts.outposts.iter())
+        .filter(|outpost| outpost.reach == "reachable")
+        .map(|outpost| outpost.id.as_str())
+}
+
+/// The harnesses that run in a chat on each machine the home reaches: the home's first, then each
+/// reachable outpost's.
+fn harnesses(state: &State) -> Vec<Harness> {
+    let machines = std::iter::once(String::new()).chain(outposts(state).map(str::to_owned));
+    let chats: Vec<&str> = chat_harnesses(state).map(|h| h.id.as_str()).collect();
+    machines
+        .flat_map(|host| {
+            chats.iter().map(move |agent| Harness {
+                host: host.clone(),
+                agent: (*agent).to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Asks, once, each harness on each machine for its account, and each outpost for its settings,
+/// while the page shows them.
+pub(super) fn follow(state: &mut State, tx: &mut Tx) {
+    if !open(state) {
+        return;
+    }
+    accounts::forget_refusals(state);
+    for harness in harnesses(state) {
+        if state.window.accounts.listed(&harness).is_none() {
+            accounts::list(state, harness, false, tx);
+        }
+    }
+    if state.facts.connection != attn_client::Connection::Connected {
+        return;
+    }
+    let facts = &state.facts;
+    (state.window.settings.chat.reads).retain(|outpost, read| match read {
+        Read::Refused { under, .. } => *under == accounts::reach(facts, outpost),
+        Read::Reading | Read::Answered => true,
+    });
+    let unread: Vec<String> = outposts(state)
+        .filter(|outpost| !state.window.settings.chat.reads.contains_key(*outpost))
+        .map(str::to_owned)
+        .collect();
+    for outpost in unread {
+        read_settings(state, outpost, tx);
+    }
+}
+
+/// Reads the settings of `outpost`, whose chat programs the page edits once they answer.
+fn read_settings(state: &mut State, outpost: String, tx: &mut Tx) {
+    let reads = &mut state.window.settings.chat.reads;
+    reads.insert(outpost.clone(), Read::Reading);
+    let machine = outpost.clone();
+    let under = accounts::reach(&state.facts, &outpost);
+    state.ask(
+        |request_id| GetSettingsMessage {
+            request_id: Some(request_id),
+            machine: Some(machine),
+            ..GetSettingsMessage::new()
+        },
+        move |state: &mut State, answer, _tx: &mut Tx| {
+            let read = answer
+                .parse::<SettingsReadResultMessage>()
+                .filter(|read| read.success);
+            let reads = &mut state.window.settings.chat.reads;
+            if !matches!(reads.get(&outpost), Some(Read::Reading)) {
+                return;
+            }
+            let Some(read) = read else {
+                if matches!(answer, Answer::NotSent | Answer::Dropped) {
+                    reads.remove(&outpost);
+                } else {
+                    let why = answer.outcome().err().unwrap_or_default();
+                    reads.insert(outpost, Read::Refused { why, under });
+                }
+                super::invalidate(state);
+                return;
+            };
+            let settings: BTreeMap<String, String> = (read.settings.into_iter())
+                .flat_map(|list| list.entries)
+                .filter_map(|entry| Some((entry.key, entry.value?)))
+                .collect();
+            let keys: Vec<String> = chat_harnesses(state)
+                .map(|h| executable_key(&h.id))
+                .collect();
+            let fields = &mut state.window.settings.autosave;
+            for key in keys {
+                fields.ensure_on(&outpost, &key, &settings, PLAIN);
+            }
+            fields.sync_on(&outpost, &settings);
+            state
+                .window
+                .settings
+                .chat
+                .reads
+                .insert(outpost, Read::Answered);
+            super::invalidate(state);
+        },
+        tx,
+    );
+}
+
+/// The harnesses whose account answered, which the page draws a row for.
+fn answered(state: &State) -> Vec<Harness> {
+    (harnesses(state).into_iter())
+        .filter(|harness| state.window.accounts.listed(harness).is_some())
+        .collect()
+}
+
+fn row_key(harness: &Harness) -> String {
+    let host = if harness.host.is_empty() {
+        "home"
+    } else {
+        harness.host.as_str()
+    };
+    format!("settings.chat.{host}.{}", harness.agent)
+}
+
+/// Whether the row of `harness` draws its setup: while a sign-in or an install runs or failed.
+fn draws_setup(state: &State, harness: &Harness) -> bool {
+    !matches!(
+        state.window.accounts.card(harness),
+        None | Some(Card::SignedOut | Card::NotInstalled { .. })
+    )
+}
+
+/// The setups the page shows now, by the key of the Cancel that stops each.
+pub(crate) fn setups_shown(state: &State) -> Vec<(String, Harness)> {
+    if !open(state) {
+        return Vec::new();
+    }
+    (answered(state).into_iter())
+        .filter(|harness| draws_setup(state, harness))
+        .map(|harness| (format!("{}.cancel", row_key(&harness)), harness))
+        .collect()
+}
+
+type Run = fn(&mut State, Harness, &mut Tx);
+
+fn stop(state: &mut State, harness: Harness, tx: &mut Tx) {
+    accounts::stop(state, &harness, tx);
+}
+
+/// How tall a harness's setup stands under its row: as tall as the model picker's columns, whose
+/// pane shows the same setup, so a sign-in shell holds a 24-row terminal.
+const SETUP_TALL: f32 = 302.0;
+
+/// What the row of `harness` says of its account, and the actions it offers.
+fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'static str, Run)>) {
+    let accounts = &state.window.accounts;
+    let listed = accounts.listed(harness);
+    let signing = if accounts.signing_out(harness) {
+        "Signing out"
+    } else {
+        "Signing in"
+    };
+    let (said, mut actions): (String, Vec<(String, Look, &'static str, Run)>) =
+        match (accounts.card(harness), listed.map(|p| p.status.as_str())) {
+            (Some(Card::Installing { .. } | Card::InstallFailed(_)), _) => {
+                return ("Installing".to_owned(), Vec::new());
+            }
+            _ if accounts.updating(harness) => {
+                return (
+                    "Updating".to_owned(),
+                    vec![(
+                        "Cancel".to_owned(),
+                        Look::Plain,
+                        "cancel",
+                        accounts::cancel_install as Run,
+                    )],
+                );
+            }
+            (Some(Card::Shell { .. } | Card::Starting), _) => {
+                return (
+                    signing.to_owned(),
+                    vec![("Cancel".to_owned(), Look::Plain, "cancel", stop as Run)],
+                );
+            }
+            _ if draws_setup(state, harness) => return (signing.to_owned(), Vec::new()),
+            (_, Some("ready")) => (
+                listed
+                    .and_then(|p| p.account.clone())
+                    .unwrap_or_else(|| "Signed in".to_owned()),
+                Vec::new(),
+            ),
+            (_, Some("unconfirmed")) => (
+                "Does not say whether you are signed in".to_owned(),
+                vec![sign_in(Look::Plain)],
+            ),
+            (_, Some("signed_out")) => ("Not signed in".to_owned(), vec![sign_in(Look::Primary)]),
+            (_, Some("not_installed")) => {
+                let download = (
+                    listed
+                        .and_then(|p| p.version.as_deref())
+                        .map_or_else(|| "Download".to_owned(), |v| format!("Download {v}")),
+                    Look::Primary,
+                    "install",
+                    accounts::install as Run,
+                );
+                return (
+                    "Not installed".to_owned(),
+                    (listed.and_then(|p| p.can_install) == Some(true))
+                        .then_some(download)
+                        .into_iter()
+                        .collect(),
+                );
+            }
+            _ => (
+                listed
+                    .and_then(|p| p.message.clone())
+                    .unwrap_or_else(|| "Not available".to_owned()),
+                Vec::new(),
+            ),
+        };
+    let Some(listed) = listed else {
+        return (said, actions);
+    };
+    if let Some(version) = &listed.update {
+        actions.push((
+            format!("Update to {version}"),
+            Look::Plain,
+            "update",
+            accounts::install as Run,
+        ));
+    }
+    if listed.can_remove == Some(true) {
+        actions.push((
+            "Remove".to_owned(),
+            Look::Plain,
+            "remove",
+            accounts::remove as Run,
+        ));
+    }
+    if listed.can_sign_out == Some(true) && listed.status != "signed_out" {
+        actions.push((
+            "Sign out".to_owned(),
+            Look::Plain,
+            "sign_out",
+            accounts::sign_out as Run,
+        ));
+    }
+    (
+        accounts.failure(harness).map_or(said, str::to_owned),
+        actions,
+    )
+}
+
+fn sign_in(look: Look) -> (String, Look, &'static str, Run) {
+    (
+        "Sign in".to_owned(),
+        look,
+        "sign_in",
+        accounts::sign_in as Run,
+    )
+}
+
+fn row(state: &State, harness: &Harness, scale: f32, t: &Tokens) -> Block {
+    let key = row_key(harness);
+    let (said, actions) = status(state, harness);
+    let control = actions.into_iter().fold(
+        attn_ui::blocks::Inline::loose(),
+        |buttons, (label, look, name, run)| {
+            let pressed = harness.clone();
+            buttons.child(
+                El::from(
+                    Button::new(label)
+                        .look(look)
+                        .size(Size::Compact)
+                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            run(state, pressed.clone(), tx)
+                        })
+                        .build(t),
+                )
+                .key(format!("{key}.{name}")),
+            )
+        },
+    );
+    let setup_key = format!("{key}.setup");
+    let place = crate::setup::Place {
+        key: &setup_key,
+        draws_shell: route::setup_shown(state).is_none_or(|(_, shown)| shown != *harness),
+        scale,
+    };
+    let under = Stack::tight()
+        .w_full()
+        .child(
+            words(said.clone(), Type::Small, t.text_secondary)
+                .key(format!("{key}.status"))
+                .label(said)
+                .wrap(),
+        )
+        .children(
+            draws_setup(state, harness)
+                .then(|| {
+                    crate::setup::view(state, &place, harness, t).map(|setup| setup.h(SETUP_TALL))
+                })
+                .flatten(),
+        );
+    let name = catalog::name(&state.facts.harnesses, &harness.agent);
+    SettingRow::new(key, name, "", control)
+        .note(Some(under))
+        .build(t)
+}
+
+fn new_chats(state: &State, t: &Tokens) -> Block {
+    Section::new("settings.chat.new", "New chats")
+        .push(
+            SettingRow::new(
+                "settings.chat.start-on",
+                "Start on",
+                "The harness, model and effort a chat opens on when it names none, as one from the launcher's Chat. A pick inside a chat changes that chat alone.",
+                route::field_chip(state, t, target(), "New chats start on"),
+            )
+            .build(t),
+        )
+        .build(t)
+}
+
+/// A section per machine whose harnesses answered, with a row per harness.
+fn machines(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
+    let machines = crate::machine::Machines::of(&state.facts);
+    let mut sections: Vec<(String, Vec<Harness>)> = Vec::new();
+    for harness in answered(state) {
+        match sections.last_mut() {
+            Some((host, rows)) if *host == harness.host => rows.push(harness),
+            _ => sections.push((harness.host.clone(), vec![harness])),
+        }
+    }
+    (sections.into_iter())
+        .map(|(host, rows)| {
+            let host_key = if host.is_empty() {
+                "home"
+            } else {
+                host.as_str()
+            };
+            let title = format!(
+                "Harnesses on {}",
+                machines.place(Some(host.as_str()).filter(|h| !h.is_empty()))
+            );
+            (rows.iter())
+                .fold(
+                    Section::new(format!("settings.chat.{host_key}"), title),
+                    |section, harness| section.push(row(state, harness, scale, t)),
+                )
+                .build(t)
+        })
+        .collect()
+}
+
+/// A section per machine with the program each harness runs in a chat there: the home's, then
+/// each reachable outpost's once it answered.
+fn advanced(state: &State, t: &Tokens) -> Vec<Block> {
+    let machines = crate::machine::Machines::of(&state.facts);
+    let programs = |section: Section, field: &dyn Fn(&str) -> String| {
+        chat_harnesses(state)
+            .fold(section, |section, h| {
+                section.push(
+                    SettingField::new(field(&executable_key(&h.id)), h.name.clone())
+                        .hint("Empty finds it on PATH, else runs the one attn downloaded.")
+                        .build(state, t),
+                )
+            })
+            .build(t)
+    };
+    let home = programs(
+        Section::new("settings.chat.advanced.home", "Advanced").description(format!(
+            "The program each harness runs in a chat on {}.",
+            machines.place(None)
+        )),
+        &str::to_owned,
+    );
+    let outposts = outposts(state).map(|outpost| {
+        let place = machines.place(Some(outpost));
+        let section = Section::new(
+            format!("settings.chat.advanced.{outpost}"),
+            format!("Advanced on {place}"),
+        );
+        match state.window.settings.chat.reads.get(outpost) {
+            Some(Read::Answered) => programs(
+                section.description(format!(
+                    "The program each harness runs in a chat on {place}."
+                )),
+                &|key| autosave::on_machine(outpost, key),
+            ),
+            Some(Read::Refused { why, .. }) => section
+                .description(format!("Could not read the programs on {place}: {why}"))
+                .build(t),
+            Some(Read::Reading) | None => section
+                .description(format!("Reading the programs on {place}…"))
+                .build(t),
+        }
+    });
+    std::iter::once(home).chain(outposts).collect()
+}
+
+pub(super) fn page(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
+    std::iter::once(new_chats(state, t))
+        .chain(machines(state, scale, t))
+        .chain(advanced(state, t))
+        .collect()
+}

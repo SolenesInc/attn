@@ -74,11 +74,7 @@ fn cap_key(agent: &str) -> String {
 }
 
 fn executable_key(harness: &attn_protocol::Harness) -> String {
-    format!(
-        "{}_{}_executable",
-        harness.id,
-        catalog::new_session_kind(harness)
-    )
+    format!("{}_{}_executable", harness.id, catalog::TERMINAL_KIND)
 }
 
 const DEFAULT_AGENT_CODEC: Codec = Codec {
@@ -90,10 +86,12 @@ const DEFAULT_AGENT_CODEC: Codec = Codec {
     serialize: |_, draft| Ok(draft.to_owned()),
 };
 
+/// The harnesses that run in a terminal, the default's first.
 fn ordered(state: &State) -> Vec<attn_protocol::Harness> {
     let preferred = catalog::picked_default(&state.facts.settings, &state.facts.harnesses);
     catalog::ordered(&state.facts.harnesses, Some(&preferred))
         .into_iter()
+        .filter(|h| h.terminal.is_some())
         .cloned()
         .collect()
 }
@@ -102,10 +100,7 @@ fn ordered(state: &State) -> Vec<attn_protocol::Harness> {
 /// this machine has and take a pin, and any such harness with one of them stored.
 fn override_agents(state: &State) -> Vec<String> {
     let settings = &state.facts.settings;
-    let listed: Vec<_> = ordered(state)
-        .into_iter()
-        .filter(|h| catalog::new_session_kind(h) == catalog::TERMINAL_KIND)
-        .collect();
+    let listed: Vec<_> = ordered(state).into_iter().collect();
     let mut list: Vec<String> = listed
         .iter()
         .filter(|h| {
@@ -703,7 +698,7 @@ fn agent_group(state: &State, harness: &attn_protocol::Harness, t: &Tokens) -> B
         .build(t)
 }
 
-pub(super) fn page(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
+pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     let agents = ordered(state);
     let groups = agents.iter().fold(
         Section::new("settings.block.agents", "Agents"),
@@ -714,7 +709,6 @@ pub(super) fn page(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
         waiting_seeds(state, t),
         groups.build(t),
     ];
-    blocks.extend(super::accounts::page(state, scale, t));
     blocks.push(pricing::page(state, t));
     blocks
 }

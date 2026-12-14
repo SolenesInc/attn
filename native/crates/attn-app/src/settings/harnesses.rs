@@ -191,9 +191,9 @@ fn activity_effort(harness: &Harness) -> &str {
 }
 
 /// The providers a background route offers, each with the harness that runs it: the chat
-/// harness that is offered and signed in to the provider, else the installed harness that
-/// answers through it, else the chat harness that can set it up. A chat harness's provider that
-/// answers no one-shot call is left out.
+/// harness whose account is signed in to the provider, else the installed harness that answers
+/// through it, else the chat harness that can set it up. A chat harness whose account answers no
+/// one-shot call is left out.
 pub(crate) fn served(state: &State) -> Vec<Served> {
     let preferred = catalog::picked_default(&state.facts.settings, &state.facts.harnesses);
     let runners: Vec<&Harness> = catalog::ordered(&state.facts.harnesses, Some(&preferred))
@@ -201,27 +201,20 @@ pub(crate) fn served(state: &State) -> Vec<Served> {
         .filter(|h| answers_one_shot(h))
         .collect();
     let runs_in_chat = |h: &Harness| catalog::new_session_kind(h) == catalog::CHAT_KIND;
+    let account_of = |h: &Harness| crate::accounts::Harness {
+        host: String::new(),
+        agent: h.id.clone(),
+    };
     let listed: Vec<(&Harness, &ChatProvider)> = (runners.iter())
         .filter(|h| runs_in_chat(h))
-        .flat_map(|h| {
-            let at = crate::accounts::Harness {
-                host: String::new(),
-                agent: h.id.clone(),
-            };
-            (state.window.accounts.listed(&at).unwrap_or_default().iter())
-                .filter(|p| p.one_shot != Some(false))
-                .map(move |p| (*h, p))
+        .filter_map(|h| {
+            let account = state.window.accounts.listed(&account_of(h))?;
+            (account.one_shot != Some(false)).then_some((*h, account))
         })
         .collect();
     let ready = |h: &Harness, p: &ChatProvider| {
         matches!(p.status.as_str(), "ready" | "unconfirmed")
-            && (state.window.accounts)
-                .card(&crate::accounts::Provider {
-                    host: String::new(),
-                    agent: h.id.clone(),
-                    id: p.id.clone(),
-                })
-                .is_none()
+            && state.window.accounts.card(&account_of(h)).is_none()
     };
     let on_chat = |h: &Harness, p: &ChatProvider| Served {
         id: p.id.clone(),
