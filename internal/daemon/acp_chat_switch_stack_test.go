@@ -37,7 +37,7 @@ func TestAChatSwitchInterruptedByADaemonKilledAtEachStepEndsOnThePickedHarnessWi
 			prompts := s.ACPReadCount(acpPrompt)
 			rows := talkUntilIdle(t, app, session, "words-1", "model")
 			requireEachRowOnce(t, rows)
-			if last := rows[len(rows)-1]; last.Tag != "assistant" || last.Text != "on gpt-6.2-astra at default" {
+			if last := rows[len(rows)-1]; last.Tag != "assistant" || last.Text != "on gpt-6.2-astra at low" {
 				t.Fatalf("the chat's rows are %q, want the words answered by Codex on its Astra", rowTexts(rows))
 			}
 			if got := s.ACPReadCount(acpPrompt) - prompts; got != 1 {

@@ -32,9 +32,9 @@ const OpenCode = Harness("opencode")
 // so prompts get the scripted answers.
 const OpenCodeACPAgentName = "opencode"
 
-// PiACPAgentName is the fake pi-acp: the scripted ACP agent, answering initialize with the lines of journals/pi.journal,
-// pi-acp 0.0.35 with no sign-in, and session/new with the refusal it recorded while it is signed out, as it starts.
-// Signed in, it answers as the scripted agent does. No signed-in pi was recorded.
+// PiACPAgentName is the fake pi-acp: the scripted ACP agent, answering initialize and session/new with the lines of
+// journals/pi.journal, pi-acp 0.0.35 running pi 1.3.0 signed in to OpenAI, which offers pi's models and thinking levels.
+// Signed out, it refuses session/new with Authentication required, as it starts. Prompts get the scripted answers.
 const PiACPAgentName = "pi-acp"
 
 // codexACPJournal is the spike's Codex journals cut to the exchanges attn sends, with the agent's session id written
@@ -228,6 +228,16 @@ func runScriptedACP(name string) int {
 		return 1
 	}
 	a := &scriptedACP{name: name, out: json.NewEncoder(os.Stdout), control: control.start(), pending: map[string]chan json.RawMessage{}, cancel: make(chan struct{}, 1), recorded: recorded, model: FakeACPModels[0], effort: FakeACPEfforts[0]}
+	for _, o := range a.recordedOptions() {
+		option, _ := o.(map[string]any)
+		runs, _ := option["currentValue"].(string)
+		switch option["category"] {
+		case "model":
+			a.model = runs
+		case "thought_level":
+			a.effort = runs
+		}
+	}
 	stop := sync.OnceFunc(func() {
 		a.tell(ACPRead{Method: ACPStopped})
 		os.Exit(0)
@@ -601,6 +611,9 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 func (a *scriptedACP) configOptions() []any {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if recorded := a.recordedOptions(); recorded != nil {
+		return recorded
+	}
 	named := func(v string) string { return strings.ToUpper(v[:1]) + v[1:] }
 	option := func(id, category, current string, values []string, entry func(string) map[string]any) map[string]any {
 		var options []any
@@ -617,6 +630,42 @@ func (a *scriptedACP) configOptions() []any {
 	}
 	effort := func(v string) map[string]any { return map[string]any{"value": v, "name": named(v)} }
 	return []any{option("model", "model", a.model, FakeACPModels, model), option("effort", "thought_level", a.effort, FakeACPEfforts, effort)}
+}
+
+// recordedOptions are the config options the recorded session/new offered, each on the model or effort the agent
+// runs where the option offers it.
+func (a *scriptedACP) recordedOptions() []any {
+	for _, line := range a.recorded["session/new"].reply {
+		var answer struct {
+			Result struct {
+				ConfigOptions []map[string]any `json:"configOptions"`
+			} `json:"result"`
+		}
+		if json.Unmarshal(line, &answer) != nil || len(answer.Result.ConfigOptions) == 0 {
+			continue
+		}
+		options := make([]any, 0, len(answer.Result.ConfigOptions))
+		for _, o := range answer.Result.ConfigOptions {
+			runs := map[any]string{"model": a.model, "thought_level": a.effort}[o["category"]]
+			values, _ := o["options"].([]any)
+			if slices.ContainsFunc(values, func(v any) bool { entry, _ := v.(map[string]any); return runs != "" && entry["value"] == runs }) {
+				o["currentValue"] = runs
+			}
+			options = append(options, o)
+		}
+		return options
+	}
+	return nil
+}
+
+// recordedCategory is the category of the config option id the recorded session/new offered.
+func (a *scriptedACP) recordedCategory(id string) any {
+	for _, o := range a.recordedOptions() {
+		if option, _ := o.(map[string]any); option["id"] == id {
+			return option["category"]
+		}
+	}
+	return nil
 }
 
 // recordedValues are the values of the config option id the recorded session/new offered, which the recorded agent
@@ -659,7 +708,8 @@ func (a *scriptedACP) setConfigOption(l acpLine) {
 	switch {
 	case p.ConfigID == "model" && (slices.Contains(FakeACPModels, p.Value) || slices.Contains(a.recordedValues("model"), p.Value)):
 		a.model = p.Value
-	case p.ConfigID == "effort" && slices.Contains(FakeACPEfforts, p.Value):
+	case p.ConfigID == "effort" && slices.Contains(FakeACPEfforts, p.Value),
+		a.recordedCategory(p.ConfigID) == "thought_level" && slices.Contains(a.recordedValues(p.ConfigID), p.Value):
 		a.effort = p.Value
 	default:
 		a.mu.Unlock()

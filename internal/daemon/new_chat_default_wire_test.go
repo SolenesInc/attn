@@ -62,7 +62,7 @@ func TestANewChatOpensOnTheNewChatDefaultAndAPickInsideAChatChangesThatChatAlone
 	setSetting(t, app, "new_chat_harness", "codex")
 	setSetting(t, app, "new_chat_model", "")
 	setSetting(t, app, "new_chat_effort", "")
-	if _, agent, rows := newChat(t, w, app, "on-codex"); agent != "codex" || rows != "user: model | assistant: on default at default" {
+	if _, agent, rows := newChat(t, w, app, "on-codex"); agent != "codex" || rows != "user: model | assistant: on gpt-6.2-sol at low" {
 		t.Fatalf("a new chat after the default moved to Codex runs %s with rows %q, want Codex on its own default", agent, rows)
 	}
 

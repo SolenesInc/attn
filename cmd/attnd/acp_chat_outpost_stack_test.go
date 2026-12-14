@@ -270,7 +270,7 @@ func TestAChatOnAnOutpostSwitchesHarnessAndEveryRowOfItNamesTheNewOneAlsoAfterTh
 		t.Fatalf("the app lists the chat as %+v, want the renamed chat on Codex", listed)
 	}
 	requireRowsName(t, pair, session, fakeagent.Codex, "after the home copied the renamed row again")
-	if rows := chatTexts(t, app, session); rows[len(rows)-1] != "assistant: on gpt-6.2-astra at default" {
+	if rows := chatTexts(t, app, session); rows[len(rows)-1] != "assistant: on gpt-6.2-astra at low" {
 		t.Fatalf("the chat on the outpost reads %q, want its turn after the switch and a rename answered by Codex's Astra", rows)
 	}
 }

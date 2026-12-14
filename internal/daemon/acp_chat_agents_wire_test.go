@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -121,7 +122,7 @@ func TestAChatsAgentThatTakesNoSystemPromptFindsAttnsInstructionsInFrontOfItsFir
 	}
 }
 
-// The fake plays pi.journal: pi-acp 0.0.35 refusing session/new because pi has no sign-in.
+// Signed out, the fake Pi refuses session/new with Authentication required, as pi-acp 0.0.35 does.
 func TestAPiChatWithNoSignInEndsItsFirstRunWithWhatPiAsks(t *testing.T) {
 	w := newWorld(t, fakeagent.Pi)
 	app := w.App()
@@ -132,5 +133,32 @@ func TestAPiChatWithNoSignInEndsItsFirstRunWithWhatPiAsks(t *testing.T) {
 	rows := idleRows(t, app, session, 0)
 	if len(rows) != 2 || rows[1].Tag != "end" || rows[1].Outcome != "failed" || !strings.Contains(rows[1].Message, "Authentication required") {
 		t.Fatalf("the chat's rows are %+v, want the words and a failed end that says pi needs a sign-in", rows)
+	}
+}
+
+// The fake answers session/new as pi.journal recorded pi-acp 0.0.35 signed in to OpenAI: pi's models under model and
+// its thinking levels under thought_level.
+func TestASignedInPiChatOffersPisModelsAndEffortsAndRunsItsNextTurnOnThePick(t *testing.T) {
+	w := newWorld(t, fakeagent.Pi)
+	w.SignInToACP(fakeagent.PiACPAgentName)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Pi, "")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	models := harnessCatalog(app, string(fakeagent.Pi), protocol.SessionKindChat, true)
+	sol := slices.IndexFunc(models.Models, func(m protocol.HarnessModel) bool { return m.ID == "openai/gpt-6.2-sol" })
+	if !models.Success || sol < 0 || !slices.Equal(models.Models[sol].EffortLevels, []string{"off", "low", "medium", "high", "xhigh"}) {
+		t.Fatalf("Pi's models answered %+v; want openai/gpt-6.2-sol among them with pi's thinking levels", models)
+	}
+
+	requireTalked(t, "pick Sol at low", pickModel(t, app, session, "model-1", "openai/gpt-6.2-sol", "low"))
+	sending := sendToChat(t, app, session, "words-1", "model")
+	for _, want := range []string{"model=openai/gpt-6.2-sol", "thought_level=low"} {
+		if got := w.AwaitACPRead(acpSetConfig).Text; got != want {
+			t.Fatalf("pi was set %q, want %q before the turn", got, want)
+		}
+	}
+	if rows := rowTexts(idleRows(t, app, session, sending)); rows[len(rows)-1] != "assistant: on openai/gpt-6.2-sol at low" {
+		t.Fatalf("the chat's rows are %q, want the turn on openai/gpt-6.2-sol at low", rows)
 	}
 }

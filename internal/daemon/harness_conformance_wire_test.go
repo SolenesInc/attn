@@ -77,7 +77,7 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 			Offered:   true,
 		},
 		{
-			Harness: harness.Harness{ID: "pi", DisplayName: "Pi"}, Kind: harness.Chat, Facts: harness.AdapterFacts{Executable: harness.Executable{Default: "pi-acp", Env: "ATTN_PI_CHAT_EXECUTABLE", Own: "node_modules/.bin/pi-acp"}, Options: harness.Options{InitialPrompt: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, Activity: true, ConversationIsSession: true},
+			Harness: harness.Harness{ID: "pi", DisplayName: "Pi"}, Kind: harness.Chat, Facts: harness.AdapterFacts{Executable: harness.Executable{Default: "pi-acp", Env: "ATTN_PI_CHAT_EXECUTABLE", Own: "node_modules/.bin/pi-acp"}, Options: harness.Options{InitialPrompt: true, ModelPin: true, EffortPin: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true},
 			SkillDirs: []string{home + "/.agents/skills"},
 			Offered:   true,
 		},

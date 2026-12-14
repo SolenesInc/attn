@@ -32,7 +32,7 @@ type Definition struct {
 	// instructions as one string (F26).
 	InstructionsMeta []string
 	// Models and Efforts: the agent offers a session config option of category model, and one of category
-	// thought_level, so a chat picks its model and effort. OpenCode 2.4.5 offers a model alone, pi-acp neither.
+	// thought_level, so a chat picks its model and effort. OpenCode 2.4.5 offers a model alone.
 	Models, Efforts bool
 	// Login is the agent's own sign-in for an agent whose initialize lists no auth method of type terminal, as
 	// codex-acp 2.13.0 and OpenCode 2.4.5 list none.
@@ -143,6 +143,8 @@ var Pi = Definition{
 	Harness:    harness.Harness{ID: "pi", DisplayName: "Pi", SkillDirs: agentsSkills},
 	Executable: harness.Executable{Default: "pi-acp", Env: "ATTN_PI_CHAT_EXECUTABLE", Own: "node_modules/.bin/pi-acp"},
 	Download:   &piACP,
+	Models:     true,
+	Efforts:    true,
 }
 
 // Definitions are the harness commands attn ships.

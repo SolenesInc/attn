@@ -68,7 +68,7 @@ func TestAChatSwitchesHarnessAndBackAndEachHarnessResumesItsOwnSessionToldOnlyWh
 	requireTold(t, "Codex", w.AwaitACPRead(acpPrompt).Text, []string{"<user>\nfind the flaky test\n</user>", "<assistant>\nyou said: find the flaky test\n</assistant>"}, nil, "model")
 	rows := turnRows(t, app, session, sending)
 	if len(rows) != 5 || rows[0] != "user: find the flaky test" || rows[1] != "assistant: you said: find the flaky test" ||
-		!strings.Contains(rows[2], " switched from Claude Code") || !strings.HasSuffix(rows[2], " to Codex · gpt-6.2-astra") || rows[4] != "assistant: on gpt-6.2-astra at default" {
+		!strings.Contains(rows[2], " switched from Claude Code") || !strings.HasSuffix(rows[2], " to Codex · gpt-6.2-astra") || rows[4] != "assistant: on gpt-6.2-astra at low" {
 		t.Fatalf("the chat's rows are %q, want Claude's turn, a row for the switch, then the turn on Codex's Astra", rows)
 	}
 	if got := chatModelShown(t, app, session, "screen-1"); got.Harness != string(fakeagent.Codex) || protocol.Deref(got.Model) != "gpt-6.2-astra" {
@@ -80,7 +80,7 @@ func TestAChatSwitchesHarnessAndBackAndEachHarnessResumesItsOwnSessionToldOnlyWh
 	if resumed := w.AwaitACPRead("session/resume").Session; resumed != claude {
 		t.Fatalf("Claude resumed session %q, want its own %q", resumed, claude)
 	}
-	requireTold(t, "Claude", w.AwaitACPRead(acpPrompt).Text, []string{"<user>\nmodel\n</user>", "<assistant>\non gpt-6.2-astra at default\n</assistant>"}, []string{"find the flaky test"}, "and now?")
+	requireTold(t, "Claude", w.AwaitACPRead(acpPrompt).Text, []string{"<user>\nmodel\n</user>", "<assistant>\non gpt-6.2-astra at low\n</assistant>"}, []string{"find the flaky test"}, "and now?")
 	rows = turnRows(t, app, session, sending)
 	if last := rows[len(rows)-1]; last != "assistant: you said: and now?" || len(rows) != 8 {
 		t.Fatalf("the chat's rows are %q, want every earlier row, the switch back, and Claude's answer", rows)
