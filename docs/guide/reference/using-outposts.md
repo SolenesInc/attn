@@ -196,13 +196,14 @@ points there, and `notebook.root.effective` names this machine's copy.
 
 Machine settings describe one computer: harness executables, the projects
 folder `projects_directory` (`~/projects` unless set), the terminal backend,
-worktree sweep, the editor command and the Quick Capture shortcut. A switch for
-an attn feature is never a machine setting: the home decides it. Changing a
-machine setting on an outpost changes only that outpost. On a machine that
-dials its home, the app reads and saves the editor and the Quick Capture
-shortcut on this machine's own daemon. Computed machine values, such as harness
-availability and connection status, also describe the computer where you read
-them.
+worktree sweep, the editor command, whether the editor runs in a terminal, and
+the Quick Capture shortcut. A switch that turns an attn feature on or off is
+never a machine setting: the home decides it. Changing a machine setting on an
+outpost changes only that outpost. On a machine that dials its home, the app
+reads and saves the editor command, **Run the editor in a terminal** and the
+Quick Capture shortcut on this machine's own daemon. Computed machine values,
+such as harness availability and connection status, also describe the computer
+where you read them.
 
 With the experimental **Repositories on every machine** on, each machine's
 **Details** in **Settings → Machines** show its projects folder. **P** or

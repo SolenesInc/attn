@@ -2289,6 +2289,7 @@ impl Start {
             host: self.host.clone(),
             worktree,
             repository: None,
+            command: None,
         }
     }
 }

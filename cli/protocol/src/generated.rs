@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "6bf636686aa5";
+pub const PROTOCOL_VERSION: &str = "981c1ce058c3";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -15539,6 +15539,8 @@ pub struct SpawnSessionMessage {
     pub agent: String,
     pub cmd: String,
     pub cols: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
     pub cwd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,

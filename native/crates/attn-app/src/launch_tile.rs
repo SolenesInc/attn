@@ -352,6 +352,7 @@ fn open_terminal(state: &mut State, session: &str, tx: &mut Tx) {
             host,
             worktree: None,
             repository: None,
+            command: None,
         },
         tx,
     );

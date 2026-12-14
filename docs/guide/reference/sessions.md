@@ -100,6 +100,12 @@ one forever from there.
   clipboard sequence and puts the text on your clipboard, even from a remote machine.
 - Cmd-click (Ctrl-click on Linux) a path or URL to open it. A `.md` file opens
   in a markdown tile next to the agent.
+- To edit in a terminal editor such as nvim, turn on **Settings → Files and
+  locations → Run the editor in a terminal**. Cmd-click on a text file other
+  than Markdown then starts your editor in a new terminal beside the one you
+  clicked in, at the line the path names. **Open in editor** starts it on the
+  agent's folder. With the **Editor** field empty, the shell's `$EDITOR` runs,
+  else its `$VISUAL`.
 - On macOS, Cmd-Shift-click a web link to open it in Attn's browser tile, next to
   the agent. A desktop has one browser tile, so the next link opens in the same tile.
 - Attn knows the ids of your agents and seeds, and your seeds' slugs, such as

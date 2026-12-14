@@ -200,6 +200,16 @@ impl Shells {
     }
 }
 
+pub(crate) fn quoted(word: &str) -> String {
+    let plain = !word.is_empty()
+        && (word.chars()).all(|c| c.is_ascii_alphanumeric() || "_-./:@%+=,".contains(c));
+    if plain {
+        word.to_owned()
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    }
+}
+
 /// A paste types into the embedded shell that holds the keyboard.
 pub(crate) fn paste(state: &mut State, content: &rune::ClipboardContent, tx: &mut Tx) {
     if focused(tx.focused()) {

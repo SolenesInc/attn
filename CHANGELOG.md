@@ -8,6 +8,13 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ## [2026-12-14]
 
+### Added
+- **Open code files in a terminal editor.** Turn on Settings → Files and
+  locations → Run the editor in a terminal. ⌘-click on a text file in a
+  terminal then starts your editor, such as nvim, in a new terminal beside it,
+  at the line the path names, and Open in editor does the same for the agent's
+  folder. Markdown still opens in attn. Off by default.
+
 ### Changed
 - **A harness's settings say which kind of session they set.** The program
   setting `<harness>_executable` is now `<harness>_terminal_executable`, and

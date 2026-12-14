@@ -266,12 +266,8 @@ func (d *Daemon) runTerminalOpen(ctx context.Context, c command.Caller, a comman
 	}
 	line := shellCommand(a.Command)
 	if line != "" {
-		shell, err := Call[protocol.TerminalShellResult](context.Background(), d.router(), protocol.TerminalShellMessage{Cmd: protocol.CmdTerminalShell, Host: host})
-		if err != nil {
+		if err := d.requireCommandMarks(host); err != nil {
 			return nil, err
-		}
-		if !shell.IntegrationExpected {
-			return nil, fmt.Errorf("OSC 133 rule: shell %s is known to provide no command marks (or ATTN_NO_SHELL_INTEGRATION is set); open with a command needs its first prompt. No terminal was opened; use open without a command and send instead", shell.Shell)
 		}
 	}
 	var desktop profiles.Desktop
@@ -428,6 +424,26 @@ func (d *Daemon) typeFirstCommand(ctx context.Context, terminal protocol.Termina
 		return d.typeInput(ctx, terminal, screen, line+"\r")
 	})
 	return last, err
+}
+
+func (d *Daemon) requireCommandMarks(host string) error {
+	shell, err := Call[protocol.TerminalShellResult](context.Background(), d.router(), protocol.TerminalShellMessage{Cmd: protocol.CmdTerminalShell, Host: host})
+	if err != nil {
+		return err
+	}
+	if !shell.IntegrationExpected {
+		return fmt.Errorf("OSC 133 rule: shell %s is known to provide no command marks (or ATTN_NO_SHELL_INTEGRATION is set); open with a command needs its first prompt. No terminal was opened; use open without a command and send instead", shell.Shell)
+	}
+	return nil
+}
+
+func (d *Daemon) typeCommandAtFirstPrompt(id protocol.SessionID, line string) {
+	terminal := d.primaryTerminal(id)
+	d.life.Go("type the command of a started shell", func() {
+		if _, err := d.typeFirstCommand(d.life.Context(), terminal, id, line, nil); err != nil {
+			d.logf("spawned shell: command for %s not typed: %v", terminal, err)
+		}
+	})
 }
 
 func (d *Daemon) typeAtFirstPrompt(id protocol.SessionID, text string) {

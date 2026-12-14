@@ -170,8 +170,13 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 	if isShell && strings.TrimSpace(initialPrompt) != "" {
 		return nil, &spawnRejection{err: errors.New("shell sessions do not accept an initial prompt")}
 	}
-	if !isShell && protocol.Deref(msg.Typed) != "" {
+	if !isShell && (protocol.Deref(msg.Typed) != "" || protocol.Deref(msg.Command) != "") {
 		return nil, &spawnRejection{err: fmt.Errorf("only shells take typed text, not %s", agent)}
+	}
+	if protocol.Deref(msg.Command) != "" {
+		if err := d.requireCommandMarks(protocol.Deref(msg.Host)); err != nil {
+			return nil, &spawnRejection{err: err}
+		}
 	}
 	if asked := (harness.Request{InitialPrompt: strings.TrimSpace(initialPrompt) != "", Model: !isShell && strings.TrimSpace(protocol.Deref(msg.Model)) != "", Effort: !isShell && strings.TrimSpace(protocol.Deref(msg.Effort)) != ""}); asked != (harness.Request{}) {
 		h, err := d.harness(agent)
@@ -908,6 +913,8 @@ func (d *Daemon) startLaunchTerminal(ctx context.Context, req *spawnRequest) (pl
 	}
 	if req.askCommand != nil {
 		d.runAskCommand(msg.ID, *req.askCommand)
+	} else if command := protocol.Deref(msg.Command); command != "" {
+		d.typeCommandAtFirstPrompt(msg.ID, command)
 	} else if typed := protocol.Deref(msg.Typed); typed != "" {
 		d.typeAtFirstPrompt(msg.ID, typed)
 	}

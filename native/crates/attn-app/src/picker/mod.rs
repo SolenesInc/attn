@@ -526,6 +526,8 @@ pub(crate) struct Spawn {
     /// The repository a start names in place of a path, host/owner/name: the launch finds or
     /// clones it on the machine.
     pub(crate) repository: Option<String>,
+    /// What a terminal types at its first prompt and submits.
+    pub(crate) command: Option<String>,
 }
 
 pub(crate) fn spawn(state: &mut State, spawn: Spawn, tx: &mut Tx) {
@@ -593,6 +595,7 @@ pub(crate) fn spawn_then(
         host: spawn.host,
         worktree: spawn.worktree,
         repository: spawn.repository,
+        command: spawn.command,
         profile_id: state.facts.profiles.selected.clone(),
         ..SpawnSessionMessage::new()
     };

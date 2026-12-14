@@ -173,6 +173,7 @@ var (
 	UIScale                      = add(&Setting{Key: "uiScale", Class: Home, Kind: Checked, Default: "1", Description: "App interface scale, from 0.5 to 2.0. 1 by default."})
 	GardenScale                  = add(&Setting{Key: "gardenScale", Class: Home, Kind: Checked, Description: "Garden text scale, from 0.5 to 2.0. Empty uses the app scale."})
 	EditorExecutable             = add(&Setting{Key: "editor_executable", Class: Machine, Kind: Checked, Description: "Command to open files in your editor. Empty uses the default editor."})
+	EditorInTerminalEnabled      = add(&Setting{Key: "editor_in_terminal_enabled", Class: Machine, Kind: Bool, Description: "Run your editor in a new attn terminal, for Open in editor and for text files opened from a terminal, Markdown excepted: true or false. Off by default."})
 	NewSessionAgent              = add(&Setting{Key: "new_session_agent", Class: Home, Kind: Checked, Description: "Harness selected for new sessions. Empty uses the default harness."})
 	Theme                        = add(&Setting{Key: "theme", Class: Home, Kind: Checked, Default: "dark", Description: "App color theme: dark, light or system. Dark by default."})
 	ColorScheme                  = add(&Setting{Key: "color_scheme", Class: Home, Kind: Checked, Description: "App color scheme, by id. Empty uses attn; an unknown id's error lists the schemes."})

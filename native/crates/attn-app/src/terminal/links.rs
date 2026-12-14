@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use attn_term::links::{self, Line, Open, Target};
 use attn_term::{Metrics, Overlay, OverlayKind};
 use attn_ui::colors::TerminalColors;
@@ -36,6 +38,13 @@ pub(super) struct Hover {
 pub(crate) enum InApp {
     Markdown(String),
     Page(String),
+    /// A text file for the editor in a new terminal, which starts in `cwd` on `host`.
+    Editor {
+        path: String,
+        line: Option<u32>,
+        cwd: String,
+        host: Option<String>,
+    },
 }
 
 struct Found {
@@ -110,24 +119,42 @@ impl Terminals {
     }
 
     /// A ⌘- or Ctrl-click at `at` in terminal `id` ended: the link under it opens, except a
-    /// markdown file and, when `in_app`, a web page, which come back for the app to show. A file
-    /// on another machine stays shut, and the refusal is what to tell the person.
+    /// markdown file, with `in_app` a web page, and with `in_editor` a text file, which come back
+    /// for the app to show. A file on another machine stays shut, and the refusal is what to tell
+    /// the person.
     pub(crate) fn open_link_at(
         &mut self,
         id: &str,
         at: (f32, f32),
         in_app: bool,
+        in_editor: bool,
         tx: &mut Tx,
     ) -> Result<Option<InApp>, String> {
         let Some(target) = self.clicked_at(id, at) else {
             return Ok(None);
         };
-        let away = self.panes.get(id).and_then(|t| t.place.away.as_deref());
+        let line = match &target {
+            Target::Path { line, .. } => *line,
+            Target::Url(_) => None,
+        };
+        let place = self.panes.get(id).map(|t| &t.place);
+        let away = place.and_then(|p| p.away.as_deref());
         match (target.open(), away) {
             (Open::Path(path) | Open::Markdown(path), Some(machine)) => Err(format!(
                 "{path} is on {machine}; opening files on another machine isn't supported yet"
             )),
             (Open::Markdown(path), None) => Ok(Some(InApp::Markdown(path))),
+            (Open::Path(path), None) if in_editor && crate::editor::edits_as_text(&path) => {
+                let folder = || Some(Path::new(&path).parent()?.to_str()?.to_owned());
+                let cwd = place.and_then(|p| p.cwd.clone()).or_else(folder);
+                let host = place.and_then(|p| p.host.clone());
+                Ok(cwd.map(|cwd| InApp::Editor {
+                    path,
+                    line,
+                    cwd,
+                    host,
+                }))
+            }
             (Open::Url(url), _) if in_app && crate::markdown::links::is_web(&url) => {
                 Ok(Some(InApp::Page(url)))
             }
@@ -274,7 +301,7 @@ fn find(term: &mut Term, cell: (u32, u16), home: Option<&str>) -> Option<Found> 
                 return None;
             };
             *path = links::resolve(path, cwd, home)?;
-            std::path::Path::new(path).exists().then_some(link)
+            Path::new(path).exists().then_some(link)
         })
         .map(found)
 }

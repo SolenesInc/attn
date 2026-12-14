@@ -714,20 +714,10 @@ fn open_shell(state: &mut State, harness: &Harness, command: String, tx: &mut Tx
 /// The line the sign-in shell types: the command with its environment, each word quoted for a
 /// POSIX shell.
 fn typed(command: &[String], env: Option<&std::collections::BTreeMap<String, String>>) -> String {
-    let assignments =
-        (env.into_iter().flatten()).map(|(name, value)| format!("{name}={}", quoted(value)));
-    let words = command.iter().map(|word| quoted(word));
+    let assignments = (env.into_iter().flatten())
+        .map(|(name, value)| format!("{name}={}", crate::held_shell::quoted(value)));
+    let words = command.iter().map(|word| crate::held_shell::quoted(word));
     assignments.chain(words).collect::<Vec<_>>().join(" ")
-}
-
-fn quoted(word: &str) -> String {
-    let plain = !word.is_empty()
-        && (word.chars()).all(|c| c.is_ascii_alphanumeric() || "_-./:@%+=,".contains(c));
-    if plain {
-        word.to_owned()
-    } else {
-        format!("'{}'", word.replace('\'', "'\\''"))
-    }
 }
 
 /// How the app answers a sign-in that waits.

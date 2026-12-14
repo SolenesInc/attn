@@ -80,6 +80,7 @@ fn follow(state: &mut State, link: &Link, tx: &mut Tx) -> bool {
                 host: here,
                 worktree: None,
                 repository: None,
+                command: None,
             },
             tx,
         );

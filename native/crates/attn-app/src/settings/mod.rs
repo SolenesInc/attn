@@ -18,7 +18,7 @@ mod skills;
 
 pub(crate) use brout::STATE as BROUT_STATE;
 pub(crate) use catalogs::discover_at as discover_models_at;
-pub(crate) use desktop::EDITOR;
+pub(crate) use desktop::{EDITOR, EDITOR_IN_TERMINAL};
 pub(crate) use plugins::source_chosen as plugin_source_chosen;
 mod controls;
 pub(crate) mod harnesses;

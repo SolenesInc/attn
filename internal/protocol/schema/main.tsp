@@ -3164,6 +3164,7 @@ model SpawnSessionMessage {
   `model`?: string;            // Pin the launched agent's model; empty = agent default
   effort?: string;             // Pin the launched agent's reasoning effort; empty = agent default
   typed?: string;              // Agent "shell" only: pasted at the shell's first prompt and never submitted; control characters are stripped, except newlines and tabs once the shell turns on bracketed paste
+  command?: string;            // Agent "shell" only: typed at the shell's first prompt and submitted, as terminal open does. Refused for a shell that gives no command marks
   worktree?: LaunchWorktree;   // Start a new session in a new worktree of the repository at cwd, made by the launch's repository, worktree hook and worktree steps
   repository?: string;         // A new session in this repository, host/owner/name, with cwd empty. With no host the repository's pin or the least busy machine takes it; the launch's repository step then finds its clone there, or clones it. Needs repository_resolver_enabled
 }

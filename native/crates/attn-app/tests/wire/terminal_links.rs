@@ -55,6 +55,10 @@ fn opened(world: &mut World) -> Vec<String> {
 /// A terminal whose session works in `directory`, on a reachable outpost when `host` names
 /// one.
 fn in_directory(directory: &str, host: Option<&str>) -> Daemon {
+    Daemon::scripted().state(state_in(directory, host))
+}
+
+fn state_in(directory: &str, host: Option<&str>) -> attn_protocol::InitialStateMessage {
     let mut state = showing(
         vec![attn_protocol::DesktopPane {
             session_id: "s1".into(),
@@ -65,6 +69,7 @@ fn in_directory(directory: &str, host: Option<&str>) -> Daemon {
     state.sessions = Some(vec![Session {
         id: "s1".into(),
         directory: directory.into(),
+        profile_id: "work".into(),
         host: host.map(str::to_owned),
         ..Session::default()
     }]);
@@ -79,7 +84,7 @@ fn in_directory(directory: &str, host: Option<&str>) -> Daemon {
             })
             .collect(),
     );
-    Daemon::scripted().state(state)
+    state
 }
 
 #[test]
@@ -190,6 +195,107 @@ fn a_path_that_exists_under_the_sessions_directory_opens_and_one_that_does_not_i
     click(&mut world, 5, 0);
     assert_eq!(opened(&mut world), [format!("file://{root}/src/main.go")]);
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn with_the_editor_run_in_a_terminal_open_in_editor_and_a_click_on_a_text_file_start_it_beside_yours()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("it's.ts"), "const a = 1;\n").unwrap();
+    std::fs::write(dir.path().join("logo.png"), b"\x89PNG\r\n\x1a\n\0\0").unwrap();
+    std::fs::write(dir.path().join("plan.md"), "").unwrap();
+    let root = dir.path().to_str().unwrap().to_owned();
+    let mut state = state_in(&root, None);
+    state.settings = Some(
+        [
+            ("editor_executable".to_owned(), "nvim".to_owned()),
+            ("editor_in_terminal_enabled".to_owned(), "true".to_owned()),
+        ]
+        .into(),
+    );
+    let daemon = super::palette::daemon(state, Vec::new());
+    daemon.on(
+        "spawn_session",
+        |r| json!({"event": "spawn_result", "id": r["id"], "success": true}),
+    );
+    let mut world = World::start(daemon);
+    world.open_desktop();
+    output(&world, 1, b"it's.ts:42 logo.png plan.md\r\n");
+    world.settle();
+
+    super::palette::run_command(&mut world, "Open in editor");
+    accelerator(&mut world, true);
+    click(&mut world, 1, 0);
+    click(&mut world, 13, 0);
+    click(&mut world, 22, 0);
+    accelerator(&mut world, false);
+
+    let spawned: Vec<(Value, Value, Value, Value)> = world
+        .daemon
+        .sent_of("spawn_session")
+        .into_iter()
+        .map(|r| {
+            (
+                r["agent"].clone(),
+                r["cwd"].clone(),
+                r["command"].clone(),
+                r["placement"].clone(),
+            )
+        })
+        .collect();
+    let beside = json!({"desktop_id": "d1", "anchor_pane_id": "t1", "direction": "vertical"});
+    assert_eq!(
+        spawned,
+        [
+            "nvim .".to_owned(),
+            format!("nvim +42 '{root}/it'\\''s.ts'")
+        ]
+        .map(|command| (json!("shell"), json!(root), json!(command), beside.clone()))
+    );
+    assert_eq!(opened(&mut world), [format!("file://{root}/logo.png")]);
+    assert_eq!(
+        world.daemon.sent_of("open_markdown")[0]["path"],
+        json!(format!("{root}/plan.md"))
+    );
+    assert_eq!(world.editor_launches(), []);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn an_editor_setting_that_names_no_program_never_types_the_clicked_file_as_the_command() {
+    for setting in ["", "$EDITOR"] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("deploy.sh"), "#!/bin/sh\n").unwrap();
+        let root = dir.path().to_str().unwrap().to_owned();
+        let mut state = state_in(&root, None);
+        state.settings = Some(
+            [
+                ("editor_executable".to_owned(), setting.to_owned()),
+                ("editor_in_terminal_enabled".to_owned(), "true".to_owned()),
+            ]
+            .into(),
+        );
+        let daemon = super::palette::daemon(state, Vec::new());
+        daemon.on(
+            "spawn_session",
+            |r| json!({"event": "spawn_result", "id": r["id"], "success": true}),
+        );
+        let mut world = World::start(daemon);
+        world.open_desktop();
+        output(&world, 1, b"deploy.sh\r\n");
+        world.settle();
+
+        accelerator(&mut world, true);
+        click(&mut world, 1, 0);
+
+        assert_eq!(
+            world.daemon.sent_of("spawn_session")[0]["command"],
+            json!(format!(
+                "sh -c 'exec ${{EDITOR:-${{VISUAL:?EDITOR (or VISUAL) is not set}}}} \"$@\"' sh {root}/deploy.sh"
+            ))
+        );
+        assert!(world.runtime_is_at_rest());
+    }
 }
 
 #[test]

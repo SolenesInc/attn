@@ -38,7 +38,7 @@ const (
 )
 
 func TestATypedShellThatReadsPastesHoldsItsLinesAtTheFirstPromptAsOnePasteThatNeverRuns(t *testing.T) {
-	_, app, session := typeIntoRecordingShell(t, bracketedPasteOn, typedLines)
+	_, app, session := spawnRecordingShell(t, bracketedPasteOn, withTyped(typedLines))
 	app.AwaitScreen(session, "$ ")
 	app.Type(session, "H", "user")
 
@@ -46,14 +46,26 @@ func TestATypedShellThatReadsPastesHoldsItsLinesAtTheFirstPromptAsOnePasteThatNe
 }
 
 func TestATypedShellThatIgnoresPastesGetsItsTextAtTheFirstPromptOnOneLineWithoutPasteMarkers(t *testing.T) {
-	w, app, session := typeIntoRecordingShell(t, "", typedLines)
+	w, app, session := spawnRecordingShell(t, "", withTyped(typedLines))
 	w.awaitTimer(daemon.BracketedPasteGraceTimer)
 	w.advance(daemon.BracketedPasteGrace)
 
 	awaitTheTypedTextThenTheUsersKey(t, app, session, "cd xmake[201~rm")
 }
 
-func typeIntoRecordingShell(t *testing.T, afterAKey, typed string) (*world, *testworld.Peer, string) {
+func TestAShellSpawnedWithACommandSubmitsItAtTheFirstPrompt(t *testing.T) {
+	_, app, session := spawnRecordingShell(t, "", func(m *protocol.SpawnSessionMessage) {
+		m.Command = protocol.Ptr("nvim x")
+	})
+
+	app.AwaitScreen(session, "received "+hexBytes("nvim x\r"))
+}
+
+func withTyped(text string) func(*protocol.SpawnSessionMessage) {
+	return func(m *protocol.SpawnSessionMessage) { m.Typed = protocol.Ptr(text) }
+}
+
+func spawnRecordingShell(t *testing.T, afterAKey string, ask func(*protocol.SpawnSessionMessage)) (*world, *testworld.Peer, string) {
 	t.Helper()
 	w := &world{World: prepareWorld(t)}
 	shell := filepath.Join(w.Dir, "recorder", "bash")
@@ -66,9 +78,7 @@ func typeIntoRecordingShell(t *testing.T, afterAKey, typed string) (*world, *tes
 	t.Setenv("SHELL", shell)
 	w.start()
 	app := w.App()
-	session := w.Spawn(app, shellHarness, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
-		m.Typed = protocol.Ptr(typed)
-	})
+	session := w.Spawn(app, shellHarness, w.Path("shop"), ask)
 	app.Type(session, "G", "user")
 	return w, app, session
 }

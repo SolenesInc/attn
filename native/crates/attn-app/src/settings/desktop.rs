@@ -12,6 +12,7 @@ use super::controls::{SettingField, segmented, setting_switch};
 use crate::{State, setting};
 
 pub(crate) const EDITOR: &str = "editor_executable";
+pub(crate) const EDITOR_IN_TERMINAL: &str = "editor_in_terminal_enabled";
 pub(super) const PROJECTS_DIRECTORY: &str = "projects_directory";
 pub(super) const NOTEBOOK_ROOT: &str = "notebook.root";
 const NOTEBOOK_ROOT_EFFECTIVE: &str = "notebook.root.effective";
@@ -72,6 +73,15 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                     .placeholder("$EDITOR")
                     .hint("The editor used when opening files.")
                     .build(state, t),
+            )
+            .push(
+                SettingRow::new(
+                    "settings.row.editor-in-terminal",
+                    "Run the editor in a terminal",
+                    "For an editor such as nvim. Opening a text file from a terminal, or running Open in editor, starts the editor in a new terminal beside yours. Markdown still opens in attn. With the Editor field empty, the shell's $EDITOR runs, else its $VISUAL.",
+                    setting_switch(state, EDITOR_IN_TERMINAL, "Run the editor in a terminal", t),
+                )
+                .build(t),
             )
             .push(
                 SettingField::new(PROJECTS_DIRECTORY, "Projects directory")

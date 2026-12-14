@@ -155,6 +155,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "uiScale", machine: false, default_on: false },
     Setting { key: "gardenScale", machine: false, default_on: false },
     Setting { key: "editor_executable", machine: true, default_on: false },
+    Setting { key: "editor_in_terminal_enabled", machine: true, default_on: false },
     Setting { key: "new_session_agent", machine: false, default_on: false },
     Setting { key: "theme", machine: false, default_on: false },
     Setting { key: "color_scheme", machine: false, default_on: false },

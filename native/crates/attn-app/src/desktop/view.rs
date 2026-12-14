@@ -2324,10 +2324,14 @@ fn terminal_slot(
                             let in_app = tx.mods().shift
                                 && !tile.desktop.is_empty()
                                 && crate::browser::hosts_pages();
-                            let opened =
-                                state
-                                    .terminals
-                                    .open_link_at(&pressing, (d.x, d.y), in_app, tx);
+                            let in_editor = crate::editor::runs_in_terminal(state);
+                            let opened = state.terminals.open_link_at(
+                                &pressing,
+                                (d.x, d.y),
+                                in_app,
+                                in_editor,
+                                tx,
+                            );
                             match opened {
                                 Ok(Some(InApp::Page(url))) => crate::browser::open_beside(
                                     state,
@@ -2336,6 +2340,18 @@ fn terminal_slot(
                                     url,
                                     tx,
                                 ),
+                                Ok(Some(InApp::Editor {
+                                    path,
+                                    line,
+                                    cwd,
+                                    host,
+                                })) => {
+                                    let beside = (!tile.desktop.is_empty())
+                                        .then(|| (tile.desktop.clone(), tile.pane.clone()));
+                                    crate::editor::open_in_terminal(
+                                        state, &path, line, cwd, host, beside, tx,
+                                    )
+                                }
                                 Ok(Some(InApp::Markdown(markdown))) => {
                                     let session = (!reader.is_empty())
                                         .then(|| reader.clone())

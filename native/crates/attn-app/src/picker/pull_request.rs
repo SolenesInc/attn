@@ -120,6 +120,7 @@ fn launch(state: &mut State, checkout: Checkout, branch: String, tx: &mut Tx) {
                 starting_from: None,
             }),
             repository,
+            command: None,
         },
         tx,
     );
