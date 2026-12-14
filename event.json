@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A retry with a harness of the other kind is refused as not available, not by kind",
+  "at": "2026-12-14T01:38:54.597Z",
+  "detail": "Commit 138720ce2 (seed s-hzxs1v), reported by review-main pass 65 reviewer s-x2vr4r, confirmed by a fresh verifier.\n\ninternal/daemon/spawn_pipeline.go:129 (validateSpawnPrelock) calls d.offered(requestedAgent, d.kindOf(msg.ID, requestedAgent)). kindOf returns the stored kind of the existing session. For a retry_launch of an existing terminal session with claude-chat (or a chat session with claude), the harness has no adapter of that kind, so adapter() errors and offered() is false. The launch is refused as 'agent \"claude-chat\" is not available' before launchKind (launch.go:286) can give the kind-naming refusal ('session X is a terminal session and claude-chat runs as a chat session; pick a harness that runs as a terminal session') that 1d73bc1c6 added.\n\nProof: TestARetryWithAHarnessOfTheOtherKindIsRefusedAndLeavesTheFailedLaunchAsItWas (internal/daemon/launch_worktree_wire_test.go:263, both subtests) passes at 046b4307d and fails at 138720ce2 with: agent \"claude-chat\" is not available.\n\nFix: pass d.newSessionKind(requestedAgent) to offered() at spawn_pipeline.go:129 (one-argument change, confirmed in a throwaway worktree to make the test pass). The same kindOf-with-a-foreign-harness shape is at spawn_pipeline.go:~164 (h.Accept(d.factsOrNone(agent, d.kindOf(msg.ID, agent)), asked)); use newSessionKind there too.\n"
+}
