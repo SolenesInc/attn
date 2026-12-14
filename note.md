@@ -1,0 +1,1 @@
+Harness settings now say which kind of session they set: `<harness>_terminal_executable` and `default_terminal_model_`/`_effort_`/`_context_window_cap_<harness>` replace the released keys, and a chat reads `<harness>_chat_executable` and no terminal default. A migration moves stored values on every machine; the old names are refused.
