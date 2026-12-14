@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"time"
 
 	"github.com/victorarias/attn/internal/stepclock"
 	"golang.org/x/crypto/ssh"
@@ -80,9 +79,6 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 			_ = raw.Close()
 		}
 	}()
-	if err := raw.SetDeadline(time.Now().Add(AnswerWithin)); err != nil {
-		return nil, nil, err
-	}
 	stopRaw := context.AfterFunc(handshakeCtx, func() { _ = raw.Close() })
 	defer stopRaw()
 	seen := &Pin{}
@@ -175,9 +171,6 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 	}
 	if !stopRaw() && handshakeCtx.Err() != nil {
 		return nil, seen, handshakeCtx.Err()
-	}
-	if err := raw.SetDeadline(time.Time{}); err != nil {
-		return nil, seen, err
 	}
 	success = true
 	return &authenticatedPeer{transport: transport, channels: channels, control: control, decoder: decoder, peer: answer.Identity, drained: requestDrain}, seen, nil
