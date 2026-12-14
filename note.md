@@ -1,0 +1,1 @@
+The glossary's session tree said a session's conversation is "the harness's chat history". A chat can now switch harness, and each harness that ran the chat keeps its own session of it, so the line now says what a terminal's and a chat's conversation each are. The user approved the wording in ask a-yyyn8f.
