@@ -33,7 +33,8 @@ while signed out, and answers prompts as the scripted agent does.
   routing and attn's folder on `PATH`, and no `ATTN_AGENT_CREDENTIAL`
   `[0.0.35, pi 1.3.0]`. `attn presence` there prints
   `running inside attn (session <id>)`, so the chat reaches attn through
-  the `attn` command as its session.
+  the `attn` command as its session (run in the live pi process's
+  environment with `HOME` as attn gave it, since the test wrapper moved it).
 - **Models and efforts:** signed in, `session/new` answers a config option
   `model` of category `model`, every model pi lists for the signed-in
   provider as `openai/<model>` (50, on `openai/gpt-5.5`), and
