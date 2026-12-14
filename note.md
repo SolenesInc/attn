@@ -1,0 +1,3 @@
+The plugin SDK 0.10.0 is now on npm, so the sample harness plugin pins it instead of 0.9.0. 0.10.0 drops the driver calls Sigma used; the sample uses none of them. A fresh install of the sample from npm resolves 0.10.0 and builds, with every name it imports exported.
+
+The author-stack tests pointed the sample at the packed SDK by replacing the string "0.9.0", so a pin bump would have silently installed from npm instead. They now set the SDK dependency in the parsed package.json and fail if the sample stops depending on the SDK.
