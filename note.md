@@ -1,0 +1,3 @@
+Chats no longer use their own harness ids: `claude-chat` and `codex-chat` fold into `claude` and `codex`, and every launch names its session kind (`attn delegate --agent claude --chat`, roles, crew, spawn, handover). One daemon check, `heldInOtherKind`, now refuses a conversation that a session of the other kind holds. It replaces `harness.HeldElsewhere`.
+
+Chats stay behind `chat_agents_enabled` (off), and they are in no release, so nothing migrates. Until the launcher gets its Chat entry (s-jme8ff), a chat on Claude Code or Codex starts only from a spawn, delegation, role or crew member that names kind chat.
