@@ -167,6 +167,25 @@ fn an_osc_8_hyperlink_underlines_its_whole_label_and_opens_its_hidden_uri() {
 }
 
 #[test]
+fn an_artifact_link_opens_the_artifact_from_the_apps_daemon_in_its_state() {
+    let mut world = World::start(one_terminal());
+    world.open_desktop();
+    output(&world, 1, b"see (attn://artifact/art-ar7p3x#row) now\r\n");
+    world.settle();
+
+    hover(&mut world, 10, 0);
+    assert_eq!(underlines(&mut world), [(0, [5, 35])]);
+    accelerator(&mut world, true);
+    click(&mut world, 10, 0);
+    let port = world.daemon.address().port();
+    assert_eq!(
+        opened(&mut world),
+        [format!("http://attn.art-ar7p3x.localhost:{port}/#row")]
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn a_path_that_exists_under_the_sessions_directory_opens_and_one_that_does_not_is_no_link() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("src")).unwrap();

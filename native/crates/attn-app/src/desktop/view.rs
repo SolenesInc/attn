@@ -2333,6 +2333,9 @@ fn terminal_slot(
                                 tx,
                             );
                             match opened {
+                                Ok(Some(InApp::Artifact { id, state: at })) => {
+                                    crate::asks::artifacts::open(state, id, at, false, tx)
+                                }
                                 Ok(Some(InApp::Page(url))) => crate::browser::open_beside(
                                     state,
                                     tile.desktop.clone(),

@@ -18,6 +18,7 @@ const SCHEMES: &[&str] = &[
     "gemini://",
     "gopher://",
     "news:",
+    "attn://artifact/",
 ];
 
 /// One terminal line as the hover reads it: each cell's text, a wide character's spacer as
@@ -447,6 +448,11 @@ mod tests {
             ("(ssh://host/repo)", 3, Some(("ssh://host/repo", 1, 16))),
             ("xhttps://a.test", 3, None),
             ("mailto:a@b.test, then", 2, Some(("mailto:a@b.test", 0, 15))),
+            (
+                "open attn://artifact/art-x#b now",
+                8,
+                Some(("attn://artifact/art-x#b", 5, 28)),
+            ),
         ];
         for (text, index, want) in cases {
             let got = url_at(&line(text), *index)

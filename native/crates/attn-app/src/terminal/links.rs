@@ -38,6 +38,11 @@ pub(super) struct Hover {
 pub(crate) enum InApp {
     Markdown(String),
     Page(String),
+    /// An artifact, in the state its link names.
+    Artifact {
+        id: String,
+        state: Option<String>,
+    },
     /// A text file for the editor in a new terminal, which starts in `cwd` on `host`.
     Editor {
         path: String,
@@ -119,9 +124,9 @@ impl Terminals {
     }
 
     /// A ⌘- or Ctrl-click at `at` in terminal `id` ended: the link under it opens, except a
-    /// markdown file, with `in_app` a web page, and with `in_editor` a text file, which come back
-    /// for the app to show. A file on another machine stays shut, and the refusal is what to tell
-    /// the person.
+    /// markdown file, an artifact, with `in_app` a web page, and with `in_editor` a text file,
+    /// which come back for the app to show. A file on another machine stays shut, and the refusal
+    /// is what to tell the person.
     pub(crate) fn open_link_at(
         &mut self,
         id: &str,
@@ -154,6 +159,10 @@ impl Terminals {
                     cwd,
                     host,
                 }))
+            }
+            (Open::Url(url), _) if url.starts_with("attn://") => {
+                Ok(crate::asks::artifacts::link(&url)
+                    .map(|(id, state)| InApp::Artifact { id, state }))
             }
             (Open::Url(url), _) if in_app && crate::markdown::links::is_web(&url) => {
                 Ok(Some(InApp::Page(url)))

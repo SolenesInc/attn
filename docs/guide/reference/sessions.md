@@ -99,7 +99,8 @@ one forever from there.
 - When an agent copies text for you, Attn honors the terminal's OSC 52
   clipboard sequence and puts the text on your clipboard, even from a remote machine.
 - Cmd-click (Ctrl-click on Linux) a path or URL to open it. A `.md` file opens
-  in a markdown tile next to the agent.
+  in a markdown tile next to the agent, and an `attn://artifact/…` link opens
+  the artifact as a link in an ask does.
 - To edit in a terminal editor such as nvim, turn on **Settings → Files and
   locations → Run the editor in a terminal**. Cmd-click on a text file other
   than Markdown then starts your editor in a new terminal beside the one you
