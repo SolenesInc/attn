@@ -19,11 +19,12 @@ import (
 
 	"github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/procreap"
+	"github.com/victorarias/attn/internal/procwait"
 	"github.com/victorarias/attn/internal/ptyhost"
-	"golang.org/x/sys/unix"
 )
 
 const clientEnv = "ATTN_ACP_TEST_CLIENT"
@@ -458,15 +459,10 @@ func TestAChatWhoseHostDiesMidTurnAppliesWhatItsJournalHoldsAndEnds(t *testing.T
 func (w *world) killHost() {
 	w.t.Helper()
 	pid := w.host.PID()
-	exited, err := unix.PidfdOpen(pid, 0)
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	defer unix.Close(exited)
 	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
 		w.t.Fatal(err)
 	}
-	if _, err := unix.Poll([]unix.PollFd{{Fd: int32(exited), Events: unix.POLLIN}}, -1); err != nil {
-		w.t.Fatal(err)
+	if exited, err := procwait.Exited(pid, fakeagent.HangGuard); err != nil || !exited {
+		w.t.Fatalf("host %d still runs: %v", pid, err)
 	}
 }
