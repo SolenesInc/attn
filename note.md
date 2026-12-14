@@ -1,0 +1,1 @@
+Pi chats now offer pi's own models and thinking levels in the model picker (behind `chat_agents_enabled`): a live, signed-in pi-acp 0.0.35 recording showed both, so attn's claim that Pi offers neither was wrong. The fake replays that recording, and pi.md now says what a Pi chat's shell gets of attn.
