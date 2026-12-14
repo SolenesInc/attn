@@ -1,0 +1,1 @@
+Retrying a failed launch with a harness of the other kind (a chat harness on a terminal session, or the reverse) again gets the refusal that names the session's kind, instead of "agent is not available". The spawn's offered and model/effort checks now judge the harness by the kind it runs as, and the kind check alone compares that with the session's.
