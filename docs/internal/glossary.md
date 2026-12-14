@@ -137,7 +137,9 @@ session                 attn's record of one conversation in one profile; like
 ├─ short id (1)         ag- and 6 characters, computed from the session's id;
 │                       people and agents read and type it; like a short
 │                       commit hash
-├─ conversation (1)     the harness's chat history
+├─ conversation (1)     the chat history. A terminal's is its harness's own; a
+│                       chat's is its chat log, and each harness that ran the
+│                       chat keeps its own session of it
 │  ├─ lifetime (1)      where the conversation runs: in its terminal's process,
 │  │                    or in a server that outlives the terminal
 │  └─ subagent (0..n)   a helper the agent starts inside the conversation; its
