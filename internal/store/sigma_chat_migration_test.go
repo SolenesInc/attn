@@ -81,8 +81,8 @@ func TestUpgradeTurnsEverySigmaSessionsPanesIntoChatsAndLetsGoOfItsTerminals(t *
 		t.Errorf("upgrade kept terminal bindings %v and views %v, want only Codex's t-codex", bindings, views)
 	}
 	for _, id := range []protocol.SessionID{"sigma-tui", "sigma-alone"} {
-		if _, lifetime := s.SessionLifetime(id); lifetime != harness.InServer {
-			t.Errorf("session %s upgraded to lifetime %q, want the server's", id, lifetime)
+		if _, kind, lifetime := s.SessionLifetime(id); kind != protocol.SessionKindTerminal || lifetime != harness.InServer {
+			t.Errorf("session %s upgraded to a %s session with lifetime %q, want a terminal session, as no harness runs sigma, with the server's", id, kind, lifetime)
 		}
 	}
 	for id, want := range map[protocol.SessionID]string{"sigma-tui": "t-sigma", "sigma-alone": "resumed"} {

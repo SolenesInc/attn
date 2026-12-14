@@ -35,6 +35,11 @@ enum PRRole {
   reviewer,
 }
 
+enum SessionKind {
+  terminal, // The harness draws its own UI in a terminal; a shell is one too
+  chat,     // attn draws a timeline from the chat's log
+}
+
 enum LayoutPaneKind {
   agent,
   chat, // A session that is a chat; the pane holds no terminal
@@ -230,6 +235,7 @@ model Session {
   id: SessionID;
   label: string;
   agent: string;                // Built-in ID or registered plugin driver ID
+  kind: SessionKind;            // What draws the session, set by the launch that creates it and never changed
   directory: string;
   profile_id: string;           // The profile this agent belongs to; set at creation for life
   branch?: string;              // Optional: might not be in git repo

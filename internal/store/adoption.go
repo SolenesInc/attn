@@ -124,10 +124,10 @@ func (s *Store) CommitAdoption(a Adoption) (AdoptionOutcome, error) {
 	at := time.Now().UTC().Format(time.RFC3339Nano)
 	if _, err := tx.Exec(`
 		INSERT INTO sessions (
-			id, user_label, agent, directory, profile_id, launched_at, context_window_cap,
+			id, user_label, agent, kind, directory, profile_id, launched_at, context_window_cap,
 			resume_session_id, launch_intent, priority, created_at, host, lifetime
 		)
-		SELECT ?, '', agent, directory, profile_id, '', context_window_cap,
+		SELECT ?, '', agent, kind, directory, profile_id, '', context_window_cap,
 			?, launch_intent, priority, ?, host, 'server'
 		FROM sessions WHERE id = ?`,
 		a.ID, a.Conversation, at, a.Parent,

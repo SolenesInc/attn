@@ -330,10 +330,13 @@ func (s *Store) addCheckedIn(q sessionWriter, session *protocol.Session, userLab
 		return fmt.Errorf("add session %s: it names no agent", session.ID)
 	}
 	session.Agent = protocol.SessionAgent(normalizedAgent)
+	if session.Kind == "" {
+		session.Kind = protocol.SessionKindTerminal
+	}
 	_, err := q.Exec(`
 		INSERT INTO sessions
-		(id, user_label, agent, directory, profile_id, parent_session_id, priority, created_at, host, command_terminal)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(id, user_label, agent, kind, directory, profile_id, parent_session_id, priority, created_at, host, command_terminal)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			agent = excluded.agent,
 			directory = excluded.directory,
@@ -342,6 +345,7 @@ func (s *Store) addCheckedIn(q sessionWriter, session *protocol.Session, userLab
 		session.ID,
 		userLabel,
 		session.Agent,
+		session.Kind,
 		session.Directory,
 		session.ProfileID,
 		protocol.Deref(session.ParentSessionID),
@@ -405,12 +409,13 @@ func (s *Store) openSessionLocked(id protocol.SessionID) (*protocol.Session, boo
 	var branch, mainRepo, repository, repositoryOrigin, parentSessionID, activity, activityAt, lastModelRequestAt sql.NullString
 
 	err := s.db.QueryRow(`
-		SELECT id, user_label, harness_title, agent, directory, profile_id, branch, is_worktree, main_repo, repository, repository_origin, state, state_since, state_updated_at, last_model_request_at, context_window_cap, parent_session_id, activity, activity_at, last_seen, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, succeeds, priority, host, copied_from, command_terminal, (transcript_path != '' OR agent_driver_transcript_path != '')
+		SELECT id, user_label, harness_title, agent, kind, directory, profile_id, branch, is_worktree, main_repo, repository, repository_origin, state, state_since, state_updated_at, last_model_request_at, context_window_cap, parent_session_id, activity, activity_at, last_seen, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, succeeds, priority, host, copied_from, command_terminal, (transcript_path != '' OR agent_driver_transcript_path != '')
 		FROM sessions_with_runtime WHERE id = ? AND closed_at = ''`, id).Scan(
 		&session.ID,
 		&labels.UserLabel,
 		&labels.HarnessTitle,
 		&session.Agent,
+		&session.Kind,
 		&session.Directory,
 		&session.ProfileID,
 		&branch,
@@ -608,11 +613,11 @@ func (s *Store) List(stateFilter string) []*protocol.Session {
 
 	if stateFilter == "" {
 		rows, err = s.db.Query(`
-			SELECT id, user_label, harness_title, agent, directory, profile_id, branch, is_worktree, main_repo, repository, repository_origin, state, state_since, state_updated_at, last_model_request_at, context_window_cap, parent_session_id, activity, activity_at, last_seen, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, succeeds, priority, host, command_terminal, (transcript_path != '' OR agent_driver_transcript_path != '')
+			SELECT id, user_label, harness_title, agent, kind, directory, profile_id, branch, is_worktree, main_repo, repository, repository_origin, state, state_since, state_updated_at, last_model_request_at, context_window_cap, parent_session_id, activity, activity_at, last_seen, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, succeeds, priority, host, command_terminal, (transcript_path != '' OR agent_driver_transcript_path != '')
 			FROM sessions_with_runtime WHERE closed_at = '' ORDER BY id`)
 	} else {
 		rows, err = s.db.Query(`
-			SELECT id, user_label, harness_title, agent, directory, profile_id, branch, is_worktree, main_repo, repository, repository_origin, state, state_since, state_updated_at, last_model_request_at, context_window_cap, parent_session_id, activity, activity_at, last_seen, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, succeeds, priority, host, command_terminal, (transcript_path != '' OR agent_driver_transcript_path != '')
+			SELECT id, user_label, harness_title, agent, kind, directory, profile_id, branch, is_worktree, main_repo, repository, repository_origin, state, state_since, state_updated_at, last_model_request_at, context_window_cap, parent_session_id, activity, activity_at, last_seen, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, succeeds, priority, host, command_terminal, (transcript_path != '' OR agent_driver_transcript_path != '')
 			FROM sessions_with_runtime WHERE state = ? AND closed_at = '' ORDER BY id`, stateFilter)
 	}
 	if err != nil {
@@ -636,6 +641,7 @@ func (s *Store) List(stateFilter string) []*protocol.Session {
 			&labels.UserLabel,
 			&labels.HarnessTitle,
 			&session.Agent,
+			&session.Kind,
 			&session.Directory,
 			&session.ProfileID,
 			&branch,

@@ -194,7 +194,7 @@ func (d *Daemon) launchSteps(req *spawnRequest) []launchStep {
 	}
 	steps = append(steps, d.launchWorktreeSteps(req)...)
 	last := protocol.LaunchStep{Kind: protocol.LaunchStepKindTerminal, Label: "Start " + name}
-	if req.chat {
+	if req.chat() {
 		last = protocol.LaunchStep{Kind: protocol.LaunchStepKindConversation, Label: "Start the " + name + " conversation"}
 	}
 	steps = append(steps, launchStep{LaunchStep: last})
@@ -232,7 +232,7 @@ func (d *Daemon) resolveLaunchCwd(req *spawnRequest, path string) error {
 // and its launch, places its pane and announces it before any step runs.
 func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 	id := req.msg.ID
-	req.chat = !req.isShell && d.factsOrNone(req.agent).Chat
+	req.kind = d.launchKind(req)
 	if req.policy.resumesLaunch {
 		stored, request, err := d.storedLaunchRequest(id)
 		if err != nil {
@@ -258,7 +258,7 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 	if !d.placesFirst(req) {
 		return nil
 	}
-	if !req.chat {
+	if !req.chat() {
 		req.terminal = d.launchTerminal(req)
 	}
 	session := d.spawnSessionRecord(req)
@@ -277,6 +277,16 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 		return &spawnRejection{err: req.placed.err}
 	}
 	return nil
+}
+
+func (d *Daemon) launchKind(req *spawnRequest) protocol.SessionKind {
+	if session := d.store.Get(req.msg.ID); session != nil {
+		return session.Kind
+	}
+	if !req.isShell && d.factsOrNone(req.agent).Chat {
+		return protocol.SessionKindChat
+	}
+	return protocol.SessionKindTerminal
 }
 
 // runLaunch runs the launch from its first step not done. The terminal step ends it: the launch

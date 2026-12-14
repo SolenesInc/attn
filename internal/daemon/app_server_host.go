@@ -223,7 +223,7 @@ func (h hostSessions) Resolve(ref, profile string) (harness.SessionID, error) {
 	return match.ID(), nil
 }
 func (h hostSessions) Lifetime(id harness.SessionID) (harness.ID, harness.Lifetime) {
-	agent, lifetime := h.d.store.SessionLifetime(id)
+	agent, _, lifetime := h.d.store.SessionLifetime(id)
 	return harness.ID(agent), lifetime
 }
 func (h hostSessions) Conversation(id harness.SessionID) string { return h.d.serverConversation(id) }

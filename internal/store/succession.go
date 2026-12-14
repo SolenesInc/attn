@@ -184,9 +184,9 @@ func moveMemberDayTx(tx *sql.Tx, written *documentWrites, key string, from, to p
 
 func openSuccessorTx(tx *sql.Tx, sc Succession, at string) error {
 	_, err := tx.Exec(`
-		INSERT INTO sessions (id, user_label, agent, directory, profile_id, launched_at, context_window_cap,
+		INSERT INTO sessions (id, user_label, agent, kind, directory, profile_id, launched_at, context_window_cap,
 			resume_session_id, transcript_path, launch_intent, command_terminal, succeeds, priority, created_at, host)
-		SELECT ?, ?, agent, directory, profile_id, launched_at, context_window_cap,
+		SELECT ?, ?, agent, kind, directory, profile_id, launched_at, context_window_cap,
 			?, ?, CASE WHEN ? IS NULL OR launch_intent = '' THEN launch_intent ELSE json_set(launch_intent, '$.agent_tools', json(?)) END,
 			command_terminal, id, priority, ?, host
 		FROM sessions WHERE id = ?`,

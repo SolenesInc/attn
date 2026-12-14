@@ -53,6 +53,23 @@ func sendToChat(t *testing.T, app *testworld.Peer, session, request, text string
 	}
 }
 
+func requireOutpostCopyIsAChat(t *testing.T, pair *testworld.OutpostPair, session string) {
+	t.Helper()
+	listed, err := pair.Outpost.Client().Query("")
+	if err != nil {
+		t.Fatalf("query the outpost's sessions: %v", err)
+	}
+	for _, s := range listed {
+		if string(s.ID) == session {
+			if s.Kind != protocol.SessionKindChat {
+				t.Fatalf("the outpost's copy of the chat has kind %q, want chat", s.Kind)
+			}
+			return
+		}
+	}
+	t.Fatalf("the outpost holds no copy of the chat %s", session)
+}
+
 func (s *courierScreen) awaitRows(match func([]courierRow) bool) {
 	s.t.Helper()
 	for !match(s.rows) {
@@ -74,6 +91,7 @@ func TestAnACPChatOnAnOutpostStreamsToTheHomeAndLosesNoRowWhenItsBridgeDropsOrIt
 	app := pair.App
 	session := pair.Home.Spawn(app, fakeagent.ClaudeChat, pair.Outpost.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	requireOutpostCopyIsAChat(t, pair, session)
 	if hosts, _ := filepath.Glob(filepath.Join(pair.Home.Dir, "harness-hosts", "*")); len(hosts) != 0 {
 		t.Fatalf("the home started harness hosts %v for a chat on the outpost", hosts)
 	}

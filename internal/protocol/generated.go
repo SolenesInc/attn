@@ -16039,6 +16039,9 @@ type Session struct {
 	// IsWorktree corresponds to the JSON schema field "is_worktree".
 	IsWorktree *bool `json:"is_worktree,omitempty,omitzero"`
 
+	// Kind corresponds to the JSON schema field "kind".
+	Kind SessionKind `json:"kind"`
+
 	// Label corresponds to the JSON schema field "label".
 	Label string `json:"label"`
 
@@ -16424,6 +16427,11 @@ type SessionInstructionsResult struct {
 	// TranscriptPath corresponds to the JSON schema field "transcript_path".
 	TranscriptPath string `json:"transcript_path"`
 }
+
+type SessionKind string
+
+const SessionKindChat SessionKind = "chat"
+const SessionKindTerminal SessionKind = "terminal"
 
 type SessionLaunch struct {
 	// Cwd corresponds to the JSON schema field "cwd".

@@ -63,17 +63,17 @@ func (s *Store) TerminalViews(link string) ([]TerminalView, error) {
 	return views, rows.Err()
 }
 
-func (s *Store) SessionLifetime(id protocol.SessionID) (agent string, lifetime harness.Lifetime) {
+func (s *Store) SessionLifetime(id protocol.SessionID) (agent string, kind protocol.SessionKind, lifetime harness.Lifetime) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.db == nil {
-		return "", harness.InTerminal
+		return "", protocol.SessionKindTerminal, harness.InTerminal
 	}
 	var stored string
-	if err := s.db.QueryRow(`SELECT agent, lifetime FROM sessions WHERE id = ?`, id).Scan(&agent, &stored); err != nil {
-		return "", harness.InTerminal
+	if err := s.db.QueryRow(`SELECT agent, kind, lifetime FROM sessions WHERE id = ?`, id).Scan(&agent, &kind, &stored); err != nil {
+		return "", protocol.SessionKindTerminal, harness.InTerminal
 	}
-	return agent, harness.Lifetime(stored)
+	return agent, kind, harness.Lifetime(stored)
 }
 
 func (s *Store) SetSessionLifetime(id protocol.SessionID, lifetime harness.Lifetime) error {

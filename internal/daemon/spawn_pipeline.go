@@ -62,7 +62,7 @@ type spawnRequest struct {
 	parentSessionID protocol.SessionID
 	lifetime        harness.Lifetime
 	terminal        harness.TerminalID
-	chat            bool
+	kind            protocol.SessionKind
 	addsTerminal    bool
 	startsSession   bool
 	launch          *spawnLaunch
@@ -354,7 +354,7 @@ func (d *Daemon) resolveSpawnIntent(ctx context.Context, req *spawnRequest) (*sp
 	if req.askCommand != nil {
 		plan.spawnOpts.Shell = req.askCommand.shell
 	}
-	if req.chat && req.policy.userStarted && req.existingSession == nil && req.resumeSessionID == "" {
+	if req.chat() && req.policy.userStarted && req.existingSession == nil && req.resumeSessionID == "" {
 		plan.spawnOpts.Model, plan.spawnOpts.Effort = d.chatLaunchModel(req.agent, plan.spawnOpts.Model, plan.spawnOpts.Effort)
 	} else {
 		plan.spawnOpts.Model = d.resolveLaunchModel(req.agent, plan.spawnOpts.Model)
@@ -402,7 +402,7 @@ func (d *Daemon) resolveSpawnIntent(ctx context.Context, req *spawnRequest) (*sp
 		plan.spawnOpts.ApprovalRoute = launchcontract.ResolveApprovalRoute(plan.spawnOpts.YoloMode, plan.spawnOpts.AutoApprove, plan.spawnOpts.UnattendedLaunch)
 	}
 	plan.spawnOpts.ContextWindowCap = d.launchContextWindowCap(msg.ID, req.agent)
-	if req.terminal == "" && !req.chat {
+	if req.terminal == "" && !req.chat() {
 		req.terminal = d.launchTerminal(req)
 	}
 	planned, err := d.planLaunch(req, plan)
@@ -421,7 +421,7 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 		return d.executeAddedTerminal(ctx, req, plan)
 	}
 	msg := req.msg
-	if (req.existingSession != nil || req.policy.resumesLaunch) && !req.policy.fromLedger && !req.chat && d.sessionLive(context.Background(), msg.ID) {
+	if (req.existingSession != nil || req.policy.resumesLaunch) && !req.policy.fromLedger && !req.chat() && d.sessionLive(context.Background(), msg.ID) {
 		plan.rollback(d, msg.ID)
 		if req.launch.recorded && (ctx.Err() != nil || d.launchRuns.closing(msg.ID)) {
 			err := ctx.Err()
@@ -475,7 +475,7 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 		plan.agent.PreviousLifetime = previousLifetime
 	}
 	start := d.startSessionTerminal
-	if req.chat {
+	if req.chat() {
 		start = d.startSessionChat
 	}
 	var err error
@@ -536,12 +536,15 @@ func (d *Daemon) spawnShownLabel(req *spawnRequest) string {
 
 func (d *Daemon) spawnSessionRecord(req *spawnRequest) *protocol.Session {
 	session := buildSpawnSessionRecord(req.msg, req.agent, req.cwd, d.spawnShownLabel(req), req.profile.ID, req.existingSession, req.policy.startsLaunching, req.isShell, !req.isShell && d.factsOrNone(req.agent).Signals.LaunchesWorking, req.parentSessionID, nil)
+	session.Kind = req.kind
 	session.Host = req.msg.Host
 	if req.policy.command != nil {
 		session.CommandTerminal = protocol.Ptr(true)
 	}
 	return session
 }
+
+func (req *spawnRequest) chat() bool { return req.kind == protocol.SessionKindChat }
 
 // discardsSessionOnFailure says a failed start removes the session it persisted: a new session
 // that no launch placed first, because no client has seen it.
@@ -605,7 +608,7 @@ func (d *Daemon) startSessionChat(ctx context.Context, session *protocol.Session
 }
 
 func (d *Daemon) executeAddedTerminal(ctx context.Context, req *spawnRequest, plan *spawnPlan) *spawnOutcome {
-	if req.chat {
+	if req.chat() {
 		plan.rollback(d, req.msg.ID)
 		return &spawnOutcome{err: fmt.Errorf("session %s is a chat, which has no terminal to add", req.msg.ID)}
 	}

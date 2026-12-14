@@ -25,6 +25,18 @@ type Row struct {
 	OneShot        bool
 }
 
+func requireChatsRunInTheServer(t *testing.T, h harness.Harness) {
+	t.Helper()
+	for _, reason := range []harness.Reason{harness.Start, harness.Resume, harness.Reload} {
+		for _, stored := range []harness.Lifetime{"", harness.InServer} {
+			planned, err := h.Plan(harness.LaunchRequest{Reason: reason, Session: "conformance", Profile: Profile, Lifetime: stored})
+			if err != nil || planned.Lifetime != harness.InServer {
+				t.Errorf("the chat adapter %q plans a %s launch of a chat stored in %q to run in %q (%v), want %q", h.Facts().ID, reason, stored, planned.Lifetime, err, harness.InServer)
+			}
+		}
+	}
+}
+
 // Run checks that the registered adapters and the table name the same harnesses, and that each adapter answers its row.
 func Run(t *testing.T, registered []harness.Harness, table []Row) {
 	t.Helper()
@@ -74,6 +86,9 @@ func Run(t *testing.T, registered []harness.Harness, table []Row) {
 			}
 			if _, chats := harness.As[harness.Chat](h); facts.Chat && !chats {
 				t.Errorf("the adapter %q states its sessions are chats, but answers no chat's calls", facts.ID)
+			}
+			if facts.Chat {
+				requireChatsRunInTheServer(t, h)
 			}
 			if _, answers := harness.As[harness.OneShot](h); answers != row.OneShot {
 				t.Errorf("the adapter %q answers one-shot calls: %v, want %v", facts.ID, answers, row.OneShot)

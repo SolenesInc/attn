@@ -39,8 +39,8 @@ func TestUpgradeKeepsEverySessionsConversationWhereItRan(t *testing.T) {
 	}
 	defer upgraded.Close()
 	for _, s := range saved {
-		if agent, lifetime := upgraded.SessionLifetime(protocol.SessionID(s.id)); agent != s.agent || lifetime != s.want {
-			t.Errorf("session %s with link %q after the upgrade = %s in its %s, want %s in its %s", s.id, s.link, agent, lifetime, s.agent, s.want)
+		if agent, kind, lifetime := upgraded.SessionLifetime(protocol.SessionID(s.id)); agent != s.agent || kind != protocol.SessionKindTerminal || lifetime != s.want {
+			t.Errorf("session %s with link %q after the upgrade = %s session of %s in its %s, want a terminal session of %s in its %s", s.id, s.link, kind, agent, lifetime, s.agent, s.want)
 		}
 	}
 }

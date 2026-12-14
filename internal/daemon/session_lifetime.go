@@ -13,15 +13,16 @@ import (
 )
 
 func (d *Daemon) lifetime(sessionID protocol.SessionID) harness.Lifetime {
-	agent, lifetime := d.store.SessionLifetime(sessionID)
-	if facts := d.harnessOf(agent).Facts(); lifetime == harness.InServer && facts.ServerTerminal == nil && !facts.Chat {
+	agent, kind, lifetime := d.store.SessionLifetime(sessionID)
+	if lifetime == harness.InServer && d.harnessOf(agent).Facts().ServerTerminal == nil && kind != protocol.SessionKindChat {
 		return harness.InTerminal
 	}
 	return lifetime
 }
 
 func (d *Daemon) serverOwns(sessionID protocol.SessionID) bool {
-	return d.ownedByServer(d.store.SessionLifetime(sessionID))
+	agent, _, lifetime := d.store.SessionLifetime(sessionID)
+	return d.ownedByServer(agent, lifetime)
 }
 
 func (d *Daemon) ownedByServer(agent string, lifetime harness.Lifetime) bool {
@@ -39,14 +40,13 @@ func (d *Daemon) conversationShowsInManyTerminals(sessionID protocol.SessionID) 
 // monitorAnchor is the terminal a server session's monitor is keyed on: its server's terminal, or for a chat whose
 // agent runs in no terminal, a name of its own.
 func (d *Daemon) monitorAnchor(sessionID protocol.SessionID) (harness.TerminalID, bool) {
-	agent, lifetime := d.store.SessionLifetime(sessionID)
+	agent, kind, lifetime := d.store.SessionLifetime(sessionID)
 	session := d.store.Get(sessionID)
-	facts := d.harnessOf(agent).Facts()
 	if lifetime != harness.InServer {
 		return "", false
 	}
-	anchor := facts.ServerTerminal
-	if anchor == nil && facts.Chat {
+	anchor := d.harnessOf(agent).Facts().ServerTerminal
+	if anchor == nil && kind == protocol.SessionKindChat {
 		return chatAnchor(sessionID), true
 	}
 	if anchor == nil {
@@ -82,7 +82,7 @@ func (d *Daemon) serverConversation(sessionID protocol.SessionID) string {
 
 // chat reports whether a session is a chat, which no terminal ever runs.
 func (d *Daemon) chat(session *protocol.Session) bool {
-	return session != nil && d.factsOrNone(string(session.Agent)).Chat
+	return session != nil && session.Kind == protocol.SessionKindChat
 }
 
 func (d *Daemon) paneKind(session *protocol.Session) profiles.PaneKind {
