@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "8f3e2dc933cd";
+pub const PROTOCOL_VERSION: &str = "641541d41d21";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7058,7 +7058,11 @@ pub struct GetSettingsMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_session_id: Option<SessionID>,
 }
@@ -15379,6 +15383,27 @@ pub struct SettingsListResult {
     pub profile: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_unresolved: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SettingsReadResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub machine: String,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<SettingsListResult>,
+    pub success: bool,
+}
+
+impl SettingsReadResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "settings_read_result".to_string(),
+            ..Self::default()
+        }
+    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SettingsUpdatedMessage {

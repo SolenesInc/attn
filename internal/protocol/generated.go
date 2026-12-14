@@ -7844,8 +7844,14 @@ type GetSettingsMessage struct {
 	// Key corresponds to the JSON schema field "key".
 	Key *string `json:"key,omitempty,omitzero"`
 
+	// Machine corresponds to the JSON schema field "machine".
+	Machine *string `json:"machine,omitempty,omitzero"`
+
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
 
 	// SourceSessionID corresponds to the JSON schema field "source_session_id".
 	SourceSessionID *SessionID `json:"source_session_id,omitempty,omitzero"`
@@ -17609,6 +17615,26 @@ type SettingsListResult struct {
 
 	// ProfileUnresolved corresponds to the JSON schema field "profile_unresolved".
 	ProfileUnresolved *string `json:"profile_unresolved,omitempty,omitzero"`
+}
+
+type SettingsReadResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine string `json:"machine"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Settings corresponds to the JSON schema field "settings".
+	Settings *SettingsListResult `json:"settings,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
 }
 
 type SettingsUpdatedMessage struct {

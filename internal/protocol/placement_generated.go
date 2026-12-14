@@ -112,7 +112,7 @@ var Placements = map[string][]Placement{
 	"get_kitty_image":                {Placement{LocatorTerminal, "id"}},
 	"get_repo_info":                  {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"get_screen_snapshot":            {Placement{LocatorTerminal, "id"}},
-	"get_settings":                   {Placement{LocatorHere, ""}},
+	"get_settings":                   {Placement{LocatorMachine, "machine"}, Placement{LocatorHere, ""}},
 	"home_dial_status":               {Placement{LocatorHere, ""}},
 	"home_fix":                       {Placement{LocatorHome, ""}},
 	"home_move":                      {Placement{LocatorHome, ""}},
@@ -1351,10 +1351,16 @@ func (GetSettingsMessage) CommandName() string {
 }
 
 func (m GetSettingsMessage) Placement() Placement {
+	if m.Machine != nil {
+		return Placement{LocatorMachine, "machine"}
+	}
 	return Placement{LocatorHere, ""}
 }
 
 func (m GetSettingsMessage) Locate() string {
+	if m.Machine != nil {
+		return string(*m.Machine)
+	}
 	return ""
 }
 

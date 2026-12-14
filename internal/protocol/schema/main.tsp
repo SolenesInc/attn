@@ -2523,13 +2523,15 @@ model WorktreeRefreshResult {
   queued: boolean;
 }
 
-@extension("x-on", #{ here: true })
+@extension("x-on", #[#{ machine: "machine" }, #{ here: true }])
 model GetSettingsMessage {
   cmd: "get_settings";
+  request_id?: string;
   source_session_id?: SessionID;
   profile_id?: string;
   key?: string;
   all?: boolean;
+  machine?: string; // The machine whose own settings this reads, by id, answered with settings_read_result; absent reads where the request arrives
 }
 
 @extension("x-on", #{ setting: "key" })
@@ -7050,6 +7052,17 @@ model GitOperationStartedMessage {
 model GitOperationFinishedMessage {
   event: "git_operation_finished";
   operation: GitOperation;
+}
+
+// Answers a get_settings that names a machine with that machine's settings, as
+// attn settings list lists them there.
+model SettingsReadResultMessage {
+  event: "settings_read_result";
+  request_id: string;
+  machine: string;
+  settings?: SettingsListResult;
+  success: boolean;
+  error?: string;
 }
 
 model SettingsUpdatedMessage {

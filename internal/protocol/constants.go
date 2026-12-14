@@ -553,6 +553,7 @@ const (
 	EventGitOperationStarted             = "git_operation_started"
 	EventGitOperationFinished            = "git_operation_finished"
 	EventSettingsUpdated                 = "settings_updated"
+	EventSettingsReadResult              = "settings_read_result"
 	EventGitHubHostsUpdated              = "github_hosts_updated"
 	EventOutpostsUpdated                 = "outposts_updated"
 	EventHomeUnreachable                 = "home_unreachable"

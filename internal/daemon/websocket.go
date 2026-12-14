@@ -1265,7 +1265,7 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	case protocol.CmdWorktreeRefresh:
 		d.handleWorktreeRefreshWS(client, msg.(*protocol.WorktreeRefreshMessage))
 	case protocol.CmdGetSettings:
-		d.handleGetSettingsWS(client)
+		d.handleGetSettingsWS(client, msg.(*protocol.GetSettingsMessage))
 	case protocol.CmdSetSetting:
 		d.handleSetSettingWS(client, msg.(*protocol.SetSettingMessage))
 	case protocol.CmdUpdateOutpost:

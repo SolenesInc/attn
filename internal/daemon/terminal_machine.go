@@ -25,6 +25,7 @@ func (d *Daemon) machineParts() map[string]machinePart {
 		return d.socketCommands[msg.CommandName()](ctx, &msg), nil
 	})
 	runs(parts, false, d.applySetting)
+	runs(parts, true, d.readSettings)
 	runs(parts, false, d.broutApply)
 	runs(parts, true, d.broutTest)
 	runs(parts, false, d.applyMonitorView)

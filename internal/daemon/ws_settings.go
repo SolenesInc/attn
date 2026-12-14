@@ -19,7 +19,20 @@ import (
 	"github.com/victorarias/attn/internal/setting"
 )
 
-func (d *Daemon) handleGetSettingsWS(client *wsClient) {
+func (d *Daemon) handleGetSettingsWS(client *wsClient, msg *protocol.GetSettingsMessage) {
+	if machine := protocol.Deref(msg.Machine); machine != "" {
+		d.life.Go("handleReadSettings", func() {
+			result := protocol.SettingsReadResultMessage{Event: protocol.EventSettingsReadResult, RequestID: protocol.Deref(msg.RequestID), Machine: machine}
+			settings, err := Call[protocol.SettingsListResult](d.life.Context(), d.router(), *msg)
+			if err != nil {
+				result.Error = protocol.Ptr(err.Error())
+			} else {
+				result.Settings, result.Success = &settings, true
+			}
+			d.sendToClient(client, result)
+		})
+		return
+	}
 	d.logf("Getting settings")
 	d.sendToClient(client, &protocol.SettingsUpdatedMessage{
 		Event:    protocol.EventSettingsUpdated,
@@ -51,6 +64,17 @@ func (d *Daemon) handleSetSettingWS(client *wsClient, msg *protocol.SetSettingMe
 	if err != nil || msg.RequestID != nil {
 		d.sendToClient(client, response)
 	}
+}
+
+func (d *Daemon) readSettings(_ context.Context, msg protocol.GetSettingsMessage) (protocol.SettingsListResult, error) {
+	list, entry, err := d.settingsList(&msg)
+	switch {
+	case err != nil:
+		return protocol.SettingsListResult{}, err
+	case entry != nil:
+		return protocol.SettingsListResult{Entries: []protocol.SettingEntry{*entry}}, nil
+	}
+	return *list, nil
 }
 
 func (d *Daemon) setSetting(ctx context.Context, msg *protocol.SetSettingMessage) (*protocol.SettingEntry, error) {
