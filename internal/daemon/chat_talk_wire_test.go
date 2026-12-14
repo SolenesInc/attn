@@ -100,7 +100,7 @@ func stopOf(t *testing.T, row chatRow) (string, []string) {
 	return row.RequestID, texts
 }
 
-func TestTheModelLastPickedInAChatStartsTheNextChatOfItsHarnessAndCrewKeepsTheDefaults(t *testing.T) {
+func TestAPickInAChatChangesThatChatAloneAndNoTerminalDefaultReachesAChat(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	session := acpChatFake(fakeagent.Claude).idle(t, w, app)
@@ -143,18 +143,18 @@ func TestTheModelLastPickedInAChatStartsTheNextChatOfItsHarnessAndCrewKeepsTheDe
 
 	requireTalked(t, "pick haiku at high", pickModel(t, app, session, "model-1", "haiku", "high"))
 	runsOn("the chat that picked", session, "haiku", "high")
-	runsOn("a chat after the pick, with no default", newChat("next"), "haiku", "high")
+	runsOn("a chat after the pick", newChat("next"), "default", "default")
 	crewRunsOn("a crew member after the pick, with no default", "ash", "default", "default")
 
 	if r := pickModel(t, app, session, "model-2", "sonnet", ""); r.Success {
 		t.Fatalf("a model the agent does not offer was picked: %+v", r)
 	}
-	runsOn("a chat after a refused pick", newChat("refused"), "haiku", "high")
+	runsOn("a chat after a refused pick", newChat("refused"), "default", "default")
 
 	named := newChat("named", func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr("opus") })
 	runsOn("a chat that names its model", named, "opus", "default")
 	requireTalked(t, "pick opus at low", pickModel(t, app, named, "model-3", "opus", "low"))
 	setSetting(t, app, "default_terminal_model_claude", "haiku")
-	runsOn("a chat after a pick, with a terminal default", newChat("after"), "opus", "low")
+	runsOn("a chat after a pick, with a terminal default", newChat("after"), "default", "default")
 	crewRunsOn("a crew member with a terminal default", "rowan", "default", "default")
 }
