@@ -191,10 +191,21 @@ pub(crate) fn catalog(harness: &str) -> Vec<HarnessModel> {
     }
 }
 
-/// The models a harness reports, with the tiers `model_tier_overrides` gives them, and the
-/// first supported model of each tier as its default.
+/// The models a harness's terminal adapter reports, with the tiers `model_tier_overrides` gives
+/// them, and the first supported model of each tier as its default.
 pub(crate) fn reported(
     harness: &str,
+    settings: &Settings,
+    models: Vec<HarnessModel>,
+) -> HarnessModelsResultMessage {
+    reported_as(harness, "terminal", settings, models)
+}
+
+/// As [`reported`], for the harness's adapter of `kind`, which reads only the overrides of
+/// that kind: an override with no kind is the terminal's.
+pub(crate) fn reported_as(
+    harness: &str,
+    kind: &str,
     settings: &Settings,
     models: Vec<HarnessModel>,
 ) -> HarnessModelsResultMessage {
@@ -207,9 +218,11 @@ pub(crate) fn reported(
     let models: Vec<HarnessModel> = models
         .into_iter()
         .map(|mut m| {
-            let own = overrides
-                .iter()
-                .find(|o| o["harness"] == harness && o["model"] == m.id.as_str());
+            let own = overrides.iter().find(|o| {
+                o["harness"] == harness
+                    && o["kind"].as_str().unwrap_or("terminal") == kind
+                    && o["model"] == m.id.as_str()
+            });
             if let Some(own) = own
                 && m.tier_source != "alias"
             {

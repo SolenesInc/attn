@@ -1,6 +1,10 @@
 package modeltiers
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/victorarias/attn/internal/protocol"
+)
 
 type Tier string
 
@@ -33,8 +37,9 @@ var Shipped = []Rule{
 }
 
 type Key struct {
-	Harness string `json:"harness"`
-	Model   string `json:"model"`
+	Harness string               `json:"harness"`
+	Kind    protocol.SessionKind `json:"kind,omitempty"`
+	Model   string               `json:"model"`
 }
 
 type Override struct {

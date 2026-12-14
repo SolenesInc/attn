@@ -4,7 +4,7 @@ use attn_protocol::{Harness, PluginInfo, PluginsUpdatedMessage, SettingsUpdatedM
 use attn_testkit::{Target, World, message};
 use rune::Key;
 
-use super::harness_catalogs::{harness, harnesses, model, reported, serve};
+use super::harness_catalogs::{self, harness, harnesses, model, reported, serve};
 use super::{Settings, accepting, click, named, open, press, rest, state, tab_to, writes};
 
 const OVERRIDES: &str = "model_tier_overrides";
@@ -290,5 +290,129 @@ fn a_catalog_push_updates_harnesses_and_a_plugin_health_timestamp_triggers_no_re
     assert_eq!(preference_reads(&world), 0);
     push_harnesses(&mut world, harnesses());
     assert!(!region(&world, "Demo"));
+    rest(&mut world);
+}
+
+fn claude_in_both(chats: bool) -> Vec<Harness> {
+    let mut listed = harnesses();
+    let claude = &mut listed[0];
+    claude.chat = claude.terminal.clone().map(|mut adapter| {
+        adapter.offered = chats;
+        adapter
+    });
+    listed
+}
+
+fn chat_catalog() -> Vec<attn_protocol::HarnessModel> {
+    vec![
+        attn_protocol::HarnessModel {
+            alias_of: Some("opus".into()),
+            ..model("claude", "default", "Default (recommended)", None, &[])
+        },
+        model("claude", "haiku", "Haiku in a chat", Some("light"), &[]),
+        model("claude", "opus", "Opus in a chat", Some("deep"), &[]),
+    ]
+}
+
+fn on_models_with_chats(chats: bool) -> World {
+    let (daemon, stored) = accepting(&[]);
+    serve(&daemon, &stored, claude_in_both(chats));
+    let read = stored.clone();
+    daemon.on("harness_models", move |r| {
+        let harness = r["harness"].as_str().unwrap_or_default().to_owned();
+        let kind = r["kind"].as_str().unwrap_or("terminal").to_owned();
+        let models = if harness == "claude" && kind == "chat" {
+            chat_catalog()
+        } else {
+            harness_catalogs::catalog(&harness)
+        };
+        message(harness_catalogs::reported_as(
+            &harness, &kind, &read, models,
+        ))
+    });
+    let mut world = World::start(daemon);
+    open(&mut world);
+    click(&mut world, "settings.nav.models");
+    world.settle();
+    world
+}
+
+fn kinds_discovered(world: &World, harness: &str) -> Vec<String> {
+    (world.daemon.sent_of("harness_models").iter())
+        .filter(|r| r["harness"] == harness)
+        .map(|r| r["kind"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_harness_s_chat_models_have_their_own_heading_and_tiers_only_while_chats_are_on() {
+    let mut world = on_models_with_chats(true);
+    assert!(region(&world, "Claude"), "{}", world.screen());
+    assert!(region(&world, "Claude in a chat"), "{}", world.screen());
+    assert_eq!(
+        said(&world, &format!("{}.name", row("claude.chat", "haiku"))),
+        "Haiku in a chat"
+    );
+    assert_eq!(
+        said(&world, &format!("{}.name", row("claude", "haiku"))),
+        "Haiku 5.5"
+    );
+    assert_eq!(
+        said(&world, "settings.models.claude.chat.light-default"),
+        "Light default Haiku in a chat"
+    );
+    assert!(kinds_discovered(&world, "claude").contains(&"chat".to_owned()));
+
+    click(&mut world, &radio("claude.chat", "haiku", "deep"));
+    world.settle();
+    assert_eq!(
+        last_write(&world),
+        overrides_written(r#"[{"harness":"claude","kind":"chat","model":"haiku","tier":"deep"}]"#)
+    );
+    assert_eq!(
+        said(&world, "settings.models.claude.chat.light-default"),
+        "Light default none found, Claude decides"
+    );
+    assert_eq!(
+        said(&world, "settings.models.claude.light-default"),
+        "Light default Haiku 5.5",
+        "the terminal's haiku keeps its tier"
+    );
+    assert!(
+        world
+            .screen()
+            .get(Target::key(radio("claude", "haiku", "light")))
+            .is("checked")
+    );
+
+    click(&mut world, &radio("claude", "haiku", "standard"));
+    world.settle();
+    assert_eq!(
+        last_write(&world),
+        overrides_written(
+            r#"[{"harness":"claude","kind":"chat","model":"haiku","tier":"deep"},{"harness":"claude","model":"haiku","tier":"standard"}]"#
+        )
+    );
+    click(
+        &mut world,
+        &format!("{}.reset", row("claude.chat", "haiku")),
+    );
+    world.settle();
+    assert_eq!(
+        last_write(&world),
+        overrides_written(r#"[{"harness":"claude","model":"haiku","tier":"standard"}]"#)
+    );
+    rest(&mut world);
+
+    let mut world = on_models_with_chats(false);
+    assert!(region(&world, "Claude"));
+    assert!(!region(&world, "Claude in a chat"), "{}", world.screen());
+    assert!(
+        world
+            .screen()
+            .find(Target::key("settings.models.claude.chat"))
+            .is_none()
+    );
+    assert!(!kinds_discovered(&world, "claude").contains(&"chat".to_owned()));
     rest(&mut world);
 }

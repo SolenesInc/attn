@@ -445,11 +445,13 @@ fn discover(state: &mut State, tx: &mut Tx) -> bool {
     if state.window.settings.section == Section::Chat {
         return discover_routes(state, &[chat::target()], tx);
     }
+    if state.window.settings.section == Section::Models {
+        return models::discover(state, tx);
+    }
     let wanted = match state.window.settings.section {
         Section::Agents => agents::wanted(state),
         Section::BackgroundAgents => background::wanted(state),
         Section::Delegation => delegation::wanted(state),
-        Section::Models => models::wanted(state),
         _ => Vec::new(),
     };
     route::discover_wanted(state, wanted, tx)

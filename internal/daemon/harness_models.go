@@ -137,7 +137,7 @@ func (d *Daemon) harnessModels(ctx context.Context, harness string, kind harness
 	catalog.TierDefaults = protocol.TierDefaults{}
 	for i := range catalog.Models {
 		model := &catalog.Models[i]
-		assignment := modeltiers.Assign(overrides, modeltiers.Key{Harness: harness, Model: model.ID}, protocol.Deref(model.Family))
+		assignment := modeltiers.Assign(overrides, modeltiers.Key{Harness: harness, Kind: kind, Model: model.ID}, protocol.Deref(model.Family))
 		model.Tier, model.ShippedTier = nil, nil
 		if assignment.Tier != "" {
 			model.Tier = protocol.Ptr(protocol.ModelTier(assignment.Tier))

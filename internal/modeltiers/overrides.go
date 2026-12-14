@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/victorarias/attn/internal/delegationprefs"
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 func ParseOverrides(raw string) (Overrides, error) {
@@ -33,13 +34,20 @@ func ParseOverrides(raw string) (Overrides, error) {
 		if err := delegationprefs.ValidateSelection(delegationprefs.Selection{Harness: entry.Harness, Model: entry.Model}, true); err != nil {
 			return nil, fmt.Errorf("invalid model_tier_overrides identity: %w", err)
 		}
+		switch entry.Kind {
+		case "":
+			entry.Kind = protocol.SessionKindTerminal
+		case protocol.SessionKindTerminal, protocol.SessionKindChat:
+		default:
+			return nil, fmt.Errorf("model_tier_overrides kind %q must be terminal or chat", entry.Kind)
+		}
 		switch entry.Tier {
 		case Light, Standard, Deep:
 		default:
 			return nil, fmt.Errorf("model_tier_overrides tier %q must be light, standard or deep", entry.Tier)
 		}
 		if _, exists := result[entry.Key]; exists {
-			return nil, fmt.Errorf("model_tier_overrides repeats %s %s", entry.Harness, entry.Model)
+			return nil, fmt.Errorf("model_tier_overrides repeats %s %s %s", entry.Harness, entry.Kind, entry.Model)
 		}
 		result[entry.Key] = entry.Tier
 	}

@@ -245,3 +245,66 @@ func TestEachHarnessMarksTheModelItRunsWithNoModelNamed(t *testing.T) {
 		t.Errorf("Codex marks %v, want only %s, the model/list default", got, fakeagent.CodexDefaultModel)
 	}
 }
+
+func TestATierOverrideBelongsToTheAdapterWhoseModelItNames(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app := w.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	type tiered struct {
+		tier   protocol.ModelTier
+		source protocol.ModelTierSource
+	}
+	tierOf := func(harness string, kind protocol.SessionKind, model string) tiered {
+		t.Helper()
+		catalog := harnessCatalog(app, harness, kind, false)
+		for _, m := range catalog.Models {
+			if m.ID == model {
+				return tiered{protocol.Deref(m.Tier), m.TierSource}
+			}
+		}
+		t.Fatalf("%s %s lists no %s: %+v", harness, kind, model, catalog)
+		return tiered{}
+	}
+	shipped := func(tier protocol.ModelTier) tiered { return tiered{tier, protocol.ModelTierSourceShipped} }
+	overridden := tiered{protocol.ModelTierDeep, protocol.ModelTierSourceOverride}
+	for _, row := range []struct {
+		name      string
+		overrides string
+		harness   string
+		kind      protocol.SessionKind
+		model     string
+		want      tiered
+	}{
+		{"a chat on claude reads its chat adapter's override", `[{"harness":"claude","kind":"chat","model":"haiku","tier":"deep"}]`, "claude", protocol.SessionKindChat, "haiku", overridden},
+		{"a chat on claude ignores a released override with no kind", `[{"harness":"claude","model":"haiku","tier":"deep"}]`, "claude", protocol.SessionKindChat, "haiku", shipped(protocol.ModelTierLight)},
+		{"a terminal on claude reads a released override with no kind", `[{"harness":"claude","model":"claude-haiku-fake","tier":"deep"}]`, "claude", protocol.SessionKindTerminal, "claude-haiku-fake", overridden},
+		{"a terminal on claude ignores a chat adapter's override", `[{"harness":"claude","kind":"chat","model":"claude-haiku-fake","tier":"deep"}]`, "claude", protocol.SessionKindTerminal, "claude-haiku-fake", shipped(protocol.ModelTierLight)},
+		{"a chat on codex reads its chat adapter's override of a model both adapters list", `[{"harness":"codex","kind":"chat","model":"gpt-6-luna","tier":"deep"}]`, "codex", protocol.SessionKindChat, "gpt-6-luna", overridden},
+		{"a terminal on codex ignores the chat adapter's override of that model", `[{"harness":"codex","kind":"chat","model":"gpt-6-luna","tier":"deep"}]`, "codex", protocol.SessionKindTerminal, "gpt-6-luna", shipped(protocol.ModelTierLight)},
+		{"a chat on codex ignores the terminal's override of that model", `[{"harness":"codex","model":"gpt-6-luna","tier":"deep"}]`, "codex", protocol.SessionKindChat, "gpt-6-luna", shipped(protocol.ModelTierLight)},
+		{"a terminal on codex reads its override written with its kind", `[{"harness":"codex","kind":"terminal","model":"gpt-6-luna","tier":"deep"}]`, "codex", protocol.SessionKindTerminal, "gpt-6-luna", overridden},
+	} {
+		setSetting(t, app, "model_tier_overrides", row.overrides)
+		if got := tierOf(row.harness, row.kind, row.model); got != row.want {
+			t.Errorf("%s: %s %s %s = %+v, want %+v", row.name, row.harness, row.kind, row.model, got, row.want)
+		}
+	}
+
+	setSetting(t, app, "model_tier_overrides", `[{"harness":"codex","kind":"chat","model":"gpt-6-luna","tier":"deep"},{"harness":"codex","model":"gpt-6-luna","tier":"standard"}]`)
+	chat, terminal := harnessCatalog(app, "codex", protocol.SessionKindChat, false), harnessCatalog(app, "codex", protocol.SessionKindTerminal, false)
+	resolved := func(d protocol.TierDefaults) string {
+		return fmt.Sprintf("light %s, standard %s, deep %s", protocol.Deref(d.Light), protocol.Deref(d.Standard), protocol.Deref(d.Deep))
+	}
+	if protocol.Deref(chat.TierDefaults.Light) != "gpt-5.6-luna" || protocol.Deref(chat.TierDefaults.Deep) != "gpt-6.2-sol" {
+		t.Errorf("a chat route on codex resolves %s, want light from gpt-5.6-luna, since its own override moved gpt-6-luna to deep after gpt-6.2-sol", resolved(chat.TierDefaults))
+	}
+	if protocol.Deref(terminal.TierDefaults.Light) != "gpt-5.6-luna" || protocol.Deref(terminal.TierDefaults.Standard) != "gpt-6.1-terra" {
+		t.Errorf("a terminal route on codex resolves %s, want light from gpt-5.6-luna and standard from gpt-6.1-terra, ahead of gpt-6-luna", resolved(terminal.TierDefaults))
+	}
+	if refused := trySetSetting(app, "model_tier_overrides", `[{"harness":"codex","kind":"cloud","model":"gpt-6-luna","tier":"deep"}]`); protocol.Deref(refused.Success) || refused.Error == nil {
+		t.Errorf("an override of an unknown kind was accepted: %+v", refused)
+	}
+	if refused := trySetSetting(app, "model_tier_overrides", `[{"harness":"codex","model":"gpt-6-luna","tier":"deep"},{"harness":"codex","kind":"terminal","model":"gpt-6-luna","tier":"light"}]`); protocol.Deref(refused.Success) || refused.Error == nil {
+		t.Errorf("two overrides of one terminal model were accepted: %+v", refused)
+	}
+}

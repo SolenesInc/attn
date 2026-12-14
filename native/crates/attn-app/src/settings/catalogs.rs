@@ -78,11 +78,6 @@ fn kind_of(state: &State, harness: &str) -> &'static str {
     )
 }
 
-/// The catalog of a new session of `harness` on the home as discovered for its executable now.
-pub(crate) fn of<'a>(state: &'a State, harness: &str, discovery: bool) -> Discovered<'a> {
-    at(state, "", harness, kind_of(state, harness), discovery)
-}
-
 /// The catalog of `harness` in a session of `kind` on `host` as discovered now.
 pub(crate) fn at<'a>(
     state: &'a State,

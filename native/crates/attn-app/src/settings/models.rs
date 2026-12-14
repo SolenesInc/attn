@@ -1,5 +1,6 @@
-//! Settings → Models: the tier each harness's models run at, as attn ships it or as the user
-//! sets it, and the overrides for models no harness reports any more.
+//! Settings → Models: the tier each adapter's models run at, as attn ships it or as the user
+//! sets it, and the overrides for models no harness reports any more. A harness that runs in a
+//! terminal and in a chat lists each adapter's models under its own heading.
 
 use attn_protocol::{Harness, HarnessModel};
 use attn_ui::Tokens;
@@ -14,7 +15,7 @@ use attn_ui::system::Button;
 
 use super::route::{TierInfo, TierOverride, tier_label, tier_overrides};
 use crate::State;
-use crate::harness::catalog;
+use crate::harness::catalog::{self, CHAT_KIND, TERMINAL_KIND};
 
 const TIERS: [&str; 3] = ["light", "standard", "deep"];
 
@@ -32,36 +33,89 @@ pub(super) fn fields() -> Vec<(String, Codec)> {
     vec![(TIER_OVERRIDES.into(), OVERRIDES_CODEC)]
 }
 
-/// Every listed harness, whose catalogs the page shows.
-pub(super) fn wanted(state: &State) -> Vec<(String, bool)> {
-    harnesses::listed(state)
-        .into_iter()
-        .map(|h| {
-            let discovery = catalog::new_session_options(&h).is_some_and(|o| o.discovery);
-            (h.id, discovery)
+/// One adapter of a harness, whose models the page lists under their own heading.
+struct Adapter<'a> {
+    harness: &'a Harness,
+    kind: &'static str,
+    discovery: bool,
+}
+
+impl Adapter<'_> {
+    fn key(&self) -> String {
+        match self.kind {
+            CHAT_KIND => format!("settings.models.{}.chat", self.harness.id),
+            _ => format!("settings.models.{}", self.harness.id),
+        }
+    }
+
+    fn title(&self) -> String {
+        match self.kind {
+            CHAT_KIND => format!("{} in a chat", self.harness.name),
+            _ => self.harness.name.clone(),
+        }
+    }
+
+    fn available(&self) -> bool {
+        catalog::adapter(self.harness, self.kind)
+            .is_some_and(attn_protocol::HarnessAdapter::available)
+    }
+
+    fn owns(&self, entry: &TierOverride) -> bool {
+        entry.harness == self.harness.id && entry.kind == self.kind
+    }
+}
+
+/// The offered adapters of every listed harness, a harness's terminal before its chat.
+fn adapters(listed: &[Harness]) -> Vec<Adapter<'_>> {
+    (listed.iter())
+        .flat_map(|harness| {
+            [TERMINAL_KIND, CHAT_KIND]
+                .into_iter()
+                .filter_map(move |kind| {
+                    let adapter = catalog::adapter(harness, kind).filter(|a| a.offered)?;
+                    Some(Adapter {
+                        harness,
+                        kind,
+                        discovery: adapter.options.discovery,
+                    })
+                })
         })
         .collect()
+}
+
+/// Discovers the catalog of every offered adapter of every listed harness, which the page
+/// shows. Whether it asked.
+pub(super) fn discover(state: &mut State, tx: &mut Tx) -> bool {
+    let wanted: Vec<(String, &'static str)> = (adapters(&harnesses::listed(state)).into_iter())
+        .filter(|a| a.discovery)
+        .map(|a| (a.harness.id.clone(), a.kind))
+        .collect();
+    (wanted.into_iter()).fold(false, |asked, (id, kind)| {
+        asked | catalogs::discover_at(state, "", &id, kind, false, tx)
+    })
 }
 
 fn entries(state: &State) -> Vec<TierOverride> {
     tier_overrides(Some(state.window.settings.autosave.draft(TIER_OVERRIDES)))
 }
 
-fn same(entry: &TierOverride, harness: &str, model: &str) -> bool {
-    entry.harness == harness && entry.model == model
+fn same(entry: &TierOverride, kind: &str, model: &HarnessModel) -> bool {
+    entry.harness == model.harness && entry.kind == kind && entry.model == model.id
 }
 
-/// Gives `model` the tier `tier`, or attn's shipped tier when there is none or it is the same.
-fn set_tier(state: &mut State, model: &HarnessModel, tier: Option<&str>, tx: &mut Tx) {
+/// Gives `model` of the `kind` adapter the tier `tier`, or attn's shipped tier when there is
+/// none or it is the same.
+fn set_tier(state: &mut State, kind: &str, model: &HarnessModel, tier: Option<&str>, tx: &mut Tx) {
     let mut next: Vec<TierOverride> = entries(state)
         .into_iter()
-        .filter(|e| !same(e, &model.harness, &model.id))
+        .filter(|e| !same(e, kind, model))
         .collect();
     if let Some(tier) = tier
         && model.shipped_tier.as_deref() != Some(tier)
     {
         next.push(TierOverride {
             harness: model.harness.clone(),
+            kind: kind.to_owned(),
             model: model.id.clone(),
             tier: tier.to_owned(),
         });
@@ -70,10 +124,7 @@ fn set_tier(state: &mut State, model: &HarnessModel, tier: Option<&str>, tx: &mu
 }
 
 fn remove(state: &mut State, entry: &TierOverride, tx: &mut Tx) {
-    let next: Vec<TierOverride> = entries(state)
-        .into_iter()
-        .filter(|e| !same(e, &entry.harness, &entry.model))
-        .collect();
+    let next: Vec<TierOverride> = entries(state).into_iter().filter(|e| e != entry).collect();
     autosave::apply(state, TIER_OVERRIDES, &stored(&next), tx);
 }
 
@@ -85,8 +136,9 @@ fn joined(provider: &str, model: &str) -> String {
     }
 }
 
-fn model_row(model: &HarnessModel, entries: &[TierOverride], t: &Tokens) -> El {
-    let own = entries.iter().find(|e| same(e, &model.harness, &model.id));
+fn model_row(adapter: &Adapter, model: &HarnessModel, entries: &[TierOverride], t: &Tokens) -> El {
+    let kind = adapter.kind;
+    let own = entries.iter().find(|e| same(e, kind, model));
     let alias = model.tier_source == "alias";
     let selected = if alias {
         None
@@ -101,7 +153,7 @@ fn model_row(model: &HarnessModel, entries: &[TierOverride], t: &Tokens) -> El {
         &model.name
     };
     let name = joined(&model.provider, shown);
-    let key = format!("settings.models.{}.model.{}", model.harness, model.id);
+    let key = format!("{}.model.{}", adapter.key(), model.id);
     let mark = TierInfo::mark(
         Some(&TierInfo {
             tier: selected.clone(),
@@ -130,14 +182,14 @@ fn model_row(model: &HarnessModel, entries: &[TierOverride], t: &Tokens) -> El {
                     Segment::new(format!("{key}.tier.{tier}"), tier_label(tier))
                         .chosen(selected.as_deref() == Some(tier))
                         .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                            set_tier(state, &model, Some(tier), tx)
+                            set_tier(state, kind, &model, Some(tier), tx)
                         })
                 }))
                 .build(t),
         )
         .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             if matches!(ev.key, Key::Delete | Key::Backspace) {
-                set_tier(state, &reset, None, tx);
+                set_tier(state, kind, &reset, None, tx);
                 return true;
             }
             false
@@ -150,7 +202,7 @@ fn model_row(model: &HarnessModel, entries: &[TierOverride], t: &Tokens) -> El {
             &format!("Reset tier for {name}"),
             "Reset",
             t,
-            move |state, tx| set_tier(state, &model, None, tx),
+            move |state, tx| set_tier(state, kind, &model, None, tx),
         )
     });
     let line = Inline::tight()
@@ -188,9 +240,9 @@ fn item(key: &str, name: &str, t: &Tokens) -> ListRow {
         )
 }
 
-fn orphan_row(entry: &TierOverride, t: &Tokens) -> El {
+fn orphan_row(adapter: &Adapter, entry: &TierOverride, t: &Tokens) -> El {
     let name = &entry.model;
-    let key = format!("settings.models.{}.orphan.{name}", entry.harness);
+    let key = format!("{}.orphan.{name}", adapter.key());
     let removed = entry.clone();
     let detail = format!("Your tier: {}", entry.tier);
     item(&key, name, t)
@@ -216,7 +268,7 @@ fn orphan_row(entry: &TierOverride, t: &Tokens) -> El {
 }
 
 fn default_name(
-    harness: &Harness,
+    adapter: &Adapter,
     found: &catalogs::Discovered,
     models: &[HarnessModel],
     tier: &str,
@@ -239,32 +291,33 @@ fn default_name(
                 m.name.clone()
             }
         })
-        .unwrap_or_else(|| format!("none found, {} decides", harness.name))
+        .unwrap_or_else(|| format!("none found, {} decides", adapter.harness.name))
 }
 
-fn harness_block(state: &State, harness: &Harness, entries: &[TierOverride], t: &Tokens) -> Block {
-    let discovery = catalog::new_session_options(harness).is_some_and(|o| o.discovery);
-    let found = catalogs::of(state, &harness.id, discovery);
+fn adapter_block(state: &State, adapter: &Adapter, entries: &[TierOverride], t: &Tokens) -> Block {
+    let discovery = adapter.discovery;
+    let found = catalogs::at(state, "", &adapter.harness.id, adapter.kind, discovery);
     let models: &[HarnessModel] = found.catalog.map_or(&[], |c| c.models.as_slice());
-    let key = format!("settings.models.{}", harness.id);
-    let mut section = Section::new(key.clone(), harness.name.clone())
-        .region(format!("{} models", harness.name))
+    let key = adapter.key();
+    let title = adapter.title();
+    let mut section = Section::new(key.clone(), title.clone())
+        .region(format!("{title} models"))
         .push(
             Facts::new(format!("{key}.defaults"))
                 .fact(
                     format!("{key}.light-default"),
                     "Light default",
-                    default_name(harness, &found, models, "light"),
+                    default_name(adapter, &found, models, "light"),
                 )
                 .fact(
                     format!("{key}.deep-default"),
                     "Deep default",
-                    default_name(harness, &found, models, "deep"),
+                    default_name(adapter, &found, models, "deep"),
                 )
                 .build(t),
         );
     if discovery {
-        let id = harness.id.clone();
+        let (id, kind) = (adapter.harness.id.clone(), adapter.kind);
         section = section.push(
             Actions::new(format!("{key}.actions"))
                 .push(quiet(
@@ -273,7 +326,7 @@ fn harness_block(state: &State, harness: &Harness, entries: &[TierOverride], t: 
                     "Refresh",
                     t,
                     move |state, tx| {
-                        catalogs::discover(state, &id, true, tx);
+                        catalogs::discover_at(state, "", &id, kind, true, tx);
                     },
                 ))
                 .build(),
@@ -297,23 +350,19 @@ fn harness_block(state: &State, harness: &Harness, entries: &[TierOverride], t: 
     }
     if !models.is_empty() {
         section = section.push(
-            List::new(format!("{key}.models"), format!("{} models", harness.name))
-                .rows(models.iter().map(|m| model_row(m, entries, t)))
+            List::new(format!("{key}.models"), format!("{title} models"))
+                .rows(models.iter().map(|m| model_row(adapter, m, entries, t)))
                 .build(t),
         );
     }
-    let shows_orphans = !discovery
-        || found.catalog.is_some()
-        || found.error.is_some()
-        || !catalog::available(harness);
+    let shows_orphans =
+        !discovery || found.catalog.is_some() || found.error.is_some() || !adapter.available();
     let orphans: Vec<&TierOverride> = entries
         .iter()
-        .filter(|e| {
-            e.harness == harness.id && shows_orphans && !models.iter().any(|m| m.id == e.model)
-        })
+        .filter(|e| adapter.owns(e) && shows_orphans && !models.iter().any(|m| m.id == e.model))
         .collect();
     if !orphans.is_empty() {
-        let title = if found.error.is_some() || !catalog::available(harness) {
+        let title = if found.error.is_some() || !adapter.available() {
             "Saved overrides"
         } else {
             "No longer reported"
@@ -322,7 +371,7 @@ fn harness_block(state: &State, harness: &Harness, entries: &[TierOverride], t: 
             Section::new(format!("{key}.orphans"), title)
                 .push(
                     List::new(format!("{key}.orphans.list"), title)
-                        .rows(orphans.into_iter().map(|e| orphan_row(e, t)))
+                        .rows(orphans.into_iter().map(|e| orphan_row(adapter, e, t)))
                         .build(t),
                 )
                 .build(t),
@@ -342,8 +391,18 @@ fn missing_harnesses(listed: &[Harness], entries: &[TierOverride], t: &Tokens) -
     let rows: Vec<El> = missing
         .into_iter()
         .map(|entry| {
-            let said = format!("{} / {} · {}", entry.harness, entry.model, entry.tier);
-            let key = format!("settings.models.missing.{}/{}", entry.harness, entry.model);
+            let harness = match entry.kind.as_str() {
+                CHAT_KIND => format!("{} in a chat", entry.harness),
+                _ => entry.harness.clone(),
+            };
+            let said = format!("{harness} / {} · {}", entry.model, entry.tier);
+            let key = match entry.kind.as_str() {
+                CHAT_KIND => format!(
+                    "settings.models.missing.{}.chat/{}",
+                    entry.harness, entry.model
+                ),
+                _ => format!("settings.models.missing.{}/{}", entry.harness, entry.model),
+            };
             let removed = entry.clone();
             item(&key, &said, t)
                 .controls(
@@ -381,9 +440,8 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
         out.push(Status::new("settings.models.loading", "Loading harnesses…", true).build(t));
     }
     out.extend(
-        listed
-            .iter()
-            .map(|h| harness_block(state, h, &entries, t))
+        (adapters(&listed).iter())
+            .map(|a| adapter_block(state, a, &entries, t))
             .chain(missing_harnesses(&listed, &entries, t)),
     );
     out

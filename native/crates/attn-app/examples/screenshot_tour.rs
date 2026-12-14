@@ -4690,6 +4690,68 @@ fn settings_models(dark: bool) {
     });
 }
 
+/// Models with chats on: Claude Code's terminal models, then its chat adapter's under their own
+/// heading, one of them given a tier of the user's.
+fn settings_models_chats(dark: bool) {
+    let overrides = r#"[{"harness":"claude","kind":"chat","model":"haiku","tier":"standard"}]"#;
+    let mut world = settings_world(
+        dark,
+        "models",
+        "models",
+        &[("model_tier_overrides", overrides)],
+        |_| {},
+        |daemon| {
+            let mut claude = attn_testkit::built_in_harnesses().remove(0);
+            claude.chat = claude.terminal.clone();
+            daemon.set_harnesses(vec![claude]);
+            daemon.on("harness_models", |r: &Request| {
+                let chat = r["kind"] == "chat";
+                let model = |id: &str, name: &str, tier: &str, source: &str| HarnessModel {
+                    harness: "claude".into(),
+                    id: id.into(),
+                    name: name.into(),
+                    access: "unknown".into(),
+                    effort_support: "unsupported".into(),
+                    tier: Some(tier.into()),
+                    shipped_tier: Some(if id == "haiku" { "light" } else { tier }.into()),
+                    tier_source: source.into(),
+                    ..HarnessModel::default()
+                };
+                let (models, light) = if chat {
+                    (
+                        vec![
+                            model("opus", "Opus", "deep", "shipped"),
+                            model("haiku", "Haiku", "standard", "override"),
+                        ],
+                        None,
+                    )
+                } else {
+                    (
+                        vec![
+                            model("opus", "Opus 5.5", "deep", "shipped"),
+                            model("sonnet", "Sonnet 5.5", "standard", "shipped"),
+                            model("haiku", "Haiku 5.5", "light", "shipped"),
+                        ],
+                        Some("haiku".into()),
+                    )
+                };
+                message(HarnessModelsResultMessage {
+                    request_id: r["request_id"].as_str().unwrap_or_default().into(),
+                    success: true,
+                    models,
+                    tier_defaults: attn_protocol::TierDefaults {
+                        light,
+                        deep: Some("opus".into()),
+                        ..attn_protocol::TierDefaults::default()
+                    },
+                    ..HarnessModelsResultMessage::new()
+                })
+            });
+        },
+    );
+    snap(&mut world, "settings-models-chats", dark);
+}
+
 /// The daemon's answer to the report's request for its evidence, with nothing to report.
 fn snapshot_answer(daemon: &Daemon) {
     daemon.on("support_snapshot", |_: &Request| {
@@ -12120,6 +12182,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         });
         scene("settings_connectivity", || settings_connectivity(dark));
         scene("settings_models", || settings_models(dark));
+        scene("settings_models_chats", || settings_models_chats(dark));
         scene("settings_bottom", || {
             settings_bottom(dark, "agents", "agents")
         });

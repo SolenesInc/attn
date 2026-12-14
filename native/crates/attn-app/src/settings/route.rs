@@ -147,12 +147,23 @@ impl Rules {
     }
 }
 
-/// A tier the user gave a model, kept in the `model_tier_overrides` setting.
+/// A tier the user gave a model of one adapter, kept in the `model_tier_overrides` setting. A
+/// terminal's override is stored with no kind, as releases before chats stored every override.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct TierOverride {
     pub(crate) harness: String,
+    #[serde(default = "terminal_kind", skip_serializing_if = "is_terminal_kind")]
+    pub(crate) kind: String,
     pub(crate) model: String,
     pub(crate) tier: String,
+}
+
+fn terminal_kind() -> String {
+    crate::harness::catalog::TERMINAL_KIND.to_owned()
+}
+
+fn is_terminal_kind(kind: &str) -> bool {
+    kind == crate::harness::catalog::TERMINAL_KIND
 }
 
 pub(crate) fn tier_overrides(raw: Option<&str>) -> Vec<TierOverride> {
@@ -285,9 +296,12 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
     let overrides = tier_overrides(state.facts.settings.get(TIER_OVERRIDES).map(String::as_str));
     let own = (!value.model.is_empty() && runs.is_none())
         .then(|| {
-            overrides
-                .into_iter()
-                .find(|o| o.harness == effective && o.model == value.model)
+            overrides.into_iter().find(|o| {
+                o.harness == effective
+                    && o.kind
+                        == harness.map_or(crate::harness::catalog::TERMINAL_KIND, |h| h.kind())
+                    && o.model == value.model
+            })
         })
         .flatten();
     let tier = match runs {
