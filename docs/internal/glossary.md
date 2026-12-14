@@ -125,6 +125,10 @@ agent                   a harness that runs in a terminal or a chat, which the
    └─ unknown           attn cannot tell; it may be an error
 session                 attn's record of one conversation in one profile; like
                         one chat in a chat app's history
+├─ kind (1)             what draws the session: terminal, where the harness
+│                       draws its own UI in a terminal, or chat. It never
+│                       changes. A chat's conversation has server lifetime,
+│                       and a chat tile shows it
 ├─ short id (1)         ag- and 6 characters, computed from the session's id;
 │                       people and agents read and type it; like a short
 │                       commit hash
@@ -157,8 +161,8 @@ session                 attn's record of one conversation in one profile; like
 └─ monitor (1 while live)  watches the session's agent on the machine it
                            runs on, and keeps its live state: state, turn,
                            cost, PR links
-chat                    a session that a chat tile draws as a timeline, in
-                        place of a terminal
+chat                    a session of kind chat, which a chat tile draws as a
+                        timeline, in place of a terminal
 timeline                the rows that a chat draws for 1 conversation; a
 │                       courier carries it; like a rendered transcript
 └─ row (0..n)           one item the user sees in a chat: a message, a tool
