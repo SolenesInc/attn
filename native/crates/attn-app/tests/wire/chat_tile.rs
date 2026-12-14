@@ -807,12 +807,12 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
         .value
         .unwrap_or_default();
     assert_eq!(
-        chip, "OpenAI › GPT-5.5",
-        "the chip names the provider and the catalog's name for the model"
+        chip, "OpenAI › GPT-5.5 · medium",
+        "the chip names the provider, the catalog's name for the model and the effort it reports as its default"
     );
     assert_eq!(
         strip_and_chip(&world).0,
-        "GPT-5.5",
+        "GPT-5.5 · medium",
         "the strip names the model as the chip does, without the provider"
     );
     press_chord(&mut world, "mod+shift+m");
@@ -843,8 +843,8 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
     press(&mut world, Key::Right);
     assert_eq!(
         active(&world),
-        "Default · medium",
-        "the Default effort names the effort the model runs at"
+        "medium",
+        "the effort the model reports as its default is the one highlighted, with no Default row"
     );
     press(&mut world, Key::Left);
     press(&mut world, Key::Left);
@@ -908,6 +908,135 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
     assert_eq!(
         world.screen().focused().and_then(|n| n.key).as_deref(),
         Some(COMPOSER)
+    );
+}
+
+#[test]
+fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_reported_defaults_and_shows_a_refused_switch()
+ {
+    use super::settings::harness_catalogs::{model, options, picker_open};
+    let mut harnesses = built_in_harnesses();
+    for h in &mut harnesses {
+        let chat = h.chat.as_mut().unwrap();
+        chat.offered = true;
+        chat.options.discovery = true;
+    }
+    let daemon = Daemon::scripted().harnesses(harnesses);
+    daemon.on("harness_models", |r| {
+        let harness = r["harness"].as_str().unwrap_or_default().to_owned();
+        let offered = |id: &str, name: &str, default: bool| attn_protocol::HarnessModel {
+            provider: harness.clone(),
+            family: Some(id.into()),
+            default: default.then_some(true),
+            default_effort: default.then(|| "medium".to_owned()),
+            ..model(&harness, id, name, None, &["low", "medium", "high"])
+        };
+        let models = match (harness.as_str(), r["kind"].as_str()) {
+            ("claude", Some("chat")) => vec![
+                offered("opus", "Opus", false),
+                offered("sonnet", "Sonnet", true),
+            ],
+            ("codex", Some("chat")) => vec![
+                offered("gpt-a", "GPT A", false),
+                offered("gpt-b", "GPT B", true),
+            ],
+            _ => vec![offered("terminal-only", "Terminal only", true)],
+        };
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models,
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    daemon.on("chat_providers", |r| {
+        message(attn_protocol::ChatProvidersResultMessage {
+            agent: r["agent"].as_str().unwrap_or_default().into(),
+            success: false,
+            error: Some("lists no accounts".into()),
+            ..attn_protocol::ChatProvidersResultMessage::new()
+        })
+    });
+    daemon.on("chat_model", |_| {
+        json!({"event": "chat_result", "success": false,
+            "error": "this chat runs on claude; a model of codex is not one it can switch to yet"})
+    });
+    let mut world = start_as(
+        daemon,
+        Session {
+            agent: "claude".into(),
+            ..chat_session(None)
+        },
+    );
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(
+            rows(),
+            json!({"status": "idle", "model": {"harness": "claude", "model": "sonnet"}}),
+        ),
+    );
+    let names = |world: &World, column: &str| -> Vec<String> {
+        options(world, column)
+            .into_iter()
+            .map(|(name, ..)| name)
+            .collect()
+    };
+    let picked = |world: &World, column: &str| -> Vec<String> {
+        options(world, column)
+            .into_iter()
+            .filter(|(_, selected, _)| *selected)
+            .map(|(name, ..)| name)
+            .collect()
+    };
+    let active = |world: &World| world.screen().active_option().and_then(|n| n.name);
+
+    press_chord(&mut world, "mod+shift+m");
+    world.settle();
+    assert_eq!(names(&world, "sources"), ["Claude Code", "Codex"]);
+    assert_eq!(picked(&world, "sources"), ["Claude Code"]);
+    assert_eq!(names(&world, "models"), ["Opus", "Sonnet"]);
+    assert_eq!(picked(&world, "models"), ["Sonnet"]);
+    assert_eq!(active(&world).as_deref(), Some("Sonnet"));
+    press(&mut world, Key::Right);
+    assert_eq!(names(&world, "efforts"), ["low", "medium", "high"]);
+    assert_eq!(
+        active(&world).as_deref(),
+        Some("medium"),
+        "the effort the model reports as its default is the one highlighted"
+    );
+    for column in ["sources", "models", "efforts"] {
+        assert!(
+            !names(&world, column)
+                .iter()
+                .any(|n| n.starts_with("Default")),
+            "no row in {column} is named Default: {:?}",
+            names(&world, column)
+        );
+    }
+
+    press(&mut world, Key::Left);
+    press(&mut world, Key::Left);
+    press(&mut world, Key::Down);
+    assert_eq!(active(&world).as_deref(), Some("Codex"));
+    press(&mut world, Key::Right);
+    assert_eq!(names(&world, "models"), ["GPT A", "GPT B"]);
+    assert_eq!(
+        active(&world).as_deref(),
+        Some("GPT B"),
+        "another harness opens on the model it reports as its default"
+    );
+    press(&mut world, Key::Enter);
+    assert!(!picker_open(&world));
+    assert_eq!(
+        sent(&world, "chat_model"),
+        [json!({"cmd": "chat_model", "session_id": SESSION, "harness": "codex", "model": "gpt-b"})],
+        "a model of another harness names its harness"
+    );
+    let screen = world.screen().to_string();
+    assert!(
+        screen.contains("Could not switch the model: this chat runs on claude"),
+        "the picker's refusal shows:\n{screen}"
     );
 }
 

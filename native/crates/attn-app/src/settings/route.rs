@@ -2,7 +2,7 @@
 //! model picker: sources, their models and the model's efforts in three columns, with a search
 //! across every source.
 
-use attn_protocol::HarnessModel;
+use attn_protocol::{ChatProvider, HarnessModel};
 use attn_ui::Frame;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Refusal, Stack};
@@ -379,9 +379,7 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
         .filter(|e| !e.is_empty())
         .or_else(|| inherited.map(|i| i.effort.as_str()))
         .unwrap_or("");
-    let reported = effort_model
-        .filter(|_| !rules.model_required)
-        .and_then(|m| m.default_effort.as_deref());
+    let reported = effort_model.and_then(|m| m.default_effort.as_deref());
     let default_effort = [Some(surface), reported]
         .into_iter()
         .flatten()
@@ -596,15 +594,17 @@ struct SourceRow {
     alone: bool,
     name: String,
     mark: Option<rune::IconSource>,
-    group: Option<&'static str>,
+    group: Option<String>,
     setup: Option<Setup>,
     disabled: bool,
     note: Option<&'static str>,
 }
 
 /// The rows of the picker's first column for `rules`: None, then each harness, a chat harness as
-/// each provider it lists, under Terminal and Chat when a session target lists both.
+/// each provider it lists, under Terminal and Chat when a session target lists both. A chat's
+/// picker lists only chat harnesses, each one's providers under its name.
 fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
+    let by_harness = !rules.harnesses.is_empty() && rules.harnesses.iter().all(|h| h.chat);
     let mut rows = Vec::new();
     if rules.allow_none {
         rows.push(SourceRow {
@@ -636,29 +636,40 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
                 source: Source::Harness(h.id.clone()),
                 name: h.name.clone(),
                 mark: Some(crate::harness::logo::of(state, &h.id)),
-                group: Some(if h.chat { "Chat" } else { "Terminal" }),
+                group: Some(if by_harness {
+                    h.name.clone()
+                } else if h.chat {
+                    "Chat".to_owned()
+                } else {
+                    "Terminal".to_owned()
+                }),
                 setup: None,
                 disabled: unavailable,
                 note: (!h.available).then_some("Unavailable on this daemon"),
             });
             continue;
         };
-        for provider in listed {
-            let source = Source::Provider {
-                harness: h.id.clone(),
-                id: provider.id.clone(),
-            };
-            let card = state.window.accounts.card(&provider_of(rules, &source));
-            if matches!(
-                card,
-                Some(Card::NotInstalled {
-                    can_install: false,
-                    ..
-                })
-            ) && rules.provider.as_deref() != Some(provider.id.as_str())
-            {
-                continue;
-            }
+        let offered: Vec<(Source, Option<Card>, &ChatProvider)> = listed
+            .iter()
+            .map(|provider| {
+                let source = Source::Provider {
+                    harness: h.id.clone(),
+                    id: provider.id.clone(),
+                };
+                let card = state.window.accounts.card(&provider_of(rules, &source));
+                (source, card, provider)
+            })
+            .filter(|(_, card, provider)| {
+                !matches!(
+                    card,
+                    Some(Card::NotInstalled {
+                        can_install: false,
+                        ..
+                    })
+                ) || rules.provider.as_deref() == Some(provider.id.as_str())
+            })
+            .collect();
+        for (source, card, provider) in offered {
             rows.push(SourceRow {
                 alone: false,
                 source,
@@ -667,7 +678,7 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
                     state,
                     provider.logo.as_deref(),
                 )),
-                group: Some("Chat"),
+                group: Some(if by_harness { &h.name } else { "Chat" }.to_owned()),
                 setup: setup_of(card),
                 disabled: unavailable,
                 note: None,
@@ -686,9 +697,9 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
             note: None,
         });
     }
-    let grouped = rows.iter().any(|r| r.group == Some("Terminal"))
-        && rows.iter().any(|r| r.group == Some("Chat"));
-    if !grouped {
+    let grouped = rows.iter().any(|r| r.group.as_deref() == Some("Terminal"))
+        && rows.iter().any(|r| r.group.as_deref() == Some("Chat"));
+    if !by_harness && !grouped {
         for row in &mut rows {
             row.group = None;
         }
@@ -1026,31 +1037,15 @@ fn shown<'a>(
     Shown { view, rows }
 }
 
-/// The efforts a model row offers, as the third column lists them: a chat's Default, its levels,
-/// and a stored effort the model no longer lists.
-fn efforts(row: &ModelRow, stored: &Route, rules: &Rules) -> Vec<String> {
+/// The efforts a model row offers, as the third column lists them: its levels, and a stored effort
+/// the model no longer lists.
+fn efforts(row: &ModelRow, stored: &Route) -> Vec<String> {
     let keeps_stored = row.chosen && !stored.effort.is_empty();
-    if row.efforts.is_empty() && !keeps_stored {
-        return Vec::new();
-    }
-    let mut out = if rules.model_required {
-        vec![String::new()]
-    } else {
-        Vec::new()
-    };
-    out.extend(row.efforts.iter().cloned());
+    let mut out = row.efforts.clone();
     if keeps_stored && !out.contains(&stored.effort) {
         out.push(stored.effort.clone());
     }
     out
-}
-
-fn effort_label(effort: &str, row: &ModelRow) -> String {
-    match (effort.is_empty(), row.default_effort.is_empty()) {
-        (false, _) => effort.to_owned(),
-        (true, true) => "Default".to_owned(),
-        (true, false) => format!("Default · {}", row.default_effort),
-    }
 }
 
 /// The route picking `row` from `source` writes: the model's default effort, except that the
@@ -1303,7 +1298,7 @@ fn read<'a>(state: &'a State, p: &'a Picker, rules: &'a Rules, value: Route) -> 
         })
         .or_else(|| shown.rows.iter().position(|r| r.enabled))
         .or((!shown.rows.is_empty()).then_some(0));
-    let efforts = model.map_or_else(Vec::new, |i| efforts(&shown.rows[i], &value, rules));
+    let efforts = model.map_or_else(Vec::new, |i| efforts(&shown.rows[i], &value));
     let effort = model.and_then(|i| {
         let row = &shown.rows[i];
         let want = p.effort.clone().unwrap_or_else(|| {
@@ -1773,11 +1768,15 @@ fn refresh_catalogs(state: &mut State, tx: &mut Tx) {
     let Some((_, rules)) = picker(state).and_then(|p| (p.target.read)(state, &p.target.id)) else {
         return;
     };
-    if rules.model_required {
-        return;
-    }
     for h in rules.harnesses.iter().filter(|h| h.discovery) {
-        catalogs::discover_at(state, &rules.host, &h.id, h.kind(), true, tx);
+        catalogs::discover_at(
+            state,
+            &rules.host,
+            &h.id,
+            h.kind(),
+            !rules.model_required,
+            tx,
+        );
     }
 }
 
@@ -2309,10 +2308,13 @@ fn source_rows(o: &Open, t: &Tokens) -> Vec<El> {
     let mut previous = None;
     let mut rows = Vec::new();
     for r in &o.sources {
-        if r.group.is_some() && r.group != previous {
-            rows.push(heading(r.group.unwrap_or_default(), t));
+        if let Some(group) = r.group.as_deref()
+            && r.group.as_deref() != previous
+            && group != r.name
+        {
+            rows.push(heading(group, t));
         }
-        previous = r.group;
+        previous = r.group.as_deref();
         let highlighted = !o.searching() && r.source == o.source;
         let mut item = option(
             r.source.key(),
@@ -2424,7 +2426,7 @@ fn effort_rows(o: &Open, t: &Tokens) -> Vec<El> {
             let next = effort_pick(&o.source, row, &o.value, o.rules, effort);
             let mut item = option(
                 effort_key(i),
-                &effort_label(effort, row),
+                effort,
                 highlighted && focused,
                 highlighted,
                 chosen,

@@ -711,7 +711,7 @@ impl Launcher {
             .map(|installed| {
                 let lacking = agents
                     .ids()
-                    .filter(|id| *id != TERMINAL && !installed.contains(*id))
+                    .filter(|id| !Agents::everywhere(id) && !installed.contains(*id))
                     .cloned()
                     .collect();
                 (
@@ -742,7 +742,7 @@ impl Launcher {
             });
         }
         let installed = self.installed_on(state, host)?;
-        (agent != TERMINAL && !installed.contains(agent)).then(|| {
+        (!Agents::everywhere(agent) && !installed.contains(agent)).then(|| {
             let keys = if KeyPlatform::current() == KeyPlatform::Mac {
                 "⌥1–⌥9"
             } else {
@@ -2656,10 +2656,10 @@ fn begin(
 ) {
     let (which, opening, replaces) = (start.which, start.opening, start.replaces.clone());
     if let Some(failed) = replaces.as_deref()
-        && continues(state, failed, &spawn)
+        && let Some(agent) = continues(state, failed, &spawn)
     {
         let choices = LaunchChoices {
-            agent: spawn.agent,
+            agent,
             yolo_mode: Some(spawn.yolo),
         };
         crate::launch_tile::retry_with(state, failed, Some(choices), tx);
@@ -2693,20 +2693,21 @@ fn begin(
     }
 }
 
-/// Whether `spawn` starts where the failed launch of `session` started: in the worktree it made, or
-/// in the same folder and worktree it asked for. Change… then goes on with that launch instead of
-/// starting another.
-fn continues(state: &State, session: &str, spawn: &Spawn) -> bool {
-    let Some(failed) = state.facts.sessions.iter().find(|s| s.id == session) else {
-        return false;
-    };
-    let Some(launch) = &failed.launch else {
-        return false;
-    };
-    if failed.host != spawn.host || launch.repository != spawn.repository {
-        return false;
+/// The harness the failed launch of `session` goes on with when `spawn` starts the same kind of
+/// session where it started: in the worktree it made, or in the same folder and worktree it asked
+/// for. Change… then goes on with that launch instead of starting another. A pick of Chat goes on
+/// with the chat's own harness.
+fn continues(state: &State, session: &str, spawn: &Spawn) -> Option<String> {
+    let failed = state.facts.sessions.iter().find(|s| s.id == session)?;
+    let launch = failed.launch.as_ref()?;
+    let chat = spawn.agent == crate::picker::CHAT;
+    if failed.host != spawn.host
+        || launch.repository != spawn.repository
+        || (failed.kind == crate::harness::catalog::CHAT_KIND) != chat
+    {
+        return None;
     }
-    match (&spawn.worktree, &launch.worktree) {
+    let same_place = match (&spawn.worktree, &launch.worktree) {
         (None, _) if launch.made_worktree.as_deref() == Some(spawn.path.as_str()) => true,
         (None, None) => launch.cwd.as_deref() == Some(spawn.path.as_str()),
         (Some(wanted), Some(was)) => {
@@ -2716,7 +2717,14 @@ fn continues(state: &State, session: &str, spawn: &Spawn) -> bool {
                 && wanted.existing.unwrap_or(false) == was.existing.unwrap_or(false)
         }
         _ => false,
-    }
+    };
+    same_place.then(|| {
+        if chat {
+            failed.agent.clone()
+        } else {
+            spawn.agent.clone()
+        }
+    })
 }
 
 /// A start that did not get through: the launcher stays as it was, saying why. A start the

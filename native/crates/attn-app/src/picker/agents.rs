@@ -4,8 +4,11 @@ use attn_protocol::Harness;
 
 pub(crate) use crate::harness::catalog::{Availability, TERMINAL};
 
-/// Which harnesses this machine offers, from the daemon's pushed catalog, with Terminal always
-/// there and in the daemon's catalog order.
+/// The launcher's Chat entry: a chat on the new chat default, which names no harness.
+pub(crate) const CHAT: &str = "chat";
+
+/// What the launcher offers this machine: Terminal always, the harnesses that run in a terminal
+/// in the daemon's catalog order, and Chat when any harness runs in a chat.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Agents {
     availability: BTreeMap<String, Availability>,
@@ -14,11 +17,13 @@ pub(crate) struct Agents {
 
 impl Agents {
     pub(crate) fn from_catalog(harnesses: &[Harness]) -> Agents {
+        use crate::harness::catalog::{CHAT_KIND, TERMINAL_KIND, adapter, normalize};
+        let offers = |h: &Harness, kind| adapter(h, kind).is_some_and(|a| a.offered);
         let mut availability = BTreeMap::new();
         let mut order = Vec::new();
-        for h in crate::harness::catalog::offered(harnesses) {
-            let id = crate::harness::catalog::normalize(&h.id);
-            if id.is_empty() || id == TERMINAL {
+        for h in harnesses.iter().filter(|h| offers(h, TERMINAL_KIND)) {
+            let id = normalize(&h.id);
+            if id.is_empty() || id == TERMINAL || id == CHAT {
                 continue;
             }
             if !availability.contains_key(&id) {
@@ -27,10 +32,20 @@ impl Agents {
             availability.insert(id, crate::harness::catalog::availability(h));
         }
         availability.insert(TERMINAL.into(), Availability::Available);
+        if harnesses.iter().any(|h| offers(h, CHAT_KIND)) {
+            availability.insert(CHAT.into(), Availability::Available);
+            order.push(CHAT.into());
+        }
         Agents {
             availability,
             order,
         }
+    }
+
+    /// Whether `agent` is an entry of the launcher that names no harness of its own a machine
+    /// installs: Terminal or Chat.
+    pub(crate) fn everywhere(agent: &str) -> bool {
+        agent == TERMINAL || agent == CHAT
     }
 
     /// These agents with the harnesses another machine has installed offered too, except
@@ -86,7 +101,9 @@ impl Agents {
             .filter(|k| *k != TERMINAL && !self.order.contains(k))
             .collect();
         rest.sort();
-        for agent in self.order.iter().chain(rest) {
+        let harnesses = self.order.iter().filter(|a| *a != CHAT);
+        let chat = self.order.iter().filter(|a| *a == CHAT);
+        for agent in harnesses.chain(rest).chain(chat) {
             if !listed.contains(agent) {
                 listed.push(agent.clone());
             }
@@ -116,10 +133,10 @@ pub(crate) fn choose_one() -> String {
 }
 
 pub(crate) fn named(harnesses: &[Harness], agent: &str) -> String {
-    if crate::harness::catalog::normalize(agent) == TERMINAL {
-        "Terminal".into()
-    } else {
-        crate::harness::catalog::name(harnesses, agent)
+    match crate::harness::catalog::normalize(agent).as_str() {
+        TERMINAL => "Terminal".into(),
+        CHAT => "Chat".into(),
+        _ => crate::harness::catalog::name(harnesses, agent),
     }
 }
 

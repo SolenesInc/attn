@@ -13,7 +13,7 @@ use rune::{Chord, KeyEvent, KeyPlatform, LiveRegion, Tx};
 
 use crate::State;
 use crate::launcher::Launcher;
-pub(crate) use agents::{Agents, TERMINAL};
+pub(crate) use agents::{Agents, CHAT, TERMINAL};
 pub(crate) use memory::{Memory, remember, remembered};
 pub(crate) use paths::display as display_path;
 pub(crate) use view::{
@@ -436,7 +436,7 @@ pub(crate) fn choose_agent(state: &mut State, which: Which, agent: &str) {
     picker.note = None;
     picker.choice.wanted = agent.to_owned();
     picker.choice.asked = false;
-    if agent != TERMINAL {
+    if !Agents::everywhere(agent) {
         set_setting(state, SAVED_AGENT, agent);
     }
 }
@@ -562,11 +562,19 @@ pub(crate) fn spawn_then(
     let session = id.clone();
     let started = crate::desktop::arrival::Shown::Session(id.clone());
     crate::desktop::arrival::expect_started(state, id.clone(), tx);
-    let kind = crate::harness::catalog::launch_kind(&state.facts.harnesses, &spawn.agent);
+    let (agent, kind) = if spawn.agent == CHAT {
+        (
+            String::new(),
+            Some(crate::harness::catalog::CHAT_KIND.to_owned()),
+        )
+    } else {
+        let kind = crate::harness::catalog::launch_kind(&state.facts.harnesses, &spawn.agent);
+        (spawn.agent, kind)
+    };
     let message = SpawnSessionMessage {
         id: id.clone(),
         cwd: spawn.path,
-        agent: spawn.agent,
+        agent,
         kind,
         placement: Some(SessionPlacement {
             desktop_id: Some(target.desktop.clone()),

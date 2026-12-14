@@ -473,22 +473,63 @@ fn launches_an_available_interactive_plugin_offered_in_the_catalog() {
     rest(&mut world);
 }
 
-#[test]
-fn a_harness_that_runs_only_in_chats_launches_a_chat() {
-    let mut world = busy_desktop_with(&[], &[]);
+/// The built-in harnesses with chats on, and a harness that runs only in a chat.
+fn chats_on() -> Vec<Harness> {
     let mut listed = attn_testkit::built_in_harnesses();
+    for h in &mut listed {
+        if let Some(chat) = h.chat.as_mut() {
+            chat.offered = true;
+        }
+    }
     let mut opencode = harness_item("opencode", "OpenCode", "installed", false);
     opencode.chat = opencode.terminal.take();
     listed.push(opencode);
-    push_harnesses(&mut world, listed);
+    listed
+}
+
+#[test]
+fn the_launcher_offers_one_chat_entry_beside_the_terminal_harnesses_only_while_a_harness_runs_in_a_chat()
+ {
+    let mut world = busy_desktop_with(&[], &[]);
+    push_harnesses(&mut world, chats_on());
     open_dialog(&mut world);
+    assert_eq!(
+        agent_names(&world),
+        ["Terminal", "Note", "Claude Code", "Codex", "Chat"]
+    );
+    press(&mut world, Key::Escape);
+
+    push_harnesses(&mut world, attn_testkit::built_in_harnesses());
+    open_dialog(&mut world);
+    assert_eq!(
+        agent_names(&world),
+        ["Terminal", "Note", "Claude Code", "Codex"]
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn a_chat_started_from_the_launcher_names_no_harness_saves_no_pick_and_the_launcher_opens_on_the_last_harness_again()
+ {
+    let mut world = busy_desktop_with(&[], &[]);
+    push_harnesses(&mut world, chats_on());
+    open_dialog(&mut world);
+    assert_eq!(chosen(&world), "Claude Code");
 
     world.gesture(|app| app.press("alt+3"));
-    assert_eq!(chosen(&world), "OpenCode");
+    assert_eq!(chosen(&world), "Chat");
+    assert!(!yolo(&world).is("checked"));
     let spawned = launch_typed(&mut world, "/srv/app");
-
-    assert_eq!(spawned["agent"], "opencode");
+    assert_eq!(spawned["agent"], "");
     assert_eq!(spawned["kind"], "chat");
+    assert!(spawned.get("model").is_none_or(Value::is_null));
+    assert_eq!(saved(&world, "new_session_agent"), Vec::<String>::new());
+
+    open_dialog(&mut world);
+    assert_eq!(chosen(&world), "Claude Code");
+    world.gesture(|app| app.click(Target::key("new-session.agent.chat")));
+    assert_eq!(chosen(&world), "Chat");
+    assert_eq!(saved(&world, "new_session_agent"), Vec::<String>::new());
     rest(&mut world);
 }
 

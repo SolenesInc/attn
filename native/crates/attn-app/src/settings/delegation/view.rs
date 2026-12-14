@@ -170,11 +170,17 @@ pub(in crate::settings) fn pill(state: &State, t: &Tokens) -> Option<El> {
     )))
 }
 
-fn harness_rules(state: &State) -> Rules {
+/// The harnesses a choice picks from, each by the adapter of the kind of session the choice
+/// launches, whose models it lists.
+fn harness_rules(state: &State, kind: Option<&str>) -> Rules {
+    let chat = crate::harness::catalog::CHAT_KIND;
     Rules {
         harnesses: harnesses::listed(state)
             .iter()
-            .map(|h| RouteHarness::from(h).launching(state))
+            .map(|h| match kind {
+                Some(kind) if kind == chat => RouteHarness::through(h, chat),
+                _ => RouteHarness::from(h).launching(state),
+            })
             .collect(),
         allow_none: true,
         ..Rules::default()
@@ -184,7 +190,10 @@ fn harness_rules(state: &State) -> Rules {
 fn read_route(state: &State, id: &str) -> Option<(Route, Rules)> {
     let preferences = page_state(state).preferences.as_ref()?;
     let selection = Slot::parse(id)?.selection(preferences)?;
-    Some((table::route(selection), harness_rules(state)))
+    Some((
+        table::route(selection),
+        harness_rules(state, selection.kind.as_deref()),
+    ))
 }
 
 fn write_route(state: &mut State, id: &str, route: Route, tx: &mut Tx) {

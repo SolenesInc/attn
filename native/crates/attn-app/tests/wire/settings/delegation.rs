@@ -1203,6 +1203,43 @@ fn a_harness_that_runs_only_in_chats_is_saved_as_a_chat() {
 }
 
 #[test]
+fn a_choice_saved_as_a_chat_lists_the_models_of_its_harness_s_chat_adapter() {
+    let mut harnesses = picker_harnesses();
+    let claude = &mut harnesses[0];
+    claude.chat = claude.terminal.clone();
+    let (mut world, _server) = on_delegation(Spec {
+        roles: vec![build_on(DelegationSelection {
+            kind: Some("chat".into()),
+            ..selection("claude", "chat-model", "")
+        })],
+        harnesses: Some(harnesses),
+        ..Spec::default()
+    });
+    world.daemon.on("harness_models", |r| {
+        let (id, name) = if r["kind"] == "chat" {
+            ("chat-model", "Chat model")
+        } else {
+            ("terminal-model", "Terminal model")
+        };
+        vec![message(HarnessModelsResultMessage {
+            success: true,
+            models: vec![claude_model(id, name, None, &["medium"])],
+            ..HarnessModelsResultMessage::new()
+        })]
+    });
+    open_route(&mut world, "Model for Build");
+    let models: Vec<String> = (options(&world, "models").into_iter())
+        .map(|(name, ..)| name)
+        .collect();
+    assert!(
+        models.iter().any(|m| m.starts_with("Chat model"))
+            && !models.iter().any(|m| m.starts_with("Terminal model")),
+        "a chat choice picks from what its harness runs in a chat: {models:?}"
+    );
+    rest(&mut world);
+}
+
+#[test]
 fn a_harness_that_lists_no_models_is_picked_alone() {
     let (mut world, _, _) = picker(DelegationSelection::default(), false);
     preview_harness(&mut world, "House");

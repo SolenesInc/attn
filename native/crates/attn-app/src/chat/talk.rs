@@ -1353,10 +1353,10 @@ pub(super) fn model_target(session: &str) -> RouteTarget {
             let rules = Rules {
                 host,
                 harnesses: (state.facts.harnesses.iter())
-                    .filter(|h| h.id == agent && h.chat.as_ref().is_some_and(|a| a.offered))
+                    .filter(|h| h.id == agent || h.chat.as_ref().is_some_and(|a| a.offered))
+                    .filter(|h| h.chat.is_some())
                     .map(|h| RouteHarness::through(h, crate::harness::catalog::CHAT_KIND))
                     .collect(),
-                fixed_harness: true,
                 model_required: true,
                 provider: crate::accounts::of_chat(state, session).map(|p| p.id),
                 ..Rules::default()
@@ -1367,11 +1367,15 @@ pub(super) fn model_target(session: &str) -> RouteTarget {
             let Some(session) = session_of_target(id).map(str::to_owned) else {
                 return;
             };
-            let keeps_model = running_model(state, &session).as_deref() == Some(&route.model);
+            let runs = machine_and_agent(state, &session).map(|(_, agent)| agent);
+            let switches = runs.as_deref() != Some(route.harness.as_str());
+            let keeps_model =
+                !switches && running_model(state, &session).as_deref() == Some(&route.model);
             state.act(
                 |request_id| ChatModelMessage {
                     request_id,
                     session_id: session,
+                    harness: switches.then_some(route.harness),
                     model: if keeps_model {
                         String::new()
                     } else {
