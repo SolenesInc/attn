@@ -203,6 +203,25 @@ fn with_the_home_on_another_machine_the_editor_is_this_machines_and_saves_on_its
             .find(Target::key("settings.saved.editor_executable"))
             .is_some()
     );
+
+    let in_terminal = Target::key("settings.switch.editor_in_terminal_enabled");
+    world.gesture(|app| app.click(in_terminal.clone()));
+    assert_eq!(writes(&world), []);
+    assert_eq!(
+        mine.lock()
+            .unwrap()
+            .get("editor_in_terminal_enabled")
+            .map(String::as_str),
+        Some("true")
+    );
+    world.gesture(|app| app.click(in_terminal.clone()));
+    assert_eq!(
+        mine.lock()
+            .unwrap()
+            .get("editor_in_terminal_enabled")
+            .map(String::as_str),
+        Some("false")
+    );
     rest(&mut world);
 }
 

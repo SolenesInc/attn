@@ -331,7 +331,7 @@ pub(super) fn feature_note(state: &State, key: &str, t: &Tokens) -> Option<El> {
 
 /// The switch that turns the boolean setting `key` on and off, saved as soon as it flips.
 pub(super) fn setting_switch(state: &State, key: &'static str, label: &str, t: &Tokens) -> Control {
-    let on = setting::on(&state.facts.settings, key);
+    let on = setting::on(&crate::machine::settings(&state.facts), key);
     switch(
         format!("settings.switch.{key}"),
         label,
