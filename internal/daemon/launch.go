@@ -232,7 +232,11 @@ func (d *Daemon) resolveLaunchCwd(req *spawnRequest, path string) error {
 // and its launch, places its pane and announces it before any step runs.
 func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 	id := req.msg.ID
-	req.kind = d.launchKind(req)
+	kind, err := d.launchKind(req)
+	if err != nil {
+		return &spawnRejection{err: err}
+	}
+	req.kind = kind
 	if req.policy.resumesLaunch {
 		stored, request, err := d.storedLaunchRequest(id)
 		if err != nil {
@@ -279,14 +283,16 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 	return nil
 }
 
-func (d *Daemon) launchKind(req *spawnRequest) protocol.SessionKind {
-	if session := d.store.Get(req.msg.ID); session != nil {
-		return session.Kind
-	}
+func (d *Daemon) launchKind(req *spawnRequest) (protocol.SessionKind, error) {
+	runs := protocol.SessionKindTerminal
 	if !req.isShell && d.factsOrNone(req.agent).Chat {
-		return protocol.SessionKindChat
+		runs = protocol.SessionKindChat
 	}
-	return protocol.SessionKindTerminal
+	session := d.store.Get(req.msg.ID)
+	if session == nil || session.Kind == runs {
+		return runs, nil
+	}
+	return "", fmt.Errorf("session %s is a %s session and %s runs as a %s session; pick a harness that runs as a %s session", req.msg.ID, session.Kind, req.agent, runs, session.Kind)
 }
 
 // runLaunch runs the launch from its first step not done. The terminal step ends it: the launch

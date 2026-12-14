@@ -236,6 +236,40 @@ func TestARetryWithAnotherHarnessGoesOnInTheWorktreeTheLaunchMadeAndRunsItsFaile
 	}
 }
 
+func TestARetryWithAHarnessOfTheOtherKindIsRefusedAndLeavesTheFailedLaunchAsItWas(t *testing.T) {
+	for _, c := range []struct {
+		launched, retried fakeagent.Harness
+		kind              protocol.SessionKind
+	}{
+		{fakeagent.Claude, fakeagent.ClaudeChat, protocol.SessionKindTerminal},
+		{fakeagent.ClaudeChat, fakeagent.Claude, protocol.SessionKindChat},
+	} {
+		t.Run(string(c.kind), func(t *testing.T) {
+			w := newWorld(t, fakeagent.Claude, fakeagent.ClaudeChat)
+			app := w.App()
+			setSetting(t, app, "chat_agents_enabled", "true")
+			repo := newRepo(t, "shop")
+			deps := connectPlugin(t, w, "deps", "worktree.after_create")
+
+			id := sendWorktreeSpawn(app, string(c.launched), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
+			deps.fail(deps.expect("worktree.after_create", nil), "npm install failed")
+			awaitSpawnResult(app, id)
+			testworld.AwaitSession(app, id, func(s protocol.Session) bool { return strings.Contains(launchShape(s.Launch), "worktree_hook:failed(") })
+
+			requestID := uuid.NewString()
+			refused := testworld.Request(app, protocol.RetryLaunchMessage{Cmd: protocol.CmdRetryLaunch, RequestID: requestID, SessionID: protocol.SessionID(id), Choices: &protocol.LaunchChoices{Agent: string(c.retried)}},
+				protocol.EventRetryLaunchResult, func(r protocol.RetryLaunchResultMessage) bool { return r.RequestID == requestID })
+			if refused.Success || !strings.Contains(protocol.Deref(refused.Error), "is a "+string(c.kind)+" session") {
+				t.Fatalf("retry_launch of a %s session with %s = %+v, want a refusal that names the session's kind", c.kind, c.retried, refused)
+			}
+			after := queriedSession(t, w.Client(), id)
+			if after.Agent != string(c.launched) || after.Kind != c.kind || !strings.Contains(launchShape(after.Launch), "worktree_hook:failed(") {
+				t.Fatalf("after the refused retry the session is %s, kind %s, launch %s; want %s, %s and the failed launch it had", after.Agent, after.Kind, launchShape(after.Launch), c.launched, c.kind)
+			}
+		})
+	}
+}
+
 func TestAFailedWorktreeLaunchShowsTheFolderAndWorktreeItsSpawnAskedFor(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
