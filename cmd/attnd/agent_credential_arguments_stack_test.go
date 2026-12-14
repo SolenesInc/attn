@@ -27,6 +27,11 @@ func TestNoProcessALaunchStartsHoldsTheAgentCredentialInItsArguments(t *testing.
 	loginShell := recordingLoginShell(t, s)
 	s.Start()
 	app := s.App()
+	requireStdout(t, s.Attn("settings", "set", "chat_agents_enabled", "true"), "true")
+	s.Spawn(app, fakeagent.Claude, s.Path("chat"), inChat)
+	if opened := s.AwaitACPRead("session/new"); len(opened.Servers) == 0 || len(credentialsSignedBy(t, s, opened.Servers[0].Authorization)) == 0 {
+		t.Errorf("the chat's agent took the servers %+v, want attn's with a credential the scan finds", opened.Servers)
+	}
 	for _, h := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
 		launch := string(h)
 		session := s.Spawn(app, h, s.Path(string(h)))
@@ -81,7 +86,7 @@ func runningProcessArguments(t *testing.T) []string {
 	return strings.Split(string(bytes.TrimSpace(out)), "\n")
 }
 
-var credentialShape = regexp.MustCompile(`[ts]\.[^\s.]+\.[0-9a-f]{64}`)
+var credentialShape = regexp.MustCompile(`[tsc]\.[^\s.]+\.[0-9a-f]{64}`)
 
 func credentialsSignedBy(t *testing.T, s *testworld.Stack, text string) []string {
 	t.Helper()

@@ -654,33 +654,14 @@ func ResolveCommandPath(command string, env []string) (string, bool) {
 }
 
 func buildSpawnEnv(opts SpawnOptions, agent, wrapperPath string) []string {
-	env := os.Environ()
-
-	env = MergeEnvironment(env, opts.LoginShellEnv)
-	env = filterEnvKeys(env, pausepoint.EnvPoints, pausepoint.EnvSocket)
-
-	env = filterEnvKeys(env, "NO_COLOR")
-
-	env = filterEnvKeys(env, "TERM_PROGRAM_VERSION")
+	env := MergeEnvironment(os.Environ(), opts.LoginShellEnv)
+	env = launchenv.Without(env, pausepoint.EnvPoints, pausepoint.EnvSocket, "NO_COLOR", "TERM_PROGRAM_VERSION")
 	env = MergeEnvironment(env, []string{"TERM=xterm-256color", "TERM_PROGRAM=ghostty", "COLORTERM=truecolor"})
-	env = launchenv.WithActiveAttnFirst(env, wrapperPath)
-	env = filterEnvKeys(env, "ATTN_TERMINAL_ID", "ATTN_SESSION_ID", "ATTN_AGENT")
+	inAttn := launchenv.Agent{Attn: wrapperPath, Own: launchenv.Without(opts.AgentEnv, pausepoint.EnvPoints, pausepoint.EnvSocket), Routing: opts.DaemonEnv}
 	if agent != "shell" {
-		env = MergeEnvironment(env, []string{
-			"ATTN_INSIDE_APP=1",
-			"ATTN_TERMINAL_ID=" + opts.ID,
-			"ATTN_AGENT=" + agent,
-		})
-		if wrapperPath != "" {
-			env = MergeEnvironment(env, []string{"ATTN_WRAPPER_PATH=" + wrapperPath})
-		}
+		inAttn.Name, inAttn.Caller = agent, opts.ID
 	}
-	if len(opts.AgentEnv) > 0 {
-		env = MergeEnvironment(env, opts.AgentEnv)
-	}
-	env = filterEnvKeys(env, pausepoint.EnvPoints, pausepoint.EnvSocket)
-	env = MergeEnvironment(env, opts.DaemonEnv)
-	env = filterEnvKeys(env, "ATTN_HOST", "ATTN_PTY_HOST_NAME")
+	env = launchenv.Without(inAttn.Env(env), "ATTN_HOST", "ATTN_PTY_HOST_NAME")
 	if agent == "shell" && opts.HostName != "" {
 		env = MergeEnvironment(env, []string{"ATTN_HOST=" + opts.HostName})
 	}
@@ -728,25 +709,6 @@ func parseNullSeparatedEnv(output []byte) []string {
 
 func MergeEnvironment(base, overlay []string) []string {
 	return launchenv.MergeEnvironment(base, overlay)
-}
-
-func filterEnvKeys(env []string, keys ...string) []string {
-	drop := make(map[string]struct{}, len(keys))
-	for _, k := range keys {
-		drop[k] = struct{}{}
-	}
-	out := make([]string, 0, len(env))
-	for _, entry := range env {
-		key := entry
-		if idx := strings.Index(entry, "="); idx >= 0 {
-			key = entry[:idx]
-		}
-		if _, ok := drop[key]; ok {
-			continue
-		}
-		out = append(out, entry)
-	}
-	return out
 }
 
 func preferredShellCandidates(primary string) []string {

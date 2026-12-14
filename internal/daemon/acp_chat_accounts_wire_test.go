@@ -148,7 +148,7 @@ func TestADownloadThatIsCancelledOrDoesNotMatchItsDigestLeavesTheChatAgentNotIns
 	}
 }
 
-func TestASignInToAChatAgentAttnDownloadedRunsWithAttnsFolderFirstOnPATH(t *testing.T) {
+func TestAChatAgentAttnDownloadedAndItsSignInRunWithItsFolderFirstOnPATH(t *testing.T) {
 	w := &world{World: prepareWorld(t, fakeagent.Pi)}
 	w.ServeNPM("pi-acp")
 	w.LeaveOutAgent("ATTN_PI_CHAT_EXECUTABLE")
@@ -168,6 +168,13 @@ func TestASignInToAChatAgentAttnDownloadedRunsWithAttnsFolderFirstOnPATH(t *test
 	path, _ := started.SignIn.Env["PATH"].(string)
 	if first, _, _ := strings.Cut(path, string(os.PathListSeparator)); first != own {
 		t.Fatalf("Pi's sign-in runs %q with PATH %q; want %s first, so pi-acp finds the pi installed beside it", started.SignIn.Command, started.SignIn.Env["PATH"], own)
+	}
+
+	w.SignInToACP(fakeagent.PiACPAgentName)
+	session := acpChat(t, w, app, fakeagent.Pi, "run printenv PATH")
+	rows := idleRows(t, app, session, 0)
+	if first, _, _ := strings.Cut(rows[len(rows)-1].Text, string(os.PathListSeparator)); first != own {
+		t.Fatalf("Pi's chat agent runs with PATH %q; want %s first, ahead of attn's own folder, so pi-acp finds the pi installed beside it", rows[len(rows)-1].Text, own)
 	}
 }
 

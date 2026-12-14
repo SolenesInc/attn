@@ -92,6 +92,35 @@ func TestAnOpenCodeChatGetsAttnsToolsOverHTTPAndAttnsInstructionsInFrontOfItsFir
 	}
 }
 
+// The fake Pi answers initialize as pi.journal recorded pi-acp 0.0.35: no systemPrompt and no MCP over HTTP. Signed in,
+// it takes the first prompt. The fake OpenCode takes attn's tools and no systemPrompt.
+func TestAChatsAgentThatTakesNoSystemPromptFindsAttnsInstructionsInFrontOfItsFirstPromptNamingTheWayItReachesAttn(t *testing.T) {
+	w := newWorld(t, fakeagent.Pi, fakeagent.OpenCode)
+	w.SignInToACP(fakeagent.PiACPAgentName)
+	app := w.App()
+	for _, c := range []struct {
+		agent      fakeagent.Harness
+		names      string
+		namesNot   string
+		withServer bool
+	}{
+		{fakeagent.Pi, "attn seed show", "attn_record", false},
+		{fakeagent.OpenCode, "attn_record", "attn seed show", true},
+	} {
+		session := acpChat(t, w, app, c.agent, "hello")
+		if opened := w.AwaitACPRead(acpNew); (len(opened.Servers) > 0) != c.withServer || opened.Instructions != "" {
+			t.Fatalf("%s: session/new named the servers %+v and the instructions %q", c.agent, opened.Servers, opened.Instructions)
+		}
+		first := w.AwaitACPRead(acpPrompt).Text
+		if !strings.HasSuffix(first, "hello") || !strings.Contains(first, c.names) || strings.Contains(first, c.namesNot) {
+			t.Fatalf("%s's first prompt is %q, want attn's launch instructions naming %q and not %q in front of the words", c.agent, first, c.names, c.namesNot)
+		}
+		if last := idleRows(t, app, session, 0); last[len(last)-1].Text != "you said: hello" {
+			t.Fatalf("%s's chat ends with %+v", c.agent, last[len(last)-1])
+		}
+	}
+}
+
 // The fake plays pi.journal: pi-acp 0.0.35 refusing session/new because pi has no sign-in.
 func TestAPiChatWithNoSignInEndsItsFirstRunWithWhatPiAsks(t *testing.T) {
 	w := newWorld(t, fakeagent.Pi)

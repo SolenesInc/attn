@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
@@ -30,6 +31,11 @@ const OpenCode = Harness("opencode")
 // lines of journals/opencode.journal, attn's journal of OpenCode 2.4.5 with no sign-in. No OpenCode turn was recorded,
 // so prompts get the scripted answers.
 const OpenCodeACPAgentName = "opencode"
+
+// PiACPAgentName is the fake pi-acp: the scripted ACP agent, answering initialize with the lines of journals/pi.journal,
+// pi-acp 0.0.35 with no sign-in, and session/new with the refusal it recorded while it is signed out, as it starts.
+// Signed in, it answers as the scripted agent does. No signed-in pi was recorded.
+const PiACPAgentName = "pi-acp"
 
 // codexACPJournal is the spike's Codex journals cut to the exchanges attn sends, with the agent's session id written
 // as @session@.
@@ -59,6 +65,8 @@ const promptSignedOut = "signed-out"
 //	                 answered the cancel, it waits for a writer to open fifo, then sends words of the stopped work and
 //	                 the end of the subagent's call, as claude-agent-acp does after a stop
 //	ask              asks attn's permission and answers with the option attn chose
+//	run <command>    runs command in a shell, in the agent's own environment and folder, and answers with what it
+//	                 printed
 //	presence         calls attn's presence tool with the MCP server its session call named, and answers with its result
 //	edit <path>      writes path with an edit call
 //	pr <url>         opens the pull request at url with an execute call
@@ -251,6 +259,9 @@ func handshakeJournal(name string) ([]byte, bool) {
 	case OpenCodeACPAgentName:
 		journal, err := recordedJournals.ReadFile("journals/opencode.journal")
 		return journal, err == nil
+	case PiACPAgentName:
+		journal, err := recordedJournals.ReadFile("journals/pi.journal")
+		return journal, err == nil
 	}
 	return nil, false
 }
@@ -320,11 +331,15 @@ func (a *scriptedACP) handle(l acpLine) {
 	case l.Method == "session/new":
 		session := "fake-" + strconv.Itoa(os.Getpid())
 		a.session(l, session)
-		if _, ok := a.recorded[l.Method]; ok && signedOut(a.name) {
+		ex, recorded := a.recorded[l.Method]
+		switch {
+		case recorded && signedOut(a.name) && ex.refused():
+			a.replay(l.ID, ex, session)
+			return
+		case recorded && signedOut(a.name):
 			a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32000, "message": "Authentication required"}})
 			return
-		}
-		if ex, ok := a.recorded[l.Method]; ok {
+		case recorded && !ex.refused():
 			a.replay(l.ID, ex, session)
 			return
 		}
@@ -552,6 +567,14 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		ended("end_turn")
 	case "presence":
 		a.say(session, a.presence())
+		ended("end_turn")
+	case "run":
+		printed, err := exec.Command("/bin/sh", "-c", arg).CombinedOutput()
+		text := strings.TrimSpace(string(printed))
+		if err != nil {
+			text += "\n" + err.Error()
+		}
+		a.say(session, text)
 		ended("end_turn")
 	case "model":
 		a.mu.Lock()

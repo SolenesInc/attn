@@ -96,6 +96,14 @@ func loadACPJournal(path string) ([]acpExchange, error) {
 	return parseACPJournal(path, data)
 }
 
+// refused says the agent answered the recorded request with an error.
+func (ex acpExchange) refused() bool {
+	var reply struct {
+		Error json.RawMessage `json:"error"`
+	}
+	return len(ex.reply) > 0 && json.Unmarshal(ex.reply[0], &reply) == nil && reply.Error != nil
+}
+
 func parseACPJournal(path string, data []byte) ([]acpExchange, error) {
 	var script []acpExchange
 	for _, raw := range bytes.Split(data, []byte("\n")) {

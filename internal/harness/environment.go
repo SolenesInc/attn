@@ -25,6 +25,16 @@ func (c ServerCaller) Terminal() TerminalID {
 	return TerminalID(ServerCallerPrefix + variable + ":" + c.Conversation)
 }
 
+const chatAnchorPrefix = "chat/"
+
+// ChatAnchor names chat s where a terminal names a terminal session: its monitor's key and its agent's caller id.
+func ChatAnchor(s SessionID) TerminalID { return TerminalID(chatAnchorPrefix + string(s)) }
+
+func ChatOfAnchor(t TerminalID) (SessionID, bool) {
+	s, ok := strings.CutPrefix(string(t), chatAnchorPrefix)
+	return SessionID(s), ok && s != ""
+}
+
 func ParseServerCaller(t TerminalID) (ServerCaller, bool) {
 	rest, ok := strings.CutPrefix(strings.TrimSpace(string(t)), ServerCallerPrefix)
 	if !ok {

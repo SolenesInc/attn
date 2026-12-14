@@ -11,8 +11,10 @@ differs. Pi starts no work by itself, so attn opens no run for what it
 sends with no prompt open (`OwnWork`). It marks no command it leaves running,
 as Claude Code does, so attn cannot tell an idle agent from one whose command
 still runs, and keeps the agent while its chat is open (`MarksBackground`).
-Versions are pi-acp's. `pi-acp` runs `pi` over pi's own RPC. The fake plays attn's
-own journal of Pi (`internal/fakeagent/journals/`).
+Versions are pi-acp's. `pi-acp` runs `pi` over pi's own RPC. The fake answers
+`initialize` and a signed-out `session/new` from attn's own journal of Pi
+(`internal/fakeagent/journals/`); no signed-in Pi was recorded, so once signed
+in it answers as the scripted agent does.
 
 - **Skill folder attn fills:** `~/.agents/skills`.
 - **Stops when idle:** no.
@@ -22,6 +24,10 @@ own journal of Pi (`internal/fakeagent/journals/`).
   session's `mcpServers` without passing them to pi
   (`dist/index.js`) `[0.0.35]`, so a stdio server would not reach pi
   either. attn names none.
+- **Instructions:** pi-acp states no `sessionCapabilities.systemPrompt`
+  `[0.0.35]`, so attn puts its launch instructions in front of the first
+  prompt of each session, worded for the `attn` command. Whether pi's shell
+  passes attn's environment on is not measured.
 - **Sign-in:** with no pi sign-in, `session/new` fails `-32000
   Authentication required` `[0.0.35]`, which the chat shows as a failed
   end of its first run. No sign-in exists for a test account, so no live

@@ -72,7 +72,9 @@ unless the harness must ship built-in. For a built-in adapter:
    A chat adapter implements `harness.ChatAdapter`. Its `Launch` starts the conversation in the harness host
    and returns no command, and it must state `Recovery: ByServer` and
    `ConversationIsSession`, which the conformance suite checks. A chat's
-   monitor is keyed on `chat/<session>`.
+   monitor is keyed on `chat/<session>`, and its agent's process carries that
+   name as its caller id in the environment a terminal's agent gets
+   (`launchenv.Agent`).
 
    A harness whose chat speaks ACP needs no chat adapter of its own: add its
    harness definition, keyed by the harness id, to
@@ -82,8 +84,10 @@ unless the harness must ship built-in. For a built-in adapter:
    `programs/<harness>/chat/` in attn's data folder. Each session call names attn's
    MCP server over HTTP, with a credential for that chat alone, when the agent
    states `mcpCapabilities.http`, and appends attn's launch instructions as
-   `systemPrompt` when it states `sessionCapabilities.systemPrompt`. An agent that states neither starts
-   without them, and the daemon log says so.
+   `systemPrompt` when it states `sessionCapabilities.systemPrompt`, else under
+   the definition's `InstructionsMeta`, else in front of the first prompt each
+   of its sessions takes. They name tool calls for an agent that takes attn's
+   tools and `attn` commands for one that does not.
    The adapter lists the agent's
    models and efforts from its config options of category `model` and
    `thought_level`, so an agent that offers neither has no model choice.

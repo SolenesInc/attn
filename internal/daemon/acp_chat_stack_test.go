@@ -140,6 +140,38 @@ func TestWorkTheAgentStartedByItselfRunsOnThroughADaemonKilledInIt(t *testing.T)
 	}
 }
 
+func TestAChatsAgentReachesItsInstancesDaemonFromItsShellAndItsCommitCarriesTheChatsSession(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s.Start()
+	app := s.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	repo := s.Path("shop")
+	runGit(t, s.Dir, "init", "-q", "-b", "main", repo)
+	for _, c := range [][]string{{"user.name", "attn"}, {"user.email", "attn@example.test"}, {"commit.gpgsign", "false"}} {
+		runGit(t, repo, "config", c[0], c[1])
+	}
+	hook, err := os.ReadFile(filepath.Join("..", "..", ".githooks", "prepare-commit-msg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".git", "hooks", "prepare-commit-msg"), hook, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	session := s.Spawn(app, fakeagent.Claude, repo, inChat)
+	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+
+	screen := watchChat(t, app, session, "screen-1", nil)
+	requireTalked(t, "presence", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "run attn presence --session-id"}))
+	if got := screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" }).Text; got != session {
+		t.Fatalf("attn presence --session-id in the chat's agent's shell printed %q, want the chat's session %s", got, session)
+	}
+	requireTalked(t, "a commit", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "run git commit -q --allow-empty -m probe && git log -1 --format=%B"}))
+	if got := screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && strings.Contains(r.Text, "probe") }).Text; !strings.Contains(got, "Attn-Session: "+session) {
+		t.Fatalf("the commit the chat's agent made reads %q, want the trailer Attn-Session: %s", got, session)
+	}
+}
+
 func talkUntilIdle(t *testing.T, app *testworld.Peer, session, request, words string) []chatRow {
 	t.Helper()
 	sending := len(app.Log())

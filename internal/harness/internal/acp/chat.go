@@ -85,7 +85,7 @@ func (c *chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 		return err
 	}
 	argv := append([]string{executable}, c.h.def.Args...)
-	env := c.h.agentEnv(executable)
+	env := c.h.agentEnv(executable, c.h.inAttn(c.id))
 	host, _, err := hosts.Start(ctx, harnesshost.Agent{ID: id, Argv: argv, Env: env, Cwd: dir})
 	if err != nil {
 		return fmt.Errorf("start %s: %w", executable, err)

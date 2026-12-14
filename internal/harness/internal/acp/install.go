@@ -23,6 +23,7 @@ import (
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/acpdef"
+	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -300,14 +301,20 @@ func envValue(env []string, key string) string {
 	return ""
 }
 
-// agentEnv is the environment the agent at executable runs in: the login environment and its definition's, with the
-// folder of a program attn downloaded first on PATH, so it finds what came with it, as codex-acp finds codex.
-func (h *Harness) agentEnv(executable string) []string {
-	env := append(append([]string(nil), h.host.LoginEnv()...), h.def.Env...)
+// agentEnv is the environment the agent at executable runs in: the login environment and its definition's under
+// inAttn, with the folder of a program attn downloaded first on PATH, ahead of attn's own, so it finds what came with
+// it, as codex-acp finds codex.
+func (h *Harness) agentEnv(executable string, inAttn launchenv.Agent) []string {
+	env := inAttn.Env(append(append([]string(nil), h.host.LoginEnv()...), h.def.Env...))
 	if path, ok := h.ownPATH(executable, env); ok {
-		return append(env, "PATH="+path)
+		return launchenv.MergeEnvironment(env, []string{"PATH=" + path})
 	}
 	return env
+}
+
+// inAttn is attn's part of the environment of chat s's agent, as a terminal's agent gets it.
+func (h *Harness) inAttn(s harness.SessionID) launchenv.Agent {
+	return launchenv.Agent{Name: string(h.def.ID()), Caller: string(harness.ChatAnchor(s)), Attn: launchenv.ActiveAttnExecutable(), Routing: h.host.SpawnRoutingEnv()}
 }
 
 // ownPATH is the PATH in env with the folder of executable first, when executable is the program attn downloaded.

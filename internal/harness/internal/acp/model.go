@@ -19,6 +19,7 @@ import (
 	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/stepclock"
 )
@@ -190,7 +191,7 @@ func (h *Harness) probe(ctx context.Context) (probed, error) {
 	defer os.RemoveAll(dir)
 	cmd := exec.CommandContext(ctx, executable, h.def.Args...)
 	cmd.Dir = dir
-	cmd.Env = h.agentEnv(executable)
+	cmd.Env = h.agentEnv(executable, launchenv.Agent{})
 	cmd.Stderr = io.Discard
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

@@ -97,13 +97,14 @@ func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper, rea
 	links[ScriptedACPAgentName] = binary
 	links[CodexACPAgentName] = binary
 	links[OpenCodeACPAgentName] = binary
+	links[PiACPAgentName] = binary
 	for name := range recordedACPAgents {
 		links[name] = binary
 	}
 	if realClaude != "" {
 		delete(links, string(Claude))
 	}
-	mustInstall(t, cfg.Bin, links, map[string]string{configName: string(encoded)})
+	mustInstall(t, cfg.Bin, links, map[string]string{configName: string(encoded), PiACPAgentName + "-signed-out": ""})
 	if slices.Contains(harnesses, Plug) {
 		mustInstall(t, filepath.Join(dir, "plugins", plugPluginName),
 			map[string]string{plugPluginName: binary},
@@ -132,6 +133,14 @@ func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper, rea
 func (k *Kit) SignOutOfACP(agent string) {
 	k.t.Helper()
 	if err := os.WriteFile(filepath.Join(k.cfg.Bin, agent+"-signed-out"), nil, 0o600); err != nil {
+		k.t.Fatal(err)
+	}
+}
+
+// SignInToACP signs a scripted ACP agent in, as a run of its own sign-in does.
+func (k *Kit) SignInToACP(agent string) {
+	k.t.Helper()
+	if err := os.Remove(filepath.Join(k.cfg.Bin, agent+"-signed-out")); err != nil && !os.IsNotExist(err) {
 		k.t.Fatal(err)
 	}
 }

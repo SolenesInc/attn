@@ -9,6 +9,7 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/crashpoint"
 	attngit "github.com/victorarias/attn/internal/git"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/jobs"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -83,7 +84,7 @@ func (d *Daemon) sendOutpostViews(ctx context.Context, conn *bridge.Conn) {
 			if !applied {
 				continue
 			}
-			if _, running := live[view.Key.V.Terminal]; !running && view.Key.V.Terminal != chatAnchor(id) && view.Exit.V == nil {
+			if _, running := live[view.Key.V.Terminal]; !running && view.Key.V.Terminal != harness.ChatAnchor(id) && view.Exit.V == nil {
 				continue
 			}
 			previous := acknowledged[id]

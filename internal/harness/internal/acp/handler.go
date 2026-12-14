@@ -245,18 +245,12 @@ func (h *handler) takesInstructionsInSession() bool {
 }
 
 // promptInstructions put attn's launch instructions in front of the first prompt an agent session takes, for an agent
-// that takes them in no session call (F26). Only an agent with attn's tools gets them, since they say what the tools
-// are for.
+// that takes them in no session call (F26). An agent without attn's tools gets them worded for the attn command.
 func (h *handler) promptInstructions() []acpconn.ContentBlock {
 	if !h.unprompted || h.takesInstructionsInSession() {
 		return nil
 	}
-	tools := h.tools()
-	if len(tools) == 0 {
-		h.c.h.host.Logf("%s: chat %s: the agent takes no system prompt and no attn tools, so it starts without attn's instructions", h.c.h.def.ID(), h.c.id)
-		return nil
-	}
-	text := h.c.h.host.Sessions().Instructions(h.c.id, true)
+	text := h.c.h.host.Sessions().Instructions(h.c.id, len(h.tools()) > 0)
 	if text == "" {
 		return nil
 	}

@@ -47,7 +47,7 @@ func (d *Daemon) monitorAnchor(sessionID protocol.SessionID) (harness.TerminalID
 	}
 	anchor := d.adapterOf(agent, kind).Facts().ServerTerminal
 	if anchor == nil && kind == protocol.SessionKindChat {
-		return chatAnchor(sessionID), true
+		return harness.ChatAnchor(sessionID), true
 	}
 	if anchor == nil {
 		return "", false
@@ -56,10 +56,6 @@ func (d *Daemon) monitorAnchor(sessionID protocol.SessionID) (harness.TerminalID
 		return "", true
 	}
 	return anchor(session.ProfileID), true
-}
-
-func chatAnchor(sessionID protocol.SessionID) harness.TerminalID {
-	return harness.TerminalID("chat/" + string(sessionID))
 }
 
 func (d *Daemon) admitConversation(session *protocol.Session, conversation string) error {

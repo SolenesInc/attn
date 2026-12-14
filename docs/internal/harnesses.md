@@ -32,6 +32,8 @@ One file per harness, with a part per session kind it runs in.
     get `CODEX_THREAD_ID`, MCP `tools/call` gets `_meta.threadId`. Ephemeral
     `/side` shell tools get the terminal's `ATTN_TERMINAL_ID` and credential;
     its hooks resolve to no session.
+  - Chats: the agent's process gets `ATTN_TERMINAL_ID=chat/<session>`, which
+    the daemon resolves to the chat; its MCP calls carry the chat's credential.
   - Plugin drivers retain `session_id` as the wire spelling for the terminal.
 - **Agent credential never appears in argv:** any local user can read `ps`.
   Pass the credential only via env (`ATTN_AGENT_CREDENTIAL` expanded by Claude

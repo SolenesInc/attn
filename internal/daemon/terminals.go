@@ -58,6 +58,12 @@ func (d *Daemon) terminalIdentity(t protocol.TerminalID) (protocol.SessionID, st
 	if session, _, profile, ours := d.resolveCaller(t); ours {
 		return session, profile
 	}
+	if session, ok := harness.ChatOfAnchor(protocol.TrimID(t)); ok {
+		if !d.chat(d.store.Get(session)) {
+			return "", ""
+		}
+		return session, ""
+	}
 	session, _ := d.terminals().Showing(protocol.TrimID(t))
 	return session, ""
 }
