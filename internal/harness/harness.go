@@ -4,13 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"iter"
+	"path/filepath"
+	"time"
+
 	"github.com/victorarias/attn/internal/launchcontract"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/transcript"
-	"iter"
-	"path/filepath"
-	"time"
 
 	"github.com/victorarias/attn/internal/modeltiers"
 )
@@ -54,15 +55,6 @@ func (h Harness) Adapter(k Kind) Adapter {
 		return h.Chat
 	}
 	return nil
-}
-
-// NewSessionKind is the kind of session a launch of the harness starts: its terminal adapter's, else its chat
-// adapter's.
-func (h Harness) NewSessionKind() Kind {
-	if h.Terminal == nil && h.Chat != nil {
-		return Chat
-	}
-	return Terminal
 }
 
 // Adapters are the harness's adapters by the kind each runs, in the order of Kinds.
@@ -268,17 +260,6 @@ type ConversationStore interface {
 	IDFromPath(path string) string
 }
 
-// HeldElsewhere refuses a conversation an open session of another harness holds, such as a Codex thread a chat runs
-// that a terminal Codex asks to resume: two agents must never run one conversation at once.
-func HeldElsewhere(sessions HostSessions, id ID, conversation string) error {
-	for _, holder := range sessions.Holding(conversation) {
-		if s := sessions.Get(holder); s != nil && ID(s.Agent) != id {
-			return fmt.Errorf("conversation %s is open in session %s of %s; close it there before opening it in %s", conversation, holder, s.Agent, id)
-		}
-	}
-	return nil
-}
-
 // AssistantWindow is a conversation's recent assistant messages.
 type AssistantWindow struct {
 	Status   protocol.SessionMessageWindowStatus
@@ -425,14 +406,14 @@ type Executable struct {
 	Own     string
 }
 
-// OwnPrograms is the folder of what attn downloaded for harness id, in the data folder dataDir.
-func OwnPrograms(dataDir string, id ID) string {
-	return filepath.Join(dataDir, "programs", string(id))
+// OwnPrograms is the folder of what attn downloaded for harness id's adapter of kind, in the data folder dataDir.
+func OwnPrograms(dataDir string, id ID, kind Kind) string {
+	return filepath.Join(dataDir, "programs", string(id), string(kind))
 }
 
-// OwnProgram is where the program exe that attn downloaded for harness id runs from.
-func OwnProgram(dataDir string, id ID, exe Executable) string {
-	return filepath.Join(OwnPrograms(dataDir, id), exe.Own)
+// OwnProgram is where the program exe that attn downloaded for harness id's adapter of kind runs from.
+func OwnProgram(dataDir string, id ID, kind Kind, exe Executable) string {
+	return filepath.Join(OwnPrograms(dataDir, id, kind), exe.Own)
 }
 
 // Options are the launch options a harness takes.

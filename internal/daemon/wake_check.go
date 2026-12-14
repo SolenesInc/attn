@@ -84,7 +84,7 @@ func presumeResumable(harness.ConversationRef) harness.Availability {
 func (d *Daemon) refuseWaitThatCannotWake(seed garden.Seed, closing protocol.SessionID) error {
 	p := d.partiesNow()
 	open := func(id protocol.SessionID) bool { return id != closing && d.tenderAwake(p, id) }
-	reason := d.tenderWakeRisk(seed, open, d.conversationResumable)
+	reason := d.tenderWakeRisk(seed, open, d.resumableInItsSession)
 	if reason == "" {
 		return nil
 	}

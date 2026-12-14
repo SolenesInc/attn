@@ -97,11 +97,11 @@ pub(super) fn names_a_model(chat: &Chat) -> bool {
 /// The model as the chat names it, for a strip whose chip can't name it yet.
 fn model_id(state: &Value) -> Option<String> {
     let model = state.get("model")?;
-    let provider = model.get("provider").and_then(Value::as_str)?;
+    let harness = model.get("harness").and_then(Value::as_str)?;
     let named = model
         .get("model")
         .and_then(Value::as_str)
-        .unwrap_or(provider);
+        .unwrap_or(harness);
     Some(match model.get("effort").and_then(Value::as_str) {
         Some(effort) => format!("{named} · {effort}"),
         None => named.to_owned(),

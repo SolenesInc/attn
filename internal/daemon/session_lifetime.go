@@ -63,10 +63,35 @@ func chatAnchor(sessionID protocol.SessionID) harness.TerminalID {
 }
 
 func (d *Daemon) admitConversation(session *protocol.Session, conversation string) error {
+	if err := d.heldInOtherKind(session.ID, session.Kind, conversation); err != nil {
+		return err
+	}
 	if !d.serverOwns(session.ID) {
 		return nil
 	}
 	return d.adapterOf(session.Agent, session.Kind).Conversations().Admit(harness.ConversationRef{Harness: harness.ID(session.Agent), Session: session.ID, Profile: session.ProfileID, Host: protocol.Deref(session.Host), ID: conversation, Lifetime: harness.InServer})
+}
+
+// heldInOtherKind refuses conversation to session, of kind, while an open session of the other kind holds it: a
+// conversation is open in one kind of session at a time. A chat holds the harness sessions its log keeps, parked ones
+// too.
+func (d *Daemon) heldInOtherKind(session protocol.SessionID, kind harness.Kind, conversation string) error {
+	if conversation == "" {
+		return nil
+	}
+	for _, holder := range append(d.store.OpenSessionsHolding(conversation), d.chatsHolding(conversation)...) {
+		if s := d.store.Get(holder); s != nil && holder != session && s.Kind != kind {
+			return protocol.Refuse(protocol.RefusalConflict, "conversation %s is open in %s; close it there before opening it in a %s session", conversation, sessionOfKind(s), kind)
+		}
+	}
+	return nil
+}
+
+func sessionOfKind(s *protocol.Session) string {
+	if s.Kind == harness.Chat {
+		return fmt.Sprintf("chat %s on %s", s.ID, s.Agent)
+	}
+	return fmt.Sprintf("terminal session %s of %s", s.ID, s.Agent)
 }
 
 func (d *Daemon) released(agent, profile string) {

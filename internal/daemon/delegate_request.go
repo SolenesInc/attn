@@ -25,6 +25,7 @@ type resolvedDelegationLaunch struct {
 	Inspection           protocol.CheckoutInspection
 	Cwd                  string
 	Agent                *string
+	Kind                 *protocol.SessionKind
 	Label                *string
 	YoloMode             *bool
 	Priority             *bool
@@ -53,7 +54,7 @@ func resolveLaunchInput(msg *protocol.DelegateMessage) resolvedDelegationLaunch 
 	return resolvedDelegationLaunch{
 		ProfileID: msg.ProfileID, RequestID: msg.RequestID, SourceSessionID: msg.SourceSessionID,
 		Assignment: msg.Assignment, Checkout: msg.Checkout, Cwd: msg.Cwd, Host: msg.Host,
-		Agent: msg.Agent, Label: msg.Label, YoloMode: msg.YoloMode, Priority: msg.Priority,
+		Agent: msg.Agent, Kind: msg.Kind, Label: msg.Label, YoloMode: msg.YoloMode, Priority: msg.Priority,
 		Model: msg.Model, Effort: msg.Effort, AllowWorktreeReuse: msg.AllowWorktreeReuse,
 		Role: msg.Role, Choice: msg.Choice, Fallback: msg.Fallback,
 		Desktop: msg.Desktop, Authorization: strings.TrimSpace(protocol.Deref(msg.Authorization)),

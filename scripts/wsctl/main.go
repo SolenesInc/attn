@@ -157,6 +157,7 @@ func addSession(args []string) error {
 	cwd := fs.String("cwd", "", "session working directory (required)")
 	host := fs.String("host", "", "outpost name or id to run the terminal on (defaults to the home's machine)")
 	agent := fs.String("agent", "claude", "agent: claude | codex | shell")
+	chat := fs.Bool("chat", false, "start the agent in a chat in place of a terminal")
 	label := fs.String("label", "", "session label (defaults to dir basename)")
 	initialPromptFile := fs.String("initial-prompt-file", "", "file containing the initial agent prompt")
 	typed := fs.String("typed", "", "text a shell holds at its first prompt, never run (agent shell only)")
@@ -190,6 +191,9 @@ func addSession(args []string) error {
 	}
 	if *host != "" {
 		msg["host"] = *host
+	}
+	if *chat {
+		msg["kind"] = "chat"
 	}
 	if *place {
 		msg["placement"] = map[string]any{}

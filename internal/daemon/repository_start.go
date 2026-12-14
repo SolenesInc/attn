@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/victorarias/attn/internal/git"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -67,7 +69,7 @@ func (d *Daemon) agentOffer(msg *protocol.SpawnSessionMessage) func(ctx context.
 		if hasDriver && wire == "" {
 			return nil
 		}
-		return d.requireCatalogAgent(ctx, wire, agent, explicit, true)
+		return d.requireCatalogAgent(ctx, wire, agent, cmp.Or(protocol.Deref(msg.Kind), harness.Terminal), explicit, true)
 	}
 }
 

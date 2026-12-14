@@ -53,7 +53,7 @@ func (d *Daemon) builtinHarnesses() []harness.Harness {
 func (d *Daemon) harnessChoices() string {
 	var offered []string
 	for _, h := range d.harnesses() {
-		if d.offered(h.ID, h.NewSessionKind()) {
+		if slices.ContainsFunc(harness.Kinds, func(k harness.Kind) bool { return d.offered(h.ID, k) }) {
 			offered = append(offered, h.ID)
 		}
 	}
@@ -91,27 +91,32 @@ func (d *Daemon) adapterOf(id harness.ID, kind harness.Kind) harness.Adapter {
 	return d.pluginHarnesses.Unconnected(id).Terminal
 }
 
-// kindOf is the session's kind while the store holds the session, else the kind a new session of harness agent runs as.
-func (d *Daemon) kindOf(sessionID protocol.SessionID, agent harness.ID) harness.Kind {
+// askedKind is the kind of session a command's flags ask for: a chat with --chat, a terminal when they name a harness
+// without it, else none.
+func askedKind(chat, namesHarness bool) *protocol.SessionKind {
+	switch {
+	case chat:
+		return protocol.Ptr(harness.Chat)
+	case namesHarness:
+		return protocol.Ptr(harness.Terminal)
+	}
+	return nil
+}
+
+// kindOf is the session's kind, read from its ledger row once it has closed, else terminal.
+func (d *Daemon) kindOf(sessionID protocol.SessionID) harness.Kind {
 	if session := d.store.Get(sessionID); session != nil {
 		return session.Kind
 	}
-	return d.newSessionKind(agent)
-}
-
-// newSessionKind is the kind a new session of harness id runs as.
-func (d *Daemon) newSessionKind(id harness.ID) harness.Kind {
-	return d.harnessOf(id).NewSessionKind()
-}
-
-// newSessionAdapter is the adapter a new session of harness id runs in.
-func (d *Daemon) newSessionAdapter(id harness.ID) harness.Adapter {
-	return d.adapterOf(id, d.newSessionKind(id))
+	if entry := d.store.SessionLedgerEntry(sessionID); entry != nil {
+		return entry.Kind
+	}
+	return harness.Terminal
 }
 
 // conversationsOf is the conversation store of the adapter that runs ref's session.
 func (d *Daemon) conversationsOf(ref harness.ConversationRef) harness.ConversationStore {
-	return d.adapterOf(ref.Harness, d.kindOf(ref.Session, ref.Harness)).Conversations()
+	return d.adapterOf(ref.Harness, d.kindOf(ref.Session)).Conversations()
 }
 
 // sessionAdapter is the adapter that runs the session's harness in the session's kind.

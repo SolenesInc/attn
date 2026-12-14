@@ -148,7 +148,7 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 	pair := acpChatOutpostPair(t, func(p *testworld.OutpostPair) { p.Outpost.Vars = append(p.Outpost.Vars, "SHELL=/bin/bash") })
 	app := pair.App
 	onOutpost := func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) }
-	session := pair.Home.Spawn(app, fakeagent.ClaudeChat, pair.Outpost.Path("chat"), onOutpost)
+	session := pair.Home.Spawn(app, fakeagent.Claude, pair.Outpost.Path("chat"), onOutpost, inChat)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	shell := pair.Home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), pair.Outpost.Path("shell"), onOutpost)
 	if hosts, _ := filepath.Glob(filepath.Join(pair.Home.Dir, "harness-hosts", "*")); len(hosts) != 0 {

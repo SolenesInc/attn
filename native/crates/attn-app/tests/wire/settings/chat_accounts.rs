@@ -179,7 +179,7 @@ fn sign_out_says_why_the_home_refused_and_then_signs_the_provider_out_on_its_mac
     assert_eq!(out.len(), 2);
     assert_eq!(out[1]["host"], "");
     assert_eq!(out[1]["agent"], "opencode");
-    assert_eq!(out[1]["provider"], "work");
+    assert!(out[1].get("provider").is_none(), "{}", out[1]);
     assert_eq!(
         named(&world, &format!("{WORK}.status")).as_deref(),
         Some("Not signed in")
@@ -205,16 +205,19 @@ fn waiting() -> Value {
 fn sign_in_from_a_row_draws_the_setup_with_its_shell_under_the_row() {
     let daemon = Daemon::scripted();
     daemon.on("chat_sign_in", |_| waiting());
-    let mut world = on_accounts(daemon);
+    daemon.on("chat_providers", |_| {
+        listed("", vec![provider("script", "signed_out", None)])
+    });
+    let mut world = accounts_page(daemon);
     click(&mut world, &format!("{SCRIPT}.sign_in"));
     world.settle();
     let asked = sent(&world, "chat_sign_in");
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0]["provider"], "script");
+    assert_eq!(asked[0]["agent"], "opencode");
     let spawned = sent(&world, "spawn_session");
     assert_eq!(spawned.len(), 1);
     assert_eq!(spawned[0]["typed"], "script-login");
-    shell_bound_for(&mut world, None, "script");
+    shell_bound_for(&mut world, None);
     assert_eq!(
         named(&world, &format!("{SCRIPT}.status")).as_deref(),
         Some("Signing in")
@@ -286,7 +289,7 @@ fn a_row_signs_in_through_its_setup_and_then_names_the_account() {
     let mut world = accounts_page(daemon);
     click(&mut world, &format!("{SCRIPT}.sign_in"));
     world.settle();
-    shell_bound_for(&mut world, None, "script");
+    shell_bound_for(&mut world, None);
     assert_eq!(
         named(&world, &format!("{SCRIPT}.setup.command")).as_deref(),
         Some("script login")
@@ -313,7 +316,7 @@ fn closing_settings_cancels_a_sign_in_it_started() {
     let mut world = on_accounts(daemon);
     click(&mut world, &format!("{SCRIPT}.sign_in"));
     world.settle();
-    shell_bound_for(&mut world, None, "script");
+    shell_bound_for(&mut world, None);
     assert!(sent(&world, "chat_sign_in_answer").is_empty());
     press_close(&mut world);
     world.settle();
@@ -367,7 +370,7 @@ fn sign_out_runs_the_agents_logout_in_a_shell_under_the_row_and_its_exit_signs_t
     let spawned = sent(&world, "spawn_session");
     assert_eq!(spawned.len(), 1, "one shell runs the logout");
     assert_eq!(spawned[0]["typed"], "work-logout");
-    shell_bound_for(&mut world, None, "work");
+    shell_bound_for(&mut world, None);
     assert_eq!(
         named(&world, &format!("{WORK}.status")).as_deref(),
         Some("Signing out")
@@ -420,7 +423,7 @@ fn a_sign_out_that_leaves_the_agent_signed_in_says_why_on_its_row() {
     let mut world = on_accounts(daemon);
     click(&mut world, &format!("{WORK}.sign_out"));
     world.settle();
-    shell_bound_for(&mut world, None, "work");
+    shell_bound_for(&mut world, None);
     world
         .daemon
         .emit_frame(output_frame_to("rt-sign", 1, &ran("work-logout", "")));
@@ -508,10 +511,7 @@ fn a_program_attn_downloaded_offers_update_and_remove_on_its_row() {
     world.settle();
     let removed = sent(&world, "chat_remove");
     assert_eq!(removed.len(), 2);
-    assert_eq!(
-        (&removed[1]["agent"], &removed[1]["provider"]),
-        (&serde_json::json!("opencode"), &serde_json::json!("script"))
-    );
+    assert_eq!(removed[1]["agent"], "opencode");
     assert_eq!(
         named(&world, &format!("{SCRIPT}.status")).as_deref(),
         Some("Not installed")
@@ -522,7 +522,7 @@ fn a_program_attn_downloaded_offers_update_and_remove_on_its_row() {
     world.settle();
     let installs = sent(&world, "chat_install");
     assert_eq!(installs.len(), 1);
-    assert_eq!(installs[0]["provider"], "work");
+    assert_eq!(installs[0]["agent"], "opencode");
     assert_eq!(
         named(&world, &format!("{WORK}.status")).as_deref(),
         Some("Updating")

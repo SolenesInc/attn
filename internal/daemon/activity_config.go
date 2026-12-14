@@ -4,10 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/victorarias/attn/internal/harness"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/victorarias/attn/internal/harness"
 
 	"github.com/victorarias/attn/internal/modeltiers"
 	"github.com/victorarias/attn/internal/setting"

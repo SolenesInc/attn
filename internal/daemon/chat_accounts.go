@@ -44,7 +44,7 @@ func (d *Daemon) signInToChatProvider(ctx context.Context, msg protocol.ChatSign
 	if err != nil {
 		return protocol.ChatSignIn{}, err
 	}
-	return accounts.SignIn(ctx, msg.Provider)
+	return accounts.SignIn(ctx)
 }
 
 func (d *Daemon) answerChatSignIn(ctx context.Context, msg protocol.ChatSignInAnswerMessage) (protocol.ChatSignIn, error) {
@@ -52,7 +52,7 @@ func (d *Daemon) answerChatSignIn(ctx context.Context, msg protocol.ChatSignInAn
 	if err != nil {
 		return protocol.ChatSignIn{}, err
 	}
-	return accounts.SignInAnswer(ctx, msg.Provider, msg.Flow, harness.SignInAnswer{Exited: msg.Exited, Cancel: protocol.Deref(msg.Cancel)})
+	return accounts.SignInAnswer(ctx, msg.Flow, harness.SignInAnswer{Exited: msg.Exited, Cancel: protocol.Deref(msg.Cancel)})
 }
 
 func (d *Daemon) installChatProvider(ctx context.Context, msg protocol.ChatInstallMessage) (protocol.ChatInstallResult, error) {
@@ -60,7 +60,7 @@ func (d *Daemon) installChatProvider(ctx context.Context, msg protocol.ChatInsta
 	if err != nil {
 		return protocol.ChatInstallResult{}, err
 	}
-	result, err := accounts.Install(ctx, msg.Provider, protocol.Deref(msg.Cancel))
+	result, err := accounts.Install(ctx, protocol.Deref(msg.Cancel))
 	if err == nil && result.Install.Phase == protocol.ChatInstallPhaseSucceeded {
 		d.projectHarnessCatalog()
 	}
@@ -72,7 +72,7 @@ func (d *Daemon) signOutOfChatProvider(ctx context.Context, msg protocol.ChatSig
 	if err != nil {
 		return protocol.ChatProvidersResult{}, err
 	}
-	signOut, err := accounts.SignOut(ctx, msg.Provider)
+	signOut, err := accounts.SignOut(ctx)
 	if err != nil {
 		return protocol.ChatProvidersResult{}, err
 	}
@@ -85,7 +85,7 @@ func (d *Daemon) removeChatProvider(ctx context.Context, msg protocol.ChatRemove
 	if err != nil {
 		return protocol.ChatProvidersResult{}, err
 	}
-	if err := accounts.Remove(ctx, msg.Provider); err != nil {
+	if err := accounts.Remove(ctx); err != nil {
 		return protocol.ChatProvidersResult{}, err
 	}
 	d.projectHarnessCatalog()

@@ -74,7 +74,7 @@ func (d *Daemon) runCrewCreate(_ context.Context, c command.Caller, a command.Cr
 	if err != nil {
 		return nil, crewFailed("create", err)
 	}
-	created, err := d.createCrewMember(profileID, a.Name, a.Agent)
+	created, err := d.createCrewMember(profileID, a.Name, a.Agent, protocol.Deref(askedKind(a.Chat, true)))
 	if err != nil {
 		return nil, crewFailed("create", err)
 	}
@@ -87,6 +87,7 @@ func (d *Daemon) runCrewCreate(_ context.Context, c command.Caller, a command.Cr
 
 func (d *Daemon) runCrewStart(_ context.Context, c command.Caller, a command.CrewStartArgs) (any, error) {
 	msg := &protocol.CrewStartMessage{Member: a.Member, Agent: optionalText(strings.TrimSpace(a.Agent))}
+	msg.Kind = askedKind(a.Chat, msg.Agent != nil)
 	msg.SourceSessionID, msg.ProfileID = crewAskerOf(c).source()
 	result, err := d.crewStartAsked(msg, crewStartRequest{RequestedBy: d.launchRequester(c.Session, "attn crew start")})
 	if err != nil {
@@ -136,6 +137,7 @@ func (d *Daemon) runCrewSet(ctx context.Context, c command.Caller, a command.Cre
 		Member:            a.Member,
 		Cwd:               a.Cwd,
 		Agent:             a.Agent,
+		Kind:              askedKind(a.Chat, a.Agent != nil),
 		Model:             a.Model,
 		Effort:            a.Effort,
 		LaunchDesktop:     optionalText(a.LaunchDesktop),
@@ -159,8 +161,8 @@ func (d *Daemon) runCrewSet(ctx context.Context, c command.Caller, a command.Cre
 			msg.AwarenessDirs = dirs
 		}
 	}
-	if msg.Cwd == nil && msg.Agent == nil && msg.Model == nil && msg.Effort == nil && msg.LaunchDesktop == nil && msg.Home == nil && a.AwarenessDirs == nil {
-		return nil, command.Refuse(command.CodeNothingToSet, "nothing to set — pass {cwd}, {agent}, {model}, {effort}, {launch_desktop}, {awareness_dirs}, {home}, or any of them together")
+	if msg.Cwd == nil && msg.Agent == nil && msg.Kind == nil && msg.Model == nil && msg.Effort == nil && msg.LaunchDesktop == nil && msg.Home == nil && a.AwarenessDirs == nil {
+		return nil, command.Refuse(command.CodeNothingToSet, "nothing to set — pass {cwd}, {agent}, {chat}, {model}, {effort}, {launch_desktop}, {awareness_dirs}, {home}, or any of them together")
 	}
 	member, conflict, err := d.crewSet(msg)
 	if err != nil {

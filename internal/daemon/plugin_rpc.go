@@ -7,13 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/victorarias/attn/internal/harness"
 	"io"
 	"net"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/victorarias/attn/internal/harness"
 )
 
 const pluginAPIVersion = 7

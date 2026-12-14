@@ -180,7 +180,7 @@ func (r *pluginRegistry) registerDriver(plugin *pluginConnection, params pluginD
 }
 
 func (d *Daemon) resolvePluginDriverRoutes(plugin, agent string) {
-	route, ok := d.runRoute(harness.SessionFacts{Harness: agent, Kind: d.newSessionKind(agent), RunOwner: plugin})
+	route, ok := d.runRoute(harness.SessionFacts{Harness: agent, Kind: harness.Terminal, RunOwner: plugin})
 	if !ok {
 		return
 	}

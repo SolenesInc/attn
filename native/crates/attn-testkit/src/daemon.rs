@@ -895,6 +895,21 @@ fn receive(shared: &Shared, id: usize, text: &str) {
     shared.pulse.beat();
 }
 
+/// The chat adapter each built-in harness lists while chats are off: there, not offered.
+fn built_in_chat_adapter() -> HarnessAdapter {
+    HarnessAdapter {
+        installation: "installed".into(),
+        offered: false,
+        options: HarnessOptions {
+            model_pin: true,
+            effort_pin: true,
+            discovery: true,
+            ..HarnessOptions::default()
+        },
+        ..HarnessAdapter::default()
+    }
+}
+
 pub fn built_in_harnesses() -> Vec<Harness> {
     vec![
         Harness {
@@ -927,6 +942,7 @@ pub fn built_in_harnesses() -> Vec<Harness> {
                 },
                 ..HarnessAdapter::default()
             }),
+            chat: Some(built_in_chat_adapter()),
             ..Harness::default()
         },
         Harness {
@@ -957,6 +973,7 @@ pub fn built_in_harnesses() -> Vec<Harness> {
                     ..HarnessOptions::default()
                 },
             }),
+            chat: Some(built_in_chat_adapter()),
             ..Harness::default()
         },
     ]

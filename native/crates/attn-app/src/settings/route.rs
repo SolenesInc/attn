@@ -51,11 +51,10 @@ pub(crate) struct RouteHarness {
 }
 
 impl RouteHarness {
-    /// `h` as it runs through `adapter`; without one it is unavailable and takes no pins.
-    pub(crate) fn through(
-        h: &attn_protocol::Harness,
-        adapter: Option<&attn_protocol::HarnessAdapter>,
-    ) -> RouteHarness {
+    /// `h` as it runs in a session of `kind`; without an adapter for it, it is unavailable and
+    /// takes no pins.
+    pub(crate) fn through(h: &attn_protocol::Harness, kind: &str) -> RouteHarness {
+        let adapter = crate::harness::catalog::adapter(h, kind);
         let options = adapter.map(|a| &a.options);
         RouteHarness {
             id: h.id.clone(),
@@ -64,9 +63,18 @@ impl RouteHarness {
             model_pin: options.is_some_and(|o| o.model_pin),
             effort_pin: options.is_some_and(|o| o.effort_pin),
             discovery: options.is_some_and(|o| o.discovery),
-            chat: h.chat.is_some(),
+            chat: kind == crate::harness::catalog::CHAT_KIND,
             default_model: String::new(),
             default_effort: String::new(),
+        }
+    }
+
+    /// The kind of session the route runs in, whose adapter lists its models.
+    pub(crate) fn kind(&self) -> &'static str {
+        if self.chat {
+            crate::harness::catalog::CHAT_KIND
+        } else {
+            crate::harness::catalog::TERMINAL_KIND
         }
     }
 
@@ -90,7 +98,7 @@ impl RouteHarness {
 
 impl From<&attn_protocol::Harness> for RouteHarness {
     fn from(h: &attn_protocol::Harness) -> RouteHarness {
-        RouteHarness::through(h, crate::harness::catalog::new_session_adapter(h))
+        RouteHarness::through(h, crate::harness::catalog::new_session_kind(h))
     }
 }
 
@@ -240,7 +248,7 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
     let inherited_model = inherited.map_or("", |i| i.model.as_str());
     let harness = rules.harnesses.iter().find(|h| h.id == effective);
     let discovered = harness.map_or_else(Discovered::default, |h| {
-        catalogs::at(state, &rules.host, &h.id, h.discovery)
+        catalogs::at(state, &rules.host, &h.id, h.kind(), h.discovery)
     });
     let catalog: Option<&Catalog> = discovered.catalog;
     let pins_unavailable = rules.require_available && !harness.is_some_and(|h| h.available);
@@ -618,7 +626,7 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
         let unavailable = rules.require_available && !h.available;
         let listed = state.window.accounts.listed(&harness_at(rules, &h.id));
         let Some(listed) = listed else {
-            let discovered = catalogs::at(state, &rules.host, &h.id, h.discovery);
+            let discovered = catalogs::at(state, &rules.host, &h.id, h.kind(), h.discovery);
             rows.push(SourceRow {
                 alone: !rules.model_required
                     && (!h.model_pin
@@ -779,7 +787,8 @@ fn stored_provider(state: &State, rules: &Rules, value: &Route) -> Option<Served
     }
     let discovery =
         crate::harness::catalog::new_session_options(entry).is_some_and(|o| o.discovery);
-    let catalog = catalogs::at(state, &rules.host, &entry.id, discovery).catalog?;
+    let kind = crate::harness::catalog::new_session_kind(entry);
+    let catalog = catalogs::at(state, &rules.host, &entry.id, kind, discovery).catalog?;
     let id = (catalog.models.iter())
         .find(|m| m.id == value.model && !m.provider.is_empty())?
         .provider
@@ -849,16 +858,19 @@ fn stored_source(state: &State, rules: &Rules, value: &Route, rows: &[SourceRow]
     if providers.is_empty() {
         return Source::Harness(harness);
     }
-    let discovery = rules
-        .harnesses
-        .iter()
-        .find(|h| h.id == harness)
-        .is_some_and(|h| h.discovery);
+    let routed = rules.harnesses.iter().find(|h| h.id == harness);
     let provider = rules.provider.clone().or_else(|| {
-        catalogs::at(state, &rules.host, &harness, discovery)
-            .catalog
-            .and_then(|c| c.models.iter().find(|m| m.id == value.model))
-            .map(|m| m.provider.clone())
+        let routed = routed?;
+        catalogs::at(
+            state,
+            &rules.host,
+            &harness,
+            routed.kind(),
+            routed.discovery,
+        )
+        .catalog
+        .and_then(|c| c.models.iter().find(|m| m.id == value.model))
+        .map(|m| m.provider.clone())
     });
     providers
         .iter()
@@ -1652,7 +1664,7 @@ pub(crate) fn discover_wanted(state: &mut State, wanted: Vec<(String, bool)>, tx
     {
         for h in &rules.harnesses {
             if h.discovery {
-                asked |= catalogs::discover_at(state, &rules.host, &h.id, false, tx);
+                asked |= catalogs::discover_at(state, &rules.host, &h.id, h.kind(), false, tx);
             }
             let at = harness_at(&rules, &h.id);
             if h.chat && state.window.accounts.listed(&at).is_none() {
@@ -1664,7 +1676,8 @@ pub(crate) fn discover_wanted(state: &mut State, wanted: Vec<(String, bool)>, tx
         if discovery {
             asked |= catalogs::discover(state, &id, false, tx);
         }
-        let chat = (state.facts.harnesses.iter()).any(|h| h.id == id && h.chat.is_some());
+        let chat = crate::harness::catalog::launch_kind(&state.facts.harnesses, &id).as_deref()
+            == Some(crate::harness::catalog::CHAT_KIND);
         let at = Harness {
             host: String::new(),
             agent: id,
@@ -1677,13 +1690,13 @@ pub(crate) fn discover_wanted(state: &mut State, wanted: Vec<(String, bool)>, tx
 }
 
 /// The machine and harness whose models a field chip of `target` discovers.
-pub(crate) fn wanted_at(state: &State, target: &Target) -> Option<(String, String)> {
+pub(crate) fn wanted_at(state: &State, target: &Target) -> Option<(String, String, &'static str)> {
     let (value, rules) = (target.read)(state, &target.id)?;
     let h = rules
         .harnesses
         .iter()
         .find(|h| h.id == value.harness && h.discovery)?;
-    Some((rules.host, h.id.clone()))
+    Some((rules.host, h.id.clone(), h.kind()))
 }
 
 /// The harnesses a field chip of `target` discovers.
@@ -1764,7 +1777,7 @@ fn refresh_catalogs(state: &mut State, tx: &mut Tx) {
         return;
     }
     for h in rules.harnesses.iter().filter(|h| h.discovery) {
-        catalogs::discover_at(state, &rules.host, &h.id, true, tx);
+        catalogs::discover_at(state, &rules.host, &h.id, h.kind(), true, tx);
     }
 }
 

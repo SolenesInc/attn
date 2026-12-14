@@ -11,7 +11,7 @@ import (
 
 func signedOutClaudeChat(t *testing.T) *testworld.Peer {
 	t.Helper()
-	w := newWorld(t, fakeagent.ClaudeChat)
+	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
 	w.SignOutOfACP(fakeagent.ScriptedACPAgentName)
@@ -20,7 +20,7 @@ func signedOutClaudeChat(t *testing.T) *testworld.Peer {
 
 func startSignIn(app *testworld.Peer) protocol.ChatSignIn {
 	app.T.Helper()
-	started := testworld.StartChatSignIn(app, "", string(fakeagent.ClaudeChat), "claude")
+	started := testworld.StartChatSignIn(app, "", string(fakeagent.Claude))
 	if !started.Success || started.SignIn == nil || started.SignIn.Phase != protocol.ChatSignInPhaseWaiting {
 		app.T.Fatalf("starting claude's sign-in answered %+v (%s), want it waiting", started.SignIn, protocol.Deref(started.Error))
 	}
@@ -29,7 +29,7 @@ func startSignIn(app *testworld.Peer) protocol.ChatSignIn {
 
 func answerSignIn(app *testworld.Peer, in protocol.ChatSignIn, answer protocol.ChatSignInAnswerMessage) protocol.ChatSignIn {
 	app.T.Helper()
-	answer.Agent, answer.Provider, answer.Flow = string(fakeagent.ClaudeChat), in.Provider, in.Flow
+	answer.Agent, answer.Flow = string(fakeagent.Claude), in.Flow
 	ended := testworld.AnswerChatSignIn(app, answer)
 	if !ended.Success || ended.SignIn == nil {
 		app.T.Fatalf("answering %s's sign-in: %s", in.Provider, protocol.Deref(ended.Error))
@@ -38,7 +38,7 @@ func answerSignIn(app *testworld.Peer, in protocol.ChatSignIn, answer protocol.C
 }
 
 func TestEachChatProviderComesWithItsOfficialMarkThatTheAppAsksForByHash(t *testing.T) {
-	w := newWorld(t, fakeagent.ClaudeChat, fakeagent.CodexChat, fakeagent.Agy)
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Agy)
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
 	marks := []struct {
@@ -47,8 +47,8 @@ func TestEachChatProviderComesWithItsOfficialMarkThatTheAppAsksForByHash(t *test
 		view     float64
 		drawn    string
 	}{
-		{fakeagent.ClaudeChat, "claude", 257, `fill="#D97757"`},
-		{fakeagent.CodexChat, "openai", 411, `fill="currentColor"`},
+		{fakeagent.Claude, "claude", 257, `fill="#D97757"`},
+		{fakeagent.Codex, "openai", 411, `fill="currentColor"`},
 		{fakeagent.Agy, "agy", 24, `<mask`},
 	}
 	providers := map[fakeagent.Harness]protocol.HarnessProvider{}
@@ -89,7 +89,7 @@ func TestACancelledOrFailedSignInLeavesTheProviderSignedOut(t *testing.T) {
 	if ended := answerSignIn(app, startSignIn(app), protocol.ChatSignInAnswerMessage{Exited: protocol.Ptr(true)}); ended.Phase != protocol.ChatSignInPhaseFailed || protocol.Deref(ended.Message) == "" {
 		t.Fatalf("a sign-in whose terminal exited without signing in ended %+v, want failed with why", ended)
 	}
-	if claude := testworld.ChatProviders(app, "", string(fakeagent.ClaudeChat))["claude"]; claude.Status != protocol.ChatProviderStatusSignedOut {
+	if claude := testworld.ChatProviders(app, "", string(fakeagent.Claude))["claude"]; claude.Status != protocol.ChatProviderStatusSignedOut {
 		t.Fatalf("claude after a cancelled or failed sign-in = %+v, want still signed out", claude)
 	}
 }

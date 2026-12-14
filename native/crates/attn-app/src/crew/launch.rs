@@ -195,6 +195,12 @@ pub(crate) fn pump(state: &mut State, member: &str, tx: &mut Tx) {
         return;
     };
     let selection = merge(&write.draft, &write.acknowledged);
+    let kind = write
+        .draft
+        .agent
+        .as_deref()
+        .filter(|agent| write.acknowledged.agent.as_deref() != Some(*agent))
+        .and_then(|agent| crate::harness::catalog::launch_kind(&state.facts.harnesses, agent));
     let generation = write.generation;
     let member = member.to_owned();
     let profile_id =
@@ -206,6 +212,7 @@ pub(crate) fn pump(state: &mut State, member: &str, tx: &mut Tx) {
             member: command_member,
             expected_revision: Some(expected),
             agent: Some(selection.agent),
+            kind,
             model: Some(selection.model),
             effort: Some(selection.effort),
             launch_desktop_setting: selection.launch_desktop,

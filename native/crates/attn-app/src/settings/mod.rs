@@ -60,14 +60,16 @@ pub(crate) fn route_chip(
     route::field_chip(state, t, target, label)
 }
 
-/// The models `harness` offers on `host`, once discovered; the empty host is the home.
+/// The models `harness` offers in a session of `kind` on `host`, once discovered; the empty
+/// host is the home.
 pub(crate) fn discovered_models<'a>(
     state: &'a State,
     host: &str,
     harness: &str,
+    kind: &'static str,
     discovery: bool,
 ) -> &'a [attn_protocol::HarnessModel] {
-    catalogs::at(state, host, harness, discovery)
+    catalogs::at(state, host, harness, kind, discovery)
         .catalog
         .map_or(&[], |c| c.models.as_slice())
 }
@@ -254,13 +256,13 @@ fn refresh(state: &mut State, tx: &mut Tx) -> bool {
 
 /// Discovers the models of the harnesses chips outside the dialog show.
 pub(crate) fn discover_routes(state: &mut State, targets: &[RouteTarget], tx: &mut Tx) -> bool {
-    let wanted: Vec<(String, String)> = targets
+    let wanted: Vec<(String, String, &'static str)> = targets
         .iter()
         .filter_map(|target| route::wanted_at(state, target))
         .collect();
     let mut asked = false;
-    for (host, harness) in wanted {
-        asked |= catalogs::discover_at(state, &host, &harness, false, tx);
+    for (host, harness, kind) in wanted {
+        asked |= catalogs::discover_at(state, &host, &harness, kind, false, tx);
     }
     asked | route::discover_wanted(state, Vec::new(), tx)
 }

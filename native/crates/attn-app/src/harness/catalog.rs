@@ -7,7 +7,7 @@ use attn_protocol::{Harness, HarnessAdapter, HarnessOptions};
 pub(crate) const TERMINAL: &str = "shell";
 
 pub(crate) const TERMINAL_KIND: &str = "terminal";
-const CHAT_KIND: &str = "chat";
+pub(crate) const CHAT_KIND: &str = "chat";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Availability {
@@ -30,7 +30,7 @@ pub(crate) fn by_id<'a>(harnesses: &'a [Harness], id: &str) -> Option<&'a Harnes
 }
 
 /// How attn runs `harness` in a session of `kind`, when it runs in one.
-fn adapter<'a>(harness: &'a Harness, kind: &str) -> Option<&'a HarnessAdapter> {
+pub(crate) fn adapter<'a>(harness: &'a Harness, kind: &str) -> Option<&'a HarnessAdapter> {
     match kind {
         TERMINAL_KIND => harness.terminal.as_ref(),
         CHAT_KIND => harness.chat.as_ref(),
@@ -45,6 +45,11 @@ pub(crate) fn new_session_kind(harness: &Harness) -> &'static str {
     } else {
         CHAT_KIND
     }
+}
+
+/// The kind a new session of the harness `id` launches as, when the daemon lists it.
+pub(crate) fn launch_kind(harnesses: &[Harness], id: &str) -> Option<String> {
+    by_id(harnesses, id).map(|h| new_session_kind(h).to_owned())
 }
 
 /// The adapter a new session of `harness` runs in.

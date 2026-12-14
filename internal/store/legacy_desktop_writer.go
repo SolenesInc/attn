@@ -2,11 +2,12 @@ package store
 
 import (
 	"database/sql"
+	"maps"
+	"strings"
+
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/setting"
-	"maps"
-	"strings"
 )
 
 func writeDesktopArrangement(tx *sql.Tx, now string, desktop *profiles.Desktop) error {

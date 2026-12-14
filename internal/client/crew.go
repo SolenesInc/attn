@@ -34,6 +34,7 @@ func (c *Client) CrewSetMessage(msg protocol.CrewSetMessage) (*protocol.CrewMemb
 		Member:        msg.Member,
 		Cwd:           msg.Cwd,
 		Agent:         msg.Agent,
+		Chat:          protocol.Deref(msg.Kind) == protocol.SessionKindChat,
 		Model:         msg.Model,
 		Effort:        msg.Effort,
 		LaunchDesktop: protocol.Deref(msg.LaunchDesktop),

@@ -339,7 +339,7 @@ func TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart(t *testing.T) 
 			}
 			request := protocol.DelegateMessage{
 				Cmd: protocol.CmdDelegate, RequestID: "restart-on-outpost", SourceSessionID: protocol.Ptr(protocol.SessionID(source)),
-				Cwd: outpost.Path("source"), CwdBase: &callerDirectory, Agent: protocol.Ptr("claude"), Model: protocol.Ptr(""),
+				Cwd: outpost.Path("source"), CwdBase: &callerDirectory, Agent: protocol.Ptr("claude"), Kind: protocol.Ptr(protocol.SessionKindTerminal), Model: protocol.Ptr(""),
 				Assignment: protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindNew, Brief: protocol.Ptr("Keep this launch on the caller's machine")},
 			}
 			accepted, err := home.Client().StartDelegation(request)

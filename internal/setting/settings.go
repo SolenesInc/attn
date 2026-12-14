@@ -52,9 +52,9 @@ var (
 		Since:   "2026-10-24",
 		Search:  "telemetry vents record",
 	})
-	ChatAgentsEnabled = feature("chat_agents_enabled", "Run coding harnesses as attn chats over ACP: true or false. Experimental and in progress; off by default.", Info{
+	ChatAgentsEnabled = feature("chat_agents_enabled", "Run harnesses in attn chats over ACP: true or false. Experimental and in progress; off by default.", Info{
 		Name:    "Chat agents",
-		Summary: "Run coding harnesses as attn chats over ACP. In progress: it offers Claude as a chat through claude-agent-acp and Codex through codex-acp, with each chat's model and effort picked in the chat, reads a chat's transcript, usage and edited files as it does for any session, and paces how fast a chat's changes reach a screen that falls behind.",
+		Summary: "Run harnesses in attn chats over ACP. In progress: it runs Claude Code in a chat through claude-agent-acp and Codex through codex-acp, with each chat's model and effort picked in the chat, reads a chat's transcript, usage and edited files as it does for any session, and paces how fast a chat's changes reach a screen that falls behind.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,

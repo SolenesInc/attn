@@ -9,7 +9,7 @@ import (
 
 func (d *Daemon) resumeTarget(agent string, session protocol.SessionID, requested string) string {
 	requested = strings.TrimSpace(requested)
-	if !d.factsOrNone(agent, d.kindOf(session, agent)).Options.Resume {
+	if !d.factsOrNone(agent, d.kindOf(session)).Options.Resume {
 		return requested
 	}
 	stored := strings.TrimSpace(d.store.GetResumeSessionID(session))

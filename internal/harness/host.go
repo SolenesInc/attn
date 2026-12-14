@@ -101,12 +101,11 @@ type MCPServer struct {
 type HostSessions interface {
 	Get(id SessionID) *protocol.Session
 	List() []*protocol.Session
-	Holding(conversation string) []SessionID
 	Holder(profile, conversation string) SessionID
 	StoredConversation(id SessionID) (conversation, path string)
 	ConversationOwner(session SessionID, conversation string) SessionID
 	Resolve(ref, profile string) (SessionID, error)
-	Lifetime(id SessionID) (ID, Lifetime)
+	Lifetime(id SessionID) (ID, Kind, Lifetime)
 	Conversation(id SessionID) string
 	Hidden(id SessionID) bool
 	MirrorLabel(id SessionID)

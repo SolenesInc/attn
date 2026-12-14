@@ -31,7 +31,7 @@ func (d *Daemon) machineExecutableOf(id harness.ID, kind harness.Kind, exe harne
 	if err == nil || exe.Own == "" {
 		return path, err
 	}
-	own := harness.OwnProgram(d.dataRoot, id, exe)
+	own := harness.OwnProgram(d.dataRoot, id, kind, exe)
 	if info, statErr := os.Stat(own); statErr == nil && info.Mode().IsRegular() {
 		return own, nil
 	}

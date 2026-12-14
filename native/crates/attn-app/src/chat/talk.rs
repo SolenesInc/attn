@@ -364,7 +364,7 @@ fn set_up(state: &mut State, session: &str, tx: &mut Tx) -> bool {
     if !crate::accounts::waits(state, session) {
         return false;
     }
-    let provider = crate::accounts::of_chat(&state.facts, session).map(|p| p.id);
+    let provider = crate::accounts::of_chat(state, session).map(|p| p.id);
     let composer = (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter())
         .find(|pane| pane.is_chat() && pane.session_id == session)
         .map(|pane| composer_key(&pane.pane_id));
@@ -1354,14 +1354,11 @@ pub(super) fn model_target(session: &str) -> RouteTarget {
                 host,
                 harnesses: (state.facts.harnesses.iter())
                     .filter(|h| h.id == agent && h.chat.as_ref().is_some_and(|a| a.offered))
-                    .map(|h| RouteHarness::through(h, h.chat.as_ref()))
+                    .map(|h| RouteHarness::through(h, crate::harness::catalog::CHAT_KIND))
                     .collect(),
                 fixed_harness: true,
                 model_required: true,
-                provider: model
-                    .get("provider")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
+                provider: crate::accounts::of_chat(state, session).map(|p| p.id),
                 ..Rules::default()
             };
             Some((Route::new(&agent, &named, effort), rules))
@@ -1394,12 +1391,12 @@ pub(super) fn model_target(session: &str) -> RouteTarget {
 fn running_model(state: &State, session: &str) -> Option<String> {
     let (host, agent) = machine_and_agent(state, session)?;
     let model = state.facts.chats.get(session)?.state()?.get("model")?;
-    let provider = model.get("provider").and_then(Value::as_str);
+    let ours = model.get("harness").and_then(Value::as_str) == Some(agent.as_str());
     let asked = model.get("model").and_then(Value::as_str);
     Some(
         models(state, &host, &agent)
             .iter()
-            .find(|m| Some(m.provider.as_str()) == provider && m.family.as_deref() == asked)
+            .find(|m| ours && m.family.as_deref() == asked)
             .map_or_else(|| asked.unwrap_or_default().to_owned(), |m| m.id.clone()),
     )
 }
@@ -1415,7 +1412,13 @@ fn machine_and_agent(state: &State, session: &str) -> Option<(String, String)> {
 fn models<'a>(state: &'a State, host: &str, agent: &str) -> &'a [attn_protocol::HarnessModel] {
     let discovery = (state.facts.harnesses.iter())
         .any(|h| h.id == agent && h.chat.as_ref().is_some_and(|a| a.options.discovery));
-    crate::settings::discovered_models(state, host, agent, discovery)
+    crate::settings::discovered_models(
+        state,
+        host,
+        agent,
+        crate::harness::catalog::CHAT_KIND,
+        discovery,
+    )
 }
 
 pub(super) fn discover(state: &mut State, sessions: &[String], tx: &mut Tx) {

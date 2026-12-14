@@ -76,7 +76,7 @@ func (c *chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 			dir = session.Directory
 		}
 	}
-	executable, err := c.h.host.Executable(c.h.def.ID, harness.Chat, c.h.def.Executable, "")
+	executable, err := c.h.host.Executable(c.h.def.ID(), harness.Chat, c.h.def.Executable, "")
 	if err != nil {
 		return err
 	}
@@ -116,7 +116,7 @@ func (c *chat) run(agent acpconn.Agent) {
 		if errors.Is(err, acpconn.ErrEnded) || ctx.Err() != nil {
 			break
 		}
-		c.h.host.Logf("%s: chat %s: agent %s: %v", c.h.def.ID, c.id, agent.ID, err)
+		c.h.host.Logf("%s: chat %s: agent %s: %v", c.h.def.ID(), c.id, agent.ID, err)
 		wait := c.h.host.Clock().NewTimer(acpconn.RetryTimer, retryAfter)
 		select {
 		case <-ctx.Done():
@@ -160,7 +160,7 @@ func (c *chat) stopLocked(agent acpconn.Agent) {
 	c.wake()
 	c.h.host.Life().Go("acpChatStop", func() {
 		if err := agent.Host.Stop(c.h.host.Life().Context(), agent.ID); err != nil {
-			c.h.host.Logf("%s: chat %s: stop agent %s: %v", c.h.def.ID, c.id, agent.ID, err)
+			c.h.host.Logf("%s: chat %s: stop agent %s: %v", c.h.def.ID(), c.id, agent.ID, err)
 		}
 	})
 }
@@ -253,7 +253,7 @@ func (c *chat) remove(ctx context.Context) {
 		c.removeJournal(head.Journal.Host)
 	}
 	if err := c.store.Remove(ctx, string(c.id)); err != nil {
-		c.h.host.Logf("%s: remove the log of chat %s: %v", c.h.def.ID, c.id, err)
+		c.h.host.Logf("%s: remove the log of chat %s: %v", c.h.def.ID(), c.id, err)
 	}
 	c.h.forget(c)
 }
@@ -389,7 +389,7 @@ func (c *chat) serve(ctx context.Context) error {
 }
 
 func (c *chat) startFailed(ctx context.Context, reason error) {
-	c.h.host.Logf("%s: chat %s: start its agent: %v", c.h.def.ID, c.id, reason)
+	c.h.host.Logf("%s: chat %s: start its agent: %v", c.h.def.ID(), c.id, reason)
 	stored, err := c.log.Stored(ctx)
 	if err != nil || len(stored) == 0 {
 		return
@@ -404,7 +404,7 @@ func (c *chat) startFailed(ctx context.Context, reason error) {
 	}
 	head, err := c.log.Commit(ctx, b)
 	if err != nil {
-		c.h.host.Logf("%s: chat %s: show that its agent could not start: %v", c.h.def.ID, c.id, err)
+		c.h.host.Logf("%s: chat %s: show that its agent could not start: %v", c.h.def.ID(), c.id, err)
 		return
 	}
 	c.report(head.Position, false, true)

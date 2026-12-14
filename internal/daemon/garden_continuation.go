@@ -497,7 +497,7 @@ func (d *Daemon) branchCanBeRecreated(execution garden.Execution) (string, bool,
 }
 
 func (d *Daemon) continuationForSeed(seed garden.Seed) *seedContinuation {
-	return d.continuationWithChecks(seed, d.seedMachine(seed, d.conversationResumable))
+	return d.continuationWithChecks(seed, d.seedMachine(seed, d.resumableInItsSession))
 }
 
 func (d *Daemon) wakeContinuation(seed garden.Seed, checkLocalResume func(harness.ConversationRef) harness.Availability) *seedContinuation {
@@ -554,11 +554,11 @@ func (d *Daemon) continuationOnItsMachine(seed garden.Seed) *seedContinuation {
 		return directoryPresent, nil
 	}
 	checkResume := func(ref harness.ConversationRef) harness.Availability {
-		profile := ""
+		profile, kind := "", harness.Terminal
 		if entry := d.store.SessionLedgerEntry(execution.SessionID); entry != nil {
-			profile = entry.ProfileID
+			profile, kind = entry.ProfileID, entry.Kind
 		}
-		readiness, err := d.placedConversationReadiness(execution.SessionID, host, string(ref.Harness), profile, ref.ID, false)
+		readiness, err := d.placedConversationReadiness(execution.SessionID, host, string(ref.Harness), kind, profile, ref.ID, false)
 		if err != nil {
 			return harness.Availability{Reason: err.Error(), CheckFailed: true, OutpostLost: !bridgeAnswered(err)}
 		}
@@ -716,7 +716,7 @@ func (d *Daemon) continuationWithChecks(seed garden.Seed, machine continuationMa
 		continuation.ResumeReason = "the original conversation identity is unavailable"
 		return continuation
 	}
-	if availability := machine.checkResume(harness.ConversationRef{Harness: harness.ID(agentName), ID: resumeID, Dir: execution.Cwd}); !availability.Resumable {
+	if availability := machine.checkResume(harness.ConversationRef{Harness: harness.ID(agentName), Session: execution.SessionID, ID: resumeID, Dir: execution.Cwd}); !availability.Resumable {
 		continuation.ResumeReason = "the original conversation is unavailable: " + availability.Reason
 		continuation.ResumeCheckFailed = availability.CheckFailed
 		continuation.OutpostLost = availability.OutpostLost

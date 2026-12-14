@@ -14,12 +14,16 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func sendWorktreeSpawn(app *testworld.Peer, agent, repo string, worktree protocol.LaunchWorktree) string {
+func sendWorktreeSpawn(app *testworld.Peer, agent, repo string, worktree protocol.LaunchWorktree, opts ...func(*protocol.SpawnSessionMessage)) string {
 	id := uuid.NewString()
-	app.Send(protocol.SpawnSessionMessage{
+	msg := protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: agent, Cwd: repo,
 		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30, Worktree: &worktree,
-	})
+	}
+	for _, opt := range opts {
+		opt(&msg)
+	}
+	app.Send(msg)
 	return id
 }
 
@@ -236,22 +240,22 @@ func TestARetryWithAnotherHarnessGoesOnInTheWorktreeTheLaunchMadeAndRunsItsFaile
 	}
 }
 
-func TestARetryWithAHarnessOfTheOtherKindIsRefusedAndLeavesTheFailedLaunchAsItWas(t *testing.T) {
+func TestARetryWithAHarnessThatHasNoAdapterForTheSessionsKindIsRefusedAndLeavesTheFailedLaunchAsItWas(t *testing.T) {
 	for _, c := range []struct {
-		launched, retried fakeagent.Harness
-		kind              protocol.SessionKind
+		retried fakeagent.Harness
+		kind    protocol.SessionKind
 	}{
-		{fakeagent.Claude, fakeagent.ClaudeChat, protocol.SessionKindTerminal},
-		{fakeagent.ClaudeChat, fakeagent.Claude, protocol.SessionKindChat},
+		{fakeagent.Agy, protocol.SessionKindTerminal},
+		{fakeagent.Plug, protocol.SessionKindChat},
 	} {
 		t.Run(string(c.kind), func(t *testing.T) {
-			w := newWorld(t, fakeagent.Claude, fakeagent.ClaudeChat)
+			w := newWorld(t, fakeagent.Claude, c.retried)
 			app := w.App()
 			setSetting(t, app, "chat_agents_enabled", "true")
 			repo := newRepo(t, "shop")
 			deps := connectPlugin(t, w, "deps", "worktree.after_create")
 
-			id := sendWorktreeSpawn(app, string(c.launched), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
+			id := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"}, func(m *protocol.SpawnSessionMessage) { m.Kind = protocol.Ptr(c.kind) })
 			deps.fail(deps.expect("worktree.after_create", nil), "npm install failed")
 			awaitSpawnResult(app, id)
 			testworld.AwaitSession(app, id, func(s protocol.Session) bool { return strings.Contains(launchShape(s.Launch), "worktree_hook:failed(") })
@@ -259,12 +263,12 @@ func TestARetryWithAHarnessOfTheOtherKindIsRefusedAndLeavesTheFailedLaunchAsItWa
 			requestID := uuid.NewString()
 			refused := testworld.Request(app, protocol.RetryLaunchMessage{Cmd: protocol.CmdRetryLaunch, RequestID: requestID, SessionID: protocol.SessionID(id), Choices: &protocol.LaunchChoices{Agent: string(c.retried)}},
 				protocol.EventRetryLaunchResult, func(r protocol.RetryLaunchResultMessage) bool { return r.RequestID == requestID })
-			if refused.Success || !strings.Contains(protocol.Deref(refused.Error), "is a "+string(c.kind)+" session") {
-				t.Fatalf("retry_launch of a %s session with %s = %+v, want a refusal that names the session's kind", c.kind, c.retried, refused)
+			if refused.Success || !strings.Contains(protocol.Deref(refused.Error), "does not run in a "+string(c.kind)+" session") {
+				t.Fatalf("retry_launch of a %s session with %s = %q, want a refusal that names the session's kind", c.kind, c.retried, protocol.Deref(refused.Error))
 			}
 			after := queriedSession(t, w.Client(), id)
-			if after.Agent != string(c.launched) || after.Kind != c.kind || !strings.Contains(launchShape(after.Launch), "worktree_hook:failed(") {
-				t.Fatalf("after the refused retry the session is %s, kind %s, launch %s; want %s, %s and the failed launch it had", after.Agent, after.Kind, launchShape(after.Launch), c.launched, c.kind)
+			if after.Agent != string(fakeagent.Claude) || after.Kind != c.kind || !strings.Contains(launchShape(after.Launch), "worktree_hook:failed(") {
+				t.Fatalf("after the refused retry the session is %s, kind %s, launch %s; want claude, %s and the failed launch it had", after.Agent, after.Kind, launchShape(after.Launch), c.kind)
 			}
 		})
 	}

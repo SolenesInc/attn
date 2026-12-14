@@ -63,18 +63,18 @@ func requestedLaunchPlacement(requested *protocol.SessionPlacement) *launchPlace
 		moveCheck:    strings.TrimSpace(protocol.Deref(requested.MoveCheck)),
 	}
 	if signIn := requested.ChatSignIn; signIn != nil {
-		placement.chatSignIn = protocol.ChatSignInPlace{Agent: strings.TrimSpace(signIn.Agent), Provider: strings.TrimSpace(signIn.Provider)}
+		placement.chatSignIn = protocol.ChatSignInPlace{Agent: strings.TrimSpace(signIn.Agent)}
 	}
 	return placement
 }
 
 func checkChatSignInPlacement(placement *launchPlacement, isShell bool) error {
 	signIn := placement.chatSignIn
-	if signIn.Agent == "" || signIn.Provider == "" {
-		return protocol.Refuse(protocol.RefusalInvalidInput, "placement rule: chat_sign_in names the agent whose server signs in and the provider it signs in to; name both")
+	if signIn.Agent == "" {
+		return protocol.Refuse(protocol.RefusalInvalidInput, "placement rule: chat_sign_in names the harness that signs in")
 	}
 	if placement.askID != "" || placement.moveCheck != "" || placement.desktopID != "" || placement.anchorPaneID != "" {
-		return protocol.Refuse(protocol.RefusalInvalidInput, "placement rule: the sign-in to %s of %s holds the terminal in place of a pane, so name no ask_id, move_check, desktop_id or anchor_pane_id beside chat_sign_in", signIn.Provider, signIn.Agent)
+		return protocol.Refuse(protocol.RefusalInvalidInput, "placement rule: the sign-in to %s holds the terminal in place of a pane, so name no ask_id, move_check, desktop_id or anchor_pane_id beside chat_sign_in", signIn.Agent)
 	}
 	if !isShell {
 		return protocol.Refuse(protocol.RefusalInvalidInput, "placement rule: a chat sign-in holds only a shell; place an agent on a desktop")

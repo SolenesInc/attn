@@ -14,10 +14,12 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
+func inChat(m *protocol.SpawnSessionMessage) { m.Kind = protocol.Ptr(protocol.SessionKindChat) }
+
 func acpChatOutpostPair(t *testing.T, beforeStart ...func(*testworld.OutpostPair)) *testworld.OutpostPair {
 	t.Helper()
-	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.ClaudeChat))
-	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.ClaudeChat))
+	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	for _, fn := range beforeStart {
 		fn(pair)
@@ -25,7 +27,7 @@ func acpChatOutpostPair(t *testing.T, beforeStart ...func(*testworld.OutpostPair
 	pair.Start()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
 	requireStdout(t, home.Attn("settings", "set", "chat_agents_enabled", "true"), "true")
-	awaitAgentAvailable(outpost.App(), fakeagent.ClaudeChat)
+	awaitAgentAvailable(outpost.App(), fakeagent.Claude)
 	return pair
 }
 
@@ -89,7 +91,7 @@ func TestAnACPChatOnAnOutpostStreamsToTheHomeAndLosesNoRowWhenItsBridgeDropsOrIt
 	t.Parallel()
 	pair := acpChatOutpostPair(t)
 	app := pair.App
-	session := pair.Home.Spawn(app, fakeagent.ClaudeChat, pair.Outpost.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+	session := pair.Home.Spawn(app, fakeagent.Claude, pair.Outpost.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	requireOutpostCopyIsAChat(t, pair, session)
 	if hosts, _ := filepath.Glob(filepath.Join(pair.Home.Dir, "harness-hosts", "*")); len(hosts) != 0 {

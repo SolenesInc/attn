@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -20,45 +21,50 @@ import (
 	"github.com/victorarias/attn/internal/ptybackend"
 )
 
-func (d *Daemon) crewStartModel(member crew.Member, agent string) *string {
-	ownHarness := strings.EqualFold(strings.TrimSpace(agent), member.Harness())
+// crewRunsOwn is whether a day on agent in a session of kind runs on the member's own harness and kind.
+func crewRunsOwn(member crew.Member, agent string, kind harness.Kind) bool {
+	return strings.EqualFold(strings.TrimSpace(agent), member.Harness()) && kind == member.SessionKind()
+}
+
+func (d *Daemon) crewStartModel(member crew.Member, agent string, kind harness.Kind) *string {
+	ownHarness := crewRunsOwn(member, agent, kind)
 	chosen := strings.TrimSpace(member.Model)
 	if ownHarness && chosen != "" && chosen != crew.HarnessDefaultModel {
 		return protocol.Ptr(chosen)
 	}
-	if model := d.crewDefault(agent, d.defaultTerminalModel); model != "" {
+	if model := d.crewDefault(agent, kind, d.defaultTerminalModel); model != "" {
 		return protocol.Ptr(model)
 	}
-	if fallback := d.factsOrNone(agent, d.newSessionKind(agent)).CrewModel; fallback != "" && !(ownHarness && chosen == crew.HarnessDefaultModel) {
+	if fallback := d.factsOrNone(agent, kind).CrewModel; fallback != "" && !(ownHarness && chosen == crew.HarnessDefaultModel) {
 		return protocol.Ptr(fallback)
 	}
 	return nil
 }
 
-func (d *Daemon) crewStartEffort(member crew.Member, agent string) *string {
-	if strings.EqualFold(strings.TrimSpace(agent), member.Harness()) {
+func (d *Daemon) crewStartEffort(member crew.Member, agent string, kind harness.Kind) *string {
+	if crewRunsOwn(member, agent, kind) {
 		if effort := strings.TrimSpace(member.Effort); effort != "" {
 			return protocol.Ptr(effort)
 		}
 	}
-	if effort := d.crewDefault(agent, d.defaultTerminalEffort); effort != "" {
+	if effort := d.crewDefault(agent, kind, d.defaultTerminalEffort); effort != "" {
 		return protocol.Ptr(effort)
 	}
 	return nil
 }
 
-func (d *Daemon) crewDefault(agent string, terminalDefault func(string) string) string {
-	if d.newSessionKind(agent) != harness.Terminal {
+func (d *Daemon) crewDefault(agent string, kind harness.Kind, terminalDefault func(string) string) string {
+	if kind != harness.Terminal {
 		return ""
 	}
 	return terminalDefault(agent)
 }
 
-func (d *Daemon) crewAgentAvailable(agent string) bool {
+func (d *Daemon) crewAgentAvailable(agent string, kind harness.Kind) bool {
 	agent = strings.TrimSpace(strings.ToLower(agent))
-	for _, harness := range d.delegationHarnesses() {
-		if harness.ID == agent {
-			return harness.Adapter(d.newSessionKind(agent)).Available()
+	for _, h := range d.delegationHarnesses() {
+		if h.ID == agent {
+			return h.Adapter(kind).Available()
 		}
 	}
 	return false
@@ -70,6 +76,8 @@ type crewStartRequest struct {
 	UserStarted bool
 	Cause       string
 	SessionID   protocol.SessionID
+	// Kind is the kind of session a start on another harness runs.
+	Kind protocol.SessionKind
 }
 
 func (d *Daemon) crewLaunchDir(member crew.Member) (string, error) {
@@ -202,6 +210,7 @@ func (d *Daemon) crewStartAsked(msg *protocol.CrewStartMessage, request crewStar
 	}
 	d.crewStartMu.Lock()
 	defer d.crewStartMu.Unlock()
+	request.Kind = protocol.Deref(msg.Kind)
 	return d.crewStartSessionLocked(member.ID, strings.TrimSpace(strings.ToLower(protocol.Deref(msg.Agent))), nil, request)
 }
 
@@ -270,9 +279,11 @@ func (d *Daemon) crewStartSessionLocked(name, agent string, beforeStart func() e
 	if err := crewStartRefusal(member, agent); err != nil {
 		return nil, err
 	}
+	kind := request.Kind
 	if agent == "" {
-		agent = member.Harness()
+		agent, kind = member.Harness(), cmp.Or(kind, member.SessionKind())
 	}
+	kind = cmp.Or(kind, harness.Terminal)
 	d.awaitHarness(agent)
 	if beforeStart != nil {
 		if err := beforeStart(); err != nil {
@@ -284,7 +295,7 @@ func (d *Daemon) crewStartSessionLocked(name, agent string, beforeStart func() e
 	if err != nil {
 		return nil, fmt.Errorf("start %s: %w", member.Name, err)
 	}
-	if !d.crewAgentAvailable(agent) {
+	if !d.crewAgentAvailable(agent, kind) {
 		return nil, fmt.Errorf("agent %q is not available", agent)
 	}
 	directory, err := d.crewLaunchDir(member)
@@ -308,8 +319,9 @@ func (d *Daemon) crewStartSessionLocked(name, agent string, beforeStart func() e
 		Cwd:           directory,
 		ProfileID:     profile.ID,
 		Agent:         agent,
-		Model:         d.crewStartModel(member, agent),
-		Effort:        d.crewStartEffort(member, agent),
+		Kind:          protocol.Ptr(kind),
+		Model:         d.crewStartModel(member, agent, kind),
+		Effort:        d.crewStartEffort(member, agent, kind),
 		Cols:          80,
 		Rows:          24,
 		Label:         protocol.Ptr(member.Name),
@@ -353,7 +365,7 @@ func (d *Daemon) crewStartPrompt(member crew.Member, cause string) string {
 	return prompts.RenderText("crew", "new-session", prompts.Values{
 		"start_cause":     cause,
 		"charter_decides": fmt.Sprint(crew.CharterWritten(d.crewCharterText(member)) && !onboarding && !member.Chief),
-		"agent_tools":     fmt.Sprint(d.carriesAgentTools(member.Harness(), d.newSessionKind(member.Harness()))),
+		"agent_tools":     fmt.Sprint(d.carriesAgentTools(member.Harness(), member.SessionKind())),
 	})
 }
 
@@ -510,7 +522,7 @@ func (d *Daemon) crewSet(msg *protocol.CrewSetMessage) (*protocol.CrewMember, bo
 }
 
 func crewSetChangesLaunch(msg *protocol.CrewSetMessage) bool {
-	return msg.Cwd != nil || msg.Agent != nil || msg.Model != nil || msg.Effort != nil ||
+	return msg.Cwd != nil || msg.Agent != nil || msg.Kind != nil || msg.Model != nil || msg.Effort != nil ||
 		msg.AwarenessDirs != nil || msg.ClearAwarenessDirs != nil || msg.NotebookRoot != nil ||
 		msg.LaunchDesktop != nil || msg.LaunchDesktopName != nil || msg.LaunchDesktopSetting != nil
 }
@@ -531,10 +543,17 @@ func (d *Daemon) applyCrewSettings(member *crew.Member, msg *protocol.CrewSetMes
 		before := member.Harness()
 		member.Agent = strings.TrimSpace(strings.ToLower(*msg.Agent))
 		agentChanged = !strings.EqualFold(before, member.Harness())
-		if agentChanged && msg.Model == nil {
+	}
+	if msg.Kind != nil {
+		before := member.SessionKind()
+		member.Kind = *msg.Kind
+		agentChanged = agentChanged || before != member.SessionKind()
+	}
+	if agentChanged {
+		if msg.Model == nil {
 			member.Model = ""
 		}
-		if agentChanged && msg.Effort == nil {
+		if msg.Effort == nil {
 			member.Effort = ""
 		}
 	}
@@ -544,8 +563,8 @@ func (d *Daemon) applyCrewSettings(member *crew.Member, msg *protocol.CrewSetMes
 	if msg.Effort != nil {
 		member.Effort = strings.TrimSpace(strings.ToLower(*msg.Effort))
 	}
-	if msg.Agent != nil || msg.Model != nil || msg.Effort != nil {
-		requireAvailable := (msg.Agent != nil && strings.TrimSpace(*msg.Agent) != "") ||
+	if msg.Agent != nil || msg.Kind != nil || msg.Model != nil || msg.Effort != nil {
+		requireAvailable := (msg.Agent != nil && strings.TrimSpace(*msg.Agent) != "") || msg.Kind != nil ||
 			(msg.Model != nil && strings.TrimSpace(*msg.Model) != "") ||
 			(msg.Effort != nil && strings.TrimSpace(*msg.Effort) != "")
 		if err := d.validateCrewLaunchSelection(*member, requireAvailable); err != nil {
@@ -580,7 +599,7 @@ func (d *Daemon) validateCrewLaunchSelection(member crew.Member, requireAvailabl
 	var adapter *protocol.HarnessAdapter
 	for _, candidate := range d.delegationHarnesses() {
 		if candidate.ID == agent {
-			adapter = candidate.Adapter(d.newSessionKind(agent))
+			adapter = candidate.Adapter(member.SessionKind())
 			break
 		}
 	}
@@ -590,13 +609,13 @@ func (d *Daemon) validateCrewLaunchSelection(member crew.Member, requireAvailabl
 	if requireAvailable && !adapter.Available() {
 		return fmt.Errorf("agent %q is installed but its executable or driver is unavailable", agent)
 	}
-	if err := d.validateHarnessModelEffort(agent, member.Model, member.Effort); err != nil {
+	if err := d.validateHarnessModelEffort(agent, member.SessionKind(), member.Model, member.Effort); err != nil {
 		return err
 	}
 	if member.Model == "" || !adapter.Options.Discovery || !adapter.Available() {
 		return nil
 	}
-	model, listed, err := d.harnessModel(context.Background(), agent, d.newSessionKind(agent), member.Model, signedOut)
+	model, listed, err := d.harnessModel(context.Background(), agent, member.SessionKind(), member.Model, signedOut)
 	if err != nil {
 		return fmt.Errorf("validate model %q: %w", member.Model, err)
 	}

@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/victorarias/attn/internal/harness"
 	"slices"
 	"time"
+
+	"github.com/victorarias/attn/internal/harness"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/enrollment"

@@ -42,7 +42,6 @@ impl Provider {
         Owner::SignIn {
             host: self.host.clone(),
             agent: self.agent.clone(),
-            provider: self.id.clone(),
         }
     }
 }
@@ -226,22 +225,32 @@ fn accounts(state: &mut State) -> &mut Accounts {
     &mut state.window.accounts
 }
 
-/// The provider the chat of `session` asks, on the chat's machine.
-pub(crate) fn of_chat(facts: &attn_client::Facts, session: &str) -> Option<Provider> {
+/// The harness of the chat of `session` on the chat's machine, once the chat says the model it
+/// runs on.
+fn harness_of_chat(facts: &attn_client::Facts, session: &str) -> Option<Harness> {
     let chat = facts.chats.get(session)?;
-    let id = chat.state()?.get("model")?.get("provider")?.as_str()?;
+    let named = chat.state()?.get("model")?.get("harness")?.as_str()?;
     let session = facts.sessions.iter().find(|s| s.id == session)?;
-    Some(Provider {
+    (named == session.agent).then(|| Harness {
         host: session.host.clone().unwrap_or_default(),
         agent: session.agent.clone(),
-        id: id.to_owned(),
+    })
+}
+
+/// The provider the chat of `session` asks: the one its harness lists, on the chat's machine.
+pub(crate) fn of_chat(state: &State, session: &str) -> Option<Provider> {
+    let harness = harness_of_chat(&state.facts, session)?;
+    let id = state.window.accounts.listed(&harness)?.first()?.id.clone();
+    Some(Provider {
+        host: harness.host,
+        agent: harness.agent,
+        id,
     })
 }
 
 /// Whether the chat of `session` waits on its provider's setup before it takes words.
 pub(crate) fn waits(state: &State, session: &str) -> bool {
-    of_chat(&state.facts, session)
-        .is_some_and(|provider| state.window.accounts.card(&provider).is_some())
+    of_chat(state, session).is_some_and(|provider| state.window.accounts.card(&provider).is_some())
 }
 
 /// The setup's next step for `provider`, as its main button or Return takes it: signing in, or
@@ -352,7 +361,14 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
                 .insert(harness.clone(), listed.providers.unwrap_or_default());
             accounts.changed();
             if refresh {
-                crate::settings::discover_models_at(state, &harness.host, &harness.agent, true, tx);
+                crate::settings::discover_models_at(
+                    state,
+                    &harness.host,
+                    &harness.agent,
+                    crate::harness::catalog::CHAT_KIND,
+                    true,
+                    tx,
+                );
             }
             follow_ready(state, tx);
             crate::chat::set_up_new(state, tx);
@@ -369,7 +385,6 @@ pub(crate) fn sign_out(state: &mut State, provider: Provider, tx: &mut Tx) {
         request_id: state.next_request_id(),
         host: provider.host.clone(),
         agent: provider.agent.clone(),
-        provider: provider.id.clone(),
         ..ChatSignOutMessage::new()
     };
     ask_providers(
@@ -389,7 +404,6 @@ pub(crate) fn remove(state: &mut State, provider: Provider, tx: &mut Tx) {
         request_id: state.next_request_id(),
         host: provider.host.clone(),
         agent: provider.agent.clone(),
-        provider: provider.id.clone(),
         ..ChatRemoveMessage::new()
     };
     ask_providers(
@@ -466,7 +480,6 @@ pub(crate) fn install(state: &mut State, provider: Provider, tx: &mut Tx) {
         request_id: state.next_request_id(),
         host: provider.host.clone(),
         agent: provider.agent.clone(),
-        provider: provider.id.clone(),
         ..ChatInstallMessage::new()
     };
     let running = Install::Running { refused: None };
@@ -515,7 +528,6 @@ pub(crate) fn cancel_install(state: &mut State, provider: Provider, tx: &mut Tx)
         request_id: state.next_request_id(),
         host: provider.host.clone(),
         agent: provider.agent.clone(),
-        provider: provider.id.clone(),
         cancel: Some(true),
         ..ChatInstallMessage::new()
     };
@@ -541,14 +553,13 @@ pub(crate) fn cancel_install(state: &mut State, provider: Provider, tx: &mut Tx)
 pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
     forget_refusals(state);
     for session in shown {
-        let Some(provider) = of_chat(&state.facts, session) else {
+        let Some(harness) = harness_of_chat(&state.facts, session) else {
             continue;
         };
-        let harness = provider.harness();
         if !state.window.accounts.listed.contains_key(&harness) {
             list(state, harness.clone(), false, tx);
         }
-        let ended = signed_out_row(state, session, &provider.id);
+        let ended = signed_out_row(state, session);
         let known = state
             .window
             .accounts
@@ -567,6 +578,9 @@ pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
             }
             _ => {}
         }
+        let Some(provider) = of_chat(state, session) else {
+            continue;
+        };
         let left = matches!(state.window.accounts.card(&provider), Some(Card::SignedOut))
             && held_shell::held(state, &provider.shell()).is_some();
         if left {
@@ -611,16 +625,12 @@ pub(crate) fn end_unasked(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The chat's last row, when it is an end row that says `provider` signed the chat out.
-fn signed_out_row(state: &State, session: &str, provider: &str) -> Option<String> {
+/// The chat's last row, when it is an end row that says its harness signed the chat out.
+fn signed_out_row(state: &State, session: &str) -> Option<String> {
     let row = state.facts.chats.get(session)?.rows().next_back()?;
     let value = row.value();
     (row.kind() == Some(attn_client::RowKind::End)
-        && value.get("reason").and_then(|r| r.as_str()) == Some("signed_out")
-        && value
-            .get("provider")
-            .and_then(|p| p.as_str())
-            .is_none_or(|p| p == provider))
+        && value.get("reason").and_then(|r| r.as_str()) == Some("signed_out"))
     .then(|| row.id().to_owned())
 }
 
@@ -660,7 +670,6 @@ pub(crate) fn sign_in(state: &mut State, provider: Provider, tx: &mut Tx) {
         request_id: state.next_request_id(),
         host: provider.host.clone(),
         agent: provider.agent.clone(),
-        provider: provider.id.clone(),
         ..ChatSignInMessage::new()
     };
     state.ask_as(
@@ -790,7 +799,6 @@ fn answer(state: &mut State, provider: &Provider, reply: Reply, tx: &mut Tx) {
         request_id: state.next_request_id(),
         host: provider.host.clone(),
         agent: provider.agent.clone(),
-        provider: provider.id.clone(),
         flow,
         exited,
         cancel,
@@ -806,7 +814,13 @@ fn answer(state: &mut State, provider: &Provider, reply: Reply, tx: &mut Tx) {
 }
 
 /// The sign-in shell of `provider` ran its command: its exit answers the sign-in.
-pub(crate) fn shell_exited(state: &mut State, provider: Provider, exit: Option<i32>, tx: &mut Tx) {
+pub(crate) fn shell_exited(state: &mut State, harness: Harness, exit: Option<i32>, tx: &mut Tx) {
+    let waiting = (accounts(state).signing.iter())
+        .find(|(p, s)| p.harness() == harness && matches!(s, Signing::Waiting(_)))
+        .map(|(p, _)| p.clone());
+    let Some(provider) = waiting else {
+        return;
+    };
     let Some(Signing::Waiting(sign_in)) = accounts(state).signing.remove(&provider) else {
         return;
     };

@@ -570,11 +570,13 @@ type CrewListArgs struct {
 type CrewCreateArgs struct {
 	Name  string `json:"name,omitempty"`
 	Agent string `json:"agent,omitempty"`
+	Chat  bool   `json:"chat,omitempty"`
 }
 
 type CrewStartArgs struct {
 	Member string `json:"member,omitempty"`
 	Agent  string `json:"agent,omitempty"`
+	Chat   bool   `json:"chat,omitempty"`
 }
 
 type CrewCloseArgs struct {
@@ -592,6 +594,7 @@ type CrewSetArgs struct {
 	Member        string   `json:"member,omitempty"`
 	Cwd           *string  `json:"cwd,omitempty"`
 	Agent         *string  `json:"agent,omitempty"`
+	Chat          bool     `json:"chat,omitempty"`
 	Model         *string  `json:"model,omitempty"`
 	Effort        *string  `json:"effort,omitempty"`
 	LaunchDesktop string   `json:"launch_desktop,omitempty"`
@@ -639,6 +642,7 @@ type DelegateArgs struct {
 	AllowWorktreeReuse bool    `json:"allow_worktree_reuse,omitempty"`
 	RequestID          string  `json:"request_id,omitempty"`
 	Agent              string  `json:"agent,omitempty"`
+	Chat               bool    `json:"chat,omitempty"`
 	Model              *string `json:"model,omitempty"`
 	Role               string  `json:"role,omitempty"`
 	Choice             string  `json:"choice,omitempty"`
@@ -684,6 +688,7 @@ type DelegateRolesAddArgs struct {
 	Icon         *string `json:"icon,omitempty"`
 	When         *string `json:"when,omitempty"`
 	Agent        *string `json:"agent,omitempty"`
+	Chat         bool    `json:"chat,omitempty"`
 	Model        *string `json:"model,omitempty"`
 	Effort       *string `json:"effort,omitempty"`
 	Message      string  `json:"message,omitempty"`
@@ -700,6 +705,7 @@ type DelegateRolesSetArgs struct {
 	Icon         *string `json:"icon,omitempty"`
 	When         *string `json:"when,omitempty"`
 	Agent        *string `json:"agent,omitempty"`
+	Chat         bool    `json:"chat,omitempty"`
 	Model        *string `json:"model,omitempty"`
 	Effort       *string `json:"effort,omitempty"`
 	Message      string  `json:"message,omitempty"`

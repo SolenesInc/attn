@@ -22,7 +22,7 @@ func bearerOf(server fakeagent.ACPServer) string {
 }
 
 func TestAChatOverACPCallsAttnsToolsAsItsOwnSessionWithACredentialForItAlone(t *testing.T) {
-	for _, h := range []fakeagent.Harness{fakeagent.ClaudeChat, fakeagent.CodexChat} {
+	for _, h := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
 		t.Run(string(h), func(t *testing.T) {
 			w := newWorld(t, h)
 			app, cli := w.App(), w.Client()

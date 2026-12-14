@@ -25,7 +25,7 @@ func TestEachWayOfTalkingToAChatReachesItsAgentOnAnOutpostAndTheNextChatStartsOn
 			t.Fatalf("%s: the chat on the outpost reads %s, want %q", what, raw, want)
 		}
 	}
-	session := pair.Home.Spawn(app, fakeagent.ClaudeChat, pair.Outpost.Path("agent"), onOutpost, func(m *protocol.SpawnSessionMessage) {
+	session := pair.Home.Spawn(app, fakeagent.Claude, pair.Outpost.Path("agent"), onOutpost, inChat, func(m *protocol.SpawnSessionMessage) {
 		m.InitialPrompt = protocol.Ptr("model")
 		m.Model = protocol.Ptr("opus")
 	})
@@ -62,7 +62,7 @@ func TestEachWayOfTalkingToAChatReachesItsAgentOnAnOutpostAndTheNextChatStartsOn
 	}
 
 	talk("choose a model", "model-1", protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-1", SessionID: sent, Model: "haiku", Effort: protocol.Ptr("low")})
-	next := pair.Home.Spawn(app, fakeagent.ClaudeChat, pair.Outpost.Path("next"), onOutpost, func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr("model") })
+	next := pair.Home.Spawn(app, fakeagent.Claude, pair.Outpost.Path("next"), onOutpost, inChat, func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr("model") })
 	answered("the next chat", next, "on haiku at low")
 }
 

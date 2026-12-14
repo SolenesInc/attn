@@ -121,7 +121,7 @@ pub(super) fn timeline(rows: Value, state: Value) -> Value {
 }
 
 pub(super) fn idle() -> Value {
-    json!({"status": "idle", "tokens": 1200, "model": {"provider": "script", "model": "script-code-mode"}})
+    json!({"status": "idle", "tokens": 1200, "model": {"harness": "opencode", "model": "script-code-mode"}})
 }
 
 fn work_row() -> Value {
@@ -676,10 +676,7 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_
     daemon.on("chat_providers", move |_| {
         message(attn_protocol::ChatProvidersResultMessage {
             agent: "opencode".into(),
-            providers: Some(vec![
-                provider("openai", "OpenAI"),
-                provider("claude", "Claude"),
-            ]),
+            providers: Some(vec![provider("claude", "Claude")]),
             success: true,
             ..attn_protocol::ChatProvidersResultMessage::new()
         })
@@ -691,7 +688,7 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider_and_picks_
         true,
         timeline(
             rows(),
-            json!({"status": "idle", "model": {"provider": "claude", "model": "default"}}),
+            json!({"status": "idle", "model": {"harness": "opencode", "model": "default"}}),
         ),
     );
     world.gesture(|app| app.click(Target::key(COMPOSER)));
@@ -785,7 +782,7 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
         true,
         timeline(
             rows(),
-            json!({"status": "idle", "model": {"provider": "openai", "model": "gpt-5.5"}}),
+            json!({"status": "idle", "model": {"harness": "opencode", "model": "gpt-5.5"}}),
         ),
     );
     world.gesture(|app| app.click(Target::key(COMPOSER)));
@@ -915,32 +912,37 @@ fn the_chat_s_model_picker_walks_and_searches_providers_keeps_the_model_for_an_e
 }
 
 #[test]
-fn the_model_chord_of_a_chat_harness_without_accounts_picks_from_its_models_and_gives_the_keyboard_to_the_composer()
+fn the_model_chord_of_a_chat_picks_from_its_chat_adapter_s_models_and_gives_the_keyboard_to_the_composer()
  {
-    use super::settings::harness_catalogs::{model, picker_open};
-    let mut chat = built_in_harnesses()[0].clone();
-    chat.id = "claude-chat".into();
-    chat.name = "Claude".into();
-    chat.terminal.as_mut().unwrap().options.discovery = true;
-    chat.chat = chat.terminal.take();
-    let daemon = Daemon::scripted().harnesses(vec![chat]);
-    daemon.on("harness_models", |_| {
+    use super::settings::harness_catalogs::{model, options, picker_open};
+    let mut claude = built_in_harnesses()[0].clone();
+    claude.id = "claude".into();
+    claude.name = "Claude Code".into();
+    claude.terminal.as_mut().unwrap().options.discovery = true;
+    claude.chat = claude.terminal.clone();
+    let daemon = Daemon::scripted().harnesses(vec![claude]);
+    daemon.on("harness_models", |r| {
         let offered = |id: &str, name: &str| attn_protocol::HarnessModel {
             provider: "claude".into(),
             family: Some(id.into()),
-            ..model("claude-chat", id, name, None, &["default", "low", "high"])
+            ..model("claude", id, name, None, &["default", "low", "high"])
+        };
+        let models = if r["kind"] == "chat" {
+            vec![offered("default", "Default"), offered("haiku", "Haiku")]
+        } else {
+            vec![offered("opus", "Opus")]
         };
         message(attn_protocol::HarnessModelsResultMessage {
             success: true,
-            models: vec![offered("default", "Default"), offered("haiku", "Haiku")],
+            models,
             ..attn_protocol::HarnessModelsResultMessage::new()
         })
     });
     daemon.on("chat_providers", |_| {
         message(attn_protocol::ChatProvidersResultMessage {
-            agent: "claude-chat".into(),
+            agent: "claude".into(),
             success: false,
-            error: Some("claude-chat lists no accounts".into()),
+            error: Some("Claude Code lists no accounts".into()),
             ..attn_protocol::ChatProvidersResultMessage::new()
         })
     });
@@ -948,7 +950,7 @@ fn the_model_chord_of_a_chat_harness_without_accounts_picks_from_its_models_and_
     let mut world = start_as(
         daemon,
         Session {
-            agent: "claude-chat".into(),
+            agent: "claude".into(),
             ..chat_session(None)
         },
     );
@@ -958,10 +960,19 @@ fn the_model_chord_of_a_chat_harness_without_accounts_picks_from_its_models_and_
         true,
         timeline(
             rows(),
-            json!({"status": "idle", "model": {"provider": "claude", "model": "default"}}),
+            json!({"status": "idle", "model": {"harness": "claude", "model": "default"}}),
         ),
     );
     press_chord(&mut world, "mod+shift+m");
+    let listed: Vec<String> = options(&world, "models")
+        .into_iter()
+        .map(|(name, _, _)| name)
+        .collect();
+    assert!(
+        listed.iter().any(|name| name.starts_with("Haiku"))
+            && !listed.iter().any(|name| name.starts_with("Opus")),
+        "the chat lists what its chat adapter offers, not its terminal's: {listed:?}"
+    );
     world.gesture(|app| app.type_text("haiku"));
     press(&mut world, Key::Enter);
     assert!(!picker_open(&world));
@@ -1035,7 +1046,7 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
 
     assert!(
         sent(&world, "agent_catalog").iter().all(|asked| *asked
-            == json!({"cmd": "agent_catalog", "host": "studio", "models_for": "opencode"}))
+            == json!({"cmd": "agent_catalog", "host": "studio", "models_for": "opencode", "models_kind": "chat"}))
             && !sent(&world, "agent_catalog").is_empty(),
         "the chat's models are asked of its outpost: {:?}",
         sent(&world, "agent_catalog")
@@ -1049,7 +1060,7 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
         &mut world,
         2,
         false,
-        json!([{"_tag": "change", "ops": [["s", ["state", "model"], {"provider": "openai", "model": "gpt-5.5"}]]}]),
+        json!([{"_tag": "change", "ops": [["s", ["state", "model"], {"harness": "opencode", "model": "gpt-5.5"}]]}]),
     );
     let (strip, chip) = strip_and_chip(&world);
     assert_eq!(
@@ -1478,7 +1489,7 @@ fn working_footer_keeps_queue_beside_stop_guards_post_stop_click_paste_focuses_a
         true,
         timeline(
             rows(),
-            json!({"status": "working", "model": {"provider": "openai", "model": "gpt-5.5", "effort": "low"}}),
+            json!({"status": "working", "model": {"harness": "opencode", "model": "gpt-5.5", "effort": "low"}}),
         ),
     );
 

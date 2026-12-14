@@ -469,6 +469,26 @@ fn launches_an_available_interactive_plugin_offered_in_the_catalog() {
     let spawned = launch_typed(&mut world, "/srv/app");
 
     assert_eq!(spawned["agent"], "interactive");
+    assert_eq!(spawned["kind"], "terminal");
+    rest(&mut world);
+}
+
+#[test]
+fn a_harness_that_runs_only_in_chats_launches_a_chat() {
+    let mut world = busy_desktop_with(&[], &[]);
+    let mut listed = attn_testkit::built_in_harnesses();
+    let mut opencode = harness_item("opencode", "OpenCode", "installed", false);
+    opencode.chat = opencode.terminal.take();
+    listed.push(opencode);
+    push_harnesses(&mut world, listed);
+    open_dialog(&mut world);
+
+    world.gesture(|app| app.press("alt+3"));
+    assert_eq!(chosen(&world), "OpenCode");
+    let spawned = launch_typed(&mut world, "/srv/app");
+
+    assert_eq!(spawned["agent"], "opencode");
+    assert_eq!(spawned["kind"], "chat");
     rest(&mut world);
 }
 

@@ -25,6 +25,7 @@ pub const COMMANDS: &[Command] = &[
         args: &[
             Arg { name: "name", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
             Arg { name: "agent", cli: Cli::Flag("agent"), value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "chat", cli: Cli::Flag("chat"), value: Value::Bool, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -35,6 +36,7 @@ pub const COMMANDS: &[Command] = &[
         args: &[
             Arg { name: "member", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
             Arg { name: "agent", cli: Cli::Flag("agent"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "chat", cli: Cli::Flag("chat"), value: Value::Bool, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -72,6 +74,7 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "member", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
             Arg { name: "cwd", cli: Cli::Flag("cwd"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "agent", cli: Cli::Flag("agent"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "chat", cli: Cli::Flag("chat"), value: Value::Bool, source: Source::Given, required: false, list: false },
             Arg { name: "model", cli: Cli::Flag("model"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "effort", cli: Cli::Flag("effort"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "launch_desktop", cli: Cli::Flag("launch-desktop"), value: Value::Text, source: Source::Given, required: false, list: false },

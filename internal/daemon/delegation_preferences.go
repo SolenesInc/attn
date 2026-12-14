@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/attnskill"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/delegationprefs"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
@@ -19,8 +21,10 @@ import (
 func (d *Daemon) delegationHarnesses() []protocol.Harness {
 	result := []protocol.Harness{}
 	for _, h := range d.harnesses() {
-		a := h.Adapter(h.NewSessionKind())
-		if !a.Facts().Options.InitialPrompt || !a.Health(d.life.Context()).Offered {
+		if !slices.ContainsFunc(harness.Kinds, func(k harness.Kind) bool {
+			a := h.Adapter(k)
+			return a != nil && a.Facts().Options.InitialPrompt && a.Health(d.life.Context()).Offered
+		}) {
 			continue
 		}
 		result = append(result, harnessRecord(d.life.Context(), h))
@@ -172,21 +176,22 @@ func (d *Daemon) resolveDelegationPreferences(msg *protocol.DelegateMessage, hos
 		return nil, err
 	}
 	expanded := prompts.ExpandDelegationPreferences(cfg)
-	resolved, err := delegationprefs.Resolve(expanded, delegationprefs.Request{Role: protocol.Deref(msg.Role), Choice: protocol.Deref(msg.Choice), Fallback: protocol.Deref(msg.Fallback), Harness: msg.Agent, Model: msg.Model, Effort: msg.Effort})
+	resolved, err := delegationprefs.Resolve(expanded, delegationprefs.Request{Role: protocol.Deref(msg.Role), Choice: protocol.Deref(msg.Choice), Fallback: protocol.Deref(msg.Fallback), Harness: msg.Agent, Kind: msg.Kind, Model: msg.Model, Effort: msg.Effort})
 	if err != nil {
 		return nil, err
 	}
 	s := resolved.Selection
 	d.awaitHarness(s.Harness)
-	if _, err := d.resolveDelegationAgent("", &s.Harness); err != nil {
+	kind := cmp.Or(protocol.Deref(s.Kind), harness.Terminal)
+	if _, err := d.resolveDelegationAgent(s.Harness, kind); err != nil {
 		return nil, err
 	}
-	if err := d.validateHarnessModelEffort(s.Harness, s.Model, s.Effort); err != nil {
+	if err := d.validateHarnessModelEffort(s.Harness, kind, s.Model, s.Effort); err != nil {
 		return nil, err
 	}
 	if s.Model != "" {
 		m, listed, err := listedRechecked(func(refresh bool) (protocol.HarnessModel, bool, bool, error) {
-			catalog, err := Call[protocol.AgentCatalogResult](context.Background(), d.router(), protocol.AgentCatalogMessage{Cmd: protocol.CmdAgentCatalog, Host: host, ModelsFor: &s.Harness, RefreshModels: protocol.Ptr(refresh)})
+			catalog, err := Call[protocol.AgentCatalogResult](context.Background(), d.router(), protocol.AgentCatalogMessage{Cmd: protocol.CmdAgentCatalog, Host: host, ModelsFor: &s.Harness, ModelsKind: protocol.Ptr(kind), RefreshModels: protocol.Ptr(refresh)})
 			if err != nil {
 				return protocol.HarnessModel{}, false, false, fmt.Errorf("validate selected model: %w", err)
 			}

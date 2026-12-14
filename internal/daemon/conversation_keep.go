@@ -95,7 +95,7 @@ func conversationArchive(agent, resumeID string) string {
 }
 
 func (d *Daemon) keeperOf(agent string) (harness.Keeper, bool) {
-	return harness.As[harness.Keeper](d.newSessionAdapter(harness.ID(agent)))
+	return harness.As[harness.Keeper](d.adapterOf(harness.ID(agent), harness.Terminal))
 }
 
 func keepsConversations(a harness.Adapter) bool {

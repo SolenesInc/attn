@@ -29,6 +29,8 @@ type Harness struct {
 	def  acpdef.Definition
 	host harness.Host
 	deps Deps
+	// terminal is the harness's terminal adapter, nil when it runs in no terminal.
+	terminal harness.Adapter
 
 	mu    sync.Mutex
 	chats map[harness.SessionID]*chat
@@ -37,8 +39,9 @@ type Harness struct {
 	installs installs
 }
 
-func New(def acpdef.Definition, host harness.Host, deps Deps) harness.ChatAdapter {
-	return &Harness{def: def, host: host, deps: deps, chats: map[harness.SessionID]*chat{}}
+// New is the chat adapter of def's harness, whose terminal adapter is terminal, or nil when it runs in no terminal.
+func New(def acpdef.Definition, terminal harness.Adapter, host harness.Host, deps Deps) harness.ChatAdapter {
+	return &Harness{def: def, terminal: terminal, host: host, deps: deps, chats: map[harness.SessionID]*chat{}}
 }
 
 var errOff = fmt.Errorf("chats over ACP are off: turn on %s", setting.ChatAgentsEnabled.Key)
@@ -48,7 +51,7 @@ func (h *Harness) enabled() bool { return setting.ParseBool(h.host.Setting(setti
 func (h *Harness) Facts() harness.AdapterFacts { return h.def.Facts() }
 
 func (h *Harness) Health(context.Context) harness.Health {
-	return h.host.ExecutableHealth(h.def.ID, harness.Chat, h.def.Executable, h.enabled())
+	return h.host.ExecutableHealth(h.def.ID(), harness.Chat, h.def.Executable, h.enabled())
 }
 
 func (h *Harness) Plan(req harness.LaunchRequest) (harness.Planned, error) {
@@ -147,16 +150,16 @@ func (cv conversation) Compact(context.Context, harness.Input) harness.Custody {
 	return harness.Custody{Outcome: harness.Rejected, Reason: cv.CanCompact().Error()}
 }
 
-func (cv conversation) CanCompact() error { return harness.NoCompaction(cv.h.def.ID) }
+func (cv conversation) CanCompact() error { return harness.NoCompaction(cv.h.def.ID()) }
 
 func (h *Harness) End(ctx context.Context, e harness.Ending) {
 	c, err := h.chat(e.Session)
 	if err != nil {
-		h.host.Logf("%s: end chat %s: %v", h.def.ID, e.Session, err)
+		h.host.Logf("%s: end chat %s: %v", h.def.ID(), e.Session, err)
 		return
 	}
 	if err := c.recover(ctx); err != nil {
-		h.host.Logf("%s: find the agent of chat %s to end it: %v", h.def.ID, e.Session, err)
+		h.host.Logf("%s: find the agent of chat %s to end it: %v", h.def.ID(), e.Session, err)
 	}
 	c.close()
 }
@@ -171,7 +174,7 @@ func (h *Harness) Recover(ctx context.Context, point harness.RecoverPoint) {
 		return
 	}
 	for _, session := range h.host.Sessions().List() {
-		if string(session.Agent) != h.def.ID || h.host.Sessions().Remote(session.ID) {
+		if string(session.Agent) != h.def.ID() || session.Kind != harness.Chat || h.host.Sessions().Remote(session.ID) {
 			continue
 		}
 		c, err := h.chat(session.ID)
@@ -179,7 +182,7 @@ func (h *Harness) Recover(ctx context.Context, point harness.RecoverPoint) {
 			err = c.recover(ctx)
 		}
 		if err != nil {
-			h.host.Logf("%s: recover chat %s: %v", h.def.ID, session.ID, err)
+			h.host.Logf("%s: recover chat %s: %v", h.def.ID(), session.ID, err)
 		}
 	}
 }
@@ -204,9 +207,7 @@ func (*Harness) Prepare(context.Context, harness.ConversationRef) (bool, error) 
 	return false, nil
 }
 
-func (h *Harness) Admit(ref harness.ConversationRef) error {
-	return harness.HeldElsewhere(h.host.Sessions(), h.def.ID, ref.ID)
-}
+func (*Harness) Admit(harness.ConversationRef) error { return nil }
 
 func (*Harness) Version(harness.ConversationRef) string { return "" }
 

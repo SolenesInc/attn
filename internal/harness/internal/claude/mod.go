@@ -391,7 +391,7 @@ func (m *claudeMod) expectModsToReconnect() {
 	sessions := m.host.Sessions()
 	live := m.host.Terminals().Live(context.Background())
 	for _, session := range sessions.List() {
-		if session.Agent != claudeID || sessions.Remote(session.ID) {
+		if session.Agent != claudeID || session.Kind != harness.Terminal || sessions.Remote(session.ID) {
 			continue
 		}
 		if _, watched := sessions.Evidence(session.ID); !watched {

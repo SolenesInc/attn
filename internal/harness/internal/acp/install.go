@@ -52,11 +52,11 @@ type install struct {
 
 // Install downloads the agent into attn's own folder, or joins the download that runs, or with cancel stops it, and
 // answers once it has ended, with the agent's account as it is after it.
-func (h *Harness) Install(ctx context.Context, provider string, cancel bool) (protocol.ChatInstallResult, error) {
-	if err := h.ownProvider(provider); err != nil {
+func (h *Harness) Install(ctx context.Context, cancel bool) (protocol.ChatInstallResult, error) {
+	if err := h.on(); err != nil {
 		return protocol.ChatInstallResult{}, err
 	}
-	run, err := h.installRun(provider, cancel)
+	run, err := h.installRun(cancel)
 	if err != nil {
 		return protocol.ChatInstallResult{}, err
 	}
@@ -72,13 +72,13 @@ func (h *Harness) Install(ctx context.Context, provider string, cancel bool) (pr
 	return protocol.ChatInstallResult{Install: run.ended, Provider: providers[0]}, nil
 }
 
-func (h *Harness) installRun(provider string, cancel bool) (*install, error) {
+func (h *Harness) installRun(cancel bool) (*install, error) {
 	h.installs.mu.Lock()
 	defer h.installs.mu.Unlock()
 	run := h.installs.running
 	switch {
 	case cancel && run == nil:
-		return nil, fmt.Errorf("no install of %s is running", h.def.DisplayName)
+		return nil, fmt.Errorf("no install of %s is running", h.def.Harness.DisplayName)
 	case cancel:
 		run.stop()
 		return run, nil
@@ -87,7 +87,7 @@ func (h *Harness) installRun(provider string, cancel bool) (*install, error) {
 	}
 	ctx, stop := context.WithCancel(h.host.Life().Context())
 	run = &install{stop: stop, done: make(chan struct{})}
-	if !h.host.Life().Go("acpInstall", func() { h.runInstall(ctx, provider, run) }) {
+	if !h.host.Life().Go("acpInstall", func() { h.runInstall(ctx, run) }) {
 		stop()
 		return nil, errors.New("attn is stopping")
 	}
@@ -95,14 +95,14 @@ func (h *Harness) installRun(provider string, cancel bool) (*install, error) {
 	return run, nil
 }
 
-func (h *Harness) runInstall(ctx context.Context, provider string, run *install) {
+func (h *Harness) runInstall(ctx context.Context, run *install) {
 	defer run.stop()
-	ended := protocol.ChatInstall{Provider: provider, Phase: protocol.ChatInstallPhaseSucceeded}
+	ended := protocol.ChatInstall{Provider: h.providerID(), Phase: protocol.ChatInstallPhaseSucceeded}
 	if err := h.download(ctx); errors.Is(err, context.Canceled) {
 		ended.Phase = protocol.ChatInstallPhaseCancelled
 	} else if err != nil {
 		ended.Phase, ended.Message = protocol.ChatInstallPhaseFailed, optional(err.Error())
-		h.host.Logf("%s: download: %v", h.def.ID, err)
+		h.host.Logf("%s: download: %v", h.def.ID(), err)
 	}
 	h.installs.mu.Lock()
 	run.ended = ended
@@ -132,10 +132,10 @@ func (h *Harness) downloadOf() (*acpdef.Download, error) {
 		if err != nil {
 			return nil, err
 		}
-		download = downloads[string(h.def.ID)]
+		download = downloads[string(h.def.ID())]
 	}
 	if download == nil {
-		return nil, fmt.Errorf("attn has no download of %s", h.def.DisplayName)
+		return nil, fmt.Errorf("attn has no download of %s", h.def.Harness.DisplayName)
 	}
 	return download, nil
 }
@@ -153,7 +153,7 @@ func platform() string { return runtime.GOOS + "-" + runtime.GOARCH }
 
 // downloaded says attn downloaded the agent's program on this machine.
 func (h *Harness) downloaded() bool {
-	_, err := os.Stat(harness.OwnProgram(h.host.DataDir(), h.def.ID, h.def.Executable))
+	_, err := os.Stat(harness.OwnProgram(h.host.DataDir(), h.def.ID(), harness.Chat, h.def.Executable))
 	return err == nil
 }
 
@@ -163,14 +163,14 @@ func (h *Harness) update() string {
 	if _, ok := h.downloadable(); h.def.UpdatesItself || !ok {
 		return ""
 	}
-	if running, err := h.host.Executable(h.def.ID, harness.Chat, h.def.Executable, ""); err != nil || running != harness.OwnProgram(h.host.DataDir(), h.def.ID, h.def.Executable) {
+	if running, err := h.host.Executable(h.def.ID(), harness.Chat, h.def.Executable, ""); err != nil || running != harness.OwnProgram(h.host.DataDir(), h.def.ID(), harness.Chat, h.def.Executable) {
 		return ""
 	}
 	d, err := h.downloadOf()
 	if err != nil {
 		return ""
 	}
-	recorded, _ := os.ReadFile(filepath.Join(harness.OwnPrograms(h.host.DataDir(), h.def.ID), versionFile))
+	recorded, _ := os.ReadFile(filepath.Join(harness.OwnPrograms(h.host.DataDir(), h.def.ID(), harness.Chat), versionFile))
 	if strings.TrimSpace(string(recorded)) == d.Version {
 		return ""
 	}
@@ -178,19 +178,19 @@ func (h *Harness) update() string {
 }
 
 // Remove deletes the program attn downloaded for the agent, never one installed otherwise, unless a download runs.
-func (h *Harness) Remove(_ context.Context, provider string) error {
-	if err := h.ownProvider(provider); err != nil {
+func (h *Harness) Remove(context.Context) error {
+	if err := h.on(); err != nil {
 		return err
 	}
 	h.installs.mu.Lock()
 	defer h.installs.mu.Unlock()
 	if h.installs.running != nil {
-		return fmt.Errorf("a download of %s is running", h.def.DisplayName)
+		return fmt.Errorf("a download of %s is running", h.def.Harness.DisplayName)
 	}
 	if !h.downloaded() {
-		return fmt.Errorf("attn downloaded no %s on this machine", h.def.DisplayName)
+		return fmt.Errorf("attn downloaded no %s on this machine", h.def.Harness.DisplayName)
 	}
-	return os.RemoveAll(harness.OwnPrograms(h.host.DataDir(), h.def.ID))
+	return os.RemoveAll(harness.OwnPrograms(h.host.DataDir(), h.def.ID(), harness.Chat))
 }
 
 // download puts the agent's program in attn's own folder, unless it is there at the version attn downloads or the
@@ -204,12 +204,12 @@ func (h *Harness) download(ctx context.Context) error {
 	if h.downloaded() && h.update() == "" {
 		return nil
 	}
-	dir := harness.OwnPrograms(h.host.DataDir(), h.def.ID)
+	dir := harness.OwnPrograms(h.host.DataDir(), h.def.ID(), harness.Chat)
 	programs := filepath.Dir(dir)
 	if err := os.MkdirAll(programs, 0o755); err != nil {
 		return err
 	}
-	prefix := ".install-" + string(h.def.ID) + "-"
+	prefix := ".install-" + string(h.def.ID()) + "-"
 	if stale, err := filepath.Glob(filepath.Join(programs, prefix+"*")); err == nil {
 		for _, s := range stale {
 			_ = os.RemoveAll(s)
@@ -230,7 +230,7 @@ func (h *Harness) download(ctx context.Context) error {
 		return err
 	}
 	if _, err := os.Stat(filepath.Join(unpacked, h.def.Executable.Own)); err != nil {
-		return fmt.Errorf("the download of %s holds no %s", h.def.DisplayName, h.def.Executable.Own)
+		return fmt.Errorf("the download of %s holds no %s", h.def.Harness.DisplayName, h.def.Executable.Own)
 	}
 	if err := os.WriteFile(filepath.Join(unpacked, versionFile), []byte(d.Version+"\n"), 0o644); err != nil {
 		return err
@@ -244,7 +244,7 @@ func (h *Harness) download(ctx context.Context) error {
 func (h *Harness) fetchArchive(ctx context.Context, d *acpdef.Download, staging, into string) error {
 	archive, ok := d.Archives[platform()]
 	if !ok {
-		return fmt.Errorf("attn has no download of %s for %s", h.def.DisplayName, platform())
+		return fmt.Errorf("attn has no download of %s for %s", h.def.Harness.DisplayName, platform())
 	}
 	file := filepath.Join(staging, "archive")
 	if err := fetch(ctx, archive, file); err != nil {
@@ -262,7 +262,7 @@ func (h *Harness) npmInstall(ctx context.Context, packages []string, into string
 	env := h.host.LoginEnv()
 	npm, ok := lookPath("npm", env)
 	if !ok {
-		return fmt.Errorf("downloading %s needs npm on this machine", h.def.DisplayName)
+		return fmt.Errorf("downloading %s needs npm on this machine", h.def.Harness.DisplayName)
 	}
 	if err := os.MkdirAll(into, 0o755); err != nil {
 		return err
@@ -312,7 +312,7 @@ func (h *Harness) agentEnv(executable string) []string {
 
 // ownPATH is the PATH in env with the folder of executable first, when executable is the program attn downloaded.
 func (h *Harness) ownPATH(executable string, env []string) (string, bool) {
-	own := harness.OwnProgram(h.host.DataDir(), h.def.ID, h.def.Executable)
+	own := harness.OwnProgram(h.host.DataDir(), h.def.ID(), harness.Chat, h.def.Executable)
 	if h.def.Executable.Own == "" || executable != own {
 		return "", false
 	}

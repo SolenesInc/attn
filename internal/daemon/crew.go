@@ -561,6 +561,9 @@ func (d *Daemon) crewMemberWire(member crew.Member, revision int64) protocol.Cre
 	if member.CWD != "" {
 		wire.Cwd = protocol.Ptr(member.CWD)
 	}
+	if member.Kind != "" {
+		wire.Kind = protocol.Ptr(member.Kind)
+	}
 	if member.Agent != "" {
 		wire.Agent = protocol.Ptr(member.Agent)
 	}
@@ -570,10 +573,10 @@ func (d *Daemon) crewMemberWire(member crew.Member, revision int64) protocol.Cre
 	if member.Effort != "" {
 		wire.Effort = protocol.Ptr(member.Effort)
 	}
-	if model := d.crewStartModel(member, member.Harness()); model != nil {
+	if model := d.crewStartModel(member, member.Harness(), member.SessionKind()); model != nil {
 		wire.ResolvedModel = model
 	}
-	if effort := d.crewStartEffort(member, member.Harness()); effort != nil {
+	if effort := d.crewStartEffort(member, member.Harness(), member.SessionKind()); effort != nil {
 		wire.ResolvedEffort = effort
 	}
 	wire.AwarenessDirs = append([]string{}, member.AwarenessDirs...)

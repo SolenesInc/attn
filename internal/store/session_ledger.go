@@ -347,7 +347,7 @@ func (s *Store) SessionLedger(query SessionLedgerQuery) (SessionLedgerPage, erro
 	return s.sessionLedgerDB(query, limit)
 }
 
-const ledgerSelect = `SELECT member_key, COALESCE((SELECT name FROM crew_members WHERE crew_members.member_key = sessions.member_key), ''), id, user_label, harness_title, agent, directory, profile_id, priority,
+const ledgerSelect = `SELECT member_key, COALESCE((SELECT name FROM crew_members WHERE crew_members.member_key = sessions.member_key), ''), id, user_label, harness_title, agent, kind, directory, profile_id, priority,
 	COALESCE((SELECT name FROM profiles WHERE profiles.id = sessions.profile_id), ''),
 	COALESCE((SELECT deleted_at FROM profiles WHERE profiles.id = sessions.profile_id), ''),
 	branch, is_worktree, main_repo, repository, state, last_seen, closed_at, closed_by, close_reason, turn_snoozed_until, host,
@@ -692,6 +692,7 @@ func ledgerEntryFromSession(session *protocol.Session, mark sessionCloseMark) pr
 		ID:         session.ID,
 		Label:      session.Label,
 		Agent:      session.Agent,
+		Kind:       session.Kind,
 		Directory:  session.Directory,
 		Host:       session.Host,
 		ProfileID:  session.ProfileID,
@@ -752,6 +753,7 @@ func (s *Store) scanLedgerEntry(row ledgerScanner) (protocol.SessionLedgerEntry,
 		&labels.UserLabel,
 		&labels.HarnessTitle,
 		&entry.Agent,
+		&entry.Kind,
 		&entry.Directory,
 		&entry.ProfileID,
 		&priority,

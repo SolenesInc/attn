@@ -6,14 +6,13 @@ import (
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/testworld"
 )
 
 func TestATerminalCodexRefusesToOpenTheConversationACodexChatHolds(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex, fakeagent.CodexChat)
+	w := newWorld(t, fakeagent.Codex, fakeagent.Codex)
 	app := w.App()
-	chat := acpChat(t, w, app, fakeagent.CodexChat, "")
-	testworld.AwaitSession(app, chat, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	chat := acpChat(t, w, app, fakeagent.Codex, "hello")
+	idleRows(t, app, chat, 0)
 	thread := w.AwaitACPRead("session/new").Session
 
 	resume := func(what string) {
@@ -31,12 +30,12 @@ func TestATerminalCodexRefusesToOpenTheConversationACodexChatHolds(t *testing.T)
 }
 
 func TestACodexChatRefusesToOpenTheConversationATerminalCodexHolds(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex, fakeagent.CodexChat)
+	w := newWorld(t, fakeagent.Codex, fakeagent.Codex)
 	app := w.App()
 	terminal, codex, _ := sharedCodexWaiting(t, w, app)
 	setSetting(t, app, "chat_agents_enabled", "true")
 
-	refused := refuseSpawnLikeTheApp(w, app, fakeagent.CodexChat, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+	refused := refuseSpawnLikeTheApp(w, app, fakeagent.Codex, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) {
 		m.ResumeSessionID = protocol.Ptr(codex.ConversationID)
 	})
 	if reason := protocol.Deref(refused.Error); !strings.Contains(reason, codex.ConversationID) || !strings.Contains(reason, terminal) {

@@ -1,6 +1,6 @@
 # Harness contract
 
-Every coding agent harness sits behind the Go contract in `internal/harness/`
+Every harness sits behind the Go contract in `internal/harness/`
 and the pushed wire catalog (`harness_catalog` / `harness_logo`).
 
 - `Harness` says who an agent is: its id, name, logo, provider, skill
@@ -74,9 +74,12 @@ unless the harness must ship built-in. For a built-in adapter:
    `ConversationIsSession`, which the conformance suite checks. A chat's
    monitor is keyed on `chat/<session>`.
 
-   A coding harness that speaks ACP needs no adapter: add its harness
-   definition to `internal/harness/internal/acpdef`, and the ACP adapter in
-   `internal/harness/internal/acp` runs it. Each session call names attn's
+   A harness whose chat speaks ACP needs no chat adapter of its own: add its
+   harness definition, keyed by the harness id, to
+   `internal/harness/internal/acpdef`, and the ACP adapter in
+   `internal/harness/internal/acp` runs it. Its program setting is
+   `<harness>_chat_executable`, and attn downloads it to
+   `programs/<harness>/chat/` in attn's data folder. Each session call names attn's
    MCP server over HTTP, with a credential for that chat alone, when the agent
    states `mcpCapabilities.http`, and appends attn's launch instructions as
    `systemPrompt` when it states `sessionCapabilities.systemPrompt`. An agent that states neither starts
@@ -93,7 +96,8 @@ unless the harness must ship built-in. For a built-in adapter:
    `internal/daemon/harness_conformance_wire_test.go`.
 5. Run `make generate-types` (updates `docs/guide/reference/harnesses.md` via
    `scripts/harnessdoc`).
-6. Record probed external behavior in `docs/internal/harnesses/<name>.md` and
-   link it from `docs/internal/harnesses.md`.
+6. Record probed external behavior in `docs/internal/harnesses/<name>.md`,
+   with a part per session kind it runs in, and link it from
+   `docs/internal/harnesses.md`.
 7. Run `make lint-harness`, `make check-types`, conformance wire tests and the
    `verify-harness` skill.

@@ -16,13 +16,13 @@ import (
 )
 
 func TestADelegationInARoleThatNamesClaudeChatStartsAChatOnTheBriefAndConfirmsItsFirstTurn(t *testing.T) {
-	w := newWorld(t, fakeagent.ClaudeChat)
+	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "chat_agents_enabled", "true")
 	roles := buildRole()
-	roles.Roles[0].Choices[0].Selection = protocol.DelegationSelection{Harness: string(fakeagent.ClaudeChat)}
+	roles.Roles[0].Choices[0].Selection = protocol.DelegationSelection{Harness: string(fakeagent.Claude), Kind: protocol.Ptr(protocol.SessionKindChat)}
 	if saved := savePreferences(app, roles); !saved.Success {
-		t.Fatalf("saving a role that names claude-chat: %s", protocol.Deref(saved.Error))
+		t.Fatalf("saving a role that names Claude in a chat: %s", protocol.Deref(saved.Error))
 	}
 	cwd := w.Path("api")
 	if err := os.MkdirAll(cwd, 0o755); err != nil {
@@ -56,14 +56,14 @@ func TestADelegationInARoleThatNamesClaudeChatStartsAChatOnTheBriefAndConfirmsIt
 // workingACPChat is a chat over ACP whose run holds at a gate until release, with a lead session to message it.
 func workingACPChat(t *testing.T) (w *world, app *testworld.Peer, session string, release func()) {
 	t.Helper()
-	w = newWorld(t, fakeagent.ClaudeChat)
+	w = newWorld(t, fakeagent.Claude)
 	app = w.App()
 	registerSessions(t, w, w.Client(), "lead")
 	gate := filepath.Join(t.TempDir(), "gate")
 	if err := syscall.Mkfifo(gate, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	session = acpChat(t, w, app, fakeagent.ClaudeChat, "gate "+gate)
+	session = acpChat(t, w, app, fakeagent.Claude, "gate "+gate)
 	w.AwaitACPRead(acpPrompt)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	return w, app, session, func() {
@@ -131,14 +131,14 @@ func TestAnAgentsMessageToAWorkingACPChatWaitsForItsRunUnlessItInterrupts(t *tes
 }
 
 func TestAnAgentsInterruptStopsWorkAnACPChatsAgentStartedByItselfAheadOfWordsThatWaited(t *testing.T) {
-	w := newWorld(t, fakeagent.ClaudeChat)
+	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	registerSessions(t, w, cli, "lead")
 	later := filepath.Join(t.TempDir(), "later")
 	if err := syscall.Mkfifo(later, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	session := acpChat(t, w, app, fakeagent.ClaudeChat, "later "+later)
+	session := acpChat(t, w, app, fakeagent.Claude, "later "+later)
 	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" })
 	w.AwaitACPRead(acpPrompt)
 

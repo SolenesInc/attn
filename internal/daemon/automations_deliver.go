@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/victorarias/attn/internal/harness"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/victorarias/attn/internal/harness"
 
 	"github.com/victorarias/attn/internal/who"
 
@@ -780,10 +781,10 @@ func (d *Daemon) ensureConfirmedAutomationSession(req automation.WorkRequest, ru
 }
 
 func (d *Daemon) confirmsFirstTurn(launch automation.EffectiveLaunch) bool {
-	if d.factsOrNone(launch.Agent, d.newSessionKind(launch.Agent)).Signals.ConfirmsFirstTurn {
+	if d.factsOrNone(launch.Agent, harness.Terminal).Signals.ConfirmsFirstTurn {
 		return true
 	}
-	planned, err := d.newSessionAdapter(harness.ID(launch.Agent)).Plan(harness.LaunchRequest{Lifetime: harness.InServer, Unattended: launch})
+	planned, err := d.adapterOf(harness.ID(launch.Agent), harness.Terminal).Plan(harness.LaunchRequest{Lifetime: harness.InServer, Unattended: launch})
 	return err == nil && planned.Lifetime == harness.InServer
 }
 
@@ -837,7 +838,7 @@ func (d *Daemon) automationSessionLaunch(req automation.WorkRequest, directory, 
 	if err != nil {
 		return "", "", err
 	}
-	prompt := automationSessionPrompt(req.Prompt, inputPath, req.IDs.SeedID, seed.Title, checkIDs, definitionName, pullRequestTarget, pullRequestErr == nil, inAutomationsQueue, d.carriesAgentTools(req.Launch.Agent, d.newSessionKind(req.Launch.Agent)))
+	prompt := automationSessionPrompt(req.Prompt, inputPath, req.IDs.SeedID, seed.Title, checkIDs, definitionName, pullRequestTarget, pullRequestErr == nil, inAutomationsQueue, d.carriesAgentTools(req.Launch.Agent, harness.Terminal))
 	return automationSessionLabel(req), prompt, nil
 }
 

@@ -25,7 +25,7 @@ const (
 	selfDir   = "scripts/harnesslint"
 )
 
-var builtinHarnessIDs = []string{"claude-chat", "claude", "codex-chat", "codex", "agy", "opencode", "pi"}
+var builtinHarnessIDs = []string{"claude", "codex", "agy", "opencode", "pi"}
 
 const adapterPackages = "/internal/harness/internal/"
 

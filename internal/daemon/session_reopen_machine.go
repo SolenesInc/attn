@@ -12,6 +12,7 @@ import (
 func (d *Daemon) newMachineReopenVerdict(target protocol.ReopenTarget) sessionReopenVerdict {
 	return sessionReopenVerdict{
 		SessionID:      target.SessionID,
+		Kind:           target.Kind,
 		Execution:      garden.Execution{Machine: protocol.Ptr(d.store.MachineID()), Cwd: target.Cwd, Agent: target.Agent, Branch: target.Branch, RepositoryRoot: target.Repository, RepositorySubdir: target.RepositorySubdir},
 		Resume:         target.Conversation,
 		DirectoryState: directoryUnknown,
@@ -56,7 +57,7 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 		}
 		execution := verdict.Execution
 		execution.Cwd = reopenDirectoryInsideWorktree(path, execution)
-		if available, reason := d.reopenConversation(execution, verdict.Resume, false); !available {
+		if available, reason := d.reopenConversation(execution, verdict.Kind, verdict.Resume, false); !available {
 			return fmt.Errorf("cannot reopen after restoring the worktree: %s", reason)
 		}
 		result = protocol.ReopenWorktreeResult{Path: path, Cwd: execution.Cwd}

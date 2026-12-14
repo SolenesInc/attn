@@ -201,9 +201,6 @@ func (h codexHarness) Check(_ context.Context, refs []harness.ConversationRef) m
 }
 
 func (h codexHarness) Prepare(_ context.Context, ref harness.ConversationRef) (bool, error) {
-	if err := harness.HeldElsewhere(h.host.Sessions(), codexID, ref.ID); err != nil {
-		return false, err
-	}
 	if err := h.shared.restore(ref.Profile, ref.ID); err != nil {
 		return false, err
 	}

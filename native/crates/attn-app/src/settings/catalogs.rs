@@ -44,7 +44,7 @@ pub(crate) struct Entry {
 
 #[derive(Default)]
 pub(crate) struct Catalogs {
-    entries: HashMap<(String, String), Entry>,
+    entries: HashMap<(String, String, &'static str), Entry>,
     /// Rises each time the tier overrides change: every catalog is discovered again.
     generation: u64,
     overrides: Option<String>,
@@ -59,14 +59,14 @@ pub(crate) struct Discovered<'a> {
     pub(crate) error: Option<&'a str>,
 }
 
-fn executable(state: &State, host: &str, harness: &str) -> String {
+fn executable(state: &State, host: &str, harness: &str, kind: &str) -> String {
     if !host.is_empty() {
         return String::new();
     }
     state
         .facts
         .settings
-        .get(&format!("{harness}_{}_executable", kind_of(state, harness)))
+        .get(&format!("{harness}_{kind}_executable"))
         .cloned()
         .unwrap_or_default()
 }
@@ -78,28 +78,29 @@ fn kind_of(state: &State, harness: &str) -> &'static str {
     )
 }
 
-/// The catalog of `harness` on the home as discovered for its executable now.
+/// The catalog of a new session of `harness` on the home as discovered for its executable now.
 pub(crate) fn of<'a>(state: &'a State, harness: &str, discovery: bool) -> Discovered<'a> {
-    at(state, "", harness, discovery)
+    at(state, "", harness, kind_of(state, harness), discovery)
 }
 
-/// The catalog of `harness` on `host` as discovered now.
+/// The catalog of `harness` in a session of `kind` on `host` as discovered now.
 pub(crate) fn at<'a>(
     state: &'a State,
     host: &str,
     harness: &str,
+    kind: &'static str,
     discovery: bool,
 ) -> Discovered<'a> {
     if !discovery {
         return Discovered::default();
     }
-    let exec = executable(state, host, harness);
+    let exec = executable(state, host, harness, kind);
     match state
         .window
         .settings
         .catalogs
         .entries
-        .get(&(host.to_owned(), harness.to_owned()))
+        .get(&(host.to_owned(), harness.to_owned(), kind))
     {
         Some(entry) if entry.executable == exec => Discovered {
             catalog: entry.catalog.as_ref(),
@@ -125,25 +126,27 @@ pub(super) fn rediscover(state: &mut State) {
     state.window.settings.catalogs.generation += 1;
 }
 
-/// Discovers `harness`'s models on the home unless its catalog for this executable is here or on
-/// its way; `refresh` asks the harness again. Whether it asked.
+/// Discovers the models of a new session of `harness` on the home unless its catalog for this
+/// executable is here or on its way; `refresh` asks the harness again. Whether it asked.
 pub(crate) fn discover(state: &mut State, harness: &str, refresh: bool, tx: &mut Tx) -> bool {
-    discover_at(state, "", harness, refresh, tx)
+    let kind = kind_of(state, harness);
+    discover_at(state, "", harness, kind, refresh, tx)
 }
 
-/// As `discover`, for `harness` on `host`.
+/// As `discover`, for `harness` in a session of `kind` on `host`.
 pub(crate) fn discover_at(
     state: &mut State,
     host: &str,
     harness: &str,
+    kind: &'static str,
     refresh: bool,
     tx: &mut Tx,
 ) -> bool {
     if state.facts.connection != attn_client::Connection::Connected || harness.is_empty() {
         return false;
     }
-    let exec = executable(state, host, harness);
-    let key = (host.to_owned(), harness.to_owned());
+    let exec = executable(state, host, harness, kind);
+    let key = (host.to_owned(), harness.to_owned(), kind);
     let catalogs = &mut state.window.settings.catalogs;
     let generation = catalogs.generation;
     let existing = catalogs.entries.get(&key);
@@ -193,7 +196,6 @@ pub(crate) fn discover_at(
     };
     let id = harness.to_owned();
     if host.is_empty() {
-        let kind = kind_of(state, harness);
         state.ask(
             |request_id| HarnessModelsMessage {
                 request_id,
@@ -211,6 +213,7 @@ pub(crate) fn discover_at(
             |request_id| AgentCatalogMessage {
                 host,
                 models_for: Some(id),
+                models_kind: Some(kind.to_owned()),
                 refresh_models: refresh.then_some(true),
                 request_id: Some(request_id),
                 ..AgentCatalogMessage::new()
@@ -251,10 +254,9 @@ fn machine_catalog(answer: Answer) -> Result<Catalog, String> {
 /// Whether discovery of `harness` has run in this process, so a picker opened over it follows a
 /// new executable.
 pub(crate) fn asked(state: &State, harness: &str) -> bool {
-    state
-        .window
-        .settings
-        .catalogs
-        .entries
-        .contains_key(&(String::new(), harness.to_owned()))
+    state.window.settings.catalogs.entries.contains_key(&(
+        String::new(),
+        harness.to_owned(),
+        kind_of(state, harness),
+    ))
 }

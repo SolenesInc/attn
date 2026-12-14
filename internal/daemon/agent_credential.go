@@ -144,7 +144,7 @@ func (d *Daemon) addressCarriesAgentTools(a who.Address) bool {
 		return false
 	}
 	member, _, err := d.crewMember(memberID)
-	return err == nil && d.carriesAgentTools(member.Harness(), d.newSessionKind(member.Harness()))
+	return err == nil && d.carriesAgentTools(member.Harness(), member.SessionKind())
 }
 
 func (d *Daemon) agentToolsFor(c agentCredential) *harness.AgentTools {

@@ -200,8 +200,9 @@ pub(crate) fn served(state: &State) -> Vec<Served> {
         .into_iter()
         .filter(|h| answers_one_shot(h))
         .collect();
+    let runs_in_chat = |h: &Harness| catalog::new_session_kind(h) == catalog::CHAT_KIND;
     let listed: Vec<(&Harness, &ChatProvider)> = (runners.iter())
-        .filter(|h| h.chat.is_some())
+        .filter(|h| runs_in_chat(h))
         .flat_map(|h| {
             let at = crate::accounts::Harness {
                 host: String::new(),
@@ -229,7 +230,7 @@ pub(crate) fn served(state: &State) -> Vec<Served> {
         runner: h.id.clone(),
     };
     let mut out: Vec<Served> = Vec::new();
-    for h in runners.iter().filter(|h| h.chat.is_none()) {
+    for h in runners.iter().filter(|h| !runs_in_chat(h)) {
         let Some(p) = &h.provider else { continue };
         if out.iter().any(|s| s.id == p.id) {
             continue;
@@ -283,7 +284,7 @@ pub(crate) fn headless(state: &State, configured: &str) -> Vec<RouteHarness> {
             discovery: entry
                 .and_then(catalog::new_session_options)
                 .is_some_and(|o| o.discovery),
-            chat: entry.is_some_and(|h| h.chat.is_some()),
+            chat: entry.is_some_and(|h| catalog::new_session_kind(h) == catalog::CHAT_KIND),
             default_model: String::new(),
             default_effort: entry.map(activity_effort).unwrap_or_default().to_owned(),
         });

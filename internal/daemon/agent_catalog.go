@@ -28,7 +28,10 @@ func (d *Daemon) agentCatalog() []harness.Descriptor {
 	all := d.harnesses()
 	agents := make([]harness.Descriptor, 0, len(all))
 	for _, h := range all {
-		a := h.Adapter(h.NewSessionKind())
+		a := h.Terminal
+		if a == nil || !a.Health(d.life.Context()).Offered {
+			a = h.Chat
+		}
 		health := a.Health(d.life.Context())
 		if !health.Offered {
 			continue

@@ -56,7 +56,8 @@ commands:
       - {name: worktree_path, type: text, cli: "--worktree-path", placeholder: "<path>", doc: "where the new worktree goes"}
       - {name: allow_worktree_reuse, type: bool, cli: "--allow-worktree-reuse", doc: "share a checkout another active session uses"}
       - {name: request_id, type: name, cli: "--request-id", placeholder: "<id>", doc: "a stable retry key; op- is reserved (default: a new one, which the CLI prints)"}
-      - {name: agent, type: name, cli: "--agent", doc: "a configured prompt-capable agent (default: the caller's)"}
+      - {name: agent, type: name, cli: "--agent", doc: "a configured prompt-capable agent, in a terminal unless --chat (default: the caller's, in the caller's kind of session)"}
+      - {name: chat, type: bool, cli: "--chat", doc: "start the agent in a chat"}
       - {name: model, type: clearable, cli: "--model", placeholder: "<model>", doc: 'pin the model; "default" selects the harness default'}
       - {name: role, type: name, cli: "--role", doc: "a configured delegation role, with its default choice"}
       - {name: choice, type: name, cli: "--choice", doc: "an alternative within role"}
@@ -157,7 +158,8 @@ commands:
       - {name: instructions, type: clearable, cli: "--instructions", doc: "what the delegated agent is told to do (custom roles only)"}
       - {name: icon, type: clearable, cli: "--icon", doc: "the role's icon (custom roles only)"}
       - {name: when, type: clearable, cli: "--when", doc: "when an agent should pick this alternative instead of the default"}
-      - {name: agent, type: clearable, cli: "--agent", doc: "the harness; changing it starts a fresh selection"}
+      - {name: agent, type: clearable, cli: "--agent", doc: "the harness, in a terminal unless --chat; changing it starts a fresh selection"}
+      - {name: chat, type: bool, cli: "--chat", doc: "the agent runs in a chat; changing the kind starts a fresh selection"}
       - {name: model, type: clearable, cli: "--model", doc: 'the model; "default" selects the harness default'}
       - {name: effort, type: clearable, cli: "--effort", doc: 'the effort; "default" selects the harness default'}
       - {name: message, type: text, cli: "-m", doc: "the reason recorded in history"}
@@ -185,7 +187,8 @@ commands:
       - {name: instructions, type: clearable, cli: "--instructions", doc: "what the delegated agent is told to do (custom roles only), or the fallback's instructions"}
       - {name: icon, type: clearable, cli: "--icon", doc: "the role's icon (custom roles only)"}
       - {name: when, type: clearable, cli: "--when", doc: "when an agent should pick this alternative instead of the default"}
-      - {name: agent, type: clearable, cli: "--agent", doc: "the harness; changing it starts a fresh selection"}
+      - {name: agent, type: clearable, cli: "--agent", doc: "the harness, in a terminal unless --chat; changing it starts a fresh selection"}
+      - {name: chat, type: bool, cli: "--chat", doc: "the agent runs in a chat; changing the kind starts a fresh selection"}
       - {name: model, type: clearable, cli: "--model", doc: 'the model; "default" selects the harness default'}
       - {name: effort, type: clearable, cli: "--effort", doc: 'the effort; "default" selects the harness default'}
       - {name: message, type: text, cli: "-m", doc: "the reason recorded in history"}

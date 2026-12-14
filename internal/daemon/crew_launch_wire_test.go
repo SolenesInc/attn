@@ -57,11 +57,26 @@ func TestCrewDisablesClaudeMemoryAtLaunch(t *testing.T) {
 	}
 }
 
-func TestACrewMemberRunsOneChatWithTheOperatingModelAsItsInstructions(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.ClaudeChat)
+func TestCrewStartWithChatAloneStartsAChatOnTheMembersHarness(t *testing.T) {
+	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "chat_agents_enabled", "true")
-	setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr(string(fakeagent.ClaudeChat))})
+	setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr(string(fakeagent.Claude))})
+	var started protocol.CrewStartResult
+	if err := cli.RunCommand("crew start", "", map[string]any{"member": "keel", "chat": true}, &started); err != nil {
+		t.Fatalf("attn crew start keel --chat: %v", err)
+	}
+	w.AwaitACPRead(acpNew)
+	if session := sessionOfDelegate(t, w, string(started.SessionID)); session.Agent != string(fakeagent.Claude) || session.Kind != protocol.SessionKindChat {
+		t.Fatalf("attn crew start keel --chat started %s in a %s, want a chat on claude", session.Agent, session.Kind)
+	}
+}
+
+func TestACrewMemberRunsOneChatWithTheOperatingModelAsItsInstructions(t *testing.T) {
+	w := newCrewWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr(string(fakeagent.Claude)), Kind: protocol.Ptr(protocol.SessionKindChat)})
 	day := string(startCrew(t, cli, "keel", "").SessionID)
 	if instructions := w.AwaitACPRead(acpNew).Instructions; !strings.Contains(instructions, "## How you work") {
 		t.Fatalf("the chat member's session started without the crew priming as its instructions: %q", instructions)

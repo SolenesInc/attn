@@ -105,6 +105,9 @@ func (d *Daemon) chooseChatModel(ctx context.Context, msg protocol.ChatModelMess
 	if err != nil {
 		return chatAnswer{}, err
 	}
+	if runs := d.agentOf(msg.SessionID); msg.Harness != nil && *msg.Harness != runs {
+		return chatAnswer{}, protocol.Refuse(protocol.RefusalInvalidInput, "this chat runs on %s; a model of %s is not one it can switch to yet", runs, *msg.Harness)
+	}
 	model, err := chat.Model(ctx, msg.SessionID, msg.Model, protocol.Deref(msg.Effort))
 	return chatAnswer{Model: model}, err
 }

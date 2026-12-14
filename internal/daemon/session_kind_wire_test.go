@@ -9,14 +9,14 @@ import (
 )
 
 func TestASessionKeepsTheKindItLaunchedAsThroughAReloadARestartAndAReopen(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude, fakeagent.ClaudeChat)
+	w := newWorld(t, fakeagent.Claude, fakeagent.Claude)
 	app := w.App()
 	terminal := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	run := w.Launched(terminal)
 	app.TypeLine(terminal, "price the cart")
 	run.Prompted()
 	run.Reply("Priced. <!-- attn:state=idle -->")
-	chat := acpChat(t, w, app, fakeagent.ClaudeChat, "")
+	chat := acpChat(t, w, app, fakeagent.Claude, "")
 	testworld.AwaitSession(app, chat, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	requireKinds(t, w, app, "launch", terminal, chat)
 

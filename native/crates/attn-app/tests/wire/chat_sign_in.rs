@@ -172,12 +172,12 @@ pub(super) fn sent(world: &World, cmd: &str) -> Vec<Value> {
 }
 
 fn shell_bound(world: &mut World, host: Option<&str>) {
-    shell_bound_for(world, host, "script");
+    shell_bound_for(world, host);
 }
 
 /// The home answers the sign-in shell's spawn: the shell's session on `host`, then its binding
-/// to the sign-in of `provider`.
-pub(crate) fn shell_bound_for(world: &mut World, host: Option<&str>, provider: &str) {
+/// to OpenCode's sign-in.
+pub(crate) fn shell_bound_for(world: &mut World, host: Option<&str>) {
     world.daemon.emit(SessionRegisteredMessage {
         session: Session {
             id: SHELL.into(),
@@ -197,7 +197,6 @@ pub(crate) fn shell_bound_for(world: &mut World, host: Option<&str>, provider: &
             move_check: None,
             chat_sign_in: Some(ChatSignInPlace {
                 agent: "opencode".into(),
-                provider: provider.into(),
             }),
             session_id: SHELL.into(),
             terminal_id: "rt-sign".into(),
@@ -308,8 +307,8 @@ fn sign_in_runs_the_command_in_a_shell_on_the_chats_machine_and_its_exit_answers
     let asked = sent(&world, "chat_sign_in");
     assert_eq!(asked.len(), 1);
     assert_eq!(
-        (&asked[0]["host"], &asked[0]["agent"], &asked[0]["provider"]),
-        (&json!("outpost-1"), &json!("opencode"), &json!("script"))
+        (&asked[0]["host"], &asked[0]["agent"]),
+        (&json!("outpost-1"), &json!("opencode"))
     );
     let spawned = sent(&world, "spawn_session");
     assert_eq!(spawned.len(), 1, "one sign-in shell");
@@ -325,7 +324,7 @@ fn sign_in_runs_the_command_in_a_shell_on_the_chats_machine_and_its_exit_answers
     );
     assert_eq!(
         spawn["placement"]["chat_sign_in"],
-        json!({"agent": "opencode", "provider": "script"})
+        json!({"agent": "opencode"})
     );
     assert!(spawn["placement"]["desktop_id"].is_null(), "{spawn}");
 
@@ -574,7 +573,7 @@ fn a_run_the_provider_signed_out_reads_the_account_again_and_continue_opens_the_
         .daemon
         .on("chat_providers", |_| providers("signed_out"));
     let ended = json!({"_tag": "end", "id": "e5", "entry": 5, "outcome": "failed",
-                       "reason": "signed_out", "provider": "script"});
+                       "reason": "signed_out"});
     change(&mut world, 2, json!([["s", ["rows", 3], ended]]));
     let listed = sent(&world, "chat_providers");
     assert_eq!(listed.last().unwrap()["refresh"], true, "{listed:?}");
@@ -780,12 +779,8 @@ fn a_provider_not_installed_downloads_in_the_setup_then_signs_in_and_lands_on_it
     let asked = sent(&world, "chat_install");
     assert_eq!(asked.len(), 1, "Return downloads it");
     assert_eq!(
-        (
-            &asked[0]["agent"],
-            &asked[0]["provider"],
-            &asked[0]["cancel"]
-        ),
-        (&json!("opencode"), &json!("script"), &Value::Null)
+        (&asked[0]["agent"], &asked[0]["cancel"]),
+        (&json!("opencode"), &Value::Null)
     );
     assert_eq!(
         said(&world).as_deref(),
@@ -1207,62 +1202,12 @@ fn the_model_picker_offers_to_download_a_provider_and_hides_one_that_cannot_be_i
     super::chat_tile::press_chord(&mut world, "mod+down");
     press(&mut world, Key::Enter);
     let downloads: Vec<Value> = (sent(&world, "chat_install").iter())
-        .map(|sent| sent["provider"].clone())
+        .map(|sent| sent["agent"].clone())
         .collect();
-    assert_eq!(downloads, [json!("other")], "Return downloads it");
+    assert_eq!(downloads, [json!("opencode")], "Return downloads it");
     assert_eq!(
         said(&world).as_deref(),
         Some("Downloading to this machine…")
-    );
-}
-
-#[test]
-fn the_model_picker_signs_in_to_a_provider_that_has_no_models_yet_and_then_offers_them() {
-    let mut world = other_signed_out();
-
-    super::chat_tile::press_chord(&mut world, "mod+shift+m");
-    let sources: Vec<String> = (super::settings::harness_catalogs::options(&world, "sources")
-        .into_iter())
-    .map(|(name, _, _)| name)
-    .collect();
-    assert_eq!(sources, ["Script", "Other"], "each provider is a source");
-    assert_eq!(
-        named(&world, "settings.route-picker.source.opencode.other.setup").as_deref(),
-        Some("Sign in"),
-        "a signed-out provider is offered to sign in to"
-    );
-    let offered: Vec<String> = (super::settings::harness_catalogs::options(&world, "models")
-        .into_iter())
-    .map(|(name, _, _)| name)
-    .collect();
-    assert!(!offered.iter().any(|name| name.starts_with("Model B")));
-
-    super::chat_tile::press_chord(&mut world, "mod+down");
-    assert_eq!(
-        said(&world).as_deref(),
-        Some("Not signed in on this machine")
-    );
-    assert!(!shows(&world, "settings.route-picker.models"));
-    press(&mut world, Key::Enter);
-    let asked: Vec<Value> = (sent(&world, "chat_sign_in").iter())
-        .map(|sent| sent["provider"].clone())
-        .collect();
-    assert_eq!(asked, [json!("other")]);
-    shell_bound_for(&mut world, None, "other");
-    assert_eq!(
-        named(&world, &part("command")).as_deref(),
-        Some("claude auth login")
-    );
-
-    shell_ran(&mut world);
-    assert!(!shows(&world, CARD), "the sign-in ended");
-
-    press(&mut world, Key::Enter);
-    assert_eq!(
-        models_picked(&world),
-        [json!("other/model-b")],
-        "{}",
-        world.screen()
     );
 }
 
@@ -1272,7 +1217,7 @@ fn left_in_the_setup_stops_it_and_the_chat_s_own_ready_provider_sends() {
     super::chat_tile::press_chord(&mut world, "mod+shift+m");
     super::chat_tile::press_chord(&mut world, "mod+down");
     press(&mut world, Key::Enter);
-    shell_bound_for(&mut world, None, "other");
+    shell_bound_for(&mut world, None);
     press(&mut world, Key::Left);
     let cancels = (sent(&world, "chat_sign_in_answer").iter())
         .filter(|a| a["cancel"] == true)
@@ -1316,9 +1261,9 @@ fn a_provider_that_never_says_whether_it_is_signed_in_offers_its_models_and_its_
     );
     click(&mut world, "settings.route-picker.sign_in");
     let asked: Vec<Value> = (sent(&world, "chat_sign_in").iter())
-        .map(|sent| sent["provider"].clone())
+        .map(|sent| sent["agent"].clone())
         .collect();
-    assert_eq!(asked, [json!("script")]);
+    assert_eq!(asked, [json!("opencode")]);
     let spawned = sent(&world, "spawn_session");
     assert_eq!(spawned.len(), 1, "the sign-in runs in its shell");
     assert_eq!(

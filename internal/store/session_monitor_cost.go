@@ -4,13 +4,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/sessioncost"
 	"log"
 	"maps"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/sessioncost"
 )
 
 // sessionCostSaveInterval spaces saves of transcript-derived cost: each save is a consistent

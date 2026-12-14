@@ -26,6 +26,7 @@ func (d *Daemon) resolveReopen(
 	verdict := sessionReopenVerdict{
 		SessionID:      entry.ID,
 		Entry:          &entry,
+		Kind:           entry.Kind,
 		DirectoryState: directoryUnknown,
 		Execution:      d.reopenExecutionFromLedger(&entry),
 		Resume:         strings.TrimSpace(d.store.GetResumeSessionID(entry.ID)),

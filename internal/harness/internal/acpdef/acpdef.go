@@ -5,19 +5,18 @@ import (
 	"path/filepath"
 
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/claude"
+	"github.com/victorarias/attn/internal/harness/internal/codex"
 	"github.com/victorarias/attn/internal/harness/internal/marks"
 )
 
 // Definition is one harness command attn runs as an attn chat over ACP: data, never code (D2).
 type Definition struct {
-	ID          harness.ID
-	DisplayName string
-	Logo        harness.Logo
-	Provider    harness.Provider
-	Executable  harness.Executable
-	Args        []string
-	Env         []string
-	SkillDirs   func(lookupEnv func(string) string, homeDir string) ([]string, error)
+	// Harness is who the definition's harness is; the definition becomes its chat adapter.
+	Harness    harness.Harness
+	Executable harness.Executable
+	Args       []string
+	Env        []string
 	// OwnWork says the agent runs work by itself between prompts, such as after a background command ends, and
 	// closes each with a usage_update that carries its cost (F20). Whatever an agent without it sends with no prompt
 	// open is not work.
@@ -67,28 +66,21 @@ type Archive struct {
 	Digest string `json:"digest"`
 }
 
-// Terminal is a command attn runs in a terminal: the executable of harness Of with Args, as Codex chat signs in with
-// Codex's own login, else Beside, the program beside the agent's own download, or the agent's own executable with
-// Args when Of names none.
+// Terminal is a command attn runs in a terminal with Args: the program the harness runs in a terminal when OfTerminal,
+// as Codex in a chat signs in with Codex's own login, else Beside, the program beside the agent's own download, or
+// the agent's own executable when neither names one.
 type Terminal struct {
-	Of         harness.ID
-	Executable harness.Executable
+	OfTerminal bool
 	Beside     string
 	Args       []string
 }
 
-// ClaudeChat is Claude Code in a chat, through Zed's claude-agent-acp.
-var ClaudeChat = Definition{
-	ID:          "claude-chat",
-	DisplayName: "Claude",
-	Logo:        marks.Claude,
-	Provider:    harness.Provider{ID: "claude", Name: "Claude", Logo: marks.Claude},
-	Executable:  harness.Executable{Default: "claude-agent-acp", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE", Own: "claude-agent-acp"},
-	Download:    &claudeAgentACP,
-	OwnWork:     true,
-	SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {
-		return []string{filepath.Join(homeDir, ".claude", "skills")}, nil
-	},
+// ClaudeCode is Claude Code in a chat, through Zed's claude-agent-acp.
+var ClaudeCode = Definition{
+	Harness:         claude.Harness(),
+	Executable:      harness.Executable{Default: "claude-agent-acp", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE", Own: "claude-agent-acp"},
+	Download:        &claudeAgentACP,
+	OwnWork:         true,
 	HTTPTools:       true,
 	MarksBackground: true,
 	Models:          true,
@@ -102,34 +94,30 @@ func agentsSkills(_ func(string) string, homeDir string) ([]string, error) {
 	return []string{filepath.Join(homeDir, ".agents", "skills")}, nil
 }
 
-// CodexChat is Codex in a chat, through codex-acp, which runs a Codex app server of its own.
-var CodexChat = Definition{
-	ID:          "codex-chat",
-	DisplayName: "Codex chat",
-	Logo:        marks.Codex,
-	Provider:    harness.Provider{ID: "openai", Name: "ChatGPT", Logo: marks.OpenAI},
-	Executable:  harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE", Own: "node_modules/.bin/codex-acp"},
-	Download:    &codexACP,
-	SkillDirs:   agentsSkills,
-	HTTPTools:   true,
-	Models:      true,
-	Efforts:     true,
-	Login:       &Terminal{Of: "codex", Executable: codexExecutable, Beside: "codex", Args: []string{"login", "--device-auth"}},
-	Logout:      &Terminal{Of: "codex", Executable: codexExecutable, Beside: "codex", Args: []string{"logout"}},
+// Codex is Codex in a chat, through codex-acp, which runs a Codex app server of its own.
+var Codex = Definition{
+	Harness:    codex.Harness(),
+	Executable: harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE", Own: "node_modules/.bin/codex-acp"},
+	Download:   &codexACP,
+	HTTPTools:  true,
+	Models:     true,
+	Efforts:    true,
+	Login:      &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"login", "--device-auth"}},
+	Logout:     &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"logout"}},
 }
-
-var codexExecutable = harness.Executable{Default: "codex", Env: "ATTN_CODEX_EXECUTABLE"}
 
 // Agy is Antigravity's agy, which speaks ACP itself.
 var Agy = Definition{
-	ID:               "agy",
-	DisplayName:      "agy",
-	Logo:             marks.Antigravity,
-	Provider:         harness.Provider{ID: "agy", Name: "Antigravity", Logo: marks.Antigravity},
-	Executable:       harness.Executable{Default: "agy", Env: "ATTN_AGY_EXECUTABLE", Own: "antigravity"},
+	Harness: harness.Harness{
+		ID:          "agy",
+		DisplayName: "agy",
+		Logo:        marks.Antigravity,
+		Provider:    harness.Provider{ID: "agy", Name: "Antigravity", Logo: marks.Antigravity},
+		SkillDirs:   agentsSkills,
+	},
+	Executable:       harness.Executable{Default: "agy", Env: "ATTN_AGY_CHAT_EXECUTABLE", Own: "antigravity"},
 	Download:         &antigravityCLI,
 	Args:             []string{"acp"},
-	SkillDirs:        agentsSkills,
 	HTTPTools:        true,
 	InstructionsMeta: []string{"antigravity", "systemPrompt", "append"},
 	Models:           true,
@@ -139,12 +127,10 @@ var Agy = Definition{
 
 // OpenCode is OpenCode, which speaks ACP itself.
 var OpenCode = Definition{
-	ID:                "opencode",
-	DisplayName:       "OpenCode",
-	Executable:        harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_EXECUTABLE", Own: "opencode"},
+	Harness:           harness.Harness{ID: "opencode", DisplayName: "OpenCode", SkillDirs: agentsSkills},
+	Executable:        harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_CHAT_EXECUTABLE", Own: "opencode"},
 	Download:          &openCode,
 	Args:              []string{"acp"},
-	SkillDirs:         agentsSkills,
 	HTTPTools:         true,
 	Models:            true,
 	Login:             &Terminal{Args: []string{"auth", "login"}},
@@ -154,20 +140,16 @@ var OpenCode = Definition{
 
 // Pi is the pi coding agent, through pi-acp: pi itself speaks only its own RPC.
 var Pi = Definition{
-	ID:          "pi",
-	DisplayName: "Pi",
-	Executable:  harness.Executable{Default: "pi-acp", Env: "ATTN_PI_EXECUTABLE", Own: "node_modules/.bin/pi-acp"},
-	Download:    &piACP,
-	SkillDirs:   agentsSkills,
+	Harness:    harness.Harness{ID: "pi", DisplayName: "Pi", SkillDirs: agentsSkills},
+	Executable: harness.Executable{Default: "pi-acp", Env: "ATTN_PI_CHAT_EXECUTABLE", Own: "node_modules/.bin/pi-acp"},
+	Download:   &piACP,
 }
 
 // Definitions are the harness commands attn ships.
-var Definitions = []Definition{ClaudeChat, CodexChat, Agy, OpenCode, Pi}
+var Definitions = []Definition{ClaudeCode, Codex, Agy, OpenCode, Pi}
 
-// Harness is who the definition's harness is.
-func (def Definition) Harness() harness.Harness {
-	return harness.Harness{ID: def.ID, DisplayName: def.DisplayName, Logo: def.Logo, Provider: def.Provider, SkillDirs: def.SkillDirs}
-}
+// ID is the definition's harness.
+func (def Definition) ID() harness.ID { return def.Harness.ID }
 
 // Facts are how the chat adapter runs the definition's harness.
 func (def Definition) Facts() harness.AdapterFacts {

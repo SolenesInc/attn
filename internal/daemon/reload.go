@@ -320,7 +320,7 @@ func (d *Daemon) executePreparedSessionReload(sessionID protocol.SessionID, opts
 	previousLifetime := d.lifetime(sessionID)
 	if opts.Agent != protocol.AgentShellValue {
 		var err error
-		planned, err = d.adapterOf(opts.Agent, d.kindOf(sessionID, opts.Agent)).Plan(harness.LaunchRequest{Reason: harness.Reload, Session: sessionID, Terminal: opts.ID, Lifetime: previousLifetime, Conversation: opts.ResumeSessionID, Picker: opts.ResumePicker})
+		planned, err = d.adapterOf(opts.Agent, d.kindOf(sessionID)).Plan(harness.LaunchRequest{Reason: harness.Reload, Session: sessionID, Terminal: opts.ID, Lifetime: previousLifetime, Conversation: opts.ResumeSessionID, Picker: opts.ResumePicker})
 		if err != nil {
 			return nil, err
 		}
@@ -382,7 +382,7 @@ func (d *Daemon) announceReload(sessionID protocol.SessionID, opts ptybackend.Sp
 func (d *Daemon) recordReload(sessionID protocol.SessionID, opts ptybackend.SpawnOptions) {
 	intent := launchIntentFromSpawnOptions(opts)
 	intent.Asks = d.launchedWithAsks(sessionID)
-	intent.AgentTools = d.carriesAgentTools(string(opts.Agent), d.kindOf(sessionID, opts.Agent))
+	intent.AgentTools = d.carriesAgentTools(string(opts.Agent), d.kindOf(sessionID))
 	d.launchVentIntent(sessionID).applyTo(&intent)
 	if prior, ok := d.store.LaunchIntent(sessionID); ok {
 		intent.Command = prior.Command
@@ -465,7 +465,7 @@ func (d *Daemon) buildReloadSpawnOptionsFromLaunchParams(session *protocol.Sessi
 	}
 	resumeSessionID := d.resumeTarget(agent, sessionID, "")
 	if resumeSessionID != "" {
-		readiness, err := d.placedConversationReadiness(sessionID, d.sessionHost(sessionID), agent, session.ProfileID, resumeSessionID, true)
+		readiness, err := d.placedConversationReadiness(sessionID, d.sessionHost(sessionID), agent, session.Kind, session.ProfileID, resumeSessionID, true)
 		if err != nil {
 			return ptybackend.SpawnOptions{}, err
 		}
@@ -504,8 +504,8 @@ func (d *Daemon) buildReloadSpawnOptionsFromLaunchParams(session *protocol.Sessi
 		opts.AgentArgv = append([]string(nil), intent.Command.Argv...)
 	}
 	if member, bound := d.crewMemberForSession(sessionID); bound && strings.EqualFold(strings.TrimSpace(session.Agent), member.Harness()) {
-		opts.Model = protocol.Deref(d.crewStartModel(member, session.Agent))
-		opts.Effort = protocol.Deref(d.crewStartEffort(member, session.Agent))
+		opts.Model = protocol.Deref(d.crewStartModel(member, session.Agent, session.Kind))
+		opts.Effort = protocol.Deref(d.crewStartEffort(member, session.Agent, session.Kind))
 	}
 	if !params.UnattendedLaunch.IsZero() {
 		if err := params.UnattendedLaunch.Validate(); err != nil {
@@ -534,7 +534,7 @@ func (d *Daemon) buildReloadSpawnOptionsFromLaunchParams(session *protocol.Sessi
 }
 
 func (d *Daemon) buildAgentReloadLaunch(session *protocol.Session, opts ptybackend.SpawnOptions, lifetime harness.Lifetime) (*AgentLaunch, error) {
-	launch, err := d.agentLaunchContext(session.ID, opts.Agent)
+	launch, err := d.agentLaunchContext(session.ID, opts.Agent, session.Kind)
 	if err != nil {
 		return nil, err
 	}

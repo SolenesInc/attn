@@ -362,6 +362,7 @@ func buildStoredIntentSpawn(session *protocol.Session, intent store.LaunchIntent
 		Host:      session.Host,
 		Cwd:       session.Directory,
 		Agent:     session.Agent,
+		Kind:      protocol.Ptr(session.Kind),
 		ProfileID: session.ProfileID,
 		Cols:      cols,
 		Rows:      rows,

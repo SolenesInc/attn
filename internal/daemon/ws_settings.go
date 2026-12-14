@@ -344,7 +344,7 @@ func (d *Daemon) defaultTerminalEffort(agent string) string {
 }
 
 func (d *Daemon) launchContextWindowCap(sessionID protocol.SessionID, agent string) int {
-	if d.kindOf(protocol.TrimID(sessionID), agent) != harness.Terminal {
+	if d.kindOf(protocol.TrimID(sessionID)) != harness.Terminal {
 		return 0
 	}
 	if session := d.store.Get(protocol.TrimID(sessionID)); session != nil {

@@ -1,9 +1,10 @@
 package store
 
 import (
-	"github.com/victorarias/attn/internal/protocol"
 	"path/filepath"
 	"testing"
+
+	"github.com/victorarias/attn/internal/protocol"
 
 	"github.com/victorarias/attn/internal/harness"
 )

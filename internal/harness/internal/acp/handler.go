@@ -131,7 +131,7 @@ func (h *handler) take(s *step, got acpconn.Received, stored []chatlog.Input) er
 			h.endRun(s, got, h.exitEnd(s, *got.Exited))
 		}
 		if got.Exited.Stderr != "" {
-			h.c.h.host.Logf("%s: chat %s: agent %s exited %d: %s", h.c.h.def.ID, h.c.id, h.agent.ID, got.Exited.Code, got.Exited.Stderr)
+			h.c.h.host.Logf("%s: chat %s: agent %s exited %d: %s", h.c.h.def.ID(), h.c.id, h.agent.ID, got.Exited.Code, got.Exited.Stderr)
 		}
 	case got.Answers != nil:
 		delete(s.waits, got.Answers.RPC)
@@ -174,7 +174,7 @@ func (h *handler) answered(s *step, got acpconn.Received, w chatlog.Wait, stored
 			}
 			return nil
 		}
-		h.c.h.host.Logf("%s: chat %s: %s refused: %v", h.c.h.def.ID, h.c.id, w.Method, m.Error)
+		h.c.h.host.Logf("%s: chat %s: %s refused: %v", h.c.h.def.ID(), h.c.id, w.Method, m.Error)
 		if w.Method == acpconn.MethodSessionResume && h.caps.LoadSession {
 			return s.call(acpconn.MethodSessionLoad, h.loadSession(s.session), "")
 		}
@@ -253,7 +253,7 @@ func (h *handler) promptInstructions() []acpconn.ContentBlock {
 	}
 	tools := h.tools()
 	if len(tools) == 0 {
-		h.c.h.host.Logf("%s: chat %s: the agent takes no system prompt and no attn tools, so it starts without attn's instructions", h.c.h.def.ID, h.c.id)
+		h.c.h.host.Logf("%s: chat %s: the agent takes no system prompt and no attn tools, so it starts without attn's instructions", h.c.h.def.ID(), h.c.id)
 		return nil
 	}
 	text := h.c.h.host.Sessions().Instructions(h.c.id, true)
@@ -299,7 +299,7 @@ func (h *handler) setupFailed(s *step, got acpconn.Received, err error, stored [
 		end.StopReason = stopUnsent
 		h.endRun(s, got, end)
 	}
-	h.c.h.host.Logf("%s: chat %s: the agent refused its session: %v", h.c.h.def.ID, h.c.id, err)
+	h.c.h.host.Logf("%s: chat %s: the agent refused its session: %v", h.c.h.def.ID(), h.c.id, err)
 	h.c.stopAgent(h.agent)
 }
 
@@ -848,11 +848,11 @@ func (h *handler) switchModel(s *step) (bool, error) {
 	case want.ID != "" && want.ID != now.ID && s.config.offers(acpconn.CategoryModel, want.ID):
 		return set(acpconn.CategoryModel, want.ID)
 	case want.ID != "" && want.ID != now.ID:
-		h.noteModel(s, acpconn.Received{At: h.c.now()}, now, fmt.Sprintf("%s offers no model %s", h.c.h.def.DisplayName, want.ID))
+		h.noteModel(s, acpconn.Received{At: h.c.now()}, now, fmt.Sprintf("%s offers no model %s", h.c.h.def.Harness.DisplayName, want.ID))
 	case want.Effort != "" && want.Effort != now.Effort && s.config.offers(acpconn.CategoryThoughtLevel, want.Effort):
 		return set(acpconn.CategoryThoughtLevel, want.Effort)
 	case want.Effort != "" && want.Effort != now.Effort:
-		h.noteModel(s, acpconn.Received{At: h.c.now()}, now, fmt.Sprintf("%s offers no effort %s on %s", h.c.h.def.DisplayName, want.Effort, now.ID))
+		h.noteModel(s, acpconn.Received{At: h.c.now()}, now, fmt.Sprintf("%s offers no effort %s on %s", h.c.h.def.Harness.DisplayName, want.Effort, now.ID))
 	case want.Asked:
 		h.settled(s, acpconn.Received{At: h.c.now()})
 	}

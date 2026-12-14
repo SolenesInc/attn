@@ -71,6 +71,7 @@ fn codex() -> Harness {
 fn selection(harness: &str, model: &str, effort: &str) -> DelegationSelection {
     DelegationSelection {
         harness: harness.into(),
+        kind: None,
         model: model.into(),
         effort: effort.into(),
     }
@@ -927,6 +928,11 @@ fn picker_harnesses() -> Vec<Harness> {
     plug.name = "Plug".into();
     plug.terminal.as_mut().unwrap().options.discovery = false;
 
+    let mut opencode = house.clone();
+    opencode.id = "opencode".into();
+    opencode.name = "OpenCode".into();
+    opencode.chat = opencode.terminal.take();
+
     vec![
         Harness {
             id: "claude".into(),
@@ -935,6 +941,7 @@ fn picker_harnesses() -> Vec<Harness> {
         },
         house,
         plug,
+        opencode,
     ]
 }
 
@@ -1183,6 +1190,16 @@ fn typed_row(world: &World, id: &str) -> (String, bool) {
         .unwrap_or_else(|| panic!("no row {name}: {}", world.screen()));
     let enabled = !node.is("disabled");
     (node.key.unwrap_or_default(), enabled)
+}
+
+#[test]
+fn a_harness_that_runs_only_in_chats_is_saved_as_a_chat() {
+    let (mut world, _, _) = picker(DelegationSelection::default(), false);
+    preview_harness(&mut world, "OpenCode");
+    let saved = last_saved(&world).roles[0].choices[0].selection.clone();
+    assert_eq!(saved.harness, "opencode");
+    assert_eq!(saved.kind.as_deref(), Some("chat"));
+    rest(&mut world);
 }
 
 #[test]

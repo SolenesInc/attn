@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/victorarias/attn/internal/command"
 	"io"
 	"net"
 	"net/http"
@@ -23,6 +22,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/victorarias/attn/internal/command"
 
 	"golang.org/x/sync/singleflight"
 
@@ -986,7 +987,7 @@ func (d *Daemon) sessionConversationSurvives(session *protocol.Session) bool {
 	resumeID := d.resumeTarget(session.Agent, session.ID, "")
 	place := d.sessionPlace(session.ID)
 	if host := place.Outpost(); host != "" {
-		readiness, err := d.placedConversationReadiness(session.ID, host, session.Agent, session.ProfileID, resumeID, false)
+		readiness, err := d.placedConversationReadiness(session.ID, host, session.Agent, session.Kind, session.ProfileID, resumeID, false)
 		if err != nil {
 			d.logf("recovery: keeping session %s after conversation lookup on %s failed: %v", session.ID, host, err)
 			return true
@@ -1006,11 +1007,12 @@ func (d *Daemon) sessionConversationSurvives(session *protocol.Session) bool {
 		}
 		ref := harness.ConversationRef{
 			Harness:    harness.ID(session.Agent),
+			Session:    session.ID,
 			ID:         resumeID,
 			Dir:        dir,
 			DirMissing: dirMissing,
 		}
-		if avail := d.conversationResumable(ref); avail.Resumable || avail.CheckFailed {
+		if avail := d.conversationResumable(ref, session.Kind); avail.Resumable || avail.CheckFailed {
 			return true
 		}
 	}
@@ -2322,7 +2324,7 @@ func (d *Daemon) closeSession(sessionID protocol.SessionID, closed store.Session
 			if len(d.store.OpenSessionsHoldingOnHost(d.machineOnWire(session.Host).ID(), released)) > 0 {
 				released = ""
 			}
-			if _, err := d.agentCloseCall(protocol.AgentLaunchCloseMessage{SessionID: sessionID, Phase: "released", Agent: protocol.Ptr(session.Agent), Profile: protocol.Ptr(profile), Conversation: protocol.Ptr(released)}); err != nil {
+			if _, err := d.agentCloseCall(protocol.AgentLaunchCloseMessage{SessionID: sessionID, Phase: "released", Agent: protocol.Ptr(session.Agent), Kind: protocol.Ptr(session.Kind), Profile: protocol.Ptr(profile), Conversation: protocol.Ptr(released)}); err != nil {
 				d.logf("machine close release: %v", err)
 			}
 			endRelease()
@@ -3389,7 +3391,7 @@ func (d *Daemon) stopHookReported(msg *protocol.StopMessage) {
 
 	if monitor != nil {
 		target, _ := monitor.TitleTarget()
-		native := d.adapterOf(target.Agent, d.kindOf(monitor.Session(), target.Agent)).Conversations().IDFromPath(msg.TranscriptPath)
+		native := d.adapterOf(target.Agent, d.kindOf(monitor.Session())).Conversations().IDFromPath(msg.TranscriptPath)
 		if native != "" {
 			monitor.ProposeConversation(sessionmonitor.ConversationObservation{NativeID: native, TranscriptPath: msg.TranscriptPath}, sessionmonitor.ConversationObserved, "", "")
 		}

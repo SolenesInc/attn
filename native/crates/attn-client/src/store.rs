@@ -855,13 +855,13 @@ impl Store {
                     &a.session_id,
                     &a.ask_id,
                     &a.move_check,
-                    a.chat_sign_in.as_ref().map(|s| (&s.agent, &s.provider)),
+                    a.chat_sign_in.as_ref().map(|s| &s.agent),
                 ) == (
                     &b.terminal_id,
                     &b.session_id,
                     &b.ask_id,
                     &b.move_check,
-                    b.chat_sign_in.as_ref().map(|s| (&s.agent, &s.provider)),
+                    b.chat_sign_in.as_ref().map(|s| &s.agent),
                 )
             };
             if facts.held_terminals.len() == held.len()

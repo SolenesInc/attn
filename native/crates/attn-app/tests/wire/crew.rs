@@ -2122,6 +2122,7 @@ fn a_conflicting_launch_edit_takes_in_what_changed_elsewhere_keeps_what_the_user
         sets(&world)[1],
         json!({"expected_revision": 8, "agent": "codex", "model": "gpt-6-luna", "effort": "high"})
     );
+    assert!(world.daemon.sent_of("crew_set")[1].get("kind").is_none());
     assert_eq!(launch_status(&world).as_deref(), Some("Saved"));
 
     open_route(&mut world, "Crew launch model");
@@ -2178,6 +2179,7 @@ fn a_harness_pick_writes_one_selection_and_close_stays_available_while_it_saves(
     );
     assert!(enabled(&world, "crew.close"));
     let write = world.daemon.sent_of("crew_set").remove(0);
+    assert_eq!(write["kind"], "terminal");
     world.daemon.reply_to(
         &write,
         CrewSetResultMessage {
@@ -2465,7 +2467,7 @@ fn a_sign_in_started_in_the_crew_picker_runs_on_after_it_closes_until_it_is_left
     open_route(&mut world, "Crew launch model");
     click(&mut world, "settings.route-picker.source.opencode.script");
     assert_eq!(sent(&world, "chat_sign_in").len(), 1);
-    shell_bound_for(&mut world, None, "script");
+    shell_bound_for(&mut world, None);
     press(&mut world, Key::Escape);
     assert!(!picker_open(&world));
     roster_push(&mut world, vec![member("keel", 2)]);

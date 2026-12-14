@@ -19,12 +19,6 @@ import (
 	"time"
 )
 
-// ClaudeChat is the chat harness the fake claude-agent-acp answers for.
-const ClaudeChat = Harness("claude-chat")
-
-// CodexChat is the chat harness the fake codex-acp answers for.
-const CodexChat = Harness("codex-chat")
-
 // CodexACPAgentName is the fake codex-acp: the scripted ACP agent, answering initialize and session/new with the lines the ACP spike recorded from codex-acp 2.13.0, and the prompt "signed-out" with the failed turn it
 // recorded. No other Codex turn was recorded, so other prompts get the scripted answers.
 const CodexACPAgentName = "codex-acp"

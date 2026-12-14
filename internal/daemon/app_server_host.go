@@ -202,9 +202,6 @@ func (h hostSessions) BeginLaunch(id harness.SessionID, owner, run, route string
 
 func (h hostSessions) Get(id harness.SessionID) *protocol.Session { return h.d.store.Get(id) }
 func (h hostSessions) List() []*protocol.Session                  { return h.d.store.List("") }
-func (h hostSessions) Holding(conversation string) []harness.SessionID {
-	return append(h.d.store.OpenSessionsHolding(conversation), h.d.chatsHolding(conversation)...)
-}
 func (h hostSessions) Holder(profile, conversation string) harness.SessionID {
 	return h.d.store.OpenSessionHolding(profile, conversation)
 }
@@ -222,9 +219,9 @@ func (h hostSessions) Resolve(ref, profile string) (harness.SessionID, error) {
 	}
 	return match.ID(), nil
 }
-func (h hostSessions) Lifetime(id harness.SessionID) (harness.ID, harness.Lifetime) {
-	agent, _, lifetime := h.d.store.SessionLifetime(id)
-	return harness.ID(agent), lifetime
+func (h hostSessions) Lifetime(id harness.SessionID) (harness.ID, harness.Kind, harness.Lifetime) {
+	agent, kind, lifetime := h.d.store.SessionLifetime(id)
+	return harness.ID(agent), kind, lifetime
 }
 func (h hostSessions) Conversation(id harness.SessionID) string { return h.d.serverConversation(id) }
 func (h hostSessions) Hidden(id harness.SessionID) bool         { return h.d.hidden(id) }

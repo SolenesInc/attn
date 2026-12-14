@@ -234,7 +234,7 @@ func (d *Daemon) startSessionMonitorFrom(sessionID, previousID protocol.SessionI
 	d.reportTerminalTitle(sessionID)
 	driver := monitor.RunRecord()
 	if driver.ID != "" && driver.Route == "" {
-		if route, ok := d.runRoute(harness.SessionFacts{Session: sessionID, Harness: d.agentOf(sessionID), Kind: d.kindOf(sessionID, d.agentOf(sessionID)), Run: driver.ID, RunOwner: driver.Owner}); ok {
+		if route, ok := d.runRoute(harness.SessionFacts{Session: sessionID, Harness: d.agentOf(sessionID), Kind: d.kindOf(sessionID), Run: driver.ID, RunOwner: driver.Owner}); ok {
 			monitor.ResolveRoute(driver.Owner, driver.ID, route)
 		}
 	}
@@ -410,7 +410,7 @@ func (h monitorHost) PlaceInput(ctx context.Context, terminal harness.TerminalID
 }
 
 func (h monitorHost) Conversation(facts harness.SessionFacts) harness.Conversation {
-	facts.Kind = h.daemon.kindOf(facts.Session, facts.Harness)
+	facts.Kind = h.daemon.kindOf(facts.Session)
 	conversation := h.daemon.conversationFor(facts)
 	if facts.Lifetime == harness.InServer || facts.RunOwner == "" || facts.Run == "" || facts.Route != "direct" || facts.Conversation == "" {
 		return conversation
@@ -438,7 +438,7 @@ func (c pluginCompaction) Compact(ctx context.Context, in harness.Input) harness
 }
 
 func (h monitorHost) Adapter(session harness.SessionID, agent harness.ID) harness.Adapter {
-	return h.daemon.adapterOf(agent, h.daemon.kindOf(session, agent))
+	return h.daemon.adapterOf(agent, h.daemon.kindOf(session))
 }
 
 func (h monitorHost) LocateTranscript(ref harness.ConversationRef) string {

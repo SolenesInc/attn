@@ -35,19 +35,20 @@ const ChiefAlias = "chief"
 const HarnessDefaultModel = "default"
 
 type Member struct {
-	ID             string             `json:"id"`
-	Key            who.MemberKey      `json:"-"`
-	Name           string             `json:"-"`
-	ProfileID      string             `json:"-"`
-	Retired        bool               `json:"-"`
-	Chief          bool               `json:"-"`
-	Home           string             `json:"home_dir,omitempty"`
-	CWD            string             `json:"cwd"`
-	Agent          string             `json:"agent"`
-	Model          string             `json:"model"`
-	Effort         string             `json:"effort"`
-	AwarenessDirs  []string           `json:"awareness_dirs"`
-	BindingSession protocol.SessionID `json:"binding_session"`
+	ID             string               `json:"id"`
+	Key            who.MemberKey        `json:"-"`
+	Name           string               `json:"-"`
+	ProfileID      string               `json:"-"`
+	Retired        bool                 `json:"-"`
+	Chief          bool                 `json:"-"`
+	Home           string               `json:"home_dir,omitempty"`
+	CWD            string               `json:"cwd"`
+	Agent          string               `json:"agent"`
+	Kind           protocol.SessionKind `json:"kind,omitempty"`
+	Model          string               `json:"model"`
+	Effort         string               `json:"effort"`
+	AwarenessDirs  []string             `json:"awareness_dirs"`
+	BindingSession protocol.SessionID   `json:"binding_session"`
 
 	LetterFile       string             `json:"letter_file"`
 	LetterSession    protocol.SessionID `json:"letter_session"`
@@ -89,6 +90,14 @@ func (m Member) CharterPath(dataRoot string) string {
 // Harness is the harness the member's days run on, or "" before the user picks one.
 func (m Member) Harness() string {
 	return strings.TrimSpace(strings.ToLower(m.Agent))
+}
+
+// SessionKind is the kind of session the member's days run in.
+func (m Member) SessionKind() protocol.SessionKind {
+	if m.Kind == "" {
+		return protocol.SessionKindTerminal
+	}
+	return m.Kind
 }
 
 func (m Member) FiledLetterFor(sessionID protocol.SessionID) (string, bool) {

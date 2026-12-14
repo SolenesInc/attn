@@ -16,11 +16,11 @@ import (
 func (h *handler) reportUsage(ctx context.Context) {
 	marks, err := h.c.log.Marks(ctx, math.MaxInt64)
 	if err != nil {
-		h.c.h.host.Logf("%s: chat %s: read what its runs spent: %v", h.c.h.def.ID, h.c.id, err)
+		h.c.h.host.Logf("%s: chat %s: read what its runs spent: %v", h.c.h.def.ID(), h.c.id, err)
 		return
 	}
 	if spent := spentBy(marks.Entries); len(spent) > 0 {
-		h.c.h.host.Events().Usage(h.c.id, h.c.h.def.ID, true, spent)
+		h.c.h.host.Events().Usage(h.c.id, h.c.h.def.ID(), true, spent)
 	}
 }
 
@@ -79,6 +79,6 @@ func (h *handler) reportTool(call chatlog.Call) {
 		return
 	}
 	if err := h.c.h.host.Events().Tool(h.c.id, use); err != nil {
-		h.c.h.host.Logf("%s: chat %s: record what call %s did: %v", h.c.h.def.ID, h.c.id, call.Name, err)
+		h.c.h.host.Logf("%s: chat %s: record what call %s did: %v", h.c.h.def.ID(), h.c.id, call.Name, err)
 	}
 }

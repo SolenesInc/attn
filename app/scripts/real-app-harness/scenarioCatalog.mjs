@@ -2,7 +2,7 @@ export const scenarioCatalog = [
   {
     id: 'native-acp-chat',
     runnerId: 'NATIVE-ACP-CHAT',
-    label: 'A Claude chat over ACP starts from the launcher and is talked to from its tile, all by keyboard: the model chord picks the model and effort before the first turn, which runs on them, words sent while it works steer it, Escape stops the run, and the continue chord runs it again',
+    label: 'A chat on Claude Code over ACP is talked to from its tile, all by keyboard: the model chord picks the model and effort before the first turn, which runs on them, words sent while it works steer it, Escape stops the run, and the continue chord runs it again',
     command: ['node', 'scripts/real-app-harness/scenario-native-acp-chat.mjs'],
   },
   {

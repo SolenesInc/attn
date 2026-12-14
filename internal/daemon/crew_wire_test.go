@@ -148,7 +148,7 @@ func giveImportedMemberAHarness(t *testing.T, cli *client.Client, member string)
 
 func setCrew(t *testing.T, cli *client.Client, member string, change protocol.CrewSetMessage) protocol.CrewMember {
 	t.Helper()
-	set, err := cli.CrewSet(member, change.Cwd, change.Agent, change.Model, change.Effort, change.AwarenessDirs)
+	set, err := cli.CrewSetMessage(protocol.CrewSetMessage{Member: member, Cwd: change.Cwd, Agent: change.Agent, Kind: change.Kind, Model: change.Model, Effort: change.Effort, AwarenessDirs: change.AwarenessDirs})
 	if err != nil {
 		t.Fatalf("crew set %s: %v", member, err)
 	}

@@ -492,6 +492,7 @@ fn advisor_choice(state: &State, f: &Form) -> Option<Choice> {
         state,
         "",
         &f.agent,
+        crate::harness::catalog::TERMINAL_KIND,
         takes.discovery && !overridden(state, f),
     );
     let mut ids = vec![String::new()];

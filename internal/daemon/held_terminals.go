@@ -94,7 +94,7 @@ func (h terminalHolder) String() string {
 	case h.moveCheck != "":
 		return "held by the " + h.moveCheck + " check of a home move"
 	default:
-		return "held by the sign-in to " + h.chatSignIn.Provider + " of " + h.chatSignIn.Agent
+		return "held by the sign-in to " + h.chatSignIn.Agent
 	}
 }
 

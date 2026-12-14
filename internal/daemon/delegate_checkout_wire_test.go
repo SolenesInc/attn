@@ -252,15 +252,15 @@ func TestADelegateStillBootingHoldsItsCheckoutAgainstAnother(t *testing.T) {
 }
 
 func TestARunningChatHoldsItsCheckoutAgainstAnotherDelegation(t *testing.T) {
-	w := newWorld(t, fakeagent.ClaudeChat)
+	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "chat_agents_enabled", "true")
 	repo := newRepo(t, "shop")
-	chat := w.Spawn(app, fakeagent.ClaudeChat, repo)
+	chat := w.Spawn(app, fakeagent.Claude, repo)
 	testworld.AwaitSession(app, chat, func(s protocol.Session) bool { return s.Launch == nil && s.State == protocol.SessionStateIdle })
 
 	second := delegateCheckoutAt(repo, &protocol.DelegateCheckout{Kind: protocol.DelegateCheckoutKindReuse, Branch: "main"})
-	second.Agent = protocol.Ptr(string(fakeagent.ClaudeChat))
+	second.Agent = protocol.Ptr(string(fakeagent.Claude))
 	if result, err := cli.Delegate(second); err == nil || !strings.Contains(err.Error(), "checkout "+repo+" is used by active Attn session "+chat) {
 		t.Errorf("delegating into the checkout a chat runs in = %+v, %v; want it refused", result, err)
 	}

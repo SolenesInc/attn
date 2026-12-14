@@ -347,3 +347,45 @@ fn a_handover_with_no_harness_to_suggest_names_none_and_starts_nothing_until_one
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["agent"], "codex");
 }
+
+#[test]
+fn a_handover_to_a_harness_that_runs_only_in_chats_starts_a_chat() {
+    let unnamed = SeedContinuation {
+        agent: String::new(),
+        ..placed()
+    };
+    let mut world = opened(vec![continued(unnamed)], |r| Some(handed_over(r)));
+    let adapter = attn_protocol::HarnessAdapter {
+        offered: true,
+        installation: "installed".into(),
+        ..attn_protocol::HarnessAdapter::default()
+    };
+    world.daemon.emit(attn_protocol::HarnessCatalogMessage {
+        harnesses: vec![
+            attn_protocol::Harness {
+                id: "claude".into(),
+                name: "Claude Code".into(),
+                terminal: Some(adapter.clone()),
+                chat: Some(adapter.clone()),
+                ..attn_protocol::Harness::default()
+            },
+            attn_protocol::Harness {
+                id: "opencode".into(),
+                name: "OpenCode".into(),
+                chat: Some(adapter),
+                ..attn_protocol::Harness::default()
+            },
+        ],
+        ..attn_protocol::HarnessCatalogMessage::new()
+    });
+    world.settle();
+
+    click(&mut world, "Handover");
+    press(&mut world, "garden.handover.agent.opencode");
+    press(&mut world, "garden.handover.send");
+
+    let sent = world.daemon.sent_of("delegate");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["agent"], "opencode");
+    assert_eq!(sent[0]["kind"], "chat");
+}

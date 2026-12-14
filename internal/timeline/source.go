@@ -176,7 +176,7 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 	}
 	state.Tokens = nonzero(tokens)
 	if m := v.model; m != nil {
-		state.Model = &protocol.ChatModelSelection{Provider: m.Provider, Model: optional(m.ID), Effort: optional(m.Effort)}
+		state.Model = &protocol.ChatModelSelection{Harness: m.Harness, Model: optional(m.ID), Effort: optional(m.Effort)}
 	}
 	if v.contextAt > v.compactedAt && v.context > 0 {
 		state.Context = nonzero(v.context)

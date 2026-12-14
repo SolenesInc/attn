@@ -353,10 +353,17 @@ impl Slot {
         &self,
         preferences: &DelegationPreferences,
         route: Route,
+        harnesses: &[attn_protocol::Harness],
     ) -> Option<DelegationPreferences> {
-        self.selection(preferences)?;
+        let kept = self.selection(preferences)?;
+        let kind = if kept.harness == route.harness {
+            kept.kind.clone()
+        } else {
+            crate::harness::catalog::launch_kind(harnesses, &route.harness)
+        };
         let selection = DelegationSelection {
             harness: route.harness,
+            kind,
             model: route.model,
             effort: route.effort,
         };

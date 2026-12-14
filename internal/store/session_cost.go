@@ -2,8 +2,9 @@ package store
 
 import (
 	"encoding/json"
-	"github.com/victorarias/attn/internal/sessioncost"
 	"strings"
+
+	"github.com/victorarias/attn/internal/sessioncost"
 )
 
 type SessionCostObservation struct {

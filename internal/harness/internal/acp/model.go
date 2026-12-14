@@ -58,7 +58,7 @@ func (c config) offers(category, value string) bool {
 
 // model is what the agent runs on, as a chat's model notice names it.
 func (h *Harness) model(c config) chatlog.Model {
-	return chatlog.Model{Provider: h.providerID(), ID: c.current(acpconn.CategoryModel), Effort: c.current(acpconn.CategoryThoughtLevel)}
+	return chatlog.Model{Harness: h.def.ID(), ID: c.current(acpconn.CategoryModel), Effort: c.current(acpconn.CategoryThoughtLevel)}
 }
 
 // chatModel is the model of the chat's newest model notice, or nil before its agent first said what it runs on.
@@ -89,7 +89,7 @@ func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort 
 		return "", err
 	}
 	if offered := configOf(head.AgentConfig); model != "" && offered.option(acpconn.CategoryModel) != nil && !offered.offers(acpconn.CategoryModel, model) {
-		return "", fmt.Errorf("%s offers no model %q", h.def.DisplayName, model)
+		return "", fmt.Errorf("%s offers no model %q", h.def.Harness.DisplayName, model)
 	}
 	if model == "" {
 		now, err := chatModel(ctx, c.log)
@@ -104,7 +104,7 @@ func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort 
 	if err != nil {
 		return "", err
 	}
-	asked := chatlog.Notice{Event: chatlog.NoticeModel, Author: ptr(author(harness.VoiceUser)), Model: &chatlog.Model{Provider: h.providerID(), ID: model, Effort: effort, Asked: true}, At: c.now()}
+	asked := chatlog.Notice{Event: chatlog.NoticeModel, Author: ptr(author(harness.VoiceUser)), Model: &chatlog.Model{Harness: h.def.ID(), ID: model, Effort: effort, Asked: true}, At: c.now()}
 	if _, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: pick, Data: asked}}}); err != nil {
 		return "", err
 	}
@@ -128,7 +128,7 @@ func (h *Harness) askLaunchModel(ctx context.Context, c *chat, req harness.Launc
 	if err != nil || current != nil {
 		return err
 	}
-	asked := chatlog.Notice{Event: chatlog.NoticeModel, Model: &chatlog.Model{Provider: h.providerID(), ID: req.Options.Model, Effort: req.Options.Effort, Asked: true}}
+	asked := chatlog.Notice{Event: chatlog.NoticeModel, Model: &chatlog.Model{Harness: h.def.ID(), ID: req.Options.Model, Effort: req.Options.Effort, Asked: true}}
 	_, err = c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: "model/launch/" + req.Lifecycle, Data: asked}}})
 	return err
 }
@@ -141,9 +141,9 @@ func (h *Harness) Models(ctx context.Context) (harness.Models, error) {
 		err = errSignIn
 	}
 	if err != nil {
-		return harness.Models{}, fmt.Errorf("ask %s for its models: %w", h.def.DisplayName, err)
+		return harness.Models{}, fmt.Errorf("ask %s for its models: %w", h.def.Harness.DisplayName, err)
 	}
-	return harness.Models{List: h.catalog(p.config), Detail: "Models " + h.def.DisplayName + " offers a new chat."}, nil
+	return harness.Models{List: h.catalog(p.config), Detail: "Models " + h.def.Harness.DisplayName + " offers a new chat."}, nil
 }
 
 var errSignIn = errors.New("it asks you to sign in first")
@@ -179,7 +179,7 @@ const probeTripwire = 30 * time.Second
 const probeTimer stepclock.Name = "acp-probe"
 
 func (h *Harness) probe(ctx context.Context) (probed, error) {
-	executable, err := h.host.Executable(h.def.ID, harness.Chat, h.def.Executable, "")
+	executable, err := h.host.Executable(h.def.ID(), harness.Chat, h.def.Executable, "")
 	if err != nil {
 		return probed{}, err
 	}
@@ -319,7 +319,7 @@ func (h *Harness) catalog(offered config) []protocol.HarnessModel {
 	list := make([]protocol.HarnessModel, 0, len(models.Options))
 	for _, m := range models.Options {
 		list = append(list, protocol.HarnessModel{
-			Harness:       h.def.ID,
+			Harness:       h.def.ID(),
 			Provider:      h.providerID(),
 			ID:            m.Value,
 			Family:        protocol.Ptr(m.Value),

@@ -1,8 +1,9 @@
 package store
 
 import (
-	"github.com/victorarias/attn/internal/sessioncost"
 	"strings"
+
+	"github.com/victorarias/attn/internal/sessioncost"
 )
 
 const legacyLongContextPromptTokens = 272_000

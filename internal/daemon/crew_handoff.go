@@ -241,10 +241,10 @@ func (d *Daemon) crewSuccessorSpawn(member crew.Member, session *protocol.Sessio
 	spawnMsg.Label = protocol.Ptr(member.Name)
 	spawnMsg.InitialPrompt = protocol.Ptr(prompts.RenderText("crew", "successor", nil))
 	previousAgent := spawnMsg.Agent
-	spawnMsg.Agent = member.Harness()
-	spawnMsg.Model = d.crewStartModel(member, spawnMsg.Agent)
-	spawnMsg.Effort = d.crewStartEffort(member, spawnMsg.Agent)
-	if !strings.EqualFold(previousAgent, spawnMsg.Agent) {
+	spawnMsg.Agent, spawnMsg.Kind = member.Harness(), protocol.Ptr(member.SessionKind())
+	spawnMsg.Model = d.crewStartModel(member, spawnMsg.Agent, member.SessionKind())
+	spawnMsg.Effort = d.crewStartEffort(member, spawnMsg.Agent, member.SessionKind())
+	if !strings.EqualFold(previousAgent, spawnMsg.Agent) || session.Kind != member.SessionKind() {
 		spawnMsg.Executable = nil
 		policy.unattendedLaunch = launchcontract.UnattendedLaunchSpec{}
 	}

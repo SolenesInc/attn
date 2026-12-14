@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -19,13 +20,15 @@ import (
 )
 
 type AgentLaunch struct {
-	Context              hooks.Launch
-	AwarenessDirs        []string
-	InitialPrompt        string
-	Lifetime             harness.Lifetime
-	PreviousLifetime     harness.Lifetime
-	Profile              string
-	Owner                string
+	Context          hooks.Launch
+	AwarenessDirs    []string
+	InitialPrompt    string
+	Lifetime         harness.Lifetime
+	PreviousLifetime harness.Lifetime
+	Profile          string
+	Owner            string
+	// Kind is the kind of session the launch runs.
+	Kind                 harness.Kind
 	Monitor              sessionmonitor.Launch
 	InstallWorkflowSkill bool
 	RequireWorkflowSkill bool
@@ -55,13 +58,12 @@ func decodeAgentLaunch(raw *string) (*AgentLaunch, error) {
 	return &launch, nil
 }
 
-func (d *Daemon) agentLaunchContext(sessionID protocol.SessionID, agent string) (*AgentLaunch, error) {
-	kind := d.kindOf(sessionID, agent)
+func (d *Daemon) agentLaunchContext(sessionID protocol.SessionID, agent string, kind harness.Kind) (*AgentLaunch, error) {
 	launch, awareness, err := d.prepareLaunchContext(sessionID, !d.signalsOf(protocol.SessionAgent(agent), kind).ReportsTools, d.carriesAgentTools(agent, kind))
 	if err != nil {
 		return nil, err
 	}
-	return &AgentLaunch{Context: launch, AwarenessDirs: awareness, Owner: d.harnessOf(agent).Owner}, nil
+	return &AgentLaunch{Context: launch, AwarenessDirs: awareness, Owner: d.harnessOf(agent).Owner, Kind: kind}, nil
 }
 
 func (d *Daemon) prepareMachineAgent(ctx context.Context, sessionID protocol.SessionID, opts *ptybackend.SpawnOptions, launch *AgentLaunch, reload bool) error {
@@ -74,7 +76,7 @@ func (d *Daemon) prepareMachineAgent(ctx context.Context, sessionID protocol.Ses
 		}
 	}
 	req := launchRequestOf(sessionID, *opts, launch, reload)
-	command, err := d.adapterOf(opts.Agent, d.kindOf(sessionID, opts.Agent)).Launch(ctx, req)
+	command, err := d.adapterOf(opts.Agent, launch.Kind).Launch(ctx, req)
 	if err != nil {
 		d.abortLaunch(sessionID)
 		return err
@@ -236,7 +238,10 @@ func (d *Daemon) readConversationReadiness(ctx context.Context, msg protocol.Con
 	if msg.Conversation == "" {
 		return protocol.ConversationReadinessResult{}, nil
 	}
-	a := h.Adapter(h.NewSessionKind())
+	a, err := d.adapter(h.ID, msg.Kind)
+	if err != nil {
+		return protocol.ConversationReadinessResult{}, err
+	}
 	if a.Facts().Recovery == harness.ByServer {
 		return protocol.ConversationReadinessResult{Known: true, Ready: true}, nil
 	}
@@ -264,8 +269,8 @@ func (d *Daemon) readConversationReadiness(ctx context.Context, msg protocol.Con
 	return protocol.ConversationReadinessResult{Known: true, Ready: ready}, nil
 }
 
-func (d *Daemon) placedConversationReadiness(session protocol.SessionID, host, agent, profile, conversation string, restore bool) (protocol.ConversationReadinessResult, error) {
-	return Call[protocol.ConversationReadinessResult](context.Background(), d.router(), protocol.ConversationReadinessMessage{Cmd: protocol.CmdConversationReadiness, Host: host, Agent: agent, Conversation: conversation, Restore: restore, Profile: profile, Lifetime: protocol.ConversationLifetime(d.lifetime(session))})
+func (d *Daemon) placedConversationReadiness(session protocol.SessionID, host, agent string, kind harness.Kind, profile, conversation string, restore bool) (protocol.ConversationReadinessResult, error) {
+	return Call[protocol.ConversationReadinessResult](context.Background(), d.router(), protocol.ConversationReadinessMessage{Cmd: protocol.CmdConversationReadiness, Host: host, Agent: agent, Kind: kind, Conversation: conversation, Restore: restore, Profile: profile, Lifetime: protocol.ConversationLifetime(d.lifetime(session))})
 }
 
 func (d *Daemon) readAgentCatalog(ctx context.Context, msg protocol.AgentCatalogMessage) (protocol.AgentCatalogResult, error) {
@@ -275,7 +280,7 @@ func (d *Daemon) readAgentCatalog(ctx context.Context, msg protocol.AgentCatalog
 	}
 	result := protocol.AgentCatalogResult{Machine: name, Harnesses: d.delegationHarnesses()}
 	if agent := protocol.Deref(msg.ModelsFor); agent != "" {
-		catalog, err := d.harnessModels(ctx, agent, d.newSessionKind(agent), protocol.Deref(msg.RefreshModels))
+		catalog, err := d.harnessModels(ctx, agent, cmp.Or(protocol.Deref(msg.ModelsKind), harness.Terminal), protocol.Deref(msg.RefreshModels))
 		if err != nil {
 			return result, err
 		}
@@ -297,13 +302,13 @@ func (d *Daemon) handleAgentCatalogWS(client *wsClient, msg *protocol.AgentCatal
 	})
 }
 
-func (d *Daemon) requireCatalogAgent(ctx context.Context, host, agent, explicit string, startsSession bool) error {
+func (d *Daemon) requireCatalogAgent(ctx context.Context, host, agent string, kind harness.Kind, explicit string, startsSession bool) error {
 	catalog, err := Call[protocol.AgentCatalogResult](ctx, d.router(), protocol.AgentCatalogMessage{Cmd: protocol.CmdAgentCatalog, Host: host})
 	if err != nil {
 		return err
 	}
 	i := slices.IndexFunc(catalog.Harnesses, func(h protocol.Harness) bool { return h.ID == agent })
-	if listed := i >= 0; listed && (catalog.Harnesses[i].Adapter(d.newSessionKind(agent)).Available() || explicit != "") || !listed && !startsSession {
+	if listed := i >= 0; listed && (catalog.Harnesses[i].Adapter(kind).Available() || explicit != "") || !listed && !startsSession {
 		return nil
 	}
 	return fmt.Errorf("agent %q is not available on %s", agent, catalog.Machine)

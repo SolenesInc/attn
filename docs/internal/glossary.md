@@ -85,9 +85,19 @@ terminal                one PTY process, shown in a terminal tile or where
 │                      omitted on the wire when it runs on the home's machine
 └─ offline             its host is unreachable (bridge lost or refused);
                        typing is not sent
-harness                 the agent CLI: Claude Code, Codex, or one a plugin
-                        adds
-├─ adapter (1)          the code that implements attn's harness contract for it
+harness                 a vendor's agent program that attn runs: Claude Code,
+│                       Codex, agy, OpenCode, Pi, or one a plugin registers.
+│                       It says who the agent is: id, name, mark, account,
+│                       skills folder
+├─ adapter (1..2)       the code that runs the harness in one session kind:
+│  │                    the program, the launch options, how state is
+│  │                    reported, how attn's tools arrive. A harness has a
+│  │                    terminal adapter, a chat adapter, or both
+│  ├─ harness command (at most 1)  the command a chat adapter starts that
+│  │                    speaks ACP for its harness, such as claude-agent-acp
+│  └─ harness definition (at most 1)  the data that tells attn's ACP adapter
+│                       how to run the harness command: command, arguments,
+│                       environment
 └─ offered              enabled for new sessions (for a harness behind a
                         feature, turned on), whether installed or missing
 model                   the AI model a harness runs
@@ -97,13 +107,6 @@ link                    a connection attn holds to a harness besides its
                         terminal, such as the shared Codex app-server; a
                         session runs over the link its conversation runs on
                         now
-coding harness          a vendor's agent program that attn runs: Claude Code,
-│                       Codex, agy, OpenCode, Pi
-├─ harness command (1)  the command attn starts that speaks ACP for a coding
-│                       harness, such as claude-agent-acp
-└─ harness definition (1)  the data that tells attn how to run one harness
-                           command: harness id, name, command, arguments,
-                           environment. Each definition is one harness
 harness host            the one process on a machine, beside the PTY host,
 │                       that runs every chat's harness command, keeps their
 │                       pipes open, and writes each one's journal. It holds no
@@ -125,10 +128,12 @@ agent                   a harness that runs in a terminal or a chat, which the
    └─ unknown           attn cannot tell; it may be an error
 session                 attn's record of one conversation in one profile; like
                         one chat in a chat app's history
-├─ kind (1)             what draws the session: terminal, where the harness
-│                       draws its own UI in a terminal, or chat. It never
-│                       changes. A chat's conversation has server lifetime,
-│                       and a chat tile shows it
+├─ kind (1)             the session kind: terminal, where the harness draws
+│                       its own UI in a terminal, or chat, where attn draws a
+│                       timeline from its chat log. It never changes. It
+│                       decides the tile: a terminal tile or a chat tile. A
+│                       chat's conversation has server lifetime; a terminal's
+│                       has either lifetime
 ├─ short id (1)         ag- and 6 characters, computed from the session's id;
 │                       people and agents read and type it; like a short
 │                       commit hash

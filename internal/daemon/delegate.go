@@ -102,18 +102,23 @@ func truncateDelegationName(name string) string {
 	return strings.TrimRight(string(runes[:maxSessionNameRunes]), "-_. \t")
 }
 
-func delegationAgentName(sourceAgent string, requested *string) string {
-	if agent := harnessID(protocol.Deref(requested)); agent != "" {
-		return agent
+// delegationHarness is the harness and kind a delegation launches: the harness it names, else its caller's; the kind
+// it names, else its caller's with the caller's harness, else terminal.
+func delegationHarness(source *protocol.Session, agent *string, kind *protocol.SessionKind) (string, harness.Kind) {
+	named, asked := harnessID(protocol.Deref(agent)), protocol.Deref(kind)
+	if named == "" && source != nil && harnessID(source.Agent) != protocol.AgentShellValue {
+		named = harnessID(source.Agent)
+		if asked == "" {
+			asked = source.Kind
+		}
 	}
-	if agent := harnessID(sourceAgent); agent != protocol.AgentShellValue {
-		return agent
+	if asked == "" {
+		asked = harness.Terminal
 	}
-	return ""
+	return named, asked
 }
 
-func (d *Daemon) resolveDelegationAgent(sourceAgent string, requested *string) (string, error) {
-	agent := delegationAgentName(sourceAgent, requested)
+func (d *Daemon) resolveDelegationAgent(agent string, kind harness.Kind) (string, error) {
 	if agent == "" {
 		return "", fmt.Errorf("a delegation from a shell names its harness: pass --agent, %s", d.harnessChoices())
 	}
@@ -121,13 +126,17 @@ func (d *Daemon) resolveDelegationAgent(sourceAgent string, requested *string) (
 	if err != nil {
 		return "", err
 	}
-	if err := h.Accept(h.Adapter(h.NewSessionKind()).Facts(), harness.Request{InitialPrompt: true}); err != nil {
+	a, err := d.adapter(h.ID, kind)
+	if err != nil {
+		return "", err
+	}
+	if err := h.Accept(a.Facts(), harness.Request{InitialPrompt: true}); err != nil {
 		return "", err
 	}
 	return h.ID, nil
 }
 
-func (d *Daemon) validateHarnessModelEffort(agent, model, effort string) error {
+func (d *Daemon) validateHarnessModelEffort(agent string, kind harness.Kind, model, effort string) error {
 	if model == "" && effort == "" {
 		return nil
 	}
@@ -135,14 +144,14 @@ func (d *Daemon) validateHarnessModelEffort(agent, model, effort string) error {
 	if err != nil {
 		return err
 	}
-	return h.Accept(h.Adapter(h.NewSessionKind()).Facts(), harness.Request{Model: model != "", Effort: effort != ""})
+	return h.Accept(d.factsOrNone(h.ID, kind), harness.Request{Model: model != "", Effort: effort != ""})
 }
 
-func (d *Daemon) defaultDelegationEffort(agent, effort string) string {
+func (d *Daemon) defaultDelegationEffort(agent string, kind harness.Kind, effort string) string {
 	if effort != "" {
 		return effort
 	}
-	if h, err := d.harness(agent); err == nil && h.Adapter(h.NewSessionKind()).Facts().Options.EffortPin {
+	if d.factsOrNone(agent, kind).Options.EffortPin {
 		return "medium"
 	}
 	return ""
@@ -227,8 +236,8 @@ func (d *Daemon) createDelegationWorktree(protection foregroundCleanupProtection
 	return result.Path, true, nil
 }
 
-func (d *Daemon) spawnDelegatedRuntimeProtected(protection foregroundCleanupProtection, msg *resolvedDelegationLaunch, sessionID protocol.SessionID, profileID string, placement *launchPlacement, directory, name, agent, model, effort, seedID, seedTitle string, guidance string, tend func() error) (placementOutcome, error) {
-	initialPrompt, err := d.delegatedSeedPrompt(profileID, seedID, seedTitle, guidance, d.carriesAgentTools(agent, d.newSessionKind(agent)), msg)
+func (d *Daemon) spawnDelegatedRuntimeProtected(protection foregroundCleanupProtection, msg *resolvedDelegationLaunch, sessionID protocol.SessionID, profileID string, placement *launchPlacement, directory, name, agent string, kind harness.Kind, model, effort, seedID, seedTitle string, guidance string, tend func() error) (placementOutcome, error) {
+	initialPrompt, err := d.delegatedSeedPrompt(profileID, seedID, seedTitle, guidance, d.carriesAgentTools(agent, kind), msg)
 	if err != nil {
 		return placementOutcome{}, err
 	}
@@ -238,6 +247,7 @@ func (d *Daemon) spawnDelegatedRuntimeProtected(protection foregroundCleanupProt
 		Cwd:           directory,
 		ProfileID:     profileID,
 		Agent:         agent,
+		Kind:          protocol.Ptr(kind),
 		Host:          d.wireHost(protocol.Deref(msg.Host)),
 		Cols:          80,
 		Rows:          24,
@@ -277,6 +287,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 		msg.InstallWorkflowSkill, msg.RequireWorkflowSkill = cfg.WorkflowSkillEnabled, resolved.Builtin != nil
 		s := resolved.Selection
 		msg.Agent = &s.Harness
+		msg.Kind = protocol.Ptr(cmp.Or(protocol.Deref(s.Kind), harness.Terminal))
 		msg.Model = &s.Model
 		msg.Effort = &s.Effort
 		guidance = prompts.DelegationExecutionGuidance(resolved.RoleName, resolved.Instructions)
@@ -316,31 +327,30 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	if source == nil && existingSession == nil && msg.Agent == nil {
 		return nil, fmt.Errorf("source inheritance is unavailable; choose an agent directly or through a configured role/fallback")
 	}
-	sourceAgent := ""
-	if source != nil {
-		sourceAgent = source.Agent
-	} else if existingSession != nil {
-		sourceAgent = existingSession.Agent
+	caller := source
+	if caller == nil {
+		caller = existingSession
 	}
-	if named := delegationAgentName(sourceAgent, msg.Agent); named != "" {
+	named, kind := delegationHarness(caller, msg.Agent, msg.Kind)
+	if named != "" {
 		d.awaitHarness(named)
 	}
-	agent, err := d.resolveDelegationAgent(sourceAgent, msg.Agent)
+	agent, err := d.resolveDelegationAgent(named, kind)
 	if err != nil {
 		return nil, err
 	}
 	if builtinfacts.Has(agent) {
-		if err := d.requireCatalogAgent(context.Background(), protocol.Deref(msg.Host), agent, "", true); err != nil {
+		if err := d.requireCatalogAgent(context.Background(), protocol.Deref(msg.Host), agent, kind, "", true); err != nil {
 			return nil, err
 		}
 	}
 	model := strings.TrimSpace(protocol.Deref(msg.Model))
 	effort := strings.TrimSpace(strings.ToLower(protocol.Deref(msg.Effort)))
-	if err := d.validateHarnessModelEffort(agent, model, effort); err != nil {
+	if err := d.validateHarnessModelEffort(agent, kind, model, effort); err != nil {
 		return nil, err
 	}
 	if resolved == nil && msg.Effort == nil {
-		effort = d.defaultDelegationEffort(agent, effort)
+		effort = d.defaultDelegationEffort(agent, kind, effort)
 	}
 	if handover == nil && msg.Assignment.Kind != protocol.DelegateAssignmentKindNew {
 		seedID := strings.TrimSpace(protocol.Deref(msg.Plot))
@@ -403,7 +413,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 			if d.hasLaunch(sessionID) {
 				err = d.resumeDelegatedLaunchProtected(protection, sessionID, tend)
 			} else {
-				_, err = d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, existing.ProfileID, nil, existing.Directory, existing.Label, agent, model, effort, seedID, cmp.Or(msg.SeedTitle, existing.Label), guidance, tend)
+				_, err = d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, existing.ProfileID, nil, existing.Directory, existing.Label, agent, kind, model, effort, seedID, cmp.Or(msg.SeedTitle, existing.Label), guidance, tend)
 			}
 			if err != nil {
 				d.forgetLaunchWatch(sessionID, watch)
@@ -511,7 +521,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 
 	watch := d.watchLaunch(sessionID)
 	pausepoint.At(pausepoint.DelegationSpawning)
-	spawned, err := d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, profile.ID, placement, directory, name, agent, model, effort, seedID, seedTitle, guidance, tend)
+	spawned, err := d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, profile.ID, placement, directory, name, agent, kind, model, effort, seedID, seedTitle, guidance, tend)
 	if err != nil {
 		d.forgetLaunchWatch(sessionID, watch)
 		return nil, fmt.Errorf("spawn delegated session: %w", err)

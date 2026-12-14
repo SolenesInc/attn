@@ -67,7 +67,7 @@ func (d *Daemon) ensureEnabledWorkflowSkills() {
 func (d *Daemon) availableDelegationHarnesses() []string {
 	var harnesses []string
 	for _, harness := range d.delegationHarnesses() {
-		if harness.Adapter(d.newSessionKind(harness.ID)).Available() {
+		if harness.Available() {
 			harnesses = append(harnesses, harness.ID)
 		}
 	}

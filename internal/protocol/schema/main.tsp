@@ -1346,6 +1346,7 @@ model PullRequestCreatedMessage {
 
 model DelegationSelection {
   harness: string;
+  kind?: SessionKind; // Absent: terminal
   `model`: string; // Empty selects the harness default; empty harness is unconfigured.
   effort: string; // Empty preserves the harness default.
 }
@@ -1674,6 +1675,7 @@ model DelegateMessage {
   cwd_base?: string;
   checkout?: DelegateCheckout;
   agent?: string;
+  kind?: SessionKind; // With agent: absent is terminal. With neither: the caller's harness and kind
   label?: string;
   priority?: boolean;
   yolo_mode?: boolean;
@@ -3146,6 +3148,7 @@ model SpawnSessionMessage {
   profile_id: string;       // The profile the session belongs to; empty over WebSocket means the connection's selected profile. Refused before any side effect when it resolves to nothing or to a deleted profile
   placement?: SessionPlacement; // Absent places a new session on its current desktop and keeps an existing placement
   agent: string;            // Built-in ID, "shell", or registered plugin driver ID
+  kind?: SessionKind;       // The kind of session to launch; absent: the session's own, else terminal
   cols: int32;
   rows: int32;
   label?: string;
@@ -3203,7 +3206,6 @@ model SessionPlacement {
 // session whose terminal it holds.
 model ChatSignInPlace {
   agent: string;
-  provider: string;
 }
 
 model AttachSessionMessage {
@@ -4257,6 +4259,7 @@ model ConversationReadinessMessage {
   cmd: "conversation_readiness";
   host: string;
   agent: string;
+  kind: SessionKind;    // the kind of session the conversation runs in
   conversation: string;
   restore: boolean;
   profile: string;
@@ -4272,6 +4275,7 @@ model AgentCatalogMessage {
   cmd: "agent_catalog";
   host: string;
   models_for?: string;
+  models_kind?: SessionKind;           // the adapter of models_for whose models to list; absent: terminal
   refresh_models?: boolean;
   request_id?: string;
 }
@@ -4294,6 +4298,7 @@ model ReopenTarget {
   session_id: SessionID;
   cwd: string;
   agent: string;
+  kind: SessionKind;
   conversation: string;
   branch: string;
   repository: string;
@@ -4678,6 +4683,7 @@ model AgentLaunchCloseMessage {
   session_id: SessionID;
   phase: "prepare" | "cancel" | "drain" | "committed" | "released" | "notify";
   agent?: string;
+  kind?: SessionKind;   // the session's kind, with agent; absent: terminal
   driver?: string;
   terminal_id?: TerminalID;
   signal?: string;
@@ -9620,6 +9626,7 @@ model CrewMember {
   // Where the member's sessions launch; absent until one is recorded.
   cwd?: string;
   agent?: string;
+  kind?: SessionKind;  // The kind of session the member's days run in; absent: terminal
   // The model this member's days run on with its recorded harness. Absent takes
   // the configured default for the launch harness, then the crew fallback when
   // none is configured. A one-day agent override does not carry this model to
@@ -9780,6 +9787,7 @@ model CrewStartMessage {
   member: string;
   // The harness to launch; the daemon's default agent when absent.
   agent?: string;
+  kind?: SessionKind; // The kind of session to launch with agent; absent: terminal
   request_id?: string; // set by the WS frontend to correlate the result event
   // The profile the start is asked from. Absent over WebSocket means the
   // connection's selected profile. A member of another profile is refused.
@@ -10002,6 +10010,8 @@ model CrewSetMessage {
   // The harness the member's days run on. A member always has one, so an
   // empty string is refused.
   agent?: string;
+  // The kind of session the member's days run in. Absent with agent: terminal; absent alone: unchanged.
+  kind?: SessionKind;
   // The model the member's days run on. An empty string clears it back to the
   // configured harness default, then the crew fallback.
   `model`?: string;
@@ -10233,6 +10243,7 @@ model SessionLedgerEntry {
   conversation_pinned_at?: string;
   label: string;
   agent: string;
+  kind: SessionKind;
   directory: string;
   // The profile the session belongs to; a closed row keeps the profile it
   // closed in, even after that profile is deleted.
@@ -12263,7 +12274,7 @@ model ChatEndRow {
 enum ChatStatus { idle, working }
 
 model ChatModelSelection {
-  provider: string;
+  harness: string;                     // the harness whose model is selected
   `model`?: string;
   effort?: string;
 }
@@ -12333,6 +12344,7 @@ model ChatModelMessage {
   cmd: "chat_model";
   request_id: string;
   session_id: SessionID;
+  harness?: string;                    // the harness the model is of; absent: the chat's own
   `model`: string;
   effort?: string;
 }
@@ -12432,7 +12444,6 @@ model ChatSignInMessage {
   request_id: string;
   host: string;
   agent: string;
-  provider: string;
 }
 
 // Answers the sign-in flow: exited tells how its terminal command ended (true
@@ -12444,7 +12455,6 @@ model ChatSignInAnswerMessage {
   request_id: string;
   host: string;
   agent: string;
-  provider: string;
   flow: string;
   exited?: boolean;
   cancel?: boolean;
@@ -12468,7 +12478,6 @@ model ChatSignOutMessage {
   request_id: string;
   host: string;
   agent: string;
-  provider: string;
 }
 
 // Deletes the program of provider that attn downloaded for agent on host, one
@@ -12479,7 +12488,6 @@ model ChatRemoveMessage {
   request_id: string;
   host: string;
   agent: string;
-  provider: string;
 }
 
 enum ChatInstallPhase { downloading, verifying, succeeded, failed, cancelled }
@@ -12500,7 +12508,6 @@ model ChatInstallMessage {
   request_id: string;
   host: string;
   agent: string;
-  provider: string;
   cancel?: boolean;
 }
 model ChatInstallResult {

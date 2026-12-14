@@ -562,10 +562,12 @@ pub(crate) fn spawn_then(
     let session = id.clone();
     let started = crate::desktop::arrival::Shown::Session(id.clone());
     crate::desktop::arrival::expect_started(state, id.clone(), tx);
+    let kind = crate::harness::catalog::launch_kind(&state.facts.harnesses, &spawn.agent);
     let message = SpawnSessionMessage {
         id: id.clone(),
         cwd: spawn.path,
         agent: spawn.agent,
+        kind,
         placement: Some(SessionPlacement {
             desktop_id: Some(target.desktop.clone()),
             direction: Some(spawn.direction.wire().into()),

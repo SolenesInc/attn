@@ -178,9 +178,9 @@ func (k *Kit) Env() []string {
 		"ATTN_CODEX_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(Codex)),
 		"ATTN_CLAUDE_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, ScriptedACPAgentName),
 		"ATTN_CODEX_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, CodexACPAgentName),
-		"ATTN_AGY_EXECUTABLE=" + filepath.Join(k.cfg.Bin, "agy"),
-		"ATTN_OPENCODE_EXECUTABLE=" + filepath.Join(k.cfg.Bin, "opencode"),
-		"ATTN_PI_EXECUTABLE=" + filepath.Join(k.cfg.Bin, "pi-acp"),
+		"ATTN_AGY_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, "agy"),
+		"ATTN_OPENCODE_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, "opencode"),
+		"ATTN_PI_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, "pi-acp"),
 		"ATTN_WRAPPER_PATH=" + filepath.Join(k.cfg.Bin, attnName),
 	}
 }

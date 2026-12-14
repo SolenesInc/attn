@@ -93,7 +93,11 @@ func TestLauncherReadsRunOnTheNamedOutpost(t *testing.T) {
 		}
 		harnesses := map[string]bool{}
 		for _, h := range r.Catalog.Harnesses {
-			harnesses[h.ID] = h.Terminal.Available() || h.Chat.Available()
+			launched := h.Terminal
+			if launched == nil {
+				launched = h.Chat
+			}
+			harnesses[h.ID] = launched.Available()
 		}
 		return harnesses
 	}

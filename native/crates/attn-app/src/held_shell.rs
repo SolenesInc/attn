@@ -21,12 +21,8 @@ const SIGN_IN: &str = "chat.sign_in.terminal";
 pub(crate) enum Owner {
     /// The failed check named `check` of a home move to `machine`.
     MoveCheck { machine: String, check: String },
-    /// The sign-in to `provider` of the chat harness `agent` on `host`, empty for the home.
-    SignIn {
-        host: String,
-        agent: String,
-        provider: String,
-    },
+    /// The sign-in of the chat harness `agent` on `host`, empty for the home.
+    SignIn { host: String, agent: String },
 }
 
 impl Owner {
@@ -37,7 +33,6 @@ impl Owner {
             return Some(Owner::SignIn {
                 host: session.host.clone().unwrap_or_default(),
                 agent: sign_in.agent.clone(),
-                provider: sign_in.provider.clone(),
             });
         }
         let check = binding.move_check.clone()?;
@@ -54,11 +49,7 @@ impl Owner {
     pub(crate) fn terminal_key(&self) -> String {
         match self {
             Owner::MoveCheck { check, .. } => format!("{MOVE_CHECK}.{check}"),
-            Owner::SignIn {
-                host,
-                agent,
-                provider,
-            } => format!("{SIGN_IN}.{host}.{agent}.{provider}"),
+            Owner::SignIn { host, agent } => format!("{SIGN_IN}.{host}.{agent}"),
         }
     }
 
@@ -68,12 +59,9 @@ impl Owner {
                 move_check: Some(check.clone()),
                 ..SessionPlacement::default()
             },
-            Owner::SignIn {
-                agent, provider, ..
-            } => SessionPlacement {
+            Owner::SignIn { agent, .. } => SessionPlacement {
                 chat_sign_in: Some(ChatSignInPlace {
                     agent: agent.clone(),
-                    provider: provider.clone(),
                 }),
                 ..SessionPlacement::default()
             },
@@ -364,18 +352,13 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
         crate::settings::machines::fix::finished_cleanly(state, tx);
     }
     for (owner, exit) in finished {
-        if let Owner::SignIn {
-            host,
-            agent,
-            provider,
-        } = owner
-        {
-            let provider = crate::accounts::Provider {
-                host,
-                agent,
-                id: provider,
-            };
-            crate::accounts::shell_exited(state, provider, exit, tx);
+        if let Owner::SignIn { host, agent } = owner {
+            crate::accounts::shell_exited(
+                state,
+                crate::accounts::Harness { host, agent },
+                exit,
+                tx,
+            );
         }
     }
     changed

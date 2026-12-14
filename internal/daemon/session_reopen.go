@@ -32,6 +32,7 @@ type branchInspection struct {
 type sessionReopenVerdict struct {
 	SessionID      protocol.SessionID
 	Entry          *protocol.SessionLedgerEntry
+	Kind           harness.Kind
 	Execution      garden.Execution
 	Resume         string
 	Live           bool
@@ -92,7 +93,7 @@ func (v *sessionReopenVerdict) applyInspection(inspection protocol.ReopenInspect
 func (v *sessionReopenVerdict) machineTarget() protocol.ReopenTarget {
 	return protocol.ReopenTarget{
 		SessionID: v.SessionID, Conversation: v.Resume,
-		Cwd: v.Execution.Cwd, Agent: v.Execution.Agent, Branch: v.Execution.Branch,
+		Cwd: v.Execution.Cwd, Agent: v.Execution.Agent, Kind: v.Kind, Branch: v.Execution.Branch,
 		Repository: v.Execution.RepositoryRoot, RepositorySubdir: v.Execution.RepositorySubdir,
 	}
 }
@@ -135,7 +136,7 @@ func (d *Daemon) decideReopenPlace(
 	hasLaunchIntent bool,
 	gitView reopenGit,
 ) error {
-	conversation, conversationReason := d.reopenConversation(verdict.Execution, verdict.Resume, verdict.DirectoryState == directoryMissing)
+	conversation, conversationReason := d.reopenConversation(verdict.Execution, verdict.Kind, verdict.Resume, verdict.DirectoryState == directoryMissing)
 	if !hasLaunchIntent {
 		conversation = false
 		conversationReason = fmt.Sprintf("session %s has no saved launch contract, so its exact agent configuration cannot be restored", verdict.SessionID)
@@ -241,19 +242,24 @@ func (d *Daemon) branchMerged(sessionID protocol.SessionID, branch string) bool 
 	return false
 }
 
-func (d *Daemon) reopenConversation(execution garden.Execution, resumeID string, directoryMissing bool) (bool, string) {
+func (d *Daemon) reopenConversation(execution garden.Execution, kind harness.Kind, resumeID string, directoryMissing bool) (bool, string) {
 	if resumeID == "" {
 		return false, "no conversation id was saved for this session, so there is nothing to resume"
 	}
-	availability := d.conversationResumable(harness.ConversationRef{Harness: harness.ID(strings.TrimSpace(execution.Agent)), ID: resumeID, Dir: execution.Cwd, DirMissing: directoryMissing})
+	availability := d.conversationResumable(harness.ConversationRef{Harness: harness.ID(strings.TrimSpace(execution.Agent)), Session: execution.SessionID, ID: resumeID, Dir: execution.Cwd, DirMissing: directoryMissing}, kind)
 	return availability.Resumable, availability.Reason
 }
 
-func (d *Daemon) conversationResumable(ref harness.ConversationRef) harness.Availability {
+// resumableInItsSession checks ref with the adapter of the kind of session it names.
+func (d *Daemon) resumableInItsSession(ref harness.ConversationRef) harness.Availability {
+	return d.conversationResumable(ref, d.kindOf(ref.Session))
+}
+
+func (d *Daemon) conversationResumable(ref harness.ConversationRef, kind harness.Kind) harness.Availability {
 	if _, err := d.harness(string(ref.Harness)); err != nil {
 		return harness.Availability{Reason: fmt.Sprintf("agent %q is not installed here, so its conversation cannot be resumed", ref.Harness)}
 	}
-	return d.conversationsOf(ref).Check(context.Background(), []harness.ConversationRef{ref})[ref]
+	return d.adapterOf(ref.Harness, kind).Conversations().Check(context.Background(), []harness.ConversationRef{ref})[ref]
 }
 
 type sessionReopenOutcome struct {

@@ -12,26 +12,26 @@ func ChatProviders(app *Peer, host, agent string) map[string]protocol.ChatProvid
 	return chatProvidersAnswer(app, protocol.ChatProvidersMessage{Cmd: protocol.CmdChatProviders, RequestID: request, Host: host, Agent: agent, Refresh: protocol.Ptr(true)}, request)
 }
 
-// ChatSignOut signs out of provider and answers the providers as they are after it.
-func ChatSignOut(app *Peer, host, agent, provider string) map[string]protocol.ChatProvider {
+// ChatSignOut signs agent out and answers the providers as they are after it.
+func ChatSignOut(app *Peer, host, agent string) map[string]protocol.ChatProvider {
 	app.T.Helper()
 	request := uuid.NewString()
-	return chatProvidersAnswer(app, protocol.ChatSignOutMessage{Cmd: protocol.CmdChatSignOut, RequestID: request, Host: host, Agent: agent, Provider: provider}, request)
+	return chatProvidersAnswer(app, protocol.ChatSignOutMessage{Cmd: protocol.CmdChatSignOut, RequestID: request, Host: host, Agent: agent}, request)
 }
 
 // StartChatSignOut sends chat_sign_out and answers the daemon's reply as it came, with the sign-out the person runs
 // in a terminal when there is one.
-func StartChatSignOut(app *Peer, host, agent, provider string) protocol.ChatProvidersResultMessage {
+func StartChatSignOut(app *Peer, host, agent string) protocol.ChatProvidersResultMessage {
 	app.T.Helper()
 	request := uuid.NewString()
-	return providersReply(app, protocol.ChatSignOutMessage{Cmd: protocol.CmdChatSignOut, RequestID: request, Host: host, Agent: agent, Provider: provider}, request)
+	return providersReply(app, protocol.ChatSignOutMessage{Cmd: protocol.CmdChatSignOut, RequestID: request, Host: host, Agent: agent}, request)
 }
 
 // ChatRemove sends chat_remove and answers the daemon's reply as it came.
-func ChatRemove(app *Peer, host, agent, provider string) protocol.ChatProvidersResultMessage {
+func ChatRemove(app *Peer, host, agent string) protocol.ChatProvidersResultMessage {
 	app.T.Helper()
 	request := uuid.NewString()
-	return providersReply(app, protocol.ChatRemoveMessage{Cmd: protocol.CmdChatRemove, RequestID: request, Host: host, Agent: agent, Provider: provider}, request)
+	return providersReply(app, protocol.ChatRemoveMessage{Cmd: protocol.CmdChatRemove, RequestID: request, Host: host, Agent: agent}, request)
 }
 
 func providersReply(app *Peer, msg any, request string) protocol.ChatProvidersResultMessage {
@@ -52,11 +52,11 @@ func chatProvidersAnswer(app *Peer, msg any, request string) map[string]protocol
 	return providers
 }
 
-// StartChatSignIn starts signing in to provider and answers the daemon's reply as it came.
-func StartChatSignIn(app *Peer, host, agent, provider string) protocol.ChatSignInResultMessage {
+// StartChatSignIn starts signing agent in and answers the daemon's reply as it came.
+func StartChatSignIn(app *Peer, host, agent string) protocol.ChatSignInResultMessage {
 	app.T.Helper()
 	request := uuid.NewString()
-	return Request(app, protocol.ChatSignInMessage{Cmd: protocol.CmdChatSignIn, RequestID: request, Host: host, Agent: agent, Provider: provider},
+	return Request(app, protocol.ChatSignInMessage{Cmd: protocol.CmdChatSignIn, RequestID: request, Host: host, Agent: agent},
 		protocol.EventChatSignInResult, func(r protocol.ChatSignInResultMessage) bool { return r.RequestID == request })
 }
 
@@ -69,10 +69,10 @@ func AnswerChatSignIn(app *Peer, answer protocol.ChatSignInAnswerMessage) protoc
 
 // SendChatInstall sends chat_install without waiting for its answer, which comes only once the install ends, and
 // returns its request id for AwaitChatInstall.
-func SendChatInstall(app *Peer, host, agent, provider string, cancel bool) string {
+func SendChatInstall(app *Peer, host, agent string, cancel bool) string {
 	app.T.Helper()
 	request := uuid.NewString()
-	app.Send(protocol.ChatInstallMessage{Cmd: protocol.CmdChatInstall, RequestID: request, Host: host, Agent: agent, Provider: provider, Cancel: &cancel})
+	app.Send(protocol.ChatInstallMessage{Cmd: protocol.CmdChatInstall, RequestID: request, Host: host, Agent: agent, Cancel: &cancel})
 	return request
 }
 

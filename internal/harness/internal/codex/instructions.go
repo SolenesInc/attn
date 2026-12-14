@@ -49,7 +49,7 @@ func (h codexHarness) askSessionInstructions(ctx context.Context, target protoco
 	if session == nil {
 		return nil, &Error{Code: "session_not_found", Message: "The target session was not found"}
 	}
-	if session.Agent != codexID {
+	if session.Agent != codexID || session.Kind != harness.Terminal {
 		return nil, &Error{Code: "transcript_unavailable", Message: "The target transcript is unavailable"}
 	}
 	resumeID, path := sessions.StoredConversation(target)

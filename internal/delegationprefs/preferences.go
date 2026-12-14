@@ -1,6 +1,7 @@
 package delegationprefs
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -100,6 +101,7 @@ type Request struct {
 	Fallback bool
 	Revision *int
 	Harness  *string
+	Kind     *protocol.SessionKind
 	Model    *string
 	Effort   *string
 }
@@ -158,16 +160,22 @@ func Resolve(c Config, r Request) (Resolved, error) {
 		out.Builtin = role.Builtin
 		out.RoleIcon = role.Icon
 	}
-	ApplyOverrides(&out.Selection, r.Harness, r.Model, r.Effort)
+	ApplyOverrides(&out.Selection, r.Harness, r.Kind, r.Model, r.Effort)
 	if err := ValidateSelection(out.Selection, true); err != nil {
 		return out, err
 	}
 	return out, nil
 }
 
-func ApplyOverrides(s *Selection, harness, model, effort *string) {
-	if harness != nil && *harness != s.Harness {
-		*s = Selection{Harness: *harness}
+// ApplyOverrides changes s by what a caller names: another harness or kind starts a fresh selection, as another model
+// clears the effort.
+func ApplyOverrides(s *Selection, harness *string, kind *protocol.SessionKind, model, effort *string) {
+	if harness != nil && *harness != s.Harness || kind != nil && *kind != cmp.Or(protocol.Deref(s.Kind), protocol.SessionKindTerminal) {
+		next := Selection{Harness: s.Harness, Kind: kind}
+		if harness != nil {
+			next.Harness = *harness
+		}
+		*s = next
 	}
 	if model != nil && *model != s.Model {
 		s.Model = *model

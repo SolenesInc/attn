@@ -20,8 +20,8 @@ import (
 const codexLinkKind = "codex-app-server"
 
 func (r *codexShared) launchedShared(sessionID protocol.SessionID) bool {
-	agent, lifetime := r.host.Sessions().Lifetime(sessionID)
-	return lifetime == harness.InServer && agent == codexID
+	agent, kind, lifetime := r.host.Sessions().Lifetime(sessionID)
+	return lifetime == harness.InServer && agent == codexID && kind == harness.Terminal
 }
 
 func (r *codexShared) conversation(sessionID protocol.SessionID) string {

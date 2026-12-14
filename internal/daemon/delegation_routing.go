@@ -410,7 +410,7 @@ func (d *Daemon) delegationSelection(msg *protocol.DelegateMessage) (string, err
 	if err != nil {
 		return "", err
 	}
-	resolved, err := delegationprefs.Resolve(prompts.ExpandDelegationPreferences(cfg), delegationprefs.Request{Role: protocol.Deref(msg.Role), Choice: protocol.Deref(msg.Choice), Fallback: protocol.Deref(msg.Fallback), Harness: msg.Agent, Model: msg.Model, Effort: msg.Effort})
+	resolved, err := delegationprefs.Resolve(prompts.ExpandDelegationPreferences(cfg), delegationprefs.Request{Role: protocol.Deref(msg.Role), Choice: protocol.Deref(msg.Choice), Fallback: protocol.Deref(msg.Fallback), Harness: msg.Agent, Kind: msg.Kind, Model: msg.Model, Effort: msg.Effort})
 	if err != nil {
 		return "", err
 	}

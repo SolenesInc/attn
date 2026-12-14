@@ -191,7 +191,9 @@ fn write_route(state: &mut State, id: &str, route: Route, tx: &mut Tx) {
     let Some(preferences) = page_state(state).preferences.as_ref() else {
         return;
     };
-    if let Some(next) = Slot::parse(id).and_then(|slot| slot.with(preferences, route)) {
+    if let Some(next) =
+        Slot::parse(id).and_then(|slot| slot.with(preferences, route, &state.facts.harnesses))
+    {
         commit(state, next, tx);
     }
 }

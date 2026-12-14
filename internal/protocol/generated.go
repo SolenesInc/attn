@@ -92,6 +92,9 @@ type AgentCatalogMessage struct {
 	// ModelsFor corresponds to the JSON schema field "models_for".
 	ModelsFor *string `json:"models_for,omitempty,omitzero"`
 
+	// ModelsKind corresponds to the JSON schema field "models_kind".
+	ModelsKind *SessionKind `json:"models_kind,omitempty,omitzero"`
+
 	// RefreshModels corresponds to the JSON schema field "refresh_models".
 	RefreshModels *bool `json:"refresh_models,omitempty,omitzero"`
 
@@ -232,6 +235,9 @@ type AgentLaunchCloseMessage struct {
 
 	// Driver corresponds to the JSON schema field "driver".
 	Driver *string `json:"driver,omitempty,omitzero"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *SessionKind `json:"kind,omitempty,omitzero"`
 
 	// Phase corresponds to the JSON schema field "phase".
 	Phase interface{} `json:"phase"`
@@ -2951,9 +2957,6 @@ type ChatInstallMessage struct {
 	// Host corresponds to the JSON schema field "host".
 	Host string `json:"host"`
 
-	// Provider corresponds to the JSON schema field "provider".
-	Provider string `json:"provider"`
-
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 }
@@ -3007,6 +3010,9 @@ type ChatModelMessage struct {
 	// Effort corresponds to the JSON schema field "effort".
 	Effort *string `json:"effort,omitempty,omitzero"`
 
+	// Harness corresponds to the JSON schema field "harness".
+	Harness *string `json:"harness,omitempty,omitzero"`
+
 	// Model corresponds to the JSON schema field "model".
 	Model string `json:"model"`
 
@@ -3021,11 +3027,11 @@ type ChatModelSelection struct {
 	// Effort corresponds to the JSON schema field "effort".
 	Effort *string `json:"effort,omitempty,omitzero"`
 
+	// Harness corresponds to the JSON schema field "harness".
+	Harness string `json:"harness"`
+
 	// Model corresponds to the JSON schema field "model".
 	Model *string `json:"model,omitempty,omitzero"`
-
-	// Provider corresponds to the JSON schema field "provider".
-	Provider string `json:"provider"`
 }
 
 type ChatNoticeEvent string
@@ -3209,9 +3215,6 @@ type ChatRemoveMessage struct {
 	// Host corresponds to the JSON schema field "host".
 	Host string `json:"host"`
 
-	// Provider corresponds to the JSON schema field "provider".
-	Provider string `json:"provider"`
-
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 }
@@ -3331,9 +3334,6 @@ type ChatSignInAnswerMessage struct {
 	// Host corresponds to the JSON schema field "host".
 	Host string `json:"host"`
 
-	// Provider corresponds to the JSON schema field "provider".
-	Provider string `json:"provider"`
-
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 }
@@ -3347,9 +3347,6 @@ type ChatSignInMessage struct {
 
 	// Host corresponds to the JSON schema field "host".
 	Host string `json:"host"`
-
-	// Provider corresponds to the JSON schema field "provider".
-	Provider string `json:"provider"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -3366,9 +3363,6 @@ const ChatSignInPhaseWaiting ChatSignInPhase = "waiting"
 type ChatSignInPlace struct {
 	// Agent corresponds to the JSON schema field "agent".
 	Agent string `json:"agent"`
-
-	// Provider corresponds to the JSON schema field "provider".
-	Provider string `json:"provider"`
 }
 
 type ChatSignInResultMessage struct {
@@ -3397,9 +3391,6 @@ type ChatSignOutMessage struct {
 
 	// Host corresponds to the JSON schema field "host".
 	Host string `json:"host"`
-
-	// Provider corresponds to the JSON schema field "provider".
-	Provider string `json:"provider"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -4231,6 +4222,9 @@ type ConversationReadinessMessage struct {
 	// Host corresponds to the JSON schema field "host".
 	Host string `json:"host"`
 
+	// Kind corresponds to the JSON schema field "kind".
+	Kind SessionKind `json:"kind"`
+
 	// Lifetime corresponds to the JSON schema field "lifetime".
 	Lifetime ConversationLifetime `json:"lifetime"`
 
@@ -4780,6 +4774,9 @@ type CrewMember struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *SessionKind `json:"kind,omitempty,omitzero"`
+
 	// LaunchDesktop corresponds to the JSON schema field "launch_desktop".
 	LaunchDesktop *LaunchDesktopSetting `json:"launch_desktop,omitempty,omitzero"`
 
@@ -4952,6 +4949,9 @@ type CrewSetMessage struct {
 	// Home corresponds to the JSON schema field "home".
 	Home *string `json:"home,omitempty,omitzero"`
 
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *SessionKind `json:"kind,omitempty,omitzero"`
+
 	// LaunchDesktop corresponds to the JSON schema field "launch_desktop".
 	LaunchDesktop *string `json:"launch_desktop,omitempty,omitzero"`
 
@@ -5007,6 +5007,9 @@ type CrewStartMessage struct {
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *SessionKind `json:"kind,omitempty,omitzero"`
 
 	// Member corresponds to the JSON schema field "member".
 	Member string `json:"member"`
@@ -5197,6 +5200,9 @@ type DelegateMessage struct {
 
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *SessionKind `json:"kind,omitempty,omitzero"`
 
 	// Label corresponds to the JSON schema field "label".
 	Label *string `json:"label,omitempty,omitzero"`
@@ -5679,6 +5685,9 @@ type DelegationSelection struct {
 
 	// Harness corresponds to the JSON schema field "harness".
 	Harness string `json:"harness"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *SessionKind `json:"kind,omitempty,omitzero"`
 
 	// Model corresponds to the JSON schema field "model".
 	Model string `json:"model"`
@@ -12758,6 +12767,9 @@ type ReopenTarget struct {
 	// Cwd corresponds to the JSON schema field "cwd".
 	Cwd string `json:"cwd"`
 
+	// Kind corresponds to the JSON schema field "kind".
+	Kind SessionKind `json:"kind"`
+
 	// Repository corresponds to the JSON schema field "repository".
 	Repository string `json:"repository"`
 
@@ -16493,6 +16505,9 @@ type SessionLedgerEntry struct {
 	// IsWorktree corresponds to the JSON schema field "is_worktree".
 	IsWorktree *bool `json:"is_worktree,omitempty,omitzero"`
 
+	// Kind corresponds to the JSON schema field "kind".
+	Kind SessionKind `json:"kind"`
+
 	// Label corresponds to the JSON schema field "label".
 	Label string `json:"label"`
 
@@ -17733,6 +17748,9 @@ type SpawnSessionMessage struct {
 
 	// InitialPrompt corresponds to the JSON schema field "initial_prompt".
 	InitialPrompt *string `json:"initial_prompt,omitempty,omitzero"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *SessionKind `json:"kind,omitempty,omitzero"`
 
 	// Label corresponds to the JSON schema field "label".
 	Label *string `json:"label,omitempty,omitzero"`

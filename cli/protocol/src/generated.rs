@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "3ce6d2bc61b8";
+pub const PROTOCOL_VERSION: &str = "7a39ac72c18e";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -90,6 +90,8 @@ pub struct AgentCatalogMessage {
     pub host: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub models_for: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub models_kind: Option<SessionKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh_models: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -194,6 +196,8 @@ pub struct AgentLaunchCloseMessage {
     pub copy: Option<Vec<CopyRow>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub driver: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<SessionKind>,
     pub phase: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
@@ -2490,7 +2494,6 @@ pub struct ChatInstallMessage {
     pub cancel: Option<bool>,
     pub cmd: String,
     pub host: String,
-    pub provider: String,
     pub request_id: String,
 }
 
@@ -2538,6 +2541,8 @@ pub struct ChatModelMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
     pub model: String,
     pub request_id: String,
     pub session_id: SessionID,
@@ -2556,9 +2561,9 @@ impl ChatModelMessage {
 pub struct ChatModelSelection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
+    pub harness: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
-    pub provider: String,
 }
 pub type ChatNoticeEvent = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2699,7 +2704,6 @@ pub struct ChatRemoveMessage {
     pub agent: String,
     pub cmd: String,
     pub host: String,
-    pub provider: String,
     pub request_id: String,
 }
 
@@ -2819,7 +2823,6 @@ pub struct ChatSignInAnswerMessage {
     pub exited: Option<bool>,
     pub flow: String,
     pub host: String,
-    pub provider: String,
     pub request_id: String,
 }
 
@@ -2837,7 +2840,6 @@ pub struct ChatSignInMessage {
     pub agent: String,
     pub cmd: String,
     pub host: String,
-    pub provider: String,
     pub request_id: String,
 }
 
@@ -2854,7 +2856,6 @@ pub type ChatSignInPhase = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatSignInPlace {
     pub agent: String,
-    pub provider: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatSignInResultMessage {
@@ -2881,7 +2882,6 @@ pub struct ChatSignOutMessage {
     pub agent: String,
     pub cmd: String,
     pub host: String,
-    pub provider: String,
     pub request_id: String,
 }
 
@@ -3634,6 +3634,7 @@ pub struct ConversationReadinessMessage {
     pub cmd: String,
     pub conversation: String,
     pub host: String,
+    pub kind: SessionKind,
     pub lifetime: ConversationLifetime,
     pub profile: String,
     pub restore: bool,
@@ -4148,6 +4149,8 @@ pub struct CrewMember {
     pub home_dir: String,
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<SessionKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch_desktop: Option<LaunchDesktopSetting>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
@@ -4272,6 +4275,8 @@ pub struct CrewSetMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<SessionKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch_desktop: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch_desktop_name: Option<String>,
@@ -4325,6 +4330,8 @@ pub struct CrewStartMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<SessionKind>,
     pub member: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
@@ -4491,6 +4498,8 @@ pub struct DelegateMessage {
     pub fallback: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<SessionKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4853,6 +4862,8 @@ pub type DelegationRouteSource = String;
 pub struct DelegationSelection {
     pub effort: String,
     pub harness: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<SessionKind>,
     pub model: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -11444,6 +11455,7 @@ pub struct ReopenTarget {
     pub branch: String,
     pub conversation: String,
     pub cwd: String,
+    pub kind: SessionKind,
     pub repository: String,
     pub repository_subdir: String,
     pub session_id: SessionID,
@@ -14379,6 +14391,7 @@ pub struct SessionLedgerEntry {
     pub id: SessionID,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_worktree: Option<bool>,
+    pub kind: SessionKind,
     pub label: String,
     pub last_seen: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15487,6 +15500,8 @@ pub struct SpawnSessionMessage {
     pub id: SessionID,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial_prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<SessionKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

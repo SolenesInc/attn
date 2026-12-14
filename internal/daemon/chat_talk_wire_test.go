@@ -101,13 +101,14 @@ func stopOf(t *testing.T, row chatRow) (string, []string) {
 }
 
 func TestTheModelLastPickedInAChatStartsTheNextChatOfItsHarnessAndCrewKeepsTheDefaults(t *testing.T) {
-	w := newCrewWorld(t, fakeagent.ClaudeChat)
+	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	session := acpChatFake(fakeagent.ClaudeChat).idle(t, w, app)
+	session := acpChatFake(fakeagent.Claude).idle(t, w, app)
 	for _, member := range []string{"ash", "rowan"} {
-		if _, err := cli.CrewCreate(member, string(fakeagent.ClaudeChat)); err != nil {
+		if _, err := cli.CrewCreate(member, string(fakeagent.Claude)); err != nil {
 			t.Fatal(err)
 		}
+		setCrew(t, cli, member, protocol.CrewSetMessage{Kind: protocol.Ptr(protocol.SessionKindChat)})
 	}
 	asked := 0
 	runsOn := func(step, id, model, effort string) {
@@ -120,7 +121,7 @@ func TestTheModelLastPickedInAChatStartsTheNextChatOfItsHarnessAndCrewKeepsTheDe
 		}
 	}
 	newChat := func(name string, opts ...func(*protocol.SpawnSessionMessage)) string {
-		id := w.Spawn(app, fakeagent.ClaudeChat, w.Path(name), opts...)
+		id := w.Spawn(app, fakeagent.Claude, w.Path(name), append([]func(*protocol.SpawnSessionMessage){inChat}, opts...)...)
 		testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 		return id
 	}
@@ -136,9 +137,9 @@ func TestTheModelLastPickedInAChatStartsTheNextChatOfItsHarnessAndCrewKeepsTheDe
 	}
 
 	runsOn("a chat with no pick and no default", session, "default", "default")
-	setSetting(t, app, "default_terminal_model_claude-chat", "opus")
+	setSetting(t, app, "default_terminal_model_claude", "opus")
 	runsOn("a chat with no pick and a terminal default", newChat("default"), "default", "default")
-	setSetting(t, app, "default_terminal_model_claude-chat", "")
+	setSetting(t, app, "default_terminal_model_claude", "")
 
 	requireTalked(t, "pick haiku at high", pickModel(t, app, session, "model-1", "haiku", "high"))
 	runsOn("the chat that picked", session, "haiku", "high")
@@ -153,7 +154,7 @@ func TestTheModelLastPickedInAChatStartsTheNextChatOfItsHarnessAndCrewKeepsTheDe
 	named := newChat("named", func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr("opus") })
 	runsOn("a chat that names its model", named, "opus", "default")
 	requireTalked(t, "pick opus at low", pickModel(t, app, named, "model-3", "opus", "low"))
-	setSetting(t, app, "default_terminal_model_claude-chat", "haiku")
+	setSetting(t, app, "default_terminal_model_claude", "haiku")
 	runsOn("a chat after a pick, with a terminal default", newChat("after"), "opus", "low")
 	crewRunsOn("a crew member with a terminal default", "rowan", "default", "default")
 }

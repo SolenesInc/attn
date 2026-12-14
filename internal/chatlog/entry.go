@@ -136,10 +136,10 @@ type Notice struct {
 // Model is a chat's model and effort, as its agent's provider names them. Asked: the person picked it and the agent
 // has not yet said it runs on it.
 type Model struct {
-	Provider string `json:"provider"`
-	ID       string `json:"id"`
-	Effort   string `json:"effort,omitempty"`
-	Asked    bool   `json:"asked,omitempty"`
+	Harness string `json:"harness"`
+	ID      string `json:"id"`
+	Effort  string `json:"effort,omitempty"`
+	Asked   bool   `json:"asked,omitempty"`
 }
 
 // Quiet says the notice draws no row.

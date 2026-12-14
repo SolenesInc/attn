@@ -5246,6 +5246,7 @@ fn empty_delegation_world(dark: bool, settings: &[(&str, &str)]) -> World {
 fn route(harness: &str, model: &str, effort: &str) -> DelegationSelection {
     DelegationSelection {
         harness: harness.into(),
+        kind: None,
         model: model.into(),
         effort: effort.into(),
     }
@@ -9294,7 +9295,7 @@ fn chat_timeline(rows: Value, state: Value) -> Value {
 }
 
 fn chat_state(status: &str) -> Value {
-    json!({"status": status, "since": 0, "model": {"provider": "anthropic", "model": "claude-opus-5-5", "effort": "high"},
+    json!({"status": status, "since": 0, "model": {"harness": "opencode", "model": "claude-opus-5-5", "effort": "high"},
            "inbox": [], "tokens": 48210})
 }
 
@@ -9396,7 +9397,7 @@ fn chat_model_picker(dark: bool) {
             {"_tag": "assistant", "id": "a1", "entry": 2, "text": CHAT_ANSWER},
         ]);
         let mut chat = chat_state("idle");
-        chat["model"] = json!({"provider": "claude", "model": "opus", "effort": "high"});
+        chat["model"] = json!({"harness": "opencode", "model": "opus", "effort": "high"});
         let mut world =
             chat_beside_answering(dark, chat_timeline(rows, chat), json!([]), |daemon| {
                 let mut list = attn_testkit::built_in_harnesses();
@@ -9502,10 +9503,9 @@ fn chat_model_picker(dark: bool) {
 fn chat_tile_signed_out(dark: bool) {
     let rows = json!([
         {"_tag": "user", "id": "u1", "entry": 1, "text": "The parser drops the last token of a file with no trailing newline. Can you fix it?"},
-        {"_tag": "end", "id": "e1", "entry": 2, "outcome": "failed", "reason": "signed_out", "provider": "claude"},
+        {"_tag": "end", "id": "e1", "entry": 2, "outcome": "failed", "reason": "signed_out"},
     ]);
-    let mut state = chat_state("idle");
-    state["model"]["provider"] = json!("claude");
+    let state = chat_state("idle");
     let mut world = chat_beside_answering(dark, chat_timeline(rows, state), json!([]), |daemon| {
         offer_opencode(daemon);
         serve_marks(daemon);
@@ -9552,7 +9552,7 @@ fn chat_setup(dark: bool) {
             {"_tag": "user", "id": "u1", "entry": 1, "text": "Summarise the open pull requests."},
         ]);
         let mut chat = chat_state("idle");
-        chat["model"] = json!({"provider": "claude", "model": "claude/opus"});
+        chat["model"] = json!({"harness": "opencode", "model": "claude/opus"});
         let mut world =
             chat_beside_answering(dark, chat_timeline(rows, chat), json!([]), |daemon| {
                 setup_answers(daemon, step)
@@ -9707,7 +9707,6 @@ fn sign_in_shell(world: &mut World, after: &str) {
                 move_check: None,
                 chat_sign_in: Some(attn_protocol::ChatSignInPlace {
                     agent: "opencode".into(),
-                    provider: "claude".into(),
                 }),
                 session_id: "sess-sign-in".into(),
                 terminal_id: "rt-sign".into(),

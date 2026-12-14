@@ -21,14 +21,12 @@ type Chats struct {
 
 // All are the built-in harnesses with their adapters, their chats kept by chats.
 func All(host func(owner string) harness.Host, chats Chats) []harness.Harness {
-	claudeCode := claude.Harness()
-	claudeCode.Terminal = claude.New(host(""))
-	codexCLI := codex.Harness()
-	codexCLI.Terminal = codex.New(host)
-	all := []harness.Harness{claudeCode, codexCLI}
+	terminals := map[harness.ID]harness.Adapter{claude.Harness().ID: claude.New(host("")), codex.Harness().ID: codex.New(host)}
+	all := make([]harness.Harness, 0, len(acpdef.Definitions))
 	for _, def := range acpdef.Definitions {
-		h := def.Harness()
-		h.Chat = acp.New(def, host(""), acp.Deps{Hosts: chats.Hosts, Log: chats.Log})
+		h := def.Harness
+		h.Terminal = terminals[h.ID]
+		h.Chat = acp.New(def, h.Terminal, host(""), acp.Deps{Hosts: chats.Hosts, Log: chats.Log})
 		all = append(all, h)
 	}
 	return all

@@ -179,7 +179,7 @@ func (d *Daemon) launchSteps(req *spawnRequest) []launchStep {
 		steps = append(steps, launchStep{
 			LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindHarness, Label: label},
 			run: func(ctx context.Context) error {
-				return d.requireCatalogAgent(ctx, host, req.agent, explicit, req.startsSession)
+				return d.requireCatalogAgent(ctx, host, req.agent, req.kind, explicit, req.startsSession)
 			},
 		})
 	}
@@ -232,11 +232,6 @@ func (d *Daemon) resolveLaunchCwd(req *spawnRequest, path string) error {
 // and its launch, places its pane and announces it before any step runs.
 func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 	id := req.msg.ID
-	kind, err := d.launchKind(req)
-	if err != nil {
-		return &spawnRejection{err: err}
-	}
-	req.kind = kind
 	if req.policy.resumesLaunch {
 		stored, request, err := d.storedLaunchRequest(id)
 		if err != nil {
@@ -281,18 +276,6 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 		return &spawnRejection{err: req.placed.err}
 	}
 	return nil
-}
-
-func (d *Daemon) launchKind(req *spawnRequest) (protocol.SessionKind, error) {
-	runs := harness.Terminal
-	if !req.isShell {
-		runs = d.newSessionKind(req.agent)
-	}
-	session := d.store.Get(req.msg.ID)
-	if session == nil || session.Kind == runs {
-		return runs, nil
-	}
-	return "", fmt.Errorf("session %s is a %s session and %s runs as a %s session; pick a harness that runs as a %s session", req.msg.ID, session.Kind, req.agent, runs, session.Kind)
 }
 
 // runLaunch runs the launch from its first step not done. The terminal step ends it: the launch

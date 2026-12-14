@@ -65,6 +65,11 @@ The flags you'll reach for most:
 - `--agent NAME`, `--model` and `--effort` pick the harness and model for this
   one delegation, on top of a role or without one. `--model` takes the model's
   id as the harness lists it, such as `openrouter/deepseek-v4` for a plugin harness.
+- `--chat` starts the delegate in a chat in place of a terminal, while
+  `chat_agents_enabled` is on: `--agent claude --chat` is a chat on Claude
+  Code, and `--chat` alone keeps the harness the delegation would pick. With
+  neither `--agent` nor `--chat` and no role, the delegate runs on your
+  agent's harness in the same kind of session, a terminal or a chat.
 - `--desktop` opens the delegate on another desktop of your profile. Give the
   desktop's shortcut digit, name, or id.
 - `--name` names the session. The default is the title of the brief or seed.
@@ -291,7 +296,8 @@ bottom of the sheet, or `?`, lists every key the sheet takes.
 
 When making a delegation, the agent picks:
 
-- A coding harness, such as Claude Code or Codex.
+- A harness, such as Claude Code or Codex, and whether it runs in a terminal
+  or a chat.
 - A model.
 - A reasoning effort level.
 - A way of working.

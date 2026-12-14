@@ -60,12 +60,14 @@ func find(id harness.ID) (builtin, bool) {
 }
 
 func builtins() []builtin {
-	all := []builtin{
-		{claude.Harness(), map[harness.Kind]harness.AdapterFacts{harness.Terminal: claude.Facts()}},
-		{codex.Harness(), map[harness.Kind]harness.AdapterFacts{harness.Terminal: codex.Facts()}},
-	}
+	terminals := map[harness.ID]harness.AdapterFacts{claude.Harness().ID: claude.Facts(), codex.Harness().ID: codex.Facts()}
+	all := make([]builtin, 0, len(acpdef.Definitions))
 	for _, def := range acpdef.Definitions {
-		all = append(all, builtin{def.Harness(), map[harness.Kind]harness.AdapterFacts{harness.Chat: def.Facts()}})
+		adapters := map[harness.Kind]harness.AdapterFacts{harness.Chat: def.Facts()}
+		if facts, ok := terminals[def.ID()]; ok {
+			adapters[harness.Terminal] = facts
+		}
+		all = append(all, builtin{def.Harness, adapters})
 	}
 	return all
 }

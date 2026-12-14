@@ -24,7 +24,7 @@ type accounts struct {
 }
 
 // providerID names the agent's account: its provider's, or the harness's own for an agent that names no provider.
-func (h *Harness) providerID() string { return cmp.Or(h.def.Provider.ID, string(h.def.ID)) }
+func (h *Harness) providerID() string { return cmp.Or(h.def.Harness.Provider.ID, string(h.def.ID())) }
 
 // Providers is the agent as one account on this machine: whether it is installed, whether it says it is signed in,
 // and what attn can do to its sign-in and to the program attn downloaded.
@@ -32,7 +32,7 @@ func (h *Harness) Providers(ctx context.Context, refresh bool) ([]protocol.ChatP
 	if !h.enabled() {
 		return nil, errOff
 	}
-	p := protocol.ChatProvider{ID: h.providerID(), Name: h.def.DisplayName, Kind: string(h.def.ID), SignIn: []string{}}
+	p := protocol.ChatProvider{ID: h.providerID(), Name: h.def.Harness.DisplayName, Kind: string(h.def.ID()), SignIn: []string{}}
 	if health := h.Health(ctx); health.Installation == harness.Missing {
 		p.Status, p.Message = protocol.ChatProviderStatusNotInstalled, optional(health.Reason)
 		if version, ok := h.downloadable(); ok {
@@ -109,8 +109,8 @@ const (
 )
 
 // SignIn starts the agent's own sign-in in a terminal the person types in, which the app opens on this machine.
-func (h *Harness) SignIn(ctx context.Context, provider string) (protocol.ChatSignIn, error) {
-	if err := h.ownProvider(provider); err != nil {
+func (h *Harness) SignIn(ctx context.Context) (protocol.ChatSignIn, error) {
+	if err := h.on(); err != nil {
 		return protocol.ChatSignIn{}, err
 	}
 	said, err := h.said(ctx, true)
@@ -119,20 +119,20 @@ func (h *Harness) SignIn(ctx context.Context, provider string) (protocol.ChatSig
 	}
 	login, env, ok := h.login(said)
 	if !ok {
-		return protocol.ChatSignIn{}, fmt.Errorf("%s offers no sign-in attn can run in a terminal", h.def.DisplayName)
+		return protocol.ChatSignIn{}, fmt.Errorf("%s offers no sign-in attn can run in a terminal", h.def.Harness.DisplayName)
 	}
-	return h.inTerminal(provider, signInFlow, login, env)
+	return h.inTerminal(signInFlow, login, env)
 }
 
 // SignOut starts the agent's own sign-out in a terminal, which ends as a sign-in in a terminal does.
-func (h *Harness) SignOut(_ context.Context, provider string) (*protocol.ChatSignIn, error) {
-	if err := h.ownProvider(provider); err != nil {
+func (h *Harness) SignOut(_ context.Context) (*protocol.ChatSignIn, error) {
+	if err := h.on(); err != nil {
 		return nil, err
 	}
 	if h.def.Logout == nil {
-		return nil, fmt.Errorf("%s has no sign-out attn can run", h.def.DisplayName)
+		return nil, fmt.Errorf("%s has no sign-out attn can run", h.def.Harness.DisplayName)
 	}
-	out, err := h.inTerminal(provider, signOutFlow, *h.def.Logout, nil)
+	out, err := h.inTerminal(signOutFlow, *h.def.Logout, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +140,7 @@ func (h *Harness) SignOut(_ context.Context, provider string) (*protocol.ChatSig
 }
 
 // inTerminal is command waiting in a terminal on this machine, with env, as a flow of kind.
-func (h *Harness) inTerminal(provider, kind string, command acpdef.Terminal, env map[string]string) (protocol.ChatSignIn, error) {
+func (h *Harness) inTerminal(kind string, command acpdef.Terminal, env map[string]string) (protocol.ChatSignIn, error) {
 	executable, err := h.terminalExecutable(command)
 	if err != nil {
 		return protocol.ChatSignIn{}, err
@@ -149,7 +149,7 @@ func (h *Harness) inTerminal(provider, kind string, command acpdef.Terminal, env
 	if err != nil {
 		return protocol.ChatSignIn{}, err
 	}
-	in := protocol.ChatSignIn{Provider: provider, Flow: flow, Phase: protocol.ChatSignInPhaseWaiting, Command: append([]string{executable}, command.Args...)}
+	in := protocol.ChatSignIn{Provider: h.providerID(), Flow: flow, Phase: protocol.ChatSignInPhaseWaiting, Command: append([]string{executable}, command.Args...)}
 	if len(env) > 0 {
 		in.Env = protocol.RecordString{}
 		for k, v := range env {
@@ -165,15 +165,16 @@ func (h *Harness) inTerminal(provider, kind string, command acpdef.Terminal, env
 	return in, nil
 }
 
-// terminalExecutable is the program command runs: harness Of's, else the agent's, else Beside the agent's download.
+// terminalExecutable is the program command runs: the harness's terminal program, else the agent's, else Beside the
+// agent's download.
 func (h *Harness) terminalExecutable(command acpdef.Terminal) (string, error) {
-	id, kind, exe := h.def.ID, harness.Chat, h.def.Executable
-	if command.Of != "" {
-		id, kind, exe = command.Of, harness.Terminal, command.Executable
+	kind, exe := harness.Chat, h.def.Executable
+	if command.OfTerminal && h.terminal != nil {
+		kind, exe = harness.Terminal, h.terminal.Facts().Executable
 	}
-	executable, err := h.host.Executable(id, kind, exe, "")
+	executable, err := h.host.Executable(h.def.ID(), kind, exe, "")
 	if err != nil && command.Beside != "" {
-		beside := filepath.Join(filepath.Dir(harness.OwnProgram(h.host.DataDir(), h.def.ID, h.def.Executable)), command.Beside)
+		beside := filepath.Join(filepath.Dir(harness.OwnProgram(h.host.DataDir(), h.def.ID(), harness.Chat, h.def.Executable)), command.Beside)
 		if _, statErr := os.Stat(beside); statErr == nil {
 			return beside, nil
 		}
@@ -183,8 +184,8 @@ func (h *Harness) terminalExecutable(command acpdef.Terminal) (string, error) {
 
 // SignInAnswer ends a sign-in or sign-out by how its terminal command ended, as the agent then says it is signed in or
 // out.
-func (h *Harness) SignInAnswer(ctx context.Context, provider, flow string, answer harness.SignInAnswer) (protocol.ChatSignIn, error) {
-	if err := h.ownProvider(provider); err != nil {
+func (h *Harness) SignInAnswer(ctx context.Context, flow string, answer harness.SignInAnswer) (protocol.ChatSignIn, error) {
+	if err := h.on(); err != nil {
 		return protocol.ChatSignIn{}, err
 	}
 	signingOut := strings.HasPrefix(flow, signOutFlow)
@@ -192,7 +193,7 @@ func (h *Harness) SignInAnswer(ctx context.Context, provider, flow string, answe
 	if signingOut {
 		what = "sign-out"
 	}
-	ended := protocol.ChatSignIn{Provider: provider, Flow: flow}
+	ended := protocol.ChatSignIn{Provider: h.providerID(), Flow: flow}
 	switch {
 	case answer.Cancel:
 		ended.Phase = protocol.ChatSignInPhaseCancelled
@@ -200,7 +201,7 @@ func (h *Harness) SignInAnswer(ctx context.Context, provider, flow string, answe
 	case answer.Exited == nil:
 		return protocol.ChatSignIn{}, fmt.Errorf("a %s in a terminal ends with how its command exited", what)
 	case !*answer.Exited:
-		ended.Phase, ended.Message = protocol.ChatSignInPhaseFailed, optional(h.def.DisplayName+"'s "+what+" ended with an error")
+		ended.Phase, ended.Message = protocol.ChatSignInPhaseFailed, optional(h.def.Harness.DisplayName+"'s "+what+" ended with an error")
 		return ended, nil
 	}
 	said, err := h.said(ctx, true)
@@ -210,23 +211,20 @@ func (h *Harness) SignInAnswer(ctx context.Context, provider, flow string, answe
 	status := h.status(said)
 	switch {
 	case signingOut && status == protocol.ChatProviderStatusReady:
-		ended.Phase, ended.Message = protocol.ChatSignInPhaseFailed, optional(h.def.DisplayName+" still says you are signed in")
+		ended.Phase, ended.Message = protocol.ChatSignInPhaseFailed, optional(h.def.Harness.DisplayName+" still says you are signed in")
 	case signingOut:
 		ended.Phase = protocol.ChatSignInPhaseSignedOut
 	case status == protocol.ChatProviderStatusSignedOut:
-		ended.Phase, ended.Message = protocol.ChatSignInPhaseFailed, optional(h.def.DisplayName+" still asks you to sign in")
+		ended.Phase, ended.Message = protocol.ChatSignInPhaseFailed, optional(h.def.Harness.DisplayName+" still asks you to sign in")
 	default:
 		ended.Phase, ended.Message = protocol.ChatSignInPhaseSucceeded, optional(said.signIn.account)
 	}
 	return ended, nil
 }
 
-func (h *Harness) ownProvider(provider string) error {
+func (h *Harness) on() error {
 	if !h.enabled() {
 		return errOff
-	}
-	if provider != h.providerID() {
-		return fmt.Errorf("%s signs in to %s, not %q", h.def.DisplayName, h.providerID(), provider)
 	}
 	return nil
 }

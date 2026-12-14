@@ -12,7 +12,6 @@ import (
 	"github.com/victorarias/attn/internal/bus"
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -41,13 +40,13 @@ func (d *Daemon) validateAutomationSpec(raw string) (automation.DefinitionSpec, 
 	if spec.Member != "" {
 		return spec, canonical, nil
 	}
-	if _, err := d.resolveDelegationAgent("", protocol.Ptr(spec.Launch.Driver)); err != nil {
+	if _, err := d.resolveDelegationAgent(spec.Launch.Driver, harness.Terminal); err != nil {
 		return spec, nil, err
 	}
-	if err := d.validateHarnessModelEffort(spec.Launch.Driver, spec.Launch.Model, spec.Launch.Effort); err != nil {
+	if err := d.validateHarnessModelEffort(spec.Launch.Driver, harness.Terminal, spec.Launch.Model, spec.Launch.Effort); err != nil {
 		return spec, nil, err
 	}
-	if err := d.harnessOf(spec.Launch.Driver).Accept(d.factsOrNone(spec.Launch.Driver, d.newSessionKind(spec.Launch.Driver)), harness.Request{AutoApprove: true, AutomationExecutable: spec.Launch.Executable != "", Advisor: spec.Launch.Advisor != ""}); err != nil {
+	if err := d.harnessOf(spec.Launch.Driver).Accept(d.factsOrNone(spec.Launch.Driver, harness.Terminal), harness.Request{AutoApprove: true, AutomationExecutable: spec.Launch.Executable != "", Advisor: spec.Launch.Advisor != ""}); err != nil {
 		return spec, nil, err
 	}
 	saved, _ := d.savedDefinition(spec.ID)

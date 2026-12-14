@@ -7,19 +7,20 @@ replace superseded findings rather than appending probe logs.
 
 ## Per-harness references
 
-- [Claude Code](harnesses/claude.md): hooks, idle compaction, trust, skills,
-  OSC 7501, MCP, mods, agent view, model call spare.
-- [Codex](harnesses/codex.md): hooks, skills, `/side`, rollouts, local
-  memories, updates, `codex exec`.
-- [Codex app-server](harnesses/codex-app-server.md): shared app-server,
-  `--remote` TUI, drain/restarts, trust, MCP, ephemeral model calls.
-- [Claude chat](harnesses/claude-chat.md): `claude-agent-acp` over ACP,
-  capabilities, restarts, attn's tools and instructions, work it starts by
-  itself, usage, titles, calls, permissions, model and sign-in.
-- [Codex chat](harnesses/codex-chat.md): `codex-acp` over ACP, how it
-  differs from Claude chat, and one conversation per app server.
-- [agy, OpenCode and Pi](harnesses/acp.md): where each ACP agent differs from
-  Claude chat: tools, instructions, own turns, sign-in.
+One file per harness, with a part per session kind it runs in.
+
+- [Claude Code](harnesses/claude.md): in a terminal, hooks, idle compaction,
+  trust, skills, OSC 7501, MCP, mods, agent view, model call spare; in a
+  chat, `claude-agent-acp` over ACP, restarts, attn's tools and instructions,
+  work it starts by itself, usage, titles, calls, permissions, model and
+  sign-in.
+- [Codex](harnesses/codex.md): in a terminal, hooks, skills, `/side`,
+  rollouts, local memories, updates, `codex exec`, and the shared app-server
+  under the `--remote` TUI; in a chat, `codex-acp` over ACP and how it
+  differs from Claude Code's chat.
+- [agy](harnesses/agy.md), [OpenCode](harnesses/opencode.md) and
+  [Pi](harnesses/pi.md): chats only; where each differs from Claude Code's
+  chat: tools, instructions, own turns, sign-in.
 
 ## Cross-harness invariants
 
@@ -42,10 +43,12 @@ replace superseded findings rather than appending probe logs.
     (newest `version` within 38.8 KB of EOF across 300 transcripts).
   - Codex `[0.162.1]`: first line is `session_meta` with `payload.cli_version`
     (~23 KB).
-- **One conversation, one harness at a time:** a conversation that an open
-  session of one harness holds, including a chat's agent session read from
-  the chat log, is refused to a launch or preparation of another
-  (`harness.HeldElsewhere`). Codex's terminal and chat both call it.
-  Guarded by `internal/daemon/codex_chat_wire_test.go`.
+- **One conversation in one session kind at a time:** a conversation that an
+  open session of one kind holds, including a chat's harness session read
+  from the chat log, is refused to a launch of the other kind and to a
+  running session of the other kind that reports it (`heldInOtherKind` in
+  `internal/daemon/session_lifetime.go`). Two terminals of one harness may
+  share a conversation. Guarded by `internal/daemon/codex_chat_wire_test.go`
+  and `internal/daemon/session_kind_launch_wire_test.go`.
 - **No MCP push starts a turn for an idle Claude Code or Codex agent:** see
   their files. Tell an agent something through its inbox.

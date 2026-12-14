@@ -12,3 +12,8 @@ func (h Harness) Adapter(kind SessionKind) *HarnessAdapter {
 func (a *HarnessAdapter) Available() bool {
 	return a != nil && a.Installation != HarnessInstallationMissing
 }
+
+// Available is whether a launch may try one of the harness's adapters.
+func (h Harness) Available() bool {
+	return h.Terminal.Available() || h.Chat.Available()
+}

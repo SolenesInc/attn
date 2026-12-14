@@ -34,7 +34,7 @@ func (d *Daemon) crewApply(asker crewAsker, name string) (*protocol.CrewApplyRes
 	if member.Harness() == "" {
 		return nil, memberHasNoHarness(member)
 	}
-	if strings.EqualFold(strings.TrimSpace(session.Agent), member.Harness()) {
+	if strings.EqualFold(strings.TrimSpace(session.Agent), member.Harness()) && session.Kind == member.SessionKind() {
 		return d.crewApplyInPlace(member, session.ID)
 	}
 	return d.crewRequestHarnessSwitch(member, session.ID)
