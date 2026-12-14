@@ -12335,10 +12335,9 @@ model ChatContinueMessage {
 // Switches a chat's model and effort for its next request: model as
 // harness_models names it, an id typed for a model the chat's agent takes
 // but does not list, or empty to keep the model the chat runs and change only
-// the effort; effort absent for the model's own default. The home keeps them
-// as the last chat choice of the chat's harness (chat_model_<harness> and
-// chat_effort_<harness>), which a chat the user starts with no model named
-// starts on.
+// the effort; effort absent for the model's own default. The pick changes
+// this chat alone: a new chat opens on new_chat_harness, new_chat_model and
+// new_chat_effort.
 @extension("x-on", #{ session: "session_id" })
 model ChatModelMessage {
   cmd: "chat_model";

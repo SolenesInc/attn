@@ -9,7 +9,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestEachWayOfTalkingToAChatReachesItsAgentOnAnOutpostAndTheNextChatStartsOnTheLastPick(t *testing.T) {
+func TestEachWayOfTalkingToAChatReachesItsAgentOnAnOutpostAndANewChatThereOpensOnTheHomesDefault(t *testing.T) {
 	t.Parallel()
 	pair := acpChatOutpostPair(t)
 	app := pair.App
@@ -61,9 +61,16 @@ func TestEachWayOfTalkingToAChatReachesItsAgentOnAnOutpostAndTheNextChatStartsOn
 		t.Fatalf("continuing the chat on the outpost sent %q, want it told the user stopped its last turn", got)
 	}
 
-	talk("choose a model", "model-1", protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-1", SessionID: sent, Model: "haiku", Effort: protocol.Ptr("low")})
-	next := pair.Home.Spawn(app, fakeagent.Claude, pair.Outpost.Path("next"), onOutpost, inChat, func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr("model") })
-	answered("the next chat", next, "on haiku at low")
+	talk("choose a model", "model-1", protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-1", SessionID: sent, Model: "opus", Effort: protocol.Ptr("high")})
+	for key, value := range map[string]string{"new_chat_model": "haiku", "new_chat_effort": "low"} {
+		set := testworld.Request(app, protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: key, Value: value, RequestID: protocol.Ptr(key)},
+			protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == key })
+		if !protocol.Deref(set.Success) {
+			t.Fatalf("set %s at the home: %s", key, protocol.Deref(set.Error))
+		}
+	}
+	next := pair.Home.Spawn(app, "", pair.Outpost.Path("next"), onOutpost, inChat, func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr("model") })
+	answered("a new chat that names no harness", next, "on haiku at low")
 }
 
 const acpCancel = "session/cancel"

@@ -304,7 +304,8 @@ func signInOf(params json.RawMessage) signIn {
 	return signIn{}
 }
 
-// catalog is each model a session offers, with the efforts it offers.
+// catalog is each model a session offers, with the efforts it offers, and the model and effort a new session runs
+// marked as the defaults.
 func (h *Harness) catalog(offered config) []protocol.HarnessModel {
 	models := offered.option(acpconn.CategoryModel)
 	if models == nil {
@@ -317,9 +318,11 @@ func (h *Harness) catalog(offered config) []protocol.HarnessModel {
 			levels = append(levels, v.Value)
 		}
 	}
+	current := offered.current(acpconn.CategoryModel)
 	list := make([]protocol.HarnessModel, 0, len(models.Options))
 	for _, m := range models.Options {
 		list = append(list, protocol.HarnessModel{
+			Default:       optionalTrue(m.Value == current),
 			Harness:       h.def.ID(),
 			Provider:      h.providerID(),
 			ID:            m.Value,
@@ -334,6 +337,13 @@ func (h *Harness) catalog(offered config) []protocol.HarnessModel {
 		})
 	}
 	return list
+}
+
+func optionalTrue(b bool) *bool {
+	if !b {
+		return nil
+	}
+	return &b
 }
 
 func optional(s string) *string {

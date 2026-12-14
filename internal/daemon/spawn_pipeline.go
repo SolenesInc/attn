@@ -117,6 +117,7 @@ func (plan *spawnPlan) rollback(d *Daemon, sessionID protocol.SessionID) {
 }
 
 func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) (*spawnRequest, *spawnRejection) {
+	d.takeNewChatDefault(msg)
 	requestedAgent := strings.TrimSpace(strings.ToLower(msg.Agent))
 	pluginDriver, hasPluginDriver := d.ensurePluginRegistry().driver(requestedAgent)
 	agent := harnessID(msg.Agent)
@@ -388,12 +389,9 @@ func (d *Daemon) resolveSpawnIntent(ctx context.Context, req *spawnRequest) (*sp
 	if req.askCommand != nil {
 		plan.spawnOpts.Shell = req.askCommand.shell
 	}
-	switch {
-	case !req.chat():
+	if !req.chat() {
 		plan.spawnOpts.Model = cmp.Or(plan.spawnOpts.Model, d.defaultTerminalModel(req.agent))
 		plan.spawnOpts.Effort = cmp.Or(plan.spawnOpts.Effort, d.defaultTerminalEffort(req.agent))
-	case req.policy.userStarted && req.existingSession == nil && req.resumeSessionID == "":
-		plan.spawnOpts.Model, plan.spawnOpts.Effort = d.chatLaunchModel(req.agent, plan.spawnOpts.Model, plan.spawnOpts.Effort)
 	}
 	if err := ctx.Err(); err != nil {
 		plan.rollback(d, msg.ID)

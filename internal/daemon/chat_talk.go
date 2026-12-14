@@ -1,19 +1,17 @@
 package daemon
 
 import (
-	"cmp"
 	"context"
 	"strings"
 
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/setting"
 )
 
 // chatAnswer is the owner's answer to a call on a chat.
-type chatAnswer struct {
-	Model string `json:"model,omitempty"`
-}
+type chatAnswer struct{}
 
 func (d *Daemon) registerChatParts(parts map[string]machinePart) {
 	runs(parts, false, d.stopChat)
@@ -36,31 +34,6 @@ func (d *Daemon) answerChat(client *wsClient, session protocol.SessionID, reques
 	d.inChatProfile(client, session, request, func(ctx context.Context) (chatAnswer, error) {
 		return Call[chatAnswer](ctx, d.router(), msg)
 	})
-}
-
-func (d *Daemon) handleChatModel(client *wsClient, msg *protocol.ChatModelMessage) {
-	d.inChatProfile(client, msg.SessionID, msg.RequestID, func(ctx context.Context) (chatAnswer, error) {
-		answer, err := Call[chatAnswer](ctx, d.router(), *msg)
-		if err != nil {
-			return answer, err
-		}
-		d.rememberChatModel(msg, answer)
-		return answer, nil
-	})
-}
-
-func (d *Daemon) rememberChatModel(msg *protocol.ChatModelMessage, chosen chatAnswer) {
-	model := cmp.Or(msg.Model, chosen.Model)
-	session := d.store.Get(protocol.TrimID(msg.SessionID))
-	if model == "" || session == nil {
-		return
-	}
-	agent := string(session.Agent)
-	for key, value := range map[string]string{setting.ChatModel.For(agent).Key: model, setting.ChatEffort.For(agent).Key: protocol.Deref(msg.Effort)} {
-		if _, err := d.setSetting(d.life.Context(), &protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: key, Value: value}); err != nil {
-			d.logf("chat_model: remember %s for new %s chats: %v", key, agent, err)
-		}
-	}
 }
 
 func (d *Daemon) inChatProfile(client *wsClient, session protocol.SessionID, request string, call func(context.Context) (chatAnswer, error)) {
@@ -108,17 +81,44 @@ func (d *Daemon) chooseChatModel(ctx context.Context, msg protocol.ChatModelMess
 	if runs := d.agentOf(msg.SessionID); msg.Harness != nil && *msg.Harness != runs {
 		return chatAnswer{}, protocol.Refuse(protocol.RefusalInvalidInput, "this chat runs on %s; a model of %s is not one it can switch to yet", runs, *msg.Harness)
 	}
-	model, err := chat.Model(ctx, msg.SessionID, msg.Model, protocol.Deref(msg.Effort))
-	return chatAnswer{Model: model}, err
+	_, err = chat.Model(ctx, msg.SessionID, msg.Model, protocol.Deref(msg.Effort))
+	return chatAnswer{}, err
 }
 
-// chatLaunchModel is the model and effort a chat the user starts runs on: the model the launch named, else the last
-// choice in a chat of its harness, else none, which the harness reads as its default model.
-func (d *Daemon) chatLaunchModel(agent, model, effort string) (string, string) {
-	if model == "" {
-		if last := strings.TrimSpace(d.setting(setting.ChatModel.For(agent))); last != "" {
-			return last, cmp.Or(effort, strings.TrimSpace(d.setting(setting.ChatEffort.For(agent))))
+// newChatHarness is the harness a new chat runs when its launch names none: new_chat_harness, else the first harness offered
+// that runs in a chat.
+func (d *Daemon) newChatHarness() string {
+	if id := harnessID(d.setting(setting.NewChatHarness)); id != "" {
+		return id
+	}
+	for _, h := range d.harnesses() {
+		if d.offered(h.ID, harness.Chat) {
+			return h.ID
 		}
 	}
-	return model, effort
+	return ""
+}
+
+// takeNewChatDefault gives a chat launch that names no harness the new chat default: new_chat_harness, and
+// new_chat_model and new_chat_effort where the launch names no model or effort.
+func (d *Daemon) takeNewChatDefault(msg *protocol.SpawnSessionMessage) {
+	if harnessID(msg.Agent) != "" || protocol.Deref(msg.Kind) != protocol.SessionKindChat {
+		return
+	}
+	msg.Agent = d.newChatHarness()
+	for field, key := range map[**string]*setting.Setting{&msg.Model: setting.NewChatModel, &msg.Effort: setting.NewChatEffort} {
+		if strings.TrimSpace(protocol.Deref(*field)) == "" {
+			if value := strings.TrimSpace(d.setting(key)); value != "" {
+				*field = protocol.Ptr(value)
+			}
+		}
+	}
+}
+
+func (d *Daemon) validateNewChatHarness(value string) error {
+	if id := harnessID(value); id != "" {
+		_, err := d.adapter(id, harness.Chat)
+		return err
+	}
+	return nil
 }

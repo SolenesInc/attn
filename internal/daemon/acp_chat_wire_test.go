@@ -448,7 +448,7 @@ func chatModelShown(t *testing.T, app *testworld.Peer, session, screen string) p
 	return *items[0].Timeline.State.Model
 }
 
-func TestAModelPickedBeforeAChatsFirstTurnRunsItAndStartsTheNextChatOfItsHarness(t *testing.T) {
+func TestAModelPickedBeforeAChatsFirstTurnRunsIt(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.Claude, "")
@@ -480,11 +480,6 @@ func TestAModelPickedBeforeAChatsFirstTurnRunsItAndStartsTheNextChatOfItsHarness
 	if other.Success || !strings.Contains(protocol.Deref(other.Error), string(fakeagent.Codex)) {
 		t.Fatalf("a pick of a Codex model in a Claude chat answered %+v (%q), want a refusal that names codex", other, protocol.Deref(other.Error))
 	}
-
-	next := w.Spawn(app, fakeagent.Claude, w.Path("next"), inChat, func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr("model") })
-	if got := strings.Join(rowTexts(idleRows(t, app, next, 0)), " | "); got != "user: model | assistant: on haiku at high" {
-		t.Fatalf("the next chat's rows are %q, want its first turn on the model picked last, with no pick of its own", got)
-	}
 }
 
 func TestAChatHarnessListsTheModelsAndEffortsItsAgentOffersANewChat(t *testing.T) {
@@ -496,15 +491,21 @@ func TestAChatHarnessListsTheModelsAndEffortsItsAgentOffersANewChat(t *testing.T
 	if !found.Success {
 		t.Fatalf("listing the chat harness's models: %s", protocol.Deref(found.Error))
 	}
-	var ids []string
+	var ids, defaults []string
 	for _, m := range found.Models {
 		ids = append(ids, m.ID)
+		if protocol.Deref(m.Default) {
+			defaults = append(defaults, m.ID)
+		}
 		if m.Provider != "claude" || protocol.Deref(m.Family) != m.ID || !slices.Equal(m.EffortLevels, fakeagent.FakeACPEfforts) || m.EffortSupport != protocol.ModelCapabilitySupportSupported {
 			t.Fatalf("model %+v, want it on provider claude, its family its id, and the agent's efforts", m)
 		}
 	}
 	if !slices.Equal(ids, fakeagent.FakeACPModels) {
 		t.Fatalf("the harness lists %q, want the agent's %q", ids, fakeagent.FakeACPModels)
+	}
+	if !slices.Equal(defaults, fakeagent.FakeACPModels[:1]) {
+		t.Fatalf("the harness marks %q as its default, want the model a new session of the agent runs, %q", defaults, fakeagent.FakeACPModels[0])
 	}
 }
 
@@ -556,8 +557,9 @@ func TestAChatDelegatedWithOrWithoutAModelRunsItsBriefOnThatModelOrTheAgentsDefa
 func TestAChatReloadedAfterAPickKeepsThePickOverTheModelItLaunchedOn(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	setSetting(t, app, "chat_model_claude", "haiku")
-	session := acpChat(t, w, app, fakeagent.Claude, "")
+	setSetting(t, app, "chat_agents_enabled", "true")
+	setSetting(t, app, "new_chat_model", "haiku")
+	session := w.Spawn(app, "", w.Path("shop"), inChat)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	requireTalked(t, "pick opus", pickModel(t, app, session, "model-1", "opus", ""))
 

@@ -59,6 +59,9 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 	setting.NewSessionAgent: func(d *Daemon, key, value string) error {
 		return d.validateNewSessionAgent(value)
 	},
+	setting.NewChatHarness: func(d *Daemon, key, value string) error {
+		return d.validateNewChatHarness(value)
+	},
 	setting.Theme: func(d *Daemon, key, value string) error {
 		return validateTheme(value)
 	},
