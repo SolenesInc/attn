@@ -141,7 +141,7 @@ func authorsPlugin(t *testing.T, harnessID, tarball string) string {
 		text := string(data)
 		switch file {
 		case "package.json":
-			text = strings.Replace(text, `"0.9.0"`, `"file:`+tarball+`"`, 1)
+			text = pointedAtTarball(t, data, tarball)
 		case "src/index.ts":
 			text = strings.Replace(text, `const harnessId = "`+exampleHarnessID+`"`, `const harnessId = "`+harnessID+`"`, 1)
 			if !strings.Contains(text, harnessID) {
@@ -156,6 +156,24 @@ func authorsPlugin(t *testing.T, harnessID, tarball string) string {
 		}
 	}
 	return dir
+}
+
+func pointedAtTarball(t *testing.T, packageJSON []byte, tarball string) string {
+	t.Helper()
+	var manifest map[string]any
+	if err := json.Unmarshal(packageJSON, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	dependencies, _ := manifest["dependencies"].(map[string]any)
+	if _, ok := dependencies["@victorarias/attn-plugin"]; !ok {
+		t.Fatal("the example no longer depends on @victorarias/attn-plugin")
+	}
+	dependencies["@victorarias/attn-plugin"] = "file:" + tarball
+	out, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
 }
 
 func submitDirectInput(app *testworld.Peer, session, text string) protocol.SessionAnnotationsSubmitResultMessage {
