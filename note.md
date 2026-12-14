@@ -1,0 +1,1 @@
+⌘-click (Ctrl-click on Linux) on an `attn://artifact/` link in a terminal now opens the artifact. Agents print these links in their replies, and the terminal didn't detect them as links before. The artifact opens the way it does from a markdown document or an ask: in the Asks panel while that panel shows pages, otherwise in the default browser from the app's daemon.
