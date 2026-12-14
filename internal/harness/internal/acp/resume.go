@@ -95,7 +95,7 @@ func (r lastRunRead) facts() string {
 		}
 	}
 	if len(started) > 0 {
-		b.WriteString(" These calls had started and not returned:\n" + strings.Join(started, "\n"))
+		b.WriteString(" These calls had started and not returned:\n" + strings.Join(started, "\n") + "\n")
 	}
 	b.WriteString("\nCarry on from where you stopped.")
 	return b.String()
