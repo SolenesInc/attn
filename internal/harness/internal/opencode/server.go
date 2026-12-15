@@ -28,8 +28,11 @@ const (
 	// serverStartLimit is a tripwire: an installed 2.5.1 server wrote its address in under a second.
 	serverStartLimit = 30 * time.Second
 	serverCallLimit  = 5 * time.Second
-	// serverWarmLimit is a tripwire: a cold 2.5.1 server listed its models within 0.8 s of its address in 3 runs.
+	// serverWarmLimit is a tripwire: a cold 2.5.1 server listed its configured providers within 1.7 s of its address
+	// in 2 runs.
 	serverWarmLimit = 5 * time.Second
+	// serverWarmSettle: the configured providers came 0.4 to 0.7 s after the built-in ones in 2 runs of 2.5.1.
+	serverWarmSettle = time.Second
 )
 
 // serverLaunchScript keeps the password out of argv and PTY output and the stdio address out of PTY output: the
@@ -239,12 +242,19 @@ func (r *runtime) await(ctx context.Context, s *server) (endpoint, error) {
 	}
 }
 
-// warm waits until a new server lists models: OpenCode loads its providers on first use, so a launch or a model
-// list right after a start would find none.
+// warm waits until a new server's model list stops growing: OpenCode loads its built-in providers first and the
+// configured ones after, so a launch or a model list right after a start would miss them.
 func (r *runtime) warm(ctx context.Context, at endpoint) {
 	deadline := time.Now().Add(serverWarmLimit)
+	listed, since := 0, time.Now()
 	for time.Now().Before(deadline) && ctx.Err() == nil {
-		if models, err := at.models(ctx); err != nil || len(models) > 0 {
+		models, err := at.models(ctx)
+		if err != nil {
+			return
+		}
+		if len(models) != listed {
+			listed, since = len(models), time.Now()
+		} else if listed > 0 && time.Since(since) >= serverWarmSettle {
 			return
 		}
 		select {
