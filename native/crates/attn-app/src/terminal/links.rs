@@ -161,8 +161,7 @@ impl Terminals {
                 }))
             }
             (Open::Url(url), _) if url.starts_with("attn://") => {
-                Ok(crate::asks::artifacts::link(&url)
-                    .map(|(id, state)| InApp::Artifact { id, state }))
+                Ok(crate::artifact::link(&url).map(|(id, state)| InApp::Artifact { id, state }))
             }
             (Open::Url(url), _) if in_app && crate::markdown::links::is_web(&url) => {
                 Ok(Some(InApp::Page(url)))

@@ -16,6 +16,7 @@ use rune_kit::{CodeFrame, Markdown, TextArea, TextInput};
 use super::inline::Line;
 use super::{Chip, Item, Kind, Lists, Owner, Stop, attach, mentions, questions};
 use crate::State;
+use crate::browser::PageId;
 use crate::desktop::header_pop::{self, Pop, What};
 use crate::keymap::{Focus, Press};
 use crate::markdown::{self, ids, images, links};
@@ -2476,8 +2477,8 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if super::panel::shows_artifact(state) && artifact_key(state, ev, tx) {
         return true;
     }
-    if ev.key == Key::Escape && super::comments::on(state) {
-        super::comments::leave(state, tx);
+    if ev.key == Key::Escape && crate::artifact::comments::on(state, &PageId::Asks) {
+        crate::artifact::comments::leave(state, &PageId::Asks, tx);
         return true;
     }
     if super::panel::shown_view(state).is_some() && view_key(state, ev, tx) {
@@ -2528,9 +2529,9 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             crate::browser::asks_page_lets_go(state);
             true
         }
-        Action::NotebookComment => super::comments::toggle(state, tx),
+        Action::NotebookComment => crate::artifact::comments::toggle(state, &PageId::Asks, tx),
         action if crate::keymap::page_key(&action) == Some(crate::keymap::PageKey::Reload) => {
-            super::panel::load_offered(state)
+            crate::artifact::load_offered(state, &PageId::Asks)
         }
         _ => false,
     }

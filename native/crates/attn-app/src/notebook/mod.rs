@@ -1584,7 +1584,7 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
                 crate::markdown::links::open_external(state, &url, in_tile, tx)
             }
             Some(crate::markdown::links::Target::Artifact { id, state: at }) => {
-                crate::asks::artifacts::open(state, id, at, true, tx)
+                crate::artifact::open(state, id, at, true, tx)
             }
             Some(crate::markdown::links::Target::Local(abs)) => {
                 let session = agent::of(state, &id).map(|s| s.id.clone());

@@ -2335,7 +2335,7 @@ fn terminal_slot(
                             );
                             match opened {
                                 Ok(Some(InApp::Artifact { id, state: at })) => {
-                                    crate::asks::artifacts::open(state, id, at, false, tx)
+                                    crate::artifact::open(state, id, at, false, tx)
                                 }
                                 Ok(Some(InApp::Page(url))) => crate::browser::open_beside(
                                     state,

@@ -1,7 +1,5 @@
-pub(crate) mod artifacts;
 pub(crate) mod attach;
 pub(crate) mod commands;
-pub(crate) mod comments;
 pub(crate) mod inline;
 mod mentions;
 pub(crate) mod motion;
@@ -74,8 +72,6 @@ pub struct Asks {
     pub(crate) motion: motion::Motion,
     /// The panel beside each ask, with the seeds and files opened from it.
     pub(crate) panels: panel::Panels,
-    /// The versions of the artifacts the panels show, as the app's daemon tells them.
-    pub(crate) feeds: artifacts::Feeds,
 }
 
 #[derive(Default)]

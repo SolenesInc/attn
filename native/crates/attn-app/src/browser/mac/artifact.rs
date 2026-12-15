@@ -29,7 +29,7 @@ use objc2_web_kit::{
 };
 
 use super::{Heard, PageView, tell};
-use crate::browser::{Pick, PickLayer, Proposal, Proposed};
+use crate::browser::{PageId, Pick, PickLayer, Proposal, Proposed};
 
 const PICK_JS: &str = include_str!("pick.js");
 const PICK_WORLD: &str = "attn-artifact-comments";
@@ -38,7 +38,7 @@ const ANSWER_JS: &str = include_str!("answer.js");
 const ANSWERS: &str = "attnArtifactAnswer";
 const MALFORMED: &str =
     "window.attn.answer takes {question, choice} or {question, text}, each a string";
-use crate::asks::artifacts;
+use crate::artifact;
 
 static DAEMON: OnceLock<String> = OnceLock::new();
 
@@ -86,7 +86,7 @@ pub(super) fn config(mtm: MainThreadMarker) -> Retained<WKWebViewConfiguration> 
                 config.setWebsiteDataStore(&WKWebsiteDataStore::nonPersistentDataStore(mtm));
                 config.setURLSchemeHandler_forURLScheme(
                     Some(ProtocolObject::from_ref(&*bytes)),
-                    &NSString::from_str(artifacts::SCHEME),
+                    &NSString::from_str(artifact::SCHEME),
                 );
                 let scripts = config.userContentController();
                 scripts.addUserScript(
@@ -308,13 +308,13 @@ fn settle(reply: &Reply, outcome: Result<(), String>) {
 
 /// The app asks the page to load `url`, which the page may then go to.
 pub(super) fn asked(url: &str) {
-    if let Some(page) = artifacts::page(url) {
+    if let Some(page) = artifact::page(url) {
         ASKED.with_borrow_mut(|asked| *asked = Some(page.id));
     }
 }
 
 fn is_artifact_view(web: &WKWebView) -> bool {
-    let scheme = NSString::from_str(artifacts::SCHEME);
+    let scheme = NSString::from_str(artifact::SCHEME);
     unsafe { web.configuration().urlSchemeHandlerForURLScheme(&scheme) }.is_some()
 }
 
@@ -335,7 +335,7 @@ pub(super) fn decide(
     }
     let to = text_of(unsafe { action.request() }.URL()).unwrap_or_default();
     let main = unsafe { action.targetFrame() }.is_some_and(|frame| unsafe { frame.isMainFrame() });
-    let id_of = |url: &str| artifacts::page(url).map(|page| page.id);
+    let id_of = |url: &str| artifact::page(url).map(|page| page.id);
     let to_id = id_of(&to);
     let from_id = text_of(unsafe { web.URL() }).and_then(|from| id_of(&from));
     let asked = ASKED.with_borrow(Clone::clone);
@@ -363,10 +363,13 @@ define_class!(
         #[unsafe(method(webView:startURLSchemeTask:))]
         fn webView_startURLSchemeTask(
             &self,
-            _web: &WKWebView,
+            web: &WKWebView,
             task: &ProtocolObject<dyn WKURLSchemeTask>,
         ) {
-            start(task);
+            let page = web
+                .downcast_ref::<PageView>()
+                .map(|web| web.ivars().clone());
+            start(page, task);
         }
 
         #[unsafe(method(webView:stopURLSchemeTask:))]
@@ -403,7 +406,7 @@ impl Answer {
 
 /// Asks the daemon for what the task loads on a thread of its own, and answers the task on the
 /// main thread, where WebKit takes its answers.
-fn start(task: &ProtocolObject<dyn WKURLSchemeTask>) {
+fn start(page: Option<PageId>, task: &ProtocolObject<dyn WKURLSchemeTask>) {
     let request = unsafe { task.request() };
     let url = text_of(request.URL()).unwrap_or_default();
     let main = text_of(request.mainDocumentURL()).is_some_and(|main| main == url);
@@ -416,27 +419,28 @@ fn start(task: &ProtocolObject<dyn WKURLSchemeTask>) {
         .name("artifact-bytes".into())
         .spawn(move || {
             let answer = fetch(daemon.as_deref(), &asking);
-            dispatch2::DispatchQueue::main().exec_async(move || finish(n, &asking, main, answer));
+            dispatch2::DispatchQueue::main()
+                .exec_async(move || finish(n, page.as_ref(), &asking, main, answer));
         });
     if let Err(why) = spawned {
-        finish(n, &url, main, Err(why.to_string()));
+        finish(n, None, &url, main, Err(why.to_string()));
     }
 }
 
 /// Asks the daemon at `daemon` for the artifact address `url`, by the artifact's own origin.
 fn fetch(daemon: Option<&str>, url: &str) -> Result<Answer, String> {
-    let page = artifacts::page(url).ok_or("not an artifact's address")?;
+    let page = artifact::page(url).ok_or("not an artifact's address")?;
     let daemon = daemon.ok_or("the app has no daemon")?;
     let (_, port) = daemon
         .rsplit_once(':')
         .ok_or("the daemon's address has no port")?;
-    let rest = &url[artifacts::SCHEME.len() + "://".len() + page.id.len()..];
+    let rest = &url[artifact::SCHEME.len() + "://".len() + page.id.len()..];
     let path = rest
         .split('#')
         .next()
         .filter(|p| !p.is_empty())
         .unwrap_or("/");
-    if !artifacts::served(path) {
+    if !artifact::serves(path) {
         return Err(format!("{path} is not a version of the artifact"));
     }
     let mut socket = TcpStream::connect(daemon).map_err(|why| why.to_string())?;
@@ -472,7 +476,7 @@ fn fetch(daemon: Option<&str>, url: &str) -> Result<Answer, String> {
 
 /// Answers load `n` of `url` unless WebKit stopped it: the artifact as the daemon served it,
 /// with the version a page load pins, or a page that says why there is none.
-fn finish(n: u64, url: &str, main: bool, answer: Result<Answer, String>) {
+fn finish(n: u64, page: Option<&PageId>, url: &str, main: bool, answer: Result<Answer, String>) {
     let Some(task) = TASKS.with_borrow_mut(|tasks| tasks.remove(&n)) else {
         return;
     };
@@ -481,8 +485,9 @@ fn finish(n: u64, url: &str, main: bool, answer: Result<Answer, String>) {
             let version = answer
                 .header("attn-artifact-version")
                 .and_then(|v| v.parse().ok());
-            if let Some(version) = version.filter(|_| main) {
+            if let (Some(version), Some(page)) = (version.filter(|_| main), page) {
                 tell(Heard::Served {
+                    page: page.clone(),
                     url: url.to_owned(),
                     version,
                 });

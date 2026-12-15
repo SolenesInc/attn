@@ -209,7 +209,7 @@ fn tell_location(page: &PageId, web: &WKWebView) {
 
 fn tracked(url: &str) -> bool {
     let scheme = url.split_once("://").map(|(s, _)| s.to_ascii_lowercase());
-    matches!(scheme.as_deref(), Some("http" | "https")) || crate::asks::artifacts::is_page(url)
+    matches!(scheme.as_deref(), Some("http" | "https")) || crate::artifact::is_page(url)
 }
 
 impl WebKitHost {
@@ -425,7 +425,7 @@ impl BrowserHost for WebKitHost {
         let clip = PageClip::new(mtm, none);
         clip.setClipsToBounds(true);
         clip.setHidden(true);
-        let artifact = crate::asks::artifacts::is_page(url);
+        let artifact = crate::artifact::is_page(url);
         let config = if artifact {
             artifact::config(mtm)
         } else {

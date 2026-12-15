@@ -52,8 +52,9 @@ pub(crate) fn resolve_with_root(
         return match scheme.to_ascii_lowercase().as_str() {
             "http" | "https" | "mailto" => Some(Target::External(href.to_owned())),
             "file" => file_url_path(&href[scheme.len() + 1..]).map(Target::Local),
-            "attn" => crate::asks::artifacts::link(href)
-                .map(|(id, at)| Target::Artifact { id, state: at }),
+            "attn" => {
+                crate::artifact::link(href).map(|(id, at)| Target::Artifact { id, state: at })
+            }
             _ => None,
         };
     }
@@ -413,7 +414,7 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
             tx.scroll_key_to(format!("{}/{id}", document.view), 0.0);
         }
         (Some(Target::Artifact { id, state: at }), _) => {
-            crate::asks::artifacts::open(state, id, at, browser != Browser::Usual, tx)
+            crate::artifact::open(state, id, at, browser != Browser::Usual, tx)
         }
         (Some(Target::External(url)), _)
             if is_web(&url)
@@ -471,7 +472,7 @@ pub(crate) fn menu(document: &Document, href: &str, at: PointerPress, follow: Fo
         move |state: &mut State, picked, tx| match (picked, &web) {
             (Some("open"), _) => follow(state, &document, &href, tx),
             (Some("open-default"), Some(Target::Artifact { id, state: at })) => {
-                crate::asks::artifacts::open_in_browser(state, id, at.as_deref(), tx)
+                crate::artifact::open_in_browser(state, id, at.as_deref(), tx)
             }
             (Some("open-default"), Some(Target::External(url))) => {
                 open_external(state, url, false, tx)

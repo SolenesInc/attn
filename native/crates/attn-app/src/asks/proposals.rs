@@ -160,7 +160,7 @@ impl Answer {
 /// shown when it is the artifact on screen and the question takes it, else refused with why, for
 /// the artifact's own script to read.
 pub(crate) fn proposed(state: &mut State, url: &str, asked: Asked) -> Result<(), String> {
-    let page = super::artifacts::page(url).ok_or(NOT_FROM_AN_ASK)?;
+    let page = crate::artifact::page(url).ok_or(NOT_FROM_AN_ASK)?;
     let (ask_id, version) = super::panel::loaded(state, &page).ok_or(NOT_SHOWN)?;
     let ask = (state.facts.asks.iter())
         .find(|a| a.id == ask_id)

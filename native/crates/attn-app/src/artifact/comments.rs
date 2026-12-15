@@ -1,4 +1,4 @@
-//! Comments on the artifact the Asks panel shows: the person picks an element in the artifact,
+//! Comments on the artifact a page shows: the person picks an element in the artifact,
 //! writes what they want of it in attn's own box, never in the artifact, and sends the comments
 //! gathered so far to the agent that receives them as one message.
 
@@ -13,16 +13,17 @@ use rune::{El, Key, KeyEvent, Tx};
 use rune_kit::TextArea;
 
 use crate::State;
-use crate::browser::{Pick, PickLayer};
+use crate::browser::{PageId, Pick, PickLayer};
 
-/// One artifact's comments in one ask's panel: those gathered for the next send, while comment
-/// mode is on the element picked for the one being written with the version it was picked on,
-/// and how many the last send delivered until comment mode comes on again. It alone decides
-/// what the artifact's pick layer does.
+/// One artifact view's comments: those gathered for the next send, while comment mode is on the
+/// element picked for the one being written with the version it was picked on and its words, and
+/// how many the last send delivered until comment mode comes on again. It alone decides what the
+/// artifact's pick layer does.
 #[derive(Default)]
 pub(crate) struct Comments {
     on: bool,
     picked: Option<(Pick, u32)>,
+    words: rune::TextEdit,
     gathered: Vec<Comment>,
     sending: bool,
     refused: Option<String>,
@@ -47,15 +48,47 @@ impl Comments {
     }
 }
 
-/// Tells the pick layer of the artifact on screen what its comments say it does.
-fn sync(state: &State) {
-    let layer = super::panel::shown_comments(state).map_or(PickLayer::Off, Comments::layer);
-    crate::browser::pick_in_asks_page(layer);
+fn comments<'a>(state: &'a State, page: &PageId) -> Option<&'a Comments> {
+    super::shown(state, page).map(|shown| &shown.comments)
 }
 
-/// The pick layer of the artifact on screen loaded in a new document: it hears what to do.
-pub(crate) fn layer_loaded(state: &State) {
-    sync(state);
+fn comments_mut<'a>(state: &'a mut State, page: &PageId) -> Option<&'a mut Comments> {
+    super::shown_mut(state, page).map(|shown| &mut shown.comments)
+}
+
+/// The words of the comment being written on the artifact `page` shows.
+fn words_mut<'a>(state: &'a mut State, page: &PageId) -> &'a mut rune::TextEdit {
+    if comments(state, page).is_none() {
+        return &mut state.window.artifacts.unshown_words;
+    }
+    &mut comments_mut(state, page).expect("shown").words
+}
+
+/// Tells the pick layer of the artifact `page` shows what its comments say it does.
+fn sync(state: &State, page: &PageId) {
+    let layer = comments(state, page).map_or(PickLayer::Off, Comments::layer);
+    crate::browser::pick_in(page, layer);
+}
+
+/// The pick layer of the artifact `page` shows loaded in a new document: it hears what to do.
+pub(crate) fn layer_loaded(state: &State, page: &PageId) {
+    sync(state, page);
+}
+
+/// Gives the keyboard back to what holds `page`.
+fn back_to_holder(page: &PageId, tx: &mut Tx) {
+    match page {
+        PageId::Asks => tx.focus(crate::asks::SHEET, false),
+        PageId::Tile(_) => {}
+    }
+}
+
+/// `page` gives up the keyboard to attn's own box.
+fn page_lets_go(state: &mut State, page: &PageId) {
+    match page {
+        PageId::Asks => crate::browser::asks_page_lets_go(state),
+        PageId::Tile(_) => {}
+    }
 }
 
 pub(crate) const COMMENT: &str = "asks.panel.artifact.comment";
@@ -66,92 +99,90 @@ pub(crate) const DONE: &str = "asks.panel.artifact.comment.done";
 pub(crate) const SENT: &str = "asks.panel.artifact.comment.sent";
 const QUOTE_CHARS: usize = 60;
 
-/// Whether the artifact on screen offers comment mode: its page shows a version and the daemon
-/// says someone receives comments on it.
-pub(crate) fn offered(state: &State) -> bool {
-    let Some((id, pinned)) = super::panel::shown_artifact(state) else {
+/// Whether the artifact `page` shows offers comment mode: the page shows a version and the
+/// daemon says someone receives comments on it.
+pub(crate) fn offered(state: &State, page: &PageId) -> bool {
+    let Some(shown) = super::shown(state, page) else {
         return false;
     };
-    let feed = state.window.asks.feeds.of(&id);
-    pinned.is_some() && feed.is_some_and(|feed| feed.receiver && !feed.withdrawn)
+    let feed = state.window.artifacts.feeds.of(&shown.id);
+    shown.pinned.is_some() && feed.is_some_and(|feed| feed.receiver && !feed.withdrawn)
 }
 
-/// Whether comment mode is on for the artifact on screen.
-pub(crate) fn on(state: &State) -> bool {
-    super::panel::shown_comments(state).is_some_and(|c| c.on)
+/// Whether comment mode is on for the artifact `page` shows.
+pub(crate) fn on(state: &State, page: &PageId) -> bool {
+    comments(state, page).is_some_and(|c| c.on)
 }
 
-/// Turns comment mode on, arming a pick in the artifact, or off; false when the artifact on
-/// screen offers none.
-pub(crate) fn toggle(state: &mut State, tx: &mut Tx) -> bool {
-    if on(state) {
-        leave(state, tx);
+/// Turns comment mode on, arming a pick in the artifact, or off; false when the artifact `page`
+/// shows offers none.
+pub(crate) fn toggle(state: &mut State, page: &PageId, tx: &mut Tx) -> bool {
+    if on(state, page) {
+        leave(state, page, tx);
         return true;
     }
-    if !offered(state) {
+    if !offered(state, page) {
         return false;
     }
-    let Some(comments) = super::panel::shown_comments_mut(state) else {
+    let Some(comments) = comments_mut(state, page) else {
         return false;
     };
     comments.on = true;
     comments.picked = None;
     comments.refused = None;
     comments.sent = None;
-    sync(state);
+    sync(state, page);
     true
 }
 
 /// Leaves comment mode, dropping the comment being written and keeping those gathered.
-pub(crate) fn leave(state: &mut State, tx: &mut Tx) {
-    let Some(comments) = super::panel::shown_comments_mut(state) else {
+pub(crate) fn leave(state: &mut State, page: &PageId, tx: &mut Tx) {
+    let Some(comments) = comments_mut(state, page) else {
         return;
     };
     comments.on = false;
     comments.picked = None;
-    sync(state);
-    tx.focus(super::SHEET, false);
+    sync(state, page);
+    back_to_holder(page, tx);
 }
 
-/// The person picked an element in the artifact on screen: taken only while the comments arm
+/// The person picked an element in the artifact `page` shows: taken only while the comments arm
 /// the layer, on the version the page shows, it opens attn's box for their words, or moves the
 /// comment being written there with its words, and takes the keyboard from the page. A pick
 /// they do not want tells the layer again what to do.
-pub(crate) fn picked(state: &mut State, pick: Pick, tx: &mut Tx) -> bool {
-    let pinned = super::panel::shown_artifact(state).and_then(|(_, pinned)| pinned);
-    let wanted = super::panel::shown_comments_mut(state)
-        .filter(|c| matches!(c.layer(), PickLayer::Armed | PickLayer::Marked))
-        .zip(pinned);
+pub(crate) fn picked(state: &mut State, page: &PageId, pick: Pick, tx: &mut Tx) -> bool {
+    let wanted = super::shown_mut(state, page)
+        .and_then(|shown| shown.pinned.map(|version| (&mut shown.comments, version)))
+        .filter(|(c, _)| matches!(c.layer(), PickLayer::Armed | PickLayer::Marked));
     let Some((comments, version)) = wanted else {
-        sync(state);
+        sync(state, page);
         return false;
     };
     if comments.picked.replace((pick, version)).is_none() {
-        state.window.asks.panels.comment_words = rune::TextEdit::default();
+        comments.words = rune::TextEdit::default();
     }
-    sync(state);
-    crate::browser::asks_page_lets_go(state);
+    sync(state, page);
+    page_lets_go(state, page);
     tx.focus(WORDS, false);
     true
 }
 
 /// Whether the comment being written has words, so Add and Send take it.
-fn written(state: &State) -> bool {
-    let words = &state.window.asks.panels.comment_words.text;
-    !words.trim().is_empty()
-        && super::panel::shown_comments(state).is_some_and(|c| c.on && c.picked.is_some())
+fn written(state: &State, page: &PageId) -> bool {
+    comments(state, page)
+        .is_some_and(|c| c.on && c.picked.is_some() && !c.words.text.trim().is_empty())
 }
 
 /// Moves the comment being written to those gathered; false when it has no words, which keeps
 /// it.
-fn gather(state: &mut State) -> bool {
-    if !written(state) {
+fn gather(state: &mut State, page: &PageId) -> bool {
+    if !written(state, page) {
         return false;
     }
-    let words = std::mem::take(&mut state.window.asks.panels.comment_words);
-    let Some(comments) = super::panel::shown_comments_mut(state) else {
+    let Some(comments) = comments_mut(state, page) else {
         return false;
     };
+    let words = std::mem::take(&mut comments.words);
     let Some((pick, version)) = comments.picked.take() else {
         return false;
     };
@@ -165,16 +196,16 @@ fn gather(state: &mut State) -> bool {
 
 /// Gathers the comment being written and arms the layer for the next; false when it has no
 /// words, which keeps the comment being written.
-fn add(state: &mut State) -> bool {
-    let added = gather(state);
+fn add(state: &mut State, page: &PageId) -> bool {
+    let added = gather(state, page);
     if added {
-        sync(state);
+        sync(state, page);
     }
     added
 }
 
-fn remove(state: &mut State, n: usize) {
-    if let Some(comments) = super::panel::shown_comments_mut(state)
+fn remove(state: &mut State, page: &PageId, n: usize) {
+    if let Some(comments) = comments_mut(state, page)
         && n < comments.gathered.len()
     {
         comments.gathered.remove(n);
@@ -183,14 +214,17 @@ fn remove(state: &mut State, n: usize) {
 
 /// Sends the gathered comments, with the one being written once it has words, to the agent that
 /// receives them, as one message.
-pub(crate) fn send(state: &mut State, tx: &mut Tx) {
-    let Some((ask, id, _)) = super::panel::shown_artifact_of_ask(state) else {
+pub(crate) fn send(state: &mut State, page: &PageId, tx: &mut Tx) {
+    let (Some(holder), Some(id)) = (
+        super::holder(state, page),
+        super::shown(state, page).map(|shown| shown.id.clone()),
+    ) else {
         return;
     };
-    if super::panel::shown_comments(state).is_some_and(|c| !c.sending) {
-        gather(state);
+    if comments(state, page).is_some_and(|c| !c.sending) {
+        gather(state, page);
     }
-    let Some(comments) = super::panel::shown_comments_mut(state) else {
+    let Some(comments) = comments_mut(state, page) else {
         return;
     };
     let Some(last) = comments.gathered.last().filter(|_| !comments.sending) else {
@@ -216,8 +250,9 @@ pub(crate) fn send(state: &mut State, tx: &mut Tx) {
         .collect();
     comments.sending = true;
     comments.refused = None;
-    sync(state);
+    sync(state, page);
     let artifact_id = id.clone();
+    let page = page.clone();
     state.ask(
         move |request_id| ArtifactCommentMessage {
             request_id,
@@ -235,9 +270,11 @@ pub(crate) fn send(state: &mut State, tx: &mut Tx) {
                 ),
                 None => Some("the daemon did not answer, so the comments may not have gone".into()),
             };
-            let shown = (super::panel::shown_artifact_of_ask(state))
-                .is_some_and(|(on, shown, _)| on == ask && shown == id);
-            let Some(comments) = super::panel::comments_of(state, &ask, &id) else {
+            let shown = super::holder(state, &page).as_ref() == Some(&holder)
+                && super::shown(state, &page).is_some_and(|shown| shown.id == id);
+            let Some(comments) =
+                super::held_mut(state, &holder, &id).map(|shown| &mut shown.comments)
+            else {
                 return;
             };
             let sent = refused.is_none();
@@ -250,10 +287,10 @@ pub(crate) fn send(state: &mut State, tx: &mut Tx) {
                 };
             }
             if shown {
-                sync(state);
+                sync(state, &page);
             }
             if shown && sent {
-                tx.focus(super::SHEET, false);
+                back_to_holder(&page, tx);
             }
         },
         tx,
@@ -262,16 +299,16 @@ pub(crate) fn send(state: &mut State, tx: &mut Tx) {
 
 /// The keys of attn's box for the words: Enter gathers the comment once it has words,
 /// Shift-Enter starts a new line, Escape leaves comment mode.
-fn words_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+fn words_key(state: &mut State, page: &PageId, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
         Key::Enter if !ev.mods.shift && !(ev.mods.cmd || ev.mods.ctrl) => {
-            if add(state) {
-                tx.focus(super::SHEET, false);
+            if add(state, page) {
+                back_to_holder(page, tx);
             }
             true
         }
         Key::Escape => {
-            leave(state, tx);
+            leave(state, page, tx);
             true
         }
         _ => false,
@@ -292,10 +329,10 @@ fn quote(pick: &Pick) -> String {
     }
 }
 
-/// The comments under the artifact: those gathered, with what removes each, and in comment mode
-/// what to pick or attn's box for the words on the element picked.
-pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
-    let comments = super::panel::shown_comments(state)?;
+/// The comments under the artifact `page` shows: those gathered, with what removes each, and in
+/// comment mode what to pick or attn's box for the words on the element picked.
+pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
+    let comments = comments(state, page)?;
     if !comments.on
         && comments.gathered.is_empty()
         && comments.refused.is_none()
@@ -333,7 +370,10 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
                 Button::new("Remove")
                     .size(Size::Compact)
                     .look(Look::Quiet)
-                    .on_press_tx(move |state: &mut State, _: &mut Tx| remove(state, n))
+                    .on_press_tx({
+                        let page = page.clone();
+                        move |state: &mut State, _: &mut Tx| remove(state, &page, n)
+                    })
                     .build(t)
                     .key(format!("asks.panel.artifact.comment.{n}.remove")),
             ))
@@ -346,13 +386,21 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
                 "asks.panel.artifact.comment.on".into(),
             ))
             .child(El::from(area_box(
-                TextArea::new(&state.window.asks.panels.comment_words)
+                TextArea::new(&comments.words)
                     .key(WORDS)
                     .rows(2)
                     .label("Your comment".to_owned())
                     .placeholder("What should the agent change here?".to_owned())
-                    .on_edit(|state: &mut State| &mut state.window.asks.panels.comment_words)
-                    .on_key(words_key),
+                    .on_edit({
+                        let page = page.clone();
+                        move |state: &mut State| words_mut(state, &page)
+                    })
+                    .on_key({
+                        let page = page.clone();
+                        move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                            words_key(state, &page, ev, tx)
+                        }
+                    }),
                 FieldState::Ready,
                 t,
             ))),
@@ -369,7 +417,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
         .map(|said| small(said, SENT.into()));
     let refused = (comments.refused.clone())
         .map(|why| Refusal::new("asks.panel.artifact.comment.refused", why).build(t));
-    let unwritten = !written(state);
+    let unwritten = !written(state, page);
     let count = comments.gathered.len() + usize::from(!unwritten);
     let send = (count > 0).then(|| {
         let label = match (comments.sending, count) {
@@ -381,7 +429,10 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
             Button::new(label)
                 .size(Size::Compact)
                 .look(Look::Primary)
-                .on_press_tx(|state: &mut State, tx: &mut Tx| send(state, tx))
+                .on_press_tx({
+                    let page = page.clone();
+                    move |state: &mut State, tx: &mut Tx| send(state, &page, tx)
+                })
                 .build(t)
                 .key(SEND),
         )
@@ -392,9 +443,12 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
                 .size(Size::Compact)
                 .look(Look::Quiet)
                 .disabled(unwritten)
-                .on_press_tx(|state: &mut State, tx: &mut Tx| {
-                    if add(state) {
-                        tx.focus(super::SHEET, false);
+                .on_press_tx({
+                    let page = page.clone();
+                    move |state: &mut State, tx: &mut Tx| {
+                        if add(state, &page) {
+                            back_to_holder(&page, tx);
+                        }
                     }
                 })
                 .build(t)
@@ -410,7 +464,10 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<Block> {
             Button::new(label)
                 .size(Size::Compact)
                 .look(Look::Quiet)
-                .on_press_tx(|state: &mut State, tx: &mut Tx| leave(state, tx))
+                .on_press_tx({
+                    let page = page.clone();
+                    move |state: &mut State, tx: &mut Tx| leave(state, &page, tx)
+                })
                 .build(t)
                 .key(DONE),
         )

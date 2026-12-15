@@ -21,6 +21,8 @@ use rune::{El, ScrollSpec, Tx, col, memo};
 use rune_kit::ScrollBar;
 
 use crate::State;
+use crate::artifact::Shown;
+use crate::browser::PageId;
 use crate::markdown::links;
 
 /// What a panel tab shows.
@@ -34,12 +36,9 @@ pub(crate) enum Reference {
     },
     /// An http or https page, shown in the panel's own web page.
     Web(String),
-    /// An artifact in the state its link named, shown in the panel's own web page. One tab
-    /// holds each artifact, whatever state it shows.
-    Artifact {
-        id: String,
-        state: Option<String>,
-    },
+    /// An artifact, by its id, shown in the panel's own web page. One tab holds each artifact,
+    /// whatever state it shows.
+    Artifact(String),
     /// A shell the ask holds, by its session.
     Terminal(String),
     /// A view file on the machine `host` names, drawn as a tile draws it, its questions left
@@ -59,36 +58,20 @@ pub(crate) struct Panel {
     pub(crate) keys: bool,
     /// The shell each of the ask's commands opened, by the command's place among them.
     commands: HashMap<usize, String>,
-    /// The version each artifact tab shows, by artifact, once its page has loaded one.
-    pinned: HashMap<String, u32>,
-    /// The version each artifact tab's page loaded at the artifact's latest address, before the
-    /// tab pinned one.
-    at_latest: HashMap<String, u32>,
+    /// What each artifact tab shows of its artifact, by artifact.
+    artifacts: HashMap<String, Shown>,
     /// The version each artifact the person opened last showed, kept after its tab closes.
     seen: HashMap<String, u32>,
     /// The tabs, an artifact or a view, that hold the whole sheet, the question folded into a
     /// strip.
     wide: HashSet<Reference>,
-    comments: HashMap<String, super::comments::Comments>,
 }
 
 impl Reference {
-    /// Whether this tab and `other` are one tab: one artifact, or the same reference.
-    fn same_tab(&self, other: &Reference) -> bool {
-        match (self, other) {
-            (Reference::Artifact { id, .. }, Reference::Artifact { id: other, .. }) => id == other,
-            _ => self == other,
-        }
-    }
-
-    /// The tab as the wide set keeps it: an artifact whatever state it shows.
+    /// The tab as the wide set keeps it.
     fn widens(&self) -> Option<Reference> {
         match self {
-            Reference::Artifact { id, .. } => Some(Reference::Artifact {
-                id: id.clone(),
-                state: None,
-            }),
-            Reference::View { .. } => Some(self.clone()),
+            Reference::Artifact(_) | Reference::View { .. } => Some(self.clone()),
             Reference::Seed(_)
             | Reference::Markdown { .. }
             | Reference::Web(_)
@@ -133,8 +116,6 @@ pub(crate) struct Panels {
     drawing: Option<String>,
     /// How wide the tab strip stands, which its tabs fit.
     strip_px: Option<f32>,
-    /// The words of the comment being written on the artifact on screen.
-    pub(super) comment_words: rune::TextEdit,
     /// The view the home holds as the panel's, and where; a home the app connects to holds none.
     told_view: Option<(TileKey, Option<String>, String)>,
 }
@@ -213,7 +194,7 @@ impl Panels {
                 Reference::Seed(_)
                 | Reference::Markdown { .. }
                 | Reference::Web(_)
-                | Reference::Artifact { .. }
+                | Reference::Artifact(_)
                 | Reference::View { .. } => true,
             });
             panel.shown = shown
@@ -256,7 +237,7 @@ impl Panels {
                 Reference::Markdown { host, path } => Some((host.clone(), path.clone())),
                 Reference::Seed(_)
                 | Reference::Web(_)
-                | Reference::Artifact { .. }
+                | Reference::Artifact(_)
                 | Reference::Terminal(_)
                 | Reference::View { .. } => None,
             })
@@ -265,18 +246,18 @@ impl Panels {
     }
 
     /// Whether any panel has an artifact tab.
-    pub(super) fn has_artifacts(&self) -> bool {
+    pub(crate) fn has_artifacts(&self) -> bool {
         (self.by_ask.values())
             .flat_map(|p| p.tabs.iter())
-            .any(|tab| matches!(tab, Reference::Artifact { .. }))
+            .any(|tab| matches!(tab, Reference::Artifact(_)))
     }
 
     /// The artifacts the panels' tabs show.
-    pub(super) fn artifacts(&self) -> HashSet<String> {
+    pub(crate) fn artifacts(&self) -> HashSet<String> {
         (self.by_ask.values())
             .flat_map(|p| p.tabs.iter())
             .filter_map(|tab| match tab {
-                Reference::Artifact { id, .. } => Some(id.clone()),
+                Reference::Artifact(id) => Some(id.clone()),
                 _ => None,
             })
             .collect()
@@ -289,13 +270,11 @@ impl Panel {
         let tabs = &self.tabs;
         let open = |id: &String| {
             tabs.iter()
-                .any(|tab| matches!(tab, Reference::Artifact { id: shown, .. } if shown == id))
+                .any(|tab| matches!(tab, Reference::Artifact(shown) if shown == id))
         };
-        self.pinned.retain(|id, _| open(id));
-        self.at_latest.retain(|id, _| open(id));
+        self.artifacts.retain(|id, _| open(id));
         let widened: HashSet<Reference> = tabs.iter().filter_map(Reference::widens).collect();
         self.wide.retain(|tab| widened.contains(tab));
-        self.comments.retain(|id, _| open(id));
     }
 
     pub(crate) fn shown(&self) -> Option<&Reference> {
@@ -303,7 +282,7 @@ impl Panel {
     }
 }
 
-fn shown_ask(state: &State) -> Option<String> {
+pub(crate) fn shown_ask(state: &State) -> Option<String> {
     super::is_open(state)
         .then(|| state.shown_ask().map(|(id, _)| id))
         .flatten()
@@ -316,7 +295,7 @@ pub(crate) fn shown_seed(state: &State) -> Option<String> {
         Reference::Seed(id) => Some(id.clone()),
         Reference::Markdown { .. }
         | Reference::Web(_)
-        | Reference::Artifact { .. }
+        | Reference::Artifact(_)
         | Reference::Terminal(_)
         | Reference::View { .. } => None,
     }
@@ -337,7 +316,7 @@ pub(crate) fn has_web(state: &State) -> bool {
         panel
             .tabs
             .iter()
-            .any(|tab| matches!(tab, Reference::Web(_) | Reference::Artifact { .. }))
+            .any(|tab| matches!(tab, Reference::Web(_) | Reference::Artifact(_)))
     })
 }
 
@@ -347,11 +326,7 @@ pub(crate) fn shown_web(state: &State) -> Option<String> {
     let panel = state.window.asks.panels.of(&shown_ask(state)?)?;
     match panel.shown()? {
         Reference::Web(url) => Some(url.clone()),
-        Reference::Artifact { id, state: at } => Some(super::artifacts::page_url(
-            id,
-            panel.pinned.get(id).copied(),
-            at.as_deref(),
-        )),
+        Reference::Artifact(id) => panel.artifacts.get(id).map(Shown::url),
         Reference::Seed(_)
         | Reference::Markdown { .. }
         | Reference::Terminal(_)
@@ -359,51 +334,35 @@ pub(crate) fn shown_web(state: &State) -> Option<String> {
     }
 }
 
-/// The artifact the panel of the ask on screen shows, with the version its page shows.
-pub(super) fn shown_artifact(state: &State) -> Option<(String, Option<u32>)> {
-    shown_artifact_of_ask(state).map(|(_, id, pinned)| (id, pinned))
+/// What the panel of the ask on screen shows of the artifact it shows.
+pub(crate) fn shown_artifact(state: &State) -> Option<&Shown> {
+    let panel = state.window.asks.panels.of(&shown_ask(state)?)?;
+    let Some(Reference::Artifact(id)) = panel.shown() else {
+        return None;
+    };
+    panel.artifacts.get(id)
+}
+
+pub(crate) fn shown_artifact_mut(state: &mut State) -> Option<&mut Shown> {
+    let ask = shown_ask(state)?;
+    let panel = state.window.asks.panels.by_ask.get_mut(&ask)?;
+    let Some(Reference::Artifact(id)) = panel.tabs.get(panel.shown) else {
+        return None;
+    };
+    panel.artifacts.get_mut(id)
+}
+
+/// What the panel of `ask` shows of artifact `id`, while it has the artifact's tab.
+pub(crate) fn artifact_of<'a>(state: &'a mut State, ask: &str, id: &str) -> Option<&'a mut Shown> {
+    (state.window.asks.panels.by_ask.get_mut(ask)?)
+        .artifacts
+        .get_mut(id)
 }
 
 /// The ask on screen, the artifact its panel shows and the version the artifact's page shows.
 pub(super) fn shown_artifact_of_ask(state: &State) -> Option<(String, String, Option<u32>)> {
-    let ask = shown_ask(state)?;
-    let panel = state.window.asks.panels.of(&ask)?;
-    match panel.shown()? {
-        Reference::Artifact { id, .. } => {
-            let pinned = panel.pinned.get(id).copied();
-            Some((ask, id.clone(), pinned))
-        }
-        _ => None,
-    }
-}
-
-/// The comments on the artifact the panel of the ask on screen shows, once it has any.
-pub(super) fn shown_comments(state: &State) -> Option<&super::comments::Comments> {
-    let (ask, id, _) = shown_artifact_of_ask(state)?;
-    state.window.asks.panels.of(&ask)?.comments.get(&id)
-}
-
-/// The comments on the artifact the panel of the ask on screen shows.
-pub(super) fn shown_comments_mut(state: &mut State) -> Option<&mut super::comments::Comments> {
-    let (_, id, _) = shown_artifact_of_ask(state)?;
-    let panel = shown_artifact_panel(state, &id)?;
-    Some(panel.comments.entry(id).or_default())
-}
-
-/// The comments on artifact `id` that the panel of `ask` keeps.
-pub(super) fn comments_of<'a>(
-    state: &'a mut State,
-    ask: &str,
-    id: &str,
-) -> Option<&'a mut super::comments::Comments> {
-    state
-        .window
-        .asks
-        .panels
-        .by_ask
-        .get_mut(ask)?
-        .comments
-        .get_mut(id)
+    let shown = shown_artifact(state)?;
+    Some((shown_ask(state)?, shown.id.clone(), shown.pinned))
 }
 
 /// Whether the panel of the ask on screen shows an artifact.
@@ -516,18 +475,13 @@ pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// The panel's page loaded `url`, an artifact's address, at `version`: the artifact's tab
-/// keeps showing that version, though the agent publishes another.
-pub(crate) fn served(state: &mut State, url: &str, version: u32) {
-    let Some(page) = super::artifacts::page(url) else {
+/// The panel's page showed version `version` of artifact `id`, which the ask's answer names.
+pub(crate) fn saw(state: &mut State, id: String, version: u32) {
+    let Some(ask) = shown_ask(state) else {
         return;
     };
-    if let Some(panel) = shown_artifact_panel(state, &page.id) {
-        if page.version.is_none() {
-            panel.at_latest.insert(page.id.clone(), version);
-        }
-        panel.seen.insert(page.id.clone(), version);
-        panel.pinned.insert(page.id, version);
+    if let Some(panel) = state.window.asks.panels.by_ask.get_mut(&ask) {
+        panel.seen.insert(id, version);
     }
 }
 
@@ -548,57 +502,9 @@ pub(super) fn seen_artifacts(state: &State, ask: &str) -> Vec<AskAnswerArtifact>
 
 /// The ask on screen while its panel shows the artifact of `page`, a document's address, with
 /// the version that document loaded.
-pub(super) fn loaded(
-    state: &State,
-    page: &super::artifacts::Page,
-) -> Option<(String, Option<u32>)> {
-    let ask = shown_ask(state)?;
-    let panel = state.window.asks.panels.of(&ask)?;
-    let shows = matches!(panel.shown(), Some(Reference::Artifact { id, .. }) if *id == page.id);
-    let version = (page.version).or_else(|| panel.at_latest.get(&page.id).copied());
-    shows.then_some((ask, version))
-}
-
-/// The panel's page is at `url` now, an artifact's address its own script may change the state
-/// of: the artifact's tab keeps that state.
-pub(crate) fn located(state: &mut State, url: &str) {
-    let Some(page) = super::artifacts::page(url) else {
-        return;
-    };
-    let Some(panel) = shown_artifact_panel(state, &page.id) else {
-        return;
-    };
-    if let Some(Reference::Artifact { state: at, .. }) = panel.tabs.get_mut(panel.shown) {
-        *at = page.state;
-    }
-}
-
-/// The panel of the ask on screen while it shows artifact `id`.
-fn shown_artifact_panel<'a>(state: &'a mut State, id: &str) -> Option<&'a mut Panel> {
-    let ask = shown_ask(state)?;
-    let panel = state.window.asks.panels.by_ask.get_mut(&ask)?;
-    matches!(panel.shown(), Some(Reference::Artifact { id: shown, .. }) if shown == id)
-        .then_some(panel)
-}
-
-/// The later version of the artifact on screen that its agent published, which the panel
-/// offers to load.
-pub(crate) fn offered(state: &State) -> Option<u32> {
-    let (id, pinned) = shown_artifact(state)?;
-    let feed = state.window.asks.feeds.of(&id)?;
-    let latest = feed.latest.filter(|_| !feed.withdrawn)?;
-    (latest > pinned?).then_some(latest)
-}
-
-/// Loads the version the panel offers, keeping the artifact's state; false when it offers none.
-pub(crate) fn load_offered(state: &mut State) -> bool {
-    let (Some(version), Some((id, _))) = (offered(state), shown_artifact(state)) else {
-        return false;
-    };
-    if let Some(panel) = shown_artifact_panel(state, &id) {
-        panel.pinned.insert(id, version);
-    }
-    true
+pub(super) fn loaded(state: &State, page: &crate::artifact::Page) -> Option<(String, Option<u32>)> {
+    let shown = shown_artifact(state).filter(|shown| shown.id == page.id)?;
+    Some((shown_ask(state)?, page.version.or(shown.at_latest)))
 }
 
 /// Whether the artifact or view tab on screen holds the whole sheet: the tab wide, the question
@@ -640,6 +546,23 @@ pub(crate) fn shown_markdown(state: &State) -> Option<(Option<String>, String, S
     }
 }
 
+/// Opens artifact `id` in state `at` in the panel of the ask on screen, in the tab that already
+/// holds it, which keeps the version it shows.
+pub(crate) fn open_artifact(state: &mut State, id: String, at: Option<String>, tx: &mut Tx) {
+    open(state, Reference::Artifact(id.clone()), tx);
+    let Some(ask) = shown_ask(state) else {
+        return;
+    };
+    if let Some(panel) = state.window.asks.panels.by_ask.get_mut(&ask) {
+        let key = id.clone();
+        panel
+            .artifacts
+            .entry(key)
+            .or_insert_with(|| Shown::new(id))
+            .state = at;
+    }
+}
+
 /// Shows `reference` in the panel of the ask on screen, in its tab when one already holds it,
 /// reading a markdown file again from its machine.
 pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
@@ -649,7 +572,7 @@ pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
     let panel = state.window.asks.panels.by_ask.entry(ask).or_default();
     let was_keys = panel.keys;
     let was_shown = panel.shown().cloned();
-    panel.shown = match panel.tabs.iter().position(|tab| tab.same_tab(&reference)) {
+    panel.shown = match panel.tabs.iter().position(|tab| *tab == reference) {
         Some(at) => {
             panel.tabs[at] = reference.clone();
             at
@@ -669,7 +592,7 @@ pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
     match reference {
         Reference::Markdown { host, path } => read(state, host, path, tx),
         Reference::Seed(_) => crate::garden::follow(state, tx),
-        Reference::Web(_) | Reference::Artifact { .. } | Reference::View { .. } => {}
+        Reference::Web(_) | Reference::Artifact(_) | Reference::View { .. } => {}
         Reference::Terminal(_) => {
             if was_shown != Some(reference) {
                 crate::follow_terminals(state, tx);
@@ -1179,7 +1102,7 @@ fn icon_of(tab: &Reference) -> &'static rune::Icon {
     match tab {
         Reference::Seed(_) => &attn_ui::icon::GARDEN,
         Reference::Markdown { .. } => &attn_ui::icon::MARKDOWN,
-        Reference::Web(_) | Reference::Artifact { .. } => &attn_ui::icon::BROWSER,
+        Reference::Web(_) | Reference::Artifact(_) => &attn_ui::icon::BROWSER,
         Reference::Terminal(_) => &attn_ui::icon::TERMINAL,
         Reference::View { .. } => &attn_ui::icon::MARKDOWN,
     }
@@ -1360,13 +1283,13 @@ pub(crate) fn view(
                 false => sheet,
             }
         }
-        Reference::Artifact { id, .. } => {
+        Reference::Artifact(_) => {
             let sheet = sheet.drawing(crate::browser::page_slot(PAGE.to_owned()));
-            let sheet = match super::comments::view(state, t) {
+            let sheet = match crate::artifact::comments::view(state, &PageId::Asks, t) {
                 Some(comments) => sheet.footer(comments),
                 None => sheet,
             };
-            let sheet = match artifact_bar(state, id, t) {
+            let sheet = match crate::artifact::bar::view(state, &PageId::Asks, t) {
                 Some(bar) => sheet.footer(bar),
                 None => sheet,
             };
@@ -1384,74 +1307,6 @@ pub(crate) fn view(
             .border_sides([0.0, 0.0, 0.0, 1.0], t.border_subtle),
     )
 }
-
-/// What the artifact tab says under its page: that its agent withdrew it, or the version it shows
-/// beside the button that loads the later one the agent published.
-fn artifact_bar(state: &State, id: &str, t: &Tokens) -> Option<Block> {
-    let key_of = |action: &crate::action::Action| {
-        (state.keymap.binding(action)).map(|binding| state.keymap.label(binding))
-    };
-    let said = |words: String, key: &str| {
-        attn_ui::system::words(words, attn_ui::system::Type::Body, t.text_secondary)
-            .key(key.to_owned())
-            .grow(1.0)
-            .min_w(0.0)
-            .truncate()
-    };
-    let bar = Inline::joined()
-        .key("asks.panel.artifact.bar")
-        .w_full()
-        .min_h(Size::Regular.height());
-    if state.window.asks.feeds.of(id).is_some_and(|f| f.withdrawn) {
-        let words = "This artifact was withdrawn.".to_owned();
-        let bar = bar.child(said(words, "asks.panel.artifact.withdrawn"));
-        return Some(Block::custom("asks.panel.artifact.block", bar));
-    }
-    let shown = shown_artifact(state).and_then(|(_, pinned)| pinned);
-    let newer = offered(state).zip(shown).map(|(version, shown)| {
-        let load = match key_of(&crate::action::Action::SessionRefreshPrs) {
-            Some(key) => format!("New version {version}  {key}"),
-            None => format!("New version {version}"),
-        };
-        let words = format!("Version {shown}");
-        let button = Button::new(load)
-            .size(Size::Compact)
-            .look(Look::Quiet)
-            .on_press_tx(|state: &mut State, _: &mut Tx| {
-                load_offered(state);
-            })
-            .build(t)
-            .key(LOAD_VERSION);
-        (words, El::from(button))
-    });
-    let comment = (super::comments::offered(state) && !super::comments::on(state)).then(|| {
-        let label = match super::comments::key_label(state) {
-            Some(key) => format!("Comment  {key}"),
-            None => "Comment".to_owned(),
-        };
-        El::from(
-            Button::new(label)
-                .size(Size::Compact)
-                .look(Look::Quiet)
-                .on_press_tx(|state: &mut State, tx: &mut Tx| {
-                    super::comments::toggle(state, tx);
-                })
-                .build(t)
-                .key(super::comments::COMMENT),
-        )
-    });
-    if newer.is_none() && comment.is_none() {
-        return None;
-    }
-    let (words, load) = newer.unzip();
-    let bar = bar
-        .child(said(words.unwrap_or_default(), "asks.panel.artifact.said"))
-        .children(load)
-        .children(comment);
-    Some(Block::custom("asks.panel.artifact.block", bar))
-}
-
-pub(crate) const LOAD_VERSION: &str = "asks.panel.artifact.load";
 
 /// The question folded into one line over the artifact that holds the whole sheet, with the key
 /// that unfolds it.
@@ -1608,7 +1463,7 @@ fn tab_name(state: &State, machines: &crate::machine::Machines, tab: &Reference)
                 None => name,
             }
         }
-        Reference::Artifact { id, .. } => (state.window.asks.feeds.of(id))
+        Reference::Artifact(id) => (state.window.artifacts.feeds.of(id))
             .and_then(|feed| feed.name.clone())
             .unwrap_or_else(|| id.clone()),
         Reference::Web(url) => {

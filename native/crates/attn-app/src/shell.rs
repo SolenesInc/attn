@@ -112,6 +112,7 @@ pub struct Window {
     pub(crate) forwarded: Option<Holder>,
     pub(crate) garden: crate::garden::Garden,
     pub(crate) asks: crate::asks::Asks,
+    pub(crate) artifacts: crate::artifact::Artifacts,
     pub(crate) pull_requests: crate::home::pull_requests::PullRequests,
     pub(crate) automations: crate::automations::Automations,
     pub(crate) ledger: crate::ledger::Ledger,

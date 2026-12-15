@@ -104,8 +104,12 @@ pub enum Heard {
         tabs: Vec<Tab>,
         shown: usize,
     },
-    /// The Asks panel's page loaded `url`, an artifact's address, at the artifact's `version`.
-    Served { url: String, version: u32 },
+    /// The page loaded `url`, an artifact's address, at the artifact's `version`.
+    Served {
+        page: PageId,
+        url: String,
+        version: u32,
+    },
     /// The person clicked an element of the page's artifact while its pick layer was armed.
     Picked { page: PageId, pick: Pick },
     /// The pick layer of a new document of the page's artifact loaded, doing nothing until the

@@ -396,7 +396,7 @@ fn keep_asks_page(state: &mut State) -> bool {
 
 /// Whether `url` is an artifact's, which the page loads with a configuration of its own.
 fn is_artifact(url: &str) -> bool {
-    crate::asks::artifacts::is_page(url)
+    crate::artifact::is_page(url)
 }
 
 /// The Asks panel's page told the app where its artifact is: its page address follows, so the
@@ -434,29 +434,24 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 page: PageId::Asks,
                 url,
             } => {
-                crate::asks::panel::located(state, &url);
+                crate::artifact::located(state, &PageId::Asks, &url);
                 follow_asks_page(state);
                 changed = true;
             }
-            Heard::Served { url, version } => {
-                crate::asks::panel::served(state, &url, version);
+            Heard::Served { page, url, version } => {
+                let took = crate::artifact::served(state, &page, &url, version);
+                if let (PageId::Asks, Some(id)) = (&page, took) {
+                    crate::asks::panel::saw(state, id, version);
+                }
                 follow_asks_page(state);
                 changed = true;
             }
-            Heard::Picked {
-                page: PageId::Asks,
-                pick,
-            } => changed |= crate::asks::comments::picked(state, pick, tx),
-            Heard::PickLayerLoaded { page: PageId::Asks } => {
-                crate::asks::comments::layer_loaded(state)
+            Heard::Picked { page, pick } => {
+                changed |= crate::artifact::comments::picked(state, &page, pick, tx)
             }
-            Heard::Picked {
-                page: PageId::Tile(_),
-                ..
+            Heard::PickLayerLoaded { page } => {
+                crate::artifact::comments::layer_loaded(state, &page)
             }
-            | Heard::PickLayerLoaded {
-                page: PageId::Tile(_),
-            } => {}
             Heard::Proposed {
                 page,
                 url,
@@ -1422,9 +1417,9 @@ fn handle(page: &TileKey) -> String {
     format!("browser-{}-{}", safe(&page.desktop), safe(&page.tile))
 }
 
-/// Tells the pick layer of the Asks panel's artifact what to do.
-pub(crate) fn pick_in_asks_page(layer: PickLayer) {
-    host::with_host(|h| h.pick(&PageId::Asks, layer));
+/// Tells the pick layer of the artifact `page` shows what to do.
+pub(crate) fn pick_in(page: &PageId, layer: PickLayer) {
+    host::with_host(|h| h.pick(page, layer));
 }
 
 /// Tells the pages which keys the window takes from them.

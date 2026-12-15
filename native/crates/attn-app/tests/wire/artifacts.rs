@@ -109,6 +109,7 @@ fn an_artifact_link_opens_in_the_panels_page_and_keeps_its_version_until_the_per
     page_says(
         &mut world,
         Heard::Served {
+            page: PageId::Asks,
             url: page("#b"),
             version: 1,
         },
@@ -170,6 +171,7 @@ fn an_open_artifact_hears_its_versions_again_once_the_daemon_link_comes_back() {
     page_says(
         &mut world,
         Heard::Served {
+            page: PageId::Asks,
             url: page("#b"),
             version: 1,
         },
@@ -331,6 +333,7 @@ fn start_commenting() -> (World, Engine) {
     page_says(
         &mut world,
         Heard::Served {
+            page: PageId::Asks,
             url: page("#b"),
             version: 1,
         },
@@ -469,6 +472,7 @@ fn comments_on_picked_elements_are_written_in_attns_box_and_sent_as_one_command_
     page_says(
         &mut world,
         Heard::Served {
+            page: PageId::Asks,
             url: page("v/2#b"),
             version: 2,
         },
@@ -820,6 +824,7 @@ fn start_answering() -> (World, Engine) {
     page_says(
         &mut world,
         Heard::Served {
+            page: PageId::Asks,
             url: page("#b"),
             version: 1,
         },
@@ -916,6 +921,7 @@ fn an_answer_names_each_artifact_the_person_opened_at_the_version_it_last_showed
     page_says(
         &mut world,
         Heard::Served {
+            page: PageId::Asks,
             url: page("v/2#b"),
             version: 2,
         },
@@ -1186,6 +1192,7 @@ fn a_proposal_belongs_to_the_document_that_made_it_and_waits_only_while_that_doc
     page_says(
         &mut world,
         Heard::Served {
+            page: PageId::Asks,
             url: page("v/2#b"),
             version: 2,
         },
@@ -1250,6 +1257,7 @@ fn a_proposal_the_ask_cannot_take_is_refused_with_why_for_the_artifact_to_read()
     page_says(
         &mut world,
         Heard::Served {
+            page: PageId::Asks,
             url: page("#b"),
             version: 1,
         },
