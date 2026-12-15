@@ -3,7 +3,6 @@ package main_test
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,6 +40,12 @@ func newWrapUpHome(t *testing.T, dialsHome bool) *wrapUpHome {
 	pair.SSH.Route("oldhome", home)
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
+	work := notebookPath(home, "projects", "work")
+	for _, dir := range []string{work, home.Path(".")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if dialsHome {
 		outpost.Start()
 		t.Cleanup(outpost.FireTimers(bridge.RetryTimer))
@@ -58,12 +63,6 @@ func newWrapUpHome(t *testing.T, dialsHome bool) *wrapUpHome {
 	h.chief, h.chiefRun = startMemberRun(t, home, "chief")
 	requireStdout(t, home.Attn("crew", "create", "Scout", "--agent", "claude"))
 	h.scout, h.scoutRun = startMemberRun(t, home, "scout")
-	work := filepath.Join(filepath.Dir(filepath.Dir(crewRoster(t, home)["chief"].HomeDir)), "projects", "work")
-	for _, dir := range []string{work, home.Path(".")} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
 	h.check = applyDirectoryAutomation(t, home, "Check", work)
 	due := time.Now().UTC().Add(150 * time.Second)
 	h.tick = applyScheduledAutomation(t, home, "Tick", fmt.Sprintf("%d %d * * *", due.Minute(), due.Hour()), work)

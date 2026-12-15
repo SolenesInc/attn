@@ -236,9 +236,10 @@ func (r *Running) await(stream string, buf *bytes.Buffer, text string, count int
 		case <-r.done:
 			r.mu.Lock()
 			seen = buf.String()
+			stdout, stderr := r.stdout.String(), r.stderr.String()
 			r.mu.Unlock()
 			if strings.Count(seen, text) < count {
-				r.t.Fatalf("attn %q exited %d without writing %q %d times to %s:\n%s", r.args, r.code, text, count, stream, seen)
+				r.t.Fatalf("attn %q exited %d without writing %q %d times to %s\nstdout:\n%s\nstderr:\n%s", r.args, r.code, text, count, stream, stdout, stderr)
 			}
 			return
 		case <-deadline:
