@@ -1,0 +1,1 @@
+Discuss and Planning now prompt authors to try a valid case that their proposed requirement would exclude. Authors explain consequential assumptions alongside the recommendation, including when a default would quietly change who can use a feature.
