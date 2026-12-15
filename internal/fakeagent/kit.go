@@ -42,7 +42,8 @@ type Kit struct {
 	nextServerBoot   func()
 	nextVersionProbe func()
 	fakes            []*fake
-	acpReads         map[string]chan ACPRead
+	acpReads         map[string][]ACPRead
+	acpArrived       chan struct{}
 	acpCounts        map[string]int
 	modelDiscoveries int
 	servers          []*fake
@@ -176,13 +177,33 @@ func (k *Kit) StateClaudeEfforts(efforts map[string][]string) {
 // AwaitACPRead is the next prompt or cancel, by its method, that a scripted ACP agent of the world read.
 func (k *Kit) AwaitACPRead(method string) ACPRead {
 	k.t.Helper()
-	select {
-	case read := <-k.acpReadsOf(method):
-		return read
-	case <-time.After(HangGuard):
-		k.t.Fatalf("no scripted ACP agent read %s within %s", method, HangGuard)
-		return ACPRead{}
+	hung := time.After(HangGuard)
+	for {
+		k.mu.Lock()
+		k.initACPReads()
+		if reads := k.acpReads[method]; len(reads) > 0 {
+			k.acpReads[method] = reads[1:]
+			k.mu.Unlock()
+			return reads[0]
+		}
+		arrived := k.acpArrived
+		k.mu.Unlock()
+		select {
+		case <-arrived:
+		case <-hung:
+			k.t.Fatalf("no scripted ACP agent read %s within %s", method, HangGuard)
+			return ACPRead{}
+		}
 	}
+}
+
+// DropACPReads forgets the reads of method the scripted ACP agents read so far, such as a catalog probe's model
+// switches, so AwaitACPRead waits for the next.
+func (k *Kit) DropACPReads(method string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.initACPReads()
+	k.acpReads[method] = nil
 }
 
 // ACPReadCount is how many times the scripted ACP agents of the world read method so far.
@@ -199,18 +220,22 @@ func (k *Kit) ModelDiscoveries() int {
 	return k.modelDiscoveries
 }
 
-func (k *Kit) acpReadsOf(method string) chan ACPRead {
+// heardACP queues a read for AwaitACPRead without bound, so an agent that reads many lines no test awaits, as the
+// probe's model switches, never waits on the test.
+func (k *Kit) heardACP(read ACPRead) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	k.initACPReads()
+	k.acpReads[read.Method] = append(k.acpReads[read.Method], read)
+	k.acpCounts[read.Method]++
+	close(k.acpArrived)
+	k.acpArrived = make(chan struct{})
+}
+
+func (k *Kit) initACPReads() {
 	if k.acpReads == nil {
-		k.acpReads, k.acpCounts = map[string]chan ACPRead{}, map[string]int{}
+		k.acpReads, k.acpCounts, k.acpArrived = map[string][]ACPRead{}, map[string]int{}, make(chan struct{})
 	}
-	reads, ok := k.acpReads[method]
-	if !ok {
-		reads = make(chan ACPRead, 64)
-		k.acpReads[method] = reads
-	}
-	return reads
 }
 
 func (k *Kit) Env() []string {
@@ -452,11 +477,7 @@ func (k *Kit) handle(f *fake, method string, params json.RawMessage) error {
 		if err := json.Unmarshal(params, &read); err != nil {
 			return err
 		}
-		reads := k.acpReadsOf(read.Method)
-		k.mu.Lock()
-		k.acpCounts[read.Method]++
-		k.mu.Unlock()
-		reads <- read
+		k.heardACP(read)
 	case methodModelDiscovery:
 		k.mu.Lock()
 		k.modelDiscoveries++

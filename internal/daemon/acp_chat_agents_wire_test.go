@@ -1,6 +1,8 @@
 package daemon_test
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -150,6 +152,7 @@ func TestASignedInPiChatOffersPisModelsAndEffortsAndRunsItsNextTurnOnThePick(t *
 	if !models.Success || sol < 0 || !slices.Equal(models.Models[sol].EffortLevels, []string{"low", "medium", "high", "xhigh", "max"}) {
 		t.Fatalf("Pi's models answered %+v; want openai/gpt-6.2-sol among them with pi's thinking levels", models)
 	}
+	w.DropACPReads(acpSetConfig)
 
 	requireTalked(t, "pick Sol at low", pickModel(t, app, session, "model-1", "openai/gpt-6.2-sol", "low"))
 	sending := sendToChat(t, app, session, "words-1", "model")
@@ -237,5 +240,9 @@ func TestClaudesStatedEffortsThatDisagreeWithItsOwnLeaveEveryOtherModelUnknown(t
 		if m.EffortSupport != support || !slices.Equal(m.EffortLevels, want) {
 			t.Errorf("%s offers %q (%s), want %q (%s)", m.ID, m.EffortLevels, m.EffortSupport, want, support)
 		}
+	}
+	logged, err := os.ReadFile(filepath.Join(w.Dir, "daemon.log"))
+	if want := `claude: agent version "" states the efforts ["low" "medium" "high" "max"] for its starting model default`; err != nil || !strings.Contains(string(logged), want) {
+		t.Fatalf("the daemon log does not say %q (%v)", want, err)
 	}
 }

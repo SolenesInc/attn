@@ -20,6 +20,7 @@ import (
 	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/acpdef"
 	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -208,7 +209,7 @@ func (h *Harness) Models(ctx context.Context, _ string) (harness.Models, error) 
 	if err != nil {
 		return harness.Models{}, fmt.Errorf("ask %s for its models: %w", h.def.Harness.DisplayName, err)
 	}
-	return harness.Models{List: h.catalog(p.config), Detail: "Models " + h.def.Harness.DisplayName + " offers a new chat."}, nil
+	return harness.Models{List: h.catalog(p), Detail: "Models " + h.def.Harness.DisplayName + " offers a new chat."}, nil
 }
 
 var errSignIn = errors.New("it asks you to sign in first")
@@ -220,6 +221,8 @@ type probed struct {
 	logins  []acpconn.AuthMethod
 	signIn  signIn
 	config  config
+	// efforts are each model's efforts as the probe learned them: a model absent is unknown, one with no levels has none.
+	efforts map[string][]string
 }
 
 type signInState uint8
@@ -275,14 +278,15 @@ func (h *Harness) probe(ctx context.Context) (probed, error) {
 	}()
 	tripwire := h.host.Clock().AfterFunc(probeTimer, probeTripwire, func() { _ = cmd.Process.Kill() })
 	defer tripwire.Stop()
-	p, err := probeSession(stdin, stdout, dir, h.def.SignInStatus)
+	logf := func(format string, args ...any) { h.host.Logf("%s: "+format, append([]any{h.def.ID()}, args...)...) }
+	p, err := probeSession(stdin, stdout, dir, h.def.SignInStatus, h.def.Efforts, logf)
 	if err != nil && ctx.Err() != nil {
 		err = ctx.Err()
 	}
 	return p, err
 }
 
-func probeSession(stdin io.Writer, stdout io.Reader, dir string, awaitSignIn bool) (probed, error) {
+func probeSession(stdin io.Writer, stdout io.Reader, dir string, awaitSignIn bool, source acpdef.EffortSource, logf func(string, ...any)) (probed, error) {
 	var p probed
 	lines := bufio.NewScanner(stdout)
 	lines.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
@@ -311,7 +315,11 @@ func probeSession(stdin io.Writer, stdout io.Reader, dir string, awaitSignIn boo
 		}
 		return acpconn.Message{}, cmp.Or(lines.Err(), io.ErrUnexpectedEOF)
 	}
-	init, err := call(1, acpconn.MethodInitialize, acpconn.InitializeParams{ProtocolVersion: acpconn.ProtocolVersion, ClientCapabilities: acpconn.ClientCapabilities{Auth: &acpconn.AuthCapabilities{Terminal: true}}, ClientInfo: &acpconn.Implementation{Name: "attn", Version: "1"}})
+	capabilities := acpconn.ClientCapabilities{Auth: &acpconn.AuthCapabilities{Terminal: true}}
+	if source == acpdef.EffortsInAirMeta {
+		capabilities.Meta = &acpconn.Meta{JetBrains: &acpconn.JetBrains{AIR: &acpconn.AIR{Version: 1, Capabilities: []string{}}}}
+	}
+	init, err := call(1, acpconn.MethodInitialize, acpconn.InitializeParams{ProtocolVersion: acpconn.ProtocolVersion, ClientCapabilities: capabilities, ClientInfo: &acpconn.Implementation{Name: "attn", Version: "1"}})
 	if err != nil {
 		return probed{}, err
 	}
@@ -345,7 +353,103 @@ func probeSession(stdin io.Writer, stdout io.Reader, dir string, awaitSignIn boo
 			p.signIn = signInOf(m.Params)
 		}
 	}
+	switch source {
+	case acpdef.EffortsBySwitching:
+		if p.efforts, err = switchedEfforts(call, session.SessionID, p.config); err != nil {
+			return probed{}, err
+		}
+	case acpdef.EffortsInAirMeta:
+		stated := statedEfforts(p.config, said.Meta.AIR() != nil)
+		current := p.config.current(acpconn.CategoryModel)
+		p.efforts = startingEfforts(p.config)
+		switch {
+		case stated == nil:
+		case slices.Equal(stated[current], p.efforts[current]):
+			p.efforts = stated
+		default:
+			logf("agent version %q states the efforts %q for its starting model %s, whose thought_level offers %q: every other model's efforts are unknown", p.version, stated[current], current, p.efforts[current])
+		}
+	default:
+		p.efforts = map[string][]string{}
+		if models := p.config.option(acpconn.CategoryModel); models != nil {
+			for _, m := range models.Options {
+				p.efforts[m.Value] = []string{}
+			}
+		}
+	}
 	return p, nil
+}
+
+// levels are the efforts the config's thought_level offers, without the stand-in: none without a thought_level.
+func (c config) levels() []string {
+	levels := []string{}
+	if o := c.option(acpconn.CategoryThoughtLevel); o != nil {
+		for _, v := range o.Options {
+			if v.Value != standIn {
+				levels = append(levels, v.Value)
+			}
+		}
+	}
+	return levels
+}
+
+// startingEfforts are the efforts a session offers on the model it starts on, also under the model a stand-in runs.
+func startingEfforts(c config) map[string][]string {
+	efforts := map[string][]string{}
+	models := c.option(acpconn.CategoryModel)
+	if models == nil {
+		return efforts
+	}
+	current := c.current(acpconn.CategoryModel)
+	efforts[current] = c.levels()
+	if runs := standsFor(models.Options); current == standIn && runs != "" {
+		efforts[runs] = efforts[current]
+	}
+	return efforts
+}
+
+type caller func(id int64, method string, params any) (acpconn.Message, error)
+
+// switchedEfforts sets the session to each model it lists in turn and reads the efforts each answer offers. A model
+// the agent refuses to switch to stays unknown.
+func switchedEfforts(call caller, session string, c config) (map[string][]string, error) {
+	efforts := startingEfforts(c)
+	models := c.option(acpconn.CategoryModel)
+	if models == nil {
+		return efforts, nil
+	}
+	id := int64(2)
+	for _, m := range models.Options {
+		if _, learned := efforts[m.Value]; learned {
+			continue
+		}
+		id++
+		answer, err := call(id, acpconn.MethodSetConfigOption, acpconn.SetConfigOptionParams{SessionID: session, ConfigID: models.ID, Value: m.Value})
+		if err != nil {
+			return nil, err
+		}
+		if switched, err := acpconn.DecodeResult[acpconn.SetConfigOptionResult](answer); err == nil {
+			efforts[m.Value] = config(switched.ConfigOptions).levels()
+		}
+	}
+	return efforts, nil
+}
+
+// statedEfforts are the efforts the agent states on each model option under AIR, none where an option states none, or
+// nil when the agent did not confirm AIR.
+func statedEfforts(c config, confirmed bool) map[string][]string {
+	models := c.option(acpconn.CategoryModel)
+	if !confirmed || models == nil {
+		return nil
+	}
+	stated := map[string][]string{}
+	for _, m := range models.Options {
+		stated[m.Value] = []string{}
+		if air := m.Meta.AIR(); air != nil && air.ReasoningEfforts != nil {
+			stated[m.Value] = slices.Clone(air.ReasoningEfforts.Values)
+		}
+	}
+	return stated
 }
 
 func signInOf(params json.RawMessage) signIn {
@@ -368,23 +472,16 @@ func signInOf(params json.RawMessage) signIn {
 	return signIn{}
 }
 
-// catalog is each model a session offers, with the efforts it offers, and the model and effort a new session runs
-// marked as the defaults. The stand-in model is an alias of the model it runs, or named after what it runs when no
-// listed model is that one; the stand-in effort is no level, and marks no default.
-func (h *Harness) catalog(offered config) []protocol.HarnessModel {
+// catalog is each model a session offers, with the efforts the probe learned it offers, and the model and effort a new
+// session runs marked as the defaults. The stand-in model is an alias of the model it runs, or named after what it runs
+// when no listed model is that one; the stand-in effort is no level, and marks no default.
+func (h *Harness) catalog(p probed) []protocol.HarnessModel {
+	offered := p.config
 	models := offered.option(acpconn.CategoryModel)
 	if models == nil {
 		return []protocol.HarnessModel{}
 	}
-	support, levels, effort := protocol.ModelCapabilitySupportUnsupported, []string{}, ""
-	if o := offered.option(acpconn.CategoryThoughtLevel); o != nil {
-		support, effort = protocol.ModelCapabilitySupportSupported, named(offered.current(acpconn.CategoryThoughtLevel))
-		for _, v := range o.Options {
-			if v.Value != standIn {
-				levels = append(levels, v.Value)
-			}
-		}
-	}
+	effort := named(offered.current(acpconn.CategoryThoughtLevel))
 	runs := standsFor(models.Options)
 	current := offered.current(acpconn.CategoryModel)
 	if current == standIn && runs != "" {
@@ -399,6 +496,18 @@ func (h *Harness) catalog(offered config) []protocol.HarnessModel {
 				name = m.Description
 			}
 		}
+		levels, known := p.efforts[m.Value]
+		support := protocol.ModelCapabilitySupportUnknown
+		switch {
+		case known && len(levels) > 0:
+			support = protocol.ModelCapabilitySupportSupported
+		case known:
+			support = protocol.ModelCapabilitySupportUnsupported
+		}
+		starting := ""
+		if m.Value == current {
+			starting = effort
+		}
 		list = append(list, protocol.HarnessModel{
 			Default:       optionalTrue(m.Value == current),
 			AliasOf:       optional(aliasOf),
@@ -409,8 +518,8 @@ func (h *Harness) catalog(offered config) []protocol.HarnessModel {
 			Name:          name,
 			Description:   m.Description,
 			EffortSupport: support,
-			EffortLevels:  slices.Clone(levels),
-			DefaultEffort: optional(effort),
+			EffortLevels:  append([]string{}, levels...),
+			DefaultEffort: optional(starting),
 			Access:        protocol.ModelCapabilitySupportSupported,
 			OneShot:       protocol.ModelCapabilitySupportUnsupported,
 		})

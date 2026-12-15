@@ -35,9 +35,11 @@ type Definition struct {
 	// also sends as an agent message outside any prompt, which a chat does not show: pi-acp 0.0.35 sends pi's version and
 	// any update it offers as piAcp.startupInfo.
 	StartupMeta []string
-	// Models and Efforts: the agent offers a session config option of category model, and one of category
-	// thought_level, so a chat picks its model and effort. OpenCode 2.4.5 offers a model alone.
-	Models, Efforts bool
+	// Models: the agent offers a session config option of category model, so a chat picks its model.
+	Models bool
+	// Efforts is how the probe learns the efforts the agent offers on each model, under thought_level; NoEfforts for an
+	// agent with no thought_level, as OpenCode 2.4.5.
+	Efforts EffortSource
 	// Login is the agent's own sign-in for an agent whose initialize lists no auth method of type terminal, as
 	// codex-acp 2.13.0 and OpenCode 2.4.5 list none.
 	Login *Terminal
@@ -54,6 +56,19 @@ type Definition struct {
 	// downloads its pinned version over it.
 	UpdatesItself bool
 }
+
+// EffortSource is how the probe learns each model's efforts.
+type EffortSource uint8
+
+const (
+	NoEfforts EffortSource = iota
+	// EffortsBySwitching: the probe sets its session to each listed model in turn and reads thought_level from each
+	// answer, as codex-acp 2.13.0, pi-acp 0.0.35 and agy 1.5.24 offer only the current model's efforts there.
+	EffortsBySwitching
+	// EffortsInAirMeta: the probe declares JetBrains' AIR in initialize and reads each model option's
+	// _meta.jetbrains.air.reasoningEfforts, as claude-agent-acp 0.115.1 states them, where 16 switches took 10.9 s.
+	EffortsInAirMeta
+)
 
 // Download is an agent's archive for each platform attn downloads it on, keyed as "linux-amd64" or "darwin-arm64", with
 // the digest attn checks it against, or the npm packages attn installs with their own integrity hashes and no install
@@ -88,7 +103,7 @@ var ClaudeCode = Definition{
 	HTTPTools:       true,
 	MarksBackground: true,
 	Models:          true,
-	Efforts:         true,
+	Efforts:         EffortsInAirMeta,
 	SignInStatus:    true,
 	Logout:          &Terminal{Args: []string{"--cli", "auth", "logout"}},
 }
@@ -105,7 +120,7 @@ var Codex = Definition{
 	Download:   &codexACP,
 	HTTPTools:  true,
 	Models:     true,
-	Efforts:    true,
+	Efforts:    EffortsBySwitching,
 	Login:      &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"login", "--device-auth"}},
 	Logout:     &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"logout"}},
 }
@@ -125,7 +140,7 @@ var Agy = Definition{
 	HTTPTools:        true,
 	InstructionsMeta: []string{"antigravity", "systemPrompt", "append"},
 	Models:           true,
-	Efforts:          true,
+	Efforts:          EffortsBySwitching,
 	UpdatesItself:    true,
 }
 
@@ -148,7 +163,7 @@ var Pi = Definition{
 	Executable:  harness.Executable{Default: "pi-acp", Env: "ATTN_PI_CHAT_EXECUTABLE", Own: "node_modules/.bin/pi-acp"},
 	Download:    &piACP,
 	Models:      true,
-	Efforts:     true,
+	Efforts:     EffortsBySwitching,
 	StartupMeta: []string{"piAcp", "startupInfo"},
 }
 
@@ -161,7 +176,7 @@ func (def Definition) ID() harness.ID { return def.Harness.ID }
 // Facts are how the chat adapter runs the definition's harness.
 func (def Definition) Facts() harness.AdapterFacts {
 	return harness.AdapterFacts{
-		Options:               harness.Options{InitialPrompt: true, ModelPin: def.Models, EffortPin: def.Efforts},
+		Options:               harness.Options{InitialPrompt: true, ModelPin: def.Models, EffortPin: def.Efforts != NoEfforts},
 		ModelDiscovery:        def.Models,
 		Executable:            def.Executable,
 		Signals:               harness.Signals{StateAuthority: harness.StateByHarness},

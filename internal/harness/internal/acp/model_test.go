@@ -39,13 +39,18 @@ func TestACatalogListsAStandInAsAnAliasOfTheModelItsDescriptionNames(t *testing.
 				{ID: "model", Category: acpconn.CategoryModel, CurrentValue: current(tc.current), Options: options},
 				{ID: "effort", Category: acpconn.CategoryThoughtLevel, CurrentValue: current(tc.effort), Options: []acpconn.ConfigOptionValue{{Value: "default"}, {Value: "low"}, {Value: "high"}}},
 			}
+			efforts := map[string][]string{}
+			for _, m := range tc.models {
+				efforts[m.value] = []string{"low", "high"}
+			}
 			var defaults []string
-			for _, m := range (&Harness{}).catalog(offered) {
+			for _, m := range (&Harness{}).catalog(probed{config: offered, efforts: efforts}) {
+				effort := ""
 				if protocol.Deref(m.Default) {
-					defaults = append(defaults, m.ID)
+					defaults, effort = append(defaults, m.ID), tc.wantEffort
 				}
-				if !slices.Equal(m.EffortLevels, []string{"low", "high"}) || protocol.Deref(m.DefaultEffort) != tc.wantEffort {
-					t.Fatalf("%s offers %q at default effort %q, want low and high at %q", m.ID, m.EffortLevels, protocol.Deref(m.DefaultEffort), tc.wantEffort)
+				if !slices.Equal(m.EffortLevels, []string{"low", "high"}) || protocol.Deref(m.DefaultEffort) != effort {
+					t.Fatalf("%s offers %q at default effort %q, want low and high at %q", m.ID, m.EffortLevels, protocol.Deref(m.DefaultEffort), effort)
 				}
 				if m.ID == standIn && (protocol.Deref(m.AliasOf) != tc.wantAlias || m.Name != tc.wantName) {
 					t.Fatalf("the stand-in is %q, an alias of %q, want %q, an alias of %q", m.Name, protocol.Deref(m.AliasOf), tc.wantName, tc.wantAlias)

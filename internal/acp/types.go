@@ -31,6 +31,36 @@ type ClientCapabilities struct {
 	FS       FileSystemCapability `json:"fs"`
 	Terminal bool                 `json:"terminal"`
 	Auth     *AuthCapabilities    `json:"auth,omitempty"`
+	Meta     *Meta                `json:"_meta,omitempty"`
+}
+
+// Meta is the vendor extensions attn declares or reads under _meta: JetBrains' AIR.
+type Meta struct {
+	JetBrains *JetBrains `json:"jetbrains,omitempty"`
+}
+
+type JetBrains struct {
+	AIR *AIR `json:"air,omitempty"`
+}
+
+// AIR is JetBrains' AIR extension. A client declares it in initialize with its version and capabilities, and the agent
+// confirms it in its answer; claude-agent-acp 0.115.1 then states each model option's ReasoningEfforts.
+type AIR struct {
+	Version          int               `json:"version"`
+	Capabilities     []string          `json:"capabilities,omitzero"`
+	ReasoningEfforts *ReasoningEfforts `json:"reasoningEfforts,omitempty"`
+}
+
+type ReasoningEfforts struct {
+	Values []string `json:"values"`
+}
+
+// AIR is the AIR extension m carries, or nil.
+func (m *Meta) AIR() *AIR {
+	if m == nil || m.JetBrains == nil {
+		return nil
+	}
+	return m.JetBrains.AIR
 }
 
 // AuthCapabilities: with Terminal, the client runs an agent's login in a terminal, so the agent lists its methods
@@ -55,6 +85,7 @@ type InitializeResult struct {
 	AgentCapabilities AgentCapabilities `json:"agentCapabilities"`
 	AgentInfo         *Implementation   `json:"agentInfo,omitempty"`
 	AuthMethods       []AuthMethod      `json:"authMethods"`
+	Meta              *Meta             `json:"_meta,omitempty"`
 }
 
 type AgentCapabilities struct {
@@ -208,6 +239,7 @@ type ConfigOptionValue struct {
 	Value       string `json:"value"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	Meta        *Meta  `json:"_meta,omitempty"`
 }
 
 type SetConfigOptionParams struct {
