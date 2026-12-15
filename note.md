@@ -1,0 +1,1 @@
+Saved-checkout removal (still unwired) now walks the checkout on disk and refuses anything the generation does not hold, keeps exact permission bits, restores the worktree's setup without inheriting the main checkout's, moves every checkout aside before deleting, and resumes an interrupted removal.
