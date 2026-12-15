@@ -12,11 +12,12 @@ import (
 	"strings"
 )
 
-// endpoint is a running server's address, the password it was started with and the executable it runs.
+// endpoint is a running server's address, the password it was started with, the executable it runs and the digest of the configuration it was started with.
 type endpoint struct {
 	URL      string
 	Password string
 	Binary   string
+	Config   string
 }
 
 var errNotFound = errors.New("not found")

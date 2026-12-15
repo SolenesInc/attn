@@ -263,6 +263,15 @@ func TestOpenCodeConversationsCallAttnAsTheSessionThatShowsThem(t *testing.T) {
 		ask(session, terminal, throughCLI)
 		ask(session, terminal, throughMCP)
 	}
+	taught := 0
+	for _, m := range openCodeMessages(t, w, "synthetic") {
+		if strings.Contains(m.Text, "`attn_record` runs a script") {
+			taught++
+		}
+	}
+	if taught != 1 {
+		t.Errorf("the conversation's launch instructions name attn's tools %d times, want once, since its server carries them", taught)
+	}
 	terminal := app.Terminal(checkout)
 	ask(checkout, terminal, "child "+throughCLI)
 	ask(checkout, terminal, "child "+throughMCP)
@@ -338,7 +347,20 @@ func TestAnOpenCodeTerminalsHistoryLastReplyAndMessagesComeFromItsServer(t *test
 	if err != nil || protocol.Deref(peek.LastAssistantMessage) != "the tax table is fine" {
 		t.Fatalf("peek at the session = %q, %v, want its last reply", protocol.Deref(peek.LastAssistantMessage), err)
 	}
-	messageWindowShowing(app, checkout, "the tax table is fine")
+	window := messageWindowShowing(app, checkout, "the tax table is fine")
+	keys := map[string]bool{}
+	for _, m := range window.Messages {
+		if m.Key == "" || keys[m.Key] {
+			t.Fatalf("the message window's keys = %+v, want each message keyed once", window.Messages)
+		}
+		keys[m.Key] = true
+	}
+
+	typeInto(app, terminal, "prompt hold\r")
+	app.AwaitTerminalScreen(terminal, "opencode turn 3 started")
+	mark := len(app.Log())
+	typeInto(app, terminal, "release\r")
+	testworld.AwaitSince(app, mark, protocol.EventSessionMessagesChanged, func(e protocol.SessionMessagesChangedMessage) bool { return string(e.SessionID) == checkout })
 }
 
 func TestAnOpenCodeTerminalThatClosesCompactingCompactsItsConversationOnceAndCloses(t *testing.T) {

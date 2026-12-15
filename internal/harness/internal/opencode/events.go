@@ -329,6 +329,9 @@ func (f *follower) ended(root string, t *turn, answered bool) {
 		return
 	}
 	f.status(root, harness.TurnEnded, &said, false)
+	if holder := f.holder(root); holder != "" {
+		f.r.host.Events().Replied(holder)
+	}
 }
 
 // waiting reports what root's turn waits on: an approval before a question, else the turn goes on.

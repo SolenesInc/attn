@@ -2,6 +2,7 @@ package opencode
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -112,6 +113,9 @@ func (a adapter) Window(ctx context.Context, ref harness.ConversationRef) (harne
 	}
 	for i := len(messages) - 1; i >= 0; i-- {
 		if events, open := messageEvents(messages[i]); !open {
+			for j := range events {
+				events[j].Cursor = messages[i].ID + "." + strconv.Itoa(j)
+			}
 			window.Apply(events)
 		}
 	}

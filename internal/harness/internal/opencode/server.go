@@ -156,12 +156,13 @@ func (r *runtime) ensure(ctx context.Context, profile, configured string, user h
 		at.Binary = binary
 		s.set(at)
 	}
-	if live && at.Binary != binary {
+	config := r.launchConfig(s).digest()
+	if live && (at.Binary != binary || at.Config != config) {
 		if r.usedBesides(profile, user) {
-			r.host.Logf("opencode: the server of profile %s keeps %s until no other session uses it; %s waits", profile, at.Binary, binary)
+			r.host.Logf("opencode: the server of profile %s keeps %s and its configuration until no other session uses it; %s waits", profile, at.Binary, binary)
 			return at, nil
 		}
-		r.host.Logf("opencode: replacing the server of profile %s, which runs %s, with %s", profile, at.Binary, binary)
+		r.host.Logf("opencode: replacing the server of profile %s, which runs %s, with %s and attn's current configuration", profile, at.Binary, binary)
 		s.set(endpoint{})
 		live = false
 	}
@@ -233,13 +234,17 @@ func (r *runtime) readEndpoint(profile string) (endpoint, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return endpoint{}, err
 	}
+	config, err := os.ReadFile(filepath.Join(dir, "config"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return endpoint{}, err
+	}
 	var address struct {
 		URL string `json:"url"`
 	}
 	if err := json.Unmarshal(data, &address); err != nil || address.URL == "" {
 		return endpoint{}, fmt.Errorf("read the server's address: %q", strings.TrimSpace(string(data)))
 	}
-	return endpoint{URL: address.URL, Password: strings.TrimSpace(string(password)), Binary: string(binary)}, nil
+	return endpoint{URL: address.URL, Password: strings.TrimSpace(string(password)), Binary: string(binary), Config: string(config)}, nil
 }
 
 func (r *runtime) start(ctx context.Context, s *server, binary string) error {
@@ -271,13 +276,8 @@ func (r *runtime) start(ctx context.Context, s *server, binary string) error {
 	if err := os.WriteFile(filepath.Join(dir, "binary"), []byte(binary), 0o600); err != nil {
 		return err
 	}
-	config, env := map[string]any{"plugins": []string{r.observerDir()}}, []string{"OPENCODE_DB=" + filepath.Join(dir, "opencode.db")}
-	if s.profile != machineScope {
-		config["mcp"] = map[string]any{"servers": r.mcpServers(s.profile)}
-		env = append(env, ProfileEnv+"="+s.profile)
-	}
-	content, err := json.Marshal(config)
-	if err != nil {
+	launch := r.launchConfig(s)
+	if err := os.WriteFile(filepath.Join(dir, "config"), []byte(launch.digest()), 0o600); err != nil {
 		return err
 	}
 	argv := []string{"/bin/sh", "-c", serverLaunchScript, "attn-opencode-server", filepath.Join(dir, "password"), filepath.Join(dir, "address.json"),
@@ -289,12 +289,32 @@ func (r *runtime) start(ctx context.Context, s *server, binary string) error {
 		Dir:        dir,
 		Executable: binary,
 		Argv:       argv,
-		Env:        append(env, "OPENCODE_CONFIG_CONTENT="+string(content)),
+		Env:        launch.env,
 	}); err != nil {
 		return fmt.Errorf("start the OpenCode server: %w", err)
 	}
 	r.host.Logf("opencode: started the server of profile %s in terminal %s", s.profile, s.terminal)
 	return nil
+}
+
+// serverLaunch is the environment a profile's server starts with: its database, its profile, and attn's configuration with its tools and the plugins' MCP servers.
+type serverLaunch struct {
+	env []string
+}
+
+func (r *runtime) launchConfig(s *server) serverLaunch {
+	config, env := map[string]any{"plugins": []string{r.observerDir()}}, []string{"OPENCODE_DB=" + filepath.Join(r.profileDir(s.profile), "opencode.db")}
+	if s.profile != machineScope {
+		config["mcp"] = map[string]any{"servers": r.mcpServers(s.profile)}
+		env = append(env, ProfileEnv+"="+s.profile)
+	}
+	content, _ := json.Marshal(config)
+	return serverLaunch{env: append(env, "OPENCODE_CONFIG_CONTENT="+string(content))}
+}
+
+func (l serverLaunch) digest() string {
+	sum := sha256.Sum256([]byte(strings.Join(l.env, "\x00")))
+	return hex.EncodeToString(sum[:])
 }
 
 type userEnv map[string]string
