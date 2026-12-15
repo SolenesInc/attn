@@ -1,0 +1,534 @@
+package git
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+type checkoutFixture struct {
+	t        *testing.T
+	main, wt string
+}
+
+func newCheckoutFixture(t *testing.T) *checkoutFixture {
+	t.Helper()
+	base := canonicalFixturePath(t, t.TempDir())
+	fx := &checkoutFixture{t: t, main: filepath.Join(base, "main"), wt: filepath.Join(base, "wt")}
+	if err := os.MkdirAll(fx.main, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, fx.main, "init", "-q", "-b", "main")
+	fx.write(fx.main, "a/text.txt", "one\ntwo\n")
+	fx.write(fx.main, "a/bin.dat", "\x00\x01\xff binary\x00")
+	fx.write(fx.main, "a/tool.sh", "#!/bin/sh\n")
+	if err := os.Chmod(filepath.Join(fx.main, "a/tool.sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("text.txt", filepath.Join(fx.main, "a/link")); err != nil {
+		t.Fatal(err)
+	}
+	fx.write(fx.main, "b/keep.txt", "keep\n")
+	fx.write(fx.main, "web/page.html", "<p>\n")
+	runGit(t, fx.main, "add", "-A")
+	runGit(t, fx.main, "commit", "-q", "-m", "init")
+	runGit(t, fx.main, "worktree", "add", "-q", "-b", "feature", fx.wt)
+	fx.write(fx.wt, "a/text.txt", "stashed\n")
+	runGit(t, fx.wt, "stash", "push", "-q", "-m", "kept stash")
+	return fx
+}
+
+func (fx *checkoutFixture) write(dir, path, content string) {
+	fx.t.Helper()
+	full := filepath.Join(dir, path)
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		fx.t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+		fx.t.Fatal(err)
+	}
+}
+
+func (fx *checkoutFixture) git(dir string, args ...string) string {
+	fx.t.Helper()
+	out, err := fx.gitTry(dir, args...)
+	if err != nil {
+		fx.t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return out
+}
+
+func (fx *checkoutFixture) gitTry(dir string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@test.com", "GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@test.com")
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func (fx *checkoutFixture) observe() map[string]string {
+	fx.t.Helper()
+	gitDir := strings.TrimSpace(fx.git(fx.wt, "rev-parse", "--absolute-git-dir"))
+	branch, _ := fx.gitTry(fx.wt, "symbolic-ref", "-q", "HEAD")
+	seen := map[string]string{
+		"HEAD":            fx.git(fx.wt, "rev-parse", "HEAD"),
+		"branch":          branch,
+		"branches":        fx.git(fx.main, "for-each-ref", "refs/heads"),
+		"stash":           fx.git(fx.main, "stash", "list", "--format=%H %gs"),
+		"index":           fx.git(fx.wt, "ls-files", "--stage", "-v"),
+		"untracked":       fx.git(fx.wt, "ls-files", "--others", "--exclude-standard"),
+		"sparse":          readOrEmpty(filepath.Join(gitDir, "info", "sparse-checkout")),
+		"config.worktree": readOrEmpty(filepath.Join(gitDir, "config.worktree")),
+	}
+	err := filepath.WalkDir(fx.wt, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(fx.wt, path)
+		if rel == ".git" {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		switch {
+		case d.IsDir():
+			seen["dir "+rel] = ""
+		case info.Mode()&fs.ModeSymlink != 0:
+			target, err := os.Readlink(path)
+			seen["link "+rel] = target
+			return err
+		default:
+			content, err := os.ReadFile(path)
+			if errors.Is(err, fs.ErrPermission) {
+				content, err = []byte("<unreadable>"), nil
+			}
+			seen[fmt.Sprintf("file %s exec=%t", rel, info.Mode()&0o111 != 0)] = string(content)
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		fx.t.Fatal(err)
+	}
+	return seen
+}
+
+func readOrEmpty(path string) string {
+	content, _ := os.ReadFile(path)
+	return string(content)
+}
+
+func assertSameCheckout(t *testing.T, want, got map[string]string) {
+	t.Helper()
+	for key, value := range want {
+		if got[key] != value {
+			t.Errorf("%s = %q, want %q", key, got[key], value)
+		}
+	}
+	for key := range got {
+		if _, ok := want[key]; !ok {
+			t.Errorf("unexpected %s = %q", key, got[key])
+		}
+	}
+}
+
+func refuses(t *testing.T, err error, reason string) {
+	t.Helper()
+	var refusal *Refusal
+	if !errors.As(err, &refusal) {
+		t.Fatalf("err = %v, want a refusal mentioning %q", err, reason)
+	}
+	if !strings.Contains(refusal.Error(), reason) {
+		t.Fatalf("refusal = %v, want it to mention %q", refusal, reason)
+	}
+}
+
+func (fx *checkoutFixture) refExists(ref string) bool {
+	return strings.TrimSpace(fx.git(fx.main, "for-each-ref", ref)) != ""
+}
+
+func TestSavedCheckoutRoundTripsThroughRemovalAndGC(t *testing.T) {
+	cases := []struct {
+		name    string
+		cwd     string
+		prepare func(fx *checkoutFixture)
+	}{
+		{name: "clean"},
+		{name: "partial staging and staged deletion", prepare: func(fx *checkoutFixture) {
+			fx.write(fx.wt, "a/text.txt", "one\nstaged\n")
+			runGit(fx.t, fx.wt, "add", "a/text.txt")
+			fx.write(fx.wt, "a/text.txt", "one\nstaged\nthen edited\n")
+			runGit(fx.t, fx.wt, "rm", "-q", "b/keep.txt")
+			if err := os.Remove(filepath.Join(fx.wt, "web/page.html")); err != nil {
+				fx.t.Fatal(err)
+			}
+		}},
+		{name: "binary symlink executable and untracked", cwd: "web/empty", prepare: func(fx *checkoutFixture) {
+			fx.write(fx.wt, "a/bin.dat", "\x00\x02\xfe changed\x00")
+			if err := os.Chmod(filepath.Join(fx.wt, "a/tool.sh"), 0o644); err != nil {
+				fx.t.Fatal(err)
+			}
+			if err := os.Remove(filepath.Join(fx.wt, "a/link")); err != nil {
+				fx.t.Fatal(err)
+			}
+			if err := os.Symlink("../b/keep.txt", filepath.Join(fx.wt, "a/link")); err != nil {
+				fx.t.Fatal(err)
+			}
+			fx.write(fx.wt, "notes/deep/new.bin", "\x00untracked\xff")
+			if err := os.Symlink("../a/text.txt", filepath.Join(fx.wt, "notes/alias")); err != nil {
+				fx.t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Join(fx.wt, "web/empty"), 0o755); err != nil {
+				fx.t.Fatal(err)
+			}
+		}},
+		{name: "branch named like a tag", prepare: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.main, "tag", "feature", "main")
+			fx.write(fx.wt, "a/text.txt", "edit\n")
+		}},
+		{name: "sparse selection with config.worktree", prepare: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.wt, "sparse-checkout", "set", "--no-cone", "/a/", "/web/")
+			fx.write(fx.wt, "a/text.txt", "sparse edit\n")
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newCheckoutFixture(t)
+			if tc.prepare != nil {
+				tc.prepare(fx)
+			}
+			before := fx.observe()
+			ctx := context.Background()
+			c := NewClient()
+			ref := "refs/attn/worktrees/g1"
+
+			saved, err := c.SaveCheckout(ctx, fx.wt, ref, tc.cwd)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if saved.Branch != "feature" || saved.Head != strings.TrimSpace(before["HEAD"]) {
+				t.Fatalf("saved = %+v", saved)
+			}
+			if err := c.RemoveSavedCheckout(ctx, saved, nil); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(fx.wt); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("checkout still on disk: %v", err)
+			}
+			if worktrees := fx.git(fx.main, "worktree", "list", "--porcelain"); strings.Contains(worktrees, fx.wt) {
+				t.Fatalf("registration kept:\n%s", worktrees)
+			}
+			if leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(fx.wt), ".wt.attn-removing-*")); len(leftovers) > 0 {
+				t.Fatalf("moved-aside copy kept: %v", leftovers)
+			}
+			if got := fx.git(fx.main, "for-each-ref", "refs/heads"); got != before["branches"] {
+				t.Fatalf("branches = %q, want %q", got, before["branches"])
+			}
+			runGit(t, fx.main, "gc", "-q", "--prune=now")
+
+			if err := c.RestoreSavedCheckout(ctx, fx.main, saved); err != nil {
+				t.Fatal(err)
+			}
+			assertSameCheckout(t, before, fx.observe())
+			if err := c.ReleaseSavedCheckout(ctx, fx.main, saved); err != nil {
+				t.Fatal(err)
+			}
+			if fx.refExists(ref) {
+				t.Fatal("ref kept after release")
+			}
+			if err := c.ReleaseSavedCheckout(ctx, fx.main, saved); err != nil {
+				t.Fatalf("second release: %v", err)
+			}
+		})
+	}
+}
+
+func TestSaveCheckoutRefusesStateItCannotReproduce(t *testing.T) {
+	cases := []struct {
+		name    string
+		reason  string
+		prepare func(fx *checkoutFixture)
+	}{
+		{name: "intent-to-add", reason: "intent-to-add", prepare: func(fx *checkoutFixture) {
+			fx.write(fx.wt, "planned.txt", "later\n")
+			runGit(fx.t, fx.wt, "add", "-N", "planned.txt")
+		}},
+		{name: "worktree-local ref", reason: "worktree-local refs/worktree/x", prepare: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.wt, "update-ref", "refs/worktree/x", "HEAD")
+		}},
+		{name: "assume-unchanged", reason: "index flag", prepare: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.wt, "update-index", "--assume-unchanged", "a/text.txt")
+		}},
+		{name: "skip-worktree without sparse checkout", reason: "skip-worktree without a sparse checkout", prepare: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.wt, "update-index", "--skip-worktree", "a/text.txt")
+		}},
+		{name: "private configuration", reason: "private setting user.email", prepare: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.wt, "config", "extensions.worktreeConfig", "true")
+			runGit(fx.t, fx.wt, "config", "--worktree", "user.email", "me@example.com")
+		}},
+		{name: "commit reachable only from the worktree reflog", reason: "reachable only from this worktree's HEAD reflog", prepare: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.wt, "checkout", "-q", "--detach")
+			runGit(fx.t, fx.wt, "commit", "-q", "--allow-empty", "-m", "orphan")
+			runGit(fx.t, fx.wt, "checkout", "-q", "feature")
+		}},
+		{name: "unresolved conflict", reason: "unresolved conflict in a/text.txt", prepare: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.main, "checkout", "-q", "-b", "other")
+			fx.write(fx.main, "a/text.txt", "theirs\n")
+			runGit(fx.t, fx.main, "commit", "-q", "-am", "theirs")
+			fx.write(fx.wt, "a/text.txt", "ours\n")
+			runGit(fx.t, fx.wt, "commit", "-q", "-am", "ours")
+			fx.gitTry(fx.wt, "merge", "-q", "other")
+		}},
+		{name: "nested repository", reason: "nested repository vendor/", prepare: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.wt, "init", "-q", "vendor")
+		}},
+		{name: "submodule", reason: "submodule mod is not supported", prepare: func(fx *checkoutFixture) {
+			head := strings.TrimSpace(fx.git(fx.wt, "rev-parse", "HEAD"))
+			runGit(fx.t, fx.wt, "update-index", "--add", "--cacheinfo", "160000,"+head+",mod")
+		}},
+		{name: "locked", reason: "locked", prepare: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.main, "worktree", "lock", fx.wt)
+		}},
+		{name: "path git cannot read from stdin", reason: "cannot be named to git hash-object", prepare: func(fx *checkoutFixture) {
+			fx.write(fx.wt, `"quoted.txt`, "x")
+		}},
+		{name: "unreadable file", reason: "cannot read secret.txt", prepare: func(fx *checkoutFixture) {
+			fx.write(fx.wt, "secret.txt", "x")
+			if err := os.Chmod(filepath.Join(fx.wt, "secret.txt"), 0); err != nil {
+				fx.t.Fatal(err)
+			}
+			fx.t.Cleanup(func() { os.Chmod(filepath.Join(fx.wt, "secret.txt"), 0o600) })
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newCheckoutFixture(t)
+			tc.prepare(fx)
+			before := fx.observe()
+			_, err := NewClient().SaveCheckout(context.Background(), fx.wt, "refs/attn/worktrees/g1", "")
+			refuses(t, err, tc.reason)
+			if fx.refExists("refs/attn/worktrees/g1") {
+				t.Fatal("refused save left a ref")
+			}
+			assertSameCheckout(t, before, fx.observe())
+		})
+	}
+}
+
+func TestSaveCheckoutRefusesMainCheckoutAndExistingRef(t *testing.T) {
+	fx := newCheckoutFixture(t)
+	c := NewClient()
+	_, err := c.SaveCheckout(context.Background(), fx.main, "refs/attn/worktrees/g1", "")
+	refuses(t, err, "main checkout")
+	runGit(t, fx.main, "update-ref", "refs/attn/worktrees/taken", "HEAD")
+	_, err = c.SaveCheckout(context.Background(), fx.wt, "refs/attn/worktrees/taken", "")
+	refuses(t, err, "already exists")
+	_, err = c.SaveCheckout(context.Background(), fx.wt, "refs/attn/worktrees/g1", "../outside")
+	refuses(t, err, "not inside the checkout")
+}
+
+func TestRemoveSavedCheckoutHandlesRelativeRegistration(t *testing.T) {
+	fx := newCheckoutFixture(t)
+	runGit(t, fx.main, "worktree", "remove", "--force", fx.wt)
+	runGit(t, fx.main, "worktree", "add", "-q", "--relative-paths", fx.wt, "feature")
+	fx.write(fx.wt, "a/text.txt", "unsaved edit\n")
+	before := fx.observe()
+	ctx := context.Background()
+	c := NewClient()
+	saved, err := c.SaveCheckout(ctx, fx.wt, "refs/attn/worktrees/g1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.RemoveSavedCheckout(ctx, saved, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.RestoreSavedCheckout(ctx, fx.main, saved); err != nil {
+		t.Fatal(err)
+	}
+	assertSameCheckout(t, before, fx.observe())
+}
+
+func TestSavedCheckoutLeavesUnfetchedBlobsInAPartialClone(t *testing.T) {
+	origin := newCheckoutFixture(t)
+	runGit(t, origin.main, "config", "uploadpack.allowFilter", "true")
+	base := filepath.Dir(origin.main)
+	fx := &checkoutFixture{t: t, main: filepath.Join(base, "clone"), wt: filepath.Join(base, "clone-wt")}
+	runGit(t, base, "clone", "-q", "--filter=blob:none", "--no-checkout", "file://"+origin.main, fx.main)
+	runGit(t, fx.main, "worktree", "add", "-q", "--no-checkout", "-b", "feature", fx.wt, "origin/main")
+	runGit(t, fx.wt, "sparse-checkout", "set", "--no-cone", "/a/")
+	runGit(t, fx.wt, "reset", "-q", "--hard")
+	fx.write(fx.wt, "a/text.txt", "edit\n")
+	missing := func() string {
+		return fx.git(fx.main, "rev-list", "--objects", "--missing=print", "origin/main")
+	}
+	unfetched := missing()
+	if !strings.Contains(unfetched, "?") {
+		t.Fatalf("fixture fetched every blob:\n%s", unfetched)
+	}
+	before := fx.observe()
+	ctx := context.Background()
+	c := NewClient()
+	saved, err := c.SaveCheckout(ctx, fx.wt, "refs/attn/worktrees/g1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.RemoveSavedCheckout(ctx, saved, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.RestoreSavedCheckout(ctx, fx.main, saved); err != nil {
+		t.Fatal(err)
+	}
+	assertSameCheckout(t, before, fx.observe())
+	if got := missing(); got != unfetched {
+		t.Fatalf("blobs were fetched:\n%s\nwant still missing:\n%s", got, unfetched)
+	}
+}
+
+func TestRemoveSavedCheckoutKeepsWorkThatChangedOrCannotBeVerified(t *testing.T) {
+	cases := []struct {
+		name   string
+		dirty  bool
+		reason string
+		change func(fx *checkoutFixture, saved SavedCheckout)
+	}{
+		{name: "new file in a clean checkout", reason: "untracked files has late.txt", change: func(fx *checkoutFixture, _ SavedCheckout) {
+			fx.write(fx.wt, "late.txt", "late\n")
+		}},
+		{name: "new file in a dirty checkout", dirty: true, reason: "untracked files has late.txt", change: func(fx *checkoutFixture, _ SavedCheckout) {
+			fx.write(fx.wt, "late.txt", "late\n")
+		}},
+		{name: "open writer appends", dirty: true, reason: "working tree differs at a/text.txt", change: func(fx *checkoutFixture, _ SavedCheckout) {
+			file, err := os.OpenFile(filepath.Join(fx.wt, "a/text.txt"), os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				fx.t.Fatal(err)
+			}
+			defer file.Close()
+			if _, err := file.WriteString("appended\n"); err != nil {
+				fx.t.Fatal(err)
+			}
+		}},
+		{name: "staged after saving", dirty: true, reason: "index differs at a/text.txt", change: func(fx *checkoutFixture, _ SavedCheckout) {
+			runGit(fx.t, fx.wt, "add", "a/text.txt")
+		}},
+		{name: "ignored path not disposable", reason: "ignored build/ is not disposable", change: func(fx *checkoutFixture, _ SavedCheckout) {
+			fx.write(fx.wt, "build/out.o", "obj")
+			common := strings.TrimSpace(fx.git(fx.wt, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+			fx.write(common, "info/exclude", "build/\n")
+		}},
+		{name: "taken move-aside path", dirty: true, reason: "already exists", change: func(fx *checkoutFixture, saved SavedCheckout) {
+			fx.write(filepath.Dir(fx.wt), ".wt.attn-removing-"+saved.Commit[:12]+"/x", "someone else's")
+		}},
+		{name: "generation lost an object", dirty: true, reason: "incomplete", change: func(fx *checkoutFixture, _ SavedCheckout) {
+			oid := strings.TrimSpace(fx.git(fx.wt, "hash-object", "--no-filters", "a/text.txt"))
+			common := strings.TrimSpace(fx.git(fx.main, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+			if err := os.Remove(filepath.Join(common, "objects", oid[:2], oid[2:])); err != nil {
+				fx.t.Fatal(err)
+			}
+		}},
+		{name: "ref moved", reason: "points at", change: func(fx *checkoutFixture, saved SavedCheckout) {
+			runGit(fx.t, fx.main, "update-ref", saved.Ref, saved.Head)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newCheckoutFixture(t)
+			if tc.dirty {
+				fx.write(fx.wt, "a/text.txt", "unsaved edit\n")
+			}
+			ctx := context.Background()
+			c := NewClient()
+			saved, err := c.SaveCheckout(ctx, fx.wt, "refs/attn/worktrees/g1", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.change(fx, saved)
+			before := fx.observe()
+			err = c.RemoveSavedCheckout(ctx, saved, nil)
+			refuses(t, err, tc.reason)
+			assertSameCheckout(t, before, fx.observe())
+		})
+	}
+}
+
+func TestRemoveSavedCheckoutDeletesOnlyDisposableIgnoredPaths(t *testing.T) {
+	fx := newCheckoutFixture(t)
+	fx.write(fx.wt, ".gitignore", "build/\n")
+	runGit(t, fx.wt, "add", ".gitignore")
+	runGit(t, fx.wt, "commit", "-q", "-m", "ignore build")
+	fx.write(fx.wt, "build/out.o", "obj")
+	ctx := context.Background()
+	c := NewClient()
+	saved, err := c.SaveCheckout(ctx, fx.wt, "refs/attn/worktrees/g1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(saved.Ignored, ",") != "build/" {
+		t.Fatalf("ignored = %v", saved.Ignored)
+	}
+	if err := c.RemoveSavedCheckout(ctx, saved, func(path string) bool { return path == "build/" }); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.RestoreSavedCheckout(ctx, fx.main, saved); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(fx.wt, "build")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("ignored build output was written back: %v", err)
+	}
+	if blobs := fx.git(fx.main, "ls-tree", "-r", saved.Commit); strings.Contains(blobs, "out.o") {
+		t.Fatalf("ignored file entered the generation:\n%s", blobs)
+	}
+}
+
+func TestRestoreSavedCheckoutRefusesConflictsWithoutChangingAnything(t *testing.T) {
+	cases := []struct {
+		name   string
+		reason string
+		change func(fx *checkoutFixture)
+	}{
+		{name: "path taken", reason: "is taken", change: func(fx *checkoutFixture) {
+			fx.write(fx.wt, "newcomer.txt", "mine")
+		}},
+		{name: "branch moved", reason: "branch feature moved", change: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.main, "commit", "-q", "--allow-empty", "-m", "elsewhere")
+			runGit(fx.t, fx.main, "branch", "-f", "feature", "main")
+		}},
+		{name: "branch checked out elsewhere", reason: "git worktree add", change: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.main, "worktree", "add", "-q", filepath.Join(filepath.Dir(fx.wt), "other"), "feature")
+		}},
+		{name: "branch deleted", reason: "no longer exists", change: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.main, "branch", "-D", "feature")
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newCheckoutFixture(t)
+			fx.write(fx.wt, "a/text.txt", "unsaved edit\n")
+			ctx := context.Background()
+			c := NewClient()
+			saved, err := c.SaveCheckout(ctx, fx.wt, "refs/attn/worktrees/g1", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := c.RemoveSavedCheckout(ctx, saved, nil); err != nil {
+				t.Fatal(err)
+			}
+			tc.change(fx)
+			worktrees := fx.git(fx.main, "worktree", "list", "--porcelain")
+			refuses(t, c.RestoreSavedCheckout(ctx, fx.main, saved), tc.reason)
+			if got := fx.git(fx.main, "worktree", "list", "--porcelain"); got != worktrees {
+				t.Fatalf("worktrees changed:\n%s\nwant\n%s", got, worktrees)
+			}
+			if !fx.refExists(saved.Ref) {
+				t.Fatal("refused restore dropped the saved ref")
+			}
+		})
+	}
+}
