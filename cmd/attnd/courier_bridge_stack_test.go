@@ -132,15 +132,13 @@ func requireChatRows(t *testing.T, app *testworld.Peer, session string, want []c
 	}
 }
 
-func chatTurnOn(t *testing.T, pair *testworld.OutpostPair, session, request, words string) {
+func chatTurnOn(t *testing.T, pair *testworld.OutpostPair, settled protocol.Session, request, words string) protocol.Session {
 	t.Helper()
-	mark := pair.App.EventCount()
-	sendToChat(t, pair.App, session, request, words)
+	sendToChat(t, pair.App, string(settled.ID), request, words)
 	if got := pair.Outpost.AwaitACPRead(acpPrompt).Text; got != words {
 		t.Fatalf("the outpost's agent took %q, want the words sent", got)
 	}
-	working := testworld.AwaitSessionSince(pair.App, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	testworld.AwaitStateAfter(pair.App, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	return testworld.AwaitStateAfter(pair.App, settled, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 }
 
 func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) {
@@ -149,7 +147,7 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 	app := pair.App
 	onOutpost := func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) }
 	session := pair.Home.Spawn(app, fakeagent.Claude, pair.Outpost.Path("chat"), onOutpost, inChat)
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	settled := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	shell := pair.Home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), pair.Outpost.Path("shell"), onOutpost)
 	if hosts, _ := filepath.Glob(filepath.Join(pair.Home.Dir, "harness-hosts", "*")); len(hosts) != 0 {
 		t.Fatalf("the home started harness hosts %v for a chat on the outpost", hosts)
@@ -161,7 +159,7 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 	}
 	screen.ack()
 	opened := len(screen.rows)
-	chatTurnOn(t, pair, session, "words-1", "hello")
+	settled = chatTurnOn(t, pair, settled, "words-1", "hello")
 	screen.awaitRows(countTag("assistant", 1))
 	t.Logf("(1) the home's app got the outpost's chat fresh at n 1, then %d rows in order by n %d", len(screen.rows)-opened, screen.n)
 
@@ -169,7 +167,7 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 	slow.next()
 	const turns = 4
 	for i := range turns {
-		chatTurnOn(t, pair, session, "big-"+strconv.Itoa(i), testworld.Incompressible(uint64(i), 9000))
+		settled = chatTurnOn(t, pair, settled, "big-"+strconv.Itoa(i), testworld.Incompressible(uint64(i), 9000))
 	}
 	app.TypeLine(shell, "seq 1 20000 | tail -n 1; echo beside-$((20+22))")
 	screen.awaitRows(countTag("assistant", 1+turns))

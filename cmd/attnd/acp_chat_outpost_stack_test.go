@@ -251,7 +251,7 @@ func TestAChatOnAnOutpostSwitchesHarnessAndEveryRowOfItNamesTheNewOneAlsoAfterTh
 	if !picked.Success {
 		t.Fatalf("picking Codex's Astra in the chat on the outpost: %s", protocol.Deref(picked.Error))
 	}
-	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.Agent == string(fakeagent.Codex) })
+	switched := testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.Agent == string(fakeagent.Codex) })
 	requireRowsName(t, pair, session, fakeagent.Codex, "after the switch")
 
 	renamed := testworld.Request(app, protocol.RenameSessionMessage{Cmd: protocol.CmdRenameSession, SessionID: protocol.SessionID(session), Label: "Flaky test"},
@@ -259,13 +259,8 @@ func TestAChatOnAnOutpostSwitchesHarnessAndEveryRowOfItNamesTheNewOneAlsoAfterTh
 	if !renamed.Success {
 		t.Fatalf("renaming the chat on the outpost: %+v", renamed)
 	}
-	mark = app.EventCount()
 	sendToChat(t, app, session, "words-1", "model")
-	worked := false
-	listed := testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool {
-		worked = worked || s.State == protocol.SessionStateWorking
-		return worked && s.State == protocol.SessionStateIdle
-	})
+	listed := testworld.AwaitStateAfter(app, switched, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	if listed.Agent != string(fakeagent.Codex) || listed.Label != "Flaky test" {
 		t.Fatalf("the app lists the chat as %+v, want the renamed chat on Codex", listed)
 	}
