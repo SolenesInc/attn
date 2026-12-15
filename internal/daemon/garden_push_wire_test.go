@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/garden"
@@ -216,6 +218,31 @@ func TestGardenPushAfterAProfileSwitchSendsOnlyWhatChangedInTheNewProfile(t *tes
 		if got := lifeSeedIDs(changed.Seeds); !slices.Equal(got, []string{step.moved}) {
 			t.Errorf("after switching to %s, the change carries %v, want only %s", step.profile, got, step.moved)
 		}
+	}
+}
+
+func TestGardenPushDuringAProfileSwitchSendsNoDeltaAgainstTheProfileLeft(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	side := createProfile(app, "Side")
+	away := cli.WithGardenProfile(side.ID, "")
+	first := plantSeedAs(t, away, "", "away first")
+	second := plantSeedAs(t, away, "", "away second")
+
+	switched := w.PauseAt(pausepoint.ProfileActionRan)
+	request := uuid.NewString()
+	app.Send(protocol.ProfileSelectMessage{Cmd: protocol.CmdProfileSelect, RequestID: request, ProfileID: side.ID})
+	switched.Await()
+	lifeMove(t, away, "", second, "park", "hold", "")
+	switched.Release()
+	testworld.Await(app, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool { return m.RequestID == request })
+
+	lifeMove(t, away, "", first, "park", "hold", "")
+	changed := testworld.Await(app, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
+		return m.ProfileID == side.ID && slices.ContainsFunc(m.Seeds, func(s protocol.Seed) bool { return s.ID == first })
+	})
+	if got := lifeSeedIDs(changed.Seeds); !slices.Equal(got, []string{first}) {
+		t.Errorf("the first change in %s carrying %s carries %v, want only %s", side.ID, first, got, first)
 	}
 }
 
