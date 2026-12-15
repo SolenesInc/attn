@@ -48,6 +48,7 @@ pub(crate) struct Catalogs {
     /// Rises each time the tier overrides change: every catalog is discovered again.
     generation: u64,
     overrides: Option<String>,
+    profile: String,
     epoch: u64,
 }
 
@@ -106,13 +107,21 @@ pub(crate) fn at<'a>(
     }
 }
 
-/// Starts over when the daemon's tier overrides changed: every catalog is discovered again.
+/// Starts over when the daemon's tier overrides changed: every catalog is discovered again. Drops
+/// every catalog of the profile the app left, and what it still awaits for it, and asks the
+/// open page for the new profile's.
 pub(super) fn follow(state: &mut State) {
     let overrides = state.facts.settings.get(TIER_OVERRIDES).cloned();
+    let profile = &state.facts.profiles.selected;
     let catalogs = &mut state.window.settings.catalogs;
     if catalogs.overrides != overrides {
         catalogs.overrides = overrides;
         catalogs.generation += 1;
+    }
+    if catalogs.profile != *profile {
+        catalogs.profile.clone_from(profile);
+        catalogs.entries.clear();
+        state.window.settings.stale = true;
     }
 }
 

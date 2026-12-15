@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 
-use attn_protocol::{Harness, PluginInfo, PluginsUpdatedMessage, SettingsUpdatedMessage};
+use attn_protocol::{
+    Desktop, Harness, PluginInfo, PluginsUpdatedMessage, Profile, ProfileArrangementChangedMessage,
+    SettingsUpdatedMessage,
+};
 use attn_testkit::{Target, World, message};
 use rune::Key;
 
@@ -232,6 +235,53 @@ fn a_new_executable_rediscovers_the_harness_models() {
     );
     assert_eq!(codex(&world), before + 1);
     assert_eq!(light_default(&world), "Light default Replacement Luna");
+    assert!(
+        world
+            .screen()
+            .find(Target::key(row("codex", "gpt-6-luna")))
+            .is_none()
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn another_profile_shows_its_own_discovered_models_not_the_last_profile_s() {
+    let (mut world, stored) = on_models(&[], harnesses());
+    let codex = |world: &World| discovered(world).iter().filter(|h| *h == "codex").count();
+    let before = codex(&world);
+    world.daemon.on("harness_models", move |r| {
+        let harness = r["harness"].as_str().unwrap_or_default().to_owned();
+        message(reported(
+            &harness,
+            &stored,
+            vec![model(
+                &harness,
+                "second-luna",
+                "Second Luna",
+                Some("light"),
+                &[],
+            )],
+        ))
+    });
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "second".into(),
+            name: "Second".into(),
+            current_desktop_id: "second-d1".into(),
+            revision: 1,
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            id: "second-d1".into(),
+            profile_id: "second".into(),
+            order_key: "k1".into(),
+            ..Desktop::default()
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(codex(&world), before + 1);
+    assert_eq!(light_default(&world), "Light default Second Luna");
     assert!(
         world
             .screen()
