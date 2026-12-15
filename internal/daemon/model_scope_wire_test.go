@@ -84,3 +84,39 @@ func TestAnOutpostListsModelsForTheProfileOfTheAppThatAskedNotOneTheAppNames(t *
 		}
 	})
 }
+
+func TestASettingEveryProfileSharesPicksFromTheCatalogItsSaveChecks(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	first := w.App()
+	second := w.AppOn(createProfile(first, "Second").ID)
+	discovered := func(step string, want int, read func()) {
+		t.Helper()
+		before := w.ModelDiscoveries()
+		read()
+		if got := w.ModelDiscoveries() - before; got != want {
+			t.Fatalf("%s asked claude for its models %d times, want %d", step, got, want)
+		}
+	}
+	machine := func(app *testworld.Peer) func() {
+		return func() {
+			id := uuid.NewString()
+			r := testworld.Request(app, protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, Harness: "claude", Kind: protocol.SessionKindTerminal, RequestID: id, MachineModels: protocol.Ptr(true)},
+				protocol.EventHarnessModelsResult, func(r protocol.HarnessModelsResultMessage) bool { return r.RequestID == id })
+			if !r.Success || len(r.Models) != len(fakeagent.ClaudeModels) {
+				t.Fatalf("machine catalog = %+v", r)
+			}
+		}
+	}
+
+	discovered("the first profile's own read", 1, func() { harnessCatalog(first, "claude", protocol.SessionKindTerminal, false) })
+	discovered("the Models page's machine read", 1, machine(first))
+	discovered("the same page in another profile", 0, machine(second))
+	discovered("saving the background agent the page picked", 0, func() {
+		setSetting(t, second, "activity.config", `{"agent":"claude","model":"claude-haiku-fake"}`)
+	})
+	discovered("a machine read through the agent catalog", 0, func() {
+		if r := agentCatalog(second, protocol.AgentCatalogMessage{ModelsFor: protocol.Ptr("claude"), MachineModels: protocol.Ptr(true)}); !r.Success || r.Catalog == nil || len(r.Catalog.Models) != len(fakeagent.ClaudeModels) {
+			t.Fatalf("agent catalog = %+v", r)
+		}
+	})
+}

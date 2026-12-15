@@ -1534,6 +1534,7 @@ model HarnessModelsMessage {
   harness: string;
   kind: SessionKind;                   // the adapter whose models to list
   refresh?: boolean;
+  machine_models?: boolean;            // list the machine's own models, not the selected profile's, for a setting every profile shares
 }
 
 // Reads every machine of the home, while machines_enabled is on.
@@ -4282,6 +4283,7 @@ model AgentCatalogMessage {
   refresh_models?: boolean;
   request_id?: string;
   profile_id?: string;                 // the profile whose models to list, set by the home from its caller; absent: the machine's own
+  machine_models?: boolean;            // the home leaves profile_id absent, for a setting every profile shares
 }
 model AgentCatalogResult {
   machine: string;

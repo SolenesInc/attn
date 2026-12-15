@@ -89,6 +89,9 @@ type AgentCatalogMessage struct {
 	// Host corresponds to the JSON schema field "host".
 	Host string `json:"host"`
 
+	// MachineModels corresponds to the JSON schema field "machine_models".
+	MachineModels *bool `json:"machine_models,omitempty,omitzero"`
+
 	// ModelsFor corresponds to the JSON schema field "models_for".
 	ModelsFor *string `json:"models_for,omitempty,omitzero"`
 
@@ -8092,6 +8095,9 @@ type HarnessModelsMessage struct {
 
 	// Kind corresponds to the JSON schema field "kind".
 	Kind SessionKind `json:"kind"`
+
+	// MachineModels corresponds to the JSON schema field "machine_models".
+	MachineModels *bool `json:"machine_models,omitempty,omitzero"`
 
 	// Refresh corresponds to the JSON schema field "refresh".
 	Refresh *bool `json:"refresh,omitempty,omitzero"`

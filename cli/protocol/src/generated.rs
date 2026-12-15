@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "6da50d9ce6ad";
+pub const PROTOCOL_VERSION: &str = "deb435faeb4a";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -88,6 +88,8 @@ pub struct AdoptServerConversationResult {
 pub struct AgentCatalogMessage {
     pub cmd: String,
     pub host: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine_models: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub models_for: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7258,6 +7260,8 @@ pub struct HarnessModelsMessage {
     pub cmd: String,
     pub harness: String,
     pub kind: SessionKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine_models: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh: Option<bool>,
     pub request_id: String,
