@@ -61,6 +61,15 @@ var (
 		Since:   "2026-12-08",
 		Search:  "chat acp harness agent courier",
 	})
+	OpenCodeTerminalEnabled = feature("opencode_terminal_enabled", "Run OpenCode in terminal sessions on a private OpenCode server per profile: true or false. Experimental and in progress; off by default.", Info{
+		Name:    "OpenCode terminals",
+		Summary: "Run OpenCode in terminal sessions. In progress: each profile gets its own private OpenCode server with its own conversations and sign-ins, and each terminal attaches OpenCode's own interface to it.",
+		Group:   Agents,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-15",
+		Search:  "opencode terminal harness agent server",
+	})
 	AttentionSupervisor = feature("attention_supervisor", "Let the attention supervisor look after agents that stopped quietly or wait on a background task: it opens the turn of one that still needs the user, and first asks the agent, or a delegate's dispatcher, in their inbox when they can settle it. When its rules cannot decide, it asks the models in brout.config's routing list, or a small model on your harness account while that list is empty. Off, only its rules decide and no model is asked: true or false. Experimental; off by default.", Info{
 		Name:    "Attention supervisor",
 		Summary: "Open the turn of an agent that stopped quietly but holds a result or waits on something that will never come, after asking the agent or its dispatcher first. When its rules cannot decide, it asks the decision models brout routes to, and otherwise a small model on your harness account.",

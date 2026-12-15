@@ -21,6 +21,7 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Plug, fakeagent.Agy, fakeagent.OpenCode, fakeagent.Pi)
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
+	setSetting(t, app, "opencode_terminal_enabled", "true")
 	testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
 		for _, id := range []string{"claude", "codex", "house", "agy", "opencode", "pi"} {
 			h, ok := testworld.FindHarness(m.Harnesses, id)
@@ -70,6 +71,12 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 			Harness: harness.Harness{ID: "agy", DisplayName: "agy", Logo: adapterLogo(t, 24, "../harness/internal/marks/antigravity.svg"), Provider: harness.Provider{ID: "agy", Name: "Antigravity", Logo: adapterLogo(t, 24, "../harness/internal/marks/antigravity.svg")}}, Kind: harness.Chat, Facts: harness.AdapterFacts{Executable: harness.Executable{Default: "agy", Env: "ATTN_AGY_CHAT_EXECUTABLE", Own: "antigravity"}, Options: harness.Options{InitialPrompt: true, ModelPin: true, EffortPin: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},
 			SkillDirs: []string{home + "/.agents/skills"},
 			Offered:   true,
+		},
+		{
+			Harness: harness.Harness{ID: "opencode", DisplayName: "OpenCode"}, Kind: harness.Terminal, Facts: harness.AdapterFacts{Options: harness.Options{Resume: true, InitialPrompt: true, LaunchInstructions: true, ModelPin: true, EffortPin: true}, Executable: harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_EXECUTABLE"}, ModelDiscovery: true},
+			SkillDirs:      []string{home + "/.agents/skills"},
+			ServerTerminal: "opencode-server-6c1d6ced",
+			Offered:        true,
 		},
 		{
 			Harness: harness.Harness{ID: "opencode", DisplayName: "OpenCode"}, Kind: harness.Chat, Facts: harness.AdapterFacts{Executable: harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_CHAT_EXECUTABLE", Own: "opencode"}, Options: harness.Options{InitialPrompt: true, ModelPin: true}, Signals: harness.Signals{StateAuthority: harness.StateByHarness}, Recovery: harness.ByServer, ModelDiscovery: true, Activity: true, ConversationIsSession: true, AgentTools: true},

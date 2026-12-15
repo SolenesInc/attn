@@ -8,6 +8,7 @@ import (
 	"github.com/victorarias/attn/internal/harness/internal/acpdef"
 	"github.com/victorarias/attn/internal/harness/internal/claude"
 	"github.com/victorarias/attn/internal/harness/internal/codex"
+	"github.com/victorarias/attn/internal/harness/internal/opencode"
 	"github.com/victorarias/attn/internal/harness/internal/plugin"
 	"github.com/victorarias/attn/internal/harnesshost"
 )
@@ -21,7 +22,7 @@ type Chats struct {
 
 // All are the built-in harnesses with their adapters, their chats kept by chats.
 func All(host func(owner string) harness.Host, chats Chats) []harness.Harness {
-	terminals := map[harness.ID]harness.Adapter{claude.Harness().ID: claude.New(host("")), codex.Harness().ID: codex.New(host)}
+	terminals := map[harness.ID]harness.Adapter{claude.Harness().ID: claude.New(host("")), codex.Harness().ID: codex.New(host), acpdef.OpenCode.ID(): opencode.New(host)}
 	all := make([]harness.Harness, 0, len(acpdef.Definitions))
 	for _, def := range acpdef.Definitions {
 		h := def.Harness

@@ -1,0 +1,367 @@
+// Package opencode runs OpenCode in terminal sessions: one private OpenCode server per profile, which each terminal's
+// OpenCode interface attaches to.
+package opencode
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+
+	"github.com/victorarias/attn/internal/harness"
+	recovery "github.com/victorarias/attn/internal/harness/internal/server"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/transcript"
+)
+
+const (
+	ID            = "opencode"
+	executableEnv = "ATTN_OPENCODE_EXECUTABLE"
+	viewEnv       = "ATTN_OPENCODE_VIEW"
+)
+
+var (
+	errOff       = errors.New("OpenCode terminals are off; turn on opencode_terminal_enabled to run them")
+	errNoProfile = errors.New("an OpenCode conversation belongs to a profile, and none was named")
+)
+
+type runtime struct {
+	host      harness.Host
+	terminals harness.HostTerminals
+
+	mu      sync.Mutex
+	servers map[string]*server
+	views   map[harness.TerminalID]*view
+}
+
+type adapter struct{ r *runtime }
+
+func New(host func(owner string) harness.Host) harness.Adapter {
+	h := host(serverAgent)
+	return adapter{r: &runtime{host: h, terminals: h.Terminals(), servers: map[string]*server{}, views: map[harness.TerminalID]*view{}}}
+}
+
+// Facts are how the terminal adapter runs OpenCode.
+func Facts() harness.AdapterFacts {
+	return harness.AdapterFacts{
+		Options: harness.Options{
+			Resume:             true,
+			InitialPrompt:      true,
+			LaunchInstructions: true,
+			ModelPin:           true,
+			EffortPin:          true,
+		},
+		Executable:     harness.Executable{Default: "opencode", Env: executableEnv},
+		ModelDiscovery: true,
+		ServerTerminal: serverTerminal,
+	}
+}
+
+func (adapter) Facts() harness.AdapterFacts { return Facts() }
+
+func (a adapter) enabled() bool {
+	return setting.ParseBool(a.r.host.Setting(setting.OpenCodeTerminalEnabled))
+}
+
+func (a adapter) Health(context.Context) harness.Health {
+	return a.r.host.ExecutableHealth(ID, harness.Terminal, Facts().Executable, a.enabled())
+}
+
+func (r *runtime) binary(configured string) (string, error) {
+	if configured == "" {
+		configured = strings.TrimSpace(r.host.Setting(setting.TerminalExecutable.For(ID)))
+	}
+	return r.host.Executable(ID, harness.Terminal, Facts().Executable, configured)
+}
+
+func (a adapter) Models(ctx context.Context, profile string) (harness.Models, error) {
+	if !a.enabled() {
+		return harness.Models{}, errOff
+	}
+	if profile == "" {
+		return a.r.machineModels(ctx)
+	}
+	at, err := a.r.ensure(ctx, profile, "")
+	if err != nil {
+		return harness.Models{}, err
+	}
+	defer a.r.idleSoon(profile)
+	return listModels(ctx, at)
+}
+
+func listModels(ctx context.Context, at endpoint) (harness.Models, error) {
+	listed, err := at.models(ctx)
+	if err != nil {
+		return harness.Models{}, err
+	}
+	models := make([]protocol.HarnessModel, 0, len(listed))
+	for _, m := range listed {
+		model := protocol.HarnessModel{Harness: ID, ID: m.ProviderID + "/" + m.ID, Name: m.Name, Provider: m.ProviderID, Family: protocol.Ptr(m.Family), EffortSupport: protocol.ModelCapabilitySupportUnsupported, Access: protocol.ModelCapabilitySupportUnknown}
+		for _, v := range m.Variants {
+			model.EffortLevels = append(model.EffortLevels, v.ID)
+		}
+		if len(model.EffortLevels) > 0 {
+			model.EffortSupport = protocol.ModelCapabilitySupportSupported
+		}
+		models = append(models, model)
+	}
+	return harness.Models{List: models, Detail: "Models this profile's OpenCode server offers. Listing a model does not confirm account access."}, nil
+}
+
+// modelRef splits a launch's opaque model id, provider then the provider's own model id.
+func pinnedModel(model, effort string) (*modelRef, error) {
+	if model == "" {
+		if effort != "" {
+			return nil, fmt.Errorf("OpenCode takes an effort only with a model")
+		}
+		return nil, nil
+	}
+	provider, id, ok := strings.Cut(model, "/")
+	if !ok || provider == "" || id == "" {
+		return nil, fmt.Errorf("OpenCode model %q names no provider; pick one from the model list, such as provider/model", model)
+	}
+	return &modelRef{ProviderID: provider, ID: id, Variant: effort}, nil
+}
+
+func (adapter) Plan(req harness.LaunchRequest) (harness.Planned, error) {
+	if req.Conversation != "" {
+		return harness.Planned{Lifetime: harness.InServer, Conversation: harness.ConversationIs(req.Conversation)}, nil
+	}
+	return harness.Planned{Lifetime: harness.InServer, Conversation: harness.ConversationIs(rootID(req))}, nil
+}
+
+// rootID names the conversation a new session's launch creates, the same for every launch of the session.
+func rootID(req harness.LaunchRequest) string {
+	sum := sha256.Sum256([]byte(req.Session))
+	return "ses_attn" + hex.EncodeToString(sum[:11])
+}
+
+func (a adapter) Launch(ctx context.Context, req harness.LaunchRequest) (harness.Command, error) {
+	if !a.enabled() {
+		return harness.Command{}, errOff
+	}
+	req = req.Normalize(Facts())
+	if err := a.Admit(harness.ConversationRef{Harness: ID, Session: req.Session, Profile: req.Profile, ID: req.Conversation}); err != nil {
+		return harness.Command{}, err
+	}
+	binary, err := a.r.binary(req.Executable)
+	if err != nil {
+		return harness.Command{}, err
+	}
+	at, err := a.r.ensure(ctx, req.Profile, req.Executable)
+	if err != nil {
+		return harness.Command{}, err
+	}
+	conversation, err := a.r.root(ctx, at, req)
+	if err != nil {
+		return harness.Command{}, err
+	}
+	socket, err := a.r.openView(req.Terminal, req.Profile, conversation)
+	if err != nil {
+		return harness.Command{}, err
+	}
+	argv := []string{binary, "--server", at.URL, "--session", conversation}
+	env := []string{"OPENCODE_SERVER_PASSWORD=" + at.Password, viewEnv + "=" + socket}
+	cmd := harness.DirectCommand(executableEnv, binary, argv, env)
+	cmd.Executable = binary
+	return cmd, nil
+}
+
+// root returns the conversation the launch shows: the one it resumes, which must exist, or a new one created once
+// with the launch's folder, model, effort, instructions and initial prompt.
+func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchRequest) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
+	defer cancel()
+	if req.Conversation != "" {
+		info, err := at.session(ctx, req.Conversation)
+		if errors.Is(err, errNotFound) {
+			return "", fmt.Errorf("OpenCode conversation %s is not in profile %s's OpenCode server", req.Conversation, req.Profile)
+		}
+		return info.ID, err
+	}
+	model, err := pinnedModel(req.Options.Model, req.Options.Effort)
+	if err != nil {
+		return "", err
+	}
+	id := rootID(req)
+	created, err := at.createSession(ctx, createSession{ID: id, Location: location{Directory: req.Dir}, Model: model, Metadata: map[string]string{"attn": string(req.Session)}})
+	if err != nil {
+		return "", fmt.Errorf("create the OpenCode conversation: %w", err)
+	}
+	if created.Metadata.Attn != string(req.Session) || created.Location.Directory != req.Dir {
+		return "", fmt.Errorf("OpenCode conversation %s already belongs to another launch", id)
+	}
+	if instructions := req.Guidance.Instructions(); instructions != "" {
+		if err := at.synthetic(ctx, id, message{ID: "msg_" + strings.TrimPrefix(id, "ses_") + "i", Text: instructions}); err != nil {
+			return "", fmt.Errorf("give the OpenCode conversation attn's instructions: %w", err)
+		}
+	}
+	if prompt := strings.TrimSpace(req.InitialPrompt); prompt != "" {
+		if err := at.prompt(ctx, id, message{ID: "msg_" + strings.TrimPrefix(id, "ses_") + "p", Text: req.InitialPrompt, Resume: true}); err != nil {
+			return "", fmt.Errorf("send the initial prompt: %w", err)
+		}
+	}
+	return id, nil
+}
+
+func (r *runtime) machineModels(ctx context.Context) (harness.Models, error) {
+	return harness.Models{}, errors.New("OpenCode lists models per profile")
+}
+
+func (a adapter) Conversation(harness.SessionFacts) harness.Conversation {
+	return harness.TypedConversation(harness.NoCompaction(ID))
+}
+
+func (a adapter) End(_ context.Context, e harness.Ending) { a.r.idleSoon(e.Profile) }
+
+func (a adapter) Terminal(t harness.TerminalID, e harness.TerminalEvent) {
+	switch e := e.(type) {
+	case harness.Exited:
+		if runsServer(t) {
+			a.r.serverExited(t, e)
+			return
+		}
+		a.r.dropped(t)
+	case harness.Dropped:
+		a.r.dropped(t)
+	}
+}
+
+func (r *runtime) dropped(t harness.TerminalID) {
+	if profile, closed := r.closeView(t); closed {
+		r.idleSoon(profile)
+	}
+}
+
+func (r *runtime) idleSoon(profile string) {
+	if profile == "" {
+		return
+	}
+	r.host.Life().Go("opencodeServerIdle", func() { r.release(profile) })
+}
+
+func (adapter) Start(context.Context) error { return nil }
+
+func (a adapter) Recover(ctx context.Context, point harness.RecoverPoint) {
+	switch point {
+	case harness.RecoverProcesses:
+		recovery.RecoverProcesses(ctx, a.r.host, "opencode", serverTerminal, a.r.launched,
+			func(ctx context.Context, profile string) error {
+				ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
+				defer cancel()
+				_, err := a.r.ensure(ctx, profile, "")
+				return err
+			},
+			func(string) {})
+	case harness.RecoverViews:
+		recovery.RecoverViews(ctx, a.r.host, "opencode", linkKind, func(v harness.TerminalView) error {
+			conversation := ""
+			if session, ok := a.r.host.Sessions().Showing(v.Terminal); ok {
+				conversation = a.r.host.Sessions().Conversation(session)
+			}
+			_, err := a.r.openView(v.Terminal, v.Profile, conversation)
+			return err
+		})
+	}
+}
+
+func (adapter) SettingChanged(string) {}
+
+func (a adapter) Released(profile string) { a.r.release(profile) }
+
+func (a adapter) Stop() {
+	a.r.mu.Lock()
+	defer a.r.mu.Unlock()
+	for _, v := range a.r.views {
+		_ = v.server.Close()
+	}
+}
+
+func (a adapter) Conversations() harness.ConversationStore { return a }
+
+// Admit refuses a conversation that a session of another profile holds: each profile's server keeps its own.
+func (a adapter) Admit(ref harness.ConversationRef) error {
+	if ref.ID == "" {
+		return nil
+	}
+	for _, s := range a.r.host.Sessions().List() {
+		if s.ProfileID != ref.Profile && s.Agent == ID && a.r.host.Sessions().Conversation(s.ID) == ref.ID {
+			return fmt.Errorf("OpenCode conversation %s belongs to another profile", ref.ID)
+		}
+	}
+	return nil
+}
+
+func (a adapter) Check(ctx context.Context, refs []harness.ConversationRef) map[harness.ConversationRef]harness.Availability {
+	out := make(map[harness.ConversationRef]harness.Availability, len(refs))
+	for _, ref := range refs {
+		ready, err := a.Prepare(ctx, ref)
+		switch {
+		case err != nil:
+			out[ref] = harness.Availability{Reason: err.Error(), CheckFailed: true}
+		case !ready:
+			out[ref] = harness.Availability{Reason: "OpenCode conversation " + ref.ID + " is not in this profile's OpenCode server"}
+		default:
+			out[ref] = harness.Availability{Resumable: true}
+		}
+	}
+	return out
+}
+
+func (a adapter) Prepare(ctx context.Context, ref harness.ConversationRef) (bool, error) {
+	if !a.enabled() {
+		return false, errOff
+	}
+	if ref.ID == "" {
+		return false, nil
+	}
+	profile := a.r.profileOf(ref)
+	at, err := a.r.ensure(ctx, profile, "")
+	if err != nil {
+		return false, err
+	}
+	defer a.r.idleSoon(profile)
+	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
+	defer cancel()
+	_, err = at.session(ctx, ref.ID)
+	if errors.Is(err, errNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (r *runtime) profileOf(ref harness.ConversationRef) string {
+	if ref.Profile != "" {
+		return ref.Profile
+	}
+	if s := r.host.Sessions().Get(ref.Session); s != nil {
+		return s.ProfileID
+	}
+	return ""
+}
+
+func (adapter) Page(context.Context, harness.ConversationRef, string, int) (transcript.EventPage, error) {
+	return transcript.EventPage{}, harness.ErrTranscriptUnavailable
+}
+
+func (adapter) LastReply(context.Context, harness.ConversationRef, int) (string, error) {
+	return "", harness.ErrTranscriptUnavailable
+}
+
+func (adapter) Window(context.Context, harness.ConversationRef) (harness.AssistantWindow, bool) {
+	return harness.AssistantWindow{}, false
+}
+
+func (adapter) Activity(context.Context, harness.ConversationRef, string, string) (protocol.TranscriptActivityResult, error) {
+	return protocol.TranscriptActivityResult{}, harness.ErrTranscriptUnavailable
+}
+
+func (adapter) Version(harness.ConversationRef) string { return "" }
+
+func (adapter) Locate(harness.ConversationRef) string { return "" }
+
+func (adapter) IDFromPath(string) string { return "" }

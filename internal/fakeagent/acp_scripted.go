@@ -205,6 +205,8 @@ func runScriptedACP(name string) int {
 	case name == OpenCodeACPAgentName && len(os.Args) > 1 && os.Args[1] == "auth":
 		fmt.Println("opencode auth " + strings.Join(os.Args[2:], " "))
 		return 0
+	case name == OpenCodeACPAgentName && len(os.Args) > 1 && (os.Args[1] == "serve" || os.Args[1] == "--server"):
+		return runOpenCode(os.Args[1:])
 	}
 	recorded := map[string]acpExchange{}
 	if journal, ok := handshakeJournal(name); ok {

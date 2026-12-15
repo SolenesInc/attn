@@ -9,6 +9,7 @@ import (
 	"github.com/victorarias/attn/internal/harness/internal/acpdef"
 	"github.com/victorarias/attn/internal/harness/internal/claude"
 	"github.com/victorarias/attn/internal/harness/internal/codex"
+	"github.com/victorarias/attn/internal/harness/internal/opencode"
 )
 
 type builtin struct {
@@ -60,7 +61,7 @@ func find(id harness.ID) (builtin, bool) {
 }
 
 func builtins() []builtin {
-	terminals := map[harness.ID]harness.AdapterFacts{claude.Harness().ID: claude.Facts(), codex.Harness().ID: codex.Facts()}
+	terminals := map[harness.ID]harness.AdapterFacts{claude.Harness().ID: claude.Facts(), codex.Harness().ID: codex.Facts(), acpdef.OpenCode.ID(): opencode.Facts()}
 	all := make([]builtin, 0, len(acpdef.Definitions))
 	for _, def := range acpdef.Definitions {
 		adapters := map[harness.Kind]harness.AdapterFacts{harness.Chat: def.Facts()}

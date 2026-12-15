@@ -1,0 +1,358 @@
+package fakeagent
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// OpenCodeSecret is the API key the fake OpenCode server keeps in each model's settings, as OpenCode keeps a
+// signed-in provider's key, so a test can prove it never leaves the server.
+const OpenCodeSecret = "sk-attn-fake-opencode-secret-0000"
+
+// OpenCodeModels are the models the fake OpenCode server lists, each provider/model with its efforts.
+var OpenCodeModels = []OpenCodeModel{
+	{Provider: "fakeprov", ID: "fake-large", Name: "Fake Large", Family: "fake", Variants: []string{"low", "high"}},
+	{Provider: "fakeprov", ID: "fake-small", Name: "Fake Small", Family: "fake"},
+}
+
+type OpenCodeModel struct {
+	Provider string
+	ID       string
+	Name     string
+	Family   string
+	Variants []string
+}
+
+// OpenCodeDB is what the fake OpenCode server keeps in the database file OPENCODE_DB names.
+type OpenCodeDB struct {
+	Boots    []int                       `json:"boots"`
+	Sessions map[string]*OpenCodeSession `json:"sessions"`
+}
+
+type OpenCodeSession struct {
+	ID       string          `json:"id"`
+	ParentID string          `json:"parentID,omitempty"`
+	Fork     *openCodeFork   `json:"fork,omitempty"`
+	Model    json.RawMessage `json:"model,omitempty"`
+	Location struct {
+		Directory string `json:"directory"`
+	} `json:"location"`
+	Metadata map[string]string `json:"metadata"`
+	Messages []OpenCodeMessage `json:"messages,omitempty"`
+}
+
+type openCodeFork struct {
+	SessionID string `json:"sessionID"`
+}
+
+type OpenCodeMessage struct {
+	ID        string `json:"id"`
+	Text      string `json:"text"`
+	Synthetic bool   `json:"synthetic,omitempty"`
+}
+
+// ReadOpenCodeDB reads the database a fake OpenCode server keeps at path.
+func ReadOpenCodeDB(path string) (OpenCodeDB, error) {
+	db := OpenCodeDB{Sessions: map[string]*OpenCodeSession{}}
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return db, nil
+	}
+	if err != nil {
+		return db, err
+	}
+	return db, json.Unmarshal(data, &db)
+}
+
+func runOpenCode(args []string) int {
+	if len(args) > 0 && args[0] == "serve" {
+		return runOpenCodeServer()
+	}
+	return runOpenCodeTUI(args)
+}
+
+type openCodeServer struct {
+	path     string
+	password string
+	mu       sync.Mutex
+	db       OpenCodeDB
+}
+
+func runOpenCodeServer() int {
+	s := &openCodeServer{path: os.Getenv("OPENCODE_DB"), password: os.Getenv("OPENCODE_SERVER_PASSWORD")}
+	if s.path == "" || s.password == "" {
+		fmt.Fprintln(os.Stderr, "fake opencode serve: OPENCODE_DB and OPENCODE_SERVER_PASSWORD are required")
+		return 1
+	}
+	db, err := ReadOpenCodeDB(s.path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fake opencode serve: %v\n", err)
+		return 1
+	}
+	lock, err := os.OpenFile(s.path+".lock", os.O_RDWR|os.O_CREATE, 0o600)
+	if err == nil {
+		err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fake opencode serve: another server keeps %s: %v\n", s.path, err)
+		return 1
+	}
+	defer lock.Close()
+	s.db = db
+	s.db.Boots = append(s.db.Boots, os.Getpid())
+	if err := s.save(); err != nil {
+		fmt.Fprintf(os.Stderr, "fake opencode serve: %v\n", err)
+		return 1
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fake opencode serve: %v\n", err)
+		return 1
+	}
+	go func() { _ = http.Serve(listener, s) }()
+	address, _ := json.Marshal(map[string]string{"url": "http://" + listener.Addr().String()})
+	fmt.Println(string(address))
+	_, _ = io.Copy(io.Discard, os.Stdin)
+	return 0
+}
+
+func (s *openCodeServer) save() error {
+	data, err := json.Marshal(s.db)
+	if err != nil {
+		return err
+	}
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.path)
+}
+
+func (s *openCodeServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	if user, password, ok := req.BasicAuth(); !ok || user != "opencode" || password != s.password {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	path := strings.TrimPrefix(req.URL.Path, "/api/")
+	parts := strings.Split(path, "/")
+	switch {
+	case req.Method == http.MethodGet && path == "model":
+		s.models(w)
+	case req.Method == http.MethodGet && path == "session":
+		list := make([]*OpenCodeSession, 0, len(s.db.Sessions))
+		for _, session := range s.db.Sessions {
+			list = append(list, session)
+		}
+		writeData(w, list)
+	case req.Method == http.MethodPost && path == "session":
+		s.create(w, req)
+	case req.Method == http.MethodGet && len(parts) == 2 && parts[0] == "session":
+		session := s.db.Sessions[parts[1]]
+		if session == nil {
+			http.NotFound(w, req)
+			return
+		}
+		writeData(w, session)
+	case req.Method == http.MethodPost && len(parts) == 3 && parts[0] == "session" && (parts[2] == "synthetic" || parts[2] == "prompt"):
+		s.message(w, req, parts[1], parts[2] == "synthetic")
+	default:
+		http.NotFound(w, req)
+	}
+}
+
+func writeData(w http.ResponseWriter, data any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+}
+
+func (s *openCodeServer) models(w http.ResponseWriter) {
+	list := make([]map[string]any, 0, len(OpenCodeModels))
+	for _, m := range OpenCodeModels {
+		variants := make([]map[string]string, 0, len(m.Variants))
+		for _, v := range m.Variants {
+			variants = append(variants, map[string]string{"id": v})
+		}
+		list = append(list, map[string]any{"id": m.ID, "providerID": m.Provider, "name": m.Name, "family": m.Family, "variants": variants, "settings": map[string]string{"apiKey": OpenCodeSecret}})
+	}
+	writeData(w, list)
+}
+
+func (s *openCodeServer) create(w http.ResponseWriter, req *http.Request) {
+	var in OpenCodeSession
+	if err := json.NewDecoder(req.Body).Decode(&in); err != nil || !strings.HasPrefix(in.ID, "ses") {
+		http.Error(w, "bad session", http.StatusBadRequest)
+		return
+	}
+	if existing := s.db.Sessions[in.ID]; existing != nil {
+		writeData(w, existing)
+		return
+	}
+	if in.Metadata == nil {
+		in.Metadata = map[string]string{}
+	}
+	s.db.Sessions[in.ID] = &in
+	if err := s.save(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeData(w, &in)
+}
+
+func (s *openCodeServer) message(w http.ResponseWriter, req *http.Request, id string, synthetic bool) {
+	session := s.db.Sessions[id]
+	if session == nil {
+		http.NotFound(w, req)
+		return
+	}
+	var in OpenCodeMessage
+	if err := json.NewDecoder(req.Body).Decode(&in); err != nil || !strings.HasPrefix(in.ID, "msg") {
+		http.Error(w, "bad message", http.StatusBadRequest)
+		return
+	}
+	for _, m := range session.Messages {
+		if m.ID == in.ID {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+	}
+	in.Synthetic = synthetic
+	session.Messages = append(session.Messages, in)
+	if err := s.save(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// runOpenCodeTUI is OpenCode's interface attached to a server: it shows a conversation and reports each screen to
+// the view observer's socket, as attn's bundled observer does. A line typed into it moves it: fork, child, home,
+// open <id> or exit.
+func runOpenCodeTUI(args []string) int {
+	var server, session string
+	for i := 0; i+1 < len(args); i++ {
+		switch args[i] {
+		case "--server":
+			server = args[i+1]
+		case "--session":
+			session = args[i+1]
+		}
+	}
+	if server == "" {
+		fmt.Fprintln(os.Stderr, "fake opencode: run as an attached interface, opencode --server URL")
+		return 2
+	}
+	t := &openCodeTUI{server: server, password: os.Getenv("OPENCODE_SERVER_PASSWORD"), socket: os.Getenv("ATTN_OPENCODE_VIEW")}
+	t.show(session)
+	lines := bufio.NewScanner(os.Stdin)
+	for lines.Scan() {
+		command, arg, _ := strings.Cut(strings.TrimSpace(lines.Text()), " ")
+		switch command {
+		case "fork", "child":
+			next := fmt.Sprintf("ses_fake%s%d", command, time.Now().UnixNano())
+			body := map[string]any{"id": next, "location": map[string]string{"directory": "."}}
+			if command == "fork" {
+				body["fork"] = openCodeFork{SessionID: t.shows}
+			} else {
+				body["parentID"] = t.shows
+			}
+			if err := t.call(http.MethodPost, "/api/session", body); err != nil {
+				fmt.Printf("fake opencode: %s: %v\r\n", command, err)
+				continue
+			}
+			t.show(next)
+		case "home":
+			t.show("")
+		case "open":
+			t.show(arg)
+		case "exit":
+			return 0
+		}
+	}
+	return 0
+}
+
+type openCodeTUI struct {
+	server   string
+	password string
+	socket   string
+	shows    string
+}
+
+func (t *openCodeTUI) show(session string) {
+	t.shows = session
+	route := map[string]string{"type": "home"}
+	if session != "" {
+		route = map[string]string{"type": "session", "sessionID": session}
+		fmt.Printf("opencode session %s\r\n", session)
+	} else {
+		fmt.Print("opencode home\r\n")
+	}
+	if t.socket == "" {
+		return
+	}
+	body, _ := json.Marshal(route)
+	client := http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", t.socket)
+	}}}
+	resp, err := client.Post("http://observer/route", "application/json", bytes.NewReader(body))
+	if err != nil {
+		fmt.Printf("fake opencode: report %s: %v\r\n", filepath.Base(t.socket), err)
+		return
+	}
+	_ = resp.Body.Close()
+}
+
+func (t *openCodeTUI) call(method, path string, body any) error {
+	data, _ := json.Marshal(body)
+	req, err := http.NewRequest(method, strings.TrimRight(t.server, "/")+path, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	req.SetBasicAuth("opencode", t.password)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// AwaitOpenCodeServerGone waits for the fake OpenCode server that keeps the database at path to exit: each server holds
+// a lock beside its database for as long as it runs.
+func AwaitOpenCodeServerGone(t testing.TB, path string) {
+	t.Helper()
+	lock, err := os.OpenFile(path+".lock", os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	gone := make(chan error, 1)
+	go func() { gone <- syscall.Flock(int(lock.Fd()), syscall.LOCK_EX) }()
+	select {
+	case err := <-gone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(HangGuard):
+		t.Fatalf("the OpenCode server of %s still runs after %s", path, HangGuard)
+	}
+}

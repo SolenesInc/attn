@@ -1,0 +1,342 @@
+package opencode
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"embed"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/unixsock"
+)
+
+const (
+	serverTerminalPrefix = "opencode-server-"
+	serverAgent          = "opencode-server"
+	// serverStartLimit is a tripwire: an installed 2.5.1 server wrote its address in under a second.
+	serverStartLimit = 30 * time.Second
+	serverCallLimit  = 5 * time.Second
+)
+
+// serverLaunchScript keeps the password out of argv and PTY output and the stdio address out of PTY output: the
+// server prints its address as one JSON line on stdout and exits when stdin, the PTY host's terminal, closes.
+const serverLaunchScript = `
+umask 077
+OPENCODE_SERVER_PASSWORD="$(cat "$1")"
+export OPENCODE_SERVER_PASSWORD
+address=$2
+shift 2
+exec "$@" > "$address"
+`
+
+//go:embed observer
+var observer embed.FS
+
+func profileKey(profile string) string {
+	sum := sha256.Sum256([]byte(profile))
+	return hex.EncodeToString(sum[:4])
+}
+
+func serverTerminal(profile string) harness.TerminalID {
+	return harness.TerminalID(serverTerminalPrefix + profileKey(profile))
+}
+
+func runsServer(t harness.TerminalID) bool {
+	return strings.HasPrefix(string(t), serverTerminalPrefix)
+}
+
+type server struct {
+	profile  string
+	terminal harness.TerminalID
+	// ensureMu serializes starting, adopting and stopping the profile's server.
+	ensureMu sync.Mutex
+	mu       sync.Mutex
+	at       endpoint
+}
+
+func (s *server) endpoint() (endpoint, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.at, s.at.URL != ""
+}
+
+func (s *server) set(at endpoint) {
+	s.mu.Lock()
+	s.at = at
+	s.mu.Unlock()
+}
+
+func (r *runtime) dir() string { return filepath.Join(r.host.DataDir(), "opencode") }
+
+func (r *runtime) profileDir(profile string) string {
+	return filepath.Join(r.dir(), profileKey(profile))
+}
+
+func (r *runtime) observerDir() string { return filepath.Join(r.dir(), "observer") }
+
+func (r *runtime) server(profile string) *server {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.servers[profile]
+	if s == nil {
+		s = &server{profile: profile, terminal: serverTerminal(profile)}
+		r.servers[profile] = s
+	}
+	return s
+}
+
+// ensure returns the profile's live server, adopting one the PTY host kept across a daemon restart or starting one.
+func (r *runtime) ensure(ctx context.Context, profile, configured string) (endpoint, error) {
+	if profile == "" {
+		return endpoint{}, errNoProfile
+	}
+	s := r.server(profile)
+	s.ensureMu.Lock()
+	defer s.ensureMu.Unlock()
+	if at, ok := s.endpoint(); ok && r.running(ctx, s.terminal) {
+		return at, nil
+	}
+	if r.running(ctx, s.terminal) {
+		at, err := r.adopt(ctx, s)
+		if err == nil {
+			return at, nil
+		}
+		r.host.Logf("opencode: the server of profile %s in terminal %s is not attn's (%v); starting another", profile, s.terminal, err)
+	}
+	if err := r.start(ctx, s, configured); err != nil {
+		return endpoint{}, err
+	}
+	return r.await(ctx, s)
+}
+
+func (r *runtime) running(ctx context.Context, t harness.TerminalID) bool {
+	if _, live := r.terminals.Live(ctx)[t]; !live {
+		return false
+	}
+	if info, supported, err := r.terminals.Info(ctx, t); supported {
+		return err == nil && info.Running
+	}
+	return true
+}
+
+func (r *runtime) adopt(ctx context.Context, s *server) (endpoint, error) {
+	at, err := r.readEndpoint(s.profile)
+	if err != nil {
+		return endpoint{}, err
+	}
+	if err := verify(ctx, at); err != nil {
+		return endpoint{}, err
+	}
+	r.terminals.Adopt(ctx, s.terminal)
+	s.set(at)
+	return at, nil
+}
+
+func verify(ctx context.Context, at endpoint) error {
+	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
+	defer cancel()
+	return at.call(ctx, http.MethodGet, "/api/session", nil, nil, nil)
+}
+
+func (r *runtime) readEndpoint(profile string) (endpoint, error) {
+	dir := r.profileDir(profile)
+	password, err := os.ReadFile(filepath.Join(dir, "password"))
+	if err != nil {
+		return endpoint{}, err
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "address.json"))
+	if err != nil {
+		return endpoint{}, err
+	}
+	var address struct {
+		URL string `json:"url"`
+	}
+	if err := json.Unmarshal(data, &address); err != nil || address.URL == "" {
+		return endpoint{}, fmt.Errorf("read the server's address: %q", strings.TrimSpace(string(data)))
+	}
+	return endpoint{URL: address.URL, Password: strings.TrimSpace(string(password))}, nil
+}
+
+func (r *runtime) start(ctx context.Context, s *server, configured string) error {
+	if err := r.terminals.Remove(ctx, s.terminal); err != nil {
+		return fmt.Errorf("clear the exited OpenCode server: %w", err)
+	}
+	binary, err := r.binary(configured)
+	if err != nil {
+		return err
+	}
+	dir := r.profileDir(s.profile)
+	for _, d := range []string{r.dir(), dir} {
+		if err := unixsock.EnsurePrivateDir(d); err != nil {
+			return err
+		}
+	}
+	if err := r.writeObserver(); err != nil {
+		return fmt.Errorf("write attn's OpenCode view observer: %w", err)
+	}
+	if err := os.Remove(filepath.Join(dir, "address.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "password"), []byte(base64.RawURLEncoding.EncodeToString(secret)), 0o600); err != nil {
+		return err
+	}
+	content, err := json.Marshal(map[string]any{"plugins": []string{r.observerDir()}})
+	if err != nil {
+		return err
+	}
+	argv := []string{"/bin/sh", "-c", serverLaunchScript, "attn-opencode-server", filepath.Join(dir, "password"), filepath.Join(dir, "address.json"),
+		binary, "serve", "--stdio", "--hostname", "127.0.0.1", "--port", "0"}
+	if err := r.terminals.Start(ctx, harness.TerminalSpec{
+		ID:         s.terminal,
+		Agent:      serverAgent,
+		Label:      "OpenCode server",
+		Dir:        dir,
+		Executable: binary,
+		Argv:       argv,
+		Env:        []string{"OPENCODE_DB=" + filepath.Join(dir, "opencode.db"), "OPENCODE_CONFIG_CONTENT=" + string(content)},
+	}); err != nil {
+		return fmt.Errorf("start the OpenCode server: %w", err)
+	}
+	r.host.Logf("opencode: started the server of profile %s in terminal %s", s.profile, s.terminal)
+	return nil
+}
+
+func (r *runtime) await(ctx context.Context, s *server) (endpoint, error) {
+	deadline := time.Now().Add(serverStartLimit)
+	for {
+		at, err := r.readEndpoint(s.profile)
+		if err == nil {
+			if err = verify(ctx, at); err == nil {
+				s.set(at)
+				return at, nil
+			}
+		}
+		if ctx.Err() != nil {
+			return endpoint{}, ctx.Err()
+		}
+		if !r.running(ctx, s.terminal) {
+			return endpoint{}, fmt.Errorf("the OpenCode server of profile %s exited before answering; run `opencode serve --stdio` yourself to see why", s.profile)
+		}
+		if time.Now().After(deadline) {
+			return endpoint{}, fmt.Errorf("the OpenCode server of profile %s did not answer within %s: %w", s.profile, serverStartLimit, err)
+		}
+		select {
+		case <-ctx.Done():
+			return endpoint{}, ctx.Err()
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
+}
+
+func (r *runtime) writeObserver() error {
+	dir := r.observerDir()
+	if err := unixsock.EnsurePrivateDir(dir); err != nil {
+		return err
+	}
+	return fs.WalkDir(observer, "observer", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := observer.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dir, filepath.Base(path))
+		if current, err := os.ReadFile(target); err == nil && string(current) == string(data) {
+			return nil
+		}
+		staging := target + ".new"
+		if err := os.WriteFile(staging, data, 0o600); err != nil {
+			return err
+		}
+		return os.Rename(staging, target)
+	})
+}
+
+// release stops the profile's server once no view and no session of the profile uses it.
+func (r *runtime) release(profile string) {
+	r.mu.Lock()
+	s := r.servers[profile]
+	r.mu.Unlock()
+	if s == nil {
+		return
+	}
+	s.ensureMu.Lock()
+	defer s.ensureMu.Unlock()
+	if r.needed(profile) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), serverCallLimit)
+	defer cancel()
+	if !r.running(ctx, s.terminal) {
+		return
+	}
+	if err := r.terminals.Remove(ctx, s.terminal); err != nil {
+		r.host.Logf("opencode: stop the server of profile %s: %v", profile, err)
+		return
+	}
+	s.set(endpoint{})
+	r.host.Logf("opencode: stopped the server of profile %s; nothing uses it", profile)
+}
+
+func (r *runtime) needed(profile string) bool {
+	r.mu.Lock()
+	for _, v := range r.views {
+		if v.profile == profile {
+			r.mu.Unlock()
+			return true
+		}
+	}
+	r.mu.Unlock()
+	for _, session := range r.host.Sessions().List() {
+		if session.ProfileID == profile && r.launched(session.ID) {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *runtime) launched(id harness.SessionID) bool {
+	agent, kind, lifetime := r.host.Sessions().Lifetime(id)
+	return agent == ID && kind == harness.Terminal && lifetime == harness.InServer
+}
+
+func (r *runtime) serverExited(t harness.TerminalID, e harness.Exited) {
+	r.mu.Lock()
+	var exited *server
+	for _, s := range r.servers {
+		if s.terminal == t {
+			exited = s
+		}
+	}
+	r.mu.Unlock()
+	if exited != nil {
+		exited.ensureMu.Lock()
+		defer exited.ensureMu.Unlock()
+		exited.set(endpoint{})
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if r.running(ctx, t) {
+		return
+	}
+	if err := r.terminals.RemoveExited(ctx, t, e); err != nil {
+		r.host.Logf("opencode: remove the exited server terminal %s: %v", t, err)
+	}
+}
