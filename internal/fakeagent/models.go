@@ -2,6 +2,7 @@ package fakeagent
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -29,7 +30,12 @@ const (
 	ClaudeDefaultEffort = "high"
 )
 
-func claudeModelDiscovery() int {
+const methodModelDiscovery = "model_discovery"
+
+func claudeModelDiscovery(cfg config) int {
+	if control, err := dialControl(cfg, nil); err == nil {
+		_ = control.start().call(context.Background(), methodModelDiscovery, struct{}{}, nil)
+	}
 	reader := bufio.NewReader(os.Stdin)
 	for {
 		line, err := reader.ReadBytes('\n')

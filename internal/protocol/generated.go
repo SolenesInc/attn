@@ -95,6 +95,9 @@ type AgentCatalogMessage struct {
 	// ModelsKind corresponds to the JSON schema field "models_kind".
 	ModelsKind *SessionKind `json:"models_kind,omitempty,omitzero"`
 
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+
 	// RefreshModels corresponds to the JSON schema field "refresh_models".
 	RefreshModels *bool `json:"refresh_models,omitempty,omitzero"`
 

@@ -1,0 +1,66 @@
+package daemon_test
+
+import (
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func agentCatalog(app *testworld.Peer, msg protocol.AgentCatalogMessage) protocol.AgentCatalogResultMessage {
+	id := uuid.NewString()
+	msg.Cmd, msg.RequestID = protocol.CmdAgentCatalog, protocol.Ptr(id)
+	return testworld.Request(app, msg, protocol.EventAgentCatalogResult, func(r protocol.AgentCatalogResultMessage) bool {
+		return protocol.Deref(r.RequestID) == id
+	})
+}
+
+func TestEachProfileDiscoversItsOwnModelsAndAForgedOrUnscopedReadFilesUnderItsCaller(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	first := w.App()
+	second := w.AppOn(createProfile(first, "Second").ID)
+	discovered := func(step string, want int, read func()) {
+		t.Helper()
+		before := w.ModelDiscoveries()
+		read()
+		if got := w.ModelDiscoveries() - before; got != want {
+			t.Fatalf("%s asked claude for its models %d times, want %d", step, got, want)
+		}
+	}
+	read := func(app *testworld.Peer, refresh bool) func() {
+		return func() {
+			if r := harnessCatalog(app, "claude", protocol.SessionKindTerminal, refresh); !r.Success || len(r.Models) != len(fakeagent.ClaudeModels) {
+				t.Errorf("catalog = %+v, want the %d models claude reports", r, len(fakeagent.ClaudeModels))
+			}
+		}
+	}
+
+	discovered("the first profile's first read", 1, read(first, false))
+	discovered("the first profile's second read", 0, read(first, false))
+	discovered("another profile's read naming the first profile", 1, func() {
+		r := agentCatalog(second, protocol.AgentCatalogMessage{ModelsFor: protocol.Ptr("claude"), ProfileID: protocol.Ptr(first.SelectedProfile())})
+		if !r.Success || r.Catalog == nil || len(r.Catalog.Models) != len(fakeagent.ClaudeModels) {
+			t.Fatalf("agent catalog = %+v", r)
+		}
+	})
+	discovered("the second profile's own read after its forged one", 0, read(second, false))
+	discovered("a machine-wide setting check", 1, func() {
+		setSetting(t, first, "activity.config", `{"agent":"claude","model":"claude-haiku-fake"}`)
+	})
+	discovered("a refresh in the first profile", 1, read(first, true))
+	discovered("the second profile's read after the first refreshed", 0, read(second, false))
+
+	discovered("concurrent reads of both profiles after the executable changed", 2, func() {
+		setSetting(t, first, "claude_executable", filepath.Join(w.Dir, "bin", "claude"))
+		apps := []*testworld.Peer{first, second, w.AppOn(first.SelectedProfile()), w.AppOn(second.SelectedProfile())}
+		var reads sync.WaitGroup
+		for _, app := range apps {
+			reads.Go(read(app, false))
+		}
+		reads.Wait()
+	})
+}

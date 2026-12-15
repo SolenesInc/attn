@@ -443,6 +443,11 @@ func (w *World) ACPReadCount(method string) int {
 	return w.kit.ACPReadCount(method)
 }
 
+// ModelDiscoveries is how many times a stand-in claude of the world was asked for its models so far.
+func (w *World) ModelDiscoveries() int {
+	return w.kit.ModelDiscoveries()
+}
+
 func (w *World) CodexServerOf(profile string) *fakeagent.CodexServer {
 	w.T.Helper()
 	return w.kit.CodexServerOf(profile)

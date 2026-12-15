@@ -44,6 +44,7 @@ type Kit struct {
 	fakes            []*fake
 	acpReads         map[string]chan ACPRead
 	acpCounts        map[string]int
+	modelDiscoveries int
 	servers          []*fake
 	failures         []string
 	headless         chan *HeadlessTask
@@ -162,6 +163,13 @@ func (k *Kit) ACPReadCount(method string) int {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return k.acpCounts[method]
+}
+
+// ModelDiscoveries is how many times a stand-in claude was asked for its models so far.
+func (k *Kit) ModelDiscoveries() int {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.modelDiscoveries
 }
 
 func (k *Kit) acpReadsOf(method string) chan ACPRead {
@@ -421,6 +429,10 @@ func (k *Kit) handle(f *fake, method string, params json.RawMessage) error {
 		k.acpCounts[read.Method]++
 		k.mu.Unlock()
 		reads <- read
+	case methodModelDiscovery:
+		k.mu.Lock()
+		k.modelDiscoveries++
+		k.mu.Unlock()
 	case methodLaunched:
 		if err := json.Unmarshal(params, &f.launch); err != nil {
 			return err

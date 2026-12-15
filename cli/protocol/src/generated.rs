@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "981c1ce058c3";
+pub const PROTOCOL_VERSION: &str = "6da50d9ce6ad";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -92,6 +92,8 @@ pub struct AgentCatalogMessage {
     pub models_for: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub models_kind: Option<SessionKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh_models: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

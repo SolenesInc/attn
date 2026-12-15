@@ -69,7 +69,7 @@ func runClaude(cfg config) int {
 		return claudeSpare(cfg)
 	}
 	if slices.Contains(os.Args[1:], "--print") && slices.Contains(os.Args[1:], "--input-format") {
-		return claudeModelDiscovery()
+		return claudeModelDiscovery(cfg)
 	}
 	if slices.Contains(os.Args[1:], "--print") || slices.Contains(os.Args[1:], "-p") {
 		return claudePrint(claudePrintFlags.parse(os.Args[1:])).serve(cfg)

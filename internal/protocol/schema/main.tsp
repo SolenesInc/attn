@@ -4281,6 +4281,7 @@ model AgentCatalogMessage {
   models_kind?: SessionKind;           // the adapter of models_for whose models to list; absent: terminal
   refresh_models?: boolean;
   request_id?: string;
+  profile_id?: string;                 // the profile whose models to list, set by the home from its caller; absent: the machine's own
 }
 model AgentCatalogResult {
   machine: string;
