@@ -773,7 +773,11 @@ fn waiting_head(
     t: &Tokens,
 ) -> El {
     let label = owed_label((waiting, unreachable)).unwrap_or_else(|| "Nothing owed".into());
-    let description = says("Open the oldest turn", keys.as_ref());
+    let (keys, does) = match head_of_role {
+        Some(_) => (None, "Open the oldest turn listed"),
+        None => (keys, "Open the oldest turn"),
+    };
+    let description = says(does, keys.as_ref());
     let surface = if in_well {
         ListRow::well_surface(t)
     } else {

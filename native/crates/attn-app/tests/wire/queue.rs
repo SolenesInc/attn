@@ -384,13 +384,19 @@ fn with_role_turn(id: &str, builtin: &str, opened_minutes_ago: i64) -> Session {
 #[test]
 fn a_role_chip_narrows_the_waiting_card_and_the_sections_and_pressing_it_again_or_all_restores_them()
  {
-    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
+    let mut message = queue(one_desktop(vec![
         with_role_turn("bt", "builder", 10),
         with_role_turn("pt", "pathfinder", 20),
         with_role("b1", Some("builder"), "Builder"),
         with_role("o1", Some("orchestrator"), "Orchestrator"),
         session("plain", "working"),
-    ]))));
+    ]));
+    for desktop in message.desktops.as_mut().unwrap() {
+        for pane in &mut desktop.panes {
+            pane.runtime_id = format!("rt-{}", pane.session_id);
+        }
+    }
+    let mut world = World::start(Daemon::scripted().state(message));
     world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
 
     assert_eq!(name(&world, "queue.chip.all"), "All 5");
@@ -408,13 +414,16 @@ fn a_role_chip_narrows_the_waiting_card_and_the_sections_and_pressing_it_again_o
 
     assert_eq!(name(&world, "queue.waiting-head"), "1 waiting");
     assert_eq!(name(&world, "queue.agents-toggle"), "1 more agent");
-    let shown = lines(&world);
-    assert!(shown.contains(&"queue-turn.bt".to_owned()), "{shown:?}");
-    assert!(shown.contains(&"queue-settled.b1".to_owned()), "{shown:?}");
+    let rows = lines(&world);
+    assert!(rows.contains(&"queue-turn.bt".to_owned()), "{rows:?}");
+    assert!(rows.contains(&"queue-settled.b1".to_owned()), "{rows:?}");
     for gone in ["queue-turn.pt", "queue-settled.o1", "queue-settled.plain"] {
-        assert!(!shown.contains(&gone.to_owned()), "{gone} in {shown:?}");
+        assert!(!rows.contains(&gone.to_owned()), "{gone} in {rows:?}");
     }
     assert_eq!(name(&world, "queue.chip.all"), "All 5");
+
+    world.gesture(|app| app.click(Target::key("queue.waiting-head")));
+    assert_eq!(shown(&world), ["bt"]);
 
     world.gesture(|app| app.click(Target::key("queue.chip.builders")));
     assert_eq!(name(&world, "queue.waiting-head"), "2 waiting");
