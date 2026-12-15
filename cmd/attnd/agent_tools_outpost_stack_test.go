@@ -407,3 +407,32 @@ func TestACLICommandFromASharedCodexThreadNoSessionHoldsOnAnOutpostRunsInTheThre
 		t.Errorf("attn seed ls from thread %s, which no session holds, answered %+v; want profile %s's seed listed", child, listed, profile)
 	}
 }
+
+func TestAnOutpostsSharedCodexKeepsItsAppServerAndConversationAcrossAnOutpostRestart(t *testing.T) {
+	t.Parallel()
+	o := newOutpostTools(t, fakeagent.Codex)
+	shop := o.outpost.Path("shop")
+	o.outpost.SetCodexFolderTrust(shop, "trusted")
+	session, codex := o.spawn(fakeagent.Codex, shop)
+	o.pair.App.TypeLine(session, "find the flaky checkout test")
+	codex.Prompted()
+	codex.Reply("It races the tax lookup. <!-- attn:state=waiting_input -->")
+	testworld.AwaitSession(o.pair.App, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	servers := o.outpost.CodexServers()
+	if len(servers) != 1 {
+		t.Fatalf("app-servers launched = %v, want one", servers)
+	}
+	conversation := codex.ConversationID
+
+	o.restartOutpost()
+	o.pair.App.TypeLine(session, "fix the race")
+	if got := codex.Prompted(); got != "fix the race" {
+		t.Fatalf("the outpost's Codex received %q after the outpost restarted", got)
+	}
+	if codex.ConversationID != conversation {
+		t.Fatalf("the terminal shows conversation %s after the outpost restarted, want %s", codex.ConversationID, conversation)
+	}
+	if got := o.outpost.CodexServers(); !slices.Equal(got, servers) {
+		t.Fatalf("app-servers launched = %v, want the first one, %v, still serving", got, servers)
+	}
+}
