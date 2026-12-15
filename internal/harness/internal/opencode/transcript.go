@@ -12,24 +12,25 @@ import (
 )
 
 const (
-	// historyPage is how many messages one read of a conversation's history asks its server for.
 	historyPage = 50
-	// replySearch is a tripwire on how many pages LastReply reads back past messages with no text.
 	replySearch = 20
 )
 
-// history is the server that keeps ref's conversation, started when it is not running.
-func (a adapter) history(ctx context.Context, ref harness.ConversationRef) (endpoint, error) {
+// history is the server that keeps ref's conversation, started when it is not running, and done, which lets that
+// server stop once nothing uses it.
+func (a adapter) history(ctx context.Context, ref harness.ConversationRef) (at endpoint, done func(), err error) {
 	profile := a.r.profileOf(ref)
 	if !a.r.enabled() || ref.ID == "" || profile == "" {
-		return endpoint{}, harness.ErrTranscriptUnavailable
+		return endpoint{}, func() {}, harness.ErrTranscriptUnavailable
 	}
-	return a.r.reach(ctx, profile)
+	at, err = a.r.reach(ctx, profile)
+	return at, func() { a.r.idleSoon(profile) }, err
 }
 
 // Page reads the conversation's finished messages from cursor, the server's own cursor past the last message read.
 func (a adapter) Page(ctx context.Context, ref harness.ConversationRef, cursor string, limit int) (transcript.EventPage, error) {
-	at, err := a.history(ctx, ref)
+	at, done, err := a.history(ctx, ref)
+	defer done()
 	if err != nil {
 		return transcript.EventPage{}, err
 	}
@@ -42,10 +43,7 @@ func (a adapter) Page(ctx context.Context, ref harness.ConversationRef, cursor s
 	}
 	out := transcript.EventPage{Events: []transcript.Event{}, NextCursor: page.Cursor.Next, AtEnd: len(page.Data) < limit}
 	for i, m := range page.Data {
-		events, open := messageEvents(m)
-		if m.ID == instructionsID(ref.ID) {
-			events = nil
-		}
+		events, open := messageEvents(ref.ID, m)
 		if open {
 			out.AtEnd = true
 			out.NextCursor = cursor
@@ -70,7 +68,8 @@ func (a adapter) Page(ctx context.Context, ref harness.ConversationRef, cursor s
 }
 
 func (a adapter) LastReply(ctx context.Context, ref harness.ConversationRef, max int) (string, error) {
-	at, err := a.history(ctx, ref)
+	at, done, err := a.history(ctx, ref)
+	defer done()
 	if err != nil {
 		return "", err
 	}
@@ -81,6 +80,9 @@ func (a adapter) LastReply(ctx context.Context, ref harness.ConversationRef, max
 			return "", err
 		}
 		for _, m := range page.Data {
+			if m.Time.Completed == 0 {
+				continue
+			}
 			if reply := m.reply(); strings.TrimSpace(reply) != "" {
 				if runes := []rune(reply); len(runes) > max {
 					reply = string(runes[len(runes)-max:])
@@ -97,7 +99,8 @@ func (a adapter) LastReply(ctx context.Context, ref harness.ConversationRef, max
 }
 
 func (a adapter) Window(ctx context.Context, ref harness.ConversationRef) (harness.AssistantWindow, bool) {
-	at, err := a.history(ctx, ref)
+	at, done, err := a.history(ctx, ref)
+	defer done()
 	if err != nil {
 		return harness.AssistantWindow{}, false
 	}
@@ -112,7 +115,7 @@ func (a adapter) Window(ctx context.Context, ref harness.ConversationRef) (harne
 		messages = messages[:historyPage]
 	}
 	for i := len(messages) - 1; i >= 0; i-- {
-		if events, open := messageEvents(messages[i]); !open {
+		if events, open := messageEvents(ref.ID, messages[i]); !open {
 			for j := range events {
 				events[j].Cursor = messages[i].ID + "." + strconv.Itoa(j)
 			}
@@ -123,8 +126,11 @@ func (a adapter) Window(ctx context.Context, ref harness.ConversationRef) (harne
 	return harness.AssistantWindow{Status: protocol.SessionMessageWindowStatusReady, Messages: shown, Report: report}, true
 }
 
-// messageEvents is what message m shows in the conversation's history, and whether m is still being written.
-func messageEvents(m serverMessage) ([]transcript.Event, bool) {
+// messageEvents is what message m of conversation shows in its history, and whether m is still being written.
+func messageEvents(conversation string, m serverMessage) ([]transcript.Event, bool) {
+	if m.ID == instructionsID(conversation) {
+		return nil, false
+	}
 	at := stamp(m.Time.Created)
 	var events []transcript.Event
 	switch m.Type {

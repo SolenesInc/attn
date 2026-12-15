@@ -207,7 +207,11 @@ func (s *openCodeServer) step(id string, run *openCodeRun, text string) (string,
 	case "hold":
 		release := make(chan struct{})
 		s.live.held = append(s.live.held, release)
-		if !s.wait(run, release) {
+		partial := OpenCodeMessage{ID: s.live.id("msg"), Type: "assistant", Text: "half a reply", Writing: true, Created: s.live.now()}
+		s.db.Sessions[id].Messages = append(s.db.Sessions[id].Messages, partial)
+		released := s.wait(run, release)
+		s.db.Sessions[id].Messages = slices.DeleteFunc(s.db.Sessions[id].Messages, func(m OpenCodeMessage) bool { return m.ID == partial.ID })
+		if !released {
 			return s.interrupted(id)
 		}
 		reply = "held"
@@ -488,7 +492,9 @@ func (s *openCodeServer) messages(w http.ResponseWriter, req *http.Request, sess
 		switch kind {
 		case "assistant":
 			entry["content"] = []any{map[string]string{"type": "text", "text": m.Text}}
-			entry["time"] = map[string]int64{"created": m.Created, "completed": m.Created}
+			if !m.Writing {
+				entry["time"] = map[string]int64{"created": m.Created, "completed": m.Created}
+			}
 		case "idle":
 			entry["outcome"] = m.Outcome
 			if len(m.Error) > 0 {

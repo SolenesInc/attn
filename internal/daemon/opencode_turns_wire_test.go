@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -263,6 +264,27 @@ func TestOpenCodeConversationsCallAttnAsTheSessionThatShowsThem(t *testing.T) {
 		ask(session, terminal, throughCLI)
 		ask(session, terminal, throughMCP)
 	}
+	shared := regexp.MustCompile(`opencode session (ses_\w+)`).FindSubmatch(app.Screen(checkout))
+	if shared == nil {
+		t.Fatalf("terminal of %s names no conversation: %s", checkout, app.Screen(checkout))
+	}
+	switched := app.Terminal(tax)
+	mark := len(app.Log())
+	typeInto(app, switched, "open "+string(shared[1])+"\r")
+	if shows := awaitTerminalSessionChange(app, mark, switched, tax); shows != checkout {
+		t.Fatalf("after its TUI opened the conversation of %s, terminal %s shows %s", checkout, switched, shows)
+	}
+	ask(checkout, switched, throughCLI)
+	ask(checkout, switched, throughMCP)
+	mark = len(app.Log())
+	typeInto(app, switched, "prompt ask npm publish\r")
+	app.AwaitTerminalScreen(switched, "opencode asks npm publish")
+	testworld.AwaitSessionSince(app, mark, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+	typeInto(app, switched, "approve\r")
+	testworld.AwaitSessionSince(app, mark, checkout, func(s protocol.Session) bool {
+		return s.State != protocol.SessionStatePendingApproval && s.State != protocol.SessionStateWorking
+	})
+
 	taught := 0
 	for _, m := range openCodeMessages(t, w, "synthetic") {
 		if strings.Contains(m.Text, "`attn_record` runs a script") {
@@ -276,7 +298,7 @@ func TestOpenCodeConversationsCallAttnAsTheSessionThatShowsThem(t *testing.T) {
 	ask(checkout, terminal, "child "+throughCLI)
 	ask(checkout, terminal, "child "+throughMCP)
 
-	mark := len(app.Log())
+	mark = len(app.Log())
 	typeInto(app, terminal, "fork\r")
 	forked := awaitTerminalSessionChange(app, mark, terminal, checkout)
 	ask(forked, terminal, throughCLI)
@@ -348,6 +370,9 @@ func TestAnOpenCodeTerminalsHistoryLastReplyAndMessagesComeFromItsServer(t *test
 		t.Fatalf("peek at the session = %q, %v, want its last reply", protocol.Deref(peek.LastAssistantMessage), err)
 	}
 	window := messageWindowShowing(app, checkout, "the tax table is fine")
+	if got, want := messageMarkdowns(window), []string{"the coupon field is in", "the tax table is fine"}; !slices.Equal(got, want) {
+		t.Errorf("the message window shows %q, want the replies alone, without attn's launch instructions: %q", got, want)
+	}
 	keys := map[string]bool{}
 	for _, m := range window.Messages {
 		if m.Key == "" || keys[m.Key] {
@@ -358,6 +383,9 @@ func TestAnOpenCodeTerminalsHistoryLastReplyAndMessagesComeFromItsServer(t *test
 
 	typeInto(app, terminal, "prompt hold\r")
 	app.AwaitTerminalScreen(terminal, "opencode turn 3 started")
+	if peek, err := cli.AgentPeek(checkout); err != nil || protocol.Deref(peek.LastAssistantMessage) != "the tax table is fine" {
+		t.Errorf("peek during a turn whose reply is still being written = %q, %v, want the last finished reply", protocol.Deref(peek.LastAssistantMessage), err)
+	}
 	mark := len(app.Log())
 	typeInto(app, terminal, "release\r")
 	testworld.AwaitSince(app, mark, protocol.EventSessionMessagesChanged, func(e protocol.SessionMessagesChangedMessage) bool { return string(e.SessionID) == checkout })

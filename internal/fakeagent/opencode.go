@@ -77,6 +77,7 @@ type OpenCodeMessage struct {
 	Outcome string          `json:"outcome,omitempty"`
 	Error   json.RawMessage `json:"error,omitempty"`
 	Created int64           `json:"created,omitempty"`
+	Writing bool            `json:"writing,omitempty"`
 }
 
 // ReadOpenCodeDB reads the database a fake OpenCode server keeps at path.
