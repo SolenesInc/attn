@@ -34,7 +34,9 @@ const OpenCodeACPAgentName = "opencode"
 
 // PiACPAgentName is the fake pi-acp: the scripted ACP agent, answering initialize and session/new with the lines of
 // journals/pi.journal, pi-acp 0.0.35 running pi 1.3.0 signed in to OpenAI, which offers pi's models and thinking levels.
-// Signed out, it refuses session/new with Authentication required, as it starts. Prompts get the scripted answers.
+// Signed out, it refuses session/new with Authentication required, as it starts. The startup notice pi-acp sends
+// after its answer to session/new reaches attn after attn's first prompt, the latest attn can read it. Prompts get the
+// scripted answers.
 const PiACPAgentName = "pi-acp"
 
 // codexACPJournal is the spike's Codex journals cut to the exchanges attn sends, with the agent's session id written
@@ -187,6 +189,7 @@ type scriptedACP struct {
 	recorded map[string]acpExchange
 	model    string
 	effort   string
+	startup  [][]byte
 }
 
 type acpLine struct {
@@ -304,6 +307,36 @@ func (a *scriptedACP) replay(id json.RawMessage, ex acpExchange, session string)
 	}
 }
 
+// opened answers session/new with the lines the agent wrote after the recorded request, except its agent messages,
+// which it holds for sendStartup: pi-acp sends pi's startup notice as one right after its answer, and attn may read it
+// only once it has sent its first prompt.
+func (a *scriptedACP) opened(id json.RawMessage, ex acpExchange, session string) {
+	answer := acpExchange{expect: ex.expect}
+	for _, line := range ex.reply {
+		if !bytes.Contains(line, []byte(`"sessionUpdate":"agent_message_chunk"`)) {
+			answer.reply = append(answer.reply, line)
+			continue
+		}
+		a.mu.Lock()
+		a.startup = append(a.startup, bytes.ReplaceAll(line, []byte(recordedSession), []byte(session)))
+		a.mu.Unlock()
+	}
+	a.replay(id, answer, session)
+}
+
+// sendStartup sends the agent messages opened held, ahead of the first prompt's answer.
+func (a *scriptedACP) sendStartup() {
+	a.mu.Lock()
+	startup := a.startup
+	a.startup = nil
+	a.mu.Unlock()
+	a.outMu.Lock()
+	defer a.outMu.Unlock()
+	for _, line := range startup {
+		_, _ = os.Stdout.Write(append(line, '\n'))
+	}
+}
+
 func (a *scriptedACP) update(session string, update map[string]any) {
 	a.send(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": session, "update": update}})
 }
@@ -362,7 +395,7 @@ func (a *scriptedACP) handle(l acpLine) {
 			a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32000, "message": "Authentication required"}})
 			return
 		case recorded && !ex.refused():
-			a.replay(l.ID, ex, session)
+			a.opened(l.ID, ex, session)
 			return
 		}
 		a.reply(l.ID, map[string]any{"sessionId": session, "configOptions": a.configOptions()})
@@ -394,6 +427,7 @@ func (a *scriptedACP) handle(l acpLine) {
 			words = append(words, block.Text)
 		}
 		a.tell(ACPRead{Method: l.Method, Text: strings.Join(words, "")})
+		a.sendStartup()
 		go a.turn(l.ID, p.SessionID, words[len(words)-1])
 	case l.ID != nil:
 		a.send(map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32601, "message": "no " + l.Method}})
