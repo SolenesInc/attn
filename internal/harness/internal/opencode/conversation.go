@@ -161,9 +161,19 @@ func (c conversation) Compact(ctx context.Context, in harness.Input) harness.Cus
 	if err != nil {
 		return harness.Custody{Reason: fmt.Sprintf("reach profile %s's OpenCode server: %v", c.profile, err)}
 	}
-	c.r.compacting(c.id, in.ID)
 	call, cancel := context.WithTimeout(ctx, serverCallLimit)
 	defer cancel()
+	running, err := at.active(call)
+	if err != nil {
+		return harness.Custody{Reason: fmt.Sprintf("read whether OpenCode conversation %s runs a turn: %v", c.id, err)}
+	}
+	if running[c.id] {
+		if holder := c.r.host.Sessions().Holder(c.profile, c.id); holder != "" {
+			c.r.host.Events().Compaction(holder, harness.Compaction{Input: in.ID, Result: harness.CompactionBusy, Reason: "the conversation runs a turn"})
+		}
+		return harness.Custody{Outcome: harness.Taken, At: time.Now()}
+	}
+	c.r.compacting(c.id, in.ID)
 	if err := at.compact(call, c.id, messageID(in.ID)); err != nil {
 		c.r.compacted(c.id)
 		return harness.Custody{Reason: fmt.Sprintf("compact OpenCode conversation %s: %v", c.id, err)}

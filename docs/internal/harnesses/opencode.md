@@ -47,6 +47,33 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
   host, so the bundled observer needs no dependencies. `[2.5.1]`
 - An attached TUI whose server exits shows "Reconnecting" and keeps the old
   address, so attn relaunches it. `[2.5.1]`
+- `GET /api/event` streams events with no replay, starting with
+  `server.connected`. So on each connection attn reads where every
+  conversation stands: `/session/active`, each conversation's pending
+  `permission` and `form`, and its last `idle` message, whose `outcome` is
+  `succeeded`, `failed` (with the provider's `error`, such as `provider.auth`
+  `Unauthorized`) or `interrupted`. `[2.5.1]`
+- A prompt's `delivery` is `steer` by default: it joins the running turn. With
+  `queue` it waits for the turn to end. `POST /session/{id}/interrupt` stops
+  the turn after it answers. `[2.5.1]`
+- `POST /session/{id}/compact` during a turn is accepted and queued as a
+  `steer`: the inbox delivers it when the running step ends, and it runs
+  inside the same execution, like any steer. So attn compacts only a conversation `/session/active` does not
+  list, and otherwise reports the compact busy. `[2.5.1]`
+- A server killed while a tool waits for approval leaves the tool `running`.
+  The next prompt marks it an error and does not run it again. `[2.5.1]`
+- `session.usage.updated` totals include the title's generation; the
+  session's `cost` and `tokens` hold the same totals. `[2.5.1]`
+- A remote MCP server in the config's `mcp.servers` reaches the model through
+  Code Mode's `execute` tool unless `codemode` is `false`, so attn sets it for
+  its own server. Each `tools/call` names its conversation in
+  `_meta["ai.opencode/sessionID"]`, MCP tools run with no approval, and a
+  server connects at its first use. `timeout` takes `{"execution": ms}`.
+  `{env:NAME}` in the config, `OPENCODE_CONFIG_CONTENT` included, reads the
+  server's environment, so a plugin server's secrets stay references.
+  `[2.5.1]`
+- The `shell` tool's commands get `OPENCODE_SESSION_ID`; a local MCP server
+  does not. `[2.5.1]`
 
 ## Chat
 

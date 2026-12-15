@@ -200,7 +200,6 @@ func TestAnOpenCodeTurnThatEndsWhileAttnIsDownSettlesOnceWhenAttnReturns(t *test
 	releaseOpenCodeTurns(t, w)
 	w.start()
 	app = w.App()
-	mark = len(app.Log())
 	app.AwaitTerminalScreen(terminal, "opencode turn 2 succeeded")
 	settled := testworld.AwaitSessionSince(app, 0, checkout, func(s protocol.Session) bool {
 		return s.State == protocol.SessionStateIdle && s.Usage != nil && s.Usage.TotalTokens == 220
@@ -310,4 +309,32 @@ func TestAnOpenCodeTerminalsHistoryLastReplyAndMessagesComeFromItsServer(t *test
 		t.Fatalf("peek at the session = %q, %v, want its last reply", protocol.Deref(peek.LastAssistantMessage), err)
 	}
 	messageWindowShowing(app, checkout, "the tax table is fine")
+}
+
+func TestAnOpenCodeTerminalThatClosesCompactingCompactsItsConversationOnceAndCloses(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	mark := len(app.Log())
+	checkout := w.Spawn(app, fakeagent.OpenCode, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+		m.Kind = protocol.Ptr(protocol.SessionKindTerminal)
+	})
+	terminal := app.Terminal(checkout)
+	app.AwaitTerminalScreen(terminal, "opencode follows the server")
+	typeInto(app, terminal, "prompt hold\r")
+	app.AwaitTerminalScreen(terminal, "opencode turn 1 started")
+	testworld.AwaitSessionSince(app, mark, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+
+	closeCompacting(t, cli, checkout)
+	if got := len(openCodeMessages(t, w, "compaction")); got != 0 {
+		t.Fatalf("the conversation compacted %d times during the turn that asked for the close", got)
+	}
+	typeInto(app, terminal, "release\r")
+	closed := awaitClosed(app, checkout)
+	if protocol.Deref(closed.CloseReason) != compactReason || protocol.Deref(closed.ClosedBy) != checkout {
+		t.Errorf("ledger entry = %+v, want it closed by itself for %q", closed, compactReason)
+	}
+	if got := len(openCodeMessages(t, w, "compaction")); got != 1 {
+		t.Errorf("the conversation compacted %d times before the close, want once", got)
+	}
 }
