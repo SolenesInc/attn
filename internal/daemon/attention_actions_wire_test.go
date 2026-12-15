@@ -136,7 +136,7 @@ func TestARestartOpensNoTurnTheSupervisorAlreadyOpened(t *testing.T) {
 
 		w.restart()
 		claude.cli, app = w.Client(), w.TrustedApp()
-		owed := testworld.AwaitSession(app, claude.id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
+		owed := testworld.AwaitSessionFromConnect(app, claude.id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
 		if got := attentionLine(*owed.Attention); got != openLine {
 			t.Errorf("after a restart the surfaced turn carries %q, want %q", got, openLine)
 		}
