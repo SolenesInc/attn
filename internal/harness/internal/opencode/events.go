@@ -77,7 +77,6 @@ type eventData struct {
 	Resources []string        `json:"resources"`
 	Name      string          `json:"name"`
 	Input     json.RawMessage `json:"input"`
-	InputID   string          `json:"inputID"`
 	InboxID   string          `json:"inboxID"`
 	Item      struct {
 		Type    string `json:"type"`

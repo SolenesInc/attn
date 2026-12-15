@@ -340,8 +340,9 @@ time.
   resolves inside the plugin directory. Header and environment values accept
   `${ENV_VAR}` references resolved from the user's environment without placing
   secrets in process `argv`. Enabled servers are offered to interactive sessions
-  on Claude Code (`--mcp-config`) and Codex (`mcp_servers.*` in each conversation's
-  config), and omitted on headless or tool-free runs. Codex
+  on Claude Code (`--mcp-config`), Codex (`mcp_servers.*` in each conversation's
+  config) and OpenCode terminals (the `mcp` servers of the profile's OpenCode
+  server), and omitted on headless or tool-free runs. Codex
   leaves out a plugin server whose name the user's own Codex configuration
   already has, in `config.toml` or in a trusted project's `.codex/config.toml`.
   Codex would otherwise merge the two and send the user's token to the plugin's
