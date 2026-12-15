@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -49,7 +51,120 @@ func runRecordedACP(journal string) int {
 		if read, ok := sessionRead(line); ok {
 			a.tell(read)
 		}
-	})
+	}, sweepOf(strings.TrimSuffix(journal, ".journal")).switcher(script))
+}
+
+// sweep is each model's thought_level option as a real agent answered a switch to that model, nil for a model it
+// offered none on: journals/<agent>.efforts.json, cut from the sweeps on seed s-w2xhhp. A model the sweep never
+// reached is absent.
+type sweep map[string]map[string]any
+
+//go:embed journals/*.efforts.json
+var sweeps embed.FS
+
+func sweepOf(agent string) sweep {
+	data, err := sweeps.ReadFile(path.Join("journals", agent+".efforts.json"))
+	if err != nil {
+		return nil
+	}
+	var s sweep
+	if json.Unmarshal(data, &s) != nil {
+		return nil
+	}
+	return s
+}
+
+// SweptEfforts are the efforts agent offered on each model its sweep reached, without claude-agent-acp's stand-in
+// effort "default"; an empty list for a model it offered none on.
+func SweptEfforts(agent string) map[string][]string {
+	efforts := map[string][]string{}
+	for model, option := range sweepOf(agent) {
+		levels := []string{}
+		entries, _ := option["options"].([]any)
+		for _, e := range entries {
+			if entry, _ := e.(map[string]any); entry["value"] != "default" {
+				levels = append(levels, entry["value"].(string))
+			}
+		}
+		efforts[model] = levels
+	}
+	return efforts
+}
+
+// on is the recorded config options of a session on the model and effort runs names, each where its option offers
+// it, with the thought_level option the sweep's agent answered for that model.
+func (s sweep) on(recorded []map[string]any, runs map[any]string) []any {
+	options := make([]any, 0, len(recorded))
+	for _, o := range recorded {
+		if option, swept := s[runs["model"]]; o["category"] == "thought_level" && swept {
+			if option == nil {
+				continue
+			}
+			o = maps.Clone(option)
+		}
+		if value := runs[o["category"]]; offersValue(o, value) {
+			o = maps.Clone(o)
+			o["currentValue"] = value
+		}
+		options = append(options, o)
+	}
+	return options
+}
+
+func offersValue(option map[string]any, value string) bool {
+	values, _ := option["options"].([]any)
+	return value != "" && slices.ContainsFunc(values, func(v any) bool { entry, _ := v.(map[string]any); return entry["value"] == value })
+}
+
+// switcher answers a switch of the model the recording never made with the options the sweep's agent answered,
+// and refuses a model the sweep never reached.
+func (s sweep) switcher(script []acpExchange) func(acpLine) (any, bool) {
+	if s == nil {
+		return nil
+	}
+	var recorded []map[string]any
+	for _, ex := range script {
+		if ex.expect.Method == "session/new" {
+			recorded = newSessionOptions(ex)
+		}
+	}
+	return func(l acpLine) (any, bool) {
+		var p struct {
+			ConfigID string `json:"configId"`
+			Value    string `json:"value"`
+		}
+		if l.Method != "session/set_config_option" || json.Unmarshal(l.Params, &p) != nil || categoryOf(recorded, p.ConfigID) != "model" {
+			return nil, false
+		}
+		if _, swept := s[p.Value]; !swept {
+			return map[string]any{"jsonrpc": "2.0", "id": l.ID, "error": map[string]any{"code": -32602, "message": "no value " + p.Value + " for " + p.ConfigID}}, true
+		}
+		return map[string]any{"jsonrpc": "2.0", "id": l.ID, "result": map[string]any{"configOptions": s.on(recorded, map[any]string{"model": p.Value})}}, true
+	}
+}
+
+// newSessionOptions are the config options a recorded session/new answered with.
+func newSessionOptions(ex acpExchange) []map[string]any {
+	for _, line := range ex.reply {
+		var answer struct {
+			Result struct {
+				ConfigOptions []map[string]any `json:"configOptions"`
+			} `json:"result"`
+		}
+		if json.Unmarshal(line, &answer) == nil && len(answer.Result.ConfigOptions) > 0 {
+			return answer.Result.ConfigOptions
+		}
+	}
+	return nil
+}
+
+func categoryOf(options []map[string]any, id string) any {
+	for _, o := range options {
+		if o["id"] == id {
+			return o["category"]
+		}
+	}
+	return nil
 }
 
 // sessionRead is the session call a line is, as the kit hears of it from a scripted agent.

@@ -190,6 +190,8 @@ type scriptedACP struct {
 	model    string
 	effort   string
 	startup  [][]byte
+	efforts  sweep
+	air      bool
 }
 
 type acpLine struct {
@@ -222,6 +224,10 @@ func runScriptedACP(name string) int {
 			recorded[ex.expect.Method] = ex
 		}
 	}
+	efforts := sweepOf(name)
+	if len(recorded) == 0 {
+		efforts = nil
+	}
 	cfg, err := loadConfig(programDir())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", ScriptedACPAgentName, err)
@@ -232,7 +238,7 @@ func runScriptedACP(name string) int {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", ScriptedACPAgentName, err)
 		return 1
 	}
-	a := &scriptedACP{name: name, out: json.NewEncoder(os.Stdout), control: control.start(), pending: map[string]chan json.RawMessage{}, cancel: make(chan struct{}, 1), recorded: recorded, model: FakeACPModels[0], effort: FakeACPEfforts[0]}
+	a := &scriptedACP{name: name, out: json.NewEncoder(os.Stdout), control: control.start(), pending: map[string]chan json.RawMessage{}, cancel: make(chan struct{}, 1), recorded: recorded, efforts: efforts, model: FakeACPModels[0], effort: FakeACPEfforts[0]}
 	for _, o := range a.recordedOptions() {
 		option, _ := o.(map[string]any)
 		runs, _ := option["currentValue"].(string)
@@ -271,6 +277,12 @@ func runScriptedACP(name string) int {
 // id written as @session@.
 func handshakeJournal(name string) ([]byte, bool) {
 	switch name {
+	case ScriptedACPAgentName:
+		if _, err := os.Stat(recordedClaudePath()); err != nil {
+			return nil, false
+		}
+		journal, err := recordedJournals.ReadFile("journals/claude-agent-acp.journal")
+		return journal, err == nil
 	case CodexACPAgentName:
 		return codexACPJournal, true
 	case OpenCodeACPAgentName:
@@ -382,7 +394,14 @@ func (a *scriptedACP) handle(l acpLine) {
 			a.replay(l.ID, ex, "")
 			return
 		}
-		a.reply(l.ID, map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": true, "mcpCapabilities": map[string]any{"http": true}, "sessionCapabilities": map[string]any{"resume": map[string]any{}, "systemPrompt": map[string]any{}}}, "authMethods": authMethods(l.Params)})
+		result := map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": true, "mcpCapabilities": map[string]any{"http": true}, "sessionCapabilities": map[string]any{"resume": map[string]any{}, "systemPrompt": map[string]any{}}}, "authMethods": authMethods(l.Params)}
+		if a.name == ScriptedACPAgentName && airClient(l.Params) {
+			a.mu.Lock()
+			a.air = true
+			a.mu.Unlock()
+			result["_meta"] = map[string]any{"jetbrains": map[string]any{"air": map[string]any{"version": 1, "capabilities": []string{}}}}
+		}
+		a.reply(l.ID, result)
 	case l.Method == "session/new":
 		session := "fake-" + strconv.Itoa(os.Getpid())
 		a.session(l, session)
@@ -396,6 +415,9 @@ func (a *scriptedACP) handle(l acpLine) {
 			return
 		case recorded && !ex.refused():
 			a.opened(l.ID, ex, session)
+			if a.name == ScriptedACPAgentName {
+				a.send(map[string]any{"jsonrpc": "2.0", "method": "auth/status_update", "params": authStatus(a.name)})
+			}
 			return
 		}
 		a.reply(l.ID, map[string]any{"sessionId": session, "configOptions": a.configOptions()})
@@ -659,39 +681,28 @@ func (a *scriptedACP) configOptions() []any {
 		return map[string]any{"id": id, "name": id, "category": category, "type": "select", "currentValue": current, "options": options}
 	}
 	model := func(v string) map[string]any {
+		entry := map[string]any{"value": v, "name": named(v) + " 5.5", "description": named(v) + " 5.5 · a scripted model"}
+		runs := v
 		if v == "default" {
-			return map[string]any{"value": v, "name": "Default (recommended)", "description": named(FakeACPDefaultRuns)}
+			entry, runs = map[string]any{"value": v, "name": "Default (recommended)", "description": named(FakeACPDefaultRuns)}, FakeACPDefaultRuns
 		}
-		return map[string]any{"value": v, "name": named(v) + " 5.5", "description": named(v) + " 5.5 · a scripted model"}
+		if levels, ok := airEfforts()[runs]; a.air && ok {
+			entry["_meta"] = map[string]any{"jetbrains": map[string]any{"air": map[string]any{"version": 1, "reasoningEfforts": map[string]any{"values": levels, "recommended": "medium"}}}}
+		}
+		return entry
 	}
 	effort := func(v string) map[string]any { return map[string]any{"value": v, "name": named(v)} }
 	return []any{option("model", "model", a.model, FakeACPModels, model), option("effort", "thought_level", a.effort, FakeACPEfforts, effort)}
 }
 
 // recordedOptions are the config options the recorded session/new offered, each on the model or effort the agent
-// runs where the option offers it.
+// runs where the option offers it, with the efforts the sweep's agent offered on that model.
 func (a *scriptedACP) recordedOptions() []any {
-	for _, line := range a.recorded["session/new"].reply {
-		var answer struct {
-			Result struct {
-				ConfigOptions []map[string]any `json:"configOptions"`
-			} `json:"result"`
-		}
-		if json.Unmarshal(line, &answer) != nil || len(answer.Result.ConfigOptions) == 0 {
-			continue
-		}
-		options := make([]any, 0, len(answer.Result.ConfigOptions))
-		for _, o := range answer.Result.ConfigOptions {
-			runs := map[any]string{"model": a.model, "thought_level": a.effort}[o["category"]]
-			values, _ := o["options"].([]any)
-			if slices.ContainsFunc(values, func(v any) bool { entry, _ := v.(map[string]any); return runs != "" && entry["value"] == runs }) {
-				o["currentValue"] = runs
-			}
-			options = append(options, o)
-		}
-		return options
+	recorded := newSessionOptions(a.recorded["session/new"])
+	if recorded == nil {
+		return nil
 	}
-	return nil
+	return a.efforts.on(recorded, map[any]string{"model": a.model, "thought_level": a.effort})
 }
 
 // recordedCategory is the category of the config option id the recorded session/new offered.
@@ -704,28 +715,17 @@ func (a *scriptedACP) recordedCategory(id string) any {
 	return nil
 }
 
-// recordedValues are the values of the config option id the recorded session/new offered, which the recorded agent
-// takes as the real one does.
+// recordedValues are the values the config option id offers now, which the recorded agent takes as the real one
+// does.
 func (a *scriptedACP) recordedValues(id string) []string {
 	var values []string
-	for _, line := range a.recorded["session/new"].reply {
-		var answer struct {
-			Result struct {
-				ConfigOptions []struct {
-					ID      string `json:"id"`
-					Options []struct {
-						Value string `json:"value"`
-					} `json:"options"`
-				} `json:"configOptions"`
-			} `json:"result"`
-		}
-		if json.Unmarshal(line, &answer) != nil {
-			continue
-		}
-		for _, o := range answer.Result.ConfigOptions {
-			if o.ID == id {
-				for _, v := range o.Options {
-					values = append(values, v.Value)
+	for _, o := range a.recordedOptions() {
+		if option, _ := o.(map[string]any); option["id"] == id {
+			entries, _ := option["options"].([]any)
+			for _, e := range entries {
+				entry, _ := e.(map[string]any)
+				if v, ok := entry["value"].(string); ok {
+					values = append(values, v)
 				}
 			}
 		}
@@ -742,8 +742,11 @@ func (a *scriptedACP) setConfigOption(l acpLine) {
 	a.tell(ACPRead{Method: "session/set_config_option", Text: p.ConfigID + "=" + p.Value})
 	a.mu.Lock()
 	switch {
-	case p.ConfigID == "model" && (slices.Contains(FakeACPModels, p.Value) || slices.Contains(a.recordedValues("model"), p.Value)):
+	case p.ConfigID == "model" && (slices.Contains(FakeACPModels, p.Value) || slices.Contains(a.recordedValues("model"), p.Value)) && a.swept(p.Value):
 		a.model = p.Value
+		if option := a.efforts[p.Value]; option != nil && !offersValue(option, a.effort) {
+			a.effort, _ = option["currentValue"].(string)
+		}
 	case p.ConfigID == "effort" && slices.Contains(FakeACPEfforts, p.Value),
 		a.recordedCategory(p.ConfigID) == "thought_level" && slices.Contains(a.recordedValues(p.ConfigID), p.Value):
 		a.effort = p.Value
@@ -754,6 +757,51 @@ func (a *scriptedACP) setConfigOption(l acpLine) {
 	}
 	a.mu.Unlock()
 	a.reply(l.ID, map[string]any{"configOptions": a.configOptions()})
+}
+
+// swept says the agent knows the efforts of model: a recorded agent knows those of each model its sweep reached.
+func (a *scriptedACP) swept(model string) bool {
+	_, ok := a.efforts[model]
+	return a.efforts == nil || ok
+}
+
+// airClient says the client declared JetBrains' AIR extension in initialize, as claude-agent-acp 0.115.1 reads it.
+func airClient(params json.RawMessage) bool {
+	var p struct {
+		ClientCapabilities struct {
+			Meta struct {
+				JetBrains struct {
+					AIR json.RawMessage `json:"air"`
+				} `json:"jetbrains"`
+			} `json:"_meta"`
+		} `json:"clientCapabilities"`
+	}
+	return json.Unmarshal(params, &p) == nil && p.ClientCapabilities.Meta.JetBrains.AIR != nil
+}
+
+func recordedClaudePath() string {
+	return filepath.Join(programDir(), ScriptedACPAgentName+"-recorded")
+}
+
+func airEffortsPath() string {
+	return filepath.Join(programDir(), ScriptedACPAgentName+"-air-efforts.json")
+}
+
+// airEfforts are the efforts the scripted claude-agent-acp states for each model to an AIR client: those Kit's
+// StateClaudeEfforts wrote, or else FakeACPEfforts without the stand-in for every model, the efforts its
+// thought_level offers on each.
+func airEfforts() map[string][]string {
+	if data, err := os.ReadFile(airEffortsPath()); err == nil {
+		var stated map[string][]string
+		if json.Unmarshal(data, &stated) == nil {
+			return stated
+		}
+	}
+	stated := map[string][]string{}
+	for _, m := range FakeACPModels[1:] {
+		stated[m] = FakeACPEfforts[1:]
+	}
+	return stated
 }
 
 // ACPLogin is the scripted agent's own sign-in, the args of the terminal auth method its initialize lists when the

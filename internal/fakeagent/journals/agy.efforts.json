@@ -1,0 +1,118 @@
+{
+ "gemini-4-neon": {
+  "id": "thought_level",
+  "name": "Thinking Level",
+  "category": "thought_level",
+  "type": "select",
+  "currentValue": "high",
+  "options": [
+   {
+    "value": "low",
+    "name": "Low"
+   },
+   {
+    "value": "medium",
+    "name": "Medium"
+   },
+   {
+    "value": "high",
+    "name": "High"
+   },
+   {
+    "value": "xhigh",
+    "name": "Extra"
+   }
+  ]
+ },
+ "gemini-4-carbon": {
+  "id": "thought_level",
+  "name": "Thinking Level",
+  "category": "thought_level",
+  "type": "select",
+  "currentValue": "high",
+  "options": [
+   {
+    "value": "low",
+    "name": "Low"
+   },
+   {
+    "value": "medium",
+    "name": "Medium"
+   },
+   {
+    "value": "high",
+    "name": "High"
+   }
+  ]
+ },
+ "gemini-4-hydrogen": {
+  "id": "thought_level",
+  "name": "Thinking Level",
+  "category": "thought_level",
+  "type": "select",
+  "currentValue": "high",
+  "options": [
+   {
+    "value": "low",
+    "name": "Low"
+   },
+   {
+    "value": "medium",
+    "name": "Medium"
+   },
+   {
+    "value": "high",
+    "name": "High"
+   },
+   {
+    "value": "xhigh",
+    "name": "Extra"
+   }
+  ]
+ },
+ "gemini-pro-orchestrator-neon": null,
+ "gemini-pro-orchestrator": null,
+ "gemini-pro-orchestrator-argon": null,
+ "claude-opus-5-5": {
+  "id": "thought_level",
+  "name": "Thinking Level",
+  "category": "thought_level",
+  "type": "select",
+  "currentValue": "medium",
+  "options": [
+   {
+    "value": "low",
+    "name": "Low"
+   },
+   {
+    "value": "medium",
+    "name": "Medium"
+   },
+   {
+    "value": "high",
+    "name": "High"
+   }
+  ]
+ },
+ "claude-sonnet-5-5": {
+  "id": "thought_level",
+  "name": "Thinking Level",
+  "category": "thought_level",
+  "type": "select",
+  "currentValue": "medium",
+  "options": [
+   {
+    "value": "low",
+    "name": "Low"
+   },
+   {
+    "value": "medium",
+    "name": "Medium"
+   },
+   {
+    "value": "high",
+    "name": "High"
+   }
+  ]
+ }
+}

@@ -60,6 +60,13 @@ func (w *World) SignOutOfACP(agent string) { w.kit.SignOutOfACP(agent) }
 // SignInToACP signs the world's scripted ACP agent in, as a run of its own sign-in does.
 func (w *World) SignInToACP(agent string) { w.kit.SignInToACP(agent) }
 
+// PlayRecordedClaude makes the world's scripted claude-agent-acp answer as claude-agent-acp 0.115.1 did.
+func (w *World) PlayRecordedClaude() { w.kit.PlayRecordedClaude() }
+
+// StateClaudeEfforts makes the world's scripted claude-agent-acp state efforts, by model, to a client that declares
+// JetBrains' AIR.
+func (w *World) StateClaudeEfforts(efforts map[string][]string) { w.kit.StateClaudeEfforts(efforts) }
+
 func (w *World) SetClaudeFolderTrust(dir string) {
 	w.kit.SetClaudeFolderTrust(dir)
 }

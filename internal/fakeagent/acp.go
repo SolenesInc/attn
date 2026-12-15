@@ -69,7 +69,7 @@ func runACPAgent(args []string) int {
 		defer f.Close()
 		log = f
 	}
-	return playACP(os.Stdin, os.Stdout, log, script, nil)
+	return playACP(os.Stdin, os.Stdout, log, script, nil, nil)
 }
 
 func startHeldChild(fifo string, detached bool) error {
@@ -137,8 +137,9 @@ func acpShapeOf(line []byte) (acpShape, error) {
 }
 
 // playACP answers each line attn sends with the lines the recording has after it, and hands each line it reads to
-// heard when there is one.
-func playACP(in io.Reader, out io.Writer, log io.Writer, script []acpExchange, heard func(acpLine)) int {
+// heard when there is one. A line the recording does not have next goes to offscript when there is one, which
+// answers it or leaves it a mismatch.
+func playACP(in io.Reader, out io.Writer, log io.Writer, script []acpExchange, heard func(acpLine), offscript func(acpLine) (any, bool)) int {
 	reader := bufio.NewReaderSize(in, 1<<20)
 	next := 0
 	for {
@@ -150,11 +151,25 @@ func playACP(in io.Reader, out io.Writer, log io.Writer, script []acpExchange, h
 			fmt.Fprintf(os.Stderr, "%s: record a line: %v\n", ACPAgentName, err)
 			return 1
 		}
+		got, err := acpShapeOf(line)
+		if offscript != nil && err == nil && (next >= len(script) || got.Method != script[next].expect.Method) {
+			var l acpLine
+			_ = json.Unmarshal(line, &l)
+			if answer, ok := offscript(l); ok {
+				reply, err := json.Marshal(answer)
+				if err != nil {
+					return 1
+				}
+				if _, err := out.Write(append(reply, '\n')); err != nil {
+					return 1
+				}
+				continue
+			}
+		}
 		if next >= len(script) {
 			fmt.Fprintf(os.Stderr, "%s: line past the end of the recording: %s", ACPAgentName, line)
 			return 3
 		}
-		got, err := acpShapeOf(line)
 		if err != nil || got.Method != script[next].expect.Method {
 			fmt.Fprintf(os.Stderr, "%s: line %d is %s, the recording has %s next\n", ACPAgentName, next+1, line, script[next].expect.Method)
 			return 3

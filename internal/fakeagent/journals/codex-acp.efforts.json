@@ -1,0 +1,352 @@
+{
+ "gpt-6.3-astra": {
+  "id": "reasoning_effort",
+  "name": "Reasoning effort",
+  "description": "How much reasoning effort the model should use",
+  "category": "thought_level",
+  "type": "select",
+  "currentValue": "high",
+  "options": [
+   {
+    "value": "low",
+    "name": "Low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "value": "medium",
+    "name": "Medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "value": "high",
+    "name": "High",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "value": "xhigh",
+    "name": "Xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "value": "max",
+    "name": "Max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   },
+   {
+    "value": "ultra",
+    "name": "Ultra",
+    "description": "Maximum reasoning with automatic task delegation"
+   }
+  ]
+ },
+ "gpt-6.2-astra": {
+  "id": "reasoning_effort",
+  "name": "Reasoning effort",
+  "description": "How much reasoning effort the model should use",
+  "category": "thought_level",
+  "type": "select",
+  "currentValue": "high",
+  "options": [
+   {
+    "value": "low",
+    "name": "Low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "value": "medium",
+    "name": "Medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "value": "high",
+    "name": "High",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "value": "xhigh",
+    "name": "Xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "value": "max",
+    "name": "Max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   },
+   {
+    "value": "ultra",
+    "name": "Ultra",
+    "description": "Maximum reasoning with automatic task delegation"
+   }
+  ]
+ },
+ "gpt-6.2-sol": {
+  "id": "reasoning_effort",
+  "name": "Reasoning effort",
+  "description": "How much reasoning effort the model should use",
+  "category": "thought_level",
+  "type": "select",
+  "currentValue": "high",
+  "options": [
+   {
+    "value": "low",
+    "name": "Low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "value": "medium",
+    "name": "Medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "value": "high",
+    "name": "High",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "value": "xhigh",
+    "name": "Xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "value": "max",
+    "name": "Max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   },
+   {
+    "value": "ultra",
+    "name": "Ultra",
+    "description": "Maximum reasoning with automatic task delegation"
+   }
+  ]
+ },
+ "gpt-6.1-terra": {
+  "id": "reasoning_effort",
+  "name": "Reasoning effort",
+  "description": "How much reasoning effort the model should use",
+  "category": "thought_level",
+  "type": "select",
+  "currentValue": "high",
+  "options": [
+   {
+    "value": "low",
+    "name": "Low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "value": "medium",
+    "name": "Medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "value": "high",
+    "name": "High",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "value": "xhigh",
+    "name": "Xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "value": "max",
+    "name": "Max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   },
+   {
+    "value": "ultra",
+    "name": "Ultra",
+    "description": "Maximum reasoning with automatic task delegation"
+   }
+  ]
+ },
+ "gpt-6.1-sol": {
+  "id": "reasoning_effort",
+  "name": "Reasoning effort",
+  "description": "How much reasoning effort the model should use",
+  "category": "thought_level",
+  "type": "select",
+  "currentValue": "high",
+  "options": [
+   {
+    "value": "low",
+    "name": "Low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "value": "medium",
+    "name": "Medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "value": "high",
+    "name": "High",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "value": "xhigh",
+    "name": "Xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "value": "max",
+    "name": "Max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   },
+   {
+    "value": "ultra",
+    "name": "Ultra",
+    "description": "Maximum reasoning with automatic task delegation"
+   }
+  ]
+ },
+ "gpt-6-astra": {
+  "id": "reasoning_effort",
+  "name": "Reasoning effort",
+  "description": "How much reasoning effort the model should use",
+  "category": "thought_level",
+  "type": "select",
+  "currentValue": "high",
+  "options": [
+   {
+    "value": "low",
+    "name": "Low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "value": "medium",
+    "name": "Medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "value": "high",
+    "name": "High",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "value": "xhigh",
+    "name": "Xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "value": "max",
+    "name": "Max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   },
+   {
+    "value": "ultra",
+    "name": "Ultra",
+    "description": "Maximum reasoning with automatic task delegation"
+   }
+  ]
+ },
+ "gpt-6-sol": {
+  "id": "reasoning_effort",
+  "name": "Reasoning effort",
+  "description": "How much reasoning effort the model should use",
+  "category": "thought_level",
+  "type": "select",
+  "currentValue": "high",
+  "options": [
+   {
+    "value": "low",
+    "name": "Low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "value": "medium",
+    "name": "Medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "value": "high",
+    "name": "High",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "value": "xhigh",
+    "name": "Xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "value": "max",
+    "name": "Max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   },
+   {
+    "value": "ultra",
+    "name": "Ultra",
+    "description": "Maximum reasoning with automatic task delegation"
+   }
+  ]
+ },
+ "gpt-6-luna": {
+  "id": "reasoning_effort",
+  "name": "Reasoning effort",
+  "description": "How much reasoning effort the model should use",
+  "category": "thought_level",
+  "type": "select",
+  "currentValue": "high",
+  "options": [
+   {
+    "value": "low",
+    "name": "Low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "value": "medium",
+    "name": "Medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "value": "high",
+    "name": "High",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "value": "xhigh",
+    "name": "Xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "value": "max",
+    "name": "Max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   }
+  ]
+ },
+ "gpt-5.6-luna": {
+  "id": "reasoning_effort",
+  "name": "Reasoning effort",
+  "description": "How much reasoning effort the model should use",
+  "category": "thought_level",
+  "type": "select",
+  "currentValue": "high",
+  "options": [
+   {
+    "value": "low",
+    "name": "Low",
+    "description": "Fast responses with lighter reasoning"
+   },
+   {
+    "value": "medium",
+    "name": "Medium",
+    "description": "Balances speed and reasoning depth for everyday tasks"
+   },
+   {
+    "value": "high",
+    "name": "High",
+    "description": "Greater reasoning depth for complex problems"
+   },
+   {
+    "value": "xhigh",
+    "name": "Xhigh",
+    "description": "Extra high reasoning depth for complex problems"
+   },
+   {
+    "value": "max",
+    "name": "Max",
+    "description": "Maximum reasoning depth for the hardest problems"
+   }
+  ]
+ }
+}

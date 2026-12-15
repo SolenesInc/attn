@@ -150,6 +150,29 @@ func (k *Kit) SignInToACP(agent string) {
 	}
 }
 
+// PlayRecordedClaude makes the scripted claude-agent-acp answer initialize and session/new as claude-agent-acp
+// 0.115.1 answered a client that declared JetBrains' AIR, signed in to a Claude subscription
+// (journals/claude-agent-acp.journal), and each model switch as its sweep did.
+func (k *Kit) PlayRecordedClaude() {
+	k.t.Helper()
+	if err := os.WriteFile(filepath.Join(k.cfg.Bin, ScriptedACPAgentName+"-recorded"), nil, 0o600); err != nil {
+		k.t.Fatal(err)
+	}
+}
+
+// StateClaudeEfforts makes the scripted claude-agent-acp state efforts, by model, to a client that declares JetBrains'
+// AIR, in place of the efforts its thought_level offers on every model.
+func (k *Kit) StateClaudeEfforts(efforts map[string][]string) {
+	k.t.Helper()
+	data, err := json.Marshal(efforts)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(k.cfg.Bin, ScriptedACPAgentName+"-air-efforts.json"), data, 0o600)
+	}
+	if err != nil {
+		k.t.Fatal(err)
+	}
+}
+
 // AwaitACPRead is the next prompt or cancel, by its method, that a scripted ACP agent of the world read.
 func (k *Kit) AwaitACPRead(method string) ACPRead {
 	k.t.Helper()
