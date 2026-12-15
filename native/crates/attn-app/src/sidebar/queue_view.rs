@@ -9,6 +9,7 @@ use rune_kit::TextInput;
 
 use super::model::{AgentRow, AgentState, display_name, ordered_desktops};
 use super::queue::{self, Bands, QueueRow};
+use super::roles::{Folded, Section};
 use super::{ROWS_BUILT, home_row, lead, open_agent};
 use crate::State;
 use crate::action::Action;
@@ -151,14 +152,26 @@ fn queue_automations(state: &State, on_screen: &[String], now_ms: i64) -> QueueA
     }
 }
 
+/// The agents of one role section in the open agent list: working agents first, then snoozed.
+struct RoleGroup {
+    section: Section,
+    folded: bool,
+    agents: Vec<QueueAgent>,
+}
+
+impl RoleGroup {
+    fn shown(&self) -> &[QueueAgent] {
+        if self.folded { &[] } else { &self.agents }
+    }
+}
+
 struct QueueSections {
     waiting: usize,
     unreachable: usize,
     turns: Vec<QueueAgent>,
     more: usize,
     counts_summary: String,
-    working: Vec<QueueAgent>,
-    snoozed: Vec<QueueAgent>,
+    groups: Vec<RoleGroup>,
     automations: QueueAutomations,
 }
 
@@ -166,23 +179,26 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
     let now_ms = state.window.now_ms;
     let window = &state.window;
     let on_screen = crate::desktop::on_screen_sessions(state);
-    let pinned: HashSet<&str> = bands.crew.iter().map(|r| r.session.id.as_str()).collect();
     let (waiting, unreachable) = bands.owed();
     let turns = bands
         .turns
         .iter()
         .map(|row| *agent(state, &on_screen, Band::Turn, row, now_ms))
         .collect();
-    let all_working: Vec<&QueueRow<'_>> = bands
-        .settled
+    let listed: HashSet<&str> = bands
+        .turns
         .iter()
-        .filter(|r| !pinned.contains(r.session.id.as_str()))
+        .chain(&bands.settled)
+        .chain(&bands.snoozed)
+        .map(|r| r.session.id.as_str())
         .collect();
-    let all_snoozed: Vec<&QueueRow<'_>> = bands
-        .snoozed
+    let (crew_snoozed, crew_working): (Vec<&QueueRow<'_>>, Vec<&QueueRow<'_>>) = bands
+        .crew
         .iter()
-        .filter(|r| !pinned.contains(r.session.id.as_str()))
-        .collect();
+        .filter(|r| !listed.contains(r.session.id.as_str()))
+        .partition(|r| queue::is_snoozed(r.session.turn_snoozed_until.as_deref(), now_ms));
+    let all_working: Vec<&QueueRow<'_>> = bands.settled.iter().chain(crew_working).collect();
+    let all_snoozed: Vec<&QueueRow<'_>> = bands.snoozed.iter().chain(crew_snoozed).collect();
     let more = all_working.len() + all_snoozed.len();
     let counts_summary = [
         (all_working.len(), "working"),
@@ -194,7 +210,7 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
     .collect::<Vec<_>>()
     .join(" · ");
 
-    let (working, snoozed) = if window.agent_list_open {
+    let groups = if window.agent_list_open {
         let filter = window.agent_filter.text.to_lowercase();
         let matches = |r: &&QueueRow<'_>| {
             filter.is_empty()
@@ -205,16 +221,28 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
         let working = all_working
             .into_iter()
             .filter(matches)
-            .map(|row| *agent(state, &on_screen, Band::Working, row, now_ms))
-            .collect();
+            .map(|row| (row, Band::Working));
         let snoozed = all_snoozed
             .into_iter()
             .filter(matches)
-            .map(|row| *agent(state, &on_screen, Band::Snoozed, row, now_ms))
-            .collect();
-        (working, snoozed)
+            .map(|row| (row, Band::Snoozed));
+        let folded = Folded::read();
+        Section::ALL
+            .into_iter()
+            .map(|section| RoleGroup {
+                section,
+                folded: folded.has(section),
+                agents: working
+                    .clone()
+                    .chain(snoozed.clone())
+                    .filter(|(row, _)| Section::of(row.session) == section)
+                    .map(|(row, band)| *agent(state, &on_screen, band, row, now_ms))
+                    .collect(),
+            })
+            .filter(|group| !group.agents.is_empty())
+            .collect()
     } else {
-        (Vec::new(), Vec::new())
+        Vec::new()
     };
 
     let automations = queue_automations(state, &on_screen, now_ms);
@@ -224,8 +252,7 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
         turns,
         more,
         counts_summary,
-        working,
-        snoozed,
+        groups,
         automations,
     }
 }
@@ -238,8 +265,7 @@ fn section_agent_lines(sections: &QueueSections, finished_open: bool) -> Vec<Age
     sections
         .turns
         .iter()
-        .chain(&sections.working)
-        .chain(&sections.snoozed)
+        .chain(sections.groups.iter().flat_map(RoleGroup::shown))
         .chain(&sections.automations.active)
         .chain(
             finished_open
@@ -356,6 +382,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             window.view,
             window.agent_list_open,
             window.automations_finished_open,
+            Folded::read(),
         ),
         (
             &window.agent_filter,
@@ -437,13 +464,8 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
                     .a11y_hidden(),
             );
             queue_children.push(filter(state, "queue.filter".into(), &t));
-            queue_children.push(gap("queue.rule.working.gap"));
-            queue_children.push(rule(
-                "queue.rule.working".into(),
-                &format!("Working {}", data.working.len()),
-                &t,
-            ));
-            if data.working.is_empty() {
+            if data.groups.is_empty() {
+                queue_children.push(gap("queue.empty.gap"));
                 queue_children.push(ListRow::note(
                     "queue.empty.working",
                     "Nobody else.",
@@ -452,17 +474,11 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
                     None,
                     &t,
                 ));
-            } else {
-                queue_children.extend(data.working.iter().map(|qa| row_el(qa, false)));
             }
-            if !data.snoozed.is_empty() {
-                queue_children.push(gap("queue.rule.snoozed.gap"));
-                queue_children.push(rule(
-                    "queue.rule.snoozed".into(),
-                    &format!("Snoozed {}", data.snoozed.len()),
-                    &t,
-                ));
-                queue_children.extend(data.snoozed.iter().map(|qa| row_el(qa, false)));
+            for group in &data.groups {
+                queue_children.push(gap(&format!("queue.role.{}.gap", group.section.key())));
+                queue_children.push(role_head(group, &t));
+                queue_children.extend(group.shown().iter().map(|qa| row_el(qa, false)));
             }
         }
         if !data.automations.is_empty() {
@@ -589,11 +605,16 @@ pub(super) fn crew_rule(key: String, t: &Tokens) -> El {
         .build(t)
 }
 
-fn rule(key: String, label: &str, t: &Tokens) -> El {
-    GroupHead::new(key, label)
-        .heading()
-        .section(label.to_owned())
+/// The heading of a role section in the open agent list: its name and how many agents it holds,
+/// which folds and unfolds the section when pressed.
+fn role_head(group: &RoleGroup, t: &Tokens) -> El {
+    let label = format!("{} {}", group.section.label(), group.agents.len());
+    let section = group.section;
+    GroupHead::new(format!("queue.role.{}", section.key()), label.clone())
+        .open(!group.folded)
+        .section(label)
         .build(t)
+        .on_press_tx(move |_: &mut State, _: &mut Tx| Folded::toggle(section))
 }
 
 fn keys_of(state: &State, action: &Action) -> Option<String> {

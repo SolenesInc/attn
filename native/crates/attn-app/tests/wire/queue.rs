@@ -168,8 +168,8 @@ fn the_queue_sidebar_anchors_the_chief_above_the_owed_turns_oldest_first_and_kee
     assert_eq!(name(&world, "queue-turn.t-old.age"), "2h");
     assert_eq!(name(&world, "queue-turn.t-new.age"), "5m");
     assert_eq!(name(&world, "queue-turn.t-old.slot"), "1");
-    assert_eq!(name(&world, "queue.agents-toggle"), "2 more agents");
-    assert_eq!(name(&world, "queue.agents-counts"), "1 working · 1 snoozed");
+    assert_eq!(name(&world, "queue.agents-toggle"), "3 more agents");
+    assert_eq!(name(&world, "queue.agents-counts"), "2 working · 1 snoozed");
 }
 
 #[test]
@@ -250,14 +250,15 @@ fn the_opened_list_shows_working_and_snoozed_agents_and_its_filter_narrows_them_
         [
             "queue.agents-toggle",
             "queue.filter",
-            "queue.rule.working",
+            "queue.role.crew",
+            "queue-settled.chief",
+            "queue.role.sessions",
             "queue-settled.w1",
-            "queue.rule.snoozed",
             "queue-snoozed.s1",
         ]
     );
-    assert_eq!(name(&world, "queue.rule.working"), "Working 1");
-    assert_eq!(name(&world, "queue.rule.snoozed"), "Snoozed 1");
+    assert_eq!(name(&world, "queue.role.crew"), "Crew 1");
+    assert_eq!(name(&world, "queue.role.sessions"), "Sessions 2");
     assert!(!name(&world, "queue-snoozed.s1.age").is_empty());
 
     world.gesture(|app| app.type_text("s1"));
@@ -269,9 +270,7 @@ fn the_opened_list_shows_working_and_snoozed_agents_and_its_filter_narrows_them_
             "queue-turn.t-new",
             "queue.agents-toggle",
             "queue.filter",
-            "queue.rule.working",
-            "queue.empty.working",
-            "queue.rule.snoozed",
+            "queue.role.sessions",
             "queue-snoozed.s1",
         ]
     );
@@ -282,6 +281,95 @@ fn the_opened_list_shows_working_and_snoozed_agents_and_its_filter_narrows_them_
         lines(&world).contains(&"queue-settled.w1".to_owned()),
         "closing forgets the filter"
     );
+}
+
+fn with_role(id: &str, builtin: Option<&str>, name: &str) -> Session {
+    Session {
+        delegation_role: Some(attn_protocol::SessionDelegationRole {
+            builtin: builtin.map(str::to_owned),
+            name: name.into(),
+            icon: None,
+        }),
+        ..session(id, "working")
+    }
+}
+
+#[test]
+fn the_opened_list_groups_agents_into_role_sections_with_counts_and_hides_the_empty_ones() {
+    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
+        session("plain", "working"),
+        with_role("b1", Some("builder"), "Builder"),
+        with_role("o1", Some("orchestrator"), "Orchestrator"),
+        with_role("b2", Some("builder"), "Builder"),
+        with_role("r1", Some("reviewer"), "Reviewer"),
+        with_role("g1", None, "Gardener"),
+        crew("chief", "chief", true),
+        snoozed("sb", 60),
+    ]))));
+
+    world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
+
+    assert_eq!(
+        lines(&world)[1..],
+        [
+            "queue.agents-toggle",
+            "queue.filter",
+            "queue.role.crew",
+            "queue-settled.chief",
+            "queue.role.orchestrators",
+            "queue-settled.o1",
+            "queue.role.builders",
+            "queue-settled.b1",
+            "queue-settled.b2",
+            "queue.role.other-roles",
+            "queue-settled.r1",
+            "queue-settled.g1",
+            "queue.role.sessions",
+            "queue-settled.plain",
+            "queue-snoozed.sb",
+        ]
+    );
+    assert_eq!(name(&world, "queue.role.builders"), "Builders 2");
+    assert_eq!(name(&world, "queue.role.other-roles"), "Other roles 2");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("queue.role.pathfinders"))
+            .is_none()
+    );
+}
+
+#[test]
+fn pressing_a_role_heading_folds_its_agents_out_of_the_list_and_the_arrow_walk() {
+    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
+        with_role("b1", Some("builder"), "Builder"),
+        session("plain", "working"),
+    ]))));
+    world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
+
+    world.gesture(|app| app.click(Target::key("queue.role.builders")));
+
+    assert_eq!(name(&world, "queue.role.builders"), "Builders 1");
+    let shown = lines(&world);
+    assert!(!shown.contains(&"queue-settled.b1".to_owned()), "{shown:?}");
+    assert!(
+        shown.contains(&"queue-settled.plain".to_owned()),
+        "{shown:?}"
+    );
+    world.gesture(|app| app.key(plain(rune::Key::Down)));
+    assert_eq!(reached(&world).as_deref(), Some("queue-settled.plain"));
+    world.gesture(|app| app.key(plain(rune::Key::Down)));
+    assert_eq!(reached(&world).as_deref(), Some("queue-settled.plain"));
+
+    world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
+    world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
+    assert!(
+        !lines(&world).contains(&"queue-settled.b1".to_owned()),
+        "a folded section stays folded after the list closes and opens"
+    );
+
+    world.gesture(|app| app.click(Target::key("queue.role.builders")));
+    assert!(lines(&world).contains(&"queue-settled.b1".to_owned()));
 }
 
 #[test]
@@ -1081,12 +1169,13 @@ fn the_arrows_walk_every_row_from_the_filter_and_wrap_and_return_opens_the_row()
         reached(&world).unwrap_or_default()
     };
 
-    let down: Vec<String> = (0..5).map(|_| walk(rune::Key::Down)).collect();
+    let down: Vec<String> = (0..6).map(|_| walk(rune::Key::Down)).collect();
     assert_eq!(
         down,
         [
             "queue-turn.t-old",
             "queue-turn.t-new",
+            "queue-settled.chief",
             "queue-settled.w1",
             "queue-snoozed.s1",
             "queue-turn.t-old",
