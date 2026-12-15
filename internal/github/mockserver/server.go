@@ -28,6 +28,8 @@ type Server struct {
 	PRs      []MockPR
 	holds    map[string]*reviewsHold
 
+	GraphQLHTTPStatus int
+
 	rateLimitedUntil time.Time
 	windowResetAt    time.Time
 	windowUsed       map[string]int
@@ -61,6 +63,9 @@ type MockPR struct {
 	Comments       []MockComment
 	CodexThumbsUp  bool
 	ReviewedByMe   bool
+
+	MergeQueueState    string
+	MergeQueuePosition int
 }
 
 type MockReview struct {
@@ -153,6 +158,11 @@ func (s *Server) respond(w http.ResponseWriter, r *http.Request, body map[string
 	}
 
 	if r.URL.Path == "/graphql" && r.Method == "POST" {
+		if s.GraphQLHTTPStatus != 0 {
+			w.WriteHeader(s.GraphQLHTTPStatus)
+			json.NewEncoder(w).Encode(map[string]string{"message": "GraphQL is unavailable"})
+			return
+		}
 		s.handleGraphQL(w, body)
 		return
 	}
@@ -333,8 +343,28 @@ func (s *Server) SpendElsewhere(resource string, requests int) {
 	s.windowUsed[resource] += requests
 }
 
+var mergeQueueAlias = regexp.MustCompile(`(p\d+):repository\(owner:"([^"]+)",name:"([^"]+)"\)\{pullRequest\(number:(\d+)\)`)
+
+func (s *Server) handleMergeQueueGraphQL(w http.ResponseWriter, query string) {
+	data := map[string]interface{}{}
+	for _, match := range mergeQueueAlias.FindAllStringSubmatch(query, -1) {
+		number, _ := strconv.Atoi(match[4])
+		pr, known := s.find(match[2]+"/"+match[3], number)
+		var entry interface{}
+		if known && !pr.Gone && pr.MergeQueueState != "" {
+			entry = map[string]interface{}{"state": pr.MergeQueueState, "position": pr.MergeQueuePosition}
+		}
+		data[match[1]] = map[string]interface{}{"pullRequest": map[string]interface{}{"mergeQueueEntry": entry}}
+	}
+	json.NewEncoder(w).Encode(map[string]interface{}{"data": data})
+}
+
 func (s *Server) handleGraphQL(w http.ResponseWriter, body map[string]interface{}) {
 	query, _ := body["query"].(string)
+	if strings.Contains(query, "query PullRequestMergeQueue{") {
+		s.handleMergeQueueGraphQL(w, query)
+		return
+	}
 	variables, _ := body["variables"].(map[string]interface{})
 	owner, _ := variables["owner"].(string)
 	name, _ := variables["name"].(string)

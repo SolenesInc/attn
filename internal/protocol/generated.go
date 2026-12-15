@@ -11451,6 +11451,12 @@ type PR struct {
 	// "last_heat_activity_at".
 	LastHeatActivityAt *string `json:"last_heat_activity_at,omitempty,omitzero"`
 
+	// MergeQueuePosition corresponds to the JSON schema field "merge_queue_position".
+	MergeQueuePosition *int `json:"merge_queue_position,omitempty,omitzero"`
+
+	// MergeQueueState corresponds to the JSON schema field "merge_queue_state".
+	MergeQueueState *string `json:"merge_queue_state,omitempty,omitzero"`
+
 	// Mergeable corresponds to the JSON schema field "mergeable".
 	Mergeable *bool `json:"mergeable,omitempty,omitzero"`
 

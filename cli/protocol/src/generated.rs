@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "deb435faeb4a";
+pub const PROTOCOL_VERSION: &str = "4ea9666ddd01";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -10136,6 +10136,10 @@ pub struct PR {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_heat_activity_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge_queue_position: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge_queue_state: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mergeable: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

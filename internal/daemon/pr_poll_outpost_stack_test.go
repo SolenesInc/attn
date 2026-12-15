@@ -249,7 +249,8 @@ func TestEveryPullRequestUpdateReachesWatchersOnTheHomeAndTheOutpostWhileOnlyThe
 	ended := len(gh.Requests())
 	pastHotInterval(2)
 	for _, request := range gh.Requests()[ended:] {
-		if request.Path == "/graphql" && fmt.Sprint(request.Body["variables"].(map[string]any)["number"]) == "74" {
+		variables, _ := request.Body["variables"].(map[string]any)
+		if request.Path == "/graphql" && fmt.Sprint(variables["number"]) == "74" {
 			t.Errorf("after its watch ended, #74 was read again: %+v", request)
 			break
 		}

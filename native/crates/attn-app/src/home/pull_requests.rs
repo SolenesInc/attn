@@ -556,6 +556,29 @@ fn marks(pr: &PR, key: &str, t: &Tokens) -> Vec<El> {
                 .help("You approved this PR"),
         );
     }
+    if let Some(state) = pr.merge_queue_state.as_deref().filter(|s| !s.is_empty()) {
+        let (tone, said) = match state {
+            "MERGEABLE" => (Tone::Good, "ready to merge"),
+            "UNMERGEABLE" => (Tone::Bad, "cannot merge"),
+            "LOCKED" => (Tone::Warn, "locked"),
+            "AWAITING_CHECKS" => (Tone::Neutral, "awaiting checks"),
+            _ => (Tone::Neutral, "waiting"),
+        };
+        let place = pr.merge_queue_position.map(|n| format!(" #{n}"));
+        let place = place.as_deref().unwrap_or_default();
+        let help = format!("In the merge queue{place}: {said} ({state})");
+        marks.push(
+            El::from(tag(
+                format!("{key}.queue"),
+                format!("Queued{place}"),
+                tone,
+                t,
+            ))
+            .role("status")
+            .label(help.clone())
+            .help(help),
+        );
+    }
     let ci = pr
         .ci_status
         .as_deref()

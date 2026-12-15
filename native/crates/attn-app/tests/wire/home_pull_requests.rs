@@ -151,6 +151,55 @@ fn home_mutes_an_author_from_one_of_their_prs_and_drops_prs_the_moment_their_rep
     assert_eq!(prs(&world), ["p4"]);
 }
 
+fn queued(pr: PR, state: &str, position: i64) -> PR {
+    PR {
+        merge_queue_state: Some(state.into()),
+        merge_queue_position: Some(position),
+        ..pr
+    }
+}
+
+#[test]
+fn a_pr_in_the_merge_queue_says_where_and_in_what_state_and_a_pr_outside_it_says_nothing() {
+    let mut world = start(
+        one_desktop(vec![]),
+        vec![
+            queued(pr("a1", 1, "author", "waiting its turn"), "QUEUED", 2),
+            pr("a2", 2, "author", "not queued"),
+            queued(pr("r1", 3, "reviewer", "ready to go"), "MERGEABLE", 1),
+        ],
+    );
+    assert_eq!(
+        name(&world, "home.pr.a1.queue").as_deref(),
+        Some("In the merge queue #2: waiting (QUEUED)")
+    );
+    assert_eq!(
+        name(&world, "home.pr.r1.queue").as_deref(),
+        Some("In the merge queue #1: ready to merge (MERGEABLE)")
+    );
+    assert!(!has(&world, "home.pr.a2.queue"));
+
+    world.daemon.emit(PRsUpdatedMessage {
+        prs: Some(vec![
+            queued(
+                pr("a1", 1, "author", "waiting its turn"),
+                "AWAITING_CHECKS",
+                1,
+            ),
+            pr("a2", 2, "author", "not queued"),
+            pr("r1", 3, "reviewer", "ready to go"),
+        ]),
+        ..PRsUpdatedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        name(&world, "home.pr.a1.queue").as_deref(),
+        Some("In the merge queue #1: awaiting checks (AWAITING_CHECKS)")
+    );
+    assert!(!has(&world, "home.pr.r1.queue"));
+    assert!(world.runtime_is_at_rest());
+}
+
 #[test]
 fn approve_shows_its_check_for_a_moment_and_mute_sends_the_pr() {
     let mut world = start(

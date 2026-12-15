@@ -1368,7 +1368,7 @@ func (s *Store) GetAgentDriverRun(id protocol.SessionID) AgentDriverReportCursor
 const selectPRs = `SELECT id, host, repo, number, title, url, author, role, state, reason,
 	muted, details_fetched, details_fetched_at,
 	mergeable, mergeable_state, ci_status, review_status, head_sha, head_branch, comment_count,
-	approved_by_me, heat_state, last_heat_activity_at
+	approved_by_me, heat_state, last_heat_activity_at, merge_queue_state, merge_queue_position
 	FROM prs`
 
 type PRChanges struct {
@@ -1567,8 +1567,8 @@ func savePR(tx *sql.Tx, pr *protocol.PR) error {
 	heatState := protocol.DerefOr(pr.HeatState, protocol.HeatStateCold)
 
 	_, err := tx.Exec(`
-		INSERT INTO prs (id, host, repo, number, title, url, author, role, state, reason, muted, details_fetched, details_fetched_at, mergeable, mergeable_state, ci_status, review_status, head_sha, head_branch, comment_count, approved_by_me, heat_state, last_heat_activity_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO prs (id, host, repo, number, title, url, author, role, state, reason, muted, details_fetched, details_fetched_at, mergeable, mergeable_state, ci_status, review_status, head_sha, head_branch, comment_count, approved_by_me, heat_state, last_heat_activity_at, merge_queue_state, merge_queue_position)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			host=excluded.host,
 			repo=excluded.repo,
@@ -1591,7 +1591,9 @@ func savePR(tx *sql.Tx, pr *protocol.PR) error {
 			comment_count=excluded.comment_count,
 			approved_by_me=excluded.approved_by_me,
 			heat_state=excluded.heat_state,
-			last_heat_activity_at=excluded.last_heat_activity_at
+			last_heat_activity_at=excluded.last_heat_activity_at,
+			merge_queue_state=excluded.merge_queue_state,
+			merge_queue_position=excluded.merge_queue_position
 		WHERE prs.host IS NOT excluded.host OR
 			prs.repo IS NOT excluded.repo OR
 			prs.number IS NOT excluded.number OR
@@ -1613,12 +1615,14 @@ func savePR(tx *sql.Tx, pr *protocol.PR) error {
 			prs.comment_count IS NOT excluded.comment_count OR
 			prs.approved_by_me IS NOT excluded.approved_by_me OR
 			prs.heat_state IS NOT excluded.heat_state OR
-			prs.last_heat_activity_at IS NOT excluded.last_heat_activity_at`,
+			prs.last_heat_activity_at IS NOT excluded.last_heat_activity_at OR
+			prs.merge_queue_state IS NOT excluded.merge_queue_state OR
+			prs.merge_queue_position IS NOT excluded.merge_queue_position`,
 		pr.ID, pr.Host, pr.Repo, pr.Number, pr.Title, pr.URL, pr.Author, string(pr.Role), pr.State, pr.Reason,
 		boolToInt(pr.Muted), boolToInt(pr.DetailsFetched), nullPtrString(pr.DetailsFetchedAt),
 		mergeableVal, nullPtrString(pr.MergeableState), nullPtrString(pr.CIStatus), nullPtrString(pr.ReviewStatus),
 		nullPtrString(pr.HeadSHA), nullPtrString(pr.HeadBranch), protocol.Deref(pr.CommentCount), boolToInt(pr.ApprovedByMe),
-		string(heatState), nullPtrString(pr.LastHeatActivityAt),
+		string(heatState), nullPtrString(pr.LastHeatActivityAt), nullPtrString(pr.MergeQueueState), nullPtrInt(pr.MergeQueuePosition),
 	)
 	return err
 }
@@ -2432,6 +2436,13 @@ func nullPtrString[T ~string](s *T) interface{} {
 	return *s
 }
 
+func nullPtrInt(n *int) interface{} {
+	if n == nil {
+		return nil
+	}
+	return *n
+}
+
 func normalizePRIdentity(pr *protocol.PR) {
 	if pr == nil {
 		return
@@ -2472,7 +2483,8 @@ func scanPRRecord(row interface{ Scan(...any) error }) (*protocol.PR, error) {
 	var muted, detailsFetched, approvedByMe int
 	var detailsFetchedAt, mergeableState, ciStatus, reviewStatus, headSHA, headBranch sql.NullString
 	var heatState, lastHeatActivityAt sql.NullString
-	var mergeable sql.NullInt64
+	var mergeable, mergeQueuePosition sql.NullInt64
+	var mergeQueueState sql.NullString
 	var commentCount int
 
 	err := row.Scan(
@@ -2480,12 +2492,16 @@ func scanPRRecord(row interface{ Scan(...any) error }) (*protocol.PR, error) {
 		&muted, &detailsFetched, &detailsFetchedAt,
 		&mergeable, &mergeableState, &ciStatus, &reviewStatus,
 		&headSHA, &headBranch, &commentCount, &approvedByMe,
-		&heatState, &lastHeatActivityAt,
+		&heatState, &lastHeatActivityAt, &mergeQueueState, &mergeQueuePosition,
 	)
 	if err != nil {
 		return nil, err
 	}
 
+	if mergeQueueState.Valid {
+		pr.MergeQueueState = protocol.Ptr(mergeQueueState.String)
+	}
+	pr.MergeQueuePosition = nullableInt(mergeQueuePosition)
 	pr.Muted = muted == 1
 	pr.DetailsFetched = detailsFetched == 1
 	if detailsFetchedAt.Valid {

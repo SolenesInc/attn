@@ -368,6 +368,8 @@ model PR {
   mergeable_state?: string;     // clean, blocked, dirty, unstable
   ci_status?: string;           // success, failure, pending, none
   review_status?: string;       // approved, changes_requested, pending, none
+  merge_queue_state?: string;   // GitHub's merge queue entry state (QUEUED, AWAITING_CHECKS, MERGEABLE, UNMERGEABLE, LOCKED); absent when not queued
+  merge_queue_position?: int32; // 1-based place in the queue; set with merge_queue_state
 
   // Interaction tracking
   head_sha?: string;

@@ -66,6 +66,7 @@ function normalizePR(raw, host) {
     comments: raw.comments ?? 0,
     mergeable: raw.mergeable ?? true,
     mergeableState: raw.mergeableState || 'clean',
+    mergeQueueEntry: raw.mergeQueueEntry || null,
     headSHA: raw.headSHA || 'f'.repeat(40),
     headRef: raw.headRef || 'fixture-head',
     baseRef: raw.baseRef || 'main',
@@ -201,6 +202,18 @@ function createServer({ host, fixturePath, identity }) {
         : query.includes('reviewed-by:@me') ? 'reviewed-by' : 'author';
       const items = searchablePRs().filter((pr) => pr.roles.includes(role)).map(searchItem);
       json(response, 200, { total_count: items.length, items });
+      return;
+    }
+
+    if (url.pathname === '/graphql' && request.method === 'POST') {
+      const { query = '' } = await readBody(request);
+      if (!query.includes('query PullRequestMergeQueue{')) { json(response, 404, { message: 'Not Found' }); return; }
+      const data = {};
+      for (const [, alias, owner, name, number] of query.matchAll(/(p\d+):repository\(owner:"([^"]+)",name:"([^"]+)"\)\{pullRequest\(number:(\d+)\)/g)) {
+        const pr = allPRs().find((candidate) => candidate.repo === `${owner}/${name}` && candidate.number === Number(number));
+        data[alias] = { pullRequest: { mergeQueueEntry: pr?.mergeQueueEntry ?? null } };
+      }
+      json(response, 200, { data });
       return;
     }
 

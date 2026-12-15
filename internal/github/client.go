@@ -523,6 +523,10 @@ func (c *Client) FetchAll() ([]*protocol.PR, error) {
 		allPRs = append(allPRs, pr)
 	}
 
+	if err := c.setMergeQueueEntries(allPRs); err != nil {
+		c.logf("merge queue entries unavailable on %s: %v", c.host, err)
+	}
+
 	return allPRs, nil
 }
 
