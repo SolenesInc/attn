@@ -90,8 +90,8 @@ func (d *Daemon) sendGardenChanges(client *wsClient, window gardenWindow) {
 		return
 	}
 	var message any
-	if client.gardenHeld != nil {
-		message = window.changedSince(client.gardenHeld)
+	if held := client.gardenHeld; held != nil && held.profileID == window.held.profileID {
+		message = window.changedSince(held)
 	} else {
 		message = window.full()
 	}
