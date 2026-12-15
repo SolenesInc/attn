@@ -1,0 +1,1 @@
+Fixes the flaky `TestARestartOpensNoTurnTheSupervisorAlreadyOpened`: after a restart the test's app connected after the daemon had already published the owed turn, so it waited for an update that never came. It now accepts the turn from the app's `initial_state`, the same state the app sees on connect. Test-only change.
