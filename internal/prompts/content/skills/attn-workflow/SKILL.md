@@ -42,7 +42,7 @@ Apply these principles when planning, implementing, and reviewing software chang
 
 Shape the change:
 
-- [Match rigor to consequences](principles/match-rigor-to-consequences.md): before adding validation, guards, or recovery paths. Guard only credible failures that no existing boundary already handles.
+- [Match rigor to consequences](principles/match-rigor-to-consequences.md): when proposing a requirement, even implicitly, or adding validation, guards, or recovery paths. Check what makes the condition necessary here.
 - [Smallest change](principles/smallest-change.md): sizing a diff, or tempted to add a layer, option, or abstraction. The smallest change that delivers the full requirement, with each choice made once.
 - [Subtract before you add](principles/subtract-before-you-add.md): sequencing an addition, refactor, or rewrite. Remove dead weight first, then build on the simpler base.
 - [Derived things must earn their place](principles/derived-things-must-earn-their-place.md): before adding a doc, comment, summary, generated file, or copy of state. Prefer a better option. Otherwise add the derived thing with a way to keep it current.

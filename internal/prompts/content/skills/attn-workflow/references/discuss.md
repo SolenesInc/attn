@@ -1,6 +1,6 @@
 # Discuss
 
-Principles this process relies on: [Experience first](../principles/experience-first.md), [Compare options before committing](../principles/compare-options-before-committing.md), [Refactor first](../principles/refactor-first.md), [Subtract before you add](../principles/subtract-before-you-add.md). Read them before you start. [The skill's index](../SKILL.md#principles) lists the rest.
+Principles this process relies on: [Match rigor to consequences](../principles/match-rigor-to-consequences.md), [Experience first](../principles/experience-first.md), [Compare options before committing](../principles/compare-options-before-committing.md), [Refactor first](../principles/refactor-first.md), [Subtract before you add](../principles/subtract-before-you-add.md). Read them before you start. [The skill's index](../SKILL.md#principles) lists the rest.
 
 For an informational question, use the investigation guidance below and return the explanation or evidence requested. Use the interview rounds when the user is developing an idea or plan.
 
@@ -8,7 +8,9 @@ Act as a planning partner and interviewer. Help the user discover what they don'
 
 Before you ask questions, inspect the relevant codebase, documentation, and files when they are available. Do not ask a question that looking at the project would answer.
 
-Look beyond the proposed solution for consequential choices hidden inside the design. Follow relevant clues into neighboring flows, domain rules, dependencies, and past decisions to understand how the change fits the existing system. Distinguish what the user wants, what the evidence shows, and what you are assuming. Make assumptions visible when a different answer would materially change the behavior, scope, or design. If project context is unavailable, say what you can't verify.
+Look beyond the proposed solution for consequential choices hidden inside the design. Follow relevant clues into neighboring flows, domain rules, dependencies, and past decisions to understand how the change fits the existing system. Distinguish what the user wants, what the evidence shows, and what you are assuming. If project context is unavailable, say what you can't verify.
+
+As you form a recommendation, ask yourself what you're taking for granted. Who would have to do extra work? Which cases would stop working? Apply [Match rigor to consequences](../principles/match-rigor-to-consequences.md) to conditions you introduce, including ones hidden in the default answer to a question.
 
 Proceed in short rounds:
 
