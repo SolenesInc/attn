@@ -55,12 +55,32 @@ func TestEachProfileDiscoversItsOwnModelsAndAForgedOrUnscopedReadFilesUnderItsCa
 	discovered("the second profile's read after the first refreshed", 0, read(second, false))
 
 	discovered("concurrent reads of both profiles after the executable changed", 2, func() {
-		setSetting(t, first, "claude_executable", filepath.Join(w.Dir, "bin", "claude"))
+		setSetting(t, first, "claude_terminal_executable", filepath.Join(w.Dir, "bin", "claude"))
 		apps := []*testworld.Peer{first, second, w.AppOn(first.SelectedProfile()), w.AppOn(second.SelectedProfile())}
 		var reads sync.WaitGroup
 		for _, app := range apps {
 			reads.Go(read(app, false))
 		}
 		reads.Wait()
+	})
+}
+
+func TestAnOutpostListsModelsForTheProfileOfTheAppThatAskedNotOneTheAppNames(t *testing.T) {
+	inPreparedBubble(t, prepareWorld(t, fakeagent.Claude), func(t *testing.T, w *world) {
+		app := w.App()
+		o := startRoutedOutpost(t, w, app, true)
+		for len(o.catalogs) > 0 {
+			<-o.catalogs
+		}
+		other := createProfile(app, "Second")
+		for _, named := range []*string{nil, protocol.Ptr(other.ID)} {
+			if r := agentCatalog(app, protocol.AgentCatalogMessage{Host: o.id, ModelsFor: protocol.Ptr("claude"), ProfileID: named}); !r.Success {
+				t.Fatalf("agent catalog of the outpost = %+v", r)
+			}
+			asked := <-o.catalogs
+			if got := protocol.Deref(asked.ProfileID); got != app.SelectedProfile() || protocol.Deref(asked.ModelsFor) != "claude" {
+				t.Errorf("the app naming profile %q asked the outpost for %q models of profile %q, want the app's profile %q", protocol.Deref(named), protocol.Deref(asked.ModelsFor), got, app.SelectedProfile())
+			}
+		}
 	})
 }

@@ -200,7 +200,7 @@ func (h *Harness) askLaunchModel(ctx context.Context, c *chat, req harness.Launc
 
 // Models are what the harness command offers a new session, read from a session in a scratch folder that never
 // takes a turn.
-func (h *Harness) Models(ctx context.Context) (harness.Models, error) {
+func (h *Harness) Models(ctx context.Context, _ string) (harness.Models, error) {
 	p, err := h.probe(ctx)
 	if err == nil && p.signIn.state == signedOut && p.config == nil {
 		err = errSignIn

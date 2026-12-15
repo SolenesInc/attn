@@ -615,7 +615,7 @@ func (d *Daemon) validateCrewLaunchSelection(member crew.Member, requireAvailabl
 	if member.Model == "" || !adapter.Options.Discovery || !adapter.Available() {
 		return nil
 	}
-	model, listed, err := d.harnessModel(context.Background(), agent, member.SessionKind(), member.Model, signedOut)
+	model, listed, err := d.harnessModel(context.Background(), modelScope{profile: member.ProfileID, harness: agent, kind: member.SessionKind()}, member.Model, signedOut)
 	if err != nil {
 		return fmt.Errorf("validate model %q: %w", member.Model, err)
 	}

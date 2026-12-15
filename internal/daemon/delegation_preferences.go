@@ -191,7 +191,7 @@ func (d *Daemon) resolveDelegationPreferences(msg *protocol.DelegateMessage, hos
 	}
 	if s.Model != "" {
 		m, listed, err := listedRechecked(func(refresh bool) (protocol.HarnessModel, bool, bool, error) {
-			catalog, err := Call[protocol.AgentCatalogResult](context.Background(), d.router(), protocol.AgentCatalogMessage{Cmd: protocol.CmdAgentCatalog, Host: host, ModelsFor: &s.Harness, ModelsKind: protocol.Ptr(kind), RefreshModels: protocol.Ptr(refresh)})
+			catalog, err := Call[protocol.AgentCatalogResult](context.Background(), d.router(), protocol.AgentCatalogMessage{Cmd: protocol.CmdAgentCatalog, Host: host, ModelsFor: &s.Harness, ModelsKind: protocol.Ptr(kind), RefreshModels: protocol.Ptr(refresh), ProfileID: msg.ProfileID})
 			if err != nil {
 				return protocol.HarnessModel{}, false, false, fmt.Errorf("validate selected model: %w", err)
 			}

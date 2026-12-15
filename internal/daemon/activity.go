@@ -246,7 +246,7 @@ func (d *Daemon) sessionActivityHandler(ctx context.Context, job *jobs.Job) (any
 	if err != nil {
 		return nil, err
 	}
-	config.Model = d.resolveTierModel(ctx, config.Agent, modeltiers.Light, config.Model, d.factsOrNone(config.Agent, harness.Terminal).Tiers[modeltiers.Light].Model)
+	config.Model = d.resolveTierModel(ctx, session.ProfileID, config.Agent, modeltiers.Light, config.Model, d.factsOrNone(config.Agent, harness.Terminal).Tiers[modeltiers.Light].Model)
 
 	prompt := activity.Render(activity.Input{
 		State:       string(session.State),

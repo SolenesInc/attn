@@ -280,7 +280,7 @@ func (d *Daemon) readAgentCatalog(ctx context.Context, msg protocol.AgentCatalog
 	}
 	result := protocol.AgentCatalogResult{Machine: name, Harnesses: d.delegationHarnesses()}
 	if agent := protocol.Deref(msg.ModelsFor); agent != "" {
-		catalog, err := d.harnessModels(ctx, agent, cmp.Or(protocol.Deref(msg.ModelsKind), harness.Terminal), protocol.Deref(msg.RefreshModels))
+		catalog, err := d.harnessModels(ctx, modelScope{profile: protocol.Deref(msg.ProfileID), harness: agent, kind: cmp.Or(protocol.Deref(msg.ModelsKind), harness.Terminal)}, protocol.Deref(msg.RefreshModels))
 		if err != nil {
 			return result, err
 		}
@@ -290,6 +290,10 @@ func (d *Daemon) readAgentCatalog(ctx context.Context, msg protocol.AgentCatalog
 }
 
 func (d *Daemon) handleAgentCatalogWS(client *wsClient, msg *protocol.AgentCatalogMessage) {
+	msg.ProfileID = nil
+	if profile := client.selectedProfile(); profile != "" {
+		msg.ProfileID = &profile
+	}
 	d.life.Go("handleAgentCatalogWS", func() {
 		result := protocol.AgentCatalogResultMessage{Event: protocol.EventAgentCatalogResult, RequestID: msg.RequestID, Host: msg.Host}
 		catalog, err := Call[protocol.AgentCatalogResult](context.Background(), d.router(), *msg)

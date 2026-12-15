@@ -106,7 +106,7 @@ func (d *Daemon) execSessionTitle(ctx context.Context, session *protocol.Session
 	if providerAgent == "" {
 		return "", fmt.Errorf("no title provider available for agent %q", session.Agent)
 	}
-	return d.execSessionTitleHeadless(ctx, session.ID, providerAgent, d.sessionTitleModel(ctx, providerAgent), conversation)
+	return d.execSessionTitleHeadless(ctx, session.ID, providerAgent, d.sessionTitleModel(ctx, session.ProfileID, providerAgent), conversation)
 }
 
 func (d *Daemon) titleProviderAgent(sessionAgent string) string {
@@ -195,9 +195,9 @@ func sessionAutoTitleEnabled() bool {
 	}
 }
 
-func (d *Daemon) sessionTitleModel(ctx context.Context, agent string) string {
+func (d *Daemon) sessionTitleModel(ctx context.Context, profile, agent string) string {
 	explicit := os.Getenv("ATTN_" + strings.ToUpper(agent) + "_TITLE_MODEL")
-	return d.resolveTierModel(ctx, agent, modeltiers.Light, explicit, d.factsOrNone(agent, harness.Terminal).Tiers[modeltiers.Light].Model)
+	return d.resolveTierModel(ctx, profile, agent, modeltiers.Light, explicit, d.factsOrNone(agent, harness.Terminal).Tiers[modeltiers.Light].Model)
 }
 
 func (d *Daemon) bindMonitorTitle(monitor *sessionmonitor.Monitor) {

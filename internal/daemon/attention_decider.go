@@ -183,7 +183,7 @@ func (d *Daemon) attentionHeadless(ctx context.Context, session protocol.Session
 	ctx, cancel := context.WithTimeout(ctx, attentionHeadlessTimeout)
 	defer cancel()
 	standard := d.factsOrNone(id, harness.Terminal).Tiers[modeltiers.Standard]
-	choice := harness.ModelChoice{Model: d.resolveTierModel(ctx, id, modeltiers.Standard, "", standard.Model), Effort: standard.Effort}
+	choice := harness.ModelChoice{Model: d.resolveTierModel(ctx, call.profile, id, modeltiers.Standard, "", standard.Model), Effort: standard.Effort}
 	result, made, err := call.run(ctx, harness.OneShotRequest{
 		Model:  choice.Model,
 		Effort: choice.Effort,

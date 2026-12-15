@@ -265,7 +265,7 @@ func (s *Source) ownedDriver(agent harness.ID, owner string) (harness.PluginDriv
 	return reg, true
 }
 
-func (h Harness) Models(ctx context.Context) (harness.Models, error) {
+func (h Harness) Models(ctx context.Context, _ string) (harness.Models, error) {
 	if h.reg.Plugin == "" {
 		return harness.Models{}, fmt.Errorf("harness %q is not available", h.reg.Agent)
 	}

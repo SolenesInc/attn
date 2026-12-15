@@ -27,24 +27,40 @@ type harnessDiscovery struct {
 	Err     error
 }
 
-func (d *Daemon) loadHarnessModels(ctx context.Context, harness string, kind harnessapi.Kind, refresh bool) (catalog harnessModelCatalog, cached bool, err error) {
+// modelScope is whose models a read asks for: profile's, or the machine's own when profile is empty.
+type modelScope struct {
+	profile string
+	harness string
+	kind    harnessapi.Kind
+}
+
+type modelCatalogKey struct {
+	modelScope
+	executable string
+}
+
+func (k modelCatalogKey) String() string {
+	return strings.Join([]string{k.profile, k.harness, string(k.kind), k.executable}, "\x00")
+}
+
+func (d *Daemon) loadHarnessModels(ctx context.Context, scope modelScope, refresh bool) (catalog harnessModelCatalog, cached bool, err error) {
 	if err := ctx.Err(); err != nil {
 		return harnessModelCatalog{}, false, err
 	}
-	if err := delegationprefs.ValidateSelection(delegationprefs.Selection{Harness: harness}, true); err != nil {
+	if err := delegationprefs.ValidateSelection(delegationprefs.Selection{Harness: scope.harness}, true); err != nil {
 		return harnessModelCatalog{}, false, err
 	}
-	a := d.adapterOf(harness, kind)
-	key := harness + "\x00" + string(kind) + "\x00" + d.setting(executableSetting(harness, kind))
+	a := d.adapterOf(scope.harness, scope.kind)
+	key := modelCatalogKey{modelScope: scope, executable: d.setting(executableSetting(scope.harness, scope.kind))}
 	if refresh {
 		d.harnessModelCatalogs.Delete(key)
-		d.harnessModelQueries.Forget(key)
+		d.harnessModelQueries.Forget(key.String())
 	}
 	if stored, ok := d.harnessModelCatalogs.Load(key); ok {
 		entry := stored.(harnessDiscovery)
 		return entry.Catalog, true, entry.Err
 	}
-	flight := d.harnessModelQueries.DoChan(key, func() (any, error) {
+	flight := d.harnessModelQueries.DoChan(key.String(), func() (any, error) {
 		var entry harnessDiscovery
 		if !d.life.Do("harness model discovery", func() {
 			if stored, ok := d.harnessModelCatalogs.Load(key); ok {
@@ -52,7 +68,7 @@ func (d *Daemon) loadHarnessModels(ctx context.Context, harness string, kind har
 				return
 			}
 			reachable := a.Health(d.life.Context()).Installation != harnessapi.Missing
-			entry.Catalog, entry.Err = d.queryHarnessModels(harness, a)
+			entry.Catalog, entry.Err = d.queryHarnessModels(scope, a)
 			if reachable {
 				d.harnessModelCatalogs.Store(key, entry)
 			}
@@ -73,10 +89,11 @@ func (d *Daemon) loadHarnessModels(ctx context.Context, harness string, kind har
 	}
 }
 
-func (d *Daemon) queryHarnessModels(id string, a harnessapi.Adapter) (harnessModelCatalog, error) {
+func (d *Daemon) queryHarnessModels(scope modelScope, a harnessapi.Adapter) (harnessModelCatalog, error) {
+	id := scope.harness
 	ctx, cancel := context.WithTimeout(d.life.Context(), harnessModelDiscoveryTimeout)
 	defer cancel()
-	models, err := a.Models(ctx)
+	models, err := a.Models(ctx, scope.profile)
 	if err != nil {
 		return harnessModelCatalog{}, err
 	}
@@ -117,15 +134,15 @@ func (d *Daemon) queryHarnessModels(id string, a harnessapi.Adapter) (harnessMod
 
 func (d *Daemon) invalidateHarnessModels(harness string) {
 	d.harnessModelCatalogs.Range(func(key, value any) bool {
-		if strings.HasPrefix(key.(string), harness+"\x00") {
+		if key.(modelCatalogKey).harness == harness {
 			d.harnessModelCatalogs.Delete(key)
 		}
 		return true
 	})
 }
 
-func (d *Daemon) harnessModels(ctx context.Context, harness string, kind harnessapi.Kind, refresh bool) (harnessModelCatalog, error) {
-	catalog, _, err := d.loadHarnessModels(ctx, harness, kind, refresh)
+func (d *Daemon) harnessModels(ctx context.Context, scope modelScope, refresh bool) (harnessModelCatalog, error) {
+	catalog, _, err := d.loadHarnessModels(ctx, scope, refresh)
 	if err != nil {
 		return harnessModelCatalog{}, err
 	}
@@ -137,7 +154,7 @@ func (d *Daemon) harnessModels(ctx context.Context, harness string, kind harness
 	catalog.TierDefaults = protocol.TierDefaults{}
 	for i := range catalog.Models {
 		model := &catalog.Models[i]
-		assignment := modeltiers.Assign(overrides, modeltiers.Key{Harness: harness, Kind: kind, Model: model.ID}, protocol.Deref(model.Family))
+		assignment := modeltiers.Assign(overrides, modeltiers.Key{Harness: scope.harness, Kind: scope.kind, Model: model.ID}, protocol.Deref(model.Family))
 		model.Tier, model.ShippedTier = nil, nil
 		if assignment.Tier != "" {
 			model.Tier = protocol.Ptr(protocol.ModelTier(assignment.Tier))
@@ -159,11 +176,11 @@ func (d *Daemon) harnessModels(ctx context.Context, harness string, kind harness
 	return catalog, nil
 }
 
-func (d *Daemon) resolveTierModel(ctx context.Context, harness string, tier modeltiers.Tier, explicit, fallback string) string {
+func (d *Daemon) resolveTierModel(ctx context.Context, profile, harness string, tier modeltiers.Tier, explicit, fallback string) string {
 	if explicit = strings.TrimSpace(explicit); explicit != "" {
 		return explicit
 	}
-	catalog, err := d.harnessModels(ctx, harness, harnessapi.Terminal, false)
+	catalog, err := d.harnessModels(ctx, modelScope{profile: profile, harness: harness, kind: harnessapi.Terminal}, false)
 	if err != nil {
 		d.logf("%s %s model discovery failed: %v; using fallback %q", harness, tier, err, fallback)
 		return fallback
@@ -180,11 +197,11 @@ func oneShotModels(models []protocol.HarnessModel) []protocol.HarnessModel {
 	})
 }
 
-func (d *Daemon) oneShotModelRefused(ctx context.Context, agent, model string) error {
+func (d *Daemon) oneShotModelRefused(ctx context.Context, profile, agent, model string) error {
 	if model == "" {
 		return nil
 	}
-	m, listed, err := d.harnessModel(ctx, agent, harnessapi.Terminal, model, func(m protocol.HarnessModel) bool {
+	m, listed, err := d.harnessModel(ctx, modelScope{profile: profile, harness: agent, kind: harnessapi.Terminal}, model, func(m protocol.HarnessModel) bool {
 		return m.OneShot != protocol.ModelCapabilitySupportUnsupported && signedOut(m)
 	})
 	if err != nil || !listed {
@@ -196,9 +213,9 @@ func (d *Daemon) oneShotModelRefused(ctx context.Context, agent, model string) e
 	return nil
 }
 
-func (d *Daemon) harnessModel(ctx context.Context, agent string, kind harnessapi.Kind, id string, recheck func(protocol.HarnessModel) bool) (protocol.HarnessModel, bool, error) {
+func (d *Daemon) harnessModel(ctx context.Context, scope modelScope, id string, recheck func(protocol.HarnessModel) bool) (protocol.HarnessModel, bool, error) {
 	return listedRechecked(func(refresh bool) (protocol.HarnessModel, bool, bool, error) {
-		catalog, cached, err := d.loadHarnessModels(ctx, agent, kind, refresh)
+		catalog, cached, err := d.loadHarnessModels(ctx, scope, refresh)
 		if err != nil {
 			return protocol.HarnessModel{}, false, false, err
 		}
@@ -230,7 +247,7 @@ func (d *Daemon) handleHarnessModels(client *wsClient, msg *protocol.HarnessMode
 		d.sendToClient(client, result)
 		return
 	}
-	catalog, err := d.harnessModels(context.Background(), strings.TrimSpace(msg.Harness), msg.Kind, protocol.Deref(msg.Refresh))
+	catalog, err := d.harnessModels(context.Background(), modelScope{profile: client.selectedProfile(), harness: strings.TrimSpace(msg.Harness), kind: msg.Kind}, protocol.Deref(msg.Refresh))
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error() + ". Refresh models after fixing the harness.")
 	} else {

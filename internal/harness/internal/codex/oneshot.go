@@ -59,7 +59,7 @@ func (h codexHarness) Run(ctx context.Context, req harness.OneShotRequest) (harn
 	return headless.RunOneShot(ctx, codexCLI{}, executable, user, req)
 }
 
-func (h codexHarness) Models(ctx context.Context) (harness.Models, error) {
+func (h codexHarness) Models(ctx context.Context, _ string) (harness.Models, error) {
 	executable, err := h.host.Executable(codexID, harness.Terminal, h.Facts().Executable, "")
 	if err != nil {
 		return harness.Models{}, err

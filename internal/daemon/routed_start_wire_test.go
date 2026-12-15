@@ -34,11 +34,12 @@ type routedOutpost struct {
 	scanLate  atomic.Bool
 	hasClaude atomic.Bool
 	clones    atomic.Pointer[[]protocol.RepositoryCheckout]
+	catalogs  chan protocol.AgentCatalogMessage
 }
 
 func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable bool) *routedOutpost {
 	t.Helper()
-	o := &routedOutpost{}
+	o := &routedOutpost{catalogs: make(chan protocol.AgentCatalogMessage, 16)}
 	o.cores.Store(4)
 	o.clones.Store(&[]protocol.RepositoryCheckout{})
 	o.far = startFarOutpostWith(t, w, nil, bridge.Handlers{
@@ -65,6 +66,14 @@ func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable b
 						Disks:           []protocol.MachineDisk{},
 					}, nil
 				case protocol.CmdAgentCatalog:
+					var asked protocol.AgentCatalogMessage
+					if err := json.Unmarshal(raw, &asked); err != nil {
+						return nil, err
+					}
+					select {
+					case o.catalogs <- asked:
+					default:
+					}
 					harnesses := []protocol.Harness{}
 					if o.hasClaude.Load() {
 						harnesses = append(harnesses, protocol.Harness{ID: "claude", Name: "Claude Code", Terminal: &protocol.HarnessAdapter{Offered: true, Installation: protocol.HarnessInstallationInstalled}})

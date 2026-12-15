@@ -72,7 +72,8 @@ func (h Harness) Adapters() iter.Seq2[Kind, Adapter] {
 type Adapter interface {
 	Facts() AdapterFacts
 	Health(ctx context.Context) Health
-	Models(ctx context.Context) (Models, error)
+	// Models are what the harness offers profile, or the machine with no profile's state when profile is empty.
+	Models(ctx context.Context, profile string) (Models, error)
 	// Plan decides, at the home and before anything starts, where the launch's conversation runs.
 	Plan(req LaunchRequest) (Planned, error)
 	Launch(ctx context.Context, req LaunchRequest) (Command, error)

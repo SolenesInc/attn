@@ -19,7 +19,7 @@ func (d *Daemon) createCrewMember(profileID, name, agent string, kind protocol.S
 	if harnessID(agent) == "" {
 		return crew.Member{}, fmt.Errorf("a member needs a harness: pass --agent, %s", d.harnessChoices())
 	}
-	if err := d.validateCrewLaunchSelection(crew.Member{Agent: agent, Kind: kind}, false); err != nil {
+	if err := d.validateCrewLaunchSelection(crew.Member{ProfileID: profileID, Agent: agent, Kind: kind}, false); err != nil {
 		return crew.Member{}, err
 	}
 	identities, err := d.store.CrewIdentities()

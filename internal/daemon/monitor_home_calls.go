@@ -165,7 +165,7 @@ func (d *Daemon) runClassifier(ctx context.Context, session protocol.SessionID, 
 		return protocol.StateIdle, nil
 	}
 	classifier.DefaultLogger("classifier: input text (%d chars): %q", len(text), text)
-	choice := d.classifierChoice(ctx, id)
+	choice := d.classifierChoice(ctx, call.profile, id)
 	classifier.DefaultLogger("classifier: calling %s model=%s effort=%s timeout=%d seconds work_dir=%q",
 		id, choice.Model, choice.Effort, int(timeout.Seconds()), directory)
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -202,13 +202,13 @@ func (d *Daemon) classifierHarness(agent protocol.SessionAgent) (id harness.ID, 
 	return "claude", false
 }
 
-func (d *Daemon) classifierChoice(ctx context.Context, id harness.ID) harness.ModelChoice {
+func (d *Daemon) classifierChoice(ctx context.Context, profile string, id harness.ID) harness.ModelChoice {
 	env := "ATTN_" + strings.ToUpper(id) + "_CLASSIFIER_"
 	choice := harness.ModelChoice{Effort: d.factsOrNone(id, harness.Terminal).Tiers[modeltiers.Light].Effort}
 	if effort := strings.TrimSpace(strings.ToLower(os.Getenv(env + "REASONING_EFFORT"))); effort != "" {
 		choice.Effort = effort
 	}
-	choice.Model = d.resolveTierModel(ctx, id, modeltiers.Light, os.Getenv(env+"MODEL"), d.factsOrNone(id, harness.Terminal).Tiers[modeltiers.Light].Model)
+	choice.Model = d.resolveTierModel(ctx, profile, id, modeltiers.Light, os.Getenv(env+"MODEL"), d.factsOrNone(id, harness.Terminal).Tiers[modeltiers.Light].Model)
 	return choice
 }
 

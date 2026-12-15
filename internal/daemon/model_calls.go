@@ -129,7 +129,7 @@ func (d *Daemon) modelCallHarnessRefusal(named, name string, answers []string) e
 	return fmt.Errorf("%q does not answer model calls; model calls are answered by %s", name, answering)
 }
 
-func (d *Daemon) modelCallTarget(ctx context.Context, msg *protocol.SenderModelCallMessage) (modelCallTarget, error) {
+func (d *Daemon) modelCallTarget(ctx context.Context, profile string, msg *protocol.SenderModelCallMessage) (modelCallTarget, error) {
 	if msg.Tier != nil && strings.TrimSpace(protocol.Deref(msg.Model)) != "" {
 		return modelCallTarget{}, errors.New("name a tier or a model, not both")
 	}
@@ -153,7 +153,7 @@ func (d *Daemon) modelCallTarget(ctx context.Context, msg *protocol.SenderModelC
 	}
 	model := choice.model
 	if model == "" {
-		model = d.resolveTierModel(ctx, name, choice.tier, "", d.factsOrNone(name, harness.Terminal).Tiers[choice.tier].Model)
+		model = d.resolveTierModel(ctx, profile, name, choice.tier, "", d.factsOrNone(name, harness.Terminal).Tiers[choice.tier].Model)
 	}
 	return modelCallTarget{harness: name, call: call, model: model}, nil
 }
@@ -270,7 +270,7 @@ func (d *Daemon) handleSenderModelCall(conn net.Conn, msg *protocol.SenderModelC
 
 func (d *Daemon) answerModelCall(ctx context.Context, profile string, msg *protocol.SenderModelCallMessage, resolved *atomic.Pointer[modelCallTarget], bySpare *atomic.Bool) modelCallOutcome {
 	d.modelCallSpare.used(d)
-	target, err := d.modelCallTarget(ctx, msg)
+	target, err := d.modelCallTarget(ctx, profile, msg)
 	if err != nil {
 		return modelCallOutcome{refused: err}
 	}
