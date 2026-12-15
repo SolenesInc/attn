@@ -40,7 +40,7 @@ The "N waiting" line at the top of the queue counts how many agents are waiting
 for you. Agents on an [outpost](using-outposts.md#work-while-an-outpost-is-offline)
 that Attn can't reach are counted apart, as in "2 waiting · 1 unreachable", and
 listed after the rest. Click the line, or press Cmd+J (Ctrl+Shift+J on Linux), to
-go to the agent at the top of the queue. The role chips above the line (All, Builders and so on) narrow the line and the list to one role. Click a chip again, or All, to see everyone. With a chip chosen, clicking the line opens the oldest turn of that role, while Cmd+J still goes to the top of the whole queue.
+go to the agent at the top of the queue. The role chips above the line (All, Builders and so on) narrow the line and the list to the roles you pick. Click several chips to see those roles together, click a chip again to drop it, or click All to see everyone. With a chip chosen, clicking the line opens the oldest turn of those roles, while Cmd+J still goes to the top of the whole queue.
 
 Closing the agent on your screen moves you the same way, as if you had pressed
 Cmd+J. If nobody is waiting, you stay where the close leaves you. You also stay

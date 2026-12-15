@@ -384,19 +384,7 @@ fn with_role_turn(id: &str, builtin: &str, opened_minutes_ago: i64) -> Session {
 #[test]
 fn a_role_chip_narrows_the_waiting_card_and_the_sections_and_pressing_it_again_or_all_restores_them()
  {
-    let mut message = queue(one_desktop(vec![
-        with_role_turn("bt", "builder", 10),
-        with_role_turn("pt", "pathfinder", 20),
-        with_role("b1", Some("builder"), "Builder"),
-        with_role("o1", Some("orchestrator"), "Orchestrator"),
-        session("plain", "working"),
-    ]));
-    for desktop in message.desktops.as_mut().unwrap() {
-        for pane in &mut desktop.panes {
-            pane.runtime_id = format!("rt-{}", pane.session_id);
-        }
-    }
-    let mut world = World::start(Daemon::scripted().state(message));
+    let mut world = World::start(Daemon::scripted().state(four_roles()));
     world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
 
     assert_eq!(name(&world, "queue.chip.all"), "All 5");
@@ -428,12 +416,110 @@ fn a_role_chip_narrows_the_waiting_card_and_the_sections_and_pressing_it_again_o
     world.gesture(|app| app.click(Target::key("queue.chip.builders")));
     assert_eq!(name(&world, "queue.waiting-head"), "2 waiting");
     assert!(lines(&world).contains(&"queue-settled.plain".to_owned()));
+}
+
+fn chip_value(world: &World, chip: &str) -> String {
+    world
+        .screen()
+        .get(Target::key(format!("queue.chip.{chip}")))
+        .value
+        .clone()
+        .unwrap_or_default()
+}
+
+fn four_roles() -> InitialStateMessage {
+    let mut message = queue(one_desktop(vec![
+        with_role_turn("bt", "builder", 10),
+        with_role_turn("pt", "pathfinder", 20),
+        with_role("b1", Some("builder"), "Builder"),
+        with_role("o1", Some("orchestrator"), "Orchestrator"),
+        session("plain", "working"),
+    ]));
+    for desktop in message.desktops.as_mut().unwrap() {
+        for pane in &mut desktop.panes {
+            pane.runtime_id = format!("rt-{}", pane.session_id);
+        }
+    }
+    message
+}
+
+#[test]
+fn several_role_chips_can_be_on_at_once_and_turning_off_the_last_one_returns_to_all() {
+    let mut world = World::start(Daemon::scripted().state(four_roles()));
+    world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
+
+    world.gesture(|app| app.click(Target::key("queue.chip.builders")));
+    world.gesture(|app| app.click(Target::key("queue.chip.pathfinders")));
+
+    assert_eq!(name(&world, "queue.waiting-head"), "2 waiting");
+    assert_eq!(name(&world, "queue.agents-toggle"), "1 more agent");
+    let rows = lines(&world);
+    for kept in ["queue-turn.bt", "queue-turn.pt", "queue-settled.b1"] {
+        assert!(
+            rows.contains(&kept.to_owned()),
+            "{kept} missing from {rows:?}"
+        );
+    }
+    for gone in ["queue-settled.o1", "queue-settled.plain"] {
+        assert!(!rows.contains(&gone.to_owned()), "{gone} in {rows:?}");
+    }
+    assert_eq!(chip_value(&world, "builders"), "selected");
+    assert_eq!(chip_value(&world, "pathfinders"), "selected");
+    assert_eq!(chip_value(&world, "all"), "");
+
+    world.gesture(|app| app.click(Target::key("queue.chip.builders")));
+    assert_eq!(name(&world, "queue.waiting-head"), "1 waiting");
+    assert_eq!(chip_value(&world, "builders"), "");
+    assert_eq!(chip_value(&world, "pathfinders"), "selected");
 
     world.gesture(|app| app.click(Target::key("queue.chip.pathfinders")));
-    assert_eq!(name(&world, "queue.waiting-head"), "1 waiting");
+    assert_eq!(name(&world, "queue.waiting-head"), "2 waiting");
+    assert_eq!(chip_value(&world, "all"), "selected");
+    assert!(lines(&world).contains(&"queue-settled.plain".to_owned()));
+
+    world.gesture(|app| app.click(Target::key("queue.chip.builders")));
+    world.gesture(|app| app.click(Target::key("queue.chip.pathfinders")));
     world.gesture(|app| app.click(Target::key("queue.chip.all")));
     assert_eq!(name(&world, "queue.waiting-head"), "2 waiting");
-    assert!(lines(&world).contains(&"queue-settled.o1".to_owned()));
+    assert_eq!(chip_value(&world, "all"), "selected");
+    assert_eq!(chip_value(&world, "builders"), "");
+    assert_eq!(chip_value(&world, "pathfinders"), "");
+}
+
+fn launched_on(prefs: &std::path::Path, saved_role: Option<&str>) -> World {
+    let mut opened = rune::prefs::Prefs::at(prefs);
+    opened
+        .set(
+            attn_app::whats_new::SEEN_PREF,
+            &attn_app::whats_new::RELEASE.to_owned(),
+        )
+        .unwrap();
+    if let Some(role) = saved_role {
+        opened.set("sidebar.role_filter", &role.to_owned()).unwrap();
+    }
+    World::start_with_prefs(Daemon::scripted().state(four_roles()), opened)
+}
+
+#[test]
+fn the_chosen_roles_survive_a_relaunch_and_a_single_role_saved_by_an_older_app_still_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let prefs = dir.path().join("prefs.json");
+    let mut world = launched_on(&prefs, None);
+    world.gesture(|app| app.click(Target::key("queue.chip.builders")));
+    world.gesture(|app| app.click(Target::key("queue.chip.orchestrators")));
+    drop(world);
+
+    let world = launched_on(&prefs, None);
+    assert_eq!(chip_value(&world, "builders"), "selected");
+    assert_eq!(chip_value(&world, "orchestrators"), "selected");
+    assert_eq!(chip_value(&world, "pathfinders"), "");
+    assert_eq!(name(&world, "queue.waiting-head"), "1 waiting");
+    drop(world);
+
+    let world = launched_on(&prefs, Some("pathfinders"));
+    assert_eq!(chip_value(&world, "pathfinders"), "selected");
+    assert_eq!(chip_value(&world, "builders"), "");
+    assert_eq!(name(&world, "queue.waiting-head"), "1 waiting");
 }
 
 #[test]

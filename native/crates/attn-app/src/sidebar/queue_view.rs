@@ -9,7 +9,7 @@ use rune_kit::TextInput;
 
 use super::model::{AgentRow, AgentState, display_name, ordered_desktops};
 use super::queue::{self, Bands, QueueRow};
-use super::roles::{self, Folded, Section};
+use super::roles::{self, Section, Sections};
 use super::{ROWS_BUILT, home_row, lead, open_agent};
 use crate::State;
 use crate::action::Action;
@@ -166,12 +166,12 @@ impl RoleGroup {
     }
 }
 
-/// The role chips at the top of the sidebar: how many agents each role holds, and the one the
+/// The role chips at the top of the sidebar: how many agents each role holds, and the roles the
 /// whole sidebar is narrowed to.
 struct RoleChips {
     total: usize,
     roles: Vec<(Section, usize)>,
-    chosen: Option<Section>,
+    chosen: Sections,
 }
 
 impl RoleChips {
@@ -182,8 +182,11 @@ impl RoleChips {
             .map(|section| (section, held.iter().filter(|s| **s == section).count()))
             .filter(|(_, n)| *n > 0)
             .collect();
-        let chosen =
-            roles::chosen().filter(|c| roles.len() > 1 && roles.iter().any(|(s, _)| s == c));
+        let chosen = if roles.len() > 1 {
+            roles::chosen().only(|c| roles.iter().any(|(s, _)| *s == c))
+        } else {
+            Sections::default()
+        };
         RoleChips {
             total: held.len(),
             roles,
@@ -196,8 +199,7 @@ impl RoleChips {
     }
 
     fn keeps(&self, row: &QueueRow<'_>) -> bool {
-        self.chosen
-            .is_none_or(|chosen| Section::of(row.session) == chosen)
+        self.chosen.is_empty() || self.chosen.has(Section::of(row.session))
     }
 }
 
@@ -274,7 +276,7 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
             .into_iter()
             .filter(matches)
             .map(|row| (row, Band::Snoozed));
-        let folded = Folded::read();
+        let folded = roles::folded();
         Section::ALL
             .into_iter()
             .map(|section| RoleGroup {
@@ -431,7 +433,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             window.view,
             window.agent_list_open,
             window.automations_finished_open,
-            Folded::read(),
+            roles::folded(),
             roles::chosen(),
         ),
         (
@@ -480,10 +482,9 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             )
         };
 
-        let head_of_role = data
-            .chips
-            .chosen
-            .and_then(|_| data.turns.iter().find(|qa| !qa.agent.offline))
+        let head_of_role = (!data.chips.chosen.is_empty())
+            .then(|| data.turns.iter().find(|qa| !qa.agent.offline))
+            .flatten()
             .map(|qa| qa.agent.id.clone());
         let has_owed = data.waiting > 0 || data.unreachable > 0;
         let waiting_block = if has_owed {
@@ -673,15 +674,16 @@ pub(super) fn crew_rule(key: String, t: &Tokens) -> El {
         .build(t)
 }
 
-/// The row of role chips at the top of the sidebar: pressing one narrows everything below to that
-/// role, and pressing it again or All shows every agent.
+/// The row of role chips at the top of the sidebar: pressing one adds its role to the roles
+/// everything below is narrowed to, or drops it when it is already one, and All shows every agent.
 fn role_chips(chips: &RoleChips, t: &Tokens) -> El {
     let all = role_chip(
         "queue.chip.all",
         "All",
         chips.total,
-        chips.chosen.is_none(),
+        chips.chosen.is_empty(),
         None,
+        Sections::default(),
         t,
     );
     let roles = chips.roles.iter().map(|(section, n)| {
@@ -689,8 +691,9 @@ fn role_chips(chips: &RoleChips, t: &Tokens) -> El {
             &format!("queue.chip.{}", section.key()),
             section.label(),
             *n,
-            chips.chosen == Some(*section),
+            chips.chosen.has(*section),
             Some(*section),
+            chips.chosen.toggled(*section),
             t,
         )
     });
@@ -707,6 +710,7 @@ fn role_chip(
     count: usize,
     lit: bool,
     section: Option<Section>,
+    pressed: Sections,
     t: &Tokens,
 ) -> El {
     let look = if lit {
@@ -726,7 +730,7 @@ fn role_chip(
         .a11y_value(if lit { "selected" } else { "" })
         .help(said)
         .child(face.a11y_hidden())
-        .on_press_tx(move |_: &mut State, _: &mut Tx| roles::choose(section))
+        .on_press_tx(move |_: &mut State, _: &mut Tx| roles::choose(pressed))
 }
 
 /// The mark a section's chip draws: the role icon its rows carry in the delegation chain.
@@ -752,7 +756,7 @@ fn role_head(group: &RoleGroup, t: &Tokens) -> El {
         .open(!group.folded)
         .section(label)
         .build(t)
-        .on_press_tx(move |_: &mut State, _: &mut Tx| Folded::toggle(section))
+        .on_press_tx(move |_: &mut State, _: &mut Tx| roles::toggle_folded(section))
 }
 
 fn keys_of(state: &State, action: &Action) -> Option<String> {

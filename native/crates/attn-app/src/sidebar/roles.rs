@@ -71,14 +71,15 @@ impl Section {
     }
 }
 
-/// The sections the user folded, kept across restarts in the app's own preferences.
+/// A set of sections kept across restarts in one of the app's own preferences, as their keys
+/// joined by commas.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Folded(u8);
+pub struct Sections(u8);
 
-impl Folded {
-    pub fn read() -> Folded {
-        let stored = crate::frame::pref_string(FOLDED_PREF).unwrap_or_default();
-        Folded(
+impl Sections {
+    fn read(pref: &str) -> Sections {
+        let stored = crate::frame::pref_string(pref).unwrap_or_default();
+        Sections(
             Section::ALL
                 .iter()
                 .enumerate()
@@ -87,33 +88,54 @@ impl Folded {
         )
     }
 
+    fn keep(self, pref: &str) {
+        let kept: Vec<&str> = Section::ALL
+            .into_iter()
+            .filter(|s| self.has(*s))
+            .map(Section::key)
+            .collect();
+        crate::frame::set_pref_string(pref, &kept.join(","));
+    }
+
     pub fn has(self, section: Section) -> bool {
         self.0 & bit(section) != 0
     }
 
-    pub fn toggle(section: Section) {
-        let folded = Folded(Folded::read().0 ^ bit(section));
-        let kept: Vec<&str> = Section::ALL
-            .into_iter()
-            .filter(|s| folded.has(*s))
-            .map(Section::key)
-            .collect();
-        crate::frame::set_pref_string(FOLDED_PREF, &kept.join(","));
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    pub fn toggled(self, section: Section) -> Sections {
+        Sections(self.0 ^ bit(section))
+    }
+
+    pub fn only(self, present: impl Fn(Section) -> bool) -> Sections {
+        Sections(
+            Section::ALL
+                .into_iter()
+                .filter(|s| self.has(*s) && present(*s))
+                .fold(0, |bits, s| bits | bit(s)),
+        )
     }
 }
 
-/// The section the user narrowed the whole queue sidebar to, kept across restarts in the app's own
-/// preferences.
-pub fn chosen() -> Option<Section> {
-    let stored = crate::frame::pref_string(CHOSEN_PREF)?;
-    Section::ALL.into_iter().find(|s| s.key() == stored)
+/// The sections the user folded.
+pub fn folded() -> Sections {
+    Sections::read(FOLDED_PREF)
 }
 
-/// Narrows the queue sidebar to `section`, or back to every agent when `section` is already the
-/// one chosen or is `None`.
-pub fn choose(section: Option<Section>) {
-    let next = section.filter(|s| chosen() != Some(*s));
-    crate::frame::set_pref_string(CHOSEN_PREF, next.map_or("", Section::key));
+pub fn toggle_folded(section: Section) {
+    folded().toggled(section).keep(FOLDED_PREF);
+}
+
+/// The sections the user narrowed the whole queue sidebar to; empty shows every agent. The
+/// preference once held a single key, which reads as a set of one.
+pub fn chosen() -> Sections {
+    Sections::read(CHOSEN_PREF)
+}
+
+pub fn choose(sections: Sections) {
+    sections.keep(CHOSEN_PREF);
 }
 
 fn bit(section: Section) -> u8 {
