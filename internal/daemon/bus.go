@@ -558,22 +558,16 @@ func (d *Daemon) publishFact(name, subject string, payload any) {
 	if d == nil {
 		return
 	}
-	if d.eventBus == nil {
-		ev := bus.Event{Name: name, Subject: subject}
-		if payload != nil {
-			raw, err := json.Marshal(payload)
-			if err != nil {
-				d.logf("bus: marshaling payload for %s (%s): %v", name, subject, err)
-				return
-			}
-			ev.Payload = raw
+	ev := bus.Event{Name: name, Subject: subject}
+	if payload != nil {
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			d.logf("bus: marshaling payload for %s (%s): %v", name, subject, err)
+			return
 		}
-		d.projectToClients(ev)
-		return
+		ev.Payload = raw
 	}
-	if _, err := d.eventBus.Publish(name, subject, payload); err != nil {
-		d.logf("bus: publishing %s (%s): %v", name, subject, err)
-	}
+	d.publishFacts([]bus.Event{ev})
 }
 
 func (d *Daemon) publishFacts(facts []bus.Event) {
