@@ -58,12 +58,13 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
   the turn after it answers. `[2.5.1]`
 - `POST /session/{id}/compact` during a turn is accepted and queued as a
   `steer`: the inbox delivers it when the running step ends, and it runs
-  inside the same execution, like any steer. So attn compacts only a conversation `/session/active` does not
-  list, and otherwise reports the compact busy. `[2.5.1]`
+  inside the same execution. So attn compacts only a conversation that
+  `/session/active` does not list, and otherwise reports the compact busy.
+  `[2.5.1]`
 - The TUI answers attn's OSC 7501 probe and reports its own program status:
   `working`, `blocked` with `kind=permission` on an approval, and `idle` at
-  the end of every turn, a failed one included. So a settled report does not
-  replace a failure the server reported. `[2.5.1]`
+  the end of every turn, a failed one included. So attn keeps a failure the
+  server reported over a later settled report. `[2.5.1]`
 - A server killed while a tool waits for approval leaves the tool `running`.
   The next prompt marks it an error and does not run it again. `[2.5.1]`
 - `session.usage.updated` totals include the title's generation; the
