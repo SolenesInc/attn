@@ -419,14 +419,20 @@ func (p *Peer) awaitLaunchEnded(sessionID string) {
 
 func (p *Peer) AwaitTerminalScreen(terminal, text string) {
 	p.T.Helper()
+	p.AwaitTerminalScreenWhere(terminal, text, func(screen []byte) bool { return bytes.Contains(screen, []byte(text)) })
+}
+
+// AwaitTerminalScreenWhere waits for the output this peer received for terminal to satisfy shows, described by what.
+func (p *Peer) AwaitTerminalScreenWhere(terminal, what string, shows func(screen []byte) bool) {
+	p.T.Helper()
 	p.attach(terminal)
 	shown := p.within(func() string {
-		return "the screen of terminal " + terminal + " to show " + text
+		return "the screen of terminal " + terminal + " to show " + what
 	}, func() (bool, error) {
-		return bytes.Contains(p.screens[terminal], []byte(text)), nil
+		return shows(p.screens[terminal]), nil
 	})
 	if !shown {
-		p.T.Fatalf("still awaiting the screen of terminal %s to show %s after fakeagent.HangGuard=%s; it shows:\n%s", terminal, text, fakeagent.HangGuard, p.terminalText(terminal))
+		p.T.Fatalf("still awaiting the screen of terminal %s to show %s after fakeagent.HangGuard=%s; it shows:\n%s", terminal, what, fakeagent.HangGuard, p.terminalText(terminal))
 	}
 }
 

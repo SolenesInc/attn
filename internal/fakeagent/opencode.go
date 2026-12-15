@@ -36,9 +36,14 @@ type OpenCodeModel struct {
 	Variants []string
 }
 
-// OpenCodeDB is what the fake OpenCode server keeps in the database file OPENCODE_DB names.
+// OpenCodeDB is what the fake OpenCode server keeps in the database file OPENCODE_DB names. Boots holds each server
+// process that answered a request, Binaries the executable each of those ran as, and SignIns the legacy auth.json a new database imported, as OpenCode imports
+// $XDG_DATA_HOME/opencode/auth.json. The fake reads it only when XDG_DATA_HOME is set, so a test never reads the
+// user's own.
 type OpenCodeDB struct {
 	Boots    []int                       `json:"boots"`
+	Binaries []string                    `json:"binaries"`
+	SignIns  json.RawMessage             `json:"signIns,omitempty"`
 	Sessions map[string]*OpenCodeSession `json:"sessions"`
 }
 
@@ -88,6 +93,7 @@ type openCodeServer struct {
 	path     string
 	password string
 	mu       sync.Mutex
+	booted   bool
 	db       OpenCodeDB
 }
 
@@ -97,10 +103,16 @@ func runOpenCodeServer() int {
 		fmt.Fprintln(os.Stderr, "fake opencode serve: OPENCODE_DB and OPENCODE_SERVER_PASSWORD are required")
 		return 1
 	}
+	_, statErr := os.Stat(s.path)
 	db, err := ReadOpenCodeDB(s.path)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fake opencode serve: %v\n", err)
 		return 1
+	}
+	if data := os.Getenv("XDG_DATA_HOME"); os.IsNotExist(statErr) && data != "" {
+		if auth, err := os.ReadFile(filepath.Join(data, "opencode", "auth.json")); err == nil {
+			db.SignIns = auth
+		}
 	}
 	lock, err := os.OpenFile(s.path+".lock", os.O_RDWR|os.O_CREATE, 0o600)
 	if err == nil {
@@ -112,7 +124,6 @@ func runOpenCodeServer() int {
 	}
 	defer lock.Close()
 	s.db = db
-	s.db.Boots = append(s.db.Boots, os.Getpid())
 	if err := s.save(); err != nil {
 		fmt.Fprintf(os.Stderr, "fake opencode serve: %v\n", err)
 		return 1
@@ -148,6 +159,15 @@ func (s *openCodeServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.booted {
+		s.booted = true
+		s.db.Boots = append(s.db.Boots, os.Getpid())
+		s.db.Binaries = append(s.db.Binaries, os.Args[0])
+		if err := s.save(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
 	path := strings.TrimPrefix(req.URL.Path, "/api/")
 	parts := strings.Split(path, "/")
 	switch {
@@ -163,6 +183,13 @@ func (s *openCodeServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		writeData(w, list)
 	case req.Method == http.MethodPost && path == "session":
 		s.create(w, req)
+	case req.Method == http.MethodDelete && len(parts) == 2 && parts[0] == "session":
+		delete(s.db.Sessions, parts[1])
+		if err := s.save(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	case req.Method == http.MethodGet && len(parts) == 2 && parts[0] == "session":
 		session := s.db.Sessions[parts[1]]
 		if session == nil {
@@ -242,8 +269,10 @@ func (s *openCodeServer) message(w http.ResponseWriter, req *http.Request, id st
 }
 
 // runOpenCodeTUI is OpenCode's interface attached to a server: it shows a conversation and reports each screen to
-// the view observer's socket, as attn's bundled observer does. A line typed into it moves it: fork, child, home,
-// open <id> or exit.
+// the view observer's socket with its launch, as attn's bundled observer does. It prints the executable it runs as and
+// where it reports, and keeps each line typed into it in $XDG_STATE_HOME/opencode/prompt-history.jsonl when
+// XDG_STATE_HOME is set, as OpenCode keeps its prompt history in its state folder. A line typed into it moves it: fork,
+// child, home, open <id>, delete (the conversation it shows) or exit.
 func runOpenCodeTUI(args []string) int {
 	var server, session string
 	for i := 0; i+1 < len(args); i++ {
@@ -258,13 +287,16 @@ func runOpenCodeTUI(args []string) int {
 		fmt.Fprintln(os.Stderr, "fake opencode: run as an attached interface, opencode --server URL")
 		return 2
 	}
-	t := &openCodeTUI{server: server, password: os.Getenv("OPENCODE_SERVER_PASSWORD"), socket: os.Getenv("ATTN_OPENCODE_VIEW")}
+	t := &openCodeTUI{server: server, password: os.Getenv("OPENCODE_SERVER_PASSWORD"), socket: os.Getenv("ATTN_OPENCODE_VIEW"), launch: os.Getenv("ATTN_OPENCODE_LAUNCH")}
+	fmt.Printf("opencode runs as %s\r\n", os.Args[0])
+	fmt.Printf("opencode reports to %s as launch %s.\r\n", t.socket, t.launch)
 	if boot, err := t.boot(); err == nil {
 		fmt.Printf("opencode attached to server boot %d\r\n", boot)
 	}
 	t.show(session)
 	lines := bufio.NewScanner(os.Stdin)
 	for lines.Scan() {
+		keepPrompt(lines.Text())
 		command, arg, _ := strings.Cut(strings.TrimSpace(lines.Text()), " ")
 		switch command {
 		case "fork", "child":
@@ -282,6 +314,12 @@ func runOpenCodeTUI(args []string) int {
 			t.show(next)
 		case "home":
 			t.show("")
+		case "delete":
+			if err := t.call(http.MethodDelete, "/api/session/"+t.shows, nil); err != nil {
+				fmt.Printf("fake opencode: delete: %v\r\n", err)
+				continue
+			}
+			t.show("")
 		case "open":
 			t.show(arg)
 		case "exit":
@@ -295,14 +333,31 @@ type openCodeTUI struct {
 	server   string
 	password string
 	socket   string
+	launch   string
 	shows    string
+}
+
+func keepPrompt(line string) {
+	state := os.Getenv("XDG_STATE_HOME")
+	if state == "" {
+		return
+	}
+	dir := filepath.Join(state, "opencode")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return
+	}
+	history, err := os.OpenFile(filepath.Join(dir, "prompt-history.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	defer history.Close()
+	entry, _ := json.Marshal(map[string]string{"input": strings.TrimSpace(line)})
+	_, _ = history.Write(append(entry, '\n'))
 }
 
 func (t *openCodeTUI) show(session string) {
 	t.shows = session
-	route := map[string]string{"type": "home"}
 	if session != "" {
-		route = map[string]string{"type": "session", "sessionID": session}
 		fmt.Printf("opencode session %s\r\n", session)
 	} else {
 		fmt.Print("opencode home\r\n")
@@ -310,16 +365,34 @@ func (t *openCodeTUI) show(session string) {
 	if t.socket == "" {
 		return
 	}
+	if _, err := ReportOpenCodeRoute(t.socket, t.launch, session); err != nil {
+		fmt.Printf("fake opencode: report %s: %v\r\n", filepath.Base(t.socket), err)
+	}
+}
+
+// ReportOpenCodeRoute reports to a view observer's socket, as launch, that OpenCode's interface shows session, or its
+// home screen for "", and answers the HTTP status attn gave.
+func ReportOpenCodeRoute(socket, launch, session string) (int, error) {
+	route := map[string]string{"type": "home"}
+	if session != "" {
+		route = map[string]string{"type": "session", "sessionID": session}
+	}
 	body, _ := json.Marshal(route)
 	client := http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", t.socket)
+		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 	}}}
-	resp, err := client.Post("http://observer/route", "application/json", bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, "http://observer/route", bytes.NewReader(body))
 	if err != nil {
-		fmt.Printf("fake opencode: report %s: %v\r\n", filepath.Base(t.socket), err)
-		return
+		return 0, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Attn-Launch", launch)
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, err
 	}
 	_ = resp.Body.Close()
+	return resp.StatusCode, nil
 }
 
 func (t *openCodeTUI) boot() (int, error) {

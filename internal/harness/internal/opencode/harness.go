@@ -25,6 +25,7 @@ const (
 	machineScope  = "\x00machine"
 	executableEnv = "ATTN_OPENCODE_EXECUTABLE"
 	viewEnv       = "ATTN_OPENCODE_VIEW"
+	launchEnv     = "ATTN_OPENCODE_LAUNCH"
 )
 
 var (
@@ -66,12 +67,12 @@ func Facts() harness.AdapterFacts {
 
 func (adapter) Facts() harness.AdapterFacts { return Facts() }
 
-func (a adapter) enabled() bool {
-	return setting.ParseBool(a.r.host.Setting(setting.OpenCodeTerminalEnabled))
+func (r *runtime) enabled() bool {
+	return setting.ParseBool(r.host.Setting(setting.OpenCodeTerminalEnabled))
 }
 
 func (a adapter) Health(context.Context) harness.Health {
-	return a.r.host.ExecutableHealth(ID, harness.Terminal, Facts().Executable, a.enabled())
+	return a.r.host.ExecutableHealth(ID, harness.Terminal, Facts().Executable, a.r.enabled())
 }
 
 func (r *runtime) binary(configured string) (string, error) {
@@ -85,7 +86,7 @@ func (a adapter) Models(ctx context.Context, profile string) (harness.Models, er
 	if profile == "" {
 		profile = machineScope
 	}
-	at, err := a.r.ensure(ctx, profile, "")
+	at, err := a.r.ensure(ctx, profile, "", "")
 	if err != nil {
 		return harness.Models{}, err
 	}
@@ -141,18 +142,11 @@ func rootID(req harness.LaunchRequest) string {
 }
 
 func (a adapter) Launch(ctx context.Context, req harness.LaunchRequest) (harness.Command, error) {
-	if !a.enabled() {
-		return harness.Command{}, errOff
-	}
 	req = req.Normalize(Facts())
 	if err := a.Admit(harness.ConversationRef{Harness: ID, Session: req.Session, Profile: req.Profile, ID: req.Conversation}); err != nil {
 		return harness.Command{}, err
 	}
-	binary, err := a.r.binary(req.Executable)
-	if err != nil {
-		return harness.Command{}, err
-	}
-	at, err := a.r.ensure(ctx, req.Profile, req.Executable)
+	at, err := a.r.ensure(ctx, req.Profile, req.Executable, req.Session)
 	if err != nil {
 		return harness.Command{}, err
 	}
@@ -163,26 +157,28 @@ func (a adapter) Launch(ctx context.Context, req harness.LaunchRequest) (harness
 	if err != nil {
 		return harness.Command{}, err
 	}
-	socket, err := a.r.openView(req.Terminal, req.Profile, conversation)
+	launch, err := a.r.newLaunch(req.Terminal)
 	if err != nil {
 		return harness.Command{}, err
 	}
-	argv := []string{binary, "--server", at.URL, "--session", conversation}
-	env := []string{"OPENCODE_SERVER_PASSWORD=" + at.Password, viewEnv + "=" + socket}
-	cmd := harness.DirectCommand(executableEnv, binary, argv, env)
-	cmd.Executable = binary
+	socket, err := a.r.openView(req.Terminal, req.Profile, conversation, launch)
+	if err != nil {
+		return harness.Command{}, err
+	}
+	argv := []string{at.Binary, "--server", at.URL, "--session", conversation}
+	env := append(a.r.viewDirs(req.Profile), "OPENCODE_SERVER_PASSWORD="+at.Password, viewEnv+"="+socket, launchEnv+"="+launch)
+	cmd := harness.DirectCommand(executableEnv, at.Binary, argv, env)
+	cmd.Executable = at.Binary
 	return cmd, nil
 }
 
-// root returns the conversation the launch shows: the one it resumes, which must exist, or a new one created once
-// with the launch's folder, model, effort, instructions and initial prompt.
 func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchRequest) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
 	defer cancel()
 	if req.Conversation != "" {
 		info, err := at.session(ctx, req.Conversation)
 		if errors.Is(err, errNotFound) {
-			return "", fmt.Errorf("OpenCode conversation %s is not in profile %s's OpenCode server", req.Conversation, req.Profile)
+			return "", missing(req.Conversation, req.Profile)
 		}
 		return info.ID, err
 	}
@@ -252,7 +248,7 @@ func (a adapter) Recover(ctx context.Context, point harness.RecoverPoint) {
 			func(ctx context.Context, profile string) error {
 				ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
 				defer cancel()
-				_, err := a.r.ensure(ctx, profile, "")
+				_, err := a.r.ensure(ctx, profile, "", "")
 				return err
 			},
 			func(string) {})
@@ -262,7 +258,7 @@ func (a adapter) Recover(ctx context.Context, point harness.RecoverPoint) {
 			if session, ok := a.r.host.Sessions().Showing(v.Terminal); ok {
 				conversation = a.r.host.Sessions().Conversation(session)
 			}
-			_, err := a.r.openView(v.Terminal, v.Profile, conversation)
+			_, err := a.r.openView(v.Terminal, v.Profile, conversation, a.r.savedLaunch(v.Terminal))
 			return err
 		})
 		a.r.relaunchOrphans(ctx)
@@ -292,7 +288,6 @@ func (a adapter) Stop() {
 
 func (a adapter) Conversations() harness.ConversationStore { return a }
 
-// Admit refuses a conversation that a session of another profile holds: each profile's server keeps its own.
 func (a adapter) Admit(ref harness.ConversationRef) error {
 	if ref.ID == "" {
 		return nil
@@ -308,12 +303,12 @@ func (a adapter) Admit(ref harness.ConversationRef) error {
 func (a adapter) Check(ctx context.Context, refs []harness.ConversationRef) map[harness.ConversationRef]harness.Availability {
 	out := make(map[harness.ConversationRef]harness.Availability, len(refs))
 	for _, ref := range refs {
-		ready, err := a.Prepare(ctx, ref)
+		err := a.lookup(ctx, ref)
 		switch {
+		case errors.Is(err, errNotFound):
+			out[ref] = harness.Availability{Reason: err.Error()}
 		case err != nil:
 			out[ref] = harness.Availability{Reason: err.Error(), CheckFailed: true}
-		case !ready:
-			out[ref] = harness.Availability{Reason: "OpenCode conversation " + ref.ID + " is not in this profile's OpenCode server"}
 		default:
 			out[ref] = harness.Availability{Resumable: true}
 		}
@@ -321,32 +316,48 @@ func (a adapter) Check(ctx context.Context, refs []harness.ConversationRef) map[
 	return out
 }
 
-// Prepare asks the profile's server when it runs. A stopped server's database keeps every conversation attn created
-// in it, so a check does not start one; the launch finds out if the conversation is gone.
 func (a adapter) Prepare(ctx context.Context, ref harness.ConversationRef) (bool, error) {
-	if !a.enabled() {
-		return false, errOff
-	}
 	if ref.ID == "" {
 		return false, nil
 	}
+	err := a.lookup(ctx, ref)
+	return err == nil, err
+}
+
+func (a adapter) lookup(ctx context.Context, ref harness.ConversationRef) error {
+	if !a.r.enabled() {
+		return errOff
+	}
+	if ref.ID == "" {
+		return missing(ref.ID, ref.Profile)
+	}
 	profile := a.r.profileOf(ref)
 	if profile == "" {
-		return false, errNoProfile
+		return errNoProfile
 	}
 	s := a.r.server(profile)
 	at, up := s.endpoint()
 	if !up || !a.r.running(ctx, s.terminal) {
-		return true, nil
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
 	defer cancel()
 	_, err := at.session(ctx, ref.ID)
 	if errors.Is(err, errNotFound) {
-		return false, nil
+		return missing(ref.ID, profile)
 	}
-	return err == nil, err
+	return err
 }
+
+type missingConversation struct{ conversation, profile string }
+
+func missing(conversation, profile string) error { return missingConversation{conversation, profile} }
+
+func (e missingConversation) Error() string {
+	return fmt.Sprintf("OpenCode conversation %s is not in profile %s's OpenCode server", e.conversation, e.profile)
+}
+
+func (missingConversation) Is(target error) bool { return target == errNotFound }
 
 func (r *runtime) profileOf(ref harness.ConversationRef) string {
 	if ref.Profile != "" {

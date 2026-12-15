@@ -5,12 +5,13 @@ export default {
   id: "attn-view",
   setup(ctx) {
     const socketPath = process.env.ATTN_OPENCODE_VIEW
-    if (!socketPath) return
+    const launch = process.env.ATTN_OPENCODE_LAUNCH
+    if (!socketPath || !launch) return
     let latest
     let timer
     const send = (body) => {
       clearTimeout(timer)
-      const report = request({ socketPath, path: "/route", method: "POST", headers: { "content-type": "application/json" } })
+      const report = request({ socketPath, path: "/route", method: "POST", headers: { "content-type": "application/json", "x-attn-launch": launch } })
       report.on("response", (response) => response.resume())
       report.on("error", () => {
         if (body === latest) timer = setTimeout(() => send(body), 1000)

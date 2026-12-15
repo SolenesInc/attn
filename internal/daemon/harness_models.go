@@ -67,9 +67,9 @@ func (d *Daemon) loadHarnessModels(ctx context.Context, scope modelScope, refres
 				entry = stored.(harnessDiscovery)
 				return
 			}
-			reachable := a.Health(d.life.Context()).Installation != harnessapi.Missing
+			health := a.Health(d.life.Context())
 			entry.Catalog, entry.Err = d.queryHarnessModels(scope, a)
-			if reachable {
+			if health.Installation != harnessapi.Missing && health.Offered {
 				d.harnessModelCatalogs.Store(key, entry)
 			}
 		}) {

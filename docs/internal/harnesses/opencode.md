@@ -11,9 +11,29 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
   closing of the terminal stops it. It takes its password from
   `OPENCODE_SERVER_PASSWORD` and asks for HTTP basic auth as user `opencode`. `[2.5.1]`
 - `OPENCODE_DB` (an absolute path) holds the server's conversations and
-  sign-ins. A new database imports the user's legacy
-  `~/.local/share/opencode/auth.json` once. The TUI's prompt history lives in
-  its state folder, shared by every server. `[2.5.1]`
+  sign-ins. A new database runs the migration
+  `20260805200742_import_legacy_credentials` once, which copies
+  `$XDG_DATA_HOME/opencode/auth.json` (default `~/.local/share`). OpenCode has
+  no variable of its own for its data or state folder. So attn creates each
+  profile's database with one server started on an empty data folder, which
+  stops once it prints its address, and runs the profile's server on the
+  user's own XDG folders. A server's XDG folders reach every command its agent
+  runs, which is why they stay the user's own. `[2.5.1]`
+- The TUI keeps its prompt history in
+  `$XDG_STATE_HOME/opencode/prompt-history.jsonl`. attn gives each profile's
+  TUIs their own state folder. The TUI runs no agent commands. `[2.5.1]`
+- Limits of that isolation: the GitLab provider reads the user's own
+  `auth.json` at run time, and every server shares OpenCode's data folder
+  (snapshots, logs) with the user's own OpenCode. `[2.5.1]`
+- A version manager's shim reads XDG folders too. Under a moved
+  `XDG_DATA_HOME`, mise's shim looked for its installs there and installed
+  OpenCode again (118 MB). Under a moved `XDG_STATE_HOME`, it kept its tracked
+  configs there. So attn pins `MISE_DATA_DIR`, `MISE_STATE_DIR` and
+  `AQUA_ROOT_DIR` to the user's own values wherever it moves a folder. Other
+  launchers that read XDG folders are not covered. `[mise 2026.9.4]`
+- `opencode auth list` starts a background `opencode serve --service`, which
+  ignores `OPENCODE_DB`, so attn never runs OpenCode's CLI commands to set up
+  a profile. `[2.5.1]`
 - A new server lists no models until its providers load, within 0.8 s of its
   address in three probes. `[2.5.1]`
 - `POST /api/session` with an `id` is idempotent: it answers the existing

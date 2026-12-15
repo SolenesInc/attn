@@ -1,7 +1,10 @@
 package daemon_test
 
 import (
+	"net/http"
+	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -50,6 +53,52 @@ func onlyOpenCodeDBAt(t *testing.T, w *world) (string, fakeagent.OpenCodeDB) {
 
 func running(pid int) bool { return !processGone(pid) }
 
+var openCodeViewLine = regexp.MustCompile(`opencode reports to (\S+) as launch (\S*)\.`)
+
+type openCodeLaunch struct{ socket, launch string }
+
+func openCodeLaunches(app *testworld.Peer, session string) []openCodeLaunch {
+	var launches []openCodeLaunch
+	for _, m := range openCodeViewLine.FindAllStringSubmatch(string(app.Screen(session)), -1) {
+		launches = append(launches, openCodeLaunch{socket: m[1], launch: m[2]})
+	}
+	return launches
+}
+
+var openCodeBinaryLine = regexp.MustCompile(`opencode runs as (\S+)\r`)
+
+func openCodeBinaries(app *testworld.Peer, session string) []string {
+	var binaries []string
+	for _, m := range openCodeBinaryLine.FindAllStringSubmatch(string(app.Screen(session)), -1) {
+		binaries = append(binaries, m[1])
+	}
+	return binaries
+}
+
+func lastOpenCodeLaunch(app *testworld.Peer, session string) openCodeLaunch {
+	launches := openCodeLaunches(app, session)
+	if len(launches) == 0 {
+		return openCodeLaunch{}
+	}
+	return launches[len(launches)-1]
+}
+
+func awaitOpenCodeRelaunch(app *testworld.Peer, session string, previous openCodeLaunch) string {
+	app.T.Helper()
+	app.AwaitTerminalScreenWhere(app.Terminal(session), "a new OpenCode launch", func(screen []byte) bool {
+		launches := openCodeViewLine.FindAllSubmatch(screen, -1)
+		return len(launches) > 0 && string(launches[len(launches)-1][2]) != previous.launch
+	})
+	binaries := openCodeBinaries(app, session)
+	return binaries[len(binaries)-1]
+}
+
+func reloadOpenCode(app *testworld.Peer, session string) protocol.ReloadSessionResultMessage {
+	app.T.Helper()
+	return testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 80, Rows: 24},
+		protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == session })
+}
+
 func TestAnOpenCodeTerminalRunsInItsProfilesServerAndFollowsItsConversationThroughRestarts(t *testing.T) {
 	t.Setenv("ATTN_PTY_HOST_BINARY", testworld.SharedHostBinary(t))
 	w := newWorld(t, fakeagent.OpenCode)
@@ -65,6 +114,7 @@ func TestAnOpenCodeTerminalRunsInItsProfilesServerAndFollowsItsConversationThrou
 	})
 	terminal := app.Terminal(checkout)
 	app.AwaitTerminalScreen(terminal, "opencode session ses_attn")
+	launches := openCodeLaunches(app, checkout)
 
 	path, db := onlyOpenCodeDBAt(t, w)
 	if len(db.Sessions) != 1 || len(db.Boots) != 1 {
@@ -117,6 +167,19 @@ func TestAnOpenCodeTerminalRunsInItsProfilesServerAndFollowsItsConversationThrou
 	}
 	testworld.AwaitSince(app, mark, protocol.EventRuntimeRespawned, func(e protocol.WebSocketEvent) bool { return protocol.Deref(e.ID) == terminal })
 	w.App().AwaitTerminalScreen(terminal, "opencode attached to server boot 2")
+	stale := launches[len(launches)-1]
+	var fork string
+	for id, s := range onlyOpenCodeDB(t, w).Sessions {
+		if s.Fork != nil {
+			fork = id
+		}
+	}
+	if status, err := fakeagent.ReportOpenCodeRoute(stale.socket, stale.launch, fork); err != nil || status != http.StatusConflict {
+		t.Fatalf("a report from the interface the relaunch replaced answered %d (%v), want %d", status, err, http.StatusConflict)
+	}
+	if shown := sessionShownIn(t, w, app, terminal); shown != checkout {
+		t.Fatalf("after a stale report, terminal %s shows %s, want %s", terminal, shown, checkout)
+	}
 
 	closeSessions(t, app, forked)
 	closeSessions(t, app, checkout)
@@ -138,9 +201,22 @@ func spawnOpenCode(w *world, app *testworld.Peer, dir string) string {
 }
 
 func TestEachProfileRunsItsOwnOpenCodeServerOnlyWhileOpenCodeTerminalsAreOn(t *testing.T) {
+	personal := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(personal, "data", "opencode"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(personal, "data", "opencode", "auth.json"), []byte(`{"fakeprov":{"type":"api","key":"personal"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_DATA_HOME", filepath.Join(personal, "data"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(personal, "state"))
 	w := newWorld(t, fakeagent.OpenCode)
 	app := w.App()
 	shop := w.Path("shop")
+
+	if models := harnessCatalog(app, "opencode", protocol.SessionKindTerminal, true); models.Success {
+		t.Errorf("with the feature off, the OpenCode catalog answered %d models", len(models.Models))
+	}
 
 	off, _, _ := w.RequestSpawn(app, fakeagent.OpenCode, shop, func(m *protocol.SpawnSessionMessage) {
 		m.Kind = protocol.Ptr(protocol.SessionKindTerminal)
@@ -184,6 +260,37 @@ func TestEachProfileRunsItsOwnOpenCodeServerOnlyWhileOpenCodeTerminalsAreOn(t *t
 			}
 		}
 	}
+	for key, db := range dbs {
+		if len(db.SignIns) != 0 {
+			t.Errorf("OpenCode server %s took the user's own sign-ins: %s", key, db.SignIns)
+		}
+	}
+	typeInto(app, app.Terminal(first), "from the main profile\r")
+	typeInto(side, terminal, "from the side profile\r")
+	typeInto(app, app.Terminal(first), "home\r")
+	app.AwaitTerminalScreen(app.Terminal(first), "opencode home")
+	typeInto(side, terminal, "home\r")
+	side.AwaitTerminalScreen(terminal, "opencode home")
+	if _, err := os.Stat(filepath.Join(personal, "state", "opencode", "prompt-history.jsonl")); !os.IsNotExist(err) {
+		t.Errorf("an OpenCode terminal kept its prompts in the user's own history (%v)", err)
+	}
+	histories, err := filepath.Glob(filepath.Join(filepath.Dir(w.Socket), "opencode", "*", "state", "opencode", "prompt-history.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(histories) != 2 {
+		t.Fatalf("two profiles kept %d prompt histories, want one each", len(histories))
+	}
+	for _, path := range histories {
+		history, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(history), "main profile") == strings.Contains(string(history), "side profile") {
+			t.Errorf("prompt history %s holds %q, want one profile's prompts", path, history)
+		}
+	}
+
 	typeInto(side, terminal, "open "+firstRoot+"\r")
 	side.AwaitTerminalScreen(terminal, "opencode session "+firstRoot)
 	typeInto(side, terminal, "open "+sideRoot+"\r")
@@ -218,5 +325,73 @@ func TestEachProfileRunsItsOwnOpenCodeServerOnlyWhileOpenCodeTerminalsAreOn(t *t
 	}
 	if machines != 1 {
 		t.Errorf("the machine's catalog ran %d servers of no profile, want 1", machines)
+	}
+}
+
+func TestAnOpenCodeTerminalRefusesToResumeAConversationItsServerLost(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	session := spawnOpenCode(w, app, w.Path("shop"))
+	terminal := app.Terminal(session)
+	app.AwaitTerminalScreen(terminal, "opencode session ses_attn")
+	typeInto(app, terminal, "delete\r")
+	app.AwaitTerminalScreen(terminal, "opencode home")
+
+	reloaded := reloadOpenCode(app, session)
+	if reloaded.Success || !strings.Contains(protocol.Deref(reloaded.Error), "is not in") {
+		t.Errorf("reloading a terminal whose conversation its server lost answered success=%v error=%q, want the missing conversation named", reloaded.Success, protocol.Deref(reloaded.Error))
+	}
+	if db := onlyOpenCodeDB(t, w); len(db.Sessions) != 0 {
+		t.Errorf("after the reload, the server holds %d conversations, want none recreated", len(db.Sessions))
+	}
+}
+
+func TestAnOpenCodeServerMovesToANewExecutableOnlyOnceNoOtherTerminalUsesIt(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	shop := w.Path("shop")
+	first := spawnOpenCode(w, app, shop)
+	second := spawnOpenCode(w, app, shop)
+	app.AwaitTerminalScreen(app.Terminal(first), "opencode session ses_attn")
+	app.AwaitTerminalScreen(app.Terminal(second), "opencode session ses_attn")
+	original := onlyOpenCodeDB(t, w).Binaries[0]
+
+	upgraded := filepath.Join(w.Path("upgraded"), "opencode")
+	if err := os.MkdirAll(filepath.Dir(upgraded), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(w.Dir, "bin", "opencode"), upgraded); err != nil {
+		t.Fatal(err)
+	}
+	setSetting(t, app, "opencode_terminal_executable", upgraded)
+
+	before := lastOpenCodeLaunch(app, first)
+	if reloaded := reloadOpenCode(app, first); !reloaded.Success {
+		t.Fatalf("reload %s: %s", first, protocol.Deref(reloaded.Error))
+	}
+	if got := awaitOpenCodeRelaunch(app, first, before); got != original {
+		t.Errorf("while another terminal uses the server, a relaunched interface runs %s, want the server's %s", got, original)
+	}
+	if db := onlyOpenCodeDB(t, w); len(db.Boots) != 1 {
+		t.Errorf("while another terminal uses the server, the server booted %d times, want it kept", len(db.Boots))
+	}
+
+	closeSessions(t, app, second)
+	before = lastOpenCodeLaunch(app, first)
+	if reloaded := reloadOpenCode(app, first); !reloaded.Success {
+		t.Fatalf("reload %s: %s", first, protocol.Deref(reloaded.Error))
+	}
+	if got := awaitOpenCodeRelaunch(app, first, before); got != upgraded {
+		t.Errorf("once no other terminal uses the server, a relaunched interface runs %s, want %s", got, upgraded)
+	}
+	db := onlyOpenCodeDB(t, w)
+	if len(db.Boots) != 2 || db.Binaries[1] != upgraded {
+		t.Errorf("once no other terminal uses the server, it ran %v, want %s then %s", db.Binaries, original, upgraded)
+	}
+	app.AwaitTerminalScreen(app.Terminal(first), "opencode attached to server boot 2")
+	if len(db.Sessions) != 2 {
+		t.Errorf("after the server moved, it holds %d conversations, want both terminals' kept", len(db.Sessions))
 	}
 }

@@ -1,6 +1,8 @@
 package opencode
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -13,12 +15,15 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/unixsock"
 )
 
@@ -35,8 +40,6 @@ const (
 	serverWarmSettle = time.Second
 )
 
-// serverLaunchScript keeps the password out of argv and PTY output and the stdio address out of PTY output: the
-// server prints its address as one JSON line on stdout and exits when stdin, the PTY host's terminal, closes.
 const serverLaunchScript = `
 umask 077
 OPENCODE_SERVER_PASSWORD="$(cat "$1")"
@@ -65,7 +68,6 @@ func runsServer(t harness.TerminalID) bool {
 type server struct {
 	profile  string
 	terminal harness.TerminalID
-	// ensureMu serializes starting, adopting and stopping the profile's server.
 	ensureMu sync.Mutex
 	mu       sync.Mutex
 	at       endpoint
@@ -103,32 +105,73 @@ func (r *runtime) server(profile string) *server {
 }
 
 // ensure returns the profile's live server, adopting one the PTY host kept across a daemon restart or starting one.
-func (r *runtime) ensure(ctx context.Context, profile, configured string) (endpoint, error) {
+func (r *runtime) ensure(ctx context.Context, profile, configured string, user harness.SessionID) (endpoint, error) {
+	if !r.enabled() {
+		return endpoint{}, errOff
+	}
 	if profile == "" {
 		return endpoint{}, errNoProfile
+	}
+	binary, err := r.binary(configured)
+	if err != nil {
+		return endpoint{}, err
 	}
 	s := r.server(profile)
 	s.ensureMu.Lock()
 	defer s.ensureMu.Unlock()
-	if at, ok := s.endpoint(); ok && r.running(ctx, s.terminal) {
-		return at, nil
+	at, live, err := r.live(ctx, s)
+	if err != nil {
+		return endpoint{}, err
 	}
-	if r.running(ctx, s.terminal) {
-		at, err := r.readEndpoint(profile)
-		if err != nil {
-			r.host.Logf("opencode: the server of profile %s in terminal %s left no address (%v); starting another", profile, s.terminal, err)
-		} else if err := verify(ctx, at); err != nil {
-			return endpoint{}, fmt.Errorf("the OpenCode server of profile %s does not answer: %w", profile, err)
-		} else {
-			r.terminals.Adopt(ctx, s.terminal)
-			s.set(at)
+	if live && at.Binary == "" {
+		at.Binary = binary
+		s.set(at)
+	}
+	if live && at.Binary != binary {
+		if r.usedBesides(profile, user) {
+			r.host.Logf("opencode: the server of profile %s keeps %s until no other session uses it; %s waits", profile, at.Binary, binary)
 			return at, nil
 		}
+		r.host.Logf("opencode: replacing the server of profile %s, which runs %s, with %s", profile, at.Binary, binary)
+		s.set(endpoint{})
+		live = false
 	}
-	if err := r.start(ctx, s, configured); err != nil {
+	if live {
+		return at, nil
+	}
+	if err := r.start(ctx, s, binary); err != nil {
 		return endpoint{}, err
 	}
 	return r.await(ctx, s)
+}
+
+func (r *runtime) live(ctx context.Context, s *server) (endpoint, bool, error) {
+	if !r.running(ctx, s.terminal) {
+		return endpoint{}, false, nil
+	}
+	if at, ok := s.endpoint(); ok {
+		return at, true, nil
+	}
+	at, err := r.readEndpoint(s.profile)
+	if err != nil {
+		r.host.Logf("opencode: the server of profile %s in terminal %s left no address (%v); starting another", s.profile, s.terminal, err)
+		return endpoint{}, false, nil
+	}
+	if err := verify(ctx, at); err != nil {
+		return endpoint{}, false, fmt.Errorf("the OpenCode server of profile %s does not answer: %w", s.profile, err)
+	}
+	r.terminals.Adopt(ctx, s.terminal)
+	s.set(at)
+	return at, true, nil
+}
+
+func (r *runtime) usedBesides(profile string, user harness.SessionID) bool {
+	for _, session := range r.host.Sessions().List() {
+		if session.ProfileID == profile && session.ID != user && r.launched(session.ID) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *runtime) running(ctx context.Context, t harness.TerminalID) bool {
@@ -157,28 +200,31 @@ func (r *runtime) readEndpoint(profile string) (endpoint, error) {
 	if err != nil {
 		return endpoint{}, err
 	}
+	binary, err := os.ReadFile(filepath.Join(dir, "binary"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return endpoint{}, err
+	}
 	var address struct {
 		URL string `json:"url"`
 	}
 	if err := json.Unmarshal(data, &address); err != nil || address.URL == "" {
 		return endpoint{}, fmt.Errorf("read the server's address: %q", strings.TrimSpace(string(data)))
 	}
-	return endpoint{URL: address.URL, Password: strings.TrimSpace(string(password))}, nil
+	return endpoint{URL: address.URL, Password: strings.TrimSpace(string(password)), Binary: string(binary)}, nil
 }
 
-func (r *runtime) start(ctx context.Context, s *server, configured string) error {
+func (r *runtime) start(ctx context.Context, s *server, binary string) error {
 	if err := r.terminals.Remove(ctx, s.terminal); err != nil {
-		return fmt.Errorf("clear the exited OpenCode server: %w", err)
-	}
-	binary, err := r.binary(configured)
-	if err != nil {
-		return err
+		return fmt.Errorf("clear the previous OpenCode server: %w", err)
 	}
 	dir := r.profileDir(s.profile)
-	for _, d := range []string{r.dir(), dir} {
+	for _, d := range []string{r.dir(), dir, filepath.Join(dir, "state")} {
 		if err := unixsock.EnsurePrivateDir(d); err != nil {
 			return err
 		}
+	}
+	if err := r.bootstrap(ctx, dir, binary); err != nil {
+		return fmt.Errorf("prepare the OpenCode database of profile %s: %w", s.profile, err)
 	}
 	if err := r.writeObserver(); err != nil {
 		return fmt.Errorf("write attn's OpenCode view observer: %w", err)
@@ -191,6 +237,9 @@ func (r *runtime) start(ctx context.Context, s *server, configured string) error
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(dir, "password"), []byte(base64.RawURLEncoding.EncodeToString(secret)), 0o600); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "binary"), []byte(binary), 0o600); err != nil {
 		return err
 	}
 	content, err := json.Marshal(map[string]any{"plugins": []string{r.observerDir()}})
@@ -212,6 +261,120 @@ func (r *runtime) start(ctx context.Context, s *server, configured string) error
 	}
 	r.host.Logf("opencode: started the server of profile %s in terminal %s", s.profile, s.terminal)
 	return nil
+}
+
+type userEnv map[string]string
+
+func (r *runtime) userEnv() userEnv {
+	user := userEnv{}
+	for _, entry := range append(os.Environ(), r.host.LoginEnv()...) {
+		if key, value, ok := strings.Cut(entry, "="); ok {
+			user[key] = value
+		}
+	}
+	return user
+}
+
+func (u userEnv) data() string {
+	return cmp.Or(u["XDG_DATA_HOME"], filepath.Join(u["HOME"], ".local", "share"))
+}
+
+func (u userEnv) state() string {
+	return cmp.Or(u["XDG_STATE_HOME"], filepath.Join(u["HOME"], ".local", "state"))
+}
+
+func (r *runtime) viewDirs(profile string) []string {
+	user := r.userEnv()
+	return []string{
+		"XDG_STATE_HOME=" + filepath.Join(r.profileDir(profile), "state"),
+		"MISE_STATE_DIR=" + cmp.Or(user["MISE_STATE_DIR"], filepath.Join(user.state(), "mise")),
+	}
+}
+
+func (r *runtime) bootstrap(ctx context.Context, dir, binary string) error {
+	db := filepath.Join(dir, "opencode.db")
+	if _, err := os.Stat(db); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	staging := filepath.Join(dir, "bootstrap")
+	if err := os.RemoveAll(staging); err != nil {
+		return err
+	}
+	if err := unixsock.EnsurePrivateDir(staging); err != nil {
+		return err
+	}
+	defer os.RemoveAll(staging)
+	address, err := os.OpenFile(filepath.Join(staging, "address.json"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	defer address.Close()
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return err
+	}
+	user := r.userEnv()
+	cmd := exec.Command(binary, "serve", "--stdio", "--hostname", "127.0.0.1", "--port", "0")
+	cmd.Dir = staging
+	cmd.Env = launchenv.MergeEnvironment(launchenv.MergeEnvironment(os.Environ(), r.host.LoginEnv()), []string{
+		"XDG_DATA_HOME=" + filepath.Join(staging, "data"),
+		"MISE_DATA_DIR=" + cmp.Or(user["MISE_DATA_DIR"], filepath.Join(user.data(), "mise")),
+		"AQUA_ROOT_DIR=" + cmp.Or(user["AQUA_ROOT_DIR"], filepath.Join(user.data(), "aquaproj-aqua")),
+		"OPENCODE_DB=" + filepath.Join(staging, "opencode.db"),
+		"OPENCODE_SERVER_PASSWORD=" + base64.RawURLEncoding.EncodeToString(secret),
+	})
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	refusal := &bytes.Buffer{}
+	cmd.Stdout, cmd.Stderr = address, refusal
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	exited := make(chan error, 1)
+	if !r.host.Life().Go("opencodeBootstrapWait", func() { exited <- cmd.Wait() }) {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		return errStopping
+	}
+	ctx, cancel := context.WithTimeout(ctx, serverStartLimit)
+	defer cancel()
+	for answered := false; !answered; {
+		select {
+		case err := <-exited:
+			return fmt.Errorf("OpenCode exited before it opened its database (%v): %s", err, lastLine(refusal.String()))
+		case <-ctx.Done():
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			<-exited
+			return fmt.Errorf("OpenCode did not open its database within %s: %w", serverStartLimit, ctx.Err())
+		case <-time.After(25 * time.Millisecond):
+		}
+		printed, err := os.ReadFile(filepath.Join(staging, "address.json"))
+		answered = err == nil && bytes.HasSuffix(printed, []byte("\n"))
+	}
+	_ = stdin.Close()
+	select {
+	case err := <-exited:
+		if err != nil {
+			return fmt.Errorf("OpenCode did not close its database cleanly (%v): %s", err, lastLine(refusal.String()))
+		}
+	case <-ctx.Done():
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		<-exited
+		return fmt.Errorf("OpenCode did not exit within %s after attn closed its input", serverStartLimit)
+	}
+	for _, suffix := range []string{"-wal", "-shm", ""} {
+		if err := os.Rename(filepath.Join(staging, "opencode.db"+suffix), db+suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+func lastLine(text string) string {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
 }
 
 func (r *runtime) await(ctx context.Context, s *server) (endpoint, error) {
@@ -242,8 +405,6 @@ func (r *runtime) await(ctx context.Context, s *server) (endpoint, error) {
 	}
 }
 
-// warm waits until a new server's model list stops growing: OpenCode loads its built-in providers first and the
-// configured ones after, so a launch or a model list right after a start would miss them.
 func (r *runtime) warm(ctx context.Context, at endpoint) {
 	deadline := time.Now().Add(serverWarmLimit)
 	listed, since := 0, time.Now()

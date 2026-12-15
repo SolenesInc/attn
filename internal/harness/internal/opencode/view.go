@@ -2,6 +2,7 @@ package opencode
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -18,12 +19,16 @@ import (
 )
 
 const (
-	linkKind = "opencode-server"
+	linkKind     = "opencode-server"
+	launchHeader = "X-Attn-Launch"
 	// maxParents is a tripwire: OpenCode nests a subagent one level under the conversation that started it.
 	maxParents = 8
 )
 
-var errStopping = errors.New("attn is stopping")
+var (
+	errStopping = errors.New("attn is stopping")
+	errStale    = errors.New("this report comes from an OpenCode interface attn has since relaunched")
+)
 
 type view struct {
 	terminal harness.TerminalID
@@ -31,8 +36,8 @@ type view struct {
 	socket   string
 	server   *http.Server
 	reports  sync.Mutex
-	// shows is the root conversation the view last showed, "" on OpenCode's home screen.
-	shows string
+	launch   string
+	shows    string
 }
 
 func (r *runtime) socketDir() string {
@@ -40,17 +45,49 @@ func (r *runtime) socketDir() string {
 	return filepath.Join("/tmp", "attn-oc-"+hex.EncodeToString(sum[:8]))
 }
 
-func (r *runtime) viewSocket(t harness.TerminalID) string {
+func viewKey(t harness.TerminalID) string {
 	sum := sha256.Sum256([]byte(t))
-	return filepath.Join(r.socketDir(), "v-"+hex.EncodeToString(sum[:8])+".sock")
+	return hex.EncodeToString(sum[:8])
+}
+
+func (r *runtime) viewSocket(t harness.TerminalID) string {
+	return filepath.Join(r.socketDir(), "v-"+viewKey(t)+".sock")
+}
+
+func (r *runtime) launchFile(t harness.TerminalID) string {
+	return filepath.Join(r.dir(), "launches", viewKey(t))
+}
+
+func (r *runtime) newLaunch(t harness.TerminalID) (string, error) {
+	secret := make([]byte, 16)
+	if _, err := rand.Read(secret); err != nil {
+		return "", err
+	}
+	launch := hex.EncodeToString(secret)
+	if err := unixsock.EnsurePrivateDir(filepath.Dir(r.launchFile(t))); err != nil {
+		return "", err
+	}
+	staging := r.launchFile(t) + ".new"
+	if err := os.WriteFile(staging, []byte(launch), 0o600); err != nil {
+		return "", err
+	}
+	return launch, os.Rename(staging, r.launchFile(t))
+}
+
+func (r *runtime) savedLaunch(t harness.TerminalID) string {
+	launch, err := os.ReadFile(r.launchFile(t))
+	if err != nil {
+		r.host.Logf("opencode: the launch of terminal %s is unknown (%v); its reports are dropped until it relaunches", t, err)
+	}
+	return string(launch)
 }
 
 // openView listens for the reports of the view observer in terminal t, whose launch shows conversation.
-func (r *runtime) openView(t harness.TerminalID, profile, conversation string) (string, error) {
+func (r *runtime) openView(t harness.TerminalID, profile, conversation, launch string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if v := r.views[t]; v != nil {
-		v.profile = profile
+		v.profile, v.launch = profile, launch
 		if conversation != "" {
 			v.shows = conversation
 		}
@@ -59,7 +96,7 @@ func (r *runtime) openView(t harness.TerminalID, profile, conversation string) (
 	if err := unixsock.EnsurePrivateDir(r.socketDir()); err != nil {
 		return "", err
 	}
-	v := &view{terminal: t, profile: profile, socket: r.viewSocket(t), shows: conversation}
+	v := &view{terminal: t, profile: profile, socket: r.viewSocket(t), launch: launch, shows: conversation}
 	listener, err := unixsock.ListenAtomically(v.socket)
 	if err != nil {
 		return "", fmt.Errorf("open the OpenCode view socket of terminal %s: %w", t, err)
@@ -89,6 +126,7 @@ func (r *runtime) closeView(t harness.TerminalID) (profile string, closed bool) 
 	}
 	_ = v.server.Close()
 	_ = os.Remove(v.socket)
+	_ = os.Remove(r.launchFile(t))
 	if err := r.host.Records().DeleteTerminalView(t); err != nil {
 		r.host.Logf("opencode: forget the view of terminal %s: %v", t, err)
 	}
@@ -110,6 +148,11 @@ func (r *runtime) report(v *view, w http.ResponseWriter, req *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	launch := req.Header.Get(launchHeader)
+	if !r.current(v, launch) {
+		http.Error(w, errStale.Error(), http.StatusConflict)
+		return
+	}
 	release, ok := r.host.Life().Hold("opencodeViewReport")
 	if !ok {
 		http.Error(w, errStopping.Error(), http.StatusServiceUnavailable)
@@ -117,7 +160,7 @@ func (r *runtime) report(v *view, w http.ResponseWriter, req *http.Request) {
 	}
 	defer release()
 	v.reports.Lock()
-	err := r.shown(context.Background(), v, shown)
+	err := r.shown(context.Background(), v, launch, shown)
 	v.reports.Unlock()
 	if err != nil {
 		r.host.Logf("opencode: the view of terminal %s: %v", v.terminal, err)
@@ -125,12 +168,18 @@ func (r *runtime) report(v *view, w http.ResponseWriter, req *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// shown follows the conversation a view moved to: a child shows its root, home shows none, and another root moves
-// the terminal's session to it.
-func (r *runtime) shown(ctx context.Context, v *view, shown route) error {
+func (r *runtime) current(v *view, launch string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.views[v.terminal] == v && launch != "" && v.launch == launch
+}
+
+func (r *runtime) shown(ctx context.Context, v *view, launch string, shown route) error {
 	if shown.Type != "session" || shown.SessionID == "" {
 		r.mu.Lock()
-		v.shows = ""
+		if v.launch == launch {
+			v.shows = ""
+		}
 		r.mu.Unlock()
 		return nil
 	}
@@ -151,7 +200,7 @@ func (r *runtime) shown(ctx context.Context, v *view, shown route) error {
 		return fmt.Errorf("read conversation %s: %w", shown.SessionID, err)
 	}
 	r.mu.Lock()
-	if r.views[v.terminal] != v || v.shows == info.ID {
+	if r.views[v.terminal] != v || v.launch != launch || v.shows == info.ID {
 		r.mu.Unlock()
 		return nil
 	}
