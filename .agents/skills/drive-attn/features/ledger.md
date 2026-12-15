@@ -142,7 +142,7 @@ Preconditions:
 
 - Wire: `native/crates/attn-app/tests/wire/ledger.rs`, `native/crates/attn-app/tests/wire/ledger/`, `internal/daemon/session_ledger_wire_test.go`, `internal/daemon/session_ledger_ws_wire_test.go`, `internal/daemon/session_reopen_wire_test.go`, `internal/daemon/session_close_wire_test.go`, `internal/daemon/session_recovery_wire_test.go`, `internal/daemon/rename_wire_test.go`, `internal/daemon/session_transcript_wire_test.go`, `internal/daemon/conversation_wire_test.go`, `internal/daemon/conversation_keep_wire_test.go`, `internal/daemon/conversation_ledger_wire_test.go`, `internal/daemon/shared_conversation_wire_test.go`, `scripts/verify-conversation-moves.sh`.
 - Stack: `cmd/attnd/fork_offer_outpost_stack_test.go`, `cmd/attnd/session_recovery_stack_test.go`, `cmd/attnd/session_recovered_evidence_stack_test.go`, `cmd/attnd/session_transcript_stack_test.go`, `cmd/attnd/conversation_keep_stack_test.go`, `cmd/attnd/crew_day_transcript_stack_test.go`, `cmd/attnd/session_reopen_outpost_stack_test.go`, `scripts/verify-outpost-ledger-resume.sh`.
-- Wire: `internal/daemon/session_ledger_wire_test.go`, `internal/daemon/conversation_ledger_wire_test.go`.
+- Scenario: `native-codex-shared`, which covers hidden sessions in the ledger and conversation moves.
 
 ## Gotchas
 

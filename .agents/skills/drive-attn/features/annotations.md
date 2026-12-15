@@ -28,7 +28,7 @@ the user said about it.
 - In a seed tile or review prose (`native/crates/attn-app/src/markdown/annotating.rs`): select text, then press Delete, Comment, Quick label, or a label's emoji on the toolbar (or type straight into a comment). In a plain markdown tile, a folder editor tile, or fullscreen Notebook, select text for the cursor-anchored toolbar beside the selection, where **Comment** opens an inline popover right next to the anchor (see [notebook.md](notebook.md)).
 - The tile header (`native/crates/attn-app/src/markdown/sending.rs`): "Overall note", "Notes <n>", which opens the "Review notes" list, the send button ("Send <n>" to the bound session, or "Note on seed <n>"; "Review <n>" on a review document, which opens the send sheet ([markdown.md](markdown.md))), and "Change annotation destination" with its menu of this profile's live sessions (current desktop first).
 - Where people see what agents do: the batch arrives in the agent's conversation as the user's message, and the agent's reply follows in its terminal.
-- Palette commands `notebook-comment` ("Add comment on selection") and `notebook-choose-agent` ("Choose the note's agent"), which run the actions `notebook.comment` and `notebook.chooseAgent` (`Ctrl+Alt+/` and `Ctrl+Alt+Shift+T` on Linux; `native/crates/attn-app/src/palette/commands.rs`).
+- Palette commands `notebook-comment` ("Add comment on selection") and `notebook-choose-agent` ("Choose the note's agent"), which run the actions `notebook.comment` and `notebook.chooseAgent` (⌘⌥/ and ⌘⌥T on macOS, `Ctrl+Alt+/` and `Ctrl+Alt+Shift+T` on Linux; `native/crates/attn-app/src/palette/commands.rs`).
 
 ### Agents
 

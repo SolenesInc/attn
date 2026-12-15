@@ -7,7 +7,7 @@ the active tile on the current desktop at once, before the agent starts. Reload
 restarts the agent in the same tile on the same conversation. Close ends the
 session for good, with a reason, and keeps the session's row in the ledger.
 When an agent stops without quitting cleanly, its tile keeps the last screen
-and offers Resume. When an agent quits cleanly, attn closes the session.
+with no Resume button yet. When an agent quits cleanly, attn closes the session.
 
 ## Sub-features
 
@@ -19,7 +19,7 @@ and offers Resume. When an agent quits cleanly, attn closes the session.
 - `reload`: interrupt and restart an agent in place on the same conversation, model, effort and permission mode.
 - `close`: close a session for good with a reason. attn refuses to close the chief or a crew member.
 - `close-compact`: `attn agent close --self --compact` waits for the caller's turn to end, compacts the conversation through the Claude mod or the shared Codex app server, then closes. Nothing the user types or sends stops the close, a note sent while the compact runs is refused saying the session is closing, a compact that meets a running turn retries when the harness reports the turn's end, background work the agent leaves running does not hold the close, and a compact that fails or is skipped still closes with a reason that says so. An ask opened before the compact has an outcome, which the close would leave with no agent, keeps the session open (`ask-keeps-session-open` in [asks.md](asks.md)). The Claude mod and shared Codex also work on an outpost: the tests in `cmd/attnd/claude_compact_outpost_stack_test.go` drive both. Every other session is refused, saying why.
-- `stopped-tile`: an agent that stops without a clean quit keeps its last screen on its tile, with Resume and Close.
+- `stopped-tile`: an agent that stops without a clean quit keeps its last screen on its tile, ending with `[Process exited with code <code>]`. The app has no Resume or Close button on the tile yet.
 - `clean-quit`: when a process quits cleanly, attn closes its session into the ledger.
 - `launch-failure`: a spawn the daemon refuses before placing it, such as one that names a harness attn lacks, registers no session. A start that fails after its tile is placed stays on its tile until Retry, Change… or Close (`launch-tile`).
 - `session-title`: a background model names a new session from its first prompt.

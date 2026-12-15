@@ -43,7 +43,7 @@ queue bar's contents too. The sidebar has no header.
 
 ### Agents
 
-None. Agents change what the sidebar shows without driving it: `attn session rename` sets the name a row shows ([ledger.md](ledger.md)), and `attn callout` can point at the `sidebar`, `home`, `commands`, `garden`, `desktops`, `queue` and `crew` anchors ([callouts.md](callouts.md)).
+None. Agents change what the sidebar shows without driving it: `attn session rename` sets the name a row shows ([ledger.md](ledger.md)), and `attn callout` can point at the `sidebar`, `home`, `commands`, `garden`, `desktops`, `queue`, `crew`, `asks` and `settings-button` anchors ([callouts.md](callouts.md)).
 
 ## Driving it
 
