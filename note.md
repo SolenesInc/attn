@@ -1,0 +1,1 @@
+Feature map audit at bda643bf2: corrected 19 drive-attn feature files where claims no longer matched source or a live instance (stale paths and test pointers, Linux and macOS chords, phone api range, crew create needing --agent, delegate --chat and --repo, shared Codex per-machine install ids, attn-map prompt paths and rows). Map text only; no product code changed.
