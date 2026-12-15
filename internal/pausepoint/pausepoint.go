@@ -28,6 +28,7 @@ const (
 	PtyHostPromoted           = "pty-host-promoted"
 	PtyWaitBlock              = "pty-wait-block"
 	BusAnnounce               = "bus-announce"
+	GardenCommitAnnouncing    = "garden-commit-announcing"
 	BusEventHandled           = "bus-event-handled"
 	BusProducersReading       = "bus-producers-reading"
 	DocumentQueryReading      = "document-query-reading"

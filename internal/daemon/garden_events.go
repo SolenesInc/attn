@@ -14,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/garden/events"
 	"github.com/victorarias/attn/internal/inbox"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/who"
@@ -43,6 +44,7 @@ func (d *Daemon) announceGardenCommit(seqs []int64) {
 	if d == nil {
 		return
 	}
+	pausepoint.At(pausepoint.GardenCommitAnnouncing)
 	d.coalesceSnapshots(func() {
 		if d.eventBus != nil {
 			d.eventBus.Announce()

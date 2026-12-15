@@ -7,6 +7,7 @@ import (
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/garden"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -77,6 +78,35 @@ func TestGardenPushSendsOnlyWhatChanged(t *testing.T) {
 	changed = nextGardenChange(app)
 	if len(changed.Seeds) != 1 || changed.Seeds[0].ID != newest || changed.Seeds[0].Body != "second body" {
 		t.Fatalf("the change after a body edit carries %+v, want the new body", changed.Seeds)
+	}
+}
+
+func TestGardenPushSendsOneChangeForAWriteAnotherPublishAnnounces(t *testing.T) {
+	w := newWorld(t)
+	cli := w.Client()
+	seed := plantSeedAs(t, cli, "", "overtaken")
+	app := w.App()
+
+	announcing := w.PauseAt(pausepoint.GardenCommitAnnouncing)
+	parked := make(chan error, 1)
+	go func() {
+		_, err := cli.SeedTransition("", seed, "park", "later", false, client.SeedTransitionOptions{})
+		parked <- err
+	}()
+	announcing.Await()
+	app.Send(protocol.MuteAuthorMessage{Cmd: protocol.CmdMuteAuthor, Author: "octocat"})
+	_ = busStatus(t, app)
+	announcing.Release()
+	if err := <-parked; err != nil {
+		t.Fatal(err)
+	}
+	if changed := nextGardenChange(app); len(changed.Seeds) != 1 || changed.Seeds[0].Status != "parked" {
+		t.Fatalf("the change after a park carries %+v, want the parked seed", changed.Seeds)
+	}
+
+	lifeMove(t, cli, "", seed, "replant", "", "")
+	if changed := nextGardenChange(app); len(changed.Seeds) != 1 || changed.Seeds[0].Status != "planted" {
+		t.Fatalf("the change after a replant carries %+v, want the replanted seed: the park sent more than one change", changed.Seeds)
 	}
 }
 
