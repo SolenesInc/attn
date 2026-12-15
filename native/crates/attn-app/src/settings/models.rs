@@ -91,7 +91,7 @@ pub(super) fn discover(state: &mut State, tx: &mut Tx) -> bool {
         .map(|a| (a.harness.id.clone(), a.kind))
         .collect();
     (wanted.into_iter()).fold(false, |asked, (id, kind)| {
-        asked | catalogs::discover_at(state, "", &id, kind, false, tx)
+        asked | catalogs::discover_at(state, "", true, &id, kind, false, tx)
     })
 }
 
@@ -296,7 +296,14 @@ fn default_name(
 
 fn adapter_block(state: &State, adapter: &Adapter, entries: &[TierOverride], t: &Tokens) -> Block {
     let discovery = adapter.discovery;
-    let found = catalogs::at(state, "", &adapter.harness.id, adapter.kind, discovery);
+    let found = catalogs::at(
+        state,
+        "",
+        true,
+        &adapter.harness.id,
+        adapter.kind,
+        discovery,
+    );
     let models: &[HarnessModel] = found.catalog.map_or(&[], |c| c.models.as_slice());
     let key = adapter.key();
     let title = adapter.title();
@@ -326,7 +333,7 @@ fn adapter_block(state: &State, adapter: &Adapter, entries: &[TierOverride], t: 
                     "Refresh",
                     t,
                     move |state, tx| {
-                        catalogs::discover_at(state, "", &id, kind, true, tx);
+                        catalogs::discover_at(state, "", true, &id, kind, true, tx);
                     },
                 ))
                 .build(),

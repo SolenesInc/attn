@@ -71,10 +71,12 @@ fn change_settings(world: &mut World, settings: &[(&str, &str)]) {
 }
 
 fn discovered(world: &World) -> Vec<String> {
-    world
-        .daemon
-        .sent_of("harness_models")
-        .iter()
+    let asked = world.daemon.sent_of("harness_models");
+    assert!(
+        asked.iter().all(|r| r["machine_models"] == true),
+        "the tier overrides every profile shares pick from the machine's own models: {asked:?}"
+    );
+    (asked.iter())
         .map(|r| r["harness"].as_str().unwrap_or_default().to_owned())
         .collect()
 }

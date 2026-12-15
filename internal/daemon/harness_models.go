@@ -247,7 +247,11 @@ func (d *Daemon) handleHarnessModels(client *wsClient, msg *protocol.HarnessMode
 		d.sendToClient(client, result)
 		return
 	}
-	catalog, err := d.harnessModels(context.Background(), modelScope{profile: client.selectedProfile(), harness: strings.TrimSpace(msg.Harness), kind: msg.Kind}, protocol.Deref(msg.Refresh))
+	scope := modelScope{harness: strings.TrimSpace(msg.Harness), kind: msg.Kind}
+	if !protocol.Deref(msg.MachineModels) {
+		scope.profile = client.selectedProfile()
+	}
+	catalog, err := d.harnessModels(context.Background(), scope, protocol.Deref(msg.Refresh))
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error() + ". Refresh models after fixing the harness.")
 	} else {

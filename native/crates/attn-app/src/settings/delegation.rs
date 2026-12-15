@@ -344,7 +344,9 @@ pub(super) fn wanted(state: &State) -> Vec<(String, bool)> {
     };
     let mut wanted: Vec<(String, bool)> = Vec::new();
     for harness in table::harnesses_routed(preferences) {
-        if super::catalogs::asked(state, &harness) && !wanted.iter().any(|(h, _)| *h == harness) {
+        if super::catalogs::asked(state, true, &harness)
+            && !wanted.iter().any(|(h, _)| *h == harness)
+        {
             wanted.push((harness, true));
         }
     }

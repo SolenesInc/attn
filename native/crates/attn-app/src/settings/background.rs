@@ -229,6 +229,7 @@ fn read_route(state: &State, id: &str) -> Option<(Route, Rules)> {
                     require_available: true,
                     tier: Some("light"),
                     one_shot: true,
+                    machine: true,
                     ..Rules::default()
                 },
             ))

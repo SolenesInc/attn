@@ -291,7 +291,7 @@ func (d *Daemon) readAgentCatalog(ctx context.Context, msg protocol.AgentCatalog
 
 func (d *Daemon) handleAgentCatalogWS(client *wsClient, msg *protocol.AgentCatalogMessage) {
 	msg.ProfileID = nil
-	if profile := client.selectedProfile(); profile != "" {
+	if profile := client.selectedProfile(); profile != "" && !protocol.Deref(msg.MachineModels) {
 		msg.ProfileID = &profile
 	}
 	d.life.Go("handleAgentCatalogWS", func() {

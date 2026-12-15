@@ -107,6 +107,9 @@ impl From<&attn_protocol::Harness> for RouteHarness {
 pub(crate) struct Rules {
     /// The machine whose models the route picks from; empty is the home.
     pub(crate) host: String,
+    /// The route is a setting every profile shares, so it picks from the machine's own models,
+    /// as its save checks them, not the selected profile's.
+    pub(crate) machine: bool,
     pub(crate) harnesses: Vec<RouteHarness>,
     pub(crate) allow_none: bool,
     pub(crate) fixed_harness: bool,
@@ -256,7 +259,14 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
     let inherited_model = inherited.map_or("", |i| i.model.as_str());
     let harness = rules.harnesses.iter().find(|h| h.id == effective);
     let discovered = harness.map_or_else(Discovered::default, |h| {
-        catalogs::at(state, &rules.host, &h.id, h.kind(), h.discovery)
+        catalogs::at(
+            state,
+            &rules.host,
+            rules.machine,
+            &h.id,
+            h.kind(),
+            h.discovery,
+        )
     });
     let catalog: Option<&Catalog> = discovered.catalog;
     let pins_unavailable = rules.require_available && !harness.is_some_and(|h| h.available);
@@ -645,7 +655,14 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
         if cannot_install && h.id != stored.harness {
             continue;
         }
-        let discovered = catalogs::at(state, &rules.host, &h.id, h.kind(), h.discovery);
+        let discovered = catalogs::at(
+            state,
+            &rules.host,
+            rules.machine,
+            &h.id,
+            h.kind(),
+            h.discovery,
+        );
         rows.push(SourceRow {
             alone: !rules.model_required
                 && (!h.model_pin
@@ -775,7 +792,15 @@ fn stored_provider(state: &State, rules: &Rules, value: &Route) -> Option<Served
     let discovery =
         crate::harness::catalog::new_session_options(entry).is_some_and(|o| o.discovery);
     let kind = crate::harness::catalog::new_session_kind(entry);
-    let catalog = catalogs::at(state, &rules.host, &entry.id, kind, discovery).catalog?;
+    let catalog = catalogs::at(
+        state,
+        &rules.host,
+        rules.machine,
+        &entry.id,
+        kind,
+        discovery,
+    )
+    .catalog?;
     let id = (catalog.models.iter())
         .find(|m| m.id == value.model && !m.provider.is_empty())?
         .provider
@@ -1585,14 +1610,28 @@ pub(crate) fn badge(state: &State, t: &Tokens, value: &Route) -> El {
 
 /// The harnesses whose models the page's chips and the open picker want discovered, and the
 /// providers of their chat harnesses, which the chips name.
-pub(crate) fn discover_wanted(state: &mut State, wanted: Vec<(String, bool)>, tx: &mut Tx) -> bool {
+/// `machine` reads the machine's own catalogs, for a page of settings every profile shares.
+pub(crate) fn discover_wanted(
+    state: &mut State,
+    machine: bool,
+    wanted: Vec<(String, bool)>,
+    tx: &mut Tx,
+) -> bool {
     let mut asked = false;
     if let Some(p) = picker(state)
         && let Some((_, rules)) = (p.target.read)(state, &p.target.id)
     {
         for h in &rules.harnesses {
             if h.discovery {
-                asked |= catalogs::discover_at(state, &rules.host, &h.id, h.kind(), false, tx);
+                asked |= catalogs::discover_at(
+                    state,
+                    &rules.host,
+                    rules.machine,
+                    &h.id,
+                    h.kind(),
+                    false,
+                    tx,
+                );
             }
             let at = harness_at(&rules, &h.id);
             if h.chat && state.window.accounts.listed(&at).is_none() {
@@ -1602,7 +1641,7 @@ pub(crate) fn discover_wanted(state: &mut State, wanted: Vec<(String, bool)>, tx
     }
     for (id, discovery) in wanted {
         if discovery {
-            asked |= catalogs::discover(state, &id, false, tx);
+            asked |= catalogs::discover(state, machine, &id, false, tx);
         }
         let chat = crate::harness::catalog::launch_kind(&state.facts.harnesses, &id).as_deref()
             == Some(crate::harness::catalog::CHAT_KIND);
@@ -1618,13 +1657,16 @@ pub(crate) fn discover_wanted(state: &mut State, wanted: Vec<(String, bool)>, tx
 }
 
 /// The machine and harness whose models a field chip of `target` discovers.
-pub(crate) fn wanted_at(state: &State, target: &Target) -> Option<(String, String, &'static str)> {
+pub(crate) fn wanted_at(
+    state: &State,
+    target: &Target,
+) -> Option<(String, bool, String, &'static str)> {
     let (value, rules) = (target.read)(state, &target.id)?;
     let h = rules
         .harnesses
         .iter()
         .find(|h| h.id == value.harness && h.discovery)?;
-    Some((rules.host, h.id.clone(), h.kind()))
+    Some((rules.host, rules.machine, h.id.clone(), h.kind()))
 }
 
 /// The harnesses a field chip of `target` discovers.
@@ -1701,6 +1743,7 @@ fn refresh_catalogs(state: &mut State, tx: &mut Tx) {
             catalogs::discover_at(
                 state,
                 &rules.host,
+                rules.machine,
                 &h.id,
                 h.kind(),
                 !rules.model_required,

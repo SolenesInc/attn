@@ -325,6 +325,7 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
                 crate::settings::discover_models_at(
                     state,
                     &harness.host,
+                    false,
                     &harness.agent,
                     crate::harness::catalog::CHAT_KIND,
                     true,

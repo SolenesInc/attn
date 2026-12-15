@@ -44,7 +44,7 @@ pub(crate) struct Entry {
 
 #[derive(Default)]
 pub(crate) struct Catalogs {
-    entries: HashMap<(String, String, &'static str), Entry>,
+    entries: HashMap<(String, String, &'static str, bool), Entry>,
     /// Rises each time the tier overrides change: every catalog is discovered again.
     generation: u64,
     overrides: Option<String>,
@@ -79,10 +79,12 @@ fn kind_of(state: &State, harness: &str) -> &'static str {
     )
 }
 
-/// The catalog of `harness` in a session of `kind` on `host` as discovered now.
+/// The catalog of `harness` in a session of `kind` on `host` as discovered now: the selected
+/// profile's, or the machine's own when `machine`, for a setting every profile shares.
 pub(crate) fn at<'a>(
     state: &'a State,
     host: &str,
+    machine: bool,
     harness: &str,
     kind: &'static str,
     discovery: bool,
@@ -91,13 +93,12 @@ pub(crate) fn at<'a>(
         return Discovered::default();
     }
     let exec = executable(state, host, harness, kind);
-    match state
-        .window
-        .settings
-        .catalogs
-        .entries
-        .get(&(host.to_owned(), harness.to_owned(), kind))
-    {
+    match state.window.settings.catalogs.entries.get(&(
+        host.to_owned(),
+        harness.to_owned(),
+        kind,
+        machine,
+    )) {
         Some(entry) if entry.executable == exec => Discovered {
             catalog: entry.catalog.as_ref(),
             loading: entry.loading,
@@ -132,15 +133,23 @@ pub(super) fn rediscover(state: &mut State) {
 
 /// Discovers the models of a new session of `harness` on the home unless its catalog for this
 /// executable is here or on its way; `refresh` asks the harness again. Whether it asked.
-pub(crate) fn discover(state: &mut State, harness: &str, refresh: bool, tx: &mut Tx) -> bool {
+pub(crate) fn discover(
+    state: &mut State,
+    machine: bool,
+    harness: &str,
+    refresh: bool,
+    tx: &mut Tx,
+) -> bool {
     let kind = kind_of(state, harness);
-    discover_at(state, "", harness, kind, refresh, tx)
+    discover_at(state, "", machine, harness, kind, refresh, tx)
 }
 
-/// As `discover`, for `harness` in a session of `kind` on `host`.
+/// As `discover`, for `harness` in a session of `kind` on `host`, from the machine's own catalog
+/// when `machine`.
 pub(crate) fn discover_at(
     state: &mut State,
     host: &str,
+    machine: bool,
     harness: &str,
     kind: &'static str,
     refresh: bool,
@@ -150,7 +159,7 @@ pub(crate) fn discover_at(
         return false;
     }
     let exec = executable(state, host, harness, kind);
-    let key = (host.to_owned(), harness.to_owned(), kind);
+    let key = (host.to_owned(), harness.to_owned(), kind, machine);
     let catalogs = &mut state.window.settings.catalogs;
     let generation = catalogs.generation;
     let existing = catalogs.entries.get(&key);
@@ -206,6 +215,7 @@ pub(crate) fn discover_at(
                 harness: id,
                 kind: kind.to_owned(),
                 refresh: refresh.then_some(true),
+                machine_models: machine.then_some(true),
                 ..HarnessModelsMessage::new()
             },
             move |state, answer, _: &mut Tx| settle(state, home_catalog(answer)),
@@ -220,6 +230,7 @@ pub(crate) fn discover_at(
                 models_kind: Some(kind.to_owned()),
                 refresh_models: refresh.then_some(true),
                 request_id: Some(request_id),
+                machine_models: machine.then_some(true),
                 ..AgentCatalogMessage::new()
             },
             move |state, answer, _: &mut Tx| settle(state, machine_catalog(answer)),
@@ -257,10 +268,11 @@ fn machine_catalog(answer: Answer) -> Result<Catalog, String> {
 
 /// Whether discovery of `harness` has run in this process, so a picker opened over it follows a
 /// new executable.
-pub(crate) fn asked(state: &State, harness: &str) -> bool {
+pub(crate) fn asked(state: &State, machine: bool, harness: &str) -> bool {
     state.window.settings.catalogs.entries.contains_key(&(
         String::new(),
         harness.to_owned(),
         kind_of(state, harness),
+        machine,
     ))
 }

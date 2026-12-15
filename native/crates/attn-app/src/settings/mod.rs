@@ -69,7 +69,7 @@ pub(crate) fn discovered_models<'a>(
     kind: &'static str,
     discovery: bool,
 ) -> &'a [attn_protocol::HarnessModel] {
-    catalogs::at(state, host, harness, kind, discovery)
+    catalogs::at(state, host, false, harness, kind, discovery)
         .catalog
         .map_or(&[], |c| c.models.as_slice())
 }
@@ -138,17 +138,17 @@ pub(crate) fn crew_poll(state: &mut State, tx: &mut Tx) -> bool {
             let h = rules.harnesses.iter().find(|h| h.id == harness)?;
             Some((h.id.clone(), h.discovery))
         });
-    route::discover_wanted(state, wanted.into_iter().collect(), tx)
+    route::discover_wanted(state, false, wanted.into_iter().collect(), tx)
 }
 
 /// While the Chief's setup shows: discovers the models of `wanted`.
 pub(crate) fn chief_poll(state: &mut State, wanted: Option<(String, bool)>, tx: &mut Tx) -> bool {
-    route::discover_wanted(state, wanted.into_iter().collect(), tx)
+    route::discover_wanted(state, false, wanted.into_iter().collect(), tx)
 }
 
 /// Asks `harness` for its models again.
 pub(crate) fn rediscover_models(state: &mut State, harness: &str, tx: &mut Tx) {
-    catalogs::discover(state, harness, true, tx);
+    catalogs::discover(state, false, harness, true, tx);
 }
 
 /// The text fields the dialog shows, each the daemon setting it edits, and whether its value
@@ -258,15 +258,15 @@ fn refresh(state: &mut State, tx: &mut Tx) -> bool {
 
 /// Discovers the models of the harnesses chips outside the dialog show.
 pub(crate) fn discover_routes(state: &mut State, targets: &[RouteTarget], tx: &mut Tx) -> bool {
-    let wanted: Vec<(String, String, &'static str)> = targets
+    let wanted: Vec<(String, bool, String, &'static str)> = targets
         .iter()
         .filter_map(|target| route::wanted_at(state, target))
         .collect();
     let mut asked = false;
-    for (host, harness, kind) in wanted {
-        asked |= catalogs::discover_at(state, &host, &harness, kind, false, tx);
+    for (host, machine, harness, kind) in wanted {
+        asked |= catalogs::discover_at(state, &host, machine, &harness, kind, false, tx);
     }
-    asked | route::discover_wanted(state, Vec::new(), tx)
+    asked | route::discover_wanted(state, false, Vec::new(), tx)
 }
 
 /// Has the page brought up to date before the next frame.
@@ -448,13 +448,13 @@ fn discover(state: &mut State, tx: &mut Tx) -> bool {
     if state.window.settings.section == Section::Models {
         return models::discover(state, tx);
     }
-    let wanted = match state.window.settings.section {
-        Section::Agents => agents::wanted(state),
-        Section::BackgroundAgents => background::wanted(state),
-        Section::Delegation => delegation::wanted(state),
-        _ => Vec::new(),
+    let (machine, wanted) = match state.window.settings.section {
+        Section::Agents => (false, agents::wanted(state)),
+        Section::BackgroundAgents => (true, background::wanted(state)),
+        Section::Delegation => (true, delegation::wanted(state)),
+        _ => (false, Vec::new()),
     };
-    route::discover_wanted(state, wanted, tx)
+    route::discover_wanted(state, machine, wanted, tx)
 }
 
 /// Runs the settings actions a key or the palette can ask for.

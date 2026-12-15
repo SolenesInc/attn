@@ -183,6 +183,7 @@ fn harness_rules(state: &State, kind: Option<&str>) -> Rules {
             })
             .collect(),
         allow_none: true,
+        machine: true,
         ..Rules::default()
     }
 }

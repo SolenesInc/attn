@@ -352,10 +352,12 @@ fn loads(world: &World) -> usize {
 }
 
 fn models_asked(world: &World) -> Vec<String> {
-    world
-        .daemon
-        .sent_of("harness_models")
-        .iter()
+    let asked = world.daemon.sent_of("harness_models");
+    assert!(
+        asked.iter().all(|r| r["machine_models"] == true),
+        "roles, stored once for every profile, pick from the machine's own models: {asked:?}"
+    );
+    (asked.iter())
         .map(|r| r["harness"].as_str().unwrap_or_default().to_owned())
         .collect()
 }

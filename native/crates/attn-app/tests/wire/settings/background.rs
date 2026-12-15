@@ -375,6 +375,11 @@ fn the_light_model_is_preselected_for_a_cli_and_for_a_chat_harness_provider() {
     open_route(&mut world, "Session activity model");
     preview_harness(&mut world, "Claude");
     assert_eq!(active(&world).as_deref(), Some("Haiku 5.5"));
+    let asked = world.daemon.sent_of("harness_models");
+    assert!(
+        !asked.is_empty() && asked.iter().all(|r| r["machine_models"] == true),
+        "the activity model every profile shares picks from the catalog its save checks: {asked:?}"
+    );
     pick_model(&mut world, "Haiku 5.5");
     assert_eq!(
         writes(&world).last().unwrap().1,
