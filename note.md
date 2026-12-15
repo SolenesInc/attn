@@ -1,0 +1,1 @@
+The sidebar's open agent list now groups agents by role: Crew, Orchestrators, Builders, Pathfinders, Prototypers, other roles and plain sessions. Each heading shows a count and folds on click, and a folded section stays folded after a restart. Crew members and the Chief now appear in the list too. The desktop sidebar is unchanged.
