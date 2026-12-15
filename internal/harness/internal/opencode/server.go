@@ -71,6 +71,8 @@ type server struct {
 	ensureMu sync.Mutex
 	mu       sync.Mutex
 	at       endpoint
+	// unfollow stops the follower of the server at at.
+	unfollow context.CancelFunc
 }
 
 func (s *server) endpoint() (endpoint, bool) {
@@ -83,6 +85,33 @@ func (s *server) set(at endpoint) {
 	s.mu.Lock()
 	s.at = at
 	s.mu.Unlock()
+}
+
+// connected records the server answering at at and follows its events for the profile's sessions. The follower of a
+// server that died ends the turns it held when it finds the server gone.
+func (r *runtime) connected(s *server, at endpoint) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.at = at
+	if s.profile == machineScope {
+		return
+	}
+	ctx, cancel := context.WithCancel(r.host.Life().Context())
+	s.unfollow = cancel
+	if !r.host.Life().Go("opencodeServerEvents", func() { r.follow(ctx, s, at) }) {
+		cancel()
+	}
+}
+
+// released forgets the server it stopped, whose sessions are gone, so its follower reports nothing.
+func (s *server) released() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.at = endpoint{}
+	if s.unfollow != nil {
+		s.unfollow()
+		s.unfollow = nil
+	}
 }
 
 func (r *runtime) dir() string { return filepath.Join(r.host.DataDir(), "opencode") }
@@ -161,7 +190,7 @@ func (r *runtime) live(ctx context.Context, s *server) (endpoint, bool, error) {
 		return endpoint{}, false, fmt.Errorf("the OpenCode server of profile %s does not answer: %w", s.profile, err)
 	}
 	r.terminals.Adopt(ctx, s.terminal)
-	s.set(at)
+	r.connected(s, at)
 	return at, true, nil
 }
 
@@ -383,7 +412,7 @@ func (r *runtime) await(ctx context.Context, s *server) (endpoint, error) {
 		at, err := r.readEndpoint(s.profile)
 		if err == nil {
 			if err = verify(ctx, at); err == nil {
-				s.set(at)
+				r.connected(s, at)
 				r.warm(ctx, at)
 				return at, nil
 			}
@@ -475,7 +504,7 @@ func (r *runtime) release(profile string) {
 		r.host.Logf("opencode: stop the server of profile %s: %v", profile, err)
 		return
 	}
-	s.set(endpoint{})
+	s.released()
 	r.host.Logf("opencode: stopped the server of profile %s; nothing uses it", profile)
 }
 

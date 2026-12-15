@@ -57,6 +57,9 @@ type OpenCodeSession struct {
 	} `json:"location"`
 	Metadata map[string]string `json:"metadata"`
 	Messages []OpenCodeMessage `json:"messages,omitempty"`
+	Title    string            `json:"title,omitempty"`
+	Cost     float64           `json:"cost"`
+	Tokens   openCodeTokens    `json:"tokens"`
 }
 
 type openCodeFork struct {
@@ -67,6 +70,11 @@ type OpenCodeMessage struct {
 	ID        string `json:"id"`
 	Text      string `json:"text"`
 	Synthetic bool   `json:"synthetic,omitempty"`
+	// Type is user, synthetic, assistant, compaction or idle, the end of a turn with its Outcome.
+	Type    string          `json:"type,omitempty"`
+	Outcome string          `json:"outcome,omitempty"`
+	Error   json.RawMessage `json:"error,omitempty"`
+	Created int64           `json:"created,omitempty"`
 }
 
 // ReadOpenCodeDB reads the database a fake OpenCode server keeps at path.
@@ -95,10 +103,11 @@ type openCodeServer struct {
 	mu       sync.Mutex
 	booted   bool
 	db       OpenCodeDB
+	live     openCodeLive
 }
 
 func runOpenCodeServer() int {
-	s := &openCodeServer{path: os.Getenv("OPENCODE_DB"), password: os.Getenv("OPENCODE_SERVER_PASSWORD")}
+	s := &openCodeServer{path: os.Getenv("OPENCODE_DB"), password: os.Getenv("OPENCODE_SERVER_PASSWORD"), live: newOpenCodeLive()}
 	if s.path == "" || s.password == "" {
 		fmt.Fprintln(os.Stderr, "fake opencode serve: OPENCODE_DB and OPENCODE_SERVER_PASSWORD are required")
 		return 1
@@ -157,6 +166,10 @@ func (s *openCodeServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	if req.Method == http.MethodGet && req.URL.Path == "/api/event" {
+		s.events(w, req)
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.booted {
@@ -190,7 +203,7 @@ func (s *openCodeServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
-	case req.Method == http.MethodGet && len(parts) == 2 && parts[0] == "session":
+	case req.Method == http.MethodGet && len(parts) == 2 && parts[0] == "session" && parts[1] != "active":
 		session := s.db.Sessions[parts[1]]
 		if session == nil {
 			http.NotFound(w, req)
@@ -200,7 +213,7 @@ func (s *openCodeServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	case req.Method == http.MethodPost && len(parts) == 3 && parts[0] == "session" && (parts[2] == "synthetic" || parts[2] == "prompt"):
 		s.message(w, req, parts[1], parts[2] == "synthetic")
 	default:
-		http.NotFound(w, req)
+		s.serveTurns(w, req, path, parts)
 	}
 }
 
@@ -234,7 +247,11 @@ func (s *openCodeServer) create(w http.ResponseWriter, req *http.Request) {
 	if in.Metadata == nil {
 		in.Metadata = map[string]string{}
 	}
+	if len(in.Model) == 0 {
+		in.Model = json.RawMessage(`{"providerID":"fakeprov","id":"fake-small"}`)
+	}
 	s.db.Sessions[in.ID] = &in
+	s.publish("session.created", map[string]any{"sessionID": in.ID, "parentID": in.ParentID})
 	if err := s.save(); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -248,31 +265,44 @@ func (s *openCodeServer) message(w http.ResponseWriter, req *http.Request, id st
 		http.NotFound(w, req)
 		return
 	}
-	var in OpenCodeMessage
+	var in struct {
+		OpenCodeMessage
+		Resume   bool   `json:"resume"`
+		Delivery string `json:"delivery"`
+	}
 	if err := json.NewDecoder(req.Body).Decode(&in); err != nil || !strings.HasPrefix(in.ID, "msg") {
 		http.Error(w, "bad message", http.StatusBadRequest)
 		return
 	}
-	for _, m := range session.Messages {
-		if m.ID == in.ID {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-	}
-	in.Synthetic = synthetic
-	session.Messages = append(session.Messages, in)
-	if err := s.save(); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if s.holds(session, in.ID) {
+		writeData(w, map[string]string{"id": in.ID})
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	m := in.OpenCodeMessage
+	m.Synthetic, m.Type = synthetic, "user"
+	if synthetic {
+		m.Type = "synthetic"
+	}
+	if !in.Resume {
+		m.Created = s.live.now()
+		session.Messages = append(session.Messages, m)
+		if err := s.save(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeData(w, map[string]string{"id": in.ID})
+		return
+	}
+	s.take(id, m, in.Delivery)
+	writeData(w, map[string]string{"id": in.ID})
 }
 
 // runOpenCodeTUI is OpenCode's interface attached to a server: it shows a conversation and reports each screen to
 // the view observer's socket with its launch, as attn's bundled observer does. It prints the executable it runs as and
 // where it reports, and keeps each line typed into it in $XDG_STATE_HOME/opencode/prompt-history.jsonl when
 // XDG_STATE_HOME is set, as OpenCode keeps its prompt history in its state folder. A line typed into it moves it: fork,
-// child, home, open <id>, delete (the conversation it shows) or exit.
+// child, home, open <id>, delete (the conversation it shows) or exit; or acts as its user: prompt <text>, approve,
+// reject, answer, release or interrupt.
 func runOpenCodeTUI(args []string) int {
 	var server, session string
 	for i := 0; i+1 < len(args); i++ {
@@ -294,6 +324,7 @@ func runOpenCodeTUI(args []string) int {
 		fmt.Printf("opencode attached to server boot %d\r\n", boot)
 	}
 	t.show(session)
+	go t.follow()
 	lines := bufio.NewScanner(os.Stdin)
 	for lines.Scan() {
 		keepPrompt(lines.Text())
@@ -303,19 +334,35 @@ func runOpenCodeTUI(args []string) int {
 			next := fmt.Sprintf("ses_fake%s%d", command, time.Now().UnixNano())
 			body := map[string]any{"id": next, "location": map[string]string{"directory": "."}}
 			if command == "fork" {
-				body["fork"] = openCodeFork{SessionID: t.shows}
+				body["fork"] = openCodeFork{SessionID: t.current()}
 			} else {
-				body["parentID"] = t.shows
+				body["parentID"] = t.current()
 			}
 			if err := t.call(http.MethodPost, "/api/session", body); err != nil {
 				fmt.Printf("fake opencode: %s: %v\r\n", command, err)
 				continue
 			}
 			t.show(next)
+		case "prompt":
+			if err := t.call(http.MethodPost, "/api/session/"+t.current()+"/prompt", map[string]any{"id": fmt.Sprintf("msg_tui%d", time.Now().UnixNano()), "text": arg, "resume": true}); err != nil {
+				fmt.Printf("fake opencode: prompt: %v\r\n", err)
+			}
+		case "approve", "reject", "answer":
+			if err := t.call(http.MethodPost, "/api/fake/answer", map[string]string{"decision": command}); err != nil {
+				fmt.Printf("fake opencode: %s: %v\r\n", command, err)
+			}
+		case "release":
+			if err := t.call(http.MethodPost, "/api/fake/release", map[string]any{}); err != nil {
+				fmt.Printf("fake opencode: release: %v\r\n", err)
+			}
+		case "interrupt":
+			if err := t.call(http.MethodPost, "/api/session/"+t.current()+"/interrupt", map[string]any{}); err != nil {
+				fmt.Printf("fake opencode: interrupt: %v\r\n", err)
+			}
 		case "home":
 			t.show("")
 		case "delete":
-			if err := t.call(http.MethodDelete, "/api/session/"+t.shows, nil); err != nil {
+			if err := t.call(http.MethodDelete, "/api/session/"+t.current(), nil); err != nil {
 				fmt.Printf("fake opencode: delete: %v\r\n", err)
 				continue
 			}
@@ -334,7 +381,62 @@ type openCodeTUI struct {
 	password string
 	socket   string
 	launch   string
+	mu       sync.Mutex
 	shows    string
+	ends     int
+}
+
+// follow prints what the server reports of the conversation the interface shows, as OpenCode's own interface shows
+// a turn's end and an approval it asks for.
+func (t *openCodeTUI) follow() {
+	req, err := http.NewRequest(http.MethodGet, strings.TrimRight(t.server, "/")+"/api/event", nil)
+	if err != nil {
+		return
+	}
+	req.SetBasicAuth("opencode", t.password)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		fmt.Printf("fake opencode: follow the server: %v\r\n", err)
+		return
+	}
+	defer resp.Body.Close()
+	fmt.Print("opencode follows the server\r\n")
+	lines := bufio.NewScanner(resp.Body)
+	lines.Buffer(make([]byte, 64<<10), 16<<20)
+	for lines.Scan() {
+		data, ok := strings.CutPrefix(lines.Text(), "data: ")
+		if !ok {
+			continue
+		}
+		var e struct {
+			Type string
+			Data struct {
+				SessionID string   `json:"sessionID"`
+				Resources []string `json:"resources"`
+			}
+		}
+		if json.Unmarshal([]byte(data), &e) != nil {
+			continue
+		}
+		t.mu.Lock()
+		shown := e.Data.SessionID == t.shows
+		if outcome, ended := strings.CutPrefix(e.Type, "session.execution."); ended && shown {
+			if outcome != "started" {
+				t.ends++
+			}
+			fmt.Printf("opencode turn %d %s\r\n", t.ends+map[bool]int{true: 1}[outcome == "started"], outcome)
+		}
+		if e.Type == "permission.asked" {
+			fmt.Printf("opencode asks %s\r\n", strings.Join(e.Data.Resources, " "))
+		}
+		t.mu.Unlock()
+	}
+}
+
+func (t *openCodeTUI) current() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.shows
 }
 
 func keepPrompt(line string) {
@@ -356,7 +458,9 @@ func keepPrompt(line string) {
 }
 
 func (t *openCodeTUI) show(session string) {
+	t.mu.Lock()
 	t.shows = session
+	t.mu.Unlock()
 	if session != "" {
 		fmt.Printf("opencode session %s\r\n", session)
 	} else {

@@ -91,6 +91,18 @@ type sessionInfo struct {
 	Metadata struct {
 		Attn string `json:"attn,omitempty"`
 	} `json:"metadata"`
+	Cost   float64 `json:"cost"`
+	Tokens tokens  `json:"tokens"`
+}
+
+type tokens struct {
+	Input     int64 `json:"input"`
+	Output    int64 `json:"output"`
+	Reasoning int64 `json:"reasoning"`
+	Cache     struct {
+		Read  int64 `json:"read"`
+		Write int64 `json:"write"`
+	} `json:"cache"`
 }
 
 type createSession struct {
@@ -113,9 +125,10 @@ func (e endpoint) createSession(ctx context.Context, req createSession) (session
 }
 
 type message struct {
-	ID     string `json:"id"`
-	Text   string `json:"text"`
-	Resume bool   `json:"resume"`
+	ID       string `json:"id"`
+	Text     string `json:"text"`
+	Resume   bool   `json:"resume"`
+	Delivery string `json:"delivery,omitempty"`
 }
 
 func (e endpoint) synthetic(ctx context.Context, session string, m message) error {
@@ -124,6 +137,167 @@ func (e endpoint) synthetic(ctx context.Context, session string, m message) erro
 
 func (e endpoint) prompt(ctx context.Context, session string, m message) error {
 	return e.call(ctx, http.MethodPost, "/api/session/"+url.PathEscape(session)+"/prompt", nil, m, nil)
+}
+
+func sessionPath(session string, rest ...string) string {
+	return "/api/session/" + url.PathEscape(session) + strings.Join(append([]string{""}, rest...), "/")
+}
+
+// active is the conversations the server runs a turn of now.
+func (e endpoint) active(ctx context.Context) (map[string]bool, error) {
+	var out struct {
+		Data map[string]json.RawMessage
+	}
+	if err := e.call(ctx, http.MethodGet, "/api/session/active", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	running := make(map[string]bool, len(out.Data))
+	for id := range out.Data {
+		running[id] = true
+	}
+	return running, nil
+}
+
+type permission struct {
+	ID        string   `json:"id"`
+	SessionID string   `json:"sessionID"`
+	Action    string   `json:"action"`
+	Resources []string `json:"resources"`
+}
+
+func (p permission) detail() string {
+	if len(p.Resources) == 0 {
+		return p.Action
+	}
+	return p.Action + " " + strings.Join(p.Resources, ", ")
+}
+
+func (e endpoint) permissions(ctx context.Context, session string) ([]permission, error) {
+	var out struct{ Data []permission }
+	err := e.call(ctx, http.MethodGet, sessionPath(session, "permission"), nil, nil, &out)
+	return out.Data, err
+}
+
+type form struct {
+	ID        string `json:"id"`
+	SessionID string `json:"sessionID"`
+	Title     string `json:"title"`
+}
+
+func (e endpoint) forms(ctx context.Context, session string) ([]form, error) {
+	var out struct{ Data []form }
+	err := e.call(ctx, http.MethodGet, sessionPath(session, "form"), nil, nil, &out)
+	return out.Data, err
+}
+
+func (e endpoint) interrupt(ctx context.Context, session string) (bool, error) {
+	var out struct {
+		Interrupted bool `json:"interrupted"`
+	}
+	err := e.call(ctx, http.MethodPost, sessionPath(session, "interrupt"), url.Values{"resume": {"false"}}, struct{}{}, &out)
+	return out.Interrupted, err
+}
+
+func (e endpoint) compact(ctx context.Context, session, id string) error {
+	return e.call(ctx, http.MethodPost, sessionPath(session, "compact"), nil, map[string]string{"id": id}, nil)
+}
+
+type inboxItem struct {
+	ID string `json:"id"`
+}
+
+func (e endpoint) inbox(ctx context.Context, session string) ([]inboxItem, error) {
+	var out struct{ Data []inboxItem }
+	err := e.call(ctx, http.MethodGet, sessionPath(session, "inbox"), nil, nil, &out)
+	return out.Data, err
+}
+
+// serverMessage is one entry of a conversation's history.
+type serverMessage struct {
+	ID      string    `json:"id"`
+	Type    string    `json:"type"`
+	Outcome string    `json:"outcome,omitempty"`
+	Error   *runError `json:"error,omitempty"`
+	Payload struct {
+		Text string `json:"text"`
+	} `json:"payload"`
+	Text    string    `json:"text"`
+	Model   *modelRef `json:"model,omitempty"`
+	Content []content `json:"content"`
+	Time    struct {
+		Created   int64 `json:"created"`
+		Completed int64 `json:"completed"`
+	} `json:"time"`
+}
+
+type content struct {
+	Type  string `json:"type"`
+	Text  string `json:"text"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	State struct {
+		Status string          `json:"status"`
+		Input  json.RawMessage `json:"input"`
+		Output json.RawMessage `json:"output"`
+		Error  json.RawMessage `json:"error"`
+	} `json:"state"`
+}
+
+// reply is the last text the message said.
+func (m serverMessage) reply() string {
+	for i := len(m.Content) - 1; i >= 0; i-- {
+		if m.Content[i].Type == "text" {
+			return m.Content[i].Text
+		}
+	}
+	return ""
+}
+
+type runError struct {
+	Type    string `json:"type"`
+	Message string `json:"message"`
+}
+
+func (e *runError) String() string {
+	if e == nil {
+		return "the turn failed"
+	}
+	if e.Message == "" {
+		return e.Type
+	}
+	return e.Type + ": " + e.Message
+}
+
+type messagePage struct {
+	Data   []serverMessage
+	Cursor struct {
+		Next string `json:"next"`
+	}
+}
+
+// messages reads a page of a conversation's history: order asc or desc, from cursor, of the type kinds.
+func (e endpoint) messages(ctx context.Context, session, order, cursor, kind string, limit int) (messagePage, error) {
+	q := url.Values{"limit": {fmt.Sprint(limit)}}
+	if cursor != "" {
+		q.Set("cursor", cursor)
+	} else {
+		q.Set("order", order)
+	}
+	if kind != "" {
+		q.Set("type", kind)
+	}
+	var out messagePage
+	err := e.call(ctx, http.MethodGet, sessionPath(session, "message"), q, nil, &out)
+	return out, err
+}
+
+// last is the conversation's newest message of type kind, if it has one.
+func (e endpoint) last(ctx context.Context, session, kind string) (serverMessage, bool, error) {
+	page, err := e.messages(ctx, session, "desc", "", kind, 1)
+	if err != nil || len(page.Data) == 0 {
+		return serverMessage{}, false, err
+	}
+	return page.Data[0], true, nil
 }
 
 type serverModel struct {

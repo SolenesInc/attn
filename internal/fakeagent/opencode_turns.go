@@ -1,0 +1,423 @@
+package fakeagent
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// A turn of the fake OpenCode server follows the last line of the input that started it:
+//
+//	say <text>        answers text
+//	hold              answers once the test releases it (the TUI's release), unless interrupted
+//	ask <command>     asks to run command and waits for the reply
+//	childask <cmd>    runs a subagent conversation that asks to run cmd
+//	question          asks a question form and waits for the answer
+//	edit <path>       writes path with its write tool
+//	fail              fails as a provider refusing the key
+//
+// Anything else answers "ok: <text>". Each step spends 100 input and 10 output tokens and $0.01.
+const (
+	openCodeStepInput  = 100
+	openCodeStepOutput = 10
+	openCodeStepCost   = 0.01
+)
+
+type openCodeTokens struct {
+	Input     int64 `json:"input"`
+	Output    int64 `json:"output"`
+	Reasoning int64 `json:"reasoning"`
+	Cache     struct {
+		Read  int64 `json:"read"`
+		Write int64 `json:"write"`
+	} `json:"cache"`
+}
+
+type openCodeLive struct {
+	subscribers map[chan []byte]struct{}
+	running     map[string]*openCodeRun
+	queued      map[string][]OpenCodeMessage
+	asks        []*openCodeAsk
+	held        []chan struct{}
+	clock       int64
+	ids         int
+}
+
+type openCodeRun struct {
+	stop    chan struct{}
+	stopped bool
+	steer   []OpenCodeMessage
+}
+
+type openCodeAsk struct {
+	ID        string   `json:"id"`
+	SessionID string   `json:"sessionID"`
+	Action    string   `json:"action,omitempty"`
+	Resources []string `json:"resources,omitempty"`
+	Title     string   `json:"title,omitempty"`
+	form      bool
+	answered  chan string
+}
+
+func newOpenCodeLive() openCodeLive {
+	return openCodeLive{subscribers: map[chan []byte]struct{}{}, running: map[string]*openCodeRun{}, queued: map[string][]OpenCodeMessage{}}
+}
+
+// now is a time that orders the server's records: later than every one before it.
+func (l *openCodeLive) now() int64 {
+	l.clock = max(l.clock+1, time.Now().UnixMilli())
+	return l.clock
+}
+
+func (l *openCodeLive) id(prefix string) string {
+	l.ids++
+	return fmt.Sprintf("%s_fake%d%d", prefix, time.Now().UnixNano(), l.ids)
+}
+
+func (s *openCodeServer) publish(kind string, data any) {
+	frame, _ := json.Marshal(map[string]any{"type": kind, "data": data})
+	for sub := range s.live.subscribers {
+		select {
+		case sub <- frame:
+		default:
+		}
+	}
+}
+
+func (s *openCodeServer) events(w http.ResponseWriter, req *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "no streaming", http.StatusInternalServerError)
+		return
+	}
+	sub := make(chan []byte, 4096)
+	s.mu.Lock()
+	s.live.subscribers[sub] = struct{}{}
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.live.subscribers, sub)
+		s.mu.Unlock()
+	}()
+	w.Header().Set("Content-Type", "text/event-stream")
+	fmt.Fprint(w, "data: {\"type\":\"server.connected\",\"data\":{}}\n\n")
+	flusher.Flush()
+	for {
+		select {
+		case <-req.Context().Done():
+			return
+		case frame := <-sub:
+			fmt.Fprintf(w, "data: %s\n\n", frame)
+			flusher.Flush()
+		}
+	}
+}
+
+func (s *openCodeServer) holds(session *OpenCodeSession, id string) bool {
+	has := func(m OpenCodeMessage) bool { return m.ID == id }
+	if slices.ContainsFunc(session.Messages, has) || slices.ContainsFunc(s.live.queued[session.ID], has) {
+		return true
+	}
+	run := s.live.running[session.ID]
+	return run != nil && slices.ContainsFunc(run.steer, has)
+}
+
+// take accepts input m into conversation id: it joins a running turn unless delivered to queue, and otherwise starts one.
+func (s *openCodeServer) take(id string, m OpenCodeMessage, delivery string) {
+	if delivery == "" {
+		delivery = "steer"
+	}
+	s.publish("session.inbox.enqueued", map[string]any{"sessionID": id, "inboxID": m.ID, "item": map[string]any{"type": m.Type, "payload": map[string]string{"text": m.Text}, "delivery": delivery}})
+	run := s.live.running[id]
+	switch {
+	case run == nil:
+		s.start(id, []OpenCodeMessage{m})
+	case delivery == "queue":
+		s.live.queued[id] = append(s.live.queued[id], m)
+	default:
+		run.steer = append(run.steer, m)
+	}
+}
+
+func (s *openCodeServer) start(id string, items []OpenCodeMessage) {
+	run := &openCodeRun{stop: make(chan struct{})}
+	s.live.running[id] = run
+	s.publish("session.execution.started", map[string]string{"sessionID": id})
+	go s.run(id, run, items)
+}
+
+func (s *openCodeServer) run(id string, run *openCodeRun, items []OpenCodeMessage) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	outcome, failure := "succeeded", json.RawMessage(nil)
+	for len(items) > 0 && outcome == "succeeded" {
+		session := s.db.Sessions[id]
+		for _, m := range items {
+			m.Created = s.live.now()
+			session.Messages = append(session.Messages, m)
+			s.publish("session.inbox.delivered", map[string]string{"sessionID": id, "inboxID": m.ID})
+		}
+		last := items[len(items)-1].Text
+		if session.Title == "" && session.ParentID == "" {
+			session.Title = "fake title: " + last
+			s.publish("session.renamed", map[string]string{"sessionID": id, "title": session.Title})
+		}
+		lines := strings.Split(strings.TrimSpace(last), "\n")
+		outcome, failure = s.step(id, run, strings.TrimSpace(lines[len(lines)-1]))
+		items, run.steer = run.steer, nil
+	}
+	if outcome != "succeeded" {
+		s.live.queued[id] = append(items, s.live.queued[id]...)
+	}
+	session := s.db.Sessions[id]
+	session.Messages = append(session.Messages, OpenCodeMessage{ID: s.live.id("msg"), Type: "idle", Outcome: outcome, Error: failure, Created: s.live.now()})
+	switch outcome {
+	case "succeeded":
+		s.publish("session.execution.succeeded", map[string]string{"sessionID": id})
+	case "failed":
+		s.publish("session.execution.failed", map[string]any{"sessionID": id, "error": failure})
+	default:
+		s.publish("session.execution.interrupted", map[string]string{"sessionID": id, "reason": "user"})
+	}
+	delete(s.live.running, id)
+	_ = s.save()
+	if next := s.live.queued[id]; len(next) > 0 && outcome == "succeeded" {
+		s.live.queued[id] = next[1:]
+		s.start(id, next[:1])
+	}
+}
+
+// step runs one step of conversation id for input text, with the server's lock held except while it waits.
+func (s *openCodeServer) step(id string, run *openCodeRun, text string) (string, json.RawMessage) {
+	verb, arg, _ := strings.Cut(text, " ")
+	reply := "ok: " + text
+	switch verb {
+	case "say":
+		reply = arg
+	case "hold":
+		release := make(chan struct{})
+		s.live.held = append(s.live.held, release)
+		if !s.wait(run, release) {
+			return s.interrupted(id)
+		}
+		reply = "held"
+	case "ask", "childask":
+		asker := id
+		if verb == "childask" {
+			asker = s.live.id("ses")
+			s.db.Sessions[asker] = &OpenCodeSession{ID: asker, ParentID: id, Model: s.db.Sessions[id].Model, Metadata: map[string]string{}}
+			s.publish("session.created", map[string]string{"sessionID": asker, "parentID": id})
+			s.publish("session.execution.started", map[string]string{"sessionID": asker})
+		}
+		answer, ok := s.ask(run, &openCodeAsk{ID: s.live.id("per"), SessionID: asker, Action: "shell", Resources: []string{arg}})
+		if !ok {
+			return s.interrupted(id)
+		}
+		if asker != id {
+			s.spend(asker)
+			s.publish("session.execution.succeeded", map[string]string{"sessionID": asker})
+		}
+		reply = answer + ": " + arg
+	case "question":
+		answer, ok := s.ask(run, &openCodeAsk{ID: s.live.id("frm"), SessionID: id, Title: "Which one?", form: true})
+		if !ok {
+			return s.interrupted(id)
+		}
+		reply = "answered " + answer
+	case "edit":
+		call := s.live.id("call")
+		s.publish("session.tool.input.started", map[string]string{"sessionID": id, "id": call, "name": "write"})
+		s.publish("session.tool.called", map[string]any{"sessionID": id, "id": call, "input": map[string]string{"path": arg, "content": "edited"}})
+		s.publish("session.tool.success", map[string]any{"sessionID": id, "id": call, "content": []any{}})
+		reply = "edited " + arg
+	case "fail":
+		failure := json.RawMessage(`{"type":"provider.auth","message":"Unauthorized","status":401}`)
+		s.publish("session.step.failed", map[string]any{"sessionID": id, "error": failure})
+		return "failed", failure
+	}
+	s.spend(id)
+	assistant := s.live.id("msg")
+	s.publish("session.text.ended", map[string]any{"sessionID": id, "assistantMessageID": assistant, "ordinal": 0, "text": reply})
+	s.db.Sessions[id].Messages = append(s.db.Sessions[id].Messages, OpenCodeMessage{ID: assistant, Type: "assistant", Text: reply, Created: s.live.now()})
+	return "succeeded", nil
+}
+
+func (s *openCodeServer) spend(id string) {
+	session := s.db.Sessions[id]
+	session.Tokens.Input += openCodeStepInput
+	session.Tokens.Output += openCodeStepOutput
+	session.Cost += openCodeStepCost
+	s.publish("session.step.ended", map[string]any{"sessionID": id, "finish": "stop", "cost": openCodeStepCost, "tokens": map[string]int{"input": openCodeStepInput, "output": openCodeStepOutput}})
+}
+
+func (s *openCodeServer) interrupted(id string) (string, json.RawMessage) {
+	s.publish("session.step.failed", map[string]any{"sessionID": id, "error": map[string]string{"type": "aborted", "message": "Step interrupted"}})
+	return "interrupted", nil
+}
+
+// wait waits for release with the lock released, and reports false when the turn was interrupted.
+func (s *openCodeServer) wait(run *openCodeRun, release chan struct{}) bool {
+	s.mu.Unlock()
+	defer s.mu.Lock()
+	select {
+	case <-run.stop:
+		return false
+	case <-release:
+		return true
+	}
+}
+
+func (s *openCodeServer) ask(run *openCodeRun, a *openCodeAsk) (string, bool) {
+	a.answered = make(chan string, 1)
+	s.live.asks = append(s.live.asks, a)
+	if a.form {
+		s.publish("form.created", map[string]any{"form": a})
+	} else {
+		s.publish("permission.asked", a)
+	}
+	s.mu.Unlock()
+	var answer string
+	stopped := false
+	select {
+	case answer = <-a.answered:
+	case <-run.stop:
+		stopped = true
+	}
+	s.mu.Lock()
+	s.live.asks = slices.DeleteFunc(s.live.asks, func(x *openCodeAsk) bool { return x == a })
+	if stopped {
+		return "", false
+	}
+	if a.form {
+		s.publish("form.replied", map[string]any{"id": a.ID, "sessionID": a.SessionID, "answer": map[string]string{"choice": answer}})
+	} else {
+		s.publish("permission.replied", map[string]string{"sessionID": a.SessionID, "requestID": a.ID, "reply": answer})
+	}
+	return answer, true
+}
+
+func (s *openCodeServer) serveTurns(w http.ResponseWriter, req *http.Request, path string, parts []string) {
+	switch {
+	case req.Method == http.MethodGet && path == "session/active":
+		active := map[string]any{}
+		for id := range s.live.running {
+			active[id] = map[string]string{"type": "running"}
+		}
+		writeData(w, active)
+	case req.Method == http.MethodPost && path == "fake/release":
+		for _, release := range s.live.held {
+			close(release)
+		}
+		s.live.held = nil
+		w.WriteHeader(http.StatusNoContent)
+	case req.Method == http.MethodPost && path == "fake/answer":
+		var in struct{ Decision string }
+		_ = json.NewDecoder(req.Body).Decode(&in)
+		if len(s.live.asks) == 0 {
+			http.Error(w, "nothing asked", http.StatusConflict)
+			return
+		}
+		answer := map[string]string{"approve": "once", "reject": "reject", "answer": "first"}[in.Decision]
+		s.live.asks[0].answered <- answer
+		w.WriteHeader(http.StatusNoContent)
+	case len(parts) < 3 || parts[0] != "session" || s.db.Sessions[parts[1]] == nil:
+		http.NotFound(w, req)
+	case req.Method == http.MethodGet && (parts[2] == "permission" || parts[2] == "form"):
+		list := []*openCodeAsk{}
+		for _, a := range s.live.asks {
+			if a.SessionID == parts[1] && a.form == (parts[2] == "form") {
+				list = append(list, a)
+			}
+		}
+		writeData(w, list)
+	case req.Method == http.MethodPost && len(parts) == 5 && (parts[2] == "permission" || parts[2] == "form") && parts[4] == "reply":
+		for _, a := range s.live.asks {
+			if a.ID == parts[3] {
+				var in struct {
+					Decision string         `json:"decision"`
+					Answer   map[string]any `json:"answer"`
+				}
+				_ = json.NewDecoder(req.Body).Decode(&in)
+				a.answered <- in.Decision
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		http.NotFound(w, req)
+	case req.Method == http.MethodGet && parts[2] == "inbox":
+		items := []map[string]string{}
+		for _, m := range s.live.queued[parts[1]] {
+			items = append(items, map[string]string{"id": m.ID})
+		}
+		if run := s.live.running[parts[1]]; run != nil {
+			for _, m := range run.steer {
+				items = append(items, map[string]string{"id": m.ID})
+			}
+		}
+		writeData(w, items)
+	case req.Method == http.MethodGet && parts[2] == "message":
+		s.messages(w, req, s.db.Sessions[parts[1]])
+	case req.Method == http.MethodPost && parts[2] == "interrupt":
+		run := s.live.running[parts[1]]
+		if run != nil && !run.stopped {
+			run.stopped = true
+			close(run.stop)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]bool{"interrupted": run != nil})
+	case req.Method == http.MethodPost && parts[2] == "compact":
+		var in struct{ ID string }
+		_ = json.NewDecoder(req.Body).Decode(&in)
+		session := s.db.Sessions[parts[1]]
+		if !s.holds(session, in.ID) {
+			s.publish("session.compaction.started", map[string]string{"sessionID": session.ID, "reason": "manual", "inputID": in.ID})
+			session.Messages = append(session.Messages, OpenCodeMessage{ID: in.ID, Type: "compaction", Created: s.live.now()})
+			s.publish("session.compaction.ended", map[string]string{"sessionID": session.ID, "reason": "manual", "text": "summary"})
+			_ = s.save()
+		}
+		writeData(w, map[string]string{"id": in.ID})
+	default:
+		http.NotFound(w, req)
+	}
+}
+
+func (s *openCodeServer) messages(w http.ResponseWriter, req *http.Request, session *OpenCodeSession) {
+	q := req.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	var list []map[string]any
+	for _, m := range session.Messages {
+		kind := m.Type
+		if kind == "" {
+			kind = map[bool]string{true: "synthetic", false: "user"}[m.Synthetic]
+		}
+		if want := q.Get("type"); want != "" && want != kind {
+			continue
+		}
+		entry := map[string]any{"id": m.ID, "type": kind, "time": map[string]int64{"created": m.Created}}
+		switch kind {
+		case "assistant":
+			entry["content"] = []any{map[string]string{"type": "text", "text": m.Text}}
+		case "idle":
+			entry["outcome"] = m.Outcome
+			if len(m.Error) > 0 {
+				entry["error"] = m.Error
+			}
+		default:
+			entry["payload"] = map[string]string{"text": m.Text}
+		}
+		list = append(list, entry)
+	}
+	if q.Get("order") == "desc" {
+		slices.Reverse(list)
+	}
+	if limit > 0 && len(list) > limit {
+		list = list[:limit]
+	}
+	if list == nil {
+		list = []map[string]any{}
+	}
+	writeData(w, list)
+}

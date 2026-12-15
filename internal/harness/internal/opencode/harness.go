@@ -40,13 +40,15 @@ type runtime struct {
 	mu      sync.Mutex
 	servers map[string]*server
 	views   map[harness.TerminalID]*view
+	// compacts is the input of the compact attn asked of each conversation, until its end.
+	compacts map[string]string
 }
 
 type adapter struct{ r *runtime }
 
 func New(host func(owner string) harness.Host) harness.Adapter {
 	h := host(serverAgent)
-	return adapter{r: &runtime{host: h, terminals: h.Terminals(), servers: map[string]*server{}, views: map[harness.TerminalID]*view{}}}
+	return adapter{r: &runtime{host: h, terminals: h.Terminals(), servers: map[string]*server{}, views: map[harness.TerminalID]*view{}, compacts: map[string]string{}}}
 }
 
 // Facts are how the terminal adapter runs OpenCode.
@@ -205,10 +207,6 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 		}
 	}
 	return id, nil
-}
-
-func (a adapter) Conversation(harness.SessionFacts) harness.Conversation {
-	return harness.TypedConversation(harness.NoCompaction(ID))
 }
 
 func (a adapter) End(_ context.Context, e harness.Ending) { a.r.idleSoon(e.Profile) }
