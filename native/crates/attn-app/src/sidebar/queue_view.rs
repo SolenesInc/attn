@@ -2,14 +2,14 @@ use std::collections::HashSet;
 
 use attn_ui::Tokens;
 use attn_ui::blocks::Inline;
-use attn_ui::system::{self, GroupHead, IconSize, ListRow, Type, words};
+use attn_ui::system::{self, GroupHead, IconSize, ListRow, PillLook, Type, words};
 use rune::{El, ScrollSpec, Tx, col, memo, row};
 use rune_kit::ScrollBar;
 use rune_kit::TextInput;
 
 use super::model::{AgentRow, AgentState, display_name, ordered_desktops};
 use super::queue::{self, Bands, QueueRow};
-use super::roles::{Folded, Section};
+use super::roles::{self, Folded, Section};
 use super::{ROWS_BUILT, home_row, lead, open_agent};
 use crate::State;
 use crate::action::Action;
@@ -165,7 +165,43 @@ impl RoleGroup {
     }
 }
 
+/// The role chips at the top of the sidebar: how many agents each role holds, and the one the
+/// whole sidebar is narrowed to.
+struct RoleChips {
+    total: usize,
+    roles: Vec<(Section, usize)>,
+    chosen: Option<Section>,
+}
+
+impl RoleChips {
+    fn of<'r>(rows: impl Iterator<Item = &'r QueueRow<'r>>) -> RoleChips {
+        let held: Vec<Section> = rows.map(|row| Section::of(row.session)).collect();
+        let roles: Vec<(Section, usize)> = Section::ALL
+            .into_iter()
+            .map(|section| (section, held.iter().filter(|s| **s == section).count()))
+            .filter(|(_, n)| *n > 0)
+            .collect();
+        let chosen =
+            roles::chosen().filter(|c| roles.len() > 1 && roles.iter().any(|(s, _)| s == c));
+        RoleChips {
+            total: held.len(),
+            roles,
+            chosen,
+        }
+    }
+
+    fn shown(&self) -> bool {
+        self.roles.len() > 1
+    }
+
+    fn keeps(&self, row: &QueueRow<'_>) -> bool {
+        self.chosen
+            .is_none_or(|chosen| Section::of(row.session) == chosen)
+    }
+}
+
 struct QueueSections {
+    chips: RoleChips,
     waiting: usize,
     unreachable: usize,
     turns: Vec<QueueAgent>,
@@ -179,12 +215,6 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
     let now_ms = state.window.now_ms;
     let window = &state.window;
     let on_screen = crate::desktop::on_screen_sessions(state);
-    let (waiting, unreachable) = bands.owed();
-    let turns = bands
-        .turns
-        .iter()
-        .map(|row| *agent(state, &on_screen, Band::Turn, row, now_ms))
-        .collect();
     let listed: HashSet<&str> = bands
         .turns
         .iter()
@@ -199,6 +229,23 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
         .partition(|r| queue::is_snoozed(r.session.turn_snoozed_until.as_deref(), now_ms));
     let all_working: Vec<&QueueRow<'_>> = bands.settled.iter().chain(crew_working).collect();
     let all_snoozed: Vec<&QueueRow<'_>> = bands.snoozed.iter().chain(crew_snoozed).collect();
+    let chips = RoleChips::of(
+        bands
+            .turns
+            .iter()
+            .chain(all_working.iter().copied())
+            .chain(all_snoozed.iter().copied()),
+    );
+    let in_role = |r: &&QueueRow<'_>| chips.keeps(r);
+    let shown_turns: Vec<&QueueRow<'_>> = bands.turns.iter().filter(in_role).collect();
+    let unreachable = shown_turns.iter().filter(|row| row.offline).count();
+    let waiting = shown_turns.len() - unreachable;
+    let turns = shown_turns
+        .iter()
+        .map(|row| *agent(state, &on_screen, Band::Turn, row, now_ms))
+        .collect();
+    let all_working: Vec<&QueueRow<'_>> = all_working.into_iter().filter(in_role).collect();
+    let all_snoozed: Vec<&QueueRow<'_>> = all_snoozed.into_iter().filter(in_role).collect();
     let more = all_working.len() + all_snoozed.len();
     let counts_summary = [
         (all_working.len(), "working"),
@@ -247,6 +294,7 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
 
     let automations = queue_automations(state, &on_screen, now_ms);
     QueueSections {
+        chips,
         waiting,
         unreachable,
         turns,
@@ -383,6 +431,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             window.agent_list_open,
             window.automations_finished_open,
             Folded::read(),
+            roles::chosen(),
         ),
         (
             &window.agent_filter,
@@ -430,6 +479,11 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             )
         };
 
+        let head_of_role = data
+            .chips
+            .chosen
+            .and_then(|_| data.turns.iter().find(|qa| !qa.agent.offline))
+            .map(|qa| qa.agent.id.clone());
         let has_owed = data.waiting > 0 || data.unreachable > 0;
         let waiting_block = if has_owed {
             ListRow::well("queue.waiting-well", true, &t)
@@ -437,15 +491,28 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
                     "queue.waiting-head".into(),
                     (data.waiting, data.unreachable),
                     jump_keys,
+                    head_of_role.clone(),
                     true,
                     &t,
                 ))
                 .children(data.turns.iter().map(|qa| row_el(qa, true)))
         } else {
-            waiting_head("queue.waiting-head".into(), (0, 0), jump_keys, false, &t)
+            waiting_head(
+                "queue.waiting-head".into(),
+                (0, 0),
+                jump_keys,
+                None,
+                false,
+                &t,
+            )
         };
 
-        let mut queue_children: Vec<El> = vec![waiting_block];
+        let mut queue_children: Vec<El> = Vec::new();
+        if data.chips.shown() {
+            queue_children.push(role_chips(&data.chips, &t));
+            queue_children.push(gap("queue.chips.gap"));
+        }
+        queue_children.push(waiting_block);
         queue_children.push(gap("queue.agents-toggle.gap"));
         queue_children.push(agents_toggle(
             "queue.agents-toggle".into(),
@@ -605,6 +672,61 @@ pub(super) fn crew_rule(key: String, t: &Tokens) -> El {
         .build(t)
 }
 
+/// The row of role chips at the top of the sidebar: pressing one narrows everything below to that
+/// role, and pressing it again or All shows every agent.
+fn role_chips(chips: &RoleChips, t: &Tokens) -> El {
+    let all = role_chip(
+        "queue.chip.all",
+        "All",
+        chips.total,
+        chips.chosen.is_none(),
+        None,
+        t,
+    );
+    let roles = chips.roles.iter().map(|(section, n)| {
+        role_chip(
+            &format!("queue.chip.{}", section.key()),
+            section.label(),
+            *n,
+            chips.chosen == Some(*section),
+            Some(*section),
+            t,
+        )
+    });
+    ListRow::pill_strip("queue.chips")
+        .role("list")
+        .label("Filter by role")
+        .child(all)
+        .children(roles)
+}
+
+fn role_chip(
+    key: &str,
+    label: &str,
+    count: usize,
+    lit: bool,
+    section: Option<Section>,
+    t: &Tokens,
+) -> El {
+    let look = if lit {
+        PillLook::Current
+    } else {
+        PillLook::Quiet
+    };
+    let (name_ink, count_ink) = if lit {
+        (t.text_primary, t.text_secondary)
+    } else {
+        (t.text_secondary, t.text_tertiary)
+    };
+    system::pill_surface(key, format!("{label} {count}"), look, t)
+        .role("button")
+        .focusable(true)
+        .a11y_value(if lit { "selected" } else { "" })
+        .child(words(label.to_owned(), Type::Small, name_ink).single_line())
+        .child(words(count.to_string(), Type::Small, count_ink).single_line())
+        .on_press_tx(move |_: &mut State, _: &mut Tx| roles::choose(section))
+}
+
 /// The heading of a role section in the open agent list: its name and how many agents it holds,
 /// which folds and unfolds the section when pressed.
 fn role_head(group: &RoleGroup, t: &Tokens) -> El {
@@ -646,6 +768,7 @@ fn waiting_head(
     key: String,
     (waiting, unreachable): (usize, usize),
     keys: Option<String>,
+    head_of_role: Option<String>,
     in_well: bool,
     t: &Tokens,
 ) -> El {
@@ -663,7 +786,10 @@ fn waiting_head(
         .disabled(waiting == 0)
         .build(t)
         .description(description)
-        .on_press_tx(|state: &mut State, tx: &mut Tx| super::actions::jump_to_waiting(state, tx))
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| match &head_of_role {
+            Some(id) => open_agent(state, id, tx),
+            None => super::actions::jump_to_waiting(state, tx),
+        })
 }
 
 /// What the queue owes: the number of waiting turns in bold warning, the words in primary, and

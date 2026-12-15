@@ -1,6 +1,7 @@
 use attn_protocol::Session;
 
 const FOLDED_PREF: &str = "sidebar.folded_roles";
+const CHOSEN_PREF: &str = "sidebar.role_filter";
 
 /// The sections the agent list sorts agents into, in the order it shows them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -99,6 +100,20 @@ impl Folded {
             .collect();
         crate::frame::set_pref_string(FOLDED_PREF, &kept.join(","));
     }
+}
+
+/// The section the user narrowed the whole queue sidebar to, kept across restarts in the app's own
+/// preferences.
+pub fn chosen() -> Option<Section> {
+    let stored = crate::frame::pref_string(CHOSEN_PREF)?;
+    Section::ALL.into_iter().find(|s| s.key() == stored)
+}
+
+/// Narrows the queue sidebar to `section`, or back to every agent when `section` is already the
+/// one chosen or is `None`.
+pub fn choose(section: Option<Section>) {
+    let next = section.filter(|s| chosen() != Some(*s));
+    crate::frame::set_pref_string(CHOSEN_PREF, next.map_or("", Section::key));
 }
 
 fn bit(section: Section) -> u8 {

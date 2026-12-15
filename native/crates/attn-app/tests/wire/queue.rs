@@ -95,7 +95,8 @@ fn the_queue() -> InitialStateMessage {
     ]))
 }
 
-/// The queue list's rows and headings top to bottom, by key (flattening the waiting well).
+/// The queue list's rows and headings top to bottom, by key (flattening the waiting well, and
+/// leaving out the role chips above it).
 fn lines(world: &World) -> Vec<String> {
     let mut out = Vec::new();
     for node in world.screen().children(Target::key("sidebar.queue")) {
@@ -109,8 +110,8 @@ fn lines(world: &World) -> Vec<String> {
                         .filter_map(|n| n.key),
                 );
             }
+            Some("queue.chips") | None => {}
             Some(key) => out.push(key.to_owned()),
-            None => {}
         }
     }
     out
@@ -370,6 +371,88 @@ fn pressing_a_role_heading_folds_its_agents_out_of_the_list_and_the_arrow_walk()
 
     world.gesture(|app| app.click(Target::key("queue.role.builders")));
     assert!(lines(&world).contains(&"queue-settled.b1".to_owned()));
+}
+
+fn with_role_turn(id: &str, builtin: &str, opened_minutes_ago: i64) -> Session {
+    Session {
+        turn_owed: Some(true),
+        turn_opened_at: Some(ago(opened_minutes_ago)),
+        ..with_role(id, Some(builtin), builtin)
+    }
+}
+
+#[test]
+fn a_role_chip_narrows_the_waiting_card_and_the_sections_and_pressing_it_again_or_all_restores_them()
+ {
+    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
+        with_role_turn("bt", "builder", 10),
+        with_role_turn("pt", "pathfinder", 20),
+        with_role("b1", Some("builder"), "Builder"),
+        with_role("o1", Some("orchestrator"), "Orchestrator"),
+        session("plain", "working"),
+    ]))));
+    world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
+
+    assert_eq!(name(&world, "queue.chip.all"), "All 5");
+    assert_eq!(name(&world, "queue.chip.builders"), "Builders 2");
+    assert_eq!(name(&world, "queue.chip.pathfinders"), "Pathfinders 1");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("queue.chip.prototypers"))
+            .is_none()
+    );
+    assert_eq!(name(&world, "queue.waiting-head"), "2 waiting");
+
+    world.gesture(|app| app.click(Target::key("queue.chip.builders")));
+
+    assert_eq!(name(&world, "queue.waiting-head"), "1 waiting");
+    assert_eq!(name(&world, "queue.agents-toggle"), "1 more agent");
+    let shown = lines(&world);
+    assert!(shown.contains(&"queue-turn.bt".to_owned()), "{shown:?}");
+    assert!(shown.contains(&"queue-settled.b1".to_owned()), "{shown:?}");
+    for gone in ["queue-turn.pt", "queue-settled.o1", "queue-settled.plain"] {
+        assert!(!shown.contains(&gone.to_owned()), "{gone} in {shown:?}");
+    }
+    assert_eq!(name(&world, "queue.chip.all"), "All 5");
+
+    world.gesture(|app| app.click(Target::key("queue.chip.builders")));
+    assert_eq!(name(&world, "queue.waiting-head"), "2 waiting");
+    assert!(lines(&world).contains(&"queue-settled.plain".to_owned()));
+
+    world.gesture(|app| app.click(Target::key("queue.chip.pathfinders")));
+    assert_eq!(name(&world, "queue.waiting-head"), "1 waiting");
+    world.gesture(|app| app.click(Target::key("queue.chip.all")));
+    assert_eq!(name(&world, "queue.waiting-head"), "2 waiting");
+    assert!(lines(&world).contains(&"queue-settled.o1".to_owned()));
+}
+
+#[test]
+fn the_typed_filter_and_a_role_chip_combine_and_one_role_alone_shows_no_chips() {
+    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
+        with_role("b1", Some("builder"), "Builder"),
+        with_role("b2", Some("builder"), "Builder"),
+        session("plain", "working"),
+    ]))));
+    world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
+    world.gesture(|app| app.click(Target::key("queue.chip.builders")));
+
+    world.gesture(|app| app.type_text("b2"));
+
+    let shown = lines(&world);
+    assert!(shown.contains(&"queue-settled.b2".to_owned()), "{shown:?}");
+    assert!(!shown.contains(&"queue-settled.b1".to_owned()), "{shown:?}");
+    assert!(
+        !shown.contains(&"queue-settled.plain".to_owned()),
+        "{shown:?}"
+    );
+
+    let alone = World::start(Daemon::scripted().state(queue(one_desktop(vec![with_role(
+        "b1",
+        Some("builder"),
+        "Builder",
+    )]))));
+    assert!(alone.screen().find(Target::key("queue.chips")).is_none());
 }
 
 #[test]
