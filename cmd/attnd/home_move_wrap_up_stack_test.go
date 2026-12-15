@@ -180,6 +180,7 @@ func TestAHomeMoveWrapsUpTheHomesAgentsBeforeItMoves(t *testing.T) {
 	next := h.outpost.NextLaunch()
 	h.home.Start()
 	h.outpost.Start()
+	awaitConnected(t, h.outpost.App(), role(t, h.home).MachineID)
 	t.Run("on the new home the Chief starts and its mail lists the stopped run, while Scout stays closed", func(t *testing.T) {
 		chief := next()
 		if opening := chief.Prompted(); !strings.Contains(opening, "A message from attn about the move of the home to outpost") {
