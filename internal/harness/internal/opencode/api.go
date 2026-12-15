@@ -236,11 +236,21 @@ type content struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	State struct {
-		Status string          `json:"status"`
-		Input  json.RawMessage `json:"input"`
-		Output json.RawMessage `json:"output"`
-		Error  json.RawMessage `json:"error"`
+		Status  string          `json:"status"`
+		Input   json.RawMessage `json:"input"`
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+		Error json.RawMessage `json:"error"`
 	} `json:"state"`
+}
+
+// said is the text of an input message.
+func (m serverMessage) said() string {
+	if m.Text != "" {
+		return m.Text
+	}
+	return m.Payload.Text
 }
 
 // reply is the last text the message said.

@@ -1,9 +1,12 @@
 package fakeagent
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,7 +18,10 @@ import (
 //	say <text>        answers text
 //	hold              answers once the test releases it (the TUI's release), unless interrupted
 //	ask <command>     asks to run command and waits for the reply
-//	childask <cmd>    runs a subagent conversation that asks to run cmd
+//	asks <a>|<b>      asks to run each command at once and waits for every reply
+//	mcp <tool> [json] calls tool of the attn MCP server in the server's config, naming the conversation in _meta
+//	run <command>     runs command in a shell whose OPENCODE_SESSION_ID names the conversation
+//	child <step>      runs step in a new subagent conversation and answers what it answered
 //	question          asks a question form and waits for the answer
 //	edit <path>       writes path with its write tool
 //	fail              fails as a provider refusing the key
@@ -205,23 +211,41 @@ func (s *openCodeServer) step(id string, run *openCodeRun, text string) (string,
 			return s.interrupted(id)
 		}
 		reply = "held"
-	case "ask", "childask":
-		asker := id
-		if verb == "childask" {
-			asker = s.live.id("ses")
-			s.db.Sessions[asker] = &OpenCodeSession{ID: asker, ParentID: id, Model: s.db.Sessions[id].Model, Metadata: map[string]string{}}
-			s.publish("session.created", map[string]string{"sessionID": asker, "parentID": id})
-			s.publish("session.execution.started", map[string]string{"sessionID": asker})
+	case "ask", "asks":
+		var asks []*openCodeAsk
+		for _, command := range strings.Split(arg, "|") {
+			asks = append(asks, &openCodeAsk{ID: s.live.id("per"), SessionID: id, Action: "shell", Resources: []string{strings.TrimSpace(command)}})
 		}
-		answer, ok := s.ask(run, &openCodeAsk{ID: s.live.id("per"), SessionID: asker, Action: "shell", Resources: []string{arg}})
+		answers, ok := s.askAll(run, asks)
 		if !ok {
 			return s.interrupted(id)
 		}
-		if asker != id {
-			s.spend(asker)
-			s.publish("session.execution.succeeded", map[string]string{"sessionID": asker})
+		reply = strings.Join(answers, ", ") + ": " + arg
+	case "child":
+		child := s.live.id("ses")
+		s.db.Sessions[child] = &OpenCodeSession{ID: child, ParentID: id, Model: s.db.Sessions[id].Model, Metadata: map[string]string{}}
+		s.publish("session.created", map[string]string{"sessionID": child, "parentID": id})
+		s.publish("session.execution.started", map[string]string{"sessionID": child})
+		outcome, failure := s.step(child, run, arg)
+		if outcome != "succeeded" {
+			return outcome, failure
 		}
-		reply = answer + ": " + arg
+		s.publish("session.execution.succeeded", map[string]string{"sessionID": child})
+		said := s.db.Sessions[child].Messages
+		reply = said[len(said)-1].Text
+	case "mcp":
+		tool, arguments, _ := strings.Cut(arg, " ")
+		reply = s.unlocked(func() string { return s.callTool(id, tool, arguments) })
+	case "run":
+		reply = s.unlocked(func() string {
+			cmd := exec.Command("/bin/sh", "-c", arg)
+			cmd.Env = append(os.Environ(), "OPENCODE_SESSION_ID="+id)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				return fmt.Sprintf("%v: %s", err, out)
+			}
+			return strings.TrimSpace(string(out))
+		})
 	case "question":
 		answer, ok := s.ask(run, &openCodeAsk{ID: s.live.id("frm"), SessionID: id, Title: "Which one?", form: true})
 		if !ok {
@@ -244,6 +268,42 @@ func (s *openCodeServer) step(id string, run *openCodeRun, text string) (string,
 	s.publish("session.text.ended", map[string]any{"sessionID": id, "assistantMessageID": assistant, "ordinal": 0, "text": reply})
 	s.db.Sessions[id].Messages = append(s.db.Sessions[id].Messages, OpenCodeMessage{ID: assistant, Type: "assistant", Text: reply, Created: s.live.now()})
 	return "succeeded", nil
+}
+
+func (s *openCodeServer) unlocked(do func() string) string {
+	s.mu.Unlock()
+	defer s.mu.Lock()
+	return do()
+}
+
+func (s *openCodeServer) callTool(id, tool, arguments string) string {
+	var config struct {
+		MCP struct {
+			Servers map[string]struct {
+				URL     string            `json:"url"`
+				Headers map[string]string `json:"headers"`
+			} `json:"servers"`
+		} `json:"mcp"`
+	}
+	_ = json.Unmarshal([]byte(os.Getenv("OPENCODE_CONFIG_CONTENT")), &config)
+	attn, ok := config.MCP.Servers["attn"]
+	if !ok {
+		return "error: no attn MCP server in the config"
+	}
+	args := map[string]any{}
+	if arguments != "" {
+		if err := json.Unmarshal([]byte(arguments), &args); err != nil {
+			return "error: " + err.Error()
+		}
+	}
+	result, err := callMCPTool(httpMCPServer{url: attn.URL, authorization: attn.Headers["Authorization"]}, tool, args, map[string]any{"ai.opencode/sessionID": id})
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	if result.IsError {
+		return "tool error: " + result.Text
+	}
+	return result.Text
 }
 
 func (s *openCodeServer) spend(id string) {
@@ -272,32 +332,52 @@ func (s *openCodeServer) wait(run *openCodeRun, release chan struct{}) bool {
 }
 
 func (s *openCodeServer) ask(run *openCodeRun, a *openCodeAsk) (string, bool) {
-	a.answered = make(chan string, 1)
-	s.live.asks = append(s.live.asks, a)
-	if a.form {
-		s.publish("form.created", map[string]any{"form": a})
-	} else {
-		s.publish("permission.asked", a)
-	}
-	s.mu.Unlock()
-	var answer string
-	stopped := false
-	select {
-	case answer = <-a.answered:
-	case <-run.stop:
-		stopped = true
-	}
-	s.mu.Lock()
-	s.live.asks = slices.DeleteFunc(s.live.asks, func(x *openCodeAsk) bool { return x == a })
-	if stopped {
+	answers, ok := s.askAll(run, []*openCodeAsk{a})
+	if !ok {
 		return "", false
 	}
+	return answers[0], true
+}
+
+// askAll asks every one of asks at once and waits until each has its reply, which reply publishes as it comes.
+func (s *openCodeServer) askAll(run *openCodeRun, asks []*openCodeAsk) ([]string, bool) {
+	for _, a := range asks {
+		a.answered = make(chan string, 1)
+		s.live.asks = append(s.live.asks, a)
+		if a.form {
+			s.publish("form.created", map[string]any{"form": a})
+		} else {
+			s.publish("permission.asked", a)
+		}
+	}
+	s.mu.Unlock()
+	answers := make([]string, 0, len(asks))
+	stopped := false
+	for _, a := range asks {
+		select {
+		case answer := <-a.answered:
+			answers = append(answers, answer)
+		case <-run.stop:
+			stopped = true
+		}
+		if stopped {
+			break
+		}
+	}
+	s.mu.Lock()
+	s.live.asks = slices.DeleteFunc(s.live.asks, func(x *openCodeAsk) bool { return slices.Contains(asks, x) })
+	return answers, !stopped
+}
+
+// reply answers ask a once and publishes its reply.
+func (s *openCodeServer) reply(a *openCodeAsk, answer string) {
+	s.live.asks = slices.DeleteFunc(s.live.asks, func(x *openCodeAsk) bool { return x == a })
+	a.answered <- answer
 	if a.form {
 		s.publish("form.replied", map[string]any{"id": a.ID, "sessionID": a.SessionID, "answer": map[string]string{"choice": answer}})
 	} else {
 		s.publish("permission.replied", map[string]string{"sessionID": a.SessionID, "requestID": a.ID, "reply": answer})
 	}
-	return answer, true
 }
 
 func (s *openCodeServer) serveTurns(w http.ResponseWriter, req *http.Request, path string, parts []string) {
@@ -322,7 +402,7 @@ func (s *openCodeServer) serveTurns(w http.ResponseWriter, req *http.Request, pa
 			return
 		}
 		answer := map[string]string{"approve": "once", "reject": "reject", "answer": "first"}[in.Decision]
-		s.live.asks[0].answered <- answer
+		s.reply(s.live.asks[0], answer)
 		w.WriteHeader(http.StatusNoContent)
 	case len(parts) < 3 || parts[0] != "session" || s.db.Sessions[parts[1]] == nil:
 		http.NotFound(w, req)
@@ -342,7 +422,7 @@ func (s *openCodeServer) serveTurns(w http.ResponseWriter, req *http.Request, pa
 					Answer   map[string]any `json:"answer"`
 				}
 				_ = json.NewDecoder(req.Body).Decode(&in)
-				a.answered <- in.Decision
+				s.reply(a, in.Decision)
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
@@ -387,6 +467,14 @@ func (s *openCodeServer) serveTurns(w http.ResponseWriter, req *http.Request, pa
 func (s *openCodeServer) messages(w http.ResponseWriter, req *http.Request, session *OpenCodeSession) {
 	q := req.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
+	at := openCodeCursor{Order: q.Get("order")}
+	if raw := q.Get("cursor"); raw != "" {
+		decoded, err := base64.RawURLEncoding.DecodeString(raw)
+		if err != nil || json.Unmarshal(decoded, &at) != nil {
+			http.Error(w, "bad cursor", http.StatusBadRequest)
+			return
+		}
+	}
 	var list []map[string]any
 	for _, m := range session.Messages {
 		kind := m.Type
@@ -400,24 +488,33 @@ func (s *openCodeServer) messages(w http.ResponseWriter, req *http.Request, sess
 		switch kind {
 		case "assistant":
 			entry["content"] = []any{map[string]string{"type": "text", "text": m.Text}}
+			entry["time"] = map[string]int64{"created": m.Created, "completed": m.Created}
 		case "idle":
 			entry["outcome"] = m.Outcome
 			if len(m.Error) > 0 {
 				entry["error"] = m.Error
 			}
 		default:
-			entry["payload"] = map[string]string{"text": m.Text}
+			entry["text"] = m.Text
 		}
 		list = append(list, entry)
 	}
-	if q.Get("order") == "desc" {
+	if at.Order == "desc" {
 		slices.Reverse(list)
 	}
+	list = list[min(at.After, len(list)):]
 	if limit > 0 && len(list) > limit {
 		list = list[:limit]
 	}
 	if list == nil {
 		list = []map[string]any{}
 	}
-	writeData(w, list)
+	next, _ := json.Marshal(openCodeCursor{Order: at.Order, After: at.After + len(list)})
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": list, "cursor": map[string]string{"next": base64.RawURLEncoding.EncodeToString(next)}})
+}
+
+type openCodeCursor struct {
+	Order string `json:"order"`
+	After int    `json:"after"`
 }

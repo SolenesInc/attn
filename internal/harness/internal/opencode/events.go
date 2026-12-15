@@ -268,25 +268,34 @@ func (f *follower) turn(root string) *turn {
 
 // root is the conversation an attn session holds for conversation id: id itself, or the root a subagent's runs under.
 func (f *follower) root(ctx context.Context, id string) (string, bool) {
+	root, err := rootOf(ctx, f.at, id, f.parents)
+	if err != nil {
+		f.r.host.Logf("opencode: read conversation %s of profile %s: %v", id, f.s.profile, err)
+		return "", false
+	}
+	return root, true
+}
+
+// rootOf walks id's parents to its root conversation, learning each parent into parents.
+func rootOf(ctx context.Context, at endpoint, id string, parents map[string]string) (string, error) {
 	for depth := 0; depth <= maxParents; depth++ {
-		parent, known := f.parents[id]
+		parent, known := parents[id]
 		if !known {
 			ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
-			info, err := f.at.session(ctx, id)
+			info, err := at.session(ctx, id)
 			cancel()
 			if err != nil {
-				f.r.host.Logf("opencode: read conversation %s of profile %s: %v", id, f.s.profile, err)
-				return "", false
+				return "", err
 			}
 			parent = info.ParentID
-			f.parents[id] = parent
+			parents[id] = parent
 		}
 		if parent == "" {
-			return id, true
+			return id, nil
 		}
 		id = parent
 	}
-	return "", false
+	return "", fmt.Errorf("conversation %s is more than %d subagents deep", id, maxParents)
 }
 
 // holder is the session that shows root, when one of attn's OpenCode terminal sessions does.

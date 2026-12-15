@@ -68,9 +68,7 @@ func (c conversation) Deliver(ctx context.Context, in harness.Input) harness.Cus
 		return harness.Custody{Reason: fmt.Sprintf("reach profile %s's OpenCode server: %v", c.profile, err)}
 	}
 	id := messageID(in.ID)
-	c.r.host.Logf("opencode: DEBUG deliver %s turn=%d voice=%d", id, in.Turn, in.Voice)
 	took, err := c.place(ctx, at, id, in)
-	c.r.host.Logf("opencode: DEBUG delivered %s took=%d err=%v", id, took, err)
 	if err != nil {
 		return harness.Custody{Reason: fmt.Sprintf("deliver to OpenCode conversation %s: %v", c.id, err)}
 	}

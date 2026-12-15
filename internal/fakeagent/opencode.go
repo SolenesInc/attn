@@ -45,6 +45,8 @@ type OpenCodeDB struct {
 	Binaries []string                    `json:"binaries"`
 	SignIns  json.RawMessage             `json:"signIns,omitempty"`
 	Sessions map[string]*OpenCodeSession `json:"sessions"`
+	// Config is the OPENCODE_CONFIG_CONTENT the server last booted with.
+	Config string `json:"config"`
 }
 
 type OpenCodeSession struct {
@@ -176,6 +178,7 @@ func (s *openCodeServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		s.booted = true
 		s.db.Boots = append(s.db.Boots, os.Getpid())
 		s.db.Binaries = append(s.db.Binaries, os.Args[0])
+		s.db.Config = os.Getenv("OPENCODE_CONFIG_CONTENT")
 		if err := s.save(); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -413,6 +416,7 @@ func (t *openCodeTUI) follow() {
 			Data struct {
 				SessionID string   `json:"sessionID"`
 				Resources []string `json:"resources"`
+				Text      string   `json:"text"`
 			}
 		}
 		if json.Unmarshal([]byte(data), &e) != nil {
@@ -428,6 +432,11 @@ func (t *openCodeTUI) follow() {
 		}
 		if e.Type == "permission.asked" {
 			fmt.Printf("opencode asks %s\r\n", strings.Join(e.Data.Resources, " "))
+		}
+		if e.Type == "session.text.ended" && shown {
+			for _, line := range strings.Split(strings.TrimSpace(e.Data.Text), "\n") {
+				fmt.Printf("opencode said: %s\r\n", line)
+			}
 		}
 		t.mu.Unlock()
 	}

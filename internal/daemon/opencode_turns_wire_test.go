@@ -2,13 +2,16 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptyhost"
@@ -58,12 +61,15 @@ func TestAnOpenCodeTerminalsStateTitleAndCostComeFromItsServer(t *testing.T) {
 	}
 
 	mark = len(app.Log())
-	typeInto(app, terminal, "prompt ask rm -rf build\r")
+	typeInto(app, terminal, "prompt asks rm -rf build|npm publish\r")
+	app.AwaitTerminalScreen(terminal, "opencode asks npm publish")
 	approval := testworld.AwaitSessionSince(app, mark, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
 	if reason := protocol.Deref(approval.StateReason); reason != "approval_open" {
 		t.Errorf("the pending approval's reason = %q, want approval_open", reason)
 	}
 	typeInto(app, terminal, "approve\r")
+	typeInto(app, terminal, "approve\r")
+	app.AwaitTerminalScreen(terminal, "opencode said: once, once: rm -rf build|npm publish")
 	app.AwaitTerminalScreen(terminal, "opencode turn 1 succeeded")
 	testworld.AwaitSessionSince(app, mark, checkout, func(s protocol.Session) bool {
 		return s.State != protocol.SessionStatePendingApproval && s.State != protocol.SessionStateWorking
@@ -202,4 +208,106 @@ func TestAnOpenCodeTurnThatEndsWhileAttnIsDownSettlesOnceWhenAttnReturns(t *test
 	if cost := protocol.Deref(settled.Usage.CostUsd); cost < 0.0199 || cost > 0.0201 {
 		t.Errorf("after attn returned, the session's cost = %v, want the server's $0.02 counted once", cost)
 	}
+}
+
+func TestOpenCodeConversationsCallAttnAsTheSessionThatShowsThem(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	checkout, tax := spawnOpenCode(w, app, w.Path("shop")), spawnOpenCode(w, app, w.Path("shop"))
+	const (
+		throughCLI = `run echo %s $("$ATTN_WRAPPER_PATH" presence --session-id)`
+		throughMCP = `mcp attn_record {"script":"console.log('%s ' + presence().session_id)"}`
+	)
+	asked := 0
+	ask := func(session, terminal, step string) {
+		t.Helper()
+		asked++
+		tag := fmt.Sprintf("call-%d", asked)
+		typeInto(app, terminal, "prompt "+fmt.Sprintf(step, tag)+"\r")
+		app.AwaitTerminalScreen(terminal, "opencode said: "+tag+" ")
+		app.AwaitTerminalScreen(terminal, "opencode said: "+tag+" "+session)
+	}
+	for _, session := range []string{checkout, tax} {
+		terminal := app.Terminal(session)
+		app.AwaitTerminalScreen(terminal, "opencode follows the server")
+		ask(session, terminal, throughCLI)
+		ask(session, terminal, throughMCP)
+	}
+	terminal := app.Terminal(checkout)
+	ask(checkout, terminal, "child "+throughCLI)
+	ask(checkout, terminal, "child "+throughMCP)
+
+	mark := len(app.Log())
+	typeInto(app, terminal, "fork\r")
+	forked := awaitTerminalSessionChange(app, mark, terminal, checkout)
+	ask(forked, terminal, throughCLI)
+	ask(forked, terminal, throughMCP)
+
+	agent := agentToolsCaller{w: w, bearer: agentCredential(t, w, "s.opencode:"+app.SelectedProfile())}
+	for name, meta := range map[string]mcp.Meta{
+		"no_conversation": nil,
+		"no_session":      {"ai.opencode/sessionID": "ses_nobodyholds"},
+	} {
+		refused, err := agent.tool(t, "attn_record", map[string]any{"script": "return presence()"}, meta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text := resultText(refused); !refused.IsError || !strings.HasPrefix(text, name+": ") {
+			t.Errorf("a call with _meta %v answered %q, want the %s refusal", meta, text, name)
+		}
+	}
+	forged := agentToolsCaller{w: w, bearer: "s.opencode:" + app.SelectedProfile() + ".00"}
+	if _, err := forged.connect(t); err == nil {
+		t.Error("a server credential with a wrong signature connected to attn's tools")
+	}
+	other := agentToolsCaller{w: w, bearer: agentCredential(t, w, "s.opencode:another-profile")}
+	refused, err := other.tool(t, "attn_record", map[string]any{"script": "return presence()"}, mcp.Meta{"ai.opencode/sessionID": openCodeRoot(t, w).ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := resultText(refused); !refused.IsError || !strings.HasPrefix(text, "no_session: ") {
+		t.Errorf("another profile's credential naming this profile's conversation answered %q, want the no_session refusal", text)
+	}
+}
+
+func TestAnOpenCodeTerminalsHistoryLastReplyAndMessagesComeFromItsServer(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	checkout := w.Spawn(app, fakeagent.OpenCode, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+		m.Kind = protocol.Ptr(protocol.SessionKindTerminal)
+		m.InitialPrompt = protocol.Ptr("say the coupon field is in")
+	})
+	terminal := app.Terminal(checkout)
+	app.AwaitTerminalScreen(terminal, "opencode follows the server")
+	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return s.Usage != nil && s.Usage.TotalTokens == 110 })
+
+	read, err := cli.SessionTranscript(checkout, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"user: say the coupon field is in", "assistant: the coupon field is in"}
+	if got := transcriptTexts(read.Events); !slices.Equal(got, want) || !read.AtEnd || read.NextCursor == "" {
+		t.Fatalf("the conversation's history = %q (at end %v, cursor %q), want %q with a cursor", got, read.AtEnd, read.NextCursor, want)
+	}
+
+	typeInto(app, terminal, "prompt fail\r")
+	app.AwaitTerminalScreen(terminal, "opencode turn 1 failed")
+	typeInto(app, terminal, "prompt say the tax table is fine\r")
+	app.AwaitTerminalScreen(terminal, "opencode turn 2 succeeded")
+	next, err := cli.SessionTranscript(checkout, read.NextCursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = []string{"user: fail", "error: provider.auth: Unauthorized", "user: say the tax table is fine", "assistant: the tax table is fine"}
+	if got := transcriptTexts(next.Events); !slices.Equal(got, want) || !next.AtEnd {
+		t.Fatalf("the history after its cursor = %q (at end %v), want only what came since, %q", got, next.AtEnd, want)
+	}
+
+	peek, err := cli.AgentPeek(checkout)
+	if err != nil || protocol.Deref(peek.LastAssistantMessage) != "the tax table is fine" {
+		t.Fatalf("peek at the session = %q, %v, want its last reply", protocol.Deref(peek.LastAssistantMessage), err)
+	}
+	messageWindowShowing(app, checkout, "the tax table is fine")
 }

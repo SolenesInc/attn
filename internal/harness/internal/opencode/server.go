@@ -271,7 +271,12 @@ func (r *runtime) start(ctx context.Context, s *server, binary string) error {
 	if err := os.WriteFile(filepath.Join(dir, "binary"), []byte(binary), 0o600); err != nil {
 		return err
 	}
-	content, err := json.Marshal(map[string]any{"plugins": []string{r.observerDir()}})
+	config, env := map[string]any{"plugins": []string{r.observerDir()}}, []string{"OPENCODE_DB=" + filepath.Join(dir, "opencode.db")}
+	if s.profile != machineScope {
+		config["mcp"] = map[string]any{"servers": r.mcpServers(s.profile)}
+		env = append(env, ProfileEnv+"="+s.profile)
+	}
+	content, err := json.Marshal(config)
 	if err != nil {
 		return err
 	}
@@ -284,7 +289,7 @@ func (r *runtime) start(ctx context.Context, s *server, binary string) error {
 		Dir:        dir,
 		Executable: binary,
 		Argv:       argv,
-		Env:        []string{"OPENCODE_DB=" + filepath.Join(dir, "opencode.db"), "OPENCODE_CONFIG_CONTENT=" + string(content)},
+		Env:        append(env, "OPENCODE_CONFIG_CONTENT="+string(content)),
 	}); err != nil {
 		return fmt.Errorf("start the OpenCode server: %w", err)
 	}

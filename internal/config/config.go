@@ -458,7 +458,7 @@ var SessionScopedEnv = []string{
 	sessionHomeEnv, sessionBinaryEnv,
 	"ATTN_TERMINAL_ID", "ATTN_SESSION_ID", "ATTN_AGENT", "ATTN_INSIDE_APP", "ATTN_WRAPPER_PATH",
 	"ATTN_AGENT_CREDENTIAL", "ATTN_CLAUDE_MOD_SOCKET", "ATTN_RUNTIME_LIFECYCLE",
-	"ATTN_HOST", "ATTN_PTY_HOST_NAME", "ATTN_CODEX_SHARED_PROFILE",
+	"ATTN_HOST", "ATTN_PTY_HOST_NAME", "ATTN_CODEX_SHARED_PROFILE", "ATTN_OPENCODE_PROFILE",
 }
 
 func InstanceOriginPath(dataDir string) string { return filepath.Join(dataDir, "origin.json") }

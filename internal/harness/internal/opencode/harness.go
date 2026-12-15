@@ -16,7 +16,6 @@ import (
 	recovery "github.com/victorarias/attn/internal/harness/internal/server"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
-	"github.com/victorarias/attn/internal/transcript"
 )
 
 const (
@@ -64,6 +63,8 @@ func Facts() harness.AdapterFacts {
 		Executable:     harness.Executable{Default: "opencode", Env: executableEnv},
 		ModelDiscovery: true,
 		ServerTerminal: serverTerminal,
+		AgentTools:     true,
+		Caller:         harness.CallerEnv{Scope: ProfileEnv, Conversation: ConversationEnv},
 	}
 }
 
@@ -197,7 +198,7 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 		return "", fmt.Errorf("OpenCode conversation %s already belongs to another launch", id)
 	}
 	if instructions := req.Guidance.Instructions(); instructions != "" {
-		if err := at.synthetic(ctx, id, message{ID: "msg_" + strings.TrimPrefix(id, "ses_") + "i", Text: instructions}); err != nil {
+		if err := at.synthetic(ctx, id, message{ID: instructionsID(id), Text: instructions}); err != nil {
 			return "", fmt.Errorf("give the OpenCode conversation attn's instructions: %w", err)
 		}
 	}
@@ -207,6 +208,11 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 		}
 	}
 	return id, nil
+}
+
+// instructionsID is the message that gives conversation id attn's instructions, which its history leaves out.
+func instructionsID(conversation string) string {
+	return "msg_" + strings.TrimPrefix(conversation, "ses_") + "i"
 }
 
 func (a adapter) End(_ context.Context, e harness.Ending) { a.r.idleSoon(e.Profile) }
@@ -365,18 +371,6 @@ func (r *runtime) profileOf(ref harness.ConversationRef) string {
 		return s.ProfileID
 	}
 	return ""
-}
-
-func (adapter) Page(context.Context, harness.ConversationRef, string, int) (transcript.EventPage, error) {
-	return transcript.EventPage{}, harness.ErrTranscriptUnavailable
-}
-
-func (adapter) LastReply(context.Context, harness.ConversationRef, int) (string, error) {
-	return "", harness.ErrTranscriptUnavailable
-}
-
-func (adapter) Window(context.Context, harness.ConversationRef) (harness.AssistantWindow, bool) {
-	return harness.AssistantWindow{}, false
 }
 
 func (adapter) Activity(context.Context, harness.ConversationRef, string, string) (protocol.TranscriptActivityResult, error) {

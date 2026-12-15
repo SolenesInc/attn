@@ -12,6 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/garden"
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/builtinfacts"
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
@@ -143,6 +144,11 @@ func writeConstants(out *strings.Builder) {
 		}
 		fmt.Fprintf(out, "pub const %s: &[&str] = &[%s];\n", c.rust, strings.Join(items, ", "))
 	}
+	var callers []string
+	for _, c := range builtinfacts.CallerEnvs() {
+		callers = append(callers, "("+rustString(c.Scope)+", "+rustString(c.Conversation)+")")
+	}
+	fmt.Fprintf(out, "pub const SERVER_CALLER_ENVS: &[(&str, &str)] = &[%s];\n", strings.Join(callers, ", "))
 	out.WriteByte('\n')
 }
 

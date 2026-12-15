@@ -655,3 +655,53 @@ url = "https://mcp.hybrid.example/v1"
 		return ok && !p.Running && protocol.Deref(p.Disabled)
 	})
 }
+
+func TestDeclarativePluginMCPServersReachOpenCodesServerAsReferencesToItsEnvironment(t *testing.T) {
+	const (
+		apiSecret    = "opencode-api-secret-99"
+		customSecret = "opencode-custom-secret-88"
+		stdioSecret  = "opencode-stdio-secret-77"
+	)
+	t.Setenv("ACME_API_TOKEN", apiSecret)
+	t.Setenv("ACME_CUSTOM_SECRET", customSecret)
+	t.Setenv("ACME_STDIO_TOKEN", stdioSecret)
+
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	installMCPKit(t, w, app)
+	app.AwaitTerminalScreen(app.Terminal(spawnOpenCode(w, app, w.Path("shop"))), "opencode follows the server")
+
+	content := onlyOpenCodeDB(t, w).Config
+	for _, secret := range []string{apiSecret, customSecret, stdioSecret} {
+		if strings.Contains(content, secret) {
+			t.Errorf("the OpenCode server's config holds the secret %q: %s", secret, content)
+		}
+	}
+	var config struct {
+		MCP struct {
+			Servers map[string]struct {
+				Type        string
+				URL         string
+				Headers     map[string]string
+				Command     []string
+				Environment map[string]string
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(content), &config); err != nil {
+		t.Fatal(err)
+	}
+	api, local := config.MCP.Servers["acme-api"], config.MCP.Servers["acme-local"]
+	if _, ok := config.MCP.Servers["attn"]; !ok {
+		t.Errorf("the OpenCode server's MCP servers = %+v, want attn beside the plugin servers", config.MCP.Servers)
+	}
+	if api.Type != "remote" || api.URL != "https://mcp.acme.example/v1" || api.Headers["Authorization"] != "Bearer {env:ACME_API_TOKEN}" ||
+		api.Headers["X-Composite"] != "prefix-{env:ACME_CUSTOM_SECRET}" || api.Headers["X-Static"] != "static-val" {
+		t.Errorf("acme-api in OpenCode's config = %+v", api)
+	}
+	wantCmd := filepath.Join(w.Dir, "plugins", "mcp-kit", "bin", "acme-mcp")
+	if local.Type != "local" || !slices.Equal(local.Command, []string{wantCmd, "--stdio"}) || local.Environment["ACME_STDIO_TOKEN"] != "{env:ACME_STDIO_TOKEN}" || local.Environment["STATIC_VAR"] != "hello" {
+		t.Errorf("acme-local in OpenCode's config = %+v", local)
+	}
+}

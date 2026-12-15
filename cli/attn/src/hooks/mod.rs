@@ -6,8 +6,8 @@ pub mod input;
 use crate::client::{Client, SendError, read_json_value};
 use crate::instance::Paths;
 use attn_protocol::go_values::{
-    SERVER_CALLER_PREFIX, STATE_IDLE, STATE_LAUNCHING, STATE_PENDING_APPROVAL, STATE_SCHEDULED,
-    STATE_UNKNOWN, STATE_WAITING_INPUT, STATE_WORKING,
+    SERVER_CALLER_ENVS, SERVER_CALLER_PREFIX, STATE_IDLE, STATE_LAUNCHING, STATE_PENDING_APPROVAL,
+    STATE_SCHEDULED, STATE_UNKNOWN, STATE_WAITING_INPUT, STATE_WORKING,
 };
 use attn_protocol::{
     BackgroundTask, BackgroundTaskStartedMessage, FilesEditedMessage, HookCompactionMessage,
@@ -103,6 +103,18 @@ pub fn terminal_from_env(getenv: &dyn Fn(&str) -> String) -> String {
     }
     if let Some(caller) = first(|h| h.caller(getenv, None)) {
         return caller;
+    }
+    for (scope_env, conversation_env) in SERVER_CALLER_ENVS {
+        let scope = getenv(scope_env);
+        if scope.is_empty() {
+            continue;
+        }
+        let conversation = getenv(conversation_env);
+        let conversation = conversation.trim();
+        if conversation.is_empty() {
+            return String::new();
+        }
+        return server_caller(conversation_env, &scope, conversation);
     }
     getenv("ATTN_SESSION_ID")
 }
