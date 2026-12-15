@@ -1,0 +1,1 @@
+Workflow maintainers can now generate a first-draft exercise for any Git revision and grade the reply separately. Keeping the grading questions out of the prompt reveals requirements an author invents before anyone points them out.
