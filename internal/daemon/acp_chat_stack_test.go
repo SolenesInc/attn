@@ -84,7 +84,7 @@ func TestAChatWhoseHarnessHostDiedShowsItsTurnCutShortAndTakesTheNextInputInTheS
 	if got := s.AwaitACPRead(acpPrompt).Text; got != "are you back?" {
 		t.Fatalf("the new agent took %q, want the next input and not the cut turn's again", got)
 	}
-	rows := idleRows(t, app, session, sending)
+	rows := turnRows(t, app, session, sending)
 	if last := rows[len(rows)-1]; last.Tag != "assistant" || last.Text != "you said: are you back?" {
 		t.Fatalf("the chat ends with %+v, want the answer to the next input", last)
 	}
@@ -176,8 +176,7 @@ func talkUntilIdle(t *testing.T, app *testworld.Peer, session, request, words st
 	t.Helper()
 	sending := len(app.Log())
 	requireTalked(t, request, talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: words}))
-	testworld.AwaitSessionSince(app, sending, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
-	return idleRows(t, app, session, sending)
+	return turnRows(t, app, session, sending)
 }
 
 func requireEachRowOnce(t *testing.T, rows []chatRow) {
@@ -452,7 +451,7 @@ func TestAChatKeepsItsModelWhenItsAgentStartsAgainAfterItsHarnessHostDied(t *tes
 		t.Fatalf("the new agent was set %q, want the chat's model before its turn", got)
 	}
 	s.AwaitACPRead(acpPrompt)
-	rows := idleRows(t, app, session, sending)
+	rows := turnRows(t, app, session, sending)
 	if last := rows[len(rows)-1]; last.Text != "on haiku at default" {
 		t.Fatalf("the chat ends with %+v, want its turn on haiku", last)
 	}
@@ -467,8 +466,7 @@ func TestContinueTellsTheAgentHowItsLastTurnEndedWhenItsProcessDiedItFailedOrThe
 		continuing := len(app.Log())
 		requireTalked(t, request, talkToChat(app, request, protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: request, SessionID: sent}))
 		text := s.AwaitACPRead(acpPrompt).Text
-		testworld.AwaitSessionSince(app, continuing, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
-		idleRows(t, app, session, continuing)
+		turnEnded(app, session, continuing)
 		return text
 	}
 	fake := acpChatFake(fakeagent.Claude)
@@ -526,14 +524,14 @@ func TestAnIdleChatWhoseHarnessHostDiesAsItsNextWordsArriveEndsThemUnreadAndCont
 	owed.Await()
 	owed.Release()
 	s.AwaitACPRead(acpPrompt)
-	idleRows(t, app, session, sending)
+	turnEnded(app, session, sending)
 
 	sending = len(app.Log())
 	requireTalked(t, "a send as the host dies", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: sent, Text: "are you there?"}))
 	owed.Await()
 	s.KillHarnessHosts()
 	owed.Release()
-	rows := idleRows(t, app, session, sending)
+	rows := turnRows(t, app, session, sending)
 	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | assistant: you said: hello | user: are you there? | end: "; got != want {
 		t.Fatalf("after the host died under the next words the chat's rows are %q, want %q", got, want)
 	}
@@ -549,7 +547,7 @@ func TestAnIdleChatWhoseHarnessHostDiesAsItsNextWordsArriveEndsThemUnreadAndCont
 	if got := s.AwaitACPRead(acpPrompt).Text; got != "are you there?" {
 		t.Fatalf("continue sent %q, want the words the dead agent never read", got)
 	}
-	rows = idleRows(t, app, session, continuing)
+	rows = turnRows(t, app, session, continuing)
 	if last := rows[len(rows)-1]; last.Text != "you said: are you there?" {
 		t.Fatalf("the chat ends with %+v, want the answer to the words continue sent", last)
 	}

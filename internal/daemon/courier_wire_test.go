@@ -145,8 +145,7 @@ func chatTurn(t *testing.T, app *testworld.Peer, session, request, words string)
 	t.Helper()
 	mark := len(app.Log())
 	requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: words}))
-	working := testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	turnEnded(app, session, mark)
 }
 
 func idleChat(t *testing.T, w *world, app *testworld.Peer) string {

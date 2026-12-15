@@ -23,17 +23,6 @@ func switchTo(t *testing.T, app *testworld.Peer, session, request string, h fake
 	testworld.AwaitSessionSince(app, switching, session, func(s protocol.Session) bool { return s.Agent == string(h) })
 }
 
-// turnRows are the chat's rows once a turn that worked after mark went idle.
-func turnRows(t *testing.T, app *testworld.Peer, session string, mark int) []string {
-	t.Helper()
-	worked := false
-	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool {
-		worked = worked || s.State == protocol.SessionStateWorking
-		return worked && s.State == protocol.SessionStateIdle
-	})
-	return rowTexts(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows)
-}
-
 func requireTold(t *testing.T, who, prompt string, want, notWant []string, words string) {
 	t.Helper()
 	for _, w := range want {
@@ -66,7 +55,7 @@ func TestAChatSwitchesHarnessAndBackAndEachHarnessResumesItsOwnSessionToldOnlyWh
 		t.Fatalf("Codex opened session %q, want a session of its own beside Claude's %q", codex, claude)
 	}
 	requireTold(t, "Codex", w.AwaitACPRead(acpPrompt).Text, []string{"<user>\nfind the flaky test\n</user>", "<assistant>\nyou said: find the flaky test\n</assistant>"}, nil, "model")
-	rows := turnRows(t, app, session, sending)
+	rows := rowTexts(turnRows(t, app, session, sending))
 	if len(rows) != 5 || rows[0] != "user: find the flaky test" || rows[1] != "assistant: you said: find the flaky test" ||
 		!strings.Contains(rows[2], " switched from Claude Code") || !strings.HasSuffix(rows[2], " to Codex · gpt-6.2-astra") || rows[4] != "assistant: on gpt-6.2-astra at low" {
 		t.Fatalf("the chat's rows are %q, want Claude's turn, a row for the switch, then the turn on Codex's Astra", rows)
@@ -81,7 +70,7 @@ func TestAChatSwitchesHarnessAndBackAndEachHarnessResumesItsOwnSessionToldOnlyWh
 		t.Fatalf("Claude resumed session %q, want its own %q", resumed, claude)
 	}
 	requireTold(t, "Claude", w.AwaitACPRead(acpPrompt).Text, []string{"<user>\nmodel\n</user>", "<assistant>\non gpt-6.2-astra at low\n</assistant>"}, []string{"find the flaky test"}, "and now?")
-	rows = turnRows(t, app, session, sending)
+	rows = rowTexts(turnRows(t, app, session, sending))
 	if last := rows[len(rows)-1]; last != "assistant: you said: and now?" || len(rows) != 8 {
 		t.Fatalf("the chat's rows are %q, want every earlier row, the switch back, and Claude's answer", rows)
 	}
@@ -115,7 +104,7 @@ func TestAPickOfAnotherHarnessDuringAReplyShowsAtOnceAndSwitchesWhenTheReplyEnds
 	release()
 	testworld.AwaitSessionSince(app, switching, session, func(s protocol.Session) bool { return s.Agent == string(fakeagent.Codex) })
 	requireTold(t, "Codex", w.AwaitACPRead(acpPrompt).Text, []string{"<user>\n" + held + "\n</user>"}, nil, "model")
-	rows := turnRows(t, app, session, switching)
+	rows := rowTexts(turnRows(t, app, session, switching))
 	if last := rows[len(rows)-1]; last != "assistant: on gpt-6.2-astra at low" {
 		t.Fatalf("the chat's rows are %q, want the words sent during Claude's reply answered by Codex's Astra", rows)
 	}

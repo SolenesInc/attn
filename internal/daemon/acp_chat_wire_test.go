@@ -38,6 +38,19 @@ func idleRows(t *testing.T, app *testworld.Peer, session string, mark int) []cha
 	return readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
 }
 
+// turnRows are the chat's rows once a turn that worked after mark went idle.
+func turnRows(t *testing.T, app *testworld.Peer, session string, mark int) []chatRow {
+	t.Helper()
+	turnEnded(app, session, mark)
+	return readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+}
+
+func turnEnded(app *testworld.Peer, session string, mark int) protocol.Session {
+	app.T.Helper()
+	working := testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	return testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+}
+
 func rowTexts(rows []chatRow) []string {
 	var texts []string
 	for _, r := range rows {
@@ -60,16 +73,14 @@ func TestAChatOverACPAnswersItsFirstPromptAndTheWordsSentToItInItsTimeline(t *te
 
 	sending := len(app.Log())
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "and the tax test?"}))
-	testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	rows = idleRows(t, app, session, sending)
+	rows = turnRows(t, app, session, sending)
 	if got := rowTexts(rows); len(got) != 4 || got[3] != "assistant: you said: and the tax test?" {
 		t.Fatalf("after a send the chat's rows are %q, want the answer to it last", got)
 	}
 
 	asking := len(app.Log())
 	requireTalked(t, "a send that asks", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "ask"}))
-	testworld.AwaitSessionSince(app, asking, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	rows = idleRows(t, app, session, asking)
+	rows = turnRows(t, app, session, asking)
 	if got := rowTexts(rows); got[len(got)-1] != "assistant: allowed once" {
 		t.Fatalf("after the agent asked, the chat's rows are %q, want it allowed once, which leaves no rule behind", got)
 	}
@@ -105,7 +116,7 @@ func TestAChatWhoseDirectoryIsGoneReloadsAndKeepsAnswering(t *testing.T) {
 	}
 	sending := len(app.Log())
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "and the tax test?"}))
-	if rows := rowTexts(idleRows(t, app, session, sending)); rows[len(rows)-1] != "assistant: you said: and the tax test?" {
+	if rows := rowTexts(turnRows(t, app, session, sending)); rows[len(rows)-1] != "assistant: you said: and the tax test?" {
 		t.Fatalf("after the reload the chat's rows are %q, want it answering", rows)
 	}
 }
@@ -198,7 +209,7 @@ func TestWordsAnAgentSendsWithNoPromptOpenNeitherShowNorHoldTheChatWhenItStartsN
 	answering := len(app.Log())
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: "warn " + late}))
 	w.AwaitACPRead(acpPrompt)
-	testworld.AwaitSessionSince(app, answering, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	turnEnded(app, session, answering)
 	screen := watchChat(t, app, session, "screen-1", nil)
 	release, err := os.OpenFile(late, os.O_WRONLY, 0)
 	if err != nil {
@@ -242,8 +253,7 @@ func TestAStopEndsWorkTheAgentStartedByItselfAndTheChatTakesWordsAgain(t *testin
 	if got := w.AwaitACPRead(acpPrompt).Text; got != "next" {
 		t.Fatalf("after the stop the agent took %q, want the words sent next", got)
 	}
-	testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	if rows := idleRows(t, app, session, sending); rows[len(rows)-1].Text != "you said: next" {
+	if rows := turnRows(t, app, session, sending); rows[len(rows)-1].Text != "you said: next" {
 		t.Fatalf("after the stop the chat's rows are %q, want the answer to the words sent next", rowTexts(rows))
 	}
 }
@@ -297,8 +307,7 @@ func TestAChatOverACPReadsAsATranscriptPageByPageAndPeeksAtItsLastReply(t *testi
 
 	sending := len(app.Log())
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "call 1"}))
-	testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	idleRows(t, app, session, sending)
+	turnEnded(app, session, sending)
 	next, err := cli.SessionTranscript(session, read.NextCursor)
 	if err != nil {
 		t.Fatalf("read the chat's transcript on from its cursor: %v", err)
@@ -328,7 +337,7 @@ func TestAChatOverACPReadsAsATranscriptPageByPageAndPeeksAtItsLastReply(t *testi
 		t.Fatalf("the transcript of a run whose call has not returned = %q (at end %v), want %q and nothing of the call's result yet", got, during.AtEnd, want)
 	}
 	release()
-	idleRows(t, app, session, sending)
+	turnEnded(app, session, sending)
 	after, err := cli.SessionTranscript(session, during.NextCursor)
 	if err != nil {
 		t.Fatalf("read the chat's transcript after the run: %v", err)
@@ -351,8 +360,7 @@ func TestAChatOverACPCostsWhatEachRunAddedToTheCostItsAgentReports(t *testing.T)
 
 	sending := len(app.Log())
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "second"}))
-	testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	idleRows(t, app, session, sending)
+	turnEnded(app, session, sending)
 	usage = awaitUsageTokens(app, session, 2*fakeagent.ACPTurnTokens)
 	if want := 2 * fakeagent.ACPTurnCost; usage.CostUsd == nil || math.Abs(*usage.CostUsd-want) > 1e-12 {
 		t.Fatalf("after two runs the chat's usage = %+v, want it to cost %v: the agent reports the conversation's cost so far", usage, want)
@@ -381,8 +389,7 @@ func TestAChatOverACPRecordsTheMarkdownFileItsCallEditedAndThePullRequestItsComm
 
 	sending := len(app.Log())
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "pr " + shopPull(7)}))
-	testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	now := testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	now := turnEnded(app, session, sending)
 	if got := pullNumbers(now); !slices.Equal(got, []int{7}) {
 		t.Fatalf("the chat's pull requests are %v, want 7, opened by its command", got)
 	}
@@ -446,7 +453,7 @@ func acpChatFake(h fakeagent.Harness) chatFake {
 			mark := len(sender.Log())
 			requireTalked(t, "a send", talkToChat(sender, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "call 1"}))
 			w.AwaitACPRead(acpPrompt)
-			testworld.AwaitSessionSince(sender, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+			turnEnded(sender, session, mark)
 		},
 		activityRows: 3,
 	}
@@ -513,7 +520,7 @@ func TestAModelPickedBeforeAChatsFirstTurnRunsIt(t *testing.T) {
 	if got := w.AwaitACPRead(acpPrompt).Text; got != "model" {
 		t.Fatalf("the agent's first prompt is %q", got)
 	}
-	rows := rowTexts(idleRows(t, app, session, sending))
+	rows := rowTexts(turnRows(t, app, session, sending))
 	if len(rows) != 3 || !strings.HasPrefix(rows[0], "notice: ") || !strings.HasSuffix(rows[0], " switched the model") || rows[2] != "assistant: on haiku at high" {
 		t.Fatalf("the chat's rows are %q, want the pick, then the turn on haiku at high", rows)
 	}
@@ -597,7 +604,7 @@ func TestAChatDelegatedWithOrWithoutAModelRunsItsBriefOnThatModelOrTheAgentsDefa
 			if got := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(got, row.name) {
 				t.Fatalf("the agent's first prompt is %q, want the delegation's brief", got)
 			}
-			idleRows(t, app, string(result.SessionID), mark)
+			turnEnded(app, string(result.SessionID), mark)
 			if got := chatModelShown(t, app, string(result.SessionID), "screen-"+row.name); protocol.Deref(got.Model) != row.shown || protocol.Deref(got.Effort) != "medium" {
 				t.Fatalf("the delegated chat shows %+v, want %s at medium", got, row.shown)
 			}
@@ -620,7 +627,7 @@ func TestAChatReloadedAfterAPickKeepsThePickOverTheModelItLaunchedOn(t *testing.
 	}
 	sending := len(app.Log())
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "model"}))
-	rows := rowTexts(idleRows(t, app, session, sending))
+	rows := rowTexts(turnRows(t, app, session, sending))
 	if last := rows[len(rows)-1]; last != "assistant: on opus at default" {
 		t.Fatalf("the reloaded chat's rows are %q, want its turn on the opus it was switched to", rows)
 	}

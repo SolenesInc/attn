@@ -33,7 +33,7 @@ func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWords(t *testing.T) {
 	}
 
 	mark := sendToChat(t, app, session, "words-1", "List the files in this folder.")
-	rows := idleRows(t, app, session, mark)
+	rows := turnRows(t, app, session, mark)
 	if call := rows[len(rows)-2]; call.Tag != "call" || call.Status != "done" || !strings.Contains(rows[len(rows)-1].Text, "a.txt") {
 		t.Fatalf("after the call agy asked permission for, the rows are %+v, want the call done and its answer", rows)
 	}
@@ -46,8 +46,7 @@ func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWords(t *testing.T) {
 	}
 
 	mark = sendToChat(t, app, session, "words-3", "Reply with exactly one word: done")
-	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	rows = idleRows(t, app, session, mark)
+	rows = turnRows(t, app, session, mark)
 	var calls []chatRow
 	for _, r := range rows {
 		if r.Tag == "call" {
@@ -158,7 +157,7 @@ func TestASignedInPiChatOffersPisModelsAndEffortsAndRunsItsNextTurnOnThePick(t *
 			t.Fatalf("pi was set %q, want %q before the turn", got, want)
 		}
 	}
-	if rows := rowTexts(idleRows(t, app, session, sending)); rows[len(rows)-1] != "assistant: on openai/gpt-6.2-sol at low" {
+	if rows := rowTexts(turnRows(t, app, session, sending)); rows[len(rows)-1] != "assistant: on openai/gpt-6.2-sol at low" {
 		t.Fatalf("the chat's rows are %q, want the turn on openai/gpt-6.2-sol at low", rows)
 	}
 }

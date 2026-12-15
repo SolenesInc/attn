@@ -41,7 +41,7 @@ func TestAChatOverACPCallsAttnsToolsAsItsOwnSessionWithACredentialForItAlone(t *
 			mark := len(app.Log())
 			second := acpChat(t, w, app, h, "presence")
 			secondTools := attnServerOf(t, w.AwaitACPRead(acpNew))
-			rows = idleRows(t, app, second, mark)
+			rows = turnRows(t, app, second, mark)
 			if answer := rows[len(rows)-1].Text; !strings.Contains(answer, second) || strings.Contains(answer, first) {
 				t.Fatalf("the second chat's presence call answered %q, want it to name %s alone", answer, second)
 			}
