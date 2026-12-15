@@ -414,7 +414,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 			var err error
 			if d.hasLaunch(sessionID) {
 				err = d.resumeDelegatedLaunchProtected(protection, sessionID, tend)
-			} else if start, admitErr := d.admitSession(protection.Context(), existing); admitErr != nil {
+			} else if start, admitErr := checkout.AdmitRecorded(string(sessionID), d.admissionMachine(existing.Host), existing.Directory); admitErr != nil {
 				err = admitErr
 			} else {
 				_, err = d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, existing.ProfileID, nil, start, existing.Label, agent, kind, model, effort, seedID, cmp.Or(msg.SeedTitle, existing.Label), guidance, tend)

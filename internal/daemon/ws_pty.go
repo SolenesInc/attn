@@ -434,7 +434,7 @@ func (d *Daemon) reviveSession(sessionID protocol.SessionID, cols, rows int) err
 	if !ok {
 		return errors.New("no stored launch intent")
 	}
-	start, err := d.admitSession(context.Background(), session)
+	start, err := checkout.AdmitRecorded(string(session.ID), d.admissionMachine(session.Host), session.Directory)
 	if err != nil {
 		return err
 	}

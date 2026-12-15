@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 
+	"example.com/fixture/internal/daemon/internal/checkout"
 	"example.com/fixture/internal/harness"
 	"example.com/fixture/internal/protocol"
 	"example.com/fixture/internal/ptybackend"
@@ -62,4 +63,16 @@ func statSpawnCwd(msg protocol.SpawnSessionMessage) bool {
 func statLaunchCwd(opts ptybackend.SpawnOptions) bool {
 	_, err := os.Stat(opts.CWD)
 	return err == nil
+}
+
+func spawnInCallerCwd(cwd string) ptybackend.SpawnOptions {
+	return ptybackend.SpawnOptions{CWD: cwd}
+}
+
+func admitUnchecked(session protocol.Session) (checkout.Admission, error) {
+	return checkout.AdmitRecorded("session-a", "", session.Directory)
+}
+
+func readyUnchecked(cwd string) checkout.Ready {
+	return checkout.ChatDirectory(cwd)
 }

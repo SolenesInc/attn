@@ -16,6 +16,7 @@ import (
 
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/builtinfacts"
 	"github.com/victorarias/attn/internal/headless"
@@ -327,13 +328,19 @@ func (h hostTerminals) Start(ctx context.Context, spec harness.TerminalSpec) err
 		env = append(env, key+"=")
 	}
 	env = append(env, spec.Env...)
-	return h.d.startAdapterTerminal(ctx, h.owner, ptybackend.SpawnOptions{
-		ID: spec.ID, Agent: agent, Label: spec.Label, CWD: spec.Dir, Cols: 80, Rows: 24,
-		Executable:    spec.Executable,
-		AgentArgv:     spec.Argv,
-		AgentEnv:      env,
-		LoginShellEnv: loginEnv,
-		DaemonEnv:     h.d.spawnRoutingEnv(),
+	return checkout.WithReady(spec.Dir, func(dir checkout.Ready) error {
+		cwd, err := dir.Path()
+		if err != nil {
+			return err
+		}
+		return h.d.startAdapterTerminal(ctx, h.owner, ptybackend.SpawnOptions{
+			ID: spec.ID, Agent: agent, Label: spec.Label, CWD: cwd, Cols: 80, Rows: 24,
+			Executable:    spec.Executable,
+			AgentArgv:     spec.Argv,
+			AgentEnv:      env,
+			LoginShellEnv: loginEnv,
+			DaemonEnv:     h.d.spawnRoutingEnv(),
+		})
 	})
 }
 

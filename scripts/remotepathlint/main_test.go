@@ -26,6 +26,9 @@ func TestTheLintRefusesEachDirectoryDecisionMadeOutsideTheCheckoutPackage(t *tes
 		"statInspectedCwd":             "passes protocol.CheckoutInspection.Cwd to os.Stat",
 		"statConversationDir":          "passes harness.ConversationRef.Dir to os.Stat",
 		"statSpawnCwd":                 "passes protocol.SpawnSessionMessage.Cwd to os.Stat",
+		"spawnInCallerCwd":             "sets SpawnOptions.CWD from a path no checkout.Ready verified",
+		"admitUnchecked":               "takes a directory through checkout.AdmitRecorded, which checks nothing",
+		"readyUnchecked":               "takes a directory through checkout.ChatDirectory, which checks nothing",
 	}
 	for fn, rule := range want {
 		found := false

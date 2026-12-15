@@ -93,10 +93,11 @@ type Inspector func(context.Context, protocol.CheckoutInspectMessage) (protocol.
 
 type Resolver struct {
 	inspect Inspector
+	present Inspector
 }
 
-func NewResolver(inspect Inspector) *Resolver {
-	return &Resolver{inspect: inspect}
+func NewResolver(inspect, present Inspector) *Resolver {
+	return &Resolver{inspect: inspect, present: present}
 }
 
 func (r *Resolver) Inspect(ctx context.Context, target Target) Verdict {
@@ -111,14 +112,30 @@ type Admission struct {
 }
 
 func (r *Resolver) Admit(ctx context.Context, subject string, target Target) (Admission, error) {
+	return admit(subject, target.Machine, func() Verdict { return r.Inspect(ctx, target) })
+}
+
+func (r *Resolver) AdmitPresent(ctx context.Context, subject, machine, cwd string) (Admission, error) {
+	return admit(subject, machine, func() Verdict {
+		return Decide(r.present(ctx, Target{Machine: machine, Cwd: cwd}.message()))
+	})
+}
+
+func AdmitRecorded(subject, machine, directory string) (Admission, error) {
+	return admit(subject, machine, func() Verdict {
+		return Verdict{state: present, inspection: protocol.CheckoutInspection{Cwd: directory}}
+	})
+}
+
+func admit(subject, machine string, decide func() Verdict) (Admission, error) {
 	if subject == "" {
 		return Admission{}, errors.New("admit a directory for no start")
 	}
-	inspection, err := r.Inspect(ctx, target).Require()
+	inspection, err := decide().Require()
 	if err != nil {
 		return Admission{}, err
 	}
-	return Admission{subject: subject, machine: target.Machine, directory: inspection.Cwd, inspection: inspection}, nil
+	return Admission{subject: subject, machine: machine, directory: inspection.Cwd, inspection: inspection}, nil
 }
 
 func (a Admission) Directory(subject, machine string) (string, error) {
@@ -136,7 +153,12 @@ func (a Admission) Directory(subject, machine string) (string, error) {
 func (a Admission) Inspection() protocol.CheckoutInspection { return a.inspection }
 
 type Ready struct {
-	directory string
+	directory  string
+	unverified bool
+}
+
+func ChatDirectory(cwd string) Ready {
+	return Ready{directory: cwd, unverified: true}
 }
 
 func WithReady(cwd string, use func(Ready) error) error {
@@ -157,7 +179,7 @@ func WithReady(cwd string, use func(Ready) error) error {
 }
 
 func (d Ready) Path() (string, error) {
-	if d.directory == "" {
+	if d.directory == "" && !d.unverified {
 		return "", errors.New("no directory was verified for this start")
 	}
 	return d.directory, nil

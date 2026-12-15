@@ -141,6 +141,9 @@ func (d *Daemon) startOnMachine(ctx context.Context, session protocol.Session, t
 	if err != nil {
 		return err
 	}
+	if terminal == "" {
+		return d.startReadyOnMachine(ctx, session, terminal, start, opts, agent, checkout.ChatDirectory(opts.CWD))
+	}
 	started := false
 	err = checkout.WithReady(opts.CWD, func(dir checkout.Ready) error {
 		started = true

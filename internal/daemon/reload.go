@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/launchcontract"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -281,7 +282,7 @@ func (d *Daemon) reloadLiveOrPlanResume(sessionID protocol.SessionID, cols, rows
 	if !ok {
 		return nil, errors.New("no stored launch intent")
 	}
-	start, err := d.admitSession(context.Background(), session)
+	start, err := checkout.AdmitRecorded(string(session.ID), d.admissionMachine(session.Host), session.Directory)
 	if err != nil {
 		return nil, err
 	}

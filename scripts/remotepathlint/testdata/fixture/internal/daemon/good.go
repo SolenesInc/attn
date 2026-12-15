@@ -33,6 +33,7 @@ func prepareDirectly(dir checkout.Ready, opts *ptybackend.SpawnOptions) (err err
 	return err
 }
 
-func encode(cwd string) ptybackend.SpawnOptions {
-	return ptybackend.SpawnOptions{CWD: cwd}
+func describe(dir checkout.Ready) (ptybackend.SpawnOptions, error) {
+	cwd, err := dir.Path()
+	return ptybackend.SpawnOptions{CWD: cwd}, err
 }

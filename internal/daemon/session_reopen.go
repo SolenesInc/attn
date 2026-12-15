@@ -648,7 +648,7 @@ func (d *Daemon) admitSessionDirectory(ctx context.Context, sessionID protocol.S
 	if strings.TrimSpace(directory) == "" {
 		directory = entry.Directory
 	}
-	return d.admitStart(ctx, sessionID, checkout.Target{Machine: protocol.Deref(entry.Host), Cwd: directory})
+	return d.admitPresent(ctx, sessionID, entry.Host, directory)
 }
 
 func (d *Daemon) handleSessionReopen(conn net.Conn, msg *protocol.SessionReopenMessage) {

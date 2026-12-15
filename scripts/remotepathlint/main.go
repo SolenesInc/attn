@@ -46,6 +46,8 @@ var directoryDecisionFields = []trackedField{
 
 const checkoutInspectionProducer = "internal/daemon/checkout_machine.go"
 
+var uncheckedDirectories = map[string]bool{"AdmitRecorded": true, "ChatDirectory": true}
+
 type sinkSpec struct {
 	pkgPath   string
 	pkgSuffix string
@@ -61,8 +63,16 @@ var localFSSinks = []sinkSpec{
 }
 
 var allowed = map[string]string{
-	"internal/daemon/session_transcript.go (*Daemon).openInspectableTranscript": "checks that the session is local or copied from the home before opening the session's transcript path",
-	"internal/daemon/daemon.go New":                                             "stats recent files the file browser lists",
+	"internal/daemon/session_transcript.go (*Daemon).openInspectableTranscript":   "checks that the session is local or copied from the home before opening the session's transcript path",
+	"internal/daemon/daemon.go New":                                               "stats recent files the file browser lists",
+	"internal/daemon/ws_pty.go (*Daemon).reviveSession":                           "revives in the session's recorded directory; the machine checks it with checkout.WithReady",
+	"internal/daemon/reload.go (*Daemon).reloadLiveOrPlanResume":                  "reloads in the session's recorded directory; the machine checks it with checkout.WithReady",
+	"internal/daemon/session_lifetime.go (*Daemon).spawnShowing":                  "shows the session in its recorded directory; the machine checks it with checkout.WithReady",
+	"internal/daemon/delegate.go (*Daemon).delegateOperationProtected":            "recovers a delegated runtime in its recorded directory; the machine checks it with checkout.WithReady",
+	"internal/daemon/crew_handoff.go (*Daemon).crewSwitchHarness":                 "starts the successor in the crew member's directory; the machine checks it with checkout.WithReady",
+	"internal/daemon/terminal_machine.go (*Daemon).startOnMachine":                "a chat's harness owns its directory, and one with a live agent or a parked chat never uses it",
+	"internal/daemon/reload.go (*Daemon).buildReloadSpawnOptionsFromLaunchParams": "describes the reload the home sends; the machine starts it inside checkout.WithReady",
+	"internal/daemon/spawn_pipeline.go (*Daemon).resolveSpawnIntent":              "describes the launch the home sends; the machine starts it inside checkout.WithReady",
 }
 
 func main() {
@@ -507,13 +517,20 @@ func directoryDecisionViolations(fset *token.FileSet, info *types.Info, fn *ast.
 			if field := fieldOf(info, n, directoryDecisionFields); field != "" && !written[n] && relPath != checkoutInspectionProducer {
 				report(n, "decides from %s; read the directory through checkout.Decide", field)
 			}
-		case *ast.KeyValueExpr:
-			key, ok := n.Key.(*ast.Ident)
-			if !ok || key.Name != "DirMissing" || !isConversationRef(info, n) {
-				return true
+		case *ast.CallExpr:
+			if fn := calledFunc(info, n); fn != nil && fn.Pkg() != nil && strings.HasSuffix(fn.Pkg().Path(), checkoutPkgSuffix) && uncheckedDirectories[fn.Name()] {
+				report(n, "takes a directory through checkout.%s, which checks nothing; check it with an admission or checkout.WithReady", fn.Name())
 			}
-			if !callsVerdict(info, n.Value) {
-				report(n, "sets ConversationRef.DirMissing without a checkout.Verdict")
+		case *ast.KeyValueExpr:
+			switch {
+			case isField(info, n, "/internal/harness", "DirMissing"):
+				if !callsVerdict(info, n.Value) {
+					report(n, "sets ConversationRef.DirMissing without a checkout.Verdict")
+				}
+			case isField(info, n, "/internal/ptybackend", "CWD"):
+				if !isReadyPath(info, n.Value) && !isReadyDerived(info, n.Value, readyPaths) {
+					report(n, "sets SpawnOptions.CWD from a path no checkout.Ready verified")
+				}
 			}
 		case *ast.AssignStmt:
 			for i, lhs := range n.Lhs {
@@ -566,12 +583,13 @@ func fieldOf(info *types.Info, sel *ast.SelectorExpr, fields []trackedField) str
 	return ""
 }
 
-func isConversationRef(info *types.Info, kv *ast.KeyValueExpr) bool {
-	obj, ok := info.Uses[kv.Key.(*ast.Ident)].(*types.Var)
-	if !ok || !obj.IsField() || obj.Pkg() == nil {
+func isField(info *types.Info, kv *ast.KeyValueExpr, pkgSuffix, name string) bool {
+	key, ok := kv.Key.(*ast.Ident)
+	if !ok || key.Name != name {
 		return false
 	}
-	return strings.HasSuffix(obj.Pkg().Path(), "/internal/harness") && obj.Name() == "DirMissing"
+	obj, ok := info.Uses[key].(*types.Var)
+	return ok && obj.IsField() && obj.Pkg() != nil && strings.HasSuffix(obj.Pkg().Path(), pkgSuffix)
 }
 
 func checkoutMethod(info *types.Info, call *ast.CallExpr, typeName, method string) bool {

@@ -177,13 +177,25 @@ func TestAYoloSharedCodexConversationKeepsFullAccessWhenItsTerminalOrAttnResumes
 func TestASharedCodexLaunchWhoseTerminalCannotStartLetsItsAppServerStop(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
+	cwd := w.Path("shop")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.SetCodexFolderTrust(cwd, "trusted")
 	id := protocol.SessionID(uuid.NewString())
-	refused := testworld.Request(app, protocol.SpawnSessionMessage{
-		Cmd: protocol.CmdSpawnSession, ID: id, Agent: string(fakeagent.Codex), Cwd: w.Path("missing"),
+	boot := w.HoldNextCodexServerBoot()
+	mark := len(app.Log())
+	app.Send(protocol.SpawnSessionMessage{
+		Cmd: protocol.CmdSpawnSession, ID: id, Agent: string(fakeagent.Codex), Cwd: cwd,
 		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
-	}, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return r.ID == id })
-	if refused.Success {
-		t.Fatal("shared Codex started in a missing directory")
+	})
+	boot.Await()
+	if err := os.RemoveAll(cwd); err != nil {
+		t.Fatal(err)
+	}
+	boot.Release()
+	if refused := testworld.AwaitSince(app, mark, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return r.ID == id }); refused.Success {
+		t.Fatal("shared Codex started in a directory removed while its app-server booted")
 	}
 	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: id})
 	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return m.Session.ID == id })

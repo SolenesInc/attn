@@ -191,7 +191,7 @@ func (d *Daemon) crewSwitchHarness(member crew.Member, oldSessionID protocol.Ses
 		return "", fmt.Errorf("start %s's next session in %s: %w", member.Name, session.Directory, err)
 	}
 	successorID := protocol.SessionID(uuid.NewString())
-	start, err := d.admitStart(context.Background(), successorID, checkout.Target{Machine: protocol.Deref(session.Host), Cwd: launchDir})
+	start, err := checkout.AdmitRecorded(string(successorID), d.admissionMachine(session.Host), launchDir)
 	if err != nil {
 		return "", fmt.Errorf("start %s's next session in %s: %w", member.Name, launchDir, err)
 	}

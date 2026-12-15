@@ -90,6 +90,26 @@ func TestAChatOpenThroughADaemonRestartKeepsItsStatePastThePluginDriverSilenceGr
 	}
 }
 
+func TestAChatWhoseDirectoryIsGoneReloadsAndKeepsAnswering(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
+	idleRows(t, app, session, 0)
+	if err := os.RemoveAll(w.Path("shop")); err != nil {
+		t.Fatal(err)
+	}
+
+	reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 80, Rows: 24}, protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == session })
+	if !reloaded.Success {
+		t.Fatalf("reloading the chat whose directory is gone failed: %s", protocol.Deref(reloaded.Error))
+	}
+	sending := len(app.Log())
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "and the tax test?"}))
+	if rows := rowTexts(idleRows(t, app, session, sending)); rows[len(rows)-1] != "assistant: you said: and the tax test?" {
+		t.Fatalf("after the reload the chat's rows are %q, want it answering", rows)
+	}
+}
+
 func TestWorkTheAgentStartsByItselfShowsInItsChatAndWordsSentMeanwhileWaitForItToEnd(t *testing.T) {
 	for _, script := range []string{"later", "scheduled"} {
 		t.Run(script, func(t *testing.T) {

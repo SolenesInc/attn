@@ -109,22 +109,36 @@ const remoteCheckoutInspectTripwire = 10 * time.Second
 const remoteCheckoutInspectTimer stepclock.Name = "remote-checkout-inspect"
 
 func (d *Daemon) inspectRemoteCheckout(ctx context.Context, host, cwd string) (protocol.CheckoutInspection, error) {
-	expired := fmt.Errorf("%s did not answer checkout_inspect for %s within %s", host, cwd, remoteCheckoutInspectTripwire)
+	return d.routeCheckoutInspect(ctx, protocol.CheckoutInspectMessage{Cmd: protocol.CmdCheckoutInspect, Host: host, Cwd: cwd})
+}
+
+func (d *Daemon) routeCheckoutInspect(ctx context.Context, msg protocol.CheckoutInspectMessage) (protocol.CheckoutInspection, error) {
+	expired := fmt.Errorf("%s did not answer checkout_inspect for %s within %s", msg.Host, msg.Cwd, remoteCheckoutInspectTripwire)
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	deadline := d.clock.AfterFunc(remoteCheckoutInspectTimer, remoteCheckoutInspectTripwire, func() { cancel(expired) })
 	defer deadline.Stop()
-	inspection, err := Call[protocol.CheckoutInspection](ctx, d.router(), protocol.CheckoutInspectMessage{Cmd: protocol.CmdCheckoutInspect, Host: host, Cwd: cwd})
+	inspection, err := Call[protocol.CheckoutInspection](ctx, d.router(), msg)
 	if err != nil && errors.Is(context.Cause(ctx), expired) {
 		return inspection, expired
 	}
 	return inspection, err
 }
 
+func (d *Daemon) presentCheckout(ctx context.Context, msg protocol.CheckoutInspectMessage) (protocol.CheckoutInspection, error) {
+	if msg.Host != "" {
+		return d.routeCheckoutInspect(ctx, msg)
+	}
+	cwd, err := canonicalCheckoutPath(msg.Cwd)
+	if err != nil {
+		return protocol.CheckoutInspection{Cwd: msg.Cwd}, err
+	}
+	local := checkout.Local(cwd)
+	return local.Inspection(), local.Err()
+}
+
 func (d *Daemon) checkouts() *checkout.Resolver {
-	return checkout.NewResolver(func(ctx context.Context, msg protocol.CheckoutInspectMessage) (protocol.CheckoutInspection, error) {
-		return Call[protocol.CheckoutInspection](ctx, d.router(), msg)
-	})
+	return checkout.NewResolver(d.routeCheckoutInspect, d.presentCheckout)
 }
 
 func checkoutTarget(host, cwd string, requested *protocol.DelegateCheckout) checkout.Target {
@@ -158,14 +172,18 @@ func (d *Daemon) delegationExecution(session protocol.SessionID, host, agent str
 }
 
 func (d *Daemon) admitStart(ctx context.Context, subject protocol.SessionID, target checkout.Target) (checkout.Admission, error) {
-	target.Machine = protocol.Deref(d.wireHost(target.Machine))
+	target.Machine = d.admissionMachine(&target.Machine)
 	return d.checkouts().Admit(ctx, string(subject), target)
 }
 
-func (d *Daemon) admitSession(ctx context.Context, session *protocol.Session) (checkout.Admission, error) {
-	return d.admitStart(ctx, session.ID, checkout.Target{Machine: protocol.Deref(session.Host), Cwd: session.Directory})
+func (d *Daemon) admitPresent(ctx context.Context, subject protocol.SessionID, host *string, cwd string) (checkout.Admission, error) {
+	return d.checkouts().AdmitPresent(ctx, string(subject), d.admissionMachine(host), cwd)
+}
+
+func (d *Daemon) admissionMachine(host *string) string {
+	return protocol.Deref(d.wireHost(protocol.Deref(host)))
 }
 
 func (d *Daemon) admittedDirectory(admission checkout.Admission, subject protocol.SessionID, host *string) (string, error) {
-	return admission.Directory(string(subject), protocol.Deref(d.wireHost(protocol.Deref(host))))
+	return admission.Directory(string(subject), d.admissionMachine(host))
 }
