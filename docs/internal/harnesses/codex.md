@@ -396,6 +396,14 @@ behind each claim are on spike seed `s-0f85xz`, and
   `collaboration_mode`) `[2.13.0]`. attn reads `model`, of category `model`,
   and `reasoning_effort`, of category `thought_level`, with `low`, `medium`,
   `high`, `xhigh`, `max` and `ultra`, as it reads Claude's.
+- **Efforts per model:** `reasoning_effort` offers the current model's
+  efforts alone: `gpt-6-luna` and `gpt-5.6-luna` lack `ultra` `[2.13.0]`.
+  `models.availableModels` also lists an id per model and effort, such as
+  `gpt-6-luna[max]`, in ACP's older model selector, which attn does not
+  read. attn's probe sets its session to each model in turn and reads
+  `reasoning_effort` from each answer (`EffortsBySwitching`): 9 switches
+  took 14 ms on 2026-12-15 and left `~/.codex/config.toml` unchanged. After
+  a switch, codex-acp keeps the session's effort `[2.13.0]`.
 - **Resume:** attn sends `session/resume`, because Codex states it. Its
   answer was not measured. `session/load` replays the user's messages, and
   after its answer sends an `agent_message_chunk` that warns the session was

@@ -42,6 +42,15 @@ while signed out, and answers prompts as the scripted agent does.
   `high`, `xhigh`, on `medium`), so a chat picks both. It also answers
   `models` and `modes` with the same choices, which attn does not read
   `[0.0.35, pi 1.3.0]`.
+- **Efforts per model:** `thought_level` offers the current model's levels
+  alone, and pi-acp states no other model's: pi has them (`reasoning` and
+  `thinkingLevelMap` in its RPC `get_available_models`), and pi-acp drops
+  them (`getModelState`) `[0.0.35, 0.0.36, pi 1.3.0]`. After a model
+  switch, pi-acp asks pi `get_available_thinking_levels`, and pi clamps the
+  previous level to the new model's. attn's probe sets its session to each
+  model in turn and reads `thought_level` from each answer
+  (`EffortsBySwitching`): 188 models offered 24 sets, the switches took
+  413 ms on 2026-12-15, and `~/.pi/agent/settings.json` stayed unchanged.
 - **Models the account cannot run:** the list is pi's catalog, not the
   account's. With a ChatGPT sign-in, OpenAI refuses pi's own default
   `openai/gpt-5.5` (`model_not_found`), and pi-acp ends that turn

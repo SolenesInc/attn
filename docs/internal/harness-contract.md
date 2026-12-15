@@ -108,6 +108,14 @@ unless the harness must ship built-in. For a built-in adapter:
    The adapter lists the agent's
    models and efforts from its config options of category `model` and
    `thought_level`, so an agent that offers neither has no model choice.
+   `thought_level` offers the current model's efforts alone, so the
+   definition's `Efforts` names how the probe learns each model's:
+   `EffortsBySwitching` sets the probe's session to each model in turn
+   (codex-acp 2.13.0, pi-acp 0.0.35, agy 1.5.24), `EffortsInAirMeta` reads
+   the efforts claude-agent-acp 0.115.1 states to a JetBrains AIR client, and
+   `NoEfforts` lists none (OpenCode 2.4.5). A model whose efforts the probe
+   never learned lists none, as `effort_support` `unknown`, and only the
+   model a new session starts on has a `default_effort`.
 2. Register in `internal/harness/builtin/builtin.go` (`All`), its
    facts by harness and kind in `internal/harness/builtinfacts`, and add `<name>` to
    `builtinHarnessIDs` in `scripts/harnesslint/main.go`.

@@ -41,7 +41,13 @@ Versions are agy's. The fake plays attn's own journal of agy
   probe offered only `allow_once` and `reject_once` `[1.5.24]`.
 - **Model and sign-in:** `session/new` offers config options of category
   `model` and `thought_level` (`low`, `medium`, `high`, `xhigh`), so a chat
-  picks both as a chat on Claude Code does `[1.5.24]`. agy signs in through the
+  picks both as a chat on Claude Code does `[1.5.24]`. `thought_level`
+  offers the current model's efforts alone: of 8 models on 2026-12-15, the
+  three `gemini-pro-orchestrator` models offer none and `gemini-4-carbon`
+  lacks `xhigh` `[1.5.24]`. `models.availableModels` also lists ids such as
+  `gemini-4-neon-high`, which attn does not read. attn's probe sets its
+  session to each model in turn and reads `thought_level` from each answer
+  (`EffortsBySwitching`): 8 switches took 38 ms, and a session opened after a probe that ended on `claude-sonnet-5-5` still started on `gemini-4-neon`. agy signs in through the
   keyring and `~/.config`: run it with `HOME` and `XDG_CONFIG_HOME` in a
   tool home and `DBUS_SESSION_BUS_ADDRESS` naming no socket, or it uses and can overwrite the
   user's own sign-in `[1.5.24]`.

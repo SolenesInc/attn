@@ -511,9 +511,8 @@ package's.
   `sonnet`, `fable`, `opus` and `haiku`, and `effort`, of category
   `thought_level`, with `default`, `low`, `medium`, `high`, `xhigh` and
   `max` `[0.115.1]`. Probe on 2026-12-08 on a signed-in test account, with
-  no turn: `initialize` took 0.4 s and `session/new` 0.7 s, `session/new`
-  wrote no transcript, and the efforts were the same after switching to
-  `haiku` and to `opus`. attn lists the harness's models from a
+  no turn: `initialize` took 0.4 s and `session/new` 0.7 s, and
+  `session/new` wrote no transcript. attn lists the harness's models from a
   `session/new` in a scratch folder, and sends the model the person picks,
   then the effort, with `session/set_config_option` before the chat's next
   prompt.
@@ -529,6 +528,22 @@ package's.
   `default` as an alias of the model its description names, marks that
   model as the default, lists no `default` effort and marks no default
   effort for it, and records a chat on that effort as naming none.
+- **Efforts per model:** `effort` offers the current model's efforts alone.
+  Sweep on 2026-12-15, switching to each of 16 models: Opus 4.6 and Sonnet
+  4.6 lack `xhigh`, and Haiku 4.5 offers no `effort` `[0.115.1]`.
+  A client that declares JetBrains' AIR in `initialize`
+  (`clientCapabilities._meta.jetbrains.air`, `version` 1, empty
+  `capabilities`) gets each model's efforts in `session/new`: each model
+  option carries `_meta.jetbrains.air.reasoningEfforts.values`, from Claude
+  Code's `supportedEffortLevels` (`modelReasoningEffortsMeta` in
+  `src/air-extension.ts`), the stand-in `default` carries those of the
+  model it runs, a model with no efforts carries none, and the `initialize`
+  answer confirms AIR under `_meta.jetbrains.air` `[0.115.1]`. All 16
+  agreed with the sweep, which took 10.9 s. attn's probe declares AIR and
+  reads them (`EffortsInAirMeta`); chats declare nothing. When the starting
+  model's stated efforts differ from its `effort` values, the probe keeps
+  those values for the starting model alone, lists no efforts for every
+  other model, and the daemon log names the harness and the agent's version.
 - **Sign-in and transcripts:** it reads `CLAUDE_CONFIG_DIR` and
   `ANTHROPIC_CONFIG_DIR` as Claude Code does. Probe on 2026-12-08: with both
   pointing at a tool home signed in to a test account and

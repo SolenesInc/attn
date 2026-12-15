@@ -22,7 +22,8 @@ const (
 var recordedJournals embed.FS
 
 // recordedACPAgents are the harness commands the fake plays attn's own journal of a real agent for, by the name it
-// runs under.
+// runs under. A model switch the journal does not have next gets the efforts the agent offered on that model in its
+// sweep, journals/<agent>.efforts.json.
 var recordedACPAgents = map[string]string{"agy": "agy.journal", "antigravity": "agy.journal"}
 
 func runRecordedACP(journal string) int {

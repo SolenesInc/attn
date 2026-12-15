@@ -21,7 +21,9 @@ import (
 )
 
 // CodexACPAgentName is the fake codex-acp: the scripted ACP agent, answering initialize and session/new with the lines the ACP spike recorded from codex-acp 2.13.0, and the prompt "signed-out" with the failed turn it
-// recorded. No other Codex turn was recorded, so other prompts get the scripted answers.
+// recorded. No other Codex turn was recorded, so other prompts get the scripted answers. A model switch gets the
+// efforts codex-acp offered on that model in its sweep (journals/codex-acp.efforts.json); a switch to one of the three
+// listed models the sweep never reached is refused.
 const CodexACPAgentName = "codex-acp"
 
 // OpenCode is the chat harness the fake opencode answers for.
@@ -36,7 +38,8 @@ const OpenCodeACPAgentName = "opencode"
 // journals/pi.journal, pi-acp 0.0.35 running pi 1.3.0 signed in to OpenAI, which offers pi's models and thinking levels.
 // Signed out, it refuses session/new with Authentication required, as it starts. The startup notice pi-acp sends
 // after its answer to session/new reaches attn after attn's first prompt, the latest attn can read it. Prompts get the
-// scripted answers.
+// scripted answers, and a model switch the thinking levels pi offered on that model in its sweep
+// (journals/pi-acp.efforts.json).
 const PiACPAgentName = "pi-acp"
 
 // codexACPJournal is the spike's Codex journals cut to the exchanges attn sends, with the agent's session id written
@@ -83,7 +86,9 @@ const promptSignedOut = "signed-out"
 //
 // Its sessions offer the models FakeACPModels and the efforts FakeACPEfforts as config options, and start on the
 // first of each, the stand-ins claude-agent-acp 0.115.1 lists: a model "Default (recommended)" whose description
-// names the model it runs, FakeACPDefaultRuns, and an effort "Default" that names none.
+// names the model it runs, FakeACPDefaultRuns, and an effort "Default" that names none. To a client that declares
+// JetBrains' AIR it states each model's efforts, as airEfforts says. Kit's PlayRecordedClaude makes it answer as
+// claude-agent-acp 0.115.1 did instead.
 // It tells the kit of each session call it reads before it acts on it, and tells it ACPStopped when attn stops it.
 const ScriptedACPAgentName = "claude-agent-acp"
 
