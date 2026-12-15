@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "909066a3c8fb957f32f896af211dfe66e8fb9596",
+  "head": "52e52b26b111fafe5ea01ee7d78f6498b9a076cf",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 146.476,
+    "ranOn": "52e52b26b111fafe5ea01ee7d78f6498b9a076cf"
+  },
+  "noMediaReason": "no app UI change; adapter-only fix behind opencode_terminal_enabled",
+  "recordings": []
+}
