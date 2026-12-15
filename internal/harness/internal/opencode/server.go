@@ -111,11 +111,16 @@ func (r *runtime) ensure(ctx context.Context, profile, configured string) (endpo
 		return at, nil
 	}
 	if r.running(ctx, s.terminal) {
-		at, err := r.adopt(ctx, s)
-		if err == nil {
+		at, err := r.readEndpoint(profile)
+		if err != nil {
+			r.host.Logf("opencode: the server of profile %s in terminal %s left no address (%v); starting another", profile, s.terminal, err)
+		} else if err := verify(ctx, at); err != nil {
+			return endpoint{}, fmt.Errorf("the OpenCode server of profile %s does not answer: %w", profile, err)
+		} else {
+			r.terminals.Adopt(ctx, s.terminal)
+			s.set(at)
 			return at, nil
 		}
-		r.host.Logf("opencode: the server of profile %s in terminal %s is not attn's (%v); starting another", profile, s.terminal, err)
 	}
 	if err := r.start(ctx, s, configured); err != nil {
 		return endpoint{}, err
@@ -131,19 +136,6 @@ func (r *runtime) running(ctx context.Context, t harness.TerminalID) bool {
 		return err == nil && info.Running
 	}
 	return true
-}
-
-func (r *runtime) adopt(ctx context.Context, s *server) (endpoint, error) {
-	at, err := r.readEndpoint(s.profile)
-	if err != nil {
-		return endpoint{}, err
-	}
-	if err := verify(ctx, at); err != nil {
-		return endpoint{}, err
-	}
-	r.terminals.Adopt(ctx, s.terminal)
-	s.set(at)
-	return at, nil
 }
 
 func verify(ctx context.Context, at endpoint) error {
@@ -351,9 +343,11 @@ func (r *runtime) serverExited(t harness.TerminalID, e harness.Exited) {
 		}
 	}
 	r.mu.Unlock()
+	answered := false
 	if exited != nil {
 		exited.ensureMu.Lock()
 		defer exited.ensureMu.Unlock()
+		_, answered = exited.endpoint()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -367,7 +361,7 @@ func (r *runtime) serverExited(t harness.TerminalID, e harness.Exited) {
 		return
 	}
 	exited.set(endpoint{})
-	if r.host.Life().Context().Err() != nil {
+	if !answered || r.host.Life().Context().Err() != nil {
 		return
 	}
 	views := r.viewsOf(exited.profile)
@@ -376,6 +370,23 @@ func (r *runtime) serverExited(t harness.TerminalID, e harness.Exited) {
 	}
 	r.host.Logf("opencode: the server of profile %s exited; relaunching its %d terminals on a new one", exited.profile, len(views))
 	r.host.Life().Go("opencodeServerLost", func() { r.relaunch(views) })
+}
+
+// relaunchOrphans relaunches the terminals of each profile whose server exited while attn was down.
+func (r *runtime) relaunchOrphans(ctx context.Context) {
+	byProfile := map[string][]harness.TerminalID{}
+	r.mu.Lock()
+	for t, v := range r.views {
+		byProfile[v.profile] = append(byProfile[v.profile], t)
+	}
+	r.mu.Unlock()
+	for profile, views := range byProfile {
+		if r.running(ctx, serverTerminal(profile)) {
+			continue
+		}
+		r.host.Logf("opencode: the server of profile %s exited while attn was down; relaunching its %d terminals", profile, len(views))
+		r.host.Life().Go("opencodeServerLost", func() { r.relaunch(views) })
+	}
 }
 
 // relaunch reloads the session each terminal shows, so its OpenCode interface attaches to the profile's new server.

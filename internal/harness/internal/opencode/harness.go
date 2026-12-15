@@ -82,9 +82,6 @@ func (r *runtime) binary(configured string) (string, error) {
 }
 
 func (a adapter) Models(ctx context.Context, profile string) (harness.Models, error) {
-	if !a.enabled() {
-		return harness.Models{}, errOff
-	}
 	if profile == "" {
 		profile = machineScope
 	}
@@ -268,6 +265,7 @@ func (a adapter) Recover(ctx context.Context, point harness.RecoverPoint) {
 			_, err := a.r.openView(v.Terminal, v.Profile, conversation)
 			return err
 		})
+		a.r.relaunchOrphans(ctx)
 		a.r.mu.Lock()
 		profiles := make([]string, 0, len(a.r.servers))
 		for profile := range a.r.servers {
@@ -323,6 +321,8 @@ func (a adapter) Check(ctx context.Context, refs []harness.ConversationRef) map[
 	return out
 }
 
+// Prepare asks the profile's server when it runs. A stopped server's database keeps every conversation attn created
+// in it, so a check does not start one; the launch finds out if the conversation is gone.
 func (a adapter) Prepare(ctx context.Context, ref harness.ConversationRef) (bool, error) {
 	if !a.enabled() {
 		return false, errOff
@@ -331,14 +331,17 @@ func (a adapter) Prepare(ctx context.Context, ref harness.ConversationRef) (bool
 		return false, nil
 	}
 	profile := a.r.profileOf(ref)
-	at, err := a.r.ensure(ctx, profile, "")
-	if err != nil {
-		return false, err
+	if profile == "" {
+		return false, errNoProfile
 	}
-	defer a.r.idleSoon(profile)
+	s := a.r.server(profile)
+	at, up := s.endpoint()
+	if !up || !a.r.running(ctx, s.terminal) {
+		return true, nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
 	defer cancel()
-	_, err = at.session(ctx, ref.ID)
+	_, err := at.session(ctx, ref.ID)
 	if errors.Is(err, errNotFound) {
 		return false, nil
 	}

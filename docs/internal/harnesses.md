@@ -18,9 +18,11 @@ One file per harness, with a part per session kind it runs in.
   rollouts, local memories, updates, `codex exec`, and the shared app-server
   under the `--remote` TUI; in a chat, `codex-acp` over ACP and how it
   differs from Claude Code's chat.
-- [agy](harnesses/agy.md), [OpenCode](harnesses/opencode.md) and
-  [Pi](harnesses/pi.md): chats only; where each differs from Claude Code's
-  chat: tools, instructions, own turns, sign-in.
+- [OpenCode](harnesses/opencode.md): in a terminal, the private server per
+  profile, its API and the view observer plugin; in a chat, where it differs
+  from Claude Code's chat.
+- [agy](harnesses/agy.md) and [Pi](harnesses/pi.md): chats only; where each
+  differs from Claude Code's chat: tools, instructions, own turns, sign-in.
 
 ## Cross-harness invariants
 

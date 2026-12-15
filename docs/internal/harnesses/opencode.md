@@ -1,7 +1,32 @@
 # OpenCode
 
-OpenCode runs in a chat, behind `chat_agents_enabled`. Rules for adding
-claims: [Harness behavior](../harnesses.md).
+OpenCode runs in a chat, behind `chat_agents_enabled`, and in a terminal,
+behind `opencode_terminal_enabled`. Rules for adding claims:
+[Harness behavior](../harnesses.md).
+
+## Terminal
+
+- `opencode serve --stdio --hostname 127.0.0.1 --port 0` prints one line,
+  `{"url": …}`, on stdout and exits when stdin closes, so the PTY host's
+  closing of the terminal stops it. It takes its password from
+  `OPENCODE_SERVER_PASSWORD` and asks for HTTP basic auth as user `opencode`. `[2.5.1]`
+- `OPENCODE_DB` (an absolute path) holds the server's conversations and
+  sign-ins. A new database imports the user's legacy
+  `~/.local/share/opencode/auth.json` once. The TUI's prompt history lives in
+  its state folder, shared by every server. `[2.5.1]`
+- A new server lists no models until its providers load, within 0.8 s of its
+  address in three probes. `[2.5.1]`
+- `POST /api/session` with an `id` is idempotent: it answers the existing
+  conversation. `GET /api/session/{id}` gives `parentID` for a subagent's
+  conversation and `fork.sessionID` for a fork. The `synthetic` and `prompt`
+  calls take a message `id` and skip a repeat. `[2.5.1]`
+- A TUI plugin listed in the server config's `plugins` (from
+  `OPENCODE_CONFIG_CONTENT`) loads in every TUI attached with
+  `opencode --server URL`. Its `ctx.ui.router.current()` answers `{type:
+  "home"}` or `{type: "session", sessionID}`, and `solid-js` comes from the
+  host, so the bundled observer needs no dependencies. `[2.5.1]`
+- An attached TUI whose server exits shows "Reconnecting" and keeps the old
+  address, so attn relaunches it. `[2.5.1]`
 
 ## Chat
 
