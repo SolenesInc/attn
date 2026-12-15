@@ -1,0 +1,3 @@
+Model catalogs are now scoped to the profile that asks. `Adapter.Models` takes a profile. The daemon keys its cached catalogs, in-flight discovery, refresh and invalidation by profile, harness, kind and executable. The home stamps the app's own profile on `agent_catalog` before routing it, so an app cannot read another profile's catalog. Background calls, crew and delegation each ask in their own profile, and the `activity.config` check asks unscoped. The app drops its catalogs when it switches profile.
+
+No adapter answers differently by profile yet, so nothing changes for users. This prepares for an OpenCode terminal adapter that runs one server per machine and profile.
