@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/who"
@@ -66,57 +67,87 @@ type tenderResumeBlocked struct{ err error }
 func (e tenderResumeBlocked) Error() string { return e.err.Error() }
 func (e tenderResumeBlocked) Unwrap() error { return e.err }
 
+type continuationNotAdmitted struct{ err error }
+
+func (e continuationNotAdmitted) Error() string { return e.err.Error() }
+func (e continuationNotAdmitted) Unwrap() error { return e.err }
+
 func blockedResume(err error) error { return tenderResumeBlocked{err: err} }
 
 func (d *Daemon) resumeSeedTender(protection foregroundCleanupProtection, seed garden.Seed, cause tenderResumeCause) (*seedResumeOutcome, error) {
 	return d.resumeFromContinuation(protection, seed, d.continuationOnItsMachine(seed), cause)
 }
 
+type admittedContinuation struct {
+	member    *who.MemberKey
+	sessionID protocol.SessionID
+	running   *protocol.Session
+	profileID string
+	start     checkout.Admission
+}
+
 func (d *Daemon) resumeFromContinuation(protection foregroundCleanupProtection, seed garden.Seed, continuation *seedContinuation, cause tenderResumeCause) (*seedResumeOutcome, error) {
-	seedID := seed.ID
-	tend := cause.tend
+	admitted, err := d.admitContinuation(protection.Context(), seed, continuation, cause.mail)
+	if err != nil {
+		return nil, err
+	}
+	return d.resumeAdmittedContinuation(protection, seed, admitted, cause)
+}
+
+func (d *Daemon) admitContinuation(ctx context.Context, seed garden.Seed, continuation *seedContinuation, mail bool) (admittedContinuation, error) {
 	var executed protocol.SessionID
 	if continuation != nil {
 		executed = continuation.Execution.SessionID
 	}
 	if key, member := d.seedResumeMember(seed, executed); member {
-		return d.resumeMemberSeed(seed, key, cause.by, tend, seed.Tender.IsZero())
+		return admittedContinuation{member: &key}, nil
 	}
-	if reason := d.continuationMismatch(seed, continuation, cause.mail); reason != "" {
-		return nil, blockedResume(protocol.Refuse(protocol.RefusalWrongState, "%s", reason))
+	if reason := d.continuationMismatch(seed, continuation, mail); reason != "" {
+		return admittedContinuation{}, blockedResume(protocol.Refuse(protocol.RefusalWrongState, "%s", reason))
 	}
 	sessionID := protocol.TrimID(continuation.Execution.SessionID)
-	actor := who.Session(sessionID)
 	if existing := d.store.Get(sessionID); existing != nil && d.sessionHasLiveWorker(sessionID) {
-		if err := tend(actor, actor.Actor()); err != nil {
-			return nil, err
-		}
-		return &seedResumeOutcome{
-			SessionID: existing.ID, ProfileID: existing.ProfileID, AlreadyRunning: true,
-		}, nil
+		return admittedContinuation{sessionID: sessionID, running: existing}, nil
 	}
 	profileID, reason := d.reopenBlock(seed, continuation)
 	if reason != "" {
 		refusal := protocol.Refuse(protocol.RefusalWrongState, "%s", reason)
 		if !continuation.ResumeAvailable && continuation.ResumeCheckFailed {
-			return nil, refusal
+			return admittedContinuation{}, refusal
 		}
-		return nil, blockedResume(refusal)
+		return admittedContinuation{}, blockedResume(refusal)
 	}
-	if err := tend(actor, actor.Actor()); err != nil {
+	start, err := d.admitSessionDirectory(ctx, sessionID, continuation.Execution.Cwd)
+	if err != nil {
+		return admittedContinuation{}, continuationNotAdmitted{err: err}
+	}
+	return admittedContinuation{sessionID: sessionID, profileID: profileID, start: start}, nil
+}
+
+func (d *Daemon) resumeAdmittedContinuation(protection foregroundCleanupProtection, seed garden.Seed, admitted admittedContinuation, cause tenderResumeCause) (*seedResumeOutcome, error) {
+	if admitted.member != nil {
+		return d.resumeMemberSeed(seed, *admitted.member, cause.by, cause.tend, seed.Tender.IsZero())
+	}
+	actor := who.Session(admitted.sessionID)
+	if err := cause.tend(actor, actor.Actor()); err != nil {
 		return nil, err
 	}
+	if existing := admitted.running; existing != nil {
+		return &seedResumeOutcome{
+			SessionID: existing.ID, ProfileID: existing.ProfileID, AlreadyRunning: true,
+		}, nil
+	}
 	reopened, err := d.reopenSessionRuntimeWithProtection(protection, sessionReopenPlan{
-		SessionID:       sessionID,
-		Directory:       continuation.Execution.Cwd,
+		SessionID:       admitted.sessionID,
+		Start:           admitted.start,
 		UserLabel:       seed.Title,
-		ProfileID:       profileID,
+		ProfileID:       admitted.profileID,
 		StartsLaunching: cause.mail,
 	})
 	if err != nil {
 		return nil, err
 	}
-	d.logf("resume: reopened seed %q as session %s", seedID, sessionID)
+	d.logf("resume: reopened seed %q as session %s", seed.ID, admitted.sessionID)
 	return &seedResumeOutcome{SessionID: reopened.SessionID, ProfileID: reopened.ProfileID}, nil
 }
 

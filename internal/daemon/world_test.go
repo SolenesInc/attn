@@ -17,6 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -506,6 +507,14 @@ func (pipeAddr) String() string  { return "localhost" }
 
 func (w *world) RefuseDatabaseCommits() func() {
 	return w.daemon.RefuseDatabaseCommits()
+}
+
+func (w *world) ReopenWithZeroAdmission(session string) error {
+	return w.daemon.ReopenWithZeroAdmission(protocol.SessionID(session))
+}
+
+func (w *world) ReopenWithAnotherSessionsAdmission(session, other string) error {
+	return w.daemon.ReopenWithAnotherSessionsAdmission(protocol.SessionID(session), protocol.SessionID(other))
 }
 
 func (w *world) UseFileStat(stat func(string) (os.FileInfo, error)) {

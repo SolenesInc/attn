@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/protocol"
 )
@@ -23,18 +24,18 @@ func (d *Daemon) inspectReopenHere(ctx context.Context, msg protocol.ReopenInspe
 	verdict := d.newMachineReopenVerdict(msg.Target)
 	verdict.BranchMerged = msg.BranchMerged
 	if strings.TrimSpace(msg.Target.Cwd) != "" {
-		checkout, err := d.inspectCheckout(ctx, protocol.CheckoutInspectMessage{Cwd: msg.Target.Cwd})
-		switch {
-		case err != nil:
+		verdict.directory = checkout.Decide(d.inspectCheckout(ctx, protocol.CheckoutInspectMessage{Cwd: msg.Target.Cwd}))
+		switch directory := verdict.directory; {
+		case directory.Err() != nil:
 			verdict.DirectoryState = directoryUnavailable
-			verdict.Reason = fmt.Sprintf("its directory cannot be opened: %v", err)
-		case checkout.Exists && !checkout.IsDirectory:
-			verdict.DirectoryState = directoryUnavailable
-		case !checkout.Exists:
+			verdict.Reason = fmt.Sprintf("its directory cannot be opened: %v", directory.Err())
+		case directory.Missing():
 			verdict.DirectoryState = directoryMissing
+		case !directory.Present():
+			verdict.DirectoryState = directoryUnavailable
 		default:
 			verdict.DirectoryState = directoryPresent
-			if current, saved := strings.TrimSpace(checkout.Branch), strings.TrimSpace(msg.Target.Branch); current != "" && saved != "" && current != saved {
+			if current, saved := strings.TrimSpace(directory.Inspection().Branch), strings.TrimSpace(msg.Target.Branch); current != "" && saved != "" && current != saved {
 				verdict.Warning = fmt.Sprintf("it is on branch %s now; the session ran on %s", current, saved)
 			}
 		}
@@ -57,7 +58,8 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 		}
 		execution := verdict.Execution
 		execution.Cwd = reopenDirectoryInsideWorktree(path, execution)
-		if available, reason := d.reopenConversation(execution, verdict.Kind, verdict.Resume, false); !available {
+		directory := checkout.Local(execution.Cwd)
+		if available, reason := d.reopenConversation(execution, verdict.Kind, verdict.Resume, directory); !available {
 			return fmt.Errorf("cannot reopen after restoring the worktree: %s", reason)
 		}
 		result = protocol.ReopenWorktreeResult{Path: path, Cwd: execution.Cwd}

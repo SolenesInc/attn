@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/garden"
 	attngit "github.com/victorarias/attn/internal/git"
@@ -412,17 +413,17 @@ func (d *Daemon) inspectContinuationDirectory(execution garden.Execution) string
 	if !ok {
 		return directoryUnknown
 	}
-	info, err := os.Stat(cwd)
+	return continuationDirectoryState(checkout.Local(cwd))
+}
+
+func continuationDirectoryState(directory checkout.Verdict) string {
 	switch {
-	case err == nil && info.IsDir():
+	case directory.Present():
 		return directoryPresent
-	case err == nil:
-		return directoryUnavailable
-	case os.IsNotExist(err):
+	case directory.Missing():
 		return directoryMissing
-	default:
-		return directoryUnavailable
 	}
+	return directoryUnavailable
 }
 
 func (d *Daemon) savedWorktreeRoot(execution garden.Execution) (string, bool) {
@@ -462,10 +463,11 @@ func (d *Daemon) branchCanBeRecreated(execution garden.Execution) (string, bool,
 	if !ok {
 		return "", false, "the saved worktree location could not be reconstructed"
 	}
-	if _, err := os.Stat(target); err == nil {
-		return "", false, "the saved worktree location already exists"
-	} else if !os.IsNotExist(err) {
+	switch saved := checkout.Local(target); {
+	case saved.Err() != nil:
 		return "", false, "the saved worktree location could not be verified"
+	case !saved.Missing():
+		return "", false, "the saved worktree location already exists"
 	}
 	if _, err := os.Stat(repo); err != nil {
 		return "", false, "the saved repository is unavailable"
@@ -539,19 +541,14 @@ func (d *Daemon) continuationOnItsMachine(seed garden.Seed) *seedContinuation {
 			return directoryUnknown, nil
 		}
 		pausepoint.At(pausepoint.TenderDirectoryInspecting)
-		checkout, err := d.inspectRemoteCheckout(context.Background(), host, execution.Cwd)
-		switch {
-		case err != nil:
+		directory := checkout.Decide(d.inspectRemoteCheckout(context.Background(), host, execution.Cwd))
+		if err := directory.Err(); err != nil {
 			if bridgeAnswered(err) {
 				return directoryUnavailable, err
 			}
 			return directoryUnreachable, err
-		case !checkout.Exists:
-			return directoryMissing, nil
-		case !checkout.IsDirectory:
-			return directoryUnavailable, nil
 		}
-		return directoryPresent, nil
+		return continuationDirectoryState(directory), nil
 	}
 	checkResume := func(ref harness.ConversationRef) harness.Availability {
 		profile, kind := "", harness.Terminal

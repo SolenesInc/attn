@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/launchcontract"
 	"github.com/victorarias/attn/internal/layouttree"
@@ -39,6 +40,7 @@ type internalSpawnPolicy struct {
 	resumesLaunch          bool
 	launchCtx              context.Context
 	beforeTerminal         func() error
+	start                  *checkout.Admission
 	// The client that asked; it gets the placement as its own answer before any broadcast of it.
 	requester *wsClient
 	opener    terminalClient
@@ -318,6 +320,13 @@ func (d *Daemon) normalizeSpawnRequest(req *spawnRequest) *spawnRejection {
 			return &spawnRejection{err: err}
 		}
 		req.cwd = expandHome(req.cwd, machine.Home)
+	}
+	if start := req.policy.start; start != nil {
+		directory, err := d.admittedDirectory(*start, req.msg.ID, req.msg.Host)
+		if err != nil {
+			return &spawnRejection{err: fmt.Errorf("start session %s: %w", req.msg.ID, err)}
+		}
+		req.cwd = directory
 	}
 	if req.msg.Cols <= 0 || req.msg.Rows <= 0 || req.msg.Cols > maxPTYDimValue || req.msg.Rows > maxPTYDimValue {
 		return &spawnRejection{err: fmt.Errorf("invalid terminal size cols=%d rows=%d (expected 1..%d)", req.msg.Cols, req.msg.Rows, maxPTYDimValue)}

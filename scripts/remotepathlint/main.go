@@ -31,7 +31,20 @@ var remotePathFields = []trackedField{
 	{pkgSuffix: "/internal/garden", typeName: "Execution", field: "RepositoryRoot"},
 	{pkgSuffix: "/internal/garden", typeName: "RepoPath", field: "Path"},
 	{pkgSuffix: "/internal/store", typeName: "SessionConversation", field: "TranscriptPath"},
+	{pkgSuffix: "/internal/protocol", typeName: "SpawnSessionMessage", field: "Cwd"},
+	{pkgSuffix: "/internal/protocol", typeName: "CheckoutInspection", field: "Cwd"},
+	{pkgSuffix: "/internal/ptybackend", typeName: "SpawnOptions", field: "CWD"},
+	{pkgSuffix: "/internal/harness", typeName: "ConversationRef", field: "Dir"},
 }
+
+const checkoutPkgSuffix = "/internal/daemon/internal/checkout"
+
+var directoryDecisionFields = []trackedField{
+	{pkgSuffix: "/internal/protocol", typeName: "CheckoutInspection", field: "Exists"},
+	{pkgSuffix: "/internal/protocol", typeName: "CheckoutInspection", field: "IsDirectory"},
+}
+
+const checkoutInspectionProducer = "internal/daemon/checkout_machine.go"
 
 type sinkSpec struct {
 	pkgPath   string
@@ -49,11 +62,16 @@ var localFSSinks = []sinkSpec{
 
 var allowed = map[string]string{
 	"internal/daemon/session_transcript.go (*Daemon).openInspectableTranscript": "checks that the session is local or copied from the home before opening the session's transcript path",
-	"internal/daemon/terminal_machine.go (*Daemon).startOnMachine":              "runs on the machine that owns the session",
+	"internal/daemon/daemon.go New":                                             "stats recent files the file browser lists",
 }
 
 func main() {
-	violations, err := remotePathViolations()
+	root, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "remotepathlint:", err)
+		os.Exit(1)
+	}
+	violations, err := remotePathViolations(root, allowed)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "remotepathlint:", err)
 		os.Exit(1)
@@ -64,12 +82,9 @@ func main() {
 	}
 }
 
-func remotePathViolations() ([]string, error) {
-	root, err := os.Getwd()
-	if err != nil {
-		return nil, err
-	}
+func remotePathViolations(root string, allowed map[string]string) ([]string, error) {
 	cfg := &packages.Config{
+		Dir: root,
 		Mode: packages.NeedName | packages.NeedFiles | packages.NeedCompiledGoFiles |
 			packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo,
 	}
@@ -120,6 +135,7 @@ func remotePathViolations() ([]string, error) {
 					tainted: map[types.Object]string{},
 				}
 				c.walkStmt(fn.Body)
+				c.violations = append(c.violations, directoryDecisionViolations(pkg.Fset, pkg.TypesInfo, fn, name, relPath)...)
 				if len(c.violations) == 0 {
 					continue
 				}
@@ -451,4 +467,158 @@ func receiverName(expr ast.Expr) string {
 		return expr.Name
 	}
 	return "?"
+}
+
+func directoryDecisionViolations(fset *token.FileSet, info *types.Info, fn *ast.FuncDecl, name, relPath string) []string {
+	var violations []string
+	report := func(node ast.Node, format string, args ...any) {
+		violations = append(violations, fmt.Sprintf("%s in %s: %s", fset.Position(node.Pos()), name, fmt.Sprintf(format, args...)))
+	}
+	written := map[ast.Expr]bool{}
+	readyPaths := map[types.Object]bool{}
+	callees := map[ast.Expr]bool{}
+	ast.Inspect(fn.Body, func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.CallExpr:
+			callees[n.Fun] = true
+		case *ast.AssignStmt:
+			for _, lhs := range n.Lhs {
+				written[lhs] = true
+			}
+			fromPath := len(n.Rhs) == 1 && isReadyPath(info, n.Rhs[0])
+			for i, lhs := range n.Lhs {
+				ident, ok := lhs.(*ast.Ident)
+				if !ok || ident.Name == "_" {
+					continue
+				}
+				if obj := info.ObjectOf(ident); obj != nil {
+					readyPaths[obj] = i == 0 && fromPath || len(n.Lhs) == len(n.Rhs) && isReadyDerived(info, n.Rhs[i], readyPaths)
+				}
+			}
+		}
+		return true
+	})
+	ast.Inspect(fn.Body, func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.SelectorExpr:
+			if fn := selectedFunc(info, n); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "os" && (fn.Name() == "Stat" || fn.Name() == "Lstat") && !callees[n] {
+				report(n, "aliases os.%s; decide a directory with the checkout package", fn.Name())
+			}
+			if field := fieldOf(info, n, directoryDecisionFields); field != "" && !written[n] && relPath != checkoutInspectionProducer {
+				report(n, "decides from %s; read the directory through checkout.Decide", field)
+			}
+		case *ast.KeyValueExpr:
+			key, ok := n.Key.(*ast.Ident)
+			if !ok || key.Name != "DirMissing" || !isConversationRef(info, n) {
+				return true
+			}
+			if !callsVerdict(info, n.Value) {
+				report(n, "sets ConversationRef.DirMissing without a checkout.Verdict")
+			}
+		case *ast.AssignStmt:
+			for i, lhs := range n.Lhs {
+				sel, ok := lhs.(*ast.SelectorExpr)
+				if !ok {
+					continue
+				}
+				switch fieldOf(info, sel, []trackedField{{pkgSuffix: "/internal/harness", typeName: "ConversationRef", field: "DirMissing"}}) {
+				case "":
+				default:
+					if len(n.Lhs) != len(n.Rhs) || !callsVerdict(info, n.Rhs[i]) {
+						report(sel, "sets ConversationRef.DirMissing without a checkout.Verdict")
+					}
+					continue
+				}
+				if fieldOf(info, sel, []trackedField{{pkgSuffix: "/internal/ptybackend", typeName: "SpawnOptions", field: "CWD"}}) == "" {
+					continue
+				}
+				fromReady := len(n.Rhs) == 1 && i == 0 && isReadyPath(info, n.Rhs[0]) ||
+					len(n.Lhs) == len(n.Rhs) && isReadyDerived(info, n.Rhs[i], readyPaths)
+				if !fromReady {
+					report(sel, "sets SpawnOptions.CWD from a path no checkout.Ready verified")
+				}
+			}
+		}
+		return true
+	})
+	return violations
+}
+
+func selectedFunc(info *types.Info, sel *ast.SelectorExpr) *types.Func {
+	fn, _ := info.Uses[sel.Sel].(*types.Func)
+	return fn
+}
+
+func fieldOf(info *types.Info, sel *ast.SelectorExpr, fields []trackedField) string {
+	selection := info.Selections[sel]
+	if selection == nil || selection.Kind() != types.FieldVal {
+		return ""
+	}
+	named := namedType(selection.Recv())
+	if named == nil || named.Obj().Pkg() == nil {
+		return ""
+	}
+	for _, tracked := range fields {
+		if strings.HasSuffix(named.Obj().Pkg().Path(), tracked.pkgSuffix) && named.Obj().Name() == tracked.typeName && sel.Sel.Name == tracked.field {
+			return named.Obj().Pkg().Name() + "." + tracked.typeName + "." + tracked.field
+		}
+	}
+	return ""
+}
+
+func isConversationRef(info *types.Info, kv *ast.KeyValueExpr) bool {
+	obj, ok := info.Uses[kv.Key.(*ast.Ident)].(*types.Var)
+	if !ok || !obj.IsField() || obj.Pkg() == nil {
+		return false
+	}
+	return strings.HasSuffix(obj.Pkg().Path(), "/internal/harness") && obj.Name() == "DirMissing"
+}
+
+func checkoutMethod(info *types.Info, call *ast.CallExpr, typeName, method string) bool {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	fn := selectedFunc(info, sel)
+	if fn == nil || fn.Name() != method || fn.Pkg() == nil || !strings.HasSuffix(fn.Pkg().Path(), checkoutPkgSuffix) {
+		return false
+	}
+	recv := fn.Type().(*types.Signature).Recv()
+	named := recv != nil && namedType(recv.Type()) != nil && namedType(recv.Type()).Obj().Name() == typeName
+	return named
+}
+
+func callsVerdict(info *types.Info, expr ast.Expr) bool {
+	found := false
+	ast.Inspect(expr, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		if fn := selectedFunc(info, sel); fn != nil && fn.Pkg() != nil && strings.HasSuffix(fn.Pkg().Path(), checkoutPkgSuffix) {
+			if recv := fn.Type().(*types.Signature).Recv(); recv != nil && namedType(recv.Type()) != nil && namedType(recv.Type()).Obj().Name() == "Verdict" {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+func isReadyPath(info *types.Info, expr ast.Expr) bool {
+	call, ok := expr.(*ast.CallExpr)
+	return ok && checkoutMethod(info, call, "Ready", "Path")
+}
+
+func isReadyDerived(info *types.Info, expr ast.Expr, readyPaths map[types.Object]bool) bool {
+	ident, ok := expr.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	obj := info.ObjectOf(ident)
+	return obj != nil && readyPaths[obj]
 }

@@ -182,7 +182,11 @@ func (d *Daemon) spawnShowing(sessionID protocol.SessionID, cols, rows int) (*pr
 	if session == nil || !ok || conversation == "" {
 		return nil, internalSpawnPolicy{}, fmt.Errorf("session %s holds no linked conversation to show", sessionID)
 	}
-	spawn, policy := buildStoredIntentSpawn(session, intent, cols, rows)
+	start, err := d.admitSession(context.Background(), session)
+	if err != nil {
+		return nil, internalSpawnPolicy{}, err
+	}
+	spawn, policy := buildStoredIntentSpawn(session, intent, start, cols, rows)
 	spawn.ResumeSessionID = protocol.Ptr(conversation)
 	policy.launchPlacement = &launchPlacement{direction: layouttree.DirectionVertical}
 	policy.userStarted = true

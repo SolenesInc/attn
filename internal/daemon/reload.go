@@ -281,7 +281,11 @@ func (d *Daemon) reloadLiveOrPlanResume(sessionID protocol.SessionID, cols, rows
 	if !ok {
 		return nil, errors.New("no stored launch intent")
 	}
-	msg, policy := buildStoredIntentSpawn(session, intent, cols, rows)
+	start, err := d.admitSession(context.Background(), session)
+	if err != nil {
+		return nil, err
+	}
+	msg, policy := buildStoredIntentSpawn(session, intent, start, cols, rows)
 	if owed := d.sessionMonitor(sessionID).OwedInitialPrompt(); owed != "" {
 		msg.InitialPrompt = protocol.Ptr(owed)
 	}

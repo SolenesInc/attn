@@ -227,6 +227,10 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 			d.logf("tender resume: seed %s waits for its tender's outpost: %s", seed.ID, continuation.ResumeReason)
 			return errTenderOutpostLost
 		}
+		admitted, admitErr := d.admitContinuation(protection.Context(), seed, continuation, true)
+		if admitErr != nil {
+			return admitErr
+		}
 		started, stampErr := d.store.StampInboxWake(a, sessionID, now)
 		if stampErr != nil {
 			return stampErr
@@ -237,7 +241,7 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 		d.logInboxExhaustion(a)
 		count = d.tenderResumes.charge(seed.ID, d.clock.Now())
 		var resumeErr error
-		outcome, resumeErr = d.resumeFromContinuation(protection, seed, continuation, tenderResumeCause{
+		outcome, resumeErr = d.resumeAdmittedContinuation(protection, seed, admitted, tenderResumeCause{
 			mail: true,
 			by:   who.Attn(),
 			tend: func(who.Party, who.Actor) error { return nil },
@@ -255,6 +259,12 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 	}
 	if blocked := (tenderResumeBlocked{}); errors.As(err, &blocked) {
 		receipt.Detail = d.blockTenderResume(a, seed, blocked.Error())
+		return receipt, nil
+	}
+	if notAdmitted := (continuationNotAdmitted{}); errors.As(err, &notAdmitted) {
+		d.logf("tender resume: seed %s: the directory of session %s was not admitted, retrying in %s: %v", seed.ID, sessionID, inbox.AttemptDelay, err)
+		receipt.Detail = err.Error()
+		d.armMailboxWakeLocked(a, wake, inbox.AttemptDelay)
 		return receipt, nil
 	}
 	if err != nil {

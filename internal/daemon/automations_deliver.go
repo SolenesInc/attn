@@ -811,8 +811,12 @@ func (d *Daemon) reopenAutomationSession(req automation.WorkRequest, directory s
 		return fmt.Errorf("reviewer continuity ledger launch contract is invalid: %w", err)
 	}
 	label := automationSessionLabel(req)
-	_, err := d.reopenSessionRuntime(sessionReopenPlan{
-		SessionID: req.IDs.SessionID, Directory: directory, UserLabel: label,
+	start, err := d.admitSessionDirectory(context.Background(), req.IDs.SessionID, directory)
+	if err != nil {
+		return err
+	}
+	_, err = d.reopenSessionRuntime(sessionReopenPlan{
+		SessionID: req.IDs.SessionID, Start: start, UserLabel: label,
 		ProfileID:       req.IDs.ProfileID,
 		LaunchPlacement: launchPlacement{kind: "automation", itemID: strconv.Itoa(req.DefinitionID)},
 	})

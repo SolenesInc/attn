@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -130,7 +131,7 @@ func (d *Daemon) startChat(ctx context.Context, msg protocol.ChatStartMessage) (
 
 // startOnMachine starts a session's launch on this machine: in terminal, or, with none, as a chat whose harness
 // starts its conversation on its server.
-func (d *Daemon) startOnMachine(ctx context.Context, session protocol.Session, terminal harness.TerminalID, start machineLaunch) (launchErr error) {
+func (d *Daemon) startOnMachine(ctx context.Context, session protocol.Session, terminal harness.TerminalID, start machineLaunch) error {
 	pausepoint.At(pausepoint.TerminalStarting)
 	opts, err := d.decodeLaunch(start.launch)
 	if err != nil {
@@ -138,6 +139,22 @@ func (d *Daemon) startOnMachine(ctx context.Context, session protocol.Session, t
 	}
 	agent, err := decodeAgentLaunch(start.agent)
 	if err != nil {
+		return err
+	}
+	started := false
+	err = checkout.WithReady(opts.CWD, func(dir checkout.Ready) error {
+		started = true
+		return d.startReadyOnMachine(ctx, session, terminal, start, opts, agent, dir)
+	})
+	if !started {
+		d.abortLaunch(session.ID)
+	}
+	return err
+}
+
+func (d *Daemon) startReadyOnMachine(ctx context.Context, session protocol.Session, terminal harness.TerminalID, start machineLaunch, opts ptybackend.SpawnOptions, agent *AgentLaunch, dir checkout.Ready) (launchErr error) {
+	var err error
+	if opts.CWD, err = dir.Path(); err != nil {
 		return err
 	}
 	opts.LoginShellEnv, err = d.launchEnv(ctx)
@@ -193,7 +210,7 @@ func (d *Daemon) startOnMachine(ctx context.Context, session protocol.Session, t
 	}
 	applyBranchInfo(&session, branchInfo)
 	d.seedAgentMonitor(&session, opts, agent)
-	if err := d.prepareMachineAgent(ctx, session.ID, &opts, agent, false); err != nil {
+	if err := d.prepareMachineAgent(ctx, session.ID, dir, &opts, agent, false); err != nil {
 		return err
 	}
 	run, _, err := d.sessionMonitor(session.ID).ActivateLaunch()
@@ -209,9 +226,6 @@ func (d *Daemon) startOnMachine(ctx context.Context, session protocol.Session, t
 		err = d.spawnSessionRuntime(ctx, session.ID, opts)
 	}
 	if err != nil {
-		if _, pathErr := os.Stat(session.Directory); os.IsNotExist(pathErr) {
-			err = fmt.Errorf("launch directory %s is unavailable; the worktree sweep may have removed it before launch: %w", session.Directory, err)
-		}
 		d.sessionMonitor(session.ID).ForgetInitialPrompt()
 		if run.ID != "" {
 			d.endAgentDriverRun(session.ID)
@@ -249,13 +263,22 @@ func (d *Daemon) restartTerminal(ctx context.Context, msg protocol.TerminalResta
 	if err != nil {
 		return struct{}{}, err
 	}
-	if err := d.prepareMachineAgent(ctx, msg.SessionID, &opts, agent, true); err != nil {
-		return struct{}{}, err
+	started := false
+	err = checkout.WithReady(opts.CWD, func(dir checkout.Ready) error {
+		started = true
+		if err := d.prepareMachineAgent(ctx, msg.SessionID, dir, &opts, agent, true); err != nil {
+			return err
+		}
+		_, err := d.restartPreparedTerminal(ctx, msg, opts, nil)
+		return err
+	})
+	if !started {
+		return d.restartPreparedTerminal(ctx, msg, opts, err)
 	}
-	return d.restartPreparedTerminal(ctx, msg, opts)
+	return struct{}{}, err
 }
 
-func (d *Daemon) restartPreparedTerminal(ctx context.Context, msg protocol.TerminalRestartMessage, opts ptybackend.SpawnOptions) (struct{}, error) {
+func (d *Daemon) restartPreparedTerminal(ctx context.Context, msg protocol.TerminalRestartMessage, opts ptybackend.SpawnOptions, unready error) (struct{}, error) {
 	terminal, sessionID := msg.TerminalID, msg.SessionID
 	activated := false
 	defer func() {
@@ -287,7 +310,11 @@ func (d *Daemon) restartPreparedTerminal(ctx context.Context, msg protocol.Termi
 	d.syncMonitorConversation(sessionID)
 	opts.DaemonEnv = d.runEnv(opts.LifecycleID)
 	d.sessionMonitor(sessionID).HarnessStarting(opts.Agent)
-	if spawnErr := d.spawnTerminal(ctx, opts); spawnErr != nil {
+	spawnErr := unready
+	if spawnErr == nil {
+		spawnErr = d.spawnTerminal(ctx, opts)
+	}
+	if spawnErr != nil {
 		unlockEnds()
 		d.logf("reload: respawn failed for %s: %v; finalizing as exited", sessionID, spawnErr)
 		d.noteRelaunchFailed(sessionID, spawnErr)

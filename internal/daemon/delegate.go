@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/crashpoint"
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/delegationprefs"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/harness"
@@ -169,26 +170,27 @@ func validateDelegationDirectory(path string) (string, error) {
 	return path, nil
 }
 
-func (d *Daemon) activeSessionInCheckout(host, directory string, excluded ...string) (protocol.CheckoutInspection, []string, error) {
+func (d *Daemon) admitDelegationCheckout(subject protocol.SessionID, host, directory string, excluded ...string) (checkout.Admission, []string, error) {
 	skip := map[protocol.SessionID]bool{}
 	for _, id := range excluded {
 		skip[protocol.SessionID(strings.TrimSpace(id))] = true
 	}
-	request := protocol.CheckoutInspectMessage{Cmd: protocol.CmdCheckoutInspect, Host: host, Cwd: directory}
+	target := checkout.Target{Machine: host, Cwd: directory}
 	candidates := map[string][]string{}
 	for _, session := range d.store.List("") {
 		if skip[session.ID] || d.machineOnWire(session.Host).ID() != host || !d.sessionHasLiveWorker(session.ID) {
 			continue
 		}
 		if len(candidates[session.Directory]) == 0 {
-			request.Directories = append(request.Directories, session.Directory)
+			target.Directories = append(target.Directories, session.Directory)
 		}
 		candidates[session.Directory] = append(candidates[session.Directory], string(session.ID))
 	}
-	inspection, err := Call[protocol.CheckoutInspection](context.Background(), d.router(), request)
+	start, err := d.admitStart(context.Background(), subject, target)
 	if err != nil {
-		return inspection, nil, err
+		return start, nil, err
 	}
+	inspection := start.Inspection()
 	var occupants []string
 	if inspection.RepoRoot != "" {
 		for _, candidate := range inspection.Directories {
@@ -198,7 +200,7 @@ func (d *Daemon) activeSessionInCheckout(host, directory string, excluded ...str
 		}
 	}
 	sort.Strings(occupants)
-	return inspection, occupants, nil
+	return start, occupants, nil
 }
 
 func (d *Daemon) createDelegationWorktree(protection foregroundCleanupProtection, msg *resolvedDelegationLaunch, operationID, ownedPath, ownedToken string) (string, bool, error) {
@@ -236,7 +238,7 @@ func (d *Daemon) createDelegationWorktree(protection foregroundCleanupProtection
 	return result.Path, true, nil
 }
 
-func (d *Daemon) spawnDelegatedRuntimeProtected(protection foregroundCleanupProtection, msg *resolvedDelegationLaunch, sessionID protocol.SessionID, profileID string, placement *launchPlacement, directory, name, agent string, kind harness.Kind, model, effort, seedID, seedTitle string, guidance string, tend func() error) (placementOutcome, error) {
+func (d *Daemon) spawnDelegatedRuntimeProtected(protection foregroundCleanupProtection, msg *resolvedDelegationLaunch, sessionID protocol.SessionID, profileID string, placement *launchPlacement, start checkout.Admission, name, agent string, kind harness.Kind, model, effort, seedID, seedTitle string, guidance string, tend func() error) (placementOutcome, error) {
 	initialPrompt, err := d.delegatedSeedPrompt(profileID, seedID, seedTitle, guidance, d.carriesAgentTools(agent, kind), msg)
 	if err != nil {
 		return placementOutcome{}, err
@@ -244,7 +246,7 @@ func (d *Daemon) spawnDelegatedRuntimeProtected(protection foregroundCleanupProt
 	spawnMsg := &protocol.SpawnSessionMessage{
 		Cmd:           protocol.CmdSpawnSession,
 		ID:            sessionID,
-		Cwd:           directory,
+		Cwd:           start.Inspection().Cwd,
 		ProfileID:     profileID,
 		Agent:         agent,
 		Kind:          protocol.Ptr(kind),
@@ -270,7 +272,7 @@ func (d *Daemon) spawnDelegatedRuntimeProtected(protection foregroundCleanupProt
 	if placement != nil {
 		spawnMsg.Placement = &protocol.SessionPlacement{DesktopID: protocol.Ptr(placement.desktopID), AnchorPaneID: protocol.Ptr(placement.anchorPaneID)}
 	}
-	placed, rejection := d.runSpawnPipelineProtected(protection, spawnMsg, internalSpawnPolicy{installWorkflowSkill: msg.InstallWorkflowSkill, requireWorkflowSkill: msg.RequireWorkflowSkill, recordsRepositoryTrust: true, beforeTerminal: tend})
+	placed, rejection := d.runSpawnPipelineProtected(protection, spawnMsg, internalSpawnPolicy{installWorkflowSkill: msg.InstallWorkflowSkill, requireWorkflowSkill: msg.RequireWorkflowSkill, recordsRepositoryTrust: true, beforeTerminal: tend, start: &start})
 	placed.launch.finish()
 	return placed, rejection.reason()
 }
@@ -383,7 +385,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 			seedID = bound
 		}
 		tend := func() error {
-			inspection, err := d.delegationCheckout(protocol.Deref(msg.Host), existing.Directory, nil)
+			inspection, err := d.requireCheckout(protocol.Deref(msg.Host), existing.Directory, nil)
 			if err != nil {
 				return err
 			}
@@ -412,8 +414,10 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 			var err error
 			if d.hasLaunch(sessionID) {
 				err = d.resumeDelegatedLaunchProtected(protection, sessionID, tend)
+			} else if start, admitErr := d.admitSession(protection.Context(), existing); admitErr != nil {
+				err = admitErr
 			} else {
-				_, err = d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, existing.ProfileID, nil, existing.Directory, existing.Label, agent, kind, model, effort, seedID, cmp.Or(msg.SeedTitle, existing.Label), guidance, tend)
+				_, err = d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, existing.ProfileID, nil, start, existing.Label, agent, kind, model, effort, seedID, cmp.Or(msg.SeedTitle, existing.Label), guidance, tend)
 			}
 			if err != nil {
 				d.forgetLaunchWatch(sessionID, watch)
@@ -485,13 +489,11 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	if handover != nil {
 		predecessorID = protocol.TrimID(msg.PreviousTenderSession)
 	}
-	inspection, occupants, err := d.activeSessionInCheckout(protocol.Deref(msg.Host), directory, string(predecessorID), string(sessionID))
+	start, occupants, err := d.admitDelegationCheckout(sessionID, protocol.Deref(msg.Host), directory, string(predecessorID), string(sessionID))
 	if err != nil {
 		return nil, err
 	}
-	if !inspection.Exists || !inspection.IsDirectory {
-		return nil, fmt.Errorf("delegation directory %s is missing or not a directory; the worktree sweep may have removed it before launch", inspection.Cwd)
-	}
+	inspection := start.Inspection()
 	directory = inspection.Cwd
 	if len(occupants) > 0 && !protocol.Deref(msg.AllowWorktreeReuse) {
 		return nil, fmt.Errorf("checkout %s is used by active Attn session %s; pass --allow-worktree-reuse only when sharing it is intentional", inspection.RepoRoot, strings.Join(occupants, ", "))
@@ -521,7 +523,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 
 	watch := d.watchLaunch(sessionID)
 	pausepoint.At(pausepoint.DelegationSpawning)
-	spawned, err := d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, profile.ID, placement, directory, name, agent, kind, model, effort, seedID, seedTitle, guidance, tend)
+	spawned, err := d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, profile.ID, placement, start, name, agent, kind, model, effort, seedID, seedTitle, guidance, tend)
 	if err != nil {
 		d.forgetLaunchWatch(sessionID, watch)
 		return nil, fmt.Errorf("spawn delegated session: %w", err)

@@ -195,7 +195,7 @@ func (d *Daemon) resolveDelegateRuntimeWithHandoverSnapshot(
 		}
 	}
 
-	inspection, err := d.delegationCheckout(protocol.Deref(msg.Host), msg.Cwd, msg.Checkout)
+	inspection, err := d.requireCheckout(protocol.Deref(msg.Host), msg.Cwd, msg.Checkout)
 	if err != nil {
 		return nil, err
 	}

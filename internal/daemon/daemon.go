@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 
 	"golang.org/x/sync/singleflight"
 
@@ -1000,17 +1001,13 @@ func (d *Daemon) sessionConversationSurvives(session *protocol.Session) bool {
 			return true
 		}
 		dir := d.localDirectory(session)
-		dirMissing := false
-		if dir != "" {
-			_, err := os.Stat(dir)
-			dirMissing = err != nil
-		}
+		directory := checkout.Local(dir)
 		ref := harness.ConversationRef{
 			Harness:    harness.ID(session.Agent),
 			Session:    session.ID,
 			ID:         resumeID,
 			Dir:        dir,
-			DirMissing: dirMissing,
+			DirMissing: dir != "" && (directory.Missing() || directory.Err() != nil),
 		}
 		if avail := d.conversationResumable(ref, session.Kind); avail.Resumable || avail.CheckFailed {
 			return true

@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/garden"
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
@@ -47,6 +48,7 @@ type sessionReopenVerdict struct {
 	RecreatePath   string
 	Inspection     branchInspection
 	BranchMerged   bool
+	directory      checkout.Verdict
 }
 
 func (v *sessionReopenVerdict) offers(action protocol.SessionReopenAction) bool {
@@ -136,7 +138,7 @@ func (d *Daemon) decideReopenPlace(
 	hasLaunchIntent bool,
 	gitView reopenGit,
 ) error {
-	conversation, conversationReason := d.reopenConversation(verdict.Execution, verdict.Kind, verdict.Resume, verdict.DirectoryState == directoryMissing)
+	conversation, conversationReason := d.reopenConversation(verdict.Execution, verdict.Kind, verdict.Resume, verdict.directory)
 	if !hasLaunchIntent {
 		conversation = false
 		conversationReason = fmt.Sprintf("session %s has no saved launch contract, so its exact agent configuration cannot be restored", verdict.SessionID)
@@ -242,11 +244,11 @@ func (d *Daemon) branchMerged(sessionID protocol.SessionID, branch string) bool 
 	return false
 }
 
-func (d *Daemon) reopenConversation(execution garden.Execution, kind harness.Kind, resumeID string, directoryMissing bool) (bool, string) {
+func (d *Daemon) reopenConversation(execution garden.Execution, kind harness.Kind, resumeID string, directory checkout.Verdict) (bool, string) {
 	if resumeID == "" {
 		return false, "no conversation id was saved for this session, so there is nothing to resume"
 	}
-	availability := d.conversationResumable(harness.ConversationRef{Harness: harness.ID(strings.TrimSpace(execution.Agent)), Session: execution.SessionID, ID: resumeID, Dir: execution.Cwd, DirMissing: directoryMissing}, kind)
+	availability := d.conversationResumable(harness.ConversationRef{Harness: harness.ID(strings.TrimSpace(execution.Agent)), Session: execution.SessionID, ID: resumeID, Dir: execution.Cwd, DirMissing: directory.Missing()}, kind)
 	return availability.Resumable, availability.Reason
 }
 
@@ -364,10 +366,10 @@ func (d *Daemon) performReopenLocked(
 	}
 	plan := sessionReopenPlan{
 		SessionID: verdict.SessionID,
-		Directory: verdict.Execution.Cwd,
 		ProfileID: profileID,
 		Beside:    beside,
 	}
+	directory := verdict.Execution.Cwd
 	created := ""
 
 	switch action {
@@ -381,9 +383,13 @@ func (d *Daemon) performReopenLocked(
 		if err != nil {
 			return nil, err
 		}
-		created, plan.Directory = recreated.Path, recreated.Cwd
+		created, directory = recreated.Path, recreated.Cwd
 	default:
 		return nil, fmt.Errorf("%q is not a reopen action", action)
+	}
+	var err error
+	if plan.Start, err = d.admitSessionDirectory(protection.Context(), verdict.SessionID, directory); err != nil {
+		return nil, err
 	}
 
 	outcome, err := d.reopenSessionRuntimeProtected(protection, plan)
@@ -393,7 +399,7 @@ func (d *Daemon) performReopenLocked(
 	return &sessionReopenOutcome{
 		SessionID:       outcome.SessionID,
 		ProfileID:       outcome.ProfileID,
-		Directory:       plan.Directory,
+		Directory:       directory,
 		Action:          action,
 		AlreadyRunning:  outcome.AlreadyRunning,
 		WorktreeCreated: created,
@@ -407,7 +413,7 @@ func reopenDirectoryInsideWorktree(worktree string, execution garden.Execution) 
 		return worktree
 	}
 	candidate := localMachine().canonicalize(worktree + string(os.PathSeparator) + subdir).path
-	if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+	if checkout.Local(candidate).Present() {
 		return candidate
 	}
 	return worktree
@@ -505,7 +511,7 @@ func mutateReopenWorktreeAdmitted(
 
 type sessionReopenPlan struct {
 	SessionID       protocol.SessionID
-	Directory       string
+	Start           checkout.Admission
 	UserLabel       string
 	ProfileID       string
 	StartsLaunching bool
@@ -570,13 +576,9 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 		return nil, fmt.Errorf("session %s has no stored launch intent", plan.SessionID)
 	}
 
-	if strings.TrimSpace(plan.Directory) == "" {
-		plan.Directory = entry.Directory
-	}
-	checkout, err := d.delegationCheckout(protocol.Deref(entry.Host), plan.Directory, nil)
-	directory := checkout.Cwd
+	directory, err := d.admittedDirectory(plan.Start, plan.SessionID, entry.Host)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("reopen %s: %w", plan.SessionID, err)
 	}
 	if strings.TrimSpace(entry.Agent) == "" {
 		return nil, fmt.Errorf("session %s saved no agent to start", plan.SessionID)
@@ -621,7 +623,7 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 			return nil, placed.err
 		}
 	}
-	spawn, policy := buildStoredIntentSpawn(session, intent, 80, 24)
+	spawn, policy := buildStoredIntentSpawn(session, intent, plan.Start, 80, 24)
 	policy.fromLedger = true
 	policy.startsLaunching = plan.StartsLaunching
 	if resumeID := strings.TrimSpace(d.store.GetResumeSessionID(plan.SessionID)); resumeID != "" {
@@ -636,6 +638,17 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 	}
 	d.logf("reopen: session %s is back in %s in profile %s", plan.SessionID, directory, profileID)
 	return &sessionRuntimeReopened{SessionID: plan.SessionID, ProfileID: profileID, launch: placed.launch}, nil
+}
+
+func (d *Daemon) admitSessionDirectory(ctx context.Context, sessionID protocol.SessionID, directory string) (checkout.Admission, error) {
+	entry := d.store.SessionLedgerEntry(sessionID)
+	if entry == nil {
+		return checkout.Admission{}, fmt.Errorf("session %s is not in the ledger", sessionID)
+	}
+	if strings.TrimSpace(directory) == "" {
+		directory = entry.Directory
+	}
+	return d.admitStart(ctx, sessionID, checkout.Target{Machine: protocol.Deref(entry.Host), Cwd: directory})
 }
 
 func (d *Daemon) handleSessionReopen(conn net.Conn, msg *protocol.SessionReopenMessage) {

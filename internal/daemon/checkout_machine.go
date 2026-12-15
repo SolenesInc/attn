@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/protocol"
@@ -53,15 +53,12 @@ func (d *Daemon) inspectCheckout(ctx context.Context, msg protocol.CheckoutInspe
 	if err != nil {
 		return result, err
 	}
-	info, err := os.Stat(result.Cwd)
-	if os.IsNotExist(err) {
-		return result, nil
-	}
-	if err != nil {
+	local := checkout.Local(result.Cwd)
+	if err := local.Err(); err != nil {
 		return result, err
 	}
-	result.Exists, result.IsDirectory = true, info.IsDir()
-	if !result.IsDirectory {
+	result.Exists, result.IsDirectory = local.Inspection().Exists, local.Inspection().IsDirectory
+	if !local.Present() {
 		return result, nil
 	}
 	err = d.gitExecution().Run(ctx, delegationGitTask, func(ctx context.Context, client *git.Client) error {
@@ -124,26 +121,26 @@ func (d *Daemon) inspectRemoteCheckout(ctx context.Context, host, cwd string) (p
 	return inspection, err
 }
 
-func (d *Daemon) delegationCheckout(host, cwd string, checkout *protocol.DelegateCheckout) (protocol.CheckoutInspection, error) {
-	request := protocol.CheckoutInspectMessage{Cmd: protocol.CmdCheckoutInspect, Host: host, Cwd: cwd}
-	if checkout != nil {
-		request.WorktreeBranch, request.WorktreePath = &checkout.Branch, checkout.Path
-		request.Refs = []string{"refs/heads/" + checkout.Branch}
-		if base := protocol.Deref(checkout.From); base != "" {
-			request.Refs = append(request.Refs, base)
+func (d *Daemon) checkouts() *checkout.Resolver {
+	return checkout.NewResolver(func(ctx context.Context, msg protocol.CheckoutInspectMessage) (protocol.CheckoutInspection, error) {
+		return Call[protocol.CheckoutInspection](ctx, d.router(), msg)
+	})
+}
+
+func checkoutTarget(host, cwd string, requested *protocol.DelegateCheckout) checkout.Target {
+	target := checkout.Target{Machine: host, Cwd: cwd}
+	if requested != nil {
+		target.WorktreeBranch, target.WorktreePath = &requested.Branch, requested.Path
+		target.Refs = []string{"refs/heads/" + requested.Branch}
+		if base := protocol.Deref(requested.From); base != "" {
+			target.Refs = append(target.Refs, base)
 		}
 	}
-	inspection, err := Call[protocol.CheckoutInspection](context.Background(), d.router(), request)
-	if err != nil {
-		return inspection, fmt.Errorf("delegation directory: %w", err)
-	}
-	if !inspection.Exists {
-		return inspection, fmt.Errorf("delegation directory %s does not exist", inspection.Cwd)
-	}
-	if !inspection.IsDirectory {
-		return inspection, fmt.Errorf("delegation directory is not a directory: %s", inspection.Cwd)
-	}
-	return inspection, nil
+	return target
+}
+
+func (d *Daemon) requireCheckout(host, cwd string, requested *protocol.DelegateCheckout) (protocol.CheckoutInspection, error) {
+	return d.checkouts().Inspect(context.Background(), checkoutTarget(host, cwd, requested)).Require()
 }
 
 func checkoutCommit(inspection protocol.CheckoutInspection, ref string) string {
@@ -158,4 +155,17 @@ func checkoutCommit(inspection protocol.CheckoutInspection, ref string) string {
 func (d *Daemon) delegationExecution(session protocol.SessionID, host, agent string, inspection protocol.CheckoutInspection) garden.Execution {
 	return garden.Execution{SessionID: session, Machine: protocol.Ptr(host), Agent: agent, Cwd: inspection.Cwd, Branch: inspection.Branch,
 		RepositoryRoot: inspection.MainRepo, RepositorySubdir: inspection.RepositorySubdir, CapturedAt: formatGardenTime(d.gardenTime())}
+}
+
+func (d *Daemon) admitStart(ctx context.Context, subject protocol.SessionID, target checkout.Target) (checkout.Admission, error) {
+	target.Machine = protocol.Deref(d.wireHost(target.Machine))
+	return d.checkouts().Admit(ctx, string(subject), target)
+}
+
+func (d *Daemon) admitSession(ctx context.Context, session *protocol.Session) (checkout.Admission, error) {
+	return d.admitStart(ctx, session.ID, checkout.Target{Machine: protocol.Deref(session.Host), Cwd: session.Directory})
+}
+
+func (d *Daemon) admittedDirectory(admission checkout.Admission, subject protocol.SessionID, host *string) (string, error) {
+	return admission.Directory(string(subject), protocol.Deref(d.wireHost(protocol.Deref(host))))
 }

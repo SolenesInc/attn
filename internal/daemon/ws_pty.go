@@ -16,6 +16,7 @@ import (
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/bus"
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -355,7 +356,7 @@ func (d *Daemon) sendSpawnRejection(client *wsClient, sessionID protocol.Session
 	d.sendSpawnFailure(client, sessionID, rejection.err)
 }
 
-func buildStoredIntentSpawn(session *protocol.Session, intent store.LaunchIntent, cols, rows int) (*protocol.SpawnSessionMessage, internalSpawnPolicy) {
+func buildStoredIntentSpawn(session *protocol.Session, intent store.LaunchIntent, start checkout.Admission, cols, rows int) (*protocol.SpawnSessionMessage, internalSpawnPolicy) {
 	spawnMsg := &protocol.SpawnSessionMessage{
 		Cmd:       protocol.CmdSpawnSession,
 		ID:        session.ID,
@@ -389,6 +390,7 @@ func buildStoredIntentSpawn(session *protocol.Session, intent store.LaunchIntent
 		approvalRoute:         intent.ApprovalRoute,
 		preserveApprovalRoute: true,
 		command:               intent.Command,
+		start:                 &start,
 	}
 }
 
@@ -432,7 +434,11 @@ func (d *Daemon) reviveSession(sessionID protocol.SessionID, cols, rows int) err
 	if !ok {
 		return errors.New("no stored launch intent")
 	}
-	spawnMsg, policy := buildStoredIntentSpawn(session, intent, cols, rows)
+	start, err := d.admitSession(context.Background(), session)
+	if err != nil {
+		return err
+	}
+	spawnMsg, policy := buildStoredIntentSpawn(session, intent, start, cols, rows)
 	return d.runStoredIntentSpawn(spawnMsg, policy)
 }
 

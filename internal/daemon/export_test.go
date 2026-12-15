@@ -17,6 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/outpostbuild"
 	"github.com/victorarias/attn/internal/outpostssh"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptybackend"
 	"github.com/victorarias/attn/internal/sessionmonitor"
@@ -91,6 +92,20 @@ func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener
 }
 
 func listenAgentSocketInMemory(string) (net.Listener, error) { return memnet.Listen(), nil }
+
+func (w *WireDaemon) ReopenWithZeroAdmission(session protocol.SessionID) error {
+	_, err := w.d.reopenSessionRuntime(sessionReopenPlan{SessionID: session})
+	return err
+}
+
+func (w *WireDaemon) ReopenWithAnotherSessionsAdmission(session, other protocol.SessionID) error {
+	admission, err := w.d.admitSessionDirectory(context.Background(), other, "")
+	if err != nil {
+		return err
+	}
+	_, err = w.d.reopenSessionRuntime(sessionReopenPlan{SessionID: session, Start: admission})
+	return err
+}
 
 func (w *WireDaemon) Stop() error {
 	w.d.Stop()

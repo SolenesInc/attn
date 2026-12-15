@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/crew"
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/launchcontract"
 	"github.com/victorarias/attn/internal/prompts"
@@ -185,12 +186,16 @@ func (d *Daemon) crewSwitchHarness(member crew.Member, oldSessionID protocol.Ses
 	if session == nil {
 		return "", fmt.Errorf("session %s is no longer here", shortSessionID(oldSessionID))
 	}
-	spawnMsg, policy := d.crewSuccessorSpawn(member, session)
-	launchDir, err := d.resolveCrewWorkDir(spawnMsg.Cwd)
+	launchDir, err := d.resolveCrewWorkDir(session.Directory)
 	if err != nil {
-		return "", fmt.Errorf("start %s's next session in %s: %w", member.Name, spawnMsg.Cwd, err)
+		return "", fmt.Errorf("start %s's next session in %s: %w", member.Name, session.Directory, err)
 	}
-	spawnMsg.Cwd = launchDir
+	successorID := protocol.SessionID(uuid.NewString())
+	start, err := d.admitStart(context.Background(), successorID, checkout.Target{Machine: protocol.Deref(session.Host), Cwd: launchDir})
+	if err != nil {
+		return "", fmt.Errorf("start %s's next session in %s: %w", member.Name, launchDir, err)
+	}
+	spawnMsg, policy := d.crewSuccessorSpawn(member, session, successorID, launchDir, start)
 	newSessionID = spawnMsg.ID
 
 	if err := d.transferCrewBinding(member.ID, oldSessionID, newSessionID); err != nil {
@@ -218,17 +223,17 @@ func (d *Daemon) crewSwitchHarness(member crew.Member, oldSessionID protocol.Ses
 	return newSessionID, nil
 }
 
-func (d *Daemon) crewSuccessorSpawn(member crew.Member, session *protocol.Session) (*protocol.SpawnSessionMessage, internalSpawnPolicy) {
+func (d *Daemon) crewSuccessorSpawn(member crew.Member, session *protocol.Session, successorID protocol.SessionID, launchDir string, start checkout.Admission) (*protocol.SpawnSessionMessage, internalSpawnPolicy) {
 	cols, rows := d.crewSessionGeometry(session.ID)
 	var spawnMsg *protocol.SpawnSessionMessage
 	var policy internalSpawnPolicy
 	if intent, ok := d.store.LaunchIntent(session.ID); ok {
-		spawnMsg, policy = buildStoredIntentSpawn(session, intent, cols, rows)
+		spawnMsg, policy = buildStoredIntentSpawn(session, intent, start, cols, rows)
 	} else {
 		d.logf("crew: no launch intent for %s's closing day; the successor launches with defaults", member.Name)
 		spawnMsg = &protocol.SpawnSessionMessage{
 			Cmd:       protocol.CmdSpawnSession,
-			Cwd:       session.Directory,
+			Cwd:       launchDir,
 			Agent:     session.Agent,
 			ProfileID: session.ProfileID,
 			Label:     protocol.Ptr(member.Name),
@@ -237,7 +242,7 @@ func (d *Daemon) crewSuccessorSpawn(member crew.Member, session *protocol.Sessio
 		}
 	}
 	spawnMsg.Priority = session.Priority
-	spawnMsg.ID = protocol.SessionID(uuid.NewString())
+	spawnMsg.ID = successorID
 	spawnMsg.Label = protocol.Ptr(member.Name)
 	spawnMsg.InitialPrompt = protocol.Ptr(prompts.RenderText("crew", "successor", nil))
 	previousAgent := spawnMsg.Agent

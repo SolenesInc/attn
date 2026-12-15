@@ -144,7 +144,7 @@ func (d *Daemon) launchCodeNavSetup(ctx context.Context, msg *protocol.CodeNavSe
 	if host != "" {
 		delegate.Host = protocol.Ptr(host)
 	}
-	inspection, err := d.delegationCheckout(host, msg.Repository, nil)
+	inspection, err := d.requireCheckout(host, msg.Repository, nil)
 	if err != nil {
 		return "", err
 	}

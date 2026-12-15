@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/hooks"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -66,7 +67,12 @@ func (d *Daemon) agentLaunchContext(sessionID protocol.SessionID, agent string, 
 	return &AgentLaunch{Context: launch, AwarenessDirs: awareness, Owner: d.harnessOf(agent).Owner, Kind: kind}, nil
 }
 
-func (d *Daemon) prepareMachineAgent(ctx context.Context, sessionID protocol.SessionID, opts *ptybackend.SpawnOptions, launch *AgentLaunch, reload bool) error {
+func (d *Daemon) prepareMachineAgent(ctx context.Context, sessionID protocol.SessionID, dir checkout.Ready, opts *ptybackend.SpawnOptions, launch *AgentLaunch, reload bool) error {
+	cwd, err := dir.Path()
+	if err != nil {
+		return err
+	}
+	opts.CWD = cwd
 	if launch == nil {
 		return nil
 	}

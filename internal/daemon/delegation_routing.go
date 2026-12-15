@@ -315,7 +315,7 @@ func (d *Daemon) routedRepository(ctx context.Context, msg *protocol.DelegateMes
 	if base := protocol.Deref(msg.CwdBase); base != "" && d.originPlace(ctx).ID() == caller && !filepath.IsAbs(cwd) && !namesHome(cwd) {
 		cwd = base + string(filepath.Separator) + cwd
 	}
-	inspection, err := d.delegationCheckout(caller, cwd, checkout)
+	inspection, err := d.requireCheckout(caller, cwd, checkout)
 	if err != nil {
 		return "", "", err
 	}

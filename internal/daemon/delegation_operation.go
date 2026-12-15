@@ -173,7 +173,7 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 		if base := protocol.Deref(msg.CwdBase); base != "" && callerHost == host && !filepath.IsAbs(cwd) && !namesHome(cwd) {
 			cwd = base + string(filepath.Separator) + cwd
 		}
-		if inspection, err = d.delegationCheckout(host, cwd, msg.Checkout); err != nil {
+		if inspection, err = d.requireCheckout(host, cwd, msg.Checkout); err != nil {
 			return nil, err
 		}
 		target.Cwd = inspection.Cwd
