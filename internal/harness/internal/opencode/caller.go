@@ -15,8 +15,7 @@ const (
 	ConversationEnv  = "OPENCODE_SESSION_ID"
 	serverToolPrefix = "opencode:"
 	conversationMeta = "ai.opencode/sessionID"
-	// toolCallLimit is past the longest an attn tool waits for its answer, so OpenCode never gives up on a call attn still serves.
-	toolCallLimit = 600_000
+	toolCallLimit    = 600_000
 )
 
 func toolSubject(profile string) string { return serverToolPrefix + profile }
@@ -88,8 +87,7 @@ func (r *runtime) showing(profile, root string) harness.TerminalID {
 	return ""
 }
 
-// mcpServers are the plugins' MCP servers and attn's own tools as OpenCode's config names them. A plugin's ${NAME}
-// stays a reference that OpenCode reads from its own environment, so no secret is written into the server's config.
+// mcpServers are the plugins' MCP servers and attn's own tools as OpenCode's config names them.
 func (r *runtime) mcpServers(profile string) map[string]any {
 	servers := map[string]any{}
 	for _, s := range r.host.PluginMCPServers() {

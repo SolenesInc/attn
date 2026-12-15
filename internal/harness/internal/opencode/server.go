@@ -156,7 +156,7 @@ func (r *runtime) ensure(ctx context.Context, profile, configured string, user h
 		at.Binary = binary
 		s.set(at)
 	}
-	config := r.launchConfig(s).digest()
+	config := digest(r.serverEnv(s))
 	if live && (at.Binary != binary || at.Config != config) {
 		if r.usedBesides(profile, user) {
 			r.host.Logf("opencode: the server of profile %s keeps %s and its configuration until no other session uses it; %s waits", profile, at.Binary, binary)
@@ -276,8 +276,8 @@ func (r *runtime) start(ctx context.Context, s *server, binary string) error {
 	if err := os.WriteFile(filepath.Join(dir, "binary"), []byte(binary), 0o600); err != nil {
 		return err
 	}
-	launch := r.launchConfig(s)
-	if err := os.WriteFile(filepath.Join(dir, "config"), []byte(launch.digest()), 0o600); err != nil {
+	env := r.serverEnv(s)
+	if err := os.WriteFile(filepath.Join(dir, "config"), []byte(digest(env)), 0o600); err != nil {
 		return err
 	}
 	argv := []string{"/bin/sh", "-c", serverLaunchScript, "attn-opencode-server", filepath.Join(dir, "password"), filepath.Join(dir, "address.json"),
@@ -289,7 +289,7 @@ func (r *runtime) start(ctx context.Context, s *server, binary string) error {
 		Dir:        dir,
 		Executable: binary,
 		Argv:       argv,
-		Env:        launch.env,
+		Env:        env,
 	}); err != nil {
 		return fmt.Errorf("start the OpenCode server: %w", err)
 	}
@@ -297,23 +297,19 @@ func (r *runtime) start(ctx context.Context, s *server, binary string) error {
 	return nil
 }
 
-// serverLaunch is the environment a profile's server starts with: its database, its profile, and attn's configuration with its tools and the plugins' MCP servers.
-type serverLaunch struct {
-	env []string
-}
-
-func (r *runtime) launchConfig(s *server) serverLaunch {
+// serverEnv is the environment a profile's server starts with: its database, its profile, and attn's configuration with its tools and the plugins' MCP servers.
+func (r *runtime) serverEnv(s *server) []string {
 	config, env := map[string]any{"plugins": []string{r.observerDir()}}, []string{"OPENCODE_DB=" + filepath.Join(r.profileDir(s.profile), "opencode.db")}
 	if s.profile != machineScope {
 		config["mcp"] = map[string]any{"servers": r.mcpServers(s.profile)}
 		env = append(env, ProfileEnv+"="+s.profile)
 	}
 	content, _ := json.Marshal(config)
-	return serverLaunch{env: append(env, "OPENCODE_CONFIG_CONTENT="+string(content))}
+	return append(env, "OPENCODE_CONFIG_CONTENT="+string(content))
 }
 
-func (l serverLaunch) digest() string {
-	sum := sha256.Sum256([]byte(strings.Join(l.env, "\x00")))
+func digest(env []string) string {
+	sum := sha256.Sum256([]byte(strings.Join(env, "\x00")))
 	return hex.EncodeToString(sum[:])
 }
 

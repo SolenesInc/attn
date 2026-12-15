@@ -197,7 +197,7 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 		return "", fmt.Errorf("OpenCode conversation %s already belongs to another launch", id)
 	}
 	_, served := r.host.ServerTools(toolSubject(req.Profile))
-	req.Guidance.AgentTools = served && at.Config == r.launchConfig(r.server(req.Profile)).digest()
+	req.Guidance.AgentTools = served && at.Config == digest(r.serverEnv(r.server(req.Profile)))
 	if instructions := req.Guidance.Instructions(); instructions != "" {
 		if err := at.synthetic(ctx, id, message{ID: instructionsID(id), Text: instructions}); err != nil {
 			return "", fmt.Errorf("give the OpenCode conversation attn's instructions: %w", err)
