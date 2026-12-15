@@ -21,6 +21,7 @@ import (
 
 	"github.com/victorarias/attn/internal/codexshared"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/server"
 	"github.com/victorarias/attn/internal/launchcontract"
 	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -1224,68 +1225,28 @@ func (r *codexShared) terminalExited(t harness.TerminalID, e harness.Exited) {
 }
 
 func (r *codexShared) recoverProcesses(ctx context.Context) {
-	live := r.terminals.Live(ctx)
-	profiles, err := r.host.Profiles().List()
-	if err != nil {
-		r.host.Logf("shared Codex: %v", err)
-		return
-	}
-	known := make(map[string]bool, len(profiles))
-	for _, profile := range profiles {
-		known[profile] = true
-	}
-	for _, session := range r.host.Sessions().List() {
-		if !known[session.ProfileID] && r.launchedShared(session.ID) {
-			profiles = append(profiles, session.ProfileID)
-			known[session.ProfileID] = true
-		}
-	}
-	owned := make(map[harness.TerminalID]bool, len(profiles))
-	for _, profile := range profiles {
-		owned[codexServerTerminal(profile)] = true
-		if _, running := live[codexServerTerminal(profile)]; !running {
-			r.serverGone(profile)
-			continue
-		}
-		connectCtx, cancel := context.WithTimeout(ctx, codexServerCallLimit)
-		if _, err := r.ensureServer(connectCtx, profile, ""); err != nil {
-			r.host.Logf("shared Codex: reconnect to the app-server of profile %s: %v", profile, err)
-		}
-		cancel()
-	}
-	for terminal := range r.terminals.LocalLive(ctx) {
-		if r.terminals.Owned(terminal) && !owned[terminal] {
-			if err := r.terminals.Remove(ctx, terminal); err != nil {
-				r.host.Logf("shared Codex: remove app-server %s without an owning profile: %v", terminal, err)
-			}
-		}
-	}
+	server.RecoverProcesses(ctx, r.host, "shared Codex", codexServerTerminal, r.launchedShared,
+		func(ctx context.Context, profile string) error {
+			ctx, cancel := context.WithTimeout(ctx, codexServerCallLimit)
+			defer cancel()
+			_, err := r.ensureServer(ctx, profile, "")
+			return err
+		},
+		r.serverGone)
 }
 
 func (r *codexShared) recoverViews(ctx context.Context) {
-	live := r.terminals.Live(ctx)
-	terminals, err := r.host.Records().TerminalViews(codexLinkKind)
-	if err != nil {
-		r.host.Logf("shared Codex: %v", err)
-		return
-	}
-	for _, t := range terminals {
-		if _, running := live[t.Terminal]; !running {
-			if err := r.host.Records().DeleteTerminalView(t.Terminal); err != nil {
-				r.host.Logf("shared Codex: %v", err)
-			}
-			continue
-		}
-		if _, err := r.openView(t.Terminal, t.Profile); err != nil {
-			r.host.Logf("shared Codex: %v", err)
-			continue
+	server.RecoverViews(ctx, r.host, "shared Codex", codexLinkKind, func(v harness.TerminalView) error {
+		if _, err := r.openView(v.Terminal, v.Profile); err != nil {
+			return err
 		}
 		r.mu.Lock()
-		if v := r.views[t.Terminal]; v != nil {
-			v.started = true
+		if view := r.views[v.Terminal]; view != nil {
+			view.started = true
 		}
 		r.mu.Unlock()
-	}
+		return nil
+	})
 	r.mu.Lock()
 	profiles := make([]string, 0, len(r.servers))
 	for profile := range r.servers {
