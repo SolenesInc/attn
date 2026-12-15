@@ -70,6 +70,14 @@
             },
             {
               "field": [
+                "queue_said"
+              ]
+            },
+            {
+              "text": " "
+            },
+            {
+              "field": [
                 "ci"
               ]
             }
@@ -187,6 +195,14 @@
                   {
                     "field": [
                       "approved_mark"
+                    ]
+                  },
+                  {
+                    "text": " "
+                  },
+                  {
+                    "field": [
+                      "queue_said"
                     ]
                   },
                   {

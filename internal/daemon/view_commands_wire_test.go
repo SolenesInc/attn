@@ -257,7 +257,9 @@ controls: approve
 
 type pullRequestsShown struct {
 	Yours []struct {
-		ID string `json:"id"`
+		ID        string `json:"id"`
+		Number    int    `json:"number"`
+		QueueSaid string `json:"queue_said"`
 	} `json:"yours"`
 	Review []struct {
 		ID   string `json:"id"`

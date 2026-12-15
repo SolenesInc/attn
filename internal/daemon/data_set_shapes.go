@@ -882,6 +882,7 @@ type prRow struct {
 	ApprovedMark string   `json:"approved_mark,omitempty"`
 	UpdatedSaid  string   `json:"updated_said,omitempty"`
 	Settled      bool     `json:"settled"`
+	QueueSaid    string   `json:"queue_said,omitempty"`
 	CI           string   `json:"ci,omitempty"`
 	Reason       string   `json:"reason,omitempty"`
 	Commands     []string `json:"commands"`
@@ -953,6 +954,12 @@ func shapePullRequests(f *dataSetFacts, now time.Time) (pullRequestsSet, time.Ti
 		}
 		if len(hosts[pr.Repo]) > 1 {
 			r.Host = pr.Host
+		}
+		if protocol.Deref(pr.MergeQueueState) != "" {
+			r.QueueSaid = "Queue"
+			if position := protocol.Deref(pr.MergeQueuePosition); position > 0 {
+				r.QueueSaid += fmt.Sprintf(" #%d", position)
+			}
 		}
 		if ci := protocol.Deref(pr.CIStatus); ci != "" && ci != "none" {
 			r.CI = ci

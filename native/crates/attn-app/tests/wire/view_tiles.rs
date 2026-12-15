@@ -324,6 +324,29 @@ fn each_view_draws_its_shipped_file_in_its_tile_from_the_homes_values() {
 }
 
 #[test]
+fn the_pull_requests_tile_says_where_a_queued_pull_request_stands() {
+    let mut world = start(state(beside_a_terminal(), vec![], &VIEWS_AND_QUEUE));
+    let mut values = pull_requests();
+    values["yours"][0]["queue_said"] = json!("Queue #7");
+    shows(&mut world, BuiltInView::PullRequests, values);
+
+    let said: Vec<_> = (world.screen())
+        .descendants(Target::key(format!(
+            "tile.{}",
+            tile_id(BuiltInView::PullRequests)
+        )))
+        .into_iter()
+        .filter(|n| n.name.as_deref() == Some("Queue #7") || n.value.as_deref() == Some("Queue #7"))
+        .collect();
+    assert_eq!(
+        said.len(),
+        1,
+        "only the queued pull request's row says its place:\n{}",
+        world.screen()
+    );
+}
+
+#[test]
 fn attns_commands_run_from_the_views_controls() {
     let mut state = state(
         beside_a_terminal(),
