@@ -3,8 +3,10 @@ package daemon_test
 import (
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptyhost"
@@ -109,8 +111,23 @@ func TestAnOpenCodeTerminalRunsInItsProfilesServerAndFollowsItsConversationThrou
 		t.Fatalf("after opening the first conversation again, terminal %s shows %s, want %s", terminal, got, checkout)
 	}
 
-	closeSessions(t, app, checkout, forked)
+	mark = len(app.Log())
+	if err := syscall.Kill(server, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	testworld.AwaitSince(app, mark, protocol.EventRuntimeRespawned, func(e protocol.WebSocketEvent) bool { return protocol.Deref(e.ID) == terminal })
+	w.App().AwaitTerminalScreen(terminal, "opencode attached to server boot 2")
+
+	closeSessions(t, app, forked)
+	closeSessions(t, app, checkout)
 	fakeagent.AwaitOpenCodeServerGone(t, path)
+	if reopened := reopenOverTheWebSocket(app, checkout, protocol.SessionReopenActionReopen); !reopened.Success {
+		t.Fatalf("reopening %s from the Ledger answered %q", checkout, protocol.Deref(reopened.Error))
+	}
+	app.AwaitTerminalScreen(app.Terminal(checkout), "opencode session "+root.ID)
+	if db := onlyOpenCodeDB(t, w); len(db.Sessions) != 3 {
+		t.Errorf("after the Ledger reopened %s, the server holds %d conversations, want the root, its child and its fork", checkout, len(db.Sessions))
+	}
 }
 
 func spawnOpenCode(w *world, app *testworld.Peer, dir string) string {
@@ -181,5 +198,25 @@ func TestEachProfileRunsItsOwnOpenCodeServerOnlyWhileOpenCodeTerminalsAreOn(t *t
 		if s.ProfileID == side.SelectedProfile() && s.ID != protocol.SessionID(elsewhere) && s.ID != protocol.SessionID(forked) {
 			t.Errorf("the side profile holds session %s besides its own and its fork, after its terminal named another profile's conversation", s.ID)
 		}
+	}
+
+	id := uuid.NewString()
+	machine := testworld.Request(app, protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, Harness: "opencode", Kind: protocol.SessionKindTerminal, RequestID: id, MachineModels: protocol.Ptr(true)},
+		protocol.EventHarnessModelsResult, func(r protocol.HarnessModelsResultMessage) bool { return r.RequestID == id })
+	if !machine.Success || len(machine.Models) != len(fakeagent.OpenCodeModels) {
+		t.Fatalf("the machine's OpenCode catalog = %+v, want the models of a server that holds no profile", machine)
+	}
+	machines := 0
+	for key, db := range openCodeDBs(t, w) {
+		if _, profiles := dbs[key]; !profiles {
+			machines++
+			if len(db.Sessions) != 0 {
+				t.Errorf("the machine's OpenCode server holds %d conversations, want none", len(db.Sessions))
+			}
+			fakeagent.AwaitOpenCodeServerGone(t, filepath.Join(filepath.Dir(w.Socket), "opencode", key, "opencode.db"))
+		}
+	}
+	if machines != 1 {
+		t.Errorf("the machine's catalog ran %d servers of no profile, want 1", machines)
 	}
 }

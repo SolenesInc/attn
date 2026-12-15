@@ -151,6 +151,8 @@ func (s *openCodeServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	path := strings.TrimPrefix(req.URL.Path, "/api/")
 	parts := strings.Split(path, "/")
 	switch {
+	case req.Method == http.MethodGet && path == "fake/boot":
+		writeData(w, len(s.db.Boots))
 	case req.Method == http.MethodGet && path == "model":
 		s.models(w)
 	case req.Method == http.MethodGet && path == "session":
@@ -257,6 +259,9 @@ func runOpenCodeTUI(args []string) int {
 		return 2
 	}
 	t := &openCodeTUI{server: server, password: os.Getenv("OPENCODE_SERVER_PASSWORD"), socket: os.Getenv("ATTN_OPENCODE_VIEW")}
+	if boot, err := t.boot(); err == nil {
+		fmt.Printf("opencode attached to server boot %d\r\n", boot)
+	}
 	t.show(session)
 	lines := bufio.NewScanner(os.Stdin)
 	for lines.Scan() {
@@ -315,6 +320,21 @@ func (t *openCodeTUI) show(session string) {
 		return
 	}
 	_ = resp.Body.Close()
+}
+
+func (t *openCodeTUI) boot() (int, error) {
+	req, err := http.NewRequest(http.MethodGet, strings.TrimRight(t.server, "/")+"/api/fake/boot", nil)
+	if err != nil {
+		return 0, err
+	}
+	req.SetBasicAuth("opencode", t.password)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	var out struct{ Data int }
+	return out.Data, json.NewDecoder(resp.Body).Decode(&out)
 }
 
 func (t *openCodeTUI) call(method, path string, body any) error {

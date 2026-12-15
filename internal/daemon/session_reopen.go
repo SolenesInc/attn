@@ -259,6 +259,9 @@ func (d *Daemon) conversationResumable(ref harness.ConversationRef, kind harness
 	if _, err := d.harness(string(ref.Harness)); err != nil {
 		return harness.Availability{Reason: fmt.Sprintf("agent %q is not installed here, so its conversation cannot be resumed", ref.Harness)}
 	}
+	if ref.Profile == "" && ref.Session != "" {
+		ref.Profile, _ = d.store.SessionProfileID(ref.Session)
+	}
 	return d.adapterOf(ref.Harness, kind).Conversations().Check(context.Background(), []harness.ConversationRef{ref})[ref]
 }
 

@@ -28,6 +28,8 @@ const (
 	// serverStartLimit is a tripwire: an installed 2.5.1 server wrote its address in under a second.
 	serverStartLimit = 30 * time.Second
 	serverCallLimit  = 5 * time.Second
+	// serverWarmLimit is a tripwire: a cold 2.5.1 server listed its models within 0.8 s of its address in 3 runs.
+	serverWarmLimit = 5 * time.Second
 )
 
 // serverLaunchScript keeps the password out of argv and PTY output and the stdio address out of PTY output: the
@@ -224,6 +226,7 @@ func (r *runtime) await(ctx context.Context, s *server) (endpoint, error) {
 		if err == nil {
 			if err = verify(ctx, at); err == nil {
 				s.set(at)
+				r.warm(ctx, at)
 				return at, nil
 			}
 		}
@@ -240,6 +243,21 @@ func (r *runtime) await(ctx context.Context, s *server) (endpoint, error) {
 		case <-ctx.Done():
 			return endpoint{}, ctx.Err()
 		case <-time.After(25 * time.Millisecond):
+		}
+	}
+}
+
+// warm waits until a new server lists models: OpenCode loads its providers on first use, so a launch or a model
+// list right after a start would find none.
+func (r *runtime) warm(ctx context.Context, at endpoint) {
+	deadline := time.Now().Add(serverWarmLimit)
+	for time.Now().Before(deadline) && ctx.Err() == nil {
+		if models, err := at.models(ctx); err != nil || len(models) > 0 {
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(100 * time.Millisecond):
 		}
 	}
 }
@@ -287,6 +305,9 @@ func (r *runtime) release(profile string) {
 	if !r.running(ctx, s.terminal) {
 		return
 	}
+	for _, t := range r.viewsOf(profile) {
+		r.closeView(t)
+	}
 	if err := r.terminals.Remove(ctx, s.terminal); err != nil {
 		r.host.Logf("opencode: stop the server of profile %s: %v", profile, err)
 		return
@@ -296,20 +317,24 @@ func (r *runtime) release(profile string) {
 }
 
 func (r *runtime) needed(profile string) bool {
-	r.mu.Lock()
-	for _, v := range r.views {
-		if v.profile == profile {
-			r.mu.Unlock()
-			return true
-		}
-	}
-	r.mu.Unlock()
 	for _, session := range r.host.Sessions().List() {
 		if session.ProfileID == profile && r.launched(session.ID) {
 			return true
 		}
 	}
 	return false
+}
+
+func (r *runtime) viewsOf(profile string) []harness.TerminalID {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var terminals []harness.TerminalID
+	for t, v := range r.views {
+		if v.profile == profile {
+			terminals = append(terminals, t)
+		}
+	}
+	return terminals
 }
 
 func (r *runtime) launched(id harness.SessionID) bool {
@@ -329,7 +354,6 @@ func (r *runtime) serverExited(t harness.TerminalID, e harness.Exited) {
 	if exited != nil {
 		exited.ensureMu.Lock()
 		defer exited.ensureMu.Unlock()
-		exited.set(endpoint{})
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -338,5 +362,39 @@ func (r *runtime) serverExited(t harness.TerminalID, e harness.Exited) {
 	}
 	if err := r.terminals.RemoveExited(ctx, t, e); err != nil {
 		r.host.Logf("opencode: remove the exited server terminal %s: %v", t, err)
+	}
+	if exited == nil {
+		return
+	}
+	exited.set(endpoint{})
+	if r.host.Life().Context().Err() != nil {
+		return
+	}
+	views := r.viewsOf(exited.profile)
+	if len(views) == 0 {
+		return
+	}
+	r.host.Logf("opencode: the server of profile %s exited; relaunching its %d terminals on a new one", exited.profile, len(views))
+	r.host.Life().Go("opencodeServerLost", func() { r.relaunch(views) })
+}
+
+// relaunch reloads the session each terminal shows, so its OpenCode interface attaches to the profile's new server.
+func (r *runtime) relaunch(terminals []harness.TerminalID) {
+	for _, t := range terminals {
+		session, shown := r.host.Sessions().Showing(t)
+		if !shown {
+			continue
+		}
+		info, supported, err := r.terminals.Info(context.Background(), t)
+		if !supported {
+			continue
+		}
+		if err == nil {
+			err = r.host.Sessions().Reload(session, int(info.Cols), int(info.Rows))
+		}
+		if err != nil {
+			r.host.Logf("opencode: relaunch terminal %s after its server exited: %v", t, err)
+			r.host.Sessions().LaunchUnconfirmed(session, fmt.Sprintf("OpenCode's server exited and attn could not relaunch this terminal: %v", err))
+		}
 	}
 }

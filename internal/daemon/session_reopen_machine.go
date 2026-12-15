@@ -13,7 +13,7 @@ func (d *Daemon) newMachineReopenVerdict(target protocol.ReopenTarget) sessionRe
 	return sessionReopenVerdict{
 		SessionID:      target.SessionID,
 		Kind:           target.Kind,
-		Execution:      garden.Execution{Machine: protocol.Ptr(d.store.MachineID()), Cwd: target.Cwd, Agent: target.Agent, Branch: target.Branch, RepositoryRoot: target.Repository, RepositorySubdir: target.RepositorySubdir},
+		Execution:      garden.Execution{SessionID: target.SessionID, Machine: protocol.Ptr(d.store.MachineID()), Cwd: target.Cwd, Agent: target.Agent, Branch: target.Branch, RepositoryRoot: target.Repository, RepositorySubdir: target.RepositorySubdir},
 		Resume:         target.Conversation,
 		DirectoryState: directoryUnknown,
 	}

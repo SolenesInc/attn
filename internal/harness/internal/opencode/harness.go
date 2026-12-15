@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -19,7 +20,9 @@ import (
 )
 
 const (
-	ID            = "opencode"
+	ID = "opencode"
+	// machineScope runs the server a setting every profile shares lists models from: it holds no profile's sign-ins.
+	machineScope  = "\x00machine"
 	executableEnv = "ATTN_OPENCODE_EXECUTABLE"
 	viewEnv       = "ATTN_OPENCODE_VIEW"
 )
@@ -83,7 +86,7 @@ func (a adapter) Models(ctx context.Context, profile string) (harness.Models, er
 		return harness.Models{}, errOff
 	}
 	if profile == "" {
-		return a.r.machineModels(ctx)
+		profile = machineScope
 	}
 	at, err := a.r.ensure(ctx, profile, "")
 	if err != nil {
@@ -156,6 +159,9 @@ func (a adapter) Launch(ctx context.Context, req harness.LaunchRequest) (harness
 	if err != nil {
 		return harness.Command{}, err
 	}
+	if err := a.r.writeObserver(); err != nil {
+		return harness.Command{}, fmt.Errorf("write attn's OpenCode view observer: %w", err)
+	}
 	conversation, err := a.r.root(ctx, at, req)
 	if err != nil {
 		return harness.Command{}, err
@@ -187,12 +193,12 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 	if err != nil {
 		return "", err
 	}
-	id := rootID(req)
-	created, err := at.createSession(ctx, createSession{ID: id, Location: location{Directory: req.Dir}, Model: model, Metadata: map[string]string{"attn": string(req.Session)}})
+	id, dir := rootID(req), filepath.Clean(req.Dir)
+	created, err := at.createSession(ctx, createSession{ID: id, Location: location{Directory: dir}, Model: model, Metadata: map[string]string{"attn": string(req.Session)}})
 	if err != nil {
 		return "", fmt.Errorf("create the OpenCode conversation: %w", err)
 	}
-	if created.Metadata.Attn != string(req.Session) || created.Location.Directory != req.Dir {
+	if created.Metadata.Attn != string(req.Session) || created.Location.Directory != dir {
 		return "", fmt.Errorf("OpenCode conversation %s already belongs to another launch", id)
 	}
 	if instructions := req.Guidance.Instructions(); instructions != "" {
@@ -206,10 +212,6 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 		}
 	}
 	return id, nil
-}
-
-func (r *runtime) machineModels(ctx context.Context) (harness.Models, error) {
-	return harness.Models{}, errors.New("OpenCode lists models per profile")
 }
 
 func (a adapter) Conversation(harness.SessionFacts) harness.Conversation {
@@ -266,6 +268,15 @@ func (a adapter) Recover(ctx context.Context, point harness.RecoverPoint) {
 			_, err := a.r.openView(v.Terminal, v.Profile, conversation)
 			return err
 		})
+		a.r.mu.Lock()
+		profiles := make([]string, 0, len(a.r.servers))
+		for profile := range a.r.servers {
+			profiles = append(profiles, profile)
+		}
+		a.r.mu.Unlock()
+		for _, profile := range profiles {
+			a.r.idleSoon(profile)
+		}
 	}
 }
 

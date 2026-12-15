@@ -63,7 +63,7 @@ var (
 	})
 	OpenCodeTerminalEnabled = feature("opencode_terminal_enabled", "Run OpenCode in terminal sessions on a private OpenCode server per profile: true or false. Experimental and in progress; off by default.", Info{
 		Name:    "OpenCode terminals",
-		Summary: "Run OpenCode in terminal sessions. In progress: each profile gets its own private OpenCode server with its own conversations and sign-ins, and each terminal attaches OpenCode's own interface to it.",
+		Summary: "Run OpenCode in terminal sessions. In progress: each profile gets its own private OpenCode server with its own conversations, and each terminal attaches OpenCode's own interface to it.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,
