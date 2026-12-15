@@ -42,6 +42,7 @@ type handler struct {
 	afterStop  bool
 	last       int64
 	unprompted bool
+	startup    string
 }
 
 type openRun struct {
@@ -167,6 +168,7 @@ func (h *handler) answered(s *step, got acpconn.Received, w chatlog.Wait, stored
 		s.session = session.SessionID
 		s.SetAgentSession(session.SessionID)
 		h.unprompted = true
+		h.startup = metaText(m.Result, h.c.h.def.StartupMeta)
 		h.started(s, got, session.ConfigOptions)
 	case acpconn.MethodSessionResume, acpconn.MethodSessionLoad:
 		if m.Error == nil {
@@ -384,6 +386,9 @@ func (h *handler) update(s *step, got acpconn.Received) error {
 	}
 	switch u := decoded.(type) {
 	case *acpconn.ContentChunk:
+		if h.startupNotice(n.Update.Kind, u) {
+			return nil
+		}
 		if h.takesWork(s) {
 			h.chunk(s, n.Update.Kind, u, got)
 		}
@@ -405,6 +410,35 @@ func (h *handler) update(s *step, got acpconn.Received) error {
 		}
 	}
 	return nil
+}
+
+// startupNotice says whether the chunk is the notice the agent's answer to session/new carried under its definition's
+// StartupMeta, which it sends with no prompt open but attn may read after its first prompt.
+func (h *handler) startupNotice(kind string, u *acpconn.ContentChunk) bool {
+	if h.startup == "" || kind != acpconn.UpdateAgentMessageChunk || u.Content.Type != "text" || u.Content.Text != h.startup {
+		return false
+	}
+	h.startup = ""
+	return true
+}
+
+func metaText(result json.RawMessage, path []string) string {
+	if len(path) == 0 {
+		return ""
+	}
+	var r struct {
+		Meta map[string]any `json:"_meta"`
+	}
+	if json.Unmarshal(result, &r) != nil {
+		return ""
+	}
+	var at any = r.Meta
+	for _, key := range path {
+		m, _ := at.(map[string]any)
+		at = m[key]
+	}
+	text, _ := at.(string)
+	return text
 }
 
 // takesWork opens a run for work the agent started by itself, such as after a background command ended (F20), and

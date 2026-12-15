@@ -47,6 +47,13 @@ while signed out, and answers prompts as the scripted agent does.
   `openai/gpt-5.5` (`model_not_found`), and pi-acp ends that turn
   `end_turn` with no words and no error, so the chat shows an empty answer
   `[0.0.35, pi 1.3.0]`. `openai/gpt-6.2-sol` runs.
+- **Startup notice:** right after its answer to `session/new`, pi-acp sends
+  pi's version and any update it offers (`New version available: …`) as an
+  agent message, with no prompt open, and the same text as
+  `_meta.piAcp.startupInfo` on that answer; `session/load` answers it null and
+  sends none `[0.0.35, pi 1.3.0]`. attn can read
+  the message after its first prompt, so it drops the message that matches
+  the text (`StartupMeta`) rather than show it in front of that answer.
 - **Sign-in:** with no pi sign-in, `session/new` fails `-32000
   Authentication required` `[0.0.35]`, which the chat shows as a failed
   end of its first run. `initialize` lists `pi_terminal_login` of type

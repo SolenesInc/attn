@@ -31,6 +31,10 @@ type Definition struct {
 	// InstructionsMeta is the _meta path under which an agent that takes no systemPrompt takes appended
 	// instructions as one string (F26).
 	InstructionsMeta []string
+	// StartupMeta is the _meta path under which the agent's answer to session/new carries a notice about itself that it
+	// also sends as an agent message outside any prompt, which a chat does not show: pi-acp 0.0.35 sends pi's version and
+	// any update it offers as piAcp.startupInfo.
+	StartupMeta []string
 	// Models and Efforts: the agent offers a session config option of category model, and one of category
 	// thought_level, so a chat picks its model and effort. OpenCode 2.4.5 offers a model alone.
 	Models, Efforts bool
@@ -140,11 +144,12 @@ var OpenCode = Definition{
 
 // Pi is the pi coding agent, through pi-acp: pi itself speaks only its own RPC.
 var Pi = Definition{
-	Harness:    harness.Harness{ID: "pi", DisplayName: "Pi", SkillDirs: agentsSkills},
-	Executable: harness.Executable{Default: "pi-acp", Env: "ATTN_PI_CHAT_EXECUTABLE", Own: "node_modules/.bin/pi-acp"},
-	Download:   &piACP,
-	Models:     true,
-	Efforts:    true,
+	Harness:     harness.Harness{ID: "pi", DisplayName: "Pi", SkillDirs: agentsSkills},
+	Executable:  harness.Executable{Default: "pi-acp", Env: "ATTN_PI_CHAT_EXECUTABLE", Own: "node_modules/.bin/pi-acp"},
+	Download:    &piACP,
+	Models:      true,
+	Efforts:     true,
+	StartupMeta: []string{"piAcp", "startupInfo"},
 }
 
 // Definitions are the harness commands attn ships.
