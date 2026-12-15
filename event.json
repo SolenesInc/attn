@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Pi chat shows pi-acp's startup notice in front of its first answer when attn reads it after the first prompt",
+  "at": "2026-12-15T21:00:26.053Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "internal/harness/internal/acp/handler.go",
+    "line": 376
+  },
+  "culprit": "5ebcfc408eb61bc2dd872de827f12e9895cfdce1"
+}
