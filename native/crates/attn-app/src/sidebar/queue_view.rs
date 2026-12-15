@@ -14,6 +14,7 @@ use super::{ROWS_BUILT, home_row, lead, open_agent};
 use crate::State;
 use crate::action::Action;
 use crate::desktop::header_pop::{Marked, Shown};
+use crate::desktop::role_icon::Mark;
 
 pub(crate) const FILTER_FIELD: &str = "queue.filter.field";
 pub(crate) const LIST: &str = "sidebar.queue";
@@ -713,18 +714,33 @@ fn role_chip(
     } else {
         PillLook::Quiet
     };
-    let (name_ink, count_ink) = if lit {
-        (t.text_primary, t.text_secondary)
-    } else {
-        (t.text_secondary, t.text_tertiary)
+    let ink = if lit { t.text_primary } else { t.text_tertiary };
+    let said = format!("{label} {count}");
+    let face = match section {
+        Some(section) => system::glyph(chip_glyph(section), IconSize::Small, ink),
+        None => words("All", Type::Small, ink).single_line(),
     };
-    system::pill_surface(key, format!("{label} {count}"), look, t)
+    system::pill_surface(key, said.clone(), look, t)
         .role("button")
         .focusable(true)
         .a11y_value(if lit { "selected" } else { "" })
-        .child(words(label.to_owned(), Type::Small, name_ink).single_line())
-        .child(words(count.to_string(), Type::Small, count_ink).single_line())
+        .help(said)
+        .child(face.a11y_hidden())
         .on_press_tx(move |_: &mut State, _: &mut Tx| roles::choose(section))
+}
+
+/// The mark a section's chip draws: the role icon its rows carry in the delegation chain.
+fn chip_glyph(section: Section) -> attn_ui::Glyph {
+    let role = |icon| Mark::Icon(icon).glyph();
+    match section {
+        Section::Crew => (&attn_ui::icon::CREW_SUN).into(),
+        Section::Orchestrators => role("spark"),
+        Section::Builders => role("code"),
+        Section::Pathfinders => role("search"),
+        Section::Prototypers => role("layers"),
+        Section::OtherRoles => role("list"),
+        Section::Sessions => (&attn_ui::icon::AGENT).into(),
+    }
 }
 
 /// The heading of a role section in the open agent list: its name and how many agents it holds,
