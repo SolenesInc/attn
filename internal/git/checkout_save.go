@@ -25,6 +25,7 @@ type SavedCheckout struct {
 	Ref     string
 	Commit  string
 	Path    string
+	GitDir  string
 	Branch  string
 	Head    string
 	Ignored []string
@@ -40,6 +41,7 @@ func refuse(reasons ...string) error { return &Refusal{Reasons: reasons} }
 
 type treeEntry struct {
 	Mode, Oid, Path string
+	Perm            fs.FileMode
 }
 
 type savedState struct {
@@ -54,19 +56,23 @@ type savedState struct {
 }
 
 type savedManifest struct {
-	Version   int      `json:"version"`
-	Head      string   `json:"head"`
-	Branch    string   `json:"branch,omitempty"`
-	Cwd       string   `json:"cwd,omitempty"`
-	Skip      []string `json:"skip,omitempty"`
-	EmptyDirs []string `json:"empty_dirs,omitempty"`
+	Version   int                    `json:"version"`
+	Head      string                 `json:"head"`
+	Branch    string                 `json:"branch,omitempty"`
+	Cwd       string                 `json:"cwd,omitempty"`
+	Skip      []string               `json:"skip,omitempty"`
+	EmptyDirs []string               `json:"empty_dirs,omitempty"`
+	FileMode  fs.FileMode            `json:"file_mode"`
+	ExecMode  fs.FileMode            `json:"exec_mode"`
+	Modes     map[string]fs.FileMode `json:"modes,omitempty"`
 }
+
+const manifestVersion = 2
 
 type generation struct {
 	state     savedState
 	cwd       string
 	indexTree string
-	headTree  string
 }
 
 type liveCheckout struct {
@@ -118,7 +124,7 @@ func (c *Client) SaveCheckout(ctx context.Context, path, ref, cwd string) (Saved
 		_, _ = c.outputWithEnv(ctx, OpMetadata, live.root, nil, nil, "update-ref", "-d", ref, commit)
 		return SavedCheckout{}, err
 	}
-	return SavedCheckout{Ref: ref, Commit: commit, Path: live.root, Branch: live.state.Branch, Head: live.state.Head, Ignored: live.ignored}, nil
+	return SavedCheckout{Ref: ref, Commit: commit, Path: live.root, GitDir: live.gitDir, Branch: live.state.Branch, Head: live.state.Head, Ignored: live.ignored}, nil
 }
 
 func (c *Client) confirmSaved(ctx context.Context, live liveCheckout, commit, cwd string) error {
@@ -140,11 +146,23 @@ func (c *Client) confirmSaved(ctx context.Context, live liveCheckout, commit, cw
 }
 
 // RemoveSavedCheckout removes the checkout saved, after verifying again that
-// the generation holds everything in it and that every ignored path is
-// disposable. A clean checkout goes through a plain git worktree remove; any
-// other is first moved aside on the same volume and verified there. A
-// checkout that no longer matches comes back to its path and is kept.
+// the generation holds everything on disk in it and that every ignored path
+// is disposable. The checkout is first moved aside on the same volume and
+// verified there. A checkout that no longer matches comes back to its path
+// and is kept. A removal that was interrupted resumes from where it stopped.
 func (c *Client) RemoveSavedCheckout(ctx context.Context, saved SavedCheckout, disposable func(ignored string) bool) error {
+	aside, removed, err := removalPaths(saved)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(saved.Path); errors.Is(err, fs.ErrNotExist) {
+		switch {
+		case exists(aside):
+			return c.removeAside(ctx, saved, aside, removed, disposable)
+		case exists(removed):
+			return finishRemoval(saved, removed)
+		}
+	}
 	gen, err := c.savedGeneration(ctx, saved.Path, saved)
 	if err != nil {
 		return err
@@ -153,41 +171,70 @@ func (c *Client) RemoveSavedCheckout(ctx context.Context, saved SavedCheckout, d
 	if err != nil {
 		return err
 	}
-	if gen.clean() {
-		if out, err := c.Combined(ctx, OpWorktree, live.commonDir, "worktree", "remove", "--", live.root); err != nil {
-			return refuse(fmt.Sprintf("git worktree remove: %s", strings.TrimSpace(string(out))))
-		}
-		return nil
+	if CanonicalizePath(live.gitDir) != CanonicalizePath(saved.GitDir) {
+		return refuse(fmt.Sprintf("%s now uses %s, not %s", saved.Path, live.gitDir, saved.GitDir))
 	}
 	if err := checkWorktreeRegistration(live.gitDir, live.root); err != nil {
 		return refuse(err.Error())
 	}
-	aside := filepath.Join(filepath.Dir(live.root), "."+filepath.Base(live.root)+".attn-removing-"+saved.Commit[:12])
-	if _, err := os.Lstat(aside); !errors.Is(err, fs.ErrNotExist) {
-		return refuse(aside + " already exists")
+	for _, taken := range []string{aside, removed} {
+		if exists(taken) {
+			return refuse(taken + " already exists")
+		}
 	}
 	if err := os.Rename(live.root, aside); err != nil {
 		return refuse(fmt.Sprintf("move aside: %v", err))
 	}
-	if err := c.disposeAside(ctx, aside, gen, disposable); err != nil {
-		if _, statErr := os.Lstat(live.root); !errors.Is(statErr, fs.ErrNotExist) {
-			return fmt.Errorf("%w; the original stays at %s because %s is taken", err, aside, live.root)
+	return c.removeAside(ctx, saved, aside, removed, disposable)
+}
+
+func removalPaths(saved SavedCheckout) (aside, removed string, err error) {
+	if len(saved.Commit) < 12 || saved.Path == "" || saved.GitDir == "" {
+		return "", "", fmt.Errorf("saved checkout %+v is incomplete", saved)
+	}
+	prefix := filepath.Join(filepath.Dir(saved.Path), "."+filepath.Base(saved.Path))
+	return prefix + ".attn-removing-" + saved.Commit[:12], prefix + ".attn-removed-" + saved.Commit[:12], nil
+}
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+func (c *Client) removeAside(ctx context.Context, saved SavedCheckout, aside, removed string, disposable func(string) bool) error {
+	err := c.disposeAside(ctx, saved, aside, disposable)
+	if err == nil {
+		err = os.Rename(aside, removed)
+	}
+	if err != nil {
+		if exists(saved.Path) {
+			return fmt.Errorf("%w; the original stays at %s because %s is taken", err, aside, saved.Path)
 		}
-		if renameErr := os.Rename(aside, live.root); renameErr != nil {
+		if renameErr := os.Rename(aside, saved.Path); renameErr != nil {
 			return fmt.Errorf("%w; the original stays at %s: %v", err, aside, renameErr)
 		}
 		return err
 	}
-	if err := os.RemoveAll(aside); err != nil {
-		return err
-	}
-	return os.RemoveAll(live.gitDir)
+	return finishRemoval(saved, removed)
 }
 
-func (c *Client) disposeAside(ctx context.Context, aside string, gen generation, disposable func(string) bool) error {
-	live, err := c.matchingCheckout(ctx, aside, gen, disposable)
-	if err != nil || len(live.ignored) == 0 {
+func (c *Client) disposeAside(ctx context.Context, saved SavedCheckout, aside string, disposable func(string) bool) error {
+	gen, err := c.savedGeneration(ctx, aside, saved)
+	if err != nil {
 		return err
+	}
+	live, err := c.matchingCheckout(ctx, aside, gen, disposable)
+	if err != nil {
+		return err
+	}
+	if CanonicalizePath(live.gitDir) != CanonicalizePath(saved.GitDir) {
+		return refuse(fmt.Sprintf("%s uses %s, not %s", aside, live.gitDir, saved.GitDir))
+	}
+	if err := checkWorktreeRegistration(live.gitDir, saved.Path); err != nil {
+		return refuse(err.Error())
+	}
+	if len(live.ignored) == 0 {
+		return nil
 	}
 	for _, ignored := range live.ignored {
 		if err := os.RemoveAll(filepath.Join(aside, ignored)); err != nil {
@@ -198,21 +245,14 @@ func (c *Client) disposeAside(ctx context.Context, aside string, gen generation,
 	return err
 }
 
-func (g generation) clean() bool {
-	if g.indexTree != g.headTree || len(g.state.Untracked) > 0 {
-		return false
+func finishRemoval(saved SavedCheckout, removed string) error {
+	if err := os.RemoveAll(removed); err != nil {
+		return err
 	}
-	skip := make(map[string]bool, len(g.state.Skip))
-	for _, path := range g.state.Skip {
-		skip[path] = true
+	if checkWorktreeRegistration(saved.GitDir, saved.Path) != nil {
+		return nil
 	}
-	var present []treeEntry
-	for _, entry := range g.state.Index {
-		if !skip[entry.Path] {
-			present = append(present, entry)
-		}
-	}
-	return entriesDifference("", g.state.Work, present) == ""
+	return os.RemoveAll(saved.GitDir)
 }
 
 func (c *Client) matchingCheckout(ctx context.Context, root string, gen generation, disposable func(string) bool) (liveCheckout, error) {
@@ -252,8 +292,10 @@ func checkWorktreeRegistration(gitDir, root string) error {
 
 // RestoreSavedCheckout recreates the checkout saved at its path from the
 // generation: the branch at the saved tip, the worktree's setup, the index
-// and every saved file. The path must be free and the branch must still
-// point at the saved tip; otherwise it returns a Refusal and changes nothing.
+// and every saved file. The path must be free, no removal of it may be
+// half-verified, and the branch must still point at the saved tip; otherwise
+// it returns a Refusal and changes nothing. It first finishes a verified
+// removal that was interrupted.
 // A restore that does not match the generation returns an error and leaves
 // the new checkout in place for inspection.
 func (c *Client) RestoreSavedCheckout(ctx context.Context, repoDir string, saved SavedCheckout) error {
@@ -263,6 +305,13 @@ func (c *Client) RestoreSavedCheckout(ctx context.Context, repoDir string, saved
 	gen, err := c.savedGeneration(ctx, repoDir, saved)
 	if err != nil {
 		return err
+	}
+	aside, removed, err := removalPaths(saved)
+	if err != nil {
+		return err
+	}
+	if exists(aside) {
+		return refuse("an interrupted removal left " + aside + "; remove the saved checkout again to finish it")
 	}
 	state := gen.state
 	add := []string{"worktree", "add", "--no-checkout"}
@@ -281,6 +330,11 @@ func (c *Client) RestoreSavedCheckout(ctx context.Context, repoDir string, saved
 	if _, ok := state.Setup[setupWorktreeConfig]; ok {
 		if out, _ := c.Output(ctx, OpMetadata, repoDir, "config", "--bool", "extensions.worktreeConfig"); strings.TrimSpace(string(out)) != "true" {
 			return refuse("extensions.worktreeConfig is off, so the saved config.worktree would not apply")
+		}
+	}
+	if exists(removed) {
+		if err := finishRemoval(saved, removed); err != nil {
+			return err
 		}
 	}
 	if out, err := c.Combined(ctx, OpWorktree, repoDir, add...); err != nil {
@@ -305,10 +359,17 @@ func (c *Client) populateCheckout(ctx context.Context, root string, gen generati
 		return err
 	}
 	admin := strings.TrimSpace(string(gitDir))
-	for name, content := range gen.state.Setup {
+	for _, name := range []string{setupSparse, setupWorktreeConfig} {
 		target := filepath.Join(admin, name)
 		if name == setupSparse {
 			target = filepath.Join(admin, "info", name)
+		}
+		content, ok := gen.state.Setup[name]
+		if !ok {
+			if err := os.Remove(target); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			continue
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o777); err != nil {
 			return err
@@ -389,16 +450,12 @@ func writeBlob(reader *bufio.Reader, root string, entry treeEntry) error {
 			return err
 		}
 	} else {
-		perm := os.FileMode(0o666)
-		if entry.Mode == "100755" {
-			perm = 0o777
-		}
-		file, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+		file, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err != nil {
 			return err
 		}
 		_, copyErr := io.CopyN(file, reader, size)
-		if err := errors.Join(copyErr, file.Close()); err != nil {
+		if err := errors.Join(copyErr, file.Chmod(entry.Perm), file.Close()); err != nil {
 			return err
 		}
 	}
@@ -536,6 +593,11 @@ func (c *Client) readCheckout(ctx context.Context, root, cwd string, write bool)
 		return liveCheckout{}, err
 	}
 	reasons = append(append(reasons, workReasons...), extraReasons...)
+	if len(reasons) == 0 {
+		if reasons, err = unsavedOnDisk(root, live.ignored, work, extra); err != nil {
+			return liveCheckout{}, err
+		}
+	}
 	if len(reasons) > 0 {
 		return liveCheckout{}, refuse(reasons...)
 	}
@@ -558,6 +620,46 @@ func needsEmptyDir(root, cwd string, entries ...[]treeEntry) bool {
 		}
 	}
 	return true
+}
+
+const unsavedReported = 5
+
+func unsavedOnDisk(root string, ignored []string, saved ...[]treeEntry) ([]string, error) {
+	accounted := map[string]bool{".git": true}
+	for _, path := range ignored {
+		accounted[strings.TrimSuffix(path, "/")] = true
+	}
+	for _, list := range saved {
+		for _, entry := range list {
+			accounted[entry.Path] = true
+		}
+	}
+	var unsaved []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		switch {
+		case err != nil:
+			unsaved = append(unsaved, fmt.Sprintf("cannot read %s: %v", rel, err))
+			return nil
+		case rel == ".":
+			return nil
+		case accounted[rel] && d.IsDir():
+			return fs.SkipDir
+		case accounted[rel] || d.IsDir():
+			return nil
+		}
+		unsaved = append(unsaved, rel)
+		return nil
+	})
+	if err != nil || len(unsaved) == 0 {
+		return nil, err
+	}
+	reasons := []string{fmt.Sprintf("%s is on disk but neither saved nor ignored", strings.Join(unsaved[:min(len(unsaved), unsavedReported)], ", "))}
+	if more := len(unsaved) - unsavedReported; more > 0 {
+		reasons = append(reasons, fmt.Sprintf("and %d more unsaved paths", more))
+	}
+	return reasons, nil
 }
 
 var gitOperationMarkers = []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "BISECT_START", "rebase-merge", "rebase-apply", "sequencer", "AUTO_MERGE", "MERGE_MSG", "SQUASH_MSG"}
@@ -692,7 +794,11 @@ func (c *Client) hashFiles(ctx context.Context, root string, paths []string, wri
 	if write {
 		hashArgs = append(hashArgs, "-w")
 	}
+	realDirs := map[string]bool{".": true}
 	for _, path := range paths {
+		if !insideRealDirs(root, path, realDirs) {
+			continue
+		}
 		info, err := os.Lstat(filepath.Join(root, path))
 		switch {
 		case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || (err == nil && info.IsDir()):
@@ -712,6 +818,8 @@ func (c *Client) hashFiles(ctx context.Context, root string, paths []string, wri
 				return nil, nil, err
 			}
 			entries = append(entries, treeEntry{Mode: "120000", Oid: strings.TrimSpace(string(oid)), Path: path})
+		case info.Mode()&(fs.ModeSetuid|fs.ModeSetgid|fs.ModeSticky) != 0:
+			reasons = append(reasons, fmt.Sprintf("%s carries setuid, setgid or sticky bits", path))
 		case info.Mode().IsRegular():
 			file, err := os.Open(filepath.Join(root, path))
 			if err != nil {
@@ -724,7 +832,7 @@ func (c *Client) hashFiles(ctx context.Context, root string, paths []string, wri
 				mode = "100755"
 			}
 			regular = append(regular, len(entries))
-			entries = append(entries, treeEntry{Mode: mode, Path: path})
+			entries = append(entries, treeEntry{Mode: mode, Path: path, Perm: info.Mode().Perm()})
 		default:
 			reasons = append(reasons, fmt.Sprintf("%s is a %s, not a file or symlink", path, info.Mode().Type()))
 		}
@@ -748,6 +856,49 @@ func (c *Client) hashFiles(ctx context.Context, root string, paths []string, wri
 		entries[i].Oid = oids[n]
 	}
 	return entries, nil, nil
+}
+
+func insideRealDirs(root, path string, realDirs map[string]bool) bool {
+	dir := filepath.Dir(path)
+	if real, ok := realDirs[dir]; ok {
+		return real
+	}
+	info, err := os.Lstat(filepath.Join(root, dir))
+	real := err == nil && info.IsDir() && insideRealDirs(root, dir, realDirs)
+	realDirs[dir] = real
+	return real
+}
+
+func permissions(entries ...[]treeEntry) (file, exec fs.FileMode, exceptions map[string]fs.FileMode) {
+	counts := map[string]map[fs.FileMode]int{"100644": {}, "100755": {}}
+	for _, list := range entries {
+		for _, entry := range list {
+			if counts[entry.Mode] != nil {
+				counts[entry.Mode][entry.Perm]++
+			}
+		}
+	}
+	common := func(mode string, fallback fs.FileMode) fs.FileMode {
+		best := fallback
+		for perm, n := range counts[mode] {
+			if n > counts[mode][best] || (n == counts[mode][best] && perm < best) {
+				best = perm
+			}
+		}
+		return best
+	}
+	file, exec = common("100644", 0o644), common("100755", 0o755)
+	for _, list := range entries {
+		for _, entry := range list {
+			if want := map[string]fs.FileMode{"100644": file, "100755": exec}[entry.Mode]; want != 0 && entry.Perm != want {
+				if exceptions == nil {
+					exceptions = map[string]fs.FileMode{}
+				}
+				exceptions[entry.Path] = entry.Perm
+			}
+		}
+	}
+	return file, exec, exceptions
 }
 
 func (c *Client) writeGeneration(ctx context.Context, live liveCheckout, cwd string) (string, error) {
@@ -777,7 +928,8 @@ func (c *Client) writeGeneration(ctx context.Context, live liveCheckout, cwd str
 	if err != nil {
 		return "", err
 	}
-	manifest, err := json.Marshal(savedManifest{Version: 1, Head: live.state.Head, Branch: live.state.Branch, Cwd: cwd, Skip: live.state.Skip, EmptyDirs: live.state.EmptyDirs})
+	fileMode, execMode, modes := permissions(live.state.Work, live.state.Untracked)
+	manifest, err := json.Marshal(savedManifest{Version: manifestVersion, Head: live.state.Head, Branch: live.state.Branch, Cwd: cwd, Skip: live.state.Skip, EmptyDirs: live.state.EmptyDirs, FileMode: fileMode, ExecMode: execMode, Modes: modes})
 	if err != nil {
 		return "", err
 	}
@@ -900,7 +1052,7 @@ func (c *Client) readGeneration(ctx context.Context, dir, commit string) (genera
 		}
 		gen.state.Setup[name] = string(blobs[i].Content)
 	}
-	if manifest.Version != 1 || gen.indexTree == "" {
+	if manifest.Version != manifestVersion || gen.indexTree == "" {
 		return generation{}, refuse(fmt.Sprintf("generation %s has no supported manifest", commit))
 	}
 	gen.cwd = manifest.Cwd
@@ -910,11 +1062,22 @@ func (c *Client) readGeneration(ctx context.Context, dir, commit string) (genera
 			return generation{}, err
 		}
 	}
-	headTree, err := c.outputWithEnv(ctx, OpMetadata, dir, nil, nil, "rev-parse", manifest.Head+"^{tree}")
-	if err != nil {
+	for _, list := range []*[]treeEntry{&gen.state.Work, &gen.state.Untracked} {
+		for i, entry := range *list {
+			perm, ok := manifest.Modes[entry.Path]
+			switch {
+			case ok:
+			case entry.Mode == "100644":
+				perm = manifest.FileMode
+			case entry.Mode == "100755":
+				perm = manifest.ExecMode
+			}
+			(*list)[i].Perm = perm
+		}
+	}
+	if _, err := c.outputWithEnv(ctx, OpMetadata, dir, nil, nil, "rev-parse", "--verify", manifest.Head+"^{commit}"); err != nil {
 		return generation{}, refuse(fmt.Sprintf("saved HEAD %s is missing: %v", manifest.Head, err))
 	}
-	gen.headTree = strings.TrimSpace(string(headTree))
 	return gen, nil
 }
 

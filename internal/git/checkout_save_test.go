@@ -110,7 +110,7 @@ func (fx *checkoutFixture) observe() map[string]string {
 			if errors.Is(err, fs.ErrPermission) {
 				content, err = []byte("<unreadable>"), nil
 			}
-			seen[fmt.Sprintf("file %s exec=%t", rel, info.Mode()&0o111 != 0)] = string(content)
+			seen[fmt.Sprintf("file %s mode=%v", rel, info.Mode())] = string(content)
 			return err
 		}
 		return nil
@@ -197,6 +197,36 @@ func TestSavedCheckoutRoundTripsThroughRemovalAndGC(t *testing.T) {
 		{name: "sparse selection with config.worktree", prepare: func(fx *checkoutFixture) {
 			runGit(fx.t, fx.wt, "sparse-checkout", "set", "--no-cone", "/a/", "/web/")
 			fx.write(fx.wt, "a/text.txt", "sparse edit\n")
+		}},
+		{name: "main checkout has its own setup", prepare: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.main, "config", "extensions.worktreeConfig", "true")
+			runGit(fx.t, fx.main, "config", "--worktree", "user.email", "main@example.com")
+			runGit(fx.t, fx.main, "sparse-checkout", "set", "a")
+			fx.write(fx.wt, "a/text.txt", "edit\n")
+		}},
+		{name: "clean checkout while main has its own setup", prepare: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.main, "config", "extensions.worktreeConfig", "true")
+			runGit(fx.t, fx.main, "config", "--worktree", "user.email", "main@example.com")
+			runGit(fx.t, fx.main, "sparse-checkout", "set", "a")
+		}},
+		{name: "exact permission bits", prepare: func(fx *checkoutFixture) {
+			fx.write(fx.wt, "secret.txt", "untracked secret\n")
+			fx.write(fx.wt, "group.txt", "untracked shared\n")
+			for path, perm := range map[string]os.FileMode{"secret.txt": 0o600, "group.txt": 0o664, "a/text.txt": 0o640, "a/tool.sh": 0o700} {
+				if err := os.Chmod(filepath.Join(fx.wt, path), perm); err != nil {
+					fx.t.Fatal(err)
+				}
+			}
+		}},
+		{name: "tracked directory replaced by a symlink", prepare: func(fx *checkoutFixture) {
+			elsewhere := filepath.Join(filepath.Dir(fx.wt), "elsewhere")
+			fx.write(elsewhere, "keep.txt", "outside bytes\n")
+			if err := os.RemoveAll(filepath.Join(fx.wt, "b")); err != nil {
+				fx.t.Fatal(err)
+			}
+			if err := os.Symlink(elsewhere, filepath.Join(fx.wt, "b")); err != nil {
+				fx.t.Fatal(err)
+			}
 		}},
 	}
 	for _, tc := range cases {
@@ -289,6 +319,17 @@ func TestSaveCheckoutRefusesStateItCannotReproduce(t *testing.T) {
 		}},
 		{name: "nested repository", reason: "nested repository vendor/", prepare: func(fx *checkoutFixture) {
 			runGit(fx.t, fx.wt, "init", "-q", "vendor")
+		}},
+		{name: "invalid nested .git directory", reason: "proj/.git/precious.txt is on disk", prepare: func(fx *checkoutFixture) {
+			fx.write(fx.wt, "proj/.git/precious.txt", "my only copy\n")
+		}},
+		{name: "invalid nested .git directory beside other work", reason: "proj/.git/precious.txt is on disk", prepare: func(fx *checkoutFixture) {
+			fx.write(fx.wt, "notes/draft.txt", "visible\n")
+			fx.write(fx.wt, "proj/.git/precious.txt", "my only copy\n")
+		}},
+		{name: "broken gitfile", reason: "other/.git is on disk", prepare: func(fx *checkoutFixture) {
+			fx.write(fx.wt, "other/.git", "gitdir: /nonexistent/modules/other\n")
+			fx.write(fx.wt, "other/src.go", "package other\n")
 		}},
 		{name: "submodule", reason: "submodule mod is not supported", prepare: func(fx *checkoutFixture) {
 			head := strings.TrimSpace(fx.git(fx.wt, "rev-parse", "HEAD"))
@@ -423,6 +464,17 @@ func TestRemoveSavedCheckoutKeepsWorkThatChangedOrCannotBeVerified(t *testing.T)
 			common := strings.TrimSpace(fx.git(fx.wt, "rev-parse", "--path-format=absolute", "--git-common-dir"))
 			fx.write(common, "info/exclude", "build/\n")
 		}},
+		{name: "invalid nested .git in a clean checkout", reason: "proj/.git/precious.txt is on disk", change: func(fx *checkoutFixture, _ SavedCheckout) {
+			fx.write(fx.wt, "proj/.git/precious.txt", "my only copy\n")
+		}},
+		{name: "invalid nested .git in a dirty checkout", dirty: true, reason: "proj/.git/precious.txt is on disk", change: func(fx *checkoutFixture, _ SavedCheckout) {
+			fx.write(fx.wt, "proj/.git/precious.txt", "my only copy\n")
+		}},
+		{name: "permission changed after saving", dirty: true, reason: "working tree differs at a/text.txt", change: func(fx *checkoutFixture, _ SavedCheckout) {
+			if err := os.Chmod(filepath.Join(fx.wt, "a/text.txt"), 0o600); err != nil {
+				fx.t.Fatal(err)
+			}
+		}},
 		{name: "taken move-aside path", dirty: true, reason: "already exists", change: func(fx *checkoutFixture, saved SavedCheckout) {
 			fx.write(filepath.Dir(fx.wt), ".wt.attn-removing-"+saved.Commit[:12]+"/x", "someone else's")
 		}},
@@ -528,6 +580,60 @@ func TestRestoreSavedCheckoutRefusesConflictsWithoutChangingAnything(t *testing.
 			}
 			if !fx.refExists(saved.Ref) {
 				t.Fatal("refused restore dropped the saved ref")
+			}
+		})
+	}
+}
+
+func TestInterruptedRemovalResumes(t *testing.T) {
+	cases := []struct {
+		name, stage string
+		resume      bool
+		reason      string
+	}{
+		{name: "moved aside, then removed again", stage: "removing", resume: true},
+		{name: "moved aside, then restored", stage: "removing", reason: "interrupted removal"},
+		{name: "verified, then removed again", stage: "removed", resume: true},
+		{name: "verified, then restored", stage: "removed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newCheckoutFixture(t)
+			fx.write(fx.wt, "a/text.txt", "unsaved edit\n")
+			fx.write(fx.wt, "notes.txt", "untracked\n")
+			before := fx.observe()
+			ctx := context.Background()
+			c := NewClient()
+			saved, err := c.SaveCheckout(ctx, fx.wt, "refs/attn/worktrees/g1", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			interrupted := filepath.Join(filepath.Dir(fx.wt), ".wt.attn-"+tc.stage+"-"+saved.Commit[:12])
+			if err := os.Rename(fx.wt, interrupted); err != nil {
+				t.Fatal(err)
+			}
+			if tc.resume {
+				if err := c.RemoveSavedCheckout(ctx, saved, nil); err != nil {
+					t.Fatal(err)
+				}
+				if exists(interrupted) || exists(saved.GitDir) {
+					t.Fatalf("resumed removal left %s or %s", interrupted, saved.GitDir)
+				}
+			}
+			err = c.RestoreSavedCheckout(ctx, fx.main, saved)
+			if tc.reason != "" {
+				refuses(t, err, tc.reason)
+				if !exists(interrupted) {
+					t.Fatal("refused restore dropped the moved-aside checkout")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertSameCheckout(t, before, fx.observe())
+			if exists(interrupted) {
+				t.Fatalf("%s kept after restore", interrupted)
 			}
 		})
 	}
