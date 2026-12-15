@@ -40,6 +40,33 @@ func openCodeMessages(t *testing.T, w *world, kind string) []fakeagent.OpenCodeM
 	return out
 }
 
+// stateAfter is the first state of session id, after it reached reason in the app's log since mark, that is not working.
+func stateAfter(app *testworld.Peer, mark int, id string, reason string) protocol.Session {
+	reached := false
+	for _, raw := range app.Log()[mark:] {
+		var carrier struct {
+			Session  *protocol.Session  `json:"session"`
+			Sessions []protocol.Session `json:"sessions"`
+		}
+		if json.Unmarshal(raw, &carrier) != nil {
+			continue
+		}
+		if carrier.Session != nil {
+			carrier.Sessions = append(carrier.Sessions, *carrier.Session)
+		}
+		for _, s := range carrier.Sessions {
+			switch {
+			case string(s.ID) != id:
+			case protocol.Deref(s.StateReason) == reason:
+				reached = true
+			case reached && s.State != protocol.SessionStateWorking:
+				return s
+			}
+		}
+	}
+	return protocol.Session{}
+}
+
 func TestAnOpenCodeTerminalsStateTitleAndCostComeFromItsServer(t *testing.T) {
 	w := newWorld(t, fakeagent.OpenCode)
 	app, cli := w.App(), w.Client()
@@ -114,9 +141,9 @@ func TestAnOpenCodeTerminalsStateTitleAndCostComeFromItsServer(t *testing.T) {
 		t.Errorf("the conversation holds the two peer messages %d times as attn's own input, want twice", synthetic)
 	}
 
-	mark = len(app.Log())
+	failedAt := len(app.Log())
 	typeInto(app, terminal, "prompt fail\r")
-	failed := testworld.AwaitSessionSince(app, mark, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	failed := testworld.AwaitSessionSince(app, failedAt, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 	if reason := protocol.Deref(failed.StateReason); reason != "stop_failed" {
 		t.Errorf("after a turn the provider refused, the session's reason = %q, want stop_failed", reason)
 	}
@@ -126,6 +153,9 @@ func TestAnOpenCodeTerminalsStateTitleAndCostComeFromItsServer(t *testing.T) {
 	typeInto(app, terminal, "prompt ask deploy to production\r")
 	app.AwaitTerminalScreen(terminal, "opencode asks deploy to production")
 	testworld.AwaitSessionSince(app, mark, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+	if after := stateAfter(app, failedAt, checkout, "stop_failed"); after.State != protocol.SessionStatePendingApproval {
+		t.Errorf("after the failed turn the session went %s (%s) before its next turn, want it to wait on the failure", after.State, protocol.Deref(after.StateReason))
+	}
 	mark = len(app.Log())
 	if err := syscall.Kill(server, syscall.SIGKILL); err != nil {
 		t.Fatal(err)

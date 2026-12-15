@@ -33,6 +33,20 @@ func TestClauseOrder(t *testing.T) {
 			wantReason: ReasonProcessExited,
 		},
 		{
+			why: "a failed turn outranks a later report from the terminal that it " +
+				"only settled: a program that draws the failure as a quiet prompt " +
+				"has not dealt with it, and only new work does",
+			evidence: evidence{TerminalEvidence: TerminalEvidence{
+				ProgramStatus: seen(SourceProgramStatus, ClaimSettled, 100*time.Millisecond),
+				LastBusyAt:    now.Add(-2 * time.Second)},
+				ConversationEvidence: ConversationEvidence{
+					TurnEverOpened:   true,
+					LastHarnessEvent: seen(SourceHarnessEvent, ClaimStopFailed, time.Second)},
+			},
+			wantState:  protocol.SessionStateWaitingInput,
+			wantReason: ReasonStopFailed,
+		},
+		{
 			why: "a running agent outranks its own approval request: it cannot be " +
 				"blocked on the user while visibly working, so the request was " +
 				"answered and its closing edge was lost",

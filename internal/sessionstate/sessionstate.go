@@ -467,6 +467,9 @@ func ClearProgramStatus(terminal *TerminalEvidence, conversation *ConversationEv
 }
 
 func supersededByProgramStatus(o *Observation, e evidence) bool {
+	if o.Claim == ClaimStopFailed && e.ProgramStatus != nil && e.ProgramStatus.Claim == ClaimSettled {
+		return false
+	}
 	return e.ProgramStatus != nil && !o.ObservedAt.After(e.ProgramStatus.ObservedAt)
 }
 

@@ -185,14 +185,14 @@ func (f *follower) handle(ctx context.Context, e serverEvent) {
 	case "session.execution.failed":
 		f.usage(ctx, root, d.SessionID)
 		if isRoot {
-			f.ended(root, t, false)
 			f.report(root, harness.TurnEvent{Turn: harness.TurnFailed, Detail: d.Error.String()})
+			f.ended(root, t, false)
 		}
 	case "session.execution.interrupted":
 		f.usage(ctx, root, d.SessionID)
 		if isRoot {
-			f.ended(root, t, false)
 			f.report(root, harness.TurnEvent{Turn: harness.TurnAborted, Detail: "OpenCode stopped the turn (" + d.Reason + ")"})
+			f.ended(root, t, false)
 		}
 	case "session.text.ended":
 		if isRoot {
@@ -335,7 +335,6 @@ func (f *follower) ended(root string, t *turn, answered bool) {
 func (f *follower) waiting(root string, t *turn) {
 	t.running = true
 	for _, detail := range t.asks {
-		f.status(root, harness.TurnApproval, nil, false)
 		f.report(root, harness.TurnEvent{Turn: harness.TurnApproval, Detail: detail})
 		return
 	}
@@ -474,11 +473,11 @@ func (f *follower) settle(ctx context.Context, root string, t *turn) {
 		said := t.said
 		f.status(root, harness.TurnEnded, &said, true)
 	case "failed":
-		f.status(root, harness.TurnEnded, nil, true)
 		f.report(root, harness.TurnEvent{Turn: harness.TurnFailed, Inferred: true, Detail: end.Error.String()})
-	default:
 		f.status(root, harness.TurnEnded, nil, true)
+	default:
 		f.report(root, harness.TurnEvent{Turn: harness.TurnAborted, Inferred: true, Detail: "OpenCode's server stopped during the turn; nothing it was doing was run again"})
+		f.status(root, harness.TurnEnded, nil, true)
 	}
 	t.said = ""
 }
@@ -489,8 +488,8 @@ func (f *follower) serverGone() {
 		if !t.running && len(t.asks) == 0 && len(t.forms) == 0 {
 			continue
 		}
-		f.ended(root, t, false)
 		f.report(root, harness.TurnEvent{Turn: harness.TurnAborted, Inferred: true, Detail: "OpenCode's server stopped during the turn; nothing it was doing was run again"})
+		f.ended(root, t, false)
 	}
 }
 
