@@ -1,0 +1,1 @@
+Settings every profile shares (Models tier overrides, Background agents, Delegation roles) now pick from the machine's own model catalog, the one their save checks, instead of the selected profile's. `harness_models` and `agent_catalog` take an optional `machine_models` flag for this.

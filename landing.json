@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "048d3abe9197727adcde6c76a088d597183998b6",
+  "head": "f4d0c38d682e404e687baa8228b5da0359ea1070",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 99.653,
+    "ranOn": "f4d0c38d682e404e687baa8228b5da0359ea1070"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestAHomeMoveWrapsUpTheHomesAgentsBeforeItMoves",
+    "owner": "s-vh34hb"
+  },
+  "recordings": []
+}
