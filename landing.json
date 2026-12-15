@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "20a743eca52bcd51eeddf05a6531b160e0e4011d",
+  "head": "bda643bf2a76e15f7087d38b1e7357a8d2e1fa21",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 573.74,
+    "ranOn": "bda643bf2a76e15f7087d38b1e7357a8d2e1fa21"
+  },
+  "acknowledgedFlake": {
+    "test": "native-acp-chat",
+    "owner": "s-nfwfdq"
+  },
+  "noMediaReason": "no app UI change; the terminal is behind opencode_terminal_enabled and the evidence is wire traces on the seed",
+  "recordings": []
+}
