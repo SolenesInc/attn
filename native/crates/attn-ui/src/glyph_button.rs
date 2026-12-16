@@ -22,9 +22,11 @@ impl Glyph {
     }
 }
 
-/// `image` drawn `side` points square, in its own colors.
+/// `image` fitted in a square `side` points across, in its own colors.
 pub fn picture(image: &rune::Image, side: f32) -> El {
-    rune::el().size(side, side).pixels(image.pixels())
+    rune::el()
+        .size(side, side)
+        .pixels_fit(image.pixels(), rune::SurfaceFit::Fit)
 }
 
 impl From<&'static Icon> for Glyph {

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use attn_protocol::{CrewMember, CrewStartResultMessage, InitialStateMessage, Session};
 use attn_testkit::{Daemon, Request, Target, World, message};
-use rune::{Key, KeyEvent, Mods};
+use rune::{Key, KeyEvent, Mods, Pixels};
 use serde_json::{Value, json};
 
 use super::queue::{crew, one_desktop, queue};
@@ -339,4 +339,36 @@ fn a_member_in_session_shows_its_own_icon_in_place_of_its_harness_mark() {
     let width = |member: &str| world.screen().bounds(Target::key(row(member))).unwrap()[2];
     assert!(shows(&world, &format!("{}.state", row("keel"))));
     assert_eq!(width("keel"), width("trellis"));
+}
+
+fn red_extent(pixels: &Pixels) -> Option<(u32, u32)> {
+    let (width, _) = pixels.size();
+    let rgba = pixels.rgba();
+    let red: Vec<(u32, u32)> = (0..)
+        .zip(rgba.as_chunks::<4>().0)
+        .filter(|(_, [r, g, b, a])| *r > 128 && *g < 64 && *b < 64 && *a > 128)
+        .map(|(at, _)| (at % width, at / width))
+        .collect();
+    let span = |along: fn(&(u32, u32)) -> u32| {
+        Some(red.iter().map(along).max()? - red.iter().map(along).min()? + 1)
+    };
+    Some((span(|at| at.0)?, span(|at| at.1)?))
+}
+
+#[test]
+fn a_member_drawing_keeps_its_shape_when_its_viewbox_is_not_square() {
+    let drawing = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24"><circle cx="24" cy="12" r="12" fill="#ff0000"/></svg>"##;
+    let keel = CrewMember {
+        icon_svg: Some(drawing.into()),
+        ..member("keel")
+    };
+    let mut world = start(in_queue(vec![session("s1", "idle")], vec![keel]));
+
+    let pixels = world.pixels_when(&sun("keel"), |drawn| red_extent(drawn).is_some());
+
+    let (width, height) = red_extent(&pixels).expect("keel's circle is drawn");
+    assert!(
+        width.abs_diff(height) <= 1,
+        "keel's circle is drawn {width} by {height} pixels"
+    );
 }

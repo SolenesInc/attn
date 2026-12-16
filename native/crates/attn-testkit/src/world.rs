@@ -775,6 +775,31 @@ impl World {
         }
     }
 
+    /// The pixels the element keyed `key` draws once `shown` holds of them, for a picture, which
+    /// draws nothing until its decode wakes the app.
+    pub fn pixels_when(
+        &mut self,
+        key: &str,
+        shown: impl Fn(&rune::Pixels) -> bool,
+    ) -> rune::Pixels {
+        loop {
+            let seen = self.pulse.count();
+            self.settle();
+            let drawn = self
+                .runtime
+                .capture_subtree_pixels(key)
+                .unwrap_or_else(|why| panic!("capture {key}: {why}\n{}", self.screen()));
+            if shown(&drawn) {
+                return drawn;
+            }
+            assert!(
+                self.pulse.wait_past(seen, STUCK),
+                "nothing changed for {STUCK:?} while waiting for what {key} draws\n{}",
+                self.screen()
+            );
+        }
+    }
+
     /// Runs `cause`, a user action or a change the daemon sends, and records the window for the
     /// motion gate: the app and the daemon finish their exchange before the app's clock moves,
     /// then `secs` of motion play at `hz` frames a second, and the window settles.
