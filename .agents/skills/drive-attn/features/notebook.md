@@ -131,7 +131,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/notebook.rs`, `native/crates/attn-app/tests/wire/notebook/live.rs`, `native/crates/attn-app/tests/wire/notebook/review.rs`, `native/crates/attn-app/tests/wire/notebook/refine.rs`, `native/crates/attn-app/tests/wire/notebook/agent.rs`, `native/crates/attn-app/tests/wire/notebook/new_note.rs`, `native/crates/attn-app/tests/wire/notebook/mode.rs`, `native/crates/attn-app/tests/wire/settings/desktop.rs`, `internal/daemon/notebook_open_wire_test.go`, `internal/daemon/livedoc_wire_test.go`, `internal/daemon/notebook_wire_test.go`, `internal/daemon/notebook_profiles_wire_test.go`, `internal/daemon/notebook_containment_wire_test.go`, `internal/daemon/journal_wire_test.go`, `internal/daemon/fs_watch_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/notebook.rs`, `native/crates/attn-app/tests/wire/notebook/`, `native/crates/attn-app/tests/wire/settings/desktop.rs`, `internal/daemon/notebook_open_wire_test.go`, `internal/daemon/livedoc_wire_test.go`, `internal/daemon/notebook_wire_test.go`, `internal/daemon/notebook_profiles_wire_test.go`, `internal/daemon/notebook_containment_wire_test.go`, `internal/daemon/journal_wire_test.go`, `internal/daemon/fs_watch_wire_test.go`.
 - Stack: `cmd/attnd/notebook_sync_stack_test.go`, `cmd/attnd/live_doc_stack_test.go`.
 - Scenario: `native-notebook-review-marks`.
 - Kernel: `internal/notebook/*_test.go`, `native/crates/attn-app/src/notebook/**`.
