@@ -1,0 +1,1 @@
+Resuming or reopening an OpenCode conversation no longer fails with "connection refused" when the profile's last OpenCode session has just closed. This also turns TestTurningOpenCodeTerminalsOff... green in the land gate.
