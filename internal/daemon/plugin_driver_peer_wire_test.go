@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -301,9 +302,15 @@ func spawnDriven(w *world, app *testworld.Peer, driver *driverPeer, cwd string, 
 	return session, launch
 }
 
-func awaitDriverAvailable(app *testworld.Peer, agent string) {
+// awaitDriverAvailable awaits one harness_catalog offering every agent: the daemon may fold several registrations into one catalog.
+func awaitDriverAvailable(app *testworld.Peer, agents ...string) {
 	app.T.Helper()
-	awaitTerminalOffered(app, agent)
+	testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
+		return !slices.ContainsFunc(agents, func(agent string) bool {
+			_, ok := terminalOffered(m, agent)
+			return !ok
+		})
+	})
 }
 
 func errorSays(err error, want string) bool {

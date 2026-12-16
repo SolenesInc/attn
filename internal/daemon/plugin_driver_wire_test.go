@@ -13,14 +13,19 @@ func awaitTerminalOffered(app *testworld.Peer, agent string) protocol.HarnessAda
 	app.T.Helper()
 	var found protocol.HarnessAdapter
 	testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
-		h, ok := testworld.FindHarness(m.Harnesses, agent)
-		if ok && h.Terminal != nil && h.Terminal.Offered && h.Terminal.Installation == protocol.HarnessInstallationInstalled {
-			found = *h.Terminal
-			return true
-		}
-		return false
+		var ok bool
+		found, ok = terminalOffered(m, agent)
+		return ok
 	})
 	return found
+}
+
+func terminalOffered(m protocol.HarnessCatalogMessage, agent string) (protocol.HarnessAdapter, bool) {
+	h, ok := testworld.FindHarness(m.Harnesses, agent)
+	if ok && h.Terminal != nil && h.Terminal.Offered && h.Terminal.Installation == protocol.HarnessInstallationInstalled {
+		return *h.Terminal, true
+	}
+	return protocol.HarnessAdapter{}, false
 }
 
 func TestAPluginDriverWithoutResumeIsRefusedANamedConversation(t *testing.T) {

@@ -25,8 +25,7 @@ func TestAPluginHarnessThatAsksForAgentToolsLaunchesWithItsTerminalsEndpoint(t *
 	seed := plantForTools(t, w)
 	asking := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"agent_tools": true, "resume": true})
 	plain := connectDriver(t, w, "plain-plugin", "plain", map[string]bool{"resume": true})
-	awaitDriverAvailable(app, "snipe")
-	awaitDriverAvailable(app, "plain")
+	awaitDriverAvailable(app, "snipe", "plain")
 
 	_, unasked := spawnDriven(w, app, plain, w.Path("shop"))
 	if tools := launchAgentTools(t, unasked); tools != nil {
