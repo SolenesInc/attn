@@ -31,13 +31,14 @@ import (
 
 type Stack struct {
 	*World
-	DaemonDir  string
-	binary     string
-	daemon     *os.Process
-	exited     chan error
-	pauses     *pauseSocket
-	clock      *stepclock.Hub
-	wsListener *net.TCPListener
+	DaemonDir           string
+	binary              string
+	daemon              *os.Process
+	fileSizeLimitBlocks uint64
+	exited              chan error
+	pauses              *pauseSocket
+	clock               *stepclock.Hub
+	wsListener          *net.TCPListener
 }
 
 type stackSetup struct {
@@ -227,7 +228,8 @@ func (s *Stack) spawnProcess(vars ...string) <-chan string {
 		s.T.Fatal(err)
 	}
 	defer stderr.Close()
-	cmd := exec.Command(s.binary, "daemon")
+	name, args := s.daemonCommand()
+	cmd := exec.Command(name, args...)
 	cmd.Dir = s.DaemonDir
 	cmd.Env = append(append(append(s.env(), s.pauses.env()...), vars...), "ATTN_DAEMON_READY_FD=3", "GOTRACEBACK=all")
 	cmd.ExtraFiles = []*os.File{signal}

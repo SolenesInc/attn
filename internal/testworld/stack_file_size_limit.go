@@ -1,7 +1,11 @@
 package testworld
 
-import "syscall"
+import "fmt"
 
+const bashFileSizeBlock = 1024
+
+// StartWritingFilesOfAtMost starts the daemon unable to write a file past bytes, rounded down to whole
+// kibibytes. Only the daemon and what it spawns carry the limit, not the test process.
 func (s *Stack) StartWritingFilesOfAtMost(bytes uint64) {
 	s.T.Helper()
 	s.launchWritingFilesOfAtMost(bytes)
@@ -10,17 +14,14 @@ func (s *Stack) StartWritingFilesOfAtMost(bytes uint64) {
 
 func (s *Stack) launchWritingFilesOfAtMost(bytes uint64) {
 	s.T.Helper()
-	var unlimited syscall.Rlimit
-	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &unlimited); err != nil {
-		s.T.Fatal(err)
-	}
-	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: bytes, Max: unlimited.Max}); err != nil {
-		s.T.Fatal(err)
-	}
-	defer func() {
-		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &unlimited); err != nil {
-			s.T.Error(err)
-		}
-	}()
+	s.fileSizeLimitBlocks = bytes / bashFileSizeBlock
+	defer func() { s.fileSizeLimitBlocks = 0 }()
 	s.launch()
+}
+
+func (s *Stack) daemonCommand() (string, []string) {
+	if s.fileSizeLimitBlocks == 0 {
+		return s.binary, []string{"daemon"}
+	}
+	return "/bin/bash", []string{"-c", fmt.Sprintf(`ulimit -f %d && exec "$0" daemon`, s.fileSizeLimitBlocks), s.binary}
 }
