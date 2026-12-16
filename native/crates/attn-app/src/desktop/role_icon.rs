@@ -78,16 +78,35 @@ static ICONS: [(&str, Icon); 9] = [
     ),
 ];
 
-/// How a role draws: the chain's mark for a session without one, the role's icon, or the
-/// first letter of its name when attn has no icon by that name.
+/// The names of the icons a role or crew member can carry, in the order a picker offers them.
+pub(crate) fn names() -> impl Iterator<Item = &'static str> {
+    ICONS.iter().map(|(name, _)| *name)
+}
+
+/// How a role or crew member draws: the chain's mark for a session without a role, the crew sun
+/// for a member with no icon of its own, a named icon, the first letter of a role's name when
+/// attn has no icon by that name, or a member's emoji.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Mark {
     Chain,
+    Crew,
     Icon(&'static str),
     Letter(String),
+    Emoji(String),
 }
 
 impl Mark {
+    /// A crew member's mark from the icon it was given, the crew sun when it has none.
+    pub(crate) fn of_member(icon: Option<&str>) -> Mark {
+        match icon.map(str::trim).filter(|i| !i.is_empty()) {
+            None => Mark::Crew,
+            Some(icon) => match ICONS.iter().find(|(name, _)| *name == icon) {
+                Some((name, _)) => Mark::Icon(name),
+                None => Mark::Emoji(icon.to_owned()),
+            },
+        }
+    }
+
     pub(crate) fn of(role: Option<&SessionDelegationRole>) -> Mark {
         let Some(role) = role else { return Mark::Chain };
         let named = role.icon.as_deref().filter(|i| !i.is_empty()).or_else(|| {
@@ -115,6 +134,7 @@ impl Mark {
     pub(crate) fn glyph(&self) -> Glyph {
         match self {
             Mark::Chain => Glyph::Icon(&CHAIN),
+            Mark::Crew => Glyph::Icon(&attn_ui::icon::CREW_SUN),
             Mark::Icon(name) => Glyph::Icon(
                 &ICONS
                     .iter()
@@ -122,7 +142,7 @@ impl Mark {
                     .expect("a known icon")
                     .1,
             ),
-            Mark::Letter(letter) => Glyph::Text(letter.clone()),
+            Mark::Letter(letter) | Mark::Emoji(letter) => Glyph::Text(letter.clone()),
         }
     }
 

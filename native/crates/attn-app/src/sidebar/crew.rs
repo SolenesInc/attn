@@ -9,6 +9,7 @@ use rune_kit::{MenuItem, Placement};
 
 use super::model::AgentRow;
 use crate::State;
+use crate::desktop::role_icon::Mark;
 
 /// How long an armed start waits for its second click: a tripwire about ten times the few
 /// hundred milliseconds a confirming click takes.
@@ -63,6 +64,8 @@ pub(crate) struct Resting {
     pub(crate) phase: Option<Phase>,
     /// The Chief, whose start takes one click.
     pub(crate) chief: bool,
+    /// The icon the member was given, which its start button draws in place of the crew sun.
+    pub(crate) icon: Option<String>,
 }
 
 fn idle_lead(state: &State, harness: Option<&str>, t: &Tokens) -> El {
@@ -87,6 +90,8 @@ pub(crate) struct ActivePill {
     pub(crate) key: String,
     pub(crate) closing: bool,
     pub(crate) agent: AgentRow,
+    /// The icon the member was given, drawn before its name; none while it has the default.
+    pub(crate) icon: Option<String>,
 }
 
 /// One entry in the desktop sidebar's compact crew pill bar.
@@ -120,6 +125,7 @@ fn resting_of(member: &CrewMember, is_chief: bool, armed: Option<(&str, Phase)>)
         name,
         phase,
         chief: is_chief,
+        icon: member.icon.clone(),
     }
 }
 
@@ -141,19 +147,23 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
             .iter()
             .find(|s| s.id == id && &s.profile_id == profile)
     };
-    let active_pill =
-        |key: String, name: Option<&str>, closing: bool, session: &attn_protocol::Session| {
-            let selected = on_screen.as_deref() == Some(session.id.as_str());
-            let mut agent = AgentRow::of(session, facts, selected).asking(facts, session);
-            if let Some(name) = name.filter(|n| !n.is_empty()) {
-                agent.name = name.to_owned();
-            }
-            DesktopEntry::Active(Box::new(ActivePill {
-                key,
-                closing,
-                agent,
-            }))
-        };
+    let active_pill = |key: String,
+                       name: Option<&str>,
+                       icon: Option<&str>,
+                       closing: bool,
+                       session: &attn_protocol::Session| {
+        let selected = on_screen.as_deref() == Some(session.id.as_str());
+        let mut agent = AgentRow::of(session, facts, selected).asking(facts, session);
+        if let Some(name) = name.filter(|n| !n.is_empty()) {
+            agent.name = name.to_owned();
+        }
+        DesktopEntry::Active(Box::new(ActivePill {
+            key,
+            closing,
+            agent,
+            icon: icon.filter(|i| !i.is_empty()).map(str::to_owned),
+        }))
+    };
 
     let mut entries = Vec::new();
     let mut covered_sessions = std::collections::HashSet::new();
@@ -174,6 +184,7 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
                 entries.push(active_pill(
                     format!("{CLASSIC_ROW}.{}", chief.key),
                     Some(&chief.name),
+                    crate::chief::member(state).and_then(|m| m.icon.as_deref()),
                     chief.phase == ChiefPhase::Closing,
                     session,
                 ));
@@ -210,6 +221,7 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
                 entries.push(active_pill(
                     format!("{CLASSIC_ROW}.{}", member.id),
                     name,
+                    member.icon.as_deref(),
                     false,
                     session,
                 ));
@@ -249,6 +261,7 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
         entries.push(active_pill(
             format!("{CLASSIC_ROW}.session.{}", session.id),
             display.as_deref(),
+            None,
             false,
             session,
         ));
@@ -365,6 +378,15 @@ fn active_pill_view(state: &State, pill: &ActivePill, logos: bool, t: &Tokens) -
         .a11y_value(pill.agent.state.wire())
         .help(pill.agent.hover())
         .child(super::lead(state, key, &pill.agent, logos, ground, t))
+        .children(pill.icon.as_deref().map(|icon| {
+            system::glyph(
+                Mark::of_member(Some(icon)).glyph(),
+                IconSize::Small,
+                t.text_secondary,
+            )
+            .key(format!("{key}.icon"))
+            .a11y_hidden()
+        }))
         .child(
             words(pill.agent.name.clone(), title_kind, title_ink)
                 .key(format!("{key}.name"))
@@ -420,7 +442,7 @@ fn resting_pill_view(m: &Resting, t: &Tokens) -> El {
         let sun = system::icon_button(
             format!("{key}.start"),
             start_label.clone(),
-            &attn_ui::icon::CREW_SUN,
+            Mark::of_member(m.icon.as_deref()).glyph(),
             IconSize::Small,
         )
         .size(system::Size::Small);

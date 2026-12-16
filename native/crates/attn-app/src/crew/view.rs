@@ -8,8 +8,8 @@ use attn_ui::blocks::{
     Actions, Block, Field, Head, Inline, List, Notice, Page, Prose, Refusal, Section, Sheet, Stack,
 };
 use attn_ui::system::{
-    Button, DotShape, DotSize, FieldState, ListRow, Look, Size, Tone, Type, area_box, dot,
-    line_box, tag, words,
+    Button, DotShape, DotSize, FieldState, IconSize, ListRow, Look, Size, Tone, Type, area_box,
+    dot, line_box, tag, words,
 };
 use rune::{El, GrowthSpec, Key, KeyEvent, Tx, col, row};
 use rune_kit::{TextArea, TextInput};
@@ -19,10 +19,15 @@ use super::handoffs::Reading;
 use super::seeds::{self, SeedFilter};
 use super::{Nav, Tab, charter, handoffs, launch};
 use crate::State;
+use crate::desktop::role_icon::Mark;
 use crate::settings::RouteTarget;
 
 pub(crate) const RENAME: &str = "crew.rename";
 pub(crate) const RENAME_FIELD: &str = "crew.rename.field";
+const ICON: &str = "crew.icon";
+const EMOJI_FIELD: &str = "crew.icon.emoji-field";
+static EMPTY_EDIT: std::sync::LazyLock<rune::TextEdit> =
+    std::sync::LazyLock::new(rune::TextEdit::default);
 /// A member's presence mark, as large as a row's state mark.
 const FIND: &str = "crew.find";
 const CHARTER: &str = "crew.charter.editor";
@@ -103,10 +108,107 @@ pub(crate) fn overlays(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<E
     crate::launch_desktop::overlay(state, t, layers);
 }
 
-/// The member's initial, leading its row.
-fn avatar(name: &str, t: &Tokens) -> El {
-    let initial: String = name.chars().take(1).flat_map(char::to_uppercase).collect();
-    words(initial, Type::Name, t.success).a11y_hidden()
+/// The member's icon leading its row, or its initial while it has none of its own.
+fn avatar(member: &CrewMember, t: &Tokens) -> El {
+    match member.icon.as_deref().filter(|i| !i.is_empty()) {
+        Some(icon) => attn_ui::system::glyph(
+            Mark::of_member(Some(icon)).glyph(),
+            IconSize::Regular,
+            t.success,
+        )
+        .a11y_hidden(),
+        None => {
+            let initial: String = member
+                .name
+                .chars()
+                .take(1)
+                .flat_map(char::to_uppercase)
+                .collect();
+            words(initial, Type::Name, t.success).a11y_hidden()
+        }
+    }
+}
+
+/// The member's icon: the crew sun, each built-in icon, and a field that takes one emoji.
+fn icon_section(state: &State, member: &CrewMember, t: &Tokens) -> Block {
+    let current = member.icon.as_deref().unwrap_or_default();
+    let choice = |which: &'static str, label: String| {
+        let id = member.id.clone();
+        let glyph = Mark::of_member(Some(which)).glyph();
+        let key = format!(
+            "{ICON}.{}",
+            if which.is_empty() { "default" } else { which }
+        );
+        El::from(
+            attn_ui::system::icon_button(key, label, glyph, IconSize::Small)
+                .size(Size::Small)
+                .selected(current == which)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    super::set_icon(state, &id, which.to_owned(), tx)
+                })
+                .build(t),
+        )
+        .checked(current == which)
+    };
+    let edit = &state.window.crew.icon;
+    let error = (edit.member == member.id)
+        .then(|| edit.error.clone())
+        .flatten();
+    let id = member.id.clone();
+    let input = TextInput::new(if edit.member == member.id {
+        &edit.emoji
+    } else {
+        &EMPTY_EDIT
+    })
+    .key(EMOJI_FIELD)
+    .label(format!("Emoji for {}", member.name))
+    .placeholder("Type or paste an emoji, then Return")
+    .on_edit(move |state: &mut State| {
+        let edit = &mut state.window.crew.icon;
+        if edit.member != id {
+            *edit = super::IconEdit {
+                member: id.clone(),
+                ..super::IconEdit::default()
+            };
+        }
+        &mut edit.emoji
+    })
+    .on_submit(|state: &mut State, tx: &mut Tx| {
+        let edit = &state.window.crew.icon;
+        let (member, emoji) = (edit.member.clone(), edit.emoji.text.trim().to_owned());
+        if !emoji.is_empty() {
+            super::set_icon(state, &member, emoji, tx);
+        }
+    });
+    let custom = (!current.is_empty() && !crate::desktop::role_icon::names().any(|n| n == current))
+        .then(|| choice_emoji(current, t));
+    let icons = Inline::tight()
+        .key(ICON)
+        .role("group")
+        .label("Icon")
+        .child(choice("", "Crew sun, the default".into()))
+        .children(
+            crate::desktop::role_icon::names().map(|which| choice(which, format!("{which} icon"))),
+        )
+        .children(custom);
+    Section::new("crew.icon.section", "Icon")
+        .description("Marks the member in the sidebar, here and on the phone.")
+        .push(Block::custom(format!("{ICON}.block"), icons))
+        .push(
+            Field::new(EMOJI_FIELD, "Emoji")
+                .control(line_box(input, FieldState::failed_if(error.is_some()), t))
+                .refusal(error.map(|why| Refusal::new("crew.icon.error", why).build(t)))
+                .build(t),
+        )
+        .build(t)
+}
+
+/// The member's emoji among the choices, shown chosen.
+fn choice_emoji(emoji: &str, t: &Tokens) -> El {
+    words(emoji.to_owned(), Type::Name, t.text_primary)
+        .key(format!("{ICON}.emoji"))
+        .label(format!("{emoji}, the chosen emoji"))
+        .checked(true)
 }
 
 fn presence_mark(member: &CrewMember, t: &Tokens) -> El {
@@ -215,7 +317,7 @@ fn roster_row(state: &State, member: &CrewMember, selected: Option<&str>, t: &To
         format!("crew.roster.{}", member.id),
         format!("{} {presence}", member.name),
     )
-    .lead(avatar(&member.name, t))
+    .lead(avatar(member, t))
     .title(member.name.clone())
     .subtitle(line, t)
     .aside(presence_mark(member, t))
@@ -539,6 +641,7 @@ fn launch_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
         launch_section = launch_section.push(Notice::error("crew.launch.error", why).build(t));
     }
     tab.push(launch_section.build(t));
+    tab.push(icon_section(state, member, t));
     if in_session {
         let applying = state.window.crew.applying.as_deref() == Some(member.id.as_str());
         let applied = state

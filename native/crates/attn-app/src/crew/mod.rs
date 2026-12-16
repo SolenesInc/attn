@@ -10,7 +10,8 @@ mod view;
 
 use attn_protocol::{
     CrewApplyMessage, CrewApplyResultMessage, CrewCloseMessage, CrewMember, CrewRenameMessage,
-    CrewStartMessage, CrewStartResultMessage, OpenSeedMessage, OpenSeedResultMessage,
+    CrewSetMessage, CrewStartMessage, CrewStartResultMessage, OpenSeedMessage,
+    OpenSeedResultMessage,
 };
 use rune::{TextEdit, Tx};
 
@@ -79,6 +80,14 @@ pub(crate) struct Rename {
     pub(crate) error: Option<String>,
 }
 
+/// The emoji the user is typing for a member's icon, and why the daemon refused the last one.
+#[derive(Default)]
+pub(crate) struct IconEdit {
+    pub(crate) member: String,
+    pub(crate) emoji: TextEdit,
+    pub(crate) error: Option<String>,
+}
+
 pub(crate) struct Applied {
     pub(crate) member: String,
     pub(crate) text: String,
@@ -98,6 +107,7 @@ pub(crate) struct Panel {
     pub(crate) place: Place,
     pub(crate) pending: Option<Nav>,
     pub(crate) rename: Option<Rename>,
+    pub(crate) icon: IconEdit,
     pub(crate) applying: Option<String>,
     pub(crate) applied: Option<Applied>,
     pub(crate) launches: launch::LaunchEdits,
@@ -430,6 +440,40 @@ pub(crate) fn submit_rename(state: &mut State, tx: &mut Tx) {
                     rename.saving = false;
                     rename.error = Some(why);
                 }
+            }
+        },
+        tx,
+    );
+}
+
+/// Gives `member` the icon `icon` names, an emoji or a built-in icon's name; empty restores the
+/// crew sun.
+pub(crate) fn set_icon(state: &mut State, member: &str, icon: String, tx: &mut Tx) {
+    let edit = &mut state.window.crew.icon;
+    if edit.member != member {
+        *edit = IconEdit {
+            member: member.to_owned(),
+            ..IconEdit::default()
+        };
+    }
+    edit.error = None;
+    let command_member = member_ref(member);
+    let member = member.to_owned();
+    state.ask(
+        |request_id| CrewSetMessage {
+            member: command_member,
+            icon: Some(icon),
+            request_id: Some(request_id),
+            ..CrewSetMessage::new()
+        },
+        move |state, answer, _| {
+            let edit = &mut state.window.crew.icon;
+            if edit.member != member {
+                return;
+            }
+            match answer.outcome() {
+                Ok(_) => edit.emoji = TextEdit::default(),
+                Err(why) => edit.error = Some(why),
             }
         },
         tx,
