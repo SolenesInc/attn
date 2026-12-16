@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "4ea9666ddd01";
+pub const PROTOCOL_VERSION: &str = "860e19b5b906";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4878,8 +4878,6 @@ pub struct DelegationWorktreeOwner {
 pub struct DeleteWorktreeMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub force: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4900,8 +4898,6 @@ pub struct DeleteWorktreeResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub event: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub forceable: Option<bool>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason_kind: Option<String>,

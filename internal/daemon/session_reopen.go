@@ -15,6 +15,7 @@ import (
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/store"
 )
 
 const (
@@ -52,6 +53,7 @@ type sessionReopenVerdict struct {
 	Inspection     branchInspection
 	BranchMerged   bool
 	directory      checkout.Verdict
+	saved          *store.SavedCheckout
 }
 
 func (v *sessionReopenVerdict) offers(action protocol.SessionReopenAction) bool {
@@ -194,7 +196,15 @@ func (d *Daemon) decideMissingDirectory(
 	}
 	verdict.BranchState = inspection.State
 
-	target, targetOK := d.worktreeRootOf(verdict.Execution, inspection.Registered)
+	candidates := slices.Clone(inspection.Registered)
+	if rows, err := d.store.SavedCheckoutsFor(repo, "", branch); err != nil {
+		return fmt.Errorf("read saved checkouts of %s: %w", branch, err)
+	} else {
+		for _, row := range rows {
+			candidates = append(candidates, row.Path)
+		}
+	}
+	target, targetOK := d.worktreeRootOf(verdict.Execution, candidates)
 	if !targetOK {
 		verdict.Reason = gone + ", and it was not a worktree attn can put back"
 		return nil
@@ -217,6 +227,9 @@ func (d *Daemon) decideMissingDirectory(
 	if inspection.AlreadyCheckedOut {
 		verdict.Reason = fmt.Sprintf("%s, and branch %s is checked out somewhere else already", gone, branch)
 		return nil
+	}
+	if decided, err := d.decideSavedReturn(ctx, verdict, gone, repo, target, branch); decided || err != nil {
+		return err
 	}
 
 	switch inspection.State {
@@ -242,6 +255,33 @@ func (d *Daemon) decideMissingDirectory(
 		verdict.BranchState, verdict.Reason = d.goneBranchVerdict(verdict, gone, branch)
 	}
 	return nil
+}
+
+func (d *Daemon) decideSavedReturn(ctx context.Context, verdict *sessionReopenVerdict, gone, repo, root, branch string) (bool, error) {
+	back, err := d.savedReturnFor(repo, root, branch)
+	if err != nil {
+		return true, fmt.Errorf("read saved checkouts of %s: %w", root, err)
+	}
+	if back.refuse != "" {
+		verdict.Reason = gone + "; " + back.refuse
+		return true, nil
+	}
+	if back.row == nil {
+		return false, nil
+	}
+	moved, err := d.checkSavedTip(ctx, *back.row)
+	if err != nil {
+		return true, fmt.Errorf("inspect branch %s in %s: %w", branch, repo, err)
+	}
+	if moved != "" {
+		verdict.Reason = gone + "; " + moved
+		return true, nil
+	}
+	verdict.saved = back.row
+	verdict.Reopenable = true
+	verdict.Warning = fmt.Sprintf("%s; reopening puts back the checkout attn saved there", gone)
+	verdict.Actions = []protocol.SessionReopenAction{protocol.SessionReopenActionReopen}
+	return true, nil
 }
 
 func (d *Daemon) worktreeRootOf(execution garden.Execution, registered []string) (string, bool) {

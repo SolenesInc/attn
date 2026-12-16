@@ -141,7 +141,7 @@ func TestAHandoverRecreatesTheSavedBranchAfterItsWorktreeWasDeleted(t *testing.T
 	worktreeRoot := filepath.Dir(predecessor.Directory)
 	closePane(app, sessionPane{session: string(predecessor.SessionID)})
 
-	deleted := testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: worktreeRoot, Force: protocol.Ptr(true)},
+	deleted := testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: worktreeRoot},
 		protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == worktreeRoot })
 	if !deleted.Success {
 		t.Fatalf("deleting %s: %s", worktreeRoot, protocol.Deref(deleted.Error))

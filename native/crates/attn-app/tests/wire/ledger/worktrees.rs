@@ -320,8 +320,7 @@ fn asks_before_deleting_and_stands_down_when_the_user_moves_on() {
 }
 
 #[test]
-fn deletes_a_clean_worktree_on_the_second_word_and_forces_a_dirty_one_while_saying_it_loses_changes()
- {
+fn deletes_a_worktree_on_the_second_word_and_never_forces_a_dirty_one() {
     let mut world = start(vec![
         feat_one(),
         Worktree {
@@ -346,7 +345,7 @@ fn deletes_a_clean_worktree_on_the_second_word_and_forces_a_dirty_one_while_sayi
     click(&mut world, "ledger.inspector.action.1");
     assert_eq!(
         name(&world, &format!("ledger.row.{TWO}.verb")),
-        "Delete, losing changes"
+        "Delete for real"
     );
     click(&mut world, &format!("ledger.row.{TWO}.verb"));
 
@@ -354,7 +353,7 @@ fn deletes_a_clean_worktree_on_the_second_word_and_forces_a_dirty_one_while_sayi
         sent(&world, "delete_worktree"),
         [
             serde_json::json!({"path": PATH}),
-            serde_json::json!({"path": TWO, "force": true}),
+            serde_json::json!({"path": TWO}),
         ]
     );
     world.daemon.emit(WorktreeSweptEvent {

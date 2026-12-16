@@ -58,6 +58,8 @@ CREATE UNIQUE INDEX notice_runs_report ON notice_runs(report_id) WHERE report_id
 CREATE INDEX outpost_outbox_host ON outpost_outbox (host, id);
 CREATE INDEX quick_captures_recent ON quick_captures(profile_id,created_at DESC,id DESC);
 CREATE UNIQUE INDEX repository_choices_one_pin ON repository_choices(identity) WHERE pinned = 1;
+CREATE INDEX saved_checkouts_branch ON saved_checkouts(main_repo, branch);
+CREATE INDEX saved_checkouts_path ON saved_checkouts(path);
 CREATE TABLE adapter_terminals ( terminal_id TEXT PRIMARY KEY, owner TEXT NOT NULL );
 CREATE TABLE analytics_builds ( id INTEGER PRIMARY KEY, build TEXT NOT NULL UNIQUE );
 CREATE TABLE analytics_outbox ( id INTEGER PRIMARY KEY, stream TEXT NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL, record TEXT NOT NULL, sent_at TEXT, build_id INTEGER REFERENCES analytics_builds(id), UNIQUE (stream, seq) );
@@ -133,6 +135,7 @@ CREATE TABLE review_comments ( id TEXT PRIMARY KEY, review_id TEXT NOT NULL, fil
 CREATE TABLE review_viewed_files ( review_id TEXT NOT NULL, filepath TEXT NOT NULL, viewed_at TEXT NOT NULL, PRIMARY KEY (review_id, filepath), FOREIGN KEY (review_id) REFERENCES reviews(id) ON DELETE CASCADE );
 CREATE TABLE reviewer_sessions ( id TEXT PRIMARY KEY, review_id TEXT NOT NULL, commit_sha TEXT NOT NULL, transcript TEXT NOT NULL, started_at TEXT NOT NULL, completed_at TEXT, FOREIGN KEY (review_id) REFERENCES reviews(id) ON DELETE CASCADE );
 CREATE TABLE reviews ( id TEXT PRIMARY KEY, branch TEXT NOT NULL, pr_number INTEGER, repo_path TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(repo_path, branch) );
+CREATE TABLE saved_checkouts ( generation TEXT PRIMARY KEY, main_repo TEXT NOT NULL, path TEXT NOT NULL, branch TEXT NOT NULL, phase TEXT NOT NULL, ref TEXT NOT NULL, git_commit TEXT NOT NULL DEFAULT '', head TEXT NOT NULL DEFAULT '', git_dir TEXT NOT NULL DEFAULT '', ignored TEXT NOT NULL DEFAULT '[]', failure TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL );
 CREATE TABLE schema_migrations ( version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL );
 CREATE TABLE secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE seed_waits ( seed_id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, tender TEXT NOT NULL, note TEXT NOT NULL, deadline INTEGER NOT NULL, conditions TEXT NOT NULL DEFAULT '[]', set_at TEXT NOT NULL, set_by TEXT NOT NULL, ended TEXT NOT NULL DEFAULT '' );

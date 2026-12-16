@@ -403,7 +403,7 @@ func TestTheWorktreeLogPagesNewestFirstPerRepository(t *testing.T) {
 		{shop, "feat-one"}, {shop, "feat-two"}, {shop, "feat-three"}, {ledger, "feat-other"},
 	} {
 		path := createWorktree(t, app, wt.repo, wt.branch)
-		if err := cli.DeleteWorktree(path, false); err != nil {
+		if err := cli.DeleteWorktree(path); err != nil {
 			t.Fatalf("delete %s: %v", path, err)
 		}
 		removed = append(removed, path)

@@ -79,7 +79,7 @@ pub enum Verb {
     SessionsHere,
     GoTo { id: String, name: String },
     Delete,
-    DeleteNow { losing_changes: bool },
+    DeleteNow,
     Cancel,
 }
 
@@ -91,12 +91,7 @@ impl Verb {
             Verb::SessionsHere => "Sessions here".into(),
             Verb::GoTo { name, .. } => format!("Go to {name}"),
             Verb::Delete => "Delete…".into(),
-            Verb::DeleteNow {
-                losing_changes: true,
-            } => "Delete, losing changes".into(),
-            Verb::DeleteNow {
-                losing_changes: false,
-            } => "Delete for real".into(),
+            Verb::DeleteNow => "Delete for real".into(),
             Verb::Cancel => "Cancel".into(),
         }
     }
@@ -163,12 +158,7 @@ pub(crate) fn refreshing(state: &State, path: &str) -> bool {
 pub(crate) fn verbs(state: &State, worktree: &Worktree) -> Vec<Verb> {
     let ledger = &state.window.ledger.worktrees;
     if ledger.confirming.as_deref() == Some(worktree.path.as_str()) {
-        return vec![
-            Verb::DeleteNow {
-                losing_changes: worktree.dirty.unwrap_or_default(),
-            },
-            Verb::Cancel,
-        ];
+        return vec![Verb::DeleteNow, Verb::Cancel];
     }
     let flagged = |id: &str| {
         state
@@ -520,9 +510,9 @@ pub(crate) fn run(state: &mut State, path: &str, verb: Verb, tx: &mut Tx) {
         Verb::Delete => ledger.confirming = Some(path.to_owned()),
         Verb::Cancel => ledger.confirming = None,
         Verb::Keep(keep) => keep_worktree(state, worktree, keep, tx),
-        Verb::DeleteNow { losing_changes } => {
+        Verb::DeleteNow => {
             if ledger.confirming.take().as_deref() == Some(path) {
-                delete(state, worktree.path, losing_changes, tx);
+                delete(state, worktree.path, tx);
             }
         }
     }
@@ -571,7 +561,7 @@ fn keep_worktree(state: &mut State, worktree: Worktree, keep: bool, tx: &mut Tx)
 }
 
 /// Deletes the worktree; the daemon's sweep push drops the row once it is gone.
-fn delete(state: &mut State, path: String, force: bool, tx: &mut Tx) {
+fn delete(state: &mut State, path: String, tx: &mut Tx) {
     let notes = &mut state.window.ledger.worktrees.notes;
     notes.insert(path.clone(), Note::Busy("deleting…".into()));
     let asked = path.clone();
@@ -579,7 +569,6 @@ fn delete(state: &mut State, path: String, force: bool, tx: &mut Tx) {
         |request_id| DeleteWorktreeMessage {
             request_id: Some(request_id),
             path: asked,
-            force: force.then_some(true),
             ..DeleteWorktreeMessage::new()
         },
         move |state, answer, _| {

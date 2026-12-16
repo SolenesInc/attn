@@ -15,14 +15,14 @@ use std::fmt::Write as _;
 const USAGE: &str = r"usage: attn worktree list [--repo <path>] [--limit <n>] [--json]
        attn worktree keep <path>
        attn worktree unkeep <path>
-       attn worktree delete <path> [--force]
+       attn worktree delete <path>
        attn worktree log [--repo <path>] [--limit <n>] [--json]
        attn worktree refresh
 
   list      every worktree of every tracked repository, with why the sweep kept it
   keep      pin a worktree so the sweep never reclaims it
   unkeep    drop the pin; the next sweep decides again
-  delete    remove a worktree now; --force removes a dirty one
+  delete    remove a clean worktree now; reopening its session puts it back
   log       what the sweep removed, newest first
   refresh   ask the daemon to refresh worktree state now instead of on its tick
 ";
@@ -279,23 +279,15 @@ fn keep(run: &mut Run<'_>, args: &[String], keep: bool) -> Result<(), Stop> {
 }
 
 fn delete(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
-    let mut flags = FlagSet::new(
-        "worktree delete",
-        &[Flag {
-            name: "force",
-            default: FlagDefault::Bool(false),
-            usage: "delete even when the tree has uncommitted or untracked files",
-        }],
-    );
+    let mut flags = FlagSet::new("worktree delete", &[]);
     parse_or_exit(run, &mut flags, args)?;
     let Some(first) = flags.args().first() else {
-        eprintln!("usage: attn worktree delete <path> [--force]");
+        eprintln!("usage: attn worktree delete <path>");
         return Err(Stop(1));
     };
     let path = path_argument(first);
     let mut message = DeleteWorktreeMessage::new();
     message.path.clone_from(&path);
-    message.force = Some(flags.bool("force"));
     super::warn_if_stale(run.paths);
     client(run)
         .send(&message)

@@ -507,12 +507,7 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
             })),
     );
     let actions: Vec<Verb> = if confirming {
-        vec![
-            Verb::DeleteNow {
-                losing_changes: w.dirty.unwrap_or_default(),
-            },
-            Verb::Cancel,
-        ]
+        vec![Verb::DeleteNow, Verb::Cancel]
     } else {
         vec![Verb::Keep(!w.pinned.unwrap_or_default()), Verb::Delete]
     };
@@ -522,7 +517,7 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
             _ => verb.label(),
         };
         let look = match verb {
-            Verb::Delete | Verb::DeleteNow { .. } => Look::Danger,
+            Verb::Delete | Verb::DeleteNow => Look::Danger,
             Verb::Keep(_) => Look::Primary,
             _ => Look::Quiet,
         };

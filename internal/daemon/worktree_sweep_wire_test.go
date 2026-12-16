@@ -405,7 +405,7 @@ func TestRemovingASeedsWorktreeNotesItOnTheSeed(t *testing.T) {
 		t.Errorf("the open seed's worktree reads %s (%s); want it kept for an open seed, without naming %s to every profile", protocol.Deref(kept.SweepStatus), protocol.Deref(kept.SweepReason), open.SeedID)
 	}
 
-	if err := cli.DeleteWorktree(open.Directory, false); err != nil {
+	if err := cli.DeleteWorktree(open.Directory); err != nil {
 		t.Fatalf("deleting the open seed's worktree by hand: %v", err)
 	}
 	log, err := cli.WorktreeSweepLog(shop, 10)

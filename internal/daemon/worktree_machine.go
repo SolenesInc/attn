@@ -12,7 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-const delegationWorktreeOwnerFile = "attn-delegation-owner"
+const delegationWorktreeOwnerFile = git.DelegationOwnerFile
 
 func (d *Daemon) delegationWorktreeOwnerPath(worktreePath string) (string, error) {
 	out, err := d.gitOutput(context.Background(), delegationGitTask, git.OpMetadata, worktreePath, "rev-parse", "--git-path", delegationWorktreeOwnerFile)

@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,13 +24,6 @@ type pluginWorktreeCreated struct {
 	MainRepo string `json:"main_repo"`
 	Path     string `json:"path"`
 	Branch   string `json:"branch"`
-}
-
-type pluginWorktreeDelete struct {
-	MainRepo string `json:"main_repo"`
-	Path     string `json:"path"`
-	Branch   string `json:"branch"`
-	Force    bool   `json:"force"`
 }
 
 type pluginWorktreeAnswer struct {
@@ -231,29 +223,23 @@ func TestADelegationReportsTheProviderWorktreeWhenItsAfterCreateHookFails(t *tes
 	}
 }
 
-func TestAWorktreeProviderGetsTheTimeoutItDeclaresOrTwoMinutesToCreateAndThirtySecondsToDelete(t *testing.T) {
+func TestAWorktreeProviderGetsTheTimeoutItDeclaresOrTwoMinutesToCreate(t *testing.T) {
 	for _, row := range []struct {
-		name                 string
-		declared             map[string]time.Duration
-		createFor, deleteFor time.Duration
+		name      string
+		declared  time.Duration
+		createFor time.Duration
 	}{
-		{name: "undeclared", createFor: 2 * time.Minute, deleteFor: 30 * time.Second},
-		{name: "declared",
-			declared:  map[string]time.Duration{"worktree.create": 10 * time.Minute, "worktree.delete": 5 * time.Minute},
-			createFor: 10 * time.Minute, deleteFor: 5 * time.Minute},
+		{name: "undeclared", createFor: 2 * time.Minute},
+		{name: "declared", declared: 10 * time.Minute, createFor: 10 * time.Minute},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			inBubble(t, func(t *testing.T, w *world) {
 				app := w.App()
 				repo := newRepo(t, "shop")
-				deleterHello := pluginHelloParams("slow-delete-provider", pluginWireAPIVersion, 1, "worktree.delete")
 				creatorHello := pluginHelloParams("slow-create-provider", pluginWireAPIVersion, 1, "worktree.create")
-				if row.declared != nil {
-					deleterHello = declaringSurfaceTimeouts(deleterHello, map[string]time.Duration{"worktree.delete": row.declared["worktree.delete"]})
-					creatorHello = declaringSurfaceTimeouts(creatorHello, map[string]time.Duration{"worktree.create": row.declared["worktree.create"]})
+				if row.declared != 0 {
+					creatorHello = declaringSurfaceTimeouts(creatorHello, map[string]time.Duration{"worktree.create": row.declared})
 				}
-				deleter := connectPluginWith(t, w, "slow-delete-provider", deleterHello)
-				doomed := createWorktree(t, app, repo, "feat-doomed")
 				creator := connectPluginWith(t, w, "slow-create-provider", creatorHello)
 
 				answered := automationEventCount(app, protocol.EventCreateWorktreeResult)
@@ -268,228 +254,47 @@ func TestAWorktreeProviderGetsTheTimeoutItDeclaresOrTwoMinutesToCreateAndThirtyS
 				if created.Success || !strings.Contains(protocol.Deref(created.Error), "slow-create-provider") {
 					t.Errorf("create answered %+v, want it failed on the silent provider", created)
 				}
-
-				app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: doomed})
-				deleter.expect("worktree.delete", nil)
-				w.advance(row.deleteFor - time.Second)
-				if automationEventCount(app, protocol.EventDeleteWorktreeResult) != 0 {
-					t.Fatalf("delete gave up on the provider before its %s ran out", row.deleteFor)
-				}
-				w.advance(time.Second)
-				deleted := testworld.Await(app, protocol.EventDeleteWorktreeResult, func(protocol.DeleteWorktreeResultMessage) bool { return true })
-				if deleted.Success || !strings.Contains(protocol.Deref(deleted.Error), "slow-delete-provider") {
-					t.Errorf("delete answered %+v, want it failed on the silent provider", deleted)
-				}
-				if _, listed := pluginWorktreeListedOn(app, repo, doomed); !listed {
-					t.Error("the worktree the silent provider never deleted is no longer listed")
-				}
 			})
 		})
 	}
 }
 
-func TestAWorktreeDeleteProviderDecidesHowAWorktreeIsRemoved(t *testing.T) {
+func TestAnInstalledDeleteProviderKeepsEveryWorktreeAttnCannotSave(t *testing.T) {
+	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	repo := newRepo(t, "shop")
+	pluginWorktreeOrigin(t, repo)
 	provider := connectPlugin(t, w, "custom-delete-provider", "worktree.delete")
+	byHand := createWorktree(t, app, repo, "feat-by-hand")
+	idle := createWorktree(t, app, repo, "feat-idle")
 
-	removeForced := func(asked pluginWorktreeDelete) {
-		runGit(t, repo, "worktree", "remove", "--force", asked.Path)
+	result := testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: byHand},
+		protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == byHand })
+	if result.Success || result.ReasonKind != "kept" || !strings.Contains(protocol.Deref(result.Error), "provider") {
+		t.Errorf("deleting answered %+v (%s); want it kept because of the provider", result, protocol.Deref(result.Error))
 	}
-	for _, row := range []struct {
-		name, branch     string
-		dirty, force     bool
-		provide          func(pluginWorktreeDelete) pluginWorktreeAnswer
-		reason, error    string
-		forceable, stays bool
-		branchGone       bool
-		retryWithForce   bool
-	}{
-		{name: "handled", branch: "feat-provider-delete", force: true, branchGone: true,
-			provide: func(asked pluginWorktreeDelete) pluginWorktreeAnswer {
-				removeForced(asked)
-				return pluginWorktreeAnswer{Status: "handled"}
-			}},
-		{name: "declined", branch: "feat-declined-delete", branchGone: true,
-			provide: func(pluginWorktreeDelete) pluginWorktreeAnswer { return pluginWorktreeAnswer{Status: "decline"} }},
-		{name: "refused as dirty", branch: "feat-provider-dirty-delete", dirty: true, stays: true,
-			reason: "dirty_worktree", forceable: true, retryWithForce: true, branchGone: true,
-			provide: func(pluginWorktreeDelete) pluginWorktreeAnswer {
-				return pluginWorktreeAnswer{Status: "error", Error: "fatal: worktree contains modified or untracked files, use --force to delete it"}
-			}},
-		{name: "refused by policy", branch: "feat-provider-error-delete", force: true, stays: true,
-			reason: "provider_error", error: "custom policy failed",
-			provide: func(pluginWorktreeDelete) pluginWorktreeAnswer {
-				return pluginWorktreeAnswer{Status: "error", Error: "custom policy failed"}
-			}},
-		{name: "deleted before an error", branch: "feat-provider-delete-before-error", force: true, branchGone: true,
-			provide: func(asked pluginWorktreeDelete) pluginWorktreeAnswer {
-				removeForced(asked)
-				return pluginWorktreeAnswer{Status: "error", Error: "connection lost after delete"}
-			}},
-	} {
-		path := createWorktree(t, app, repo, row.branch)
-		if row.dirty {
-			if err := os.WriteFile(filepath.Join(path, "local.txt"), []byte("local change\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		deleteThroughProvider := func(force bool) protocol.DeleteWorktreeResultMessage {
-			t.Helper()
-			app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, Force: protocol.Ptr(force)})
-			var asked pluginWorktreeDelete
-			id := provider.expect("worktree.delete", &asked)
-			if asked != (pluginWorktreeDelete{MainRepo: repo, Path: path, Branch: row.branch, Force: force}) {
-				t.Errorf("%s: the provider was asked %+v, want %s on %s with force %v", row.name, asked, path, row.branch, force)
-			}
-			if force && row.retryWithForce {
-				runGit(t, repo, "worktree", "remove", "--force", asked.Path)
-				provider.answer(id, pluginWorktreeAnswer{Status: "handled"})
-			} else {
-				provider.answer(id, row.provide(asked))
-			}
-			return testworld.Await(app, protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == path })
-		}
-
-		result := deleteThroughProvider(row.force)
-		if row.stays {
-			if result.Success || result.ReasonKind != row.reason || protocol.Deref(result.Forceable) != row.forceable ||
-				!strings.Contains(protocol.Deref(result.Error), row.error) {
-				t.Errorf("%s: delete answered %+v (%s), want a %s refusal, forceable %v", row.name, result, protocol.Deref(result.Error), row.reason, row.forceable)
-			}
-			if _, listed := pluginWorktreeListedOn(app, repo, path); !listed {
-				t.Errorf("%s: the refused worktree is no longer listed", row.name)
-			}
-			if _, err := os.Stat(path); err != nil {
-				t.Errorf("%s: the refused worktree is gone from disk: %v", row.name, err)
-			}
-			if !row.retryWithForce {
-				continue
-			}
-			result = deleteThroughProvider(true)
-		}
-		if !result.Success {
-			t.Errorf("%s: delete answered %+v (%s), want success", row.name, result, protocol.Deref(result.Error))
-			continue
-		}
-		if _, listed := pluginWorktreeListedOn(app, repo, path); listed {
-			t.Errorf("%s: the deleted worktree is still listed", row.name)
-		}
-		if row.branchGone && pluginWorktreeBranchExists(repo, row.branch) {
-			t.Errorf("%s: the branch %s outlived its worktree", row.name, row.branch)
-		}
-		removals, err := cli.WorktreeSweepLog(repo, 100)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if count := len(slices.DeleteFunc(sweptPaths(removals.Entries), func(p string) bool { return p != path })); count != 1 {
-			t.Errorf("%s: the worktree log records %d removals of %s, want one", row.name, count, path)
-		}
-	}
-}
-
-func TestTheSweepRemovesAWorktreeThroughItsDeleteProviderAndItsBranchWithIt(t *testing.T) {
-	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	repo := newRepo(t, "shop")
-	pluginWorktreeOrigin(t, repo)
-	provider := connectPlugin(t, w, "sweep-delete-provider", "worktree.delete")
-
-	removals := map[string]func(path string) pluginWorktreeAnswer{
-		"feat-removed-by-git": func(path string) pluginWorktreeAnswer {
-			runGit(t, repo, "worktree", "remove", path)
-			return pluginWorktreeAnswer{Status: "handled"}
-		},
-		"feat-removed-from-disk": func(path string) pluginWorktreeAnswer {
-			if err := os.RemoveAll(path); err != nil {
-				t.Fatal(err)
-			}
-			return pluginWorktreeAnswer{Status: "handled"}
-		},
-		"feat-removed-then-errored": func(path string) pluginWorktreeAnswer {
-			runGit(t, repo, "worktree", "remove", path)
-			return pluginWorktreeAnswer{Status: "error", Error: "provider lost its response after deletion"}
-		},
-	}
-	paths := map[string]string{}
-	for branch := range removals {
-		paths[createWorktree(t, app, repo, branch)] = branch
-	}
-
 	refreshWorktrees(t, cli)
-	for range removals {
-		var asked pluginWorktreeDelete
-		id := provider.expect("worktree.delete", &asked)
-		branch, ours := paths[asked.Path]
-		if !ours || asked.Branch != branch {
-			t.Fatalf("the sweep asked the provider to delete %+v, want one of %v", asked, paths)
-		}
-		provider.answer(id, removals[branch](asked.Path))
-	}
-	for path, branch := range paths {
-		swept := testworld.Await(app, protocol.EventWorktreeSwept, func(e protocol.WebSocketEvent) bool {
-			return e.SweepEntry != nil && e.SweepEntry.Path == path
-		}).SweepEntry
-		if swept.Action != "removed" {
-			t.Errorf("the sweep recorded %s for %s, want it removed", swept.Action, branch)
-		}
-		if pluginWorktreeBranchExists(repo, branch) {
-			t.Errorf("the sweep left the branch %s behind", branch)
-		}
-		if _, listed := pluginWorktreeListedOn(app, repo, path); listed {
-			t.Errorf("the swept worktree %s is still listed", branch)
-		}
-	}
-}
-
-func TestTheSweepKeepsAProviderDeletedWorktreeGitCouldNotForgetSoADeleteCanFinishIt(t *testing.T) {
-	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	repo := newRepo(t, "shop")
-	pluginWorktreeOrigin(t, repo)
-	provider := connectPlugin(t, w, "unprunable-delete-provider", "worktree.delete")
-	path := createWorktree(t, app, repo, "feat-unprunable")
-	config := filepath.Join(repo, ".git", "config")
-	healthyConfig, err := os.ReadFile(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	refreshWorktrees(t, cli)
-	id := provider.expect("worktree.delete", nil)
-	if err := os.RemoveAll(path); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(config, append(slices.Clone(healthyConfig), "[unterminated\n"...), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	provider.answer(id, pluginWorktreeAnswer{Status: "handled"})
 	swept := testworld.Await(app, protocol.EventWorktreeSwept, func(e protocol.WebSocketEvent) bool {
-		return e.SweepEntry != nil && e.SweepEntry.Path == path
+		return e.SweepEntry != nil && e.SweepEntry.Path == idle
 	}).SweepEntry
-	if swept.Action != "failed" {
-		t.Errorf("the sweep recorded %s (%s), want it failed while Git cannot prune the registration", swept.Action, protocol.Deref(swept.Reason))
+	if swept.Action != "failed" || !strings.Contains(protocol.Deref(swept.Reason), "provider") {
+		t.Errorf("the sweep recorded %s (%s) for the idle worktree; want it kept because of the provider", swept.Action, protocol.Deref(swept.Reason))
 	}
-	if registered, err := cli.WorktreeList(repo, 0); err != nil || !slices.Contains(worktreeCreatePaths(registered.Worktrees), path) {
-		t.Fatalf("the daemon dropped a worktree whose Git registration was never pruned, so nothing can finish its removal: %+v, %v", registered, err)
+	select {
+	case asked := <-provider.inbox:
+		t.Errorf("the provider was asked %s %s; want it never asked", asked.Method, asked.Params)
+	default:
 	}
-
-	if err := os.WriteFile(config, healthyConfig, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path})
-	provider.answer(provider.expect("worktree.delete", nil), pluginWorktreeAnswer{Status: "handled"})
-	deleted := testworld.Await(app, protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == path })
-	if !deleted.Success {
-		t.Fatalf("deleting the kept worktree answered %+v (%s), want success", deleted, protocol.Deref(deleted.Error))
-	}
-	if out, err := exec.Command("git", "-C", repo, "worktree", "list", "--porcelain").Output(); err != nil || strings.Contains(string(out), path) {
-		t.Errorf("git still registers %s after the delete (%v): %s", path, err, out)
-	}
-	if pluginWorktreeBranchExists(repo, "feat-unprunable") {
-		t.Error("the delete left the branch feat-unprunable behind")
+	for path, branch := range map[string]string{byHand: "feat-by-hand", idle: "feat-idle"} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("the kept worktree %s is gone from disk: %v", path, err)
+		}
+		if _, listed := pluginWorktreeListedOn(app, repo, path); !listed {
+			t.Errorf("the kept worktree %s is no longer listed", path)
+		}
+		if !pluginWorktreeBranchExists(repo, branch) {
+			t.Errorf("the branch %s is gone", branch)
+		}
 	}
 }

@@ -66,9 +66,9 @@ func (c *Client) WorktreeRefresh() (*protocol.WorktreeRefreshResult, error) {
 	return resp.WorktreeRefreshResult, nil
 }
 
-func (c *Client) DeleteWorktree(path string, force bool) error {
+func (c *Client) DeleteWorktree(path string) error {
 	_, err := c.send(protocol.DeleteWorktreeMessage{
-		Cmd: protocol.CmdDeleteWorktree, Path: path, Force: protocol.Ptr(force),
+		Cmd: protocol.CmdDeleteWorktree, Path: path,
 	})
 	return err
 }

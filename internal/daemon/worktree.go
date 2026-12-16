@@ -207,7 +207,6 @@ func (d *Daemon) readWorktreeFromGit(ctx context.Context, path string) *store.Wo
 }
 
 type deleteWorktreeOptions struct {
-	Force         bool
 	RemovalAction string
 	RemovalReason string
 }
@@ -216,15 +215,15 @@ type deleteWorktreeFailureKind string
 
 const (
 	deleteWorktreeFailureDirtyWorktree deleteWorktreeFailureKind = "dirty_worktree"
+	deleteWorktreeFailureKept          deleteWorktreeFailureKind = "kept"
 	deleteWorktreeFailureProviderError deleteWorktreeFailureKind = "provider_error"
 	deleteWorktreeFailureNotFound      deleteWorktreeFailureKind = "not_found"
 	deleteWorktreeFailureGitError      deleteWorktreeFailureKind = "git_error"
 )
 
 type deleteWorktreeError struct {
-	err       error
-	kind      deleteWorktreeFailureKind
-	forceable bool
+	err  error
+	kind deleteWorktreeFailureKind
 }
 
 func (e *deleteWorktreeError) Error() string {
@@ -251,30 +250,27 @@ func (d *Daemon) doDeleteWorktreeProtected(protection foregroundCleanupProtectio
 	wt := d.store.GetWorktree(path)
 	if wt == nil {
 		wt = d.readWorktreeFromGit(protection.Context(), path)
-		if wt == nil {
-			if _, statErr := os.Stat(path); os.IsNotExist(statErr) {
-				d.logf("Worktree %s doesn't exist and not in registry, treating as already deleted", path)
-				d.publishFact(FactWorktreeDeleted, path, nil)
-				if _, err := Call[struct{}](protection.Context(), d.router(), protocol.WorktreeRemovedMessage{Cmd: protocol.CmdWorktreeRemoved, Path: path}); err != nil {
-					return &deleteWorktreeError{err: fmt.Errorf("worktree %s is gone, but closing its sessions failed: %w", path, err), kind: deleteWorktreeFailureGitError}
-				}
-				return nil
-			}
-			return &deleteWorktreeError{
-				err:  &worktreeNotFoundError{path: path},
-				kind: deleteWorktreeFailureNotFound,
-			}
+	}
+	if wt == nil {
+		wt, err = d.worktreeOfInterruptedRemoval(path)
+		if err != nil {
+			return &deleteWorktreeError{err: err, kind: deleteWorktreeFailureGitError}
 		}
 	}
-
-	if failure := d.removeWorktreeCheckout(protection, wt, opts); failure != nil {
-		switch {
-		case failure.unclassified:
-			return &deleteWorktreeError{err: failure.err, kind: deleteWorktreeFailureGitError}
-		case failure.fromProvider:
-			return d.classifyDeleteWorktreeProviderError(path, opts.Force, failure.err)
+	if wt == nil {
+		if _, statErr := os.Stat(path); os.IsNotExist(statErr) {
+			d.logf("Worktree %s doesn't exist and not in registry, treating as already deleted", path)
+			d.publishFact(FactWorktreeDeleted, path, nil)
+			if _, err := Call[struct{}](protection.Context(), d.router(), protocol.WorktreeRemovedMessage{Cmd: protocol.CmdWorktreeRemoved, Path: path}); err != nil {
+				return &deleteWorktreeError{err: fmt.Errorf("worktree %s is gone, but closing its sessions failed: %w", path, err), kind: deleteWorktreeFailureGitError}
+			}
+			return nil
 		}
-		return d.classifyDeleteWorktreeGitError(path, opts.Force, failure.err)
+		return &deleteWorktreeError{err: &worktreeNotFoundError{path: path}, kind: deleteWorktreeFailureNotFound}
+	}
+
+	if failure := d.saveAndRemoveCheckout(protection, wt, opts); failure != nil {
+		return classifyDeleteWorktreeFailure(failure)
 	}
 	d.recordWorktreeRemoval(wt, opts, time.Now())
 	return nil
@@ -286,36 +282,70 @@ type removalFailure struct {
 	unclassified bool
 }
 
-func (d *Daemon) removeWorktreeCheckout(protection worktreeCleanupProtection, wt *store.Worktree, opts deleteWorktreeOptions) *removalFailure {
+// disposeUnstartedLaunch removes, with everything in it, a checkout a launch made moments ago and
+// dropped before its session started. The branch goes too only when the launch made it and nothing
+// moved it since. A checkout that a saved generation names is never disposed this way.
+func (d *Daemon) worktreeOfInterruptedRemoval(path string) (*store.Worktree, error) {
+	rows, err := d.store.SavedCheckoutsFor("", path, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if row.Path == path && row.Phase == store.SavedCheckoutSaving && row.Commit != "" {
+			return &store.Worktree{Path: row.Path, MainRepo: row.MainRepo, Branch: row.Branch}, nil
+		}
+	}
+	return nil, nil
+}
+
+func (d *Daemon) disposeUnstartedLaunch(protection worktreeCleanupProtection, wt *store.Worktree, branchMade bool, opts deleteWorktreeOptions) *removalFailure {
+	rows, err := d.savedCheckoutsAt(wt.MainRepo, wt.Path)
+	if err != nil {
+		return &removalFailure{err: fmt.Errorf("kept %s: reading its saved generations failed: %w", wt.Path, err), unclassified: true}
+	}
+	if len(rows) > 0 {
+		return keptCheckout("kept %s: it holds work attn saved before, so it is not the launch's to throw away", wt.Path)
+	}
 	plan, err := Call[protocol.WorktreeRemovalPlan](protection.Context(), d.router(), protocol.WorktreeRemovalPrepareMessage{
 		Cmd: protocol.CmdWorktreeRemovalPrepare, MainRepo: wt.MainRepo, Path: wt.Path, Branch: wt.Branch,
 	})
 	if err != nil {
 		return &removalFailure{err: fmt.Errorf("worktree %s was left in place: %w", wt.Path, err), unclassified: true}
 	}
-	handled, providerErr := d.dispatchWorktreeDeleteProvider(wt.MainRepo, wt.Path, wt.Branch, opts.Force)
-	switch {
-	case !handled && providerErr == nil:
+	deleteBranch := branchMade && d.worktreeBranchIsDeletable(wt.Branch, plan.KeepBranch)
+	handled, providerErr := d.dispatchWorktreeDeleteProvider(wt.MainRepo, wt.Path, wt.Branch, true)
+	if !handled && providerErr == nil {
 		deleteErr := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
-			if err := client.DeleteWorktree(ctx, wt.MainRepo, wt.Path, opts.Force); err != nil {
+			if err := client.DeleteWorktree(ctx, wt.MainRepo, wt.Path, true); err != nil {
 				return err
 			}
-			d.deleteWorktreeBranch(ctx, client, wt.MainRepo, wt.Branch, plan.KeepBranch)
+			if deleteBranch {
+				d.deleteDeletableWorktreeBranch(ctx, client, wt.MainRepo, wt.Branch)
+			}
 			return nil
 		})
 		if deleteErr != nil {
 			return &removalFailure{err: deleteErr}
 		}
-	default:
-		if !d.worktreeDeletionHappened(protection.Context(), wt.MainRepo, wt.Path) {
-			if providerErr == nil {
-				providerErr = errors.New("worktree delete provider reported success but the worktree still exists")
-			}
-			return &removalFailure{err: providerErr, fromProvider: true}
+		return d.finalizeDeletedWorktree(protection, wt, plan.Seeds, opts)
+	}
+	if !d.worktreeDeletionHappened(protection.Context(), wt.MainRepo, wt.Path) {
+		if providerErr == nil {
+			providerErr = errors.New("worktree delete provider reported success but the worktree still exists")
 		}
-		if err := d.settleProviderRemovedWorktree(protection.Context(), wt.MainRepo, wt.Branch, plan.KeepBranch); err != nil {
-			return &removalFailure{err: err}
+		return &removalFailure{err: providerErr, fromProvider: true}
+	}
+	settleErr := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+		if err := client.ForgetMissingWorktree(ctx, wt.MainRepo, wt.Path); err != nil {
+			return fmt.Errorf("provider removed %s but clearing its registration failed: %w", wt.Path, err)
 		}
+		if deleteBranch {
+			d.deleteDeletableWorktreeBranch(ctx, client, wt.MainRepo, wt.Branch)
+		}
+		return nil
+	})
+	if settleErr != nil {
+		return &removalFailure{err: settleErr}
 	}
 	return d.finalizeDeletedWorktree(protection, wt, plan.Seeds, opts)
 }
@@ -359,25 +389,6 @@ func (d *Daemon) worktreeDeletionHappened(ctx context.Context, mainRepo, path st
 		}
 	}
 	return true
-}
-
-func (d *Daemon) settleProviderRemovedWorktree(ctx context.Context, mainRepo, branch string, keepBranch bool) error {
-	deleteBranch := d.worktreeBranchIsDeletable(branch, keepBranch)
-	return d.gitExecution().Run(ctx, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(runCtx context.Context, client *git.Client) error {
-		if err := client.PruneWorktrees(runCtx, mainRepo); err != nil {
-			return fmt.Errorf("provider removed a worktree of %s but pruning its registration failed: %w", mainRepo, err)
-		}
-		if deleteBranch {
-			d.deleteDeletableWorktreeBranch(runCtx, client, mainRepo, branch)
-		}
-		return nil
-	})
-}
-
-func (d *Daemon) deleteWorktreeBranch(ctx context.Context, client *git.Client, mainRepo, branch string, keepBranch bool) {
-	if d.worktreeBranchIsDeletable(branch, keepBranch) {
-		d.deleteDeletableWorktreeBranch(ctx, client, mainRepo, branch)
-	}
 }
 
 func (d *Daemon) worktreeBranchIsDeletable(branch string, keepBranch bool) bool {
@@ -427,45 +438,15 @@ func (d *Daemon) closeWorktreeSessions(target machine, path string) {
 	}
 }
 
-func (d *Daemon) classifyDeleteWorktreeGitError(path string, force bool, err error) error {
-	kind := deleteWorktreeFailureGitError
-	forceable := false
-	if !force && d.worktreeHasLocalChanges(path) {
-		kind = deleteWorktreeFailureDirtyWorktree
-		forceable = true
+func classifyDeleteWorktreeFailure(failure *removalFailure) error {
+	var kept *keptCheckoutError
+	switch {
+	case errors.As(failure.err, &kept):
+		return &deleteWorktreeError{err: failure.err, kind: kept.kind}
+	case failure.fromProvider:
+		return &deleteWorktreeError{err: failure.err, kind: deleteWorktreeFailureProviderError}
 	}
-	return &deleteWorktreeError{
-		err:       err,
-		kind:      kind,
-		forceable: forceable,
-	}
-}
-
-func (d *Daemon) classifyDeleteWorktreeProviderError(path string, force bool, err error) error {
-	kind := deleteWorktreeFailureProviderError
-	forceable := false
-	if !force && isDirtyWorktreeDeleteError(err) && d.worktreeHasLocalChanges(path) {
-		kind = deleteWorktreeFailureDirtyWorktree
-		forceable = true
-	}
-	return &deleteWorktreeError{
-		err:       err,
-		kind:      kind,
-		forceable: forceable,
-	}
-}
-
-func isDirtyWorktreeDeleteError(err error) bool {
-	message := err.Error()
-	return strings.Contains(message, "contains modified or untracked files") &&
-		strings.Contains(message, "use --force to delete it")
-}
-
-func (d *Daemon) worktreeHasLocalChanges(path string) bool {
-	dirtyFiles, err := gitValue(context.Background(), d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (int, error) {
-		return client.WorktreeDirtyCount(ctx, path)
-	})
-	return err == nil && dirtyFiles > 0
+	return &deleteWorktreeError{err: failure.err, kind: deleteWorktreeFailureGitError}
 }
 
 type worktreeNotFoundError struct {
@@ -537,7 +518,7 @@ func (d *Daemon) handleDeleteWorktreeWS(client *wsClient, msg *protocol.DeleteWo
 
 func (d *Daemon) deleteWorktreeHere(_ context.Context, msg protocol.DeleteWorktreeMessage) (protocol.DeleteWorktreeResultMessage, error) {
 	result := protocol.DeleteWorktreeResultMessage{Event: protocol.EventDeleteWorktreeResult, Path: msg.Path, Success: true}
-	err := d.doDeleteWorktree(msg.Path, deleteWorktreeOptions{Force: protocol.Deref(msg.Force)})
+	err := d.doDeleteWorktree(msg.Path, deleteWorktreeOptions{})
 	if err == nil {
 		return result, nil
 	}
@@ -548,7 +529,6 @@ func (d *Daemon) deleteWorktreeHere(_ context.Context, msg protocol.DeleteWorktr
 		if deleteErr.kind != "" {
 			result.ReasonKind = string(deleteErr.kind)
 		}
-		result.Forceable = protocol.Ptr(deleteErr.forceable)
 	}
 	return result, nil
 }

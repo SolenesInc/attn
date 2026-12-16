@@ -1077,10 +1077,6 @@ fn where_row(
         .as_ref()
         .filter(|d| matches!(r, WhereRow::Existing { path, .. } if *path == d.path));
     let (name, detail) = match (r, deleting) {
-        (WhereRow::Existing { branch, .. }, Some(d)) if d.force => (
-            format!("{branch} has uncommitted changes"),
-            "Force delete local worktree and branch? (y/n)".to_owned(),
-        ),
         (WhereRow::Existing { branch, path, .. }, Some(_)) => (
             format!("Delete {branch}?"),
             format!("{} (y/n)", shown(path)),

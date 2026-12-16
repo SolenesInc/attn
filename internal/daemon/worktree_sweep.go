@@ -220,7 +220,7 @@ func (d *Daemon) worktreeSweepPassWithLease(lease *worktreeSweepLease, now time.
 				if err := d.finalWorktreeSweepProtectionCheck(protection.Context(), candidate); err != nil {
 					return err
 				}
-				if failure := d.removeWorktreeCheckout(protection, wt, removal); failure != nil {
+				if failure := d.saveAndRemoveCheckout(protection, wt, removal); failure != nil {
 					return failure.err
 				}
 				return nil

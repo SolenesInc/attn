@@ -2418,7 +2418,6 @@ model DeleteWorktreeMessage {
   cmd: "delete_worktree";
   host?: string;
   path: string;
-  force?: boolean;
   request_id?: string;
 }
 
@@ -7045,8 +7044,7 @@ model DeleteWorktreeResultMessage {
   path: string;
   success: boolean;
   error?: string;
-  forceable?: boolean;
-  reason_kind?: "dirty_worktree" | "provider_error" | "not_found" | "git_error";
+  reason_kind?: "dirty_worktree" | "kept" | "provider_error" | "not_found" | "git_error";
   request_id?: string;
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
 func nestedWorktree(t *testing.T, repo, branch string) (worktree, cwd string) {
@@ -239,5 +240,251 @@ func TestAWorktreeReplacedByAnotherCheckoutIsNotPutBackInsideIt(t *testing.T) {
 	}
 	if _, err := os.Stat(cwd); !os.IsNotExist(err) {
 		t.Errorf("the refused reopen put a checkout at %s inside the other one: %v", cwd, err)
+	}
+}
+
+type savedWorktree struct {
+	repo, worktree, cwd, branch, session string
+	conversation                         string
+}
+
+func deleteThroughAttn(t *testing.T, app *testworld.Peer, path string) protocol.DeleteWorktreeResultMessage {
+	t.Helper()
+	return testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path},
+		protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == path })
+}
+
+func savedCheckoutRefs(t *testing.T, repo string) []string {
+	t.Helper()
+	return strings.Fields(runGit(t, repo, "for-each-ref", "--format=%(refname)", "refs/attn/worktrees/"))
+}
+
+func closedNestedSession(t *testing.T, w *world, app *testworld.Peer, cli *client.Client, repo, branch string) savedWorktree {
+	t.Helper()
+	worktree, cwd := nestedWorktree(t, repo, branch)
+	w.SetCodexFolderTrust(cwd, "trusted")
+	session := w.Spawn(app, fakeagent.Codex, cwd)
+	first := w.Launched(session)
+	takeTurn(app, first, session)
+	closeSession(t, cli, session, "done for now")
+	awaitClosed(app, session)
+	return savedWorktree{repo: repo, worktree: worktree, cwd: cwd, branch: branch, session: session, conversation: first.ConversationID}
+}
+
+func savedNestedSession(t *testing.T, w *world, app *testworld.Peer, cli *client.Client, repo, branch string) savedWorktree {
+	t.Helper()
+	saved := closedNestedSession(t, w, app, cli, repo, branch)
+	if deleted := deleteThroughAttn(t, app, saved.worktree); !deleted.Success {
+		t.Fatalf("deleting %s: %s", saved.worktree, protocol.Deref(deleted.Error))
+	}
+	if _, err := os.Stat(saved.worktree); !os.IsNotExist(err) {
+		t.Fatalf("the deleted worktree is still on disk: %v", err)
+	}
+	return saved
+}
+
+func TestADeletedWorktreeComesBackFromItsSavedCheckoutOnAPlainReopen(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	repo := reopenRepoWithOrigin(t)
+	saved := savedNestedSession(t, w, app, cli, repo, "feat/saved")
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 1 {
+		t.Fatalf("saved checkout refs after the delete = %v, want one", refs)
+	}
+	tip := strings.TrimSpace(runGit(t, repo, "rev-parse", "refs/heads/feat/saved"))
+
+	verdict := reopenVerdict(t, cli, saved.session)
+	if !verdict.Reopenable || !slices.Equal(verdict.Actions, []protocol.SessionReopenAction{protocol.SessionReopenActionReopen}) ||
+		!strings.Contains(protocol.Deref(verdict.Warning), "saved") {
+		t.Fatalf("verdict for a deleted worktree attn saved: %+v (reason %q, warning %q), want a plain reopen from the saved checkout",
+			verdict, protocol.Deref(verdict.Reason), protocol.Deref(verdict.Warning))
+	}
+	reopened, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)})
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	resumed := w.Launched(saved.session)
+	if reopened.Directory != saved.cwd || resumed.Cwd != saved.cwd || !resumed.Resumed || resumed.ConversationID != saved.conversation {
+		t.Fatalf("reopened in %q, agent in %q resuming %v %q; want %s resuming %s", reopened.Directory, resumed.Cwd, resumed.Resumed, resumed.ConversationID, saved.cwd, saved.conversation)
+	}
+	if head := strings.TrimSpace(runGit(t, saved.cwd, "rev-parse", "HEAD")); head != tip {
+		t.Errorf("the worktree came back at %s, want %s", head, tip)
+	}
+	if body, err := os.ReadFile(filepath.Join(saved.cwd, "app.txt")); err != nil || string(body) != "first\n" {
+		t.Errorf("web/app.txt came back as %q, %v", body, err)
+	}
+	if status := runGit(t, saved.cwd, "status", "--porcelain"); status != "" {
+		t.Errorf("the restored worktree is not clean:\n%s", status)
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 0 {
+		t.Errorf("saved checkout refs after the restore = %v, want none", refs)
+	}
+}
+
+func TestASavedCheckoutCannotBeBypassed(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	repo := reopenRepoWithOrigin(t)
+	cases := map[string]savedWorktree{"moved": savedNestedSession(t, w, app, cli, repo, "feat/moved")}
+	movedRefs := savedCheckoutRefs(t, repo)
+	cases["missing"] = savedNestedSession(t, w, app, cli, repo, "feat/missing")
+	for _, ref := range savedCheckoutRefs(t, repo) {
+		if !slices.Contains(movedRefs, ref) {
+			runGit(t, repo, "update-ref", "-d", ref)
+		}
+	}
+	movedTip := strings.TrimSpace(runGit(t, repo, "rev-parse", "refs/heads/feat/moved"))
+	advanced := strings.TrimSpace(runGit(t, repo, "commit-tree", movedTip+"^{tree}", "-p", movedTip, "-m", "advance"))
+	runGit(t, repo, "update-ref", "refs/heads/feat/moved", advanced)
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 1 {
+		t.Fatalf("saved checkout refs after dropping the missing one = %v, want only feat/moved's", refs)
+	}
+
+	for name, reason := range map[string]string{"moved": "moved", "missing": "missing"} {
+		saved := cases[name]
+		verdict := reopenVerdict(t, cli, saved.session)
+		if verdict.Reopenable || len(verdict.Actions) != 0 || !strings.Contains(protocol.Deref(verdict.Reason), reason) {
+			t.Errorf("%s: reopenable %v offering %v (%q); want nothing offered and the reason naming %q",
+				name, verdict.Reopenable, verdict.Actions, protocol.Deref(verdict.Reason), reason)
+		}
+		for _, action := range []protocol.SessionReopenAction{protocol.SessionReopenActionReopen, protocol.SessionReopenActionRecreateWorktreeAndReopen} {
+			if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session), Action: string(action)}); err == nil {
+				t.Errorf("%s: reopen with %s was accepted", name, action)
+			}
+		}
+		if _, err := os.Stat(saved.worktree); !os.IsNotExist(err) {
+			t.Errorf("%s: a refused reopen put %s back: %v", name, saved.worktree, err)
+		}
+	}
+}
+
+func TestAnInterruptedSaveIsRedoneAndARefusedRestoreStaysSaved(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	repo := reopenRepoWithOrigin(t)
+	parent := filepath.Dir(repo)
+	lock := func() {
+		if err := os.Chmod(parent, 0o555); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unlock := func() {
+		if err := os.Chmod(parent, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(unlock)
+	saved := closedNestedSession(t, w, app, cli, repo, "feat/interrupted")
+
+	lock()
+	if deleted := deleteThroughAttn(t, app, saved.worktree); deleted.Success {
+		t.Fatal("deleting a worktree whose folder cannot be moved succeeded")
+	}
+	unlock()
+	if _, err := os.Stat(filepath.Join(saved.cwd, "app.txt")); err != nil {
+		t.Fatalf("the interrupted delete lost the worktree: %v", err)
+	}
+	if deleted := deleteThroughAttn(t, app, saved.worktree); !deleted.Success {
+		t.Fatalf("deleting again: %s", protocol.Deref(deleted.Error))
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 1 {
+		t.Fatalf("saved checkout refs after the redone delete = %v, want one", refs)
+	}
+
+	lock()
+	if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)}); err == nil {
+		t.Fatal("reopening into a folder that cannot be written succeeded")
+	}
+	unlock()
+	if verdict := reopenVerdict(t, cli, saved.session); !verdict.Reopenable || len(savedCheckoutRefs(t, repo)) != 1 {
+		t.Fatalf("after a refused restore the verdict is %+v (%q) with refs %v; want it still saved and reopenable",
+			verdict, protocol.Deref(verdict.Reason), savedCheckoutRefs(t, repo))
+	}
+	if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)}); err != nil {
+		t.Fatalf("reopening once the folder is writable again: %v", err)
+	}
+	if resumed := w.Launched(saved.session); resumed.Cwd != saved.cwd {
+		t.Errorf("resumed in %s, want %s", resumed.Cwd, saved.cwd)
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 0 {
+		t.Errorf("saved checkout refs after the restore = %v, want none", refs)
+	}
+}
+
+func TestAWorktreeHoldingIgnoredFilesIsKeptBeforeAnySessionCloses(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	repo := reopenRepoWithOrigin(t)
+	worktree, cwd := nestedWorktree(t, repo, "feat/cache")
+	commitFile(t, worktree, ".gitignore", "node_modules/\n")
+	if err := os.MkdirAll(filepath.Join(cwd, "node_modules", "left-pad"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cwd, "node_modules", "left-pad", "index.js"), []byte("module.exports = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w.SetCodexFolderTrust(cwd, "trusted")
+	session := w.Spawn(app, fakeagent.Codex, cwd)
+	w.Launched(session)
+
+	result := deleteThroughAttn(t, app, worktree)
+	if result.Success || result.ReasonKind != "kept" || !strings.Contains(protocol.Deref(result.Error), "ignored") {
+		t.Fatalf("deleting a worktree with ignored files answered %+v (%s); want it kept for its ignored files", result, protocol.Deref(result.Error))
+	}
+	if sessions, err := cli.Query(""); err != nil || len(sessions) != 1 || string(sessions[0].ID) != session {
+		t.Errorf("sessions after the refused delete = %+v, %v; want %s still running", sessions, err, session)
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "node_modules", "left-pad", "index.js")); err != nil {
+		t.Errorf("the refused delete lost an ignored file: %v", err)
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 0 {
+		t.Errorf("the refused delete left saved checkout refs %v", refs)
+	}
+}
+
+func TestADeleteThatStoppedAfterTheCheckoutLeftItsPathFinishesWhenRetried(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	repo := reopenRepoWithOrigin(t)
+	saved := closedNestedSession(t, w, app, cli, repo, "feat/stuck")
+	if err := os.Chmod(saved.cwd, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	stuck := ""
+	t.Cleanup(func() {
+		if stuck != "" {
+			_ = os.Chmod(stuck, 0o755)
+		}
+	})
+
+	if deleted := deleteThroughAttn(t, app, saved.worktree); deleted.Success {
+		t.Fatal("a delete that could not empty its removed folder succeeded")
+	}
+	leftovers, err := filepath.Glob(filepath.Join(filepath.Dir(saved.worktree), "."+filepath.Base(saved.worktree)+".attn-*", "web"))
+	if err != nil || len(leftovers) != 1 {
+		t.Fatalf("leftover folders after the stopped delete = %v, %v; want the moved checkout", leftovers, err)
+	}
+	stuck = leftovers[0]
+	if _, err := os.Stat(saved.worktree); !os.IsNotExist(err) {
+		t.Fatalf("the checkout is still at its path after the stopped delete: %v", err)
+	}
+	if err := os.Chmod(stuck, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if deleted := deleteThroughAttn(t, app, saved.worktree); !deleted.Success {
+		t.Fatalf("retrying the delete: %s", protocol.Deref(deleted.Error))
+	}
+	if leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(saved.worktree), "."+filepath.Base(saved.worktree)+".attn-*")); len(leftovers) != 0 {
+		t.Errorf("the finished delete left %v", leftovers)
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 1 {
+		t.Fatalf("saved checkout refs after the finished delete = %v, want one", refs)
+	}
+	if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)}); err != nil {
+		t.Fatalf("reopen after the finished delete: %v", err)
+	}
+	if resumed := w.Launched(saved.session); resumed.Cwd != saved.cwd {
+		t.Errorf("resumed in %s, want %s", resumed.Cwd, saved.cwd)
 	}
 }

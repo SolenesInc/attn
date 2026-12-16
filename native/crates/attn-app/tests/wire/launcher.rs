@@ -580,26 +580,16 @@ fn mod_enter_opens_a_terminal_in_the_main_checkout_or_a_new_worktree_and_remembe
 }
 
 #[test]
-fn deleting_a_worktree_asks_first_hears_only_y_or_n_offers_force_and_keeps_the_rows_place() {
+fn deleting_a_worktree_asks_first_hears_only_y_or_n_never_forces_and_keeps_the_rows_place() {
     let mut world = open("main_repo");
     open_where(&mut world);
     type_path(&mut world, "new-session", "feature");
     world.daemon.on("delete_worktree", |r| {
         let path = r["path"].as_str().unwrap().to_owned();
-        message(if r["force"] == true {
-            DeleteWorktreeResultMessage {
-                success: true,
-                path: path.clone(),
-                ..DeleteWorktreeResultMessage::new()
-            }
-        } else {
-            DeleteWorktreeResultMessage {
-                success: false,
-                forceable: Some(true),
-                error: Some("dirty worktree".into()),
-                path: path.clone(),
-                ..DeleteWorktreeResultMessage::new()
-            }
+        message(DeleteWorktreeResultMessage {
+            success: true,
+            path,
+            ..DeleteWorktreeResultMessage::new()
         })
     });
 
@@ -641,15 +631,6 @@ fn deleting_a_worktree_asks_first_hears_only_y_or_n_offers_force_and_keeps_the_r
 
     chord(&mut world, "mod+backspace");
     letter(&mut world, "y");
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("new-session.where.row.3"))
-            .description
-            .as_deref(),
-        Some("Force delete local worktree and branch? (y/n)")
-    );
-    letter(&mut world, "y");
 
     let deletes: Vec<(String, Value)> = world
         .daemon
@@ -657,10 +638,7 @@ fn deleting_a_worktree_asks_first_hears_only_y_or_n_offers_force_and_keeps_the_r
         .iter()
         .map(|r| (r["path"].as_str().unwrap().to_owned(), r["force"].clone()))
         .collect();
-    assert_eq!(
-        deletes,
-        [(TREE.into(), Value::Null), (TREE.into(), Value::Bool(true))]
-    );
+    assert_eq!(deletes, [(TREE.into(), Value::Null)]);
     assert_eq!(options(&world, "new-session.where.row.").len(), 3);
     assert_eq!(
         selected(&world, "new-session.where.row.").as_deref(),

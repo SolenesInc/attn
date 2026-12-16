@@ -397,14 +397,13 @@ func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *la
 		return
 	}
 	err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(protection foregroundCleanupProtection) error {
-		wt := &store.Worktree{Path: path, MainRepo: worktree.MainRepo}
-		if worktree.BranchMadeAt != "" && d.branchCommit(protection.Context(), worktree.MainRepo, worktree.Branch) == worktree.BranchMadeAt {
-			wt.Branch = worktree.Branch
-		} else if worktree.Branch != "" {
+		wt := &store.Worktree{Path: path, MainRepo: worktree.MainRepo, Branch: worktree.Branch}
+		branchMade := worktree.BranchMadeAt != "" && d.branchCommit(protection.Context(), worktree.MainRepo, worktree.Branch) == worktree.BranchMadeAt
+		if !branchMade && worktree.Branch != "" {
 			d.logf("launch %s: kept the branch %s, which the launch did not make or which moved since", id, worktree.Branch)
 		}
-		opts := deleteWorktreeOptions{Force: true, RemovalAction: "removed", RemovalReason: "its launch was dropped before its session started"}
-		if failure := d.removeWorktreeCheckout(protection, wt, opts); failure != nil {
+		opts := deleteWorktreeOptions{RemovalAction: "removed", RemovalReason: "its launch was dropped before its session started"}
+		if failure := d.disposeUnstartedLaunch(protection, wt, branchMade, opts); failure != nil {
 			return failure.err
 		}
 		d.recordWorktreeRemoval(wt, opts, time.Now())

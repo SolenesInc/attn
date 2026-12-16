@@ -138,7 +138,6 @@ pub(crate) enum Showing {
 
 pub(crate) struct Deletion {
     pub(crate) path: String,
-    pub(crate) force: bool,
 }
 
 /// Why the launcher could not do what was asked, and what made it so.
@@ -1827,7 +1826,7 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
             if let Some(WhereRow::Existing { path, .. }) =
                 selected.and_then(|i| choosing.as_ref()?.get(i)).cloned()
             {
-                launcher.deletion = Some(Deletion { path, force: false });
+                launcher.deletion = Some(Deletion { path });
             }
             true
         }
@@ -2755,8 +2754,7 @@ fn cancel_deletion(state: &mut State, which: Which) {
     }
 }
 
-/// Deletes the worktree the user confirmed, on the repository's machine; a refusal that force
-/// would get past asks again.
+/// Deletes the worktree the user confirmed, on the repository's machine.
 fn delete_worktree(state: &mut State, which: Which, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher_mut(which) else {
         return;
@@ -2764,7 +2762,7 @@ fn delete_worktree(state: &mut State, which: Which, tx: &mut Tx) {
     let Some(deletion) = &launcher.deletion else {
         return;
     };
-    let (path, force, opening) = (deletion.path.clone(), deletion.force, launcher.opening);
+    let (path, opening) = (deletion.path.clone(), launcher.opening);
     let host = launcher.place.as_ref().and_then(|p| p.host.clone());
     launcher.busy = true;
     launcher.problem = None;
@@ -2772,7 +2770,6 @@ fn delete_worktree(state: &mut State, which: Which, tx: &mut Tx) {
     state.ask(
         |id| DeleteWorktreeMessage {
             path: asked,
-            force: force.then_some(true),
             host,
             request_id: Some(id),
             ..DeleteWorktreeMessage::new()
@@ -2796,7 +2793,6 @@ fn delete_worktree(state: &mut State, which: Which, tx: &mut Tx) {
                     }
                 }
                 other => {
-                    let forceable = other.as_ref().and_then(|r| r.forceable) == Some(true);
                     launcher.problem = Some(
                         other
                             .and_then(|r| r.error)
@@ -2804,10 +2800,7 @@ fn delete_worktree(state: &mut State, which: Which, tx: &mut Tx) {
                             .unwrap_or_else(|| "Failed to delete worktree".into())
                             .into(),
                     );
-                    launcher.deletion = match launcher.deletion.take() {
-                        Some(d) if !d.force && forceable => Some(Deletion { force: true, ..d }),
-                        _ => None,
-                    };
+                    launcher.deletion = None;
                 }
             }
         },

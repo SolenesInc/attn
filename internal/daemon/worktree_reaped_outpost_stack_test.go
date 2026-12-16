@@ -80,7 +80,7 @@ func TestAnOpenSeedKeepsItsOutpostBranchAfterRecoveryReapsItsTender(t *testing.T
 	}
 
 	deleted := testworld.Request(app, protocol.DeleteWorktreeMessage{
-		Cmd: protocol.CmdDeleteWorktree, Path: checkout, Host: protocol.Ptr(pair.Host), Force: protocol.Ptr(true),
+		Cmd: protocol.CmdDeleteWorktree, Path: checkout, Host: protocol.Ptr(pair.Host),
 	}, protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == checkout })
 	if !deleted.Success {
 		t.Fatalf("delete the outpost's worktree: %s", protocol.Deref(deleted.Error))

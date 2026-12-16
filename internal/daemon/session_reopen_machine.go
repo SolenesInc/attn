@@ -8,6 +8,7 @@ import (
 	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/store"
 )
 
 func (d *Daemon) newMachineReopenVerdict(target protocol.ReopenTarget) sessionReopenVerdict {
@@ -21,6 +22,14 @@ func (d *Daemon) newMachineReopenVerdict(target protocol.ReopenTarget) sessionRe
 }
 
 func (d *Daemon) inspectReopenHere(ctx context.Context, msg protocol.ReopenInspectMessage) (protocol.ReopenInspection, error) {
+	verdict, err := d.decideReopenHere(ctx, msg)
+	if err != nil {
+		return protocol.ReopenInspection{}, err
+	}
+	return protocol.ReopenInspection{Verdict: *verdict.toProtocol(), RecreatePath: verdict.RecreatePath, Remote: verdict.Inspection.Remote, StaleRegistration: verdict.Inspection.StaleRegistration}, nil
+}
+
+func (d *Daemon) decideReopenHere(ctx context.Context, msg protocol.ReopenInspectMessage) (sessionReopenVerdict, error) {
 	verdict := d.newMachineReopenVerdict(msg.Target)
 	verdict.BranchMerged = msg.BranchMerged
 	if strings.TrimSpace(msg.Target.Cwd) != "" {
@@ -40,10 +49,8 @@ func (d *Daemon) inspectReopenHere(ctx context.Context, msg protocol.ReopenInspe
 			}
 		}
 	}
-	if err := d.decideReopenPlace(ctx, &verdict, msg.HasLaunchIntent, d.scheduledReopenGit()); err != nil {
-		return protocol.ReopenInspection{}, err
-	}
-	return protocol.ReopenInspection{Verdict: *verdict.toProtocol(), RecreatePath: verdict.RecreatePath, Remote: verdict.Inspection.Remote, StaleRegistration: verdict.Inspection.StaleRegistration}, nil
+	err := d.decideReopenPlace(ctx, &verdict, msg.HasLaunchIntent, d.scheduledReopenGit())
+	return verdict, err
 }
 
 func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWorktreeMessage) (protocol.ReopenWorktreeResult, error) {
@@ -52,22 +59,33 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 	verdict.Inspection = branchInspection{Remote: msg.Remote, StaleRegistration: msg.StaleRegistration}
 	var result protocol.ReopenWorktreeResult
 	err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(ctx, func(protection foregroundCleanupProtection) error {
+		var saved *store.SavedCheckout
 		if msg.Action == protocol.SessionReopenActionReopen {
-			inspection, err := d.inspectReopenHere(protection.Context(), protocol.ReopenInspectMessage{Target: msg.Target, HasLaunchIntent: true})
+			decided, err := d.decideReopenHere(protection.Context(), protocol.ReopenInspectMessage{Target: msg.Target, HasLaunchIntent: true})
 			if err != nil {
 				return err
 			}
-			if inspection.Verdict.DirectoryState == directoryPresent {
+			if decided.DirectoryState == directoryPresent {
 				result = protocol.ReopenWorktreeResult{Cwd: msg.Target.Cwd}
 				return nil
 			}
-			if !inspection.Verdict.Reopenable || inspection.Verdict.DirectoryState != directoryMissing {
-				return fmt.Errorf("the worktree of session %s cannot come back: %s", msg.Target.SessionID, protocol.Deref(inspection.Verdict.Reason))
+			if !decided.Reopenable || decided.DirectoryState != directoryMissing {
+				return fmt.Errorf("the worktree of session %s cannot come back: %s", msg.Target.SessionID, decided.Reason)
 			}
-			verdict.RecreatePath, verdict.Inspection.StaleRegistration = inspection.RecreatePath, inspection.StaleRegistration
+			verdict.RecreatePath, verdict.Inspection.StaleRegistration, saved = decided.RecreatePath, decided.Inspection.StaleRegistration, decided.saved
+		} else if decided, err := d.decideReopenHere(protection.Context(), protocol.ReopenInspectMessage{Target: msg.Target, HasLaunchIntent: true}); err != nil {
+			return err
+		} else if decided.saved != nil || !decided.offers(msg.Action) {
+			return fmt.Errorf("the worktree of session %s cannot come back with %s: %s", msg.Target.SessionID, msg.Action, decided.Reason)
 		}
 		verdict.Execution.RepositorySubdir = subdirWithin(verdict.RecreatePath, verdict.Execution.Cwd)
-		path, err := d.recreateReopenWorktreeProtected(protection, &verdict, msg.Action)
+		var path string
+		var err error
+		if saved != nil {
+			path, err = saved.Path, d.restoreSavedCheckout(protection, *saved)
+		} else {
+			path, err = d.recreateReopenWorktreeProtected(protection, &verdict, msg.Action)
+		}
 		if err != nil {
 			return err
 		}

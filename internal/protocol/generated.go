@@ -5711,9 +5711,6 @@ type DeleteWorktreeMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
-	// Force corresponds to the JSON schema field "force".
-	Force *bool `json:"force,omitempty,omitzero"`
-
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`
 
@@ -5730,9 +5727,6 @@ type DeleteWorktreeResultMessage struct {
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
-
-	// Forceable corresponds to the JSON schema field "forceable".
-	Forceable *bool `json:"forceable,omitempty,omitzero"`
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
