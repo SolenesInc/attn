@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: a chat's left harness could report idle or take the chat back after a switch",
+  "at": "2026-12-16T18:41:23.521Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49864981884"
+}
