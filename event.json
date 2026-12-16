@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Colors in SVG style attributes are silently dropped: drawn solid black with no error",
+  "at": "2026-12-16T13:42:20.853Z",
+  "detail": "Commit 1cca6183a (seed s-5eam5z), reported by review-main pass 83 reviewer s-521jmx, confirmed by a fresh verifier.\n\ninternal/crew/icon_svg.go:34-43 and :135.\nTrigger: <circle style=\"fill:#ff8800\">, as Inkscape writes and agents sometimes do: accepted, drawn solid black in the app and on the phone, with no error. style=\"fill:none;stroke:...\" also changes the shape; <stop style=\"stop-color:...\"> gradients go black. docs/guide/reference/crew.md:179 says attn draws it in its own colors.\nFix needs: turn allowed style declarations into attributes with the same url() check, or refuse the SVG with a clear message. Add a wire case.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/crew/icon_svg.go",
+    "line": 34
+  },
+  "culprit": "1cca6183a7cd9ac1c27b000b38e47999157deaa5"
+}
