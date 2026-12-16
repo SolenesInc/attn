@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A text-only SVG crew icon is accepted, stored as an empty svg and replaces the member's icon with a blank",
+  "at": "2026-12-16T16:02:24.593Z",
+  "detail": "Commit 1cca6183a (seed s-5eam5z), reported by review-main pass 83 reviewer s-nb7sxj (N2), confirmed by a fresh subagent; still present on main after the fixes f257439f9, 657d847c1 and df6cd854d.\n\n**3. 1cca6183a, P1, outside my unit (N1's commit): a text-only SVG becomes a blank icon**\n- **Trigger:** an SVG such as `<text y=\".9em\" font-size=\"90\">🦉</text>`.\n- **Effect:** `crew set` succeeds, stores an empty `<svg>` and replaces the member's icon. The mark is blank in the app and on the phone.\n- **Where:** `internal/crew/icon_svg.go:28,99` and `internal/daemon/crew_start.go:590`.\n- **Latest main:** still there (measured: no error, 0 opaque pixels).\n- **Fix:** refuse `<text>` and say to convert it to paths, or refuse a drawing with no visible pixels. Add one wire case.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/crew/icon_svg.go",
+    "line": 99
+  },
+  "culprit": "1cca6183a7cd9ac1c27b000b38e47999157deaa5"
+}
