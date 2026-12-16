@@ -439,7 +439,11 @@ func (c *Client) populateCheckout(ctx context.Context, root string, gen generati
 			return err
 		}
 	}
-	if sparseIndex, _ := c.outputWithEnv(ctx, OpMetadata, root, nil, nil, "config", "--bool", "index.sparse"); strings.TrimSpace(string(sparseIndex)) == "true" {
+	enabled := func(key string) bool {
+		out, _ := c.outputWithEnv(ctx, OpMetadata, root, nil, nil, "config", "--bool", key)
+		return strings.TrimSpace(string(out)) == "true"
+	}
+	if enabled("core.sparseCheckout") && enabled("index.sparse") {
 		if _, err := c.outputWithEnv(ctx, OpWorktree, root, nil, nil, "sparse-checkout", "reapply"); err != nil {
 			return err
 		}

@@ -204,6 +204,10 @@ func TestSavedCheckoutRoundTripsThroughRemovalAndGC(t *testing.T) {
 			runGit(fx.t, fx.wt, "sparse-checkout", "set", "a")
 			fx.write(fx.wt, "a/text.txt", "sparse index edit\n")
 		}},
+		{name: "index.sparse in the repository without a sparse checkout", prepare: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.main, "config", "index.sparse", "true")
+			fx.write(fx.wt, "a/text.txt", "edit\n")
+		}},
 		{name: "main checkout has its own setup", prepare: func(fx *checkoutFixture) {
 			runGit(fx.t, fx.main, "config", "extensions.worktreeConfig", "true")
 			runGit(fx.t, fx.main, "config", "--worktree", "user.email", "main@example.com")
