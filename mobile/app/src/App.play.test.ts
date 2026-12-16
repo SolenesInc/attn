@@ -8,6 +8,7 @@ import type { CrewMemberBetweenSessions, QueueSession } from 'attn-phone-core/qu
 import { Effect } from 'effect'
 import type { PushToken } from 'attn-phone-core/push'
 import { notificationsOff } from './Phone'
+import { roleIcons } from './roleIcons.generated'
 import {
   linux,
   minutesAgo,
@@ -93,9 +94,15 @@ const member = (
   chief,
 })
 
-const betweenSessions = (crewMember: string, name: string, chief = false): CrewMemberBetweenSessions => ({
+const betweenSessions = (
+  crewMember: string,
+  name: string,
+  chief = false,
+  icon: string | null = null,
+): CrewMemberBetweenSessions => ({
   crewMember,
   name,
+  icon,
   chief,
 })
 
@@ -147,6 +154,31 @@ describe('a queue row shows what its session does', () => {
           'Gardener',
         ])
         yield* w.expect(role('image', 'Gardener')).toHaveText('G')
+      }),
+    ),
+  )
+})
+
+describe('a crew row shows the icon its member was given', () => {
+  it.effect('draws an emoji as text, a named icon as its image, and the crew sun by default', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).sessions(
+          [
+            { ...member('c', 'chief', 'Chief', 'working', null, true), crewMemberIcon: '🦉' },
+            { ...member('k', 'keel', 'Keel', 'working'), crewMemberIcon: 'bug' },
+          ],
+          [betweenSessions('alder', 'Alder', false, 'spark'), betweenSessions('fern', 'Fern')],
+        )
+        const sources = Effect.map(w.all(role('image')), (nodes) =>
+          nodes.map((node) => {
+            const source = node.props?.['source'] as { uri: string } | undefined
+            if (source === undefined) return Locator.textOf(node as never)
+            const named = Object.entries(roleIcons).find(([, icon]) => icon.uri === source.uri)
+            return named?.[0] ?? 'unknown'
+          }),
+        )
+        assert.deepStrictEqual(yield* sources, ['🦉', 'spark', 'crew', 'bug'])
       }),
     ),
   )

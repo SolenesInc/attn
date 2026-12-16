@@ -82,6 +82,7 @@ export const QueueSession = Schema.Struct({
   terminalId: Schema.NullOr(Schema.String),
   crewMember: Schema.NullOr(Schema.String),
   crewMemberName: Schema.NullOr(Schema.String),
+  crewMemberIcon: Schema.NullOr(Schema.String),
   chief: Schema.Boolean,
   delegationRole: Schema.NullOr(DelegationRole),
   launch: Schema.NullOr(SessionLaunch),
@@ -94,6 +95,7 @@ export type QueueSession = typeof QueueSession.Type
 export const CrewMemberBetweenSessions = Schema.Struct({
   crewMember: Schema.String,
   name: Schema.String,
+  icon: Schema.NullOr(Schema.String),
   chief: Schema.Boolean,
 })
 export type CrewMemberBetweenSessions = typeof CrewMemberBetweenSessions.Type
@@ -131,6 +133,7 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
   terminalId: session.terminal_id ?? null,
   crewMember: session.crew_member ?? null,
   crewMemberName: session.crew_member_name ?? null,
+  crewMemberIcon: session.crew_member_icon ?? null,
   chief: session.chief ?? false,
   delegationRole: session.delegation_role
     ? {
@@ -162,6 +165,7 @@ export const fromHomeGatewayCrewMemberBetweenSessions = (
 ): CrewMemberBetweenSessions => ({
   crewMember: member.crew_member,
   name: member.crew_member_name,
+  icon: member.crew_member_icon ?? null,
   chief: member.chief ?? false,
 })
 

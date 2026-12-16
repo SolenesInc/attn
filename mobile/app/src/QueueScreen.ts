@@ -100,7 +100,10 @@ const SessionEntry = (h: H, palette: Palette, row: SessionRow, now: number, titl
       MarkedTitle(
         h,
         palette,
-        roleMark(session.crewMember !== null || session.chief, session.delegationRole),
+        roleMark(
+          session.crewMember !== null || session.chief ? { icon: session.crewMemberIcon } : null,
+          session.delegationRole,
+        ),
         row.live,
         Title(
           h,
@@ -151,7 +154,7 @@ const BetweenSessionsEntry = (
       MarkedTitle(
         h,
         palette,
-        roleMark(true, null),
+        roleMark({ icon: row.member.icon }, null),
         row.live,
         Title(h, palette, row.live ? palette.muted : palette.offline, row.member.name, row.member.chief),
       ),

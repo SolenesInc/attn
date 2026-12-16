@@ -86,6 +86,7 @@ export const session = (
   terminalId: null,
   crewMember: null,
   crewMemberName: null,
+  crewMemberIcon: null,
   chief: false,
   delegationRole: null,
   launch: null,
@@ -207,6 +208,7 @@ const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
   ...(session.terminalId === null ? {} : { terminal_id: session.terminalId }),
   ...(session.crewMember === null ? {} : { crew_member: session.crewMember }),
   ...(session.crewMemberName === null ? {} : { crew_member_name: session.crewMemberName }),
+  ...(session.crewMemberIcon === null ? {} : { crew_member_icon: session.crewMemberIcon }),
   ...(session.chief ? { chief: true } : {}),
   ...(session.delegationRole === null
     ? {}
@@ -241,6 +243,7 @@ const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
 const gatewayMember = (member: CrewMemberBetweenSessions): HomeGatewayCrewMemberBetweenSessions => ({
   crew_member: member.crewMember,
   crew_member_name: member.name,
+  ...(member.icon === null ? {} : { crew_member_icon: member.icon }),
   ...(member.chief ? { chief: true } : {}),
 })
 
