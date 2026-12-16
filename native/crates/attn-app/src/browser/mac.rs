@@ -238,6 +238,9 @@ impl WebKitHost {
             let store =
                 WKWebsiteDataStore::dataStoreForIdentifier(&NSUUID::from_bytes(DATA_STORE_ID), mtm);
             config.setWebsiteDataStore(&store);
+            config
+                .preferences()
+                .setJavaScriptCanOpenWindowsAutomatically(false);
             let scripts = config.userContentController();
             let runtime =
                 WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
