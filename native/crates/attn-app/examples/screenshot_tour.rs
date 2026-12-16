@@ -5639,6 +5639,33 @@ fn settings_phones(dark: bool) {
     );
 }
 
+/// Phones on, with the profile's agents narrowed to the Chief and crew and Builders.
+fn settings_phones_rules(dark: bool) {
+    let mut world = settings_world(
+        dark,
+        "phones",
+        "phones",
+        &[
+            ("phone_access_enabled", "true"),
+            ("phone_push.roles", "crew,builder"),
+            ("phone_push.asks_always", "on"),
+        ],
+        |_| {},
+        |daemon| {
+            daemon.on("phones_get", |_: &Request| {
+                message(PhonesUpdatedMessage {
+                    link: PhoneLink {
+                        state: "connected".into(),
+                        ..PhoneLink::default()
+                    },
+                    ..PhonesUpdatedMessage::new()
+                })
+            });
+        },
+    );
+    snap(&mut world, "settings-phones-rules", dark);
+}
+
 /// A release app with a newer release out, and its Update to 0.14.0.
 fn settings_updates(dark: bool) {
     settings_section(
@@ -12162,6 +12189,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
             settings_section(dark, "experimental", "experimental", &[], |_| {})
         });
         scene("settings_phones", || settings_phones(dark));
+        scene("settings_phones_rules", || settings_phones_rules(dark));
         scene("settings_section", || {
             settings_section(dark, "plugins", "plugins", &[], |_| {})
         });
