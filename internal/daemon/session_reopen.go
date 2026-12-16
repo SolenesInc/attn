@@ -3,18 +3,21 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/garden"
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -587,11 +590,29 @@ func (d *Daemon) worktreeReturnRefusal(execution garden.Execution, conversation 
 	return "", nil
 }
 
+// outpostWorktreeReturnTripwire ends a return that an outpost stopped answering, so callers waiting
+// on it fail and retry. Receipt: on a laptop also running a test suite, restoring a saved checkout of
+// 100,000 files took 27 s and recreating it with git worktree add 35 s.
+const outpostWorktreeReturnTripwire = 15 * time.Minute
+
+const OutpostWorktreeReturnTimer stepclock.Name = "outpost-worktree-return"
+
 func (d *Daemon) returnToWorktree(ctx context.Context, back worktreeReturn) (protocol.ReopenWorktreeResult, error) {
 	return d.worktreeReturns().Do(ctx, back.target.SessionID, func(ctx context.Context) (protocol.ReopenWorktreeResult, error) {
-		return Call[protocol.ReopenWorktreeResult](ctx, d.router(), protocol.ReopenWorktreeMessage{
-			Cmd: protocol.CmdReopenWorktree, Host: back.host, Target: back.target, Action: protocol.SessionReopenActionReopen,
-		})
+		msg := protocol.ReopenWorktreeMessage{Cmd: protocol.CmdReopenWorktree, Host: back.host, Target: back.target, Action: protocol.SessionReopenActionReopen}
+		if back.host == "" {
+			return Call[protocol.ReopenWorktreeResult](ctx, d.router(), msg)
+		}
+		expired := fmt.Errorf("%s did not put back the worktree of session %s within %s", back.host, back.target.SessionID, outpostWorktreeReturnTripwire)
+		ctx, cancel := context.WithCancelCause(ctx)
+		defer cancel(nil)
+		deadline := d.clock.AfterFunc(OutpostWorktreeReturnTimer, outpostWorktreeReturnTripwire, func() { cancel(expired) })
+		defer deadline.Stop()
+		result, err := Call[protocol.ReopenWorktreeResult](ctx, d.router(), msg)
+		if err != nil && errors.Is(context.Cause(ctx), expired) {
+			return result, expired
+		}
+		return result, err
 	})
 }
 

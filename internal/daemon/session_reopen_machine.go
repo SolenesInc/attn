@@ -7,6 +7,7 @@ import (
 
 	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/garden"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 )
@@ -54,6 +55,7 @@ func (d *Daemon) decideReopenHere(ctx context.Context, msg protocol.ReopenInspec
 }
 
 func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWorktreeMessage) (protocol.ReopenWorktreeResult, error) {
+	pausepoint.At(pausepoint.WorktreeReturnStarting)
 	verdict := d.newMachineReopenVerdict(msg.Target)
 	verdict.RecreatePath = msg.RecreatePath
 	verdict.Inspection = branchInspection{Remote: msg.Remote, StaleRegistration: msg.StaleRegistration}

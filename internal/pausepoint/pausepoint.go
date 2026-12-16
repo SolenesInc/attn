@@ -44,6 +44,7 @@ const (
 	SavedCheckoutRestoring = "saved-checkout-restoring"
 	SavedCheckoutRestored  = "saved-checkout-restored"
 	SavedCheckoutsSettled  = "saved-checkouts-settled"
+	WorktreeReturnStarting = "worktree-return-starting"
 
 	DaemonEnrollmentLoaded         = "daemon-enrollment-loaded"
 	PRPollSaving                   = "pr-poll-saving"
