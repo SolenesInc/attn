@@ -111,6 +111,40 @@ func TestWordsGoingToAChatAsItSwitchesHarnessAreAnsweredOnceByTheHarnessPicked(t
 	}
 }
 
+func TestWordsSentAfterAPickedHarnessTookTheChatAreAnsweredByItWhenTheHarnessLeftEndsItsAgentLate(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
+	w.AwaitACPRead(acpPrompt)
+	idleRows(t, app, session, 0)
+
+	ended, handled := w.PauseAt(pausepoint.ACPAgentEnded), w.PassesOf(pausepoint.ACPAgentEndHandled)
+	requireTalked(t, "a pick of Codex's Astra", pickHarnessModel(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra"))
+	ended.Await()
+	switchTo(t, app, session, "model-2", fakeagent.Codex, "gpt-6.2-astra")
+
+	owed := w.PauseAt(pausepoint.ACPPromptOwed)
+	sending := sendToChat(t, app, session, "words-1", "model")
+	owed.Await()
+	ended.Release()
+	<-handled
+	listed, err := w.Client().Query("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range listed {
+		if string(s.ID) == session && s.State != protocol.SessionStateWorking {
+			t.Fatalf("while Codex holds the words the chat is %s, want working: Claude, whose agent ended after Codex took the chat, still speaks for it", s.State)
+		}
+	}
+	owed.Release()
+
+	rows := rowTexts(turnRows(t, app, session, sending))
+	if len(rows) < 2 || rows[len(rows)-2] != "user: model" || rows[len(rows)-1] != "assistant: on gpt-6.2-astra at low" {
+		t.Fatalf("the chat's rows are %q, want the words sent after the switch answered by Codex's Astra", rows)
+	}
+}
+
 func TestAPickOfAnotherHarnessDuringAReplyShowsAtOnceAndSwitchesWhenTheReplyEnds(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()

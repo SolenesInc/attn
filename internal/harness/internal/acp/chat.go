@@ -152,6 +152,8 @@ func (c *chat) run(agent acpconn.Agent) {
 	again, closing := c.again, c.closing
 	c.ending, c.again = false, false
 	c.mu.Unlock()
+	pausepoint.At(pausepoint.ACPAgentEnded)
+	defer pausepoint.At(pausepoint.ACPAgentEndHandled)
 	switch {
 	case closing:
 		c.remove(ctx)

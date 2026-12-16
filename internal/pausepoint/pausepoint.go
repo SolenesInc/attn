@@ -198,6 +198,8 @@ const (
 	OpenCodeServerAsking           = "opencode-server-asking"
 	OpenCodeServerIdle             = "opencode-server-idle"
 	ACPRunEndReported              = "acp-run-end-reported"
+	ACPAgentEnded                  = "acp-agent-ended"
+	ACPAgentEndHandled             = "acp-agent-end-handled"
 	ChatSwitchLeaving              = "chat-switch-leaving"
 	ChatSwitchParked               = "chat-switch-parked"
 	ChatSwitchSaved                = "chat-switch-saved"
