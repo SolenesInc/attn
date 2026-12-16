@@ -68,7 +68,7 @@ Preconditions:
 ## Contexts
 
 - **Linux**: `mod+alt+m` is Arrange, so the tile's chord adds Shift. A machine reads `/proc` for its vitals.
-- **macOS**: the vitals come from the kernel, and memory pressure is a level, not stall percentages. Record the tile in the macOS VM ([macOS VM](../../../../docs/internal/macos-vm.md)); `scripts/vm drive` takes the same keys, and `macvm exec` runs a guest load with its PIDs captured.
+- **macOS**: the vitals come from the kernel, and memory pressure is a level, not stall percentages. Record the tile in the macOS VM ([macOS VM](../../../../docs/internal/macos-vm.md)); `scripts/vm drive` takes the same keys, and `scripts/macvm exec` runs a guest load with its PIDs captured.
 - **Outposts**: each outpost answers for itself over its bridge; one that is not connected, or does not answer within 3 s, is `unreachable` and keeps its agent count.
 - **Performance and idle cost**: nothing samples a machine while nobody asks, and a hidden window asks nothing. While the tile shows, the window draws once per answer that changed; with only the Machines button, it draws only when a machine's name or health changes.
 - **Popped-out tile**: a Machines tile in its own window asks at the tile's rate while that window shows, whichever desktop is current. Its answers reach it through the main window, which draws nothing for them.

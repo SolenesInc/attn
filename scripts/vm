@@ -18,7 +18,7 @@ actions.
 
 Each agent gets its own instance by default, vm-<worktree name>-<hash>. --instance
 NAME, before or right after the command, selects another; a name another agent is
-using in the VM is refused, and so is one that has no owner. macvm ls shows every VM.
+using in the VM is refused, and so is one that has no owner. scripts/macvm ls shows every VM.
 EOF
     exit 2
 }
@@ -30,11 +30,11 @@ die() {
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
-command -v macvm >/dev/null || die "macvm is not on PATH; it comes from shell-config (run: shell-config apply)"
+macvm() { "$root/scripts/macvm" "$@"; }
 
 READY_LIMIT_SECONDS=600
 
-holder="$(macvm holder)" || die "macvm has no holder command; update it with: shell-config apply"
+holder="$(macvm holder)"
 
 default_instance() {
     local name
@@ -125,7 +125,7 @@ wait_ready() {
     local started=$SECONDS deadline=$((SECONDS + READY_LIMIT_SECONDS))
     until bridge ping 2>/dev/null | grep -q '"frontendReady": true'; do
         [ "$SECONDS" -lt "$deadline" ] ||
-            die "$app did not report frontendReady within ${READY_LIMIT_SECONDS}s (READY_LIMIT_SECONDS in scripts/vm); inspect it with: macvm exec cat .attn-$instance/daemon.log"
+            die "$app did not report frontendReady within ${READY_LIMIT_SECONDS}s (READY_LIMIT_SECONDS in scripts/vm); inspect it with: scripts/macvm exec cat .attn-$instance/daemon.log"
         sleep 2
     done
     echo "scripts/vm: $app ready after $((SECONDS - started))s" >&2

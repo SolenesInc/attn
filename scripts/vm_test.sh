@@ -57,7 +57,7 @@ printf '{"sourceFingerprint":"%s","wsPort":"%s"}\n' "$(bash scripts/source-finge
 echo "$instance" >>"$FAKE_BUILDS"
 FAKE
 
-cat >"$sandbox/bin/macvm" <<'FAKE'
+cat >"$checkout/scripts/macvm" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
 guest_run() {
@@ -101,7 +101,7 @@ install-app)
 *) exit 2 ;;
 esac
 FAKE
-chmod +x "$sandbox/bin/"*
+chmod +x "$sandbox/bin/"* "$checkout/scripts/macvm"
 export PATH="$sandbox/bin:$PATH" FAKE_GUEST="$guest" FAKE_BUILDS="$sandbox/builds"
 
 as() {

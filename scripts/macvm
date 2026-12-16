@@ -1,0 +1,691 @@
+#!/bin/bash
+# Shared, disposable macOS VMs on this Mac, for agents that open, drive, screenshot
+# or record Mac app windows without touching the user's screen, keyboard or pointer.
+# Each VM is a copy-on-write clone of a prepared base; nothing of this Mac goes in
+# (no shared folders, Keychain, tokens or signing identity).
+#
+#   macvm up [--alone]          get this agent a VM and print its name: join a running
+#                               VM with room, or start one, waiting for a free slot.
+#                               --alone gives a VM nobody else joins
+#   macvm down                  this agent is done; the VM stops when nobody needs it
+#   macvm ls                    every VM, its holders and when it will stop
+#   macvm holder                print this agent's holder key, stable across its calls
+#   macvm exec CMD [ARG...]     run in the guest's GUI session, from the guest home
+#                               (stdin passes through)
+#   macvm push GUEST_DIR SRC... copy files or folders into GUEST_DIR
+#   macvm pull GUEST_PATH DIR   copy a guest file or folder into DIR
+#   macvm install-app APP       install an .app, signed ad hoc, with Screen Recording,
+#                               Accessibility and input granted
+#   macvm stop VM               stop and delete VM now, whoever holds it
+#   macvm reap                  one reaper pass; a launchd job up installs runs it each minute
+#   macvm prepare               rebuild the base image (up does it when the image or
+#                               the guest setup changed)
+#
+# Guest paths are relative to the guest home, /Users/admin. In the guest,
+# `macvm-record APP_NAME SECONDS OUT.mp4 [FPS]` records an app's largest window,
+# one recording at a time per VM.
+#
+# A holder is one agent: its attn session, or outside attn its nearest ancestor
+# process that is not a shell. Limits are read from the environment, so they can
+# be shortened for a test; values take s, m or h.
+set -euo pipefail
+shopt -s nullglob
+
+export PATH="$HOME/.local/share/mise/shims:/opt/homebrew/bin:$PATH"
+
+IMAGE=ghcr.io/cirruslabs/macos-tahoe-base@sha256:65c3133a633fda8753cf1f71f2d55727792d534a2125b0032466563dcc8e58fd
+BASE=macvm-base
+PREFIX=macvm-
+# Apple's macOS license allows two macOS guests per Mac, and Virtualization.framework
+# refuses a third. Tart VMs started outside macvm hold slots too.
+SLOTS=2
+# Four attn instances, each with a session, left 69% of a 4 vCPU, 8 GB guest's
+# memory free and did not slow a recording.
+MAX_HOLDERS_PER_VM="${MAX_HOLDERS_PER_VM:-4}"
+# The guest agent answered 4 s after start on a quiet M5, 35 s under agent load,
+# 6 min 8 s for a fresh base and 13 min 10 s for a clone with the host at load
+# average 55.
+BOOT_LIMIT_SECONDS=1800
+# A warm VM is kept for at most what a fresh boot could cost: 13 min 10 s, above.
+WARM_LIMIT="${WARM_LIMIT:-15m}"
+# p90 of 19,726 pauses of at least a minute between session state changes, 30 days.
+QUIET_LIMIT="${QUIET_LIMIT:-60m}"
+# Over twice the 34 min Linux serial matrix scaled by the guest's 2.4x slower spawn.
+WORK_AGE_LIMIT="${WORK_AGE_LIMIT:-3h}"
+# About two full jobs, 12 min 13 s each measured at load 35.
+UP_WAIT_LIMIT="${UP_WAIT_LIMIT:-30m}"
+# `tart exec true` takes 146 ms and `attn list --json` 26 ms; only a hung guest or
+# daemon reaches this.
+PROBE_LIMIT_SECONDS=120
+STOPS_KEPT=200
+DISPLAY_SIZE=1920x1200
+VMS="$HOME/.tart/vms"
+LOCK="$HOME/.tart/macvm.lock"
+STOPS="$HOME/.local/state/macvm/stops.log"
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+HERE="$(dirname "$SELF")/macvm.d"
+REAPER_LABEL=dev.attn.macvm-reap
+REAPER_HOME="$HOME/.local/share/attn/macvm"
+NO_ROOM=3
+
+die() {
+    printf 'macvm: %s\n' "$*" >&2
+    exit 1
+}
+usage() {
+    sed -n 6,26p "$SELF" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+}
+
+command -v tart >/dev/null || die "tart is not on PATH; install it: brew install cirruslabs/cli/tart"
+command -v jq >/dev/null || die "jq is not on PATH; install it: brew install jq"
+
+seconds() {
+    case "$1" in
+    *s) echo "${1%s}" ;;
+    *m) echo "$((${1%m} * 60))" ;;
+    *h) echo "$((${1%h} * 3600))" ;;
+    *) die "limit '$1' must end in s, m or h" ;;
+    esac
+}
+span() { if [ "$1" -lt 120 ]; then echo "${1}s"; else echo "$(($1 / 60))m"; fi; }
+within() { /usr/bin/perl -e 'alarm shift; exec @ARGV or die "cannot run $ARGV[0]: $!\n"' "$@"; }
+
+exists() { [ -d "$VMS/$1" ]; }
+running_vms() { tart list --format json | jq -r '.[] | select(.Source == "local" and .Running) | .Name'; }
+is_running() { running_vms | grep -qx "$1"; }
+slots_used() { printf '%s' "$1" | grep -c . || true; }
+is_clone() { [[ "$1" == "$PREFIX"* ]] && [ "$1" != "$BASE" ]; }
+clones() {
+    local dir name
+    for dir in "$VMS/$PREFIX"*; do
+        name="$(basename "$dir")"
+        if is_clone "$name"; then echo "$name"; fi
+    done
+}
+claim_files() {
+    local file
+    for file in "$VMS/$1/macvm-claims/"*; do echo "$file"; done
+}
+claim_count() { claim_files "$1" | grep -c . || true; }
+claim_field() { sed -n "s/^$2=//p" "$1"; }
+
+in_vm() { tart exec "$1" /usr/bin/env PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin "${@:2}"; }
+in_vm_stdin() { tart exec -i "$1" /usr/bin/env PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin "${@:2}"; }
+
+pid_start() { LC_ALL=C date -j -f '%a %b %e %T %Y' "$(LC_ALL=C ps -o lstart= -p "$1" | sed 's/^ *//;s/ *$//')" +%s 2>/dev/null || true; }
+
+identify_holder() {
+    local session="" pid comm parent
+    if [ "${ATTN_INSIDE_APP:-}" = 1 ]; then session="$(attn presence --session-id 2>/dev/null || true)"; fi
+    if [ -n "$session" ]; then
+        HOLDER_KEY="attn-$session"
+        HOLDER="attn:$session"
+        HOLDER_ATTN_BIN="${ATTN_WRAPPER_PATH:-$(command -v attn)}"
+        HOLDER_ATTN_INSTANCE="${ATTN_INSTANCE:-}"
+        HOLDER_PID_START=""
+    else
+        pid="$PPID"
+        while [ "$pid" -gt 1 ]; do
+            read -r parent comm < <(ps -o ppid=,comm= -p "$pid") || break
+            comm="$(basename "${comm#-}")"
+            case "$comm" in
+            bash | zsh | sh | fish | dash | ksh | tcsh | csh) pid="$parent" ;;
+            *) break ;;
+            esac
+        done
+        if [ "$pid" -le 1 ]; then pid="$PPID"; fi
+        HOLDER_PID_START="$(pid_start "$pid")"
+        HOLDER_KEY="pid-$pid-$HOLDER_PID_START"
+        HOLDER="pid:$pid"
+        HOLDER_ATTN_BIN=""
+        HOLDER_ATTN_INSTANCE=""
+    fi
+    export HOLDER_KEY HOLDER HOLDER_ATTN_BIN HOLDER_ATTN_INSTANCE HOLDER_PID_START
+}
+
+held_vm() {
+    local file
+    for file in "$VMS"/*/macvm-claims/"$HOLDER_KEY"; do
+        basename "$(dirname "$(dirname "$file")")"
+        return
+    done
+}
+
+write_claim() {
+    local vm="$1"
+    mkdir -p "$VMS/$vm/macvm-claims"
+    {
+        echo "holder=$HOLDER"
+        echo "attn_bin=$HOLDER_ATTN_BIN"
+        echo "attn_instance=$HOLDER_ATTN_INSTANCE"
+        echo "pid_start=$HOLDER_PID_START"
+        echo "label=${MACVM_LABEL:-$PWD}"
+        echo "since=$(date +%s)"
+    } >"$VMS/$vm/macvm-claims/$HOLDER_KEY"
+    touch "$VMS/$vm/macvm-quiet-since"
+}
+
+last_stop_of() {
+    [ -f "$STOPS" ] || return 0
+    grep -F "$1" "$STOPS" | tail -1 | awk -F'\t' '{printf "%s was stopped at %s: %s.", $2, $1, $4}'
+}
+
+require_held() {
+    local vm stop
+    vm="$(held_vm)"
+    if [ -n "$vm" ] && is_running "$vm"; then
+        printf '%s' "$vm"
+        return
+    fi
+    stop="$(last_stop_of "$HOLDER_KEY")"
+    die "this session holds no VM.${stop:+ $stop} Run: macvm up"
+}
+
+start_vm() {
+    local vm="$1" pid deadline
+    echo "macvm: booting $vm; seconds when this Mac is quiet, minutes when it is busy" >&2
+    /usr/bin/perl -MPOSIX -e 'setsid(); exec @ARGV' nohup tart run --no-graphics "$vm" >"$VMS/$vm/macvm-run.log" 2>&1 3>&- &
+    pid=$!
+    deadline=$((SECONDS + BOOT_LIMIT_SECONDS))
+    until is_running "$vm"; do
+        kill -0 "$pid" 2>/dev/null || die "$vm stopped while booting: $(tail -3 "$VMS/$vm/macvm-run.log")"
+        [ "$SECONDS" -lt "$deadline" ] ||
+            die "tart did not list $vm as running within ${BOOT_LIMIT_SECONDS}s (BOOT_LIMIT_SECONDS in $SELF); see $VMS/$vm/macvm-run.log"
+        sleep 1
+    done
+}
+
+wait_guest() {
+    local vm="$1" deadline
+    deadline=$((SECONDS + BOOT_LIMIT_SECONDS))
+    until tart exec "$vm" /usr/bin/true 2>/dev/null; do
+        is_running "$vm" || die "$vm stopped while booting: $(tail -3 "$VMS/$vm/macvm-run.log" 2>/dev/null)"
+        [ "$SECONDS" -lt "$deadline" ] ||
+            die "$vm's guest agent did not answer within ${BOOT_LIMIT_SECONDS}s (BOOT_LIMIT_SECONDS in $SELF); see $VMS/$vm/macvm-run.log, then free it: macvm stop $vm"
+        sleep 1
+    done
+}
+
+set_display_once() {
+    local vm="$1"
+    [ ! -f "$VMS/$vm/macvm-display-set" ] || return 0
+    in_vm "$vm" macvm-display "$DISPLAY_SIZE" 2x >/dev/null
+    touch "$VMS/$vm/macvm-display-set"
+}
+
+base_recipe() { printf '%s %s\n' "$IMAGE" "$(cat "$HERE/guest.sh" "$HERE/display.swift" "$HERE/record.swift" | shasum -a 256 | cut -c1-16)"; }
+base_is_current() { [ "$(cat "$VMS/$BASE/macvm-base-recipe" 2>/dev/null)" = "$(base_recipe)" ]; }
+
+prepare_base() {
+    local tools tool
+    tools="$(mktemp -d)"
+    for tool in display record; do /usr/bin/swiftc -O "$HERE/$tool.swift" -o "$tools/macvm-$tool"; done
+    if exists "$BASE"; then tart delete "$BASE"; fi
+    tart clone "$IMAGE" "$BASE"
+    tart set "$BASE" --display "$DISPLAY_SIZE"
+    touch "$VMS/$BASE/macvm-preparing"
+    start_vm "$BASE"
+    wait_guest "$BASE"
+    tar cf - -C "$tools" macvm-display macvm-record |
+        in_vm_stdin "$BASE" sudo /bin/sh -c 'mkdir -p /usr/local/bin && tar xf - -C /usr/local/bin'
+    in_vm_stdin "$BASE" /bin/sh -s prepare <"$HERE/guest.sh"
+    tart stop "$BASE"
+    base_recipe >"$VMS/$BASE/macvm-base-recipe"
+    rm -f "$VMS/$BASE/macvm-preparing"
+    echo "macvm: base prepared from $IMAGE" >&2
+}
+
+fullest_vm_with_room() {
+    local running="$1" vm count best="" most=-1
+    while read -r vm; do
+        if [ -z "$vm" ] || ! is_clone "$vm" || [ -f "$VMS/$vm/macvm-alone" ]; then continue; fi
+        count="$(claim_count "$vm")"
+        if [ "$count" -lt "$MAX_HOLDERS_PER_VM" ] && [ "$count" -gt "$most" ]; then
+            best="$vm"
+            most="$count"
+        fi
+    done <<<"$running"
+    printf '%s' "$best"
+}
+
+lowest_free_name() {
+    local n=1
+    while exists "$PREFIX$n"; do n=$((n + 1)); done
+    printf '%s%d' "$PREFIX" "$n"
+}
+
+claim_step() {
+    local alone="$1" running vm
+    running="$(running_vms)"
+    vm="$(held_vm)"
+    if [ -n "$vm" ] && grep -qx "$vm" <<<"$running"; then
+        if [ "$alone" = 1 ] && [ ! -f "$VMS/$vm/macvm-alone" ]; then
+            die "this session holds $vm, which is shared. Run macvm down, then macvm up --alone"
+        fi
+        echo "$vm" >&3
+        return
+    fi
+    if [ -n "$vm" ]; then rm -f "$VMS/$vm/macvm-claims/$HOLDER_KEY"; fi
+    if [ "$alone" = 0 ]; then
+        vm="$(fullest_vm_with_room "$running")"
+        if [ -n "$vm" ]; then
+            write_claim "$vm"
+            echo "$vm" >&3
+            return
+        fi
+    fi
+    [ "$(slots_used "$running")" -lt "$SLOTS" ] || exit "$NO_ROOM"
+    base_is_current || prepare_base
+    vm="$(lowest_free_name)"
+    tart clone "$BASE" "$vm"
+    if [ "$alone" = 1 ]; then touch "$VMS/$vm/macvm-alone"; fi
+    write_claim "$vm"
+    start_vm "$vm"
+    echo "$vm" >&3
+}
+
+prepare_step() {
+    [ "$(slots_used "$(running_vms)")" -lt "$SLOTS" ] || exit "$NO_ROOM"
+    prepare_base
+}
+
+locked() { lockf -s "$LOCK" "$SELF" "$@"; }
+
+room_signature() {
+    running_vms
+    local vm
+    for vm in $(clones); do claim_files "$vm"; done
+}
+
+report_wait() {
+    printf 'macvm: no room (SLOTS=%d, MAX_HOLDERS_PER_VM=%d), waiting up to %s (UP_WAIT_LIMIT):\n' "$SLOTS" "$MAX_HOLDERS_PER_VM" "$UP_WAIT_LIMIT" >&2
+    show_vms >&2
+}
+
+fail_no_room() {
+    {
+        printf 'macvm: no VM with room after waiting %s (UP_WAIT_LIMIT=%s; SLOTS=%d, MAX_HOLDERS_PER_VM=%d).\n' "$UP_WAIT_LIMIT" "$UP_WAIT_LIMIT" "$SLOTS" "$MAX_HOLDERS_PER_VM"
+        show_vms
+        echo 'Free a VM with: macvm stop NAME (see macvm ls for who holds it), or wait longer by raising UP_WAIT_LIMIT.'
+    } >&2
+    exit 1
+}
+
+until_room() {
+    local deadline last="" now rc
+    deadline=$((SECONDS + $(seconds "$UP_WAIT_LIMIT")))
+    while true; do
+        rc=0
+        "$@" || rc=$?
+        [ "$rc" = "$NO_ROOM" ] || return "$rc"
+        [ "$SECONDS" -lt "$deadline" ] || fail_no_room
+        now="$(room_signature)"
+        if [ "$now" != "$last" ]; then
+            report_wait
+            last="$now"
+        fi
+        sleep 5
+    done
+}
+
+claim_into() {
+    CLAIMED="$(locked __claim "$1" 3>&1 1>&2)"
+}
+
+cmd_up() {
+    local alone=0
+    case "${1:-}" in
+    "") ;;
+    --alone) alone=1 ;;
+    *) usage ;;
+    esac
+    mkdir -p "$(dirname "$LOCK")"
+    identify_holder
+    CLAIMED=""
+    until_room claim_into "$alone"
+    wait_guest "$CLAIMED"
+    set_display_once "$CLAIMED"
+    printf '%s\n' "$CLAIMED"
+}
+
+cmd_down() {
+    local vm
+    identify_holder
+    vm="$(held_vm)"
+    if [ -z "$vm" ]; then
+        echo "macvm: this session holds no VM" >&2
+        return
+    fi
+    rm -f "$VMS/$vm/macvm-claims/$HOLDER_KEY"
+    echo "macvm: released $vm; it stops when nobody needs it, or now with: macvm stop $vm" >&2
+}
+
+log_stop() {
+    mkdir -p "$(dirname "$STOPS")"
+    printf '%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M')" "$1" "$2" "$3" >>"$STOPS"
+    tail -n "$STOPS_KEPT" "$STOPS" >"$STOPS.tmp"
+    mv "$STOPS.tmp" "$STOPS"
+}
+
+claim_keys() {
+    local file keys=""
+    for file in $(claim_files "$1"); do keys="$keys,$(basename "$file")"; done
+    keys="${keys#,}"
+    printf '%s' "${keys:--}"
+}
+
+stop_and_delete() {
+    local vm="$1" reason="$2" holders
+    holders="$(claim_keys "$vm")"
+    if is_running "$vm"; then tart stop "$vm" >/dev/null; fi
+    tart delete "$vm"
+    log_stop "$vm" "$holders" "$reason"
+    STOPPED_HOLDERS="$holders"
+}
+
+attn_list_of() { # bin instance -> path of the pass's cached `attn list --json`, empty when it did not answer
+    local file
+    file="$PROBES/$(printf '%s|%s' "$1" "$2" | cksum | cut -d' ' -f1)"
+    if [ ! -e "$file" ]; then
+        within "$PROBE_LIMIT_SECONDS" env -i HOME="$HOME" PATH="$PATH" ATTN_INSTANCE="$2" "$1" list --json >"$file" 2>/dev/null || : >"$file"
+    fi
+    if [ -s "$file" ]; then printf '%s' "$file"; fi
+}
+
+holder_state() { # claim file -> working, quiet or gone
+    local claim="$1" holder bin list state pid
+    holder="$(claim_field "$claim" holder)"
+    case "$holder" in
+    attn:*)
+        bin="$(claim_field "$claim" attn_bin)"
+        [ -x "$bin" ] || {
+            echo quiet
+            return
+        }
+        list="$(attn_list_of "$bin" "$(claim_field "$claim" attn_instance)")"
+        [ -n "$list" ] || {
+            echo quiet
+            return
+        }
+        state="$(jq -r --arg id "${holder#attn:}" '[.sessions[]? | select(.id == $id) | .state][0] // "gone"' "$list")"
+        case "$state" in
+        gone) echo gone ;;
+        working | launching | pending_approval | scheduled) echo working ;;
+        *) echo quiet ;;
+        esac
+        ;;
+    pid:*)
+        pid="${holder#pid:}"
+        if [ -n "$(claim_field "$claim" pid_start)" ] && [ "$(pid_start "$pid")" = "$(claim_field "$claim" pid_start)" ]; then echo quiet; else echo gone; fi
+        ;;
+    *) echo quiet ;;
+    esac
+}
+
+guest_work() { # vm -> prints the first process that counts as work; fails when there is none
+    local ps_out
+    ps_out="$(within "$PROBE_LIMIT_SECONDS" tart exec "$1" /bin/ps -axo pid=,ppid=,etime=,command= 2>/dev/null)" || return 1
+    printf '%s\n' "$ps_out" | awk -v limit="$(seconds "$WORK_AGE_LIMIT")" '
+        function age(t,    days, part, n) {
+            days = 0
+            if (index(t, "-")) { split(t, part, "-"); days = part[1]; t = part[2] }
+            n = split(t, part, ":")
+            return days * 86400 + (n == 3 ? part[1] * 3600 + part[2] * 60 + part[3] : part[1] * 60 + part[2])
+        }
+        {
+            parent[NR] = $2; etime[NR] = $3
+            line = $0; sub(/^ *[0-9]+ +[0-9]+ +[^ ]+ +/, "", line); cmd[NR] = line
+            if (line ~ /tart-guest-agent.*--run-agent/) agent[$1] = 1
+        }
+        END {
+            for (i = 1; i <= NR; i++) {
+                if (age(etime[i]) >= limit || cmd[i] ~ /^\/bin\/ps -axo/) continue
+                if (cmd[i] ~ /macvm-record/ || (parent[i] in agent)) { print cmd[i]; exit 0 }
+            }
+            exit 1
+        }'
+}
+
+# Sets KEEP (1 or 0) and WHY for a running clone, and HOLDER_LINES for macvm ls.
+# REMOVE_GONE=1 is the reaper's pass: it deletes claims of holders that no longer
+# exist and records that the VM is in use.
+judge() {
+    local vm="$1" claim state working="" live=0 work idle limit="" limit_text="" limit_seconds=0 name
+    HOLDER_LINES=""
+    for claim in $(claim_files "$vm"); do
+        state="$(holder_state "$claim")"
+        if [ "$state" = gone ] && [ "$REMOVE_GONE" = 1 ]; then
+            rm -f "$claim"
+            continue
+        fi
+        if [ "$state" != gone ]; then live=$((live + 1)); fi
+        if [ "$state" = working ]; then working="$(claim_field "$claim" holder)"; fi
+        HOLDER_LINES="$HOLDER_LINES$(printf '    %-46s %-8s %s' "$(claim_field "$claim" holder)" "$state" "$(claim_field "$claim" label)")"$'\n'
+    done
+    [ -e "$VMS/$vm/macvm-quiet-since" ] || touch "$VMS/$vm/macvm-quiet-since"
+    if [ -n "$working" ]; then
+        KEEP=1
+        WHY="in use: $working is working"
+    elif work="$(guest_work "$vm")"; then
+        KEEP=1
+        WHY="in use: guest is running $work"
+    else
+        idle=$(($(date +%s) - $(stat -f %m "$VMS/$vm/macvm-quiet-since")))
+        if [ "$live" -gt 0 ]; then
+            limit=QUIET_LIMIT
+            name="quiet $(span "$idle") with a quiet holder"
+        elif [ -f "$VMS/$vm/macvm-alone" ]; then
+            name="its --alone holder left"
+        else
+            limit=WARM_LIMIT
+            name="warm $(span "$idle") with no holder"
+        fi
+        if [ -n "$limit" ]; then
+            limit_text="${!limit}"
+            limit_seconds="$(seconds "$limit_text")"
+        fi
+        if [ "$idle" -lt "$limit_seconds" ]; then
+            KEEP=1
+            WHY="stops in $(span $((limit_seconds - idle))) unless used ($limit=$limit_text)"
+            return 0
+        fi
+        KEEP=0
+        WHY="$name${limit:+ ($limit=$limit_text)}"
+        return 0
+    fi
+    if [ "$REMOVE_GONE" = 1 ]; then touch "$VMS/$vm/macvm-quiet-since"; fi
+}
+
+reap_step() {
+    local vm running
+    PROBES="$(mktemp -d)"
+    trap 'rm -rf "$PROBES"' EXIT
+    REMOVE_GONE=1
+    running="$(running_vms)"
+    if [ -f "$VMS/$BASE/macvm-preparing" ]; then
+        if grep -qx "$BASE" <<<"$running"; then tart stop "$BASE" >/dev/null; fi
+        rm -f "$VMS/$BASE/macvm-preparing"
+        log_stop "$BASE" - "a macvm prepare died while the base was running"
+    fi
+    for vm in $(clones); do
+        if ! grep -qx "$vm" <<<"$running"; then
+            stop_and_delete "$vm" "found stopped by the reaper (Mac restart or failed boot)"
+            continue
+        fi
+        judge "$vm"
+        if [ "$KEEP" = 0 ]; then stop_and_delete "$vm" "$WHY"; fi
+    done
+}
+
+cmd_reap() {
+    [ -n "$(clones)" ] || [ -f "$VMS/$BASE/macvm-preparing" ] || return 0
+    local rc=0
+    lockf -s -t 0 "$LOCK" "$SELF" __reap || rc=$?
+    case "$rc" in
+    0) ;;
+    75) echo "macvm: another macvm step holds the lock; skipped this pass" >&2 ;;
+    *) exit "$rc" ;;
+    esac
+}
+
+show_vms() {
+    local running vm state
+    running="$(running_vms)"
+    PROBES="$(mktemp -d)"
+    REMOVE_GONE=0
+    printf '%-20s %-8s %s\n' NAME STATE 'VERDICT (holders below)'
+    while read -r vm; do
+        [ -n "$vm" ] || continue
+        state=stopped
+        if grep -qx "$vm" <<<"$running"; then state=running; fi
+        if [ "$vm" = "$BASE" ]; then
+            printf '%-20s %-8s %s\n' "$vm" "$state" "macvm's base image"
+        elif ! is_clone "$vm"; then
+            printf '%-20s %-8s %s\n' "$vm" "$state" "not started by macvm"
+        elif [ "$state" = running ]; then
+            judge "$vm"
+            if [ "$KEEP" = 0 ]; then WHY="stops on the next reap: $WHY"; fi
+            if [ -f "$VMS/$vm/macvm-alone" ]; then WHY="--alone; $WHY"; fi
+            printf '%-20s %-8s %s\n' "$vm" "$state" "$WHY"
+            printf '%s' "$HOLDER_LINES"
+        else
+            printf '%-20s %-8s %s\n' "$vm" "$state" "deleted on the next reap"
+        fi
+    done < <(tart list --format json | jq -r '.[] | select(.Source == "local") | .Name')
+    rm -rf "$PROBES"
+    printf '%s of %d macOS VM slots in use; up to %d holders per VM\n' "$(slots_used "$running")" "$SLOTS" "$MAX_HOLDERS_PER_VM"
+    if [ -s "$STOPS" ]; then
+        echo 'Recent stops:'
+        tail -5 "$STOPS" | awk -F'\t' '{printf "  %s  %s  holders: %s  %s\n", $1, $2, $3, $4}'
+    fi
+}
+
+cmd_stop() {
+    local vm="$1"
+    is_clone "$vm" || die "$vm is not a macvm VM; macvm ls lists them"
+    exists "$vm" || {
+        echo "macvm: no VM named $vm" >&2
+        return
+    }
+    locked __stop "$vm"
+}
+
+install_file() {
+    cmp -s "$1" "$2" && return 0
+    cp -p "$1" "$2.new" && mv -f "$2.new" "$2"
+}
+
+install_reaper() {
+    local plist="$HOME/Library/LaunchAgents/$REAPER_LABEL.plist" file want
+    mkdir -p "$REAPER_HOME/macvm.d" "$(dirname "$STOPS")" "$(dirname "$plist")"
+    install_file "$SELF" "$REAPER_HOME/macvm"
+    for file in "$HERE"/*; do install_file "$file" "$REAPER_HOME/macvm.d/$(basename "$file")"; done
+    want="$(
+        cat <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>$REAPER_LABEL</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>$REAPER_HOME/macvm</string>
+		<string>reap</string>
+	</array>
+	<key>StartInterval</key>
+	<integer>60</integer>
+	<key>StandardOutPath</key>
+	<string>$(dirname "$STOPS")/reap.log</string>
+	<key>StandardErrorPath</key>
+	<string>$(dirname "$STOPS")/reap.log</string>
+</dict>
+</plist>
+PLIST
+    )"
+    [ "$(cat "$plist" 2>/dev/null)" != "$want" ] || return 0
+    printf '%s\n' "$want" >"$plist"
+    launchctl bootout "gui/$(id -u)/$REAPER_LABEL" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$plist" || die "could not load the reaper's launchd job $plist"
+}
+
+case "${1:-}" in
+up)
+    shift
+    install_reaper
+    cmd_up "$@"
+    ;;
+__claim) claim_step "$2" ;;
+prepare)
+    [ $# -eq 1 ] || usage
+    mkdir -p "$(dirname "$LOCK")"
+    until_room locked __prepare
+    ;;
+__prepare) prepare_step ;;
+down)
+    [ $# -eq 1 ] || usage
+    cmd_down
+    ;;
+ls)
+    [ $# -eq 1 ] || usage
+    show_vms
+    ;;
+holder)
+    [ $# -eq 1 ] || usage
+    identify_holder
+    printf '%s\n' "$HOLDER_KEY"
+    ;;
+stop)
+    [ $# -eq 2 ] || usage
+    cmd_stop "$2"
+    ;;
+__stop)
+    identify_holder
+    STOPPED_HOLDERS=""
+    stop_and_delete "$2" "macvm stop by $HOLDER"
+    echo "macvm: $2 stopped and deleted; holders removed: $STOPPED_HOLDERS"
+    ;;
+reap)
+    [ $# -eq 1 ] || usage
+    cmd_reap
+    ;;
+__reap) reap_step ;;
+exec)
+    [ $# -ge 2 ] || usage
+    identify_holder
+    vm="$(require_held)"
+    in_home=(/bin/sh -c 'cd && exec "$@"' sh "${@:2}")
+    if [ -t 0 ]; then in_vm "$vm" "${in_home[@]}"; else in_vm_stdin "$vm" "${in_home[@]}"; fi
+    ;;
+push)
+    [ $# -ge 3 ] || usage
+    identify_holder
+    vm="$(require_held)"
+    dest="$2"
+    for src in "${@:3}"; do
+        [ -e "$src" ] || die "no such file: $src"
+        tar cf - -C "$(dirname "$src")" "$(basename "$src")" |
+            in_vm_stdin "$vm" /bin/sh -c 'cd && mkdir -p "$1" && tar xf - -C "$1"' sh "$dest"
+    done
+    ;;
+pull)
+    [ $# -eq 3 ] || usage
+    identify_holder
+    vm="$(require_held)"
+    mkdir -p "$3"
+    in_vm "$vm" /bin/sh -c 'cd && tar cf - -C "$(dirname "$1")" "$(basename "$1")"' sh "$2" | tar xf - -C "$3"
+    ;;
+install-app)
+    [ $# -eq 2 ] || usage
+    identify_holder
+    vm="$(require_held)"
+    app="${2%/}"
+    [ -d "$app" ] && [[ "$app" == *.app ]] || die "not an app bundle: $app"
+    name="$(basename "$app")"
+    in_vm "$vm" /bin/sh -c 'cd && rm -rf "Applications/$1" && mkdir -p Applications' sh "$name"
+    tar cf - -C "$(dirname "$app")" "$name" | in_vm_stdin "$vm" /bin/sh -c 'cd && tar xf - -C Applications'
+    in_vm_stdin "$vm" /bin/sh -c 'cd && /bin/sh -s install-app "$HOME/Applications/$1"' sh "$name" <"$HERE/guest.sh"
+    ;;
+*) usage ;;
+esac

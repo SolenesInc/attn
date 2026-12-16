@@ -1,8 +1,11 @@
 # macOS VM
 
-`scripts/vm` (built on `macvm` from shell-config) runs this checkout's Mac app
-in a headless macOS VM with no host folders, Keychain, tokens, or signing
-identity.
+`scripts/vm` runs this checkout's Mac app in a headless macOS VM with no host
+folders, Keychain, tokens, or signing identity. It is built on `scripts/macvm`,
+which shares Tart VMs between agents on one Mac (`scripts/macvm` with no
+arguments lists its commands). Install Tart with
+`brew install cirruslabs/cli/tart`. `scripts/macvm up` installs the
+`dev.attn.macvm-reap` launchd job, which stops VMs nobody needs.
 
 ## When to use the VM vs the host
 
@@ -34,13 +37,13 @@ scripts/vm down
 ```
 
 - Run `scripts/vm down` when done (including after abandoned runs). Never run
-  `macvm stop` on a shared VM unless you own all holders (`macvm ls` shows
+  `scripts/macvm stop` on a shared VM unless you own all holders (`scripts/macvm ls` shows
   holders; up to 4 agents share each of macOS's 2 allowed VMs).
 - Each agent gets its own instance (`vm-<worktree>-<hash>`); pass
   `--instance NAME` to pick another, or `scripts/vm adopt --instance NAME` to
   claim an unowned legacy instance.
 - For exclusive guest access (real focus, system input, or Keychain isolation),
-  use `macvm up --alone`.
+  use `scripts/macvm up --alone`.
 - Publish clips from the host with `./scripts/pr-evidence.sh publish`. Do not
   run `pr-evidence.sh record` inside the VM (`screencapture -v` writes an empty
   video there).
@@ -57,6 +60,6 @@ scripts/vm down
 - **Frozen guest display:** the guest window server can stop presenting new
   frames while the app keeps drawing. Trust `drive find`/`wait` over a still;
   if a still looks stale, run
-  `macvm exec open -a Applications/attn-<instance>.app` and capture again.
+  `scripts/macvm exec open -a Applications/attn-<instance>.app` and capture again.
 - `scripts/vm` fails if the launchd reaper stopped an idle VM
   (`~/.local/state/macvm/stops.log`); rerun `scripts/vm up`.
