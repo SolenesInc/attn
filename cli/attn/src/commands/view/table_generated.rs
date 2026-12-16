@@ -80,6 +80,7 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "path", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
             Arg { name: "name", cli: Cli::Flag("name"), value: Value::Text, source: Source::Given, required: true, list: false },
             Arg { name: "note", cli: Cli::Flag("m"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "follow", cli: Cli::Flag("follow"), value: Value::Bool, source: Source::Given, required: false, list: false },
         ],
     },
     Command {
@@ -112,6 +113,36 @@ pub const COMMANDS: &[Command] = &[
         args: &[
             Arg { name: "view", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
             Arg { name: "name", cli: Cli::Flag("name"), value: Value::Text, source: Source::Given, required: true, list: false },
+        ],
+    },
+    Command {
+        name: "rename",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "view", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "name", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+        ],
+    },
+    Command {
+        name: "follow",
+        result: true,
+        runs_without_daemon: false,
+        usage: &["no_target"],
+        args: &[
+            Arg { name: "view", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "path", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "stop", cli: Cli::Flag("stop"), value: Value::Bool, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
+        name: "reload",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "view", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
         ],
     },
     Command {

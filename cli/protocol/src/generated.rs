@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "4416a3d94f39";
+pub const PROTOCOL_VERSION: &str = "2a10d233d11a";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -17189,6 +17189,13 @@ pub struct ViewFolderWritten {
     pub folder: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewFollowResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<String>,
+    pub version: i64,
+    pub view: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewForkResult {
     pub from: String,
     pub version: i64,
@@ -17222,6 +17229,8 @@ pub struct ViewListResult {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewListing {
     pub built_in: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<String>,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
@@ -17482,6 +17491,19 @@ pub struct ViewReadResult {
     pub version: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewReloadResult {
+    pub follows: String,
+    pub saved: bool,
+    pub version: i64,
+    pub view: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewRenameResult {
+    pub from: String,
+    pub version: i64,
+    pub view: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewResponsesWriteMessage {

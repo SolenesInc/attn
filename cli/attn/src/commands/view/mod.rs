@@ -7,8 +7,9 @@ use crate::command::{self, Command, Family, Parsed};
 use crate::paths::os_error_text;
 use attn_protocol::{
     ViewDataAddResult, ViewDataListResult, ViewDataRemoveResult, ViewDataSetResult,
-    ViewDeleteResult, ViewEditResult, ViewExportResult, ViewForkResult, ViewHideResult,
-    ViewKeepResult, ViewListResult, ViewReadResult, ViewRestoreResult, ViewShowResult,
+    ViewDeleteResult, ViewEditResult, ViewExportResult, ViewFollowResult, ViewForkResult,
+    ViewHideResult, ViewKeepResult, ViewListResult, ViewReadResult, ViewReloadResult,
+    ViewRenameResult, ViewRestoreResult, ViewShowResult,
 };
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -117,6 +118,9 @@ impl Family for View {
                     forked.view, forked.version, forked.from
                 )
             }
+            "rename" => renamed(&command::decode(run, self, cmd, &result)?),
+            "follow" => followed(&command::decode(run, self, cmd, &result)?),
+            "reload" => reloaded(&command::decode(run, self, cmd, &result)?),
             "delete" => {
                 let deleted: ViewDeleteResult = command::decode(run, self, cmd, &result)?;
                 let mut out = format!(
@@ -161,6 +165,37 @@ impl Family for View {
     }
 }
 
+fn renamed(renamed: &ViewRenameResult) -> String {
+    format!("renamed {} to {}\n", renamed.from, renamed.view)
+}
+
+fn followed(followed: &ViewFollowResult) -> String {
+    match followed.follows.as_deref().filter(|f| !f.is_empty()) {
+        Some(folder) => format!(
+            "{} follows {folder}, at version {}\n",
+            followed.view, followed.version
+        ),
+        None => format!(
+            "{} follows no folder, and keeps version {}\n",
+            followed.view, followed.version
+        ),
+    }
+}
+
+fn reloaded(reloaded: &ViewReloadResult) -> String {
+    if reloaded.saved {
+        format!(
+            "saved {} from {} as version {}\n",
+            reloaded.view, reloaded.follows, reloaded.version
+        )
+    } else {
+        format!(
+            "{} already shows {}, at version {}\n",
+            reloaded.view, reloaded.follows, reloaded.version
+        )
+    }
+}
+
 fn list(listed: &ViewListResult) -> String {
     let mut out = String::new();
     for view in &listed.views {
@@ -178,7 +213,9 @@ fn list(listed: &ViewListResult) -> String {
         } else {
             format!("on {}", shown.join(", "))
         };
-        let _ = writeln!(out, "{}  {version}  {shown}", view.name);
+        let follows = (view.follows.as_deref().filter(|f| !f.is_empty()))
+            .map_or_default(|f| format!("  follows {f}"));
+        let _ = writeln!(out, "{}  {version}  {shown}{follows}", view.name);
         for v in view.versions.iter().flatten() {
             let mut line = format!("  {}  {}", v.version, v.saved_at);
             if let Some(from) = v.restored_from {

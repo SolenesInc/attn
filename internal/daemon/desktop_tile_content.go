@@ -333,6 +333,7 @@ func (d *Daemon) deliverToClient(
 		var answers *protocol.ViewAnswers
 		if scopedView != nil {
 			scopedView = d.scopeViewCommands(scopedView, document, profileID)
+			scopedView = d.withFollowRefusal(scopedView, held.kept.forProfile(profileID))
 			if held.answers == nil || held.answers[profileID] == nil {
 				if read, readErr := d.viewAnswers(profileID, document); readErr != nil {
 					d.logf("view answers of %s: %v", document.path, readErr)

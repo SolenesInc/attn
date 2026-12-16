@@ -5466,6 +5466,8 @@ model ViewListing {
   shown: ViewShownOn[];
   // Every version, oldest first, when the list asks for one view.
   versions?: ViewVersionListing[];
+  // The folder on the home's machine the view follows, when it follows one.
+  follows?: string;
 }
 
 model ViewShownOn {
@@ -5530,6 +5532,28 @@ model ViewRestoreResult {
   // The restore dropped the override of a built-in or plugin view, which shows its shipped copy again.
   original?: boolean;
   plugin?: string;
+}
+
+model ViewFollowResult {
+  view: string;
+  // The folder it follows now; absent once it stopped following.
+  follows?: string;
+  // The newest version, which the folder's files are when it follows one.
+  version: int32;
+}
+
+model ViewReloadResult {
+  view: string;
+  follows: string;
+  version: int32;
+  // Whether the folder held a change, which the reload saved as version.
+  saved: boolean;
+}
+
+model ViewRenameResult {
+  view: string;
+  from: string;
+  version: int32;
 }
 
 model ViewForkResult {

@@ -315,6 +315,7 @@ type Daemon struct {
 	desktopTiles     desktopTileDelivery
 	scriptReports    scriptReports
 	keptViewFolders  keptViewFolders
+	viewFollows      viewFollows
 	shipping         sync.Mutex
 	viewStoreSchemas viewStoreSchemaCache
 	tileDocuments    tileDocumentWatch
@@ -758,6 +759,7 @@ func (d *Daemon) Start() error {
 	d.life.Go("removeOrphanViewValues", removeOrphanViewValues)
 	d.life.Go("runDataSets", func() { d.runDataSets(d.life.Done()) })
 	d.life.Go("tileDocumentsHere", func() { d.keepTileDocumentsWatched(d.life.Context(), "", nil) })
+	d.startViewFollows()
 
 	if hooks, ok := d.ptyBackend.(ptybackend.LifecycleHooks); ok {
 		hooks.SetExitHandler(func(info ptybackend.ExitInfo) { d.handlePTYExit(info) })
@@ -1694,6 +1696,7 @@ func (d *Daemon) stop() {
 	}
 	d.monitors().registry.Close()
 	d.stopRootWatchers()
+	d.stopViewFollows()
 	d.stopEventBus()
 	d.stopInstalledPlugins()
 	d.monitors().registry.StopTranscriptWatchers()

@@ -101,6 +101,17 @@ func CheckName(name string) error {
 // saves it and the files it names, or the refusal that says what to fix.
 // scripted says whether scripted tiles are on.
 func Kept(folder Files, scripted bool) (Files, error) {
+	if _, stamped := viewlang.StampOf(string(folder[ViewFile])); stamped {
+		return nil, refuse(CodeOtherView, "the view file is an export of a kept view; save it with view_edit, or remove its first line to keep it as a new view")
+	}
+	return Followed(folder, scripted)
+}
+
+// Followed is the next version of a view that follows a folder: the folder's
+// view file as attn saves it, whatever its first line says, and the files it
+// names, or the refusal that says what to fix. scripted says whether scripted
+// tiles are on.
+func Followed(folder Files, scripted bool) (Files, error) {
 	view, ok := folder[ViewFile]
 	if !ok {
 		return nil, refuse(CodeHasProblems, "the folder has no view.md; name its view file view.md")
@@ -108,9 +119,6 @@ func Kept(folder Files, scripted bool) (Files, error) {
 	checked := viewlang.Check(string(view), folder.folder(scripted))
 	if len(checked.Problems) > 0 {
 		return nil, problems(checked.Problems)
-	}
-	if _, stamped := viewlang.StampOf(string(view)); stamped {
-		return nil, refuse(CodeOtherView, "the view file is an export of a kept view; save it with view_edit, or remove its first line to keep it as a new view")
 	}
 	kept := Files{}
 	for file, content := range folder {

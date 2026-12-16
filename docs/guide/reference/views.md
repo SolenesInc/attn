@@ -144,13 +144,25 @@ session's name", or "hide Pull requests". The agent knows where to start.
   name that you can place on Home. A kept view that runs commands runs them on
   the machine the agent kept it from. A kept view can also keep a list of its own,
   such as your to-dos, which you edit in its tile.
+- **Rename a view.** Ask for a new name. The view keeps its versions and its
+  answers, and its tiles stay where they are.
+- **Keep a view in a folder of your own.** A kept view can follow a folder on
+  the home's machine, such as one in a git repository. Whenever a file there
+  changes, Attn saves the folder as the view's next version, and every tile
+  showing it updates. A change with a mistake is not saved: the tile keeps the
+  last good version and says what to fix. Each profile keeps its own copy, so
+  make the view follow the same folder in each profile and they all update
+  together.
 - **Hide or show a view.** Hiding removes a view from Home without deleting it.
   Closing its tile does the same.
 
 You can do the same from a shell: `attn view list` lists your views and where
 each one is shown, `attn view list sessions` lists the versions of Sessions,
-and `attn view restore sessions` undoes its last change. `attn view --help`
-lists every `attn view` command.
+and `attn view restore sessions` undoes its last change.
+`attn view follow <view> <folder>` makes a kept view follow a folder,
+`attn view reload <view>` saves the folder now, and
+`attn view rename <view> <new-name>` renames a view. `attn view --help` lists
+every `attn view` command.
 
 Views and their versions belong to the profile, like seeds and desktops, and
 live with the garden on the home. One profile's views never show in another.

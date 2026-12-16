@@ -29,6 +29,9 @@ type KeptView struct {
 	FolderVersion int
 	// OverridesPlugin is the plugin whose view this one is an edit of.
 	OverridesPlugin string
+	// Follows is the folder on the home's machine whose files the view saves
+	// as its next version whenever they change; "" when it follows none.
+	Follows string
 }
 
 const viewFileName = "view.md"
@@ -146,8 +149,8 @@ func (s *Store) KeptView(profileID, name string) (KeptView, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	view := KeptView{ProfileID: profileID, Name: name}
-	err := s.db.QueryRow(`SELECT version, machine_id, folder, folder_version, overrides_plugin FROM views WHERE profile_id = ? AND name = ?`, profileID, name).
-		Scan(&view.Version, &view.MachineID, &view.Folder, &view.FolderVersion, &view.OverridesPlugin)
+	err := s.db.QueryRow(`SELECT version, machine_id, folder, folder_version, overrides_plugin, follows FROM views WHERE profile_id = ? AND name = ?`, profileID, name).
+		Scan(&view.Version, &view.MachineID, &view.Folder, &view.FolderVersion, &view.OverridesPlugin, &view.Follows)
 	if errors.Is(err, sql.ErrNoRows) {
 		return view, false, nil
 	}
@@ -164,8 +167,8 @@ func (s *Store) KeptViewAt(folder string, machineIDs ...string) (KeptView, bool,
 	for _, id := range machineIDs {
 		args = append(args, id)
 	}
-	err := s.db.QueryRow(`SELECT profile_id, name, version, machine_id, folder_version, overrides_plugin FROM views WHERE folder = ? AND folder != '' AND machine_id IN (?`+strings.Repeat(", ?", len(machineIDs)-1)+`)`, args...).
-		Scan(&view.ProfileID, &view.Name, &view.Version, &view.MachineID, &view.FolderVersion, &view.OverridesPlugin)
+	err := s.db.QueryRow(`SELECT profile_id, name, version, machine_id, folder_version, overrides_plugin, follows FROM views WHERE folder = ? AND folder != '' AND machine_id IN (?`+strings.Repeat(", ?", len(machineIDs)-1)+`)`, args...).
+		Scan(&view.ProfileID, &view.Name, &view.Version, &view.MachineID, &view.FolderVersion, &view.OverridesPlugin, &view.Follows)
 	if errors.Is(err, sql.ErrNoRows) {
 		return view, false, nil
 	}
@@ -176,20 +179,69 @@ func (s *Store) KeptViewAt(folder string, machineIDs ...string) (KeptView, bool,
 func (s *Store) KeptViews(profileID string) ([]KeptView, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT name, version, machine_id, folder, folder_version, overrides_plugin FROM views WHERE profile_id = ? ORDER BY name`, profileID)
+	return s.keptViews(`WHERE profile_id = ? ORDER BY name`, profileID)
+}
+
+// FollowedViews is every kept view, in every profile, that follows a folder.
+func (s *Store) FollowedViews() ([]KeptView, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.keptViews(`WHERE follows != '' ORDER BY profile_id, name`)
+}
+
+func (s *Store) keptViews(where string, args ...any) ([]KeptView, error) {
+	rows, err := s.db.Query(`SELECT profile_id, name, version, machine_id, folder, folder_version, overrides_plugin, follows FROM views `+where, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var views []KeptView
 	for rows.Next() {
-		view := KeptView{ProfileID: profileID}
-		if err := rows.Scan(&view.Name, &view.Version, &view.MachineID, &view.Folder, &view.FolderVersion, &view.OverridesPlugin); err != nil {
+		var view KeptView
+		if err := rows.Scan(&view.ProfileID, &view.Name, &view.Version, &view.MachineID, &view.Folder, &view.FolderVersion, &view.OverridesPlugin, &view.Follows); err != nil {
 			return nil, err
 		}
 		views = append(views, view)
 	}
 	return views, rows.Err()
+}
+
+// SetViewFollows makes the kept view follow folder, or no folder when it is "".
+func (s *Store) SetViewFollows(profileID, name, folder string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`UPDATE views SET follows = ? WHERE profile_id = ? AND name = ?`, folder, profileID, name)
+	return err
+}
+
+// RenameView gives the kept view, with its versions, the name to. Its machine
+// no longer holds it under the new name, so it must be placed again; placing
+// it moves what the user answered in it along.
+func (s *Store) RenameView(profileID, from, to string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var taken int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM views WHERE profile_id = ? AND name = ?`, profileID, to).Scan(&taken); err != nil {
+		return err
+	}
+	if taken > 0 {
+		return ErrViewExists
+	}
+	for _, statement := range []string{
+		`UPDATE views SET name = ?3, folder_version = 0 WHERE profile_id = ?1 AND name = ?2`,
+		`UPDATE view_versions SET name = ?3 WHERE profile_id = ?1 AND name = ?2`,
+		`UPDATE view_files SET name = ?3 WHERE profile_id = ?1 AND name = ?2`,
+	} {
+		if _, err := tx.Exec(statement, profileID, from, to); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // ViewVersions is every saved version of the kept view, oldest first.
@@ -277,6 +329,7 @@ func (s *Store) SetViewFolder(profileID, name, host, folder string, version int)
 		for _, statement := range []string{
 			`UPDATE view_drafts SET path = ?4 WHERE profile_id = ?1 AND host = ?2 AND path = ?3`,
 			`UPDATE view_sends SET path = ?4 WHERE profile_id = ?1 AND host = ?2 AND path = ?3`,
+			`UPDATE view_started SET view = ?4 WHERE profile_id = ?1 AND machine_id = ?2 AND view = ?3`,
 			`UPDATE attachments SET owner_id = ?1 || ':' || ?2 || ':' || ?4 WHERE profile_id = ?1 AND owner_kind = 'view' AND owner_id = ?1 || ':' || ?2 || ':' || ?3`,
 		} {
 			if _, err := tx.Exec(statement, profileID, host, from, to); err != nil {

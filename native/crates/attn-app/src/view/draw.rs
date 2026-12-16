@@ -22,7 +22,10 @@ use super::{Doors, not_yet, parts};
 pub(crate) fn problem(key: &str, problem: &ViewProblem, t: &Tokens) -> Block {
     Notice::error(
         format!("{key}.problem"),
-        format!("Line {}: {} {}", problem.line, problem.text, problem.fix),
+        match problem.line {
+            0 => format!("{} {}", problem.text, problem.fix),
+            line => format!("Line {line}: {} {}", problem.text, problem.fix),
+        },
     )
     .build(t)
 }

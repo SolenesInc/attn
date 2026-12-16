@@ -19670,6 +19670,17 @@ type ViewFolderWritten struct {
 	Folder string `json:"folder"`
 }
 
+type ViewFollowResult struct {
+	// Follows corresponds to the JSON schema field "follows".
+	Follows *string `json:"follows,omitempty,omitzero"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+
+	// View corresponds to the JSON schema field "view".
+	View string `json:"view"`
+}
+
 type ViewForkResult struct {
 	// From corresponds to the JSON schema field "from".
 	From string `json:"from"`
@@ -19721,6 +19732,9 @@ type ViewListResult struct {
 type ViewListing struct {
 	// BuiltIn corresponds to the JSON schema field "built_in".
 	BuiltIn bool `json:"built_in"`
+
+	// Follows corresponds to the JSON schema field "follows".
+	Follows *string `json:"follows,omitempty,omitzero"`
 
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
@@ -20087,6 +20101,31 @@ type ViewReadResult struct {
 
 	// View corresponds to the JSON schema field "view".
 	View *string `json:"view,omitempty,omitzero"`
+}
+
+type ViewReloadResult struct {
+	// Follows corresponds to the JSON schema field "follows".
+	Follows string `json:"follows"`
+
+	// Saved corresponds to the JSON schema field "saved".
+	Saved bool `json:"saved"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+
+	// View corresponds to the JSON schema field "view".
+	View string `json:"view"`
+}
+
+type ViewRenameResult struct {
+	// From corresponds to the JSON schema field "from".
+	From string `json:"from"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+
+	// View corresponds to the JSON schema field "view".
+	View string `json:"view"`
 }
 
 type ViewResponsesWriteMessage struct {

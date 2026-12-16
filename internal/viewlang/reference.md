@@ -68,7 +68,9 @@ Home's tiles are views. attn ships three built-in views: `attn` (brand and what'
 2. Edit the copy. Run `attn open <file.md>` to show it beside your session, and check it as the start of this guide says.
 3. Run `attn view edit <view> --from <dir> -m "<what changed>"` to save the copy as the next view version. Every tile showing that view updates at once. attn refuses copies with problems or stale exports, saving nothing.
 
-`attn view restore <view>` undoes an edit, and `attn view fork <view> --name <name>` duplicates a view under a new name. `attn view keep <file.md> --name <name>` saves a view you wrote as a kept view. `attn view show <view>` and `attn view hide <view>` add a view to Home or remove it. `attn view --help` lists every `attn view` command.
+`attn view restore <view>` undoes an edit, and `attn view fork <view> --name <name>` duplicates a view under a new name. `attn view keep <file.md> --name <name>` saves a view you wrote as a kept view. `attn view rename <view> <new-name>` renames a kept view, and its tiles stay where they are. `attn view show <view>` and `attn view hide <view>` add a view to Home or remove it. `attn view --help` lists every `attn view` command.
+
+A kept view can follow a folder on the home's machine instead: `attn view keep <dir> --name <name> --follow`, or `attn view follow <view> <dir>` for a view already kept. Whenever the view file or a file it names there changes, attn saves the folder as the next version and every tile showing it updates; a folder with problems is not saved, and the tile keeps the last good version with a notice. To change a followed view, edit the files in its folder: `attn view edit` and `attn view restore` refuse it. `attn view list` names the folder each view follows.
 
 ## Where a view's values come from
 

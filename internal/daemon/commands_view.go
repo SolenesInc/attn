@@ -31,6 +31,9 @@ func (d *Daemon) keptViewCommands() map[string]command.Handler {
 		"view edit":    command.Typed(d.runViewEdit),
 		"view restore": command.Typed(d.runViewRestore),
 		"view fork":    command.Typed(d.runViewFork),
+		"view rename":  command.Typed(d.runViewRename),
+		"view follow":  command.Typed(d.runViewFollow),
+		"view reload":  command.Typed(d.runViewReload),
 		"view delete":  command.Typed(d.runViewDelete),
 		"view show":    command.Typed(d.runViewShow),
 		"view hide":    command.Typed(d.runViewHide),
@@ -242,11 +245,21 @@ func (d *Daemon) runViewKeep(ctx context.Context, c command.Caller, a command.Vi
 	if err := views.CheckName(a.Name); err != nil {
 		return nil, refusedView(err)
 	}
+	follows := ""
+	if a.Follow {
+		if follows, err = d.followedFolder(ctx, c, a.Path); err != nil {
+			return nil, err
+		}
+	}
 	folder, _, machineID, err := d.callerViewFolder(ctx, c, "path", a.Path)
 	if err != nil {
 		return nil, err
 	}
-	files, err := views.Kept(folder, d.on(setting.ScriptedTilesEnabled))
+	keep := views.Kept
+	if a.Follow {
+		keep = views.Followed
+	}
+	files, err := keep(folder, d.on(setting.ScriptedTilesEnabled))
 	if err != nil {
 		return nil, refusedView(err)
 	}
@@ -254,6 +267,12 @@ func (d *Daemon) runViewKeep(ctx context.Context, c command.Caller, a command.Vi
 		return nil, command.Refuse(command.CodeExists, "this profile already keeps a view %s", a.Name)
 	} else if err != nil {
 		return nil, err
+	}
+	if follows != "" {
+		if err := d.store.SetViewFollows(profile.ID, a.Name, follows); err != nil {
+			return nil, err
+		}
+		d.watchFollowedFolder(follows)
 	}
 	d.evictViewStoreSchema(profile.ID, a.Name)
 	d.noteViewsChanged()
@@ -270,6 +289,9 @@ func (d *Daemon) runViewEdit(ctx context.Context, c command.Caller, a command.Vi
 	view, err := d.namedView(profile.ID, a.View)
 	if err != nil {
 		return nil, err
+	}
+	if view.kept != nil && view.kept.Follows != "" {
+		return nil, command.Refuse(command.CodeFollows, "%s follows %s, whose files it saves whenever they change", view.name, view.kept.Follows)
 	}
 	folder, missing, saver, err := d.callerViewFolder(ctx, c, "from", a.From)
 	if err != nil {
@@ -319,6 +341,9 @@ func (d *Daemon) runViewRestore(ctx context.Context, c command.Caller, a command
 	}
 	if a.Original {
 		return d.restoreOriginal(profile.ID, view, a.Version)
+	}
+	if view.kept != nil && view.kept.Follows != "" {
+		return nil, command.Refuse(command.CodeFollows, "%s follows %s, whose files it saves whenever they change", view.name, view.kept.Follows)
 	}
 	if view.shipped() {
 		if view.plugin != "" {
@@ -484,6 +509,8 @@ func (d *Daemon) runViewDelete(ctx context.Context, c command.Caller, a command.
 	d.evictViewStoreSchema(profile.ID, view.Name)
 	d.noteViewsChanged()
 	d.dataSets.dirtyView(profile.ID, view.Name)
+	d.forgetFollowRefusal(keptViewKey{profileID: profile.ID, name: view.Name})
+	d.unwatchUnfollowedFolders()
 	d.removeKeptViewFolder(ctx, view)
 	return protocol.ViewDeleteResult{View: view.Name, Closed: closed, Stores: stores}, nil
 }
@@ -625,6 +652,9 @@ func (d *Daemon) runViewList(_ context.Context, c command.Caller, a command.View
 			i = len(listings) - 1
 		}
 		listings[i].Version = protocol.Ptr(view.Version)
+		if view.Follows != "" {
+			listings[i].Follows = protocol.Ptr(view.Follows)
+		}
 	}
 	if a.View != "" {
 		listings = slices.DeleteFunc(listings, func(l protocol.ViewListing) bool { return l.Name != a.View })
@@ -736,6 +766,7 @@ func (d *Daemon) runViewRead(ctx context.Context, c command.Caller, a command.Vi
 	answer.View = d.scopeViewCommands(answer.View, document, profile.ID)
 	kept, _ := d.keptViewOf(document)
 	answer.View = d.withLiveDataSets(answer.View, kept.forProfile(profile.ID), profile.ID)
+	answer.View = d.withFollowRefusal(answer.View, kept.forProfile(profile.ID))
 	result.Path, result.Text = document.path, answer.Content
 	result.Language, result.Problems, result.Sources, result.Values, result.Commands = answer.View.Language, answer.View.Problems, answer.View.Sources, answer.View.Values, answer.View.Commands
 	for _, part := range answer.View.Parts {

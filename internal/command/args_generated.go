@@ -42,8 +42,10 @@ const (
 	CodeEvidenceNameTaken           = "evidence_name_taken"
 	CodeExists                      = "exists"
 	CodeFallbackWithTarget          = "fallback_with_target"
+	CodeFollows                     = "follows"
 	CodeGrowingSeedsHeld            = "growing_seeds_held"
 	CodeHasProblems                 = "has_problems"
+	CodeHasStore                    = "has_store"
 	CodeIDMismatch                  = "id_mismatch"
 	CodeInAndAt                     = "in_and_at"
 	CodeInvalidBody                 = "invalid_body"
@@ -80,7 +82,9 @@ const (
 	CodeNotBuiltIn                  = "not_built_in"
 	CodeNotCollaborator             = "not_collaborator"
 	CodeNotExported                 = "not_exported"
+	CodeNotFollowing                = "not_following"
 	CodeNotFound                    = "not_found"
+	CodeNotHome                     = "not_home"
 	CodeNotOnScreen                 = "not_on_screen"
 	CodeNotShown                    = "not_shown"
 	CodeNotStamped                  = "not_stamped"
@@ -314,10 +318,13 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"view export":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view listed by view_list."}},
 		"view shot":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_target": "Pass {view} or {path}.", "not_found": "Name a view listed by view_list.", "not_shown": "Show the tile: open the view file with open, or put the view on the desktop the app shows with view_show, then try again.", "app_unavailable": "The app did not answer: it disconnected, or no window draws the tile. Ask the user to open the attn app and show the tile in a window that is not covered or minimized, then try again.", "bad_capture": "Take the picture again.", "write_failed": "Pass a {to} in a folder you can write to."}},
 		"view press":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_shown": "Show the tile: open the view file with open, then try again.", "app_unavailable": "The app did not answer: it disconnected, or no window draws the tile. Ask the user to open the attn app and show the tile in a window that is not covered or minimized, then try again.", "unknown_key": "Use a key name the message lists.", "needs_script": "Press keys instead: a view without a script takes keys alone.", "refused": "The tile refused the press; the message says why."}},
-		"view keep":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"bad_name": "Use lowercase letters, digits, and dashes, starting with a letter.", "built_in": "Choose a name other than attn, sessions, or pull-requests.", "exists": "Pick another {name}, or update the kept view with view_export and view_edit.", "has_problems": "Fix each listed line, then call view_keep again. Nothing was kept.", "other_view": "Save an export with view_edit, or remove its first line to keep it as a new view.", "too_large": "Keep large files out of the view's folder, or reference them from a source's rows."}},
-		"view edit":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view listed by view_list.", "not_stamped": "Export the view with view_export, edit that copy, and keep its first line.", "other_view": "Save the folder as the view named in its first line, or export {view} and reapply your change.", "stale_export": "Export again into another folder and reapply your change. Nothing was saved.", "has_problems": "Fix each listed line, then call view_edit again. Nothing was saved.", "built_in": "Built-in views do not have stores. Fork the view with view_fork to give it a store, or read another kept view's store as \"view/set\".", "too_large": "Keep large files out of the view's folder, or reference them from a source's rows."}},
-		"view restore":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view and version listed by view_list.", "not_built_in": "Restore one of the view's versions. Only a built-in view and an edit of an enabled plugin's view have an original.", "stale_export": "The view changed while restoring. Call view_restore again."}},
+		"view keep":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"bad_name": "Use lowercase letters, digits, and dashes, starting with a letter.", "built_in": "Choose a name other than attn, sessions, or pull-requests.", "exists": "Pick another {name}, or update the kept view with view_export and view_edit.", "has_problems": "Fix each listed line, then call view_keep again. Nothing was kept.", "other_view": "Save an export with view_edit, or remove its first line to keep it as a new view.", "too_large": "Keep large files out of the view's folder, or reference them from a source's rows.", "not_home": "Keep the view from a session on the home's machine to follow a folder there, or keep it without follow."}},
+		"view edit":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view listed by view_list.", "not_stamped": "Export the view with view_export, edit that copy, and keep its first line.", "other_view": "Save the folder as the view named in its first line, or export {view} and reapply your change.", "stale_export": "Export again into another folder and reapply your change. Nothing was saved.", "has_problems": "Fix each listed line, then call view_edit again. Nothing was saved.", "built_in": "Built-in views do not have stores. Fork the view with view_fork to give it a store, or read another kept view's store as \"view/set\".", "too_large": "Keep large files out of the view's folder, or reference them from a source's rows.", "follows": "Edit the files in the folder the view follows, or stop following it with view_follow and stop."}},
+		"view restore":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view and version listed by view_list.", "not_built_in": "Restore one of the view's versions. Only a built-in view and an edit of an enabled plugin's view have an original.", "stale_export": "The view changed while restoring. Call view_restore again.", "follows": "Restore the files in the folder the view follows, such as with git, or stop following it with view_follow and stop."}},
 		"view fork":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view listed by view_list.", "built_in": "Choose a name other than attn, sessions, or pull-requests.", "bad_name": "Use lowercase letters, digits, and dashes, starting with a letter.", "exists": "Pick another {name}."}},
+		"view rename":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view listed by view_list.", "built_in": "Fork the view with view_fork under the new name instead.", "bad_name": "Use lowercase letters, digits, and dashes, starting with a letter.", "exists": "Pick another {name}.", "has_store": "Fork the view with view_fork under the new name, move its items, and delete the old view."}},
+		"view follow":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_target": "Pass {path} or {stop}.", "not_found": "Name a view listed by view_list.", "built_in": "Fork the view with view_fork, then make the copy follow the folder.", "not_home": "Run it from a session on the home's machine, naming a folder there.", "has_problems": "Fix each listed line in the folder, then call view_follow again. Nothing was saved.", "too_large": "Keep large files out of the view's folder, or reference them from a source's rows."}},
+		"view reload":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view listed by view_list.", "not_following": "Make the view follow a folder with view_follow first.", "has_problems": "Fix each listed line in the folder. The view keeps its last good version.", "too_large": "Keep large files out of the view's folder, or reference them from a source's rows."}},
 		"view delete":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view listed by view_list.", "built_in": "Take it off Home with view_hide instead."}},
 		"view show":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view listed by view_list and a desktop in your profile."}},
 		"view hide":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view listed by view_list and a desktop in your profile."}},
@@ -1373,9 +1380,10 @@ type ViewPressArgs struct {
 }
 
 type ViewKeepArgs struct {
-	Path string `json:"path,omitempty"`
-	Name string `json:"name,omitempty"`
-	Note string `json:"note,omitempty"`
+	Path   string `json:"path,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Note   string `json:"note,omitempty"`
+	Follow bool   `json:"follow,omitempty"`
 }
 
 type ViewEditArgs struct {
@@ -1393,6 +1401,21 @@ type ViewRestoreArgs struct {
 type ViewForkArgs struct {
 	View string `json:"view,omitempty"`
 	Name string `json:"name,omitempty"`
+}
+
+type ViewRenameArgs struct {
+	View string `json:"view,omitempty"`
+	Name string `json:"name,omitempty"`
+}
+
+type ViewFollowArgs struct {
+	View string `json:"view,omitempty"`
+	Path string `json:"path,omitempty"`
+	Stop bool   `json:"stop,omitempty"`
+}
+
+type ViewReloadArgs struct {
+	View string `json:"view,omitempty"`
 }
 
 type ViewDeleteArgs struct {

@@ -18,7 +18,9 @@ groups:
       - title: Seeing and pressing in a tile
         commands: [view shot, view press]
       - title: Keeping and changing views
-        commands: [view keep, view edit, view restore, view fork, view delete]
+        commands: [view keep, view edit, view restore, view fork, view rename, view delete]
+      - title: Views that follow a folder
+        commands: [view follow, view reload]
       - title: Placing views
         commands: [view show, view hide]
       - title: A view's items
@@ -137,11 +139,12 @@ commands:
     grant: full
     effect: act
     doc: |
-      Saves the view at `path` (a view file or a folder containing `view.md`) as a kept view in this profile under `name`, version 1. attn stores the view file and the files it names inside its folder (`file=` sources, files its commands run, and named pictures and clips), up to 4 MiB total. Files named only by a source's rows are not stored. Commands run on the machine you keep the view from. A view with no commands is held by the home, so it draws even while other machines are off. A view with problems is refused, listing each problem and its line.
+      Saves the view at `path` (a view file or a folder containing `view.md`) as a kept view in this profile under `name`, version 1. attn stores the view file and the files it names inside its folder (`file=` sources, files its commands run, and named pictures and clips), up to 4 MiB total. Files named only by a source's rows are not stored. Commands run on the machine you keep the view from. A view with no commands is held by the home, so it draws even while other machines are off. A view with problems is refused, listing each problem and its line. With `follow`, the view then follows the folder as `view_follow` describes.
     args:
       - {name: path, type: path, required: true, cli: pos, placeholder: "<view.md|dir>", doc: "the view file, or the folder containing view.md"}
       - {name: name, type: name, required: true, cli: "--name", placeholder: "<name>", doc: "the kept view's name: lowercase letters, digits, and dashes"}
       - {name: note, type: text, cli: "-m", placeholder: '"<what it is>"', doc: "description saved with version 1"}
+      - {name: follow, type: bool, cli: "--follow", doc: "keep following the folder: save its files as the next version whenever they change (see view_follow)"}
     result: ViewKeepResult
     receipt: [view, version]
     errors:
@@ -151,6 +154,7 @@ commands:
       - {code: has_problems, fix: "Fix each listed line, then call view_keep again. Nothing was kept."}
       - {code: other_view, fix: "Save an export with view_edit, or remove its first line to keep it as a new view."}
       - {code: too_large, fix: "Keep large files out of the view's folder, or reference them from a source's rows."}
+      - {code: not_home, fix: "Keep the view from a session on the home's machine to follow a folder there, or keep it without follow."}
 
   - name: view edit
     summary: save an edited export as the view's next version
@@ -173,6 +177,7 @@ commands:
       - {code: has_problems, fix: "Fix each listed line, then call view_edit again. Nothing was saved."}
       - {code: built_in, fix: "Built-in views do not have stores. Fork the view with view_fork to give it a store, or read another kept view's store as \"view/set\"."}
       - {code: too_large, fix: "Keep large files out of the view's folder, or reference them from a source's rows."}
+      - {code: follows, fix: "Edit the files in the folder the view follows, or stop following it with view_follow and stop."}
 
   - name: view restore
     summary: save an earlier version as the view's next version
@@ -191,6 +196,7 @@ commands:
       - {code: not_found, fix: "Name a view and version listed by view_list."}
       - {code: not_built_in, fix: "Restore one of the view's versions. Only a built-in view and an edit of an enabled plugin's view have an original."}
       - {code: stale_export, fix: "The view changed while restoring. Call view_restore again."}
+      - {code: follows, fix: "Restore the files in the folder the view follows, such as with git, or stop following it with view_follow and stop."}
 
   - name: view fork
     summary: duplicate a view under another name
@@ -209,6 +215,63 @@ commands:
       - {code: built_in, fix: "Choose a name other than attn, sessions, or pull-requests."}
       - {code: bad_name, fix: "Use lowercase letters, digits, and dashes, starting with a letter."}
       - {code: exists, fix: "Pick another {name}."}
+
+  - name: view rename
+    summary: give a kept view another name
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Gives a kept view the name `name`. It keeps its versions, the folder it follows, the commands the user started, and its answers, and each tile showing it stays where it is and shows it under the new name. Views that read its store as `"view/set"` must be changed to the new name, so a view with a store of its own is refused. Built-in views and edits of a plugin's view cannot be renamed; fork them with `view_fork` instead.
+    args:
+      - {name: view, type: name, required: true, cli: pos}
+      - {name: name, type: name, required: true, cli: pos, placeholder: "<new-name>", doc: "the view's new name"}
+    result: ViewRenameResult
+    receipt: [view, from]
+    errors:
+      - {code: not_found, fix: "Name a view listed by view_list."}
+      - {code: built_in, fix: "Fork the view with view_fork under the new name instead."}
+      - {code: bad_name, fix: "Use lowercase letters, digits, and dashes, starting with a letter."}
+      - {code: exists, fix: "Pick another {name}."}
+      - {code: has_store, fix: "Fork the view with view_fork under the new name, move its items, and delete the old view."}
+
+  - name: view follow
+    summary: make a kept view follow a folder, or stop following it
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Makes a kept view follow the folder at `path`, on the home's machine: whenever the view file or a file it names there changes, attn saves the folder as the view's next version, after the same checks `view_keep` makes, and every tile showing it updates. A folder with problems is not saved: the view keeps its last good version, and its tile shows a notice naming each problem until the folder is fixed. The view file's first line may be an export's stamp, which is ignored. Each profile keeps its own view, so every profile whose view follows the same folder updates. Follows run its commands on the home's machine. A followed view refuses `view_edit` and `view_restore`. With `stop`, the view keeps its newest version and stops following.
+    args:
+      - {name: view, type: name, required: true, cli: pos}
+      - {name: path, type: path, cli: pos, one_of: target, placeholder: "<view.md|dir>", doc: "the folder to follow, or its view.md"}
+      - {name: stop, type: bool, cli: "--stop", one_of: target, doc: "stop following, keeping the newest version"}
+    result: ViewFollowResult
+    receipt: [view, follows, version]
+    errors:
+      - {code: no_target, usage: true, fix: "Pass {path} or {stop}."}
+      - {code: not_found, fix: "Name a view listed by view_list."}
+      - {code: built_in, fix: "Fork the view with view_fork, then make the copy follow the folder."}
+      - {code: not_home, fix: "Run it from a session on the home's machine, naming a folder there."}
+      - {code: has_problems, fix: "Fix each listed line in the folder, then call view_follow again. Nothing was saved."}
+      - {code: too_large, fix: "Keep large files out of the view's folder, or reference them from a source's rows."}
+
+  - name: view reload
+    summary: save the folder a view follows as its next version now
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Reads the folder a kept view follows and saves it as the view's next version when it changed, as attn does by itself when a file there changes. Use it after changing a file the view names but attn did not see change, such as one replaced on another machine's disk. A folder with problems is refused, listing each problem and its line, and the view keeps its last good version.
+    args:
+      - {name: view, type: name, required: true, cli: pos}
+    result: ViewReloadResult
+    receipt: [view, version, saved]
+    errors:
+      - {code: not_found, fix: "Name a view listed by view_list."}
+      - {code: not_following, fix: "Make the view follow a folder with view_follow first."}
+      - {code: has_problems, fix: "Fix each listed line in the folder. The view keeps its last good version."}
+      - {code: too_large, fix: "Keep large files out of the view's folder, or reference them from a source's rows."}
 
   - name: view delete
     summary: remove a kept view and close its tiles
