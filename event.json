@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "review-main P1: The cleanup preview reports untouched worktrees as just used after git reflog expiry rewrites logs/HEAD",
+  "at": "2026-12-16T18:31:08.494Z",
+  "detail": "Commit 0a7d30a53 (seed s-gapd6w), reported by review-main pass 84 reviewer s-6v2kre (U4), confirmed by a fresh subagent.\n\ninternal/git/sweep.go:124-127 takes logs/HEAD's mtime; internal/daemon/worktree_removal_preview.go:226 feeds it into lastUse.\nTrigger: in a repo whose main HEAD reflog has >=100 expired entries, one plain git commit runs auto maintenance, which runs git reflog expire --all and rewrites EVERY linked worktree's logs/HEAD (reproduced with git 2.56.1; a manual git gc does the same).\nWhy it matters: every idle worktree then reads \"used 0 days ago\", which blocks idle and low-space cleanup, and the planned sweep slice inherits it. It never ages out if expiry recurs within 14 days.\nFix: take the time of the last reflog entry, not the file mtime. Add a test with a rewritten logs/HEAD that fails without the fix."
+}
