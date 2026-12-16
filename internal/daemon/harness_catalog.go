@@ -56,8 +56,8 @@ func adapterRecord(ctx context.Context, a harnessapi.Adapter) *protocol.HarnessA
 		Options: protocol.HarnessOptions{
 			Resume:                facts.Options.Resume,
 			Yolo:                  facts.Options.Yolo,
-			AutoApprove:           facts.Options.AutoApprove,
-			AutoApproveUnreviewed: facts.Options.AutoApprove && facts.Options.AutoApproveUnreviewed,
+			AutoApprove:           facts.Options.AutoApprove || facts.Options.AutoApproveUnreviewed,
+			AutoApproveUnreviewed: facts.Options.AutoApproveUnreviewed,
 			AutomationExecutable:  facts.Options.AutomationExecutable,
 			InitialPrompt:         facts.Options.InitialPrompt,
 			LaunchInstructions:    facts.Options.LaunchInstructions,

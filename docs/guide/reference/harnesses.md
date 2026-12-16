@@ -11,7 +11,7 @@ Attn hosts coding agent CLIs as they are. Claude Code and Codex are built into A
 | Executable setting | `agy_chat_executable` (`ATTN_AGY_CHAT_EXECUTABLE`, default `agy`) | `claude_terminal_executable` (`ATTN_CLAUDE_EXECUTABLE`, default `claude`) | `claude_chat_executable` (`ATTN_CLAUDE_CHAT_EXECUTABLE`, default `claude-agent-acp`) | `codex_terminal_executable` (`ATTN_CODEX_EXECUTABLE`, default `codex`) | `codex_chat_executable` (`ATTN_CODEX_CHAT_EXECUTABLE`, default `codex-acp`) | `opencode_terminal_executable` (`ATTN_OPENCODE_EXECUTABLE`, default `opencode`) | `opencode_chat_executable` (`ATTN_OPENCODE_CHAT_EXECUTABLE`, default `opencode`) | `pi_chat_executable` (`ATTN_PI_CHAT_EXECUTABLE`, default `pi-acp`) | Owned by plugin (optional `<harness>_terminal_executable`) |
 | Resume closed session | No | Yes | No | Yes | No | Yes | No | No | Declared (`resume`) |
 | YOLO approval bypass | No | Yes | No | Yes | No | Yes | No | No | Declared (`yolo`) |
-| Auto-approve | No | Yes | No | Yes | No | No | No | No | No |
+| Auto-approve | No | Yes | No | Yes | No | Automations only (unreviewed) | No | No | No |
 | Automation executable override | No | Yes | No | No | No | No | No | No | No |
 | Initial prompt and delegation | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Declared (`initial_prompt`) |
 | Launch guidance | No | Yes | No | Yes | No | Yes | No | No | Declared (`launch_instructions`) |

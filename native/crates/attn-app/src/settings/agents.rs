@@ -289,7 +289,7 @@ fn auto_approve_description(harnesses: &[attn_protocol::Harness]) -> String {
     } else {
         let names = unreviewed.join(" and ");
         format!(
-            "Review approval requests automatically. {names} has no reviewer, so with this on a new {names} conversation starts with every tool call approved without review. On by default for new sessions; YOLO sessions already bypass approval."
+            "Review approval requests automatically. On by default for new sessions; YOLO sessions already bypass approval. {names} has no reviewer, so its sessions still ask and its automations run with every tool call approved without review."
         )
     }
 }

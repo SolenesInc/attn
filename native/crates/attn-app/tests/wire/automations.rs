@@ -372,6 +372,24 @@ fn a_change_lists_again_and_reads_the_selected_runs_without_reselecting() {
 }
 
 #[test]
+fn an_automation_whose_agent_runs_with_no_approval_prompts_says_so_under_its_row() {
+    let said = "OpenCode runs this automation with no approval prompts: OpenCode has no reviewer, so every tool call runs without one.";
+    let scene = Scene::of(vec![
+        AutomationDefinitionSummary {
+            approval_notice: Some(said.into()),
+            ..definition(1, "Nightly check")
+        },
+        definition(2, "Reviewed"),
+    ]);
+    let world = opened(&scene);
+    assert_eq!(
+        name(&world, "automations.approvals.1").as_deref(),
+        Some(said)
+    );
+    assert!(!has(&world, "automations.approvals.2"));
+}
+
+#[test]
 fn the_guard_check_ages_with_each_list_and_a_failed_check_marks_the_definition() {
     let guarded = |outcome: &str, at: String, checks: i64, detail: Option<&str>| {
         AutomationDefinitionSummary {

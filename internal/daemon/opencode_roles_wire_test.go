@@ -90,27 +90,39 @@ func TestAnOpenCodeRoleDelegatesIntoAWorktreeOnItsSavedModelEffortAndInstruction
 	}
 }
 
-func TestOpenCodeRefusesAnAutomationBeforeAnySideEffectForWantOfAutomaticApproval(t *testing.T) {
+func TestAnOpenCodeAutomationSaysItRunsWithNoApprovalPromptsAndItsConversationAllowsEveryToolCall(t *testing.T) {
 	w := newWorld(t, fakeagent.OpenCode)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "opencode_terminal_enabled", "true")
+	if offered := awaitTerminalOffered(app, "opencode").Options; !offered.AutoApprove || !offered.AutoApproveUnreviewed {
+		t.Errorf("the app sees OpenCode take automations %v, unreviewed %v, want both so its automation form offers OpenCode", offered.AutoApprove, offered.AutoApproveUnreviewed)
+	}
 	folder := w.Path("check")
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	spec := strings.Replace(manualCodexAutomationIn(folder), "driver: codex", "driver: opencode", 1)
-	if _, err := cli.AutomationApply(spec); err == nil || !strings.Contains(err.Error(), `agent "opencode" does not support automation automatic approval`) {
-		t.Errorf("applying an OpenCode automation answered %v, want the automatic approval refusal", err)
+	applied := applyAutomation(t, cli, strings.Replace(manualCodexAutomationIn(folder), "driver: codex", "driver: opencode", 1))
+	if got := protocol.Deref(applied.ApprovalNotice); !strings.Contains(got, "OpenCode runs this automation with no approval prompts") {
+		t.Errorf("applying an OpenCode automation says %q about approvals, want that it runs with no approval prompts", got)
 	}
-	if automations := automationRuns(t, cli, 1); len(automations) != 0 {
-		t.Errorf("the refused automation left %d runs", len(automations))
+	awaitAutomationChanged(app, 1)
+	answered := runAutomationFromApp(app, "unprompted")
+	if !answered.Success || answered.Run == nil || protocol.Deref(answered.Run.SessionID) == "" {
+		t.Fatalf("the run answered %s, want it started", describeRunAnswer(answered))
 	}
-	if sessions, err := cli.Query(""); err != nil || len(sessions) != 0 {
-		t.Errorf("the refusal left sessions %+v (%v), want none", sessions, err)
+	run := string(protocol.Deref(answered.Run.SessionID))
+	app.AwaitTerminalScreen(app.Terminal(run), "opencode follows the server")
+	if got := string(openCodeRootOf(t, w, run).Permissions); got != allowEverything {
+		t.Errorf("the automation's conversation has the rules %s, want %s", got, allowEverything)
 	}
-	if dbs := openCodeDBs(t, w); len(dbs) != 0 {
-		t.Errorf("the refusal started %d OpenCode servers, want none", len(dbs))
+
+	attended := w.Spawn(app, fakeagent.OpenCode, folder, func(m *protocol.SpawnSessionMessage) {
+		m.Kind = protocol.Ptr(protocol.SessionKindTerminal)
+	})
+	app.AwaitTerminalScreen(app.Terminal(attended), "opencode follows the server")
+	if got := string(openCodeRootOf(t, w, attended).Permissions); got == allowEverything {
+		t.Errorf("a session the user starts beside it has the rules %s, want it to ask", got)
 	}
 }
 

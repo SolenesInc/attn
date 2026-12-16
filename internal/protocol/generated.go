@@ -1826,6 +1826,9 @@ type AutomationDefinitionResultMessage struct {
 }
 
 type AutomationDefinitionSummary struct {
+	// ApprovalNotice corresponds to the JSON schema field "approval_notice".
+	ApprovalNotice *string `json:"approval_notice,omitempty,omitzero"`
+
 	// Enabled corresponds to the JSON schema field "enabled".
 	Enabled bool `json:"enabled"`
 

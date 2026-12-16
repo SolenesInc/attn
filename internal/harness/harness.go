@@ -419,9 +419,10 @@ func OwnProgram(dataDir string, id ID, kind Kind, exe Executable) string {
 
 // Options are the launch options a harness takes.
 type Options struct {
-	Resume                bool
-	Yolo                  bool
-	AutoApprove           bool
+	Resume      bool
+	Yolo        bool
+	AutoApprove bool
+	// AutoApproveUnreviewed: automatic approval runs every tool call with no reviewer; without AutoApprove only automations take it.
 	AutoApproveUnreviewed bool
 	AutomationExecutable  bool
 	InitialPrompt         bool
@@ -458,7 +459,7 @@ func (h Harness) Accept(f AdapterFacts, r Request) error {
 		{r.Model, f.Options.ModelPin, "does not support model pins"},
 		{r.Effort, f.Options.EffortPin, "does not support effort pins"},
 		{r.Yolo, f.Options.Yolo, "does not support yolo launches"},
-		{r.AutoApprove, f.Options.AutoApprove, "does not support automation automatic approval"},
+		{r.AutoApprove, f.Options.AutoApprove || f.Options.AutoApproveUnreviewed, "does not support automation automatic approval"},
 		{r.ContextCap, f.Options.ContextCap, "takes no context-window cap"},
 		{r.Advisor, f.Options.Advisor, "takes no advisor model"},
 	} {

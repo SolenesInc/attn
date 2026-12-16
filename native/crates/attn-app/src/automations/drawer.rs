@@ -179,6 +179,17 @@ fn definition_row(
     {
         under.push(pull_request_prompt(automations, prompt, t));
     }
+    if let Some(approvals) = definition
+        .approval_notice
+        .as_ref()
+        .filter(|n| !n.is_empty())
+    {
+        under.push(note(
+            format!("automations.approvals.{id}"),
+            approvals.clone(),
+            t,
+        ));
+    }
     if let Some(error) = automations.toggle_errors.get(&id) {
         under.push(refusal(format!("automations.toggle-error.{id}"), error, t));
     }

@@ -154,6 +154,9 @@ func renderTable(host *stubHost, columns []column) string {
 			label: "Auto-approve",
 			cell: func(c column) string {
 				opts := c.adapter.Facts().Options
+				if !opts.AutoApprove && opts.AutoApproveUnreviewed {
+					return "Automations only (unreviewed)"
+				}
 				if !opts.AutoApprove {
 					return "No"
 				}

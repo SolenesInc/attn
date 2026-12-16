@@ -55,13 +55,14 @@ func New(host func(owner string) harness.Host) harness.Adapter {
 func Facts() harness.AdapterFacts {
 	return harness.AdapterFacts{
 		Options: harness.Options{
-			Resume:             true,
-			Yolo:               true,
-			InitialPrompt:      true,
-			LaunchInstructions: true,
-			ModelPin:           true,
-			EffortPin:          true,
-			ModelEfforts:       true,
+			Resume:                true,
+			Yolo:                  true,
+			AutoApproveUnreviewed: true,
+			InitialPrompt:         true,
+			LaunchInstructions:    true,
+			ModelPin:              true,
+			EffortPin:             true,
+			ModelEfforts:          true,
 		},
 		Executable:     harness.Executable{Default: "opencode", Env: executableEnv},
 		ModelDiscovery: true,
@@ -224,14 +225,16 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 }
 
 func approvals(o harness.LaunchOptions) []rule {
-	if o.Yolo {
+	if unprompted(o) {
 		return everything("allow")
 	}
 	return []rule{}
 }
 
+func unprompted(o harness.LaunchOptions) bool { return o.Yolo || o.AutoApprove }
+
 func matchApprovals(ctx context.Context, at endpoint, conversation sessionInfo, o harness.LaunchOptions) error {
-	if slices.Equal(conversation.Permissions, everything("allow")) != o.Yolo {
+	if slices.Equal(conversation.Permissions, everything("allow")) != unprompted(o) {
 		if err := at.setPermissions(ctx, conversation.ID, approvals(o)); err != nil {
 			return err
 		}

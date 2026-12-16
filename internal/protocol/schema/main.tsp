@@ -1460,8 +1460,8 @@ model HarnessProvider {
 model HarnessOptions {
   resume: boolean;
   yolo: boolean;
-  auto_approve: boolean;
-  auto_approve_unreviewed: boolean;    // auto-approve accepts tool calls without a reviewer
+  auto_approve: boolean;               // automations can run on it
+  auto_approve_unreviewed: boolean;    // its automations accept tool calls without a reviewer
   automation_executable: boolean;      // an automation may name its own executable for this harness
   initial_prompt: boolean;
   launch_instructions: boolean;
@@ -7189,6 +7189,8 @@ model AutomationDefinitionSummary {
   guard_check?: AutomationGuardCheck;
   // The crew member the automation messages; such an automation starts no agent.
   member?: PartyView;
+  // How the automation's agent runs tool calls when no reviewer can answer them, such as an agent that runs them all with no approval prompts.
+  approval_notice?: string;
 }
 
 model AutomationGuardCheck {

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "8d4d47536d90";
+pub const PROTOCOL_VERSION: &str = "4416a3d94f39";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -1484,6 +1484,8 @@ impl AutomationDefinitionResultMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AutomationDefinitionSummary {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_notice: Option<String>,
     pub enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guard_check: Option<AutomationGuardCheck>,

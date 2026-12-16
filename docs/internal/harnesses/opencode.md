@@ -109,16 +109,20 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
 - A model's efforts are its `variants`, which differ by provider and model,
   and many models have none. So the terminal adapter states
   `Options.ModelEfforts`. `[2.5.1]`
-- OpenCode has no folder trust and no approval reviewer, so automations,
-  which need automatic approval, are refused for it. `[2.5.1]`
+- OpenCode has no folder trust and no approval reviewer. An automation,
+  which needs automatic approval, runs its conversation with every tool call
+  allowed, the rules a yolo launch sets, and its summary's `approval_notice`
+  says so. A session the user starts keeps asking, since the adapter states
+  `Options.AutoApproveUnreviewed` without `Options.AutoApprove`. `[2.5.1]`
 
 ## Turning terminals off
 
-`opencode_terminal_enabled` governs new starts: a new conversation, OpenCode
-in the picker and on the Models page, and model calls. Turned off, it starts
-no OpenCode process for a profile that holds no OpenCode terminal. A profile
-that still holds one, open or recoverable, keeps its server, delivery,
-history, resume and recovery after a restart. So rolling back is turning the
+`opencode_terminal_enabled` governs new starts: a new conversation and
+OpenCode in the picker. Turned off, a profile that holds no OpenCode terminal
+lists no OpenCode models, answers no model call and starts no OpenCode
+process. A profile that still holds one, open or recoverable, keeps its
+server, models, model calls, delivery, history, resume and recovery after a
+restart. So rolling back is turning the
 setting off: running conversations go on, and no new one starts.
 
 ## Chat

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/automation"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 )
@@ -343,6 +344,7 @@ func (d *Daemon) buildAutomationDefinitionSummary(def store.AutomationDefinition
 		summary.Member, summary.LaunchDesktop = member, nil
 	} else {
 		summary.LocationType = protocol.Ptr(spec.Location.Type)
+		summary.ApprovalNotice = d.automationApprovalNotice(spec.Launch.Driver)
 	}
 	if spec.Trigger.Schedule != nil {
 		summary.ScheduleCron = protocol.Ptr(spec.Trigger.Schedule.Cron)
@@ -352,6 +354,14 @@ func (d *Daemon) buildAutomationDefinitionSummary(def store.AutomationDefinition
 		}
 	}
 	return summary
+}
+
+func (d *Daemon) automationApprovalNotice(driver string) *string {
+	if options := d.factsOrNone(driver, harness.Terminal).Options; options.AutoApprove || !options.AutoApproveUnreviewed {
+		return nil
+	}
+	name := d.harnessOf(driver).DisplayName
+	return protocol.Ptr(name + " runs this automation with no approval prompts: " + name + " has no reviewer, so every tool call runs without one.")
 }
 
 func (d *Daemon) automationNextRun(def store.AutomationDefinition, schedule automation.ScheduleSpec, now time.Time) (time.Time, bool) {
