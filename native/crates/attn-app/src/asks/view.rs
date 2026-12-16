@@ -511,6 +511,7 @@ fn byline(
             key,
             &crate::sidebar::AgentRow::of(session, &state.facts, false),
             crate::sidebar::logos(state),
+            None,
             t.bg_panel,
             t,
         )),
@@ -1005,6 +1006,7 @@ fn header(state: &State, item: &Item<'_>, t: &Tokens) -> El {
                 "asks.from",
                 &crate::sidebar::AgentRow::of(s, &state.facts, false),
                 crate::sidebar::logos(state),
+                None,
                 t.bg_panel,
                 t,
             )

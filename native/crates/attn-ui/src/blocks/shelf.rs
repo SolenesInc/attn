@@ -240,9 +240,22 @@ impl Ink {
     }
 }
 
-enum MarkFace<'a> {
+/// What a mark draws: a member's own glyph, or a harness's logo in one colour.
+pub enum MarkFace<'a> {
     Glyph(&'a Glyph),
     Source(rune::IconSource),
+}
+
+impl<'a> From<&'a Glyph> for MarkFace<'a> {
+    fn from(glyph: &'a Glyph) -> MarkFace<'a> {
+        MarkFace::Glyph(glyph)
+    }
+}
+
+impl From<rune::IconSource> for MarkFace<'_> {
+    fn from(source: rune::IconSource) -> Self {
+        MarkFace::Source(source)
+    }
 }
 
 fn drawn(icon: MarkFace<'_>, points: f32, ink: Ink) -> El {
@@ -296,8 +309,8 @@ fn draw_mark(
 /// while waiting, a filled rounded square while asking approval, a washed circle while working,
 /// and the bare icon otherwise. Hover contrast follows the hovered surface so quiet marks keep
 /// their rest separation from one another under the pointer.
-pub fn state_mark(
-    icon: impl Into<rune::IconSource>,
+pub fn state_mark<'a>(
+    icon: impl Into<MarkFace<'a>>,
     state: Option<MemberState>,
     ground: Color,
     t: &Tokens,
@@ -305,7 +318,7 @@ pub fn state_mark(
     let surface = Ground::of(ground, t);
     let base = state.map_or(t.text_tertiary, |state| state.ink(t));
     let ink = surface.hover_ink(base, MARK_READS, t);
-    draw_mark(MarkFace::Source(icon.into()), state, ink, surface.rest, t)
+    draw_mark(icon.into(), state, ink, surface.rest, t)
 }
 
 pub(super) fn mark(member: &ShelfMember, ground: &Ground, t: &Tokens) -> El {

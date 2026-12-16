@@ -130,7 +130,7 @@ pub use setting_row::SettingRow;
 pub use setup::{Setup, setup_terminal};
 pub use sheet::Sheet;
 pub use shelf::{
-    CountSide, MemberState, Place, Shelf, ShelfCount, ShelfEntry, ShelfMember, state_mark,
+    CountSide, MarkFace, MemberState, Place, Shelf, ShelfCount, ShelfEntry, ShelfMember, state_mark,
 };
 pub use shelf_row::{Laid, ShelfRow};
 

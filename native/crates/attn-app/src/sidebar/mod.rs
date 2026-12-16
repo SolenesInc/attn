@@ -1084,7 +1084,7 @@ fn agent_row(
     let mut row = ListRow::new(key.clone(), format!("Open {}", agent.name))
         .on(surface)
         .opaque()
-        .lead(lead(state, &key, agent, logos, ground, t))
+        .lead(lead(state, &key, agent, logos, None, ground, t))
         .title_el(name)
         .in_view(agent.selected)
         .tint(row_tint(agent, shown, t))
@@ -1331,14 +1331,29 @@ fn member_state(agent: &AgentRow) -> Option<MemberState> {
     }
 }
 
+/// The mark leading an agent's row: `own`, a crew member's own icon, in place of the harness
+/// logo or the state dot when it has one.
 pub(crate) fn lead(
     state: &State,
     row_key: &str,
     agent: &AgentRow,
     logos: bool,
+    own: Option<&attn_ui::Glyph>,
     ground: rune::Color,
     t: &Tokens,
 ) -> El {
+    let marked = |face: blocks::MarkFace<'_>| {
+        rune::row()
+            .key(format!("{row_key}.state"))
+            .role("img")
+            .label(agent.lead())
+            .a11y_value(agent.state.wire())
+            .center()
+            .child(blocks::state_mark(face, member_state(agent), ground, t))
+    };
+    if let Some(own) = own {
+        return marked(own.into());
+    }
     if logos && agent.state == AgentState::Launching && !agent.offline {
         return rune::row()
             .key(format!("{row_key}.state"))
@@ -1361,18 +1376,7 @@ pub(crate) fn lead(
             .center()
             .child(state_mark(row_key, agent, DotSize::Regular, t));
     }
-    rune::row()
-        .key(format!("{row_key}.state"))
-        .role("img")
-        .label(agent.lead())
-        .a11y_value(agent.state.wire())
-        .center()
-        .child(blocks::state_mark(
-            crate::harness::logo::of(state, &agent.agent),
-            member_state(agent),
-            ground,
-            t,
-        ))
+    marked(crate::harness::logo::of(state, &agent.agent).into())
 }
 
 /// The dot in each agent's colour of state at `size`, or the struck-through ring of an agent

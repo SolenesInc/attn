@@ -1017,7 +1017,7 @@ fn badged_lead(
 ) -> El {
     row()
         .center()
-        .child(lead(state, key, &a.agent, logos, ground, t))
+        .child(lead(state, key, &a.agent, logos, None, ground, t))
         .children((!a.slot.is_empty() && a.band != Band::Run).then(|| {
             system::slot_badge(format!("{key}.slot"), a.slot.clone(), ground, t).pin(
                 None,

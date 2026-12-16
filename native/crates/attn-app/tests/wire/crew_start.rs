@@ -315,3 +315,28 @@ fn ask_to_close_asks_the_member_in_session_and_a_refusal_says_why() {
 fn notice(world: &World) -> Option<String> {
     named(world, "notice.text")
 }
+
+#[test]
+fn a_member_in_session_shows_its_own_icon_in_place_of_its_harness_mark() {
+    let mut state = one_desktop(vec![
+        crew("sess-keel", "keel", false),
+        crew("sess-trellis", "trellis", false),
+    ]);
+    state.crew = Some(vec![
+        CrewMember {
+            binding_session: Some("sess-keel".into()),
+            icon: Some("spark".into()),
+            name: "Twin".into(),
+            ..member("keel")
+        },
+        CrewMember {
+            binding_session: Some("sess-trellis".into()),
+            name: "Twin".into(),
+            ..member("trellis")
+        },
+    ]);
+    let world = start(state);
+    let width = |member: &str| world.screen().bounds(Target::key(row(member))).unwrap()[2];
+    assert!(shows(&world, &format!("{}.state", row("keel"))));
+    assert_eq!(width("keel"), width("trellis"));
+}

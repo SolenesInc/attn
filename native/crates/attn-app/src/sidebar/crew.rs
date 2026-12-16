@@ -90,7 +90,8 @@ pub(crate) struct ActivePill {
     pub(crate) key: String,
     pub(crate) closing: bool,
     pub(crate) agent: AgentRow,
-    /// The mark the member was given, drawn before its name; none while it has the default.
+    /// The mark the member was given, drawn in place of its harness's; none while it has the
+    /// default.
     pub(crate) icon: Option<MemberIcon>,
 }
 
@@ -356,6 +357,7 @@ fn active_pill_view(state: &State, pill: &ActivePill, logos: bool, t: &Tokens) -
     } else {
         Type::Small
     };
+    let own = pill.icon.as_ref().map(|icon| icon.glyph(&state.pictures));
     let session_id = pill.agent.id.clone();
     let actions = {
         let under = format!("{key}.actions");
@@ -377,16 +379,15 @@ fn active_pill_view(state: &State, pill: &ActivePill, logos: bool, t: &Tokens) -
         .focusable(true)
         .a11y_value(pill.agent.state.wire())
         .help(pill.agent.hover())
-        .child(super::lead(state, key, &pill.agent, logos, ground, t))
-        .children(pill.icon.as_ref().map(|icon| {
-            system::glyph(
-                icon.glyph(&state.pictures),
-                IconSize::Small,
-                t.text_secondary,
-            )
-            .key(format!("{key}.icon"))
-            .a11y_hidden()
-        }))
+        .child(super::lead(
+            state,
+            key,
+            &pill.agent,
+            logos,
+            own.as_ref(),
+            ground,
+            t,
+        ))
         .child(
             words(pill.agent.name.clone(), title_kind, title_ink)
                 .key(format!("{key}.name"))
