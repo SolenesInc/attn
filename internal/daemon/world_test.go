@@ -531,6 +531,10 @@ func (w *world) RefuseDatabaseCommits() func() {
 	return w.daemon.RefuseDatabaseCommits()
 }
 
+func (w *world) RefuseSessionDirectoryReads() func() {
+	return w.daemon.RefuseSessionDirectoryReads()
+}
+
 func (w *world) ReopenWithZeroAdmission(session string) error {
 	return w.daemon.ReopenWithZeroAdmission(protocol.SessionID(session))
 }

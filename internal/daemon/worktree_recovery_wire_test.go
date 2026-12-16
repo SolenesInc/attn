@@ -427,3 +427,296 @@ func TestASecondDeleteWaitsForTheSaveUnderWayInTheSameWorktree(t *testing.T) {
 		t.Errorf("the unfinished file came back as %q, %v", body, err)
 	}
 }
+
+func TestSavedWorktreeRecoveryAndProfileIsolationWorkThroughSymlinkedPaths(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	side := w.AppOn(createProfile(app, "Side").ID)
+
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	realDir := filepath.Join(base, "real")
+	linkDir := filepath.Join(base, "link")
+	realRepo := filepath.Join(realDir, "shop")
+	if err := os.MkdirAll(realRepo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, realRepo, "init", "-q", "-b", "main")
+	commitFile(t, realRepo, "README.md", "shop\n")
+
+	realPath := createWorktree(t, app, realRepo, "feat-symlink")
+	symlinkedPath := filepath.Join(linkDir, filepath.Base(realPath))
+	w.Launched(w.Spawn(app, fakeagent.Codex, symlinkedPath))
+
+	if deleted := deleteWorktreeAs(app, symlinkedPath, ""); !deleted.Success {
+		t.Fatalf("deleting through symlinked path failed: %s", protocol.Deref(deleted.Error))
+	}
+	if _, err := os.Lstat(realPath); !os.IsNotExist(err) {
+		t.Fatalf("worktree still exists at %s: %v", realPath, err)
+	}
+
+	if mine := savedAt(listWorktrees(app, realRepo), realPath); mine == nil || mine.Recovery == nil {
+		t.Fatalf("owner profile list = %+v; want recovery for %s", mine, realPath)
+	}
+	if theirs := savedAt(listWorktrees(side, realRepo), realPath); theirs == nil || theirs.Recovery != nil {
+		t.Fatalf("other profile list = %+v; want no recovery for %s", theirs, realPath)
+	}
+	if refused := restoreWorktree(side, symlinkedPath); refused.Success || refused.ReasonKind != "unauthorized" {
+		t.Fatalf("other profile restoring missing symlinked path = %+v; want unauthorized", refused)
+	}
+	if refused := discardWorktree(side, symlinkedPath, ""); refused.Success || refused.ReasonKind != "unauthorized" || refused.Loss != nil {
+		t.Fatalf("other profile discarding missing symlinked path = %+v; want unauthorized without loss", refused)
+	}
+
+	puttingBack := w.PauseAt(pausepoint.SavedCheckoutPuttingBack)
+	claimWaited := w.PauseAt(pausepoint.WorktreeClaimAwaited)
+	restoreID := uuid.NewString()
+	app.Send(protocol.WorktreeRestoreMessage{Cmd: protocol.CmdWorktreeRestore, Path: symlinkedPath, RequestID: protocol.Ptr(restoreID)})
+	puttingBack.Await()
+
+	deleteDone := make(chan struct{})
+	var deleteErr error
+	go func() {
+		defer close(deleteDone)
+		deleteErr = w.Client().DeleteWorktree(realPath)
+	}()
+	waited := claimWaited.AwaitBefore(deleteDone)
+	if waited {
+		claimWaited.Release()
+	}
+	puttingBack.Release()
+
+	restored := testworld.Await(app, protocol.EventWorktreeRestoreResult, func(e protocol.WorktreeRestoreResultEvent) bool {
+		return protocol.Deref(e.RequestID) == restoreID
+	}).WorktreeRestoreResult
+	<-deleteDone
+	if !waited {
+		t.Fatalf("delete on canonical path did not wait for restore on symlinked path")
+	}
+	if !restored.Success {
+		t.Fatalf("restoring missing symlinked path failed: %s", protocol.Deref(restored.Error))
+	}
+	if deleteErr != nil {
+		t.Fatalf("delete after restore failed: %v", deleteErr)
+	}
+
+	if restoredAgain := restoreWorktree(app, symlinkedPath); !restoredAgain.Success {
+		t.Fatalf("restoring again via symlinked path failed: %s", protocol.Deref(restoredAgain.Error))
+	}
+	if _, err := os.Stat(filepath.Join(realPath, "README.md")); err != nil {
+		t.Errorf("restored worktree lacks README.md: %v", err)
+	}
+}
+
+func TestWorktreeAccessFailsClosedWhenProfileHistoryCannotBeRead(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	side := w.AppOn(createProfile(app, "Side").ID)
+	repo := newRepo(t, "shop")
+
+	path1 := createWorktree(t, app, repo, "feat-fail-closed-1")
+	w.Launched(w.Spawn(app, fakeagent.Codex, path1))
+	if deleted := deleteWorktreeAs(app, path1, ""); !deleted.Success {
+		t.Fatalf("deleting %s: %s", path1, protocol.Deref(deleted.Error))
+	}
+	path2 := createWorktree(t, app, repo, "feat-fail-closed-2")
+	w.Launched(w.Spawn(app, fakeagent.Codex, path2))
+	if deleted := deleteWorktreeAs(app, path2, ""); !deleted.Success {
+		t.Fatalf("deleting %s: %s", path2, protocol.Deref(deleted.Error))
+	}
+
+	restoreReads := w.RefuseSessionDirectoryReads()
+	for _, peer := range []*testworld.Peer{side, app} {
+		listed := listWorktrees(peer, repo)
+		for _, path := range []string{path1, path2} {
+			if saved := savedAt(listed, path); saved == nil || saved.Recovery != nil {
+				t.Errorf("list with unreadable session directory history showed %+v for %s; want Recovery == nil (fail closed)", saved, path)
+			}
+		}
+	}
+	if refused := restoreWorktree(side, path1); refused.Success || refused.ReasonKind != "unauthorized" {
+		t.Errorf("other profile restore during DB read failure = %+v; want unauthorized", refused)
+	}
+	if refused := discardWorktree(side, path1, ""); refused.Success || refused.ReasonKind != "unauthorized" || refused.Loss != nil {
+		t.Errorf("other profile discard during DB read failure = %+v; want unauthorized without loss", refused)
+	}
+	if refused := restoreWorktree(app, path1); refused.Success || refused.ReasonKind != "unauthorized" {
+		t.Errorf("owner profile restore during DB read failure = %+v; want fail-closed unauthorized", refused)
+	}
+	if _, err := os.Lstat(path1); !os.IsNotExist(err) {
+		t.Fatalf("failed-closed restore recreated %s: %v", path1, err)
+	}
+
+	restoreReads()
+	if refused := restoreWorktree(side, path1); refused.Success || refused.ReasonKind != "unauthorized" {
+		t.Errorf("other profile restore after DB recovers = %+v; want unauthorized", refused)
+	}
+	if restored := restoreWorktree(app, path1); !restored.Success {
+		t.Fatalf("owner profile restore after DB recovers failed: %s", protocol.Deref(restored.Error))
+	}
+}
+
+func TestPrunableWorktreeCanBeDeletedAndOrphanedSavedWorktreeCanBeDiscarded(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+
+	repo := newRepo(t, "shop")
+	prunable := createWorktree(t, app, repo, "feat-prunable")
+	if err := os.RemoveAll(prunable); err != nil {
+		t.Fatal(err)
+	}
+	refreshWorktrees(t, cli)
+	sweepAwaitState(app, prunable, func(wt protocol.Worktree) bool {
+		return protocol.Deref(wt.SweepStatus) == "kept_stale"
+	})
+
+	if deleted := deleteWorktreeAs(app, prunable, ""); !deleted.Success {
+		t.Fatalf("deleting prunable worktree failed: %s", protocol.Deref(deleted.Error))
+	}
+	if listed, err := cli.WorktreeList(repo, 0); err != nil || slices.Contains(worktreeCreatePaths(listed.Worktrees), prunable) {
+		t.Errorf("prunable worktree still listed after delete: %+v, %v", listed, err)
+	}
+	if porcelain := runGit(t, repo, "worktree", "list", "--porcelain"); strings.Contains(porcelain, prunable) {
+		t.Errorf("git still registers prunable worktree after delete:\n%s", porcelain)
+	}
+
+	goneRepo := newRepo(t, "gone")
+	orphan := createWorktree(t, app, goneRepo, "feat-orphan")
+	w.Launched(w.Spawn(app, fakeagent.Codex, orphan))
+	if deleted := deleteWorktreeAs(app, orphan, ""); !deleted.Success {
+		t.Fatalf("deleting %s before removing main repo: %s", orphan, protocol.Deref(deleted.Error))
+	}
+	if err := os.RemoveAll(goneRepo); err != nil {
+		t.Fatal(err)
+	}
+
+	asked := discardWorktree(app, orphan, "")
+	if asked.Success || asked.ReasonKind != "needs_consent" || asked.Loss == nil || asked.Loss.Token == "" || len(asked.Loss.Commits) != 0 || len(asked.Loss.Files) != 0 {
+		t.Fatalf("discarding orphaned saved worktree without consent = %+v; want needs_consent with empty loss and token", asked)
+	}
+	if done := discardWorktree(app, orphan, asked.Loss.Token); !done.Success {
+		t.Fatalf("discarding orphaned saved worktree with consent failed: %s", protocol.Deref(done.Error))
+	}
+	if saved := savedAt(listWorktrees(app, ""), orphan); saved != nil {
+		t.Errorf("orphaned saved worktree still listed after discard: %+v", saved)
+	}
+}
+
+func TestDeletingAWorktreeRefusesChangesWrittenAfterUnsavedCheckAndKeepsLiveSessions(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	repo := newRepo(t, "shop")
+	path := createWorktree(t, app, repo, "feat-toctou")
+	session := w.Spawn(app, fakeagent.Codex, path)
+	w.Launched(session)
+
+	assertSessionAlive := func(when string) {
+		t.Helper()
+		sessions, err := cli.Query("")
+		if err != nil || len(sessions) != 1 || string(sessions[0].ID) != session {
+			t.Errorf("%s: sessions = %+v, %v; want %s still running", when, sessions, err, session)
+		}
+	}
+
+	begun := w.PauseEvery(pausepoint.SavedCheckoutBegun)
+	id1 := uuid.NewString()
+	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, RequestID: protocol.Ptr(id1)})
+	begun.Await()
+	writeFile(t, filepath.Join(path, "late.txt"), "written after UnsavedFiles\n")
+	begun.Release()
+
+	first := testworld.Await(app, protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool {
+		return protocol.Deref(r.RequestID) == id1
+	})
+	if first.Success || first.ReasonKind != "dirty_worktree" || first.Unsaved == nil || len(first.Unsaved.Files) == 0 {
+		t.Fatalf("clean delete after late write = %+v; want dirty_worktree refusal with preview", first)
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 0 {
+		t.Errorf("clean delete TOCTOU refusal left saved refs: %v", refs)
+	}
+	if saved := savedAt(listWorktrees(app, repo), path); saved != nil {
+		t.Errorf("clean delete TOCTOU refusal left saved row: %+v", saved)
+	}
+	if body, err := os.ReadFile(filepath.Join(path, "late.txt")); err != nil || string(body) != "written after UnsavedFiles\n" {
+		t.Errorf("late.txt after clean delete refusal = %q, %v", body, err)
+	}
+	assertSessionAlive("after clean delete TOCTOU refusal")
+
+	id2 := uuid.NewString()
+	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, SaveChanges: protocol.Ptr(first.Unsaved.Token), RequestID: protocol.Ptr(id2)})
+	begun.Await()
+	writeFile(t, filepath.Join(path, "late.txt"), "edited after approval\n")
+	begun.Release()
+
+	second := testworld.Await(app, protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool {
+		return protocol.Deref(r.RequestID) == id2
+	})
+	if second.Success || second.ReasonKind != "dirty_worktree" || second.Unsaved == nil || second.Unsaved.Token == first.Unsaved.Token {
+		t.Fatalf("approved dirty delete after late edit = %+v; want dirty_worktree refusal with fresh preview", second)
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 0 {
+		t.Errorf("approved delete TOCTOU refusal left saved refs: %v", refs)
+	}
+	if saved := savedAt(listWorktrees(app, repo), path); saved != nil {
+		t.Errorf("approved delete TOCTOU refusal left saved row: %+v", saved)
+	}
+	assertSessionAlive("after approved delete TOCTOU refusal")
+
+	recorded := w.PauseAt(pausepoint.SavedCheckoutRecorded)
+	id3 := uuid.NewString()
+	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, SaveChanges: protocol.Ptr(second.Unsaved.Token), RequestID: protocol.Ptr(id3)})
+	begun.Await()
+	begun.Release()
+	recorded.Await()
+	writeFile(t, filepath.Join(path, "during-remove.txt"), "written before RemoveSavedCheckout\n")
+	recorded.Release()
+
+	third := testworld.Await(app, protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool {
+		return protocol.Deref(r.RequestID) == id3
+	})
+	if third.Success || third.ReasonKind != "kept" {
+		t.Fatalf("delete when RemoveSavedCheckout refuses = %+v; want kept", third)
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 0 {
+		t.Errorf("refused RemoveSavedCheckout left saved refs: %v", refs)
+	}
+	if body, err := os.ReadFile(filepath.Join(path, "during-remove.txt")); err != nil || string(body) != "written before RemoveSavedCheckout\n" {
+		t.Errorf("during-remove.txt after refused RemoveSavedCheckout = %q, %v", body, err)
+	}
+	assertSessionAlive("after refused RemoveSavedCheckout")
+}
+
+func TestCleanWorktreeWithCRLFLineEndingsCanBeDeletedAndRestored(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	repo := newRepo(t, "shop-crlf")
+
+	writeFile(t, filepath.Join(repo, ".gitattributes"), "*.txt text eol=crlf\n")
+	writeFile(t, filepath.Join(repo, "notes.txt"), "one\ntwo\n")
+	runGit(t, repo, "add", ".gitattributes", "notes.txt")
+	runGit(t, repo, "commit", "-m", "add crlf attributes")
+
+	path := createWorktree(t, app, repo, "feat-crlf")
+	w.Launched(w.Spawn(app, fakeagent.Codex, path))
+	if body, err := os.ReadFile(filepath.Join(path, "notes.txt")); err != nil || string(body) != "one\r\ntwo\r\n" {
+		t.Fatalf("notes.txt in CRLF worktree = %q, %v; want CRLF content", body, err)
+	}
+	if status := strings.TrimSpace(runGit(t, path, "status", "--porcelain")); status != "" {
+		t.Fatalf("CRLF worktree git status = %q; want clean", status)
+	}
+
+	if deleted := deleteWorktreeAs(app, path, ""); !deleted.Success {
+		t.Fatalf("deleting clean CRLF worktree failed: %+v", deleted)
+	}
+	if restored := restoreWorktree(app, path); !restored.Success {
+		t.Fatalf("restoring CRLF worktree failed: %+v", restored)
+	}
+	if body, err := os.ReadFile(filepath.Join(path, "notes.txt")); err != nil || string(body) != "one\r\ntwo\r\n" {
+		t.Fatalf("restored notes.txt = %q, %v; want CRLF content preserved", body, err)
+	}
+}

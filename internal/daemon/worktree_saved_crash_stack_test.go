@@ -229,3 +229,94 @@ func TestARestoreLeftHalfDoneByACrashComesBackOnRestoreOnceItsPathIsFree(t *test
 		t.Errorf("saved checkout refs after the restore = %v, want none", refs)
 	}
 }
+
+func TestANonPluginRestoreCutOffAfterRefReleaseFinishesCleanlyOnRestart(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	settled := s.PassesOf(pausepoint.SavedCheckoutsSettled)
+	s.Start()
+	<-settled
+	repo := reopenRepoWithOrigin(t)
+	saved := savedNestedSession(t, s.World, s.App(), s.Client(), repo, "feat/nonplugin-released")
+
+	s.Stop()
+	s.StartCrashingAt(pausepoint.SavedCheckoutReleased)
+	<-settled
+	cli := s.Client()
+	go func() {
+		_, _ = cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)})
+	}()
+	s.AwaitCrash()
+
+	writeFile(t, filepath.Join(saved.cwd, "after-release.txt"), "written while down\n")
+	s.Start()
+	<-settled
+
+	if body, err := os.ReadFile(filepath.Join(saved.cwd, "after-release.txt")); err != nil || string(body) != "written while down\n" {
+		t.Fatalf("after-release.txt = %q, %v; want preserved", body, err)
+	}
+	listed := listWorktrees(s.App(), repo)
+	if stuck := savedAt(listed, saved.worktree); stuck != nil {
+		t.Fatalf("saved row after restart = %+v; want forgotten after ref release", stuck)
+	}
+	if !slices.Contains(worktreeCreatePaths(listed.Worktrees), saved.worktree) {
+		t.Errorf("worktree %s not listed after finishing restore on restart: %+v", saved.worktree, listed.Worktrees)
+	}
+	if _, err := s.Client().SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)}); err != nil {
+		t.Fatalf("reopen after non-plugin SavedCheckoutReleased restart: %v", err)
+	}
+	if resumed := s.Launched(saved.session); resumed.Cwd != saved.cwd {
+		t.Errorf("resumed in %s, want %s", resumed.Cwd, saved.cwd)
+	}
+}
+
+func TestStartupSettleDoesNotForceDeleteModifiedOrFailedPluginRestores(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex, fakeagent.Plug))
+	s.HookWorktreesWithPlug()
+	s.RestoreWorktreesWithPlug()
+	settled := s.PassesOf(pausepoint.SavedCheckoutsSettled)
+	s.Start()
+	<-settled
+	repo := reopenRepoWithOrigin(t)
+
+	modified := savedNestedSession(t, s.World, s.App(), s.Client(), repo, "feat/plug-modified")
+	s.Stop()
+	s.StartCrashingAt(pausepoint.SavedCheckoutRestored)
+	<-settled
+	cli := s.Client()
+	go func() {
+		_, _ = cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(modified.session)})
+	}()
+	s.AwaitCrash()
+
+	writeFile(t, filepath.Join(modified.cwd, "user-edit.txt"), "keep my edits\n")
+	s.Start()
+	<-settled
+
+	if body, err := os.ReadFile(filepath.Join(modified.cwd, "user-edit.txt")); err != nil || string(body) != "keep my edits\n" {
+		t.Fatalf("startup settle wiped modified plugin restore: user-edit.txt = %q, %v", body, err)
+	}
+	if row := savedAt(listWorktrees(s.App(), repo), modified.worktree); row == nil || row.Phase != protocol.SavedWorktreePhaseRestoring {
+		t.Fatalf("modified plugin restore row after restart = %+v; want restoring for explicit recovery", row)
+	}
+
+	failed := savedNestedSession(t, s.World, s.App(), s.Client(), repo, "feat/plug-failed")
+	stopBreaking := breakRestoreVerification(t, repo)
+	if _, err := s.Client().SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(failed.session)}); err == nil {
+		t.Fatalf("restore with stray file succeeded; want failure leaving row.Failure set")
+	}
+	stopBreaking()
+	if err := os.Remove(filepath.Join(failed.worktree, "stray.txt")); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+
+	s.Stop()
+	s.Start()
+	<-settled
+
+	if body, err := os.ReadFile(filepath.Join(failed.cwd, "app.txt")); err != nil || string(body) != "first\n" {
+		t.Fatalf("startup settle force-deleted failed plugin restore: app.txt = %q, %v", body, err)
+	}
+	if row := savedAt(listWorktrees(s.App(), repo), failed.worktree); row == nil || row.Phase != protocol.SavedWorktreePhaseRestoring || row.Recovery == nil || protocol.Deref(row.Recovery.Failure) == "" {
+		t.Fatalf("failed plugin restore row after restart = %+v; want restoring with recorded failure preserved", row)
+	}
+}

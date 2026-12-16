@@ -413,7 +413,7 @@ func (d *Daemon) inspectContinuationDirectory(execution garden.Execution) (strin
 	if !ok {
 		return directoryUnknown, nil
 	}
-	if d.comingBack.covering(cwd) != nil {
+	if d.worktreeClaims.coveringRestore(cwd) != nil {
 		return directoryMissing, nil
 	}
 	if err := d.requireFinishedCheckout(cwd); err != nil {

@@ -2,11 +2,15 @@ package git
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
-	"sort"
+	"io/fs"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -38,11 +42,14 @@ func (l SavedLoss) Bytes() int64 {
 // SavedCheckoutLoss reads what releasing saved would lose. A generation whose ref is gone or points
 // elsewhere loses nothing more.
 func (c *Client) SavedCheckoutLoss(ctx context.Context, repoDir string, saved SavedCheckout) (SavedLoss, error) {
-	out, err := c.outputWithEnv(ctx, OpMetadata, repoDir, nil, nil, "for-each-ref", "--format=%(objectname)", saved.Ref)
+	if _, err := os.Stat(repoDir); errors.Is(err, fs.ErrNotExist) {
+		return SavedLoss{Held: false, Token: lossToken(saved.Commit, nil, nil)}, nil
+	}
+	current, err := c.SavedRefCommit(ctx, repoDir, saved.Ref)
 	if err != nil {
 		return SavedLoss{}, err
 	}
-	if strings.TrimSpace(string(out)) != saved.Commit {
+	if current != saved.Commit {
 		return SavedLoss{Token: lossToken(saved.Commit, nil, nil)}, nil
 	}
 	gen, err := c.readGeneration(ctx, repoDir, saved.Commit)
@@ -105,28 +112,38 @@ func (c *Client) savedChanges(ctx context.Context, repoDir string, gen generatio
 		if d.status == 'D' && skipped[d.path] {
 			continue
 		}
-		at(d.path).y, at(d.path).oid = d.status, d.oid
+		ch := at(d.path)
+		ch.y = d.status
+		if strings.Trim(d.oid, "0") != "" {
+			ch.oid = d.oid
+		}
+	}
+	type changedEntry struct {
+		path   string
+		status string
+		oid    string
+	}
+	entries := make([]changedEntry, 0, len(changes)+len(gen.state.Untracked))
+	for path, ch := range changes {
+		entries = append(entries, changedEntry{path: path, status: string([]byte{ch.x, ch.y}), oid: ch.oid})
 	}
 	for _, entry := range gen.state.Untracked {
-		changes[entry.Path] = &change{x: '?', y: '?', oid: entry.Oid}
+		entries = append(entries, changedEntry{path: entry.Path, status: "??", oid: entry.Oid})
 	}
-	paths := make([]string, 0, len(changes))
-	for path := range changes {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
-	oids := make([]string, 0, len(paths))
-	for _, path := range paths {
-		oids = append(oids, changes[path].oid)
+	slices.SortFunc(entries, func(a, b changedEntry) int {
+		return cmp.Or(strings.Compare(a.path, b.path), strings.Compare(a.status, b.status))
+	})
+	oids := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		oids = append(oids, entry.oid)
 	}
 	sizes, err := c.blobSizes(ctx, repoDir, oids)
 	if err != nil {
 		return nil, err
 	}
-	files := make([]ChangedFile, 0, len(paths))
-	for _, path := range paths {
-		ch := changes[path]
-		files = append(files, ChangedFile{Path: path, Status: string([]byte{ch.x, ch.y}), Bytes: sizes[ch.oid]})
+	files := make([]ChangedFile, 0, len(entries))
+	for _, entry := range entries {
+		files = append(files, ChangedFile{Path: entry.path, Status: entry.status, Bytes: sizes[entry.oid]})
 	}
 	return files, nil
 }

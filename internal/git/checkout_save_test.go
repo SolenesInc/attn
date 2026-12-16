@@ -796,3 +796,130 @@ func TestInterruptedRemovalResumes(t *testing.T) {
 		})
 	}
 }
+
+func TestSavedCheckoutLossReportsStagedDeletionBytesAndPreservesCachedRemoval(t *testing.T) {
+	fx := newCheckoutFixture(t)
+	ctx := context.Background()
+	c := NewClient()
+
+	addedBody := "staged-then-removed\n"
+	fx.write(fx.wt, "added.txt", addedBody)
+	runGit(t, fx.wt, "add", "added.txt")
+	if err := os.Remove(filepath.Join(fx.wt, "added.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	modifiedBody := "modified-then-removed\n"
+	fx.write(fx.wt, "a/text.txt", modifiedBody)
+	runGit(t, fx.wt, "add", "a/text.txt")
+	if err := os.Remove(filepath.Join(fx.wt, "a/text.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	cachedBody := "keep\n"
+	runGit(t, fx.wt, "rm", "-q", "--cached", "b/keep.txt")
+
+	saved, err := c.SaveCheckout(ctx, fx.wt, "refs/attn/worktrees/g-loss", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	loss, err := c.SavedCheckoutLoss(ctx, fx.main, saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !loss.Held {
+		t.Fatalf("loss.Held = false; want true")
+	}
+	got := map[string]int64{}
+	for _, file := range loss.Files {
+		got[file.Status+" "+file.Path] = file.Bytes
+	}
+	want := map[string]int64{
+		"AD added.txt":  int64(len(addedBody)),
+		"MD a/text.txt": int64(len(modifiedBody)),
+		"D  b/keep.txt": 0,
+		"?? b/keep.txt": int64(len(cachedBody)),
+	}
+	if len(got) != len(want) {
+		t.Fatalf("loss.Files = %+v; want %+v", loss.Files, want)
+	}
+	for k, wantBytes := range want {
+		if gotBytes, ok := got[k]; !ok || gotBytes != wantBytes {
+			t.Errorf("entry %q = (%v, %d bytes); want (true, %d bytes); all=%+v", k, ok, gotBytes, wantBytes, loss.Files)
+		}
+	}
+
+	if err := os.RemoveAll(fx.main); err != nil {
+		t.Fatal(err)
+	}
+	missingLoss, err := c.SavedCheckoutLoss(ctx, fx.main, saved)
+	if err != nil {
+		t.Fatalf("SavedCheckoutLoss with missing main repo: %v", err)
+	}
+	if missingLoss.Held || missingLoss.Token == "" || len(missingLoss.Files) != 0 || len(missingLoss.Commits) != 0 {
+		t.Errorf("SavedCheckoutLoss with missing main repo = %+v; want unheld with token and no loss", missingLoss)
+	}
+}
+
+func TestSaveCheckoutIgnoresPrunedReflogOIDs(t *testing.T) {
+	fx := newCheckoutFixture(t)
+	ctx := context.Background()
+	c := NewClient()
+
+	gitDir := strings.TrimSpace(fx.git(fx.wt, "rev-parse", "--absolute-git-dir"))
+	commonDir := strings.TrimSpace(fx.git(fx.wt, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+	head := strings.TrimSpace(fx.git(fx.wt, "rev-parse", "HEAD"))
+	prunedOwn := strings.Repeat("1", 40)
+	prunedCommon := strings.Repeat("2", 40)
+
+	appendReflog := func(path, line string) {
+		t.Helper()
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if _, err := f.WriteString(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	appendReflog(filepath.Join(gitDir, "logs", "HEAD"), fmt.Sprintf("%s %s test <test@example.com> 1700000000 +0000\tpruned\n", prunedOwn, head))
+	appendReflog(filepath.Join(commonDir, "logs", "HEAD"), fmt.Sprintf("%s %s test <test@example.com> 1700000000 +0000\tpruned\n", prunedCommon, head))
+
+	saved, err := c.SaveCheckout(ctx, fx.wt, "refs/attn/worktrees/g-pruned", "")
+	if err != nil {
+		t.Fatalf("SaveCheckout with pruned reflog OIDs failed: %v", err)
+	}
+	if err := c.ReleaseSavedCheckout(ctx, fx.main, saved); err != nil {
+		t.Fatal(err)
+	}
+
+	runGit(t, fx.wt, "checkout", "-q", "--detach")
+	runGit(t, fx.wt, "commit", "-q", "--allow-empty", "-m", "real reflog orphan")
+	runGit(t, fx.wt, "checkout", "-q", "feature")
+	_, err = c.SaveCheckout(ctx, fx.wt, "refs/attn/worktrees/g-orphan", "")
+	refuses(t, err, "reachable only from this worktree's HEAD reflog")
+}
+
+func TestRestoreSavedCheckoutCleansUpLeftoverGitDirWithoutRemovedCopy(t *testing.T) {
+	fx := newCheckoutFixture(t)
+	fx.write(fx.wt, "a/text.txt", "unsaved edit\n")
+	before := fx.observe()
+	ctx := context.Background()
+	c := NewClient()
+
+	saved, err := c.SaveCheckout(ctx, fx.wt, "refs/attn/worktrees/g-gitdir", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(fx.wt); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(saved.GitDir) {
+		t.Fatalf("expected leftover gitdir %s to remain before restore", saved.GitDir)
+	}
+	if err := c.RestoreSavedCheckout(ctx, fx.main, saved); err != nil {
+		t.Fatalf("RestoreSavedCheckout with leftover gitdir: %v", err)
+	}
+	assertSameCheckout(t, before, fx.observe())
+}

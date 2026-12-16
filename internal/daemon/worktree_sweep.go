@@ -214,6 +214,11 @@ func (d *Daemon) worktreeSweepPassWithLease(lease *worktreeSweepLease, now time.
 			}
 			removal := deleteWorktreeOptions{RemovalAction: "removed", RemovalReason: verdict.Reason}
 			deleteErr := lease.TryAutomaticRemoval(func(protection automaticWorktreeCleanupProtection) error {
+				release, err := d.worktreeClaims.claim(protection.Context(), wt.Path, worktreeClaimRemoving)
+				if err != nil {
+					return err
+				}
+				defer release()
 				if err := d.finalWorktreeSweepGitCheck(protection.Context(), candidate); err != nil {
 					return err
 				}

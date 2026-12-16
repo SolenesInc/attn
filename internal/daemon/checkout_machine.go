@@ -47,7 +47,7 @@ func canonicalCheckoutPath(path string) (string, error) {
 }
 
 func (d *Daemon) inspectCheckoutWhole(ctx context.Context, msg protocol.CheckoutInspectMessage) (protocol.CheckoutInspection, error) {
-	if cwd, err := canonicalCheckoutPath(msg.Cwd); err == nil && d.comingBack.covering(cwd) != nil {
+	if cwd, err := canonicalCheckoutPath(msg.Cwd); err == nil && d.worktreeClaims.coveringRestore(cwd) != nil {
 		return protocol.CheckoutInspection{Cwd: cwd, Refs: []protocol.CheckoutRef{}, Directories: []protocol.CheckoutDirectory{}}, nil
 	}
 	return d.inspectCheckout(ctx, msg)
@@ -143,7 +143,7 @@ func (d *Daemon) presentCheckout(ctx context.Context, msg protocol.CheckoutInspe
 	if err != nil {
 		return protocol.CheckoutInspection{Cwd: msg.Cwd}, err
 	}
-	if err := d.comingBack.await(ctx, cwd); err != nil {
+	if err := d.worktreeClaims.awaitRestore(ctx, cwd); err != nil {
 		return protocol.CheckoutInspection{Cwd: cwd}, err
 	}
 	local := checkout.Local(cwd)

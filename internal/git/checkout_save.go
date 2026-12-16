@@ -124,7 +124,7 @@ func (c *Client) SaveCheckout(ctx context.Context, path, ref, cwd string) (Saved
 		return SavedCheckout{}, refuse(fmt.Sprintf("%s already exists or cannot be created: %v", ref, err))
 	}
 	if err := c.confirmSaved(ctx, live, commit, cwd); err != nil {
-		_, _ = c.outputWithEnv(ctx, OpMetadata, live.root, nil, nil, "update-ref", "-d", ref, commit)
+		_, _ = c.outputWithEnv(context.WithoutCancel(ctx), OpMetadata, live.root, nil, nil, "update-ref", "-d", ref, commit)
 		return SavedCheckout{}, err
 	}
 	return SavedCheckout{Ref: ref, Commit: commit, Path: live.root, GitDir: live.gitDir, Branch: live.state.Branch, Head: live.state.Head, Ignored: live.ignored}, nil
@@ -285,7 +285,7 @@ func checkWorktreeRegistration(gitDir, root string) error {
 	if !filepath.IsAbs(registered) {
 		registered = filepath.Join(gitDir, registered)
 	}
-	if CanonicalizePath(filepath.Dir(registered)) != root {
+	if CanonicalizePath(filepath.Dir(registered)) != CanonicalizePath(root) {
 		return fmt.Errorf("%s registers %s, not %s", gitDir, registered, root)
 	}
 	return nil
@@ -335,7 +335,7 @@ func (c *Client) RestoreSavedCheckout(ctx context.Context, repoDir string, saved
 			return refuse("extensions.worktreeConfig is off, so the saved config.worktree would not apply")
 		}
 	}
-	if exists(removed) {
+	if exists(removed) || checkWorktreeRegistration(saved.GitDir, saved.Path) == nil {
 		if err := finishRemoval(saved, removed); err != nil {
 			return err
 		}
@@ -517,14 +517,23 @@ func writeBlob(reader *bufio.Reader, root string, entry treeEntry) error {
 	return err
 }
 
+// SavedRefCommit returns the commit ref points at directly in repoDir, or "" when ref does not exist.
+func (c *Client) SavedRefCommit(ctx context.Context, repoDir, ref string) (string, error) {
+	out, err := c.outputWithEnv(ctx, OpMetadata, repoDir, nil, nil, "for-each-ref", "--format=%(objectname)", ref)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 // ReleaseSavedCheckout deletes the generation's ref when it still points at
 // the saved commit. A ref already gone is released.
 func (c *Client) ReleaseSavedCheckout(ctx context.Context, repoDir string, saved SavedCheckout) error {
-	out, err := c.outputWithEnv(ctx, OpMetadata, repoDir, nil, nil, "for-each-ref", "--format=%(objectname)", saved.Ref)
+	current, err := c.SavedRefCommit(ctx, repoDir, saved.Ref)
 	if err != nil {
 		return err
 	}
-	switch current := strings.TrimSpace(string(out)); current {
+	switch current {
 	case "":
 		return nil
 	case saved.Commit:
@@ -536,11 +545,11 @@ func (c *Client) ReleaseSavedCheckout(ctx context.Context, repoDir string, saved
 }
 
 func (c *Client) savedGeneration(ctx context.Context, repoDir string, saved SavedCheckout) (generation, error) {
-	out, err := c.outputWithEnv(ctx, OpMetadata, repoDir, nil, nil, "for-each-ref", "--format=%(objectname)", saved.Ref)
+	current, err := c.SavedRefCommit(ctx, repoDir, saved.Ref)
 	if err != nil {
 		return generation{}, err
 	}
-	if current := strings.TrimSpace(string(out)); current != saved.Commit {
+	if current != saved.Commit {
 		return generation{}, refuse(fmt.Sprintf("%s points at %q, not %s", saved.Ref, current, saved.Commit))
 	}
 	return c.readGeneration(ctx, repoDir, saved.Commit)
@@ -815,7 +824,7 @@ func (c *Client) reflogOnlyCommits(ctx context.Context, root, gitDir, commonDir 
 	if err != nil {
 		return 0, err
 	}
-	out, err := c.outputWithEnv(ctx, OpMetadata, root, nil, &stdin, "rev-list", "--stdin", "--not", "--all")
+	out, err := c.outputWithEnv(ctx, OpMetadata, root, nil, &stdin, "rev-list", "--ignore-missing", "--stdin", "--not", "--all")
 	if err != nil {
 		return 0, err
 	}
@@ -1077,11 +1086,15 @@ func (c *Client) readGeneration(ctx context.Context, dir, commit string) (genera
 		}
 	}
 	ids = append(ids, blobSpecs...)
-	for _, part := range []string{partWork, partUntracked} {
-		entries, err := c.treeEntries(ctx, dir, trees[part])
-		if err != nil {
-			return generation{}, err
-		}
+	workEntries, err := c.treeEntries(ctx, dir, trees[partWork])
+	if err != nil {
+		return generation{}, err
+	}
+	untrackedEntries, err := c.treeEntries(ctx, dir, trees[partUntracked])
+	if err != nil {
+		return generation{}, err
+	}
+	for _, entries := range [][]treeEntry{workEntries, untrackedEntries} {
 		for _, entry := range entries {
 			ids = append(ids, entry.Oid)
 		}
@@ -1113,10 +1126,9 @@ func (c *Client) readGeneration(ctx context.Context, dir, commit string) (genera
 	}
 	gen.cwd = manifest.Cwd
 	gen.state.Head, gen.state.Branch, gen.state.Skip, gen.state.EmptyDirs = manifest.Head, manifest.Branch, manifest.Skip, manifest.EmptyDirs
-	for part, list := range map[string]*[]treeEntry{partIndex: &gen.state.Index, partWork: &gen.state.Work, partUntracked: &gen.state.Untracked} {
-		if *list, err = c.treeEntries(ctx, dir, trees[part]); err != nil {
-			return generation{}, err
-		}
+	gen.state.Work, gen.state.Untracked = workEntries, untrackedEntries
+	if gen.state.Index, err = c.treeEntries(ctx, dir, trees[partIndex]); err != nil {
+		return generation{}, err
 	}
 	for _, list := range []*[]treeEntry{&gen.state.Work, &gen.state.Untracked} {
 		for i, entry := range *list {

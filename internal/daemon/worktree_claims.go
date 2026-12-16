@@ -9,22 +9,36 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 )
 
-type worktreeClaims struct {
-	mu    sync.Mutex
-	roots map[string]chan struct{}
+type worktreeClaimKind uint8
+
+const (
+	worktreeClaimRemoving worktreeClaimKind = iota + 1
+	worktreeClaimRestoring
+	worktreeClaimDiscarding
+	worktreeClaimSettling
+)
+
+type worktreeClaim struct {
+	kind worktreeClaimKind
+	done chan struct{}
 }
 
-func (w *worktreeClaims) claim(ctx context.Context, root string) (func(), error) {
+type worktreeClaims struct {
+	mu    sync.Mutex
+	roots map[string]worktreeClaim
+}
+
+func (w *worktreeClaims) claim(ctx context.Context, root string, kind worktreeClaimKind) (func(), error) {
 	root = localMachine().canonicalize(root).path
 	for {
 		w.mu.Lock()
 		held, busy := w.roots[root]
 		if !busy {
 			if w.roots == nil {
-				w.roots = make(map[string]chan struct{})
+				w.roots = make(map[string]worktreeClaim)
 			}
 			done := make(chan struct{})
-			w.roots[root] = done
+			w.roots[root] = worktreeClaim{kind: kind, done: done}
 			w.mu.Unlock()
 			return func() {
 				w.mu.Lock()
@@ -36,28 +50,28 @@ func (w *worktreeClaims) claim(ctx context.Context, root string) (func(), error)
 		w.mu.Unlock()
 		pausepoint.At(pausepoint.WorktreeClaimAwaited)
 		select {
-		case <-held:
+		case <-held.done:
 		case <-ctx.Done():
 			return nil, context.Cause(ctx)
 		}
 	}
 }
 
-func (w *worktreeClaims) covering(dir string) <-chan struct{} {
+func (w *worktreeClaims) coveringRestore(dir string) <-chan struct{} {
 	dir = localMachine().canonicalize(dir).path
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	for root, done := range w.roots {
-		if dir == root || strings.HasPrefix(dir, root+string(os.PathSeparator)) {
-			return done
+	for root, claim := range w.roots {
+		if claim.kind == worktreeClaimRestoring && pathAtOrBelow(dir, root) {
+			return claim.done
 		}
 	}
 	return nil
 }
 
-func (w *worktreeClaims) await(ctx context.Context, dir string) error {
+func (w *worktreeClaims) awaitRestore(ctx context.Context, dir string) error {
 	for {
-		done := w.covering(dir)
+		done := w.coveringRestore(dir)
 		if done == nil {
 			return nil
 		}
@@ -68,4 +82,17 @@ func (w *worktreeClaims) await(ctx context.Context, dir string) error {
 			return context.Cause(ctx)
 		}
 	}
+}
+
+func pathAtOrBelow(dir, root string) bool {
+	if dir == "" || root == "" {
+		return false
+	}
+	if dir == root {
+		return true
+	}
+	if root == string(os.PathSeparator) {
+		return strings.HasPrefix(dir, root)
+	}
+	return strings.HasPrefix(dir, root+string(os.PathSeparator))
 }

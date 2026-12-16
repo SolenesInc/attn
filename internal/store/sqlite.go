@@ -1515,10 +1515,11 @@ func sqliteDSN(dbPath string) string {
 // waiting for an outpost. SQLite's update hook feeds it on every connection, so no write path can skip it.
 // The hook never fires for WITHOUT ROWID tables, so the document row writers count documents themselves.
 type tableWrites struct {
-	sessions    atomic.Uint64
-	documents   documentWrites
-	commitFault atomic.Bool
-	outbox      changeSignal
+	sessions                  atomic.Uint64
+	documents                 documentWrites
+	commitFault               atomic.Bool
+	sessionDirectoryReadFault atomic.Bool
+	outbox                    changeSignal
 }
 
 type changeSignal struct {
@@ -1732,6 +1733,11 @@ func connectSQLite(dbPath string) (*sql.DB, *tableWrites) {
 func (s *Store) RefuseCommits() func() {
 	s.writes.commitFault.Store(true)
 	return func() { s.writes.commitFault.Store(false) }
+}
+
+func (s *Store) RefuseSessionDirectoryReads() func() {
+	s.writes.sessionDirectoryReadFault.Store(true)
+	return func() { s.writes.sessionDirectoryReadFault.Store(false) }
 }
 
 func OpenDB(dbPath string) (*sql.DB, error) {

@@ -837,6 +837,9 @@ type SessionDirectoryProfile struct {
 func (s *Store) SessionDirectoryProfiles() ([]SessionDirectoryProfile, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if s.writes != nil && s.writes.sessionDirectoryReadFault.Load() {
+		return nil, errors.New("session directory profile read refused")
+	}
 	if s.db == nil {
 		var out []SessionDirectoryProfile
 		for _, session := range s.sessions {

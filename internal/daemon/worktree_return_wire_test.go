@@ -378,9 +378,9 @@ func TestSeedMailForAWorktreeWhoseRestoreStoppedPartwayBlocksAndSaysWhy(t *testi
 		}
 		stopBreaking()
 
-		reason := "putting " + worktree + " back has not finished"
-		if sent := sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved"); !strings.Contains(sent.Detail, reason) {
-			t.Fatalf("mail for a tender whose restore stopped partway = %+v, want it queued naming %q", sent, reason)
+		reason := "putting " + worktree + " back stopped partway"
+		if sent := sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved"); !strings.Contains(sent.Detail, reason) || strings.Contains(sent.Detail, "git restore") {
+			t.Fatalf("mail for a tender whose restore stopped partway = %+v, want it queued naming %q without git restore", sent, reason)
 		}
 		sendAgentMessage(t, cli, "sender", delegated.SeedID, "the checks passed too")
 		for range inbox.MaxAttempts {
@@ -651,6 +651,32 @@ func TestARecoverableSessionWhoseWorktreeWasRemovedIsRevivedInsideItsWorktreeBro
 	}
 	if head := strings.TrimSpace(runGit(t, cwd, "rev-parse", "HEAD")); head != tip {
 		t.Errorf("the worktree came back at %s, want %s", head, tip)
+	}
+}
+
+func TestRevivingARecoverableSessionRefusesAnUnfinishedCheckout(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	repo := reopenRepoWithOrigin(t)
+	worktree, cwd := nestedWorktree(t, repo, "feat/revive-unfinished")
+	w.SetCodexFolderTrust(cwd, "trusted")
+	session := w.Spawn(app, fakeagent.Codex, cwd)
+	first := w.Launched(session)
+	app = attachReviveMakeRecoverable(t, w, app, session, first, false)
+
+	recorded := w.PauseAt(pausepoint.SavedCheckoutRecorded)
+	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: worktree})
+	recorded.Await()
+	revived := attachRevive(app, session, 80, 24)
+	if revived.Success || !strings.Contains(protocol.Deref(revived.Error), "has not finished") {
+		t.Errorf("reviving a session in a checkout being removed = %+v; want refusal naming unfinished checkout", revived)
+	}
+	recorded.Release()
+	deleted := testworld.Await(app, protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool {
+		return r.Path == worktree
+	})
+	if !deleted.Success {
+		t.Fatalf("deleting %s after revive refusal: %s", worktree, protocol.Deref(deleted.Error))
 	}
 }
 

@@ -145,13 +145,34 @@ func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupP
 // putBackSavedWorktree restores the checkout attn saved when the request names its branch at its
 // path, and refuses any other request that would cover saved work.
 func (d *Daemon) putBackSavedWorktree(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest) (string, string, bool, error) {
-	back, err := d.savedReturnFor(r.mainRepo, r.path(), r.localBranch())
+	targetPath := r.path()
+	rows, err := d.store.SavedCheckoutsFor(r.mainRepo, targetPath, r.localBranch())
+	if err != nil {
+		return "", "", true, err
+	}
+	if len(rows) == 0 {
+		return "", "", false, nil
+	}
+	release, err := d.worktreeClaims.claim(ctx, targetPath, worktreeClaimRestoring)
+	if err != nil {
+		return "", "", true, err
+	}
+	defer release()
+	back, err := d.savedReturnForClaimed(r.mainRepo, targetPath, r.localBranch())
 	switch {
 	case err != nil:
 		return "", "", true, err
 	case back.refuse != "" || back.pending != "":
 		return "", "", true, fmt.Errorf("attn holds saved work there: %s", cmp.Or(back.refuse, back.pending))
 	case back.row == nil:
+		if err := d.requireFinishedCheckoutClaimed(targetPath); err != nil {
+			return "", "", true, err
+		}
+		if r.existing && checkout.Local(targetPath).Present() {
+			if wt := d.readWorktreeFromGit(ctx, targetPath); wt != nil && strings.TrimSpace(wt.Branch) == r.localBranch() {
+				return targetPath, r.localBranch(), true, nil
+			}
+		}
 		return "", "", false, nil
 	case !r.existing:
 		return "", "", true, fmt.Errorf("attn holds saved work of %s on branch %s; a new branch cannot start over it", back.row.Path, back.row.Branch)
@@ -159,15 +180,11 @@ func (d *Daemon) putBackSavedWorktree(ctx context.Context, protection foreground
 	if moved, err := d.checkSavedTip(ctx, *back.row); err != nil || moved != "" {
 		return "", "", true, cmp.Or(err, errors.New(moved))
 	}
-	release, err := d.comingBack.claim(ctx, back.row.Path)
-	if err != nil {
-		return "", "", true, err
+	if !checkout.Local(back.row.Path).Missing() {
+		return "", "", true, fmt.Errorf("%s is taken, so the saved worktree stays saved", back.row.Path)
 	}
-	defer release()
-	if checkout.Local(back.row.Path).Missing() {
-		if err := d.restoreSavedCheckout(protection, *back.row); err != nil {
-			return "", "", true, err
-		}
+	if err := d.restoreSavedCheckout(protection, *back.row); err != nil {
+		return "", "", true, err
 	}
 	return back.row.Path, back.row.Branch, true, nil
 }
@@ -292,7 +309,7 @@ func (d *Daemon) doDeleteWorktreeProtected(protection foregroundCleanupProtectio
 	defer func() {
 		finishOperation(err)
 	}()
-	release, err := d.removing.claim(protection.Context(), path)
+	release, err := d.worktreeClaims.claim(protection.Context(), path, worktreeClaimRemoving)
 	if err != nil {
 		return &deleteWorktreeError{err: err, kind: deleteWorktreeFailureGitError}
 	}
@@ -519,7 +536,7 @@ func (d *Daemon) handleCreateWorktree(conn net.Conn, msg *protocol.CreateWorktre
 
 func (d *Daemon) handleDeleteWorktree(conn net.Conn, msg *protocol.DeleteWorktreeMessage, callerProfile string) {
 	profile, err := d.socketWorktreeProfile(callerProfile, protocol.Deref(msg.Profile))
-	if err != nil && msg.SaveChanges != nil {
+	if err != nil && (msg.SaveChanges != nil || protocol.Deref(msg.Profile) != "") {
 		d.sendError(conn, err.Error())
 		return
 	}

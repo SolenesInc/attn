@@ -639,23 +639,36 @@ func (d *Daemon) returnToWorktree(ctx context.Context, back worktreeReturn) (pro
 func (d *Daemon) admitRecordedStart(ctx context.Context, session *protocol.Session, directory string) (checkout.Admission, error) {
 	local := d.machineOnWire(session.Host).IsLocal()
 	if local {
-		if err := d.comingBack.await(ctx, directory); err != nil {
+		if err := d.worktreeClaims.awaitRestore(ctx, directory); err != nil {
 			return checkout.Admission{}, err
 		}
-	}
-	if local && checkout.Local(directory).Missing() {
-		entry := d.store.SessionLedgerEntry(session.ID)
-		if entry == nil {
-			return checkout.Admission{}, fmt.Errorf("session %s is not in the ledger", session.ID)
+		chatMissing := false
+		if checkout.Local(directory).Missing() {
+			entry := d.store.SessionLedgerEntry(session.ID)
+			if entry == nil {
+				return checkout.Admission{}, fmt.Errorf("session %s is not in the ledger", session.ID)
+			}
+			returned, err := d.returnToWorktree(ctx, d.executionReturn(d.reopenExecutionFromLedger(entry), d.store.GetResumeSessionID(session.ID)))
+			var refused worktreeReturnRefused
+			switch {
+			case errors.As(err, &refused) && d.chat(session):
+				chatMissing = true
+			case err != nil:
+				return checkout.Admission{}, fmt.Errorf("its directory %s is gone: %w", directory, err)
+			default:
+				directory = returned.Cwd
+			}
 		}
-		returned, err := d.returnToWorktree(ctx, d.executionReturn(d.reopenExecutionFromLedger(entry), d.store.GetResumeSessionID(session.ID)))
-		var refused worktreeReturnRefused
-		switch {
-		case errors.As(err, &refused) && d.chat(session):
-		case err != nil:
-			return checkout.Admission{}, fmt.Errorf("its directory %s is gone: %w", directory, err)
-		default:
-			directory = returned.Cwd
+		if err := d.requireFinishedCheckout(directory); err != nil {
+			return checkout.Admission{}, err
+		}
+		if !chatMissing {
+			if dir := checkout.Local(directory); !dir.Present() {
+				if dir.Err() != nil {
+					return checkout.Admission{}, fmt.Errorf("its directory %s cannot be opened: %w", directory, dir.Err())
+				}
+				return checkout.Admission{}, fmt.Errorf("its directory %s is not available", directory)
+			}
 		}
 	}
 	return checkout.AdmitRecorded(string(session.ID), d.admissionMachine(session.Host), directory)

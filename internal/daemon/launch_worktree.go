@@ -413,6 +413,12 @@ func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *la
 		return
 	}
 	err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(protection foregroundCleanupProtection) error {
+		path = localMachine().canonicalize(path).path
+		release, err := d.worktreeClaims.claim(protection.Context(), path, worktreeClaimRemoving)
+		if err != nil {
+			return err
+		}
+		defer release()
 		wt := &store.Worktree{Path: path, MainRepo: worktree.MainRepo, Branch: worktree.Branch}
 		branchMade := worktree.BranchMadeAt != "" && d.branchCommit(protection.Context(), worktree.MainRepo, worktree.Branch) == worktree.BranchMadeAt
 		if !branchMade && worktree.Branch != "" {

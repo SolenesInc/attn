@@ -42,12 +42,16 @@ func keptCheckout(path, format string, args ...any) *removalFailure {
 	return &removalFailure{err: &keptCheckoutError{path: path, why: fmt.Sprintf(format, args...), kind: deleteWorktreeFailureKept}}
 }
 
-// saveAndRemoveCheckout records the checkout in a saved generation, closes its sessions, and removes
-// it only once the generation holds everything on disk. The branch, its commits and its stashes stay.
+// saveAndRemoveCheckout records the checkout in a saved generation, removes it only once the
+// generation holds everything on disk, and then closes its sessions. The branch, its commits and
+// its stashes stay.
 func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt *store.Worktree, opts deleteWorktreeOptions) *removalFailure {
 	finished, failure := d.settleEarlierSaves(protection, wt)
 	if failure != nil || finished {
 		return failure
+	}
+	if _, statErr := os.Lstat(wt.Path); errors.Is(statErr, fs.ErrNotExist) {
+		return d.forgetMissingWorktree(protection, wt, opts)
 	}
 	type onDisk struct {
 		git.Unsaved
@@ -99,6 +103,9 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 	if err != nil {
 		return &removalFailure{err: fmt.Errorf("worktree %s was left in place: %w", wt.Path, err), unclassified: true}
 	}
+	if failure := d.clearWorktreeOfProcesses(protection, wt.Path); failure != nil {
+		return failure
+	}
 	generation := uuid.NewString()
 	row := store.SavedCheckout{Generation: generation, MainRepo: wt.MainRepo, Path: wt.Path, Branch: wt.Branch, Ref: savedCheckoutRefPrefix + generation, Plugins: plugins, Setup: setup}
 	if err := d.store.BeginSavingCheckout(row, time.Now()); err != nil {
@@ -122,6 +129,9 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 		d.releaseUnusedGeneration(protection.Context(), row, saved)
 		return keptCheckout(wt.Path, "it left branch %s while attn was saving it; delete it again", row.Branch)
 	}
+	if failure := d.verifyCapturedChanges(protection, wt, row, saved, opts.SaveChanges); failure != nil {
+		return failure
+	}
 	row.Commit, row.Head, row.GitDir, row.Ignored = saved.Commit, saved.Head, saved.GitDir, saved.Ignored
 	if err := d.store.RecordSavedCheckout(row, time.Now()); err != nil {
 		d.releaseUnusedGeneration(protection.Context(), row, saved)
@@ -129,14 +139,6 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 	}
 	crashpoint.At(pausepoint.SavedCheckoutRecorded)
 	pausepoint.At(pausepoint.SavedCheckoutRecorded)
-	if failure := d.clearWorktreeOfProcesses(protection, wt.Path); failure != nil {
-		d.releaseUnusedGeneration(protection.Context(), row, saved)
-		return failure
-	}
-	if _, err := Call[struct{}](protection.Context(), d.router(), protocol.WorktreeRemovedMessage{Cmd: protocol.CmdWorktreeRemoved, Path: wt.Path}); err != nil {
-		d.releaseUnusedGeneration(protection.Context(), row, saved)
-		return &removalFailure{err: fmt.Errorf("kept %s: closing its sessions failed: %w", wt.Path, err), unclassified: true}
-	}
 	removeErr := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 		return client.RemoveSavedCheckout(ctx, saved)
 	})
@@ -154,6 +156,60 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 		return &removalFailure{err: fmt.Errorf("worktree %s was removed, but recording its saved generation failed: %w", wt.Path, err), unclassified: true}
 	}
 	return d.finalizeDeletedWorktree(protection, wt, plan.Seeds, opts)
+}
+
+func (d *Daemon) forgetMissingWorktree(protection worktreeCleanupProtection, wt *store.Worktree, opts deleteWorktreeOptions) *removalFailure {
+	if _, repoErr := os.Stat(wt.MainRepo); !errors.Is(repoErr, fs.ErrNotExist) {
+		err := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+			entries, err := client.ObserveWorktrees(ctx, wt.MainRepo)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(entries, func(e git.WorktreeEntry) bool { return e.Path == wt.Path }) {
+				return nil
+			}
+			return client.ForgetMissingWorktree(ctx, wt.MainRepo, wt.Path)
+		})
+		if err != nil {
+			return &removalFailure{err: fmt.Errorf("dropping missing worktree %s failed: %w", wt.Path, err)}
+		}
+	}
+	plan, err := Call[protocol.WorktreeRemovalPlan](protection.Context(), d.router(), protocol.WorktreeRemovalPrepareMessage{
+		Cmd: protocol.CmdWorktreeRemovalPrepare, MainRepo: wt.MainRepo, Path: wt.Path, Branch: wt.Branch,
+	})
+	if err != nil {
+		return &removalFailure{err: fmt.Errorf("dropping missing worktree %s: %w", wt.Path, err), unclassified: true}
+	}
+	return d.finalizeDeletedWorktree(protection, wt, plan.Seeds, opts)
+}
+
+func (d *Daemon) verifyCapturedChanges(protection worktreeCleanupProtection, wt *store.Worktree, row store.SavedCheckout, saved git.SavedCheckout, approved string) *removalFailure {
+	if approved == "" {
+		held, err := gitValue(protection.Context(), d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (git.Unsaved, error) {
+			return client.UnsavedFiles(ctx, wt.Path)
+		})
+		if err != nil {
+			d.releaseUnusedGeneration(protection.Context(), row, saved)
+			return &removalFailure{err: fmt.Errorf("kept %s: verifying its saved snapshot failed: %w", wt.Path, err)}
+		}
+		if held.Changed == 0 {
+			return nil
+		}
+		d.releaseUnusedGeneration(protection.Context(), row, saved)
+		if failure := d.admitUnfinishedChanges(protection, wt, ""); failure != nil {
+			var kept *keptCheckoutError
+			if errors.As(failure.err, &kept) && kept.unsaved != nil && len(kept.unsaved.Files) == 0 {
+				return &removalFailure{err: &keptCheckoutError{path: wt.Path, why: "it changed while attn was saving it; delete it again", kind: deleteWorktreeFailureDirtyWorktree}}
+			}
+			return failure
+		}
+		return &removalFailure{err: &keptCheckoutError{path: wt.Path, why: "it changed while attn was saving it; delete it again", kind: deleteWorktreeFailureDirtyWorktree}}
+	}
+	if failure := d.admitUnfinishedChanges(protection, wt, approved); failure != nil {
+		d.releaseUnusedGeneration(protection.Context(), row, saved)
+		return failure
+	}
+	return nil
 }
 
 // admitUnfinishedChanges lets a removal save a worktree's unfinished changes only when the person
@@ -241,7 +297,7 @@ func (d *Daemon) settleEarlierSaves(protection worktreeCleanupProtection, wt *st
 		case row.Phase != store.SavedCheckoutSaving:
 			held = row.Ref
 		case row.Commit == "":
-			if err := d.store.ForgetSavedCheckout(row.Generation); err != nil {
+			if err := d.forgetUnrecordedSave(protection.Context(), row); err != nil {
 				return false, &removalFailure{err: err, unclassified: true}
 			}
 		case errors.Is(statErr, fs.ErrNotExist):
@@ -280,6 +336,14 @@ func (d *Daemon) requireRestoredCheckout(wt *store.Worktree) error {
 }
 
 func (d *Daemon) requireFinishedCheckout(path string) error {
+	return d.checkFinishedCheckout(path, true)
+}
+
+func (d *Daemon) requireFinishedCheckoutClaimed(path string) error {
+	return d.checkFinishedCheckout(path, false)
+}
+
+func (d *Daemon) checkFinishedCheckout(path string, allowInFlightRestore bool) error {
 	rows, err := d.store.UnfinishedSavedCheckouts()
 	if err != nil {
 		return fmt.Errorf("read unfinished saved checkouts: %w", err)
@@ -293,11 +357,11 @@ func (d *Daemon) requireFinishedCheckout(path string) error {
 		if _, err := os.Lstat(row.Path); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if row.Phase == store.SavedCheckoutRestoring && d.comingBack.covering(row.Path) != nil {
+		if allowInFlightRestore && row.Phase == store.SavedCheckoutRestoring && d.worktreeClaims.coveringRestore(row.Path) != nil {
 			continue
 		}
 		if row.Phase == store.SavedCheckoutRestoring {
-			return &unfinishedCheckoutError{fmt.Sprintf("putting %s back has not finished; if no reopen is still running, it stopped partway: make it clean at HEAD (git restore --source=HEAD --staged --worktree :/), delete the worktree in attn and reopen; its saved work is at %s", row.Path, row.Ref)}
+			return &unfinishedCheckoutError{fmt.Sprintf("putting %s back stopped partway: free it and branch %s, then run attn worktree restore %s, or keep what is there with attn worktree discard %s; its saved work is at %s", row.Path, row.Branch, row.Path, row.Path, row.Ref)}
 		}
 		return &unfinishedCheckoutError{fmt.Sprintf("removing %s has not finished; if no delete is still running, delete the worktree again to finish it", row.Path)}
 	}
@@ -305,9 +369,15 @@ func (d *Daemon) requireFinishedCheckout(path string) error {
 }
 
 func (d *Daemon) finishInterruptedRemoval(protection worktreeCleanupProtection, wt *store.Worktree, row store.SavedCheckout) *removalFailure {
+	saved := gitSavedCheckout(row)
 	err := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
-		return client.RemoveSavedCheckout(ctx, gitSavedCheckout(row))
+		return client.RemoveSavedCheckout(ctx, saved)
 	})
+	var refusal *git.Refusal
+	if errors.As(err, &refusal) {
+		d.releaseUnusedGeneration(protection.Context(), row, saved)
+		return keptCheckout(wt.Path, "%v", err)
+	}
 	if err != nil {
 		return &removalFailure{err: fmt.Errorf("finishing the removal of %s failed: %w", wt.Path, err), unclassified: true}
 	}
@@ -317,12 +387,32 @@ func (d *Daemon) finishInterruptedRemoval(protection worktreeCleanupProtection, 
 	return d.finalizeDeletedWorktree(protection, wt, nil, deleteWorktreeOptions{RemovalAction: "deleted", RemovalReason: "finishing an interrupted removal"})
 }
 
+func (d *Daemon) forgetUnrecordedSave(ctx context.Context, row store.SavedCheckout) error {
+	ctx = context.WithoutCancel(ctx)
+	if row.Ref != "" {
+		if _, statErr := os.Stat(row.MainRepo); !errors.Is(statErr, fs.ErrNotExist) {
+			err := d.gitExecution().Run(ctx, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+				current, err := client.SavedRefCommit(ctx, row.MainRepo, row.Ref)
+				if err != nil || current == "" {
+					return err
+				}
+				return client.ReleaseSavedCheckout(ctx, row.MainRepo, git.SavedCheckout{Ref: row.Ref, Commit: current})
+			})
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return d.store.ForgetSavedCheckout(row.Generation)
+}
+
 func (d *Daemon) savedCheckoutsAt(mainRepo, path string) ([]store.SavedCheckout, error) {
 	rows, err := d.store.SavedCheckoutsFor(mainRepo, path, "")
 	return slices.DeleteFunc(rows, func(row store.SavedCheckout) bool { return row.Path != path }), err
 }
 
 func (d *Daemon) releaseUnusedGeneration(ctx context.Context, row store.SavedCheckout, saved git.SavedCheckout) {
+	ctx = context.WithoutCancel(ctx)
 	err := d.gitExecution().Run(ctx, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 		return client.ReleaseSavedCheckout(ctx, row.MainRepo, saved)
 	})
@@ -349,6 +439,14 @@ type savedReturn struct {
 // savedReturnFor finds the saved generation that decides how the worktree at root on branch comes
 // back. A generation saved at root or of branch takes precedence over recreating from the branch.
 func (d *Daemon) savedReturnFor(repo, root, branch string) (savedReturn, error) {
+	return d.savedReturn(repo, root, branch, true)
+}
+
+func (d *Daemon) savedReturnForClaimed(repo, root, branch string) (savedReturn, error) {
+	return d.savedReturn(repo, root, branch, false)
+}
+
+func (d *Daemon) savedReturn(repo, root, branch string, allowInFlightRestore bool) (savedReturn, error) {
 	rows, err := d.store.SavedCheckoutsFor(repo, root, branch)
 	if err != nil || len(rows) == 0 {
 		return savedReturn{}, err
@@ -370,7 +468,7 @@ func (d *Daemon) savedReturnFor(repo, root, branch string) (savedReturn, error) 
 		return savedReturn{pending: fmt.Sprintf("attn is still settling what the last daemon left of %s; try again shortly", root)}, nil
 	case row.Phase == store.SavedCheckoutSaving:
 		return savedReturn{refuse: fmt.Sprintf("removing %s did not finish; delete it again to finish saving it", root)}, nil
-	case row.Phase == store.SavedCheckoutRestoring && d.comingBack.covering(row.Path) != nil:
+	case allowInFlightRestore && row.Phase == store.SavedCheckoutRestoring && d.worktreeClaims.coveringRestore(row.Path) != nil:
 		return savedReturn{pending: fmt.Sprintf("attn is putting %s back now", root)}, nil
 	case row.Phase == store.SavedCheckoutRestoring:
 		return savedReturn{refuse: fmt.Sprintf("putting %s back stopped partway: free it and branch %s, then run attn worktree restore %s, or keep what is there with attn worktree discard %s", root, row.Branch, root, root)}, nil
@@ -385,10 +483,7 @@ func (d *Daemon) checkSavedTip(ctx context.Context, row store.SavedCheckout) (st
 		if err != nil {
 			return tips{}, err
 		}
-		if held, err := client.RefExists(ctx, row.MainRepo, row.Ref); err != nil || !held {
-			return tips{branch: branch}, err
-		}
-		snapshot, err := client.ResolveCommit(ctx, row.MainRepo, row.Ref)
+		snapshot, err := client.SavedRefCommit(ctx, row.MainRepo, row.Ref)
 		return tips{branch: branch, snapshot: snapshot}, err
 	})
 	switch {
@@ -480,7 +575,8 @@ func (d *Daemon) takeBackRestore(ctx context.Context, row store.SavedCheckout, c
 }
 
 func (d *Daemon) finishRestore(protection foregroundCleanupProtection, row store.SavedCheckout) {
-	releaseErr := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+	ctx := context.WithoutCancel(protection.Context())
+	releaseErr := d.gitExecution().Run(ctx, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 		return client.ReleaseSavedCheckout(ctx, row.MainRepo, gitSavedCheckout(row))
 	})
 	if releaseErr != nil {
@@ -536,13 +632,45 @@ func (d *Daemon) settleLeftoverSaves(rows []store.SavedCheckout) {
 	defer pausepoint.At(pausepoint.SavedCheckoutsSettled)
 	for _, row := range rows {
 		err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.Background(), func(protection foregroundCleanupProtection) error {
+			release, err := d.worktreeClaims.claim(protection.Context(), row.Path, worktreeClaimSettling)
+			if err != nil {
+				d.leftoverSaves.settled(row.Generation)
+				return err
+			}
+			defer release()
+			defer d.leftoverSaves.settled(row.Generation)
 			return d.settleSavedCheckout(protection, row)
 		})
-		d.leftoverSaves.settled(row.Generation)
 		if err != nil {
 			d.logf("saved checkout %s at %s (%s): %v", row.Generation, row.Path, row.Phase, err)
 		}
 	}
+}
+
+func (d *Daemon) isWorktreeOfRepo(ctx context.Context, mainRepo, path string) (bool, error) {
+	wantPath := localMachine().canonicalize(path).path
+	wantRepo := localMachine().canonicalize(mainRepo).path
+	return gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (bool, error) {
+		entries, err := client.ObserveLiveWorktrees(ctx, wantRepo)
+		if err != nil {
+			return false, err
+		}
+		listed := false
+		for _, entry := range entries {
+			if entry.Path == wantPath && entry.Path != wantRepo {
+				listed = true
+				break
+			}
+		}
+		if !listed {
+			return false, nil
+		}
+		root, err := client.GetRepoRoot(ctx, wantPath)
+		if err != nil {
+			return false, nil
+		}
+		return root == wantPath, nil
+	})
 }
 
 func (d *Daemon) settleSavedCheckout(protection foregroundCleanupProtection, row store.SavedCheckout) error {
@@ -550,7 +678,7 @@ func (d *Daemon) settleSavedCheckout(protection foregroundCleanupProtection, row
 	missing := errors.Is(statErr, fs.ErrNotExist)
 	switch {
 	case row.Phase == store.SavedCheckoutSaving && row.Commit == "":
-		return d.store.ForgetSavedCheckout(row.Generation)
+		return d.forgetUnrecordedSave(protection.Context(), row)
 	case row.Phase == store.SavedCheckoutSaving && missing:
 		wt := d.store.GetWorktree(row.Path)
 		if wt == nil {
@@ -567,16 +695,35 @@ func (d *Daemon) settleSavedCheckout(protection foregroundCleanupProtection, row
 		_, err := d.store.MoveSavedCheckout(row.Generation, store.SavedCheckoutRestoring, store.SavedCheckoutSaved, "", time.Now())
 		return err
 	}
-	if len(row.Setup) > 0 {
-		held, err := gitValue(protection.Context(), d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (bool, error) {
-			return client.RefExists(ctx, row.MainRepo, row.Ref)
-		})
-		switch {
-		case err != nil:
+	refCommit, err := gitValue(protection.Context(), d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (string, error) {
+		return client.SavedRefCommit(ctx, row.MainRepo, row.Ref)
+	})
+	if err != nil {
+		return err
+	}
+	if refCommit == "" {
+		valid, err := d.isWorktreeOfRepo(protection.Context(), row.MainRepo, row.Path)
+		if err != nil {
 			return err
-		case !held:
+		}
+		if valid {
 			d.finishRestore(protection, row)
 			return nil
+		}
+		reason := fmt.Sprintf("saved ref %s is gone and %s is not a valid worktree of %s", row.Ref, row.Path, row.MainRepo)
+		_ = d.store.NoteSavedCheckoutFailure(row.Generation, reason, time.Now())
+		return fmt.Errorf("left for an explicit recovery: %s", reason)
+	}
+	if len(row.Setup) > 0 {
+		if row.Failure != "" {
+			return fmt.Errorf("left for an explicit recovery: %s", row.Failure)
+		}
+		matchErr := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+			return client.MatchesSavedCheckout(ctx, row.MainRepo, gitSavedCheckout(row), true)
+		})
+		if matchErr != nil {
+			_ = d.store.NoteSavedCheckoutFailure(row.Generation, matchErr.Error(), time.Now())
+			return fmt.Errorf("left for an explicit recovery: %w", matchErr)
 		}
 		return d.takeBackRestore(protection.Context(), row, errors.New("attn stopped before its plugins finished setting it up again"))
 	}

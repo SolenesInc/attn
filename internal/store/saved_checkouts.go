@@ -196,7 +196,7 @@ func (s *Store) MarkSavedCheckoutRemoved(generation string, now time.Time) ([]st
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(`UPDATE saved_checkouts SET phase = ?1, updated_at = ?2 WHERE phase = ?3
+	if _, err := tx.Exec(`UPDATE saved_checkouts SET phase = ?1, failure = '', updated_at = ?2 WHERE phase = ?3
 		AND (main_repo, path) = (SELECT main_repo, path FROM saved_checkouts WHERE generation = ?4)`,
 		SavedCheckoutSaved, now.UTC().Format(time.RFC3339Nano), SavedCheckoutRestoring, generation); err != nil {
 		return nil, err
