@@ -44,6 +44,21 @@ fn start_opened_by_a() -> World {
 }
 
 fn start_with(opener: Option<&str>) -> World {
+    open(view_daemon(opener))
+}
+
+/// The view tile, with the app on the outpost `mac-1` and its home on `oma`.
+fn start_away_from_home() -> World {
+    open(view_daemon(None).relaying_to("mac-1", "oma"))
+}
+
+fn open(daemon: Daemon) -> World {
+    let mut world = World::start_sized(daemon, (1600.0, 1400.0));
+    world.open_desktop();
+    world
+}
+
+fn view_daemon(opener: Option<&str>) -> Daemon {
     let mut tile = json!({
         "type": "tile",
         "tile_id": "m",
@@ -53,7 +68,7 @@ fn start_with(opener: Option<&str>) -> World {
     if let Some(opener) = opener {
         tile["tile_session_id"] = json!(opener);
     }
-    let daemon = Daemon::scripted().state(InitialStateMessage {
+    Daemon::scripted().state(InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![Profile {
             id: "work".into(),
@@ -88,10 +103,7 @@ fn start_with(opener: Option<&str>) -> World {
             ..Desktop::default()
         }]),
         ..InitialStateMessage::new()
-    });
-    let mut world = World::start_sized(daemon, (1600.0, 1400.0));
-    world.open_desktop();
-    world
+    })
 }
 
 fn release() -> Value {

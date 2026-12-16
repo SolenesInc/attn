@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use super::{
     COMMANDS, DESKTOP, VIEW, content, given, home_keeps_answers, parts_of, press, press_action,
-    says, show, shown, start, start_opened_by_a, typed,
+    says, show, shown, start, start_away_from_home, start_opened_by_a, typed,
 };
 
 const FRAME: Duration = Duration::from_millis(16);
@@ -1093,4 +1093,34 @@ fn a_screenshot_stays_out_of_the_tile_after_escape_and_out_of_a_view_on_another_
         shown(&world)
     );
     assert!(world.daemon.sent_of("view_run").is_empty());
+}
+
+#[test]
+fn with_the_home_on_another_machine_a_screenshot_reaches_only_a_view_on_the_apps_machine() {
+    let mut world = start_away_from_home();
+    show(&mut world, scripted(SNAP, two_cards()));
+    paste_screenshot(&mut world);
+    assert!(
+        says(
+            &world,
+            "no image: the image stays on this machine, and the view is on oma"
+        ),
+        "{:#?}",
+        shown(&world)
+    );
+    assert!(world.daemon.sent_of("view_run").is_empty());
+
+    let mut here = content(Some(scripted(SNAP, two_cards())), None);
+    here.host = Some("mac-1".into());
+    world.daemon.emit(here);
+    world.settle();
+    paste_screenshot(&mut world);
+    assert!(says(&world, "image 3x2"), "{:#?}", shown(&world));
+    let runs = world.daemon.sent_of("view_run");
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    let path = std::path::PathBuf::from(runs[0]["text"].as_str().unwrap());
+    let written = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(written, screenshot().png(), "{}", path.display());
+    assert!(world.runtime_is_at_rest());
 }

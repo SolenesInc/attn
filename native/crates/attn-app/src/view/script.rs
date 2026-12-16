@@ -18,6 +18,7 @@ use serde_json::Value;
 use super::commands::Phase;
 use super::{Commands, Doors, answers, values};
 use crate::State;
+use crate::machine::Machines;
 
 pub(crate) type Scripts = attn_tile::Scripts<State, TileKey>;
 
@@ -202,7 +203,7 @@ pub(crate) fn paste_image(state: &mut State, image: &ClipboardImage, tx: &mut Tx
         desktop: content.message.desktop_id.clone(),
         tile,
     };
-    let host = content.message.host.clone().filter(|h| !h.is_empty());
+    let away = Machines::of(&state.facts).away(content.message.host.as_deref());
     let document = content.message.path.clone();
     let keys = state.views.scripts.keys(&place);
     let Some(keys) = keys.iter().find(|keys| keys.hear_paste()) else {
@@ -214,7 +215,7 @@ pub(crate) fn paste_image(state: &mut State, image: &ClipboardImage, tx: &mut Tx
         ("width", Data::Integer(width.into())),
         ("height", Data::Integer(height.into())),
     ];
-    match written_paste(host.as_deref(), &document, image.png()) {
+    match written_paste(away.as_deref(), &document, image.png()) {
         Ok(path) => pasted.push(("path", Data::from(path.to_string_lossy().into_owned()))),
         Err(why) => pasted.push(("error", Data::from(why))),
     }
@@ -223,10 +224,10 @@ pub(crate) fn paste_image(state: &mut State, image: &ClipboardImage, tx: &mut Tx
 
 /// Writes `png` to the folder of pastes of the view at `document`, after taking out the pastes
 /// older than a day. Where it is, or why it is not.
-fn written_paste(host: Option<&str>, document: &str, png: &[u8]) -> Result<PathBuf, String> {
-    if let Some(host) = host {
+fn written_paste(away: Option<&str>, document: &str, png: &[u8]) -> Result<PathBuf, String> {
+    if let Some(machine) = away {
         return Err(format!(
-            "the image stays on this machine, and the view is on {host}"
+            "the image stays on this machine, and the view is on {machine}"
         ));
     }
     if png.len() > PASTE_LIMIT {
