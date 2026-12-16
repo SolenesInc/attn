@@ -1769,6 +1769,10 @@ describe('answering an agent from the phone', () => {
         })
         yield* w.expect(role('image', 'Crew')).toExist()
 
+        const sent = w.sent('push_prefs_set').length
+        yield* Effect.exit(w.press(role('switch', 'Chosen roles')))
+        assert.strictEqual(w.sent('push_prefs_set').length, sent)
+
         yield* w.press(role('switch', 'Builder'))
         const muted = w.home(personal).request('push_prefs_set')
         assert.deepStrictEqual(muted.command, {

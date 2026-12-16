@@ -438,6 +438,13 @@ fn choosing_which_agents_notify_saves_the_profiles_roles_and_asks() {
     );
     assert!(!world.screen().get(Target::key(builder)).is("checked"));
 
+    click(&mut world, "settings.choice.phone_push.roles.roles");
+    assert_eq!(
+        settings.lock().unwrap()["phone_push.roles"],
+        "crew,orchestrator,pathfinder,prototyper,other"
+    );
+    assert!(!world.screen().get(Target::key(builder)).is("checked"));
+
     click(&mut world, asks);
     assert_eq!(settings.lock().unwrap()["phone_push.asks_always"], "off");
 

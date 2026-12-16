@@ -48,10 +48,10 @@ const Row = (
   label: string,
   checked: boolean,
   disabled: boolean,
-  onPress: AppMessage,
+  onPress: AppMessage | null,
   mark: RoleMark | null,
 ) =>
-  Pressable(h, { onPress, props: { disabled, pressedStyle: { opacity: 0.6 } } })
+  Pressable(h, { ...(onPress ? { onPress } : {}), props: { disabled, pressedStyle: { opacity: 0.6 } } })
     .key(label)
     .prop('accessibilityRole', 'switch')
     .prop('accessibilityLabel', label)
@@ -109,7 +109,7 @@ const Body = (h: H, owner: OwnerModel, home: Home, rules: PushRules, palette: Pa
             choice.label,
             rules.notify === choice.value,
             disabled,
-            set(withNotify(rules, choice.value)),
+            rules.notify === choice.value ? null : set(withNotify(rules, choice.value)),
             null,
           ),
         ),
