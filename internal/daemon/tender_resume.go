@@ -12,6 +12,7 @@ import (
 
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/inbox"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -298,6 +299,7 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 
 func (d *Daemon) returnTenderWorktree(a who.Address, seed garden.Seed, back worktreeReturn) {
 	d.life.Go("tenderWorktreeReturn", func() {
+		defer pausepoint.At(pausepoint.TenderWorktreeReturnEnded)
 		if _, err := d.returnToWorktree(d.life.Context(), back); err != nil {
 			d.logf("tender resume: seed %s: the worktree of session %s did not come back: %v", seed.ID, back.target.SessionID, err)
 			d.chargeFailedWorktreeReturn(a, seed, back.target.SessionID, err)

@@ -294,8 +294,10 @@ func checkWorktreeRegistration(gitDir, root string) error {
 // half-verified, and the branch must still point at the saved tip; otherwise
 // it returns a Refusal and changes nothing. It first finishes a verified
 // removal that was interrupted.
-// A restore that does not match the generation returns an error and leaves
-// the new checkout in place for inspection.
+// A restore whose files cannot all be written, as on a full disk, is taken
+// back out and returns a Refusal. A restore that does not match the
+// generation returns an error and leaves the new checkout in place for
+// inspection.
 func (c *Client) RestoreSavedCheckout(ctx context.Context, repoDir string, saved SavedCheckout) error {
 	if _, err := os.Lstat(saved.Path); !errors.Is(err, fs.ErrNotExist) {
 		return refuse(saved.Path + " is taken")
@@ -339,7 +341,10 @@ func (c *Client) RestoreSavedCheckout(ctx context.Context, repoDir string, saved
 		return refuse(fmt.Sprintf("git worktree add: %s", strings.TrimSpace(string(out))))
 	}
 	if err := c.populateCheckout(ctx, saved.Path, gen); err != nil {
-		return fmt.Errorf("restore %s: %w", saved.Path, err)
+		if out, undoErr := c.Combined(ctx, OpWorktree, repoDir, "worktree", "remove", "--force", "--", saved.Path); undoErr != nil {
+			return fmt.Errorf("restore %s: %w; taking it back out failed: %s", saved.Path, err, strings.TrimSpace(string(out)))
+		}
+		return refuse(fmt.Sprintf("writing %s failed, so it was taken back out: %v", saved.Path, err))
 	}
 	restored, err := c.readCheckout(ctx, saved.Path, gen.cwd, false)
 	if err != nil {
