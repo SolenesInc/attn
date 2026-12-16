@@ -90,7 +90,8 @@ func (d *Daemon) bindMonitorCandidate(source, candidate *sessionmonitor.Monitor,
 		shown, _ = d.terminals().Showing(proposed.Terminal)
 	}
 	defer d.lockSessionLifecycles(source.Session(), shown)()
-	defer d.lockTerminalEnds(shown)()
+	ends := d.lockTerminalEnds(shown)
+	defer ends.unlock()
 	if current, _ := source.PendingConversation(); current != proposed || source.Candidate(outcome.Conversation) != candidate {
 		return
 	}

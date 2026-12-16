@@ -91,12 +91,36 @@ function renderStruct(name, { properties, required }) {
   const fieldNames = Object.keys(properties).sort(compare);
   const fields = fieldNames.map(field => renderField(name, field, properties[field], required.has(field)));
   const constants = fieldNames.filter(field => required.has(field) && properties[field].const !== undefined);
-  const lines = ['#[derive(Debug, Clone, Default, Serialize, Deserialize)]', `pub struct ${name} {`, ...fields, '}'];
-  if (constants.length > 0) {
-    const assignments = constants.map(field => `            ${fieldName(field)}: ${JSON.stringify(properties[field].const)}.to_string(),`);
-    lines.push('', `impl ${name} {`, '    #[must_use]', '    pub fn new() -> Self {', '        Self {', ...assignments, '            ..Self::default()', '        }', '    }', '}');
+  if (constants.length === 0) {
+    return ['#[derive(Debug, Clone, Default, Serialize, Deserialize)]', `pub struct ${name} {`, ...fields, '}'].join('\n');
   }
-  return lines.join('\n');
+  const defaults = fieldNames.map(field => {
+    const value = required.has(field) && properties[field].const !== undefined
+      ? `${JSON.stringify(properties[field].const)}.to_string()`
+      : 'Default::default()';
+    return `            ${fieldName(field)}: ${value},`;
+  });
+  return [
+    '#[derive(Debug, Clone, Serialize, Deserialize)]',
+    `pub struct ${name} {`,
+    ...fields,
+    '}',
+    '',
+    `impl Default for ${name} {`,
+    '    fn default() -> Self {',
+    '        Self {',
+    ...defaults,
+    '        }',
+    '    }',
+    '}',
+    '',
+    `impl ${name} {`,
+    '    #[must_use]',
+    '    pub fn new() -> Self {',
+    '        Self::default()',
+    '    }',
+    '}',
+  ].join('\n');
 }
 
 function responseFields() {

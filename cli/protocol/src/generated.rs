@@ -41,23 +41,30 @@ pub struct ActorView {
     pub name: String,
     pub r#ref: ActorRef,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AddOutpostMessage {
     pub cmd: String,
     pub destination: String,
     pub name: String,
 }
 
-impl AddOutpostMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AddOutpostMessage {
+    fn default() -> Self {
         Self {
             cmd: "add_outpost".to_string(),
-            ..Self::default()
+            destination: Default::default(),
+            name: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AddOutpostMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdoptServerConversationMessage {
     pub cmd: String,
     pub conversation: String,
@@ -68,13 +75,22 @@ pub struct AdoptServerConversationMessage {
     pub title: Option<String>,
 }
 
+impl Default for AdoptServerConversationMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "adopt_server_conversation".to_string(),
+            conversation: Default::default(),
+            parent_session_id: Default::default(),
+            resume: Default::default(),
+            title: Default::default(),
+        }
+    }
+}
+
 impl AdoptServerConversationMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "adopt_server_conversation".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -84,7 +100,7 @@ pub struct AdoptServerConversationResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionID>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentCatalogMessage {
     pub cmd: String,
     pub host: String,
@@ -102,13 +118,25 @@ pub struct AgentCatalogMessage {
     pub request_id: Option<String>,
 }
 
+impl Default for AgentCatalogMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "agent_catalog".to_string(),
+            host: Default::default(),
+            machine_models: Default::default(),
+            models_for: Default::default(),
+            models_kind: Default::default(),
+            profile_id: Default::default(),
+            refresh_models: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl AgentCatalogMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "agent_catalog".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -119,7 +147,7 @@ pub struct AgentCatalogResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub models: Option<Vec<HarnessModel>>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentCatalogResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog: Option<AgentCatalogResult>,
@@ -132,13 +160,23 @@ pub struct AgentCatalogResultMessage {
     pub success: bool,
 }
 
+impl Default for AgentCatalogResultMessage {
+    fn default() -> Self {
+        Self {
+            catalog: Default::default(),
+            error: Default::default(),
+            event: "agent_catalog_result".to_string(),
+            host: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl AgentCatalogResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "agent_catalog_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -189,7 +227,7 @@ pub struct AgentInboxItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_id: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentLaunchCloseMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -212,13 +250,28 @@ pub struct AgentLaunchCloseMessage {
     pub terminal_id: Option<TerminalID>,
 }
 
+impl Default for AgentLaunchCloseMessage {
+    fn default() -> Self {
+        Self {
+            agent: Default::default(),
+            cmd: "agent_launch_close".to_string(),
+            conversation: Default::default(),
+            copy: Default::default(),
+            driver: Default::default(),
+            kind: Default::default(),
+            phase: Default::default(),
+            profile: Default::default(),
+            session_id: Default::default(),
+            signal: Default::default(),
+            terminal_id: Default::default(),
+        }
+    }
+}
+
 impl AgentLaunchCloseMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "agent_launch_close".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -366,38 +419,51 @@ pub struct AppPerformance {
     pub frames_unchanged: i64,
     pub period_ms: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppPerformanceRequestMessage {
     pub event: String,
     pub request_id: String,
 }
 
-impl AppPerformanceRequestMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AppPerformanceRequestMessage {
+    fn default() -> Self {
         Self {
             event: "app_performance_request".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AppPerformanceRequestMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppPerformanceResultMessage {
     pub cmd: String,
     pub performance: AppPerformance,
     pub request_id: String,
 }
 
-impl AppPerformanceResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AppPerformanceResultMessage {
+    fn default() -> Self {
         Self {
             cmd: "app_performance_result".to_string(),
-            ..Self::default()
+            performance: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AppPerformanceResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ApplyMonitorViewMessage {
     pub cmd: String,
     pub epoch: String,
@@ -405,13 +471,21 @@ pub struct ApplyMonitorViewMessage {
     pub view: String,
 }
 
+impl Default for ApplyMonitorViewMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "apply_monitor_view".to_string(),
+            epoch: Default::default(),
+            session_id: Default::default(),
+            view: Default::default(),
+        }
+    }
+}
+
 impl ApplyMonitorViewMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "apply_monitor_view".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -419,19 +493,25 @@ pub struct ApplyMonitorViewResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<ConversationOutcome>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ApprovePRMessage {
     pub cmd: String,
     pub id: String,
 }
 
+impl Default for ApprovePRMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "approve_pr".to_string(),
+            id: Default::default(),
+        }
+    }
+}
+
 impl ApprovePRMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "approve_pr".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -449,7 +529,7 @@ pub struct ArtifactComment {
     pub version: i64,
     pub words: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ArtifactCommentMessage {
     pub artifact_id: String,
     pub cmd: String,
@@ -459,16 +539,25 @@ pub struct ArtifactCommentMessage {
     pub window: ArtifactWindow,
 }
 
-impl ArtifactCommentMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ArtifactCommentMessage {
+    fn default() -> Self {
         Self {
+            artifact_id: Default::default(),
             cmd: "artifact_comment".to_string(),
-            ..Self::default()
+            comments: Default::default(),
+            request_id: Default::default(),
+            window: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ArtifactCommentMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ArtifactCommentResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -477,13 +566,21 @@ pub struct ArtifactCommentResultMessage {
     pub success: bool,
 }
 
+impl Default for ArtifactCommentResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "artifact_comment_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl ArtifactCommentResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "artifact_comment_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -579,7 +676,7 @@ pub struct Ask {
     pub stranded: Option<bool>,
     pub subject: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskAmendMessage {
     pub ask_id: String,
     pub base_dir: String,
@@ -590,13 +687,23 @@ pub struct AskAmendMessage {
     pub session_id: SessionID,
 }
 
+impl Default for AskAmendMessage {
+    fn default() -> Self {
+        Self {
+            ask_id: Default::default(),
+            base_dir: Default::default(),
+            cmd: "ask_amend".to_string(),
+            images: Default::default(),
+            markdown: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl AskAmendMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "ask_amend".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -620,7 +727,7 @@ pub struct AskAnswerArtifact {
     pub artifact_id: String,
     pub version: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskAnswerMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub answers: Vec<AskAnswer>,
@@ -637,16 +744,28 @@ pub struct AskAnswerMessage {
     pub to_chief: Option<bool>,
 }
 
-impl AskAnswerMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AskAnswerMessage {
+    fn default() -> Self {
         Self {
+            answers: Default::default(),
+            artifacts_seen: Default::default(),
+            ask_id: Default::default(),
+            attachments: Default::default(),
             cmd: "ask_answer".to_string(),
-            ..Self::default()
+            note: Default::default(),
+            request_id: Default::default(),
+            to_chief: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AskAnswerMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskAnswerResultMessage {
     pub ask_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -656,13 +775,22 @@ pub struct AskAnswerResultMessage {
     pub success: bool,
 }
 
+impl Default for AskAnswerResultMessage {
+    fn default() -> Self {
+        Self {
+            ask_id: Default::default(),
+            error: Default::default(),
+            event: "ask_answer_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl AskAnswerResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "ask_answer_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -687,7 +815,7 @@ pub struct AskCommand {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tail: Option<bool>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskCommandCheckMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -697,13 +825,21 @@ pub struct AskCommandCheckMessage {
     pub text: String,
 }
 
+impl Default for AskCommandCheckMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "ask_command_check".to_string(),
+            host: Default::default(),
+            shell: Default::default(),
+            text: Default::default(),
+        }
+    }
+}
+
 impl AskCommandCheckMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "ask_command_check".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -712,7 +848,7 @@ pub struct AskCommandCheckResult {
     pub refused: Option<String>,
     pub shell: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskCommandFileReadMessage {
     pub cmd: String,
     pub folder: String,
@@ -722,13 +858,22 @@ pub struct AskCommandFileReadMessage {
     pub path: String,
 }
 
+impl Default for AskCommandFileReadMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "ask_command_file_read".to_string(),
+            folder: Default::default(),
+            host: Default::default(),
+            offset: Default::default(),
+            path: Default::default(),
+        }
+    }
+}
+
 impl AskCommandFileReadMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "ask_command_file_read".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -770,7 +915,7 @@ pub struct AskDraftFile {
     pub attachment: Attachment,
     pub ready: bool,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskDraftSaveMessage {
     pub ask_id: String,
     pub cmd: String,
@@ -778,16 +923,24 @@ pub struct AskDraftSaveMessage {
     pub request_id: String,
 }
 
-impl AskDraftSaveMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AskDraftSaveMessage {
+    fn default() -> Self {
         Self {
+            ask_id: Default::default(),
             cmd: "ask_draft_save".to_string(),
-            ..Self::default()
+            draft: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AskDraftSaveMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskDraftSaveResultMessage {
     pub ask_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -800,16 +953,27 @@ pub struct AskDraftSaveResultMessage {
     pub success: bool,
 }
 
-impl AskDraftSaveResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AskDraftSaveResultMessage {
+    fn default() -> Self {
         Self {
+            ask_id: Default::default(),
+            error: Default::default(),
             event: "ask_draft_save_result".to_string(),
-            ..Self::default()
+            generation: Default::default(),
+            request_id: Default::default(),
+            stale: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AskDraftSaveResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskFollowUpMessage {
     pub ask_id: String,
     pub cmd: String,
@@ -821,16 +985,26 @@ pub struct AskFollowUpMessage {
     pub to_chief: Option<bool>,
 }
 
-impl AskFollowUpMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AskFollowUpMessage {
+    fn default() -> Self {
         Self {
+            ask_id: Default::default(),
             cmd: "ask_follow_up".to_string(),
-            ..Self::default()
+            follow_up_id: Default::default(),
+            request_id: Default::default(),
+            text: Default::default(),
+            to_chief: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AskFollowUpMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskFollowUpResultMessage {
     pub ask_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -842,13 +1016,23 @@ pub struct AskFollowUpResultMessage {
     pub success: bool,
 }
 
+impl Default for AskFollowUpResultMessage {
+    fn default() -> Self {
+        Self {
+            ask_id: Default::default(),
+            error: Default::default(),
+            event: "ask_follow_up_result".to_string(),
+            holder: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl AskFollowUpResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "ask_follow_up_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -856,7 +1040,7 @@ pub struct AskImage {
     pub data_base64: String,
     pub path: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskImageMessage {
     pub ask_id: String,
     pub cmd: String,
@@ -864,16 +1048,24 @@ pub struct AskImageMessage {
     pub request_id: String,
 }
 
-impl AskImageMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AskImageMessage {
+    fn default() -> Self {
         Self {
+            ask_id: Default::default(),
             cmd: "ask_image".to_string(),
-            ..Self::default()
+            path: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AskImageMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskImageResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data_base64: Option<String>,
@@ -886,13 +1078,23 @@ pub struct AskImageResultMessage {
     pub success: bool,
 }
 
+impl Default for AskImageResultMessage {
+    fn default() -> Self {
+        Self {
+            data_base64: Default::default(),
+            error: Default::default(),
+            event: "ask_image_result".to_string(),
+            mime_type: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl AskImageResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "ask_image_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -912,7 +1114,7 @@ pub struct AskNumberSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min: Option<f64>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskOpenMessage {
     pub base_dir: String,
     pub cmd: String,
@@ -928,13 +1130,25 @@ pub struct AskOpenMessage {
     pub subject: Option<String>,
 }
 
+impl Default for AskOpenMessage {
+    fn default() -> Self {
+        Self {
+            base_dir: Default::default(),
+            cmd: "ask_open".to_string(),
+            images: Default::default(),
+            markdown: Default::default(),
+            re: Default::default(),
+            seed_id: Default::default(),
+            session_id: Default::default(),
+            subject: Default::default(),
+        }
+    }
+}
+
 impl AskOpenMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "ask_open".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -990,23 +1204,30 @@ pub struct AskSeedMention {
     pub seed_id: String,
     pub text: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskSeedMentionsMessage {
     pub ask_id: String,
     pub cmd: String,
     pub request_id: String,
 }
 
-impl AskSeedMentionsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AskSeedMentionsMessage {
+    fn default() -> Self {
         Self {
+            ask_id: Default::default(),
             cmd: "ask_seed_mentions".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AskSeedMentionsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskSeedMentionsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -1017,13 +1238,22 @@ pub struct AskSeedMentionsResultMessage {
     pub success: bool,
 }
 
+impl Default for AskSeedMentionsResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "ask_seed_mentions_result".to_string(),
+            mentions: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl AskSeedMentionsResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "ask_seed_mentions_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1050,7 +1280,7 @@ pub struct AskWhen {
     pub value: String,
 }
 pub type AskWhenOp = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AsksUpdatedMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub asks: Vec<Ask>,
@@ -1058,16 +1288,23 @@ pub struct AsksUpdatedMessage {
     pub profile_id: String,
 }
 
-impl AsksUpdatedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AsksUpdatedMessage {
+    fn default() -> Self {
         Self {
+            asks: Default::default(),
             event: "asks_updated".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AsksUpdatedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AsksViewShowMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1080,13 +1317,22 @@ pub struct AsksViewShowMessage {
     pub tile_id: Option<String>,
 }
 
+impl Default for AsksViewShowMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "asks_view_show".to_string(),
+            desktop_id: Default::default(),
+            host: Default::default(),
+            path: Default::default(),
+            tile_id: Default::default(),
+        }
+    }
+}
+
 impl AsksViewShowMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "asks_view_show".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1108,7 +1354,7 @@ pub struct AttachBlock {
     pub prompt_row: i64,
 }
 pub type AttachPolicy = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AttachResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cols: Option<i64>,
@@ -1135,16 +1381,33 @@ pub struct AttachResultMessage {
     pub success: bool,
 }
 
-impl AttachResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AttachResultMessage {
+    fn default() -> Self {
         Self {
+            cols: Default::default(),
+            error: Default::default(),
             event: "attach_result".to_string(),
-            ..Self::default()
+            exit: Default::default(),
+            id: Default::default(),
+            last_seq: Default::default(),
+            pid: Default::default(),
+            revived: Default::default(),
+            rows: Default::default(),
+            running: Default::default(),
+            screen: Default::default(),
+            snapshot: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AttachResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AttachSessionMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attach_policy: Option<AttachPolicy>,
@@ -1156,13 +1419,22 @@ pub struct AttachSessionMessage {
     pub rows: Option<i64>,
 }
 
+impl Default for AttachSessionMessage {
+    fn default() -> Self {
+        Self {
+            attach_policy: Default::default(),
+            cmd: "attach_session".to_string(),
+            cols: Default::default(),
+            id: Default::default(),
+            rows: Default::default(),
+        }
+    }
+}
+
 impl AttachSessionMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "attach_session".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1185,7 +1457,7 @@ pub struct Attachment {
     pub media_type: String,
     pub name: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AttachmentDiscardMessage {
     pub attachment_id: String,
     pub cmd: String,
@@ -1197,16 +1469,25 @@ pub struct AttachmentDiscardMessage {
     pub sender_token: Option<String>,
 }
 
-impl AttachmentDiscardMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AttachmentDiscardMessage {
+    fn default() -> Self {
         Self {
+            attachment_id: Default::default(),
             cmd: "attachment_discard".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            sender_token: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AttachmentDiscardMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AttachmentGetMessage {
     pub attachment_id: String,
     pub cmd: String,
@@ -1219,13 +1500,23 @@ pub struct AttachmentGetMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for AttachmentGetMessage {
+    fn default() -> Self {
+        Self {
+            attachment_id: Default::default(),
+            cmd: "attachment_get".to_string(),
+            offset: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl AttachmentGetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "attachment_get".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1240,7 +1531,7 @@ pub struct AttachmentOwner {
     pub kind: AttachmentOwnerKind,
 }
 pub type AttachmentOwnerKind = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AttachmentPutMessage {
     pub attachment_id: String,
     pub cmd: String,
@@ -1257,13 +1548,27 @@ pub struct AttachmentPutMessage {
     pub sender_token: Option<String>,
 }
 
+impl Default for AttachmentPutMessage {
+    fn default() -> Self {
+        Self {
+            attachment_id: Default::default(),
+            cmd: "attachment_put".to_string(),
+            data_base64: Default::default(),
+            r#final: Default::default(),
+            name: Default::default(),
+            offset: Default::default(),
+            owner: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            sender_token: Default::default(),
+        }
+    }
+}
+
 impl AttachmentPutMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "attachment_put".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1281,7 +1586,7 @@ pub struct AttachmentResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upload: Option<AttachmentPutResult>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AttachmentResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -1295,13 +1600,24 @@ pub struct AttachmentResultMessage {
     pub success: bool,
 }
 
+impl Default for AttachmentResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            error_code: Default::default(),
+            event: "attachment_result".to_string(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl AttachmentResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "attachment_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1309,23 +1625,29 @@ pub struct AuthorState {
     pub author: String,
     pub muted: bool,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuthorsUpdatedMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authors: Option<Vec<AuthorState>>,
     pub event: String,
 }
 
-impl AuthorsUpdatedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AuthorsUpdatedMessage {
+    fn default() -> Self {
         Self {
+            authors: Default::default(),
             event: "authors_updated".to_string(),
-            ..Self::default()
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AuthorsUpdatedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationApplyMessage {
     pub cmd: String,
     pub definition_yaml: String,
@@ -1347,16 +1669,30 @@ pub struct AutomationApplyMessage {
     pub source_session_id: Option<SessionID>,
 }
 
-impl AutomationApplyMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AutomationApplyMessage {
+    fn default() -> Self {
         Self {
             cmd: "automation_apply".to_string(),
-            ..Self::default()
+            definition_yaml: Default::default(),
+            expected_id: Default::default(),
+            expected_revision: Default::default(),
+            launch_desktop: Default::default(),
+            launch_desktop_name: Default::default(),
+            launch_desktop_setting: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AutomationApplyMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationApplyResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<AutomationDefinitionSummary>,
@@ -1372,16 +1708,27 @@ pub struct AutomationApplyResultMessage {
     pub success: bool,
 }
 
-impl AutomationApplyResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AutomationApplyResultMessage {
+    fn default() -> Self {
         Self {
+            definition: Default::default(),
+            error: Default::default(),
+            error_code: Default::default(),
             event: "automation_apply_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            spec_yaml: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AutomationApplyResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationCleanupMessage {
     pub cmd: String,
     pub definition_id: i64,
@@ -1393,13 +1740,22 @@ pub struct AutomationCleanupMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for AutomationCleanupMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "automation_cleanup".to_string(),
+            definition_id: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl AutomationCleanupMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "automation_cleanup".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1411,7 +1767,7 @@ pub struct AutomationCleanupResult {
     #[serde(deserialize_with = "null_as_default")]
     pub kept_dirty: Vec<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationCleanupResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleaned: Option<Vec<String>>,
@@ -1427,16 +1783,27 @@ pub struct AutomationCleanupResultMessage {
     pub success: bool,
 }
 
-impl AutomationCleanupResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AutomationCleanupResultMessage {
+    fn default() -> Self {
         Self {
+            cleaned: Default::default(),
+            error: Default::default(),
             event: "automation_cleanup_result".to_string(),
-            ..Self::default()
+            kept_active: Default::default(),
+            kept_dirty: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AutomationCleanupResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationDefinitionGetMessage {
     pub cmd: String,
     pub definition_id: i64,
@@ -1448,16 +1815,25 @@ pub struct AutomationDefinitionGetMessage {
     pub source_session_id: Option<SessionID>,
 }
 
-impl AutomationDefinitionGetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AutomationDefinitionGetMessage {
+    fn default() -> Self {
         Self {
             cmd: "automation_definition_get".to_string(),
-            ..Self::default()
+            definition_id: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AutomationDefinitionGetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationDefinitionResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<AutomationDefinitionSummary>,
@@ -1473,13 +1849,24 @@ pub struct AutomationDefinitionResultMessage {
     pub success: bool,
 }
 
+impl Default for AutomationDefinitionResultMessage {
+    fn default() -> Self {
+        Self {
+            definition: Default::default(),
+            error: Default::default(),
+            event: "automation_definition_result".to_string(),
+            request_id: Default::default(),
+            spec_json: Default::default(),
+            spec_yaml: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl AutomationDefinitionResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "automation_definition_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1512,7 +1899,7 @@ pub struct AutomationDefinitionSummary {
     pub trigger_type: String,
     pub updated_at: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationDefinitionsGetMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1523,16 +1910,24 @@ pub struct AutomationDefinitionsGetMessage {
     pub source_session_id: Option<SessionID>,
 }
 
-impl AutomationDefinitionsGetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AutomationDefinitionsGetMessage {
+    fn default() -> Self {
         Self {
             cmd: "automation_definitions_get".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AutomationDefinitionsGetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationDefinitionsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definitions: Option<Vec<AutomationDefinitionSummary>>,
@@ -1544,16 +1939,25 @@ pub struct AutomationDefinitionsResultMessage {
     pub success: bool,
 }
 
-impl AutomationDefinitionsResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AutomationDefinitionsResultMessage {
+    fn default() -> Self {
         Self {
+            definitions: Default::default(),
+            error: Default::default(),
             event: "automation_definitions_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AutomationDefinitionsResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationDeleteMessage {
     pub cmd: String,
     pub definition_id: i64,
@@ -1565,20 +1969,29 @@ pub struct AutomationDeleteMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for AutomationDeleteMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "automation_delete".to_string(),
+            definition_id: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl AutomationDeleteMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "automation_delete".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AutomationDeleteResult {
     pub deleted: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationDeleteResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -1588,13 +2001,21 @@ pub struct AutomationDeleteResultMessage {
     pub success: bool,
 }
 
+impl Default for AutomationDeleteResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "automation_delete_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl AutomationDeleteResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "automation_delete_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1626,7 +2047,7 @@ pub struct AutomationRunFix {
     pub agent: String,
     pub directory: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationRunMessage {
     pub cmd: String,
     pub definition_id: i64,
@@ -1641,16 +2062,27 @@ pub struct AutomationRunMessage {
     pub source_session_id: Option<SessionID>,
 }
 
-impl AutomationRunMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AutomationRunMessage {
+    fn default() -> Self {
         Self {
             cmd: "automation_run".to_string(),
-            ..Self::default()
+            definition_id: Default::default(),
+            input_json: Default::default(),
+            pr_url: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AutomationRunMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationRunResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -1662,13 +2094,22 @@ pub struct AutomationRunResultMessage {
     pub success: bool,
 }
 
+impl Default for AutomationRunResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "automation_run_result".to_string(),
+            request_id: Default::default(),
+            run: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl AutomationRunResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "automation_run_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1699,7 +2140,7 @@ pub struct AutomationRunSummary {
     pub state: String,
     pub updated_at: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationRunsGetMessage {
     pub cmd: String,
     pub definition_id: i64,
@@ -1711,13 +2152,22 @@ pub struct AutomationRunsGetMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for AutomationRunsGetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "automation_runs_get".to_string(),
+            definition_id: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl AutomationRunsGetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "automation_runs_get".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1728,7 +2178,7 @@ pub struct AutomationRunsResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub truncated: Option<bool>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationRunsResultMessage {
     pub definition_id: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1743,16 +2193,27 @@ pub struct AutomationRunsResultMessage {
     pub truncated: Option<bool>,
 }
 
-impl AutomationRunsResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AutomationRunsResultMessage {
+    fn default() -> Self {
         Self {
+            definition_id: Default::default(),
+            error: Default::default(),
             event: "automation_runs_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            runs: Default::default(),
+            success: Default::default(),
+            truncated: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AutomationRunsResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationSchedulePreviewMessage {
     pub cmd: String,
     pub cron: String,
@@ -1761,16 +2222,24 @@ pub struct AutomationSchedulePreviewMessage {
     pub time_zone: String,
 }
 
-impl AutomationSchedulePreviewMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AutomationSchedulePreviewMessage {
+    fn default() -> Self {
         Self {
             cmd: "automation_schedule_preview".to_string(),
-            ..Self::default()
+            cron: Default::default(),
+            request_id: Default::default(),
+            time_zone: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AutomationSchedulePreviewMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationSchedulePreviewResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -1782,16 +2251,25 @@ pub struct AutomationSchedulePreviewResultMessage {
     pub times: Option<Vec<String>>,
 }
 
-impl AutomationSchedulePreviewResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AutomationSchedulePreviewResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "automation_schedule_preview_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
+            times: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AutomationSchedulePreviewResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationSetEnabledMessage {
     pub cmd: String,
     pub definition_id: i64,
@@ -1804,16 +2282,26 @@ pub struct AutomationSetEnabledMessage {
     pub source_session_id: Option<SessionID>,
 }
 
-impl AutomationSetEnabledMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AutomationSetEnabledMessage {
+    fn default() -> Self {
         Self {
             cmd: "automation_set_enabled".to_string(),
-            ..Self::default()
+            definition_id: Default::default(),
+            enabled: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AutomationSetEnabledMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationSetEnabledResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<AutomationDefinitionSummary>,
@@ -1825,13 +2313,22 @@ pub struct AutomationSetEnabledResultMessage {
     pub success: bool,
 }
 
+impl Default for AutomationSetEnabledResultMessage {
+    fn default() -> Self {
+        Self {
+            definition: Default::default(),
+            error: Default::default(),
+            event: "automation_set_enabled_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl AutomationSetEnabledResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "automation_set_enabled_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1839,7 +2336,7 @@ pub struct AutomationShowResult {
     pub definition: AutomationDefinitionSummary,
     pub spec_yaml: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationValidateMessage {
     pub cmd: String,
     pub definition_yaml: String,
@@ -1847,20 +2344,27 @@ pub struct AutomationValidateMessage {
     pub request_id: Option<String>,
 }
 
+impl Default for AutomationValidateMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "automation_validate".to_string(),
+            definition_yaml: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl AutomationValidateMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "automation_validate".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AutomationValidateResult {
     pub valid: bool,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationValidateResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -1870,29 +2374,43 @@ pub struct AutomationValidateResultMessage {
     pub success: bool,
 }
 
-impl AutomationValidateResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for AutomationValidateResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "automation_validate_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl AutomationValidateResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AutomationsChangedMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub definition_ids: Vec<i64>,
     pub event: String,
 }
 
+impl Default for AutomationsChangedMessage {
+    fn default() -> Self {
+        Self {
+            definition_ids: Default::default(),
+            event: "automations_changed".to_string(),
+        }
+    }
+}
+
 impl AutomationsChangedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "automations_changed".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1916,24 +2434,31 @@ pub struct BackgroundTask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wakes: Option<BackgroundTaskWake>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BackgroundTaskStartedMessage {
     pub cmd: String,
     pub id: TerminalID,
     pub task_id: String,
 }
 
-impl BackgroundTaskStartedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for BackgroundTaskStartedMessage {
+    fn default() -> Self {
         Self {
             cmd: "background_task_started".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            task_id: Default::default(),
         }
     }
 }
+
+impl BackgroundTaskStartedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type BackgroundTaskWake = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BroutApplyMessage {
     pub cmd: String,
     pub document: String,
@@ -1942,13 +2467,21 @@ pub struct BroutApplyMessage {
     pub request_id: Option<String>,
 }
 
+impl Default for BroutApplyMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "brout_apply".to_string(),
+            document: Default::default(),
+            format: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl BroutApplyMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "brout_apply".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1959,7 +2492,7 @@ pub struct BroutDocument {
     pub toml: String,
 }
 pub type BroutFormat = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BroutResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apply: Option<BroutDocument>,
@@ -1974,16 +2507,27 @@ pub struct BroutResultMessage {
     pub test: Option<BroutTestResult>,
 }
 
-impl BroutResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for BroutResultMessage {
+    fn default() -> Self {
         Self {
+            apply: Default::default(),
+            error: Default::default(),
             event: "brout_result".to_string(),
-            ..Self::default()
+            field: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+            test: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl BroutResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BroutTestMessage {
     pub cmd: String,
     pub model: String,
@@ -1991,13 +2535,20 @@ pub struct BroutTestMessage {
     pub request_id: Option<String>,
 }
 
+impl Default for BroutTestMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "brout_test".to_string(),
+            model: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl BroutTestMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "brout_test".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2013,7 +2564,7 @@ pub struct BroutTestResults {
     #[serde(deserialize_with = "null_as_default")]
     pub results: Vec<BroutTestResult>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BrowseDirectoryMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2025,16 +2576,25 @@ pub struct BrowseDirectoryMessage {
     pub request_id: Option<String>,
 }
 
-impl BrowseDirectoryMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for BrowseDirectoryMessage {
+    fn default() -> Self {
         Self {
             cmd: "browse_directory".to_string(),
-            ..Self::default()
+            extensions: Default::default(),
+            host: Default::default(),
+            input_path: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl BrowseDirectoryMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BrowseDirectoryResultMessage {
     pub directory: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -2050,16 +2610,28 @@ pub struct BrowseDirectoryResultMessage {
     pub success: bool,
 }
 
-impl BrowseDirectoryResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for BrowseDirectoryResultMessage {
+    fn default() -> Self {
         Self {
+            directory: Default::default(),
+            entries: Default::default(),
+            error: Default::default(),
             event: "browse_directory_result".to_string(),
-            ..Self::default()
+            home_path: Default::default(),
+            input_path: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl BrowseDirectoryResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BrowserControlRequestMessage {
     pub action: String,
     pub desktop_id: String,
@@ -2074,16 +2646,28 @@ pub struct BrowserControlRequestMessage {
     pub tile_id: String,
 }
 
-impl BrowserControlRequestMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for BrowserControlRequestMessage {
+    fn default() -> Self {
         Self {
+            action: Default::default(),
+            desktop_id: Default::default(),
             event: "browser_control_request".to_string(),
-            ..Self::default()
+            params: Default::default(),
+            request_id: Default::default(),
+            selector: Default::default(),
+            text: Default::default(),
+            tile_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl BrowserControlRequestMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BrowserControlResultMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2094,13 +2678,22 @@ pub struct BrowserControlResultMessage {
     pub success: bool,
 }
 
+impl Default for BrowserControlResultMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "browser_control_result".to_string(),
+            data: Default::default(),
+            error: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl BrowserControlResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "browser_control_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2159,7 +2752,7 @@ pub struct BusProducerStatus {
     pub surging: bool,
     pub sustained_per_hour: f64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BusSetConsumerEnabledMessage {
     pub cmd: String,
     pub consumer: String,
@@ -2167,16 +2760,24 @@ pub struct BusSetConsumerEnabledMessage {
     pub request_id: String,
 }
 
-impl BusSetConsumerEnabledMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for BusSetConsumerEnabledMessage {
+    fn default() -> Self {
         Self {
             cmd: "bus_set_consumer_enabled".to_string(),
-            ..Self::default()
+            consumer: Default::default(),
+            enabled: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl BusSetConsumerEnabledMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BusSetConsumerEnabledResultMessage {
     pub consumer: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2186,31 +2787,46 @@ pub struct BusSetConsumerEnabledResultMessage {
     pub success: bool,
 }
 
-impl BusSetConsumerEnabledResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for BusSetConsumerEnabledResultMessage {
+    fn default() -> Self {
         Self {
+            consumer: Default::default(),
+            error: Default::default(),
             event: "bus_set_consumer_enabled_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl BusSetConsumerEnabledResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BusStatusGetMessage {
     pub cmd: String,
     pub request_id: String,
 }
 
-impl BusStatusGetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for BusStatusGetMessage {
+    fn default() -> Self {
         Self {
             cmd: "bus_status_get".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl BusStatusGetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BusStatusResultMessage {
     pub baseline_window_seconds: f64,
     pub bytes: i64,
@@ -2237,13 +2853,36 @@ pub struct BusStatusResultMessage {
     pub surge_rate_per_hour: f64,
 }
 
+impl Default for BusStatusResultMessage {
+    fn default() -> Self {
+        Self {
+            baseline_window_seconds: Default::default(),
+            bytes: Default::default(),
+            consumers: Default::default(),
+            delivering: Default::default(),
+            earliest: Default::default(),
+            error: Default::default(),
+            event: "bus_status_result".to_string(),
+            head: Default::default(),
+            health: Default::default(),
+            newest_at: Default::default(),
+            oldest_at: Default::default(),
+            pin_alarm_seconds: Default::default(),
+            producers: Default::default(),
+            recent_window_seconds: Default::default(),
+            request_id: Default::default(),
+            retention_seconds: Default::default(),
+            rows: Default::default(),
+            success: Default::default(),
+            surge_rate_per_hour: Default::default(),
+        }
+    }
+}
+
 impl BusStatusResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "bus_status_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2266,20 +2905,26 @@ pub struct CallerPaths {
     #[serde(deserialize_with = "null_as_default")]
     pub problems: Vec<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CallerSessionMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_id: Option<TerminalID>,
     pub cmd: String,
 }
 
+impl Default for CallerSessionMessage {
+    fn default() -> Self {
+        Self {
+            caller_id: Default::default(),
+            cmd: "caller_session".to_string(),
+        }
+    }
+}
+
 impl CallerSessionMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "caller_session".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type CalloutAnchor = String;
@@ -2290,20 +2935,27 @@ pub struct CalloutAnchorInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_screen: Option<bool>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CalloutAnchorsRequestMessage {
     pub event: String,
     pub profile_id: String,
     pub request_id: String,
 }
 
+impl Default for CalloutAnchorsRequestMessage {
+    fn default() -> Self {
+        Self {
+            event: "callout_anchors_request".to_string(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl CalloutAnchorsRequestMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "callout_anchors_request".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2312,7 +2964,7 @@ pub struct CalloutAnchorsResult {
     pub anchors: Vec<CalloutAnchorInfo>,
     pub app_showing_profile: bool,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CalloutResultMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2322,16 +2974,24 @@ pub struct CalloutResultMessage {
     pub request_id: String,
 }
 
-impl CalloutResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CalloutResultMessage {
+    fn default() -> Self {
         Self {
             cmd: "callout_result".to_string(),
-            ..Self::default()
+            missing: Default::default(),
+            on_screen: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CalloutResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CalloutShowRequestMessage {
     pub event: String,
     pub from: String,
@@ -2341,13 +3001,22 @@ pub struct CalloutShowRequestMessage {
     pub steps: Vec<CalloutStep>,
 }
 
+impl Default for CalloutShowRequestMessage {
+    fn default() -> Self {
+        Self {
+            event: "callout_show_request".to_string(),
+            from: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            steps: Default::default(),
+        }
+    }
+}
+
 impl CalloutShowRequestMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "callout_show_request".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2370,22 +3039,28 @@ pub struct CalloutStep {
     pub session_id: Option<SessionID>,
     pub text: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CancelCountdownMessage {
     pub cmd: String,
     pub session_id: SessionID,
 }
 
-impl CancelCountdownMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CancelCountdownMessage {
+    fn default() -> Self {
         Self {
             cmd: "cancel_countdown".to_string(),
-            ..Self::default()
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CancelCountdownMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatAssistantRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2398,13 +3073,23 @@ pub struct ChatAssistantRow {
     pub text: String,
 }
 
+impl Default for ChatAssistantRow {
+    fn default() -> Self {
+        Self {
+            _tag: "assistant".to_string(),
+            at: Default::default(),
+            entry: Default::default(),
+            id: Default::default(),
+            streaming: Default::default(),
+            text: Default::default(),
+        }
+    }
+}
+
 impl ChatAssistantRow {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            _tag: "assistant".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2426,7 +3111,7 @@ pub struct ChatCallOutput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub truncated: Option<bool>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatCallRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2446,33 +3131,55 @@ pub struct ChatCallRow {
     pub summary: Option<String>,
 }
 
-impl ChatCallRow {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ChatCallRow {
+    fn default() -> Self {
         Self {
             _tag: "call".to_string(),
-            ..Self::default()
+            diff: Default::default(),
+            entry: Default::default(),
+            id: Default::default(),
+            kind: Default::default(),
+            ms: Default::default(),
+            name: Default::default(),
+            output: Default::default(),
+            status: Default::default(),
+            subject: Default::default(),
+            summary: Default::default(),
         }
     }
 }
+
+impl ChatCallRow {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type ChatCallStatus = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatContinueMessage {
     pub cmd: String,
     pub request_id: String,
     pub session_id: SessionID,
 }
 
-impl ChatContinueMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ChatContinueMessage {
+    fn default() -> Self {
         Self {
             cmd: "chat_continue".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ChatContinueMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatEndRow {
     pub _tag: String,
     pub entry: i64,
@@ -2484,13 +3191,23 @@ pub struct ChatEndRow {
     pub reason: Option<String>,
 }
 
+impl Default for ChatEndRow {
+    fn default() -> Self {
+        Self {
+            _tag: "end".to_string(),
+            entry: Default::default(),
+            id: Default::default(),
+            message: Default::default(),
+            outcome: Default::default(),
+            reason: Default::default(),
+        }
+    }
+}
+
 impl ChatEndRow {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            _tag: "end".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2500,7 +3217,7 @@ pub struct ChatInstall {
     pub phase: ChatInstallPhase,
     pub provider: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatInstallMessage {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2510,13 +3227,22 @@ pub struct ChatInstallMessage {
     pub request_id: String,
 }
 
+impl Default for ChatInstallMessage {
+    fn default() -> Self {
+        Self {
+            agent: Default::default(),
+            cancel: Default::default(),
+            cmd: "chat_install".to_string(),
+            host: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl ChatInstallMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "chat_install".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type ChatInstallPhase = String;
@@ -2525,7 +3251,7 @@ pub struct ChatInstallResult {
     pub install: ChatInstall,
     pub provider: ChatProvider,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatInstallResultMessage {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2540,16 +3266,28 @@ pub struct ChatInstallResultMessage {
     pub success: bool,
 }
 
-impl ChatInstallResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ChatInstallResultMessage {
+    fn default() -> Self {
         Self {
+            agent: Default::default(),
+            error: Default::default(),
             event: "chat_install_result".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            install: Default::default(),
+            provider: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ChatInstallResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatModelMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2561,13 +3299,23 @@ pub struct ChatModelMessage {
     pub session_id: SessionID,
 }
 
+impl Default for ChatModelMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "chat_model".to_string(),
+            effort: Default::default(),
+            harness: Default::default(),
+            model: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl ChatModelMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "chat_model".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2579,7 +3327,7 @@ pub struct ChatModelSelection {
     pub model: Option<String>,
 }
 pub type ChatNoticeEvent = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatNoticeRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2594,13 +3342,25 @@ pub struct ChatNoticeRow {
     pub withdrawn: Option<Vec<ChatWithdrawnInput>>,
 }
 
+impl Default for ChatNoticeRow {
+    fn default() -> Self {
+        Self {
+            _tag: "notice".to_string(),
+            author: Default::default(),
+            entry: Default::default(),
+            event: Default::default(),
+            id: Default::default(),
+            requestId: Default::default(),
+            text: Default::default(),
+            withdrawn: Default::default(),
+        }
+    }
+}
+
 impl ChatNoticeRow {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            _tag: "notice".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2631,7 +3391,7 @@ pub struct ChatProvider {
     pub version: Option<String>,
 }
 pub type ChatProviderStatus = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatProvidersMessage {
     pub agent: String,
     pub cmd: String,
@@ -2641,13 +3401,22 @@ pub struct ChatProvidersMessage {
     pub request_id: String,
 }
 
+impl Default for ChatProvidersMessage {
+    fn default() -> Self {
+        Self {
+            agent: Default::default(),
+            cmd: "chat_providers".to_string(),
+            host: Default::default(),
+            refresh: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl ChatProvidersMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "chat_providers".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2656,7 +3425,7 @@ pub struct ChatProvidersResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_out: Option<ChatSignIn>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatProvidersResultMessage {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2671,13 +3440,25 @@ pub struct ChatProvidersResultMessage {
     pub success: bool,
 }
 
+impl Default for ChatProvidersResultMessage {
+    fn default() -> Self {
+        Self {
+            agent: Default::default(),
+            error: Default::default(),
+            event: "chat_providers_result".to_string(),
+            host: Default::default(),
+            provider: Default::default(),
+            request_id: Default::default(),
+            sign_out: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl ChatProvidersResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "chat_providers_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2689,7 +3470,7 @@ pub struct ChatQueuedInput {
     pub steer: bool,
     pub text: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatReasoningRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2702,16 +3483,26 @@ pub struct ChatReasoningRow {
     pub text: String,
 }
 
-impl ChatReasoningRow {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ChatReasoningRow {
+    fn default() -> Self {
         Self {
             _tag: "reasoning".to_string(),
-            ..Self::default()
+            at: Default::default(),
+            entry: Default::default(),
+            id: Default::default(),
+            streaming: Default::default(),
+            text: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ChatReasoningRow {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatRemoveMessage {
     pub agent: String,
     pub cmd: String,
@@ -2719,16 +3510,24 @@ pub struct ChatRemoveMessage {
     pub request_id: String,
 }
 
-impl ChatRemoveMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ChatRemoveMessage {
+    fn default() -> Self {
         Self {
+            agent: Default::default(),
             cmd: "chat_remove".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ChatRemoveMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -2737,16 +3536,24 @@ pub struct ChatResultMessage {
     pub success: bool,
 }
 
-impl ChatResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ChatResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "chat_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ChatResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatRowsMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2762,13 +3569,24 @@ pub struct ChatRowsMessage {
     pub work: Option<String>,
 }
 
+impl Default for ChatRowsMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "chat_rows".to_string(),
+            from: Default::default(),
+            limit: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+            to: Default::default(),
+            work: Default::default(),
+        }
+    }
+}
+
 impl ChatRowsMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "chat_rows".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2778,7 +3596,7 @@ pub struct ChatRowsPage {
     #[serde(deserialize_with = "null_as_default")]
     pub rows: Vec<serde_json::Value>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatRowsResultMessage {
     pub error: String,
     pub event: String,
@@ -2786,17 +3604,24 @@ pub struct ChatRowsResultMessage {
     pub request_id: Option<String>,
 }
 
-impl ChatRowsResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ChatRowsResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "chat_rows_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
         }
     }
 }
+
+impl ChatRowsResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type ChatRunOutcome = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatSendMessage {
     pub cmd: String,
     pub request_id: String,
@@ -2804,13 +3629,21 @@ pub struct ChatSendMessage {
     pub text: String,
 }
 
+impl Default for ChatSendMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "chat_send".to_string(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+            text: Default::default(),
+        }
+    }
+}
+
 impl ChatSendMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "chat_send".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2825,7 +3658,7 @@ pub struct ChatSignIn {
     pub phase: ChatSignInPhase,
     pub provider: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatSignInAnswerMessage {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2838,16 +3671,27 @@ pub struct ChatSignInAnswerMessage {
     pub request_id: String,
 }
 
-impl ChatSignInAnswerMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ChatSignInAnswerMessage {
+    fn default() -> Self {
         Self {
+            agent: Default::default(),
+            cancel: Default::default(),
             cmd: "chat_sign_in_answer".to_string(),
-            ..Self::default()
+            exited: Default::default(),
+            flow: Default::default(),
+            host: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ChatSignInAnswerMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatSignInMessage {
     pub agent: String,
     pub cmd: String,
@@ -2855,13 +3699,21 @@ pub struct ChatSignInMessage {
     pub request_id: String,
 }
 
+impl Default for ChatSignInMessage {
+    fn default() -> Self {
+        Self {
+            agent: Default::default(),
+            cmd: "chat_sign_in".to_string(),
+            host: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl ChatSignInMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "chat_sign_in".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type ChatSignInPhase = String;
@@ -2869,7 +3721,7 @@ pub type ChatSignInPhase = String;
 pub struct ChatSignInPlace {
     pub agent: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatSignInResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -2880,16 +3732,25 @@ pub struct ChatSignInResultMessage {
     pub success: bool,
 }
 
-impl ChatSignInResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ChatSignInResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "chat_sign_in_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            sign_in: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ChatSignInResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatSignOutMessage {
     pub agent: String,
     pub cmd: String,
@@ -2897,16 +3758,24 @@ pub struct ChatSignOutMessage {
     pub request_id: String,
 }
 
-impl ChatSignOutMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ChatSignOutMessage {
+    fn default() -> Self {
         Self {
+            agent: Default::default(),
             cmd: "chat_sign_out".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ChatSignOutMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatStartMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -2920,13 +3789,24 @@ pub struct ChatStartMessage {
     pub session: Session,
 }
 
+impl Default for ChatStartMessage {
+    fn default() -> Self {
+        Self {
+            agent: Default::default(),
+            cmd: "chat_start".to_string(),
+            copy: Default::default(),
+            host: Default::default(),
+            host_name: Default::default(),
+            launch: Default::default(),
+            session: Default::default(),
+        }
+    }
+}
+
 impl ChatStartMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "chat_start".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2944,20 +3824,27 @@ pub struct ChatState {
     pub tokens: Option<i64>,
 }
 pub type ChatStatus = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatStopMessage {
     pub cmd: String,
     pub request_id: String,
     pub session_id: SessionID,
 }
 
+impl Default for ChatStopMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "chat_stop".to_string(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl ChatStopMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "chat_stop".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -2969,39 +3856,51 @@ pub struct ChatTimeline {
     pub rows: Vec<serde_json::Value>,
     pub state: ChatState,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatTimelineChange {
     pub _tag: String,
     #[serde(deserialize_with = "null_as_default")]
     pub ops: Vec<serde_json::Value>,
 }
 
-impl ChatTimelineChange {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ChatTimelineChange {
+    fn default() -> Self {
         Self {
             _tag: "change".to_string(),
-            ..Self::default()
+            ops: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ChatTimelineChange {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatTimelineStart {
     pub _tag: String,
     pub timeline: ChatTimeline,
 }
 
-impl ChatTimelineStart {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ChatTimelineStart {
+    fn default() -> Self {
         Self {
             _tag: "timeline".to_string(),
-            ..Self::default()
+            timeline: Default::default(),
         }
     }
 }
+
+impl ChatTimelineStart {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type ChatToolKind = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatUserRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3013,16 +3912,26 @@ pub struct ChatUserRow {
     pub text: String,
 }
 
-impl ChatUserRow {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ChatUserRow {
+    fn default() -> Self {
         Self {
             _tag: "user".to_string(),
-            ..Self::default()
+            at: Default::default(),
+            author: Default::default(),
+            entry: Default::default(),
+            id: Default::default(),
+            text: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ChatUserRow {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatWatchMessage {
     pub cmd: String,
     pub courier: String,
@@ -3031,13 +3940,21 @@ pub struct ChatWatchMessage {
     pub session_id: SessionID,
 }
 
+impl Default for ChatWatchMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "chat_watch".to_string(),
+            courier: Default::default(),
+            resume: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl ChatWatchMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "chat_watch".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3047,7 +3964,7 @@ pub struct ChatWithdrawnInput {
     pub input: Option<String>,
     pub text: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatWorkRow {
     pub _tag: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -3060,13 +3977,24 @@ pub struct ChatWorkRow {
     pub to: i64,
 }
 
+impl Default for ChatWorkRow {
+    fn default() -> Self {
+        Self {
+            _tag: "work".to_string(),
+            calls: Default::default(),
+            files: Default::default(),
+            from: Default::default(),
+            id: Default::default(),
+            ms: Default::default(),
+            to: Default::default(),
+        }
+    }
+}
+
 impl ChatWorkRow {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            _tag: "work".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3074,7 +4002,7 @@ pub struct CheckoutDirectory {
     pub path: String,
     pub repo_root: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CheckoutInspectMessage {
     pub cmd: String,
     pub cwd: String,
@@ -3089,13 +4017,24 @@ pub struct CheckoutInspectMessage {
     pub worktree_path: Option<String>,
 }
 
+impl Default for CheckoutInspectMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "checkout_inspect".to_string(),
+            cwd: Default::default(),
+            directories: Default::default(),
+            host: Default::default(),
+            refs: Default::default(),
+            worktree_branch: Default::default(),
+            worktree_path: Default::default(),
+        }
+    }
+}
+
 impl CheckoutInspectMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "checkout_inspect".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3123,22 +4062,28 @@ pub struct CheckoutRef {
     pub remote: Option<bool>,
 }
 pub type ClaudeModReachChange = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClaudeModReachMessage {
     pub cmd: String,
     pub session_id: SessionID,
 }
 
-impl ClaudeModReachMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ClaudeModReachMessage {
+    fn default() -> Self {
         Self {
             cmd: "claude_mod_reach".to_string(),
-            ..Self::default()
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ClaudeModReachMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClaudeModReachReportMessage {
     pub change: ClaudeModReachChange,
     pub cmd: String,
@@ -3147,13 +4092,21 @@ pub struct ClaudeModReachReportMessage {
     pub session_id: SessionID,
 }
 
+impl Default for ClaudeModReachReportMessage {
+    fn default() -> Self {
+        Self {
+            change: Default::default(),
+            cmd: "claude_mod_reach_report".to_string(),
+            reason: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl ClaudeModReachReportMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "claude_mod_reach_report".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3162,22 +4115,28 @@ pub struct ClaudeModReachResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClearAnalyticsRecordsMessage {
     pub cmd: String,
     pub request_id: String,
 }
 
-impl ClearAnalyticsRecordsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ClearAnalyticsRecordsMessage {
+    fn default() -> Self {
         Self {
             cmd: "clear_analytics_records".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ClearAnalyticsRecordsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClearAnalyticsRecordsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -3188,30 +4147,45 @@ pub struct ClearAnalyticsRecordsResultMessage {
     pub vents: i64,
 }
 
-impl ClearAnalyticsRecordsResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ClearAnalyticsRecordsResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "clear_analytics_records_result".to_string(),
-            ..Self::default()
+            records: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+            vents: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ClearAnalyticsRecordsResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClearWarningsMessage {
     pub cmd: String,
+}
+
+impl Default for ClearWarningsMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "clear_warnings".to_string(),
+        }
+    }
 }
 
 impl ClearWarningsMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "clear_warnings".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClientHelloMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_channel: Option<String>,
@@ -3234,13 +4208,28 @@ pub struct ClientHelloMessage {
     pub version: String,
 }
 
+impl Default for ClientHelloMessage {
+    fn default() -> Self {
+        Self {
+            app_channel: Default::default(),
+            app_pid: Default::default(),
+            app_version: Default::default(),
+            browser_host_token: Default::default(),
+            capabilities: Default::default(),
+            client_id: Default::default(),
+            client_kind: Default::default(),
+            client_token: Default::default(),
+            cmd: "client_hello".to_string(),
+            profile_id: Default::default(),
+            version: Default::default(),
+        }
+    }
+}
+
 impl ClientHelloMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "client_hello".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3303,7 +4292,7 @@ pub struct CodeNavLocation {
     pub path: String,
     pub text: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CodeNavMessage {
     pub character: i64,
     pub cmd: String,
@@ -3317,16 +4306,28 @@ pub struct CodeNavMessage {
     pub request_id: Option<String>,
 }
 
-impl CodeNavMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CodeNavMessage {
+    fn default() -> Self {
         Self {
+            character: Default::default(),
             cmd: "code_nav".to_string(),
-            ..Self::default()
+            document: Default::default(),
+            host: Default::default(),
+            kind: Default::default(),
+            line: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CodeNavMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CodeNavResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -3342,13 +4343,24 @@ pub struct CodeNavResultMessage {
     pub text: Option<String>,
 }
 
+impl Default for CodeNavResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "code_nav_result".to_string(),
+            language: Default::default(),
+            locations: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+            text: Default::default(),
+        }
+    }
+}
+
 impl CodeNavResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "code_nav_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3367,7 +4379,7 @@ pub struct CodeNavServer {
     pub started_at: Option<String>,
     pub state: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CodeNavSetupMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -3386,16 +4398,31 @@ pub struct CodeNavSetupMessage {
     pub state: String,
 }
 
-impl CodeNavSetupMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CodeNavSetupMessage {
+    fn default() -> Self {
         Self {
+            agent: Default::default(),
             cmd: "code_nav_setup".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            detail: Default::default(),
+            document: Default::default(),
+            file: Default::default(),
+            host: Default::default(),
+            language: Default::default(),
+            repository: Default::default(),
+            request_id: Default::default(),
+            state: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CodeNavSetupMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CodeNavSetupResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -3407,13 +4434,22 @@ pub struct CodeNavSetupResultMessage {
     pub success: bool,
 }
 
+impl Default for CodeNavSetupResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "code_nav_setup_result".to_string(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl CodeNavSetupResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "code_nav_setup_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3427,7 +4463,7 @@ pub struct CodeNavStatusResult {
     pub servers: Vec<CodeNavServer>,
 }
 pub type CodexMachineAction = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CodexMachineMessage {
     pub action: CodexMachineAction,
     pub cmd: String,
@@ -3436,13 +4472,22 @@ pub struct CodexMachineMessage {
     pub profile_name: String,
 }
 
+impl Default for CodexMachineMessage {
+    fn default() -> Self {
+        Self {
+            action: Default::default(),
+            cmd: "codex_machine".to_string(),
+            host: Default::default(),
+            profile_id: Default::default(),
+            profile_name: Default::default(),
+        }
+    }
+}
+
 impl CodexMachineMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "codex_machine".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3455,7 +4500,7 @@ pub struct CodexMachineResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<CodexStatusResult>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CodexMachinesMessage {
     pub action: CodexMachineAction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3469,16 +4514,26 @@ pub struct CodexMachinesMessage {
     pub profile: Option<String>,
 }
 
-impl CodexMachinesMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CodexMachinesMessage {
+    fn default() -> Self {
         Self {
+            action: Default::default(),
+            all: Default::default(),
+            caller_session_id: Default::default(),
             cmd: "codex_machines".to_string(),
-            ..Self::default()
+            machine: Default::default(),
+            profile: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CodexMachinesMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CodexStatusMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_session_id: Option<SessionID>,
@@ -3489,13 +4544,21 @@ pub struct CodexStatusMessage {
     pub refresh: Option<bool>,
 }
 
+impl Default for CodexStatusMessage {
+    fn default() -> Self {
+        Self {
+            caller_session_id: Default::default(),
+            cmd: "codex_status".to_string(),
+            profile: Default::default(),
+            refresh: Default::default(),
+        }
+    }
+}
+
 impl CodexStatusMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "codex_status".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3506,23 +4569,30 @@ pub struct CodexStatusResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_codex: Option<SharedCodexState>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CollapseRepoMessage {
     pub cmd: String,
     pub collapsed: bool,
     pub repo: String,
 }
 
-impl CollapseRepoMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CollapseRepoMessage {
+    fn default() -> Self {
         Self {
             cmd: "collapse_repo".to_string(),
-            ..Self::default()
+            collapsed: Default::default(),
+            repo: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CollapseRepoMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CommandErrorMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cmd: Option<String>,
@@ -3535,13 +4605,23 @@ pub struct CommandErrorMessage {
     pub terminal_id: Option<String>,
 }
 
+impl Default for CommandErrorMessage {
+    fn default() -> Self {
+        Self {
+            cmd: Default::default(),
+            error: Default::default(),
+            error_code: Default::default(),
+            event: "command_error".to_string(),
+            success: Default::default(),
+            terminal_id: Default::default(),
+        }
+    }
+}
+
 impl CommandErrorMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "command_error".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3557,7 +4637,7 @@ pub struct CommandUsage {
     pub last_used_at: String,
     pub score: f64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompactingCloseBeginMessage {
     pub cmd: String,
     pub reason: String,
@@ -3566,16 +4646,24 @@ pub struct CompactingCloseBeginMessage {
     pub waiting: Option<Vec<String>>,
 }
 
-impl CompactingCloseBeginMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CompactingCloseBeginMessage {
+    fn default() -> Self {
         Self {
             cmd: "compacting_close_begin".to_string(),
-            ..Self::default()
+            reason: Default::default(),
+            session_id: Default::default(),
+            waiting: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CompactingCloseBeginMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompactingCloseCheckMessage {
     pub cmd: String,
     pub session_id: SessionID,
@@ -3583,16 +4671,23 @@ pub struct CompactingCloseCheckMessage {
     pub waiting: Option<Vec<String>>,
 }
 
-impl CompactingCloseCheckMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CompactingCloseCheckMessage {
+    fn default() -> Self {
         Self {
             cmd: "compacting_close_check".to_string(),
-            ..Self::default()
+            session_id: Default::default(),
+            waiting: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CompactingCloseCheckMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompactingCloseFinishMessage {
     pub cmd: String,
     pub reason: String,
@@ -3601,13 +4696,21 @@ pub struct CompactingCloseFinishMessage {
     pub waiting: Option<Vec<String>>,
 }
 
+impl Default for CompactingCloseFinishMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "compacting_close_finish".to_string(),
+            reason: Default::default(),
+            session_id: Default::default(),
+            waiting: Default::default(),
+        }
+    }
+}
+
 impl CompactingCloseFinishMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "compacting_close_finish".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3615,20 +4718,27 @@ pub struct CompactingCloseVerdict {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stays_open: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConnectOutpostInTerminalMessage {
     pub cmd: String,
     pub id: String,
     pub request_id: String,
 }
 
+impl Default for ConnectOutpostInTerminalMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "connect_outpost_in_terminal".to_string(),
+            id: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl ConnectOutpostInTerminalMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "connect_outpost_in_terminal".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type ConversationLifetime = String;
@@ -3640,7 +4750,7 @@ pub struct ConversationOutcome {
     pub reason: Option<String>,
 }
 pub type ConversationOutcomeKind = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConversationReadinessMessage {
     pub agent: String,
     pub cmd: String,
@@ -3652,13 +4762,25 @@ pub struct ConversationReadinessMessage {
     pub restore: bool,
 }
 
+impl Default for ConversationReadinessMessage {
+    fn default() -> Self {
+        Self {
+            agent: Default::default(),
+            cmd: "conversation_readiness".to_string(),
+            conversation: Default::default(),
+            host: Default::default(),
+            kind: Default::default(),
+            lifetime: Default::default(),
+            profile: Default::default(),
+            restore: Default::default(),
+        }
+    }
+}
+
 impl ConversationReadinessMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "conversation_readiness".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3675,38 +4797,51 @@ pub struct CopyRow {
     pub table: CopyTable,
 }
 pub type CopyTable = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CourierAckMessage {
     pub applied: i64,
     pub cmd: String,
     pub courier: String,
 }
 
-impl CourierAckMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CourierAckMessage {
+    fn default() -> Self {
         Self {
+            applied: Default::default(),
             cmd: "courier_ack".to_string(),
-            ..Self::default()
+            courier: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CourierAckMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CourierCloseMessage {
     pub cmd: String,
     pub courier: String,
 }
 
-impl CourierCloseMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CourierCloseMessage {
+    fn default() -> Self {
         Self {
             cmd: "courier_close".to_string(),
-            ..Self::default()
+            courier: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CourierCloseMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CourierEndedEvent {
     pub courier: String,
     pub event: String,
@@ -3715,16 +4850,24 @@ pub struct CourierEndedEvent {
     pub reason: String,
 }
 
-impl CourierEndedEvent {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CourierEndedEvent {
+    fn default() -> Self {
         Self {
+            courier: Default::default(),
             event: "courier_ended".to_string(),
-            ..Self::default()
+            outpost: Default::default(),
+            reason: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CourierEndedEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateWorktreeFromBranchMessage {
     pub branch: String,
     pub cmd: String,
@@ -3741,16 +4884,28 @@ pub struct CreateWorktreeFromBranchMessage {
     pub request_id: Option<String>,
 }
 
-impl CreateWorktreeFromBranchMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CreateWorktreeFromBranchMessage {
+    fn default() -> Self {
         Self {
+            branch: Default::default(),
             cmd: "create_worktree_from_branch".to_string(),
-            ..Self::default()
+            fetch: Default::default(),
+            host: Default::default(),
+            main_repo: Default::default(),
+            owner: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CreateWorktreeFromBranchMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateWorktreeMessage {
     pub branch: String,
     pub cmd: String,
@@ -3767,16 +4922,28 @@ pub struct CreateWorktreeMessage {
     pub starting_from: Option<String>,
 }
 
-impl CreateWorktreeMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CreateWorktreeMessage {
+    fn default() -> Self {
         Self {
+            branch: Default::default(),
             cmd: "create_worktree".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            main_repo: Default::default(),
+            owner: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
+            starting_from: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CreateWorktreeMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateWorktreeResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -3788,16 +4955,25 @@ pub struct CreateWorktreeResultMessage {
     pub success: bool,
 }
 
-impl CreateWorktreeResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CreateWorktreeResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "create_worktree_result".to_string(),
-            ..Self::default()
+            path: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CreateWorktreeResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewApplyMessage {
     pub cmd: String,
     pub member: String,
@@ -3809,13 +4985,22 @@ pub struct CrewApplyMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for CrewApplyMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "crew_apply".to_string(),
+            member: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl CrewApplyMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "crew_apply".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type CrewApplyOutcome = String;
@@ -3830,7 +5015,7 @@ pub struct CrewApplyResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionID>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewApplyResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -3841,13 +5026,22 @@ pub struct CrewApplyResultMessage {
     pub success: bool,
 }
 
+impl Default for CrewApplyResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "crew_apply_result".to_string(),
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl CrewApplyResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "crew_apply_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3855,7 +5049,7 @@ pub struct CrewCharterDocument {
     pub content: String,
     pub token: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewCharterGetMessage {
     pub cmd: String,
     pub member: String,
@@ -3867,13 +5061,22 @@ pub struct CrewCharterGetMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for CrewCharterGetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "crew_charter_get".to_string(),
+            member: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl CrewCharterGetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "crew_charter_get".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3881,7 +5084,7 @@ pub struct CrewCharterGetResult {
     pub charter: CrewCharterDocument,
     pub member: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewCharterGetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charter: Option<CrewCharterDocument>,
@@ -3894,16 +5097,26 @@ pub struct CrewCharterGetResultMessage {
     pub success: bool,
 }
 
-impl CrewCharterGetResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CrewCharterGetResultMessage {
+    fn default() -> Self {
         Self {
+            charter: Default::default(),
+            error: Default::default(),
             event: "crew_charter_get_result".to_string(),
-            ..Self::default()
+            member: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CrewCharterGetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewCharterSetMessage {
     pub cmd: String,
     pub content: String,
@@ -3917,13 +5130,24 @@ pub struct CrewCharterSetMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for CrewCharterSetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "crew_charter_set".to_string(),
+            content: Default::default(),
+            expected_token: Default::default(),
+            member: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl CrewCharterSetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "crew_charter_set".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3932,7 +5156,7 @@ pub struct CrewCharterSetResult {
     pub conflict: bool,
     pub member: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewCharterSetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charter: Option<CrewCharterDocument>,
@@ -3946,16 +5170,27 @@ pub struct CrewCharterSetResultMessage {
     pub success: bool,
 }
 
-impl CrewCharterSetResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CrewCharterSetResultMessage {
+    fn default() -> Self {
         Self {
+            charter: Default::default(),
+            conflict: Default::default(),
+            error: Default::default(),
             event: "crew_charter_set_result".to_string(),
-            ..Self::default()
+            member: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CrewCharterSetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewCloseMessage {
     pub cmd: String,
     pub member: String,
@@ -3967,13 +5202,22 @@ pub struct CrewCloseMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for CrewCloseMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "crew_close".to_string(),
+            member: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl CrewCloseMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "crew_close".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3987,7 +5231,7 @@ pub struct CrewCloseResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionID>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewCloseResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub already_closed: Option<bool>,
@@ -4006,13 +5250,26 @@ pub struct CrewCloseResultMessage {
     pub success: bool,
 }
 
+impl Default for CrewCloseResultMessage {
+    fn default() -> Self {
+        Self {
+            already_closed: Default::default(),
+            delivery_status: Default::default(),
+            detail: Default::default(),
+            error: Default::default(),
+            event: "crew_close_result".to_string(),
+            member: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl CrewCloseResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "crew_close_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type CrewDayClose = String;
@@ -4023,7 +5280,7 @@ pub struct CrewHandoffDocument {
     pub occurred_at: String,
     pub token: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewHandoffGetMessage {
     pub cmd: String,
     pub filename: String,
@@ -4036,13 +5293,23 @@ pub struct CrewHandoffGetMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for CrewHandoffGetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "crew_handoff_get".to_string(),
+            filename: Default::default(),
+            member: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl CrewHandoffGetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "crew_handoff_get".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4050,7 +5317,7 @@ pub struct CrewHandoffGetResult {
     pub handoff: CrewHandoffDocument,
     pub member: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewHandoffGetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -4063,13 +5330,23 @@ pub struct CrewHandoffGetResultMessage {
     pub success: bool,
 }
 
+impl Default for CrewHandoffGetResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "crew_handoff_get_result".to_string(),
+            handoff: Default::default(),
+            member: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl CrewHandoffGetResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "crew_handoff_get_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4089,7 +5366,7 @@ pub struct CrewHandoffSummary {
     pub filename: String,
     pub occurred_at: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewHandoffsGetMessage {
     pub cmd: String,
     pub member: String,
@@ -4101,13 +5378,22 @@ pub struct CrewHandoffsGetMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for CrewHandoffsGetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "crew_handoffs_get".to_string(),
+            member: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl CrewHandoffsGetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "crew_handoffs_get".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4116,7 +5402,7 @@ pub struct CrewHandoffsGetResult {
     pub handoffs: Vec<CrewHandoffSummary>,
     pub member: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewHandoffsGetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -4129,13 +5415,23 @@ pub struct CrewHandoffsGetResultMessage {
     pub success: bool,
 }
 
+impl Default for CrewHandoffsGetResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "crew_handoffs_get_result".to_string(),
+            handoffs: Default::default(),
+            member: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl CrewHandoffsGetResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "crew_handoffs_get_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4201,7 +5497,7 @@ pub struct CrewPrimeResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub v2_enabled: Option<bool>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewRenameMessage {
     pub cmd: String,
     pub member: String,
@@ -4214,13 +5510,23 @@ pub struct CrewRenameMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for CrewRenameMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "crew_rename".to_string(),
+            member: Default::default(),
+            name: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl CrewRenameMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "crew_rename".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4235,7 +5541,7 @@ pub struct CrewRenameResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionID>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewRenameResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -4246,13 +5552,22 @@ pub struct CrewRenameResultMessage {
     pub success: bool,
 }
 
+impl Default for CrewRenameResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "crew_rename_result".to_string(),
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl CrewRenameResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "crew_rename_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4273,7 +5588,7 @@ pub struct CrewRetireResult {
     pub removed_watches: i64,
     pub unread: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewSetMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -4315,16 +5630,40 @@ pub struct CrewSetMessage {
     pub source_session_id: Option<SessionID>,
 }
 
-impl CrewSetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CrewSetMessage {
+    fn default() -> Self {
         Self {
+            agent: Default::default(),
+            awareness_dirs: Default::default(),
+            clear_awareness_dirs: Default::default(),
             cmd: "crew_set".to_string(),
-            ..Self::default()
+            cwd: Default::default(),
+            effort: Default::default(),
+            expected_revision: Default::default(),
+            home: Default::default(),
+            icon: Default::default(),
+            icon_svg: Default::default(),
+            kind: Default::default(),
+            launch_desktop: Default::default(),
+            launch_desktop_name: Default::default(),
+            launch_desktop_setting: Default::default(),
+            member: Default::default(),
+            model: Default::default(),
+            notebook_root: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CrewSetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewSetResultMessage {
     pub conflict: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4336,16 +5675,26 @@ pub struct CrewSetResultMessage {
     pub success: bool,
 }
 
-impl CrewSetResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CrewSetResultMessage {
+    fn default() -> Self {
         Self {
+            conflict: Default::default(),
+            error: Default::default(),
             event: "crew_set_result".to_string(),
-            ..Self::default()
+            member: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CrewSetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewStartMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -4361,13 +5710,24 @@ pub struct CrewStartMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for CrewStartMessage {
+    fn default() -> Self {
+        Self {
+            agent: Default::default(),
+            cmd: "crew_start".to_string(),
+            kind: Default::default(),
+            member: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl CrewStartMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "crew_start".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4380,7 +5740,7 @@ pub struct CrewStartResult {
     pub released_session_id: Option<SessionID>,
     pub session_id: SessionID,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewStartResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub already_in_session: Option<bool>,
@@ -4401,29 +5761,49 @@ pub struct CrewStartResultMessage {
     pub success: bool,
 }
 
-impl CrewStartResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for CrewStartResultMessage {
+    fn default() -> Self {
         Self {
+            already_in_session: Default::default(),
+            error: Default::default(),
             event: "crew_start_result".to_string(),
-            ..Self::default()
+            member: Default::default(),
+            profile_id: Default::default(),
+            released_session_id: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+            show_error: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl CrewStartResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrewUpdatedMessage {
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
     pub members: Vec<CrewMember>,
 }
 
+impl Default for CrewUpdatedMessage {
+    fn default() -> Self {
+        Self {
+            event: "crew_updated".to_string(),
+            members: Default::default(),
+        }
+    }
+}
+
 impl CrewUpdatedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "crew_updated".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4431,7 +5811,7 @@ pub struct DaemonWarning {
     pub code: String,
     pub message: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeclineUpdateMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4439,16 +5819,23 @@ pub struct DeclineUpdateMessage {
     pub update_request_id: String,
 }
 
-impl DeclineUpdateMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DeclineUpdateMessage {
+    fn default() -> Self {
         Self {
             cmd: "decline_update".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            update_request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DeclineUpdateMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeclineUpdateResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -4458,13 +5845,21 @@ pub struct DeclineUpdateResultMessage {
     pub success: bool,
 }
 
+impl Default for DeclineUpdateResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "decline_update_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl DeclineUpdateResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "decline_update_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4493,7 +5888,7 @@ pub struct DelegateHandover {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DelegateMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -4539,13 +5934,40 @@ pub struct DelegateMessage {
     pub yolo_mode: Option<bool>,
 }
 
+impl Default for DelegateMessage {
+    fn default() -> Self {
+        Self {
+            agent: Default::default(),
+            allow_worktree_reuse: Default::default(),
+            assignment: Default::default(),
+            authorization: Default::default(),
+            checkout: Default::default(),
+            choice: Default::default(),
+            cmd: "delegate".to_string(),
+            cwd: Default::default(),
+            cwd_base: Default::default(),
+            desktop: Default::default(),
+            effort: Default::default(),
+            fallback: Default::default(),
+            host: Default::default(),
+            kind: Default::default(),
+            label: Default::default(),
+            model: Default::default(),
+            priority: Default::default(),
+            profile_id: Default::default(),
+            repo: Default::default(),
+            request_id: Default::default(),
+            role: Default::default(),
+            source_session_id: Default::default(),
+            yolo_mode: Default::default(),
+        }
+    }
+}
+
 impl DelegateMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "delegate".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4580,7 +6002,7 @@ pub struct DelegateResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_created: Option<bool>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DelegateResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -4592,13 +6014,22 @@ pub struct DelegateResultMessage {
     pub success: bool,
 }
 
+impl Default for DelegateResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "delegate_result".to_string(),
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl DelegateResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "delegate_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4650,7 +6081,7 @@ pub struct DelegateRolesShowResult {
     pub text: Option<String>,
     pub workflow_skill_enabled: bool,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DelegateStatusMessage {
     pub cmd: String,
     pub id: String,
@@ -4662,13 +6093,22 @@ pub struct DelegateStatusMessage {
     pub wait_past: Option<String>,
 }
 
+impl Default for DelegateStatusMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "delegate_status".to_string(),
+            id: Default::default(),
+            profile_id: Default::default(),
+            source_session_id: Default::default(),
+            wait_past: Default::default(),
+        }
+    }
+}
+
 impl DelegateStatusMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "delegate_status".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4724,7 +6164,7 @@ pub struct DelegationOperation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_path: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DelegationOperationMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -4734,13 +6174,21 @@ pub struct DelegationOperationMessage {
     pub success: bool,
 }
 
+impl Default for DelegationOperationMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "delegation_operation".to_string(),
+            operation: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl DelegationOperationMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "delegation_operation".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type DelegationOperationState = String;
@@ -4753,34 +6201,46 @@ pub struct DelegationPreferences {
     pub roles: Vec<DelegationRole>,
     pub workflow_skill_enabled: bool,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DelegationPreferencesChangedMessage {
     pub event: String,
     pub revision: i64,
 }
 
-impl DelegationPreferencesChangedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DelegationPreferencesChangedMessage {
+    fn default() -> Self {
         Self {
             event: "delegation_preferences_changed".to_string(),
-            ..Self::default()
+            revision: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DelegationPreferencesChangedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DelegationPreferencesGetMessage {
     pub cmd: String,
     pub request_id: String,
 }
 
+impl Default for DelegationPreferencesGetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "delegation_preferences_get".to_string(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl DelegationPreferencesGetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "delegation_preferences_get".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4789,7 +6249,7 @@ pub struct DelegationPreferencesHistoryResult {
     pub revisions: Vec<DelegationPreferencesRevision>,
 }
 pub type DelegationPreferencesOrigin = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DelegationPreferencesResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -4806,13 +6266,25 @@ pub struct DelegationPreferencesResultMessage {
     pub workflow_skill_paths: Option<Vec<String>>,
 }
 
+impl Default for DelegationPreferencesResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "delegation_preferences_result".to_string(),
+            expanded_roles: Default::default(),
+            preferences: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+            templates: Default::default(),
+            workflow_skill_paths: Default::default(),
+        }
+    }
+}
+
 impl DelegationPreferencesResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "delegation_preferences_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4829,7 +6301,7 @@ pub struct DelegationPreferencesRevision {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restores: Option<i64>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DelegationPreferencesSaveMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4838,13 +6310,21 @@ pub struct DelegationPreferencesSaveMessage {
     pub request_id: String,
 }
 
+impl Default for DelegationPreferencesSaveMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "delegation_preferences_save".to_string(),
+            install_workflow_skill: Default::default(),
+            preferences: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl DelegationPreferencesSaveMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "delegation_preferences_save".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4891,7 +6371,7 @@ pub struct DelegationWorktreeOwner {
     pub recovering: bool,
     pub token: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeleteWorktreeMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4905,16 +6385,26 @@ pub struct DeleteWorktreeMessage {
     pub save_changes: Option<String>,
 }
 
-impl DeleteWorktreeMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DeleteWorktreeMessage {
+    fn default() -> Self {
         Self {
             cmd: "delete_worktree".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            path: Default::default(),
+            profile: Default::default(),
+            request_id: Default::default(),
+            save_changes: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DeleteWorktreeMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeleteWorktreeResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -4929,13 +6419,24 @@ pub struct DeleteWorktreeResultMessage {
     pub unsaved: Option<WorktreeUnsavedPreview>,
 }
 
+impl Default for DeleteWorktreeResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "delete_worktree_result".to_string(),
+            path: Default::default(),
+            reason_kind: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+            unsaved: Default::default(),
+        }
+    }
+}
+
 impl DeleteWorktreeResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "delete_worktree_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -4957,7 +6458,7 @@ pub struct Desktop {
     pub shortcut_slot: Option<i64>,
     pub tree_json: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopBringBackLeafMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -4965,16 +6466,24 @@ pub struct DesktopBringBackLeafMessage {
     pub request_id: String,
 }
 
-impl DesktopBringBackLeafMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopBringBackLeafMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_bring_back_leaf".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            leaf_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopBringBackLeafMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopCloseMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -4982,16 +6491,24 @@ pub struct DesktopCloseMessage {
     pub request_id: String,
 }
 
-impl DesktopCloseMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopCloseMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_close".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            expected_revision: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopCloseMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopCloseTileMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -4999,16 +6516,24 @@ pub struct DesktopCloseTileMessage {
     pub tile_id: String,
 }
 
-impl DesktopCloseTileMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopCloseTileMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_close_tile".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            request_id: Default::default(),
+            tile_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopCloseTileMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopCreateMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5019,16 +6544,25 @@ pub struct DesktopCreateMessage {
     pub shortcut_slot: Option<i64>,
 }
 
-impl DesktopCreateMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopCreateMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_create".to_string(),
-            ..Self::default()
+            name: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            shortcut_slot: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopCreateMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopDockTileMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor_id: Option<String>,
@@ -5046,17 +6580,31 @@ pub struct DesktopDockTileMessage {
     pub tile_share: Option<f64>,
 }
 
-impl DesktopDockTileMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopDockTileMessage {
+    fn default() -> Self {
         Self {
+            anchor_id: Default::default(),
             cmd: "desktop_dock_tile".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            edge: Default::default(),
+            request_id: Default::default(),
+            tile_id: Default::default(),
+            tile_kind: Default::default(),
+            tile_params: Default::default(),
+            tile_session_id: Default::default(),
+            tile_share: Default::default(),
         }
     }
 }
+
+impl DesktopDockTileMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type DesktopKind = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopMoveInStackMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -5065,16 +6613,25 @@ pub struct DesktopMoveInStackMessage {
     pub request_id: String,
 }
 
-impl DesktopMoveInStackMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopMoveInStackMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_move_in_stack".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            down: Default::default(),
+            leaf_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopMoveInStackMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopMoveLeafMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activate: Option<bool>,
@@ -5098,13 +6655,29 @@ pub struct DesktopMoveLeafMessage {
     pub with_delegates: Option<bool>,
 }
 
+impl Default for DesktopMoveLeafMessage {
+    fn default() -> Self {
+        Self {
+            activate: Default::default(),
+            anchor_id: Default::default(),
+            cmd: "desktop_move_leaf".to_string(),
+            edge: Default::default(),
+            leaf_id: Default::default(),
+            leaf_share: Default::default(),
+            request_id: Default::default(),
+            source_desktop_id: Default::default(),
+            target_desktop_id: Default::default(),
+            target_shortcut_slot: Default::default(),
+            whole_column: Default::default(),
+            with_delegates: Default::default(),
+        }
+    }
+}
+
 impl DesktopMoveLeafMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "desktop_move_leaf".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5116,7 +6689,7 @@ pub struct DesktopPane {
     pub session_id: SessionID,
     pub title: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopPopOutLeafMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -5125,16 +6698,25 @@ pub struct DesktopPopOutLeafMessage {
     pub request_id: String,
 }
 
-impl DesktopPopOutLeafMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopPopOutLeafMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_pop_out_leaf".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            frame: Default::default(),
+            leaf_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopPopOutLeafMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopRemoveLeafMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -5142,16 +6724,24 @@ pub struct DesktopRemoveLeafMessage {
     pub request_id: String,
 }
 
-impl DesktopRemoveLeafMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopRemoveLeafMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_remove_leaf".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            leaf_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopRemoveLeafMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopRenameMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -5159,16 +6749,24 @@ pub struct DesktopRenameMessage {
     pub request_id: String,
 }
 
-impl DesktopRenameMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopRenameMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_rename".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            name: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopRenameMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopReorderMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -5179,32 +6777,48 @@ pub struct DesktopReorderMessage {
     pub request_id: String,
 }
 
-impl DesktopReorderMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopReorderMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_reorder".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            next_desktop_id: Default::default(),
+            previous_desktop_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopReorderMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopResetHomeMessage {
     pub cmd: String,
     pub profile_id: String,
     pub request_id: String,
 }
 
-impl DesktopResetHomeMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopResetHomeMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_reset_home".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopResetHomeMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopSetAccordionMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -5213,16 +6827,25 @@ pub struct DesktopSetAccordionMessage {
     pub request_id: String,
 }
 
-impl DesktopSetAccordionMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopSetAccordionMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_set_accordion".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            leaf_id: Default::default(),
+            on: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopSetAccordionMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopSetActivePaneMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -5230,16 +6853,24 @@ pub struct DesktopSetActivePaneMessage {
     pub request_id: String,
 }
 
-impl DesktopSetActivePaneMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopSetActivePaneMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_set_active_pane".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            pane_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopSetActivePaneMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopSetCurrentMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -5247,16 +6878,24 @@ pub struct DesktopSetCurrentMessage {
     pub request_id: String,
 }
 
-impl DesktopSetCurrentMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopSetCurrentMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_set_current".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopSetCurrentMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopSetNarrowestColsMessage {
     pub cmd: String,
     pub cols: i64,
@@ -5264,16 +6903,24 @@ pub struct DesktopSetNarrowestColsMessage {
     pub request_id: String,
 }
 
-impl DesktopSetNarrowestColsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopSetNarrowestColsMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_set_narrowest_cols".to_string(),
-            ..Self::default()
+            cols: Default::default(),
+            desktop_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopSetNarrowestColsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopSetOrderMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -5282,16 +6929,24 @@ pub struct DesktopSetOrderMessage {
     pub request_id: String,
 }
 
-impl DesktopSetOrderMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopSetOrderMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_set_order".to_string(),
-            ..Self::default()
+            desktop_ids: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopSetOrderMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopSetSplitRatioMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -5300,16 +6955,25 @@ pub struct DesktopSetSplitRatioMessage {
     pub split_id: String,
 }
 
-impl DesktopSetSplitRatioMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopSetSplitRatioMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_set_split_ratio".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            ratio: Default::default(),
+            request_id: Default::default(),
+            split_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopSetSplitRatioMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopSetWantedColsMessage {
     pub area_cols: i64,
     pub cmd: String,
@@ -5319,16 +6983,26 @@ pub struct DesktopSetWantedColsMessage {
     pub request_id: String,
 }
 
-impl DesktopSetWantedColsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopSetWantedColsMessage {
+    fn default() -> Self {
         Self {
+            area_cols: Default::default(),
             cmd: "desktop_set_wanted_cols".to_string(),
-            ..Self::default()
+            cols: Default::default(),
+            desktop_id: Default::default(),
+            leaf_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopSetWantedColsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopShowLeafMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -5336,32 +7010,47 @@ pub struct DesktopShowLeafMessage {
     pub request_id: String,
 }
 
-impl DesktopShowLeafMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopShowLeafMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_show_leaf".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            leaf_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopShowLeafMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopShowSessionMessage {
     pub cmd: String,
     pub request_id: String,
     pub session_id: SessionID,
 }
 
-impl DesktopShowSessionMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopShowSessionMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_show_session".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopShowSessionMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopTileContentMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotations_generation: Option<i64>,
@@ -5387,16 +7076,34 @@ pub struct DesktopTileContentMessage {
     pub view_commands: Option<Vec<ViewCommand>>,
 }
 
-impl DesktopTileContentMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopTileContentMessage {
+    fn default() -> Self {
         Self {
+            annotations_generation: Default::default(),
+            answers: Default::default(),
+            content: Default::default(),
+            desktop_id: Default::default(),
+            error: Default::default(),
             event: "desktop_tile_content".to_string(),
-            ..Self::default()
+            hash: Default::default(),
+            host: Default::default(),
+            path: Default::default(),
+            review: Default::default(),
+            tile_id: Default::default(),
+            tile_kind: Default::default(),
+            view: Default::default(),
+            view_commands: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopTileContentMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopUpdateTileMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -5412,28 +7119,46 @@ pub struct DesktopUpdateTileMessage {
     pub tile_tabs: Option<Vec<BrowserTab>>,
 }
 
-impl DesktopUpdateTileMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DesktopUpdateTileMessage {
+    fn default() -> Self {
         Self {
             cmd: "desktop_update_tile".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            request_id: Default::default(),
+            tile_id: Default::default(),
+            tile_params: Default::default(),
+            tile_session_id: Default::default(),
+            tile_tab_shown: Default::default(),
+            tile_tabs: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DesktopUpdateTileMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DetachSessionMessage {
     pub cmd: String,
     pub id: TerminalID,
 }
 
+impl Default for DetachSessionMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "detach_session".to_string(),
+            id: Default::default(),
+        }
+    }
+}
+
 impl DetachSessionMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "detach_session".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5444,7 +7169,7 @@ pub struct DirectoryEntry {
     pub name: String,
     pub path: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocCollabChangedMessage {
     pub collab: LiveDocCollab,
     pub event: String,
@@ -5455,16 +7180,25 @@ pub struct DocCollabChangedMessage {
     pub path: String,
 }
 
-impl DocCollabChangedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DocCollabChangedMessage {
+    fn default() -> Self {
         Self {
+            collab: Default::default(),
             event: "doc_collab_changed".to_string(),
-            ..Self::default()
+            hash: Default::default(),
+            host: Default::default(),
+            path: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DocCollabChangedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocCollabGetMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5473,16 +7207,24 @@ pub struct DocCollabGetMessage {
     pub request_id: String,
 }
 
-impl DocCollabGetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DocCollabGetMessage {
+    fn default() -> Self {
         Self {
             cmd: "doc_collab_get".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DocCollabGetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocCollabResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collab: Option<LiveDocCollab>,
@@ -5498,16 +7240,28 @@ pub struct DocCollabResultMessage {
     pub request_id: String,
 }
 
-impl DocCollabResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DocCollabResultMessage {
+    fn default() -> Self {
         Self {
+            collab: Default::default(),
+            error: Default::default(),
             event: "doc_collab_result".to_string(),
-            ..Self::default()
+            hash: Default::default(),
+            host: Default::default(),
+            ok: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DocCollabResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocCollabSetMessage {
     pub active: bool,
     pub cmd: String,
@@ -5521,27 +7275,43 @@ pub struct DocCollabSetMessage {
     pub request_id: String,
 }
 
-impl DocCollabSetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DocCollabSetMessage {
+    fn default() -> Self {
         Self {
+            active: Default::default(),
             cmd: "doc_collab_set".to_string(),
-            ..Self::default()
+            collaborators: Default::default(),
+            host: Default::default(),
+            path: Default::default(),
+            policy: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DocCollabSetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocCollectionsMessage {
     pub cmd: String,
+}
+
+impl Default for DocCollectionsMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "doc_collections".to_string(),
+        }
+    }
 }
 
 impl DocCollectionsMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "doc_collections".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5555,19 +7325,25 @@ pub struct DocCommentResult {
     pub path: String,
     pub thread_id: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocCountMessage {
     pub cmd: String,
     pub query: DocumentQuery,
 }
 
+impl Default for DocCountMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "doc_count".to_string(),
+            query: Default::default(),
+        }
+    }
+}
+
 impl DocCountMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "doc_count".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5575,19 +7351,25 @@ pub struct DocCountResult {
     pub as_of_seq: i64,
     pub count: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocDefineMessage {
     pub cmd: String,
     pub schema: DocumentCollectionSchema,
 }
 
+impl Default for DocDefineMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "doc_define".to_string(),
+            schema: Default::default(),
+        }
+    }
+}
+
 impl DocDefineMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "doc_define".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5595,7 +7377,7 @@ pub struct DocDefineResult {
     pub collection: String,
     pub namespace: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocDeleteMessage {
     pub cmd: String,
     pub collection: String,
@@ -5605,13 +7387,22 @@ pub struct DocDeleteMessage {
     pub namespace: String,
 }
 
+impl Default for DocDeleteMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "doc_delete".to_string(),
+            collection: Default::default(),
+            expected_rev: Default::default(),
+            id: Default::default(),
+            namespace: Default::default(),
+        }
+    }
+}
+
 impl DocDeleteMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "doc_delete".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5631,7 +7422,7 @@ pub struct DocEditResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestion: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocGetMessage {
     pub cmd: String,
     pub collection: String,
@@ -5639,13 +7430,21 @@ pub struct DocGetMessage {
     pub namespace: String,
 }
 
+impl Default for DocGetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "doc_get".to_string(),
+            collection: Default::default(),
+            id: Default::default(),
+            namespace: Default::default(),
+        }
+    }
+}
+
 impl DocGetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "doc_get".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5655,7 +7454,7 @@ pub struct DocGetResult {
     pub document: Option<StoredDocument>,
     pub found: bool,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocPutMessage {
     pub body: String,
     pub cmd: String,
@@ -5666,13 +7465,23 @@ pub struct DocPutMessage {
     pub namespace: String,
 }
 
+impl Default for DocPutMessage {
+    fn default() -> Self {
+        Self {
+            body: Default::default(),
+            cmd: "doc_put".to_string(),
+            collection: Default::default(),
+            expected_rev: Default::default(),
+            id: Default::default(),
+            namespace: Default::default(),
+        }
+    }
+}
+
 impl DocPutMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "doc_put".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5683,19 +7492,25 @@ pub struct DocPutResult {
     pub rev: i64,
     pub seq: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocQueryMessage {
     pub cmd: String,
     pub query: DocumentQuery,
 }
 
+impl Default for DocQueryMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "doc_query".to_string(),
+            query: Default::default(),
+        }
+    }
+}
+
 impl DocQueryMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "doc_query".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5711,7 +7526,7 @@ pub struct DocReplyResult {
     pub resolved: bool,
     pub thread_id: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocSubscribeMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5719,13 +7534,20 @@ pub struct DocSubscribeMessage {
     pub query: DocumentQuery,
 }
 
+impl Default for DocSubscribeMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "doc_subscribe".to_string(),
+            have: Default::default(),
+            query: Default::default(),
+        }
+    }
+}
+
 impl DocSubscribeMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "doc_subscribe".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5737,7 +7559,7 @@ pub struct DocSubscribeResult {
     #[serde(deserialize_with = "null_as_default")]
     pub upsert: Vec<StoredDocument>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocThreadActMessage {
     pub act: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5768,16 +7590,36 @@ pub struct DocThreadActMessage {
     pub thread_ids: Option<Vec<String>>,
 }
 
-impl DocThreadActMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DocThreadActMessage {
+    fn default() -> Self {
         Self {
+            act: Default::default(),
+            base: Default::default(),
+            client: Default::default(),
             cmd: "doc_thread_act".to_string(),
-            ..Self::default()
+            doc: Default::default(),
+            end: Default::default(),
+            kind: Default::default(),
+            pending: Default::default(),
+            quote: Default::default(),
+            request_id: Default::default(),
+            resolved: Default::default(),
+            send_now: Default::default(),
+            start: Default::default(),
+            text: Default::default(),
+            thread_id: Default::default(),
+            thread_ids: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DocThreadActMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocThreadActResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivered: Option<i64>,
@@ -5792,13 +7634,24 @@ pub struct DocThreadActResultMessage {
     pub thread_id: Option<String>,
 }
 
+impl Default for DocThreadActResultMessage {
+    fn default() -> Self {
+        Self {
+            delivered: Default::default(),
+            error: Default::default(),
+            event: "doc_thread_act_result".to_string(),
+            ok: Default::default(),
+            request_id: Default::default(),
+            sequenced: Default::default(),
+            thread_id: Default::default(),
+        }
+    }
+}
+
 impl DocThreadActResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "doc_thread_act_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5810,20 +7663,27 @@ pub struct DocThreadsResult {
     #[serde(deserialize_with = "null_as_default")]
     pub threads: Vec<LiveDocThread>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocUndefineMessage {
     pub cmd: String,
     pub collection: String,
     pub namespace: String,
 }
 
+impl Default for DocUndefineMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "doc_undefine".to_string(),
+            collection: Default::default(),
+            namespace: Default::default(),
+        }
+    }
+}
+
 impl DocUndefineMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "doc_undefine".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5872,7 +7732,7 @@ pub struct DocumentQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sort: Option<DocumentSort>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocumentRefineMessage {
     pub action: LiveDocRefineAction,
     pub after: String,
@@ -5884,16 +7744,27 @@ pub struct DocumentRefineMessage {
     pub request_id: String,
 }
 
-impl DocumentRefineMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for DocumentRefineMessage {
+    fn default() -> Self {
         Self {
+            action: Default::default(),
+            after: Default::default(),
+            ask: Default::default(),
+            before: Default::default(),
             cmd: "document_refine".to_string(),
-            ..Self::default()
+            passage: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl DocumentRefineMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocumentRefineResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alternatives: Option<Vec<String>>,
@@ -5904,13 +7775,22 @@ pub struct DocumentRefineResultMessage {
     pub request_id: String,
 }
 
+impl Default for DocumentRefineResultMessage {
+    fn default() -> Self {
+        Self {
+            alternatives: Default::default(),
+            error: Default::default(),
+            event: "document_refine_result".to_string(),
+            ok: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl DocumentRefineResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "document_refine_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5924,18 +7804,23 @@ pub struct DocumentSort {
     pub desc: Option<bool>,
     pub field: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DropOutpostCopyMessage {
     pub cmd: String,
+}
+
+impl Default for DropOutpostCopyMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "drop_outpost_copy".to_string(),
+        }
+    }
 }
 
 impl DropOutpostCopyMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "drop_outpost_copy".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5946,22 +7831,28 @@ pub struct EvidenceExcerpt {
     pub timestamp: Option<String>,
     pub turn_id: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FetchPRDetailsMessage {
     pub cmd: String,
     pub id: String,
 }
 
-impl FetchPRDetailsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FetchPRDetailsMessage {
+    fn default() -> Self {
         Self {
             cmd: "fetch_pr_details".to_string(),
-            ..Self::default()
+            id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FetchPRDetailsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FetchPRDetailsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -5971,13 +7862,21 @@ pub struct FetchPRDetailsResultMessage {
     pub success: bool,
 }
 
+impl Default for FetchPRDetailsResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "fetch_pr_details_result".to_string(),
+            prs: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl FetchPRDetailsResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "fetch_pr_details_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5991,7 +7890,7 @@ pub struct FileActivity {
     pub session_id: Option<SessionID>,
     pub source: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FilesEditedMessage {
     pub cmd: String,
     pub id: TerminalID,
@@ -5999,16 +7898,23 @@ pub struct FilesEditedMessage {
     pub paths: Vec<String>,
 }
 
-impl FilesEditedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FilesEditedMessage {
+    fn default() -> Self {
         Self {
             cmd: "files_edited".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            paths: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FilesEditedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FindMissingFilesMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6017,31 +7923,44 @@ pub struct FindMissingFilesMessage {
     pub paths: Vec<String>,
 }
 
-impl FindMissingFilesMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FindMissingFilesMessage {
+    fn default() -> Self {
         Self {
             cmd: "find_missing_files".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            paths: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FindMissingFilesMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ForgetAnalyticsInstallMessage {
     pub cmd: String,
     pub request_id: String,
 }
 
-impl ForgetAnalyticsInstallMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ForgetAnalyticsInstallMessage {
+    fn default() -> Self {
         Self {
             cmd: "forget_analytics_install".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ForgetAnalyticsInstallMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ForgetAnalyticsInstallResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6050,47 +7969,68 @@ pub struct ForgetAnalyticsInstallResultMessage {
     pub success: bool,
 }
 
-impl ForgetAnalyticsInstallResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ForgetAnalyticsInstallResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "forget_analytics_install_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ForgetAnalyticsInstallResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ForkOfferDismissMessage {
     pub cmd: String,
     pub session_id: SessionID,
 }
 
-impl ForkOfferDismissMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ForkOfferDismissMessage {
+    fn default() -> Self {
         Self {
             cmd: "fork_offer_dismiss".to_string(),
-            ..Self::default()
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ForkOfferDismissMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ForkOfferOpenMessage {
     pub cmd: String,
     pub request_id: String,
     pub session_id: SessionID,
 }
 
-impl ForkOfferOpenMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ForkOfferOpenMessage {
+    fn default() -> Self {
         Self {
             cmd: "fork_offer_open".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ForkOfferOpenMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ForwardAnalyticsMessage {
     pub build: AnalyticsBuild,
     pub cmd: String,
@@ -6099,13 +8039,21 @@ pub struct ForwardAnalyticsMessage {
     pub records: Vec<String>,
 }
 
+impl Default for ForwardAnalyticsMessage {
+    fn default() -> Self {
+        Self {
+            build: Default::default(),
+            cmd: "forward_analytics".to_string(),
+            generation: Default::default(),
+            records: Default::default(),
+        }
+    }
+}
+
 impl ForwardAnalyticsMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "forward_analytics".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -6115,7 +8063,7 @@ pub struct FrameTimes {
     pub p95: f64,
     pub p99: f64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsChangedMessage {
     pub event: String,
     pub origin: String,
@@ -6124,13 +8072,21 @@ pub struct FsChangedMessage {
     pub root: String,
 }
 
+impl Default for FsChangedMessage {
+    fn default() -> Self {
+        Self {
+            event: "fs_changed".to_string(),
+            origin: Default::default(),
+            paths: Default::default(),
+            root: Default::default(),
+        }
+    }
+}
+
 impl FsChangedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "fs_changed".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -6142,7 +8098,7 @@ pub struct FsEntry {
     pub path: String,
     pub size: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsExistsManyMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -6153,16 +8109,24 @@ pub struct FsExistsManyMessage {
     pub root: Option<String>,
 }
 
-impl FsExistsManyMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FsExistsManyMessage {
+    fn default() -> Self {
         Self {
             cmd: "fs_exists_many".to_string(),
-            ..Self::default()
+            paths: Default::default(),
+            request_id: Default::default(),
+            root: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FsExistsManyMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsExistsManyResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6173,16 +8137,25 @@ pub struct FsExistsManyResultMessage {
     pub success: bool,
 }
 
-impl FsExistsManyResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FsExistsManyResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "fs_exists_many_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            results: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FsExistsManyResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsExistsMessage {
     pub cmd: String,
     pub path: String,
@@ -6192,13 +8165,21 @@ pub struct FsExistsMessage {
     pub root: Option<String>,
 }
 
+impl Default for FsExistsMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "fs_exists".to_string(),
+            path: Default::default(),
+            request_id: Default::default(),
+            root: Default::default(),
+        }
+    }
+}
+
 impl FsExistsMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "fs_exists".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -6206,7 +8187,7 @@ pub struct FsExistsResult {
     pub exists: bool,
     pub path: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsExistsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6217,16 +8198,25 @@ pub struct FsExistsResultMessage {
     pub success: bool,
 }
 
-impl FsExistsResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FsExistsResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "fs_exists_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FsExistsResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsIndexMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6237,16 +8227,24 @@ pub struct FsIndexMessage {
     pub root: Option<String>,
 }
 
-impl FsIndexMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FsIndexMessage {
+    fn default() -> Self {
         Self {
             cmd: "fs_index".to_string(),
-            ..Self::default()
+            extensions: Default::default(),
+            request_id: Default::default(),
+            root: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FsIndexMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsIndexResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6259,16 +8257,27 @@ pub struct FsIndexResultMessage {
     pub truncated: bool,
 }
 
-impl FsIndexResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FsIndexResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "fs_index_result".to_string(),
-            ..Self::default()
+            files: Default::default(),
+            request_id: Default::default(),
+            root: Default::default(),
+            success: Default::default(),
+            truncated: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FsIndexResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6279,16 +8288,24 @@ pub struct FsListMessage {
     pub root: Option<String>,
 }
 
-impl FsListMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FsListMessage {
+    fn default() -> Self {
         Self {
             cmd: "fs_list".to_string(),
-            ..Self::default()
+            path: Default::default(),
+            request_id: Default::default(),
+            root: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FsListMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsListResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entries: Option<Vec<FsEntry>>,
@@ -6299,16 +8316,25 @@ pub struct FsListResultMessage {
     pub success: bool,
 }
 
-impl FsListResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FsListResultMessage {
+    fn default() -> Self {
         Self {
+            entries: Default::default(),
+            error: Default::default(),
             event: "fs_list_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FsListResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsReadAssetMessage {
     pub cmd: String,
     pub path: String,
@@ -6318,13 +8344,21 @@ pub struct FsReadAssetMessage {
     pub root: Option<String>,
 }
 
+impl Default for FsReadAssetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "fs_read_asset".to_string(),
+            path: Default::default(),
+            request_id: Default::default(),
+            root: Default::default(),
+        }
+    }
+}
+
 impl FsReadAssetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "fs_read_asset".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -6333,7 +8367,7 @@ pub struct FsReadAssetResult {
     pub mime_type: String,
     pub path: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsReadAssetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6344,16 +8378,25 @@ pub struct FsReadAssetResultMessage {
     pub success: bool,
 }
 
-impl FsReadAssetResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FsReadAssetResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "fs_read_asset_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FsReadAssetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsReadMessage {
     pub cmd: String,
     pub path: String,
@@ -6363,13 +8406,21 @@ pub struct FsReadMessage {
     pub root: Option<String>,
 }
 
+impl Default for FsReadMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "fs_read".to_string(),
+            path: Default::default(),
+            request_id: Default::default(),
+            root: Default::default(),
+        }
+    }
+}
+
 impl FsReadMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "fs_read".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -6378,7 +8429,7 @@ pub struct FsReadResult {
     pub hash: String,
     pub path: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsReadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6389,16 +8440,25 @@ pub struct FsReadResultMessage {
     pub success: bool,
 }
 
-impl FsReadResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FsReadResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "fs_read_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FsReadResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsUnwatchMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6409,16 +8469,24 @@ pub struct FsUnwatchMessage {
     pub root: Option<String>,
 }
 
-impl FsUnwatchMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FsUnwatchMessage {
+    fn default() -> Self {
         Self {
             cmd: "fs_unwatch".to_string(),
-            ..Self::default()
+            path: Default::default(),
+            request_id: Default::default(),
+            root: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FsUnwatchMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsUnwatchResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6429,16 +8497,25 @@ pub struct FsUnwatchResultMessage {
     pub success: bool,
 }
 
-impl FsUnwatchResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FsUnwatchResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "fs_unwatch_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            root: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FsUnwatchResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsWatchMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6449,16 +8526,24 @@ pub struct FsWatchMessage {
     pub root: Option<String>,
 }
 
-impl FsWatchMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FsWatchMessage {
+    fn default() -> Self {
         Self {
             cmd: "fs_watch".to_string(),
-            ..Self::default()
+            path: Default::default(),
+            request_id: Default::default(),
+            root: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FsWatchMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsWatchResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6469,16 +8554,25 @@ pub struct FsWatchResultMessage {
     pub success: bool,
 }
 
-impl FsWatchResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for FsWatchResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "fs_watch_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            root: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl FsWatchResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsWriteMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_hash: Option<String>,
@@ -6491,13 +8585,23 @@ pub struct FsWriteMessage {
     pub root: Option<String>,
 }
 
+impl Default for FsWriteMessage {
+    fn default() -> Self {
+        Self {
+            base_hash: Default::default(),
+            cmd: "fs_write".to_string(),
+            content: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
+            root: Default::default(),
+        }
+    }
+}
+
 impl FsWriteMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "fs_write".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -6509,7 +8613,7 @@ pub struct FsWriteResult {
     pub hash: Option<String>,
     pub path: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FsWriteResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6520,13 +8624,22 @@ pub struct FsWriteResultMessage {
     pub success: bool,
 }
 
+impl Default for FsWriteResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "fs_write_result".to_string(),
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl FsWriteResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "fs_write_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -6548,23 +8661,30 @@ pub struct GardenBedClosedTally {
     pub harvested: i64,
     pub withered: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GardenBedDeleteMessage {
     pub cmd: String,
     pub id: String,
     pub request_id: String,
 }
 
-impl GardenBedDeleteMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GardenBedDeleteMessage {
+    fn default() -> Self {
         Self {
             cmd: "garden_bed_delete".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GardenBedDeleteMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GardenBedDeleteResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6575,16 +8695,25 @@ pub struct GardenBedDeleteResultMessage {
     pub unassigned_seeds: Option<i64>,
 }
 
-impl GardenBedDeleteResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GardenBedDeleteResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "garden_bed_delete_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
+            unassigned_seeds: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GardenBedDeleteResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GardenBedSaveMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6597,16 +8726,26 @@ pub struct GardenBedSaveMessage {
     pub request_id: String,
 }
 
-impl GardenBedSaveMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GardenBedSaveMessage {
+    fn default() -> Self {
         Self {
             cmd: "garden_bed_save".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            name: Default::default(),
+            note: Default::default(),
+            repos: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GardenBedSaveMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GardenBedSaveResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bed: Option<GardenBed>,
@@ -6617,16 +8756,25 @@ pub struct GardenBedSaveResultMessage {
     pub success: bool,
 }
 
-impl GardenBedSaveResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GardenBedSaveResultMessage {
+    fn default() -> Self {
         Self {
+            bed: Default::default(),
+            error: Default::default(),
             event: "garden_bed_save_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GardenBedSaveResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GardenBedsUpdatedMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub beds: Vec<GardenBed>,
@@ -6634,13 +8782,20 @@ pub struct GardenBedsUpdatedMessage {
     pub profile_id: String,
 }
 
+impl Default for GardenBedsUpdatedMessage {
+    fn default() -> Self {
+        Self {
+            beds: Default::default(),
+            event: "garden_beds_updated".to_string(),
+            profile_id: Default::default(),
+        }
+    }
+}
+
 impl GardenBedsUpdatedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "garden_beds_updated".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -6670,7 +8825,7 @@ pub struct GardenSearchHit {
     pub title_ranges: Option<Vec<GardenSearchRange>>,
     pub r#where: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GardenSearchMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bed_scope: Option<String>,
@@ -6694,13 +8849,28 @@ pub struct GardenSearchMessage {
     pub wide: Option<bool>,
 }
 
+impl Default for GardenSearchMessage {
+    fn default() -> Self {
+        Self {
+            bed_scope: Default::default(),
+            beds: Default::default(),
+            cmd: "garden_search".to_string(),
+            is: Default::default(),
+            limit: Default::default(),
+            offset: Default::default(),
+            plot_id: Default::default(),
+            request_id: Default::default(),
+            tenders: Default::default(),
+            terms: Default::default(),
+            wide: Default::default(),
+        }
+    }
+}
+
 impl GardenSearchMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "garden_search".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -6708,7 +8878,7 @@ pub struct GardenSearchRange {
     pub end: i64,
     pub start: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GardenSearchResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6725,16 +8895,30 @@ pub struct GardenSearchResultMessage {
     pub total: i64,
 }
 
-impl GardenSearchResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GardenSearchResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "garden_search_result".to_string(),
-            ..Self::default()
+            hidden_closed: Default::default(),
+            hits: Default::default(),
+            in_plot: Default::default(),
+            next_offset: Default::default(),
+            outside: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+            total: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GardenSearchResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GardenSeedsChangedMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_counts: Option<GardenClosedCounts>,
@@ -6747,16 +8931,26 @@ pub struct GardenSeedsChangedMessage {
     pub total: i64,
 }
 
-impl GardenSeedsChangedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GardenSeedsChangedMessage {
+    fn default() -> Self {
         Self {
+            closed_counts: Default::default(),
             event: "garden_seeds_changed".to_string(),
-            ..Self::default()
+            order: Default::default(),
+            profile_id: Default::default(),
+            seeds: Default::default(),
+            total: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GardenSeedsChangedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GardenSeedsLookupMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -6766,16 +8960,24 @@ pub struct GardenSeedsLookupMessage {
     pub slugs: Option<Vec<String>>,
 }
 
-impl GardenSeedsLookupMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GardenSeedsLookupMessage {
+    fn default() -> Self {
         Self {
             cmd: "garden_seeds_lookup".to_string(),
-            ..Self::default()
+            ids: Default::default(),
+            request_id: Default::default(),
+            slugs: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GardenSeedsLookupMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GardenSeedsLookupResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6786,16 +8988,25 @@ pub struct GardenSeedsLookupResultMessage {
     pub success: bool,
 }
 
-impl GardenSeedsLookupResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GardenSeedsLookupResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "garden_seeds_lookup_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            seeds: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GardenSeedsLookupResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GardenSeedsPageMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bed: Option<String>,
@@ -6817,16 +9028,30 @@ pub struct GardenSeedsPageMessage {
     pub tender: Option<String>,
 }
 
-impl GardenSeedsPageMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GardenSeedsPageMessage {
+    fn default() -> Self {
         Self {
+            bed: Default::default(),
+            before: Default::default(),
             cmd: "garden_seeds_page".to_string(),
-            ..Self::default()
+            limit: Default::default(),
+            planter: Default::default(),
+            plot_id: Default::default(),
+            query: Default::default(),
+            request_id: Default::default(),
+            status: Default::default(),
+            tender: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GardenSeedsPageMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GardenSeedsPageResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6842,16 +9067,29 @@ pub struct GardenSeedsPageResultMessage {
     pub withered: i64,
 }
 
-impl GardenSeedsPageResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GardenSeedsPageResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "garden_seeds_page_result".to_string(),
-            ..Self::default()
+            harvested: Default::default(),
+            next_before: Default::default(),
+            request_id: Default::default(),
+            seeds: Default::default(),
+            success: Default::default(),
+            total: Default::default(),
+            withered: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GardenSeedsPageResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GardenSeedsUpdatedMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub beds: Vec<GardenBed>,
@@ -6864,31 +9102,47 @@ pub struct GardenSeedsUpdatedMessage {
     pub total: i64,
 }
 
-impl GardenSeedsUpdatedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GardenSeedsUpdatedMessage {
+    fn default() -> Self {
         Self {
+            beds: Default::default(),
+            closed_counts: Default::default(),
             event: "garden_seeds_updated".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            seeds: Default::default(),
+            total: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GardenSeedsUpdatedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GetAnalyticsStatusMessage {
     pub cmd: String,
     pub request_id: String,
 }
 
-impl GetAnalyticsStatusMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GetAnalyticsStatusMessage {
+    fn default() -> Self {
         Self {
             cmd: "get_analytics_status".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GetAnalyticsStatusMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GetAnalyticsStatusResultMessage {
     pub bytes: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6907,32 +9161,54 @@ pub struct GetAnalyticsStatusResultMessage {
     pub waiting: i64,
 }
 
-impl GetAnalyticsStatusResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GetAnalyticsStatusResultMessage {
+    fn default() -> Self {
         Self {
+            bytes: Default::default(),
+            error: Default::default(),
             event: "get_analytics_status_result".to_string(),
-            ..Self::default()
+            ingest_off_reason: Default::default(),
+            ingest_url: Default::default(),
+            last_refusal: Default::default(),
+            last_sent_at: Default::default(),
+            records: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+            waiting: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GetAnalyticsStatusResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GetCommandUsageMessage {
     pub cmd: String,
     pub profile_id: String,
     pub request_id: String,
 }
 
-impl GetCommandUsageMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GetCommandUsageMessage {
+    fn default() -> Self {
         Self {
             cmd: "get_command_usage".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GetCommandUsageMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GetCommandUsageResultMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub entries: Vec<CommandUsage>,
@@ -6944,32 +9220,49 @@ pub struct GetCommandUsageResultMessage {
     pub success: bool,
 }
 
-impl GetCommandUsageResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GetCommandUsageResultMessage {
+    fn default() -> Self {
         Self {
+            entries: Default::default(),
+            error: Default::default(),
             event: "get_command_usage_result".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GetCommandUsageResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GetKittyImageMessage {
     pub cmd: String,
     pub id: TerminalID,
     pub image_id: i64,
 }
 
-impl GetKittyImageMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GetKittyImageMessage {
+    fn default() -> Self {
         Self {
             cmd: "get_kitty_image".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            image_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GetKittyImageMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GetRecentLocationsMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6980,16 +9273,24 @@ pub struct GetRecentLocationsMessage {
     pub request_id: Option<String>,
 }
 
-impl GetRecentLocationsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GetRecentLocationsMessage {
+    fn default() -> Self {
         Self {
             cmd: "get_recent_locations".to_string(),
-            ..Self::default()
+            home_only: Default::default(),
+            limit: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GetRecentLocationsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GetRepoInfoMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6999,16 +9300,24 @@ pub struct GetRepoInfoMessage {
     pub request_id: Option<String>,
 }
 
-impl GetRepoInfoMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GetRepoInfoMessage {
+    fn default() -> Self {
         Self {
             cmd: "get_repo_info".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            repo: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GetRepoInfoMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GetRepoInfoResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -7020,31 +9329,46 @@ pub struct GetRepoInfoResultMessage {
     pub success: bool,
 }
 
-impl GetRepoInfoResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GetRepoInfoResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "get_repo_info_result".to_string(),
-            ..Self::default()
+            info: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GetRepoInfoResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GetScreenSnapshotMessage {
     pub cmd: String,
     pub id: TerminalID,
 }
 
-impl GetScreenSnapshotMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GetScreenSnapshotMessage {
+    fn default() -> Self {
         Self {
             cmd: "get_screen_snapshot".to_string(),
-            ..Self::default()
+            id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GetScreenSnapshotMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GetScreenSnapshotResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cols: Option<i64>,
@@ -7067,16 +9391,31 @@ pub struct GetScreenSnapshotResultMessage {
     pub success: bool,
 }
 
-impl GetScreenSnapshotResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GetScreenSnapshotResultMessage {
+    fn default() -> Self {
         Self {
+            cols: Default::default(),
+            error: Default::default(),
             event: "get_screen_snapshot_result".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            last_seq: Default::default(),
+            rows: Default::default(),
+            running: Default::default(),
+            screen_cols: Default::default(),
+            screen_rows: Default::default(),
+            screen_snapshot: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl GetScreenSnapshotResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GetSettingsMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub all: Option<bool>,
@@ -7093,17 +9432,28 @@ pub struct GetSettingsMessage {
     pub source_session_id: Option<SessionID>,
 }
 
-impl GetSettingsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GetSettingsMessage {
+    fn default() -> Self {
         Self {
+            all: Default::default(),
             cmd: "get_settings".to_string(),
-            ..Self::default()
+            key: Default::default(),
+            machine: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
         }
     }
 }
+
+impl GetSettingsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type GitFailure = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitHubHostsUpdatedMessage {
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -7112,13 +9462,20 @@ pub struct GitHubHostsUpdatedMessage {
     pub github_polling_off_reason: Option<String>,
 }
 
+impl Default for GitHubHostsUpdatedMessage {
+    fn default() -> Self {
+        Self {
+            event: "github_hosts_updated".to_string(),
+            github_hosts: Default::default(),
+            github_polling_off_reason: Default::default(),
+        }
+    }
+}
+
 impl GitHubHostsUpdatedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "github_hosts_updated".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -7140,35 +9497,47 @@ pub struct GitOperation {
     pub started_at: String,
     pub status: GitOperationStatus,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitOperationFinishedMessage {
     pub event: String,
     pub operation: GitOperation,
 }
 
-impl GitOperationFinishedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for GitOperationFinishedMessage {
+    fn default() -> Self {
         Self {
             event: "git_operation_finished".to_string(),
-            ..Self::default()
+            operation: Default::default(),
         }
     }
 }
+
+impl GitOperationFinishedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type GitOperationKind = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitOperationStartedMessage {
     pub event: String,
     pub operation: GitOperation,
 }
 
+impl Default for GitOperationStartedMessage {
+    fn default() -> Self {
+        Self {
+            event: "git_operation_started".to_string(),
+            operation: Default::default(),
+        }
+    }
+}
+
 impl GitOperationStartedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "git_operation_started".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type GitOperationStatus = String;
@@ -7193,20 +9562,26 @@ pub struct HarnessAdapter {
     pub offered: bool,
     pub options: HarnessOptions,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HarnessCatalogMessage {
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
     pub harnesses: Vec<Harness>,
 }
 
+impl Default for HarnessCatalogMessage {
+    fn default() -> Self {
+        Self {
+            event: "harness_catalog".to_string(),
+            harnesses: Default::default(),
+        }
+    }
+}
+
 impl HarnessCatalogMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "harness_catalog".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type HarnessInstallation = String;
@@ -7215,23 +9590,30 @@ pub struct HarnessLogo {
     pub body: String,
     pub view: f64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HarnessLogoMessage {
     pub cmd: String,
     pub hash: String,
     pub request_id: String,
 }
 
-impl HarnessLogoMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for HarnessLogoMessage {
+    fn default() -> Self {
         Self {
             cmd: "harness_logo".to_string(),
-            ..Self::default()
+            hash: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl HarnessLogoMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HarnessLogoResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -7242,13 +9624,22 @@ pub struct HarnessLogoResultMessage {
     pub success: bool,
 }
 
+impl Default for HarnessLogoResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "harness_logo_result".to_string(),
+            logo: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl HarnessLogoResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "harness_logo_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -7278,7 +9669,7 @@ pub struct HarnessModel {
     pub tier: Option<ModelTier>,
     pub tier_source: ModelTierSource,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HarnessModelsMessage {
     pub cmd: String,
     pub harness: String,
@@ -7290,16 +9681,26 @@ pub struct HarnessModelsMessage {
     pub request_id: String,
 }
 
-impl HarnessModelsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for HarnessModelsMessage {
+    fn default() -> Self {
         Self {
             cmd: "harness_models".to_string(),
-            ..Self::default()
+            harness: Default::default(),
+            kind: Default::default(),
+            machine_models: Default::default(),
+            refresh: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl HarnessModelsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HarnessModelsResultMessage {
     pub detail: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7312,13 +9713,24 @@ pub struct HarnessModelsResultMessage {
     pub tier_defaults: TierDefaults,
 }
 
+impl Default for HarnessModelsResultMessage {
+    fn default() -> Self {
+        Self {
+            detail: Default::default(),
+            error: Default::default(),
+            event: "harness_models_result".to_string(),
+            models: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+            tier_defaults: Default::default(),
+        }
+    }
+}
+
 impl HarnessModelsResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "harness_models_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -7355,21 +9767,26 @@ pub struct HomeDial {
     pub last_error: Option<String>,
     pub state: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomeDialStatusMessage {
     pub cmd: String,
+}
+
+impl Default for HomeDialStatusMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "home_dial_status".to_string(),
+        }
+    }
 }
 
 impl HomeDialStatusMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "home_dial_status".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomeFixMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7377,13 +9794,20 @@ pub struct HomeFixMessage {
     pub request_id: String,
 }
 
+impl Default for HomeFixMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "home_fix".to_string(),
+            member: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl HomeFixMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "home_fix".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -7395,7 +9819,7 @@ pub struct HomeFixResult {
     pub step_slug: String,
     pub tender: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomeFixResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -7406,13 +9830,22 @@ pub struct HomeFixResultMessage {
     pub success: bool,
 }
 
+impl Default for HomeFixResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "home_fix_result".to_string(),
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl HomeFixResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "home_fix_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -7461,7 +9894,7 @@ pub struct HomeMoveCheck {
     pub name: String,
     pub ok: bool,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomeMoveMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<bool>,
@@ -7473,13 +9906,22 @@ pub struct HomeMoveMessage {
     pub via: Option<String>,
 }
 
+impl Default for HomeMoveMessage {
+    fn default() -> Self {
+        Self {
+            check: Default::default(),
+            cmd: "home_move".to_string(),
+            machine: Default::default(),
+            request_id: Default::default(),
+            via: Default::default(),
+        }
+    }
+}
+
 impl HomeMoveMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "home_move".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -7493,7 +9935,7 @@ pub struct HomeMoveProgress {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<Vec<HomeMoveAgent>>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomeMoveProgressMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bytes: Option<i64>,
@@ -7507,16 +9949,27 @@ pub struct HomeMoveProgressMessage {
     pub waiting: Option<Vec<HomeMoveAgent>>,
 }
 
-impl HomeMoveProgressMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for HomeMoveProgressMessage {
+    fn default() -> Self {
         Self {
+            bytes: Default::default(),
             event: "home_move_progress".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            request_id: Default::default(),
+            step: Default::default(),
+            total: Default::default(),
+            waiting: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl HomeMoveProgressMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomeMoveResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -7527,32 +9980,47 @@ pub struct HomeMoveResultMessage {
     pub success: bool,
 }
 
-impl HomeMoveResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for HomeMoveResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "home_move_result".to_string(),
-            ..Self::default()
+            home_move: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl HomeMoveResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomeMoveRollbackMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
-impl HomeMoveRollbackMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for HomeMoveRollbackMessage {
+    fn default() -> Self {
         Self {
             cmd: "home_move_rollback".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl HomeMoveRollbackMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomeMoveStatusMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7561,13 +10029,20 @@ pub struct HomeMoveStatusMessage {
     pub wait: Option<bool>,
 }
 
+impl Default for HomeMoveStatusMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "home_move_status".to_string(),
+            request_id: Default::default(),
+            wait: Default::default(),
+        }
+    }
+}
+
 impl HomeMoveStatusMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "home_move_status".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -7585,7 +10060,7 @@ pub struct HomePath {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomePathSetMessage {
     pub cmd: String,
     pub field: String,
@@ -7595,16 +10070,26 @@ pub struct HomePathSetMessage {
     pub request_id: String,
 }
 
-impl HomePathSetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for HomePathSetMessage {
+    fn default() -> Self {
         Self {
             cmd: "home_path_set".to_string(),
-            ..Self::default()
+            field: Default::default(),
+            id: Default::default(),
+            path: Default::default(),
+            record: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl HomePathSetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomePathSetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -7613,29 +10098,43 @@ pub struct HomePathSetResultMessage {
     pub success: bool,
 }
 
-impl HomePathSetResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for HomePathSetResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "home_path_set_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl HomePathSetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomePathsMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
+impl Default for HomePathsMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "home_paths".to_string(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl HomePathsMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "home_paths".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -7645,7 +10144,7 @@ pub struct HomePathsResult {
     #[serde(deserialize_with = "null_as_default")]
     pub paths: Vec<HomePath>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomePathsResultMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7656,16 +10155,24 @@ pub struct HomePathsResultMessage {
     pub request_id: Option<String>,
 }
 
-impl HomePathsResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for HomePathsResultMessage {
+    fn default() -> Self {
         Self {
             event: "home_paths_result".to_string(),
-            ..Self::default()
+            fix_seed: Default::default(),
+            paths: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl HomePathsResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomeUnreachableMessage {
     pub event: String,
     pub home: String,
@@ -7676,16 +10183,25 @@ pub struct HomeUnreachableMessage {
     pub state: String,
 }
 
-impl HomeUnreachableMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for HomeUnreachableMessage {
+    fn default() -> Self {
         Self {
             event: "home_unreachable".to_string(),
-            ..Self::default()
+            home: Default::default(),
+            reason: Default::default(),
+            refusal: Default::default(),
+            state: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl HomeUnreachableMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HomeUpdateNoticeMessage {
     pub cmd: String,
     pub host: String,
@@ -7693,16 +10209,24 @@ pub struct HomeUpdateNoticeMessage {
     pub target_build: String,
 }
 
-impl HomeUpdateNoticeMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for HomeUpdateNoticeMessage {
+    fn default() -> Self {
         Self {
             cmd: "home_update_notice".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            run: Default::default(),
+            target_build: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl HomeUpdateNoticeMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HookCompactionMessage {
     pub active: bool,
     pub cmd: String,
@@ -7711,16 +10235,24 @@ pub struct HookCompactionMessage {
     pub trigger: Option<String>,
 }
 
-impl HookCompactionMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for HookCompactionMessage {
+    fn default() -> Self {
         Self {
+            active: Default::default(),
             cmd: "hook_compaction".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            trigger: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl HookCompactionMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HookNotificationMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7729,16 +10261,24 @@ pub struct HookNotificationMessage {
     pub turn: HookTurn,
 }
 
-impl HookNotificationMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for HookNotificationMessage {
+    fn default() -> Self {
         Self {
             cmd: "hook_notification".to_string(),
-            ..Self::default()
+            detail: Default::default(),
+            id: Default::default(),
+            turn: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl HookNotificationMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HookStopFailureMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7747,13 +10287,21 @@ pub struct HookStopFailureMessage {
     pub id: TerminalID,
 }
 
+impl Default for HookStopFailureMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "hook_stop_failure".to_string(),
+            error_message: Default::default(),
+            error_type: Default::default(),
+            id: Default::default(),
+        }
+    }
+}
+
 impl HookStopFailureMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "hook_stop_failure".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type HookTurn = String;
@@ -7779,7 +10327,7 @@ pub struct InboxRingRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typed: Option<Vec<String>>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InboxRingSettleMessage {
     pub cmd: String,
     pub delivery_id: String,
@@ -7789,16 +10337,25 @@ pub struct InboxRingSettleMessage {
     pub taken_as: Option<PeerTurn>,
 }
 
-impl InboxRingSettleMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for InboxRingSettleMessage {
+    fn default() -> Self {
         Self {
             cmd: "inbox_ring_settle".to_string(),
-            ..Self::default()
+            delivery_id: Default::default(),
+            outcome: Default::default(),
+            ring: Default::default(),
+            taken_as: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl InboxRingSettleMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InitialStateMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asks: Option<Vec<Ask>>,
@@ -7859,31 +10416,70 @@ pub struct InitialStateMessage {
     pub warnings: Option<Vec<DaemonWarning>>,
 }
 
-impl InitialStateMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for InitialStateMessage {
+    fn default() -> Self {
         Self {
+            asks: Default::default(),
+            authors: Default::default(),
+            crew: Default::default(),
+            daemon_instance_id: Default::default(),
+            desktops: Default::default(),
             event: "initial_state".to_string(),
-            ..Self::default()
+            garden_beds: Default::default(),
+            garden_closed_counts: Default::default(),
+            github_hosts: Default::default(),
+            github_polling_off_reason: Default::default(),
+            home_build: Default::default(),
+            home_groups: Default::default(),
+            home_name: Default::default(),
+            outposts: Default::default(),
+            profiles: Default::default(),
+            protocol_version: Default::default(),
+            prs: Default::default(),
+            repos: Default::default(),
+            seeds: Default::default(),
+            seeds_total: Default::default(),
+            selected_profile_id: Default::default(),
+            sessions: Default::default(),
+            settings: Default::default(),
+            shared_codex: Default::default(),
+            source_fingerprint: Default::default(),
+            terminal_bindings: Default::default(),
+            update_run: Default::default(),
+            vents: Default::default(),
+            warnings: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl InitialStateMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InjectTestPRMessage {
     pub cmd: String,
     pub pr: PR,
 }
 
-impl InjectTestPRMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for InjectTestPRMessage {
+    fn default() -> Self {
         Self {
             cmd: "inject_test_pr".to_string(),
-            ..Self::default()
+            pr: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl InjectTestPRMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InjectTestSessionMessage {
     pub cmd: String,
     pub session: Session,
@@ -7891,16 +10487,23 @@ pub struct InjectTestSessionMessage {
     pub unplaced: Option<bool>,
 }
 
-impl InjectTestSessionMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for InjectTestSessionMessage {
+    fn default() -> Self {
         Self {
             cmd: "inject_test_session".to_string(),
-            ..Self::default()
+            session: Default::default(),
+            unplaced: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl InjectTestSessionMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InspectCallerPathsMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7918,16 +10521,28 @@ pub struct InspectCallerPathsMessage {
     pub session_folder: Option<bool>,
 }
 
-impl InspectCallerPathsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for InspectCallerPathsMessage {
+    fn default() -> Self {
         Self {
             cmd: "inspect_caller_paths".to_string(),
-            ..Self::default()
+            commit: Default::default(),
+            evidence: Default::default(),
+            folder: Default::default(),
+            git_environment: Default::default(),
+            host: Default::default(),
+            paths: Default::default(),
+            session_folder: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl InspectCallerPathsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InspectPathMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7937,16 +10552,24 @@ pub struct InspectPathMessage {
     pub request_id: Option<String>,
 }
 
-impl InspectPathMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for InspectPathMessage {
+    fn default() -> Self {
         Self {
             cmd: "inspect_path".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl InspectPathMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InspectPathResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -7958,16 +10581,25 @@ pub struct InspectPathResultMessage {
     pub success: bool,
 }
 
-impl InspectPathResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for InspectPathResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "inspect_path_result".to_string(),
-            ..Self::default()
+            inspection: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl InspectPathResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InstallCodexUpdateMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub all: Option<bool>,
@@ -7979,16 +10611,25 @@ pub struct InstallCodexUpdateMessage {
     pub request_id: Option<String>,
 }
 
-impl InstallCodexUpdateMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for InstallCodexUpdateMessage {
+    fn default() -> Self {
         Self {
+            all: Default::default(),
             cmd: "install_codex_update".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            machine: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl InstallCodexUpdateMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InstallCodexUpdateResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -8001,16 +10642,26 @@ pub struct InstallCodexUpdateResultMessage {
     pub success: bool,
 }
 
-impl InstallCodexUpdateResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for InstallCodexUpdateResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "install_codex_update_result".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            shared_codex: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl InstallCodexUpdateResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InstallPluginMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8018,16 +10669,23 @@ pub struct InstallPluginMessage {
     pub source: String,
 }
 
-impl InstallPluginMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for InstallPluginMessage {
+    fn default() -> Self {
         Self {
             cmd: "install_plugin".to_string(),
-            ..Self::default()
+            link: Default::default(),
+            source: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl InstallPluginMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JoinHomeMessage {
     pub cmd: String,
     pub destination: String,
@@ -8035,13 +10693,20 @@ pub struct JoinHomeMessage {
     pub name: Option<String>,
 }
 
+impl Default for JoinHomeMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "join_home".to_string(),
+            destination: Default::default(),
+            name: Default::default(),
+        }
+    }
+}
+
 impl JoinHomeMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "join_home".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -8069,7 +10734,7 @@ pub struct KeptConversationCrewLetter {
     pub occurred_at: String,
 }
 pub type KeptConversationDeletedBy = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KeptConversationForgetMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8079,13 +10744,21 @@ pub struct KeptConversationForgetMessage {
     pub unlink_crew_letters: Option<bool>,
 }
 
+impl Default for KeptConversationForgetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "kept_conversation_forget".to_string(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+            unlink_crew_letters: Default::default(),
+        }
+    }
+}
+
 impl KeptConversationForgetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "kept_conversation_forget".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -8093,7 +10766,7 @@ pub struct KeptConversationForgetResult {
     #[serde(deserialize_with = "null_as_default")]
     pub unlinked_crew_letters: Vec<KeptConversationCrewLetter>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KeptConversationForgetResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -8105,16 +10778,25 @@ pub struct KeptConversationForgetResultEvent {
     pub success: bool,
 }
 
-impl KeptConversationForgetResultEvent {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for KeptConversationForgetResultEvent {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "kept_conversation_forget_result".to_string(),
-            ..Self::default()
+            kept_conversation_forget_result: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl KeptConversationForgetResultEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KeptConversationKeepMessage {
     pub cmd: String,
     pub keep: bool,
@@ -8123,16 +10805,24 @@ pub struct KeptConversationKeepMessage {
     pub session_id: String,
 }
 
-impl KeptConversationKeepMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for KeptConversationKeepMessage {
+    fn default() -> Self {
         Self {
             cmd: "kept_conversation_keep".to_string(),
-            ..Self::default()
+            keep: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl KeptConversationKeepMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KeptConversationKeepResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -8142,16 +10832,24 @@ pub struct KeptConversationKeepResultEvent {
     pub success: bool,
 }
 
-impl KeptConversationKeepResultEvent {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for KeptConversationKeepResultEvent {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "kept_conversation_keep_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl KeptConversationKeepResultEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KeptConversationListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8160,13 +10858,20 @@ pub struct KeptConversationListMessage {
     pub request_id: Option<String>,
 }
 
+impl Default for KeptConversationListMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "kept_conversation_list".to_string(),
+            include_deleted: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl KeptConversationListMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "kept_conversation_list".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -8179,7 +10884,7 @@ pub struct KeptConversationListResult {
     pub rows: Vec<KeptConversationRow>,
     pub stored_bytes: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KeptConversationListResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -8191,13 +10896,22 @@ pub struct KeptConversationListResultEvent {
     pub success: bool,
 }
 
+impl Default for KeptConversationListResultEvent {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "kept_conversation_list_result".to_string(),
+            kept_conversation_list_result: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl KeptConversationListResultEvent {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "kept_conversation_list_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -8226,21 +10940,26 @@ pub struct KeptConversationSeed {
     pub slug: String,
     pub title: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KeptConversationsChangedEvent {
     pub event: String,
+}
+
+impl Default for KeptConversationsChangedEvent {
+    fn default() -> Self {
+        Self {
+            event: "kept_conversations_changed".to_string(),
+        }
+    }
 }
 
 impl KeptConversationsChangedEvent {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "kept_conversations_changed".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KillSessionMessage {
     pub cmd: String,
     pub id: SessionID,
@@ -8248,16 +10967,23 @@ pub struct KillSessionMessage {
     pub signal: Option<String>,
 }
 
-impl KillSessionMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for KillSessionMessage {
+    fn default() -> Self {
         Self {
             cmd: "kill_session".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            signal: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl KillSessionMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KittyImageResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data_b64: Option<String>,
@@ -8277,13 +11003,27 @@ pub struct KittyImageResultMessage {
     pub width: Option<i64>,
 }
 
+impl Default for KittyImageResultMessage {
+    fn default() -> Self {
+        Self {
+            data_b64: Default::default(),
+            error: Default::default(),
+            event: "kitty_image_result".to_string(),
+            format: Default::default(),
+            generation: Default::default(),
+            height: Default::default(),
+            id: Default::default(),
+            image_id: Default::default(),
+            success: Default::default(),
+            width: Default::default(),
+        }
+    }
+}
+
 impl KittyImageResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "kitty_image_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -8305,7 +11045,7 @@ pub struct KittyPlacement {
     pub r#virtual: bool,
     pub z: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KittyPlacementsMessage {
     pub event: String,
     pub id: TerminalID,
@@ -8314,13 +11054,21 @@ pub struct KittyPlacementsMessage {
     pub seq: i64,
 }
 
+impl Default for KittyPlacementsMessage {
+    fn default() -> Self {
+        Self {
+            event: "kitty_placements".to_string(),
+            id: Default::default(),
+            placements: Default::default(),
+            seq: Default::default(),
+        }
+    }
+}
+
 impl KittyPlacementsMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "kitty_placements".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -8329,7 +11077,7 @@ pub struct LaunchChoices {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub yolo_mode: Option<bool>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LaunchCommittedMessage {
     pub cmd: String,
     pub committed: bool,
@@ -8339,16 +11087,25 @@ pub struct LaunchCommittedMessage {
     pub terminal_id: TerminalID,
 }
 
-impl LaunchCommittedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for LaunchCommittedMessage {
+    fn default() -> Self {
         Self {
             cmd: "launch_committed".to_string(),
-            ..Self::default()
+            committed: Default::default(),
+            profile_id: Default::default(),
+            run_id: Default::default(),
+            terminal_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl LaunchCommittedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LaunchDesktopGetMessage {
     pub cmd: String,
     pub item_id: String,
@@ -8356,13 +11113,21 @@ pub struct LaunchDesktopGetMessage {
     pub request_id: String,
 }
 
+impl Default for LaunchDesktopGetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "launch_desktop_get".to_string(),
+            item_id: Default::default(),
+            kind: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl LaunchDesktopGetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "launch_desktop_get".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -8375,7 +11140,7 @@ pub struct LaunchDesktopItem {
     pub setting: LaunchDesktopSetting,
 }
 pub type LaunchDesktopKind = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LaunchDesktopResultMessage {
     pub action: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8391,16 +11156,28 @@ pub struct LaunchDesktopResultMessage {
     pub success: bool,
 }
 
-impl LaunchDesktopResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for LaunchDesktopResultMessage {
+    fn default() -> Self {
         Self {
+            action: Default::default(),
+            desktops: Default::default(),
+            error: Default::default(),
             event: "launch_desktop_result".to_string(),
-            ..Self::default()
+            item: Default::default(),
+            items: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl LaunchDesktopResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LaunchDesktopSetMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8418,13 +11195,26 @@ pub struct LaunchDesktopSetMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for LaunchDesktopSetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "launch_desktop_set".to_string(),
+            desktop_name: Default::default(),
+            desktop_ref: Default::default(),
+            item_id: Default::default(),
+            kind: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            setting: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl LaunchDesktopSetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "launch_desktop_set".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -8470,23 +11260,30 @@ pub struct LeafMoved {
     pub to_desktop_id: String,
     pub to_leaf_id: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LinkRenameMessage {
     pub cmd: String,
     pub label: String,
     pub session_id: SessionID,
 }
 
-impl LinkRenameMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for LinkRenameMessage {
+    fn default() -> Self {
         Self {
             cmd: "link_rename".to_string(),
-            ..Self::default()
+            label: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl LinkRenameMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ListAnalyticsRecordsMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before_id: Option<i64>,
@@ -8498,16 +11295,25 @@ pub struct ListAnalyticsRecordsMessage {
     pub stream: Option<String>,
 }
 
-impl ListAnalyticsRecordsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ListAnalyticsRecordsMessage {
+    fn default() -> Self {
         Self {
+            before_id: Default::default(),
             cmd: "list_analytics_records".to_string(),
-            ..Self::default()
+            limit: Default::default(),
+            request_id: Default::default(),
+            stream: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ListAnalyticsRecordsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ListAnalyticsRecordsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -8519,27 +11325,42 @@ pub struct ListAnalyticsRecordsResultMessage {
     pub waiting: i64,
 }
 
-impl ListAnalyticsRecordsResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ListAnalyticsRecordsResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "list_analytics_records_result".to_string(),
-            ..Self::default()
+            records: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+            waiting: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ListAnalyticsRecordsResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ListPluginsMessage {
     pub cmd: String,
+}
+
+impl Default for ListPluginsMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "list_plugins".to_string(),
+        }
+    }
 }
 
 impl ListPluginsMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "list_plugins".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -8562,20 +11383,27 @@ pub struct LiveDocAuthor {
     pub session_id: Option<String>,
 }
 pub type LiveDocAuthorKind = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveDocCloseMessage {
     pub client: String,
     pub cmd: String,
     pub doc: String,
 }
 
+impl Default for LiveDocCloseMessage {
+    fn default() -> Self {
+        Self {
+            client: Default::default(),
+            cmd: "live_doc_close".to_string(),
+            doc: Default::default(),
+        }
+    }
+}
+
 impl LiveDocCloseMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "live_doc_close".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -8645,7 +11473,7 @@ pub struct LiveDocOp {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub splices: Option<Vec<LiveDocSplice>>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveDocOpMessage {
     pub client: String,
     pub cmd: String,
@@ -8653,16 +11481,24 @@ pub struct LiveDocOpMessage {
     pub op: LiveDocOp,
 }
 
-impl LiveDocOpMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for LiveDocOpMessage {
+    fn default() -> Self {
         Self {
+            client: Default::default(),
             cmd: "live_doc_op".to_string(),
-            ..Self::default()
+            doc: Default::default(),
+            op: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl LiveDocOpMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveDocOpenMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8672,16 +11508,24 @@ pub struct LiveDocOpenMessage {
     pub request_id: Option<String>,
 }
 
-impl LiveDocOpenMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for LiveDocOpenMessage {
+    fn default() -> Self {
         Self {
             cmd: "live_doc_open".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl LiveDocOpenMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveDocOpsMessage {
     pub client: String,
     pub doc: String,
@@ -8690,17 +11534,25 @@ pub struct LiveDocOpsMessage {
     pub event: String,
 }
 
-impl LiveDocOpsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for LiveDocOpsMessage {
+    fn default() -> Self {
         Self {
+            client: Default::default(),
+            doc: Default::default(),
+            entries: Default::default(),
             event: "live_doc_ops".to_string(),
-            ..Self::default()
         }
     }
 }
+
+impl LiveDocOpsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type LiveDocRefineAction = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveDocRefineMessage {
     pub action: LiveDocRefineAction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8714,16 +11566,29 @@ pub struct LiveDocRefineMessage {
     pub suggestion: String,
 }
 
-impl LiveDocRefineMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for LiveDocRefineMessage {
+    fn default() -> Self {
         Self {
+            action: Default::default(),
+            ask: Default::default(),
+            base: Default::default(),
+            client: Default::default(),
             cmd: "live_doc_refine".to_string(),
-            ..Self::default()
+            doc: Default::default(),
+            end: Default::default(),
+            start: Default::default(),
+            suggestion: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl LiveDocRefineMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveDocRefusedMessage {
     pub client: String,
     pub doc: String,
@@ -8735,16 +11600,26 @@ pub struct LiveDocRefusedMessage {
     pub suggestion: Option<String>,
 }
 
-impl LiveDocRefusedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for LiveDocRefusedMessage {
+    fn default() -> Self {
         Self {
+            client: Default::default(),
+            doc: Default::default(),
+            error: Default::default(),
             event: "live_doc_refused".to_string(),
-            ..Self::default()
+            op_id: Default::default(),
+            suggestion: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl LiveDocRefusedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveDocRevertMessage {
     pub client: String,
     pub cmd: String,
@@ -8752,16 +11627,24 @@ pub struct LiveDocRevertMessage {
     pub edit: String,
 }
 
-impl LiveDocRevertMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for LiveDocRevertMessage {
+    fn default() -> Self {
         Self {
+            client: Default::default(),
             cmd: "live_doc_revert".to_string(),
-            ..Self::default()
+            doc: Default::default(),
+            edit: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl LiveDocRevertMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveDocReviewMessage {
     pub client: String,
     pub cmd: String,
@@ -8770,16 +11653,24 @@ pub struct LiveDocReviewMessage {
     pub edits: Vec<String>,
 }
 
-impl LiveDocReviewMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for LiveDocReviewMessage {
+    fn default() -> Self {
         Self {
+            client: Default::default(),
             cmd: "live_doc_review".to_string(),
-            ..Self::default()
+            doc: Default::default(),
+            edits: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl LiveDocReviewMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveDocSnapshotMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
@@ -8799,13 +11690,26 @@ pub struct LiveDocSnapshotMessage {
     pub success: bool,
 }
 
+impl Default for LiveDocSnapshotMessage {
+    fn default() -> Self {
+        Self {
+            client: Default::default(),
+            doc: Default::default(),
+            document: Default::default(),
+            error: Default::default(),
+            event: "live_doc_snapshot".to_string(),
+            path: Default::default(),
+            request_id: Default::default(),
+            rev: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl LiveDocSnapshotMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "live_doc_snapshot".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -8844,7 +11748,7 @@ pub struct LiveDocSuggestion {
     pub state: LiveDocSuggestionState,
 }
 pub type LiveDocSuggestionAct = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveDocSuggestionMessage {
     pub act: LiveDocSuggestionAct,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8857,13 +11761,24 @@ pub struct LiveDocSuggestionMessage {
     pub suggestion: String,
 }
 
+impl Default for LiveDocSuggestionMessage {
+    fn default() -> Self {
+        Self {
+            act: Default::default(),
+            alternative: Default::default(),
+            ask: Default::default(),
+            client: Default::default(),
+            cmd: "live_doc_suggestion".to_string(),
+            doc: Default::default(),
+            suggestion: Default::default(),
+        }
+    }
+}
+
 impl LiveDocSuggestionMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "live_doc_suggestion".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type LiveDocSuggestionMode = String;
@@ -8988,7 +11903,7 @@ pub struct MachineProcesses {
     pub groups: Vec<MachineProcessGroup>,
     pub total: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MachineProcessesMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9000,16 +11915,26 @@ pub struct MachineProcessesMessage {
     pub sort: MachineProcessSort,
 }
 
-impl MachineProcessesMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for MachineProcessesMessage {
+    fn default() -> Self {
         Self {
             cmd: "machine_processes".to_string(),
-            ..Self::default()
+            filter: Default::default(),
+            host: Default::default(),
+            limit: Default::default(),
+            request_id: Default::default(),
+            sort: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl MachineProcessesMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MachineProcessesResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -9020,13 +11945,22 @@ pub struct MachineProcessesResultMessage {
     pub success: bool,
 }
 
+impl Default for MachineProcessesResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "machine_processes_result".to_string(),
+            processes: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl MachineProcessesResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "machine_processes_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type MachineReach = String;
@@ -9047,7 +11981,7 @@ pub struct MachineReading {
     pub vitals: Option<MachineVitals>,
 }
 pub type MachineSignal = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MachineSignalMessage {
     pub cmd: String,
     pub host: String,
@@ -9058,16 +11992,26 @@ pub struct MachineSignalMessage {
     pub started_at: String,
 }
 
-impl MachineSignalMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for MachineSignalMessage {
+    fn default() -> Self {
         Self {
             cmd: "machine_signal".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            pid: Default::default(),
+            request_id: Default::default(),
+            signal: Default::default(),
+            started_at: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl MachineSignalMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MachineSignalResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -9076,13 +12020,21 @@ pub struct MachineSignalResultMessage {
     pub success: bool,
 }
 
+impl Default for MachineSignalResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "machine_signal_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl MachineSignalResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "machine_signal_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -9096,7 +12048,7 @@ pub struct MachineVitals {
     pub memory_available: i64,
     pub pressure: MachinePressure,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MachineVitalsMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at_once: Option<bool>,
@@ -9104,31 +12056,44 @@ pub struct MachineVitalsMessage {
     pub host: String,
 }
 
-impl MachineVitalsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for MachineVitalsMessage {
+    fn default() -> Self {
         Self {
+            at_once: Default::default(),
             cmd: "machine_vitals".to_string(),
-            ..Self::default()
+            host: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl MachineVitalsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MachinesReadMessage {
     pub cmd: String,
     pub request_id: String,
 }
 
-impl MachinesReadMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for MachinesReadMessage {
+    fn default() -> Self {
         Self {
             cmd: "machines_read".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl MachinesReadMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MachinesReadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -9139,13 +12104,22 @@ pub struct MachinesReadResultMessage {
     pub success: bool,
 }
 
+impl Default for MachinesReadResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "machines_read_result".to_string(),
+            machines: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl MachinesReadResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "machines_read_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -9197,7 +12171,7 @@ pub struct MarkdownAnnotationAnchor {
     pub start_line: i64,
     pub suffix: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MarkdownAnnotationsGetMessage {
     pub cmd: String,
     pub document_uri: String,
@@ -9211,16 +12185,27 @@ pub struct MarkdownAnnotationsGetMessage {
     pub source_kind: String,
 }
 
-impl MarkdownAnnotationsGetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for MarkdownAnnotationsGetMessage {
+    fn default() -> Self {
         Self {
             cmd: "markdown_annotations_get".to_string(),
-            ..Self::default()
+            document_uri: Default::default(),
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            source_kind: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl MarkdownAnnotationsGetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MarkdownAnnotationsGetResultMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub annotations: Vec<MarkdownAnnotation>,
@@ -9240,16 +12225,31 @@ pub struct MarkdownAnnotationsGetResultMessage {
     pub success: bool,
 }
 
-impl MarkdownAnnotationsGetResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for MarkdownAnnotationsGetResultMessage {
+    fn default() -> Self {
         Self {
+            annotations: Default::default(),
+            document_uri: Default::default(),
+            error: Default::default(),
             event: "markdown_annotations_get_result".to_string(),
-            ..Self::default()
+            generation: Default::default(),
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            source_kind: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl MarkdownAnnotationsGetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MarkdownAnnotationsSaveMessage {
     pub cmd: String,
     pub document_uri: String,
@@ -9267,16 +12267,29 @@ pub struct MarkdownAnnotationsSaveMessage {
     pub upserts: Vec<MarkdownAnnotation>,
 }
 
-impl MarkdownAnnotationsSaveMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for MarkdownAnnotationsSaveMessage {
+    fn default() -> Self {
         Self {
             cmd: "markdown_annotations_save".to_string(),
-            ..Self::default()
+            document_uri: Default::default(),
+            host: Default::default(),
+            path: Default::default(),
+            removed_ids: Default::default(),
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            source_kind: Default::default(),
+            upserts: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl MarkdownAnnotationsSaveMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MarkdownAnnotationsSaveResultMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub annotations: Vec<MarkdownAnnotation>,
@@ -9296,16 +12309,31 @@ pub struct MarkdownAnnotationsSaveResultMessage {
     pub success: bool,
 }
 
-impl MarkdownAnnotationsSaveResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for MarkdownAnnotationsSaveResultMessage {
+    fn default() -> Self {
         Self {
+            annotations: Default::default(),
+            document_uri: Default::default(),
+            error: Default::default(),
             event: "markdown_annotations_save_result".to_string(),
-            ..Self::default()
+            generation: Default::default(),
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            source_kind: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl MarkdownAnnotationsSaveResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MarkdownAnnotationsSubmitMessage {
     pub cmd: String,
     pub document_uri: String,
@@ -9329,16 +12357,32 @@ pub struct MarkdownAnnotationsSubmitMessage {
     pub verdict: Option<String>,
 }
 
-impl MarkdownAnnotationsSubmitMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for MarkdownAnnotationsSubmitMessage {
+    fn default() -> Self {
         Self {
             cmd: "markdown_annotations_submit".to_string(),
-            ..Self::default()
+            document_uri: Default::default(),
+            host: Default::default(),
+            only_ids: Default::default(),
+            orphaned_ids: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            source_kind: Default::default(),
+            target_seed_id: Default::default(),
+            target_session_id: Default::default(),
+            verdict: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl MarkdownAnnotationsSubmitMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MarkdownAnnotationsSubmitResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotations: Option<Vec<MarkdownAnnotation>>,
@@ -9364,29 +12408,54 @@ pub struct MarkdownAnnotationsSubmitResultMessage {
     pub target_session_id: Option<SessionID>,
 }
 
-impl MarkdownAnnotationsSubmitResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for MarkdownAnnotationsSubmitResultMessage {
+    fn default() -> Self {
         Self {
+            annotations: Default::default(),
+            document_uri: Default::default(),
+            error: Default::default(),
             event: "markdown_annotations_submit_result".to_string(),
-            ..Self::default()
+            generation: Default::default(),
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            source_kind: Default::default(),
+            status: Default::default(),
+            success: Default::default(),
+            target_seed_id: Default::default(),
+            target_session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl MarkdownAnnotationsSubmitResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MergePRMessage {
     pub cmd: String,
     pub id: String,
     pub method: String,
 }
 
+impl Default for MergePRMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "merge_pr".to_string(),
+            id: Default::default(),
+            method: Default::default(),
+        }
+    }
+}
+
 impl MergePRMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "merge_pr".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -9416,7 +12485,7 @@ pub struct ModelCall {
     pub took_ms: i64,
     pub usd_source: ModelCallUsdSource,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModelCallLogMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9429,17 +12498,26 @@ pub struct ModelCallLogMessage {
     pub window_ms: Option<i64>,
 }
 
-impl ModelCallLogMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ModelCallLogMessage {
+    fn default() -> Self {
         Self {
             cmd: "model_call_log".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            sender: Default::default(),
+            task: Default::default(),
+            window_ms: Default::default(),
         }
     }
 }
+
+impl ModelCallLogMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type ModelCallOutcome = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModelCallReportMessage {
     pub call: ModelCall,
     pub cmd: String,
@@ -9447,13 +12525,21 @@ pub struct ModelCallReportMessage {
     pub profile_id: String,
 }
 
+impl Default for ModelCallReportMessage {
+    fn default() -> Self {
+        Self {
+            call: Default::default(),
+            cmd: "model_call_report".to_string(),
+            id: Default::default(),
+            profile_id: Default::default(),
+        }
+    }
+}
+
 impl ModelCallReportMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "model_call_report".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type ModelCallUsdSource = String;
@@ -9466,7 +12552,7 @@ pub struct ModelCosts {
     #[serde(deserialize_with = "null_as_default")]
     pub tasks: Vec<TaskCost>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModelCostsMessage {
     pub cmd: String,
     pub days: i64,
@@ -9476,16 +12562,24 @@ pub struct ModelCostsMessage {
     pub request_id: Option<String>,
 }
 
-impl ModelCostsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ModelCostsMessage {
+    fn default() -> Self {
         Self {
             cmd: "model_costs".to_string(),
-            ..Self::default()
+            days: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ModelCostsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModelCostsResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -9497,30 +12591,45 @@ pub struct ModelCostsResultEvent {
     pub success: bool,
 }
 
+impl Default for ModelCostsResultEvent {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "model_costs_result".to_string(),
+            model_costs: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl ModelCostsResultEvent {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "model_costs_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type ModelTier = String;
 pub type ModelTierSource = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MonitorAssistantWindowMessage {
     pub cmd: String,
     pub session_id: SessionID,
 }
 
+impl Default for MonitorAssistantWindowMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "monitor_assistant_window".to_string(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl MonitorAssistantWindowMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "monitor_assistant_window".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -9529,7 +12638,7 @@ pub struct MonitorAssistantWindowResult {
     pub window: String,
 }
 pub type MonitorCommandKind = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MonitorCommandMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<AgentTurnAction>,
@@ -9542,13 +12651,23 @@ pub struct MonitorCommandMessage {
     pub until: Option<String>,
 }
 
+impl Default for MonitorCommandMessage {
+    fn default() -> Self {
+        Self {
+            action: Default::default(),
+            cmd: "monitor_command".to_string(),
+            kind: Default::default(),
+            session_id: Default::default(),
+            turn: Default::default(),
+            until: Default::default(),
+        }
+    }
+}
+
 impl MonitorCommandMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "monitor_command".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -9559,19 +12678,25 @@ pub struct MonitorCommandResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<AgentTurnOutcome>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MonitorLastAssistantMessage {
     pub cmd: String,
     pub session_id: SessionID,
 }
 
+impl Default for MonitorLastAssistantMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "monitor_last_assistant".to_string(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl MonitorLastAssistantMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "monitor_last_assistant".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -9579,26 +12704,32 @@ pub struct MonitorLastAssistantResult {
     pub text: String,
 }
 pub type MonitorReadErrorKind = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MonitorStateTraceMessage {
     pub cmd: String,
     pub session_id: SessionID,
 }
 
+impl Default for MonitorStateTraceMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "monitor_state_trace".to_string(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl MonitorStateTraceMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "monitor_state_trace".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MonitorStateTraceResult {
     pub observations: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MonitorTranscriptPageMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9606,13 +12737,20 @@ pub struct MonitorTranscriptPageMessage {
     pub session_id: SessionID,
 }
 
+impl Default for MonitorTranscriptPageMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "monitor_transcript_page".to_string(),
+            cursor: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl MonitorTranscriptPageMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "monitor_transcript_page".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -9622,52 +12760,70 @@ pub struct MonitorTranscriptPageResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MuteAuthorMessage {
     pub author: String,
     pub cmd: String,
 }
 
-impl MuteAuthorMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for MuteAuthorMessage {
+    fn default() -> Self {
         Self {
+            author: Default::default(),
             cmd: "mute_author".to_string(),
-            ..Self::default()
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl MuteAuthorMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MutePRMessage {
     pub cmd: String,
     pub id: String,
 }
 
-impl MutePRMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for MutePRMessage {
+    fn default() -> Self {
         Self {
             cmd: "mute_pr".to_string(),
-            ..Self::default()
+            id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl MutePRMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MuteRepoMessage {
     pub cmd: String,
     pub repo: String,
 }
 
-impl MuteRepoMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for MuteRepoMessage {
+    fn default() -> Self {
         Self {
             cmd: "mute_repo".to_string(),
-            ..Self::default()
+            repo: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl MuteRepoMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotebookBacklinksMessage {
     pub cmd: String,
     pub path: String,
@@ -9675,16 +12831,23 @@ pub struct NotebookBacklinksMessage {
     pub request_id: Option<String>,
 }
 
-impl NotebookBacklinksMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for NotebookBacklinksMessage {
+    fn default() -> Self {
         Self {
             cmd: "notebook_backlinks".to_string(),
-            ..Self::default()
+            path: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl NotebookBacklinksMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotebookBacklinksResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entries: Option<Vec<NotebookEntry>>,
@@ -9695,13 +12858,22 @@ pub struct NotebookBacklinksResultMessage {
     pub success: bool,
 }
 
+impl Default for NotebookBacklinksResultMessage {
+    fn default() -> Self {
+        Self {
+            entries: Default::default(),
+            error: Default::default(),
+            event: "notebook_backlinks_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl NotebookBacklinksResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "notebook_backlinks_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -9717,20 +12889,26 @@ pub struct NotebookEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotebookFoldersMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
     pub folders: Vec<NotebookSyncFolder>,
 }
 
+impl Default for NotebookFoldersMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "notebook_folders".to_string(),
+            folders: Default::default(),
+        }
+    }
+}
+
 impl NotebookFoldersMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "notebook_folders".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -9742,34 +12920,46 @@ pub struct NotebookSyncFolder {
     #[serde(deserialize_with = "null_as_default")]
     pub profiles: Vec<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotebookSyncReportMessage {
     pub cmd: String,
     pub report: String,
 }
 
-impl NotebookSyncReportMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for NotebookSyncReportMessage {
+    fn default() -> Self {
         Self {
             cmd: "notebook_sync_report".to_string(),
-            ..Self::default()
+            report: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl NotebookSyncReportMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotebookSyncVerdictMessage {
     pub cmd: String,
     pub notebook: OutpostNotebook,
 }
 
+impl Default for NotebookSyncVerdictMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "notebook_sync_verdict".to_string(),
+            notebook: Default::default(),
+        }
+    }
+}
+
 impl NotebookSyncVerdictMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "notebook_sync_verdict".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -9792,7 +12982,7 @@ pub struct NoticeRunCost {
     pub tokens_in: i64,
     pub tokens_out: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NoticeRunReportMessage {
     pub cmd: String,
     pub id: String,
@@ -9800,13 +12990,21 @@ pub struct NoticeRunReportMessage {
     pub run: NoticeRun,
 }
 
+impl Default for NoticeRunReportMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "notice_run_report".to_string(),
+            id: Default::default(),
+            profile_id: Default::default(),
+            run: Default::default(),
+        }
+    }
+}
+
 impl NoticeRunReportMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "notice_run_report".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -9834,23 +13032,29 @@ pub struct NotificationAction {
     pub label: String,
     pub target_id: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotificationListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
-impl NotificationListMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for NotificationListMessage {
+    fn default() -> Self {
         Self {
             cmd: "notification_list".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl NotificationListMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotificationListResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub critical_title: Option<String>,
@@ -9865,16 +13069,28 @@ pub struct NotificationListResultMessage {
     pub unread_critical_count: i64,
 }
 
-impl NotificationListResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for NotificationListResultMessage {
+    fn default() -> Self {
         Self {
+            critical_title: Default::default(),
+            error: Default::default(),
             event: "notification_list_result".to_string(),
-            ..Self::default()
+            notifications: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+            unread_count: Default::default(),
+            unread_critical_count: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl NotificationListResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotificationMarkReadMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9883,16 +13099,23 @@ pub struct NotificationMarkReadMessage {
     pub request_id: Option<String>,
 }
 
-impl NotificationMarkReadMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for NotificationMarkReadMessage {
+    fn default() -> Self {
         Self {
             cmd: "notification_mark_read".to_string(),
-            ..Self::default()
+            notification_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl NotificationMarkReadMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotificationMarkReadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -9902,17 +13125,26 @@ pub struct NotificationMarkReadResultMessage {
     pub unread_count: i64,
 }
 
-impl NotificationMarkReadResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for NotificationMarkReadResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "notification_mark_read_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
+            unread_count: Default::default(),
         }
     }
 }
+
+impl NotificationMarkReadResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type NotificationSeverity = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotificationsUpdatedMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub critical_title: Option<String>,
@@ -9921,13 +13153,21 @@ pub struct NotificationsUpdatedMessage {
     pub unread_critical_count: i64,
 }
 
+impl Default for NotificationsUpdatedMessage {
+    fn default() -> Self {
+        Self {
+            critical_title: Default::default(),
+            event: "notifications_updated".to_string(),
+            unread_count: Default::default(),
+            unread_critical_count: Default::default(),
+        }
+    }
+}
+
 impl NotificationsUpdatedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "notifications_updated".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type OnboardingAction = String;
@@ -9939,7 +13179,7 @@ pub struct OnboardingResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending: Option<OnboardingPath>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OpenMarkdownMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9951,16 +13191,25 @@ pub struct OpenMarkdownMessage {
     pub session_id: Option<SessionID>,
 }
 
-impl OpenMarkdownMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for OpenMarkdownMessage {
+    fn default() -> Self {
         Self {
             cmd: "open_markdown".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl OpenMarkdownMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OpenMarkdownResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop_id: Option<String>,
@@ -9975,13 +13224,24 @@ pub struct OpenMarkdownResultMessage {
     pub tile_id: Option<String>,
 }
 
+impl Default for OpenMarkdownResultMessage {
+    fn default() -> Self {
+        Self {
+            desktop_id: Default::default(),
+            error: Default::default(),
+            event: "open_markdown_result".to_string(),
+            path: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+            tile_id: Default::default(),
+        }
+    }
+}
+
 impl OpenMarkdownResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "open_markdown_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -9992,7 +13252,7 @@ pub struct OpenResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problems: Option<Vec<ReviewProblem>>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OpenSeedMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10006,16 +13266,26 @@ pub struct OpenSeedMessage {
     pub standalone: Option<bool>,
 }
 
-impl OpenSeedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for OpenSeedMessage {
+    fn default() -> Self {
         Self {
             cmd: "open_seed".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            session_id: Default::default(),
+            standalone: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl OpenSeedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OpenSeedResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop_id: Option<String>,
@@ -10030,16 +13300,27 @@ pub struct OpenSeedResultMessage {
     pub tile_id: Option<String>,
 }
 
-impl OpenSeedResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for OpenSeedResultMessage {
+    fn default() -> Self {
         Self {
+            desktop_id: Default::default(),
+            error: Default::default(),
             event: "open_seed_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            success: Default::default(),
+            tile_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl OpenSeedResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OpenSentFilesMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -10050,13 +13331,21 @@ pub struct OpenSentFilesMessage {
     pub terminal_id: Option<TerminalID>,
 }
 
+impl Default for OpenSentFilesMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "open_sent_files".to_string(),
+            paths: Default::default(),
+            session_id: Default::default(),
+            terminal_id: Default::default(),
+        }
+    }
+}
+
 impl OpenSentFilesMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "open_sent_files".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -10120,7 +13409,7 @@ pub struct OutpostUpdate {
     pub phase: OutpostUpdatePhase,
 }
 pub type OutpostUpdatePhase = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OutpostsUpdatedMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10131,13 +13420,21 @@ pub struct OutpostsUpdatedMessage {
     pub outposts: Vec<OutpostInfo>,
 }
 
+impl Default for OutpostsUpdatedMessage {
+    fn default() -> Self {
+        Self {
+            event: "outposts_updated".to_string(),
+            home_groups: Default::default(),
+            home_name: Default::default(),
+            outposts: Default::default(),
+        }
+    }
+}
+
 impl OutpostsUpdatedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "outposts_updated".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -10186,7 +13483,7 @@ pub struct PR {
     pub title: String,
     pub url: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PRActionResultMessage {
     pub action: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10196,45 +13493,66 @@ pub struct PRActionResultMessage {
     pub success: bool,
 }
 
-impl PRActionResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PRActionResultMessage {
+    fn default() -> Self {
         Self {
+            action: Default::default(),
+            error: Default::default(),
             event: "pr_action_result".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            success: Default::default(),
         }
     }
 }
+
+impl PRActionResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type PRRole = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PRVisitedMessage {
     pub cmd: String,
     pub id: String,
 }
 
-impl PRVisitedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PRVisitedMessage {
+    fn default() -> Self {
         Self {
             cmd: "pr_visited".to_string(),
-            ..Self::default()
+            id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PRVisitedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PRsUpdatedMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prs: Option<Vec<PR>>,
 }
 
+impl Default for PRsUpdatedMessage {
+    fn default() -> Self {
+        Self {
+            event: "prs_updated".to_string(),
+            prs: Default::default(),
+        }
+    }
+}
+
 impl PRsUpdatedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "prs_updated".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -10280,23 +13598,30 @@ pub struct PhoneLink {
     pub state: PhoneLinkState,
 }
 pub type PhoneLinkState = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhonePairBeginMessage {
     pub cmd: String,
     pub profile_id: String,
     pub request_id: String,
 }
 
-impl PhonePairBeginMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PhonePairBeginMessage {
+    fn default() -> Self {
         Self {
             cmd: "phone_pair_begin".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PhonePairBeginMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhonePairBeginResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10307,32 +13632,48 @@ pub struct PhonePairBeginResultMessage {
     pub success: bool,
 }
 
-impl PhonePairBeginResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PhonePairBeginResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "phone_pair_begin_result".to_string(),
-            ..Self::default()
+            pairing_code: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PhonePairBeginResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhonePairCancelMessage {
     pub cmd: String,
     pub profile_id: String,
     pub request_id: String,
 }
 
-impl PhonePairCancelMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PhonePairCancelMessage {
+    fn default() -> Self {
         Self {
             cmd: "phone_pair_cancel".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PhonePairCancelMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhonePairCancelResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10341,13 +13682,21 @@ pub struct PhonePairCancelResultMessage {
     pub success: bool,
 }
 
+impl Default for PhonePairCancelResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "phone_pair_cancel_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl PhonePairCancelResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "phone_pair_cancel_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -10375,7 +13724,7 @@ pub struct PhonePairingCode {
     pub profile_id: String,
     pub qr: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhonePairingPushPrefsSetMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10389,16 +13738,27 @@ pub struct PhonePairingPushPrefsSetMessage {
     pub request_id: String,
 }
 
-impl PhonePairingPushPrefsSetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PhonePairingPushPrefsSetMessage {
+    fn default() -> Self {
         Self {
             cmd: "phone_pairing_push_prefs_set".to_string(),
-            ..Self::default()
+            default_level: Default::default(),
+            device_id: Default::default(),
+            paused: Default::default(),
+            paused_until: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PhonePairingPushPrefsSetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhonePairingPushPrefsSetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10407,16 +13767,24 @@ pub struct PhonePairingPushPrefsSetResultMessage {
     pub success: bool,
 }
 
-impl PhonePairingPushPrefsSetResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PhonePairingPushPrefsSetResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "phone_pairing_push_prefs_set_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PhonePairingPushPrefsSetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhonePairingRevokeMessage {
     pub cmd: String,
     pub device_id: String,
@@ -10424,16 +13792,24 @@ pub struct PhonePairingRevokeMessage {
     pub request_id: String,
 }
 
-impl PhonePairingRevokeMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PhonePairingRevokeMessage {
+    fn default() -> Self {
         Self {
             cmd: "phone_pairing_revoke".to_string(),
-            ..Self::default()
+            device_id: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PhonePairingRevokeMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhonePairingRevokeResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10442,31 +13818,44 @@ pub struct PhonePairingRevokeResultMessage {
     pub success: bool,
 }
 
-impl PhonePairingRevokeResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PhonePairingRevokeResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "phone_pairing_revoke_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
+
+impl PhonePairingRevokeResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type PhonePushLevel = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhonesGetMessage {
     pub cmd: String,
+}
+
+impl Default for PhonesGetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "phones_get".to_string(),
+        }
+    }
 }
 
 impl PhonesGetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "phones_get".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhonesUpdatedMessage {
     pub event: String,
     pub link: PhoneLink,
@@ -10476,32 +13865,47 @@ pub struct PhonesUpdatedMessage {
     pub pairings: Vec<PhonePairing>,
 }
 
-impl PhonesUpdatedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PhonesUpdatedMessage {
+    fn default() -> Self {
         Self {
             event: "phones_updated".to_string(),
-            ..Self::default()
+            link: Default::default(),
+            pairing_codes: Default::default(),
+            pairings: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PhonesUpdatedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlantVentSeedMessage {
     pub cmd: String,
     pub request_id: String,
     pub vent_id: String,
 }
 
-impl PlantVentSeedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PlantVentSeedMessage {
+    fn default() -> Self {
         Self {
             cmd: "plant_vent_seed".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            vent_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PlantVentSeedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlantVentSeedResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10513,16 +13917,26 @@ pub struct PlantVentSeedResultMessage {
     pub vent_id: String,
 }
 
-impl PlantVentSeedResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PlantVentSeedResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "plant_vent_seed_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            seed: Default::default(),
+            success: Default::default(),
+            vent_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PlantVentSeedResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginActionResultMessage {
     pub action: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10533,13 +13947,22 @@ pub struct PluginActionResultMessage {
     pub success: bool,
 }
 
+impl Default for PluginActionResultMessage {
+    fn default() -> Self {
+        Self {
+            action: Default::default(),
+            error: Default::default(),
+            event: "plugin_action_result".to_string(),
+            name: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl PluginActionResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "plugin_action_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -10584,7 +14007,7 @@ pub struct PluginIssue {
     pub error: String,
     pub path: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginsUpdatedMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10593,13 +14016,20 @@ pub struct PluginsUpdatedMessage {
     pub plugins: Vec<PluginInfo>,
 }
 
+impl Default for PluginsUpdatedMessage {
+    fn default() -> Self {
+        Self {
+            event: "plugins_updated".to_string(),
+            issues: Default::default(),
+            plugins: Default::default(),
+        }
+    }
+}
+
 impl PluginsUpdatedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "plugins_updated".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -10617,7 +14047,7 @@ pub struct Profile {
     pub name: String,
     pub revision: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfileActionResultMessage {
     pub action: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10637,16 +14067,30 @@ pub struct ProfileActionResultMessage {
     pub success: bool,
 }
 
-impl ProfileActionResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ProfileActionResultMessage {
+    fn default() -> Self {
         Self {
+            action: Default::default(),
+            closed_session_id: Default::default(),
+            desktops: Default::default(),
+            error: Default::default(),
+            error_code: Default::default(),
             event: "profile_action_result".to_string(),
-            ..Self::default()
+            pane_id: Default::default(),
+            profile: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ProfileActionResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfileArrangementChangedMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub desktops: Vec<Desktop>,
@@ -10658,32 +14102,48 @@ pub struct ProfileArrangementChangedMessage {
     pub request_id: Option<String>,
 }
 
-impl ProfileArrangementChangedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ProfileArrangementChangedMessage {
+    fn default() -> Self {
         Self {
+            desktops: Default::default(),
             event: "profile_arrangement_changed".to_string(),
-            ..Self::default()
+            moved_leaves: Default::default(),
+            profile: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ProfileArrangementChangedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfileCreateMessage {
     pub cmd: String,
     pub name: String,
     pub request_id: String,
 }
 
-impl ProfileCreateMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ProfileCreateMessage {
+    fn default() -> Self {
         Self {
             cmd: "profile_create".to_string(),
-            ..Self::default()
+            name: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ProfileCreateMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfileDeleteMessage {
     pub cmd: String,
     pub expected_revision: i64,
@@ -10691,17 +14151,25 @@ pub struct ProfileDeleteMessage {
     pub request_id: String,
 }
 
-impl ProfileDeleteMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ProfileDeleteMessage {
+    fn default() -> Self {
         Self {
             cmd: "profile_delete".to_string(),
-            ..Self::default()
+            expected_revision: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
+
+impl ProfileDeleteMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type ProfileErrorCode = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfileRenameMessage {
     pub cmd: String,
     pub expected_revision: i64,
@@ -10710,64 +14178,93 @@ pub struct ProfileRenameMessage {
     pub request_id: String,
 }
 
-impl ProfileRenameMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ProfileRenameMessage {
+    fn default() -> Self {
         Self {
             cmd: "profile_rename".to_string(),
-            ..Self::default()
+            expected_revision: Default::default(),
+            name: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ProfileRenameMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfileSelectMessage {
     pub cmd: String,
     pub profile_id: String,
     pub request_id: String,
 }
 
-impl ProfileSelectMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ProfileSelectMessage {
+    fn default() -> Self {
         Self {
             cmd: "profile_select".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ProfileSelectMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfilesChangedMessage {
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
     pub profiles: Vec<Profile>,
 }
 
-impl ProfilesChangedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ProfilesChangedMessage {
+    fn default() -> Self {
         Self {
             event: "profiles_changed".to_string(),
-            ..Self::default()
+            profiles: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ProfilesChangedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PtyDesyncMessage {
     pub event: String,
     pub id: TerminalID,
     pub reason: String,
 }
 
-impl PtyDesyncMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PtyDesyncMessage {
+    fn default() -> Self {
         Self {
             event: "pty_desync".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            reason: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PtyDesyncMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PtyInputMessage {
     pub cmd: String,
     pub data: String,
@@ -10780,16 +14277,26 @@ pub struct PtyInputMessage {
     pub trace_id: Option<String>,
 }
 
-impl PtyInputMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PtyInputMessage {
+    fn default() -> Self {
         Self {
             cmd: "pty_input".to_string(),
-            ..Self::default()
+            data: Default::default(),
+            id: Default::default(),
+            probe_id: Default::default(),
+            source: Default::default(),
+            trace_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PtyInputMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PtyInputProbeResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -10800,16 +14307,26 @@ pub struct PtyInputProbeResultMessage {
     pub write_duration_us: i64,
 }
 
-impl PtyInputProbeResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PtyInputProbeResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "pty_input_probe_result".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            probe_id: Default::default(),
+            success: Default::default(),
+            write_duration_us: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PtyInputProbeResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PtyOutputMessage {
     pub data: String,
     pub event: String,
@@ -10817,16 +14334,24 @@ pub struct PtyOutputMessage {
     pub seq: i64,
 }
 
-impl PtyOutputMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PtyOutputMessage {
+    fn default() -> Self {
         Self {
+            data: Default::default(),
             event: "pty_output".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            seq: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PtyOutputMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PtyResizeMessage {
     pub cmd: String,
     pub cols: i64,
@@ -10838,16 +14363,26 @@ pub struct PtyResizeMessage {
     pub ypixel: Option<i64>,
 }
 
-impl PtyResizeMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PtyResizeMessage {
+    fn default() -> Self {
         Self {
             cmd: "pty_resize".to_string(),
-            ..Self::default()
+            cols: Default::default(),
+            id: Default::default(),
+            rows: Default::default(),
+            xpixel: Default::default(),
+            ypixel: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PtyResizeMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PtyResizedMessage {
     pub cols: i64,
     pub event: String,
@@ -10859,16 +14394,26 @@ pub struct PtyResizedMessage {
     pub ypixel: Option<i64>,
 }
 
-impl PtyResizedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PtyResizedMessage {
+    fn default() -> Self {
         Self {
+            cols: Default::default(),
             event: "pty_resized".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            rows: Default::default(),
+            xpixel: Default::default(),
+            ypixel: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl PtyResizedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PullRequestCreatedMessage {
     pub cmd: String,
     pub id: SessionID,
@@ -10877,17 +14422,25 @@ pub struct PullRequestCreatedMessage {
     pub url: String,
 }
 
-impl PullRequestCreatedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for PullRequestCreatedMessage {
+    fn default() -> Self {
         Self {
             cmd: "pull_request_created".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            terminal_id: Default::default(),
+            url: Default::default(),
         }
     }
 }
+
+impl PullRequestCreatedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type PullRequestLinkKind = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PullRequestLinkMessage {
     pub cmd: String,
     pub kind: PullRequestLinkKind,
@@ -10901,13 +14454,24 @@ pub struct PullRequestLinkMessage {
     pub url: Option<String>,
 }
 
+impl Default for PullRequestLinkMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "pull_request_link".to_string(),
+            kind: Default::default(),
+            number: Default::default(),
+            pr_id: Default::default(),
+            repository: Default::default(),
+            session_id: Default::default(),
+            url: Default::default(),
+        }
+    }
+}
+
 impl PullRequestLinkMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "pull_request_link".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -10949,66 +14513,89 @@ pub struct PullRequestWatchResult {
     pub session_id: SessionID,
     pub url: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueryAuthorsMessage {
     pub cmd: String,
+}
+
+impl Default for QueryAuthorsMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "query_authors".to_string(),
+        }
+    }
 }
 
 impl QueryAuthorsMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "query_authors".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueryMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<String>,
 }
 
-impl QueryMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for QueryMessage {
+    fn default() -> Self {
         Self {
             cmd: "query".to_string(),
-            ..Self::default()
+            filter: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl QueryMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueryPRsMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<String>,
 }
 
-impl QueryPRsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for QueryPRsMessage {
+    fn default() -> Self {
         Self {
             cmd: "query_prs".to_string(),
-            ..Self::default()
+            filter: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl QueryPRsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueryReposMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<String>,
 }
 
+impl Default for QueryReposMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "query_repos".to_string(),
+            filter: Default::default(),
+        }
+    }
+}
+
 impl QueryReposMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "query_repos".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -11020,7 +14607,7 @@ pub struct QuickCaptureDraftAsset {
     pub state: QuickCaptureDraftState,
 }
 pub type QuickCaptureDraftState = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QuickCaptureGetMessage {
     pub capture_id: String,
     pub cmd: String,
@@ -11030,16 +14617,24 @@ pub struct QuickCaptureGetMessage {
     pub request_id: Option<String>,
 }
 
-impl QuickCaptureGetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for QuickCaptureGetMessage {
+    fn default() -> Self {
         Self {
+            capture_id: Default::default(),
             cmd: "quick_capture_get".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl QuickCaptureGetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QuickCaptureListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11051,13 +14646,22 @@ pub struct QuickCaptureListMessage {
     pub request_id: Option<String>,
 }
 
+impl Default for QuickCaptureListMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "quick_capture_list".to_string(),
+            cursor: Default::default(),
+            limit: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl QuickCaptureListMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "quick_capture_list".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -11078,7 +14682,7 @@ pub struct QuickCaptureMailbox {
     pub session_id: Option<SessionID>,
 }
 pub type QuickCaptureMailboxKind = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QuickCaptureReadMessage {
     pub capture_id: String,
     pub event: String,
@@ -11086,13 +14690,21 @@ pub struct QuickCaptureReadMessage {
     pub read_at: String,
 }
 
+impl Default for QuickCaptureReadMessage {
+    fn default() -> Self {
+        Self {
+            capture_id: Default::default(),
+            event: "quick_capture_read".to_string(),
+            profile_id: Default::default(),
+            read_at: Default::default(),
+        }
+    }
+}
+
 impl QuickCaptureReadMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "quick_capture_read".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -11113,7 +14725,7 @@ pub struct QuickCaptureResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub record: Option<QuickCaptureRecord>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QuickCaptureResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11127,16 +14739,27 @@ pub struct QuickCaptureResultMessage {
     pub success: bool,
 }
 
-impl QuickCaptureResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for QuickCaptureResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
+            error_code: Default::default(),
             event: "quick_capture_result".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl QuickCaptureResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QuickCaptureSendMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub attachment_ids: Vec<String>,
@@ -11152,48 +14775,74 @@ pub struct QuickCaptureSendMessage {
     pub sender_token: Option<String>,
 }
 
-impl QuickCaptureSendMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for QuickCaptureSendMessage {
+    fn default() -> Self {
         Self {
+            attachment_ids: Default::default(),
+            capture_id: Default::default(),
             cmd: "quick_capture_send".to_string(),
-            ..Self::default()
+            content: Default::default(),
+            mailbox: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            sender_token: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl QuickCaptureSendMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QuickCaptureUnreadMessage {
     pub capture_id: String,
     pub event: String,
     pub profile_id: String,
 }
 
-impl QuickCaptureUnreadMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for QuickCaptureUnreadMessage {
+    fn default() -> Self {
         Self {
+            capture_id: Default::default(),
             event: "quick_capture_unread".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl QuickCaptureUnreadMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RateLimitedMessage {
     pub event: String,
     pub rate_limit_reset_at: String,
     pub rate_limit_resource: String,
 }
 
-impl RateLimitedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RateLimitedMessage {
+    fn default() -> Self {
         Self {
             event: "rate_limited".to_string(),
-            ..Self::default()
+            rate_limit_reset_at: Default::default(),
+            rate_limit_resource: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RateLimitedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecentFilesMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11202,16 +14851,23 @@ pub struct RecentFilesMessage {
     pub request_id: Option<String>,
 }
 
-impl RecentFilesMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RecentFilesMessage {
+    fn default() -> Self {
         Self {
             cmd: "recent_files".to_string(),
-            ..Self::default()
+            limit: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RecentFilesMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecentFilesResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11222,13 +14878,22 @@ pub struct RecentFilesResultMessage {
     pub success: bool,
 }
 
+impl Default for RecentFilesResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "recent_files_result".to_string(),
+            files: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl RecentFilesResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "recent_files_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -11241,7 +14906,7 @@ pub struct RecentLocation {
     pub repo_root: Option<String>,
     pub use_count: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecentLocationsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11255,16 +14920,26 @@ pub struct RecentLocationsResultMessage {
     pub success: bool,
 }
 
-impl RecentLocationsResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RecentLocationsResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "recent_locations_result".to_string(),
-            ..Self::default()
+            home_path: Default::default(),
+            recent_locations: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RecentLocationsResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecordAnalyticsMessage {
     pub cmd: String,
     pub name: String,
@@ -11275,16 +14950,25 @@ pub struct RecordAnalyticsMessage {
     pub stream: String,
 }
 
-impl RecordAnalyticsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RecordAnalyticsMessage {
+    fn default() -> Self {
         Self {
             cmd: "record_analytics".to_string(),
-            ..Self::default()
+            name: Default::default(),
+            props: Default::default(),
+            session_id: Default::default(),
+            stream: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RecordAnalyticsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecordCommandUsageMessage {
     pub cmd: String,
     pub command_id: String,
@@ -11292,16 +14976,24 @@ pub struct RecordCommandUsageMessage {
     pub request_id: String,
 }
 
-impl RecordCommandUsageMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RecordCommandUsageMessage {
+    fn default() -> Self {
         Self {
             cmd: "record_command_usage".to_string(),
-            ..Self::default()
+            command_id: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RecordCommandUsageMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecordCommandUsageResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11310,30 +15002,43 @@ pub struct RecordCommandUsageResultMessage {
     pub success: bool,
 }
 
-impl RecordCommandUsageResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RecordCommandUsageResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "record_command_usage_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RecordCommandUsageResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RefreshPRsMessage {
     pub cmd: String,
+}
+
+impl Default for RefreshPRsMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "refresh_prs".to_string(),
+        }
+    }
 }
 
 impl RefreshPRsMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "refresh_prs".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RefreshPRsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11341,17 +15046,24 @@ pub struct RefreshPRsResultMessage {
     pub success: bool,
 }
 
-impl RefreshPRsResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RefreshPRsResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "refresh_prs_result".to_string(),
-            ..Self::default()
+            success: Default::default(),
         }
     }
 }
+
+impl RefreshPRsResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type Refusal = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReloadPluginMessage {
     pub cmd: String,
     pub name: String,
@@ -11359,16 +15071,23 @@ pub struct ReloadPluginMessage {
     pub skip_install: Option<bool>,
 }
 
-impl ReloadPluginMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ReloadPluginMessage {
+    fn default() -> Self {
         Self {
             cmd: "reload_plugin".to_string(),
-            ..Self::default()
+            name: Default::default(),
+            skip_install: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ReloadPluginMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReloadSessionMessage {
     pub cmd: String,
     pub cols: i64,
@@ -11376,16 +15095,24 @@ pub struct ReloadSessionMessage {
     pub rows: i64,
 }
 
-impl ReloadSessionMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ReloadSessionMessage {
+    fn default() -> Self {
         Self {
             cmd: "reload_session".to_string(),
-            ..Self::default()
+            cols: Default::default(),
+            id: Default::default(),
+            rows: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ReloadSessionMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReloadSessionResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11394,46 +15121,66 @@ pub struct ReloadSessionResultMessage {
     pub success: bool,
 }
 
-impl ReloadSessionResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ReloadSessionResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "reload_session_result".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ReloadSessionResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RemoveOutpostMessage {
     pub cmd: String,
     pub id: String,
 }
 
-impl RemoveOutpostMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RemoveOutpostMessage {
+    fn default() -> Self {
         Self {
             cmd: "remove_outpost".to_string(),
-            ..Self::default()
+            id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RemoveOutpostMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RemovePluginMessage {
     pub cmd: String,
     pub name: String,
 }
 
-impl RemovePluginMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RemovePluginMessage {
+    fn default() -> Self {
         Self {
             cmd: "remove_plugin".to_string(),
-            ..Self::default()
+            name: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RemovePluginMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RenameResultMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11443,32 +15190,48 @@ pub struct RenameResultMessage {
     pub success: bool,
 }
 
-impl RenameResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RenameResultMessage {
+    fn default() -> Self {
         Self {
+            cmd: Default::default(),
+            error: Default::default(),
             event: "rename_result".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RenameResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RenameSessionMessage {
     pub cmd: String,
     pub label: String,
     pub session_id: SessionID,
 }
 
-impl RenameSessionMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RenameSessionMessage {
+    fn default() -> Self {
         Self {
             cmd: "rename_session".to_string(),
-            ..Self::default()
+            label: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RenameSessionMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReopenInspectMessage {
     pub branch_merged: bool,
     pub cmd: String,
@@ -11477,13 +15240,22 @@ pub struct ReopenInspectMessage {
     pub target: ReopenTarget,
 }
 
+impl Default for ReopenInspectMessage {
+    fn default() -> Self {
+        Self {
+            branch_merged: Default::default(),
+            cmd: "reopen_inspect".to_string(),
+            has_launch_intent: Default::default(),
+            host: Default::default(),
+            target: Default::default(),
+        }
+    }
+}
+
 impl ReopenInspectMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "reopen_inspect".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -11504,7 +15276,7 @@ pub struct ReopenTarget {
     pub repository_subdir: String,
     pub session_id: SessionID,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReopenWorktreeMessage {
     pub action: SessionReopenAction,
     pub cmd: String,
@@ -11515,13 +15287,24 @@ pub struct ReopenWorktreeMessage {
     pub target: ReopenTarget,
 }
 
+impl Default for ReopenWorktreeMessage {
+    fn default() -> Self {
+        Self {
+            action: Default::default(),
+            cmd: "reopen_worktree".to_string(),
+            host: Default::default(),
+            recreate_path: Default::default(),
+            remote: Default::default(),
+            stale_registration: Default::default(),
+            target: Default::default(),
+        }
+    }
+}
+
 impl ReopenWorktreeMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "reopen_worktree".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -11531,19 +15314,25 @@ pub struct ReopenWorktreeResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepairOutpostMessage {
     pub cmd: String,
     pub id: String,
 }
 
+impl Default for RepairOutpostMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "repair_outpost".to_string(),
+            id: Default::default(),
+        }
+    }
+}
+
 impl RepairOutpostMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "repair_outpost".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -11562,23 +15351,29 @@ pub struct RepoState {
     pub muted: bool,
     pub repo: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReposUpdatedMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repos: Option<Vec<RepoState>>,
 }
 
-impl ReposUpdatedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ReposUpdatedMessage {
+    fn default() -> Self {
         Self {
             event: "repos_updated".to_string(),
-            ..Self::default()
+            repos: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ReposUpdatedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepositoriesReadMessage {
     pub cmd: String,
     pub request_id: String,
@@ -11586,16 +15381,23 @@ pub struct RepositoriesReadMessage {
     pub wait: Option<bool>,
 }
 
-impl RepositoriesReadMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RepositoriesReadMessage {
+    fn default() -> Self {
         Self {
             cmd: "repositories_read".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            wait: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RepositoriesReadMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepositoriesReadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11608,13 +15410,23 @@ pub struct RepositoriesReadResultMessage {
     pub success: bool,
 }
 
+impl Default for RepositoriesReadResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "repositories_read_result".to_string(),
+            listing: Default::default(),
+            repositories: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl RepositoriesReadResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "repositories_read_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -11638,7 +15450,7 @@ pub struct RepositoryCheckout {
     pub other_remotes: Option<Vec<String>>,
     pub path: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepositoryChoiceResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11647,16 +15459,24 @@ pub struct RepositoryChoiceResultMessage {
     pub success: bool,
 }
 
-impl RepositoryChoiceResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RepositoryChoiceResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "repository_choice_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RepositoryChoiceResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepositoryCloneMessage {
     pub cmd: String,
     pub host: String,
@@ -11665,20 +15485,29 @@ pub struct RepositoryCloneMessage {
     pub url: String,
 }
 
+impl Default for RepositoryCloneMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "repository_clone".to_string(),
+            host: Default::default(),
+            identity: Default::default(),
+            path: Default::default(),
+            url: Default::default(),
+        }
+    }
+}
+
 impl RepositoryCloneMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "repository_clone".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RepositoryCloneResult {
     pub path: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepositoryDefaultCloneMessage {
     pub cmd: String,
     pub identity: String,
@@ -11688,16 +15517,25 @@ pub struct RepositoryDefaultCloneMessage {
     pub request_id: String,
 }
 
-impl RepositoryDefaultCloneMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RepositoryDefaultCloneMessage {
+    fn default() -> Self {
         Self {
             cmd: "repository_default_clone".to_string(),
-            ..Self::default()
+            identity: Default::default(),
+            machine: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RepositoryDefaultCloneMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepositoryPinMessage {
     pub cmd: String,
     pub identity: String,
@@ -11706,13 +15544,21 @@ pub struct RepositoryPinMessage {
     pub request_id: String,
 }
 
+impl Default for RepositoryPinMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "repository_pin".to_string(),
+            identity: Default::default(),
+            machine: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl RepositoryPinMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "repository_pin".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -11744,7 +15590,7 @@ pub struct RepositoryPlacement {
     pub renamed_from: Option<String>,
     pub rule: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepositoryResolveMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11755,16 +15601,25 @@ pub struct RepositoryResolveMessage {
     pub request_id: Option<String>,
 }
 
-impl RepositoryResolveMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RepositoryResolveMessage {
+    fn default() -> Self {
         Self {
             cmd: "repository_resolve".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            place: Default::default(),
+            repo: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RepositoryResolveMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepositoryResolveResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11778,13 +15633,23 @@ pub struct RepositoryResolveResultMessage {
     pub success: bool,
 }
 
+impl Default for RepositoryResolveResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "repository_resolve_result".to_string(),
+            identity: Default::default(),
+            placement: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl RepositoryResolveResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "repository_resolve_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -11793,7 +15658,7 @@ pub struct RepositoryScan {
     pub checkouts: Vec<RepositoryCheckout>,
     pub projects_directory: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepositoryScanMessage {
     pub cmd: String,
     pub host: String,
@@ -11801,16 +15666,23 @@ pub struct RepositoryScanMessage {
     pub paths: Option<Vec<String>>,
 }
 
-impl RepositoryScanMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RepositoryScanMessage {
+    fn default() -> Self {
         Self {
             cmd: "repository_scan".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            paths: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RepositoryScanMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResolveSessionsMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -11819,16 +15691,23 @@ pub struct ResolveSessionsMessage {
     pub request_id: Option<String>,
 }
 
-impl ResolveSessionsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ResolveSessionsMessage {
+    fn default() -> Self {
         Self {
             cmd: "resolve_sessions".to_string(),
-            ..Self::default()
+            refs: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ResolveSessionsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResolveSessionsResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -11839,13 +15718,22 @@ pub struct ResolveSessionsResultMessage {
     pub success: bool,
 }
 
+impl Default for ResolveSessionsResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "resolve_sessions_result".to_string(),
+            found: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl ResolveSessionsResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "resolve_sessions_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -12003,7 +15891,7 @@ pub struct Response {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_sweep_log_result: Option<WorktreeSweepLogResult>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RestartSharedCodexMessage {
     pub cmd: String,
     pub now: bool,
@@ -12012,16 +15900,24 @@ pub struct RestartSharedCodexMessage {
     pub request_id: Option<String>,
 }
 
-impl RestartSharedCodexMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RestartSharedCodexMessage {
+    fn default() -> Self {
         Self {
             cmd: "restart_shared_codex".to_string(),
-            ..Self::default()
+            now: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RestartSharedCodexMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RestartSharedCodexResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -12032,30 +15928,44 @@ pub struct RestartSharedCodexResultMessage {
     pub success: bool,
 }
 
-impl RestartSharedCodexResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RestartSharedCodexResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "restart_shared_codex_result".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RestartSharedCodexResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RetryHomeMessage {
     pub cmd: String,
+}
+
+impl Default for RetryHomeMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "retry_home".to_string(),
+        }
+    }
 }
 
 impl RetryHomeMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "retry_home".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RetryLaunchMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choices: Option<LaunchChoices>,
@@ -12064,16 +15974,24 @@ pub struct RetryLaunchMessage {
     pub session_id: SessionID,
 }
 
-impl RetryLaunchMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RetryLaunchMessage {
+    fn default() -> Self {
         Self {
+            choices: Default::default(),
             cmd: "retry_launch".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RetryLaunchMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RetryLaunchResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -12082,13 +16000,21 @@ pub struct RetryLaunchResultMessage {
     pub success: bool,
 }
 
+impl Default for RetryLaunchResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "retry_launch_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl RetryLaunchResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "retry_launch_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -12121,7 +16047,7 @@ pub struct ReviewCheckResult {
     #[serde(deserialize_with = "null_as_default")]
     pub problems: Vec<ReviewProblem>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReviewEditMessage {
     pub base_hash: String,
     pub cmd: String,
@@ -12136,16 +16062,29 @@ pub struct ReviewEditMessage {
     pub to: i64,
 }
 
-impl ReviewEditMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ReviewEditMessage {
+    fn default() -> Self {
         Self {
+            base_hash: Default::default(),
             cmd: "review_edit".to_string(),
-            ..Self::default()
+            document: Default::default(),
+            from: Default::default(),
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
+            text: Default::default(),
+            to: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ReviewEditMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReviewEditResultMessage {
     pub conflict: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12160,13 +16099,24 @@ pub struct ReviewEditResultMessage {
     pub success: bool,
 }
 
+impl Default for ReviewEditResultMessage {
+    fn default() -> Self {
+        Self {
+            conflict: Default::default(),
+            current_hash: Default::default(),
+            error: Default::default(),
+            event: "review_edit_result".to_string(),
+            hash: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl ReviewEditResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "review_edit_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -12179,7 +16129,7 @@ pub struct ReviewFile {
     pub removed: i64,
     pub status: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReviewFileMessage {
     pub cmd: String,
     pub document: String,
@@ -12190,16 +16140,25 @@ pub struct ReviewFileMessage {
     pub request_id: Option<String>,
 }
 
-impl ReviewFileMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ReviewFileMessage {
+    fn default() -> Self {
         Self {
             cmd: "review_file".to_string(),
-            ..Self::default()
+            document: Default::default(),
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ReviewFileMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReviewFileResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -12217,13 +16176,25 @@ pub struct ReviewFileResultMessage {
     pub success: bool,
 }
 
+impl Default for ReviewFileResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "review_file_result".to_string(),
+            hash: Default::default(),
+            path: Default::default(),
+            problem: Default::default(),
+            request_id: Default::default(),
+            rows: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl ReviewFileResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "review_file_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -12324,7 +16295,7 @@ pub struct ReviewSearchHit {
     pub path: String,
     pub text: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReviewSearchMessage {
     pub cmd: String,
     pub document: String,
@@ -12335,16 +16306,25 @@ pub struct ReviewSearchMessage {
     pub request_id: Option<String>,
 }
 
-impl ReviewSearchMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ReviewSearchMessage {
+    fn default() -> Self {
         Self {
             cmd: "review_search".to_string(),
-            ..Self::default()
+            document: Default::default(),
+            host: Default::default(),
+            query: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ReviewSearchMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReviewSearchResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -12360,16 +16340,27 @@ pub struct ReviewSearchResultMessage {
     pub success: bool,
 }
 
-impl ReviewSearchResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ReviewSearchResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "review_search_result".to_string(),
-            ..Self::default()
+            files: Default::default(),
+            hits: Default::default(),
+            problem: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ReviewSearchResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReviewSentMessage {
     pub cmd: String,
     pub document: String,
@@ -12377,13 +16368,20 @@ pub struct ReviewSentMessage {
     pub host: Option<String>,
 }
 
+impl Default for ReviewSentMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "review_sent".to_string(),
+            document: Default::default(),
+            host: Default::default(),
+        }
+    }
+}
+
 impl ReviewSentMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "review_sent".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -12414,7 +16412,7 @@ pub struct ReviewStop {
     pub rows: Vec<ReviewRow>,
     pub to: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RoutingResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -12423,16 +16421,24 @@ pub struct RoutingResultMessage {
     pub success: bool,
 }
 
-impl RoutingResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RoutingResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "routing_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RoutingResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RunCommandMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub args: Option<BTreeMap<String, serde_json::Value>>,
@@ -12450,28 +16456,46 @@ pub struct RunCommandMessage {
     pub session_id: Option<SessionID>,
 }
 
-impl RunCommandMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for RunCommandMessage {
+    fn default() -> Self {
         Self {
+            args: Default::default(),
+            caller_id: Default::default(),
             cmd: "run_command".to_string(),
-            ..Self::default()
+            command: Default::default(),
+            directory: Default::default(),
+            git_environment: Default::default(),
+            profile_id: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl RunCommandMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RuntimeRespawnedMessage {
     pub event: String,
     pub id: TerminalID,
 }
 
+impl Default for RuntimeRespawnedMessage {
+    fn default() -> Self {
+        Self {
+            event: "runtime_respawned".to_string(),
+            id: Default::default(),
+        }
+    }
+}
+
 impl RuntimeRespawnedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "runtime_respawned".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -12569,7 +16593,7 @@ pub struct SeedAuthorization {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update: Option<SeedAuthorizationUpdate>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedAuthorizationMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear: Option<bool>,
@@ -12585,13 +16609,24 @@ pub struct SeedAuthorizationMessage {
     pub text: Option<String>,
 }
 
+impl Default for SeedAuthorizationMessage {
+    fn default() -> Self {
+        Self {
+            clear: Default::default(),
+            cmd: "seed_authorization".to_string(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            source_session_id: Default::default(),
+            text: Default::default(),
+        }
+    }
+}
+
 impl SeedAuthorizationMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "seed_authorization".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -12603,7 +16638,7 @@ pub struct SeedAuthorizationResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update: Option<SeedAuthorizationUpdate>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedAuthorizationResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -12614,13 +16649,22 @@ pub struct SeedAuthorizationResultMessage {
     pub success: bool,
 }
 
+impl Default for SeedAuthorizationResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "seed_authorization_result".to_string(),
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl SeedAuthorizationResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "seed_authorization_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -12653,7 +16697,7 @@ pub struct SeedBedResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed: Option<bool>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedBedSetMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bed_id: Option<String>,
@@ -12664,16 +16708,25 @@ pub struct SeedBedSetMessage {
     pub seed_id: String,
 }
 
-impl SeedBedSetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SeedBedSetMessage {
+    fn default() -> Self {
         Self {
+            bed_id: Default::default(),
             cmd: "seed_bed_set".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            seed_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SeedBedSetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedBedSetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -12684,13 +16737,22 @@ pub struct SeedBedSetResultMessage {
     pub success: bool,
 }
 
+impl Default for SeedBedSetResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "seed_bed_set_result".to_string(),
+            request_id: Default::default(),
+            seed: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl SeedBedSetResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "seed_bed_set_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -12754,7 +16816,7 @@ pub struct SeedCheckEvidence {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedCheckMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_id: Option<String>,
@@ -12783,13 +16845,31 @@ pub struct SeedCheckMessage {
     pub verb: String,
 }
 
+impl Default for SeedCheckMessage {
+    fn default() -> Self {
+        Self {
+            check_id: Default::default(),
+            cmd: "seed_check".to_string(),
+            commit: Default::default(),
+            evidence: Default::default(),
+            evidence_files: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            ring: Default::default(),
+            seed_id: Default::default(),
+            shared: Default::default(),
+            source_session_id: Default::default(),
+            summary: Default::default(),
+            text: Default::default(),
+            verb: Default::default(),
+        }
+    }
+}
+
 impl SeedCheckMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "seed_check".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -12816,7 +16896,7 @@ pub struct SeedCheckResult {
     pub ring_recipients: Option<Vec<String>>,
     pub seed: Seed,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedCheckResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_id: Option<String>,
@@ -12829,13 +16909,23 @@ pub struct SeedCheckResultMessage {
     pub success: bool,
 }
 
+impl Default for SeedCheckResultMessage {
+    fn default() -> Self {
+        Self {
+            check_id: Default::default(),
+            error: Default::default(),
+            event: "seed_check_result".to_string(),
+            request_id: Default::default(),
+            seed: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl SeedCheckResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "seed_check_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -12913,7 +17003,7 @@ pub struct SeedDocument {
     pub related: Option<Vec<Seed>>,
     pub seed: Seed,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedDocumentGetMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12924,16 +17014,25 @@ pub struct SeedDocumentGetMessage {
     pub source_session_id: Option<SessionID>,
 }
 
-impl SeedDocumentGetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SeedDocumentGetMessage {
+    fn default() -> Self {
         Self {
             cmd: "seed_document_get".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            source_session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SeedDocumentGetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedDocumentGetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub document: Option<SeedDocument>,
@@ -12944,13 +17043,22 @@ pub struct SeedDocumentGetResultMessage {
     pub success: bool,
 }
 
+impl Default for SeedDocumentGetResultMessage {
+    fn default() -> Self {
+        Self {
+            document: Default::default(),
+            error: Default::default(),
+            event: "seed_document_get_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl SeedDocumentGetResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "seed_document_get_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -12981,7 +17089,7 @@ pub struct SeedFile {
     pub relative_target: String,
     pub size: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedFilePathHereMessage {
     pub cmd: String,
     pub filename: String,
@@ -12990,13 +17098,22 @@ pub struct SeedFilePathHereMessage {
     pub seed_id: String,
 }
 
+impl Default for SeedFilePathHereMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "seed_file_path_here".to_string(),
+            filename: Default::default(),
+            host: Default::default(),
+            notebook_folder: Default::default(),
+            seed_id: Default::default(),
+        }
+    }
+}
+
 impl SeedFilePathHereMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "seed_file_path_here".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13031,7 +17148,7 @@ pub struct SeedFileResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_path: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedFileTargetMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13046,13 +17163,25 @@ pub struct SeedFileTargetMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for SeedFileTargetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "seed_file_target".to_string(),
+            host: Default::default(),
+            profile_id: Default::default(),
+            purpose: Default::default(),
+            relative_target: Default::default(),
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl SeedFileTargetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "seed_file_target".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13065,7 +17194,7 @@ pub struct SeedFileTargetResult {
     pub path: Option<String>,
     pub relative_target: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedFileTargetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -13076,16 +17205,25 @@ pub struct SeedFileTargetResultMessage {
     pub success: bool,
 }
 
-impl SeedFileTargetResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SeedFileTargetResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "seed_file_target_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SeedFileTargetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedFileTransferHereMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13096,16 +17234,25 @@ pub struct SeedFileTransferHereMessage {
     pub transfer: SeedFileTransferMessage,
 }
 
-impl SeedFileTransferHereMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SeedFileTransferHereMessage {
+    fn default() -> Self {
         Self {
             cmd: "seed_file_transfer_here".to_string(),
-            ..Self::default()
+            held_hash: Default::default(),
+            host: Default::default(),
+            notebook_folder: Default::default(),
+            transfer: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SeedFileTransferHereMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedFileTransferMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13128,13 +17275,28 @@ pub struct SeedFileTransferMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for SeedFileTransferMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "seed_file_transfer".to_string(),
+            destination_path: Default::default(),
+            filename: Default::default(),
+            host: Default::default(),
+            legacy_reference: Default::default(),
+            operation: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            source_path: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl SeedFileTransferMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "seed_file_transfer".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13151,7 +17313,7 @@ pub struct SeedFileTransferResult {
     pub seed_id: String,
     pub source_path: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedFileTransferResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -13162,13 +17324,22 @@ pub struct SeedFileTransferResultMessage {
     pub success: bool,
 }
 
+impl Default for SeedFileTransferResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "seed_file_transfer_result".to_string(),
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl SeedFileTransferResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "seed_file_transfer_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13234,7 +17405,7 @@ pub struct SeedNote {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seq: Option<i64>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedNoteMessage {
     pub body: String,
     pub cmd: String,
@@ -13253,13 +17424,26 @@ pub struct SeedNoteMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for SeedNoteMessage {
+    fn default() -> Self {
+        Self {
+            body: Default::default(),
+            cmd: "seed_note".to_string(),
+            document: Default::default(),
+            kind: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            ring: Default::default(),
+            seed_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl SeedNoteMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "seed_note".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13277,7 +17461,7 @@ pub struct SeedNoteResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seq: Option<i64>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedNoteResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -13288,13 +17472,22 @@ pub struct SeedNoteResultMessage {
     pub success: bool,
 }
 
+impl Default for SeedNoteResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "seed_note_result".to_string(),
+            note: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl SeedNoteResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "seed_note_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13423,7 +17616,7 @@ pub struct SeedRelation {
     pub status: String,
     pub title: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedResumeMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13433,16 +17626,24 @@ pub struct SeedResumeMessage {
     pub source_session_id: Option<SessionID>,
 }
 
-impl SeedResumeMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SeedResumeMessage {
+    fn default() -> Self {
         Self {
             cmd: "seed_resume".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            source_session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SeedResumeMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedResumeResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub already_running: Option<bool>,
@@ -13457,13 +17658,24 @@ pub struct SeedResumeResultMessage {
     pub success: bool,
 }
 
+impl Default for SeedResumeResultMessage {
+    fn default() -> Self {
+        Self {
+            already_running: Default::default(),
+            error: Default::default(),
+            event: "seed_resume_result".to_string(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl SeedResumeResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "seed_resume_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13524,7 +17736,7 @@ pub struct SeedSearchResult {
     pub partial: i64,
     pub searched: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedSendToChiefMessage {
     pub cmd: String,
     pub expected_rev: i64,
@@ -13539,13 +17751,24 @@ pub struct SeedSendToChiefMessage {
     pub source_session_id: Option<SessionID>,
 }
 
+impl Default for SeedSendToChiefMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "seed_send_to_chief".to_string(),
+            expected_rev: Default::default(),
+            guidance: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            source_session_id: Default::default(),
+        }
+    }
+}
+
 impl SeedSendToChiefMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "seed_send_to_chief".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13555,7 +17778,7 @@ pub struct SeedSendToChiefResult {
     pub detail: String,
     pub seed: Seed,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedSendToChiefResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -13566,13 +17789,22 @@ pub struct SeedSendToChiefResultMessage {
     pub success: bool,
 }
 
+impl Default for SeedSendToChiefResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "seed_send_to_chief_result".to_string(),
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl SeedSendToChiefResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "seed_send_to_chief_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13635,7 +17867,7 @@ pub struct SeedSinceExpired {
     pub earliest: i64,
     pub retention_seconds: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedTransitionMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assignee: Option<String>,
@@ -13660,13 +17892,29 @@ pub struct SeedTransitionMessage {
     pub when_merged: Option<SeedHarvestWhenMerged>,
 }
 
+impl Default for SeedTransitionMessage {
+    fn default() -> Self {
+        Self {
+            assignee: Default::default(),
+            clear_harvest_when: Default::default(),
+            cmd: "seed_transition".to_string(),
+            comment: Default::default(),
+            force: Default::default(),
+            profile_id: Default::default(),
+            reason: Default::default(),
+            request_id: Default::default(),
+            seed_id: Default::default(),
+            source_session_id: Default::default(),
+            verb: Default::default(),
+            when_merged: Default::default(),
+        }
+    }
+}
+
 impl SeedTransitionMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "seed_transition".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13691,7 +17939,7 @@ pub struct SeedTransitionResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unblocked: Option<Vec<Seed>>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedTransitionResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -13702,13 +17950,22 @@ pub struct SeedTransitionResultMessage {
     pub success: bool,
 }
 
+impl Default for SeedTransitionResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "seed_transition_result".to_string(),
+            request_id: Default::default(),
+            seed: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl SeedTransitionResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "seed_transition_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13742,7 +17999,7 @@ pub struct SeedWaitEnd {
 }
 pub type SeedWaitEndAction = String;
 pub type SeedWaitEndCause = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedWaitEndMessage {
     pub action: SeedWaitEndAction,
     pub cmd: String,
@@ -13750,16 +18007,24 @@ pub struct SeedWaitEndMessage {
     pub seed_id: String,
 }
 
-impl SeedWaitEndMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SeedWaitEndMessage {
+    fn default() -> Self {
         Self {
+            action: Default::default(),
             cmd: "seed_wait_end".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            seed_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SeedWaitEndMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeedWaitEndResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -13770,13 +18035,22 @@ pub struct SeedWaitEndResultMessage {
     pub success: bool,
 }
 
+impl Default for SeedWaitEndResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "seed_wait_end_result".to_string(),
+            request_id: Default::default(),
+            seed: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl SeedWaitEndResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "seed_wait_end_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13822,23 +18096,29 @@ pub struct SeedWatchedPullRequest {
     pub state: String,
     pub url: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SenderListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
 }
 
-impl SenderListMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SenderListMessage {
+    fn default() -> Self {
         Self {
             cmd: "sender_list".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SenderListMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SenderModelCallMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13854,13 +18134,26 @@ pub struct SenderModelCallMessage {
     pub tier: Option<ModelTier>,
 }
 
+impl Default for SenderModelCallMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "sender_model_call".to_string(),
+            harness: Default::default(),
+            input: Default::default(),
+            limit_ms: Default::default(),
+            model: Default::default(),
+            purpose: Default::default(),
+            sender_token: Default::default(),
+            system: Default::default(),
+            tier: Default::default(),
+        }
+    }
+}
+
 impl SenderModelCallMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "sender_model_call".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13876,7 +18169,7 @@ pub struct SenderModelCallResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SenderPairDecideMessage {
     pub allow: bool,
     pub cmd: String,
@@ -13884,16 +18177,24 @@ pub struct SenderPairDecideMessage {
     pub request_id: String,
 }
 
-impl SenderPairDecideMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SenderPairDecideMessage {
+    fn default() -> Self {
         Self {
+            allow: Default::default(),
             cmd: "sender_pair_decide".to_string(),
-            ..Self::default()
+            pairing_id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SenderPairDecideMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SenderPairDecideResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -13902,28 +18203,42 @@ pub struct SenderPairDecideResultMessage {
     pub success: bool,
 }
 
-impl SenderPairDecideResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SenderPairDecideResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "sender_pair_decide_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SenderPairDecideResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SenderPairMessage {
     pub cmd: String,
     pub name: String,
 }
 
+impl Default for SenderPairMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "sender_pair".to_string(),
+            name: Default::default(),
+        }
+    }
+}
+
 impl SenderPairMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "sender_pair".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13946,22 +18261,28 @@ pub struct SenderSession {
     pub last_focused_at: Option<String>,
     pub state: SessionState,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SenderSessionsMessage {
     pub cmd: String,
     pub sender_token: String,
 }
 
-impl SenderSessionsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SenderSessionsMessage {
+    fn default() -> Self {
         Self {
             cmd: "sender_sessions".to_string(),
-            ..Self::default()
+            sender_token: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SenderSessionsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SenderUnpairMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13971,16 +18292,24 @@ pub struct SenderUnpairMessage {
     pub sender: String,
 }
 
-impl SenderUnpairMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SenderUnpairMessage {
+    fn default() -> Self {
         Self {
             cmd: "sender_unpair".to_string(),
-            ..Self::default()
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            sender: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SenderUnpairMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SenderUnpairResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -13989,30 +18318,43 @@ pub struct SenderUnpairResultMessage {
     pub success: bool,
 }
 
-impl SenderUnpairResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SenderUnpairResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "sender_unpair_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SenderUnpairResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SendersGetMessage {
     pub cmd: String,
+}
+
+impl Default for SendersGetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "senders_get".to_string(),
+        }
+    }
 }
 
 impl SendersGetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "senders_get".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SendersUpdatedMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14021,13 +18363,20 @@ pub struct SendersUpdatedMessage {
     pub senders: Vec<PairedSender>,
 }
 
+impl Default for SendersUpdatedMessage {
+    fn default() -> Self {
+        Self {
+            event: "senders_updated".to_string(),
+            request: Default::default(),
+            senders: Default::default(),
+        }
+    }
+}
+
 impl SendersUpdatedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "senders_updated".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14135,7 +18484,7 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<SessionUsage>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionAgentSaveMessage {
     pub agent: String,
     pub cmd: String,
@@ -14146,13 +18495,22 @@ pub struct SessionAgentSaveMessage {
     pub session_id: SessionID,
 }
 
+impl Default for SessionAgentSaveMessage {
+    fn default() -> Self {
+        Self {
+            agent: Default::default(),
+            cmd: "session_agent_save".to_string(),
+            effort: Default::default(),
+            model: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl SessionAgentSaveMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "session_agent_save".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14173,7 +18531,7 @@ pub struct SessionAnnotation {
     pub quote: String,
     pub start: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionAnnotationsClearMessage {
     pub cmd: String,
     pub generation: i64,
@@ -14181,16 +18539,24 @@ pub struct SessionAnnotationsClearMessage {
     pub session_id: SessionID,
 }
 
-impl SessionAnnotationsClearMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionAnnotationsClearMessage {
+    fn default() -> Self {
         Self {
             cmd: "session_annotations_clear".to_string(),
-            ..Self::default()
+            generation: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionAnnotationsClearMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionAnnotationsClearResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -14201,32 +18567,49 @@ pub struct SessionAnnotationsClearResultMessage {
     pub success: bool,
 }
 
-impl SessionAnnotationsClearResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionAnnotationsClearResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "session_annotations_clear_result".to_string(),
-            ..Self::default()
+            generation: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionAnnotationsClearResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionAnnotationsGetMessage {
     pub cmd: String,
     pub request_id: String,
     pub session_id: SessionID,
 }
 
-impl SessionAnnotationsGetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionAnnotationsGetMessage {
+    fn default() -> Self {
         Self {
             cmd: "session_annotations_get".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionAnnotationsGetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionAnnotationsGetResultMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub annotations: Vec<SessionAnnotation>,
@@ -14241,16 +18624,28 @@ pub struct SessionAnnotationsGetResultMessage {
     pub success: bool,
 }
 
-impl SessionAnnotationsGetResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionAnnotationsGetResultMessage {
+    fn default() -> Self {
         Self {
+            annotations: Default::default(),
+            error: Default::default(),
             event: "session_annotations_get_result".to_string(),
-            ..Self::default()
+            generation: Default::default(),
+            note: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionAnnotationsGetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionAnnotationsSaveMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub annotations: Vec<SessionAnnotation>,
@@ -14262,16 +18657,26 @@ pub struct SessionAnnotationsSaveMessage {
     pub session_id: SessionID,
 }
 
-impl SessionAnnotationsSaveMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionAnnotationsSaveMessage {
+    fn default() -> Self {
         Self {
+            annotations: Default::default(),
             cmd: "session_annotations_save".to_string(),
-            ..Self::default()
+            generation: Default::default(),
+            note: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionAnnotationsSaveMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionAnnotationsSaveResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -14284,16 +18689,27 @@ pub struct SessionAnnotationsSaveResultMessage {
     pub success: bool,
 }
 
-impl SessionAnnotationsSaveResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionAnnotationsSaveResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "session_annotations_save_result".to_string(),
-            ..Self::default()
+            generation: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+            stale: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionAnnotationsSaveResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionAnnotationsSubmitMessage {
     pub cmd: String,
     pub request_id: String,
@@ -14301,16 +18717,24 @@ pub struct SessionAnnotationsSubmitMessage {
     pub text: String,
 }
 
-impl SessionAnnotationsSubmitMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionAnnotationsSubmitMessage {
+    fn default() -> Self {
         Self {
             cmd: "session_annotations_submit".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            session_id: Default::default(),
+            text: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionAnnotationsSubmitMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionAnnotationsSubmitResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -14321,13 +18745,23 @@ pub struct SessionAnnotationsSubmitResultMessage {
     pub success: bool,
 }
 
+impl Default for SessionAnnotationsSubmitResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "session_annotations_submit_result".to_string(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+            status: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl SessionAnnotationsSubmitResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "session_annotations_submit_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14343,7 +18777,7 @@ pub struct SessionAttention {
     pub reason: String,
     pub verdict: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionCloseResultMessage {
     pub accepted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14352,31 +18786,45 @@ pub struct SessionCloseResultMessage {
     pub session_id: SessionID,
 }
 
-impl SessionCloseResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionCloseResultMessage {
+    fn default() -> Self {
         Self {
+            accepted: Default::default(),
+            error: Default::default(),
             event: "session_close_result".to_string(),
-            ..Self::default()
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionCloseResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionClosedMessage {
     pub event: String,
     pub session_ledger_entry: SessionLedgerEntry,
 }
 
-impl SessionClosedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionClosedMessage {
+    fn default() -> Self {
         Self {
             event: "session_closed".to_string(),
-            ..Self::default()
+            session_ledger_entry: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionClosedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionContextWindowCapResultMessage {
     pub cap: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14386,13 +18834,22 @@ pub struct SessionContextWindowCapResultMessage {
     pub success: bool,
 }
 
+impl Default for SessionContextWindowCapResultMessage {
+    fn default() -> Self {
+        Self {
+            cap: Default::default(),
+            error: Default::default(),
+            event: "session_context_window_cap_result".to_string(),
+            session_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl SessionContextWindowCapResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "session_context_window_cap_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14408,7 +18865,7 @@ pub struct SessionDelegationRole {
     pub icon: Option<String>,
     pub name: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionExitedMessage {
     pub event: String,
     pub exit_code: i64,
@@ -14418,29 +18875,44 @@ pub struct SessionExitedMessage {
     pub signal: Option<String>,
 }
 
-impl SessionExitedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionExitedMessage {
+    fn default() -> Self {
         Self {
             event: "session_exited".to_string(),
-            ..Self::default()
+            exit_code: Default::default(),
+            id: Default::default(),
+            session_id: Default::default(),
+            signal: Default::default(),
         }
     }
 }
+
+impl SessionExitedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type SessionID = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionInputReopenedMessage {
     pub cmd: String,
     pub session_id: SessionID,
 }
 
+impl Default for SessionInputReopenedMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "session_input_reopened".to_string(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl SessionInputReopenedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "session_input_reopened".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14532,7 +19004,7 @@ pub struct SessionLedgerProfileFacet {
     pub name: String,
     pub profile_id: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionListMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub all: Option<bool>,
@@ -14557,13 +19029,28 @@ pub struct SessionListMessage {
     pub until: Option<String>,
 }
 
+impl Default for SessionListMessage {
+    fn default() -> Self {
+        Self {
+            all: Default::default(),
+            before: Default::default(),
+            closed: Default::default(),
+            cmd: "session_list".to_string(),
+            limit: Default::default(),
+            profile_id: Default::default(),
+            reopen: Default::default(),
+            repository: Default::default(),
+            request_id: Default::default(),
+            since: Default::default(),
+            until: Default::default(),
+        }
+    }
+}
+
 impl SessionListMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "session_list".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14580,7 +19067,7 @@ pub struct SessionListResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tree: Option<Vec<SessionTreeProfile>>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionListResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -14591,13 +19078,22 @@ pub struct SessionListResultMessage {
     pub success: bool,
 }
 
+impl Default for SessionListResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "session_list_result".to_string(),
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl SessionListResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "session_list_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14606,38 +19102,51 @@ pub struct SessionMessage {
     pub markdown: String,
 }
 pub type SessionMessageWindowStatus = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionMessagesChangedMessage {
     pub event: String,
     pub session_id: SessionID,
 }
 
-impl SessionMessagesChangedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionMessagesChangedMessage {
+    fn default() -> Self {
         Self {
             event: "session_messages_changed".to_string(),
-            ..Self::default()
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionMessagesChangedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionMessagesGetMessage {
     pub cmd: String,
     pub request_id: String,
     pub session_id: SessionID,
 }
 
-impl SessionMessagesGetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionMessagesGetMessage {
+    fn default() -> Self {
         Self {
             cmd: "session_messages_get".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionMessagesGetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionMessagesGetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
@@ -14653,17 +19162,30 @@ pub struct SessionMessagesGetResultMessage {
     pub truncated: bool,
 }
 
-impl SessionMessagesGetResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionMessagesGetResultMessage {
+    fn default() -> Self {
         Self {
+            detail: Default::default(),
+            error: Default::default(),
             event: "session_messages_get_result".to_string(),
-            ..Self::default()
+            messages: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+            status: Default::default(),
+            success: Default::default(),
+            truncated: Default::default(),
         }
     }
 }
+
+impl SessionMessagesGetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type SessionPlaceErrorKind = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionPlaceMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_user_composer: Option<bool>,
@@ -14691,13 +19213,32 @@ pub struct SessionPlaceMessage {
     pub user_words: Option<bool>,
 }
 
+impl Default for SessionPlaceMessage {
+    fn default() -> Self {
+        Self {
+            allow_user_composer: Default::default(),
+            bypass_initial_gate: Default::default(),
+            cmd: "session_place".to_string(),
+            compact: Default::default(),
+            delivery_id: Default::default(),
+            expected_conversation: Default::default(),
+            expected_driver_run: Default::default(),
+            origin: Default::default(),
+            phase: Default::default(),
+            ring: Default::default(),
+            session_id: Default::default(),
+            source: Default::default(),
+            text: Default::default(),
+            turn: Default::default(),
+            user_words: Default::default(),
+        }
+    }
+}
+
 impl SessionPlaceMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "session_place".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type SessionPlaceOrigin = String;
@@ -14774,7 +19315,7 @@ pub struct SessionPullRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watching: Option<bool>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionPullRequestSaveMessage {
     pub cmd: String,
     pub number: i64,
@@ -14784,13 +19325,23 @@ pub struct SessionPullRequestSaveMessage {
     pub url: String,
 }
 
+impl Default for SessionPullRequestSaveMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "session_pull_request_save".to_string(),
+            number: Default::default(),
+            pr_id: Default::default(),
+            repository: Default::default(),
+            session_id: Default::default(),
+            url: Default::default(),
+        }
+    }
+}
+
 impl SessionPullRequestSaveMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "session_pull_request_save".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14799,23 +19350,30 @@ pub struct SessionPushBell {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionPushBellClearMessage {
     pub cmd: String,
     pub request_id: String,
     pub session_id: SessionID,
 }
 
-impl SessionPushBellClearMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionPushBellClearMessage {
+    fn default() -> Self {
         Self {
             cmd: "session_push_bell_clear".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionPushBellClearMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionPushBellClearResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -14824,16 +19382,24 @@ pub struct SessionPushBellClearResultMessage {
     pub success: bool,
 }
 
-impl SessionPushBellClearResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionPushBellClearResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "session_push_bell_clear_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionPushBellClearResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionPushBellSetMessage {
     pub cmd: String,
     pub level: PhonePushLevel,
@@ -14843,16 +19409,25 @@ pub struct SessionPushBellSetMessage {
     pub until: Option<String>,
 }
 
-impl SessionPushBellSetMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionPushBellSetMessage {
+    fn default() -> Self {
         Self {
             cmd: "session_push_bell_set".to_string(),
-            ..Self::default()
+            level: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+            until: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionPushBellSetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionPushBellSetResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -14861,28 +19436,42 @@ pub struct SessionPushBellSetResultMessage {
     pub success: bool,
 }
 
-impl SessionPushBellSetResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionPushBellSetResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "session_push_bell_set_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionPushBellSetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionRegisteredMessage {
     pub event: String,
     pub session: Session,
 }
 
+impl Default for SessionRegisteredMessage {
+    fn default() -> Self {
+        Self {
+            event: "session_registered".to_string(),
+            session: Default::default(),
+        }
+    }
+}
+
 impl SessionRegisteredMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "session_registered".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14906,7 +19495,7 @@ pub struct SessionReopenEntry {
     pub reopen: SessionReopen,
     pub session_id: SessionID,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionReopenMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<SessionReopenAction>,
@@ -14916,13 +19505,21 @@ pub struct SessionReopenMessage {
     pub session_id: SessionID,
 }
 
+impl Default for SessionReopenMessage {
+    fn default() -> Self {
+        Self {
+            action: Default::default(),
+            cmd: "session_reopen".to_string(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl SessionReopenMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "session_reopen".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14936,7 +19533,7 @@ pub struct SessionReopenResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_created: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionReopenResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -14949,16 +19546,26 @@ pub struct SessionReopenResultMessage {
     pub success: bool,
 }
 
-impl SessionReopenResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionReopenResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "session_reopen_result".to_string(),
-            ..Self::default()
+            reopen: Default::default(),
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionReopenResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionShowMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14966,13 +19573,20 @@ pub struct SessionShowMessage {
     pub session_id: SessionID,
 }
 
+impl Default for SessionShowMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "session_show".to_string(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl SessionShowMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "session_show".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14981,7 +19595,7 @@ pub struct SessionShowResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reopen: Option<SessionReopen>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionShowResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<SessionLedgerEntry>,
@@ -14992,13 +19606,22 @@ pub struct SessionShowResultMessage {
     pub success: bool,
 }
 
+impl Default for SessionShowResultMessage {
+    fn default() -> Self {
+        Self {
+            entry: Default::default(),
+            error: Default::default(),
+            event: "session_show_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl SessionShowResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "session_show_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -15015,19 +19638,25 @@ pub struct SessionSnoozeResult {
     pub outcomes: Vec<SessionSnoozeOutcome>,
 }
 pub type SessionState = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionStateChangedMessage {
     pub event: String,
     pub session: Session,
 }
 
+impl Default for SessionStateChangedMessage {
+    fn default() -> Self {
+        Self {
+            event: "session_state_changed".to_string(),
+            session: Default::default(),
+        }
+    }
+}
+
 impl SessionStateChangedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "session_state_changed".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -15073,19 +19702,25 @@ pub struct SessionTreeRow {
     pub state: String,
     pub turn: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionUnregisteredMessage {
     pub event: String,
     pub session: Session,
 }
 
+impl Default for SessionUnregisteredMessage {
+    fn default() -> Self {
+        Self {
+            event: "session_unregistered".to_string(),
+            session: Default::default(),
+        }
+    }
+}
+
 impl SessionUnregisteredMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "session_unregistered".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -15116,23 +19751,29 @@ pub struct SessionUsageModel {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unpriced_reason: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionsUpdatedMessage {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sessions: Option<Vec<Session>>,
 }
 
-impl SessionsUpdatedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SessionsUpdatedMessage {
+    fn default() -> Self {
         Self {
             event: "sessions_updated".to_string(),
-            ..Self::default()
+            sessions: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SessionsUpdatedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetClientPresenceMessage {
     pub cmd: String,
     pub dashboard_visible: bool,
@@ -15145,16 +19786,26 @@ pub struct SetClientPresenceMessage {
     pub visible: bool,
 }
 
-impl SetClientPresenceMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetClientPresenceMessage {
+    fn default() -> Self {
         Self {
             cmd: "set_client_presence".to_string(),
-            ..Self::default()
+            dashboard_visible: Default::default(),
+            idle_seconds: Default::default(),
+            screen_locked: Default::default(),
+            system_idle_seconds: Default::default(),
+            visible: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetClientPresenceMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetMachineGroupsMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -15163,80 +19814,116 @@ pub struct SetMachineGroupsMessage {
     pub request_id: String,
 }
 
-impl SetMachineGroupsMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetMachineGroupsMessage {
+    fn default() -> Self {
         Self {
             cmd: "set_machine_groups".to_string(),
-            ..Self::default()
+            groups: Default::default(),
+            machine: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetMachineGroupsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetPluginEnabledMessage {
     pub cmd: String,
     pub enabled: bool,
     pub name: String,
 }
 
-impl SetPluginEnabledMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetPluginEnabledMessage {
+    fn default() -> Self {
         Self {
             cmd: "set_plugin_enabled".to_string(),
-            ..Self::default()
+            enabled: Default::default(),
+            name: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetPluginEnabledMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetPluginPriorityMessage {
     pub cmd: String,
     pub name: String,
     pub priority: i64,
 }
 
-impl SetPluginPriorityMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetPluginPriorityMessage {
+    fn default() -> Self {
         Self {
             cmd: "set_plugin_priority".to_string(),
-            ..Self::default()
+            name: Default::default(),
+            priority: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetPluginPriorityMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetSessionContextWindowCapMessage {
     pub cap: i64,
     pub cmd: String,
     pub session_id: SessionID,
 }
 
-impl SetSessionContextWindowCapMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetSessionContextWindowCapMessage {
+    fn default() -> Self {
         Self {
+            cap: Default::default(),
             cmd: "set_session_context_window_cap".to_string(),
-            ..Self::default()
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetSessionContextWindowCapMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetSessionPriorityMessage {
     pub cmd: String,
     pub priority: bool,
     pub session_id: SessionID,
 }
 
-impl SetSessionPriorityMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetSessionPriorityMessage {
+    fn default() -> Self {
         Self {
             cmd: "set_session_priority".to_string(),
-            ..Self::default()
+            priority: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetSessionPriorityMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetSessionResumeIDMessage {
     pub cmd: String,
     pub id: TerminalID,
@@ -15249,16 +19936,26 @@ pub struct SetSessionResumeIDMessage {
     pub transcript_path: Option<String>,
 }
 
-impl SetSessionResumeIDMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetSessionResumeIDMessage {
+    fn default() -> Self {
         Self {
             cmd: "set_session_resume_id".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            lifecycle_id: Default::default(),
+            resume_session_id: Default::default(),
+            source: Default::default(),
+            transcript_path: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetSessionResumeIDMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetSessionRoutingMessage {
     pub cmd: String,
     pub request_id: String,
@@ -15267,16 +19964,24 @@ pub struct SetSessionRoutingMessage {
     pub session_id: SessionID,
 }
 
-impl SetSessionRoutingMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetSessionRoutingMessage {
+    fn default() -> Self {
         Self {
             cmd: "set_session_routing".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            routing: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetSessionRoutingMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetSettingMessage {
     pub cmd: String,
     pub key: String,
@@ -15291,16 +19996,27 @@ pub struct SetSettingMessage {
     pub value: String,
 }
 
-impl SetSettingMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetSettingMessage {
+    fn default() -> Self {
         Self {
             cmd: "set_setting".to_string(),
-            ..Self::default()
+            key: Default::default(),
+            machine: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            source_session_id: Default::default(),
+            value: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetSettingMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetTerminalThemeMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub ansi_palette: Vec<String>,
@@ -15310,16 +20026,25 @@ pub struct SetTerminalThemeMessage {
     pub foreground: String,
 }
 
-impl SetTerminalThemeMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetTerminalThemeMessage {
+    fn default() -> Self {
         Self {
+            ansi_palette: Default::default(),
+            background: Default::default(),
             cmd: "set_terminal_theme".to_string(),
-            ..Self::default()
+            cursor: Default::default(),
+            foreground: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetTerminalThemeMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetVentDismissedMessage {
     pub cmd: String,
     pub dismissed: bool,
@@ -15327,16 +20052,24 @@ pub struct SetVentDismissedMessage {
     pub vent_id: String,
 }
 
-impl SetVentDismissedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetVentDismissedMessage {
+    fn default() -> Self {
         Self {
             cmd: "set_vent_dismissed".to_string(),
-            ..Self::default()
+            dismissed: Default::default(),
+            request_id: Default::default(),
+            vent_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetVentDismissedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetVentDismissedResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -15346,16 +20079,25 @@ pub struct SetVentDismissedResultMessage {
     pub vent_id: String,
 }
 
-impl SetVentDismissedResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetVentDismissedResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "set_vent_dismissed_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
+            vent_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetVentDismissedResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetVentKindMessage {
     pub cmd: String,
     pub kind: VentKind,
@@ -15363,16 +20105,24 @@ pub struct SetVentKindMessage {
     pub vent_id: String,
 }
 
-impl SetVentKindMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetVentKindMessage {
+    fn default() -> Self {
         Self {
             cmd: "set_vent_kind".to_string(),
-            ..Self::default()
+            kind: Default::default(),
+            request_id: Default::default(),
+            vent_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetVentKindMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetVentKindResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -15382,16 +20132,25 @@ pub struct SetVentKindResultMessage {
     pub vent_id: String,
 }
 
-impl SetVentKindResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetVentKindResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "set_vent_kind_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
+            vent_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetVentKindResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetVentSendMessage {
     pub cmd: String,
     pub request_id: String,
@@ -15399,16 +20158,24 @@ pub struct SetVentSendMessage {
     pub vent_id: String,
 }
 
-impl SetVentSendMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SetVentSendMessage {
+    fn default() -> Self {
         Self {
             cmd: "set_vent_send".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            send: Default::default(),
+            vent_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SetVentSendMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SetVentSendResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -15418,13 +20185,22 @@ pub struct SetVentSendResultMessage {
     pub vent_id: String,
 }
 
+impl Default for SetVentSendResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "set_vent_send_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+            vent_id: Default::default(),
+        }
+    }
+}
+
 impl SetVentSendResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "set_vent_send_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -15453,7 +20229,7 @@ pub struct SettingsListResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_unresolved: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SettingsReadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -15465,16 +20241,26 @@ pub struct SettingsReadResultMessage {
     pub success: bool,
 }
 
-impl SettingsReadResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SettingsReadResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "settings_read_result".to_string(),
-            ..Self::default()
+            machine: Default::default(),
+            request_id: Default::default(),
+            settings: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SettingsReadResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SettingsUpdatedMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed_key: Option<String>,
@@ -15491,28 +20277,45 @@ pub struct SettingsUpdatedMessage {
     pub success: Option<bool>,
 }
 
-impl SettingsUpdatedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SettingsUpdatedMessage {
+    fn default() -> Self {
         Self {
+            changed_key: Default::default(),
+            error: Default::default(),
             event: "settings_updated".to_string(),
-            ..Self::default()
+            notice: Default::default(),
+            request_id: Default::default(),
+            settings: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SettingsUpdatedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SettleTurnMessage {
     pub cmd: String,
     pub session_id: SessionID,
 }
 
+impl Default for SettleTurnMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "settle_turn".to_string(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl SettleTurnMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "settle_turn".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -15521,7 +20324,7 @@ pub struct SharedCodexBlocker {
     pub session_id: SessionID,
 }
 pub type SharedCodexBlockerReason = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SharedCodexChangedMessage {
     pub event: String,
     pub profile_id: String,
@@ -15529,13 +20332,20 @@ pub struct SharedCodexChangedMessage {
     pub shared_codex: Option<SharedCodexState>,
 }
 
+impl Default for SharedCodexChangedMessage {
+    fn default() -> Self {
+        Self {
+            event: "shared_codex_changed".to_string(),
+            profile_id: Default::default(),
+            shared_codex: Default::default(),
+        }
+    }
+}
+
 impl SharedCodexChangedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "shared_codex_changed".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type SharedCodexRestart = String;
@@ -15557,7 +20367,7 @@ pub struct SharedCodexState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stale_sessions: Option<Vec<SessionID>>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SnoozeTurnMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_session_id: Option<SessionID>,
@@ -15566,13 +20376,21 @@ pub struct SnoozeTurnMessage {
     pub until: String,
 }
 
+impl Default for SnoozeTurnMessage {
+    fn default() -> Self {
+        Self {
+            caller_session_id: Default::default(),
+            cmd: "snooze_turn".to_string(),
+            session_id: Default::default(),
+            until: Default::default(),
+        }
+    }
+}
+
 impl SnoozeTurnMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "snooze_turn".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -15580,7 +20398,7 @@ pub struct SocketCaller {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_id: Option<TerminalID>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpawnResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop_id: Option<String>,
@@ -15595,16 +20413,27 @@ pub struct SpawnResultMessage {
     pub success: bool,
 }
 
-impl SpawnResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SpawnResultMessage {
+    fn default() -> Self {
         Self {
+            desktop_id: Default::default(),
+            error: Default::default(),
             event: "spawn_result".to_string(),
-            ..Self::default()
+            id: Default::default(),
+            pane_id: Default::default(),
+            shown: Default::default(),
+            success: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SpawnResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpawnSessionMessage {
     pub agent: String,
     pub cmd: String,
@@ -15649,16 +20478,44 @@ pub struct SpawnSessionMessage {
     pub yolo_mode: Option<bool>,
 }
 
-impl SpawnSessionMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SpawnSessionMessage {
+    fn default() -> Self {
         Self {
+            agent: Default::default(),
             cmd: "spawn_session".to_string(),
-            ..Self::default()
+            cols: Default::default(),
+            command: Default::default(),
+            cwd: Default::default(),
+            effort: Default::default(),
+            executable: Default::default(),
+            host: Default::default(),
+            id: Default::default(),
+            initial_prompt: Default::default(),
+            kind: Default::default(),
+            label: Default::default(),
+            model: Default::default(),
+            placement: Default::default(),
+            priority: Default::default(),
+            profile_id: Default::default(),
+            repository: Default::default(),
+            resume_picker: Default::default(),
+            resume_session_id: Default::default(),
+            rows: Default::default(),
+            spawned_from: Default::default(),
+            typed: Default::default(),
+            worktree: Default::default(),
+            yolo_mode: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SpawnSessionMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StageFleetMessage {
     pub build: String,
     pub cmd: String,
@@ -15668,13 +20525,22 @@ pub struct StageFleetMessage {
     pub without_outposts: Option<Vec<String>>,
 }
 
+impl Default for StageFleetMessage {
+    fn default() -> Self {
+        Self {
+            build: Default::default(),
+            cmd: "stage_fleet".to_string(),
+            from_machine: Default::default(),
+            from_name: Default::default(),
+            without_outposts: Default::default(),
+        }
+    }
+}
+
 impl StageFleetMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "stage_fleet".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -15684,7 +20550,7 @@ pub struct StageFleetResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<UpdateRun>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StartUpdateMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15697,16 +20563,25 @@ pub struct StartUpdateMessage {
     pub without_outposts: Option<Vec<String>>,
 }
 
-impl StartUpdateMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for StartUpdateMessage {
+    fn default() -> Self {
         Self {
             cmd: "start_update".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            staged_dir: Default::default(),
+            update_request_id: Default::default(),
+            without_outposts: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl StartUpdateMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StartUpdateResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -15718,13 +20593,22 @@ pub struct StartUpdateResultMessage {
     pub success: bool,
 }
 
+impl Default for StartUpdateResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "start_update_result".to_string(),
+            request_id: Default::default(),
+            run: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl StartUpdateResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "start_update_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -15760,7 +20644,7 @@ pub struct StateExplainResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<SessionAttention>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StateMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15773,16 +20657,26 @@ pub struct StateMessage {
     pub state: String,
 }
 
-impl StateMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for StateMessage {
+    fn default() -> Self {
         Self {
             cmd: "state".to_string(),
-            ..Self::default()
+            hook_event: Default::default(),
+            id: Default::default(),
+            permission_mode: Default::default(),
+            prompt: Default::default(),
+            state: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl StateMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StopMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background_tasks: Option<Vec<BackgroundTask>>,
@@ -15793,13 +20687,22 @@ pub struct StopMessage {
     pub transcript_path: String,
 }
 
+impl Default for StopMessage {
+    fn default() -> Self {
+        Self {
+            background_tasks: Default::default(),
+            cmd: "stop".to_string(),
+            id: Default::default(),
+            scheduled_work: Default::default(),
+            transcript_path: Default::default(),
+        }
+    }
+}
+
 impl StopMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "stop".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -15818,20 +20721,27 @@ pub struct SupervisorNotice {
     pub verdict_at: String,
 }
 pub type SupervisorNoticeKind = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SupplyOutpostBuildMessage {
     pub cmd: String,
     pub host: String,
     pub platform: String,
 }
 
+impl Default for SupplyOutpostBuildMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "supply_outpost_build".to_string(),
+            host: Default::default(),
+            platform: Default::default(),
+        }
+    }
+}
+
 impl SupplyOutpostBuildMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "supply_outpost_build".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -15870,7 +20780,7 @@ pub struct SupportRuntimeEvidence {
     pub terminal_build: Option<String>,
     pub terminal_build_known: bool,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SupportSnapshotMessage {
     pub cmd: String,
     pub request_id: String,
@@ -15878,16 +20788,23 @@ pub struct SupportSnapshotMessage {
     pub runtime_ids: Option<Vec<TerminalID>>,
 }
 
-impl SupportSnapshotMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for SupportSnapshotMessage {
+    fn default() -> Self {
         Self {
             cmd: "support_snapshot".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            runtime_ids: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl SupportSnapshotMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SupportSnapshotResultMessage {
     pub backend: String,
     pub captured_at_unix_ms: i64,
@@ -15906,13 +20823,29 @@ pub struct SupportSnapshotResultMessage {
     pub warning_codes: Vec<String>,
 }
 
+impl Default for SupportSnapshotResultMessage {
+    fn default() -> Self {
+        Self {
+            backend: Default::default(),
+            captured_at_unix_ms: Default::default(),
+            daemon_instance_id: Default::default(),
+            daemon_started_at_unix_ms: Default::default(),
+            event: "support_snapshot_result".to_string(),
+            input_traces: Default::default(),
+            protocol_version: Default::default(),
+            request_id: Default::default(),
+            runtimes: Default::default(),
+            trace_capacity: Default::default(),
+            trace_total: Default::default(),
+            warning_codes: Default::default(),
+        }
+    }
+}
+
 impl SupportSnapshotResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "support_snapshot_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -15941,23 +20874,29 @@ pub struct TaskCost {
     pub tokens_in: i64,
     pub tokens_out: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaskListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
-impl TaskListMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TaskListMessage {
+    fn default() -> Self {
         Self {
             cmd: "task_list".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TaskListMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaskListResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -15968,16 +20907,25 @@ pub struct TaskListResultMessage {
     pub tasks: Option<Vec<Task>>,
 }
 
-impl TaskListResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TaskListResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "task_list_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
+            tasks: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TaskListResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaskRetryMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15985,16 +20933,23 @@ pub struct TaskRetryMessage {
     pub task_id: String,
 }
 
-impl TaskRetryMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TaskRetryMessage {
+    fn default() -> Self {
         Self {
             cmd: "task_retry".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            task_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TaskRetryMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaskRetryResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -16005,27 +20960,41 @@ pub struct TaskRetryResultMessage {
     pub task: Option<Task>,
 }
 
-impl TaskRetryResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TaskRetryResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "task_retry_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
+            task: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TaskRetryResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TasksChangedMessage {
     pub event: String,
+}
+
+impl Default for TasksChangedMessage {
+    fn default() -> Self {
+        Self {
+            event: "tasks_changed".to_string(),
+        }
+    }
 }
 
 impl TasksChangedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "tasks_changed".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16039,20 +21008,26 @@ pub struct TerminalBinding {
     pub session_id: SessionID,
     pub terminal_id: TerminalID,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalBindingsUpdatedMessage {
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
     pub terminal_bindings: Vec<TerminalBinding>,
 }
 
+impl Default for TerminalBindingsUpdatedMessage {
+    fn default() -> Self {
+        Self {
+            event: "terminal_bindings_updated".to_string(),
+            terminal_bindings: Default::default(),
+        }
+    }
+}
+
 impl TerminalBindingsUpdatedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "terminal_bindings_updated".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16091,7 +21066,7 @@ pub struct TerminalExit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signal: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalExitedMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -16099,28 +21074,41 @@ pub struct TerminalExitedMessage {
     pub session_id: SessionID,
 }
 
-impl TerminalExitedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TerminalExitedMessage {
+    fn default() -> Self {
         Self {
             cmd: "terminal_exited".to_string(),
-            ..Self::default()
+            running: Default::default(),
+            session_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TerminalExitedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalFocusMessage {
     pub cmd: String,
     pub id: TerminalID,
 }
 
+impl Default for TerminalFocusMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "terminal_focus".to_string(),
+            id: Default::default(),
+        }
+    }
+}
+
 impl TerminalFocusMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "terminal_focus".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type TerminalID = String;
@@ -16130,7 +21118,7 @@ pub struct TerminalInputResult {
     pub last_block_id: Option<String>,
     pub terminal_id: TerminalID,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalKillMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16141,28 +21129,43 @@ pub struct TerminalKillMessage {
     pub terminal_id: TerminalID,
 }
 
-impl TerminalKillMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TerminalKillMessage {
+    fn default() -> Self {
         Self {
             cmd: "terminal_kill".to_string(),
-            ..Self::default()
+            ending_session_id: Default::default(),
+            signal: Default::default(),
+            stop: Default::default(),
+            terminal_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TerminalKillMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalLaunchMessage {
     pub cmd: String,
     pub terminal_id: TerminalID,
 }
 
+impl Default for TerminalLaunchMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "terminal_launch".to_string(),
+            terminal_id: Default::default(),
+        }
+    }
+}
+
 impl TerminalLaunchMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "terminal_launch".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16216,19 +21219,25 @@ pub struct TerminalOpenResult {
     pub session_id: SessionID,
     pub terminal_id: TerminalID,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalPointerActivityMessage {
     pub cmd: String,
     pub id: TerminalID,
 }
 
+impl Default for TerminalPointerActivityMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "terminal_pointer_activity".to_string(),
+            id: Default::default(),
+        }
+    }
+}
+
 impl TerminalPointerActivityMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "terminal_pointer_activity".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type TerminalReadMode = String;
@@ -16238,7 +21247,7 @@ pub struct TerminalReadResult {
     pub block: Option<TerminalBlock>,
     pub text: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalReadTextMessage {
     pub cmd: String,
     pub lines: i64,
@@ -16248,16 +21257,25 @@ pub struct TerminalReadTextMessage {
     pub terminal_id: TerminalID,
 }
 
-impl TerminalReadTextMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TerminalReadTextMessage {
+    fn default() -> Self {
         Self {
             cmd: "terminal_read_text".to_string(),
-            ..Self::default()
+            lines: Default::default(),
+            mode: Default::default(),
+            request_id: Default::default(),
+            terminal_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TerminalReadTextMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalReadTextResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -16268,31 +21286,46 @@ pub struct TerminalReadTextResultMessage {
     pub text: Option<String>,
 }
 
-impl TerminalReadTextResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TerminalReadTextResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "terminal_read_text_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
+            text: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TerminalReadTextResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalRemoveMessage {
     pub cmd: String,
     pub terminal_id: TerminalID,
 }
 
-impl TerminalRemoveMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TerminalRemoveMessage {
+    fn default() -> Self {
         Self {
             cmd: "terminal_remove".to_string(),
-            ..Self::default()
+            terminal_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TerminalRemoveMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalRestartMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -16304,13 +21337,23 @@ pub struct TerminalRestartMessage {
     pub terminal_id: TerminalID,
 }
 
+impl Default for TerminalRestartMessage {
+    fn default() -> Self {
+        Self {
+            agent: Default::default(),
+            cmd: "terminal_restart".to_string(),
+            host_name: Default::default(),
+            launch: Default::default(),
+            session_id: Default::default(),
+            terminal_id: Default::default(),
+        }
+    }
+}
+
 impl TerminalRestartMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "terminal_restart".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16326,19 +21369,25 @@ pub struct TerminalRunResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal_id: Option<TerminalID>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalShellMessage {
     pub cmd: String,
     pub host: String,
 }
 
+impl Default for TerminalShellMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "terminal_shell".to_string(),
+            host: Default::default(),
+        }
+    }
+}
+
 impl TerminalShellMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "terminal_shell".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16347,7 +21396,7 @@ pub struct TerminalShellResult {
     pub integration_expected: bool,
     pub shell: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalStartMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
@@ -16362,13 +21411,25 @@ pub struct TerminalStartMessage {
     pub terminal_id: TerminalID,
 }
 
+impl Default for TerminalStartMessage {
+    fn default() -> Self {
+        Self {
+            agent: Default::default(),
+            cmd: "terminal_start".to_string(),
+            copy: Default::default(),
+            host: Default::default(),
+            host_name: Default::default(),
+            launch: Default::default(),
+            session: Default::default(),
+            terminal_id: Default::default(),
+        }
+    }
+}
+
 impl TerminalStartMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "terminal_start".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16385,7 +21446,7 @@ pub struct TerminalText {
     pub prompts: Option<i64>,
     pub text: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalThemeMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub ansi_palette: Vec<String>,
@@ -16396,16 +21457,26 @@ pub struct TerminalThemeMessage {
     pub host: String,
 }
 
-impl TerminalThemeMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TerminalThemeMessage {
+    fn default() -> Self {
         Self {
+            ansi_palette: Default::default(),
+            background: Default::default(),
             cmd: "terminal_theme".to_string(),
-            ..Self::default()
+            cursor: Default::default(),
+            foreground: Default::default(),
+            host: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TerminalThemeMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalWaitBlockMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_block_id: Option<String>,
@@ -16424,13 +21495,26 @@ pub struct TerminalWaitBlockMessage {
     pub until: TerminalWaitUntil,
 }
 
+impl Default for TerminalWaitBlockMessage {
+    fn default() -> Self {
+        Self {
+            after_block_id: Default::default(),
+            after_line_id: Default::default(),
+            cmd: "terminal_wait_block".to_string(),
+            first_prompt: Default::default(),
+            past_prompt_block_id: Default::default(),
+            past_prompts: Default::default(),
+            tail_lines: Default::default(),
+            terminal_id: Default::default(),
+            until: Default::default(),
+        }
+    }
+}
+
 impl TerminalWaitBlockMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "terminal_wait_block".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16447,7 +21531,7 @@ pub struct TerminalWaitResult {
     pub refused: Option<bool>,
 }
 pub type TerminalWaitUntil = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerminalWriteMessage {
     pub cmd: String,
     pub data: String,
@@ -16455,13 +21539,21 @@ pub struct TerminalWriteMessage {
     pub terminal_id: TerminalID,
 }
 
+impl Default for TerminalWriteMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "terminal_write".to_string(),
+            data: Default::default(),
+            source: Default::default(),
+            terminal_id: Default::default(),
+        }
+    }
+}
+
 impl TerminalWriteMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "terminal_write".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16473,7 +21565,7 @@ pub struct TierDefaults {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standard: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TileAssetReadMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16483,16 +21575,24 @@ pub struct TileAssetReadMessage {
     pub request_id: Option<String>,
 }
 
-impl TileAssetReadMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TileAssetReadMessage {
+    fn default() -> Self {
         Self {
             cmd: "tile_asset_read".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TileAssetReadMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TileAssetReadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data_uri: Option<String>,
@@ -16504,13 +21604,22 @@ pub struct TileAssetReadResultMessage {
     pub success: bool,
 }
 
+impl Default for TileAssetReadResultMessage {
+    fn default() -> Self {
+        Self {
+            data_uri: Default::default(),
+            error: Default::default(),
+            event: "tile_asset_read_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl TileAssetReadResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "tile_asset_read_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16526,23 +21635,30 @@ pub struct TileDocument {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<ViewDocument>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TileDocumentChangedMessage {
     pub cmd: String,
     pub path: String,
     pub version: i64,
 }
 
-impl TileDocumentChangedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TileDocumentChangedMessage {
+    fn default() -> Self {
         Self {
             cmd: "tile_document_changed".to_string(),
-            ..Self::default()
+            path: Default::default(),
+            version: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TileDocumentChangedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TileDocumentReadMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16552,16 +21668,24 @@ pub struct TileDocumentReadMessage {
     pub request_id: Option<String>,
 }
 
-impl TileDocumentReadMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TileDocumentReadMessage {
+    fn default() -> Self {
         Self {
             cmd: "tile_document_read".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TileDocumentReadMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TileDocumentReadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
@@ -16575,13 +21699,23 @@ pub struct TileDocumentReadResultMessage {
     pub success: bool,
 }
 
+impl Default for TileDocumentReadResultMessage {
+    fn default() -> Self {
+        Self {
+            content: Default::default(),
+            error: Default::default(),
+            event: "tile_document_read_result".to_string(),
+            hash: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl TileDocumentReadResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "tile_document_read_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16594,7 +21728,7 @@ pub struct TileDocumentVersions {
     #[serde(deserialize_with = "null_as_default")]
     pub documents: Vec<TileDocumentVersion>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TileDocumentWriteMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_hash: Option<String>,
@@ -16607,16 +21741,26 @@ pub struct TileDocumentWriteMessage {
     pub request_id: Option<String>,
 }
 
-impl TileDocumentWriteMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TileDocumentWriteMessage {
+    fn default() -> Self {
         Self {
+            base_hash: Default::default(),
             cmd: "tile_document_write".to_string(),
-            ..Self::default()
+            content: Default::default(),
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TileDocumentWriteMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TileDocumentWriteResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conflict: Option<bool>,
@@ -16634,16 +21778,28 @@ pub struct TileDocumentWriteResultMessage {
     pub version: Option<i64>,
 }
 
-impl TileDocumentWriteResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for TileDocumentWriteResultMessage {
+    fn default() -> Self {
         Self {
+            conflict: Default::default(),
+            current_hash: Default::default(),
+            error: Default::default(),
             event: "tile_document_write_result".to_string(),
-            ..Self::default()
+            hash: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+            version: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl TileDocumentWriteResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TileDocumentsWatchMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -16654,13 +21810,21 @@ pub struct TileDocumentsWatchMessage {
     pub started: Option<Vec<ViewStartedCommand>>,
 }
 
+impl Default for TileDocumentsWatchMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "tile_documents_watch".to_string(),
+            documents: Default::default(),
+            host: Default::default(),
+            started: Default::default(),
+        }
+    }
+}
+
 impl TileDocumentsWatchMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "tile_documents_watch".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16671,7 +21835,7 @@ pub struct TileWindowFrame {
     pub y: f64,
 }
 pub type TranscriptActivityKind = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TranscriptActivityMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16680,13 +21844,21 @@ pub struct TranscriptActivityMessage {
     pub session_id: SessionID,
 }
 
+impl Default for TranscriptActivityMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "transcript_activity".to_string(),
+            cursor: Default::default(),
+            kind: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl TranscriptActivityMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "transcript_activity".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16703,38 +21875,51 @@ pub struct TranscriptActivityResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UninstallPluginMessage {
     pub cmd: String,
     pub name: String,
 }
 
-impl UninstallPluginMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for UninstallPluginMessage {
+    fn default() -> Self {
         Self {
             cmd: "uninstall_plugin".to_string(),
-            ..Self::default()
+            name: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl UninstallPluginMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UnplantVentSeedMessage {
     pub cmd: String,
     pub request_id: String,
     pub vent_id: String,
 }
 
-impl UnplantVentSeedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for UnplantVentSeedMessage {
+    fn default() -> Self {
         Self {
             cmd: "unplant_vent_seed".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            vent_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl UnplantVentSeedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UnplantVentSeedResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -16744,16 +21929,25 @@ pub struct UnplantVentSeedResultMessage {
     pub vent_id: String,
 }
 
-impl UnplantVentSeedResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for UnplantVentSeedResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "unplant_vent_seed_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
+            vent_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl UnplantVentSeedResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UnregisterMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub close_reason: Option<String>,
@@ -16763,32 +21957,46 @@ pub struct UnregisterMessage {
     pub id: SessionID,
 }
 
-impl UnregisterMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for UnregisterMessage {
+    fn default() -> Self {
         Self {
+            close_reason: Default::default(),
+            closed_by: Default::default(),
             cmd: "unregister".to_string(),
-            ..Self::default()
+            id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl UnregisterMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateChangedMessage {
     pub event: String,
     pub run: UpdateRun,
 }
 
-impl UpdateChangedMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for UpdateChangedMessage {
+    fn default() -> Self {
         Self {
             event: "update_changed".to_string(),
-            ..Self::default()
+            run: Default::default(),
         }
     }
 }
+
+impl UpdateChangedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type UpdateFailureReason = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateFromSourceMessage {
     pub cmd: String,
     pub host: String,
@@ -16796,29 +22004,42 @@ pub struct UpdateFromSourceMessage {
     pub without_outposts: Option<Vec<String>>,
 }
 
-impl UpdateFromSourceMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for UpdateFromSourceMessage {
+    fn default() -> Self {
         Self {
             cmd: "update_from_source".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            without_outposts: Default::default(),
         }
     }
 }
+
+impl UpdateFromSourceMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type UpdateMachineRole = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateOutpostMessage {
     pub cmd: String,
     pub id: String,
 }
 
+impl Default for UpdateOutpostMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "update_outpost".to_string(),
+            id: Default::default(),
+        }
+    }
+}
+
 impl UpdateOutpostMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "update_outpost".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16839,22 +22060,28 @@ pub struct UpdateOutpostProgress {
 }
 pub type UpdateOutpostState = String;
 pub type UpdatePhase = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdatePluginMessage {
     pub cmd: String,
     pub name: String,
 }
 
-impl UpdatePluginMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for UpdatePluginMessage {
+    fn default() -> Self {
         Self {
             cmd: "update_plugin".to_string(),
-            ..Self::default()
+            name: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl UpdatePluginMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateRequestMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_session_id: Option<String>,
@@ -16865,13 +22092,21 @@ pub struct UpdateRequestMessage {
     pub reason: Option<String>,
 }
 
+impl Default for UpdateRequestMessage {
+    fn default() -> Self {
+        Self {
+            caller_session_id: Default::default(),
+            cmd: "update_request".to_string(),
+            profile_id: Default::default(),
+            reason: Default::default(),
+        }
+    }
+}
+
 impl UpdateRequestMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "update_request".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16923,20 +22158,26 @@ pub struct UpdateStatus {
     pub run: Option<UpdateRun>,
     pub version: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateStatusMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
 }
 
+impl Default for UpdateStatusMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "update_status".to_string(),
+            run_id: Default::default(),
+        }
+    }
+}
+
 impl UpdateStatusMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "update_status".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -16985,7 +22226,7 @@ pub struct VentTranscript {
 pub struct VentWithdrawResult {
     pub id: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VentsUpdatedMessage {
     pub event: String,
     pub profile_id: String,
@@ -16993,13 +22234,20 @@ pub struct VentsUpdatedMessage {
     pub vents: Vec<Vent>,
 }
 
+impl Default for VentsUpdatedMessage {
+    fn default() -> Self {
+        Self {
+            event: "vents_updated".to_string(),
+            profile_id: Default::default(),
+            vents: Default::default(),
+        }
+    }
+}
+
 impl VentsUpdatedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "vents_updated".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -17017,7 +22265,7 @@ pub struct ViewAnswer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewAnswerMessage {
     pub answer: ViewAnswer,
     pub cmd: String,
@@ -17026,16 +22274,25 @@ pub struct ViewAnswerMessage {
     pub tile_id: String,
 }
 
-impl ViewAnswerMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ViewAnswerMessage {
+    fn default() -> Self {
         Self {
+            answer: Default::default(),
             cmd: "view_answer".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            request_id: Default::default(),
+            tile_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ViewAnswerMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewAnswerResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -17044,13 +22301,21 @@ pub struct ViewAnswerResultMessage {
     pub success: bool,
 }
 
+impl Default for ViewAnswerResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "view_answer_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl ViewAnswerResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "view_answer_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -17088,7 +22353,7 @@ pub struct ViewCommandCall {
     pub command: String,
 }
 pub type ViewCommandPhase = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewCommandRunMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub args: Vec<String>,
@@ -17100,13 +22365,23 @@ pub struct ViewCommandRunMessage {
     pub script_sha256: String,
 }
 
+impl Default for ViewCommandRunMessage {
+    fn default() -> Self {
+        Self {
+            args: Default::default(),
+            cmd: "view_command_run".to_string(),
+            host: Default::default(),
+            line: Default::default(),
+            path: Default::default(),
+            script_sha256: Default::default(),
+        }
+    }
+}
+
 impl ViewCommandRunMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "view_command_run".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -17187,7 +22462,7 @@ pub struct ViewFolder {
     #[serde(deserialize_with = "null_as_default")]
     pub missing: Vec<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewFolderReadMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17195,16 +22470,23 @@ pub struct ViewFolderReadMessage {
     pub path: String,
 }
 
-impl ViewFolderReadMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ViewFolderReadMessage {
+    fn default() -> Self {
         Self {
             cmd: "view_folder_read".to_string(),
-            ..Self::default()
+            host: Default::default(),
+            path: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ViewFolderReadMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewFolderWriteMessage {
     pub cmd: String,
     #[serde(deserialize_with = "null_as_default")]
@@ -17215,13 +22497,22 @@ pub struct ViewFolderWriteMessage {
     pub view: String,
 }
 
+impl Default for ViewFolderWriteMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "view_folder_write".to_string(),
+            files: Default::default(),
+            host: Default::default(),
+            profile_id: Default::default(),
+            view: Default::default(),
+        }
+    }
+}
+
 impl ViewFolderWriteMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "view_folder_write".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -17545,7 +22836,7 @@ pub struct ViewRenameResult {
     pub version: i64,
     pub view: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewResponsesWriteMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17554,13 +22845,21 @@ pub struct ViewResponsesWriteMessage {
     pub view: String,
 }
 
+impl Default for ViewResponsesWriteMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "view_responses_write".to_string(),
+            host: Default::default(),
+            responses: Default::default(),
+            view: Default::default(),
+        }
+    }
+}
+
 impl ViewResponsesWriteMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "view_responses_write".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -17591,7 +22890,7 @@ pub struct ViewRunCommand {
     pub script_sha256: String,
     pub state: ViewRunState,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewRunMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub args: Option<Vec<String>>,
@@ -17607,16 +22906,29 @@ pub struct ViewRunMessage {
     pub tile_id: String,
 }
 
-impl ViewRunMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ViewRunMessage {
+    fn default() -> Self {
         Self {
+            args: Default::default(),
             cmd: "view_run".to_string(),
-            ..Self::default()
+            command: Default::default(),
+            desktop_id: Default::default(),
+            part: Default::default(),
+            request_id: Default::default(),
+            rows: Default::default(),
+            text: Default::default(),
+            tile_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ViewRunMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewRunResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -17625,17 +22937,25 @@ pub struct ViewRunResultMessage {
     pub success: bool,
 }
 
-impl ViewRunResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ViewRunResultMessage {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "view_run_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
         }
     }
 }
+
+impl ViewRunResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 pub type ViewRunState = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewScriptReportMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -17647,16 +22967,26 @@ pub struct ViewScriptReportMessage {
     pub tile_id: String,
 }
 
-impl ViewScriptReportMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ViewScriptReportMessage {
+    fn default() -> Self {
         Self {
             cmd: "view_script_report".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            line: Default::default(),
+            problem: Default::default(),
+            runs: Default::default(),
+            tile_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ViewScriptReportMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewSendMessage {
     pub cmd: String,
     pub desktop_id: String,
@@ -17664,16 +22994,24 @@ pub struct ViewSendMessage {
     pub tile_id: String,
 }
 
-impl ViewSendMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ViewSendMessage {
+    fn default() -> Self {
         Self {
             cmd: "view_send".to_string(),
-            ..Self::default()
+            desktop_id: Default::default(),
+            request_id: Default::default(),
+            tile_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ViewSendMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewSendResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -17684,13 +23022,22 @@ pub struct ViewSendResultMessage {
     pub success: bool,
 }
 
+impl Default for ViewSendResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "view_send_result".to_string(),
+            request_id: Default::default(),
+            sent: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl ViewSendResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "view_send_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -17705,7 +23052,7 @@ pub struct ViewShotResult {
     pub height: i64,
     pub width: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewShotWriteMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17714,13 +23061,21 @@ pub struct ViewShotWriteMessage {
     pub png: String,
 }
 
+impl Default for ViewShotWriteMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "view_shot_write".to_string(),
+            host: Default::default(),
+            path: Default::default(),
+            png: Default::default(),
+        }
+    }
+}
+
 impl ViewShotWriteMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "view_shot_write".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -17749,20 +23104,27 @@ pub struct ViewSource {
 }
 pub type ViewSourceKind = String;
 pub type ViewSourceState = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewStartMessage {
     pub cmd: String,
     pub desktop_id: String,
     pub tile_id: String,
 }
 
+impl Default for ViewStartMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "view_start".to_string(),
+            desktop_id: Default::default(),
+            tile_id: Default::default(),
+        }
+    }
+}
+
 impl ViewStartMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "view_start".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -17810,7 +23172,7 @@ pub struct ViewTilePoint {
     pub y: f64,
 }
 pub type ViewTileRefusal = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewTileRequestMessage {
     pub action: ViewTileAction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17827,16 +23189,29 @@ pub struct ViewTileRequestMessage {
     pub tile_id: String,
 }
 
-impl ViewTileRequestMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for ViewTileRequestMessage {
+    fn default() -> Self {
         Self {
+            action: Default::default(),
+            at: Default::default(),
+            desktop_id: Default::default(),
+            drag: Default::default(),
             event: "view_tile_request".to_string(),
-            ..Self::default()
+            hover: Default::default(),
+            keys: Default::default(),
+            request_id: Default::default(),
+            tile_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl ViewTileRequestMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewTileResultMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17851,13 +23226,24 @@ pub struct ViewTileResultMessage {
     pub success: bool,
 }
 
+impl Default for ViewTileResultMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "view_tile_result".to_string(),
+            error: Default::default(),
+            missed: Default::default(),
+            png: Default::default(),
+            refused: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl ViewTileResultMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "view_tile_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -17877,20 +23263,27 @@ pub struct ViewVersionListing {
     pub saved_by: Option<String>,
     pub version: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WaitSessionMessage {
     pub cmd: String,
     pub session_id: SessionID,
     pub until: String,
 }
 
+impl Default for WaitSessionMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "wait_session".to_string(),
+            session_id: Default::default(),
+            until: Default::default(),
+        }
+    }
+}
+
 impl WaitSessionMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "wait_session".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -17912,7 +23305,7 @@ pub struct WakeCheck {
     pub state: WakeCheckState,
 }
 pub type WakeCheckState = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WakeTurnMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_session_id: Option<SessionID>,
@@ -17920,13 +23313,20 @@ pub struct WakeTurnMessage {
     pub session_id: SessionID,
 }
 
+impl Default for WakeTurnMessage {
+    fn default() -> Self {
+        Self {
+            caller_session_id: Default::default(),
+            cmd: "wake_turn".to_string(),
+            session_id: Default::default(),
+        }
+    }
+}
+
 impl WakeTurnMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "wake_turn".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -18127,7 +23527,7 @@ pub struct WorktreeCreation {
     pub error: Option<String>,
     pub path: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeDiscardMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18139,13 +23539,22 @@ pub struct WorktreeDiscardMessage {
     pub request_id: Option<String>,
 }
 
+impl Default for WorktreeDiscardMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "worktree_discard".to_string(),
+            confirm: Default::default(),
+            path: Default::default(),
+            profile: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl WorktreeDiscardMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "worktree_discard".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -18159,7 +23568,7 @@ pub struct WorktreeDiscardResult {
     pub reason_kind: Option<String>,
     pub success: bool,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeDiscardResultEvent {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18167,16 +23576,23 @@ pub struct WorktreeDiscardResultEvent {
     pub worktree_discard_result: WorktreeDiscardResult,
 }
 
-impl WorktreeDiscardResultEvent {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for WorktreeDiscardResultEvent {
+    fn default() -> Self {
         Self {
             event: "worktree_discard_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            worktree_discard_result: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl WorktreeDiscardResultEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeKeepMessage {
     pub cmd: String,
     pub keep: bool,
@@ -18185,20 +23601,28 @@ pub struct WorktreeKeepMessage {
     pub request_id: Option<String>,
 }
 
+impl Default for WorktreeKeepMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "worktree_keep".to_string(),
+            keep: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl WorktreeKeepMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "worktree_keep".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorktreeKeepResult {
     pub worktree: Worktree,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeKeepResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -18210,16 +23634,25 @@ pub struct WorktreeKeepResultEvent {
     pub worktrees: Option<Vec<Worktree>>,
 }
 
-impl WorktreeKeepResultEvent {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for WorktreeKeepResultEvent {
+    fn default() -> Self {
         Self {
+            error: Default::default(),
             event: "worktree_keep_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
+            worktrees: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl WorktreeKeepResultEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18232,13 +23665,22 @@ pub struct WorktreeListMessage {
     pub request_id: Option<String>,
 }
 
+impl Default for WorktreeListMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "worktree_list".to_string(),
+            limit: Default::default(),
+            main_repo: Default::default(),
+            profile: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl WorktreeListMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "worktree_list".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -18251,7 +23693,7 @@ pub struct WorktreeListResult {
     #[serde(deserialize_with = "null_as_default")]
     pub worktrees: Vec<Worktree>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeListResultEvent {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18260,13 +23702,21 @@ pub struct WorktreeListResultEvent {
     pub worktree_list_result: WorktreeListResult,
 }
 
+impl Default for WorktreeListResultEvent {
+    fn default() -> Self {
+        Self {
+            event: "worktree_list_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+            worktree_list_result: Default::default(),
+        }
+    }
+}
+
 impl WorktreeListResultEvent {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "worktree_list_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -18286,27 +23736,33 @@ pub struct WorktreeRecovery {
     pub problem: Option<String>,
 }
 pub type WorktreeRecoveryAction = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeRefreshMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
+impl Default for WorktreeRefreshMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "worktree_refresh".to_string(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl WorktreeRefreshMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "worktree_refresh".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorktreeRefreshResult {
     pub queued: bool,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeRefreshResultEvent {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18314,13 +23770,20 @@ pub struct WorktreeRefreshResultEvent {
     pub success: bool,
 }
 
+impl Default for WorktreeRefreshResultEvent {
+    fn default() -> Self {
+        Self {
+            event: "worktree_refresh_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
 impl WorktreeRefreshResultEvent {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "worktree_refresh_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 pub type WorktreeRemovalAction = String;
@@ -18346,7 +23809,7 @@ pub struct WorktreeRemovalPlan {
     #[serde(deserialize_with = "null_as_default")]
     pub seeds: Vec<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeRemovalPrepareMessage {
     pub branch: String,
     pub cmd: String,
@@ -18354,13 +23817,21 @@ pub struct WorktreeRemovalPrepareMessage {
     pub path: String,
 }
 
+impl Default for WorktreeRemovalPrepareMessage {
+    fn default() -> Self {
+        Self {
+            branch: Default::default(),
+            cmd: "worktree_removal_prepare".to_string(),
+            main_repo: Default::default(),
+            path: Default::default(),
+        }
+    }
+}
+
 impl WorktreeRemovalPrepareMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "worktree_removal_prepare".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -18373,20 +23844,26 @@ pub struct WorktreeRemovalPreview {
     #[serde(deserialize_with = "null_as_default")]
     pub volumes: Vec<WorktreeRemovalVolume>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeRemovalPreviewMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
+impl Default for WorktreeRemovalPreviewMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "worktree_removal_preview".to_string(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl WorktreeRemovalPreviewMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "worktree_removal_preview".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -18395,7 +23872,7 @@ pub struct WorktreeRemovalPreviewProgress {
     pub path: String,
     pub total: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeRemovalPreviewProgressEvent {
     pub event: String,
     pub progress: WorktreeRemovalPreviewProgress,
@@ -18403,16 +23880,23 @@ pub struct WorktreeRemovalPreviewProgressEvent {
     pub request_id: Option<String>,
 }
 
-impl WorktreeRemovalPreviewProgressEvent {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for WorktreeRemovalPreviewProgressEvent {
+    fn default() -> Self {
         Self {
             event: "worktree_removal_preview_progress".to_string(),
-            ..Self::default()
+            progress: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl WorktreeRemovalPreviewProgressEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeRemovalPreviewResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -18424,13 +23908,22 @@ pub struct WorktreeRemovalPreviewResultEvent {
     pub worktree_removal_preview: Option<WorktreeRemovalPreview>,
 }
 
+impl Default for WorktreeRemovalPreviewResultEvent {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "worktree_removal_preview_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+            worktree_removal_preview: Default::default(),
+        }
+    }
+}
+
 impl WorktreeRemovalPreviewResultEvent {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "worktree_removal_preview_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -18438,7 +23931,7 @@ pub struct WorktreeRemovalVolume {
     pub free_bytes: i64,
     pub path: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeRemovedMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18448,13 +23941,21 @@ pub struct WorktreeRemovedMessage {
     pub seeds: Option<Vec<String>>,
 }
 
+impl Default for WorktreeRemovedMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "worktree_removed".to_string(),
+            note: Default::default(),
+            path: Default::default(),
+            seeds: Default::default(),
+        }
+    }
+}
+
 impl WorktreeRemovedMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "worktree_removed".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -18465,7 +23966,7 @@ pub struct WorktreeRepository {
     pub integration_source: Option<String>,
     pub main_repo: String,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeRestoreMessage {
     pub cmd: String,
     pub path: String,
@@ -18475,13 +23976,21 @@ pub struct WorktreeRestoreMessage {
     pub request_id: Option<String>,
 }
 
+impl Default for WorktreeRestoreMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "worktree_restore".to_string(),
+            path: Default::default(),
+            profile: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl WorktreeRestoreMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "worktree_restore".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -18495,7 +24004,7 @@ pub struct WorktreeRestoreResult {
     pub reason_kind: Option<String>,
     pub success: bool,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeRestoreResultEvent {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18503,13 +24012,20 @@ pub struct WorktreeRestoreResultEvent {
     pub worktree_restore_result: WorktreeRestoreResult,
 }
 
+impl Default for WorktreeRestoreResultEvent {
+    fn default() -> Self {
+        Self {
+            event: "worktree_restore_result".to_string(),
+            request_id: Default::default(),
+            worktree_restore_result: Default::default(),
+        }
+    }
+}
+
 impl WorktreeRestoreResultEvent {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "worktree_restore_result".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -18528,7 +24044,7 @@ pub struct WorktreeSeedOwners {
     #[serde(deserialize_with = "null_as_default")]
     pub owned_paths: Vec<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeSeedOwnersMessage {
     pub cmd: String,
     pub main_repo: String,
@@ -18536,29 +24052,42 @@ pub struct WorktreeSeedOwnersMessage {
     pub worktrees: Vec<WorktreeCheckout>,
 }
 
-impl WorktreeSeedOwnersMessage {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for WorktreeSeedOwnersMessage {
+    fn default() -> Self {
         Self {
             cmd: "worktree_seed_owners".to_string(),
-            ..Self::default()
+            main_repo: Default::default(),
+            worktrees: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl WorktreeSeedOwnersMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeStateChangedEvent {
     pub event: String,
     #[serde(deserialize_with = "null_as_default")]
     pub worktrees: Vec<Worktree>,
 }
 
+impl Default for WorktreeStateChangedEvent {
+    fn default() -> Self {
+        Self {
+            event: "worktree_state_changed".to_string(),
+            worktrees: Default::default(),
+        }
+    }
+}
+
 impl WorktreeStateChangedEvent {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "worktree_state_changed".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -18573,7 +24102,7 @@ pub struct WorktreeSweepEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeSweepLogMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18584,13 +24113,21 @@ pub struct WorktreeSweepLogMessage {
     pub request_id: Option<String>,
 }
 
+impl Default for WorktreeSweepLogMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "worktree_sweep_log".to_string(),
+            limit: Default::default(),
+            main_repo: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
 impl WorktreeSweepLogMessage {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            cmd: "worktree_sweep_log".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -18599,7 +24136,7 @@ pub struct WorktreeSweepLogResult {
     pub entries: Vec<WorktreeSweepEntry>,
     pub omitted: i64,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeSweepLogResultEvent {
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18608,28 +24145,42 @@ pub struct WorktreeSweepLogResultEvent {
     pub worktree_sweep_log_result: WorktreeSweepLogResult,
 }
 
-impl WorktreeSweepLogResultEvent {
-    #[must_use]
-    pub fn new() -> Self {
+impl Default for WorktreeSweepLogResultEvent {
+    fn default() -> Self {
         Self {
             event: "worktree_sweep_log_result".to_string(),
-            ..Self::default()
+            request_id: Default::default(),
+            success: Default::default(),
+            worktree_sweep_log_result: Default::default(),
         }
     }
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+
+impl WorktreeSweepLogResultEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeSweptEvent {
     pub event: String,
     pub sweep_entry: WorktreeSweepEntry,
 }
 
+impl Default for WorktreeSweptEvent {
+    fn default() -> Self {
+        Self {
+            event: "worktree_swept".to_string(),
+            sweep_entry: Default::default(),
+        }
+    }
+}
+
 impl WorktreeSweptEvent {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            event: "worktree_swept".to_string(),
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

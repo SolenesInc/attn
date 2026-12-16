@@ -14,9 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-// opened opens a session in terminal t for a conversation no session holds; it takes only the terminal,
-// and from closes into the ledger whole. The caller holds from's lifecycle lock.
-func (d *Daemon) opened(t harness.TerminalID, from *protocol.Session, observation agentConversationObservation) error {
+func (d *Daemon) opened(ends *terminalEndLock, t harness.TerminalID, from *protocol.Session, observation agentConversationObservation) error {
 	to := protocol.SessionID(uuid.NewString())
 	sc := store.Succession{
 		To:    to,
@@ -26,29 +24,27 @@ func (d *Daemon) opened(t harness.TerminalID, from *protocol.Session, observatio
 		startedWithTools := d.carriesAgentTools(from.Agent, from.Kind)
 		sc.AgentTools = &startedWithTools
 	}
-	if member, bound := d.crewMemberForSession(from.ID); bound && !d.othersRun(from.ID, t) {
+	if member, bound := d.crewMemberForSession(from.ID); bound && !ends.othersRun(t) {
 		sc.Member, sc.Label = member.ID, member.Name
 	}
 	forkOf := protocol.SessionID("")
 	if observation.Forked {
 		forkOf = from.ID
 	}
-	return d.succeed(t, from, sc, observation, forkOf)
+	return d.succeed(ends, t, from, sc, observation, forkOf)
 }
 
-// shows puts owner, which holds the conversation t reports and runs in no live terminal, in t: a closed
-// owner reopens in place, an open one leaves its dead panes. The caller holds both lifecycle locks.
-func (d *Daemon) shows(t harness.TerminalID, from *protocol.Session, owner protocol.SessionID, observation agentConversationObservation) error {
-	return d.succeed(t, from, store.Succession{
+func (d *Daemon) shows(ends *terminalEndLock, t harness.TerminalID, from *protocol.Session, owner protocol.SessionID, observation agentConversationObservation) error {
+	return d.succeed(ends, t, from, store.Succession{
 		To:     owner,
 		Close:  store.SessionClose{Reason: string("resumed; its terminal moved on to " + owner)},
 		KeepTo: d.store.Get(owner) != nil && d.lifetime(owner) == harness.InServer,
 	}, observation, "")
 }
 
-func (d *Daemon) succeed(t harness.TerminalID, from *protocol.Session, sc store.Succession, observation agentConversationObservation, forkOf protocol.SessionID) error {
+func (d *Daemon) succeed(ends *terminalEndLock, t harness.TerminalID, from *protocol.Session, sc store.Succession, observation agentConversationObservation, forkOf protocol.SessionID) error {
 	live := d.liveTerminals(context.Background())
-	sc.KeepFrom = d.othersRun(from.ID, t) || d.keepsWhenLeft(from.ID)
+	sc.KeepFrom = ends.othersRun(t) || d.keepsWhenLeft(from.ID)
 	sc.Live = make(map[string]bool, len(live))
 	for id := range live {
 		sc.Live[string(id)] = true

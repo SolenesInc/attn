@@ -457,7 +457,6 @@ export class WebGlTerminalRenderer {
   // A hidden pane keeps its drawing buffer, ~45MB per pane at 2x DPR. Shrinking the canvas to
   // 1×1 frees two of its three surfaces. The compositor holds the last presented frame, the
   // third, until the canvas presents again, so the clear presents the 1×1 buffer.
-  // The caller must restore before the pane is painted again.
   releaseDrawingBuffer(): void {
     if (this.bufferReleased) return
     this.bufferReleased = true
@@ -505,6 +504,9 @@ export class WebGlTerminalRenderer {
     viewportOffset = 0,
     images?: readonly WebGlImageQuad[] | null,
   ): WebGlRenderSample | null {
+    if (this.bufferReleased) {
+      this.restoreDrawingBuffer()
+    }
     const startedAt = performance.now()
     const dirty = terminal.update()
     const cursor = terminal.getCursor()
@@ -546,8 +548,8 @@ export class WebGlTerminalRenderer {
         markRow(row)
         dirtyRows += 1
       }
-      // Measured with scripts/bench-terminal-dirty-rows.mjs: a within-row cursor move and
-      // a visibility toggle report DIRTY_NONE, so repaint both the vacated and arrived rows.
+      // A within-row cursor move and a visibility toggle report DIRTY_NONE, so repaint both the
+      // vacated and arrived rows.
       if (cursorMoved && (cursorRow !== null || this.lastCursorRow !== null)) {
         if (cursorRow !== null) markRow(cursorRow)
         if (this.lastCursorRow !== null) markRow(this.lastCursorRow)
@@ -822,42 +824,43 @@ export class WebGlTerminalRenderer {
     this.glyphs.clear()
   }
 
-  // Must leave the GL state exactly as it found it. Composites with STRAIGHT alpha:
-  // the premultiply flag only applies to DOM-element uploads.
+  // Composites with STRAIGHT alpha: the premultiply flag only applies to DOM-element uploads.
   private drawImages(quads: readonly WebGlImageQuad[], scale: number): number {
     if (quads.length === 0) return 0
     const gl = this.gl
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
     let drawn = 0
-    for (const quad of quads) {
-      const texture = this.imageTexture(quad.source)
-      if (!texture) continue
-      const { width, height } = quad.source
-      if (width <= 0 || height <= 0) continue
-      const vertices = this.imageVertices
-      vertices.reset()
-      this.pushQuad(
-        vertices,
-        quad.x * scale,
-        quad.y * scale,
-        quad.width * scale,
-        quad.height * scale,
-        quad.sourceX / width,
-        quad.sourceY / height,
-        (quad.sourceX + quad.sourceWidth) / width,
-        (quad.sourceY + quad.sourceHeight) / height,
-        PACKED_WHITE,
-        1,
-        GLYPH_MODE_COLOR,
-      )
-      gl.bindTexture(gl.TEXTURE_2D, texture)
-      gl.bufferData(gl.ARRAY_BUFFER, vertices.view(), gl.DYNAMIC_DRAW)
-      gl.drawArrays(gl.TRIANGLES, 0, vertices.length / TERMINAL_FLOATS_PER_VERTEX)
-      drawn += 1
+    try {
+      for (const quad of quads) {
+        const texture = this.imageTexture(quad.source)
+        if (!texture) continue
+        const { width, height } = quad.source
+        if (width <= 0 || height <= 0) continue
+        const vertices = this.imageVertices
+        vertices.reset()
+        this.pushQuad(
+          vertices,
+          quad.x * scale,
+          quad.y * scale,
+          quad.width * scale,
+          quad.height * scale,
+          quad.sourceX / width,
+          quad.sourceY / height,
+          (quad.sourceX + quad.sourceWidth) / width,
+          (quad.sourceY + quad.sourceHeight) / height,
+          PACKED_WHITE,
+          1,
+          GLYPH_MODE_COLOR,
+        )
+        gl.bindTexture(gl.TEXTURE_2D, texture)
+        gl.bufferData(gl.ARRAY_BUFFER, vertices.view(), gl.DYNAMIC_DRAW)
+        gl.drawArrays(gl.TRIANGLES, 0, vertices.length / TERMINAL_FLOATS_PER_VERTEX)
+        drawn += 1
+      }
+    } finally {
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+      gl.bindTexture(gl.TEXTURE_2D, this.texture)
     }
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-    // The cell and outline passes sample the glyph atlas; hand the unit back.
-    gl.bindTexture(gl.TEXTURE_2D, this.texture)
     return drawn
   }
 

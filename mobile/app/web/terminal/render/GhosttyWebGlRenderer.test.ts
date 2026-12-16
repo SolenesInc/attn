@@ -210,7 +210,6 @@ function makeRenderer(
   }
 
   const atlasContext = created[1].recordingContext as RecordingContext
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return { renderer: renderer as any, atlasContext, canvas: mainCanvas }
 }
 

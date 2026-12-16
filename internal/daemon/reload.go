@@ -68,7 +68,7 @@ func (d *Daemon) runtimeLifecycle(t harness.TerminalID) (string, bool) {
 }
 
 func (d *Daemon) replaceRuntime(sessionID protocol.SessionID, t harness.TerminalID) (done func()) {
-	unlockEnds := d.lockTerminalEnds(sessionID)
+	ends := d.lockTerminalEnds(sessionID)
 	if current, running := d.runtimeLifecycle(t); running {
 		d.markReplaced(t, current)
 	}
@@ -76,7 +76,7 @@ func (d *Daemon) replaceRuntime(sessionID protocol.SessionID, t harness.Terminal
 		d.terminalExitIntentMu.Lock()
 		delete(d.replacedRuntimes, t)
 		d.terminalExitIntentMu.Unlock()
-		unlockEnds()
+		ends.unlock()
 	}
 }
 

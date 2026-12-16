@@ -1786,20 +1786,20 @@ func (d *Daemon) handlePTYExit(info ptybackend.ExitInfo) bool {
 		d.endClosedSessionsRun(sessionID, owner, info)
 		return true
 	}
-	unlockEnds := d.lockTerminalEnds(sessionID)
+	ends := d.lockTerminalEnds(sessionID)
 	if d.exitOfSupersededRuntime(info) {
-		unlockEnds()
+		ends.unlock()
 		d.logf("ignoring exit of a replaced runtime in terminal %s", info.ID)
 		return false
 	}
 	stopped := d.consumeTerminalExitIntent(info.ID, terminalExitStop)
-	if !d.endTerminal(sessionID, info.ID) {
-		unlockEnds()
+	if !ends.endTerminal(info.ID) {
+		ends.unlock()
 		d.logf("terminal %s exited; session %s runs on in its other terminals", info.ID, sessionID)
 		return true
 	}
 	if info.RuntimeLost() && !stopped && d.lostRuntimeCanComeBack(sessionID) {
-		unlockEnds()
+		ends.unlock()
 		d.bringBackLostRuntime(sessionID, info)
 		return true
 	}
@@ -1819,7 +1819,7 @@ func (d *Daemon) handlePTYExit(info ptybackend.ExitInfo) bool {
 	if err := d.removeExitedPTYSession(info); err != nil {
 		d.logf("pty backend remove on exit failed for %s: %v", info.ID, err)
 	}
-	unlockEnds()
+	ends.unlock()
 	pausepoint.At(pausepoint.PtyExitRuntimeRemoved)
 	exit.Held, exit.Stopped = false, stopped
 	if monitor == nil || d.store.Get(sessionID) == nil {

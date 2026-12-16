@@ -44,8 +44,7 @@ export function graphemeNeedsEmojiShaping(text: string): boolean {
   return false
 }
 
-// `sizePx` must already be DPR-scaled.
-export function terminalGlyphFont(style: string, sizePx: number, baseFamily: string, text: string): string {
+export function terminalGlyphFont(style: string, devicePx: number, baseFamily: string, text: string): string {
   const family = graphemeNeedsEmojiShaping(text) ? `${APPLE_COLOR_EMOJI_FAMILY}, ${baseFamily}` : baseFamily
-  return `${style}${sizePx}px ${family}`
+  return `${style}${devicePx}px ${family}`
 }

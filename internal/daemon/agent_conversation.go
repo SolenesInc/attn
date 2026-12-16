@@ -130,7 +130,8 @@ func (d *Daemon) acceptMonitorConversation(source *sessionmonitor.Monitor, propo
 		pausepoint.At(pausepoint.ConversationOwnerResolved)
 	}
 	defer d.lockSessionLifecycles(cur, owner)()
-	defer d.lockTerminalEnds(cur)()
+	ends := d.lockTerminalEnds(cur)
+	defer ends.unlock()
 	if source != nil {
 		if pending, _ := source.PendingConversation(); pending != proposed {
 			return false
@@ -162,11 +163,11 @@ func (d *Daemon) acceptMonitorConversation(source *sessionmonitor.Monitor, propo
 	case owner == "" && held == "":
 		return d.applyAgentConversation(observation, d.store.TransitionSessionConversation)
 	case owner == "":
-		err = d.opened(t, session, observation)
+		err = d.opened(ends, t, session, observation)
 	case d.ownerLive(owner) && !d.conversationShowsInManyTerminals(session.ID):
 		return d.applyAgentConversation(observation, d.store.TransitionSessionConversation)
 	default:
-		err = d.shows(t, session, owner, observation)
+		err = d.shows(ends, t, session, owner, observation)
 	}
 	if err != nil {
 		d.logf("agent conversation: terminal %s could not move on from session %s for %s; it keeps it: %v", t, session.ID, observation.NativeID, err)

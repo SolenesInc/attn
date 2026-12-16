@@ -577,7 +577,11 @@ func (d *Daemon) sessionsEndedWith(desktop profiles.Desktop) []protocol.SessionI
 		}
 		closing[pane.SessionID] = append(closing[pane.SessionID], t)
 	}
-	return slices.DeleteFunc(shown, func(id protocol.SessionID) bool { return d.othersRun(id, closing[id]...) })
+	return slices.DeleteFunc(shown, func(id protocol.SessionID) bool {
+		ends := d.lockTerminalEnds(id)
+		defer ends.unlock()
+		return ends.othersRun(closing[id]...)
+	})
 }
 
 func (d *Daemon) desktopSessionName(id protocol.SessionID) string {

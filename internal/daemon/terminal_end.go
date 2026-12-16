@@ -14,17 +14,26 @@ import (
 	"github.com/victorarias/attn/internal/pty"
 )
 
-// Take after the session's lifecycle lock.
-func (d *Daemon) lockTerminalEnds(sessionID protocol.SessionID) (unlock func()) {
-	lease := d.terminalEndLocks.lease(sessionID)
-	lease.Lock()
-	return lease.Unlock
+type terminalEndLock struct {
+	d         *Daemon
+	sessionID protocol.SessionID
+	unlockFn  func()
 }
 
-// Hold lockTerminalEnds.
-func (d *Daemon) othersRun(sessionID protocol.SessionID, closing ...harness.TerminalID) bool {
-	live := d.liveTerminals(context.Background())
-	for _, id := range d.terminals().Of(harness.SessionID(sessionID)) {
+// Take after the session's lifecycle lock.
+func (d *Daemon) lockTerminalEnds(sessionID protocol.SessionID) *terminalEndLock {
+	lease := d.terminalEndLocks.lease(sessionID)
+	lease.Lock()
+	return &terminalEndLock{d: d, sessionID: sessionID, unlockFn: lease.Unlock}
+}
+
+func (l *terminalEndLock) unlock() {
+	l.unlockFn()
+}
+
+func (l *terminalEndLock) othersRun(closing ...harness.TerminalID) bool {
+	live := l.d.liveTerminals(context.Background())
+	for _, id := range l.d.terminals().Of(harness.SessionID(l.sessionID)) {
 		if _, running := live[id]; running && !slices.Contains(closing, id) {
 			return true
 		}
@@ -32,12 +41,11 @@ func (d *Daemon) othersRun(sessionID protocol.SessionID, closing ...harness.Term
 	return false
 }
 
-// Hold lockTerminalEnds.
-func (d *Daemon) endTerminal(sessionID protocol.SessionID, t harness.TerminalID) (last bool) {
-	if !d.othersRun(sessionID, t) {
+func (l *terminalEndLock) endTerminal(t harness.TerminalID) (last bool) {
+	if !l.othersRun(t) {
 		return true
 	}
-	d.dropTerminal(t)
+	l.d.dropTerminal(t)
 	return false
 }
 
@@ -45,8 +53,9 @@ func (d *Daemon) closeTerminal(sessionID protocol.SessionID, t harness.TerminalI
 	lifecycle := d.sessionLifecycleLockFor(sessionID)
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
-	defer d.lockTerminalEnds(sessionID)()
-	if !d.othersRun(sessionID, t) {
+	ends := d.lockTerminalEnds(sessionID)
+	defer ends.unlock()
+	if !ends.othersRun(t) {
 		return true
 	}
 	if err := d.killTerminalRuntime(t, syscall.SIGTERM); err != nil && !errors.Is(err, pty.ErrSessionNotFound) {
@@ -101,7 +110,8 @@ func (d *Daemon) reconcileRemoteTerminals(ctx context.Context, session protocol.
 	lifecycle := d.sessionLifecycleLockFor(session)
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
-	defer d.lockTerminalEnds(session)()
+	ends := d.lockTerminalEnds(session)
+	defer ends.unlock()
 	for _, terminal := range d.terminalsOf(session) {
 		if slices.Contains(running, terminal) || len(d.terminalsOf(session)) <= 1 {
 			continue
