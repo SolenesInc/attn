@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A worktree re-created at a saved path can never be deleted",
+  "at": "2026-12-16T13:44:47.614Z",
+  "detail": "Commit 1b9103781 (seed s-by3b9p), reported by review-main pass 83 reviewer s-wpzyvw, reproduced and re-confirmed by a fresh subagent.\n\ninternal/daemon/worktree_saved.go:111-113.\nTrigger: delete a worktree in attn, check the same branch out again (attn's create_worktree_from_branch, so the same path), delete it: \"kept ...: attn still holds saved work for it at refs/attn/worktrees/...\", every time; the sweep keeps it too. Only a successful restore drops the row, and nothing that creates a worktree reads it. The one way out (remove the new checkout by hand, reopen the old session) closes once the branch gets a commit.\nFix needs: a new live checkout at that path must supersede or release the old generation, or deleting must be able to save a new one.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/worktree_saved.go",
+    "line": 111
+  },
+  "culprit": "1b9103781ef4c42f2192fc133775c3f52049d8da"
+}
