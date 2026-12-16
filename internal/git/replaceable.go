@@ -1,0 +1,142 @@
+package git
+
+import (
+	"bytes"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+)
+
+// IgnoredEntries splits a checkout's ignored entries, as git ls-files --others --ignored --directory lists them, into
+// those a removal may drop because a build or an install recreates them, and those that keep the checkout.
+type IgnoredEntries struct {
+	Replaceable []string
+	Kept        []string
+}
+
+// cacheDirTagSignature opens a CACHEDIR.TAG file under the Cache Directory Tagging Specification
+// (https://bford.info/cachedir/); Cargo writes one at the top of every target directory.
+const cacheDirTagSignature = "Signature: 8a477f597d28d172789f06886806bc55"
+
+type installedDir struct {
+	name      string
+	markers   []string
+	manifests []string
+}
+
+var installedDirs = []installedDir{
+	{name: "node_modules", markers: []string{".package-lock.json", ".modules.yaml", ".yarn-state.yml", ".yarn-integrity"}, manifests: []string{"package.json"}},
+	{name: ".venv", markers: []string{"pyvenv.cfg"}, manifests: []string{"pyproject.toml", "requirements.txt", "uv.lock", "poetry.lock", "Pipfile"}},
+	{name: "venv", markers: []string{"pyvenv.cfg"}, manifests: []string{"pyproject.toml", "requirements.txt", "uv.lock", "poetry.lock", "Pipfile"}},
+	{name: "target", manifests: []string{"Cargo.toml"}},
+}
+
+var systemLitter = []string{".DS_Store"}
+
+// SortIgnored applies attn's one rule for which ignored entries of the checkout at root a removal may drop. A
+// directory counts only as a whole: one that carries a valid CACHEDIR.TAG, or an install directory such as
+// node_modules or a Python venv whose package manager left its state file inside and whose manifest sits beside it
+// unignored. A symlink counts only as the link, and only under an install or build directory's name with its
+// manifest beside it; its target is never read. A folder that mixes such output with anything else is listed as one
+// ignored entry under its own name, so it is kept. An empty directory holds nothing to lose.
+func SortIgnored(root string, ignored []string) IgnoredEntries {
+	ignoredSet := make(map[string]bool, len(ignored))
+	for _, entry := range ignored {
+		ignoredSet[strings.TrimSuffix(entry, "/")] = true
+	}
+	var sorted IgnoredEntries
+	for _, entry := range ignored {
+		if replaceableIgnored(root, entry, ignoredSet) {
+			sorted.Replaceable = append(sorted.Replaceable, entry)
+		} else {
+			sorted.Kept = append(sorted.Kept, entry)
+		}
+	}
+	return sorted
+}
+
+func replaceableIgnored(root, entry string, ignored map[string]bool) bool {
+	rel := strings.TrimSuffix(entry, "/")
+	if rel == "" || rel == "." || strings.HasPrefix(rel, "../") {
+		return false
+	}
+	full := filepath.Join(root, filepath.FromSlash(rel))
+	info, err := os.Lstat(full)
+	if err != nil {
+		return false
+	}
+	dir, name := path.Split(rel)
+	manifestBeside := func(manifests []string) bool {
+		for _, manifest := range manifests {
+			beside := path.Join(dir, manifest)
+			if ignored[beside] {
+				continue
+			}
+			if found, err := os.Lstat(filepath.Join(root, filepath.FromSlash(beside))); err == nil && found.Mode().IsRegular() {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case info.Mode().IsRegular():
+		for _, litter := range systemLitter {
+			if name == litter {
+				return true
+			}
+		}
+		return false
+	case info.Mode()&fs.ModeSymlink != 0:
+		for _, installed := range installedDirs {
+			if name == installed.name && manifestBeside(installed.manifests) {
+				return true
+			}
+		}
+		return false
+	case !info.IsDir():
+		return false
+	case hasCacheDirTag(full), isEmptyDir(full):
+		return true
+	}
+	for _, installed := range installedDirs {
+		if name != installed.name || len(installed.markers) == 0 || !manifestBeside(installed.manifests) {
+			continue
+		}
+		for _, marker := range installed.markers {
+			if _, err := os.Lstat(filepath.Join(full, marker)); err == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isEmptyDir(dir string) bool {
+	file, err := os.Open(dir)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	_, err = file.Readdirnames(1)
+	return err == io.EOF
+}
+
+func hasCacheDirTag(dir string) bool {
+	tag := filepath.Join(dir, "CACHEDIR.TAG")
+	if info, err := os.Lstat(tag); err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	file, err := os.Open(tag)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	head := make([]byte, len(cacheDirTagSignature))
+	if _, err := io.ReadFull(file, head); err != nil {
+		return false
+	}
+	return bytes.Equal(head, []byte(cacheDirTagSignature))
+}

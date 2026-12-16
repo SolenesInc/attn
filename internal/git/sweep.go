@@ -69,23 +69,32 @@ func (c *Client) WorktreeDirtyCount(ctx context.Context, path string) (int, erro
 	return len(strings.Split(trimmed, "\n")), nil
 }
 
-// UnsavedFiles counts the uncommitted and the ignored entries of a worktree, listing an ignored
-// or untracked directory once.
-func (c *Client) UnsavedFiles(ctx context.Context, path string) (changed, ignored int, err error) {
-	out, err := c.Output(ctx, OpStatus, CanonicalizePath(path), "status", "--porcelain", "--untracked-files=normal", "--ignored=matching")
+// Unsaved is what a worktree holds beyond its commits: changed or untracked entries, and its ignored entries
+// sorted by SortIgnored.
+type Unsaved struct {
+	Changed int
+	Ignored IgnoredEntries
+}
+
+// UnsavedFiles reads what a worktree holds beyond its commits, listing an untracked or ignored directory once.
+func (c *Client) UnsavedFiles(ctx context.Context, path string) (Unsaved, error) {
+	root := CanonicalizePath(path)
+	status, err := c.Output(ctx, OpStatus, root, "status", "--porcelain", "--untracked-files=normal")
 	if err != nil {
-		return 0, 0, err
+		return Unsaved{}, err
 	}
-	for _, line := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
-		switch {
-		case line == "":
-		case strings.HasPrefix(line, "!! "):
-			ignored++
-		default:
-			changed++
+	var unsaved Unsaved
+	for _, line := range strings.Split(strings.TrimRight(string(status), "\n"), "\n") {
+		if line != "" {
+			unsaved.Changed++
 		}
 	}
-	return changed, ignored, nil
+	ignored, err := c.Output(ctx, OpStatus, root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
+	if err != nil {
+		return Unsaved{}, err
+	}
+	unsaved.Ignored = SortIgnored(root, splitNUL(ignored))
+	return unsaved, nil
 }
 
 func (c *Client) IsAncestor(ctx context.Context, repoDir, commit, base string) (bool, error) {

@@ -146,18 +146,18 @@ func (c *Client) confirmSaved(ctx context.Context, live liveCheckout, commit, cw
 }
 
 // RemoveSavedCheckout removes the checkout saved, after verifying again that
-// the generation holds everything on disk in it and that every ignored path
-// is disposable. The checkout is first moved aside on the same volume and
+// the generation holds everything on disk in it and that SortIgnored finds
+// every ignored path replaceable. The checkout is first moved aside on the same volume and
 // verified there. A checkout that no longer matches comes back to its path
 // and is kept. A removal that was interrupted resumes from where it stopped.
-func (c *Client) RemoveSavedCheckout(ctx context.Context, saved SavedCheckout, disposable func(ignored string) bool) error {
+func (c *Client) RemoveSavedCheckout(ctx context.Context, saved SavedCheckout) error {
 	aside, removed, err := removalPaths(saved)
 	if err != nil {
 		return err
 	}
 	if _, err := os.Lstat(saved.Path); errors.Is(err, fs.ErrNotExist) {
 		if exists(aside) {
-			return c.removeAside(ctx, saved, aside, removed, disposable)
+			return c.removeAside(ctx, saved, aside, removed)
 		}
 		return finishRemoval(saved, removed)
 	}
@@ -165,7 +165,7 @@ func (c *Client) RemoveSavedCheckout(ctx context.Context, saved SavedCheckout, d
 	if err != nil {
 		return err
 	}
-	live, err := c.matchingCheckout(ctx, saved.Path, gen, disposable)
+	live, err := c.matchingCheckout(ctx, saved.Path, gen, true)
 	if err != nil {
 		return err
 	}
@@ -183,7 +183,7 @@ func (c *Client) RemoveSavedCheckout(ctx context.Context, saved SavedCheckout, d
 	if err := os.Rename(live.root, aside); err != nil {
 		return refuse(fmt.Sprintf("move aside: %v", err))
 	}
-	return c.removeAside(ctx, saved, aside, removed, disposable)
+	return c.removeAside(ctx, saved, aside, removed)
 }
 
 func removalPaths(saved SavedCheckout) (aside, removed string, err error) {
@@ -199,8 +199,8 @@ func exists(path string) bool {
 	return !errors.Is(err, fs.ErrNotExist)
 }
 
-func (c *Client) removeAside(ctx context.Context, saved SavedCheckout, aside, removed string, disposable func(string) bool) error {
-	err := c.disposeAside(ctx, saved, aside, disposable)
+func (c *Client) removeAside(ctx context.Context, saved SavedCheckout, aside, removed string) error {
+	err := c.disposeAside(ctx, saved, aside)
 	if err == nil {
 		err = os.Rename(aside, removed)
 	}
@@ -216,12 +216,12 @@ func (c *Client) removeAside(ctx context.Context, saved SavedCheckout, aside, re
 	return finishRemoval(saved, removed)
 }
 
-func (c *Client) disposeAside(ctx context.Context, saved SavedCheckout, aside string, disposable func(string) bool) error {
+func (c *Client) disposeAside(ctx context.Context, saved SavedCheckout, aside string) error {
 	gen, err := c.savedGeneration(ctx, aside, saved)
 	if err != nil {
 		return err
 	}
-	live, err := c.matchingCheckout(ctx, aside, gen, disposable)
+	live, err := c.matchingCheckout(ctx, aside, gen, true)
 	if err != nil {
 		return err
 	}
@@ -239,7 +239,7 @@ func (c *Client) disposeAside(ctx context.Context, saved SavedCheckout, aside st
 			return err
 		}
 	}
-	_, err = c.matchingCheckout(ctx, aside, gen, disposable)
+	_, err = c.matchingCheckout(ctx, aside, gen, true)
 	return err
 }
 
@@ -253,7 +253,7 @@ func finishRemoval(saved SavedCheckout, removed string) error {
 	return os.RemoveAll(saved.GitDir)
 }
 
-func (c *Client) matchingCheckout(ctx context.Context, root string, gen generation, disposable func(string) bool) (liveCheckout, error) {
+func (c *Client) matchingCheckout(ctx context.Context, root string, gen generation, dropReplaceable bool) (liveCheckout, error) {
 	live, err := c.readCheckout(ctx, root, gen.cwd, false)
 	if err != nil {
 		return liveCheckout{}, err
@@ -261,11 +261,13 @@ func (c *Client) matchingCheckout(ctx context.Context, root string, gen generati
 	if diff := stateDifference(gen.state, live.state); diff != "" {
 		return liveCheckout{}, refuse("the checkout changed since saving: " + diff)
 	}
+	kept := live.ignored
+	if dropReplaceable {
+		kept = SortIgnored(root, live.ignored).Kept
+	}
 	var reasons []string
-	for _, ignored := range live.ignored {
-		if disposable == nil || !disposable(ignored) {
-			reasons = append(reasons, "ignored "+ignored+" is not disposable")
-		}
+	for _, ignored := range kept {
+		reasons = append(reasons, "ignored "+ignored+" is not disposable")
 	}
 	if len(reasons) > 0 {
 		return liveCheckout{}, refuse(reasons...)
@@ -364,7 +366,7 @@ func (c *Client) MatchesSavedCheckout(ctx context.Context, repoDir string, saved
 	if err != nil {
 		return err
 	}
-	live, err := c.matchingCheckout(ctx, saved.Path, gen, nil)
+	live, err := c.matchingCheckout(ctx, saved.Path, gen, false)
 	if err != nil {
 		return err
 	}

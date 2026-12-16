@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -101,4 +102,46 @@ func worktreeDeleteBranchExists(repo, branch string) bool {
 	cmd := exec.Command("git", "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
 	cmd.Dir = repo
 	return cmd.Run() == nil
+}
+
+func TestDeletingAWorktreeDropsItsInstallButKeepsAPrivateIgnoredFile(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	repo := newRepo(t, "shop")
+	path := createWorktree(t, app, repo, "feat-install")
+	commitFile(t, path, ".gitignore", "node_modules/\n.env\n")
+	commitFile(t, path, "package.json", "{}\n")
+	for name, content := range map[string]string{"node_modules/.modules.yaml": "x", "node_modules/left-pad/index.js": "x", ".env": "TOKEN=only-copy\n"} {
+		full := filepath.Join(path, name)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deleteWorktree := func() protocol.DeleteWorktreeResultMessage {
+		return testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path},
+			protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == path })
+	}
+
+	if kept := deleteWorktree(); kept.Success || kept.ReasonKind != "kept" || !strings.Contains(protocol.Deref(kept.Error), ".env") {
+		t.Fatalf("deleting a worktree holding a private .env = %+v; want it kept, naming .env", kept)
+	}
+	if content, err := os.ReadFile(filepath.Join(path, ".env")); err != nil || string(content) != "TOKEN=only-copy\n" {
+		t.Fatalf("the kept worktree's .env = %q, %v", content, err)
+	}
+
+	if err := os.Remove(filepath.Join(path, ".env")); err != nil {
+		t.Fatal(err)
+	}
+	if deleted := deleteWorktree(); !deleted.Success {
+		t.Fatalf("deleting the worktree whose only ignored entry is its install failed: %s", protocol.Deref(deleted.Error))
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Errorf("the delete left the directory: %v", err)
+	}
+	if !worktreeDeleteBranchExists(repo, "feat-install") {
+		t.Error("the delete removed the branch")
+	}
 }

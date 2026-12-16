@@ -247,7 +247,7 @@ func TestSavedCheckoutRoundTripsThroughRemovalAndGC(t *testing.T) {
 			if saved.Branch != "feature" || saved.Head != strings.TrimSpace(before["HEAD"]) {
 				t.Fatalf("saved = %+v", saved)
 			}
-			if err := c.RemoveSavedCheckout(ctx, saved, nil); err != nil {
+			if err := c.RemoveSavedCheckout(ctx, saved); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Lstat(fx.wt); !errors.Is(err, fs.ErrNotExist) {
@@ -388,7 +388,7 @@ func TestRemoveSavedCheckoutHandlesRelativeRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.RemoveSavedCheckout(ctx, saved, nil); err != nil {
+	if err := c.RemoveSavedCheckout(ctx, saved); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.RestoreSavedCheckout(ctx, fx.main, saved); err != nil {
@@ -421,7 +421,7 @@ func TestSavedCheckoutLeavesUnfetchedBlobsInAPartialClone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.RemoveSavedCheckout(ctx, saved, nil); err != nil {
+	if err := c.RemoveSavedCheckout(ctx, saved); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.RestoreSavedCheckout(ctx, fx.main, saved); err != nil {
@@ -503,39 +503,98 @@ func TestRemoveSavedCheckoutKeepsWorkThatChangedOrCannotBeVerified(t *testing.T)
 			}
 			tc.change(fx, saved)
 			before := fx.observe()
-			err = c.RemoveSavedCheckout(ctx, saved, nil)
+			err = c.RemoveSavedCheckout(ctx, saved)
 			refuses(t, err, tc.reason)
 			assertSameCheckout(t, before, fx.observe())
 		})
 	}
 }
 
-func TestRemoveSavedCheckoutDeletesOnlyDisposableIgnoredPaths(t *testing.T) {
-	fx := newCheckoutFixture(t)
-	fx.write(fx.wt, ".gitignore", "build/\n")
-	runGit(t, fx.wt, "add", ".gitignore")
-	runGit(t, fx.wt, "commit", "-q", "-m", "ignore build")
-	fx.write(fx.wt, "build/out.o", "obj")
-	ctx := context.Background()
-	c := NewClient()
-	saved, err := c.SaveCheckout(ctx, fx.wt, "refs/attn/worktrees/g1", "")
-	if err != nil {
-		t.Fatal(err)
+func TestRemoveSavedCheckoutDropsOnlyWhatABuildRecreates(t *testing.T) {
+	const tag = "Signature: 8a477f597d28d172789f06886806bc55\n# cargo\n"
+	cases := []struct {
+		name    string
+		ignore  string
+		setup   func(fx *checkoutFixture, outside string)
+		dropped []string
+		kept    string
+	}{
+		{name: "cargo target beside its manifest", ignore: "/target/\n", setup: func(fx *checkoutFixture, _ string) {
+			fx.write(fx.wt, "target/CACHEDIR.TAG", tag)
+			fx.write(fx.wt, "target/debug/app", "binary")
+		}, dropped: []string{"target"}},
+		{name: "pnpm install beside package.json and finder litter", ignore: "node_modules/\n.DS_Store\n", setup: func(fx *checkoutFixture, _ string) {
+			fx.write(fx.wt, "web/package.json", "{}")
+			fx.write(fx.wt, "web/node_modules/.modules.yaml", "x")
+			fx.write(fx.wt, "web/node_modules/left-pad/index.js", "x")
+			fx.write(fx.wt, ".DS_Store", "x")
+		}, dropped: []string{"web/node_modules", ".DS_Store"}},
+		{name: "symlinked install drops only the link", ignore: "node_modules\n", setup: func(fx *checkoutFixture, outside string) {
+			fx.write(fx.wt, "package.json", "{}")
+			fx.write(outside, "shared/left-pad/index.js", "shared cache")
+			if err := os.Symlink(filepath.Join(outside, "shared"), filepath.Join(fx.wt, "node_modules")); err != nil {
+				fx.t.Fatal(err)
+			}
+		}, dropped: []string{"node_modules"}},
+		{name: "private env file", ignore: ".env\n", setup: func(fx *checkoutFixture, _ string) {
+			fx.write(fx.wt, ".env", "TOKEN=only-copy")
+		}, kept: "ignored .env is not disposable"},
+		{name: "folder mixing build output with notes", ignore: "scratch/\n", setup: func(fx *checkoutFixture, _ string) {
+			fx.write(fx.wt, "scratch/target/CACHEDIR.TAG", tag)
+			fx.write(fx.wt, "scratch/notes.md", "my only copy")
+		}, kept: "ignored scratch/ is not disposable"},
+		{name: "target without the cache tag", ignore: "/target/\n", setup: func(fx *checkoutFixture, _ string) {
+			fx.write(fx.wt, "Cargo.toml", "[package]")
+			fx.write(fx.wt, "target/release-notes.md", "hand written")
+		}, kept: "ignored target/ is not disposable"},
+		{name: "install with no manifest beside it", ignore: "node_modules/\n", setup: func(fx *checkoutFixture, _ string) {
+			fx.write(fx.wt, "node_modules/.package-lock.json", "{}")
+		}, kept: "ignored node_modules/ is not disposable"},
+		{name: "symlink under a private name", ignore: ".env\n", setup: func(fx *checkoutFixture, outside string) {
+			fx.write(outside, "secrets.env", "TOKEN=x")
+			if err := os.Symlink(filepath.Join(outside, "secrets.env"), filepath.Join(fx.wt, ".env")); err != nil {
+				fx.t.Fatal(err)
+			}
+		}, kept: "ignored .env is not disposable"},
 	}
-	if strings.Join(saved.Ignored, ",") != "build/" {
-		t.Fatalf("ignored = %v", saved.Ignored)
-	}
-	if err := c.RemoveSavedCheckout(ctx, saved, func(path string) bool { return path == "build/" }); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.RestoreSavedCheckout(ctx, fx.main, saved); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Lstat(filepath.Join(fx.wt, "build")); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("ignored build output was written back: %v", err)
-	}
-	if blobs := fx.git(fx.main, "ls-tree", "-r", saved.Commit); strings.Contains(blobs, "out.o") {
-		t.Fatalf("ignored file entered the generation:\n%s", blobs)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newCheckoutFixture(t)
+			outside := canonicalFixturePath(t, t.TempDir())
+			fx.write(fx.wt, ".gitignore", tc.ignore)
+			runGit(t, fx.wt, "add", ".gitignore")
+			runGit(t, fx.wt, "commit", "-q", "-m", "ignore")
+			tc.setup(fx, outside)
+			runGit(t, fx.wt, "add", "-A")
+			runGit(t, fx.wt, "commit", "-q", "--allow-empty", "-m", "manifests")
+			ctx := context.Background()
+			c := NewClient()
+			saved, err := c.SaveCheckout(ctx, fx.wt, "refs/attn/worktrees/g1", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := fx.observe()
+			err = c.RemoveSavedCheckout(ctx, saved)
+			if tc.kept != "" {
+				refuses(t, err, tc.kept)
+				assertSameCheckout(t, before, fx.observe())
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := c.RestoreSavedCheckout(ctx, fx.main, saved); err != nil {
+				t.Fatal(err)
+			}
+			for _, dropped := range tc.dropped {
+				if _, err := os.Lstat(filepath.Join(fx.wt, dropped)); !errors.Is(err, fs.ErrNotExist) {
+					t.Fatalf("%s came back with the checkout: %v", dropped, err)
+				}
+			}
+			if content, err := os.ReadFile(filepath.Join(outside, "shared/left-pad/index.js")); tc.name == "symlinked install drops only the link" && (err != nil || string(content) != "shared cache") {
+				t.Fatalf("the link's target changed: %q %v", content, err)
+			}
+		})
 	}
 }
 
@@ -569,7 +628,7 @@ func TestRestoreSavedCheckoutRefusesConflictsWithoutChangingAnything(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := c.RemoveSavedCheckout(ctx, saved, nil); err != nil {
+			if err := c.RemoveSavedCheckout(ctx, saved); err != nil {
 				t.Fatal(err)
 			}
 			tc.change(fx)
@@ -613,13 +672,13 @@ func TestInterruptedRemovalResumes(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.resume {
-				if err := c.RemoveSavedCheckout(ctx, saved, nil); err != nil {
+				if err := c.RemoveSavedCheckout(ctx, saved); err != nil {
 					t.Fatal(err)
 				}
 				if exists(interrupted) || exists(saved.GitDir) {
 					t.Fatalf("resumed removal left %s or %s", interrupted, saved.GitDir)
 				}
-				if err := c.RemoveSavedCheckout(ctx, saved, nil); err != nil {
+				if err := c.RemoveSavedCheckout(ctx, saved); err != nil {
 					t.Fatalf("removing a finished removal again: %v", err)
 				}
 			}
