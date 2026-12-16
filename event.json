@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Yolo OpenCode sessions override the user's deny rules: the conversation gets an allow-all rule that wins",
+  "at": "2026-12-16T16:01:46.019Z",
+  "detail": "Commit 45676aa75 (seed s-37dfk0), reported by review-main pass 83 reviewer s-grh2av (K4), confirmed by a fresh subagent. P0 by finding.md (security hole); needs opencode_terminal_enabled and an explicit yolo launch.\n\n**1. `45676aa75` · P0 · Yolo OpenCode sessions override deny rules**\n- **Where:** `internal/harness/internal/opencode/harness.go:223-228` and `:186-200`.\n- **Trigger:** a yolo session or delegation, where your OpenCode config has a deny rule, or the work uses the plan agent or explore subagent. The conversation gets the rule `*/* allow`, which OpenCode applies after the agent and config rules, and the last match wins.\n- **Why it matters:** unattended work can do what your rules forbid, with no prompt or error.\n- **Measured** on a real OpenCode 2.4.5 server:\n\n| Request | Attended | Yolo |\n|---|---|---|\n| `git push`, with a config deny on `git push*` | deny | allow |\n| Edit a file as the plan or explore agent | deny | allow |\n\n- **Fix:** auto-approve only what would otherwise ask, with no allow-all session rule. Either start the yolo view with OpenCode's `--auto` (read in source, not run; requests would wait until a view is attached), or have attn answer that session's permission requests. Add a regression test showing a denied command stays denied under yolo; the fake OpenCode needs deny rules for that.\n- **Severity:** P0 because `finding.md` counts a security hole as P0. It needs `opencode_terminal_enabled` and an explicit yolo launch.",
+  "severity": "p0",
+  "source": "review",
+  "location": {
+    "path": "internal/harness/internal/opencode/harness.go",
+    "line": 223
+  },
+  "culprit": "45676aa75b12c5dae943fe237a4ec35d0d3eb22e"
+}
