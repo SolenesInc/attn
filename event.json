@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: OpenCode terminal wire test sends a malformed launch header",
+  "at": "2026-12-16T17:01:34.494Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49845353485"
+}
