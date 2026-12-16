@@ -49,6 +49,8 @@ type Member struct {
 	Effort         string               `json:"effort"`
 	AwarenessDirs  []string             `json:"awareness_dirs"`
 	Icon           string               `json:"icon,omitempty"`
+	IconSVG        string               `json:"icon_svg,omitempty"`
+	IconPNG        []byte               `json:"icon_png,omitempty"`
 	BindingSession protocol.SessionID   `json:"binding_session"`
 
 	LetterFile       string             `json:"letter_file"`

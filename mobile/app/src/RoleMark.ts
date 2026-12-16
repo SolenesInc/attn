@@ -7,6 +7,7 @@ export type RoleMark =
   | { readonly label: string; readonly icon: keyof typeof roleIcons }
   | { readonly label: string; readonly letter: string }
   | { readonly label: string; readonly emoji: string }
+  | { readonly label: string; readonly png: string }
 
 const builtinIcons: Record<string, string> = {
   pathfinder: 'search',
@@ -19,15 +20,16 @@ const builtinIcons: Record<string, string> = {
 const isRoleIcon = (name: string): name is keyof typeof roleIcons =>
   name !== 'crew' && Object.hasOwn(roleIcons, name)
 
-type CrewMark = { readonly icon: string | null }
+type CrewMark = { readonly icon: string | null; readonly png: string | null }
 
-const crewMark = (icon: string | null): RoleMark => {
+const crewMark = ({ icon, png }: CrewMark): RoleMark => {
+  if (png !== null && png !== '') return { label: 'Crew', png }
   if (icon === null || icon === '') return { label: 'Crew', icon: 'crew' }
   return isRoleIcon(icon) ? { label: 'Crew', icon } : { label: 'Crew', emoji: icon }
 }
 
 export const roleMark = (crew: CrewMark | null, role: DelegationRole | null): RoleMark | null => {
-  if (crew !== null) return crewMark(crew.icon)
+  if (crew !== null) return crewMark(crew)
   if (role === null) return null
   const named = role.icon || builtinIcons[role.builtin ?? '']
   return named !== undefined && isRoleIcon(named)
@@ -39,6 +41,12 @@ const size = 15
 
 export const RoleMarkView = (h: H, palette: Palette, mark: RoleMark, live: boolean) => {
   const color = live ? palette.muted : palette.offline
+  if ('png' in mark)
+    return Image(h, { source: { uri: `data:image/png;base64,${mark.png}` } })
+      .prop('accessible', true)
+      .prop('accessibilityRole', 'image')
+      .prop('accessibilityLabel', mark.label)
+      .style({ width: size, height: size, opacity: live ? 1 : 0.5 })
   if ('emoji' in mark)
     return h.text
       .prop('accessibilityRole', 'image')

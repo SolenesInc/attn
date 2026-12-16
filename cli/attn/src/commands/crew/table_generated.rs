@@ -82,6 +82,7 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "awareness_dirs", cli: Cli::Flag("awareness-dir"), value: Value::Text, source: Source::Given, required: false, list: true },
             Arg { name: "home", cli: Cli::Flag("home"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "icon", cli: Cli::Flag("icon"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "icon_svg", cli: Cli::Flag("icon-svg"), value: Value::Text, source: Source::File, required: false, list: false },
         ],
     },
     Command {

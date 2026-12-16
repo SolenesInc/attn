@@ -99,10 +99,12 @@ const betweenSessions = (
   name: string,
   chief = false,
   icon: string | null = null,
+  iconPng: string | null = null,
 ): CrewMemberBetweenSessions => ({
   crewMember,
   name,
   icon,
+  iconPng,
   chief,
 })
 
@@ -160,7 +162,7 @@ describe('a queue row shows what its session does', () => {
 })
 
 describe('a crew row shows the icon its member was given', () => {
-  it.effect('draws an emoji as text, a named icon as its image, and the crew sun by default', () =>
+  it.effect('draws an emoji as text, a named icon or drawing as its image, and the crew sun by default', () =>
     phone({ pairings: [personal] }, (w) =>
       Effect.gen(function* () {
         yield* w.home(personal).sessions(
@@ -168,17 +170,27 @@ describe('a crew row shows the icon its member was given', () => {
             { ...member('c', 'chief', 'Chief', 'working', null, true), crewMemberIcon: '🦉' },
             { ...member('k', 'keel', 'Keel', 'working'), crewMemberIcon: 'bug' },
           ],
-          [betweenSessions('alder', 'Alder', false, 'spark'), betweenSessions('fern', 'Fern')],
+          [
+            betweenSessions('alder', 'Alder', false, 'spark'),
+            betweenSessions('fern', 'Fern'),
+            betweenSessions('ivy', 'Ivy', false, null, 'iVBORw0KGgo='),
+          ],
         )
         const sources = Effect.map(w.all(role('image')), (nodes) =>
           nodes.map((node) => {
             const source = node.props?.['source'] as { uri: string } | undefined
             if (source === undefined) return Locator.textOf(node as never)
             const named = Object.entries(roleIcons).find(([, icon]) => icon.uri === source.uri)
-            return named?.[0] ?? 'unknown'
+            return named?.[0] ?? source.uri
           }),
         )
-        assert.deepStrictEqual(yield* sources, ['🦉', 'spark', 'crew', 'bug'])
+        assert.deepStrictEqual(yield* sources, [
+          '🦉',
+          'spark',
+          'crew',
+          'data:image/png;base64,iVBORw0KGgo=',
+          'bug',
+        ])
       }),
     ),
   )

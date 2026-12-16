@@ -144,6 +144,7 @@ func (d *Daemon) runCrewSet(ctx context.Context, c command.Caller, a command.Cre
 		LaunchDesktopName: optionalText(a.DesktopName),
 		Home:              optionalText(home),
 		Icon:              a.Icon,
+		IconSvg:           optionalText(a.IconSvg),
 	}
 	msg.SourceSessionID, msg.ProfileID = crewAskerOf(c).source()
 	if msg.LaunchDesktopName != nil && msg.LaunchDesktop == nil {
@@ -162,8 +163,8 @@ func (d *Daemon) runCrewSet(ctx context.Context, c command.Caller, a command.Cre
 			msg.AwarenessDirs = dirs
 		}
 	}
-	if msg.Cwd == nil && msg.Agent == nil && msg.Kind == nil && msg.Model == nil && msg.Effort == nil && msg.LaunchDesktop == nil && msg.Home == nil && a.AwarenessDirs == nil && msg.Icon == nil {
-		return nil, command.Refuse(command.CodeNothingToSet, "nothing to set — pass {cwd}, {agent}, {chat}, {model}, {effort}, {launch_desktop}, {awareness_dirs}, {home}, {icon}, or any of them together")
+	if msg.Cwd == nil && msg.Agent == nil && msg.Kind == nil && msg.Model == nil && msg.Effort == nil && msg.LaunchDesktop == nil && msg.Home == nil && a.AwarenessDirs == nil && msg.Icon == nil && msg.IconSvg == nil {
+		return nil, command.Refuse(command.CodeNothingToSet, "nothing to set — pass {cwd}, {agent}, {chat}, {model}, {effort}, {launch_desktop}, {awareness_dirs}, {home}, {icon}, {icon_svg}, or any of them together")
 	}
 	member, conflict, err := d.crewSet(msg)
 	if err != nil {

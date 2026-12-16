@@ -132,8 +132,10 @@ model HomeGatewaySession {
   crew_member?: string;
   crew_member_name?: string;
   // Since api 23: the crew member's mark, one emoji or the name of a built-in
-  // icon; absent while it shows the default crew mark.
+  // icon; absent while it shows the default crew mark or its own drawing.
   crew_member_icon?: string;
+  // Since api 23: the crew member's own drawing, a base64 PNG 48 pixels square.
+  crew_member_icon_png?: string;
   // Since api 8: true on the profile's Chief.
   chief?: boolean;
   // Since api 22: absent on a session started with no role.
@@ -250,8 +252,9 @@ model HomeGatewayLaunch {
 model HomeGatewayCrewMemberBetweenSessions {
   crew_member: string;
   crew_member_name: string;
-  // Since api 23: as a session's crew_member_icon.
+  // Since api 23: as a session's crew_member_icon and crew_member_icon_png.
   crew_member_icon?: string;
+  crew_member_icon_png?: string;
   chief?: boolean;
 }
 

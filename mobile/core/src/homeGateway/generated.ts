@@ -710,10 +710,11 @@ export interface HomeGatewayCheckTally {
 }
 
 export interface HomeGatewayCrewMemberBetweenSessions {
-    chief?:            boolean;
-    crew_member:       string;
-    crew_member_icon?: string;
-    crew_member_name:  string;
+    chief?:                boolean;
+    crew_member:           string;
+    crew_member_icon?:     string;
+    crew_member_icon_png?: string;
+    crew_member_name:      string;
     [property: string]: any;
 }
 
@@ -1274,23 +1275,24 @@ export enum HomeGatewaySeedWaitEndCommandCmd {
 }
 
 export interface HomeGatewaySession {
-    agent:             string;
-    chief?:            boolean;
-    crew_member?:      string;
-    crew_member_icon?: string;
-    crew_member_name?: string;
-    delegation_role?:  DelegationRole;
-    host?:             string;
-    id:                string;
-    launch?:           Launch;
-    offline:           boolean;
-    push_bell?:        PushBell;
-    scroll_to_bottom?: string;
-    state:             HomeGatewaySessionState;
-    terminal_id?:      string;
-    title:             string;
-    turn_owed?:        boolean;
-    waiting_since?:    Date;
+    agent:                 string;
+    chief?:                boolean;
+    crew_member?:          string;
+    crew_member_icon?:     string;
+    crew_member_icon_png?: string;
+    crew_member_name?:     string;
+    delegation_role?:      DelegationRole;
+    host?:                 string;
+    id:                    string;
+    launch?:               Launch;
+    offline:               boolean;
+    push_bell?:            PushBell;
+    scroll_to_bottom?:     string;
+    state:                 HomeGatewaySessionState;
+    terminal_id?:          string;
+    title:                 string;
+    turn_owed?:            boolean;
+    waiting_since?:        Date;
     [property: string]: any;
 }
 
@@ -1333,10 +1335,11 @@ export interface HomeGatewaySessions {
 }
 
 export interface CrewBetweenSessionElement {
-    chief?:            boolean;
-    crew_member:       string;
-    crew_member_icon?: string;
-    crew_member_name:  string;
+    chief?:                boolean;
+    crew_member:           string;
+    crew_member_icon?:     string;
+    crew_member_icon_png?: string;
+    crew_member_name:      string;
     [property: string]: any;
 }
 
@@ -1345,23 +1348,24 @@ export enum HomeGatewaySessionsEvent {
 }
 
 export interface SessionElement {
-    agent:             string;
-    chief?:            boolean;
-    crew_member?:      string;
-    crew_member_icon?: string;
-    crew_member_name?: string;
-    delegation_role?:  DelegationRole;
-    host?:             string;
-    id:                string;
-    launch?:           Launch;
-    offline:           boolean;
-    push_bell?:        PushBell;
-    scroll_to_bottom?: string;
-    state:             HomeGatewaySessionState;
-    terminal_id?:      string;
-    title:             string;
-    turn_owed?:        boolean;
-    waiting_since?:    Date;
+    agent:                 string;
+    chief?:                boolean;
+    crew_member?:          string;
+    crew_member_icon?:     string;
+    crew_member_icon_png?: string;
+    crew_member_name?:     string;
+    delegation_role?:      DelegationRole;
+    host?:                 string;
+    id:                    string;
+    launch?:               Launch;
+    offline:               boolean;
+    push_bell?:            PushBell;
+    scroll_to_bottom?:     string;
+    state:                 HomeGatewaySessionState;
+    terminal_id?:          string;
+    title:                 string;
+    turn_owed?:            boolean;
+    waiting_since?:        Date;
     [property: string]: any;
 }
 
@@ -2970,6 +2974,7 @@ const typeMap: any = {
         { json: "chief", js: "chief", typ: u(undefined, true) },
         { json: "crew_member", js: "crew_member", typ: "" },
         { json: "crew_member_icon", js: "crew_member_icon", typ: u(undefined, "") },
+        { json: "crew_member_icon_png", js: "crew_member_icon_png", typ: u(undefined, "") },
         { json: "crew_member_name", js: "crew_member_name", typ: "" },
     ], "any"),
     "HomeGatewayCrewStart": o([
@@ -3263,6 +3268,7 @@ const typeMap: any = {
         { json: "chief", js: "chief", typ: u(undefined, true) },
         { json: "crew_member", js: "crew_member", typ: u(undefined, "") },
         { json: "crew_member_icon", js: "crew_member_icon", typ: u(undefined, "") },
+        { json: "crew_member_icon_png", js: "crew_member_icon_png", typ: u(undefined, "") },
         { json: "crew_member_name", js: "crew_member_name", typ: u(undefined, "") },
         { json: "delegation_role", js: "delegation_role", typ: u(undefined, r("DelegationRole")) },
         { json: "host", js: "host", typ: u(undefined, "") },
@@ -3300,6 +3306,7 @@ const typeMap: any = {
         { json: "chief", js: "chief", typ: u(undefined, true) },
         { json: "crew_member", js: "crew_member", typ: "" },
         { json: "crew_member_icon", js: "crew_member_icon", typ: u(undefined, "") },
+        { json: "crew_member_icon_png", js: "crew_member_icon_png", typ: u(undefined, "") },
         { json: "crew_member_name", js: "crew_member_name", typ: "" },
     ], "any"),
     "SessionElement": o([
@@ -3307,6 +3314,7 @@ const typeMap: any = {
         { json: "chief", js: "chief", typ: u(undefined, true) },
         { json: "crew_member", js: "crew_member", typ: u(undefined, "") },
         { json: "crew_member_icon", js: "crew_member_icon", typ: u(undefined, "") },
+        { json: "crew_member_icon_png", js: "crew_member_icon_png", typ: u(undefined, "") },
         { json: "crew_member_name", js: "crew_member_name", typ: u(undefined, "") },
         { json: "delegation_role", js: "delegation_role", typ: u(undefined, r("DelegationRole")) },
         { json: "host", js: "host", typ: u(undefined, "") },

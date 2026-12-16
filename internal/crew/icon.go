@@ -23,9 +23,9 @@ func ParseIcon(raw string) (string, error) {
 	if utf8.RuneCountInString(icon) <= maxEmojiRunes && !strings.ContainsFunc(icon, notEmojiPart) {
 		return icon, nil
 	}
-	return "", fmt.Errorf("%q is not an icon: pass one emoji, one of %s, or empty for the crew sun", raw, strings.Join(BuiltinIcons, ", "))
+	return "", fmt.Errorf("%q is not an icon: pass one emoji, one of %s, or empty for the crew sun; an SVG goes in --icon-svg", raw, strings.Join(BuiltinIcons, ", "))
 }
 
 func notEmojiPart(r rune) bool {
-	return !unicode.In(r, unicode.So, unicode.Sk, unicode.Mn, unicode.Me, unicode.Cf)
+	return r < utf8.RuneSelf || !unicode.In(r, unicode.So, unicode.Sk, unicode.Mn, unicode.Me, unicode.Cf)
 }

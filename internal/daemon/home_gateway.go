@@ -85,6 +85,13 @@ const homeGatewayPushBellAPI = 16
 // homeGatewayPushClearAPI is the first phone api whose app handles a silent clear push and reads turn_owed.
 const homeGatewayPushClearAPI = 17
 
+func iconPNG(member crew.Member) *string {
+	if len(member.IconPNG) == 0 {
+		return nil
+	}
+	return protocol.Ptr(base64.StdEncoding.EncodeToString(member.IconPNG))
+}
+
 func homeGatewayDelegationRole(role protocol.SessionDelegationRole) *homegateway.HomeGatewayDelegationRole {
 	out := &homegateway.HomeGatewayDelegationRole{Name: role.Name, Icon: role.Icon}
 	if role.Builtin != nil {
@@ -531,7 +538,7 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 		}
 		if member, bound := roster.bySession[session.ID]; bound {
 			out.CrewMember, out.CrewMemberName = protocol.Ptr(member.ID), protocol.Ptr(member.Name)
-			out.CrewMemberIcon = optionalText(member.Icon)
+			out.CrewMemberIcon, out.CrewMemberIconPng = optionalText(member.Icon), iconPNG(member)
 		}
 		if session.ID == chief {
 			out.Chief = protocol.Ptr(true)
@@ -596,7 +603,7 @@ func (d *Daemon) homeGatewayRoster(profileID string) homeGatewayRoster {
 		if member.Retired {
 			continue
 		}
-		between := homegateway.HomeGatewayCrewMemberBetweenSessions{CrewMember: member.ID, CrewMemberName: member.Name, CrewMemberIcon: optionalText(member.Icon)}
+		between := homegateway.HomeGatewayCrewMemberBetweenSessions{CrewMember: member.ID, CrewMemberName: member.Name, CrewMemberIcon: optionalText(member.Icon), CrewMemberIconPng: iconPNG(member)}
 		if member.Chief {
 			between.Chief = protocol.Ptr(true)
 		}

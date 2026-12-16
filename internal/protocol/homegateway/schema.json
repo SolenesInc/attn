@@ -1099,6 +1099,9 @@
       "crew_member_icon": {
         "type": "string"
       },
+      "crew_member_icon_png": {
+        "type": "string"
+      },
       "crew_member_name": {
         "type": "string"
       }
@@ -2036,6 +2039,9 @@
         "type": "string"
       },
       "crew_member_icon": {
+        "type": "string"
+      },
+      "crew_member_icon_png": {
         "type": "string"
       },
       "crew_member_name": {

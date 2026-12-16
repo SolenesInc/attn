@@ -4780,6 +4780,9 @@ type CrewMember struct {
 	// Icon corresponds to the JSON schema field "icon".
 	Icon *string `json:"icon,omitempty,omitzero"`
 
+	// IconSvg corresponds to the JSON schema field "icon_svg".
+	IconSvg *string `json:"icon_svg,omitempty,omitzero"`
+
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
@@ -4960,6 +4963,9 @@ type CrewSetMessage struct {
 
 	// Icon corresponds to the JSON schema field "icon".
 	Icon *string `json:"icon,omitempty,omitzero"`
+
+	// IconSvg corresponds to the JSON schema field "icon_svg".
+	IconSvg *string `json:"icon_svg,omitempty,omitzero"`
 
 	// Kind corresponds to the JSON schema field "kind".
 	Kind *SessionKind `json:"kind,omitempty,omitzero"`

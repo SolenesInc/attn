@@ -1,9 +1,14 @@
 package daemon_test
 
 import (
+	"bytes"
+	"encoding/base64"
+	"image/png"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
@@ -54,6 +59,37 @@ func TestACrewMemberKeepsTheIconItWasGivenUntilItIsCleared(t *testing.T) {
 	crewErrorContains(t, err, "--home is a change of its own")
 }
 
+const drawnIcon = `<svg viewBox="0 0 10 10"><script>alert(1)</script><circle cx="5" cy="5" r="4" fill="#a60"/></svg>`
+
+func TestACrewMemberDrawnAsAnSVGKeepsOnlyTheDrawingUntilAnIconReplacesIt(t *testing.T) {
+	w := newCrewWorld(t, fakeagent.Claude)
+	cli := w.Client()
+	if _, err := setCrewIcon(t, cli, "keel", "bug"); err != nil {
+		t.Fatal(err)
+	}
+	drawn, err := cli.CrewSetMessage(protocol.CrewSetMessage{Member: "keel", IconSvg: protocol.Ptr(drawnIcon)})
+	if err != nil {
+		t.Fatalf("draw keel: %v", err)
+	}
+	svg := protocol.Deref(drawn.IconSvg)
+	if drawn.Icon != nil || !strings.Contains(svg, "<circle") || strings.Contains(svg, "script") {
+		t.Errorf("drawn keel = icon %v svg %q, want the circle alone and no icon", drawn.Icon, svg)
+	}
+	_, err = cli.CrewSetMessage(protocol.CrewSetMessage{Member: "keel", IconSvg: protocol.Ptr(`<svg><circle r="1"/></svg>`)})
+	crewErrorContains(t, err, "needs a viewBox")
+	_, err = cli.CrewSetMessage(protocol.CrewSetMessage{Member: "keel", Icon: protocol.Ptr("bug"), IconSvg: protocol.Ptr(drawnIcon)})
+	crewErrorContains(t, err, "not both")
+	if got := crewRosterMember(t, cli, "keel"); protocol.Deref(got.IconSvg) != svg {
+		t.Errorf("refused changes left keel drawn as %q, want %q", protocol.Deref(got.IconSvg), svg)
+	}
+	if _, err := setCrewIcon(t, cli, "keel", "🦉"); err != nil {
+		t.Fatal(err)
+	}
+	if got := crewRosterMember(t, cli, "keel"); got.IconSvg != nil || protocol.Deref(got.Icon) != "🦉" {
+		t.Errorf("an emoji after the drawing left icon %v svg %v, want 🦉 alone", got.Icon, got.IconSvg)
+	}
+}
+
 func TestHomeGatewayShowsEachCrewMembersIcon(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -63,6 +99,9 @@ func TestHomeGatewayShowsEachCrewMembersIcon(t *testing.T) {
 		if _, err := setCrewIcon(t, cli, member, icon); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := cli.CrewSetMessage(protocol.CrewSetMessage{Member: "alder", IconSvg: protocol.Ptr(drawnIcon)}); err != nil {
+		t.Fatal(err)
 	}
 	keel := startCrew(t, cli, "keel", "")
 	w.Launched(string(keel.SessionID))
@@ -77,6 +116,12 @@ func TestHomeGatewayShowsEachCrewMembersIcon(t *testing.T) {
 	between := map[string]*string{}
 	for _, member := range frame.CrewBetweenSessions {
 		between[member.CrewMember] = member.CrewMemberIcon
+		if member.CrewMember == "alder" {
+			picture, err := base64.StdEncoding.DecodeString(protocol.Deref(member.CrewMemberIconPng))
+			if decoded, decodeErr := png.Decode(bytes.NewReader(picture)); err != nil || decodeErr != nil || decoded.Bounds().Dx() != crew.IconPNGSide {
+				t.Errorf("Alder's drawing reached the phone as %d bytes (%v, %v), want a %d pixel PNG", len(picture), err, decodeErr, crew.IconPNGSide)
+			}
+		}
 	}
 	if got := protocol.Deref(between[chief.ID]); got != "🦉" {
 		t.Errorf("the Chief between sessions has icon %q, want 🦉", got)

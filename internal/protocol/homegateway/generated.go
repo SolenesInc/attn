@@ -655,6 +655,9 @@ type HomeGatewayCrewMemberBetweenSessions struct {
 	// CrewMemberIcon corresponds to the JSON schema field "crew_member_icon".
 	CrewMemberIcon *string `json:"crew_member_icon,omitempty,omitzero"`
 
+	// CrewMemberIconPng corresponds to the JSON schema field "crew_member_icon_png".
+	CrewMemberIconPng *string `json:"crew_member_icon_png,omitempty,omitzero"`
+
 	// CrewMemberName corresponds to the JSON schema field "crew_member_name".
 	CrewMemberName string `json:"crew_member_name"`
 }
@@ -1204,6 +1207,9 @@ type HomeGatewaySession struct {
 
 	// CrewMemberIcon corresponds to the JSON schema field "crew_member_icon".
 	CrewMemberIcon *string `json:"crew_member_icon,omitempty,omitzero"`
+
+	// CrewMemberIconPng corresponds to the JSON schema field "crew_member_icon_png".
+	CrewMemberIconPng *string `json:"crew_member_icon_png,omitempty,omitzero"`
 
 	// CrewMemberName corresponds to the JSON schema field "crew_member_name".
 	CrewMemberName *string `json:"crew_member_name,omitempty,omitzero"`

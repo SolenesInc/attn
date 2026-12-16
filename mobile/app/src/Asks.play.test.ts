@@ -726,7 +726,7 @@ describe('asks on the phone', () => {
           Effect.gen(function* () {
             yield* w
               .home(personal)
-              .sessions([], [{ crewMember: 'chief', name: 'Chief', icon: null, chief: true }])
+              .sessions([], [{ crewMember: 'chief', name: 'Chief', icon: null, iconPng: null, chief: true }])
             yield* arrive(w, personal, [lost])
             yield* openFirstAsk(w)
             yield* w
