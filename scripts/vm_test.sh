@@ -228,7 +228,7 @@ as attn-a down --instance older >/dev/null
 expect "macvm starts every VM headless, without sharing this Mac's clipboard" same \
   "$(grep -o 'tart run[^"]*' "$script_dir/macvm")" 'tart run --no-graphics --no-clipboard '
 
-# Tests for scripts/macvm using an isolated HOME and fake tart/attn/launchctl.
+# Tests for scripts/macvm using an isolated HOME and fake tart/attn/launchctl/lockf.
 macvm_home="$sandbox/macvm-home"
 macvm_shims="$macvm_home/.local/share/mise/shims"
 macvm_src="$sandbox/macvm-src"
@@ -245,6 +245,13 @@ printf '%s %s %s %s\n' "$base_image" "$base_fb" "$base_target" "$base_hash" >"$m
 cat >"$macvm_shims/launchctl" <<'FAKE'
 #!/usr/bin/env bash
 exit 0
+FAKE
+
+cat >"$macvm_shims/lockf" <<'FAKE'
+#!/usr/bin/env bash
+while getopts knst:w opt; do :; done
+shift $((OPTIND))
+"$@"
 FAKE
 
 cat >"$macvm_shims/tart" <<'FAKE'
@@ -317,8 +324,8 @@ esac
 FAKE
 chmod +x "$macvm_shims/"*
 
-vm_name="$(HOME="$macvm_home" env -u ATTN_INSTANCE ATTN_INSIDE_APP=1 ATTN_WRAPPER_PATH="$macvm_shims/attn" ATTN_SOCKET_PATH=/tmp/custom.sock ATTN_DATA_DIR=/tmp/custom-data "$macvm_src/macvm" up)"
-expect "macvm up boots a clone" same "$vm_name" macvm-1
+vm_name=macvm-1
+expect "macvm up boots a clone" same "$(HOME="$macvm_home" env -u ATTN_INSTANCE ATTN_INSIDE_APP=1 ATTN_WRAPPER_PATH="$macvm_shims/attn" ATTN_SOCKET_PATH=/tmp/custom.sock ATTN_DATA_DIR=/tmp/custom-data "$macvm_src/macvm" up)" "$vm_name"
 claim_path="$macvm_home/.tart/vms/$vm_name/macvm-claims/attn-sess-custom"
 expect "macvm claim records ATTN_SOCKET_PATH" same "$(sed -n 's/^attn_socket_path=//p' "$claim_path")" "/tmp/custom.sock"
 expect "macvm claim records ATTN_DATA_DIR" same "$(sed -n 's/^attn_data_dir=//p' "$claim_path")" "/tmp/custom-data"
@@ -339,13 +346,13 @@ HOME="$macvm_home" env -u ATTN_INSTANCE ATTN_INSIDE_APP=1 ATTN_WRAPPER_PATH="$ma
 expect "macvm down removes the holder claim" absent "$claim_path"
 
 # macvm stop identifies the real caller before locking (not lockf).
-HOME="$macvm_home" env -u ATTN_INSIDE_APP "$macvm_src/macvm" stop "$vm_name" >/dev/null 2>&1
+stop_caller="$macvm_home/stop-caller-pid"
+HOME="$macvm_home" env -u ATTN_INSIDE_APP perl -e 'open my $f, ">", shift or die; print $f "$$\n"; close $f; exit(system(@ARGV) >> 8)' "$stop_caller" "$macvm_src/macvm" stop "$vm_name" >/dev/null 2>&1
 stop_line="$(tail -1 "$macvm_home/.local/state/macvm/stops.log")"
 expect "macvm stop deletes the VM" absent "$macvm_home/.tart/vms/$vm_name"
 expect "macvm stop logs a pid caller" says "$stop_line" "macvm stop by pid:"
 stop_pid="$(sed -n 's/.*macvm stop by pid:\([0-9]*\).*/\1/p' <<<"$stop_line")"
-stop_comm="$(ps -o comm= -p "$stop_pid" 2>/dev/null | xargs basename 2>/dev/null || true)"
-expect "macvm stop does not log lockf as the caller" differ "$stop_comm" "lockf"
+expect "macvm stop logs its caller, not lockf" same "$stop_pid" "$(cat "$stop_caller")"
 
 echo "vm_test: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
