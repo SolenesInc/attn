@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -362,9 +363,13 @@ func probeSession(stdin io.Writer, stdout io.Reader, dir string, awaitSignIn boo
 		stated := statedEfforts(p.config, said.Meta.AIR() != nil)
 		current := p.config.current(acpconn.CategoryModel)
 		p.efforts = startingEfforts(p.config)
+		starting, says := stated[current]
 		switch {
 		case stated == nil:
-		case slices.Equal(stated[current], p.efforts[current]):
+		case !says:
+			maps.Copy(stated, p.efforts)
+			p.efforts = stated
+		case slices.Equal(starting, p.efforts[current]):
 			p.efforts = stated
 		default:
 			logf("agent version %q states the efforts %q for its starting model %s, whose thought_level offers %q: every other model's efforts are unknown", p.version, stated[current], current, p.efforts[current])
@@ -435,19 +440,25 @@ func switchedEfforts(call caller, session string, c config) (map[string][]string
 	return efforts, nil
 }
 
-// statedEfforts are the efforts the agent states on each model option under AIR, none where an option states none, or
-// nil when the agent did not confirm AIR.
+// statedEfforts are the efforts the agent states on each model option under AIR, none where a model states none, or
+// nil when the agent did not confirm AIR or states no option's efforts. A stand-in that states none is not stated:
+// claude-agent-acp 0.115.1 states the stand-in's efforts only when it lists the model the stand-in runs.
 func statedEfforts(c config, confirmed bool) map[string][]string {
 	models := c.option(acpconn.CategoryModel)
 	if !confirmed || models == nil {
 		return nil
 	}
-	stated := map[string][]string{}
+	stated, stating := map[string][]string{}, false
 	for _, m := range models.Options {
-		stated[m.Value] = []string{}
-		if air := m.Meta.AIR(); air != nil && air.ReasoningEfforts != nil {
-			stated[m.Value] = slices.Clone(air.ReasoningEfforts.Values)
+		switch air := m.Meta.AIR(); {
+		case air != nil && air.ReasoningEfforts != nil:
+			stated[m.Value], stating = slices.Clone(air.ReasoningEfforts.Values), true
+		case m.Value != standIn:
+			stated[m.Value] = []string{}
 		}
+	}
+	if !stating {
+		return nil
 	}
 	return stated
 }

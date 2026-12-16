@@ -537,10 +537,14 @@ package's.
   option carries `_meta.jetbrains.air.reasoningEfforts.values`, from Claude
   Code's `supportedEffortLevels` (`modelReasoningEffortsMeta` in
   `src/air-extension.ts`), the stand-in `default` carries those of the
-  model it runs, a model with no efforts carries none, and the `initialize`
+  model it runs only when it finds that model among its own
+  (`defaultTarget` in `buildModelConfigOption`) and none otherwise, a model
+  with no efforts carries none, and the `initialize`
   answer confirms AIR under `_meta.jetbrains.air` `[0.115.1]`. All 16
   agreed with the sweep, which took 10.9 s. attn's probe declares AIR and
-  reads them (`EffortsInAirMeta`); chats declare nothing. When the starting
+  reads them (`EffortsInAirMeta`), takes a stand-in that carries none as
+  stating nothing, and keeps its `effort` values when it is the starting
+  model; chats declare nothing. When the starting
   model's stated efforts differ from its `effort` values, the probe keeps
   those values for the starting model alone, lists no efforts for every
   other model, and the daemon log names the harness and the agent's version.

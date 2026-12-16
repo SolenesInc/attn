@@ -225,7 +225,7 @@ func TestEachChatModelOffersTheEffortsItsAgentOffersOnIt(t *testing.T) {
 // The scripted claude-agent-acp states efforts for Opus, which its stand-in runs, that its thought_level does not offer.
 func TestClaudesStatedEffortsThatDisagreeWithItsOwnLeaveEveryOtherModelUnknown(t *testing.T) {
 	w := newWorld(t)
-	w.StateClaudeEfforts(map[string][]string{fakeagent.FakeACPDefaultRuns: {"low", "medium", "high", "max"}, "haiku": {"low"}})
+	w.StateClaudeEfforts(map[string][]string{"default": {"low", "medium", "high", "max"}, fakeagent.FakeACPDefaultRuns: {"low", "medium", "high", "max"}, "haiku": {"low"}})
 	app := w.App()
 	catalog := harnessCatalog(app, "claude", protocol.SessionKindChat, true)
 	if !catalog.Success || len(catalog.Models) != len(fakeagent.FakeACPModels) {
@@ -244,5 +244,21 @@ func TestClaudesStatedEffortsThatDisagreeWithItsOwnLeaveEveryOtherModelUnknown(t
 	logged, err := os.ReadFile(filepath.Join(w.Dir, "daemon.log"))
 	if want := `claude: agent version "" states the efforts ["low" "medium" "high" "max"] for its starting model default`; err != nil || !strings.Contains(string(logged), want) {
 		t.Fatalf("the daemon log does not say %q (%v)", want, err)
+	}
+}
+
+func TestAClaudeStandInThatStatesNoEffortsKeepsItsOwnAndEveryOtherModelKeepsWhatItStates(t *testing.T) {
+	w := newWorld(t)
+	w.StateClaudeEfforts(map[string][]string{fakeagent.FakeACPDefaultRuns: {"low", "medium", "high", "max"}, "haiku": {"low"}})
+	app := w.App()
+	catalog := harnessCatalog(app, "claude", protocol.SessionKindChat, true)
+	if !catalog.Success || len(catalog.Models) != len(fakeagent.FakeACPModels) {
+		t.Fatalf("Claude's models answered %+v", catalog)
+	}
+	want := map[string][]string{"default": fakeagent.FakeACPEfforts[1:], fakeagent.FakeACPDefaultRuns: fakeagent.FakeACPEfforts[1:], "haiku": {"low"}}
+	for _, m := range catalog.Models {
+		if m.EffortSupport != protocol.ModelCapabilitySupportSupported || !slices.Equal(m.EffortLevels, want[m.ID]) {
+			t.Errorf("%s offers %q (%s), want %q", m.ID, m.EffortLevels, m.EffortSupport, want[m.ID])
+		}
 	}
 }

@@ -687,11 +687,10 @@ func (a *scriptedACP) configOptions() []any {
 	}
 	model := func(v string) map[string]any {
 		entry := map[string]any{"value": v, "name": named(v) + " 5.5", "description": named(v) + " 5.5 · a scripted model"}
-		runs := v
 		if v == "default" {
-			entry, runs = map[string]any{"value": v, "name": "Default (recommended)", "description": named(FakeACPDefaultRuns)}, FakeACPDefaultRuns
+			entry = map[string]any{"value": v, "name": "Default (recommended)", "description": named(FakeACPDefaultRuns)}
 		}
-		if levels, ok := airEfforts()[runs]; a.air && ok {
+		if levels, ok := airEfforts()[v]; a.air && ok {
 			entry["_meta"] = map[string]any{"jetbrains": map[string]any{"air": map[string]any{"version": 1, "reasoningEfforts": map[string]any{"values": levels, "recommended": "medium"}}}}
 		}
 		return entry
@@ -792,8 +791,8 @@ func airEffortsPath() string {
 	return filepath.Join(programDir(), ScriptedACPAgentName+"-air-efforts.json")
 }
 
-// airEfforts are the efforts the scripted claude-agent-acp states for each model to an AIR client: those Kit's
-// StateClaudeEfforts wrote, or else FakeACPEfforts without the stand-in for every model, the efforts its
+// airEfforts are the efforts the scripted claude-agent-acp states for each model option to an AIR client: those Kit's
+// StateClaudeEfforts wrote, or else FakeACPEfforts without the stand-in for every option, the efforts its
 // thought_level offers on each.
 func airEfforts() map[string][]string {
 	if data, err := os.ReadFile(airEffortsPath()); err == nil {
@@ -803,7 +802,7 @@ func airEfforts() map[string][]string {
 		}
 	}
 	stated := map[string][]string{}
-	for _, m := range FakeACPModels[1:] {
+	for _, m := range FakeACPModels {
 		stated[m] = FakeACPEfforts[1:]
 	}
 	return stated
