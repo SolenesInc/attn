@@ -7,6 +7,9 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MOCK_AGENT_STATES } from './goValues.generated.mjs';
+
+export { MOCK_AGENT_STATES };
 
 export const MOCK_AGENT_CONFIG = '.attn-mock-agent.json';
 export const MOCK_MODEL_CALLS = 'mock-model-calls.json';
@@ -18,8 +21,6 @@ function resolveFixturePath(cwd, value) {
   return path.isAbsolute(value) ? value : path.join(cwd, value);
 }
 
-// Mirrors internal/statemarker.States(); the two must not drift.
-export const MOCK_AGENT_STATES = ['waiting_input', 'idle'];
 // Mirrors POLL_RETRY_MS in internal/claudemod/mod/hooks/register.tsx.
 const CLAUDE_MOD_POLL_RETRY_MS = 1000;
 const REPLYING_ACTIONS = ['reply', 'attn', 'exec'];

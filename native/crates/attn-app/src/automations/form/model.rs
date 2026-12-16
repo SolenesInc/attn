@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashSet};
 use attn_protocol::HarnessOptions;
 use serde_json::{Map, Value, json};
 
-pub(crate) const API_VERSION: &str = "attn.dev/automations/v1alpha1";
+pub(crate) const API_VERSION: &str = attn_protocol::go_values::AUTOMATION_API_VERSION;
 const REPOSITORY: &str = "Use host/owner/repository, e.g. github.com/SolenesInc/attn.";
 const BOTH_LISTS: &str = "This repository is both included and excluded.";
 const LISTED_TWICE: &str = "This repository is already listed.";

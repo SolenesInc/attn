@@ -26,18 +26,17 @@ const WASH_PREVIEWING: u8 = 46;
 const LINE: u8 = 184;
 const LINE_PREVIEWING: u8 = 255;
 
-const ID_BODY: &[u8] = b"0123456789abcdefghjkmnpqrstvwxyz";
-const ID_BODY_LEN: usize = 6;
+const ID_BODY: &[u8] = attn_protocol::go_values::ID_ALPHABET.as_bytes();
+const ID_BODY_LEN: usize = attn_protocol::go_values::ID_BODY_LEN as usize;
 const SEED: &[u8] = b"s-";
-const SESSION: &[u8] = b"ag-";
+const SESSION: &[u8] = attn_protocol::go_values::SESSION_SHORT_ID_PREFIX.as_bytes();
 const HEX: &[u8] = b"xxxxxxxx";
 const UUID: &[u8] = b"xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
 
 /// Far past the 1,711 short session ids a 220×70 screen holds. Past it, what the daemon was
 /// asked is forgotten and an id still on screen is asked about again.
 const ASKED_KEPT: usize = 20_000;
-/// Matches the daemon's `maxGardenLookupIDs` cap on a single `garden_seeds_lookup` request.
-const SEED_LOOKUP_LIMIT: usize = 200;
+const SEED_LOOKUP_LIMIT: usize = attn_protocol::go_values::MAX_GARDEN_LOOKUP_IDS as usize;
 const FIRST_SEED_REVISION: i64 = 1;
 
 /// What an id on screen names.

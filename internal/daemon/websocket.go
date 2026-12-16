@@ -310,7 +310,7 @@ const (
 	maxPTYDimValue                  = 65535
 	maxPTYPixelValue                = 65535
 	defaultWebSocketReadBytes       = protocol.MaxSocketFrameBytes
-	maxTrustedAppWebSocketReadBytes = 32 << 20
+	maxTrustedAppWebSocketReadBytes = protocol.MaxTrustedAppWebSocketReadBytes
 	ptyOutputSendWait               = 1 * time.Second
 )
 

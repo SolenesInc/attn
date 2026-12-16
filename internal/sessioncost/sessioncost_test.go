@@ -2,6 +2,7 @@ package sessioncost
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -538,6 +539,24 @@ func TestFastModeRatesAndContextTiers(t *testing.T) {
 		summary := Summarize(Ledger{key: usage}, nil)
 		if summary.CostUSD != nil || !summary.HasUnpricedUsage || !summary.Valid {
 			t.Fatalf("%s: summary = %+v, want unavailable fast price", model, summary)
+		}
+	}
+}
+
+func TestOpenAIBillingModelsCoverEveryBuiltInOpenAIRateCard(t *testing.T) {
+	seen := make(map[string]bool, len(OpenAIBillingModels))
+	for _, model := range OpenAIBillingModels {
+		if seen[model] {
+			t.Fatalf("duplicate model %q in OpenAIBillingModels", model)
+		}
+		seen[model] = true
+		if _, ok := builtInRateCards[model]; !ok {
+			t.Fatalf("OpenAIBillingModels lists %q which has no built-in rate card", model)
+		}
+	}
+	for model := range builtInRateCards {
+		if strings.HasPrefix(model, "gpt-") && !seen[model] {
+			t.Errorf("builtInRateCards has OpenAI model %q missing from OpenAIBillingModels", model)
 		}
 	}
 }

@@ -69,6 +69,27 @@ var moves = map[Verb]move{
 	},
 }
 
+type LifecycleMove struct {
+	Verb   Verb
+	To     string
+	From   []string
+	Claims bool
+}
+
+func LifecycleMoves() []LifecycleMove {
+	out := make([]LifecycleMove, 0, len(Verbs))
+	for _, verb := range Verbs {
+		m := moves[verb]
+		out = append(out, LifecycleMove{
+			Verb:   verb,
+			To:     m.to,
+			From:   slices.Clone(m.from),
+			Claims: m.claims,
+		})
+	}
+	return out
+}
+
 func Closed(status string) bool {
 	return status == StatusHarvested || status == StatusWithered
 }

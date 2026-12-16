@@ -1421,9 +1421,9 @@ fn parse<T: serde::de::DeserializeOwned>(event: &str, text: &str) -> Option<T> {
         .ok()
 }
 
-/// The largest message the daemon sends is one kitty image's pixels, which the daemon caps at
-/// 400 MiB (`maxKittyImageBytes` in `internal/ghosttyvt/kitty_png.go`) and sends as one frame.
 const DAEMON_MESSAGE_BYTES: usize = 512 * 1024 * 1024;
+const _: () =
+    assert!(DAEMON_MESSAGE_BYTES > attn_protocol::go_values::MAX_KITTY_IMAGE_BYTES as usize);
 
 fn socket_config() -> tokio_tungstenite::tungstenite::protocol::WebSocketConfig {
     tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()

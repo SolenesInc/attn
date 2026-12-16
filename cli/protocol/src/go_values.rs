@@ -58,6 +58,12 @@ pub const DOC_OP_LT: &str = "lt";
 pub const DOC_OP_LTE: &str = "lte";
 pub const DOC_OP_GT: &str = "gt";
 pub const DOC_OP_GTE: &str = "gte";
+pub const BROWSER_TILE_ID: &str = "tile-browser";
+pub const AUTOMATION_API_VERSION: &str = "attn.dev/automations/v1alpha1";
+pub const SESSION_COST_PRICE_PREFIX: &str = "session_cost.price.";
+pub const SESSION_COST_BILLED_AS_PREFIX: &str = "session_cost.billed_as.";
+pub const CODEX_AUTO_REVIEW_ALIAS: &str = "codex-auto-review";
+pub const CODEX_AUTO_REVIEW_DEFAULT: &str = "gpt-6-luna";
 
 pub const MAX_SOCKET_FRAME_BYTES: i64 = 8388608;
 pub const MODEL_CALL_LOG_NEWEST: i64 = 100;
@@ -85,6 +91,19 @@ pub const DOC_DEFAULT_LIMIT: i64 = 100;
 pub const DOC_MAX_LIMIT: i64 = 1000;
 pub const DOC_FIRST_REV: i64 = 1;
 pub const DOC_EXPECT_ABSENT: i64 = 0;
+pub const MAX_TRUSTED_APP_WS_READ_BYTES: i64 = 33554432;
+pub const MAX_KITTY_IMAGE_BYTES: i64 = 419430400;
+pub const MAX_GARDEN_LOOKUP_IDS: i64 = 200;
+pub const MAX_ICON_SVG_BYTES: i64 = 32768;
+pub const LIVE_DOC_WRITE_OUT_DELAY_MS: i64 = 700;
+pub const BINARY_FRAME_PTY_OUTPUT: i64 = 1;
+pub const BINARY_FRAME_KITTY_IMAGE: i64 = 2;
+pub const BINARY_FRAME_COURIER: i64 = 3;
+pub const BINARY_FRAME_CHAT_ROWS: i64 = 4;
+pub const KITTY_IMAGE_FORMAT_RGB: i64 = 0;
+pub const KITTY_IMAGE_FORMAT_RGBA: i64 = 1;
+pub const KITTY_IMAGE_FORMAT_GRAY_ALPHA: i64 = 2;
+pub const KITTY_IMAGE_FORMAT_GRAY: i64 = 3;
 
 pub const LINKABLE_KINDS: &[&str] = &["blocks", "part-of", "discovered-from"];
 pub const ROUTING_OVERRIDE_ENV: &[&str] = &["ATTN_DATA_DIR", "ATTN_HARNESS_DATA_DIR", "ATTN_HARNESS_NOTEBOOK_ROOT", "ATTN_SOCKET_PATH", "ATTN_DB_PATH", "ATTN_CONFIG_PATH", "ATTN_PLUGIN_DIR", "ATTN_WS_PORT"];
@@ -93,7 +112,24 @@ pub const CHECK_VERBS: &[&str] = &["add", "edit", "remove", "restore", "report",
 pub const BED_VERBS: &[&str] = &["ls", "add", "set", "rm", "assign"];
 pub const GIT_REPOSITORY_ENV: &[&str] = &["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES", "GIT_DISCOVERY_ACROSS_FILESYSTEM"];
 pub const VIEW_STORE_COMMANDS: &[&str] = &["add", "set", "toggle", "remove"];
+pub const ASK_SHELLS: &[&str] = &["sh", "bash", "zsh", "fish", "shell"];
+pub const OPENAI_BILLING_MODELS: &[&str] = &["gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-luna", "gpt-6-sol", "gpt-6-astra", "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.5", "gpt-5.4-mini", "gpt-5.3-codex", "gpt-5-codex"];
 pub const SERVER_CALLER_ENVS: &[(&str, &str)] = &[("ATTN_CODEX_SHARED_PROFILE", "CODEX_THREAD_ID"), ("ATTN_OPENCODE_PROFILE", "OPENCODE_SESSION_ID")];
+
+pub struct GardenLifecycleMove {
+    pub verb: &'static str,
+    pub to: &'static str,
+    pub from: &'static [&'static str],
+    pub claims: bool,
+}
+
+pub const GARDEN_LIFECYCLE_MOVES: &[GardenLifecycleMove] = &[
+    GardenLifecycleMove { verb: "tend", to: "growing", from: &["planted", "parked", "growing"], claims: true },
+    GardenLifecycleMove { verb: "park", to: "parked", from: &["planted", "growing"], claims: false },
+    GardenLifecycleMove { verb: "harvest", to: "harvested", from: &["planted", "growing", "parked"], claims: false },
+    GardenLifecycleMove { verb: "wither", to: "withered", from: &["planted", "growing", "parked"], claims: false },
+    GardenLifecycleMove { verb: "replant", to: "planted", from: &["harvested", "withered", "parked", "growing"], claims: false },
+];
 
 pub struct Setting {
     pub key: &'static str,

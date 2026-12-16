@@ -16,11 +16,13 @@ import (
 	"image/draw"
 	"image/png"
 	"unsafe"
+
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 const (
 	maxKittyImageDimension = 10000
-	maxKittyImageBytes     = 400 * 1024 * 1024
+	maxKittyImageBytes     = protocol.MaxKittyImageBytes
 )
 
 //export goDecodePNG

@@ -71,7 +71,7 @@ func Commands(ask protocol.Ask) []Command {
 				return ast.WalkContinue, nil
 			}
 			fields := strings.Fields(string(block.Info.Segment.Value(source)))
-			if len(fields) == 0 || !slices.Contains(shells, fields[0]) {
+			if len(fields) == 0 || !slices.Contains(CodeBlockShells, fields[0]) {
 				return ast.WalkContinue, nil
 			}
 			var code strings.Builder

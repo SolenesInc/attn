@@ -3,6 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  ROUTING_OVERRIDE_ENV as GO_ROUTING_OVERRIDE_ENV,
+  SERVER_CALLER_ENVS,
+} from './goValues.generated.mjs';
 
 const HARNESS_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -225,19 +229,11 @@ export function captureManifestPathForInstance(instance = currentHarnessInstance
   return path.join(appLocalDataDirForInstance(instance), 'debug', 'ui-automation-capture.json');
 }
 
-// An attn-hosted shell exports all six, and each one outranks the instance name:
-// miss one and the child lands in the hosting session's world, not the instance's.
 const ROUTING_OVERRIDE_ENV = [
-  'ATTN_DATA_DIR',
-  'ATTN_WS_PORT',
-  'ATTN_SOCKET_PATH',
-  'ATTN_DB_PATH',
-  'ATTN_CONFIG_PATH',
-  'ATTN_PLUGIN_DIR',
+  ...GO_ROUTING_OVERRIDE_ENV,
   'ATTN_TERMINAL_ID',
   'ATTN_SESSION_ID',
-  'ATTN_CODEX_SHARED_PROFILE',
-  'CODEX_THREAD_ID',
+  ...SERVER_CALLER_ENVS.flat(),
 ];
 
 let routingDropAnnounced = false;

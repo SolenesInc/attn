@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	browserTileID                  = "tile-browser"
+	browserTileID                  = protocol.BrowserTileID
 	browserControlDefaultTimeout   = 20 * time.Second
 	browserControlTimeoutMargin    = 5 * time.Second
 	browserControlMaxActionTimeout = 120 * time.Second

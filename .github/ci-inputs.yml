@@ -45,8 +45,10 @@ generated:
   - 'sdk/**'
   - 'test/**'
   - 'app/**'
+  - '!app/scripts/real-app-harness/goValues.generated.mjs'
   - 'mobile/**'
   - '!mobile/core/src/homeGateway/**'
+  - '!mobile/core/src/goValues.generated.ts'
   - 'lint/**'
   - '.oxlintrc.json'
 daemon:

@@ -1,5 +1,9 @@
 package livedoc
 
+import "time"
+
+const WriteOutDelay = 700 * time.Millisecond
+
 type Splice struct {
 	At  int    `json:"at"`
 	Del int    `json:"del,omitempty"`

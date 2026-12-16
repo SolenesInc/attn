@@ -14,21 +14,10 @@ use super::super::autosave::{self, Codec, PLAIN};
 use super::super::controls::refusal_beside;
 use crate::State;
 
-const PRICE_PREFIX: &str = "session_cost.price.";
+const PRICE_PREFIX: &str = attn_protocol::go_values::SESSION_COST_PRICE_PREFIX;
 const BILLED_AS: &str = "session_cost.billed_as.codex-auto-review";
-const AUTO_REVIEW_DEFAULT: &str = "gpt-6-luna";
-const BILLING_MODELS: &[&str] = &[
-    "gpt-6.1-terra",
-    "gpt-6-luna",
-    "gpt-6-sol",
-    "gpt-6-astra",
-    "gpt-5.6-luna",
-    "gpt-5.6-terra",
-    "gpt-5.6-sol",
-    "gpt-5.5",
-    "gpt-5.4-mini",
-    "gpt-5-codex",
-];
+const AUTO_REVIEW_DEFAULT: &str = attn_protocol::go_values::CODEX_AUTO_REVIEW_DEFAULT;
+const BILLING_MODELS: &[&str] = attn_protocol::go_values::OPENAI_BILLING_MODELS;
 const DEFAULT_SUFFIX: &str = " (default)";
 const BILLED_AS_SELECT: &str = "settings.price.billed-as";
 

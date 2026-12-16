@@ -17,6 +17,14 @@ const AgentMessageMaxChars = 32 * 1024
 // A 1 MiB garden body needs at most 6 MiB after JSON escaping; 8 MiB leaves room for the envelope.
 const MaxSocketFrameBytes = 8 << 20
 
+const MaxTrustedAppWebSocketReadBytes = 32 << 20
+
+const MaxKittyImageBytes = 400 * 1024 * 1024
+
+const MaxGardenLookupIDs = 200
+
+const BrowserTileID = "tile-browser"
+
 // The home made about 270 model calls an hour on 2026-11-29 (seed s-fk84w3), so 100 is the last half hour or so.
 const ModelCallLogNewest = 100
 

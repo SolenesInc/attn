@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/victorarias/attn/internal/harness/builtinfacts"
 	"golang.org/x/tools/go/packages"
 )
 
@@ -25,7 +26,14 @@ const (
 	selfDir   = "scripts/harnesslint"
 )
 
-var builtinHarnessIDs = []string{"claude", "codex", "agy", "opencode", "pi"}
+var builtinHarnessIDs = func() []string {
+	ids := builtinfacts.IDs()
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = string(id)
+	}
+	return out
+}()
 
 const adapterPackages = "/internal/harness/internal/"
 

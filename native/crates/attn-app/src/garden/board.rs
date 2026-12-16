@@ -131,8 +131,8 @@ impl Verb {
     }
 }
 
-pub(crate) fn column_of(seed: &Seed) -> Column {
-    match seed.status.as_str() {
+fn column_of_status(status: &str) -> Column {
+    match status {
         "harvested" | "withered" => Column::Closed,
         "parked" => Column::Parked,
         "growing" => Column::Growing,
@@ -140,16 +140,16 @@ pub(crate) fn column_of(seed: &Seed) -> Column {
     }
 }
 
-/// The verbs that move a seed in `status` into `target`: the garden's lifecycle table
-/// (internal/garden/lifecycle.go) read from the board's side.
+pub(crate) fn column_of(seed: &Seed) -> Column {
+    column_of_status(&seed.status)
+}
+
 pub(crate) fn legal_verbs(status: &str, target: Column) -> Vec<Verb> {
-    let open = matches!(status, "planted" | "growing" | "parked");
-    match target {
-        Column::Closed if open => vec![Verb::Harvest, Verb::Wither],
-        Column::Parked if matches!(status, "planted" | "growing") => vec![Verb::Park],
-        Column::Ready if status != "planted" => vec![Verb::Replant],
-        _ => Vec::new(),
-    }
+    attn_protocol::go_values::GARDEN_LIFECYCLE_MOVES
+        .iter()
+        .filter(|m| !m.claims && column_of_status(m.to) == target && m.from.contains(&status))
+        .filter_map(|m| Verb::named(m.verb))
+        .collect()
 }
 
 /// The verbs a card offers on its own; the menu and the drag read the same table.

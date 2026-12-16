@@ -1,3 +1,4 @@
+import { ASK_SHELLS } from '../goValues.generated'
 import { decodeNamedCharacterReference } from 'decode-named-character-reference'
 import type { Code, Nodes, Root } from 'mdast'
 import type { Part } from './ask'
@@ -97,7 +98,7 @@ export type DiagramView =
   | { readonly status: 'rendered'; readonly svg: string; readonly width: number }
   | { readonly status: 'failed'; readonly message: string }
 
-export const SHELLS = new Set(['sh', 'bash', 'zsh', 'fish', 'shell'])
+export const SHELLS = new Set<string>(ASK_SHELLS)
 
 const shellBlocks = (markdown: string): ReadonlyArray<Code> => {
   const found: Array<Code> = []

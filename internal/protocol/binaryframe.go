@@ -3,6 +3,7 @@ package protocol
 import (
 	"encoding/binary"
 	"fmt"
+	"slices"
 )
 
 const BinaryFrameTypePtyOutput byte = 0x01
@@ -40,6 +41,10 @@ func KittyImageFormatName(code byte) (string, bool) {
 		return "", false
 	}
 	return kittyImageFormatNames[code], true
+}
+
+func KittyImageFormatNames() []string {
+	return slices.Clone(kittyImageFormatNames[:])
 }
 
 func EncodeKittyImageFrame(terminalID TerminalID, imageID uint32, generation uint64, width, height uint32, format byte, pixels []byte) ([]byte, error) {

@@ -15,7 +15,7 @@ import (
 const (
 	defaultGardenPageLimit = 50
 	maxGardenPageLimit     = 200
-	maxGardenLookupIDs     = 200
+	maxGardenLookupIDs     = protocol.MaxGardenLookupIDs
 	maxGardenParentHops    = 32
 )
 

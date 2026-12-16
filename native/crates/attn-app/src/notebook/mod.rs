@@ -39,8 +39,7 @@ use crate::opener::NOTEBOOK_ROOT;
 use crate::requests::Refused;
 use crate::shell::Layer;
 
-/// How long after the last keystroke an edit saves itself.
-const AUTOSAVE_S: f64 = 0.7;
+const AUTOSAVE_S: f64 = attn_protocol::go_values::LIVE_DOC_WRITE_OUT_DELAY_MS as f64 / 1000.0;
 /// How long "Saved" shows after a save.
 const SAVED_S: f64 = 2.5;
 /// The share of the desktop a new editor tile takes.

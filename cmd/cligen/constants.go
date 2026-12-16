@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/victorarias/attn/internal/ask"
+	"github.com/victorarias/attn/internal/automation"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/docstore"
@@ -14,8 +15,10 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/builtinfacts"
 	"github.com/victorarias/attn/internal/inbox"
+	"github.com/victorarias/attn/internal/livedoc"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/sessioncost"
 	"github.com/victorarias/attn/internal/sessionref"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/shortid"
@@ -86,6 +89,12 @@ func writeConstants(out *strings.Builder) {
 		{"DOC_OP_LTE", string(docstore.OpLte)},
 		{"DOC_OP_GT", string(docstore.OpGt)},
 		{"DOC_OP_GTE", string(docstore.OpGte)},
+		{"BROWSER_TILE_ID", protocol.BrowserTileID},
+		{"AUTOMATION_API_VERSION", automation.APIVersion},
+		{"SESSION_COST_PRICE_PREFIX", sessioncost.SessionCostPricePrefix},
+		{"SESSION_COST_BILLED_AS_PREFIX", sessioncost.SessionCostBilledAsPrefix},
+		{"CODEX_AUTO_REVIEW_ALIAS", sessioncost.CodexAutoReviewAlias},
+		{"CODEX_AUTO_REVIEW_DEFAULT", sessioncost.DefaultBilledAs(sessioncost.CodexAutoReviewAlias)},
 	} {
 		fmt.Fprintf(out, "pub const %s: &str = %s;\n", c.rust, rustString(c.value))
 	}
@@ -117,6 +126,19 @@ func writeConstants(out *strings.Builder) {
 		{"DOC_MAX_LIMIT", docstore.MaxLimit},
 		{"DOC_FIRST_REV", docstore.FirstRev},
 		{"DOC_EXPECT_ABSENT", docstore.ExpectAbsent},
+		{"MAX_TRUSTED_APP_WS_READ_BYTES", protocol.MaxTrustedAppWebSocketReadBytes},
+		{"MAX_KITTY_IMAGE_BYTES", protocol.MaxKittyImageBytes},
+		{"MAX_GARDEN_LOOKUP_IDS", protocol.MaxGardenLookupIDs},
+		{"MAX_ICON_SVG_BYTES", crew.MaxIconSVGBytes},
+		{"LIVE_DOC_WRITE_OUT_DELAY_MS", livedoc.WriteOutDelay.Milliseconds()},
+		{"BINARY_FRAME_PTY_OUTPUT", int64(protocol.BinaryFrameTypePtyOutput)},
+		{"BINARY_FRAME_KITTY_IMAGE", int64(protocol.BinaryFrameTypeKittyImage)},
+		{"BINARY_FRAME_COURIER", int64(protocol.BinaryFrameTypeCourier)},
+		{"BINARY_FRAME_CHAT_ROWS", int64(protocol.BinaryFrameTypeChatRows)},
+		{"KITTY_IMAGE_FORMAT_RGB", int64(protocol.KittyImageFormatCodeRGB)},
+		{"KITTY_IMAGE_FORMAT_RGBA", int64(protocol.KittyImageFormatCodeRGBA)},
+		{"KITTY_IMAGE_FORMAT_GRAY_ALPHA", int64(protocol.KittyImageFormatCodeGrayAlpha)},
+		{"KITTY_IMAGE_FORMAT_GRAY", int64(protocol.KittyImageFormatCodeGray)},
 	} {
 		fmt.Fprintf(out, "pub const %s: i64 = %d;\n", c.rust, c.value)
 	}
@@ -137,6 +159,8 @@ func writeConstants(out *strings.Builder) {
 		{"BED_VERBS", garden.BedVerbs},
 		{"GIT_REPOSITORY_ENV", attngit.RepositoryEnv},
 		{"VIEW_STORE_COMMANDS", storeCommands},
+		{"ASK_SHELLS", ask.CodeBlockShells},
+		{"OPENAI_BILLING_MODELS", sessioncost.OpenAIBillingModels},
 	} {
 		items := make([]string, len(c.value))
 		for i, item := range c.value {
@@ -149,7 +173,16 @@ func writeConstants(out *strings.Builder) {
 		callers = append(callers, "("+rustString(c.Scope)+", "+rustString(c.Conversation)+")")
 	}
 	fmt.Fprintf(out, "pub const SERVER_CALLER_ENVS: &[(&str, &str)] = &[%s];\n", strings.Join(callers, ", "))
-	out.WriteByte('\n')
+	out.WriteString("\npub struct GardenLifecycleMove {\n    pub verb: &'static str,\n    pub to: &'static str,\n    pub from: &'static [&'static str],\n    pub claims: bool,\n}\n\npub const GARDEN_LIFECYCLE_MOVES: &[GardenLifecycleMove] = &[\n")
+	for _, move := range garden.LifecycleMoves() {
+		from := make([]string, len(move.From))
+		for i, status := range move.From {
+			from[i] = rustString(status)
+		}
+		fmt.Fprintf(out, "    GardenLifecycleMove { verb: %s, to: %s, from: &[%s], claims: %t },\n",
+			rustString(string(move.Verb)), rustString(move.To), strings.Join(from, ", "), move.Claims)
+	}
+	out.WriteString("];\n\n")
 }
 
 func writeSettings(out *strings.Builder) {

@@ -25,10 +25,14 @@ pub enum KittyFormat {
     Gray,
 }
 
-const PTY_OUTPUT: u8 = 0x01;
-const KITTY_IMAGE: u8 = 0x02;
-const COURIER: u8 = 0x03;
-const CHAT_ROWS: u8 = 0x04;
+const PTY_OUTPUT: u8 = attn_protocol::go_values::BINARY_FRAME_PTY_OUTPUT as u8;
+const KITTY_IMAGE: u8 = attn_protocol::go_values::BINARY_FRAME_KITTY_IMAGE as u8;
+const COURIER: u8 = attn_protocol::go_values::BINARY_FRAME_COURIER as u8;
+const CHAT_ROWS: u8 = attn_protocol::go_values::BINARY_FRAME_CHAT_ROWS as u8;
+const KITTY_FORMAT_RGB: u8 = attn_protocol::go_values::KITTY_IMAGE_FORMAT_RGB as u8;
+const KITTY_FORMAT_RGBA: u8 = attn_protocol::go_values::KITTY_IMAGE_FORMAT_RGBA as u8;
+const KITTY_FORMAT_GRAY_ALPHA: u8 = attn_protocol::go_values::KITTY_IMAGE_FORMAT_GRAY_ALPHA as u8;
+const KITTY_FORMAT_GRAY: u8 = attn_protocol::go_values::KITTY_IMAGE_FORMAT_GRAY as u8;
 const KITTY_FIELDS: usize = 4 + 8 + 4 + 4 + 1;
 
 impl Frame {
@@ -71,10 +75,10 @@ impl Frame {
                 }
                 let be32 = |at: usize| u32::from_be_bytes(rest[at..at + 4].try_into().unwrap());
                 let format = match rest[20] {
-                    0 => KittyFormat::Rgb,
-                    1 => KittyFormat::Rgba,
-                    2 => KittyFormat::GrayAlpha,
-                    3 => KittyFormat::Gray,
+                    KITTY_FORMAT_RGB => KittyFormat::Rgb,
+                    KITTY_FORMAT_RGBA => KittyFormat::Rgba,
+                    KITTY_FORMAT_GRAY_ALPHA => KittyFormat::GrayAlpha,
+                    KITTY_FORMAT_GRAY => KittyFormat::Gray,
                     code => return Err(format!("a kitty image with unknown pixel format {code}")),
                 };
                 Ok(Frame::KittyImage {

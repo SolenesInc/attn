@@ -14,6 +14,8 @@ protocol_outputs=(
   internal/protocol/homegateway/version.go
   mobile/core/src/homeGateway/generated.ts
   mobile/core/src/homeGateway/version.ts
+  mobile/core/src/goValues.generated.ts
+  app/scripts/real-app-harness/goValues.generated.mjs
   cli/protocol/src/generated.rs
   cli/protocol/src/go_values.rs
   cli/protocol/src/view_parts.rs

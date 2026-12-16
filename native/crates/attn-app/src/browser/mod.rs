@@ -36,12 +36,11 @@ use crate::requests::Answer;
 use crate::requests::Refused;
 
 pub(crate) const KIND: &str = "browser";
-/// The id of a desktop's one browser tile, as the daemon names it (`internal/daemon/browser.go`).
-const TILE_ID: &str = "tile-browser";
+const TILE_ID: &str = attn_protocol::go_values::BROWSER_TILE_ID;
 
-/// The daemon reads at most 32 MiB from the app (`maxTrustedAppWebSocketReadBytes` in
-/// `internal/daemon/websocket.go`); a result past this says so instead of ending the connection.
 const MAX_RESULT_BYTES: usize = 24 * 1024 * 1024;
+const _: () =
+    assert!(MAX_RESULT_BYTES < attn_protocol::go_values::MAX_TRUSTED_APP_WS_READ_BYTES as usize);
 /// How often a `wait_for` asks the page again, and how long it waits when the agent gives no
 /// timeout.
 const WAIT_PROBE_SECS: f64 = 0.05;

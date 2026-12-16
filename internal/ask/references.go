@@ -31,9 +31,7 @@ var (
 	webURL = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`) })
 )
 
-// shells are the code block languages the app (native asks/commands.rs) and the phone (attn-phone-core
-// asks/markdown) offer to run.
-var shells = []string{"sh", "bash", "zsh", "fish", "shell"}
+var CodeBlockShells = []string{"sh", "bash", "zsh", "fish", "shell"}
 
 // References lists the files markdown's links name and the folders named after a code block's language, in
 // reading order. A link or a code block that names a machine is on that machine; any other local link is on
@@ -66,7 +64,7 @@ func References(markdown string, machines []machinename.Machine, place Place) ([
 			}
 			fields := strings.Fields(string(n.Info.Segment.Value(source)))
 			line := lineAt(n.Info.Segment.Start)
-			shell := len(fields) > 0 && slices.Contains(shells, fields[0])
+			shell := len(fields) > 0 && slices.Contains(CodeBlockShells, fields[0])
 			if len(fields) < 2 || webURL().MatchString(fields[1]) {
 				if shell {
 					refused = &document.LineError{Line: line, Message: unplaced(fields[0], machines, place)}

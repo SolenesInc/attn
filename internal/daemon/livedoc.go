@@ -23,9 +23,7 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-// liveDocWriteOutDelay is the app's autosave delay (AUTOSAVE_S in notebook/mod.rs), so the file trails
-// the last op as it trailed the last keystroke before live documents.
-const LiveDocWriteOutDelay = 700 * time.Millisecond
+const LiveDocWriteOutDelay = livedoc.WriteOutDelay
 
 const LiveDocWriteOutTimer stepclock.Name = "live-doc-write-out"
 

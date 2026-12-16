@@ -4,7 +4,7 @@
 use attn_protocol::Ask;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
-const SHELLS: [&str; 5] = ["sh", "bash", "zsh", "fish", "shell"];
+const SHELLS: &[&str] = attn_protocol::go_values::ASK_SHELLS;
 
 /// Fences the reader draws as a diff, which it leaves out of its count of code blocks; it reads
 /// a fence's first word, up to a space or a comma, in any case.

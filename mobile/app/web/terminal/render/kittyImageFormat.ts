@@ -1,9 +1,8 @@
-// Pixel layouts of a stored kitty image, indexed by wire code, mirroring
-// kittyImageFormatNames in internal/protocol/binaryframe.go.
+import { KITTY_IMAGE_FORMAT_NAMES } from 'attn-phone-core/goValues.generated'
 
-export type KittyPixelFormat = 'rgb' | 'rgba' | 'gray_alpha' | 'gray'
+export type KittyPixelFormat = (typeof KITTY_IMAGE_FORMAT_NAMES)[number]
 
-const FORMATS_BY_CODE: readonly KittyPixelFormat[] = ['rgb', 'rgba', 'gray_alpha', 'gray']
+const FORMATS_BY_CODE: readonly KittyPixelFormat[] = KITTY_IMAGE_FORMAT_NAMES
 
 export const KITTY_FORMAT_BYTES_PER_PIXEL: Readonly<Record<KittyPixelFormat, number>> = {
   rgb: 3,
