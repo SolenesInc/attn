@@ -827,3 +827,44 @@ func unplaceClosingSession(tx *sql.Tx, now string, id protocol.SessionID) error 
 	_, err := tx.Exec(`RELEASE unplace_closing_session`)
 	return err
 }
+
+// SessionDirectoryUse is the latest time any session of a host, open or closed, was seen, active or closed in a
+// directory.
+type SessionDirectoryUse struct {
+	Directory, Host string
+	LastAt          time.Time
+}
+
+// SessionDirectoryUses lists, for every directory a session of this store ever ran in, when one was last there.
+func (s *Store) SessionDirectoryUses() ([]SessionDirectoryUse, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.db == nil {
+		var uses []SessionDirectoryUse
+		for _, session := range s.sessions {
+			seen, _ := time.Parse(time.RFC3339, session.LastSeen)
+			uses = append(uses, SessionDirectoryUse{Directory: session.Directory, Host: protocol.Deref(session.Host), LastAt: seen})
+		}
+		return uses, nil
+	}
+	rows, err := s.db.Query(`SELECT directory, host, MAX(last_seen), MAX(closed_at), MAX(activity_at) FROM sessions_with_runtime GROUP BY directory, host`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var uses []SessionDirectoryUse
+	for rows.Next() {
+		var use SessionDirectoryUse
+		var seen, closed, active sql.NullString
+		if err := rows.Scan(&use.Directory, &use.Host, &seen, &closed, &active); err != nil {
+			return nil, err
+		}
+		for _, stamp := range []sql.NullString{seen, closed, active} {
+			if at, err := time.Parse(time.RFC3339Nano, stamp.String); err == nil && at.After(use.LastAt) {
+				use.LastAt = at
+			}
+		}
+		uses = append(uses, use)
+	}
+	return uses, rows.Err()
+}

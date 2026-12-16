@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "2a10d233d11a";
+pub const PROTOCOL_VERSION: &str = "7e5527a1d073";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -11972,6 +11972,8 @@ pub struct Response {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_refresh_result: Option<WorktreeRefreshResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_removal_preview: Option<WorktreeRemovalPreview>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_sweep_log_result: Option<WorktreeSweepLogResult>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -18211,6 +18213,23 @@ impl WorktreeRefreshResultEvent {
         }
     }
 }
+pub type WorktreeRemovalAction = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeRemovalDecision {
+    pub action: WorktreeRemovalAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eligible_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_use_at: Option<String>,
+    pub main_repo: String,
+    pub path: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub reasons: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reclaimable_bytes: Option<i64>,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorktreeRemovalPlan {
     pub keep_branch: bool,
@@ -18233,6 +18252,35 @@ impl WorktreeRemovalPrepareMessage {
             ..Self::default()
         }
     }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeRemovalPreview {
+    #[serde(deserialize_with = "null_as_default")]
+    pub decisions: Vec<WorktreeRemovalDecision>,
+    pub idle_days: i64,
+    pub low_space_bytes: i64,
+    pub recent_floor_days: i64,
+    #[serde(deserialize_with = "null_as_default")]
+    pub volumes: Vec<WorktreeRemovalVolume>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeRemovalPreviewMessage {
+    pub cmd: String,
+}
+
+impl WorktreeRemovalPreviewMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "worktree_removal_preview".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeRemovalVolume {
+    pub free_bytes: i64,
+    pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorktreeRemovedMessage {

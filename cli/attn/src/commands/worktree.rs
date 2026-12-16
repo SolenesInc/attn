@@ -6,8 +6,8 @@ use attn::go::flag::{Flag, FlagDefault, FlagSet};
 use attn::go::time::Time;
 use attn_protocol::{
     DeleteWorktreeMessage, Worktree, WorktreeKeepMessage, WorktreeKeepResult, WorktreeListMessage,
-    WorktreeListResult, WorktreeRefreshMessage, WorktreeRefreshResult, WorktreeSweepLogMessage,
-    WorktreeSweepLogResult,
+    WorktreeListResult, WorktreeRefreshMessage, WorktreeRefreshResult, WorktreeRemovalPreview,
+    WorktreeRemovalPreviewMessage, WorktreeSweepLogMessage, WorktreeSweepLogResult,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -18,6 +18,7 @@ const USAGE: &str = r"usage: attn worktree list [--repo <path>] [--limit <n>] [-
        attn worktree delete <path>
        attn worktree log [--repo <path>] [--limit <n>] [--json]
        attn worktree refresh
+       attn worktree preview [--json]
 
   list      every worktree of every tracked repository, with why the sweep kept it
   keep      pin a worktree so the sweep never reclaims it
@@ -25,6 +26,7 @@ const USAGE: &str = r"usage: attn worktree list [--repo <path>] [--limit <n>] [-
   delete    remove a clean worktree now; reopening its session puts it back
   log       what the sweep removed, newest first
   refresh   ask the daemon to refresh worktree state now instead of on its tick
+  preview   what an idle or low-space cleanup would remove now, and what keeps the rest; changes nothing
 ";
 
 const DEFAULT_LIMIT: i64 = 20;
@@ -41,7 +43,7 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let rest = &args[1..];
     if matches!(
         verb,
-        "list" | "keep" | "unkeep" | "delete" | "log" | "refresh"
+        "list" | "keep" | "unkeep" | "delete" | "log" | "refresh" | "preview"
     ) {
         run.path = format!("worktree {verb}");
     }
@@ -52,6 +54,7 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         "delete" => delete(run, rest),
         "log" => log(run, rest),
         "refresh" => refresh(run),
+        "preview" => preview(run, rest),
         "-h" | "--help" | "help" => {
             print_stdout(USAGE);
             Ok(())
@@ -364,6 +367,79 @@ fn refresh(run: &mut Run<'_>) -> Result<(), Stop> {
         "refreshing worktree state in the background; `attn worktree list` shows the result\n",
     );
     Ok(())
+}
+
+fn preview(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
+    let mut flags = FlagSet::new(
+        "worktree preview",
+        &[Flag {
+            name: "json",
+            default: FlagDefault::Bool(false),
+            usage: "print the raw result",
+        }],
+    );
+    parse_or_exit(run, &mut flags, args)?;
+    super::warn_if_stale(run.paths);
+    let reply = client(run)
+        .call_field(
+            &WorktreeRemovalPreviewMessage::new(),
+            "worktree_removal_preview",
+            "daemon returned no preview",
+        )
+        .map_err(|error| failed(run, &error))?;
+    if flags.bool("json") {
+        return print_reply_field(&reply, &["worktree_removal_preview"])
+            .map_err(|error| failed(run, &error));
+    }
+    let preview: WorktreeRemovalPreview = reply
+        .value("worktree_removal_preview")
+        .map_err(|error| failed(run, &error))?;
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "idle window {} days; below {} free, work idle over {} days goes early",
+        preview.idle_days,
+        gigabytes(preview.low_space_bytes),
+        preview.recent_floor_days
+    );
+    for volume in &preview.volumes {
+        let _ = writeln!(
+            out,
+            "{} free on the volume of {}",
+            gigabytes(volume.free_bytes),
+            volume.path
+        );
+    }
+    if preview.decisions.is_empty() {
+        out.push_str("attn tracks no worktrees\n");
+        print_stdout(&out);
+        return Ok(());
+    }
+    out.push('\n');
+    let mut rows = vec![
+        ["ACTION", "WORKTREE", "BRANCH", "FREES", "WHY"]
+            .map(String::from)
+            .to_vec(),
+    ];
+    for decision in &preview.decisions {
+        rows.push(vec![
+            decision.action.clone(),
+            decision.path.clone(),
+            decision.branch.clone().unwrap_or_default(),
+            decision
+                .reclaimable_bytes
+                .map_or_else(String::new, gigabytes),
+            decision.reasons.join("; "),
+        ]);
+    }
+    out.push_str(&format_table(&rows));
+    print_stdout(&out);
+    Ok(())
+}
+
+fn gigabytes(bytes: i64) -> String {
+    let tenths = (bytes + 50_000_000) / 100_000_000;
+    format!("{}.{} GB", tenths / 10, tenths % 10)
 }
 
 pub fn format_table(rows: &[Vec<String>]) -> String {

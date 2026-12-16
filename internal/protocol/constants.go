@@ -239,6 +239,7 @@ const (
 	CmdWorktreeList               = "worktree_list"
 	CmdWorktreeKeep               = "worktree_keep"
 	CmdWorktreeSweepLog           = "worktree_sweep_log"
+	CmdWorktreeRemovalPreview     = "worktree_removal_preview"
 	CmdWorktreeRefresh            = "worktree_refresh"
 	CmdGetSettings                = "get_settings"
 	CmdSetSetting                 = "set_setting"

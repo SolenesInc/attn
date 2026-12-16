@@ -711,11 +711,11 @@ func unsavedOnDisk(root string, ignored []string, saved ...[]treeEntry) ([]strin
 	return reasons, nil
 }
 
-var gitOperationMarkers = []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "BISECT_START", "rebase-merge", "rebase-apply", "sequencer", "AUTO_MERGE", "MERGE_MSG", "SQUASH_MSG"}
+var gitOperationMarkers = []string{"MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "BISECT_START", "rebase-merge", "rebase-apply", "sequencer", "MERGE_MSG", "SQUASH_MSG"}
 
 const DelegationOwnerFile = "attn-delegation-owner"
 
-var disposableWorktreeFiles = []string{"gitdir", "commondir", "HEAD", "index", "ORIG_HEAD", "FETCH_HEAD", "COMMIT_EDITMSG", DelegationOwnerFile}
+var disposableWorktreeFiles = []string{"gitdir", "commondir", "HEAD", "index", "ORIG_HEAD", "FETCH_HEAD", "COMMIT_EDITMSG", "AUTO_MERGE", "fsmonitor--daemon", "fsmonitor--daemon.ipc", DelegationOwnerFile}
 
 func inspectWorktreeGitDir(ctx context.Context, c *Client, gitDir string) (map[string]string, []string, error) {
 	entries, err := os.ReadDir(gitDir)

@@ -55,6 +55,17 @@ func (c *Client) WorktreeSweepLog(mainRepo string, limit int) (*protocol.Worktre
 	return resp.WorktreeSweepLogResult, nil
 }
 
+func (c *Client) WorktreeRemovalPreview() (*protocol.WorktreeRemovalPreview, error) {
+	resp, err := c.send(protocol.WorktreeRemovalPreviewMessage{Cmd: protocol.CmdWorktreeRemovalPreview})
+	if err != nil {
+		return nil, err
+	}
+	if resp.WorktreeRemovalPreview == nil {
+		return nil, errors.New("daemon returned no preview")
+	}
+	return resp.WorktreeRemovalPreview, nil
+}
+
 func (c *Client) WorktreeRefresh() (*protocol.WorktreeRefreshResult, error) {
 	resp, err := c.send(protocol.WorktreeRefreshMessage{Cmd: protocol.CmdWorktreeRefresh})
 	if err != nil {

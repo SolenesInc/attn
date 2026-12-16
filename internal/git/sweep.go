@@ -69,8 +69,8 @@ func (c *Client) WorktreeDirtyCount(ctx context.Context, path string) (int, erro
 	return len(strings.Split(trimmed, "\n")), nil
 }
 
-// Unsaved is what a worktree holds beyond its commits: changed or untracked entries, and its ignored entries
-// sorted by SortIgnored.
+// Unsaved is what a worktree holds beyond its commits: changed or untracked entries, and, when there are none, its
+// ignored entries sorted by SortIgnored.
 type Unsaved struct {
 	Changed int
 	Ignored IgnoredEntries
@@ -79,7 +79,7 @@ type Unsaved struct {
 // UnsavedFiles reads what a worktree holds beyond its commits, listing an untracked or ignored directory once.
 func (c *Client) UnsavedFiles(ctx context.Context, path string) (Unsaved, error) {
 	root := CanonicalizePath(path)
-	status, err := c.Output(ctx, OpStatus, root, "status", "--porcelain", "--untracked-files=normal")
+	status, err := c.outputWithEnv(ctx, OpStatus, root, map[string]string{"GIT_OPTIONAL_LOCKS": "0"}, nil, "status", "--porcelain", "--untracked-files=normal")
 	if err != nil {
 		return Unsaved{}, err
 	}
@@ -89,12 +89,57 @@ func (c *Client) UnsavedFiles(ctx context.Context, path string) (Unsaved, error)
 			unsaved.Changed++
 		}
 	}
+	if unsaved.Changed > 0 {
+		return unsaved, nil
+	}
 	ignored, err := c.Output(ctx, OpStatus, root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
 	if err != nil {
 		return Unsaved{}, err
 	}
 	unsaved.Ignored = SortIgnored(root, splitNUL(ignored), nil)
 	return unsaved, nil
+}
+
+// WorktreeSetup is what a linked worktree's own Git directory says without changing anything: when the worktree was
+// added, when Git last wrote its index or HEAD reflog, which Git operations are under way in it, and since when each
+// of its locks has been held.
+type WorktreeSetup struct {
+	AddedAt  time.Time
+	GitUsed  time.Time
+	Underway []string
+	Locks    map[string]time.Time
+}
+
+// ReadWorktreeSetup reads the Git directory of the linked worktree at path.
+func (c *Client) ReadWorktreeSetup(ctx context.Context, path string) (WorktreeSetup, error) {
+	out, err := c.Output(ctx, OpMetadata, CanonicalizePath(path), "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return WorktreeSetup{}, err
+	}
+	gitDir := strings.TrimSpace(string(out))
+	var setup WorktreeSetup
+	if info, err := os.Stat(filepath.Join(gitDir, "commondir")); err == nil {
+		setup.AddedAt = info.ModTime()
+	}
+	for _, written := range []string{"index", "HEAD", "logs/HEAD"} {
+		if info, err := os.Stat(filepath.Join(gitDir, written)); err == nil && info.ModTime().After(setup.GitUsed) {
+			setup.GitUsed = info.ModTime()
+		}
+	}
+	for _, marker := range gitOperationMarkers {
+		if _, err := os.Lstat(filepath.Join(gitDir, marker)); err == nil {
+			setup.Underway = append(setup.Underway, marker)
+		}
+	}
+	for _, lock := range []string{"index.lock", "HEAD.lock"} {
+		if info, err := os.Lstat(filepath.Join(gitDir, lock)); err == nil {
+			if setup.Locks == nil {
+				setup.Locks = map[string]time.Time{}
+			}
+			setup.Locks[lock] = info.ModTime()
+		}
+	}
+	return setup, nil
 }
 
 func (c *Client) IsAncestor(ctx context.Context, repoDir, commit, base string) (bool, error) {
@@ -231,4 +276,10 @@ func NewestTreeModTimeContext(ctx context.Context, path string) (time.Time, erro
 		}
 	}
 	return newest, nil
+}
+
+// StopFileWatcher stops the fsmonitor daemon Git runs for the worktree at path.
+func (c *Client) StopFileWatcher(ctx context.Context, path string) error {
+	_, err := c.Output(ctx, OpWorktree, path, "fsmonitor--daemon", "stop")
+	return err
 }

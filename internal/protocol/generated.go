@@ -13396,6 +13396,10 @@ type Response struct {
 	// "worktree_refresh_result".
 	WorktreeRefreshResult *WorktreeRefreshResult `json:"worktree_refresh_result,omitempty,omitzero"`
 
+	// WorktreeRemovalPreview corresponds to the JSON schema field
+	// "worktree_removal_preview".
+	WorktreeRemovalPreview *WorktreeRemovalPreview `json:"worktree_removal_preview,omitempty,omitzero"`
+
 	// WorktreeSweepLogResult corresponds to the JSON schema field
 	// "worktree_sweep_log_result".
 	WorktreeSweepLogResult *WorktreeSweepLogResult `json:"worktree_sweep_log_result,omitempty,omitzero"`
@@ -21010,6 +21014,38 @@ type WorktreeRefreshResultEvent struct {
 	Success bool `json:"success"`
 }
 
+type WorktreeRemovalAction string
+
+const WorktreeRemovalActionIdle WorktreeRemovalAction = "idle"
+const WorktreeRemovalActionKeep WorktreeRemovalAction = "keep"
+const WorktreeRemovalActionLowSpace WorktreeRemovalAction = "low_space"
+
+type WorktreeRemovalDecision struct {
+	// Action corresponds to the JSON schema field "action".
+	Action WorktreeRemovalAction `json:"action"`
+
+	// Branch corresponds to the JSON schema field "branch".
+	Branch *string `json:"branch,omitempty,omitzero"`
+
+	// EligibleAt corresponds to the JSON schema field "eligible_at".
+	EligibleAt *string `json:"eligible_at,omitempty,omitzero"`
+
+	// LastUseAt corresponds to the JSON schema field "last_use_at".
+	LastUseAt *string `json:"last_use_at,omitempty,omitzero"`
+
+	// MainRepo corresponds to the JSON schema field "main_repo".
+	MainRepo string `json:"main_repo"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Reasons corresponds to the JSON schema field "reasons".
+	Reasons []string `json:"reasons"`
+
+	// ReclaimableBytes corresponds to the JSON schema field "reclaimable_bytes".
+	ReclaimableBytes *int `json:"reclaimable_bytes,omitempty,omitzero"`
+}
+
 type WorktreeRemovalPlan struct {
 	// KeepBranch corresponds to the JSON schema field "keep_branch".
 	KeepBranch bool `json:"keep_branch"`
@@ -21027,6 +21063,36 @@ type WorktreeRemovalPrepareMessage struct {
 
 	// MainRepo corresponds to the JSON schema field "main_repo".
 	MainRepo string `json:"main_repo"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type WorktreeRemovalPreview struct {
+	// Decisions corresponds to the JSON schema field "decisions".
+	Decisions []WorktreeRemovalDecision `json:"decisions"`
+
+	// IdleDays corresponds to the JSON schema field "idle_days".
+	IdleDays int `json:"idle_days"`
+
+	// LowSpaceBytes corresponds to the JSON schema field "low_space_bytes".
+	LowSpaceBytes int `json:"low_space_bytes"`
+
+	// RecentFloorDays corresponds to the JSON schema field "recent_floor_days".
+	RecentFloorDays int `json:"recent_floor_days"`
+
+	// Volumes corresponds to the JSON schema field "volumes".
+	Volumes []WorktreeRemovalVolume `json:"volumes"`
+}
+
+type WorktreeRemovalPreviewMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+}
+
+type WorktreeRemovalVolume struct {
+	// FreeBytes corresponds to the JSON schema field "free_bytes".
+	FreeBytes int `json:"free_bytes"`
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`

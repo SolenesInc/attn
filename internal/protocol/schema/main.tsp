@@ -2514,6 +2514,47 @@ model WorktreeSweepLogResult {
   omitted: int32;
 }
 
+// What an idle or low-space cleanup would do to each tracked worktree now, and
+// why it keeps the rest. Reading it changes nothing.
+@extension("x-on", #{ here: true })
+model WorktreeRemovalPreviewMessage {
+  cmd: "worktree_removal_preview";
+}
+
+model WorktreeRemovalPreview {
+  decisions: WorktreeRemovalDecision[];
+  volumes: WorktreeRemovalVolume[];
+  idle_days: int32;
+  // Work used this recently stays even while its volume is low on space.
+  recent_floor_days: int32;
+  // A volume with less free space than this is low on space.
+  low_space_bytes: safeint;
+}
+
+enum WorktreeRemovalAction {
+  keep,
+  idle,
+  low_space,
+}
+
+model WorktreeRemovalDecision {
+  path: string;
+  main_repo: string;
+  branch?: string;
+  action: WorktreeRemovalAction;
+  reasons: string[];
+  last_use_at?: string; // ISO timestamp
+  // While kept only for its age, when the idle window ends.
+  eligible_at?: string; // ISO timestamp
+  // Disk space removing it frees, measured only for a worktree that would go.
+  reclaimable_bytes?: safeint;
+}
+
+model WorktreeRemovalVolume {
+  path: string;
+  free_bytes: safeint;
+}
+
 // Ask for a refresh now instead of waiting for the tick. Returns as soon as the
 // pass is queued; the rows update through worktree_state_changed.
 @extension("x-on", #{ here: true })
@@ -9528,6 +9569,7 @@ model Response {
   worktree_keep_result?: WorktreeKeepResult;
   worktree_sweep_log_result?: WorktreeSweepLogResult;
   worktree_refresh_result?: WorktreeRefreshResult;
+  worktree_removal_preview?: WorktreeRemovalPreview;
   ask_open_result?: Ask;
   ask_amend_result?: Ask;
   session_list_result?: SessionListResult;

@@ -37,8 +37,10 @@ const (
 	MemoryCritical MemoryLevel = "critical"
 )
 
+// Disk is one volume. Folders lists every folder asked about that lies on it; Path is the first of them.
 type Disk struct {
 	Path        string
+	Folders     []string
 	Free, Total uint64
 }
 
@@ -214,7 +216,7 @@ func (s *Sampler) readDisks(ctx context.Context, folders []string) ([]Disk, erro
 
 func (thisMachine) disks(folders []string) []Disk {
 	out := []Disk{}
-	seen := map[unix.Fsid]bool{}
+	seen := map[unix.Fsid]int{}
 	for _, folder := range folders {
 		if folder == "" {
 			continue
@@ -223,12 +225,13 @@ func (thisMachine) disks(folders []string) []Disk {
 		if err := unix.Statfs(folder, &st); err != nil {
 			continue
 		}
-		if seen[st.Fsid] {
+		if at, ok := seen[st.Fsid]; ok {
+			out[at].Folders = append(out[at].Folders, folder)
 			continue
 		}
-		seen[st.Fsid] = true
+		seen[st.Fsid] = len(out)
 		size := uint64(st.Bsize)
-		out = append(out, Disk{Path: folder, Free: uint64(st.Bavail) * size, Total: uint64(st.Blocks) * size})
+		out = append(out, Disk{Path: folder, Folders: []string{folder}, Free: uint64(st.Bavail) * size, Total: uint64(st.Blocks) * size})
 	}
 	return out
 }

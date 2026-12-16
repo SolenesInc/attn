@@ -109,6 +109,10 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 	}
 	crashpoint.At(pausepoint.SavedCheckoutRecorded)
 	pausepoint.At(pausepoint.SavedCheckoutRecorded)
+	if failure := d.clearWorktreeOfProcesses(protection, wt.Path); failure != nil {
+		d.releaseUnusedGeneration(protection.Context(), row, saved)
+		return failure
+	}
 	if _, err := Call[struct{}](protection.Context(), d.router(), protocol.WorktreeRemovedMessage{Cmd: protocol.CmdWorktreeRemoved, Path: wt.Path}); err != nil {
 		d.releaseUnusedGeneration(protection.Context(), row, saved)
 		return &removalFailure{err: fmt.Errorf("kept %s: closing its sessions failed: %w", wt.Path, err), unclassified: true}
@@ -130,6 +134,39 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 		return &removalFailure{err: fmt.Errorf("worktree %s was removed, but recording its saved generation failed: %w", wt.Path, err), unclassified: true}
 	}
 	return d.finalizeDeletedWorktree(protection, wt, plan.Seeds, opts)
+}
+
+func (d *Daemon) clearWorktreeOfProcesses(protection worktreeCleanupProtection, path string) *removalFailure {
+	_, automatic := protection.(automaticWorktreeCleanupProtection)
+	local := localMachine()
+	processes, err := localProcessPaths(local)
+	if err != nil {
+		if automatic {
+			return keptCheckout(path, "the processes working in it could not be read: %v", err)
+		}
+		return nil
+	}
+	root := local.normalize(path)
+	watched := false
+	for _, process := range processes {
+		switch {
+		case !process.worksInside(root):
+		case process.gitFileWatcher:
+			watched = true
+		case automatic:
+			return keptCheckout(path, "%s (pid %d) works inside it", process.Name, process.PID)
+		}
+	}
+	if !watched {
+		return nil
+	}
+	err = d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+		return client.StopFileWatcher(ctx, path)
+	})
+	if err != nil {
+		return keptCheckout(path, "stopping git's file watcher in it failed: %v", err)
+	}
+	return nil
 }
 
 func keptIgnoredSummary(kept []string) string {

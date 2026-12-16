@@ -39,13 +39,17 @@ var installedDirs = []installedDir{
 
 var systemLitter = []string{".DS_Store"}
 
+var bazelWorkspaceFiles = []string{"MODULE.bazel", "WORKSPACE.bazel", "WORKSPACE"}
+
 // SortIgnored applies attn's one rule for which ignored entries of the checkout at root a removal may drop. A
-// directory counts only as a whole: one that carries a valid CACHEDIR.TAG, or an install directory such as
-// node_modules or a Python venv whose package manager left its state file inside and whose manifest sits beside it
-// unignored. A symlink counts only as the link, and only under an install or build directory's name with its
-// manifest beside it; its target is never read. A folder that mixes such output with anything else is listed as one
-// ignored entry under its own name, so it is kept. An empty directory holds nothing to lose. A file in vouched,
-// which a plugin's restore copies back, is replaceable too while its source outside root holds the same bytes.
+// directory counts only as a whole: one that carries a valid CACHEDIR.TAG, along with anything inside it; an install
+// directory such as node_modules or a Python venv whose package manager left its state file inside and whose manifest
+// sits beside it unignored; a pnpm workspace member's node_modules whose workspace root holds that state; or a
+// __pycache__ holding only compiled Python. A symlink counts only as the link, and only under an install or build
+// directory's name with its manifest beside it, or as a bazel- link beside a Bazel workspace file; its target is
+// never read. A folder that mixes such output with anything else is listed as one ignored entry under its own name,
+// so it is kept. An empty directory holds nothing to lose. A file in vouched, which a plugin's restore copies back,
+// is replaceable too while its source outside root holds the same bytes.
 func SortIgnored(root string, ignored []string, vouched []Vouched) IgnoredEntries {
 	ignoredSet := make(map[string]bool, len(ignored))
 	for _, entry := range ignored {
@@ -77,6 +81,11 @@ func replaceableIgnored(root, entry string, ignored map[string]bool) bool {
 		return false
 	}
 	dir, name := path.Split(rel)
+	for at := path.Dir(rel); at != "." && at != "/"; at = path.Dir(at) {
+		if hasCacheDirTag(filepath.Join(root, filepath.FromSlash(at))) {
+			return true
+		}
+	}
 	manifestBeside := func(manifests []string) bool {
 		for _, manifest := range manifests {
 			beside := path.Join(dir, manifest)
@@ -103,10 +112,14 @@ func replaceableIgnored(root, entry string, ignored map[string]bool) bool {
 				return true
 			}
 		}
-		return false
+		return strings.HasPrefix(name, "bazel-") && manifestBeside(bazelWorkspaceFiles)
 	case !info.IsDir():
 		return false
 	case hasCacheDirTag(full), isEmptyDir(full):
+		return true
+	case name == "__pycache__":
+		return holdsOnlyCompiledPython(full)
+	case name == "node_modules" && manifestBeside([]string{"package.json"}) && inPnpmWorkspace(root, dir, ignored):
 		return true
 	}
 	for _, installed := range installedDirs {
@@ -186,6 +199,37 @@ func regularFileBytes(path string) ([]byte, error) {
 		return nil, fmt.Errorf("%s is not a regular file", path)
 	}
 	return os.ReadFile(path)
+}
+
+func holdsOnlyCompiledPython(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() || path.Ext(entry.Name()) != ".pyc" {
+			return false
+		}
+	}
+	return true
+}
+
+func inPnpmWorkspace(root, dir string, ignored map[string]bool) bool {
+	for at := path.Clean(dir); ; at = path.Dir(at) {
+		workspace := path.Join(at, "pnpm-workspace.yaml")
+		state := path.Join(at, "node_modules", ".modules.yaml")
+		if !ignored[workspace] && isRegularFile(filepath.Join(root, filepath.FromSlash(workspace))) && isRegularFile(filepath.Join(root, filepath.FromSlash(state))) {
+			return true
+		}
+		if at == "." || at == "/" {
+			return false
+		}
+	}
+}
+
+func isRegularFile(name string) bool {
+	info, err := os.Lstat(name)
+	return err == nil && info.Mode().IsRegular()
 }
 
 func isEmptyDir(dir string) bool {

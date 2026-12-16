@@ -370,6 +370,48 @@ func TestSaveCheckoutRefusesStateItCannotReproduce(t *testing.T) {
 	}
 }
 
+func TestSaveCheckoutLeavesOutWhatGitLeavesBehindOrRunsBeside(t *testing.T) {
+	cases := []struct {
+		name    string
+		prepare func(fx *checkoutFixture, gitDir string)
+		refusal string
+	}{
+		{name: "AUTO_MERGE a finished merge left", prepare: func(fx *checkoutFixture, gitDir string) {
+			fx.write(gitDir, "AUTO_MERGE", fx.git(fx.wt, "rev-parse", "HEAD^{tree}"))
+		}},
+		{name: "file watcher state", prepare: func(fx *checkoutFixture, gitDir string) {
+			fx.write(gitDir, "fsmonitor--daemon/cookies/1-2", "")
+			fx.write(gitDir, "fsmonitor--daemon.ipc", "")
+		}},
+		{name: "AUTO_MERGE beside a rebase under way", prepare: func(fx *checkoutFixture, gitDir string) {
+			fx.write(gitDir, "AUTO_MERGE", fx.git(fx.wt, "rev-parse", "HEAD^{tree}"))
+			fx.write(gitDir, "REBASE_HEAD", fx.git(fx.wt, "rev-parse", "HEAD"))
+		}, refusal: "a Git operation is in progress (REBASE_HEAD)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newCheckoutFixture(t)
+			tc.prepare(fx, strings.TrimSpace(fx.git(fx.wt, "rev-parse", "--absolute-git-dir")))
+			ctx := context.Background()
+			c := NewClient()
+			saved, err := c.SaveCheckout(ctx, fx.wt, "refs/attn/worktrees/g1", "")
+			if tc.refusal != "" {
+				refuses(t, err, tc.refusal)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := c.RemoveSavedCheckout(ctx, saved); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.RestoreSavedCheckout(ctx, fx.main, saved); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestSaveCheckoutRefusesMainCheckoutAndExistingRef(t *testing.T) {
 	fx := newCheckoutFixture(t)
 	c := NewClient()
@@ -542,6 +584,46 @@ func TestRemoveSavedCheckoutDropsOnlyWhatABuildRecreates(t *testing.T) {
 				fx.t.Fatal(err)
 			}
 		}, dropped: []string{"node_modules"}},
+		{name: "bazel convenience links beside the workspace file", ignore: "/bazel-*\n", setup: func(fx *checkoutFixture, outside string) {
+			fx.write(fx.wt, "MODULE.bazel", "module(name = \"shop\")")
+			fx.write(outside, "execroot/shop/bazel-out/app", "binary")
+			for _, link := range []string{"bazel-bin", "bazel-out", "bazel-testlogs", "bazel-shop"} {
+				if err := os.Symlink(filepath.Join(outside, "execroot/shop"), filepath.Join(fx.wt, link)); err != nil {
+					fx.t.Fatal(err)
+				}
+			}
+		}, dropped: []string{"bazel-bin", "bazel-out", "bazel-testlogs", "bazel-shop"}},
+		{name: "bazel link with no workspace file", ignore: "/bazel-*\n", setup: func(fx *checkoutFixture, outside string) {
+			fx.write(outside, "notes", "x")
+			if err := os.Symlink(filepath.Join(outside, "notes"), filepath.Join(fx.wt, "bazel-notes")); err != nil {
+				fx.t.Fatal(err)
+			}
+		}, kept: "ignored bazel-notes is not disposable"},
+		{name: "pnpm workspace member install and compiled python", ignore: "node_modules/\n__pycache__/\n", setup: func(fx *checkoutFixture, _ string) {
+			fx.write(fx.wt, "pnpm-workspace.yaml", "packages: ['services/*']")
+			fx.write(fx.wt, "package.json", "{}")
+			fx.write(fx.wt, "node_modules/.modules.yaml", "x")
+			fx.write(fx.wt, "services/auth/package.json", "{}")
+			fx.write(fx.wt, "tools/lint.py", "pass")
+			fx.write(fx.wt, "services/auth/node_modules/left-pad/index.js", "x")
+			fx.write(fx.wt, "tools/__pycache__/lint.cpython-312.pyc", "x")
+		}, dropped: []string{"node_modules", "services/auth/node_modules", "tools/__pycache__"}},
+		{name: "member install outside any pnpm workspace", ignore: "node_modules/\n", setup: func(fx *checkoutFixture, _ string) {
+			fx.write(fx.wt, "package.json", "{}")
+			fx.write(fx.wt, "node_modules/.modules.yaml", "x")
+			fx.write(fx.wt, "services/auth/package.json", "{}")
+			fx.write(fx.wt, "services/auth/node_modules/left-pad/index.js", "x")
+		}, kept: "ignored services/auth/node_modules/ is not disposable"},
+		{name: "pycache holding a note", ignore: "__pycache__/\n", setup: func(fx *checkoutFixture, _ string) {
+			fx.write(fx.wt, "tools/lint.py", "pass")
+			fx.write(fx.wt, "tools/__pycache__/lint.cpython-312.pyc", "x")
+			fx.write(fx.wt, "tools/__pycache__/notes.txt", "mine")
+		}, kept: "ignored tools/__pycache__/ is not disposable"},
+		{name: "cache that ignores itself", ignore: "", setup: func(fx *checkoutFixture, _ string) {
+			fx.write(fx.wt, ".ruff_cache/.gitignore", "*\n")
+			fx.write(fx.wt, ".ruff_cache/CACHEDIR.TAG", tag)
+			fx.write(fx.wt, ".ruff_cache/0.17.0/12345", "x")
+		}, dropped: []string{".ruff_cache/0.17.0", ".ruff_cache/CACHEDIR.TAG"}},
 		{name: "private env file", ignore: ".env\n", setup: func(fx *checkoutFixture, _ string) {
 			fx.write(fx.wt, ".env", "TOKEN=only-copy")
 		}, kept: "ignored .env is not disposable"},

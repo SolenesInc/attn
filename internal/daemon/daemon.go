@@ -3248,6 +3248,8 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 		d.handleWorktreeKeep(conn, msg.(*protocol.WorktreeKeepMessage))
 	case protocol.CmdWorktreeSweepLog:
 		d.handleWorktreeSweepLog(conn, msg.(*protocol.WorktreeSweepLogMessage))
+	case protocol.CmdWorktreeRemovalPreview:
+		d.handleWorktreeRemovalPreview(conn, msg.(*protocol.WorktreeRemovalPreviewMessage))
 	case protocol.CmdWorktreeRefresh:
 		d.handleWorktreeRefresh(conn, msg.(*protocol.WorktreeRefreshMessage))
 	default:
