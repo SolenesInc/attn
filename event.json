@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Ordinary valid SVGs are refused: currentColor, and a paint reference defined after its use",
+  "at": "2026-12-16T13:42:16.051Z",
+  "detail": "Commit 1cca6183a (seed s-5eam5z), reported by review-main pass 83 reviewer s-521jmx, confirmed by a fresh verifier.\n\ninternal/crew/icon_svg.go:165. oksvg returns style errors even in IgnoreErrorMode.\nTrigger: (a) fill or stroke=\"currentColor\", as Lucide and Feather style icons use: \"cannot read color string currentcolor\"; (b) a gradient whose <defs> follows the shape that uses fill=\"url(#id)\": \"cannot read color string url(#id)\".\nFix needs: resolve currentColor to a concrete color, and accept a paint reference defined later (or refuse with a message that says what to change). Add wire cases for both.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/crew/icon_svg.go",
+    "line": 165
+  },
+  "culprit": "1cca6183a7cd9ac1c27b000b38e47999157deaa5"
+}
