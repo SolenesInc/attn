@@ -1,0 +1,1 @@
+A saved worktree in a repository (or user config) with `index.sparse=true` but no sparse checkout can be reopened again. Restore ran `git sparse-checkout reapply`, which fails there, so every reopen failed; it now runs only when the worktree is sparse.
