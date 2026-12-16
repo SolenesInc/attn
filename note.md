@@ -1,0 +1,1 @@
+Outpost worktree-recreate test is green again: since 8f07c89df a stale worktree whose local branch still holds the session's folder comes back through plain `reopen`, and the test now expects that while still proving the path, branch, conversation and cost return.

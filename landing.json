@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "d55c419bfbda8afa4851f9ef59677a0fae50079d",
+  "head": "2a604c308fca32e7f046b17e6110ca9923037b41",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 34.781,
+    "ranOn": "90bfb34137e94c5dab06391c337c3fd48c1ca1b8"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAPluginHarnessThatAsksForAgentToolsLaunchesWithItsTerminalsEndpoint",
+    "owner": "s-jtx41m"
+  },
+  "fixesBugs": [
+    "c30fb0b"
+  ],
+  "recordings": []
+}
