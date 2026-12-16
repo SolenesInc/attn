@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Words sent as a chat switches harness reach the old harness",
+  "at": "2026-12-16T17:29:34.762Z",
+  "fixesBug": "305fb9e23165c0be65508ffea39f68761cdab2d4"
+}
