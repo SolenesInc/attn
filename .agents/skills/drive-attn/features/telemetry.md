@@ -13,20 +13,20 @@ the machine. Vents live in the same section. See
 
 ## Sub-features
 
-- `recording`: `analytics.enabled` turns recording on for the home and its outposts. It is off by default.
+- `recording`: `analytics.enabled` turns recording on for the home and its outposts (off by default).
 - `streams`: `bus`, `app`, `cli`, `sample` and `run` records, redacted before they are stored, and `vent` records the user sends.
 - `outbox`: the records kept 7 days (30 days for unsent records while sharing is on), listed newest first by stream in **Settings → Analytics**, exactly as stored.
-- `sharing`: an upload every 5 minutes, and once when sharing turns on. A refusal shows with its limit.
+- `sharing`: uploads every 5 minutes and once when turned on, showing any refusal with its limit.
 - `forget-install`: delete what the server holds and start a new install.
 - `clear-record`: delete the local outbox and dismissed vents.
-- `ingest`: attn-ingest, the service that receives uploads (`cmd/attn-ingest`, `docs/internal/attn-ingest.md`).
+- `ingest`: attn-ingest, the service that receives uploaded telemetry batches.
 
 ## How to get to it
 
 ### People
 
 - **Settings → Analytics**, `settings.nav.analytics`: the "Usage analytics" switch, `settings.feature.analytics.enabled`, in its page head (`native/crates/attn-app/src/settings/controls.rs`). Opening the settings dialog is in [settings.md](settings.md). The command palette's `feature-analytics.enabled` ("Turn on Usage analytics", "Turn off Usage analytics" while it is on; a search-only command) flips it too.
-- **Settings → Analytics** (`native/crates/attn-app/src/settings/analytics/view.rs`): the "Usage analytics" switch in the page head, with the page dimmed while it is off, then the strip (Sharing, Vents, Kept here, and Outposts when there are any, naming the unreachable ones), the lists Vents, All records, `bus`, `app`, `cli`, `sample` and `run`, and the inspector, which shows a record's JSON under "Exactly as stored". Keys: `[` and `]` switch lists, `j` and `k` or the arrows move, Enter expands a burst of records from the same second, `c` copies a record's JSON, `r` refreshes, `u` undoes a vent's triage, `m` opens Machine settings.
+- **Settings → Analytics** (`native/crates/attn-app/src/settings/analytics/view.rs`): dimmed while recording is off, with the summary strip (Sharing, Vents, Kept here, and Outposts naming any unreachable ones), the lists Vents, All records, `bus`, `app`, `cli`, `sample` and `run`, and the inspector showing each record's JSON under "Exactly as stored". Keys: `[` and `]` switch lists, `j` and `k` or the arrows move, Enter expands a burst from the same second, `c` copies a record's JSON, `r` refreshes, `u` undoes a vent's triage, `m` opens Machine settings.
 - Machine settings, `settings.analytics.machine`: "Share with attn's maintainers" (Enable or Disable, then "Delete from server" after sharing ran), "Send vents", "Tool vents", Forget this install and Clear the local record.
 - Their own shell: `attn settings set analytics.enabled|analytics.sharing_enabled|analytics.share_vents|analytics.tool_vents true|false` and `attn settings get` (`cli/attn/src/commands/settings/`).
 
@@ -36,8 +36,9 @@ The Chief's onboarding prompt (`internal/prompts/content/skills/attn/references/
 
 ### Triggers
 
-- While recording, the daemon mirrors every event bus fact except `vent.*` and `session.cost.changed` into the outbox (`internal/daemon/analytics_mirror.go`); each run's tokens and cost reach the outbox in its `run` record instead. The daemon also records app actions (`internal/daemon/analytics_records.go`). Each `attn` command sends one `cli` record as the command exits (`cmd/attnd/analytics.go`). The record is named by the command path, and the daemon adds who ran the command. Socket requests write no record. Every 20 minutes the daemon takes a resource sample: memory by process role (itself, its PTY processes, each connected app and the WebKit processes its browser tiles run, found from the `app_pid` in the app's `client_hello`) and its workload (`internal/daemon/analytics_samples.go`, `internal/diag/process_memory*.go`, `internal/diag/webcontent_split_darwin.go`). For a connected app it also sends `app_performance_request`, and the app's link thread answers with its CPU time and main-window frames since the last answer (`native/crates/attn-client/src/performance.rs`), which the sample keeps as the `app` entry's `performance`. The link measures only while `analytics.enabled`, as `initial_state` and `settings_updated` give it, is on, so turning recording on starts a fresh measurement, and losing the connection drops what was measured until the next `initial_state` says whether to record (`native/crates/attn-client/src/link.rs`). At each start with recording on, it records one `daemon_start` record that says how the previous run ended (`internal/daemon/daemon_run.go`). `attn daemon stop` and a replacing `attn daemon ensure` leave the stop note it reads, `<data-dir>/daemon-stop.json` (`internal/daemonctl/stop_note.go`), and the daemon keeps its own run in `<data-dir>/daemon-run.json`. When an agent's run ends, the daemon writes one `run` record after its next transcript read (`internal/sessionmonitor/runs.go`, `internal/daemon/analytics_runs.go`).
-- While sharing, the daemon uploads every 5 minutes and once when sharing turns on (`internal/daemon/analytics_ship.go`). It uploads to the URL in `ATTN_ANALYTICS_INGEST_URL` from the daemon's environment. Without that variable, the default instance on the default data folder uploads to `https://attn-telemetry.caketroll.cloud`, and every other instance to `http://127.0.0.1:1`, where nothing listens (`config.AnalyticsIngestURL`). The Share row in Machine settings says where uploads go, and why an instance other than production uploads nowhere. `wsctl request --json '{"cmd":"get_analytics_status","request_id":"s"}' --event get_analytics_status_result` prints the same from the daemon (`ingest_url`, `ingest_off_reason`), with the last refusal.
+- While recording, the daemon writes redacted outbox records for event bus facts other than `vent.*` and `session.cost.changed` (`internal/daemon/analytics_mirror.go`), app actions (`internal/daemon/analytics_records.go`), each `attn` command outcome on exit (`cmd/attnd/analytics.go`), and each ended agent run (`internal/daemon/analytics_runs.go`).
+- Every 20 minutes while recording, the daemon records a resource sample of memory by process role, workload, and any connected app's CPU time and frame metrics since the last sample or recording/connection start (`internal/daemon/analytics_samples.go`). At each start with recording on, it records one `daemon_start` record classifying how the previous run ended (`internal/daemon/daemon_run.go`).
+- While sharing, the daemon uploads every 5 minutes and once when sharing turns on (`internal/daemon/analytics_ship.go`) to `ATTN_ANALYTICS_INGEST_URL`, defaulting to `https://attn-telemetry.caketroll.cloud` on the default instance and `http://127.0.0.1:1` (nowhere) on every other instance. Machine settings and `wsctl request --json '{"cmd":"get_analytics_status","request_id":"s"}' --event get_analytics_status_result` report `ingest_url`, `ingest_off_reason`, and the last refusal.
 - Records older than 7 days leave the outbox. While sharing is on, records not yet sent wait up to 30 days.
 
 ## Driving it
@@ -77,7 +78,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/settings/analytics.rs`, `native/crates/attn-app/tests/wire/app_actions.rs`, `native/crates/attn-app/tests/wire/connection.rs` (a failed start), `internal/daemon/analytics_wire_test.go`, `internal/daemon/analytics_mirror_wire_test.go`, `internal/daemon/analytics_ship_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/settings/analytics.rs`, `native/crates/attn-app/tests/wire/app_actions.rs`, `native/crates/attn-app/tests/wire/connection.rs`, `internal/daemon/analytics_wire_test.go`, `internal/daemon/analytics_mirror_wire_test.go`, `internal/daemon/analytics_ship_wire_test.go`.
 - Stack: `cmd/attnd/analytics_outpost_stack_test.go`, `cmd/attnd/daemon_runs_stack_test.go`, `internal/daemon/analytics_mirror_stack_test.go`, `cmd/attn-ingest/ingest_stack_test.go`.
 - Kernel: `internal/analytics/redact_test.go`, `internal/daemon/daemon_run_test.go`.
 

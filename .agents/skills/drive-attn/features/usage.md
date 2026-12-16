@@ -13,7 +13,7 @@ the session compacts at a token budget they choose.
 - `usage-badge`: the tile header's badge: dollars when priced, `*` when part of it has no price, tokens when nothing is priced.
 - `usage-receipt`: totals per model with each one's tokens and cost, from the badge or the palette.
 - `ledger-usage`: the same usage on each ledger row and in `attn session show`.
-- `context-cap`: cap a Claude Code or Codex session's context window. The agent relaunches to compact at the cap.
+- `context-cap`: cap a Claude Code or Codex session's context window, relaunching the agent to compact at the cap.
 - `prices`: price overrides per model, and which model a usage is billed as.
 - `background-caps`: context window caps for the chief and for background model tasks.
 
@@ -34,7 +34,7 @@ the session compacts at a token budget they choose.
 
 ### Triggers
 
-- As a harness writes its transcript, attn adds each new turn's usage to the session, native subagents included. The first change after a quiet spell reaches the badge at once; while the agent keeps working, the badge catches up at most once every 30 s (`sessionmonitor.CostFactWindow`). When a price setting changes, attn prices the usage again and the badge shows it at once (`internal/daemon/session_cost.go`).
+- As a harness writes its transcript, attn adds each new turn's usage to the session, native subagents included; the first change after a quiet spell reaches the badge at once and ongoing updates catch up at most every 30 s, while price changes reprice and update the badge immediately (`internal/daemon/session_cost.go`).
 - When a session's cap is set or cleared, the daemon relaunches the session's agent with the new compaction window (`internal/daemon/session_context_cap.go`).
 
 ## Driving it
@@ -45,7 +45,7 @@ Preconditions:
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-usage.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - Make an agent folder with `U=$(mktemp -d /tmp/drive-attn-usage-agent.XXXX) && echo "export U=$U" >> $DRIVE_ENV`, and save `{"version": 1, "resumable": true, "turns": [{"includes": "Measure", "actions": [{"type": "reply", "text": "Measured."}]}]}` as `$U/.attn-mock-agent.json`.
 - Start the agent and put it on screen: run `wsctl add-session --cwd $U --agent claude --label usage-agent --id usage-agent --place`, then `bridge press '{"target":{"key":"sidebar.session.usage-agent"}}'`.
-- `<pane>` is the `pane_id` of the pane whose `session_id` is `usage-agent` in `bridge state '{"of":"desktops"}'`, and `<terminal>` its `runtime_id`. `<P>` is the proof folder's path written out.
+- `<pane>` is the `pane_id` of the tile whose `session_id` is `usage-agent` in `bridge state '{"of":"desktops"}'`, and `<terminal>` its `runtime_id`. `<P>` is the proof folder's path written out.
 
 - **Measure one turn.** Press `terminal.<terminal>`, `bridge type '{"text":"Measure this session"}'` and press `Enter`. Wait for `waiting_input` in `./attn agent list`. Re-read `./attn session show usage-agent` until it prints `usage      2095 tokens, some usage has no price`: the mock reports its model as `mock-agent-1`, which has no price.
 - **The badge.** `bridge wait '{"target":{"role":"button","name":"Session usage 2.1k tokens, some usage has no price"}}'` answers with the key `tile.<pane>.usage`.
@@ -61,7 +61,7 @@ Preconditions:
 ## Contexts
 
 - **Durability across restarts**: usage is kept per session and survives every restart, and an upgrade carries over what an earlier version measured. A resumed conversation counts only the usage after the resume, so nothing is counted twice.
-- **Linux**: the palette is `mod+alt+k`, Settings `mod+shift+,` and the ledger `mod+alt+l`, where macOS has `mod+shift+k`, `mod+,` and `mod+shift+l`.
+- **Linux**: `ui.commandPalette` is Ctrl+Alt+K, `ui.openSettings` is Ctrl+Shift+,, and opening the ledger is Ctrl+Alt+L, where macOS has ⌘⇧K, ⌘, and ⌘⇧L.
 - **Profiles**: prices are settings and apply across all profiles. Each session's usage stays with it in its profile's ledger.
 - **Performance and idle cost**: `internal/sessionmonitor/cost_bench_test.go` and `internal/transcript/parser_bench_test.go` measure reading usage from transcripts.
 - **Harnesses**: attn reads Claude Code's usage from each assistant message. It reads Codex's usage from the Codex token counts together with the tier and the context length. Only Claude Code and Codex agents take a context cap. attn refuses a cap on a shell session, and it refuses a cap value outside the allowed range.
@@ -70,7 +70,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/tile_header.rs` (the badge and breakdown), `native/crates/attn-app/tests/wire/palette.rs` (the context cap dialog), `native/crates/attn-app/tests/wire/settings/background.rs` (the headless cap), `internal/daemon/session_cost_wire_test.go`, `internal/daemon/session_cost_forks_wire_test.go`, `internal/daemon/session_usage_wire_test.go`, `internal/daemon/codex_usage_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/tile_header.rs`, `native/crates/attn-app/tests/wire/palette.rs`, `native/crates/attn-app/tests/wire/settings/background.rs`, `internal/daemon/session_cost_wire_test.go`, `internal/daemon/session_cost_forks_wire_test.go`, `internal/daemon/session_usage_wire_test.go`, `internal/daemon/codex_usage_wire_test.go`.
 - Kernel: `internal/sessioncost/*_test.go`, `internal/transcript/usage_test.go`, `internal/transcript/usage_sources_test.go`.
 
 ## Gotchas

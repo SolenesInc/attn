@@ -1,41 +1,47 @@
 # Model calls
 
-A paired program calls a model through attn: it sends its own instructions
-and input, and gets the model's text answer, with no tool that reaches outside
-the call and no memory of other calls. attn supplies the harness's sign-in and,
-for what the call leaves out, the harness and model the user chose. While model calls are in use, attn
-keeps one `claude` started and waiting, the model call spare, so a call waits
-only for the model. Attn Lens refines dictation this way. attn's own tasks, such as session titles and the attention supervisor, are model calls too, and the model call log lists them all with their task and cost.
+A paired program calls a model through attn by sending instructions and input
+and receiving a tool-free text answer with no memory of other calls. attn
+supplies the harness sign-in and default harness and model. While model calls
+are in use, attn keeps one warm `claude` spare waiting so calls wait only for
+the model. Attn Lens refines dictation this way, and attn's own background tasks
+(such as session titles and the attention supervisor) are logged as model calls
+too, with task and cost.
 
 ## Sub-features
 
-- `model-call`: `attn model call --token-stdin` reads the token, then one JSON request, and prints one JSON line with `harness`, `model`, `text` and `model_ms`.
-- `model-call-target`: a call may name a `harness`, and a `tier` or a `model`. What it leaves out comes from `model_calls.agent` (empty: `new_session_agent`) and `model_calls.model` (empty: the standard tier). A tier resolves through the harness's model tiers, with a fallback per tier when discovery fails.
-- `model-call-limit`: `limit_ms` is required. Past it, the line has `error` and `limit_ms`, and the command exits 1. Stopping the command ends the call and its process.
-- `model-call-refusals`: tier and model both named, an unknown tier, an empty `input`, a harness that is not installed, a ninth call while eight run, headless tasks off, and a token attn does not know, each one line on stderr and exit 1.
-- `model-call-spare`: one `claude` with stream-json input and no tools, started while a sender is paired, headless tasks are on, the default harness is Claude, and the user was present or a call arrived within 4 hours. A call takes it, and attn starts the next one at once.
-- `model-call-codex`: a Codex call runs as one ephemeral, tool-free conversation on the sender's profile's shared Codex app-server while that server runs, and cold through `codex exec` otherwise. attn starts no Codex process for it.
-- `model-call-log`: one daemon log line per call, `model call: sender=... purpose=... harness=... model=... spare=... took=... model_ms=... tokens_in=... tokens_out=... cost_usd=... outcome=...`, with no instructions, input or answer.
-- `model-log`: `attn model log [--since <duration>] [--task <task>] [--sender <name>] [--profile <name|id>] [--json]` lists the profile's newest 100 calls (`protocol.ModelCallLogNewest`) from the `model_calls` table, or with `--since` every call of that stretch (`window_ms` on the wire, applied by the daemon in the query), newest first; a table of exactly 100 rows ends with a stderr line naming `--since`. Each row has `at`, `task`, `sender` and `purpose` (paired-sender calls only), `session_id` (the session a task's call was about), `harness`, `model`, `took_ms`, `model_ms` (absent when not reported), `tokens_in`, `tokens_out`, `cost_usd` (absent when unpriced), `usd_source` (`reported`, `priced`, `unpriced`), `outcome` (`answered`, `failed`, `limit`, `stopped`). The table's COST shows `~` before a priced cost and `-` for none. One row per call that ran, written when it ends; refused calls have none. Rows older than 30 days are pruned hourly (`model_call_log_prune`), and deleting the profile deletes its rows.
-- `model-call-tasks`: every call through the headless entry point (`d.headless`, `internal/daemon/headless.go`) and every call the attention supervisor makes to a model of the home's brout routing list is a row too, with its `task`: `classifier`, `paired-sender` (a paired program's call), `session-title`, `session-activity`, `attention-supervisor` (harness `brout`), `session-instructions`, `editor-refine` (a markdown refinement). A call whose harness reports no USD, such as Codex or a routed model that reports none, is priced with `sessioncost.Price` and the `session_cost.price.<model>` overrides. Each row also writes one `model_call` record to the `run` analytics stream, and an `attention_verdict` record carries its calls' summed tokens and cost.
-- `model-call-report`: an outpost sends each call it makes (titles, Codex session instructions) to the home as `model_call_report` with a report id; the home keeps one row per id, however often the report arrives.
-- `model-costs`: `attn model costs [--days <n>] [--profile <name|id>] [--json]` and Settings → Agents → **Costs** answer `model_costs` (`internal/daemon/model_costs.go`), which sums the `model_calls` rows of the last `days` (1 to 30, default 7 on both) by task, and a paired sender's by purpose, costliest first: calls, tokens in and out, `cost_usd` over the calls with a cost, and `has_unpriced_usage` when some have none (`*` after the cost on the page and in the table). While `attention_supervisor` is on, the answer also has `notice_runs`, the `notice_runs` rows of that stretch: runs, agents (distinct sessions), tokens and cost; off, it has none. The page is in the nav only while `attention_supervisor` is on, reads once when it shows and again when its stretch changes, and moves to Agents and models when the flag goes off under it.
-- `notice-runs`: each agent run that the attention supervisor's notices alone started (`started_by` `supervisor` in the `run` analytics record) is a row of the home's `notice_runs` table: its session, end, tokens and cost, with no cost when its model is unpriced. The link to the verdict that sent the notice is in the `run` analytics record. Rows are pruned with the model call log (`model_call_log_prune`), and deleting the profile deletes its rows. A run ends on its session's machine, so an outpost sends its notice runs as `notice_run_report` with a report id, and the home keeps one row per id.
+- `model-call`: paired programs invoke a tool-free model call over stdin/stdout JSON with `attn model call --token-stdin` and receive harness, model, text, and timing.
+- `model-call-target`: callers may pick a harness and a tier or model, falling back to `model_calls.agent`, `new_session_agent`, `model_calls.model`, or the standard tier.
+- `model-call-limit`: every call requires a `limit_ms` timeout; exceeding it or stopping the command ends the call and its process.
+- `model-call-refusals`: invalid inputs, conflicting tier/model, unknown tokens, unavailable harnesses, concurrency limits, or disabled headless tasks fail cleanly on stderr.
+- `model-call-spare`: keep one warm, tool-free Claude process waiting while a sender is paired and recently active so calls avoid startup latency.
+- `model-call-codex`: run Codex model calls as ephemeral tool-free conversations on the profile's shared app-server when running, or cold otherwise.
+- `model-call-log`: write one summary line per call to the daemon log with caller, model, timing, tokens, cost, and outcome, omitting all prompt and response text.
+- `model-log`: inspect a profile's recent model calls (retained 30 days) with `attn model log`, filtering by time window, task, or paired sender.
+- `model-call-tasks`: record attn's own background model calls (classifier, titles, activity, attention supervisor, session instructions, editor refinement) alongside paired-sender calls, pricing unpriced harnesses.
+- `model-call-report`: outposts report their local model calls to the home so all profile calls appear once in the home's log.
+- `model-costs`: summarize model call usage and costs by task and purpose over 1–30 days via `attn model costs` and Settings → Agents → **Costs**.
+- `notice-runs`: track agent runs started solely by attention supervisor notices (including from outposts) alongside model call costs when `attention_supervisor` is on.
 
 ## How to get to it
 
 ### People
 
-- A program the user paired with `attn send pair` (Attn Lens, a script), allowed in the app's approval dialog, as [Quick capture](quick-capture.md) describes.
-- Settings: `model_calls.agent` and `model_calls.model`, through `attn settings set`. The settings dialog has no control for them.
-- Settings → Background agents, "Session activity model": the provider and model of the `session-activity` task; [settings.md](settings.md) "The model picker" has its provider rows and runners.
+- Paired programs: pair a program (Attn Lens, a script) with `attn send pair` and approve it in the app ([quick-capture.md](quick-capture.md)).
+- **Settings → Background agents**: "Session activity model" chooses the provider and model for `session-activity` ([settings.md](settings.md)).
+- **Settings → Agents → Costs** (`settings.nav.costs`, `native/crates/attn-app/src/settings/costs.rs`, visible while `attention_supervisor` is on): stretch selector `settings.costs.stretch.{1,7,30}`, task rows `settings.costs.task.<task>` (and `settings.costs.task.paired-sender.<purpose>`), and notice-run tiles `settings.costs.notice-runs.{runs,agents,tokens,cost}`.
+- Their own shell: `attn settings set model_calls.agent <harness>`, `attn settings set model_calls.model <tier|model>`, `attn settings set session_cost.price.<model> <pricing>`, plus the `attn model` verbs below.
 
-- Settings → Agents → **Costs** (`settings.nav.costs`, `native/crates/attn-app/src/settings/costs.rs`), while `attention_supervisor` is on: the stretch `settings.costs.stretch.{1,7,30}` beside the heading, one row `settings.costs.task.<task>` (or `settings.costs.task.paired-sender.<purpose>`) for each task, and the tiles `settings.costs.notice-runs.{runs,agents,tokens,cost}`.
+### Programs
+
+- `attn model call --token-stdin` (`cli/attn/src/commands/model.rs`, `internal/daemon/model_calls.go`): reads a paired sender token and one JSON request (`purpose`, `system`, `input`, `limit_ms`, optional `harness`, `tier` or `model`) and prints one JSON answer line.
 
 ### Agents
 
-- `attn model costs` sums the same rows from a session.
-- `attn model log` (`cli/attn/src/commands/model.rs`) lists the profile's calls from a session. Agents in sessions use `attn vision-check` for their own model questions.
+- `attn model` (`cli/attn/src/commands/model.rs`, `internal/daemon/model_costs.go`):
+  - `log [--since <duration>] [--task <task>] [--sender <name>] [--profile <name|id>] [--json]`
+  - `costs [--days <n>] [--profile <name|id>] [--json]`
+- Agents in sessions use `attn vision-check` for their own model questions.
 
 ## Driving it
 
@@ -65,14 +71,14 @@ Recipes:
 
 ## Contexts
 
-- **Linux**: the daemon and CLI run there the same way; pairing needs the app, which also runs on Linux under Xvfb: `attn send pair` shows `sender-pairing-dialog`, and `sender-pairing.allow` answers it.
-- **Outposts**: paired senders' calls run on the home, where the sender is paired; an outpost's harnesses do not answer them. The calls an outpost makes for its own sessions (titles, Codex session instructions) appear in the home's `attn model log`, sent as `model_call_report`.
-- **Performance and idle cost**: the spare holds about 200 to 300 MB and uses no CPU while it waits: once Claude answers attn's `mcp_status` request, attn stops the spare with SIGSTOP until a call takes it. That holds under `--bare`, which Claude runs with when the environment has an API key or a cloud provider. The spare ends 4 hours after the last report that found the user present, or the last call, when the last sender is unpaired, when headless tasks go off, or when the default harness cannot start ahead.
-- **Harnesses**: Claude answers from the spare. Codex answers on the shared app-server while it runs and through `codex exec` otherwise; both declare `exec` and `wait`, a V8 isolate with no file system or network, and on gpt-6.2 models also `send_message_to_user_async`, whose message stays in the call's output (`docs/internal/harnesses/codex.md`, Headless runs). On the shared app-server the conversation keeps the user's `config.toml` settings, such as `developer_instructions`, and every Codex call sends `AGENTS.md` from `CODEX_HOME` (`docs/internal/harnesses/codex.md`). OpenCode answers on the calling profile's server, with its sign-ins, in an archived conversation of its own that allows no tool. It puts the system text before the input and deletes the conversation when the call ends (`docs/internal/harnesses/opencode.md`). Plugin harnesses do not answer model calls.
+- **Linux**: the daemon and CLI run the same way; pairing uses the app's `sender-pairing-dialog` (which also runs on Linux under Xvfb).
+- **Outposts**: paired senders' calls run on the home where the sender is paired, not on outposts. Outposts report their own session model calls and notice runs back to the home so they appear once in `attn model log` and `attn model costs`.
+- **Performance and idle cost**: the spare holds about 200–300 MB and uses no CPU while paused (SIGSTOP) between calls, including under `--bare` with an API key. It exits 4 hours after the last user presence or call, when the last sender is unpaired, when headless tasks are turned off, or when the default harness cannot start ahead.
+- **Harnesses**: Claude answers from the spare. Codex answers on the shared app-server while running (keeping `config.toml` settings) or cold via `codex exec`, and always includes `AGENTS.md` from `CODEX_HOME`. OpenCode answers on the calling profile's server in an ephemeral tool-free conversation that is deleted afterward. Plugin harnesses do not answer model calls.
 
 ## Tests
 
-- Stack: `cmd/attnd/model_call_stack_test.go`, `cmd/attnd/model_call_outpost_stack_test.go` (an outpost's report delivered twice), `cmd/attnd/notice_run_outpost_stack_test.go` (an outpost's notice run, its report delivered twice).
+- Stack: `cmd/attnd/model_call_stack_test.go`, `cmd/attnd/model_call_outpost_stack_test.go`, `cmd/attnd/notice_run_outpost_stack_test.go`.
 
 ## Gotchas
 

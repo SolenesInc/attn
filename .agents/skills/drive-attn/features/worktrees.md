@@ -3,49 +3,49 @@
 The git worktrees agents work in. attn creates them for delegations, then
 keeps or sweeps them when the work is done. Once attn creates a worktree in a
 repository, attn tracks every worktree of that repository. A background sweep
-reclaims a worktree whose work has landed and that nothing holds. The list shows
-why the sweep keeps each of the others. People and agents can pin a worktree so the
-sweep never takes it, delete a worktree now, and read what the sweep removed.
+reclaims a worktree whose work has landed and that nothing holds, and the list
+shows why each remaining worktree is kept. People and agents can pin, delete,
+restore, discard, and inspect removed worktrees.
 
 ## Sub-features
 
-- `worktree-create`: a delegation, the launcher's Where list or opening a pull request makes a worktree, and attn tracks that repository from then on.
-- `worktree-list`: every worktree of every tracked repository, with its branch, state, why the sweep keeps it and when the sweep next looks at it.
-- `worktree-keep`: pin a worktree so the sweep never reclaims it, and unpin it.
-- `worktree-sweep`: the background pass that reclaims merged, clean, idle worktrees nothing holds, on by default.
-- `worktree-refresh`: run a pass now instead of on the hourly tick.
-- `worktree-delete`: remove a worktree now, from the Worktrees list, the shell or the launcher's Where list. Attn saves the checkout first and keeps the branch, and its sessions close. A dirty worktree is refused with a preview of the files saving would write to local Git; deleting again with that preview's token saves exactly those changes, and a stale token or an old client's `force` is refused again.
-- `worktree-restore`: the saved worktrees the list shows, with their phase, and for a profile whose sessions worked there the problem, last failure and actions; restore puts one back without a session, refusing while its branch is checked out elsewhere (naming that checkout), moved, or its path is taken. A restore a crash left half done comes back once its path and branch are free.
-- `worktree-discard`: drop a save, keeping the branch and the path's contents, only with the token of the loss it listed: commits no branch, remote or tag reaches, and saved files.
-- `worktree-log`: what the sweep or a person removed, and why, and the repositories the sweep stopped tracking because their folder is gone. attn also adds a note about each removal to the seeds that worked there.
-- `worktree-preview`: what an idle or low-space cleanup would remove now, how much space each removal frees, and what keeps every other worktree, without changing anything, streaming which worktree it reads. Nothing removes on its verdict yet.
-- `worktree-dirty-capture`: the machine setting `worktree_sweep_dirty_enabled`, off by default, that will let the sweep save unfinished changes; nothing reads it yet.
-- `worktree-names`: the generated branch name the launcher offers for a new worktree until you type another.
+- `worktree-create`: create a worktree from a delegation, the launcher's Where list, or a pull request card, tracking that repository from then on.
+- `worktree-list`: list every worktree of every tracked repository with its branch, state, why the sweep keeps it, and when the sweep next checks it.
+- `worktree-keep`: pin a worktree so the background sweep never reclaims it, or unpin it.
+- `worktree-sweep`: background pass (on by default) that reclaims merged, clean, idle worktrees nothing holds.
+- `worktree-refresh`: trigger a sweep pass immediately instead of waiting for the hourly tick.
+- `worktree-delete`: remove a worktree (saving its checkout, keeping its branch, and closing its sessions), requiring confirmation with a preview token when unfinished changes exist.
+- `worktree-restore`: list saved worktrees and restore one without starting a session, refusing if its path is taken or its branch is checked out elsewhere.
+- `worktree-discard`: drop a saved checkout while keeping its branch and disk files, requiring a confirmation token after listing any unreachable commits or saved files.
+- `worktree-log`: record removed and forgotten worktrees with reasons and post a removal note on the seeds that worked there.
+- `worktree-preview`: preview what an idle or low-space cleanup would remove and how much space it would free without changing anything.
+- `worktree-dirty-capture`: opt-in machine setting (`worktree_sweep_dirty_enabled`, off by default) reserved for letting the sweep save unfinished changes.
+- `worktree-names`: generated adjective-animal branch name offered by the launcher for a new worktree until you type another.
 
 ## How to get to it
 
 ### People
 
-- Palette (`native/crates/attn-app/src/palette/commands.rs`): `worktrees` ("Open worktrees") opens the Worktrees list.
-- ⌘⇧L (`sessions.open`, `native/crates/attn-app/src/keymap.rs`) opens the ledger surface on Sessions, and `]` switches to Worktrees (`native/crates/attn-app/src/ledger/worktrees/`). A worktree session's row there has "Show worktree" (`native/crates/attn-app/src/ledger/mod.rs`), unless the session ran on an outpost. The surface itself is [ledger.md](ledger.md)'s.
-- The Worktrees list (`native/crates/attn-app/src/ledger/worktrees/view.rs`): Active and Removed scopes (`ledger.scope.active`, `ledger.scope.removed`), the query (`repo:` and words), "refresh" (`ledger.refresh`), "preview cleanup" (`ledger.preview`), which reads in the background and shows its progress, and per row Keep or Unpin, "Sessions here", "Go to <session>" for each live session, and "Delete", which becomes "Save changes and delete" once the daemon listed the unfinished changes in the inspector. Each repository's saved worktrees follow its live ones, keyed `ledger.row.saved:<path>`, with the actions the daemon offers the profile: "Restore", "Finish removal", "Discard…" (which lists the loss and becomes "Discard for good"), and "Show <checkout>" when another checkout holds the branch.
-- ⌘N (`session.new`): the launcher's Where list, which Tab opens on a repository (`native/crates/attn-app/src/launcher/`). It offers a new worktree from the default branch, and from the branch the main checkout is on when that differs, under a heading that names the generated branch name. Below them are the main checkout and each existing worktree. ⌘⌫ on an existing worktree deletes it at once and never forces. A refusal, such as for a dirty worktree, keeps the row and shows the daemon's words. The launcher is [agent-launch.md](agent-launch.md)'s.
-- The home screen's "New worktree session" on a pull request card, driven in [pull-requests.md](pull-requests.md).
-- **Settings → Files and locations** (`native/crates/attn-app/src/settings/desktop.rs`): the "Reclaim merged worktrees in the background" switch, `settings.switch.worktree_sweep_enabled`, the "Save unfinished changes before removing" switch, `settings.switch.worktree_sweep_dirty_enabled`, and the Projects Directory, `settings.setting.projects_directory`.
-- Where people see what agents do: the list names the live sessions running in each worktree and the open seeds that point at the worktree, and attn adds a note to a seed's log when attn removes the seed's worktree.
-- Their own shell: the `attn worktree` verbs below.
+- Palette (`native/crates/attn-app/src/palette/commands.rs`): `worktrees` ("Open worktrees").
+- Ledger (`native/crates/attn-app/src/keymap.rs`, `native/crates/attn-app/src/ledger/mod.rs`): ⌘⇧L (`sessions.open`) opens Sessions, and `]` switches to Worktrees (`native/crates/attn-app/src/ledger/worktrees/`); a local worktree session's row offers "Show worktree" ([ledger.md](ledger.md)).
+- Worktrees list (`native/crates/attn-app/src/ledger/worktrees/view.rs`): Active and Removed scopes (`ledger.scope.active`, `ledger.scope.removed`), query (`repo:` and words), "refresh" (`ledger.refresh`), "preview cleanup" (`ledger.preview`), per-row Keep/Unpin, "Sessions here", "Go to <session>", and "Delete" (becoming "Save changes and delete" after previewing unfinished changes); saved rows (`ledger.row.saved:<path>`) offer "Restore", "Finish removal", "Discard…" / "Discard for good", and "Show <checkout>".
+- Launcher Where list (`native/crates/attn-app/src/launcher/`): ⌘N (`session.new`), then Tab on a repository to start a new worktree (from default or main branch), main checkout, or an existing worktree; ⌘⌫ deletes a clean existing worktree ([agent-launch.md](agent-launch.md)).
+- Home screen: "New worktree session" on a pull request card ([pull-requests.md](pull-requests.md)).
+- **Settings → Files and locations** (`native/crates/attn-app/src/settings/desktop.rs`): "Reclaim merged worktrees in the background" (`settings.switch.worktree_sweep_enabled`), "Save unfinished changes before removing" (`settings.switch.worktree_sweep_dirty_enabled`), and Projects Directory (`settings.setting.projects_directory`).
+- Where people see what agents do: the list shows each worktree's live sessions and open seeds, and removals append a note to the seed's log.
+- Their own shell: `attn worktree`, below.
 
 ### Agents
 
-- `attn worktree` (`cli/attn/src/commands/worktree.rs`): `list` and `log` (with `--repo`, `--limit`, `--json`), `keep`, `unkeep`, `delete` (with `--save-changes <token>`), `restore`, `discard` (with `--confirm <token>`), `refresh` and `preview` (with `--json`). `list`, `delete`, `restore` and `discard` take `--profile`, which a session's own profile overrides. None needs a session.
-- `attn delegate --new-worktree` creates the worktree a delegate works in (`--branch` with `--from`, or `--existing-branch`, and `--worktree-path`). [delegation.md](delegation.md) covers the verb.
-- What agents read: when attn removes a worktree, the daemon adds the note "attn <removed|deleted> the worktree <path> (branch <branch> of <repository>): <reason>." to the log of each seed that worked there (`internal/daemon/worktree_sweep.go`).
+- `attn worktree` (`cli/attn/src/commands/worktree.rs`): `list` and `log` (`--repo`, `--limit`, `--json`), `keep`, `unkeep`, `delete` (`--save-changes <token>`), `restore`, `discard` (`--confirm <token>`), `refresh`, and `preview` (`--json`). `list`, `delete`, `restore`, and `discard` take `--profile` (overridden inside a session); none needs a session.
+- `attn delegate --new-worktree` (`--branch` with `--from`, or `--existing-branch`, and `--worktree-path`) creates a worktree for a delegate ([delegation.md](delegation.md)).
+- What agents read: removing a worktree logs `attn <removed|deleted> the worktree <path> (branch <branch> of <repository>): <reason>.` on each seed that worked there (`internal/daemon/worktree_sweep.go`).
 
 ### Triggers
 
-- The sweep runs every hour on each tracked repository and refreshes every worktree. A worktree stays if it has any of these: a pin, a live session, an open seed, local changes, stashes, unpushed commits, unmerged commits, or a recent change. The sweep removes every other worktree once the worktree has been idle for 14 days (`internal/daemon/worktree_sweep.go`). To change the hour or the 14 days, set `ATTN_WORKTREE_SWEEP_INTERVAL` or `ATTN_WORKTREE_SWEEP_IDLE_DAYS` in the daemon's environment.
-- When a tracked repository's folder is gone, the pass runs no git there. It stops tracking the repository, drops its worktree rows, and logs each row and the repository with ACTION `forgotten` (`internal/daemon/worktree_sweep.go`). Creating a worktree there with attn tracks it again, and the next pass rediscovers the worktrees git still lists with their pins.
-- Foreground work in a repository, such as creating or deleting a worktree, preempts an automatic removal there (`internal/daemon/worktree_maintenance.go`).
+- Hourly sweep refreshes tracked repositories and removes clean, merged worktrees idle for 14 days when nothing holds them (overridable via `ATTN_WORKTREE_SWEEP_INTERVAL` and `ATTN_WORKTREE_SWEEP_IDLE_DAYS`, `internal/daemon/worktree_sweep.go`).
+- Missing repository folders stop being tracked and log `forgotten` until attn creates a worktree there again (`internal/daemon/worktree_sweep.go`).
+- Foreground worktree operations preempt an in-progress automatic removal in the same repository (`internal/daemon/worktree_maintenance.go`).
 
 ## Driving it
 
@@ -64,7 +64,7 @@ Preconditions:
 ]}
 ```
 
-- Start the agent with `wsctl add-session --cwd $W/repo --agent claude --label wt-owner --id wt-owner --place`. `<terminal>` is the `runtime_id` of the agent's pane in `wsctl list`.
+- Start the agent with `wsctl add-session --cwd $W/repo --agent claude --label wt-owner --id wt-owner --place`. `<terminal>` is the `runtime_id` of the agent's tile in `wsctl list`.
 - The Where list is `new-session.where`, with one `new-session.where.row.<n>` per row, counting from 0: the new worktree rows first (`from main`), then `main checkout`, then the existing worktrees by branch. The heading `new-session.where.new` names the new worktree's branch, and the field `new-session.path.field` holds the name you type.
 - The Worktrees list keys a row `ledger.row.<path>` with the path written out, its words `ledger.row.<path>.meta`, its first verb `ledger.row.<path>.verb`, its More button `ledger.row.<path>.more`, and the menu that `.` or More opens, `ledger.row.<path>-menu`, with its items `ledger.row.<path>.menu.<n>`, counting from 0. The open menu holds the keyboard: arrows and Enter or a digit run a verb, and Escape closes it and gives the keyboard back to the list. A repository's heading is `ledger.group.<repository>`, with the repository's path written out, and a removal's row is `ledger.row.<entry id>`.
 
@@ -110,16 +110,16 @@ Preconditions:
 ## Contexts
 
 - **Durability across restarts**: tracked repositories, pins, verdicts and the removal log are daemon records and come back after any restart. A repository stays tracked after its last worktree is gone, and until its folder is gone.
-- **Linux**: `attn worktree` and the sweep work the same where the daemon runs on Linux. `session.new` is Ctrl+Shift+N and `sessions.open` is Ctrl+Alt+L there (the `LINUX` table in `native/crates/attn-app/src/keymap.rs`).
-- **Outposts**: `worktree_sweep_enabled` is a machine setting, so each machine decides for itself. A delegation with `--host` creates its worktree on that outpost, and the outpost checks the folder, refs and worktree path. When you resume a closed outpost session whose worktree was deleted and whose branch is still local there, plain Reopen recreates the worktree on that outpost and starts in the same subfolder; the home gives up on an outpost that stops answering after `outpostWorktreeReturnTripwire` and retries, leaving waiting mail queued. "Recreate the worktree" (`recreate_worktree_and_reopen`) remains for a branch that lost that subfolder, and "Fetch, recreate, reopen" (`fetch_recreate_and_reopen`) for a branch only on a remote. For resume, see [ledger.md](ledger.md). The Worktrees list covers only the home's repositories, so it never shows a worktree on an outpost, and an outpost session's ledger row has no "Show worktree".
-- **Profiles**: worktrees belong to the machine, not to a profile. The list covers every tracked repository, and a live session in any profile keeps the worktree it runs in. A saved worktree is listed to every profile, but its recovery, its changed files and the actions restore, discard and save changes belong to the profiles whose sessions worked in it, or to every profile when no session did. `TestEveryProfileSeesASavedWorktreeButOnlyTheProfileThatWorkedThereSeesItsRecoveryAndRestoresIt` drives two profiles.
+- **Linux**: `attn worktree` and the sweep work the same where the daemon runs on Linux. `session.new` is Ctrl+Shift+N and `sessions.open` is Ctrl+Alt+L there.
+- **Outposts**: `worktree_sweep_enabled` is a machine setting, so each machine decides for itself. A delegation with `--host` creates its worktree on that outpost, and the outpost checks the folder, refs and worktree path. When resuming a closed outpost session whose worktree was deleted and whose branch is still local there, plain resume ("Reopen") recreates the worktree on that outpost and starts in the same subfolder (if the outpost stops answering, the home times out and retries while keeping mail queued). "Recreate the worktree" (`recreate_worktree_and_reopen`) covers a branch that lost that subfolder, and "Fetch, recreate, reopen" (`fetch_recreate_and_reopen`) covers a branch only on a remote ([ledger.md](ledger.md)). The Worktrees list covers only the home's repositories, so it never shows an outpost worktree, and an outpost session's ledger row has no "Show worktree".
+- **Profiles**: worktrees belong to the machine, not to a profile. The list covers every tracked repository, and a live session in any profile keeps the worktree it runs in. A saved worktree is listed to every profile, but its recovery, its changed files and the actions restore, discard and save changes belong to the profiles whose sessions worked in it, or to every profile when no session did.
 - **Performance and idle cost**: a pass reads git state for every worktree of every tracked repository. The pass does not inspect a worktree younger than the idle floor deeply.
 - **Harnesses**: a plugin can create and remove worktrees in place of git, and one that set a worktree up keeps it on disk unless it handles `worktree.capture` and `worktree.restore`. See [harnesses.md](harnesses.md) for plugins.
 - **Keyboard and native input**: in the list, ↑ and ↓ (or j and k) move, Enter runs the first verb (Keep or Unpin), `.` or → opens the other verbs, 1 to 9 pick the nth verb, `/` filters, `y` copies the path, `[` and `]` switch lists, and Escape backs out. In the launcher's Where list, typing names the new worktree, ↑ and ↓ choose a row, Enter starts there, ⌘Enter starts a terminal there, ⌘⌫ deletes the highlighted existing worktree, and Escape, or Backspace in an empty name, goes back to the path.
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/ledger/worktrees.rs`, `native/crates/attn-app/tests/wire/launcher.rs` (the Where list), `internal/daemon/launch_worktree_wire_test.go`, `internal/daemon/worktree_*_wire_test.go`, `internal/daemon/worktree_wire_test.go`, `internal/daemon/plugin_worktree_wire_test.go`, `internal/daemon/plugin_worktree_setup_wire_test.go`, `internal/daemon/delegate_checkout_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/ledger/worktrees.rs`, `native/crates/attn-app/tests/wire/launcher.rs`, `internal/daemon/launch_worktree_wire_test.go`, `internal/daemon/worktree_*_wire_test.go`, `internal/daemon/worktree_wire_test.go`, `internal/daemon/plugin_worktree_wire_test.go`, `internal/daemon/plugin_worktree_setup_wire_test.go`, `internal/daemon/delegate_checkout_wire_test.go`.
 - Stack: `cmd/attnd/session_reopen_outpost_stack_test.go`.
 - Kernel: `internal/git/worktree_test.go`.
 

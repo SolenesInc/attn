@@ -12,12 +12,12 @@ the user said about it.
 
 - `terminal-annotations`: ⌥-drag across an agent's finished message in its terminal to mark it, then label it, comment on it or remove the mark.
 - `markdown-annotations`: select text in a markdown or seed tile to comment on it, label it or mark it for deletion, and add an overall note.
-- `quick-labels`: one-click labels such as Verify this, Show the receipt, Give me an example and Consider alternatives. Some carry instructions for the agent.
-- `annotation-drafts`: attn saves marks as drafts, and the drafts survive an app relaunch and the agent's next turn. Two seed tiles showing one seed share its draft mark by mark.
+- `quick-labels`: one-click labels such as Verify this, Show the receipt, Give me an example and Consider alternatives, some carrying instructions for the agent.
+- `annotation-drafts`: saved drafts survive relaunches and the next turn, and two seed tiles showing one seed share its draft mark by mark.
 - `review-notes`: the list of a tile's marks, to open a mark again, edit it or remove it.
 - `send-batch`: ⌘↩ or the send button sends every mark, with the note, as one message, and clears the marks it sent.
-- `note-comments`: annotations in any editor surface (a plain markdown tile, a folder editor tile, or fullscreen Notebook) share the file's `attn://file/<path>` draft; see `note-agent` in [notebook.md](notebook.md).
-- `send-destination`: a markdown tile sends to its bound session or another live session in the same profile (current desktop first, then the rest of the profile). A seed tile sends to the seed's tender, or leaves a note on the seed when nobody tends it (see [garden.md](garden.md) for the seed).
+- `note-comments`: annotations in a plain markdown tile, folder editor tile, or fullscreen Notebook share one file draft ([notebook.md](notebook.md)).
+- `send-destination`: a markdown tile sends to its bound session or another live session in the profile, and a seed tile sends to the seed's tender or leaves a note when untended ([garden.md](garden.md)).
 
 ## How to get to it
 
@@ -32,7 +32,7 @@ the user said about it.
 
 ### Agents
 
-- Prompts: agents have no verb. They receive annotations. The terminal batch starts "Feedback on your last message." and quotes each mark with its label and comment (`internal/prompts/content/annotations/terminal-*.md`). The markdown batch starts "# Markdown Annotations", names the file, and lists each mark by line (`internal/prompts/content/annotations/markdown-*.md`). On a review document, a question arrives alone as "# A question from the user's review" with the `attn review answer` command, and the send arrives as "# Review" with the marks in reading order, then the edits the user saved to the files with the text before and after, then the verdict. Label instructions come from `internal/prompts/content/annotations/labels/`.
+- Prompts: agents have no verb; they receive annotations formatted as user messages. Terminal batches start `"Feedback on your last message."` (`internal/prompts/content/annotations/terminal-*.md`), markdown batches start `"# Markdown Annotations"` (`internal/prompts/content/annotations/markdown-*.md`), review questions start `"# A question from the user's review"` with `attn review answer`, review sends start `"# Review"` with marks, file edits and verdict, and label instructions come from `internal/prompts/content/annotations/labels/`.
 
 ## Driving it
 
@@ -76,7 +76,7 @@ The label emoji draw from the system's emoji font, so a Linux machine without on
 ## Contexts
 
 - **Durability across restarts**: the daemon keeps drafts for each session and each document, and they come back after an app or daemon restart and across the agent's next turn. A send clears the marks it sent. Marks made while a send was in flight stay. A send the agent's terminal does not take within 5 s fails, keeps the marks and shows the reason, and other terminals keep taking input meanwhile.
-- **Linux**: the send key is Ctrl+Shift+Enter there (`LINUX` in `native/crates/attn-app/src/keymap.rs`). Inside a comment box or the terminal's note, Ctrl+Enter saves or sends. Marking a terminal is an Alt-drag.
+- **Linux**: `terminal.sendAnnotations` and `markdown.sendAnnotations` are Ctrl+Shift+Enter, `notebook.comment` is Ctrl+Alt+/, and `notebook.chooseAgent` is Ctrl+Alt+Shift+T. Inside a comment box or the terminal's note, Ctrl+Enter saves or sends; marking a terminal is an Alt-drag.
 - **Outposts**: while an outpost's host is offline, its agent's terminal still takes marks, and the panel says `<host> is unreachable` in place of "Send all".
 - **Profiles**: marks go to a session of the profile the app shows. A seed's marks go only to a seed in that profile.
 - **Harnesses**: terminal marks attach to the agent's messages as its harness records them, so a mark lands only on a finished message's prose. A shell has no such messages. Markdown marks work the same for every harness.

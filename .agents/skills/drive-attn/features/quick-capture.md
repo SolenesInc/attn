@@ -1,53 +1,54 @@
 # Quick capture
 
-Send a message with attachments to the chief, a crew member or any agent session,
-from anywhere. The panel opens with a global shortcut, like macOS Quick Note. A small panel opens over whatever app
-the user is in. They write a note, attach files or screenshots, pick the chief
-or a crew member, and press Enter. attn types the message into that agent's
-conversation as the user's message, starting a session for a member between sessions first. The
-panel keeps a draft between openings. It also lists recent messages and shows
-whether the agent has retrieved each message from its inbox. The panel is
-macOS only. A paired program sends with `attn send` without the panel.
+Send a message with attachments to the chief, a crew member, or any agent
+session from anywhere. On macOS, a global shortcut opens a small panel over
+whatever app the user is in: write a note, attach files or screenshots, pick the
+chief or a crew member, and press Enter. attn types the message into that
+agent's conversation as the user's message, starting a session for a member
+between sessions first. The panel keeps a draft between openings and lists
+recent messages with read status. A paired program sends with `attn send`
+without the panel.
 
 ## Sub-features
 
 - `capture-shortcut`: the global shortcut that opens the panel from any app, ⌃⌥⌘Space by default in production and unbound on a named instance, rebindable or off.
-- `capture-panel`: the panel itself: the message, the mailbox picker, Enter to send, Escape to hide.
-- `capture-mailbox`: send to the chief, one of the profile's crew members, or (with `attn send`) any agent session; a shell is refused.
-- `capture-files`: attach files and images by paste or drop. The agent saves each file with `attn agent attachment`.
-- `capture-draft`: the unsent text and files survive hiding the panel and restarting the app.
-- `capture-history`: recent messages, each marked "Read" once its agent retrieved the message from its inbox, and "Sent" before and again if a Claude mod gives back the ring that carried it.
-- `capture-delivery`: the message lands as user input in the mailbox's session, starting a session for a member between sessions.
-- `capture-guidance`: what attn tells agents about messages from quick capture.
-- `capture-send`: a paired program sends files and a message to any running session, local or on an outpost, with `attn send`. It lands like a panel capture, as user input.
-- `capture-senders`: pairing a program, the approval dialog that allows or denies it, and listing and removing paired senders.
+- `capture-panel`: the floating panel with the message field, mailbox picker, Enter to send, and Escape to hide.
+- `capture-mailbox`: send to the chief, a crew member, or (via `attn send`) any live agent session; shells are refused.
+- `capture-files`: attach files and images by paste or drop for the agent to save with `attn agent attachment`.
+- `capture-draft`: unsent text and attached files survive hiding the panel and restarting the app.
+- `capture-history`: recent messages marked "Read" once retrieved from the inbox, or "Sent" before retrieval (and again if a Claude mod returns the ring).
+- `capture-delivery`: deliver the message as user input to the mailbox's session, starting a session for a member between sessions.
+- `capture-guidance`: session instructions telling the chief and crew members how to handle Quick Capture messages.
+- `capture-send`: let a paired program send files and a message to any live session, local or on an outpost, with `attn send`.
+- `capture-senders`: pair a program through an in-app approval dialog, and list or remove paired senders.
 
 ## How to get to it
 
 ### People
 
-- The global shortcut, ⌃⌥⌘Space by default in production and unbound on a named instance. The app binds it once the panel's window runs (`native/crates/attn-app/src/quick_capture/shortcut.rs`, `quick_capture/mac.rs`), and refuses a chord another app or macOS holds, keeping the previous one. Rebind it in the keyboard shortcuts editor's "Quick Capture · system-wide" section (`shortcut-editor.capture` in `native/crates/attn-app/src/shortcut_editor.rs`): the chosen binding or "Off" (`shortcut-editor.capture.chosen`), Change (`shortcut-editor.capture.keys`), which records the next keys, Reset and Turn off. The `capture.shortcut` setting stores the binding, and an empty value turns the shortcut off.
-- macOS menu: File, Quick Capture (`native/crates/attn-app/src/lib.rs`). It has no key equivalent.
-- The panel (`native/crates/attn-app/src/quick_capture/view.rs`, its keyboard shortcuts in `quick_capture/mod.rs`): the message field (`capture.message`), "To: <mailbox>" (`capture.to`, ⌘K) with its list (`capture.mailboxes`), ⌘1 to ⌘4 for the first four mailboxes, Enter to send, Shift+Enter for a new line, ⌘W or Escape to hide. Escape closes the list first, then the history, then the panel. Each time the panel opens, it centers on the screen that has the pointer. "Recent messages" (`capture.recent`) shows the history (`capture.history`), and attached files show as chips (`capture.files`) with a remove button each (`capture.file.<id>.remove`, "Remove <name>").
-- The sender approval dialog (`sender-pairing-dialog`, `native/crates/attn-app/src/sender_pairing.rs`): it opens over the main window whenever a program asks to pair, and when the app connects while one waits. It asks "Allow “<name>” to send messages as you?", names the profile the program will belong to, and shows the 4-digit code (`sender-pairing.match.code`). It opens with the keyboard on Deny (`sender-pairing.deny`); Tab reaches Allow (`sender-pairing.allow`), and Space or Return presses the focused one. Escape and a click outside leave the request waiting. A failed decision shows the daemon's reason (`sender-pairing.error`) and keeps the request.
-- **Settings → Paired senders** (`native/crates/attn-app/src/settings/senders.rs`): each paired program with when it paired and was last used, and Remove.
-- Where people see what agents do with it: the message appears in the chief's or member's terminal as typed text, and the history marks it "Read" once the agent retrieved it.
+- Global shortcut (`capture.shortcut` setting, `native/crates/attn-app/src/quick_capture/shortcut.rs`, `native/crates/attn-app/src/shortcut_editor.rs`): ⌃⌥⌘Space by default in production and unbound on named instances (conflicts are refused, keeping the previous binding). Rebind or disable under **Keyboard shortcuts → Quick Capture · system-wide** (`shortcut-editor.capture`: `shortcut-editor.capture.chosen`, Change `shortcut-editor.capture.keys`, Reset, Turn off `shortcut-editor.capture.off`).
+- macOS menu: File → Quick Capture (`native/crates/attn-app/src/lib.rs`, no key equivalent).
+- Quick Capture panel (`native/crates/attn-app/src/quick_capture/view.rs`, `quick_capture/mod.rs`): centers on the pointer's screen on open; message field (`capture.message`), mailbox picker "To: `<mailbox>`" (`capture.to`, ⌘K, list `capture.mailboxes`), ⌘1–⌘4 for the first four mailboxes, Enter to send, Shift+Enter for newline, ⌘W or Escape to hide (Escape closes list, then history, then panel), "Recent messages" (`capture.recent`, history `capture.history`), and file chips (`capture.files`, remove button `capture.file.<id>.remove` "Remove `<name>`").
+- Sender approval dialog (`sender-pairing-dialog`, `native/crates/attn-app/src/sender_pairing.rs`): opens over the main window on a pairing request with the profile name, 4-digit code (`sender-pairing.match.code`), Deny (`sender-pairing.deny`, initial focus), Allow (`sender-pairing.allow`), and error line (`sender-pairing.error`). Escape or clicking outside leaves the request waiting.
+- **Settings → Paired senders** (`native/crates/attn-app/src/settings/senders.rs`): lists paired programs with paired and last-used times and Remove.
+- Where people see what agents do: the message appears as typed text in the recipient's terminal, and history marks it "Read" once retrieved.
 
 ### Programs
 
-- `attn send pair --name <name> [--json]` asks the user to pair the program and waits for the approval dialog. It prints the code, then a token once (`cli/attn/src/commands/send.rs`, `internal/daemon/senders.go`).
-- `attn send <session> --token-stdin [--file <path>]... [-m <text>] [--json]` uploads the files and sends the capture to that session. Without a paired sender's token, the daemon refuses.
-- `attn send sessions --token-stdin [--json]` lists the live agent sessions of the sender's profile, never a shell, with `last_focused_at`, which `terminal_focus` records (`internal/daemon/senders.go`).
-- `attn send senders [--profile <name|id>] [--json]` and `attn send unpair <name|id> [--profile <name|id>]` list and remove one profile's paired senders.
+- `attn send` (`cli/attn/src/commands/send.rs`, `internal/daemon/senders.go`):
+  - `pair --name <name> [--json]`: requests approval in the app, printing the 4-digit code then the token once.
+  - `<session> --token-stdin [--file <path>]... [-m <text>] [--json]`: uploads attachments and sends a capture to that session.
+  - `sessions --token-stdin [--json]`: lists live agent sessions of the paired sender's profile (excluding shells) with `last_focused_at`.
+  - `senders [--profile <name|id>] [--json]` and `unpair <name|id> [--profile <name|id>]`: list and remove a profile's paired senders.
 
 ### Agents
 
-- `attn agent attachment <attachment-id> --out <path>` saves a file the user attached (`internal/daemon/commands_agent.go`; it runs on the machine the session runs on and reads the file from the home in chunks, and is the tool `agent_attachment`). The older form, `<capture-id> <attachment-id>`, which earlier messages and seed notes quote, still works. The daemon keeps every attachment in one store keyed by its id, naming its owner, a quick capture or an ask (`internal/daemon/attachments.go`). A quick capture's files stay under `quick-captures/<profile>/<capture>/` in the data directory, where the builds before that store read them after `attn db restore`; an ask's files live under `attachments/<profile>/`. Agents never send a quick capture. They receive one.
-- Prompts: the quick capture guidance in the session instructions of the chief and crew members, and of no other agent (`internal/prompts/content/session/quick-capture.md`). The typed message and its file lines are in `session/quick-capture-item.md`, `quick-capture-file.md`, and `quick-capture-file-saved.md`.
+- `attn agent attachment <attachment-id> --out <path>` (`internal/daemon/commands_agent.go`, MCP tool `agent_attachment`; legacy `<capture-id> <attachment-id>` form also works): saves an attached file to disk. Agents receive quick captures rather than sending them.
+- Prompts: quick capture instructions for the chief and crew members (`internal/prompts/content/session/quick-capture.md`), plus message formatting templates (`session/quick-capture-item.md`, `quick-capture-file.md`, `quick-capture-file-saved.md`).
 
 ### Triggers
 
-- A sent capture is user input in the chosen mailbox's inbox. A ring types the capture at once, without the 📬 line. If the member is between sessions, attn starts a session for it first (`internal/daemon/quick_captures.go`, `internal/daemon/inbox_delivery.go`).
+- Sending a capture delivers it immediately as user input without the 📬 line, starting a session first if the chosen crew member is between sessions (`internal/daemon/quick_captures.go`, `internal/daemon/inbox_delivery.go`).
 
 ## Driving it
 
@@ -93,20 +94,20 @@ Preconditions:
 
 ## Contexts
 
-- **Durability across restarts**: the draft, its files and the binding survive app restarts, and a sent message is a durable inbox item that waits for its mailbox's session.
-- **Linux**: the panel, the global shortcut and the File menu item are macOS only. The `native-quick-capture` scenario skips Linux. Messages already in an inbox, `attn agent attachment`, and pairing and sending with `attn send` (the pairing dialog is the app's, which runs on Linux under Xvfb) work where the daemon and CLI run on Linux.
-- **Outposts**: `attn send` targets a session on an outpost by its id. That session's `attn agent attachment` forwards to the home daemon, which holds the files. Pairing and paired senders live on the home. Each paired sender belongs to the profile the app showed when the user allowed it.
-- **Flow**: with queue flow on, a capture makes the run it starts or reaches the user's, so the agent's stop opens a turn with quiet notifications on. In the send recipe above, settle the agent first, then check `./attn agent list` shows it owed once it stops. A chief never owes a turn.
-- **Profiles**: attn keeps drafts per profile, and the panel offers the chief and the crew members of the profile the app shows. `attn agent attachment` reads files only from the session's profile. Outside a session, `--profile` picks one when there are several.
-- **Performance and idle cost**: the panel opens with the message field focused. The scenarios record the time from the key press to focus in `opening-latency.json`; in the VM the panel took 45 ms, 97 ms median and 527 ms at most over 17 openings (2026-11-16). Nothing measures the hidden panel's idle cost. When a change touches the panel, check the panel with `docs/internal/perf-testing.md`.
-- **Harnesses**: the message is typed as the user's message in every harness, so harness auto-mode reviewers count an approval in it as the user's.
-- **Keyboard and native input**: the global shortcut, Enter, Shift+Enter, ⌘K with arrows and Enter, ⌘1 to ⌘4 and Escape reach every action. The panel shares the app's text size shortcuts. The message field keeps focus while the panel shows, including after a click elsewhere in the panel; the panel loses it on a press outside its controls (seed `s-x0jmn8`).
-- **Accessibility**: while the mailbox list is open, the message field names the highlighted mailbox as its active descendant (`capture.mailbox.<id>`), so VoiceOver reads it as ↑ and ↓ move. The scrim around the list closes it on a click and is not a control. Tab moves from the message field to Send, Recent and the file and history buttons, and Space presses the focused one. Return presses Send, the panel's default button, from anywhere but a list. While the mailbox list is open it takes ↑, ↓, Home, End, Return, Space, Tab and Escape wherever keyboard focus sits, VoiceOver's moves included, so Return picks the highlighted mailbox and never sends. "To" stays out of the Tab order because ⌘K opens it. With VoiceOver on, the panel appears and VoiceOver moves keyboard focus to the panel's first control, so that control must not take focus, or typing would leave the message field. Removing a file returns focus to the field once the draft is saved. Recent messages opens with focus on "Back to draft", and discarding the draft there returns focus to it.
+- **Durability across restarts**: the draft, attached files, and shortcut binding survive app restarts; sent messages persist as durable inbox items.
+- **Linux**: the panel, global shortcut, and File menu item are macOS only, and `native-quick-capture` skips Linux. Inbox delivery, `attn agent attachment`, and `attn send` pairing/sending (the approval dialog runs in the Linux app) work on Linux.
+- **Outposts**: `attn send` targets outpost sessions by id, and `attn agent attachment` fetches files from the home daemon. Paired senders belong to the profile shown in the app when approved.
+- **Flow**: in attention queue flow, a capture makes the run it starts or reaches the user's, so the agent's stop opens a turn even with quiet notifications on. A chief never owes a turn.
+- **Profiles**: drafts are kept per profile, the panel offers the active profile's chief and crew members, and `attn agent attachment` reads files only from the session's profile (outside a session, pass `--profile`).
+- **Performance and idle cost**: the panel opens with the message field focused (VM opening latency recorded in `opening-latency.json`: 45 ms min, 97 ms median, 527 ms max over 17 openings, 2026-11-16). Check rendering changes with `docs/internal/perf-testing.md`.
+- **Harnesses**: captures are typed in the user's voice in every harness, so harness auto-mode reviewers treat approvals in them as the user's.
+- **Keyboard and native input**: the global shortcut, Enter, Shift+Enter, ⌘K with arrows and Enter, ⌘1–⌘4, Escape, and app text-size shortcuts reach every action. The message field keeps focus while the panel is open, including after clicks inside the panel, and yields focus on clicks outside its controls.
+- **Accessibility**: while the mailbox list is open, the message field names the highlighted mailbox as its active descendant (`capture.mailbox.<id>`) and the list captures ↑, ↓, Home, End, Return, Space, Tab, and Escape so Return selects a mailbox instead of sending. Tab moves through Send, Recent, and file/history buttons ("To" stays out of Tab order); Space activates the focused button and Return sends outside lists. Removing a file returns focus to the message field; Recent messages focuses "Back to draft".
 
 ## Tests
 
-- Wire: `internal/daemon/quick_captures_wire_test.go`, `native/crates/attn-app/tests/wire/quick_capture.rs` (the panel, its keys, its automation and the shortcut editor's capture section), `native/crates/attn-app/tests/wire/sender_pairing.rs` (the approval dialog, its keys and both answers), `native/crates/attn-app/tests/wire/settings/senders.rs`.
-- Stack: `cmd/attnd/quick_captures_stack_test.go`, `cmd/attnd/attachments_upgrade_stack_test.go` (a home the earlier store wrote, with a file an earlier start moved to `attachments/`, and the build before the store reading its files again after `attn db restore`), `cmd/attnd/send_stack_test.go` (pairing, sending to a local and an outpost session, unpair).
+- Wire: `internal/daemon/quick_captures_wire_test.go`, `native/crates/attn-app/tests/wire/quick_capture.rs`, `native/crates/attn-app/tests/wire/sender_pairing.rs`, `native/crates/attn-app/tests/wire/settings/senders.rs`.
+- Stack: `cmd/attnd/quick_captures_stack_test.go`, `cmd/attnd/attachments_upgrade_stack_test.go`, `cmd/attnd/send_stack_test.go`.
 - Scenario: `native-quick-capture` (macOS only; it reports what it found broken in the panel together at its end).
 
 ## Gotchas

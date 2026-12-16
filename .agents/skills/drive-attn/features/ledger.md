@@ -1,54 +1,54 @@
 # Ledger
 
-Every session, live and closed, like a chat history: resume a closed session
-under its own id, and keep or forget its conversation. Each profile has one ledger. A
-session is attn's record of one conversation. When a session closes, attn
-keeps its row with who closed it and why. People open the ledger to filter it,
-focus a live session, or bring a closed one back in a tile under its own id.
-The ledger's Conversations list holds attn's own copies of Claude
-conversations. Agents list and read sessions, rename their own, read
-transcripts and resume sessions from the CLI. When a harness moves a terminal
-to another conversation, the terminal shows that conversation's session. The
-session the terminal left closes into the ledger, except under shared Codex, where it
-stays open and hidden.
+Every session, live and closed, like a chat history: filter sessions, focus a
+live one, resume a closed one under its own id, and keep or forget attn's copies
+of Claude conversations. Each profile has one ledger. Agents list and read
+sessions, rename their own, read transcripts, and resume sessions from the CLI.
+When a harness switches a terminal to another conversation, the terminal shows
+that conversation's session, closing the previous one (or leaving it open and
+hidden under shared Codex).
 
 ## Sub-features
 
-- `ledger-list`: Live, Closed or All, newest first, filtered by time, profile and repository, in pages.
-- `ledger-row`: one session with its harness, the outpost it ran on, place, usage, who closed it and why, and whether it can come back.
-- `resume`: bring a closed or stopped session back under its own id, on its last or current desktop. A plain resume recreates a deleted worktree from its local branch and starts in the same subfolder; recreating at the worktree root or fetching a branch runs only when you name that action.
-- `rename`: the name people read in the sidebar and the ledger.
-- `transcript`: a session's conversation as timestamped, redacted events.
-- `session-question`: ask a question of a Codex session's conversation and get exact excerpts back.
-- `session-tree`: every live session, and each closed agent whose seed waits, under the session that dispatched it.
-- `conversation-move`: /clear, /new, /resume, Claude Code /branch, Codex /agents, or shared Codex's /fork move a terminal to that conversation's session.
-- `fork-offer`: after Claude Code /branch or shared Codex's /fork moves a tile, a notice on the fork's tile offers to open the original beside it, until Open, Dismiss, the fork's close or a daemon restart.
-- `hidden-sessions`: live over a link with no tile showing them, marked hidden.
-- `kept-conversations`: attn's own copy of a Claude conversation its harness would delete: keep the copy forever, release it, or forget it.
+- `ledger-list`: list Live, Closed, or All sessions newest first, paginated and filtered by time, profile, and repository.
+- `ledger-row`: show a session's harness, outpost, place, usage, who closed it and why, and whether it can resume.
+- `resume`: bring a closed or stopped session back under its own id (recreating a deleted local worktree automatically, or fetching/recreating at root when requested).
+- `rename`: change the session name shown in the sidebar and ledger.
+- `transcript`: read a session's conversation as timestamped, redacted events.
+- `session-question`: ask a background model a question about a Codex session's conversation and get exact excerpts back.
+- `session-tree`: show every live session and each closed agent whose seed waits, nested under its dispatcher.
+- `conversation-move`: switch a terminal to the target conversation's session on `/clear`, `/new`, `/resume`, Claude `/branch`, Codex `/agents`, or shared Codex `/fork`.
+- `fork-offer`: show a tile notice after `/branch` or `/fork` offering to open the original session beside the fork until opened, dismissed, closed, or restarted.
+- `hidden-sessions`: mark sessions still live over a link with no tile showing them as hidden.
+- `kept-conversations`: keep, release, or forget attn's own copies of Claude conversations that the harness would otherwise delete.
 
 ## How to get to it
 
 ### People
 
-- ⌘⇧L (`sessions.open`, `native/crates/attn-app/src/keymap.rs`) opens the ledger on the Sessions list. The palette's `sessions` ("Open the sessions list", `native/crates/attn-app/src/palette/commands.rs`) does the same, and its "Open worktrees" opens the ledger on Worktrees. The title bar's "Open Ledger (⌘⇧L)" button, `titlebar.ledger` (`native/crates/attn-app/src/title_bar.rs`), opens it on the list it was last left on. On the card of a closed agent's id in a terminal, Ledger (L) opens the ledger on that session, with its short id as the query and the saved filters unchanged ([terminals.md](terminals.md)).
-- In the ledger (`native/crates/attn-app/src/ledger/`), the lists are Sessions, Worktrees and Conversations. Press `]` to move to the next list. For Worktrees, see [worktrees.md](worktrees.md). Sessions (`native/crates/attn-app/src/ledger/view.rs`) has the Live, Closed and All switch, a query field that takes tokens such as `profile:` and `repo:`, and on each row Focus for a live session, "Reopen" for a closed one, Show worktree, the seed the session tends, and Keep conversation or Unkeep for a Claude session. A row for a session that ran on an outpost names the outpost and offers neither Show worktree nor Keep conversation. Conversations (`native/crates/attn-app/src/ledger/conversations/`) takes Enter to keep or unkeep a row and `2` to ask to Forget it. "Forget…" is not offered while an open seed keeps the copy. A copy that crew letters keep lists the letters as `Crew letter: <Member> · <date>`, and the confirmation adds `These letters stay, but will no longer point to this transcript: <Member> · <date>.` "Forget now" then unlinks the letters and deletes the copy in one step.
-- Palette `rename-active-session` ("Rename this session…") opens the "Rename session" popover, `session.rename`, for the agent on screen (`native/crates/attn-app/src/sidebar/rename.rs`). The sidebar row's actions menu has "Rename session", `session.menu.rename` (`native/crates/attn-app/src/sidebar/session_menu.rs`).
-- A stopped tile's Resume is in [agent-launch.md](agent-launch.md).
-- When the attention supervisor closes an agent (`closed_by` `supervisor`), the window's notice `notice.offer` reads `attn closed <name>` for 10 seconds, and its button "Resume" resumes the agent onto a desktop through the same reopen the ledger's row runs (`native/crates/attn-app/src/ledger/supervisor_closes.rs`). The daemon also raises an info notification titled `attn closed <name>` whose body gives the close reason, with the action `resume_session`, "Resume", which works after an app restart too (`internal/daemon/supervisor_close_notification.go`; the notifications panel still accepts legacy `reopen_session`). Any reopen of the agent marks the notification read and drops its action. Closes by the user, an agent or attn itself, such as a `/clear`, offer nothing. The tile chips are in [queue-flow.md](queue-flow.md).
-- On a fork's tile, while no tile shows the original, the notice `session.<fork>.fork-offer` reads `Forked from “<original's name>”.`, or `Forked from an earlier conversation.` when the original is not among the app's sessions, as after Claude Code's `/branch` closes it, with "Open original beside this" (`session.<fork>.fork-offer.open`) and a dismiss icon (`session.<fork>.fork-offer.dismiss`) (`native/crates/attn-app/src/desktop/fork_offer.rs`). The palette offers the same on the fork's tile as `open-fork-original` ("Open original beside this") and `dismiss-fork-offer` ("Dismiss fork offer").
-- Their own shell: the verbs below. Outside attn, `--profile <id>` picks the profile.
+- Opening the ledger: ⌘⇧L (`sessions.open`, `native/crates/attn-app/src/keymap.rs`) or palette `sessions` ("Open the sessions list", `native/crates/attn-app/src/palette/commands.rs`) opens Sessions; palette `worktrees` ("Open worktrees") opens Worktrees; title bar `titlebar.ledger` ("Open Ledger (⌘⇧L)", `native/crates/attn-app/src/title_bar.rs`) opens the last list used; Ledger (`L`) on a closed agent's terminal id card opens Sessions filtered to its short id ([terminals.md](terminals.md)).
+- Ledger tabs (`native/crates/attn-app/src/ledger/`): `]` switches across Sessions, Worktrees ([worktrees.md](worktrees.md)), and Conversations:
+  - **Sessions** (`native/crates/attn-app/src/ledger/view.rs`): Live/Closed/All scopes, query field (`profile:`, `repo:`, `dir:`, words, ids), per-row Focus (live), "Reopen" (closed), Show worktree (local worktree sessions), tended seed, and Keep conversation/Unkeep (local Claude sessions). Outpost rows name the outpost and omit Show worktree and Keep conversation.
+  - **Conversations** (`native/crates/attn-app/src/ledger/conversations/`): Enter keeps or unkeeps a copy; `2` opens Forget… / "Forget now" (unavailable while an open seed holds the copy; confirms and unlinks `Crew letter: <Member> · <date>` references while leaving letter files untouched).
+- Renaming: palette `rename-active-session` ("Rename this session…") opens `session.rename` (`native/crates/attn-app/src/sidebar/rename.rs`); sidebar actions menu offers "Rename session", `session.menu.rename` (`native/crates/attn-app/src/sidebar/session_menu.rs`).
+- Supervisor close resume: `notice.offer` shows `attn closed <name>` with "Resume" for 10 s (`native/crates/attn-app/src/ledger/supervisor_closes.rs`), and an info notification titled `attn closed <name>` carries `resume_session` ("Resume", `internal/daemon/supervisor_close_notification.go`).
+- Fork offer (`native/crates/attn-app/src/desktop/fork_offer.rs`): on a forked tile whose original has no tile, `session.<fork>.fork-offer` shows "Open original beside this" (`session.<fork>.fork-offer.open`) and dismiss (`session.<fork>.fork-offer.dismiss`), also in the palette as `open-fork-original` and `dismiss-fork-offer`.
+- Stopped tile resume: [agent-launch.md](agent-launch.md).
+- Their own shell: the CLI verbs below (`--profile <id>` outside attn).
 
 ### Agents
 
-- `attn session` (`internal/catalog/content/session.yaml`, `cli/attn/src/commands/session/`, handlers in `internal/daemon/commands_session.go` and `commands_session_tree.go`; each verb is also the tool `session_<verb>`): `list` with `--closed`, `--all`, `--tree`, `--reopen`, `--limit`, `--before`, `--repository`, `--last`, `--since`, `--until`, `--profile` and `--json`. `show <id>`. `transcript <id>` with `--after`, `--follow` and `--json`. `instructions <id> --question <text>` works on Codex sessions only, and a background model answers the question, with the model's prompts in `internal/prompts/content/session-instructions/`. `rename <name> [--session <id>]`. `reopen <id> [--action <name>]`. Every session these verbs take can be named by its short id (`ag-` and 6 characters), its full id or a unique prefix. A live session can also be named by its whole name, in upper or lower case, except in `reopen`, `--before` and the `--session` that names the caller. The text output prints short ids, and `--json` full ids. `show`, `transcript`, `reopen` and `list --before` look at live sessions first, then at closed ones. `instructions`, `rename`, `priority`, `snooze` and `unsnooze` take live sessions only. A prefix that matches several sessions is refused with `ambiguous_session`. Inside attn, a session of another profile never matches. Outside attn without `--profile`, every profile's sessions can match except in `list --before`, which resolves inside the most recently used profile. `priority`, `snooze` and `unsnooze` belong to [queue-flow.md](queue-flow.md).
-- `attn conversation list [--all] [--json]`, `keep`, `unkeep` and `forget <session-or-conversation-id> [--unlink-crew-letters]` (`cli/attn/src/commands/conversation.rs`). A session can be named by its short id, its full id or a unique prefix; a conversation id must be whole. These verbs take `session:<id>` or `conversation:<id>` when an id is ambiguous. `forget` refuses a copy that crew letters keep and names each letter as `<member> <filename>`. With `--unlink-crew-letters`, you consent to unlinking. attn then removes each letter's session record (the `.json` beside the letter in the member home's `handoffs/`), leaves the letters unchanged, deletes the copy and prints `letters that lost their transcript (letters are unchanged):` with one `<member> <filename>` line per letter. Open seeds block `forget` with or without the flag. Harvest or wither them first.
-- `attn list` prints the live sessions and the profiles as JSON (`cli/attn/src/commands/list/`, `internal/catalog/content/list.yaml`), and the tool `list`.
-- Prompts: the launch instructions tell agents to rename their session when the work drifts (`internal/prompts/content/agent-reach.md`). `attn skill --reference converse-and-observe` names `session list --tree` and `attn list --json` (`internal/prompts/content/skills/attn/references/converse-and-observe.md`).
+- `attn session` (`internal/catalog/content/session.yaml`, `cli/attn/src/commands/session/`; each verb is also the `/mcp` tool `session_<verb>`):
+  - `list` (`--closed`, `--all`, `--tree`, `--reopen`, `--limit`, `--before`, `--repository`, `--last`, `--since`, `--until`, `--profile`, `--json`), `show <id>`, `transcript <id>` (`--after`, `--follow`, `--json`), `instructions <id> --question <text>` (Codex only; prompts in `internal/prompts/content/session-instructions/`), `rename <name> [--session <id>]`, `reopen <id> [--action <name>]` (`priority`, `snooze`, `unsnooze` in [queue-flow.md](queue-flow.md)).
+  - Accepts short id (`ag-` + 6 chars), full id, unique prefix, or live session name (except in `reopen`, `--before`, and caller `--session`); ambiguous prefixes return `ambiguous_session`.
+- `attn conversation` (`cli/attn/src/commands/conversation.rs`): `list [--all] [--json]`, `keep`, `unkeep`, and `forget <session-or-conversation-id> [--unlink-crew-letters]` (accepting `session:<id>` or `conversation:<id>` to disambiguate; open seeds always block `forget`, and crew letters require `--unlink-crew-letters` to unlink metadata while keeping letter files).
+- `attn list` (`cli/attn/src/commands/list/`, `internal/catalog/content/list.yaml`, `/mcp` tool `list`): prints live sessions and profiles as JSON.
+- Prompts: launch instructions on renaming when work drifts (`internal/prompts/content/agent-reach.md`), and `attn skill --reference converse-and-observe` (`internal/prompts/content/skills/attn/references/converse-and-observe.md`).
 
 ### Triggers
 
-- When a harness moves to another conversation, with /clear, /new, /resume, Claude Code /branch, Codex /agents or shared Codex's /fork, the terminal shows that conversation's session. A Claude session left behind closes into the ledger. Under shared Codex, the session left behind stays open and hidden. A move the harness reports as a fork, Claude Code's `/branch` or shared Codex's `/fork`, gives the fork's session `fork_offer`, the original's id (`internal/daemon/monitor_conversation.go`, `internal/daemon/agent_conversation.go`, `internal/daemon/fork_offer.go`). The protocol commands `fork_offer_open` and `fork_offer_dismiss` take the fork's id.
-- The daemon runs a keep pass that chooses which Claude conversations attn copies and when attn deletes unpinned copies (`internal/daemon/conversation_keep.go`).
+- Harness conversation moves (`/clear`, `/new`, `/resume`, Claude `/branch`, Codex `/agents`, shared Codex `/fork`) rebind the terminal to the target session (closing the previous Claude session or hiding the previous shared Codex session) and attach a fork offer on `/branch` and `/fork` (`internal/daemon/monitor_conversation.go`, `internal/daemon/fork_offer.go`).
+- A periodic keep pass copies eligible Claude conversations and deletes expired unpinned copies (`internal/daemon/conversation_keep.go`).
 
 ## Driving it
 
@@ -104,7 +104,7 @@ Preconditions:
 - **A copy a crew letter keeps.**
   - Run `./attn crew set quill --cwd $K --agent claude`, then `./attn crew start quill --json`. The JSON's `session_id` is `<day>`.
   - Re-read `./attn agent peek quill` until it shows `Quill here.` and its `state:` line stops reading `working`.
-  - Run `./attn handoff --session <day> -m "Dear successor, keep the reasons." --json`. It prints the letter's `path` (`<letter>`), and the day closes. `ls "$Q/handoffs"` lists the letter with `<letter>.json` beside it.
+  - Run `./attn handoff --session <day> -m "Dear successor, keep the reasons." --json`. It prints the letter's `path` (`<letter>`), and the session closes. `ls "$Q/handoffs"` lists the letter with `<letter>.json` beside it.
   - Copy the letter into `$P`.
   - Re-read `./attn conversation list --json` until the row whose `session_ids` holds `<day>` has `kept` and `crew_letters` naming `quill` and the letter's file name. The row's `resume_id` is `<copy>`, and `./attn conversation list` shows the row kept because of `crew letter quill <letter file>`.
   - Start, wait and hand off once more the same way for a second copy, `<copy2>` with `<letter2>`, for the app step.
@@ -130,13 +130,13 @@ Preconditions:
 
 - **Durability across restarts**: the ledger is the daemon's record. Closed rows, their reasons, names and kept conversations survive every restart. An agent a machine restart stopped resumes on its own; a shell stays `recoverable` and starts again on request.
 - **Linux**: ⌘⇧L is Ctrl+Alt+L (`mod+alt+l`). The `attn session` and `attn conversation` verbs work the same where the daemon runs.
-- **Outposts**: the home, which holds the ledger, answers `attn session instructions` from an outpost. A live or closed row shows the outpost its session ran on by name, or by its host id once that outpost is removed, and offers neither Show worktree nor Keep conversation, since an outpost conversation has no kept copy at the home. "Reopen" or `attn session reopen <id>` resumes a closed outpost session on that same outpost, and the session's conversation and cost continue. When the session's worktree was deleted and its branch is still local there, plain Reopen recreates the worktree there and starts in the same subfolder; `recreate_worktree_and_reopen` (branch lost the subfolder) and `fetch_recreate_and_reopen` (branch only on a remote) cover the rest. Resume refuses and the row stays closed in three cases. In the first, the outpost is unreachable or removed, and the refusal names the host. In the second, the folder no longer exists there and cannot be put back. In the third, the harness no longer has the conversation (`conversation <id> is no longer in codex's storage`).
-- **Profiles**: each profile has its own ledger, and a session belongs to one profile for life. Resume lands in the session's own profile. A session whose profile was deleted cannot come back. Inside attn, the session's profile scopes `session list` and `session list --tree`. Outside attn, omitting `profile_id` scopes WebSocket `session_list` to the client's selected profile (falling back to the most recently used profile) and scopes raw socket and unbound `session list` (without `--tree`) to the most recently used profile, with facets scoped to the same profile; unbound `session list --tree` still includes every profile. Outside attn, `--profile` picks one profile (and narrows `--tree`).
+- **Outposts**: the home, which holds the ledger, answers `attn session instructions` from an outpost. A live or closed row shows the outpost its session ran on by name, or by its host id once that outpost is removed, and offers neither Show worktree nor Keep conversation, since an outpost conversation has no kept copy at the home. "Reopen" or `attn session reopen <id>` resumes a closed outpost session on that same outpost, and the session's conversation and cost continue. When the session's worktree was deleted and its branch is still local there, plain resume ("Reopen") recreates the worktree there and starts in the same subfolder; `recreate_worktree_and_reopen` (branch lost the subfolder) and `fetch_recreate_and_reopen` (branch only on a remote) cover the rest. Resume refuses and the row stays closed if the outpost is unreachable or removed (naming the host), the folder cannot be put back, or the harness no longer has the conversation (`conversation <id> is no longer in codex's storage`).
+- **Profiles**: each profile has its own ledger, and a session belongs to one profile for life. Resume lands in the session's own profile, and a session whose profile was deleted cannot come back. Inside attn, the calling session's profile scopes `session list` and `session list --tree`. Outside attn, `--profile` picks one profile (and narrows `--tree`); without it, the app uses the selected profile, `session list` uses the most recently used profile, and `session list --tree` includes every profile.
 - **Performance and idle cost**: attn loads the ledger in pages. The CLI ends a page with `showing N, M omitted, paginate with --before <id>`, and the ledger offers older rows on request.
 - **Harnesses**: attn keeps copies of Claude Code conversations only, so Keep conversation shows on Claude rows that ran at the home. In Claude Code, /clear, /resume and /branch move a terminal to another conversation. In Codex, /new and /resume do, and so does /agents under shared Codex. Under shared Codex the session left behind stays live and hidden instead of closing ([shared-codex.md](shared-codex.md)). Of these moves, Claude Code's /branch and shared Codex's /fork make a fork offer. Two Claude Code tiles on one conversation are two sessions, and both warn ([harnesses.md](harnesses.md)).
 - **Keyboard and native input**: ⌘⇧L opens the ledger, `]` moves across its lists, arrows walk rows, Enter runs a row's first action, `2` asks to forget a kept conversation, and Escape closes. In the Forget confirmation, Enter is Cancel and `2` is "Forget now".
 - **Accessibility**: each tab's list names its chosen row as its active descendant, so VoiceOver reads the row as the arrows, j and k, Home and End move.
-- **Compatibility across versions**: a later version reads today's sessions and kept conversations through the store's migrations. `attn conversation forget` against a daemon from before `--unlink-crew-letters` deletes the copy, then exits 1 with `daemon returned no conversation forget result`. Restart the daemon on the CLI's build before driving `forget`. The CLI's stale-daemon warning shows only when the version numbers differ, so two builds of the same version give no warning.
+- **Compatibility across versions**: a later version reads today's sessions and kept conversations. `attn conversation forget` against a daemon from before `--unlink-crew-letters` deletes the copy, then exits 1 with `daemon returned no conversation forget result`. Restart the daemon on the CLI's build before driving `forget`. The CLI's stale-daemon warning shows only when the version numbers differ, so two builds of the same version give no warning.
 
 ## Tests
 
@@ -146,8 +146,7 @@ Preconditions:
 
 ## Gotchas
 
-- An answer from `session instructions` needs a real available Codex transcript as well as the background model. The Codex branch of **A question for a session** failed on the baseline at `b292a5aa5` and again on `drive-1`: after `hello`, `./attn session instructions ledger-codex --question "what did the user ask?"` exited 1 with `The target transcript is unavailable`, before the expected model-unavailable refusal. The mock's Codex transcript does not satisfy the command's required conversation format, so the mock cannot reach the model-refusal check or a successful answer as written. Keep the expected step and report this failed precondition.
-
+- An answer from `session instructions` needs a real available Codex transcript as well as the background model. On the baseline, after `hello`, `./attn session instructions ledger-codex --question "what did the user ask?"` exits 1 with `The target transcript is unavailable` before reaching the expected model-unavailable refusal, because the mock's Codex transcript does not satisfy the required conversation format. Keep the expected step and report this failed precondition.
 - A fixture with `"resumable": true` writes the mock's conversation where the harness keeps its own: `.claude/projects` or `.codex/sessions` under `ATTN_TOOL_HOME`, which the baseline sets to a scratch folder. A daemon started without `ATTN_TOOL_HOME` writes into your real `~/.claude` or `~/.codex`. If that happens, stop the daemon and launch it again in the instance shell. Without `resumable`, the conversation lives in the agent's folder and resume can find nothing to bring back.
 - `attn list` takes no arguments and always prints JSON; `--json` changes nothing. From a shell with no instance selected it reads production.
 - `session rename` and `agent close` act as the calling session. From a plain shell they need `--session` or `--source-session`. Drive the agent's entrypoint through the mock.

@@ -1,53 +1,52 @@
 # Shared Codex
 
-Codex terminals on the same machine and in the same profile share one
-Codex app-server. attn keeps that
-app-server updated and restarts it. A conversation can then outlive the terminal
-that showed it. When a terminal switches to another conversation, the first
-conversation keeps running as a hidden session. A hidden session still queues
-and takes messages, and the user can still answer its approvals. When a newer
-Codex is out, attn offers to install it, moves the app-server to the new Codex
-once no turn runs, and offers to reload the tiles still on the old Codex.
+Codex terminals on the same machine and in the same profile share one Codex
+app-server that attn keeps updated and restarts. A conversation can outlive the
+terminal showing it: switching conversations leaves the first running as a
+hidden session that still receives messages and holds approvals. When a newer
+Codex is out, attn offers to install it, moves the app-server to the new version
+once no turn runs, and offers to reload tiles still on the older Codex.
 `docs/guide/reference/using-shared-codex.md` is the user's guide.
 
 ## Sub-features
 
-- `codex-status`: the Codex the app-server runs, the installed and latest ones, a pending restart and what it waits on, and the tiles on an older Codex.
-- `codex-hidden`: a conversation no tile shows stays live and hidden, in the ledger and, optionally, the queue.
-- `codex-approval`: an approval waits in the conversation until the user answers it, either in the conversation's tile or after opening the conversation in a tile.
-- `codex-update`: attn checks daily for a newer Codex and offers it. Install runs Codex's own update in a terminal tile.
-- `codex-restart`: the app-server moves to the installed Codex once no turn runs, or now on request. If the new Codex fails to start, the old one keeps running.
-- `codex-reload-tiles`: restart the tiles still on an older Codex, in the same conversations.
-- `codex-names`: a session's name and its Codex conversation's name follow each other.
-- `codex-stuck-working`: a visible tile's terminal can stick on `working` while its conversation is idle (`docs/internal/harnesses/codex.md` has the cause). After 5 s, and again 5 s after the last MCP server finishes starting, attn checks the server. With no background terminal and no MCP server still starting on that terminal's connection, the tile follows the server's status until the terminal reports again. `attn state explain` shows `program_status working` then `app_server idle`. Only stock Codex reproduces it: the mock does not model the TUI's MCP startup.
-- `codex-side`: `/side` forks an ephemeral conversation in the terminal. `attn` commands an agent makes there act as the session on screen, and the side's hooks change nothing on that session. Only stock Codex opens a real side; the mock does not model `/side`, and the wire test uses the fake's.
-- `codex-tools`: each conversation's config carries attn's server and its launch prompt leaves the CLI teaching to the tools ([agent-tools.md](agent-tools.md) `tools-codex`).
-- `codex-compact`: `attn agent close --self --compact` and `attn seed wait` compact a Codex conversation through `thread/compact/start` before the session closes. A Codex session an older attn started in a terminal of its own cannot compact until a reload moves it onto the app-server: `attn agent close --self --compact` refuses it, saying so, and `attn seed wait` closes it plainly. [agent-launch.md](agent-launch.md) `close-compact` holds the rules, the recipe and the tests.
+- `codex-status`: show the running, installed, and latest Codex versions, pending restart blockers, and tiles still on an older Codex.
+- `codex-hidden`: a conversation no tile shows stays live and hidden in the ledger and, optionally, the attention queue.
+- `codex-approval`: an approval waits in the conversation until answered in its tile or after opening the hidden conversation in a tile.
+- `codex-update`: check daily for newer Codex releases and install updates in a terminal tile on request.
+- `codex-restart`: restart the app-server onto the installed Codex once no turn runs (or immediately on request), keeping the old one if the new one fails to start.
+- `codex-reload-tiles`: reload terminal tiles still running an older Codex version in their same conversations.
+- `codex-names`: keep a session's name and its Codex conversation's name synchronized.
+- `codex-stuck-working`: recover a visible Codex tile stuck on `working` once the app-server reports it idle with no active background command or MCP startup.
+- `codex-side`: fork an ephemeral `/side` conversation whose `attn` commands act as the on-screen session without letting side hooks alter that session.
+- `codex-tools`: configure each shared Codex conversation with attn's MCP tools ([agent-tools.md](agent-tools.md) `tools-codex`).
+- `codex-compact`: compact a shared Codex conversation before closing via `attn agent close --self --compact` or `attn seed wait` ([agent-launch.md](agent-launch.md) `close-compact`).
 
 ## How to get to it
 
 ### People
 
 - **Settings → Attention queue** (`native/crates/attn-app/src/settings/hygiene.rs`): "Show hidden sessions in the queue" (`settings.switch.queue_show_hidden_sessions`, setting `queue_show_hidden_sessions`, on by default).
-- The Codex updates band at the top of the window, `codex-updates`, whose `codex-updates.text` says the stage, with Install (`.install`), Restart now (`.restart`), Retry (`.retry`) or Reload tiles (`.reload`) as each applies, and a confirmation, `shared-codex-confirm-dialog`, before a restart or a reload (`native/crates/attn-app/src/harness/codex/mod.rs`). `.dismiss-update` and `.dismiss-old-tiles` close the band. After the user closes the band, the same offer stays under the bell.
-- Palette, while each applies (`native/crates/attn-app/src/harness/codex/mod.rs`): `install-codex-update` ("Install Codex update"), `restart-shared-codex-now` ("Restart shared Codex now"), `retry-shared-codex-restart` ("Retry shared Codex restart") and `reload-old-codex-tiles` ("Reload old Codex tiles"). With outposts, the install row splits into `install-codex-update-home`, `install-codex-update-<outpost id>` and `install-codex-update-all`.
-- In a shared Codex terminal, `/new`, `/fork`, `/resume <id>` and `/agents` switch the terminal's conversation. `/fork` also offers to open the original beside the fork ([ledger.md](ledger.md) `fork-offer`).
-- In a shared Codex terminal, `/side` opens a side conversation, ctrl-/ switches between it and its parent, and ctrl-c closes it.
-- Where people see what agents do: a hidden session is marked `hidden` in the ledger ([ledger.md](ledger.md)) and queues without a desktop chip ([queue-flow.md](queue-flow.md)).
-- Their own shell: the verbs below.
+- Codex updates band (`codex-updates`, `native/crates/attn-app/src/harness/codex/mod.rs`): `codex-updates.text` describes the stage, with action buttons `.install`, `.restart`, `.retry`, `.reload`, confirmation dialog `shared-codex-confirm-dialog` (`.confirm`), and dismiss buttons `.dismiss-update` / `.dismiss-old-tiles` (the offer stays under the notifications bell).
+- Palette, when applicable (`native/crates/attn-app/src/harness/codex/mod.rs`): `install-codex-update` ("Install Codex update"; with outposts: `install-codex-update-home`, `install-codex-update-<outpost id>`, `install-codex-update-all`), `restart-shared-codex-now` ("Restart shared Codex now"), `retry-shared-codex-restart` ("Retry shared Codex restart"), and `reload-old-codex-tiles` ("Reload old Codex tiles").
+- In a shared Codex terminal: `/new`, `/fork` ([ledger.md](ledger.md) `fork-offer`), `/resume <id>`, and `/agents` switch conversations; `/side` opens a side conversation (`ctrl-/` switches, `ctrl-c` closes).
+- Where people see what agents do: hidden sessions are marked `hidden` in the ledger ([ledger.md](ledger.md)) and appear in the attention queue without a desktop chip ([queue-flow.md](queue-flow.md)).
+- Their own shell: the `attn codex` verbs below.
 
 ### Agents
 
-- `attn codex status [--profile <name|id>] [--json]`, `attn codex update [--profile]` and `attn codex restart [--now] [--profile]` (`cli/attn/src/commands/codex.rs`). Inside a session, these commands act on the session's profile. Each takes `--machine <name|id>` or `--all` and defaults to the machine running the command.
-- Prompts: `attn opened this conversation.`, typed into a conversation attn opens in the app-server (`internal/prompts/content/session/codex-opened.md`).
+- `attn codex` (`cli/attn/src/commands/codex.rs`; defaults to the current machine and inside a session acts on its profile; each verb takes `--machine <name|id>` or `--all`):
+  - `status [--profile <name|id>] [--json]`
+  - `update [--profile <name|id>]`
+  - `restart [--now] [--profile <name|id>]`
+- Prompts: `attn opened this conversation.` (`internal/prompts/content/session/codex-opened.md`).
 
 ### Triggers
 
-- When the first shared terminal opens, attn starts the app-server as a terminal of its own. attn stops the app-server when no open session and no shared terminal needs it (`internal/harness/internal/codex/shared.go`).
-- Once a day attn asks `codex doctor` for the latest Codex, and attn reads the installed Codex when a shared terminal opens, when the app-server starts and when an update it ran finishes (`internal/harness/internal/codex/versions.go` and `update.go`).
-- When the installed Codex differs from the one the app-server runs, attn restarts the app-server once no turn runs and every shared terminal has finished starting (`internal/harness/internal/codex/restart.go`).
-- `--now` relaunches terminals still starting. Like any reload, it gives a Codex that has not taken the prompt it was started with, such as an automation's, that prompt again. A relaunch that fails settles the run or delegation with the reason (`relaunchStarting`, `internal/harness/internal/codex/restart.go`).
-- attn answers Codex's folder trust question for a folder where an agent session already started a conversation, or whose repository Codex already trusts (`docs/guide/reference/using-shared-codex.md`). A Codex still at the question reads `waiting_input` with reason `folder_trust_question` from 10 seconds after launch, as a Claude does.
+- Opening the first shared terminal starts the profile's app-server; it stops when no open session or shared terminal needs it (`internal/harness/internal/codex/shared.go`).
+- attn checks `codex doctor` daily for the latest version and reads the installed version on terminal open, app-server start, and update completion (`internal/harness/internal/codex/versions.go`, `update.go`).
+- When the installed Codex differs from the running app-server, attn restarts the app-server once no turn runs and no shared terminal is starting (`internal/harness/internal/codex/restart.go`). `--now` relaunches terminals still starting and re-sends their initial prompt if not yet taken.
+- attn auto-answers Codex's folder trust question for folders where a session already started or whose repository Codex already trusts (`docs/guide/reference/using-shared-codex.md`); an unanswered prompt reads `waiting_input` (`folder_trust_question`) after 10 seconds.
 
 ## Driving it
 
@@ -101,17 +100,17 @@ bridge --launch ping
 
 ## Contexts
 
-- **Durability across restarts**: the app-server runs as a terminal of its own, so it keeps running through app and daemon restarts, and the terminals reconnect and resume the conversations they show. When Linux's `/tmp` cleanup removes the app-server's socket link, attn keeps reaching the same app-server. If the app-server crashes, its running turns stop. attn starts the app-server again on the next connection, and hidden sessions whose turns stopped go idle.
-- **Profiles**: one app-server per profile on each machine. Inside a session, `attn codex` acts on the session's profile. Elsewhere, `attn codex` needs `--profile` when there is more than one profile.
-- **Performance and idle cost**: one app-server per profile replaces a Codex process per terminal and uses less memory. With no open shared session and no shared terminal left, the app-server stops.
-- **Harnesses**: Codex only. Claude Code has no link, so a second tile on one of its conversations is a second session ([harnesses.md](harnesses.md)).
-- **Keyboard and native input**: every band action is also a palette command while that action applies.
-- **Compatibility across versions**: a tile started before a restart keeps its older Codex and denies an approval of a kind that Codex does not know. Reload tiles moves the tile to the new Codex. A Codex session an older attn started in a terminal of its own moves onto the app-server at its next reload or launch, resuming its conversation.
-- **Flow**: in queue flow a hidden session queues like any other, without a desktop chip, unless "Show hidden sessions in the queue" is off. When the user chooses a hidden session, attn opens it in a tile on the current desktop.
+- **Durability across restarts**: the app-server runs in its own terminal, surviving app and daemon restarts while terminals reconnect and resume their conversations (even if Linux `/tmp` cleanup removes its socket link). If the app-server crashes, running turns stop, hidden sessions go idle, and the next connection starts a new app-server.
+- **Profiles**: one app-server per profile on each machine. Inside a session, `attn codex` targets that session's profile; outside, pass `--profile` when multiple profiles exist.
+- **Performance and idle cost**: sharing one app-server per profile replaces a separate Codex process per terminal and stops once no open shared session or terminal remains.
+- **Harnesses**: Codex only. Claude Code has no server lifetime, so opening a second tile on a conversation starts a second session ([harnesses.md](harnesses.md)).
+- **Keyboard and native input**: every band action has a matching palette command while applicable.
+- **Compatibility across versions**: tiles started before a restart keep their older Codex (denying unknown approval types) until reloaded. Codex sessions started before shared Codex move onto the app-server on reload or relaunch; until then `attn agent close --self --compact` refuses them and `attn seed wait` closes without compacting.
+- **Flow**: in attention queue flow, hidden sessions queue without a desktop chip unless "Show hidden sessions in the queue" is off. Choosing a hidden session opens it in a tile on the current desktop.
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/shared_codex.rs` and the hidden-agent tests in `native/crates/attn-app/tests/wire/queue.rs`, `internal/daemon/codex_*_wire_test.go`, `internal/daemon/slow_launch_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/shared_codex.rs`, `native/crates/attn-app/tests/wire/queue.rs`, `internal/daemon/codex_*_wire_test.go`, `internal/daemon/slow_launch_wire_test.go`.
 - Stack: `cmd/attnd/codex_shared_stack_test.go`.
 - Scenario: `native-codex-shared`.
 
@@ -119,7 +118,7 @@ bridge --launch ping
 
 - The shared mock switches on `/new`, `/fork`, `/resume <id>` and `/agents <id>`. A bare `/agents` prints nothing and leaves the terminal on its conversation.
 - `latest` comes from the daily `codex doctor` check, so writing `$X/latest` mid-run does not change the latest version. `./attn codex update` installs the new version anyway. To make the band and palette offer an update again, lower `$X/version` instead, as the palette install step does.
-- The mock never asks Codex's folder trust question, so you cannot drive the trust answer on the baseline. It needs a real Codex.
+- Only stock Codex reproduces folder trust questions, `/side` conversations, and stuck-working recovery (`attn state explain` showing `program_status working` then `app_server idle`); the mock does not model them.
 - The shared mock app-server imports `ws` from `app/node_modules`. In a fresh worktree run `pnpm --dir app install` first: without it the app-server exits at once, and every shared launch fails with `exited before answering`.
 - `attn codex` needs no session, so the recipes run it as `./attn` from the instance shell.
 - attn captures Auto-approve when a terminal launches. Turning it off after launch leaves the running Codex on automatic review, and `pending_approval` can lag by about a minute. Disable it before starting the shared terminal, as the recipe and `native-codex-shared` scenario do.
@@ -127,7 +126,7 @@ bridge --launch ping
 - The shared mock view does not reconnect after a server restart. On the baseline, an idle restart can leave no running server, so the following `restart --now` refuses. A fresh shared terminal lets that command run independently, but this mock still cannot verify the post-restart conversation check. The recipe keeps that assertion as a failed way in.
 - CLI status pads its labels. Match each label and value with any spacing.
 - If you switch a new tile before its first prompt, no hidden session is left behind. Send a prompt before `/new`.
-- attn writes a new conversation to disk with `thread/inject_items` before its tile shows it, so a slow write delays the conversation's start. `attn debug daemon-log --grep 'shared Codex materialize'` gives each write's `elapsed`, its 60s `deadline` and `outcome` (`ok`, `local_deadline`, `server_error`, `disconnected`, `connection_ended` or `no_connection`). A write that fails or misses the deadline refuses the conversation: a Codex that is starting exits with `thread/start failed during TUI bootstrap`, and a running one reports the error and stays in its conversation. A quiet restart waits for a write and names the terminal as starting. A reload ends the write (`connection_ended`), and the terminal stays on the conversation that its replacement resumes.
+- Slow conversation materialization delays startup (`attn debug daemon-log --grep 'shared Codex materialize'` reports `elapsed`, 60 s `deadline`, and `outcome`). Failing or timing out exits a starting Codex with `thread/start failed during TUI bootstrap` or keeps a running one on its prior conversation; quiet restarts wait on materialization and reloads cancel it (`connection_ended`).
 - The app-server holds a conversation for about a minute after no terminal shows it. Until then, a Codex run outside attn fails to resume that conversation with `already has an active writer`.
 - `attn codex restart --now` stops turns waiting on an approval or a question at once. Use the flag only when the step proves that stop.
 - Working but wrong: the band says each stage in one line of text, so read `codex-updates.text` along with the button you press.

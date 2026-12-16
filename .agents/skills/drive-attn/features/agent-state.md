@@ -31,16 +31,16 @@ Agents read the state of every session with `attn agent list` and
 
 ### Agents
 
-- `attn agent list [--json]` and `attn agent peek <session-or-member> [--json]` (`cli/attn/src/commands/agent/`, `internal/catalog/content/agent.yaml`, handlers in `internal/daemon/commands_agent.go` and the `agent_*.go` files; each verb is also the tool `agent_<verb>`).
-- `attn state explain <session> [--json]` (`cli/attn/src/commands/state/`, `internal/catalog/content/state.yaml`), and the tool `state_explain`.
-- `attn activity [--json]` and `attn activity clear <session>` (`cli/attn/src/commands/activity/`, `internal/catalog/content/activity.yaml`), and the tools `activity` and `activity_clear`.
+- `attn agent list [--json]` and `attn agent peek <session-or-member> [--json]` (`cli/attn/src/commands/agent/`; tools `agent_list` and `agent_peek`).
+- `attn state explain <session> [--json]` (`cli/attn/src/commands/state/`; tool `state_explain`).
+- `attn activity [--json]` and `attn activity clear <session>` (`cli/attn/src/commands/activity/`; tools `activity` and `activity_clear`).
 - Prompts: `attn skill --reference converse-and-observe`, which names `agent list` and `agent peek` (`internal/prompts/content/skills/attn/references/converse-and-observe.md`). The classifier and activity prompts go to background models, under Triggers.
 
 ### Triggers
 
-- The harness reports through hidden verbs its hooks call: `attn _hook-session-start`, `_hook-state`, `_hook-notification`, `_hook-stop-failure`, `_hook-compact` and `_hook-tool-use` (`cli/attn/src/hooks/mod.rs`, and Claude Code's hook settings in `internal/hooks/hooks.go`). Codex calls `_hook-stop` at the end of a turn. Claude Code reports the end of a turn from attn's mod, once, when no Stop hook keeps the turn going (`internal/claudemod/mod/hooks/register.tsx`, `internal/harness/internal/claude/mod_stop.go`). Codex also reports through its app-server.
-- Each session's monitor watches the agent on the machine where the agent runs and keeps the agent's state (`internal/daemon/monitors.go`, `internal/daemon/session_state.go`).
-- When a turn ends, a background model judges from the last message whether the agent waits for the user (`internal/daemon/turn.go`, prompt `internal/prompts/content/turn-classifier/classify.md`, run by `runClassifier` in `internal/daemon/monitor_home_calls.go` through the headless entry in `internal/daemon/headless.go`).
+- Harnesses report state through hidden hook verbs `attn _hook-session-start`, `_hook-state`, `_hook-notification`, `_hook-stop-failure`, `_hook-compact`, `_hook-tool-use`, and `_hook-stop` (`cli/attn/src/hooks/mod.rs`); Claude Code reports turn end from attn's mod once no Stop hook keeps the turn going, and Codex also reports through its app-server.
+- Each session's monitor watches the agent on the machine where the agent runs and keeps its state (`internal/daemon/monitors.go`).
+- When a turn ends, a background model judges from the last message whether the agent waits for the user (`internal/daemon/turn.go`, prompt `internal/prompts/content/turn-classifier/classify.md`).
 - With activity lines on, a background model writes each agent's line while someone is at a computer that runs the app (`internal/daemon/activity.go`, prompts in `internal/prompts/content/activity/`).
 
 ## Driving it
@@ -60,7 +60,7 @@ Preconditions:
 ]}
 ```
 
-`<terminal>` is the `runtime_id` of the agent's pane in `wsctl list`. `wsctl input` takes that id, not the session id. Re-read a state with a deadline that fails the run, never after a fixed delay.
+`<terminal>` is the `runtime_id` of the agent's tile in `wsctl list`. `wsctl input` takes that id, not the session id. Re-read a state with a deadline that fails the run, never after a fixed delay.
 
 - **Launch.** Run `wsctl add-session --cwd $S --agent claude --label state-agent --id state-agent --place`. `./attn agent list` may show `state-agent` as `launching` for a moment. Re-read `./attn agent list` until the state is something else, with a deadline. `bridge wait '{"target":{"key":"sidebar.session.state-agent.state"}}'` answers, an image named `Claude · idle`.
 - **Working, then waiting.** Run `wsctl input --id <terminal> --text "hello" --enter`. For at least 1.5 seconds `./attn agent list` shows `working`. Then `./attn agent list` shows `waiting_input` with TURN `owed`. `./attn agent peek state-agent` shows `state: waiting_input` and `turn: owed to this session`. In the app, `bridge wait '{"target":{"key":"sidebar.session.state-agent.state","name":"Claude · waiting input"}}'` answers.
@@ -87,17 +87,18 @@ Preconditions:
 ## Contexts
 
 - **Durability across restarts**: after an app or daemon restart, each live agent's monitor reads the agent's state again on the machine where the agent runs. A machine restart marks the agents attn can bring back `recoverable`, and attn restarts them at once; a shell stays `recoverable` until it is opened.
+- **Linux**: `attn agent list`, `attn agent peek`, `attn state explain`, and `attn activity` work the same on Linux; in the app, `session.goToDashboard` is Ctrl+Alt+H, `ui.actionMenu` is Ctrl+Shift+K, and `ui.openSettings` is Ctrl+Shift+,.
 - **Outposts**: an agent on an outpost is watched by a monitor on that machine. While the agent's host is offline, the agent's row stays and attn marks it offline.
 - **Profiles**: `attn agent list` names every session on the daemon, across profiles, with a PROFILE column. The sidebar and home screen show the current profile's agents.
 - **Performance and idle cost**: the state dot and logo are drawn still, with no animation in any state. `internal/sessionmonitor/cost_bench_test.go` and `internal/transcript/parser_bench_test.go` measure reading transcripts. A change to the state indicator needs the repaint check in `docs/internal/perf-testing.md`.
-- **Harnesses**: Claude Code reports through hooks, attn's mod and its terminal title. Codex reports through hooks and its app-server. A plugin harness reports through its plugin's driver. `docs/internal/harnesses.md` records each harness's facts.
+- **Harnesses**: Claude Code reports through hooks, attn's mod and its terminal title. Codex reports through hooks and its app-server. A plugin harness reports through its plugin's adapter. `docs/internal/harnesses.md` records each harness's facts.
 - **Compatibility across versions**: Claude Code sessions launched before todo tracking was removed still call `attn _hook-todo`, which exits 0. Older launches carry their terminal identity as `ATTN_SESSION_ID` instead of `ATTN_TERMINAL_ID`. A Claude Code session launched before its mod reported stops still calls `attn _hook-stop` at every Stop, a refused one included, and its mod reports none, until the session is reloaded.
-- **Flow**: in desktop flow, each desktop's rows show the state. In queue flow, the state also sets where an agent stands in the queue ([queue-flow.md](queue-flow.md)).
+- **Flow**: in desktop flow, each desktop's rows show the state. In attention queue flow, the state also sets where an agent stands in the attention queue ([queue-flow.md](queue-flow.md)).
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/sidebar.rs` (each row's harness and state), `native/crates/attn-app/tests/wire/home.rs`, `native/crates/attn-app/tests/wire/palette.rs` (the agent row's dot), `native/crates/attn-app/tests/wire/settings/background.rs`, `internal/daemon/session_state_edge_wire_test.go`, `internal/daemon/session_state_evidence_wire_test.go`, `internal/daemon/state_explain_wire_test.go`, `internal/daemon/stop_outcomes_wire_test.go`, `internal/daemon/monitor_*_wire_test.go`, `internal/daemon/headless_launch_wire_test.go`.
-- Stack: `cmd/attnd/claude_stop_stack_test.go` (real `claude`: a plain stop, a shell left running, a goal, Esc, an API error, a session from before the mod reported stops, an outpost), `cmd/attnd/transcript_stack_test.go`, `cmd/attnd/shell_program_status_stack_test.go`, `internal/daemon/monitor_restart_stack_test.go`, `internal/daemon/monitor_conversation_stack_test.go`, `scripts/verify-monitor-routing.sh`.
+- Wire: `native/crates/attn-app/tests/wire/sidebar.rs`, `native/crates/attn-app/tests/wire/home.rs`, `native/crates/attn-app/tests/wire/palette.rs`, `native/crates/attn-app/tests/wire/settings/background.rs`, `internal/daemon/session_state_edge_wire_test.go`, `internal/daemon/session_state_evidence_wire_test.go`, `internal/daemon/state_explain_wire_test.go`, `internal/daemon/stop_outcomes_wire_test.go`, `internal/daemon/monitor_*_wire_test.go`, `internal/daemon/headless_launch_wire_test.go`.
+- Stack: `cmd/attnd/claude_stop_stack_test.go`, `cmd/attnd/transcript_stack_test.go`, `cmd/attnd/shell_program_status_stack_test.go`, `internal/daemon/monitor_restart_stack_test.go`, `internal/daemon/monitor_conversation_stack_test.go`, `scripts/verify-monitor-routing.sh`.
 - Kernel: `internal/sessionstate/*_test.go`, `internal/classifier/*_test.go`, `internal/sessionmonitor/*_test.go`, `internal/transcript/*_test.go`, `internal/activity/*_test.go`, `internal/statemarker/*_test.go`, `cli/attn/src/hooks/`.
 
 ## Gotchas

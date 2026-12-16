@@ -9,14 +9,14 @@ plant a seed from it. The user can also send attn vents to attn's maintainers.
 
 ## Sub-features
 
-- `vent-send`: an agent files a vent about attn, or about its other tools when tool vents are on. An agent can send one vent per turn, and a vent holds up to 16 KB of text.
+- `vent-send`: an agent files up to one 16 KB vent per turn about attn, or about its other tools when tool vents are on.
 - `vent-withdraw`: an agent withdraws its own vent, to replace it with one vent that covers both the withdrawn vent and another.
 - `vent-guidance`: what attn tells a session about vents at launch.
 - `vent-review`: the user reads new vents above done ones, with the agent, model, build, stake seed and transcript behind each.
 - `vent-triage`: open the session, transcript or stake seed, dismiss or restore, and undo, from single keys.
-- `vent-plant`: plant a seed from a vent. Undo withers the seed.
+- `vent-plant`: plant a seed from a vent, or undo to wither the seed.
 - `vent-kind`: refile a vent under attn or tools.
-- `vent-share`: send an attn vent to attn's maintainers or keep the vent here. Tool vents never leave the machine. The upload is in [telemetry.md](telemetry.md).
+- `vent-share`: send an attn vent to attn's maintainers or keep it local, while tool vents never leave the machine ([telemetry.md](telemetry.md)).
 
 ## How to get to it
 
@@ -30,7 +30,7 @@ plant a seed from it. The user can also send attn vents to attn's maintainers.
 
 ### Agents
 
-- `attn vent --about attn|tools "<text>"`, or the text from `--file <path>` or stdin, and `attn vent withdraw <id>`, and the tools `vent` and `vent_withdraw` over `/mcp` (`internal/catalog/content/vent.yaml`, `internal/daemon/commands_vent.go`, `cli/attn/src/commands/vent`). `--session <id>` acts as another session.
+- `attn vent --about attn|tools "<text>"` (or `--file <path>` or stdin), `attn vent withdraw <id>`, and the `/mcp` tools `vent` and `vent_withdraw` (`cli/attn/src/commands/vent`). `--session <id>` acts as another session.
 - Prompts: the vent guidance in the launch instructions, only when usage analytics was on at launch: `internal/prompts/content/session/vent-guidance.md`, then `vent-tools.md` when tool vents were on or `vent-attn-only.md`, then `vent-rules.md`. How launch instructions reach each harness is in [agent-guidance.md](agent-guidance.md).
 
 ### Triggers
@@ -62,7 +62,7 @@ Preconditions:
 ]}
 ```
 
-`<terminal>` below is the `runtime_id` of the agent's pane in `wsctl list`. `<vent>` is the first vent's id from the agent's reply. Send the prompts in this order: the list shows new vents newest first.
+`<terminal>` below is the `runtime_id` of the agent's tile in `wsctl list`. `<vent>` is the first vent's id from the agent's reply. Send the prompts in this order: the list shows new vents newest first.
 
 - **Guidance at launch.** Run `wsctl add-session --cwd $A --agent claude --label vent-agent --id vent-agent --cols 200` and re-run `ls $A/.attn-mock-agent/` until it lists a `.jsonl` file, with a deadline that fails the run. `grep -c "attn vent --about attn" $A/.attn-mock-agent/*.jsonl` prints 1, and so does `grep -c "attn vent --about tools"` on the same file.
 - **Send, and the one-per-turn limit.** Run `wsctl input --id <terminal> --text "vent twice" --enter`. `./attn agent peek vent-agent` shows `vent <vent> recorded. Keep working; nobody replies to vents.`, then a `mock agent error:` block that ends with `vent refused: the limit is 1 vent per turn, and this turn already has <vent>. Withdraw it (attn vent wit`. Match the refusal's first words (see Gotchas).

@@ -16,7 +16,7 @@ restarts.
 - `protected`: Settings, Keyboard shortcuts and Quit can be rebound but never unbound.
 - `chords`: a leader combination, then one key, within 600 ms.
 - `dock`: the shortcuts the sidebar dock shows, in order, and the dock hidden or shown.
-- `linux-bindings`: Linux defaults, which use Ctrl+Shift where macOS uses ⌘, or Ctrl+Alt where the macOS binding already has Shift. The carry and send keys are the exception: Ctrl+Alt+Shift+arrows.
+- `linux-bindings`: Linux defaults use Ctrl+Shift where macOS uses ⌘, Ctrl+Alt where macOS already has Shift, and Ctrl+Alt+Shift+arrows for carry and send.
 - `keybindings-setting`: rebinds and the dock as the home setting `keybindings_config`, read and reset from a shell.
 
 ## How to get to it
@@ -37,14 +37,12 @@ None as a verb. An agent can only read or reset `keybindings_config` as a settin
 
 ## Driving it
 
-The editor's recorder hears only physical keys, and `bridge key` sends logical ones, so record with `xdotool` on Linux, and with real keys in the macOS VM (`scripts/vm`), where the chords are the Mac ones: Cmd+/ opens the cheat sheet. The steps below use the Linux keys.
-
 Preconditions:
 
 - Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
 - Run `./attn settings set keybindings_config ""`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-shortcuts.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
-- Send physical keys to the main window: take its `id` from `bridge native_windows` where `label` is `main`, and run `xdotool windowfocus --sync <id> key <keys>`.
+- The editor's recorder hears only physical keys, and `bridge key` sends logical ones, so record with `xdotool` on Linux and real keys in the macOS VM (`scripts/vm`, where Cmd+/ opens the cheat sheet). The steps below use Linux keys: take the main window's `id` from `bridge native_windows` where `label` is `main`, and run `xdotool windowfocus --sync <id> key <keys>`.
 
 - **Read a binding.** `./attn settings get keybindings_config` prints an empty line on a fresh instance.
 - **The cheat sheet with its shortcut.** Send `ctrl+shift+slash`: `bridge wait '{"target":{"key":"shortcuts-dialog"}}'` answers, and `bridge find '{"target":{"key":"shortcut.ui.showShortcuts"}}'` reads "Keyboard shortcuts, Ctrl+Shift+/". Each row is keyed `shortcut.<action id>` and named for its action and keys. The rows scroll in `shortcuts.list`: `bridge scroll '{"target":{"key":"shortcuts.list"},"dy":5000}'` or sending `End` brings the last App row, `shortcut.app.quit`, inside the list's bounds, and sending `Home` takes the list back to the top. Send `ctrl+shift+slash` again: `bridge wait '{"target":{"key":"shortcuts-dialog"},"gone":true}'` answers.
@@ -64,13 +62,11 @@ Preconditions:
 ## Contexts
 
 - **Durability across restarts**: rebinds and the dock live in the daemon's `keybindings_config` and come back after any restart, in every window.
-- **Linux**: the `LINUX` table in `native/crates/attn-app/src/keymap.rs` holds the Linux defaults. Plain Ctrl and a letter belong to the shell, so app actions use Ctrl+Shift, or Ctrl+Alt where the macOS binding already has Shift: `ui.showShortcuts` is Ctrl+Shift+/ there. The editor stores a recorded ⌘ as the accelerator. On Linux the accelerator is Ctrl.
+- **Linux**: plain Ctrl and a letter belong to the shell, so app actions default to Ctrl+Shift, or Ctrl+Alt where the macOS binding already has Shift (`ui.showShortcuts` is Ctrl+Shift+/; carry and send use Ctrl+Alt+Shift+arrows). The editor stores a recorded ⌘ as the accelerator, which is Ctrl on Linux.
 - **Profiles**: one set of shortcuts and one dock serve every profile.
-- **Keyboard and native input**: on macOS the app adds File menu items Stop Countdown, Close Pane, Pop Out or Bring Back Tile and Quick Capture (`native/crates/attn-app/src/lib.rs`). Stop Countdown carries the keys `session.cancelCountdown` is bound to, and the window hears them first, so a rebind of it works. The app keeps ⌘W from Window > Close. While a row records, every app shortcut pauses, so Ctrl+Shift+, records instead of opening Settings. A focused field keeps `terminal.toggleZoom`, `terminal.find`, `session.prev`, `session.next`, `session.details` and the send annotations keys for itself, and on macOS ⌘B too. On macOS the editor's shortcut rows refuse Control as a modifier, but its section for Quick Capture's system-wide shortcut accepts Control, and the default is ⌃⌥⌘Space ([quick-capture.md](quick-capture.md)).
-- **Review documents**: a saved app shortcut takes precedence over the review’s reading keys when it applies in the tile. Escape still cancels review state. The verdict picker, name labels and navigation result lists keep their keys ([markdown.md](markdown.md)).
-- **Other keyboard layouts**: a stored binding with Shift, or with ⌥ on macOS, runs on the physical key its `code` names, because those layers type other characters: ⌥8 is `[` on a Swedish keyboard and ⌥5 is `[` on a German one. Other bindings match the character, or the physical key when the character has no key name.
+- **Keyboard and native input**: on macOS the app adds File menu items "Stop Countdown", "Close Pane", "Pop Out" or "Bring Back Tile", and "Quick Capture". "Stop Countdown" follows `session.cancelCountdown` and the window hears it first, and the app keeps ⌘W from Window > Close. While a row records, app shortcuts pause so Ctrl+Shift+, records instead of opening Settings. A focused field keeps `terminal.toggleZoom`, `terminal.find`, `session.prev`, `session.next`, `session.details`, and the send-annotations keys (and ⌘B on macOS). On macOS, shortcut rows refuse Control, while the Quick Capture global shortcut accepts Control and defaults to ⌃⌥⌘Space ([quick-capture.md](quick-capture.md)). In review documents, saved app shortcuts take precedence over reading keys when applicable, while Escape, the verdict picker, name labels, and navigation result lists keep their keys ([markdown.md](markdown.md)). Bindings with Shift (or ⌥ on macOS) match the physical key so non-US layouts like Swedish (⌥8) and German (⌥5) work predictably.
 - **Compatibility across versions**: `board.open` keeps its id, so saved rebinds of the garden's key still apply. Rebinds saved under the desktop switch keys' earlier ids load under `desktop.select1` to `desktop.select9`, and the app drops ids that no longer exist. The app reads the rebinds the Tauri app saved.
-- **Flow**: ⌘↑ and ⌘↓ (`session.prev`, `session.next`) move between desktops in desktop flow and between agents in the queue in queue flow. The cheat sheet notes both.
+- **Flow**: ⌘↑ and ⌘↓ (`session.prev`, `session.next`) move between desktops in desktop flow and between agents in the attention queue in attention queue flow. The cheat sheet notes both.
 
 ## Tests
 
@@ -83,4 +79,4 @@ Preconditions:
 - The palette stays shut while Settings or the cheat sheet is open, so close them before a palette step.
 - Chips for split, zoom and new-session shortcuts appear in the dock only while an agent is shown.
 - Typing in the editor's filter while a row records would record the keys. Press the filter first. The press stops the recording.
-- Working but wrong: the cheat sheet and the editor label the same actions differently in places, and keep older words for tiles and queue flow.
+- Working but wrong: the cheat sheet and the editor label the same actions differently in places, and keep older words for tiles and attention queue flow.

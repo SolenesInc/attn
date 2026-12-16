@@ -1,52 +1,49 @@
 # Machine health
 
-Each machine of the home, the home's own computer and each outpost, with one
-health word the home derives from the vitals the machine answers with. People
-watch it in the Machines tile, the title bar's Machines button and Settings → Machines.
-Agents read it with `attn machine ls` to pick a machine for work, and
+Each machine of the home—the home's own computer and each outpost—has one
+health word derived from the vitals it answers with. People watch machine health
+in the Machines tile, the title bar's Machines button, and Settings → Machines.
+Agents inspect it with `attn machine ls` to choose a machine for work and
 `attn machine ps` to see what runs on one and which session started it. Nothing
-samples a machine while nobody asks. Behind the experimental
-`machines_enabled`, off by default: while it is off the app shows none of it
-and `attn machine` refuses and names the setting.
+samples a machine while nobody asks. Behind the experimental `machines_enabled`
+setting (off by default): while off, the app hides all machine health UI and
+`attn machine` refuses while naming the setting.
 
 ## Sub-features
 
-- `machine-ls`: every machine's capacity, vitals, health, why, agents and reach, read at once when asked.
-- `machine-ps`: one machine's processes grouped by owner (the session or terminal whose shell they descend from, attn, or "not started by attn"), with each group's totals; the machine filters, sorts and limits. The routed `machine_signal` sends TERM or KILL by pid and start time; no CLI command sends one.
-- `machines-tile`: a row per machine (health, busy cores and free memory as meters and numbers, agents), the chosen machine's row unfolding why, a busy-cores sparkline since the tile showed, up to a minute, free disk, agents working, reach and system. A home with one machine shows its row unfolded. The tile pops out into its own window like any tile.
-- `process-table`: under the machines, the chosen machine's processes grouped by owner, with each group's totals and `+ N more`. An agent's group shows its harness logo in its state's ink, its role and its delegator, read from the app's session facts. The filter takes every keystroke and asks the machine again (`machine_processes` with the whole filter, sort and limit 50); an answer older than the latest ask is dropped. ↑↓ or a click choose a row, which unfolds: a process's whole command (selectable, with Copy), PID, user, age, Stop and Go to; an agent group's harness, state, role, delegator, seed, folder and branch. ↩ goes to the owning agent. The kill chord, Stop, and the stop icon a process row shows under the pointer send TERM, then KILL, by pid and start time (`machine_signal`). The sort chord and the CPU/Memory switch flip the sort. The rows keep their order while the pointer is on the list or a row is chosen; a new sort or filter reorders them. A refused signal shows the machine's words on the row. A process the machine cannot read shows `—`.
-- `machines-button`: a title bar panel button beside the garden whose icon draws a bar per machine in the tile's order (at most five, the worst kept), dim for `ok` and in its health's ink otherwise; it never changes width. Hover or keyboard focus shows a card listing the machines that are not `ok`, worst first; the press opens the tile.
-- `settings-health`: each Settings → Machines row shows its machine's health and why.
-- `delegation-routing`: with `delegation_routing_enabled` and `repository_resolver_enabled` on and an outpost added, the tile's strip chooses `delegation.routing` among here, auto, each machine and each group, and a line under it names the agents that route their delegations elsewhere. The palette routes the agent on screen, its header and delegation chain say where it delegates and why, and Settings → Machines edits each machine's groups.
-- `machines-cadence`: the window asks every 2 s while a Machines tile is on screen, every 10 s while only the title bar is, and never while hidden or off. An answer that changes nothing on screen draws nothing.
+- `machine-ls`: read every machine's capacity, vitals, health, reason, agents, and reach on demand.
+- `machine-ps`: list one machine's processes grouped by owner (session, terminal, attn, or outside) with filtering, sorting, limits, and group totals.
+- `machines-tile`: a pop-out-capable tile listing each machine's health and CPU/memory meters, expanding the chosen machine's reason, CPU sparkline, disk, agents, reach, and system info.
+- `process-table`: filterable, CPU/Memory-sortable process list grouped by owner under the chosen machine, with expandable process/agent details, jump-to-agent, and TERM/KILL stop actions.
+- `machines-button`: fixed-width title bar button showing per-machine health bars with a hover/focus card of unhealthy machines that opens the Machines tile on click.
+- `settings-health`: per-machine health status and reason shown on each row in Settings → Machines.
+- `delegation-routing`: choose global or per-session delegation routing across machines and groups from the Machines tile, palette, and Settings → Machines.
+- `machines-cadence`: poll frequently while the Machines tile is visible, infrequently for only the title bar button, and never while hidden or off, skipping unchanged repaints.
 
 ## How to get to it
 
 ### People
 
-- ⇧⌘M (`machines.open`, Ctrl+Alt+Shift+M on Linux, where Ctrl+Alt+M arranges tiles; `native/crates/attn-app/src/keymap.rs`) and the palette's `machines` ("Open Machines", `native/crates/attn-app/src/palette/commands.rs`) dock a Machines tile on the right of the current desktop, or go to the one it has (`open` in `native/crates/attn-app/src/machines/mod.rs`). The sidebar lists it as Machines with the `MACH` mark.
-- In the tile (`native/crates/attn-app/src/machines/view.rs`): `machines.cards` lists the machines; `machines.card.<machine id>` is a row named `<name>, <health>`, holding `.health` while not `ok` and `.reason` while it has no vitals; pressing it chooses the machine. `machines.vitals` unfolds under the chosen row, the worst machine's until one is chosen, with `machines.vitals.reason` and the sparkline `machines.vitals.cpu`. `machines.off` says how to turn the feature on, `machines.refused` shows why the home gave no reading, and `machines.waiting` reads "Asking the home…" before the first answer.
-- In the process table (`native/crates/attn-app/src/machines/processes.rs`, drawn in `view.rs`): `machines.filter` is the field and holds the keyboard after the chord opens the tile; `machines.sort` is the switch, its segments `machines.sort.cpu` and `machines.sort.memory` (`checked` when chosen); `machines.processes` is the list, `machines.group.<owner key>` a group's row (`session-<id>`, `terminal-<id>`, `attn`, `outside`), `machines.process.<pid>` a process's row with its hover control `.stop`, and `machines.process.<pid>.mark` what a signalled row says in place of its command (`Stopping <program> · TERM sent`, `Killing <program> · KILL sent`, or the refusal). A chosen row's `<row key>.details` holds, for a process, `.command`, `.copy`, `.pid`, `.user`, `.started`, `.stop` and `.go`, and for an agent's group `.seed`, `.folder` and `.go`. `machines.processes.foot` counts the processes and names the CPU window, `machines.processes.waiting` reads `Asking <machine> for its processes…`, and `machines.processes.refused` shows why the machine gave no table.
-- `machines.kill` (⌘⌫, Ctrl+Shift+Backspace on Linux) and `machines.sort` (⌥S, Ctrl+Shift+S on Linux) in `native/crates/attn-app/src/keymap.rs` act only while `machines.filter` holds the keyboard. Fields and web pages keep both keys (⌘⌫ deletes to the line's start, ⌥S types a letter), so the filter runs them from its own key handler; elsewhere the key goes on to the terminal. A held chord does not repeat, so a held ⌘⌫ never escalates to KILL. Neither takes a two-key chord, since a field never starts one: their rows in the shortcut editor offer no "Record a chord", and a saved one is ignored for the default. ↑↓ scroll the chosen row into view. Both are in Keyboard shortcuts under App.
-- The title bar's Machines button, `titlebar.machines` (drawn in `native/crates/attn-app/src/machines/view.rs`, placed by `title_panels` in `native/crates/attn-app/src/title_bar.rs`), named `Machines: <name> <health>, …` for each machine that is not `ok`, worst first, `Machines: all ok`, or `Machines` before the first answer. Hovering it or giving it the keyboard (Tab, with full keyboard access on macOS) shows `titlebar.machines.card`, a row `titlebar.machines.card.<machine id>` per machine that is not `ok`, or `titlebar.machines.card.ok`. Space or a click opens the tile.
-- Settings → Machines (`native/crates/attn-app/src/settings/machines.rs`, as [outposts.md](outposts.md) drives it): `settings.machine.<id>.health` and `settings.machine.<id>.health.reason` on each row the answer names.
-- Routing (choices in `native/crates/attn-app/src/routing.rs`): `machines.route` is the strip, its segments `machines.route.<routing, lowercased>` (`checked` on the global choice), and `machines.route.elsewhere` the line under it. `machines.route` (⌥R, Ctrl+Alt+Shift+R on Linux) gives the chosen segment the keyboard only while `machines.filter` holds it, like the kill and sort chords, so a terminal or another field keeps the key; ←→ choose, each sending `set_setting`, and esc gives the keyboard back to `machines.filter`. The palette's `route-delegations` ("Route <name>'s delegations…", `native/crates/attn-app/src/palette/commands.rs`) opens rows `palette.row.route:<routing>` and `palette.row.route:clear` with `palette.count` reading `now: <routing>`, and sends `set_session_routing`. An agent's header holds `tile.<leaf>.routing` (`native/crates/attn-app/src/desktop/delegates.rs`), and its chain popover `<popover key>.picked.routing`. In Settings → Machines a row shows `settings.machine.<id>.group.<group>` tags; G, or `.groups.change` in the details, opens `.groups.field`, whose ↩ sends `set_machine_groups` (machine `home` or the outpost id) and whose refusal reads in `.groups.error`.
-- Turning it on: Settings → Experimental → Machine health, or `attn settings set machines_enabled true`.
+- Turning it on: **Settings → Experimental → Machine health**, or `attn settings set machines_enabled true`.
+- Open tile: ⇧⌘M (`machines.open`, Ctrl+Alt+Shift+M on Linux; `native/crates/attn-app/src/keymap.rs`) and palette `machines` ("Open Machines", `native/crates/attn-app/src/palette/commands.rs`) dock or focus the Machines tile (sidebar mark `MACH`; `native/crates/attn-app/src/machines/mod.rs`).
+- Machines tile (`native/crates/attn-app/src/machines/view.rs`): machine list `machines.cards`, rows `machines.card.<machine id>` (`.health`, `.reason`), unfolded vitals `machines.vitals` (`machines.vitals.reason`, sparkline `machines.vitals.cpu`), and states `machines.off`, `machines.refused`, `machines.waiting`.
+- Process table (`native/crates/attn-app/src/machines/processes.rs`): filter `machines.filter` (focused on open), sort switch `machines.sort` (`machines.sort.cpu`, `machines.sort.memory`), list `machines.processes`, owner rows `machines.group.<owner key>` (`session-<id>`, `terminal-<id>`, `attn`, `outside`; details `.seed`, `.folder`, `.go`), process rows `machines.process.<pid>` (hover `.stop`, status `machines.process.<pid>.mark`, details `.command`, `.copy`, `.pid`, `.user`, `.started`, `.stop`, `.go`), and status `machines.processes.foot`, `machines.processes.waiting`, and `machines.processes.refused`.
+- Process & routing shortcuts (`native/crates/attn-app/src/keymap.rs`, active only while `machines.filter` holds focus; single-chord only in Keyboard shortcuts under App): ⌘⌫ (`machines.kill`, Ctrl+Shift+Backspace on Linux; sends TERM then KILL, non-repeating), ⌥S (`machines.sort`, Ctrl+Shift+S on Linux), ⌥R (`machines.route`, Ctrl+Alt+Shift+R on Linux; ←/→ choose, Escape returns to filter), ↑/↓ select rows, and ↩ opens the owning agent.
+- Title bar button (`titlebar.machines`, `native/crates/attn-app/src/machines/view.rs`, `native/crates/attn-app/src/title_bar.rs`): hover or keyboard focus shows `titlebar.machines.card` (`titlebar.machines.card.<machine id>` or `titlebar.machines.card.ok`); click or Space opens the tile.
+- Settings → Machines (`native/crates/attn-app/src/settings/machines.rs`, [outposts.md](outposts.md)): `settings.machine.<id>.health`, `settings.machine.<id>.health.reason`, group tags `settings.machine.<id>.group.<group>`, and group editor (`G` or `.groups.change` → `.groups.field`, refusal in `.groups.error`).
+- Delegation routing (`delegation_routing_enabled`, `repository_resolver_enabled`, `delegation.routing`; `native/crates/attn-app/src/routing.rs`, `native/crates/attn-app/src/palette/commands.rs`, `native/crates/attn-app/src/desktop/delegates.rs`): tile strip `machines.route` (`machines.route.<routing>`, `machines.route.elsewhere`), palette `route-delegations` ("Route `<name>`'s delegations…", rows `palette.row.route:<routing>` and `palette.row.route:clear`, `palette.count`), tile header `tile.<leaf>.routing`, and chain popover `<popover key>.picked.routing`.
 - User docs: `docs/guide/reference/machines.md`.
 
 ### Agents
 
-- `attn machine ls [--json]` (`internal/catalog/content/machine.yaml`, `cli/attn/src/commands/machine/`, handler `internal/daemon/machines.go`), and the tool `machine_ls`. The home asks every machine with `machine_vitals` (`internal/daemon/machines_machine.go`, `internal/machinevitals`) and derives health in `internal/machinehealth`.
-- The app asks with the protocol command `machines_read`, the same reading `machine ls` prints.
-- `attn machine ps <machine> [--filter <text>] [--sort cpu|memory] [--limit <n>] [--json]` (handler `internal/daemon/machine_processes.go`, readers in `internal/machinevitals/processes*.go`), and the tool `machine_ps`. It sends the routed `machine_processes`; `machine_signal` has no CLI command, and the tile is its only way in.
+- `attn machine ls [--json]` (`internal/catalog/content/machine.yaml`, `cli/attn/src/commands/machine/`, `internal/daemon/machines.go`; MCP tool `machine_ls`).
+- `attn machine ps <machine> [--filter <text>] [--sort cpu|memory] [--limit <n>] [--json]` (`internal/daemon/machine_processes.go`; MCP tool `machine_ps`). Stopping a process has no CLI verb; use the Machines tile.
 
 ### Triggers
 
-- None. Every reading answers an ask from the app or the CLI.
+- None. Every reading answers a request from the app or the CLI.
 
 ## Driving it
-
-The unreachable outpost, the real build, choosing a machine and the draws ran live on Linux under Xvfb at `fb3d207fc`, and the tile with a guest load was recorded in the macOS VM, before the tile's machines became rows. Off and One machine, the unfolded rows, the stop icon, the held order and routing come from the wire tests and the screenshot tour and have not run live.
 
 Preconditions:
 
@@ -67,19 +64,17 @@ Preconditions:
 
 ## Contexts
 
-- **Linux**: `mod+alt+m` is Arrange, so the tile's chord adds Shift. A machine reads `/proc` for its vitals.
-- **macOS**: the vitals come from the kernel, and memory pressure is a level, not stall percentages. Record the tile in the macOS VM ([macOS VM](../../../../docs/internal/macos-vm.md)); `scripts/vm drive` takes the same keys, and `scripts/macvm exec` runs a guest load with its PIDs captured.
-- **Outposts**: each outpost answers for itself over its bridge; one that is not connected, or does not answer within 3 s, is `unreachable` and keeps its agent count.
-- **Performance and idle cost**: nothing samples a machine while nobody asks, and a hidden window asks nothing. While the tile shows, the window draws once per answer that changed; with only the Machines button, it draws only when a machine's name or health changes.
-- **Popped-out tile**: a Machines tile in its own window asks at the tile's rate while that window shows, whichever desktop is current. Its answers reach it through the main window, which draws nothing for them.
+- **Linux**: `machines.open` is Ctrl+Alt+Shift+M (Ctrl+Alt+M is Arrange), `machines.kill` is Ctrl+Shift+Backspace, `machines.sort` is Ctrl+Shift+S, and `machines.route` is Ctrl+Alt+Shift+R. Vitals come from `/proc`.
+- **macOS**: vitals come from the kernel, and memory pressure is reported as a level rather than stall percentages. Record the tile in the macOS VM ([macOS VM](../../../../docs/internal/macos-vm.md)).
+- **Outposts**: each outpost answers over its bridge; a disconnected outpost or one that does not answer within 3 s shows as `unreachable` while keeping its agent count.
+- **Performance and idle cost**: nothing samples a machine when nobody asks or while the window is hidden. Polling runs every 2 s with the tile visible and every 10 s for the title bar button alone, redrawing only when displayed values change.
+- **Popped-out tile**: a Machines tile in its own window polls at the tile rate while visible on any desktop without redrawing the main window.
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/machines.rs` (machine rows and the unfolded vitals, unreachable, one machine, the button's label, its card on hover and on keyboard focus, a health change that moves nothing in the title bar, the chord, off, cadence, a covered window, a popped-out tile, the draws, and the process table: a request per keystroke, a stale answer dropped, TERM then KILL, a refused signal, the chord outside the tile, ↩ to the agent, `—` for an unreadable process, the rows of the machine before dropped on a switch while reconnecting, the CPU/Memory switch, a picked process's command, PID, user and Copy, Stop then Force kill, the stop icon on hover, an agent group's role, delegator and details, and the order held under the pointer and the pick but not across a new sort), the editor offering no two-key chord for the tile's chords in `native/crates/attn-app/tests/wire/shortcut_editor.rs`, and the health and group tags and the groups editor in `native/crates/attn-app/tests/wire/settings/machines.rs`.
-- Wire: `native/crates/attn-app/tests/wire/delegation_routing.rs` (the strip's choices and a pick, the chord and arrows, the elsewhere line, the palette's routes and Clear with its source, the header from the global, the agent and its chain, the chain popover's source, groups from `outposts_updated`, and nothing with one machine or the feature off), and `internal/daemon/delegation_routing_wire_test.go` for groups in the first state.
-- Wire: `internal/daemon/machine_processes_wire_test.go` (a shell's process under its session, the owner filter and the limit, a signal refused for another start time and sent for the listed one, and both refusals while off).
-- Stack: `cmd/attnd/machines_stack_test.go` for `attn machine ls` and `attn machine ps` on an outpost.
-- Screenshot tour: the `machines-typical`, `machines-unreachable`, `machines-single`, `machines-narrow`, `machines-processes`, `machines-processes-agent`, `machines-routing`, `machines-button-*` (all ok, one, two, three and six machines, and the card) and `settings-machines-health` scenes in `native/crates/attn-app/examples/screenshot_tour.rs`.
+- Wire: `native/crates/attn-app/tests/wire/machines.rs`, `native/crates/attn-app/tests/wire/shortcut_editor.rs`, `native/crates/attn-app/tests/wire/settings/machines.rs`, `native/crates/attn-app/tests/wire/delegation_routing.rs`, `internal/daemon/delegation_routing_wire_test.go`, `internal/daemon/machine_processes_wire_test.go`.
+- Stack: `cmd/attnd/machines_stack_test.go`.
+- Screenshot tour: `native/crates/attn-app/examples/screenshot_tour.rs`.
 
 ## Gotchas
 

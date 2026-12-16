@@ -12,13 +12,13 @@ with the mock agent and the mock GitHub, the doctor and the cleanup are in
 
 ## Sub-features
 
-- `instance-select`: `attn instance-env <name>` selects an instance in a shell and clears inherited routing. `--unset` returns the shell to production.
-- `instance-status`: `attn instance` shows the selection, its resources and what is running. `attn instance list` shows every instance on the machine.
-- `instance-resolve`: `attn instance resolve` prints an instance's resources as JSON, or one `--field`. Tooling reads paths from the output.
+- `instance-select`: `attn instance-env <name>` selects an instance in a shell and clears inherited routing, and `--unset` returns to production.
+- `instance-status`: `attn instance` shows the selected instance's resources and state, and `attn instance list` lists every instance on the machine.
+- `instance-resolve`: `attn instance resolve` prints an instance's resources as JSON or one `--field`.
 - `instance-install`: `make install INSTANCE=<name>` builds and installs an instance's app, `make install-daemon INSTANCE=<name>` swaps only its daemon, `make run INSTANCE=<name>` installs and opens it, and `make dev` does all of it for `dev`.
-- `daemon-lifecycle`: `attn daemon ensure` starts the instance's daemon, or replaces one whose health reply identifies a different build or instance. If health is unavailable, `attn daemon ensure` leaves the daemon running and reports the daemon's PID, health timeout and restart commands. `attn daemon stop` stops it and leaves the terminals running in their PTY host or workers, so they come back with the next daemon; it names their PIDs. `attn daemon stop --terminals` also ends every terminal and agent of the instance. Every way of starting the daemon gives it the same birth environment (`docs/internal/instances.md`).
-- `instance-clean`: `attn instance clean <name>` stops the app, daemon and workers and removes the app, its local data, the data folder and the default Notebook folder `~/attn-notebook-<name>`. `--keep-app` keeps the installed app and removes the rest. `attn instance stop-app` only quits the app.
-- `build-identity`: `attn version` names the build and its source fingerprint. The app refuses a daemon of another instance.
+- `daemon-lifecycle`: `attn daemon ensure` starts or replaces the instance's daemon, and `attn daemon stop` stops it while keeping terminals alive unless `--terminals` is passed.
+- `instance-clean`: `attn instance clean <name>` removes an instance's processes, data and app (keeping the app with `--keep-app`), while `attn instance stop-app` only quits the app.
+- `build-identity`: `attn version` names the build and its source fingerprint, and the app refuses a daemon of another instance.
 - `instance-marker`: a non-production app shows `<name>` beside the profile pill in the title bar.
 - `instance-origin`: `attn instance set-origin` records the worktree an install came from, and `list` shows it.
 - `instance-port`: `attn instance claim-port` gives the instance a WebSocket port no other instance holds, keeps it and prints it.
@@ -39,7 +39,7 @@ with the mock agent and the mock GitHub, the doctor and the cleanup are in
 
 ### Triggers
 
-- An app starts its instance's daemon when it opens and retries until it starts (`daemon::ensure` in `native/crates/attn-app/src/daemon.rs`, which runs the bundled `attnd daemon ensure`, wired in `native/crates/attn-app/src/launch.rs`).
+- An app starts its instance's daemon when it opens and retries until it starts (`native/crates/attn-app/src/daemon.rs`).
 
 ## Driving it
 
@@ -76,9 +76,9 @@ Preconditions:
 
 ## Tests
 
+- Wire: `native/crates/attn-app/tests/wire/connection.rs`.
 - Stack: `cmd/attnd/daemon_ensure_stack_test.go`, `cmd/attnd/daemon_stop_stack_test.go`, `cmd/attnd/daemon_stack_test.go`, `cmd/attnd/daemon_startup_stack_test.go`, `cmd/attnd/daemon_socket_stack_test.go`, `cmd/attnd/pidlock_stack_test.go`, `cmd/attnd/instance_env_stack_test.go`, `cmd/attnd/version_stack_test.go`.
 - Kernel: `cmd/attnd/instance_test.go`, `cmd/attnd/instance_pty_host_test.go`, `cmd/attnd/instance_app_stop_test.go`, `internal/daemonctl/*_test.go`, `internal/desktopentry/*_test.go`.
-- Wire: `native/crates/attn-app/tests/wire/connection.rs` (a daemon of another instance is refused).
 
 ## Gotchas
 

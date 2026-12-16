@@ -9,9 +9,9 @@ ends the callout with Esc, once the card has the keyboard. Callouts are always o
 
 ## Sub-features
 
-- `callout-show`: up to 20 steps, each an anchor and at most 160 characters of text. A new callout replaces the one showing.
+- `callout-show`: up to 20 steps of an anchor and at most 160 characters each, replacing any callout already showing.
 - `callout-anchors`: the fixed anchors (`sidebar`, `home`, `commands`, `garden`, `asks`, `desktops`, `queue`, `crew`, `settings-button`) with which are on screen now, and the `agent:<who>` and `desktop:<which>` anchors.
-- `callout-stepping`: Enter and → do the same on every step: they go to the next step, and on the last step they go to its agent or desktop and end the callout. Esc ends it, and so does a click outside a one-step callout.
+- `callout-stepping`: Enter and → advance each step and jump to the last step's agent or desktop, while Esc (or clicking outside a one-step callout) ends it.
 
 ## How to get to it
 
@@ -23,17 +23,16 @@ ends the callout with Esc, once the card has the keyboard. Callouts are always o
 
 ### Agents
 
-- `attn callout anchors [--json]` and `attn callout show <anchor> <text> [<anchor> <text>]... [--json] [--session <id>]`. The catalog defines both (`internal/catalog/content/callout.yaml`); the CLI presents them (`cli/attn/src/commands/callout/mod.rs`) and the command layer runs them (`internal/daemon/callouts.go`).
+- `attn callout anchors [--json]` and `attn callout show <anchor> <text> [<anchor> <text>]... [--json] [--session <id>]` (`cli/attn/src/commands/callout/mod.rs`).
 - Tools: `callout_anchors` and `callout_show` over `/mcp`. `callout_show` takes `steps`, a list of `{anchor, text}`.
 - Prompts: `attn skill --reference callouts` covers when to point, the anchors and the limits. The catalog generates it (`internal/prompts/content/skills/attn/references/callouts.md`). The attn map names it in a row of its own (`internal/prompts/content/session/attn-map/callout.md`).
 
 ## Driving it
 
-The card takes the keyboard when it shows only if nothing in the window holds it, such as on Home. When a tile in front or a control has it, the keys stay there and the card's foot names ⌘I (Ctrl+Shift+I on Linux). A press on the card or `bridge key '{"chord":"mod+i"}'` (`mod+shift+i` on Linux) gives the card the keys, and ⌘I again gives them back. A browser tile's page is hidden while a callout shows, so it does not hold them. When the card ends, nothing has focus, so keys go to the window and the terminal holding it. Tiles and the card draw in one window, so only the native web views over the window, a browser tile's page and the Asks panel's page, hide while a callout shows ([browser.md](browser.md), [asks.md](asks.md)). The ring, `callout.ring`, is drawn but is not in the accessibility tree, so `bridge tree` does not list it. See it in a `bridge shot`.
-
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, and stay in desktop flow. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`, and use the Linux chords: `mod+alt+k` for the command palette and `mod+shift+2` for desktop 2.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, and stay in desktop flow. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`, and use the Linux chords: `mod+alt+k` for the command palette, `mod+shift+i` to focus the callout card, and `mod+shift+2` for desktop 2.
+- When another tile or control holds focus, pressing the card or `bridge key '{"chord":"mod+i"}'` (`mod+shift+i` on Linux) toggles keyboard focus on the card. `callout.ring` is drawn outside the accessibility tree (not in `bridge tree`); verify it in a `bridge shot`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-callouts-proof.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - Make an agent folder with `A=$(mktemp -d /tmp/drive-attn-callouts.XXXX) && echo "export A=$A" >> $DRIVE_ENV`, and save this fixture as `$A/.attn-mock-agent.json`:
 
@@ -67,12 +66,12 @@ Preconditions:
 ## Contexts
 
 - **Durability across restarts**: a showing callout ends when the app relaunches, and attn does not tell the agent.
-- **Linux**: `attn callout` works the same where the daemon and CLI run on Linux. It needs an app showing the profile, wherever that app runs.
+- **Linux**: `attn callout` works the same where the daemon and CLI run on Linux, needing an app showing the profile wherever that app runs. In the app, `session.details` (card focus) is Ctrl+Shift+I, `ui.commandPalette` is Ctrl+Alt+K, and `desktop.select2` is Ctrl+Shift+2.
 - **Profiles**: a callout reaches only an app showing the caller's profile. `agent:` and `desktop:` resolve only in that profile, so another profile's agent is refused as `is not an agent in your profile`. A profile switch ends the callout.
 - **Performance and idle cost**: an open card runs no animations once placed. A browser tile's page and the Asks panel's page hide while a callout shows and return when the callout ends.
 - **Harnesses**: every harness points with the same `attn callout` verbs and reads the same reference.
 - **Keyboard and native input**: Enter, → and Esc drive the card once it has the keyboard. A press on it or ⌘I gives it the keyboard, unless nothing held it when the card arrived. Any shortcut that opens another overlay ends a one-step callout and hides a longer one until the overlay closes. When the card ends, the app leaves nothing focused, so typing reaches the terminal that holds the keyboard.
-- **Flow**: which fixed anchors are on screen follows the sidebar's shape. `queue` is there only in queue flow. With the queue bar or the collapsed sidebar, `sidebar` and `desktops` point at the strip, and an agent step reveals the agent list when it can.
+- **Flow**: which fixed anchors are on screen follows the sidebar's shape. `queue` is there only in attention queue flow. With the attention queue bar or the collapsed sidebar, `sidebar` and `desktops` point at the strip, and an agent step reveals the agent list when it can.
 
 ## Tests
 
@@ -83,6 +82,6 @@ Preconditions:
 - While another overlay is open (Settings, the palette, What's new, the notebook), `callout show` is refused with `not on screen:` naming every anchor of the callout and `on screen now:` empty. Close the overlay and call again.
 - `callout show` returns as soon as the app accepts the card, before the user reads the card. There is no completion. Prove the stepping from the app with `bridge`, not from the CLI.
 - An agent anchor whose agent no tile shows still gets its step. The step says the agent isn't on screen, and Enter on the last step still goes to the agent.
-- In queue flow `queue` is on screen and `desktops` may not be. List anchors before choosing them in a recipe.
+- In attention queue flow `queue` is on screen and `desktops` may not be. List anchors before choosing them in a recipe.
 - `crew` is never on screen: the app does not anchor it to the sidebar's crew row yet, so a callout that names it is refused.
 - If a callout has a step over 160 characters or a 21st step, attn refuses the whole callout, naming the limit and the count. The callout already showing stays.

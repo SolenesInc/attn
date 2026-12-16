@@ -5,14 +5,14 @@ A profile holds its own desktops, ledger, garden, crew and automations, and
 every session belongs to the profile it started in, for life. The user
 switches profiles from the window, creates, renames and deletes them, and
 attn always keeps at least one. An install upgraded from before profiles
-opens on its first profile with each old workspace on its own desktop.
+opens on its first profile with each pre-profile desktop kept.
 
 ## Sub-features
 
-- `profile-switch`: show another profile in the window. After a restart the app comes back on the profile it showed last.
+- `profile-switch`: show another profile in the window, returning to the last shown profile after a restart.
 - `profile-create`: create a profile with one empty desktop, and switch to it.
-- `profile-rename`: rename a profile. Names are unique among live profiles, ignoring case, and free again once deleted.
-- `profile-delete`: delete an empty profile. attn refuses while the profile holds anything, and always keeps one.
+- `profile-rename`: rename a profile, keeping names unique (case-insensitive) among live profiles and freeing deleted names.
+- `profile-delete`: delete an empty profile while refusing non-empty profiles and always keeping at least one.
 - `profile-scope`: what belongs to a profile, and how another profile's things are refused as if they did not exist.
 - `profile-from-shell`: `--profile <name|id>` for verbs run outside attn when several profiles exist.
 - `profile-migration`: the one-time move of an install from before profiles onto desktops of its first profile.
@@ -32,7 +32,7 @@ None. An agent's attn commands act in its session's profile and cannot name anot
 
 ### Triggers
 
-- The first daemon start after an upgrade from before profiles finishes the migration before any app connects (`FinishPendingProfileMigration`, `internal/store/profile_migration.go`). Each old workspace keeps its own desktop, the first nine on ⌘1–⌘9 by rank and the rest without a number, and each crew member and automation launches on a desktop of its own. A home an earlier version left waiting in its migration picker finishes the same way, keeping any arrangement the user had already made there.
+- The first daemon start after an upgrade from before profiles finishes migration before any app connects (`internal/store/profile_migration.go`): each pre-profile desktop stays its own desktop (the first nine on ⌘1–⌘9 by rank, the rest unnumbered), and each crew member and automation gets its own launch desktop. A home left waiting in an earlier version's migration picker finishes the same way while keeping any arrangement already made there.
 
 ## Driving it
 
@@ -59,18 +59,17 @@ Preconditions:
 ## Contexts
 
 - **Durability across restarts**: profiles, their desktops and the selected profile are daemon records and come back after any restart, and the app comes back on the profile it showed last. Deleting the profile a window shows moves that window to the most recently used remaining profile.
-- **Linux**: `profile.switch` is Ctrl+Alt+U where the app runs on Linux (`native/crates/attn-app/src/keymap.rs`), and `--profile` works the same on a Linux CLI.
+- **Linux**: `profile.switch` is Ctrl+Alt+U where the app runs on Linux, and `--profile` works the same on a Linux CLI.
 - **Outposts**: outposts serve every profile. A terminal on an outpost belongs to the profile that started it, and removing an outpost closes its terminals across all profiles.
 - **Profiles**: desktops, the ledger, crew, automations and the garden belong to one profile, and so does every session for life. Settings, shortcuts, outposts, worktrees and the GitHub pull request list belong to the daemon and are the same in every profile. A session or desktop of another profile is refused as if it did not exist, a seed of another profile is refused by name (`seed <id> belongs to profile "<name>"`), and resuming another profile's conversation opens a new session here.
-- **Keyboard and native input**: ⌘⇧U opens the switcher with focus on its list, and N, R, ⌫, arrows, Enter and Escape reach every action without the pointer. No macOS menu item claims ⌘⇧U.
-- **Popped-out tiles**: the chord pressed in a popped-out tile's window (⌘⇧U, Ctrl+Alt+U on Linux) cycles the switcher in the main window. While the modifiers stay held the tile keeps the keyboard, because only the window that took the press sees their release. Each further U moves to the next profile, letting go switches and brings the main window forward, and Escape in the tile cancels with no switch and leaves the main window behind. A press with no held modifiers, as automation's `key` sends it, opens the switcher and brings the main window forward at once. `bridge` drives the main window only, so the wire tests on popped-out tiles in `tests/wire/profile.rs` are the proof.
+- **Keyboard and native input**: ⌘⇧U opens the switcher with focus on its list, and N, R, ⌫, arrows, Enter and Escape reach every action without the pointer. No macOS menu item claims ⌘⇧U. Pressed in a popped-out tile window, ⌘⇧U (Ctrl+Alt+U on Linux) cycles the switcher in the main window while the tile keeps the keyboard until the modifiers are released (switching and focusing the main window) or Escape cancels without switching; pressed without held modifiers, it opens and focuses the main window at once.
 - **Compatibility across versions**: an install from before profiles migrates once, at its first daemon start, with no step for the user. `attn profile` and `attn profile-env` are not about profiles: they are the retired names of `attn instance` and `attn instance-env`, print the new command and exit 2.
 - **Flow**: flow is one daemon-wide setting for all profiles, so switching profiles keeps the flow.
 - **Accessibility**: the profile switcher's menu keeps focus while ↑ and ↓ move its highlight, and names the highlighted profile as its active descendant, so VoiceOver reads each profile as the arrows reach it.
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/profile.rs` (the switcher), `internal/daemon/profile_delete_crew_wire_test.go`, `internal/daemon/garden_profile*_wire_test.go`, `internal/daemon/launch_desktop_wire_test.go` (an upgraded home opens finished).
+- Wire: `native/crates/attn-app/tests/wire/profile.rs`, `internal/daemon/profile_delete_crew_wire_test.go`, `internal/daemon/garden_profile*_wire_test.go`, `internal/daemon/launch_desktop_wire_test.go`.
 - Kernel: `internal/profilemigration/*_test.go`, `internal/store/profile*_test.go`.
 
 ## Gotchas
@@ -81,5 +80,5 @@ Preconditions:
 - The switcher orders profiles by most recent use and starts on the current one, so the arrow presses to reach a profile depend on what was used last.
 - Delete refuses while the profile holds live agents, crew members, automations, tiles, open seeds or pending delegations. Harvest or wither the profile's seeds first. A new profile's empty desktop does not count.
 - `wsctl add-session` without `--profile` lands in the daemon's selected profile, not necessarily the one the window shows.
-- Placing the old workspaces needs a database from before profiles, which a hand-made home lacks. The daemon wire tests build one at schema 153; the live step above covers only the launch half.
+- Placing pre-profile desktops needs a pre-profiles database, which a hand-made home lacks; the live step above covers only the launch half.
 - Working but wrong: switching profile never changes the flow. A ledger request that names no profile may list every profile's sessions (glossary, Changes to make).
