@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestAReturnCopiesASourceThatChangedSinceTheSaveAndSaysSo fails on main",
+  "at": "2026-12-16T16:48:07.016Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49845353485",
+  "repairs": "e87295a36"
+}
