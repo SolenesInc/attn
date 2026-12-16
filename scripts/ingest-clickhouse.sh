@@ -6,7 +6,7 @@ set -euo pipefail
 # ATTN_TEST_CLICKHOUSE_URL. Startup took 1.9s on an M-series Mac (2026-10-24);
 # 60s is the tripwire.
 
-image=clickhouse/clickhouse-server:25.8.33.6
+image=mirror.gcr.io/clickhouse/clickhouse-server:25.8.33.6
 name=attn-ingest-clickhouse
 port="${ATTN_INGEST_CLICKHOUSE_PORT:-18123}"
 url="http://attn:attn@127.0.0.1:${port}/"
