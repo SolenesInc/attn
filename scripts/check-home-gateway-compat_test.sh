@@ -62,4 +62,12 @@ edit raised-version 'delete s.HomeGatewaySession.properties.title; s.HomeGateway
 api=10 accepts raised-version "HOME_GATEWAY_API_VERSION rose from 9 to 10"
 api=10 accepts raised-version "HomeGatewaySession.title: removed or renamed"
 
+status=0
+"$check" "$base" "$work/raised-version.json" 9 10 5 5 >"$work/out.txt" 2>"$work/err.txt" || status=$?
+[ "$status" = 1 ] || fail "unchanged-oldest: exit $status, want 1; stderr: $(cat "$work/err.txt")"
+grep -qF -- "HOME_GATEWAY_OLDEST_API_VERSION stayed at 5" "$work/err.txt" || fail "unchanged-oldest: missing message: $(cat "$work/err.txt")"
+
+"$check" "$base" "$work/raised-version.json" 9 10 5 10 >"$work/out.txt" 2>"$work/err.txt" || fail "raised-oldest: refused: $(cat "$work/err.txt")"
+grep -qF -- "HOME_GATEWAY_API_VERSION rose from 9 to 10" "$work/out.txt" || fail "raised-oldest: missing message: $(cat "$work/out.txt")"
+
 echo "check-home-gateway-compat: all cases passed"

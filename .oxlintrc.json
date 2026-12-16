@@ -43,6 +43,14 @@
         ],
         "attn/no-mocking-attn-modules": "error"
       }
+    },
+    {
+      "files": [
+        "app/scripts/real-app-harness/scenario-*.mjs"
+      ],
+      "rules": {
+        "attn/no-raw-process-env": "error"
+      }
     }
   ]
 }

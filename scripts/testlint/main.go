@@ -22,12 +22,12 @@ type rule struct {
 
 var rules = []rule{
 	{
-		problem: "tests waiting for real time; step a clock or wait on a signal (docs/internal/testing.md)",
+		problem: "tests waiting for real time; step a clock with synctest.Test / inBubble or wait on a signal with testworld.Await (docs/internal/testing.md)",
 		find:    waitsIn,
 		allowed: allowedWaits,
 	},
 	{
-		problem: "test code running cargo; read the binary's path from the environment scripts/test-go.sh sets (docs/internal/testing.md)",
+		problem: "test code running cargo; read the binary's path via testworld.AttnBinary(t) or the env vars scripts/test-go.sh sets (ATTN_NATIVE_APP_BIN, ATTN_PTY_HOST_BINARY)",
 		find:    cargoRunsIn,
 		allowed: allowedCargo,
 	},

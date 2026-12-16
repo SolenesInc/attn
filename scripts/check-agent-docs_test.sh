@@ -43,5 +43,20 @@ printf '# Sub\n' >"$work/sub/AGENTS.md"
 printf '\n| a | b |\n|---|---|\n| 1 | 2 |\n' >>"$work/docs/internal/glossary.md"
 if run; then fail "markdown table in glossary was accepted"; fi
 grep -qF 'markdown table' "$work/out" || fail "missing glossary table message"
+printf '# Glossary\n\n```text\nitem  a thing\n```\n\n## Notes\n' >"$work/docs/internal/glossary.md"
+
+mkdir -p "$work/docs/internal/harnesses"
+printf '# Harnesses\n' >"$work/docs/internal/harnesses.md"
+printf '# Foo\n' >"$work/docs/internal/harnesses/foo.md"
+if run; then fail "unlinked harness note was accepted"; fi
+grep -qF 'docs/internal/harnesses/foo.md is not linked from docs/internal/harnesses.md' "$work/out" || fail "missing unlinked harness note message"
+printf '# Harnesses\n- [foo](harnesses/foo.md)\n' >"$work/docs/internal/harnesses.md"
+run || fail "linked harness note failed"
+
+mkdir -p "$work/.agents/skills/drive-attn/features"
+printf '# Foo\n' >"$work/.agents/skills/drive-attn/features/foo.md"
+printf '# Index\n- [foo](foo.md)\n- [foo again](foo.md)\n' >"$work/.agents/skills/drive-attn/features/README.md"
+if run; then fail "duplicate feature index link was accepted"; fi
+grep -qF 'links foo.md more than once' "$work/out" || fail "missing duplicate feature link message"
 
 echo "check-agent-docs_test: ok"

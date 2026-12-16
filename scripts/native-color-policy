@@ -41,8 +41,8 @@ check_matches \
 
 check_matches \
   scheme_for \
-  'attn_ui::colors::scheme_for\b' \
-  "calls attn_ui::colors::scheme_for directly: read colors via crate::colors / crate::color_scheme so user overrides apply" \
+  'attn_ui::colors::(scheme_for|SCHEMES)\b' \
+  "reads attn_ui::colors::scheme_for or SCHEMES directly: read colors via crate::colors / crate::color_scheme so user overrides apply" \
   native/crates/attn-app/src
 
 while IFS=$'\t' read -r kind file _; do

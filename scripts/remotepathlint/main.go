@@ -161,7 +161,7 @@ func remotePathViolations(root string, allowed map[string]string) ([]string, err
 			where := pkg.Fset.Position(ident.Pos())
 			if checkedFiles[where.Filename] {
 				violations = append(violations, fmt.Sprintf(
-					"%s: uses %s.%s outside machine_path.go; use the path's machine to resolve it",
+					"%s: uses %s.%s outside machine_path.go; resolve through d.localDirectory, machine.local, or machine.normalize (internal/daemon/machine_path.go)",
 					where, fn.Pkg().Name(), fn.Name(),
 				))
 			}
@@ -509,7 +509,7 @@ func directoryDecisionViolations(fset *token.FileSet, info *types.Info, fn *ast.
 		switch n := node.(type) {
 		case *ast.SelectorExpr:
 			if fn := selectedFunc(info, n); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "os" && (fn.Name() == "Stat" || fn.Name() == "Lstat") && !callees[n] {
-				report(n, "aliases os.%s; decide a directory with the checkout package", fn.Name())
+				report(n, "aliases os.%s; decide a directory with checkout.Decide (internal/daemon/internal/checkout)", fn.Name())
 			}
 			if field := fieldOf(info, n, directoryDecisionFields); field != "" && !written[n] && relPath != checkoutInspectionProducer {
 				report(n, "decides from %s; read the directory through checkout.Decide", field)
@@ -522,11 +522,11 @@ func directoryDecisionViolations(fset *token.FileSet, info *types.Info, fn *ast.
 			switch {
 			case isField(info, n, "/internal/harness", "DirMissing"):
 				if !callsVerdict(info, n.Value) {
-					report(n, "sets ConversationRef.DirMissing without a checkout.Verdict")
+					report(n, "sets ConversationRef.DirMissing without a checkout.Verdict (from checkout.Decide)")
 				}
 			case isField(info, n, "/internal/ptybackend", "CWD"):
 				if !isReadyPath(info, n.Value) && !isReadyDerived(info, n.Value, readyPaths) {
-					report(n, "sets SpawnOptions.CWD from a path no checkout.Ready verified")
+					report(n, "sets SpawnOptions.CWD from a path no checkout.Ready verified (use checkout.WithReady)")
 				}
 			}
 		case *ast.AssignStmt:
@@ -539,7 +539,7 @@ func directoryDecisionViolations(fset *token.FileSet, info *types.Info, fn *ast.
 				case "":
 				default:
 					if len(n.Lhs) != len(n.Rhs) || !callsVerdict(info, n.Rhs[i]) {
-						report(sel, "sets ConversationRef.DirMissing without a checkout.Verdict")
+						report(sel, "sets ConversationRef.DirMissing without a checkout.Verdict (from checkout.Decide)")
 					}
 					continue
 				}
@@ -549,7 +549,7 @@ func directoryDecisionViolations(fset *token.FileSet, info *types.Info, fn *ast.
 				fromReady := len(n.Rhs) == 1 && i == 0 && isReadyPath(info, n.Rhs[0]) ||
 					len(n.Lhs) == len(n.Rhs) && isReadyDerived(info, n.Rhs[i], readyPaths)
 				if !fromReady {
-					report(sel, "sets SpawnOptions.CWD from a path no checkout.Ready verified")
+					report(sel, "sets SpawnOptions.CWD from a path no checkout.Ready verified (use checkout.WithReady)")
 				}
 			}
 		}

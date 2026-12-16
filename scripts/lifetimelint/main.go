@@ -67,12 +67,12 @@ func lifetimeViolations() ([]string, error) {
 						base == "brout.go" && name == "(*Daemon).startBroutLoad" {
 						return true
 					}
-					problem = "bare go statement: start it with d.life.Go so Daemon.stop waits for it (goTransport only for I/O that ends with its peer)"
+					problem = "bare go statement: start it with d.life.Go (or Host.Life().Go in a harness adapter) so Daemon.stop waits for it (goTransport only for I/O that ends with its peer)"
 				case *ast.CallExpr:
 					if isTimeAfterFunc(node) {
-						problem = "time.AfterFunc: use d.life.AfterFunc so a timer that fires during stop does nothing"
+						problem = "time.AfterFunc: use d.life.AfterFunc (or Host.Life().AfterFunc in a harness adapter) so a timer that fires during stop does nothing"
 					} else if isUnownedGoCall(node) {
-						problem = "group.Go: use d.life.Go so Daemon.stop waits for it, or runJoined for children joined before their shutdown-drained caller returns"
+						problem = "group.Go: use d.life.Go (or Host.Life().Go in a harness adapter) so Daemon.stop waits for it, or runJoined for children joined before their shutdown-drained caller returns"
 					}
 				}
 				if problem == "" {

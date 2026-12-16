@@ -107,10 +107,30 @@ if os.path.isfile(features_readme):
         if f.endswith('.md') and f != 'README.md' and os.path.isfile(os.path.join(features_dir, f))
     }
     readme_text = open(features_readme, 'r', encoding='utf-8').read()
+    index_links = re.findall(r'^- \[[^\]]+\]\(([a-z0-9-]+\.md)\)', readme_text, re.M)
+    seen_features = set()
+    for f in index_links:
+        if f == 'README.md':
+            continue
+        if f in seen_features:
+            problems.append(f".agents/skills/drive-attn/features/README.md links {f} more than once")
+        seen_features.add(f)
     linked = set(re.findall(r'\]\(([a-z0-9-]+\.md)(?:#[^)]*)?\)', readme_text))
     linked.discard('README.md')
     for missing in sorted(disk_features - linked):
         problems.append(f".agents/skills/drive-attn/features/{missing} is not linked from features/README.md")
+
+harnesses_dir = os.path.join(root, 'docs', 'internal', 'harnesses')
+harnesses_index = os.path.join(root, 'docs', 'internal', 'harnesses.md')
+if os.path.isdir(harnesses_dir) and os.path.isfile(harnesses_index):
+    disk_harnesses = {
+        f for f in os.listdir(harnesses_dir)
+        if f.endswith('.md') and os.path.isfile(os.path.join(harnesses_dir, f))
+    }
+    index_text = open(harnesses_index, 'r', encoding='utf-8').read()
+    linked_harnesses = set(re.findall(r'\]\(harnesses/([a-z0-9-]+\.md)(?:#[^)]*)?\)', index_text))
+    for missing in sorted(disk_harnesses - linked_harnesses):
+        problems.append(f"docs/internal/harnesses/{missing} is not linked from docs/internal/harnesses.md")
 
 glossary = os.path.join(root, 'docs', 'internal', 'glossary.md')
 if os.path.isfile(glossary):

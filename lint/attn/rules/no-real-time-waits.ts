@@ -44,7 +44,7 @@ export const noRealTimeWaitsRule = defineRule({
     schema: allowancesSchema,
     messages: {
       realTimeWait:
-        "Tests control time instead of waiting for it (docs/internal/testing.md). Wait on the signal that the thing happened, or move a fake clock; the write-test skill's Gotchas name the replacement for each wait.",
+        "Tests control time instead of waiting for it (docs/internal/testing.md). Wait on a promise/event signal or advance a fake clock (vi.useFakeTimers() / vi.advanceTimersByTimeAsync).",
       unusedAllowance: "This file no longer waits on real time; remove its allowance from .oxlintrc.json.",
     },
   },

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Fails when native tests write platform-specific key labels instead of key specs / keymap labels.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+# views/agent.rs presses keys by the view key grammar (Shift+Left), which every platform shares.
+labels="$(git grep -nE '(Ctrl|Alt|Shift|Super|Cmd)\+|⌘|⇧|⌥|⌃' -- 'native/crates/*/tests/*' ':!native/crates/attn-app/tests/wire/views/agent.rs' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)"
+if [ -n "$labels" ]; then
+  printf '%s\n' "$labels" >&2
+  echo "native tests above write a platform's key label, which holds on one platform only: press keys by spec (mod+shift+o) and read labels from the keymap (key_label(Action::…))" >&2
+  exit 1
+fi

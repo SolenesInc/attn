@@ -74,8 +74,12 @@ jobs:
         working-directory: .
         run: make check-browser-runtime
 
-      - name: Native host reads
-        run: ../scripts/native-host-reads
+      - name: Native policy checks
+        run: |
+          ../scripts/native-clippy-allows
+          ../scripts/native-color-policy
+          ../scripts/native-host-reads
+          ../scripts/native-test-key-labels
 
       - name: Cargo fmt
         run: cargo fmt --all --check

@@ -1,20 +1,55 @@
 #!/usr/bin/env bash
-# Fails when a file of native/crates carries allow(clippy::disallowed_methods) and
-# native/clippy-allows.tsv does not name it, since an agent that meets a ban tends to silence it.
+# Fails when a file of native/crates carries allow(...clippy::disallowed_methods...) outside
+# native/clippy-allows.tsv, or when a row in native/clippy-allows.tsv matches nothing.
 set -euo pipefail
 
 root="${NATIVE_CLIPPY_ALLOWS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-list="$root/native/clippy-allows.tsv"
 
-allowed="$(awk -F'\t' '$1 !~ /^#/ && NF { print $1 }' "$list")"
-problems=()
-while read -r file; do
-  [ -n "$file" ] || continue
-  printf '%s\n' "$allowed" | grep -qxF "$file" ||
-    problems+=("$file carries allow(clippy::disallowed_methods): only the files native/clippy-allows.tsv names may lift native/clippy.toml's bans; build with attn_ui's tokens and controls")
-done < <(cd "$root" && grep -rlE --include='*.rs' 'allow\(clippy::disallowed_methods\)' native/crates 2>/dev/null | sort || true)
+python3 - "$root" <<'EOF'
+import os
+import re
+import sys
 
-if [ "${#problems[@]}" -gt 0 ]; then
-  printf 'native-clippy-allows: %s\n' "${problems[@]}" >&2
-  exit 1
-fi
+root = os.path.abspath(sys.argv[1])
+list_path = os.path.join(root, "native", "clippy-allows.tsv")
+crates_dir = os.path.join(root, "native", "crates")
+
+allowed = []
+with open(list_path, "r", encoding="utf-8") as fh:
+    for line in fh:
+        line = line.rstrip("\n")
+        if not line or line.startswith("#"):
+            continue
+        allowed.append(line.split("\t", 1)[0])
+allowed_set = set(allowed)
+
+# Matches single-line or multi-line #[allow(...clippy::disallowed_methods...)] and #![allow(...)].
+allow_re = re.compile(r"#!?\[\s*allow\s*\([^]]*clippy::disallowed_methods[^]]*\)\s*\]", re.S)
+
+found = set()
+for cur, dirs, files in os.walk(crates_dir):
+    dirs[:] = [d for d in sorted(dirs) if d != "target"]
+    for name in sorted(files):
+        if not name.endswith(".rs"):
+            continue
+        full = os.path.join(cur, name)
+        text = open(full, "r", encoding="utf-8").read()
+        if allow_re.search(text):
+            found.add(os.path.relpath(full, root).replace(os.sep, "/"))
+
+problems = []
+for rel in sorted(found - allowed_set):
+    problems.append(
+        f"{rel} carries allow(clippy::disallowed_methods): only the files native/clippy-allows.tsv names may lift native/clippy.toml's bans; build with attn_ui's tokens and controls"
+    )
+for rel in allowed:
+    if rel not in found:
+        problems.append(
+            f"{rel} no longer carries allow(clippy::disallowed_methods); remove it from native/clippy-allows.tsv"
+        )
+
+if problems:
+    for p in problems:
+        print(f"native-clippy-allows: {p}", file=sys.stderr)
+    sys.exit(1)
+EOF

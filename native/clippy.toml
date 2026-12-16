@@ -1,7 +1,7 @@
 disallowed-methods = [
   { path = "std::thread::sleep", reason = "wait on a signal, or move the Runtime's clock in a test" },
-  { path = "std::time::Instant::now", reason = "read time through an injected clock, so tests can move it" },
-  { path = "std::time::SystemTime::now", reason = "read time through an injected clock, so tests can move it" },
+  { path = "std::time::Instant::now", reason = "read monotonic time through Rune's runtime clock, so tests can move it" },
+  { path = "std::time::SystemTime::now", reason = "read wall time through attn_client::WallClock, so tests can move it" },
   { path = "rune::color::hex", reason = "take colors from attn_ui::colors" },
   { path = "rune::color::oklch", reason = "take colors from attn_ui::colors" },
   { path = "rune::color::oklcha", reason = "take colors from attn_ui::colors" },
@@ -153,10 +153,10 @@ disallowed-methods = [
   { path = "rune_kit::MarkdownStyle::task_checkbox", reason = "spacing, type and corners of kit controls come from attn_ui::system", allow-invalid = true },
   { path = "rune_kit::MarkdownStyle::task_ring", reason = "spacing, type and corners of kit controls come from attn_ui::system", allow-invalid = true },
   { path = "rune_kit::MarkdownStyle::table_like", reason = "spacing, type and corners of kit controls come from attn_ui::system", allow-invalid = true },
-  { path = "rune_kit::MarkdownStyle::text_width", reason = "lay out a reading's widths with attn_ui::system::laid_out, and hold its surface to the rule in attn-app's tests/wire/wide_blocks.rs" },
-  { path = "rune_kit::MarkdownStyle::prose_measure", reason = "lay out a reading's widths with attn_ui::system::laid_out, and hold its surface to the rule in attn-app's tests/wire/wide_blocks.rs" },
-  { path = "rune_kit::MarkdownStyle::prose_width", reason = "lay out a reading's widths with attn_ui::system::laid_out, and hold its surface to the rule in attn-app's tests/wire/wide_blocks.rs" },
-  { path = "rune_kit::MarkdownStyle::diagram_max_width", reason = "lay out a reading's widths with attn_ui::system::laid_out, and hold its surface to the rule in attn-app's tests/wire/wide_blocks.rs" },
+  { path = "rune_kit::MarkdownStyle::text_width", reason = "lay out a reading's widths with attn_ui::system::laid_out" },
+  { path = "rune_kit::MarkdownStyle::prose_measure", reason = "lay out a reading's widths with attn_ui::system::laid_out" },
+  { path = "rune_kit::MarkdownStyle::prose_width", reason = "lay out a reading's widths with attn_ui::system::laid_out" },
+  { path = "rune_kit::MarkdownStyle::diagram_max_width", reason = "lay out a reading's widths with attn_ui::system::laid_out" },
 ]
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true

@@ -31,8 +31,13 @@ rm "$app/bad.rs"
 
 printf 'fn bad() { attn_ui::colors::scheme_for(None); }\n' >"$app/bad_scheme.rs"
 if run; then fail "unlisted scheme_for was accepted"; fi
-grep -qF 'native/crates/attn-app/src/bad_scheme.rs calls attn_ui::colors::scheme_for' "$work/out" || fail "missing scheme_for message"
+grep -qF 'native/crates/attn-app/src/bad_scheme.rs reads attn_ui::colors::scheme_for or SCHEMES' "$work/out" || fail "missing scheme_for message"
 rm "$app/bad_scheme.rs"
+
+printf 'fn bad() { let _ = attn_ui::colors::SCHEMES; }\n' >"$app/bad_schemes.rs"
+if run; then fail "unlisted SCHEMES was accepted"; fi
+grep -qF 'native/crates/attn-app/src/bad_schemes.rs reads attn_ui::colors::scheme_for or SCHEMES' "$work/out" || fail "missing SCHEMES message"
+rm "$app/bad_schemes.rs"
 
 printf 'fn k() {}\n' >"$ui/keycap.rs"
 if run; then fail "stale allowlist row was accepted"; fi

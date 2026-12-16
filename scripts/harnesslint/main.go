@@ -345,10 +345,11 @@ func goFindings() ([]finding, error) {
 		importer := isAdapterImporter(pkg.PkgPath)
 		for _, file := range pkg.Syntax {
 			path := rel(pkg.Fset.Position(file.Pos()))
-			if path == "" || strings.HasSuffix(path, "_test.go") || isAdapterFile(path) || strings.HasPrefix(path, selfDir+"/") {
+			acpShared := strings.HasPrefix(path, "internal/harness/internal/acp/")
+			if path == "" || strings.HasSuffix(path, "_test.go") || (isAdapterFile(path) && !acpShared) || strings.HasPrefix(path, selfDir+"/") {
 				continue
 			}
-			c := checker{info: pkg.TypesInfo, fset: pkg.Fset, rel: rel, path: path, importer: importer, seen: map[string]bool{}}
+			c := checker{info: pkg.TypesInfo, fset: pkg.Fset, rel: rel, path: path, importer: importer || acpShared, seen: map[string]bool{}}
 			for _, decl := range file.Decls {
 				gen, ok := decl.(*ast.GenDecl)
 				if !ok {
@@ -374,7 +375,7 @@ func importFindings(pkg *packages.Package) []finding {
 	var found []finding
 	for path := range pkg.Imports {
 		if strings.Contains(path+"/", adapterPackages) {
-			found = append(found, finding{path: pkg.PkgPath, what: "imports the adapter package " + path + "; only internal/harness/builtin and internal/harness/conformance may"})
+			found = append(found, finding{path: pkg.PkgPath, what: "imports the adapter package " + path + "; only internal/harness/builtin, internal/harness/builtinfacts and internal/harness/conformance may"})
 		}
 	}
 	return found

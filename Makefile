@@ -263,7 +263,7 @@ lint-go: $(NATIVE_VT_DEP)
 	fi
 	@deps=$$(go list -deps ./cmd/attnd) || exit 1; \
 	if printf '%s\n' "$$deps" | grep -E '^github.com/(santhosh-tekuri/jsonschema|prometheus|modelcontextprotocol/go-sdk|google/jsonschema-go)/'; then \
-		echo "attn must not link the packages listed above: every CLI command and agent hook pays for their init on every start" >&2; exit 1; \
+		echo "attn must not link the packages listed above (use internal/mcpserver for MCP/JSON Schema): every CLI command and agent hook pays for their init on every start" >&2; exit 1; \
 	fi
 	@files=$$(go list -deps -f '{{if .Module}}{{if eq .Module.Path "github.com/victorarias/attn"}}{{$$d := .Dir}}{{range .GoFiles}}{{$$d}}/{{.}}{{"\n"}}{{end}}{{range .CgoFiles}}{{$$d}}/{{.}}{{"\n"}}{{end}}{{end}}{{end}}' ./cmd/attnd) || exit 1; \
 	if printf '%s\n' "$$files" | xargs grep -nE '^(var [A-Za-z_][A-Za-z0-9_]*|[[:blank:]][A-Za-z_][A-Za-z0-9_]*) += regexp\.MustCompile'; then \
@@ -317,12 +317,7 @@ check-native: $(NATIVE_VT_DEP)
 	scripts/native-clippy-allows
 	scripts/native-color-policy
 	scripts/native-host-reads
-	@# views/agent.rs presses keys by the view key grammar (Shift+Left), which every platform shares.
-	@labels=$$(git grep -nE '(Ctrl|Alt|Shift|Super|Cmd)\+|⌘|⇧|⌥|⌃' -- 'native/crates/*/tests/*' ':!native/crates/attn-app/tests/wire/views/agent.rs' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'); \
-	if [ -n "$$labels" ]; then \
-		printf '%s\n' "$$labels" >&2; \
-		echo "native tests above write a platform's key label, which holds on one platform only: press keys by spec (mod+shift+o) and read labels from the keymap (key_label(Action::…))" >&2; exit 1; \
-	fi
+	scripts/native-test-key-labels
 	cd native && cargo fmt --all --check
 	cd native && cargo check --locked --workspace --all-targets
 	$(if $(strip $(NATIVE_CLIPPY)),cd native && cargo clippy --locked --all-targets $(NATIVE_CLIPPY) -- -D warnings)
@@ -601,9 +596,9 @@ generate-schema:
 check-schema:
 	@dump=$$(mktemp); image=$$(mktemp); trap 'rm -f "$$dump" "$$image"' EXIT; \
 		go run ./scripts/generate-schema > "$$dump" && \
-		diff -u internal/store/schema.sql "$$dump" && \
+		(diff -u internal/store/schema.sql "$$dump" || { echo "internal/store/schema.sql is out of date; run \`make generate-schema\` and commit internal/store/schema.sql and internal/store/schema.sqlite.gz" >&2; exit 1; }) && \
 		go run ./scripts/generate-schema --image > "$$image" && \
-		cmp internal/store/schema.sqlite.gz "$$image"
+		(cmp internal/store/schema.sqlite.gz "$$image" || { echo "internal/store/schema.sqlite.gz is out of date; run \`make generate-schema\` and commit internal/store/schema.sql and internal/store/schema.sqlite.gz" >&2; exit 1; })
 
 # Build the packaged app for $(INSTANCE) (empty = prod).
 # scripts/build-app-instance.sh takes the bundle metadata from
