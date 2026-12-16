@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "c3daf74117d080d5062045f6dc808ef310f6addc",
+  "head": "ffab6b67a22b2dcf1acda8ca0794fbc358488c67",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 318.338,
+    "ranOn": "ffab6b67a22b2dcf1acda8ca0794fbc358488c67"
+  },
+  "fixesBugs": [
+    "981bb39",
+    "14f2f91"
+  ],
+  "noMediaReason": "wording change in one automation notice and one settings hint; no layout change",
+  "recordings": []
+}
