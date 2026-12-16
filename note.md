@@ -1,0 +1,1 @@
+Mail to a waiting agent whose worktree was only partly put back now blocks after three tries, with a seed note and a critical notification naming the reason, instead of retrying silently every five minutes.
