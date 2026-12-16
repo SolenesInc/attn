@@ -5,7 +5,7 @@ use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Desktop, DesktopPane, InitialStateMessage, LaunchStep, Profile,
     ProfileArrangementChangedMessage, Session, SessionLaunch, SessionRegisteredMessage,
-    SessionStateChangedMessage, SpawnResultMessage,
+    SessionStateChangedMessage, SettingsUpdatedMessage, SpawnResultMessage,
 };
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Daemon, Request, Target, World, key_event};
@@ -2837,6 +2837,40 @@ fn the_arrow_keys_in_arrange_mode_move_the_tile_within_its_stack_and_it_keeps_th
     world.gesture(|app| app.press("escape"));
     world.gesture(|app| app.type_text("x"));
     assert_eq!(typed(&world, "r-b"), ["x"]);
+}
+
+fn vim_keys(world: &mut World, on: bool) {
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some([("vim_mode_enabled".to_owned(), on.to_string())].into()),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+#[test]
+fn with_vim_keys_on_h_j_k_l_in_arrange_mode_act_as_the_arrows_and_with_them_off_they_do_nothing() {
+    for vim in [true, false] {
+        let tree = row([below(pane("a"), below(pane("b"), pane("d"))), pane("c")]);
+        let mut world = start(vec![desktop(1, "b", Some(tree))]);
+        vim_keys(&mut world, vim);
+        press(&mut world, Action::ArrangeToggle);
+
+        for letter in ["j", "k", "l"] {
+            world.gesture(|app| app.type_text(letter));
+        }
+
+        let (moved, restacked) = if vim {
+            (
+                vec![("b".to_owned(), true), ("b".to_owned(), false)],
+                vec![restack("b", "a", "right")],
+            )
+        } else {
+            (vec![], vec![])
+        };
+        assert_eq!(moves_in_stack(&world), moved, "vim {vim}");
+        assert_eq!(restacks(&world), restacked, "vim {vim}");
+        assert!(arranging(&world), "vim {vim}: the mode stays on");
+    }
 }
 
 fn tile_rect(world: &World, leaf: &str) -> [f32; 4] {

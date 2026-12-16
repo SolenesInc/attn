@@ -5,6 +5,7 @@ use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Desktop, GetCommandUsageResultMessage, InitialStateMessage, Profile,
     ProfileActionResultMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
+    SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Request, Target, World, key_event, message};
 use rune::{Key, KeyEvent, Mods};
@@ -324,6 +325,26 @@ fn the_highlighted_profile_switches_even_after_another_client_reorders_the_list(
     assert!(!switcher_open(&world));
     assert_eq!(selected(&mut world), "home");
     rest(&mut world);
+}
+
+#[test]
+fn with_vim_keys_on_j_and_k_move_the_switcher_s_highlight_and_with_them_off_they_do_nothing() {
+    for vim in [true, false] {
+        let mut world = three("work");
+        world.daemon.emit(SettingsUpdatedMessage {
+            settings: Some([("vim_mode_enabled".to_owned(), vim.to_string())].into()),
+            ..SettingsUpdatedMessage::new()
+        });
+        world.settle();
+        open_switcher(&mut world);
+        let highlighted = |world: &World| world.screen().active_option().and_then(|n| n.name);
+        letter(&mut world, "j");
+        let after_j = if vim { "home" } else { "work" };
+        assert_eq!(highlighted(&world).as_deref(), Some(after_j), "vim {vim}");
+        letter(&mut world, "k");
+        assert_eq!(highlighted(&world).as_deref(), Some("work"), "vim {vim}");
+        assert!(switcher_open(&world));
+    }
 }
 
 fn chord_mods() -> Mods {

@@ -185,6 +185,30 @@ fn details(world: &World) -> Option<String> {
 }
 
 #[test]
+fn with_vim_keys_on_j_and_k_pick_pinned_pull_request_details_and_the_foot_names_them() {
+    let mut world = start_from(InitialStateMessage {
+        settings: Some([("vim_mode_enabled".to_owned(), "true".to_owned())].into()),
+        desktops: Some(vec![desktop("a")]),
+        sessions: Some(vec![
+            with_pull_requests(vec![
+                pull_request(71, "open", "2026-08-30T12:00:00Z"),
+                pull_request(60, "merged", "2026-08-01T12:00:00Z"),
+            ]),
+            session("b", "docs", None),
+        ]),
+        ..InitialStateMessage::new()
+    });
+    world.gesture(|app| app.click(Target::key("tile.a.details")));
+    let shown = details(&world).expect("a press pins the details");
+    assert!(shown.lines().any(|l| l == "↑ ↓ j k move"), "{shown}");
+    key(&mut world, Key::Text("j".into()));
+    assert!(details(&world).is_some_and(|d| d.starts_with("Pull request attn#60")));
+    key(&mut world, Key::Text("k".into()));
+    assert!(details(&world).is_some_and(|d| d.starts_with("Pull request attn#71")));
+    rest(&mut world);
+}
+
+#[test]
 fn pinned_pull_request_details_pick_with_the_arrows_open_with_return_and_copy_with_c() {
     let mut first = pull_request(71, "open", "2026-08-30T12:00:00Z");
     first.status_fetched_at = Some("2026-08-30T12:05:00Z".into());
