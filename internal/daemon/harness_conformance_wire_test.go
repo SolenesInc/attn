@@ -73,7 +73,7 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 			Offered:   true,
 		},
 		{
-			Harness: harness.Harness{ID: "opencode", DisplayName: "OpenCode"}, Kind: harness.Terminal, Facts: harness.AdapterFacts{Options: harness.Options{Resume: true, Yolo: true, InitialPrompt: true, LaunchInstructions: true, ModelPin: true, EffortPin: true, ModelEfforts: true}, Executable: harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_EXECUTABLE"}, ModelDiscovery: true, Caller: harness.CallerEnv{Scope: "ATTN_OPENCODE_PROFILE", Conversation: "OPENCODE_SESSION_ID"}},
+			Harness: harness.Harness{ID: "opencode", DisplayName: "OpenCode"}, Kind: harness.Terminal, Facts: harness.AdapterFacts{Options: harness.Options{Resume: true, Yolo: true, AutoApproveUnreviewed: true, InitialPrompt: true, LaunchInstructions: true, ModelPin: true, EffortPin: true, ModelEfforts: true}, Executable: harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_EXECUTABLE"}, ModelDiscovery: true, Caller: harness.CallerEnv{Scope: "ATTN_OPENCODE_PROFILE", Conversation: "OPENCODE_SESSION_ID"}},
 			SkillDirs:      []string{home + "/.agents/skills"},
 			ServerTerminal: "opencode-server-6c1d6ced",
 			OneShot:        true,
