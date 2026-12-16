@@ -1,0 +1,1 @@
+CI's ClickHouse step now pulls the same 25.8.33.6 image from `mirror.gcr.io` instead of Docker Hub, which was refusing GitHub-hosted runners (`unauthorized`, then `toomanyrequests`) and stopping the `Daemon (1)` job before any test ran.
