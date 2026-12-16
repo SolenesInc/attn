@@ -3,6 +3,7 @@ package main_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -95,4 +96,21 @@ func TestAClearedMemberKeepsItsDayAcrossADaemonCrash(t *testing.T) {
 		t.Fatalf("wake after the clear = %+v, want the successor %s", again, next.ID)
 	}
 	requireStdout(t, s.Attn("crew", "retire", "Keel"), "Keel is retired.", "Asked Keel in session "+shortID(next.ID))
+}
+
+func TestACrewMemberTakesItsIconFromAnSVGFileGivenToTheCLI(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s.Start()
+	drawing := filepath.Join(t.TempDir(), "owl.svg")
+	if err := os.WriteFile(drawing, []byte(`<svg viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	requireStdout(t, s.Attn("crew", "create", "Fern", "--agent", "claude"))
+	if got := s.Attn("crew", "set", "fern", "--icon-svg", drawing); got.Code != 0 {
+		t.Fatalf("crew set --icon-svg exited %d: %s", got.Code, got.Stderr)
+	}
+	if svg := protocol.Deref(crewRoster(t, s)["fern"].IconSvg); !strings.Contains(svg, `<circle cx="4" cy="4" r="3">`) {
+		t.Errorf("Fern's drawing after --icon-svg = %q, want the file's circle", svg)
+	}
 }
