@@ -87,6 +87,19 @@ func TestAClientAttachingMidFloodContinuesFromItsSnapshotWithoutAGapOrARepeat(t 
 	exitShells(app, shell)
 }
 
+func TestAClientAttachingAfterALineWiderThanTheTerminalSeesTheLineWhole(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	shell := w.Spawn(app, shellHarness, w.Path("shop"))
+	wide := "wide-" + strings.Repeat("0", 150) + "-end"
+	app.TypeLine(shell, "printf 'wide-%0150d-end\\n' 0")
+	app.AwaitScreen(shell, wide)
+
+	late := w.App()
+	late.AwaitScreen(shell, wide)
+	exitShells(app, shell)
+}
+
 func floodSnapshot(t *testing.T, result protocol.AttachResultMessage) string {
 	t.Helper()
 	lines := restoredSnapshotLines(t, result)
