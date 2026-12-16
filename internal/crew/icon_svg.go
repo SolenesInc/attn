@@ -161,7 +161,12 @@ func localURL(value string) bool {
 	})
 }
 
-func rasterizeSVG(svg string) ([]byte, error) {
+func rasterizeSVG(svg string) (encodedPNG []byte, err error) {
+	defer func() {
+		if crash := recover(); crash != nil {
+			encodedPNG, err = nil, fmt.Errorf("the renderer crashed on it (%v); simplify it, for instance by pointing each <use> at a shape that is not nested inside a group in <defs>", crash)
+		}
+	}()
 	icon, err := oksvg.ReadIconStream(strings.NewReader(svg), oksvg.IgnoreErrorMode)
 	if err != nil {
 		return nil, err
