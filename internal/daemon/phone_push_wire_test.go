@@ -106,8 +106,13 @@ func phonePushWorld(t *testing.T, queue, quiet bool) (*world, *testworld.Peer, *
 
 func phonePushWorldPairing(t *testing.T, queue, quiet bool, pair phonePairing) (*world, *testworld.Peer, *client.Client, *pushedPhone) {
 	t.Helper()
+	return phonePushWorldRunning(t, queue, quiet, pair, fakeagent.Claude)
+}
+
+func phonePushWorldRunning(t *testing.T, queue, quiet bool, pair phonePairing, agent fakeagent.Harness) (*world, *testworld.Peer, *client.Client, *pushedPhone) {
+	t.Helper()
 	cloud := testworld.StartCloud(t)
-	w := &world{World: prepareWorld(t, fakeagent.Claude)}
+	w := &world{World: prepareWorld(t, agent)}
 	t.Setenv(config.CloudURLEnv, cloud.HomeURL)
 	w.start()
 	app, cli := w.TrustedApp(), w.Client()
