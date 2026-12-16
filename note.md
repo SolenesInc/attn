@@ -1,0 +1,1 @@
+The agents' macOS VM no longer shares this Mac's clipboard: text copied on the Mac does not reach the guest, and a copy in the guest does not replace it. A VM started before this landed keeps sharing until it stops (`scripts/macvm ls`, `scripts/macvm stop NAME`).
