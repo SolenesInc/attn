@@ -1,0 +1,1 @@
+A crew member in session with its own icon now shows that icon inside its sidebar pill's state mark, in place of the harness logo, instead of showing both side by side. The mark keeps its working, waiting and approval shapes and colours; members without an icon look as before.
