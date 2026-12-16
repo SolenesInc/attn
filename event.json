@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Outpost worktree recreate test still expects recreate_worktree_and_reopen after plain reopen took over a local branch that holds the folder",
+  "at": "2026-12-16T13:30:24.726Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "cmd/attnd/session_reopen_outpost_stack_test.go",
+    "line": 29
+  },
+  "culprit": "8f07c89df20bdfc1c5aea9bec1150b0306ee960b"
+}
