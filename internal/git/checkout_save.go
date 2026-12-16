@@ -341,7 +341,7 @@ func (c *Client) RestoreSavedCheckout(ctx context.Context, repoDir string, saved
 		return refuse(fmt.Sprintf("git worktree add: %s", strings.TrimSpace(string(out))))
 	}
 	if err := c.populateCheckout(ctx, saved.Path, gen); err != nil {
-		if out, undoErr := c.Combined(ctx, OpWorktree, repoDir, "worktree", "remove", "--force", "--", saved.Path); undoErr != nil {
+		if out, undoErr := c.Combined(context.WithoutCancel(ctx), OpWorktree, repoDir, "worktree", "remove", "--force", "--", saved.Path); undoErr != nil {
 			return fmt.Errorf("restore %s: %w; taking it back out failed: %s", saved.Path, err, strings.TrimSpace(string(out)))
 		}
 		return refuse(fmt.Sprintf("writing %s failed, so it was taken back out: %v", saved.Path, err))

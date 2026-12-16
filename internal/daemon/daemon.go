@@ -177,6 +177,7 @@ type Daemon struct {
 	scanningRepositories    *sharedCalls[string, protocol.RepositoryScan]
 	lastScans               map[string]protocol.MachineClones
 	reopenGitMu             sync.Mutex
+	leftoverSaves           leftoverSaves
 	returningWorktrees      *sharedCalls[protocol.SessionID, protocol.ReopenWorktreeResult]
 	reopenBranches          *sharedCalls[reopenBranchKey, branchInspection]
 	gitExec                 gitExecutor
@@ -832,12 +833,14 @@ func (d *Daemon) Start() error {
 	}
 
 	d.watchRecoveredLaunches()
+	leftovers := d.claimLeftoverSaves()
 	d.life.Go("startupRecovery", func() {
 		pausepoint.At(pausepoint.DaemonStartupRecovery)
 		if d.stopping() {
 			d.logf("startup recovery skipped: the daemon is stopping; the next daemon recovers")
 			return
 		}
+		d.settleLeftoverSaves(leftovers)
 		d.performStartupPTYRecovery(previousRunSessions, recoveryStartedAt)
 		d.settleAskTerminals()
 		if err := d.store.EndRunningAskCommandRuns(recoveryStartedAt, "attn restarted while it ran"); err != nil {
@@ -876,7 +879,6 @@ func (d *Daemon) Start() error {
 		d.setRecovering(false)
 		d.startPermanentMaintenance()
 		d.life.Go("reconcileUpdateRun", func() { d.reconcileUpdateRun(updateRunAtStart) })
-		d.settleSavedCheckoutsAtStart()
 		d.resumePendingDelegations()
 		d.reviveRecoverableAgents("")
 		d.startAttentionCheckpoints()

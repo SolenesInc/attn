@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -114,6 +115,8 @@ func (d *Daemon) settleEarlierSaves(protection worktreeCleanupProtection, wt *st
 	_, statErr := os.Lstat(wt.Path)
 	for _, row := range rows {
 		switch {
+		case d.leftoverSaves.holds(row.Generation):
+			return false, keptCheckout("kept %s: attn is still settling what the last daemon left of it; try again shortly", wt.Path)
 		case row.Phase != store.SavedCheckoutSaving:
 			return false, keptCheckout("kept %s: attn still holds saved work for it at %s", wt.Path, row.Ref)
 		case row.Commit == "":
@@ -186,8 +189,10 @@ func (d *Daemon) savedReturnFor(repo, root, branch string) (savedReturn, error) 
 		return savedReturn{refuse: fmt.Sprintf("branch %s was saved from %s, not %s", branch, row.Path, root)}, nil
 	case row.Branch != branch:
 		return savedReturn{refuse: fmt.Sprintf("%s was saved on branch %s, not %s", root, row.Branch, branch)}, nil
-	case row.Commit == "":
-		return savedReturn{refuse: fmt.Sprintf("saving %s did not finish, so its snapshot is missing", root)}, nil
+	case d.leftoverSaves.holds(row.Generation):
+		return savedReturn{refuse: fmt.Sprintf("attn is still settling what the last daemon left of %s; try again shortly", root)}, nil
+	case row.Phase == store.SavedCheckoutSaving:
+		return savedReturn{refuse: fmt.Sprintf("removing %s did not finish; delete it again to finish saving it", root)}, nil
 	case row.Phase == store.SavedCheckoutRestoring:
 		return savedReturn{refuse: fmt.Sprintf("putting %s back stopped partway; check it and recover it explicitly from %s", root, row.Ref)}, nil
 	}
@@ -226,22 +231,11 @@ func shortCommit(commit string) string {
 	return commit
 }
 
-// restoreSavedCheckout puts the generation back at its path. Only one caller moves a generation
+// restoreSavedCheckout puts a saved generation back at its path. Only one caller moves a generation
 // into restoring; a refused restore returns it to saved, and any other failure leaves it restoring
 // for an explicit recovery.
 func (d *Daemon) restoreSavedCheckout(protection foregroundCleanupProtection, row store.SavedCheckout) error {
 	saved := gitSavedCheckout(row)
-	if row.Phase == store.SavedCheckoutSaving {
-		err := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
-			return client.RemoveSavedCheckout(ctx, saved, func(string) bool { return false })
-		})
-		if err != nil {
-			return fmt.Errorf("finish removing %s before putting it back: %w", row.Path, err)
-		}
-		if _, err := d.store.MoveSavedCheckout(row.Generation, store.SavedCheckoutSaving, store.SavedCheckoutSaved, "", time.Now()); err != nil {
-			return err
-		}
-	}
 	moved, err := d.store.MoveSavedCheckout(row.Generation, store.SavedCheckoutSaved, store.SavedCheckoutRestoring, "", time.Now())
 	if err != nil {
 		return err
@@ -280,20 +274,52 @@ func (d *Daemon) finishRestore(protection foregroundCleanupProtection, row store
 	d.registerCreatedWorktree(protection, row.MainRepo, row.Path, row.Branch)
 }
 
-// settleSavedCheckoutsAtStart finishes or undoes every save and restore that stopped when the
-// daemon did, from what the path, its registration and the generation's ref show now. A put-back
-// checkout that does not match its generation stays restoring for an explicit recovery.
-func (d *Daemon) settleSavedCheckoutsAtStart() {
-	defer pausepoint.At(pausepoint.SavedCheckoutsSettled)
+// leftoverSaves holds the generations a save or restore was still moving when the last daemon
+// stopped. Only the startup settle acts on them; every other path refuses them until it is done.
+type leftoverSaves struct {
+	mu          sync.Mutex
+	generations map[string]bool
+}
+
+func (l *leftoverSaves) holds(generation string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.generations[generation]
+}
+
+func (l *leftoverSaves) settled(generation string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.generations, generation)
+}
+
+// claimLeftoverSaves runs before the daemon serves anything, so every row it finds was left by an
+// earlier daemon.
+func (d *Daemon) claimLeftoverSaves() []store.SavedCheckout {
 	rows, err := d.store.UnsettledSavedCheckouts()
 	if err != nil {
 		d.logf("saved checkouts: reading the unsettled ones failed: %v", err)
-		return
+		return nil
 	}
+	d.leftoverSaves.mu.Lock()
+	defer d.leftoverSaves.mu.Unlock()
+	d.leftoverSaves.generations = map[string]bool{}
+	for _, row := range rows {
+		d.leftoverSaves.generations[row.Generation] = true
+	}
+	return rows
+}
+
+// settleLeftoverSaves finishes or undoes every save and restore that stopped when the last daemon
+// did, from what the path, its registration and the generation's ref show now. A put-back checkout
+// that does not match its generation stays restoring for an explicit recovery.
+func (d *Daemon) settleLeftoverSaves(rows []store.SavedCheckout) {
+	defer pausepoint.At(pausepoint.SavedCheckoutsSettled)
 	for _, row := range rows {
 		err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.Background(), func(protection foregroundCleanupProtection) error {
 			return d.settleSavedCheckout(protection, row)
 		})
+		d.leftoverSaves.settled(row.Generation)
 		if err != nil {
 			d.logf("saved checkout %s at %s (%s): %v", row.Generation, row.Path, row.Phase, err)
 		}

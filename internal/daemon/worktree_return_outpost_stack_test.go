@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -19,6 +20,7 @@ func TestMailForATenderWhoseOutpostStallsPuttingItsWorktreeBackStaysQueuedAndArr
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	recovered := home.PauseEvery(pausepoint.OutpostRecoveryApplied)
 	stalled := outpost.PauseAt(pausepoint.WorktreeReturnStarting)
+	finished := outpost.PauseAt(pausepoint.WorktreeReturnFinished)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
 	recovered.Await()
@@ -64,6 +66,11 @@ func TestMailForATenderWhoseOutpostStallsPuttingItsWorktreeBackStaysQueuedAndArr
 		t.Fatalf("after the outpost stalled the wait is %+v, want it not blocked", shown.Seed.Wait)
 	}
 	stalled.Release()
+	finished.Await()
+	finished.Release()
+	if _, err := os.Stat(checkout); err != nil {
+		t.Fatalf("the outpost did not finish putting %s back after the home gave up on it: %v", checkout, err)
+	}
 
 	mark := len(app.Log())
 	pair.Disconnect()

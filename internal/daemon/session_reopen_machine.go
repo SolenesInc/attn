@@ -54,13 +54,13 @@ func (d *Daemon) decideReopenHere(ctx context.Context, msg protocol.ReopenInspec
 	return verdict, err
 }
 
-func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWorktreeMessage) (protocol.ReopenWorktreeResult, error) {
+func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWorktreeMessage) (result protocol.ReopenWorktreeResult, err error) {
 	pausepoint.At(pausepoint.WorktreeReturnStarting)
+	defer func() { pausepoint.Done(pausepoint.WorktreeReturnFinished, err) }()
 	verdict := d.newMachineReopenVerdict(msg.Target)
 	verdict.RecreatePath = msg.RecreatePath
 	verdict.Inspection = branchInspection{Remote: msg.Remote, StaleRegistration: msg.StaleRegistration}
-	var result protocol.ReopenWorktreeResult
-	err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(ctx, func(protection foregroundCleanupProtection) error {
+	err = d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.WithoutCancel(ctx), func(protection foregroundCleanupProtection) error {
 		var saved *store.SavedCheckout
 		if msg.Action == protocol.SessionReopenActionReopen {
 			decided, err := d.decideReopenHere(protection.Context(), protocol.ReopenInspectMessage{Target: msg.Target, HasLaunchIntent: true})

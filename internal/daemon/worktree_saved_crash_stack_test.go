@@ -79,20 +79,34 @@ func TestASaveOrRestoreCutOffByACrashSettlesWhenTheDaemonStarts(t *testing.T) {
 		reopensInPlace(point, saved)
 	}
 
-	removed := closed("feat/removed")
-	crashAt(pausepoint.SavedCheckoutRemoved, deleteSent(removed.worktree))
-	if _, err := os.Stat(removed.worktree); !os.IsNotExist(err) {
-		t.Errorf("the removed checkout is back at %s after the restart: %v", removed.worktree, err)
-	}
-	if verdict := reopenVerdict(t, s.Client(), removed.session); !verdict.Reopenable || !strings.Contains(protocol.Deref(verdict.Warning), "saved") {
-		t.Errorf("verdict after a crash between removing and recording it = %+v (%q, %q); want a plain reopen from the saved checkout",
-			verdict, protocol.Deref(verdict.Reason), protocol.Deref(verdict.Warning))
-	}
-	reopensInPlace(pausepoint.SavedCheckoutRemoved, removed)
-
 	for _, point := range []string{pausepoint.SavedCheckoutRestoring, pausepoint.SavedCheckoutRestored} {
 		saved := savedNestedSession(t, s.World, s.App(), s.Client(), repo, "feat/"+point)
 		crashAt(point, reopenSent(saved.session))
 		reopensInPlace(point, saved)
 	}
+
+	removed := closed("feat/removed")
+	s.Stop()
+	s.StartCrashingAt(pausepoint.SavedCheckoutRemoved)
+	<-settled
+	deleteSent(removed.worktree)()
+	s.AwaitCrash()
+	held := s.PauseAt(pausepoint.DaemonStartupRecovery)
+	s.StartHeldAt(held)
+	if _, err := s.Client().SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(removed.session)}); err == nil || !strings.Contains(err.Error(), "settling") {
+		t.Errorf("reopen before the leftover save settled answered %v, want it refused while attn settles", err)
+	}
+	if err := s.Client().DeleteWorktree(removed.worktree); err == nil || !strings.Contains(err.Error(), "settling") {
+		t.Errorf("delete before the leftover save settled answered %v, want it kept while attn settles", err)
+	}
+	if _, err := os.Stat(removed.worktree); !os.IsNotExist(err) {
+		t.Errorf("a request before the settle put %s back: %v", removed.worktree, err)
+	}
+	held.Release()
+	<-settled
+	if verdict := reopenVerdict(t, s.Client(), removed.session); !verdict.Reopenable || !strings.Contains(protocol.Deref(verdict.Warning), "saved") {
+		t.Errorf("verdict after a crash between removing and recording it = %+v (%q, %q); want a plain reopen from the saved checkout",
+			verdict, protocol.Deref(verdict.Reason), protocol.Deref(verdict.Warning))
+	}
+	reopensInPlace(pausepoint.SavedCheckoutRemoved, removed)
 }
