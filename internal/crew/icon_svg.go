@@ -8,8 +8,10 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/srwiley/oksvg"
@@ -247,6 +249,9 @@ func keptAttribute(attr xml.Attr) (string, bool) {
 	if name.Space != "" || !slices.Contains(svgAttributes, name.Local) {
 		return "", false
 	}
+	if name.Local == "d" {
+		return spaceArcFlagsForOksvg(value), true
+	}
 	if strings.Contains(strings.ToLower(value), "url(") && !localURL(value) {
 		return "", false
 	}
@@ -254,6 +259,49 @@ func keptAttribute(attr xml.Attr) (string, bool) {
 		return "none", true
 	}
 	return value, true
+}
+
+var svgArcCommand = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`[aA][^A-DF-Za-df-z]*`)
+})
+
+var svgArcNumber = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[\s,]*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)`)
+})
+
+var svgArcFlag = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[\s,]*([01])`)
+})
+
+func spaceArcFlagsForOksvg(path string) string {
+	return svgArcCommand().ReplaceAllStringFunc(path, func(command string) string {
+		var spaced strings.Builder
+		spaced.WriteString(command[:1])
+		rest := command[1:]
+		for {
+			arc, after, ok := cutArc(rest)
+			if !ok {
+				break
+			}
+			spaced.WriteString(" " + strings.Join(arc, " "))
+			rest = after
+		}
+		spaced.WriteString(" " + rest)
+		return spaced.String()
+	})
+}
+
+func cutArc(path string) (arc []string, after string, ok bool) {
+	number, flag := svgArcNumber(), svgArcFlag()
+	for _, argument := range []*regexp.Regexp{number, number, number, flag, flag, number, number} {
+		found := argument.FindStringSubmatch(path)
+		if found == nil {
+			return nil, "", false
+		}
+		arc = append(arc, found[1])
+		path = path[len(found[0]):]
+	}
+	return arc, path, true
 }
 
 func localURL(value string) bool {

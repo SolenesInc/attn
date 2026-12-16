@@ -149,7 +149,8 @@ func TestHomeGatewayShowsEachCrewMembersIcon(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := cli.CrewSetMessage(protocol.CrewSetMessage{Member: "alder", IconSvg: protocol.Ptr(drawnIcon)}); err != nil {
+	compactArcs := `<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`
+	if _, err := cli.CrewSetMessage(protocol.CrewSetMessage{Member: "alder", IconSvg: protocol.Ptr(compactArcs)}); err != nil {
 		t.Fatal(err)
 	}
 	keel := startCrew(t, cli, "keel", "")
@@ -167,8 +168,12 @@ func TestHomeGatewayShowsEachCrewMembersIcon(t *testing.T) {
 		between[member.CrewMember] = member.CrewMemberIcon
 		if member.CrewMember == "alder" {
 			picture, err := base64.StdEncoding.DecodeString(protocol.Deref(member.CrewMemberIconPng))
-			if decoded, decodeErr := png.Decode(bytes.NewReader(picture)); err != nil || decodeErr != nil || decoded.Bounds().Dx() != crew.IconPNGSide {
-				t.Errorf("Alder's drawing reached the phone as %d bytes (%v, %v), want a %d pixel PNG", len(picture), err, decodeErr, crew.IconPNGSide)
+			decoded, decodeErr := png.Decode(bytes.NewReader(picture))
+			if err != nil || decodeErr != nil || decoded.Bounds().Dx() != crew.IconPNGSide {
+				t.Fatalf("Alder's drawing reached the phone as %d bytes (%v, %v), want a %d pixel PNG", len(picture), err, decodeErr, crew.IconPNGSide)
+			}
+			if _, _, _, alpha := decoded.At(crew.IconPNGSide/2, crew.IconPNGSide/2).RGBA(); alpha == 0 {
+				t.Error("Alder's circle of compact arcs reached the phone blank")
 			}
 		}
 	}

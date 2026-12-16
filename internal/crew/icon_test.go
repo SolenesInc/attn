@@ -92,3 +92,27 @@ func TestParseIconSVGRefusesWhatIsNoIcon(t *testing.T) {
 		}
 	}
 }
+
+func TestParseIconSVGSpacesArcFlagsWithoutChangingWhatAPathDraws(t *testing.T) {
+	for d, want := range map[string]string{
+		"M3 12a9 9 0 11-18 0":                   "M3 12a 9 9 0 1 1 -18 0",
+		"M3 12A9 9 0 0121 12 9 9 0 013 12z":     "M3 12A 9 9 0 0 1 21 12 9 9 0 0 1 3 12 z",
+		"M3 3a.9.9 0 011e1.5l4 4":               "M3 3a .9 .9 0 0 1 1e1 .5 l4 4",
+		"M3,3A9,9,-30,0,1,21,12":                "M3 3A 9 9 -30 0 1 21 12",
+		"M2 12a10 10 0 0 1 20 M4 4h16":          "M2 12a 10 10 0 0 1 20 M4 4h16",
+		"M2 2a10 10 0 2 0 5 5":                  "M2 2a 10 10 0 2 0 5 5",
+		"M2 2a9 9 0 0 1 8 8 9 9 0 0 1 18 L4 4z": "M2 2a 9 9 0 0 1 8 8 9 9 0 0 1 18 L4 4z",
+	} {
+		drawing, err := ParseIconSVG(`<svg viewBox="0 0 24 24"><path d="` + d + `"/></svg>`)
+		if err != nil {
+			t.Errorf("%q: %v", d, err)
+			continue
+		}
+		_, after, _ := strings.Cut(drawing.SVG, ` d="`)
+		kept, _, _ := strings.Cut(after, `"`)
+		separated := func(r rune) bool { return r == ' ' || r == ',' }
+		if got := strings.FieldsFunc(kept, separated); !slices.Equal(got, strings.FieldsFunc(want, separated)) {
+			t.Errorf("%q was kept as %q, want the values of %q", d, kept, want)
+		}
+	}
+}
