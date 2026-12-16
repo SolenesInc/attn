@@ -305,7 +305,16 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 		return
 	}
 	if len(shape.Assignment) == 0 || string(shape.Assignment) == "null" {
-		if existing := d.store.Get(record.Operation.SessionID); existing != nil && d.sessionHasLiveWorker(existing.ID) {
+		existing := d.store.Get(record.Operation.SessionID)
+		survives := false
+		if existing != nil {
+			var err error
+			if survives, err = d.delegatedRuntimeSurvives(protection.Context(), existing.ID); err != nil {
+				d.finishDelegationFailure(id, fmt.Errorf("check the delegated session's runtime: %w", err))
+				return
+			}
+		}
+		if survives {
 			result := d.completedDelegationResult(existing, record.WorktreeOwned)
 			if seedID, ok := d.gardenDispatchCrown(existing.ID); ok {
 				result.SeedID = seedID

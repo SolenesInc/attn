@@ -106,18 +106,25 @@ func (d *Daemon) reconcileRemoteTerminals(ctx context.Context, session protocol.
 		if slices.Contains(running, terminal) || len(d.terminalsOf(session)) <= 1 {
 			continue
 		}
-		probeCtx, cancel := context.WithTimeout(ctx, bridge.AnswerWithin)
-		snapshot, err := Call[protocol.GetScreenSnapshotResultMessage](probeCtx, d.router(), protocol.GetScreenSnapshotMessage{Cmd: protocol.CmdGetScreenSnapshot, ID: terminal})
-		cancel()
-		if err != nil && !errors.Is(err, pty.ErrSessionNotFound) {
+		alive, err := d.outpostTerminalRunning(ctx, terminal)
+		if err != nil {
 			return err
 		}
-		if protocol.Deref(snapshot.Running) {
-			continue
+		if !alive {
+			d.dropTerminal(terminal)
 		}
-		d.dropTerminal(terminal)
 	}
 	return nil
+}
+
+func (d *Daemon) outpostTerminalRunning(ctx context.Context, terminal harness.TerminalID) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, bridge.AnswerWithin)
+	defer cancel()
+	snapshot, err := Call[protocol.GetScreenSnapshotResultMessage](ctx, d.router(), protocol.GetScreenSnapshotMessage{Cmd: protocol.CmdGetScreenSnapshot, ID: terminal})
+	if errors.Is(err, pty.ErrSessionNotFound) {
+		return false, nil
+	}
+	return protocol.Deref(snapshot.Running), err
 }
 
 func (d *Daemon) killTerminalRuntime(t harness.TerminalID, sig syscall.Signal) error {

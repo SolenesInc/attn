@@ -407,7 +407,10 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 			return d.tendDelegation(protection, msg, handover, operationID, sessionID, sourceSessionID, seedID, existing.Directory, agent, observed, delegatedByChief, existing.ProfileID)
 		}
 		pausepoint.At(pausepoint.DelegationLaunchRecovering)
-		runtimeSurvives := d.sessionHasLiveWorker(sessionID)
+		runtimeSurvives, err := d.delegatedRuntimeSurvives(protection.Context(), sessionID)
+		if err != nil {
+			return nil, fmt.Errorf("recover delegated session runtime: %w", err)
+		}
 		recovered := d.takeRecoveredLaunch(sessionID)
 		switch {
 		case recovered != nil && (runtimeSurvives || recovered.settled()):
@@ -598,6 +601,18 @@ func (d *Daemon) tendDelegation(protection foregroundCleanupProtection, msg *res
 	}
 	crashpoint.At(crashAfterDelegatedSeedTended)
 	return d.saveDelegationAuthorization(msg, seedID)
+}
+
+func (d *Daemon) delegatedRuntimeSurvives(ctx context.Context, sessionID protocol.SessionID) (bool, error) {
+	if d.sessionHost(sessionID) == "" || d.chat(d.store.Get(sessionID)) {
+		return d.sessionHasLiveWorker(sessionID), nil
+	}
+	for _, terminal := range d.terminalsOf(sessionID) {
+		if running, err := d.outpostTerminalRunning(ctx, terminal); err != nil || running {
+			return running, err
+		}
+	}
+	return false, nil
 }
 
 func (d *Daemon) resumeDelegatedLaunchProtected(protection foregroundCleanupProtection, sessionID protocol.SessionID, tend func() error) error {
