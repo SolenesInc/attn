@@ -1,0 +1,1 @@
+OpenCode terminals are now offered by default: with `opencode` installed, the launcher lists OpenCode (⌥3) beside Claude Code and Codex, and its switch moves from Experimental to Settings → Agents and models → Session defaults. Turning it off starts no new OpenCode conversation and keeps the ones already running; a stored `false` stays off.
