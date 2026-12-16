@@ -28,7 +28,9 @@ pub(crate) use answers::{Answers, keep_paused as keep_writing};
 pub(crate) use commands::{Commands, confirmation};
 pub(crate) use keys::{on_key, send_key};
 pub use script::FrameCost;
-pub(crate) use script::{follow as follow_scripts, reconnected as scripts_reconnected};
+pub(crate) use script::{
+    follow as follow_scripts, reconnected as scripts_reconnected, type_text as type_into_script,
+};
 pub(crate) use sounds::follow as follow_sounds;
 pub(crate) use values::{Data, Scope};
 

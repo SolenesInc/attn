@@ -97,11 +97,20 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors) -> Vec<HostNode> {
     ]
 }
 
-/// A script's `ui.keys`: the keys it binds and the function it runs on them.
+/// A script's `ui.keys`: the keys it binds and the function it runs on them, and the function
+/// that hears the text typed into it.
 #[derive(Clone)]
 pub struct TileKeys {
     bound: Rc<Vec<String>>,
     press: Option<Press>,
+    text: Option<Press>,
+}
+
+fn typed(k: &KeyEvent) -> Option<&str> {
+    match &k.key {
+        rune::Key::Text(text) if !k.mods.cmd && !k.mods.ctrl && !text.is_empty() => Some(text),
+        _ => None,
+    }
 }
 
 impl TileKeys {
@@ -127,12 +136,28 @@ impl TileKeys {
     }
 
     /// Runs `onKey` for `k` as typing it with the keyboard inside the tile would, without the
-    /// keyboard. Whether these keys bind `k`.
+    /// keyboard, or `onText` for the text it types. Whether either heard `k`.
     pub fn press<S: 'static>(&self, s: &mut S, k: &KeyEvent, tx: &mut Tx) -> bool {
-        let Some(name) = self.bound_name(k) else {
+        match self.bound_name(k) {
+            Some(name) => {
+                self.run(s, name, k, tx);
+                true
+            }
+            None => typed(k).is_some_and(|text| self.text(s, text, false, tx)),
+        }
+    }
+
+    /// Runs `onText` with `text`: typed, composed by an input method, or pasted. Whether these
+    /// keys hear text.
+    pub fn text<S: 'static>(&self, s: &mut S, text: &str, paste: bool, tx: &mut Tx) -> bool {
+        let Some(p) = &self.text else {
             return false;
         };
-        self.run(s, name, k, tx);
+        p.run(
+            s,
+            tx,
+            vec![("text", Data::from(text)), ("paste", Data::Bool(paste))],
+        );
         true
     }
 }
@@ -152,6 +177,7 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
         let keys = TileKeys {
             bound: Rc::new(bound),
             press: args.press_later("onKey"),
+            text: args.press_later("onText"),
         };
         doors.borrow_mut().keys.push(keys.clone());
         let autofocus = args.flag("autofocus");
@@ -161,7 +187,7 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
             .focusable(true)
             .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
                 let Some(name) = keys.bound_name(k) else {
-                    return false;
+                    return typed(k).is_some_and(|text| keys.text(s, text, false, tx));
                 };
                 down.borrow_mut().held.insert(name.to_lowercase());
                 keys.run(s, name, k, tx);
@@ -177,7 +203,7 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
             .on_focus_lost(move |_: &mut S, _: &mut Tx| lost.borrow_mut().held.clear());
         Ok(if autofocus { el.autofocus() } else { el })
     })
-    .props(|n| matches!(n, "keys" | "onKey" | "autofocus"))
+    .props(|n| matches!(n, "keys" | "onKey" | "onText" | "autofocus"))
 }
 
 fn drag<S: 'static>() -> HostNode {

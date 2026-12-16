@@ -151,6 +151,24 @@ pub(super) fn enter(state: &mut State, tile: &str, ev: &KeyEvent, tx: &mut Tx) -
     true
 }
 
+/// Text for the scripted tile that holds the keyboard while the keyboard is inside it: what an
+/// input method composed, or a paste. The first of its `ui.keys` with `onText` hears it.
+/// Whether one did.
+pub(crate) fn type_text(state: &mut State, text: &str, paste: bool, tx: &mut Tx) -> bool {
+    let Some((tile, content)) = super::keys::held(state) else {
+        return false;
+    };
+    if !tx.focus_within(&key(&tile)) {
+        return false;
+    }
+    let place = TileKey {
+        desktop: content.message.desktop_id.clone(),
+        tile,
+    };
+    let keys = state.views.scripts.keys(&place);
+    keys.iter().any(|keys| keys.text(state, text, paste, tx))
+}
+
 /// The content of the scripted tile at `place`.
 pub(super) fn scripted<'s>(
     state: &'s State,

@@ -480,6 +480,12 @@ fn composed(state: &mut State, ime: &Ime, tx: &mut Tx) -> bool {
     if crate::notebook::ime(state, ime, tx) {
         return true;
     }
+    if let Ime::Commit(text) = ime
+        && !text.is_empty()
+        && crate::view::type_into_script(state, text, false, tx)
+    {
+        return true;
+    }
     let Some(id) = keyboard_terminal(state, tx) else {
         return false;
     };
@@ -525,6 +531,10 @@ pub(crate) fn on_paste(state: &mut State, content: &ClipboardContent, tx: &mut T
         return;
     }
     if !content.text().is_empty() && crate::chat::paste(state, content.text(), tx) {
+        return;
+    }
+    if !content.text().is_empty() && crate::view::type_into_script(state, content.text(), true, tx)
+    {
         return;
     }
     let Some(id) = keyboard_terminal(state, tx) else {

@@ -8,7 +8,9 @@ use attn_testkit::{Target, World};
 use base64::Engine as _;
 use serde_json::{Value, json};
 
-use super::scripts::{NEIGHBOR, cards, desktop, scripted, shown_in, start_on, tile, two_cards};
+use super::scripts::{
+    DRAFT, NEIGHBOR, cards, desktop, scripted, shown_in, start_on, tile, two_cards,
+};
 use super::{
     COMMANDS, DESKTOP, LINT_STOP, QUESTION, QUESTION_FILE, VIEW, chat, chats_view, click, content,
     given, jobs_view, note_text, note_view, parts_of, start, typed,
@@ -363,6 +365,22 @@ fn every_key_name_reaches_the_script_as_ui_keys_names_it_while_another_tile_keep
         said,
         "the person's key reached the tile beside theirs"
     );
+}
+
+#[test]
+fn an_agents_characters_reach_the_scripts_on_text_while_another_tile_keeps_the_keyboard() {
+    let mut world = beside_the_keyboard();
+    show(&mut world, scripted(DRAFT, two_cards()));
+    let held = focus(&world);
+    let answer = ask(
+        &mut world,
+        "text",
+        keys(&["é", "å", "Space", "x", "Shift+Q"]),
+    );
+    assert_eq!(answer["missed"], json!([]), "{answer}");
+    let said = shown_in(&world, "m").join(" ");
+    assert!(said.contains("draft [éå xQ] 0 pastes"), "{said:?}");
+    assert_eq!(focus(&world), held, "the agent's text moved the keyboard");
 }
 
 #[test]

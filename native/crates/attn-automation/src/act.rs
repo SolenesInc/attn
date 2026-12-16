@@ -96,6 +96,12 @@ struct Held {
     mods: String,
 }
 
+/// What an input method commits, as a dead key's accent or the emoji picker does.
+#[derive(Deserialize)]
+struct Composed {
+    text: String,
+}
+
 #[derive(Deserialize)]
 struct Typed {
     text: String,
@@ -301,6 +307,11 @@ pub fn act<S: 'static>(
                     mods: Mods::default(),
                 });
             }
+            Attempt::Done(json!({"handled": true}))
+        }
+        "compose" => {
+            let Composed { text } = args!(action, payload);
+            rt.ime(rune::Ime::Commit(text));
             Attempt::Done(json!({"handled": true}))
         }
         "run" => {

@@ -60,6 +60,26 @@ return {
 }
 "#;
 
+/// A reply box: keeps the text it hears, says each paste, and clears on Backspace.
+pub(super) const DRAFT: &str = r#"
+local ui = require("@rune/ui")
+local draft, pastes = "", 0
+local function onText(e)
+	draft ..= e.text
+	if e.paste then pastes += 1 end
+end
+local function onKey(e)
+	if e.name == "Backspace" then draft = "" end
+end
+return {
+	render = function()
+		return ui.keys({ keys = { { "Backspace", "" } }, onKey = onKey, onText = onText }, {
+			ui.text(`draft [{draft}] {pastes} pastes`),
+		})
+	end,
+}
+"#;
+
 const PLAIN: &str = r#"
 local ui = require("@rune/ui")
 return {
@@ -904,6 +924,74 @@ fn a_script_reads_its_answer_back_after_its_tile_is_closed_and_opened_again() {
     assert!(
         says(&world, "v1: 2 cards, 0 keys, moved to 2"),
         "a new script reads the answer the home kept: {:#?}",
+        shown(&world)
+    );
+}
+
+fn alt(text: &str) -> rune::KeyEvent {
+    rune::KeyEvent {
+        key: Key::Text(text.into()),
+        mods: rune::Mods {
+            alt: true,
+            ..rune::Mods::default()
+        },
+    }
+}
+
+#[test]
+fn the_tile_holding_the_keyboard_hears_typed_composed_option_and_pasted_text() {
+    let mut world = start();
+    show(&mut world, scripted(DRAFT, two_cards()));
+    typed(&mut world, "Hi ");
+    for composed in ["'", "é", "ã", "ç"] {
+        world.gesture(|app| app.runtime.ime(rune::Ime::Commit(composed.into())));
+    }
+    for option in ["å", "ä", "ö"] {
+        world.gesture(|app| app.key(alt(option)));
+    }
+    world.settle();
+    assert!(
+        says(&world, "draft [Hi 'éãçåäö] 0 pastes"),
+        "{:#?}",
+        shown(&world)
+    );
+
+    world.clipboard.set_text("ok 👍");
+    world.gesture(|app| app.press(super::super::terminal_view::paste_key()));
+    world.settle();
+    assert!(
+        says(&world, "draft [Hi 'éãçåäöok 👍] 1 pastes"),
+        "{:#?}",
+        shown(&world)
+    );
+
+    press(&mut world, Key::Backspace);
+    assert!(says(&world, "draft [] 1 pastes"), "{:#?}", shown(&world));
+}
+
+#[test]
+fn text_stays_out_of_the_tile_after_escape_and_attns_chords_stay_attns() {
+    let mut world = start();
+    show(&mut world, scripted(DRAFT, two_cards()));
+    let palette = super::super::palette::chord(Action::UiCommandPalette);
+    world.gesture(|app| app.key(palette));
+    world.settle();
+    assert!(
+        world.screen().find(Target::key("palette.dialog")).is_some(),
+        "attn's palette chord did not reach attn"
+    );
+    press(&mut world, Key::Escape);
+    assert!(says(&world, "draft []"), "{:#?}", shown(&world));
+
+    press(&mut world, Key::Escape);
+    typed(&mut world, "x");
+    world.gesture(|app| app.runtime.ime(rune::Ime::Commit("é".into())));
+    world.clipboard.set_text("p");
+    world.gesture(|app| app.press(super::super::terminal_view::paste_key()));
+    world.settle();
+    assert!(
+        says(&world, "draft [] 0 pastes"),
+        "text reached the tile after Escape: {:#?}",
         shown(&world)
     );
 }
