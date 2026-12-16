@@ -61,6 +61,7 @@ STOPS_KEPT=200
 # Tart 2.43.0 dropped `tart exec -i` streams of 36 to 60 MB with "Transport became
 # inactive"; 16 MB streams arrived whole 60 times of 60.
 PIECE_SIZE=16m
+GUEST_TARGET=arm64-apple-macos26.0
 DISPLAY_SIZE=1920x1200
 # Tart's default "pt" unit offered only 1x modes on an M-series MacBook Pro with Tart 2.43.0.
 FRAMEBUFFER=3840x2400px@144
@@ -231,13 +232,13 @@ set_display_once() {
     touch "$VMS/$vm/macvm-display-set"
 }
 
-base_recipe() { printf '%s %s %s\n' "$IMAGE" "$FRAMEBUFFER" "$(cat "$HERE/guest.sh" "$HERE/display.swift" "$HERE/record.swift" | shasum -a 256 | cut -c1-16)"; }
+base_recipe() { printf '%s %s %s %s\n' "$IMAGE" "$FRAMEBUFFER" "$GUEST_TARGET" "$(cat "$HERE/guest.sh" "$HERE/display.swift" "$HERE/record.swift" | shasum -a 256 | cut -c1-16)"; }
 base_is_current() { [ "$(cat "$VMS/$BASE/macvm-base-recipe" 2>/dev/null)" = "$(base_recipe)" ]; }
 
 prepare_base() {
     local tools tool
     tools="$(mktemp -d)"
-    for tool in display record; do /usr/bin/swiftc -O "$HERE/$tool.swift" -o "$tools/macvm-$tool"; done
+    for tool in display record; do /usr/bin/swiftc -O -target "$GUEST_TARGET" "$HERE/$tool.swift" -o "$tools/macvm-$tool"; done
     if exists "$BASE"; then tart delete "$BASE"; fi
     tart clone "$IMAGE" "$BASE"
     tart set "$BASE" --display "$FRAMEBUFFER"
