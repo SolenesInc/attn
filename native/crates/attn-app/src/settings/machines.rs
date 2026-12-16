@@ -2164,11 +2164,53 @@ fn projects(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
                 .min_w(0.0),
         )
     };
+    let facts =
+        Facts::new(part("projects")).control(part("projects.fact"), "Projects folder", value);
     Some(
-        Facts::new(part("projects"))
-            .control(part("projects.fact"), "Projects folder", value)
-            .build(t),
+        match clones(state, row, t) {
+            Some(clones) => facts.control(part("clones.fact"), "Clones", clones),
+            None => facts,
+        }
+        .build(t),
     )
+}
+
+/// The machine's last clone scan: how many it listed and how long it took, marked when the
+/// launcher would not have waited for it.
+fn clones(state: &State, row: &Row, t: &Tokens) -> Option<El> {
+    let key = row_key(&row.id);
+    let card = crate::machines::card_of_row(&state.window.machines, &row.id, row.home)?;
+    let clones = card.clones.as_ref()?;
+    let said = format!(
+        "{} {} · last scan {}",
+        clones.count,
+        if clones.count == 1 { "clone" } else { "clones" },
+        scan_time(clones.took_ms)
+    );
+    let mut value = Inline::tight().child(
+        words(said.clone(), Type::Body, t.text_primary)
+            .key(format!("{key}.clones.value"))
+            .label(said)
+            .shrink()
+            .min_w(0.0),
+    );
+    if clones.slow {
+        value = value.child(El::from(tag(
+            format!("{key}.clones.slow"),
+            "slow scan",
+            Tone::Warn,
+            t,
+        )));
+    }
+    Some(value.into())
+}
+
+fn scan_time(ms: i64) -> String {
+    if ms < 1000 {
+        format!("{ms} ms")
+    } else {
+        format!("{:.1} s", ms as f64 / 1000.0)
+    }
 }
 
 fn groups_shown(state: &State) -> bool {

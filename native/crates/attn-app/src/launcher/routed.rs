@@ -11,7 +11,7 @@ use attn_protocol::{
 };
 use rune::{KeyPlatform, TextEdit, Tx};
 
-use super::{Kind, Launcher, Machine, Row, host_of, outposts, this};
+use super::{Kind, Launcher, Machine, Row, RowId, host_of, outposts, this};
 use crate::State;
 use crate::picker::{Which, paths};
 
@@ -27,7 +27,12 @@ pub(crate) enum Reading {
     /// The launcher is today's: the feature was off when it opened, or it chooses a folder.
     Off,
     Asking,
-    Read(Vec<Repository>),
+    /// What the home listed, and the machines it named as still listing their clones, whose
+    /// repositories arrive with a second read that waits for them.
+    Read {
+        repositories: Vec<Repository>,
+        listing: Vec<String>,
+    },
     /// The home could not list them; the launcher lists recents as it does with the feature off.
     Failed,
 }
@@ -90,9 +95,36 @@ impl Launcher {
 
     pub(crate) fn repositories(&self) -> &[Repository] {
         match &self.repositories {
-            Reading::Read(list) => list,
+            Reading::Read { repositories, .. } => repositories,
             _ => &[],
         }
+    }
+
+    fn listing_clones(&self) -> &[String] {
+        match &self.repositories {
+            Reading::Read { listing, .. } => listing,
+            _ => &[],
+        }
+    }
+
+    /// The machines still listing their clones: one line for the list, with a spinner.
+    pub(crate) fn still_listing(&self) -> Option<String> {
+        let listing = self.listing_clones();
+        (!listing.is_empty()).then(|| {
+            format!(
+                "{} {} still listing {} clones · {} repositories appear when {} {}",
+                listing.join(", "),
+                if listing.len() == 1 { "is" } else { "are" },
+                if listing.len() == 1 { "its" } else { "their" },
+                if listing.len() == 1 { "its" } else { "their" },
+                if listing.len() == 1 { "it" } else { "they" },
+                if listing.len() == 1 {
+                    "answers"
+                } else {
+                    "answer"
+                },
+            )
+        })
     }
 
     fn repository(&self, identity: &str) -> Option<&Repository> {
@@ -210,10 +242,11 @@ impl Launcher {
     /// Who is not listed because their machine did not answer: one note for the list.
     pub(crate) fn unanswered(&self) -> Option<String> {
         let first = self.repositories().first()?;
+        let listing = self.listing_clones();
         let away: Vec<&str> = first
             .places
             .iter()
-            .filter(|p| p.unanswered.is_some())
+            .filter(|p| p.unanswered.is_some() && !listing.contains(&p.name))
             .map(|p| p.name.as_str())
             .collect();
         (!away.is_empty()).then(|| {
@@ -542,26 +575,87 @@ pub(crate) fn lacks(
 }
 
 /// Asks the home for its repositories, as the launcher opens and after a pin or default clone
-/// changed (D25): neither the app nor the home keeps them between opens.
+/// changed (D25): neither the app nor the home keeps them between opens. When the home names
+/// machines still listing their clones, asks once more, waiting for them.
 pub(crate) fn read(state: &mut State, which: Which, opening: u64, tx: &mut Tx) {
+    ask(state, which, opening, false, tx);
+}
+
+fn ask(state: &mut State, which: Which, opening: u64, wait: bool, tx: &mut Tx) {
+    let Some(launcher) = this(state, which, opening) else {
+        return;
+    };
+    launcher.repositories_asked += 1;
+    let asked = launcher.repositories_asked;
     state.ask(
         |id| RepositoriesReadMessage {
             request_id: id,
+            wait: wait.then_some(true),
             ..RepositoriesReadMessage::new()
         },
         move |state, reply, tx| {
             let result: Option<RepositoriesReadResultMessage> = reply.parse();
-            let Some(launcher) = this(state, which, opening) else {
+            let outposts = outposts(state).to_vec();
+            let Some(launcher) =
+                this(state, which, opening).filter(|launcher| launcher.repositories_asked == asked)
+            else {
                 return;
             };
-            launcher.repositories = match result.filter(|r| r.success) {
-                Some(result) => Reading::Read(result.repositories),
-                None => Reading::Failed,
+            let listing = match result.filter(|r| r.success) {
+                Some(result) => {
+                    let listing = result.listing.unwrap_or_default();
+                    launcher.repositories = Reading::Read {
+                        repositories: result.repositories,
+                        listing: listing.clone(),
+                    };
+                    listing
+                }
+                None if wait => {
+                    if let Reading::Read { listing, .. } = &mut launcher.repositories {
+                        listing.clear();
+                    }
+                    Vec::new()
+                }
+                None => {
+                    launcher.repositories = Reading::Failed;
+                    Vec::new()
+                }
             };
+            launcher.highlight = launcher
+                .highlight
+                .take()
+                .map(|h| launcher.successor(h, &outposts));
+            if !wait && !listing.is_empty() {
+                ask(state, which, opening, true, tx);
+            }
             super::enter_when_rows_arrive(state, which, tx);
         },
         tx,
     );
+}
+
+impl Launcher {
+    /// The row a highlighted folder hands the highlight to once a repository the home listed
+    /// holds it: the same place in the list, now a repository.
+    fn successor(&self, highlight: RowId, outposts: &[attn_protocol::OutpostInfo]) -> RowId {
+        if highlight.kind != Kind::Recent {
+            return highlight;
+        }
+        let holder = self.repositories().iter().find(|r| {
+            r.places.iter().any(|p| {
+                spot_of(p, outposts).host == highlight.host
+                    && p.checkouts.iter().any(|c| c.path == highlight.path)
+            })
+        });
+        match holder {
+            Some(repository) => RowId {
+                kind: Kind::Repository,
+                host: None,
+                path: repository.identity.clone(),
+            },
+            None => highlight,
+        }
+    }
 }
 
 /// The chords that pin and set a default clone: ⌘P and ⌘D on macOS, their Ctrl+Shift pairings

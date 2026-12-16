@@ -82,9 +82,19 @@ pub(crate) struct Card {
     pub(crate) live: i64,
     pub(crate) working: i64,
     pub(crate) vitals: Option<Vitals>,
+    pub(crate) clones: Option<Clones>,
     /// Busy cores in the answers the window took while a Machines tile showed, oldest first;
     /// none where the machine had no vitals. The button's slower answers start it afresh.
     pub(crate) samples: VecDeque<Option<f32>>,
+}
+
+/// The machine's last clone scan since the home started.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Clones {
+    pub(crate) count: i64,
+    pub(crate) took_ms: i64,
+    /// Longer than the launcher waits for a machine's repositories.
+    pub(crate) slow: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -143,8 +153,14 @@ impl Health {
 
 impl Card {
     /// What Settings → Machines says of the machine.
-    fn face(&self) -> (&str, &str, &Health, Option<&str>) {
-        (&self.id, &self.name, &self.health, self.reason.as_deref())
+    fn face(&self) -> (&str, &str, &Health, Option<&str>, Option<&Clones>) {
+        (
+            &self.id,
+            &self.name,
+            &self.health,
+            self.reason.as_deref(),
+            self.clones.as_ref(),
+        )
     }
 
     fn of(reading: &MachineReading) -> Card {
@@ -170,6 +186,11 @@ impl Card {
             live: reading.agents.live,
             working: reading.agents.working,
             vitals,
+            clones: reading.clones.as_ref().map(|c| Clones {
+                count: c.count,
+                took_ms: c.took_ms,
+                slow: c.slow,
+            }),
             samples: VecDeque::new(),
         }
     }

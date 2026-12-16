@@ -80,6 +80,8 @@ pub(crate) struct Launcher {
     pub(crate) place: Option<Where>,
     /// The home's repositories, while the launcher is routed.
     repositories: Reading,
+    /// The repositories read sent last; a reply to an earlier one is stale.
+    repositories_asked: u64,
     /// The repository whose places show, once → opened them; Where opens over it.
     pub(crate) places: Option<Places>,
     pub(crate) problem: Option<Problem>,
@@ -475,6 +477,7 @@ impl Launcher {
             catalogs: BTreeMap::new(),
             place: None,
             repositories: Reading::Off,
+            repositories_asked: 0,
             enter_waits: None,
             places: None,
             problem: None,
@@ -991,7 +994,7 @@ impl Launcher {
         match self.repositories {
             Reading::Off => false,
             Reading::Asking => true,
-            Reading::Read(_) | Reading::Failed => !self.fresh,
+            Reading::Read { .. } | Reading::Failed => !self.fresh,
         }
     }
 

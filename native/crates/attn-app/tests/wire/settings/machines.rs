@@ -1,8 +1,9 @@
 use attn_app::Action;
 use attn_protocol::OutpostNotebook;
 use attn_protocol::{
-    AttachResultMessage, InitialStateMessage, OutpostInfo, OutpostUpdate, OutpostsUpdatedMessage,
-    Profile, ProfileActionResultMessage, RoutingResultMessage, Session, SessionRegisteredMessage,
+    AttachResultMessage, InitialStateMessage, MachineClones, MachineReading,
+    MachinesReadResultMessage, OutpostInfo, OutpostUpdate, OutpostsUpdatedMessage, Profile,
+    ProfileActionResultMessage, RoutingResultMessage, Session, SessionRegisteredMessage,
     SettingsUpdatedMessage, SpawnResultMessage, TerminalBinding, TerminalBindingsUpdatedMessage,
     UpdateChangedMessage, UpdateOutpostProgress, UpdateRun,
 };
@@ -2352,4 +2353,73 @@ fn notebook_sync_shows_its_state_what_is_left_its_conflicts_and_the_saved_folder
             .iter()
             .all(|r| !r["cmd"].as_str().unwrap().contains("outpost"))
     );
+}
+
+fn scanned(id: &str, name: &str, reach: &str, clones: MachineClones) -> MachineReading {
+    MachineReading {
+        id: id.into(),
+        name: name.into(),
+        health: "ok".into(),
+        reach: reach.into(),
+        clones: Some(clones),
+        ..MachineReading::default()
+    }
+}
+
+#[test]
+fn each_machine_shows_its_clones_and_last_scan_and_a_scan_slower_than_the_launcher_waits_is_marked()
+{
+    let mut state = initial(vec![studio()]);
+    state.settings = Some(
+        [
+            ("repository_resolver_enabled".to_owned(), "true".to_owned()),
+            ("machines_enabled".to_owned(), "true".to_owned()),
+        ]
+        .into(),
+    );
+    let daemon = Daemon::scripted().state(state);
+    daemon.on("machines_read", |_| {
+        message(MachinesReadResultMessage {
+            success: true,
+            machines: vec![
+                scanned(
+                    "home-id",
+                    "home",
+                    "here",
+                    MachineClones {
+                        count: 121,
+                        took_ms: 47,
+                        slow: false,
+                    },
+                ),
+                scanned(
+                    "outpost-1",
+                    "studio",
+                    "reachable",
+                    MachineClones {
+                        count: 1,
+                        took_ms: 8_100,
+                        slow: true,
+                    },
+                ),
+            ],
+            ..MachinesReadResultMessage::new()
+        })
+    });
+    let mut world = World::start(daemon);
+    on_studio(&mut world);
+    show_details(&mut world);
+    assert_eq!(
+        named(&world, &part("clones.value")).as_deref(),
+        Some("1 clone · last scan 8.1 s")
+    );
+    assert!(shows(&world, &part("clones.slow")));
+
+    click(&mut world, HOME_ROW);
+    click(&mut world, &home_part("details-toggle"));
+    assert_eq!(
+        named(&world, &home_part("clones.value")).as_deref(),
+        Some("121 clones · last scan 47 ms")
+    );
+    assert!(!shows(&world, &home_part("clones.slow")));
 }

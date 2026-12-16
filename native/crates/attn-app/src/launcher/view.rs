@@ -6,8 +6,8 @@ use attn_ui::system::{
 };
 use attn_ui::{Tokens, icon};
 use rune::{El, KeyPlatform, Span, Tx, col, row};
-use rune_kit::ScrollBar;
 use rune_kit::TextInput;
+use rune_kit::{ScrollBar, Spinner};
 
 use super::note::{Note, NoteRow};
 use super::routed::{self, PlaceRow};
@@ -407,22 +407,45 @@ fn header(
         input.build(attn_ui::kit(t)),
         ghost.map(|g| finder::ghost(format!("{w}.ghost"), &launcher.query.text, g, t.text_muted)),
     );
+    let listing = listed
+        .filter(|(_, address)| launcher.routed() && matches!(address, Address::Search { .. }))
+        .and_then(|_| launcher.still_listing());
     let status = listed.and_then(|(_, address)| status_line(state, launcher, address));
+    let said = |line: String, bad: bool, key: String| {
+        words(
+            line.clone(),
+            Type::Mono,
+            if bad { t.error } else { t.text_tertiary },
+        )
+        .key(key)
+        .role("status")
+        .label(line)
+        .wrap()
+    };
+    let listing = listing.map(|line| {
+        Inline::top()
+            .child(
+                Spinner::new()
+                    .size(12.0)
+                    .build(attn_ui::kit(t))
+                    .key(format!("{w}.listing.spinner")),
+            )
+            .child(
+                said(line, false, format!("{w}.listing"))
+                    .grow(1.0)
+                    .min_w(0.0),
+            )
+            .into()
+    });
+    let status = status.map(|(line, bad)| said(line, bad, format!("{w}.status")));
     finder::query(
         t,
         finder::title(t, format!("{w}.title"), &title).label(title.clone()),
         field,
-        status.map(|(line, bad)| {
-            words(
-                line.clone(),
-                Type::Mono,
-                if bad { t.error } else { t.text_tertiary },
-            )
-            .key(format!("{w}.status"))
-            .role("status")
-            .label(line)
-            .wrap()
-        }),
+        match (listing, status) {
+            (Some(listing), Some(status)) => Some(col().gap(4.0).child(listing).child(status)),
+            (listing, status) => listing.or(status),
+        },
     )
 }
 

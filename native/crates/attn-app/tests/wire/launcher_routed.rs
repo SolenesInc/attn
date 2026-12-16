@@ -691,3 +691,258 @@ fn a_machine_prefix_sends_that_machine_and_lists_only_its_places() {
     assert_eq!(sent[0]["repository"], IDENTITY);
     assert_eq!(sent[0]["host"], SANDBOX);
 }
+
+/// attn as the home lists it while ai-sandbox is still listing its clones.
+fn repositories_without_sandbox() -> Vec<Repository> {
+    let mut listed = repositories(&Choices::default());
+    for p in &mut listed[0].places {
+        if p.machine == SANDBOX {
+            p.checkouts.clear();
+            p.unanswered = Some("still listing its clones".into());
+        }
+    }
+    listed
+}
+
+fn highlighted_row(world: &World) -> Option<(String, String)> {
+    options(world, "new-session.row.")
+        .into_iter()
+        .find(|n| n.is("selected"))
+        .map(|n| {
+            let drawn = super::drawn_words(world, n.key.as_deref().unwrap()).unwrap_or_default();
+            (n.name.unwrap_or_default(), drawn)
+        })
+}
+
+#[test]
+fn a_machine_still_listing_its_clones_is_named_and_its_repositories_take_over_its_folders_in_place()
+{
+    let mut world = world_reading(true, false);
+    world
+        .daemon
+        .answer_in_turn("repositories_read", [Answer::Hold]);
+    type_text(&mut world, "me");
+    let first = world.daemon.sent_of("repositories_read").remove(0);
+    assert!(
+        first["wait"].is_null(),
+        "the first read answers after the window"
+    );
+    world.daemon.reply_to(
+        &first,
+        RepositoriesReadResultMessage {
+            success: true,
+            repositories: repositories_without_sandbox(),
+            listing: Some(vec!["ai-sandbox".into()]),
+            ..RepositoriesReadResultMessage::new()
+        },
+    );
+    world.settle();
+
+    assert_eq!(
+        super::drawn_words(&world, "new-session.listing").as_deref(),
+        Some("ai-sandbox is still listing its clones · its repositories appear when it answers")
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("new-session.listing.spinner"))
+            .is_some(),
+        "a spinner shows while ai-sandbox lists its clones"
+    );
+    world.advance(std::time::Duration::from_secs(6));
+    assert!(
+        !world.runtime_is_at_rest(),
+        "the spinner turns while ai-sandbox lists"
+    );
+    let reads = world.daemon.sent_of("repositories_read");
+    assert_eq!(reads.len(), 2, "one more read, which waits for ai-sandbox");
+    assert_eq!(reads[1]["wait"], true);
+    let names: Vec<String> = rows(&world).into_iter().map(|(name, _)| name).collect();
+    assert_eq!(
+        names,
+        ["attn", "attn", "notes"],
+        "attn, ai-sandbox's clone of it as a folder, and notes"
+    );
+    press(&mut world, Key::Down);
+    let folder = highlighted_row(&world).expect("a row is highlighted");
+    assert!(
+        folder.1.contains(ATTN),
+        "the highlight is on ai-sandbox's folder: {folder:?}"
+    );
+
+    let mut late = repositories(&Choices::default());
+    late.push(Repository {
+        identity: "github.com/acme/meta".into(),
+        name: "meta".into(),
+        last_used: None,
+        pinned_to: None,
+        places: vec![place(MAC, "Mac", "here", Vec::new())],
+    });
+    world.daemon.reply_to(
+        &reads[1],
+        RepositoriesReadResultMessage {
+            success: true,
+            repositories: late,
+            ..RepositoriesReadResultMessage::new()
+        },
+    );
+    world.settle();
+
+    assert!(
+        world
+            .screen()
+            .find(Target::key("new-session.listing"))
+            .is_none(),
+        "the line leaves once ai-sandbox answered"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("new-session.listing.spinner"))
+            .is_none()
+    );
+    assert_eq!(
+        rows(&world)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>(),
+        ["meta", "attn", "notes"],
+        "ai-sandbox's folder became the repository it holds, under the same typed text"
+    );
+    assert_eq!(
+        highlighted_row(&world).map(|(name, _)| name).as_deref(),
+        Some("attn"),
+        "the highlight moved with the folder into its repository"
+    );
+    assert_eq!(
+        world.daemon.sent_of("repositories_read").len(),
+        2,
+        "no read repeats once every machine answered"
+    );
+    world.advance(std::time::Duration::from_secs(6));
+    assert!(
+        world.runtime_is_at_rest(),
+        "nothing repaints once every machine answered"
+    );
+}
+
+#[test]
+fn a_late_answer_to_a_closed_launcher_repaints_nothing_and_asks_nothing() {
+    let mut world = world_reading(true, false);
+    world
+        .daemon
+        .answer_in_turn("repositories_read", [Answer::Hold]);
+    let first = world.daemon.sent_of("repositories_read").remove(0);
+    world.daemon.reply_to(
+        &first,
+        RepositoriesReadResultMessage {
+            success: true,
+            repositories: repositories_without_sandbox(),
+            listing: Some(vec!["ai-sandbox".into()]),
+            ..RepositoriesReadResultMessage::new()
+        },
+    );
+    world.settle();
+    press(&mut world, Key::Escape);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("new-session.listing.spinner"))
+            .is_none(),
+        "the spinner leaves with the launcher"
+    );
+    world.advance(std::time::Duration::from_secs(6));
+    assert!(
+        world.runtime_is_at_rest(),
+        "a closed launcher repaints nothing"
+    );
+
+    let reads = world.daemon.sent_of("repositories_read");
+    world.daemon.reply_to(
+        &reads[1],
+        RepositoriesReadResultMessage {
+            success: true,
+            repositories: repositories(&Choices::default()),
+            ..RepositoriesReadResultMessage::new()
+        },
+    );
+    world.settle();
+    assert_eq!(world.daemon.sent_of("repositories_read").len(), 2);
+    world.advance(std::time::Duration::from_secs(6));
+    assert!(
+        world.runtime_is_at_rest(),
+        "the late answer to a closed launcher repaints nothing"
+    );
+}
+
+#[test]
+fn a_pin_made_while_a_machine_lists_its_clones_stays_when_the_earlier_wait_answers_last() {
+    let mut world = world_reading(true, false);
+    world.daemon.answer_in_turn(
+        "repositories_read",
+        [Answer::Hold, Answer::Hold, Answer::Hold],
+    );
+    let listing = |choices: &Choices| {
+        let mut listed = repositories(choices);
+        for p in &mut listed[0].places {
+            if p.machine == SANDBOX {
+                p.checkouts.clear();
+                p.unanswered = Some("still listing its clones".into());
+            }
+        }
+        RepositoriesReadResultMessage {
+            success: true,
+            repositories: listed,
+            listing: Some(vec!["ai-sandbox".into()]),
+            ..RepositoriesReadResultMessage::new()
+        }
+    };
+    let first = world.daemon.sent_of("repositories_read").remove(0);
+    world.daemon.reply_to(&first, listing(&Choices::default()));
+    world.settle();
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Right);
+    type_text(&mut world, "lab");
+    chord(&mut world, pin_chord());
+    let pins = world.daemon.sent_of("repository_pin");
+    assert_eq!(pins[0]["machine"], LAB);
+
+    let pinned = Choices {
+        pinned_to: Some(LAB.into()),
+        ..Choices::default()
+    };
+    let reads = world.daemon.sent_of("repositories_read");
+    assert_eq!(
+        reads.len(),
+        3,
+        "the first read, its wait, and the read after the pin"
+    );
+    world.daemon.reply_to(&reads[2], listing(&pinned));
+    world.settle();
+    let reads = world.daemon.sent_of("repositories_read");
+    assert_eq!(reads.len(), 4);
+    assert_eq!(reads[3]["wait"], true);
+    world.daemon.reply_to(
+        &reads[3],
+        RepositoriesReadResultMessage {
+            success: true,
+            repositories: repositories(&pinned),
+            ..RepositoriesReadResultMessage::new()
+        },
+    );
+    world.daemon.reply_to(
+        &reads[1],
+        RepositoriesReadResultMessage {
+            success: true,
+            repositories: repositories(&Choices::default()),
+            ..RepositoriesReadResultMessage::new()
+        },
+    );
+    world.settle();
+
+    let shown = places(&world);
+    assert!(
+        shown.iter().any(|p| p == "# lab pinned"),
+        "the wait sent before the pin answers last and changes nothing: {shown:?}"
+    );
+}
