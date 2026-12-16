@@ -32,7 +32,7 @@ type Definition struct {
 	// instructions as one string (F26).
 	InstructionsMeta []string
 	// StartupMeta is the _meta path under which the agent's answer to session/new carries a notice about itself that it
-	// also sends as an agent message outside any prompt, which a chat does not show: pi-acp 0.0.35 sends pi's version and
+	// also sends as an agent message outside any prompt, which a chat does not show: pi-acp 0.0.36 sends pi's version and
 	// any update it offers as piAcp.startupInfo.
 	StartupMeta []string
 	// Models: the agent offers a session config option of category model, so a chat picks its model.
@@ -43,7 +43,7 @@ type Definition struct {
 	// Login is the agent's own sign-in for an agent whose initialize lists no auth method of type terminal, as
 	// codex-acp 2.13.0 and OpenCode 2.4.5 list none.
 	Login *Terminal
-	// Logout is the agent's own sign-out; agy 1.5.27 and pi-acp 0.0.35 have none.
+	// Logout is the agent's own sign-out; agy 1.5.27 and pi-acp 0.0.36 have none.
 	Logout *Terminal
 	// SignInStatus: the agent says who is signed in by auth/status_update, around its answer to session/new.
 	SignInStatus bool
@@ -63,7 +63,7 @@ type EffortSource uint8
 const (
 	NoEfforts EffortSource = iota
 	// EffortsBySwitching: the probe sets its session to each listed model in turn and reads thought_level from each
-	// answer, as codex-acp 2.13.0, pi-acp 0.0.35 and agy 1.5.24 offer only the current model's efforts there.
+	// answer, as codex-acp 2.13.0, pi-acp 0.0.36 and agy 1.5.24 offer only the current model's efforts there.
 	EffortsBySwitching
 	// EffortsInAirMeta: the probe declares JetBrains' AIR in initialize and reads each model option's
 	// _meta.jetbrains.air.reasoningEfforts, as claude-agent-acp 0.115.1 states them, where 16 switches took 10.9 s.
@@ -214,5 +214,5 @@ var openCode = Download{Version: "2.4.5", Archives: map[string]Archive{
 // codexACP is codex-acp 2.13.0 from npm, with the Codex it runs.
 var codexACP = Download{Version: "2.13.0", NPM: []string{"@agentclientprotocol/codex-acp@2.13.0", "@openai/codex@0.172.0"}}
 
-// piACP is pi-acp 0.0.35 from npm, with the pi 1.3.0 it runs.
-var piACP = Download{Version: "0.0.35", NPM: []string{"pi-acp@0.0.35", "@earendil-works/pi-coding-agent@1.3.0"}}
+// piACP is pi-acp 0.0.36 from npm, with the pi 1.3.0 it runs.
+var piACP = Download{Version: "0.0.36", NPM: []string{"pi-acp@0.0.36", "@earendil-works/pi-coding-agent@1.3.0"}}

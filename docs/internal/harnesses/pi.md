@@ -14,19 +14,20 @@ still runs, and keeps the agent while its chat is open (`MarksBackground`).
 Versions are pi-acp's. `pi-acp` runs `pi` over pi's own RPC. The fake answers
 `initialize` and `session/new` from attn's own journal of Pi signed in to
 OpenAI (`internal/fakeagent/journals/pi.journal`), refuses `session/new`
-while signed out, and answers prompts as the scripted agent does.
+while signed out, answers the prompt `recorded` with the turn pi failed in
+that journal, and answers other prompts as the scripted agent does.
 
 - **Skill folder attn fills:** `~/.agents/skills`.
 - **Stops when idle:** no.
 - **Live turn measured:** yes, two turns signed in to OpenAI with a ChatGPT
-  account, on 2026-12-14 `[0.0.35, pi 1.3.0]`.
+  account, on 2026-12-16 `[0.0.36, pi 1.3.0]`.
 
 - **No tools:** pi-acp states `mcpCapabilities.http` false and keeps a
   session's `mcpServers` without passing them to pi
-  (`dist/index.js`) `[0.0.35]`, so a stdio server would not reach pi
+  (`dist/index.js`) `[0.0.36]`, so a stdio server would not reach pi
   either. attn names none.
 - **Instructions:** pi-acp states no `sessionCapabilities.systemPrompt`
-  `[0.0.35]`, so attn puts its launch instructions in front of the first
+  `[0.0.36]`, so attn puts its launch instructions in front of the first
   prompt of each session, worded for the `attn` command.
 - **The `attn` command:** pi-acp runs pi with its own environment, and pi's
   bash tool gets it whole: `ATTN_TERMINAL_ID=chat/<session>`, the instance's
@@ -41,38 +42,41 @@ while signed out, and answers prompts as the scripted agent does.
   `thought_level` of category `thought_level` (`off`, `low`, `medium`,
   `high`, `xhigh`, on `medium`), so a chat picks both. It also answers
   `models` and `modes` with the same choices, which attn does not read
-  `[0.0.35, pi 1.3.0]`.
+  `[0.0.36, pi 1.3.0]`.
 - **Efforts per model:** `thought_level` offers the current model's levels
   alone, and pi-acp states no other model's: pi has them (`reasoning` and
   `thinkingLevelMap` in its RPC `get_available_models`), and pi-acp drops
-  them (`getModelState`) `[0.0.35, 0.0.36, pi 1.3.0]`. After a model
+  them (`getModelState`) `[0.0.36, pi 1.3.0]`. After a model
   switch, pi-acp asks pi `get_available_thinking_levels`, and pi clamps the
   previous level to the new model's. attn's probe sets its session to each
   model in turn and reads `thought_level` from each answer
   (`EffortsBySwitching`): 188 models offered 24 sets, the switches took
-  413 ms on 2026-12-15, and `~/.pi/agent/settings.json` stayed unchanged.
+  684 ms on 2026-12-16 `[0.0.36, pi 1.3.0]`, and `~/.pi/agent/settings.json`
+  stayed unchanged.
 - **Models the account cannot run:** the list is pi's catalog, not the
   account's. With a ChatGPT sign-in, OpenAI refuses pi's own default
-  `openai/gpt-5.5` (`model_not_found`), and pi-acp ends that turn
-  `end_turn` with no words and no error, so the chat shows an empty answer
-  `[0.0.35, pi 1.3.0]`. `openai/gpt-6.2-sol` runs.
+  `openai/gpt-5.5` (`model_not_found`), and pi-acp fails that turn's
+  `session/prompt` with `-32603` and OpenAI's message, so the chat shows a
+  failed run that says why `[0.0.36, pi 1.3.0]`. `openai/gpt-6.2-sol` runs.
 - **Startup notice:** right after its answer to `session/new`, pi-acp sends
   pi's version and any update it offers (`New version available: …`) as an
   agent message, with no prompt open, and the same text as
   `_meta.piAcp.startupInfo` on that answer; `session/load` answers it null and
-  sends none `[0.0.35, pi 1.3.0]`. attn can read
+  sends none `[0.0.35, pi 1.3.0]`; the notice and its `_meta` on
+  `session/new` are unchanged `[0.0.36]`. attn can read
   the message after its first prompt, so it drops the message that matches
   the text (`StartupMeta`) rather than show it in front of that answer.
 - **Sign-in:** with no pi sign-in, `session/new` fails `-32000
   Authentication required` `[0.0.35]`, which the chat shows as a failed
   end of its first run. `initialize` lists `pi_terminal_login` of type
   `terminal` with args `--terminal-login`, which attn runs as
-  `pi-acp --terminal-login` in a terminal `[0.0.35]`.
+  `pi-acp --terminal-login` in a terminal `[0.0.36]`.
 - **No sign-out:** pi-acp has no logout flag, and pi signs out only with
-  `/logout` inside its own TUI `[0.0.35, pi 1.3.0]` (probe on 2026-12-10),
+  `/logout` inside its own TUI `[0.0.36, pi 1.3.0]` (pi-acp's `dist/index.js`
+  and a probe on 2026-12-10),
   so attn hides Sign out for it.
 - **Download:** pi-acp ships on npm only and runs `pi` from `PATH`, so attn
-  installs `pi-acp` 0.0.35 with `@earendil-works/pi-coding-agent` 1.3.0
+  installs `pi-acp` 0.0.36 with `@earendil-works/pi-coding-agent` 1.3.0
   into its own folder.
 - **Skills:** pi reads `~/.agents/skills` and `~/.pi/agent/skills`
   (pi 1.3.0 source).

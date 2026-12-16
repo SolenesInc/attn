@@ -95,7 +95,7 @@ func TestAnOpenCodeChatGetsAttnsToolsOverHTTPAndAttnsInstructionsInFrontOfItsFir
 	}
 }
 
-// The fake Pi answers initialize as pi.journal recorded pi-acp 0.0.35: no systemPrompt and no MCP over HTTP. Signed in,
+// The fake Pi answers initialize as pi.journal recorded pi-acp 0.0.36: no systemPrompt and no MCP over HTTP. Signed in,
 // it takes the first prompt. The fake OpenCode takes attn's tools and no systemPrompt.
 func TestAChatsAgentThatTakesNoSystemPromptFindsAttnsInstructionsInFrontOfItsFirstPromptNamingTheWayItReachesAttn(t *testing.T) {
 	w := newWorld(t, fakeagent.Pi, fakeagent.OpenCode)
@@ -138,7 +138,20 @@ func TestAPiChatWithNoSignInEndsItsFirstRunWithWhatPiAsks(t *testing.T) {
 	}
 }
 
-// The fake answers session/new as pi.journal recorded pi-acp 0.0.35 signed in to OpenAI: pi's models under model and
+// pi.journal recorded pi-acp 0.0.36 failing the prompt with OpenAI's refusal of openai/gpt-5.5, pi's starting model,
+// on a ChatGPT sign-in.
+func TestAPiTurnThatPiEndsWithAnErrorFailsWithPisMessage(t *testing.T) {
+	w := newWorld(t, fakeagent.Pi)
+	w.SignInToACP(fakeagent.PiACPAgentName)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Pi, fakeagent.RecordedPrompt)
+	rows := idleRows(t, app, session, 0)
+	if len(rows) != 2 || rows[1].Tag != "end" || rows[1].Outcome != "failed" || !strings.Contains(rows[1].Message, "The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.") || rows[1].Reason != "" {
+		t.Fatalf("the chat's rows are %+v, want the words and a failed run that says why OpenAI refused the model", rows)
+	}
+}
+
+// The fake answers session/new as pi.journal recorded pi-acp 0.0.36 signed in to OpenAI: pi's models under model and
 // its thinking levels under thought_level, and each switch with the thinking levels pi offered on that model.
 func TestASignedInPiChatOffersPisModelsAndEffortsAndRunsItsNextTurnOnThePick(t *testing.T) {
 	w := newWorld(t, fakeagent.Pi)

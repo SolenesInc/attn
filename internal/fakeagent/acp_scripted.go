@@ -20,8 +20,8 @@ import (
 	"time"
 )
 
-// CodexACPAgentName is the fake codex-acp: the scripted ACP agent, answering initialize and session/new with the lines the ACP spike recorded from codex-acp 2.13.0, and the prompt "signed-out" with the failed turn it
-// recorded. No other Codex turn was recorded, so other prompts get the scripted answers. A model switch gets the
+// CodexACPAgentName is the fake codex-acp: the scripted ACP agent, answering initialize and session/new with the lines the ACP spike recorded from codex-acp 2.13.0, and RecordedPrompt with the failed turn it
+// recorded, signed out. No other Codex turn was recorded, so other prompts get the scripted answers. A model switch gets the
 // efforts codex-acp offered on that model in its sweep (journals/codex-acp.efforts.json); a switch to one of the three
 // listed models the sweep never reached is refused.
 const CodexACPAgentName = "codex-acp"
@@ -35,10 +35,10 @@ const OpenCode = Harness("opencode")
 const OpenCodeACPAgentName = "opencode"
 
 // PiACPAgentName is the fake pi-acp: the scripted ACP agent, answering initialize and session/new with the lines of
-// journals/pi.journal, pi-acp 0.0.35 running pi 1.3.0 signed in to OpenAI, which offers pi's models and thinking levels.
+// journals/pi.journal, pi-acp 0.0.36 running pi 1.3.0 signed in to OpenAI, which offers pi's models and thinking levels.
 // Signed out, it refuses session/new with Authentication required, as it starts. The startup notice pi-acp sends
-// after its answer to session/new reaches attn after attn's first prompt, the latest attn can read it. Prompts get the
-// scripted answers, and a model switch the thinking levels pi offered on that model in its sweep
+// after its answer to session/new reaches attn after attn's first prompt, the latest attn can read it. RecordedPrompt
+// gets the turn pi ended with OpenAI's refusal of openai/gpt-5.5 on a ChatGPT sign-in, other prompts the scripted answers, and a model switch the thinking levels pi offered on that model in its sweep
 // (journals/pi-acp.efforts.json).
 const PiACPAgentName = "pi-acp"
 
@@ -50,7 +50,8 @@ var codexACPJournal []byte
 
 const recordedSession = "@session@"
 
-const promptSignedOut = "signed-out"
+// RecordedPrompt is the prompt a fake that stands for a real agent answers with the turn its journal recorded.
+const RecordedPrompt = "recorded"
 
 // ScriptedACPAgentName is the fake harness command of the chat harnesses: an ACP agent that answers each prompt by
 // its words, so a test steers a turn from the composer.
@@ -523,7 +524,7 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 	default:
 	}
 	command, arg, _ := strings.Cut(words, " ")
-	if ex, ok := a.recorded["session/prompt"]; ok && words == promptSignedOut {
+	if ex, ok := a.recorded["session/prompt"]; ok && words == RecordedPrompt {
 		a.replay(id, ex, session)
 		return
 	}
