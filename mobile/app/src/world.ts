@@ -639,7 +639,11 @@ const makeWorld = (options: Options) =>
                 (node as { handlers?: Record<string, unknown> }).handlers?.['animationEnd'] !== undefined,
             ),
         })
-        for (const node of animated) Locator.fire(node as unknown as Locator.Firable, 'animationEnd', {})
+        for (const node of animated) {
+          if ('fire' in node && typeof node.fire === 'function') {
+            Locator.fire(node as Locator.Firable, 'animationEnd', {})
+          }
+        }
       }),
       settle,
     )

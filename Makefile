@@ -294,7 +294,7 @@ lint-js: $(LINT_NODE_MODULES)
 
 check-js-tools: lint-js check-harness check-browser-runtime
 
-check-mobile: $(PHONE_CORE_NODE_MODULES) $(PHONE_APP_NODE_MODULES)
+check-mobile: $(LINT_NODE_MODULES) $(PHONE_CORE_NODE_MODULES) $(PHONE_APP_NODE_MODULES)
 	cd mobile/core && pnpm run check
 	cd mobile/app && pnpm run check
 

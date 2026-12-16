@@ -203,6 +203,7 @@ run_checks() {
   fi
   touches '^internal/protocol/(schema/|constants\.go|binaryframe\.go)|^internal/(setting|garden|prompts|ask|automation|config|crew|inbox|harness|livedoc|sessioncost|statemarker)/|^cmd/(settingsgen|cligen|viewgen)/|^internal/catalog/|^internal/viewlang/|^cli/|^scripts/(generate-rust-protocol\.mjs|harnessdoc/)|^mobile/core/src/goValues\.generated\.ts$|^app/scripts/real-app-harness/goValues\.generated\.mjs$|^docs/guide/reference/harnesses\.md$|^go\.mod$' && targets+=(check-types)
   touches '^internal/protocol/(schema/home_gateway\.tsp|homegateway/)' && targets+=(check-home-gateway-compat)
+  touches '^internal/store/|^internal/db/|^cmd/db-migrations/' && targets+=(check-migrations "MIGRATION_BASE=$base" check-schema)
   touches '^internal/prompts/|^cmd/promptgen/' && targets+=(check-prompts)
   touches '^scripts/harnesslint/' && targets+=(lint-harness)
   touches '^(pty-host|native|cli|mobile)/' && targets+=(lint-harness-apps)
@@ -211,7 +212,7 @@ run_checks() {
   touches '^app/|^sdk/|^cmd/prompt-editor/(web|test)/|^lint/|^\.oxlintrc\.json$' && targets+=(lint-js)
   touches '^native/browser-runtime/|^native/crates/attn-app/src/browser/runtime\.js$' && targets+=(check-browser-runtime)
   touches "$native_paths" && targets+=(check-native "NATIVE_CLIPPY=$(native_clippy_scope "$changed")")
-  touches '^mobile/|^internal/cloudlink/testdata/|^native/crates/attn-(app/src/desktop/role_icon|ui/src/icon)\.rs$' && targets+=(check-mobile)
+  touches '^mobile/|^lint/|^internal/cloudlink/testdata/|^native/crates/attn-(app/src/desktop/role_icon|ui/src/icon)\.rs$' && targets+=(check-mobile)
   script_tests="$(script_tests_for "$changed")"
   if [ -n "$script_tests" ]; then
     targets+=(test-scripts "SCRIPT_TESTS=$script_tests")

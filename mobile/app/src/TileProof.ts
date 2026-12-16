@@ -47,18 +47,17 @@ export const TileProof = Native.component({
             last: `${last.name} ${JSON.stringify(last.value)}`,
           })
     },
-    Pulsed: ($, { asks }) =>
-      $.set(
-        answersOf(asks).reduce(
-          (model, { name, value }) =>
-            name === 'frames'
-              ? { ...model, frames: Number(value) }
-              : name === 'away'
-                ? { ...model, shows: model.shows + 1, away: Number(value) }
-                : model,
-          $.model,
-        ),
-      ),
+    Pulsed: ($, { asks }) => {
+      let { frames, shows, away } = $.model
+      for (const { name, value } of answersOf(asks)) {
+        if (name === 'frames') frames = Number(value)
+        else if (name === 'away') {
+          shows += 1
+          away = Number(value)
+        }
+      }
+      return $.set({ ...$.model, frames, shows, away })
+    },
     PressedCover: ($) => $.set({ ...$.model, covered: !$.model.covered }),
   },
   view: (h, model) => {

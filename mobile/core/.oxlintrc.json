@@ -1,4 +1,32 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "ignorePatterns": ["node_modules/**"]
+  "ignorePatterns": ["node_modules/**"],
+  "jsPlugins": [
+    {
+      "name": "anti-slop",
+      "specifier": "../../lint/anti-slop/index.ts"
+    },
+    {
+      "name": "attn",
+      "specifier": "../../lint/attn/index.ts"
+    }
+  ],
+  "rules": {
+    "anti-slop/no-chained-type-assertions": "error",
+    "anti-slop/no-reflect-apply": "error",
+    "anti-slop/no-reflect-get": "error",
+    "anti-slop/no-unknown-type-aliases": "error",
+    "anti-slop/no-widen-then-assert": "error",
+    "anti-slop/no-reduce-accumulator-copy": "error",
+    "oxc/no-accumulating-spread": "error"
+  },
+  "overrides": [
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "attn/no-real-time-waits": "error",
+        "attn/no-mocking-attn-modules": "error"
+      }
+    }
+  ]
 }

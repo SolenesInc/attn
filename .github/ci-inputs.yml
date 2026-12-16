@@ -78,7 +78,6 @@ mobile:
   - 'test/**'
   - 'tools/**'
   - 'docs/**'
-  - 'lint/**'
   - '.oxlintrc.json'
 script_tests:
   - 'app/**'

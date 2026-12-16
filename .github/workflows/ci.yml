@@ -54,6 +54,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check agent docs and Cloud Relay privacy
+        run: |
+          scripts/check-agent-docs
+          scripts/check-cloud-relay-privacy
+
       - name: Decide whether every group runs
         id: full
         env:
@@ -226,7 +231,7 @@ jobs:
         run: make check-migrations
 
       - name: Regenerate and diff
-        run: make check-types check-schema
+        run: make check-types check-schema check-home-gateway-compat
 
   go-lint:
     name: Go vet and lint
@@ -536,6 +541,9 @@ jobs:
         uses: pnpm/action-setup@v4
         with:
           version: 10.24.0
+
+      - name: Install lint plugin dependencies
+        run: pnpm --dir ../lint install --frozen-lockfile
 
       - name: Install the core's dependencies
         run: pnpm --dir core install --frozen-lockfile

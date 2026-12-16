@@ -24,7 +24,7 @@ const chunk = 0x2000
 export const bytesToBase64 = (bytes: Uint8Array): string => {
   let binary = ''
   for (let at = 0; at < bytes.length; at += chunk) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(at, at + chunk) as unknown as Array<number>)
+    binary += String.fromCharCode(...bytes.subarray(at, at + chunk))
   }
   return btoa(binary)
 }
