@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "review-main P1: A repository with index.sparse=true removes worktrees it can never restore",
+  "at": "2026-12-16T18:35:41.004Z",
+  "detail": "Commit e87295a36 (seed s-k8s345), reported by review-main pass 84 reviewer s-773ere (U5), reproduced with a temporary internal/git test by the reviewer and a fresh verifier (the repro is attached to s-773ere).\n\ninternal/git/checkout_save.go:442-445 (populateCheckout).\nTrigger: index.sparse=true in the user's or repository's git config, and a linked worktree without sparse checkout. attn removes it (manual delete or sweep), then every reopen fails with \"must be in a sparse-checkout to reapply sparsity patterns\" until the key is unset.\nWhy it matters: sessions in that worktree can not be reopened. No work is lost, the saved ref stays. Before e87295a36 there was no reapply step.\nFix needs: run sparse-checkout reapply only when core.sparseCheckout is also true in the restored worktree, plus a round-trip case with index.sparse=true and no sparse checkout."
+}
