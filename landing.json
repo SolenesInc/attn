@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "8632acb2c37b42cc72d73fd6ed978e31c6b79bd3",
+  "head": "96efbb23a148dfaef9dc269cea715bed8f9f40b1",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 239.879,
+    "ranOn": "96efbb23a148dfaef9dc269cea715bed8f9f40b1"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestOutpostCopyFollowsTheHomeForItsTerminalsOnly",
+    "owner": "s-mzfdzj"
+  },
+  "recordings": []
+}
