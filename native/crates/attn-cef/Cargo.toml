@@ -1,0 +1,18 @@
+[package]
+name = "attn-cef"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[[bin]]
+name = "attn-cef-helper"
+path = "src/bin/attn-cef-helper.rs"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+cef = { version = "=158.1.1", default-features = false }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSApplication", "NSEvent", "NSGraphics", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSGeometry", "NSObject", "NSString", "NSThread"] }
+
+[lints]
+workspace = true

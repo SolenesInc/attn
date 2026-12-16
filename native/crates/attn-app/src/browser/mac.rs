@@ -34,6 +34,7 @@ use super::{Alert, AlertKind, BrowserHost, Control, Heard, PageId, PickLayer, Pl
 use crate::keymap::Zoom;
 
 mod artifact;
+mod chromium;
 mod session_cookies;
 
 /// The agent's page script.
@@ -97,9 +98,12 @@ pub fn install(
         return;
     };
     WAKE.with_borrow_mut(|slot| *slot = Some(Box::new(wake)));
-    super::use_host(Box::new(WebKitHost::new(
-        content, mtm, automation, cookie_jar,
-    )));
+    let tiles = chromium::start(content.clone(), mtm, cookie_jar.as_deref());
+    let webkit = Box::new(WebKitHost::new(content, mtm, automation, cookie_jar));
+    match tiles {
+        Some(chromium) => super::use_host(Box::new(chromium::Routed { webkit, chromium })),
+        None => super::use_host(webkit),
+    }
 }
 
 fn wake() {

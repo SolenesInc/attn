@@ -138,5 +138,15 @@ fi
 codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attnd"
 codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attn"
 codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attn-pty-host"
-codesign "${sign_args[@]}" --entitlements native/crates/attn-app/macos/Entitlements.plist "${bundle_dir}"
+app_entitlements=native/crates/attn-app/macos/Entitlements.plist
+if [ -n "${ATTN_CEF_DIR:-}" ]; then
+  helper_bin="${CARGO_TARGET_DIR:-native/target}/${cargo_profile_dir}/attn-cef-helper"
+  (cd native && cargo build --locked --profile "$cargo_profile" -p attn-cef --bin attn-cef-helper)
+  CEF_DIR="$ATTN_CEF_DIR" \
+  HELPER_ENTITLEMENTS=native/crates/attn-cef/macos/helper.entitlements \
+  RENDERER_ENTITLEMENTS=native/crates/attn-cef/macos/renderer.entitlements \
+    ./scripts/cef-bundle.sh "$bundle_dir" "$helper_bin" "$identity"
+  app_entitlements=native/crates/attn-cef/macos/app.entitlements
+fi
+codesign "${sign_args[@]}" --entitlements "$app_entitlements" "${bundle_dir}"
 echo ">>> Built $bundle_dir"
