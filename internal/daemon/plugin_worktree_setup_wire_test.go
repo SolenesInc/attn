@@ -397,6 +397,9 @@ func TestAReturnCopiesASourceThatChangedSinceTheSaveAndSaysSo(t *testing.T) {
 	if err := <-reopened; err != nil {
 		t.Fatalf("reopen after the source changed: %v", err)
 	}
+	if resumed := w.Launched(saved.session); resumed.Cwd != saved.cwd {
+		t.Errorf("resumed in %s, want %s", resumed.Cwd, saved.cwd)
+	}
 	if body, err := os.ReadFile(filepath.Join(saved.worktree, ".env")); err != nil || string(body) != "TOKEN=rotated\n" {
 		t.Errorf(".env came back as %q, %v; want the source's current bytes", body, err)
 	}
