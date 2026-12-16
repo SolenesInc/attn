@@ -1594,11 +1594,10 @@ fn a_press_on_an_asks_picture_opens_all_its_pictures_to_step_pair_pause_slow_and
     letter(&mut world, " ");
     plain(&mut world, Key::Left);
     assert_eq!(name(&world, "gallery.caption.0"), "4 of 4 · broken");
-    assert!(
+    world.settle_until("a picture that cannot decode to say so", |world| {
         (world.runtime().elements().into_iter())
-            .any(|e| e.text.as_deref() == Some("Could not read this picture")),
-        "a picture that cannot decode says so"
-    );
+            .any(|e| e.text.as_deref() == Some("Could not read this picture"))
+    });
     plain(&mut world, Key::Right);
     plain(&mut world, Key::Right);
     plain(&mut world, Key::Right);
