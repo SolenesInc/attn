@@ -1,0 +1,1 @@
+Emoji picked from the macOS Character Viewer (Ctrl+Cmd+Space, fn+E) now reach script tiles that hear text, and Rune text fields: Rune 976535232 commits text the picker inserts outside a key press, which it used to drop.
