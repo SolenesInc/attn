@@ -88,7 +88,7 @@ func usage() {
 URL: %s (ATTN_WS_URL > ATTN_INSTANCE-derived port > dev; prod needs an explicit ATTN_WS_URL)
 
 Commands:
-  add-session --cwd D [--host OUTPOST] [--profile P] [--place | --ask A] [--agent claude] [--label L] [--initial-prompt-file P] [--typed T] [--yolo] [--id I] [--cols 80] [--rows 24] [--watch-launch]
+  add-session --cwd D [--host OUTPOST] [--profile P] [--place | --ask A] [--agent claude] [--model M] [--effort E] [--label L] [--initial-prompt-file P] [--typed T] [--yolo] [--id I] [--cols 80] [--rows 24] [--watch-launch]
   rm-session --id I
   kill-session --id I [--reload]
   screen --id I                       (for screen, input and attach, I is a session id or a terminal id from list's terminal_bindings)
@@ -156,7 +156,9 @@ func addSession(args []string) error {
 	ask := fs.String("ask", "", "the ask that holds the terminal, as an ask's Run places it")
 	cwd := fs.String("cwd", "", "session working directory (required)")
 	host := fs.String("host", "", "outpost name or id to run the terminal on (defaults to the home's machine)")
-	agent := fs.String("agent", "claude", "agent: claude | codex | shell")
+	agent := fs.String("agent", "claude", "agent: claude | codex | opencode | shell")
+	model := fs.String("model", "", "model the agent launches on, as the harness's catalog names it")
+	effort := fs.String("effort", "", "effort the agent launches at")
 	chat := fs.Bool("chat", false, "start the agent in a chat in place of a terminal")
 	label := fs.String("label", "", "session label (defaults to dir basename)")
 	initialPromptFile := fs.String("initial-prompt-file", "", "file containing the initial agent prompt")
@@ -216,6 +218,12 @@ func addSession(args []string) error {
 	}
 	if *yolo {
 		msg["yolo_mode"] = true
+	}
+	if *model != "" {
+		msg["model"] = *model
+	}
+	if *effort != "" {
+		msg["effort"] = *effort
 	}
 
 	var observe func(map[string]any)
