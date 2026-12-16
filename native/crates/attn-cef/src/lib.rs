@@ -248,6 +248,20 @@ wrap_client! {
         fn focus_handler(&self) -> Option<FocusHandler> {
             Some(PageFocus::new(self.events.clone()))
         }
+
+        fn life_span_handler(&self) -> Option<LifeSpanHandler> {
+            Some(PageLife::new())
+        }
+    }
+}
+
+wrap_life_span_handler! {
+    struct PageLife;
+
+    impl LifeSpanHandler {
+        fn do_close(&self, _browser: Option<&mut Browser>) -> ::std::os::raw::c_int {
+            1
+        }
     }
 }
 
