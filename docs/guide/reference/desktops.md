@@ -76,8 +76,9 @@ on Linux) opens a shell beside the tile you're looking at, and Cmd+Shift+D
 address field of the desktop's browser tile, opening one beside the active tile
 when the desktop has none. A desktop has one browser tile.
 
-Drag a tile to rearrange it on the desktop. Drag it over a desktop in the
-sidebar to switch to that desktop and drop it there.
+Drag a tile by its header to rearrange it on the desktop. Drag it over a
+desktop in the sidebar to switch to that desktop and drop it there. To stack a
+tile under another with keys, use Arrange mode, described below.
 
 In a markdown tile or a seed tile, Cmd+F (Ctrl+Shift+F on Linux) finds text in
 the document, or in the seed's plan. Enter and Shift+Enter step to the next and

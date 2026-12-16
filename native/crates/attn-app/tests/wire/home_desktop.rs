@@ -169,3 +169,43 @@ fn home_draws_nothing_while_nothing_changes() {
         "Home drew frames in a minute with nothing changing"
     );
 }
+
+#[test]
+fn a_view_dragged_by_its_header_into_the_lower_band_of_sessions_stacks_under_it() {
+    let mut world = start(HOME, false);
+    let [x, y, w, h] = world
+        .runtime()
+        .presented("tile.tile-view-sessions")
+        .expect("Home draws its Sessions tile")
+        .0;
+    let to = (x + w * 0.5, y + h * 0.9);
+    world.gesture(|app| app.drag_over(Target::key("tile.tile-view-pull-requests.header"), to));
+    assert!(
+        has(&world, "drag.ghost") && has(&world, "drag.target"),
+        "a drag by an island tile's header shows its ghost and where it lands"
+    );
+    world.gesture(|app| app.release(to));
+
+    let moves: Vec<Value> = world
+        .daemon
+        .sent_of("desktop_move_leaf")
+        .into_iter()
+        .map(|r| {
+            json!({
+                "leaf_id": r["leaf_id"],
+                "anchor_id": r["anchor_id"],
+                "edge": r["edge"],
+                "target_desktop_id": r["target_desktop_id"],
+            })
+        })
+        .collect();
+    assert_eq!(
+        moves,
+        [json!({
+            "leaf_id": "tile-view-pull-requests",
+            "anchor_id": "tile-view-sessions",
+            "edge": "bottom",
+            "target_desktop_id": HOME,
+        })]
+    );
+}

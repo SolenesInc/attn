@@ -259,12 +259,12 @@ pub(crate) fn gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, owner: Owner
             state.window.desk.drag = None;
             super::peek::dismiss(state, tx);
             tx.live_only();
-            tx.element_at_in(
+            tx.elements_at_in(
                 owner.element(),
                 at[0],
                 at[1],
-                move |state: &mut State, picked, _: &mut Tx| {
-                    let source = picked.and_then(|p| owner.source_at(state, p.path()));
+                move |state: &mut State, stack: Vec<rune::Picked>, _: &mut Tx| {
+                    let source = stack.iter().find_map(|p| owner.source_at(state, p.path()));
                     state.window.desk.drag = source.map(|source| LeafDrag {
                         owner,
                         source,
