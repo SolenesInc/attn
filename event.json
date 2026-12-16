@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Setting a wait no longer refused a tender whose removed worktree cannot come back",
+  "at": "2026-12-16T15:57:49.848Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/garden_continuation.go",
+    "line": 711
+  },
+  "culprit": "fbc5f2c885e1917a76c5f0acf4f19da5a7532d4e"
+}
