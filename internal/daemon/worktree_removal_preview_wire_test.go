@@ -45,6 +45,8 @@ func TestAPreviewOfWorktreeRemovalAppliesOneRuleToTrackedWorktreesAndChangesNoth
 	stale := createWorktree(t, app, repo, "feat-stale-lock")
 	previewCommit(t, stale, 20*24*time.Hour)
 	previewWrite(t, strings.TrimSpace(runGit(t, stale, "rev-parse", "--absolute-git-dir")), "index.lock", "")
+	reset := createWorktree(t, app, repo, "feat-reset")
+	previewCommit(t, reset, 20*24*time.Hour)
 	manual := filepath.Join(filepath.Dir(repo), "shop--feat-manual")
 	runGit(t, repo, "worktree", "add", "-b", "feat-manual", manual)
 	previewCommit(t, manual, 20*24*time.Hour)
@@ -56,10 +58,12 @@ func TestAPreviewOfWorktreeRemovalAppliesOneRuleToTrackedWorktreesAndChangesNoth
 	w.Launched(session)
 	closeSession(t, cli, session, "done")
 	awaitClosed(app, session)
-	for _, path := range []string{idle, busy, dirty, private, discovered, switched, stale, manual} {
+	for _, path := range []string{idle, busy, dirty, private, discovered, switched, stale, reset, manual} {
 		previewAge(t, path, 20*24*time.Hour)
 	}
+	runGit(t, repo, "reflog", "expire", "--all")
 	runGit(t, switched, "switch", "-q", "-c", "feat-switched-again")
+	runGit(t, reset, "reset", "-q", "--soft", "HEAD")
 	previewWrite(t, dirty, "draft.txt", "unfinished\n")
 	previewAge(t, dirty, 20*24*time.Hour)
 	if runtime.GOOS == "darwin" {
@@ -91,6 +95,7 @@ func TestAPreviewOfWorktreeRemovalAppliesOneRuleToTrackedWorktreesAndChangesNoth
 		{discovered, "keep", "used 0 days ago; the idle window is 14 days"},
 		{switched, "keep", "used 0 days ago; the idle window is 14 days"},
 		{stale, "keep", "a stale git lock, index.lock, left 20 days ago with no process inside"},
+		{reset, "keep", "used 0 days ago; the idle window is 14 days"},
 		{manual, "keep", "no attn session or seed ever worked in it"},
 	} {
 		got := decided[want.path]

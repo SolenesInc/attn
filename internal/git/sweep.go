@@ -107,7 +107,7 @@ func (c *Client) IgnoredEntries(ctx context.Context, path string) (IgnoredEntrie
 }
 
 // WorktreeSetup is what a linked worktree's own Git directory says without changing anything: when the worktree was
-// added, when Git last wrote its index or HEAD reflog, which Git operations are under way in it, and since when each
+// added, when Git last wrote its index or HEAD or logged a move of HEAD, which Git operations are under way in it, and since when each
 // of its locks has been held.
 type WorktreeSetup struct {
 	AddedAt  time.Time
@@ -127,7 +127,8 @@ func (c *Client) ReadWorktreeSetup(ctx context.Context, path string) (WorktreeSe
 	if info, err := os.Stat(filepath.Join(gitDir, "commondir")); err == nil {
 		setup.AddedAt = info.ModTime()
 	}
-	for _, written := range []string{"index", "HEAD", "logs/HEAD"} {
+	setup.GitUsed = lastReflogTime(filepath.Join(gitDir, "logs", "HEAD"))
+	for _, written := range []string{"index", "HEAD"} {
 		if info, err := os.Stat(filepath.Join(gitDir, written)); err == nil && info.ModTime().After(setup.GitUsed) {
 			setup.GitUsed = info.ModTime()
 		}
@@ -146,6 +147,24 @@ func (c *Client) ReadWorktreeSetup(ctx context.Context, path string) (WorktreeSe
 		}
 	}
 	return setup, nil
+}
+
+func lastReflogTime(path string) time.Time {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return time.Time{}
+	}
+	log := strings.TrimRight(string(content), "\n")
+	entry, _, _ := strings.Cut(log[strings.LastIndexByte(log, '\n')+1:], "\t")
+	fields := strings.Fields(entry)
+	if len(fields) < 2 {
+		return time.Time{}
+	}
+	seconds, err := strconv.ParseInt(fields[len(fields)-2], 10, 64)
+	if err != nil {
+		return time.Time{}
+	}
+	return time.Unix(seconds, 0)
 }
 
 func (c *Client) IsAncestor(ctx context.Context, repoDir, commit, base string) (bool, error) {
