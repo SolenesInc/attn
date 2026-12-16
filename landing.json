@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "72492ebb6ad372bce41cc713152c231adfbea47b",
+  "head": "46ac16875d8e62cbc303bbae86ed02872f1d50d1",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 64.911,
+    "ranOn": "46ac16875d8e62cbc303bbae86ed02872f1d50d1"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAPluginHarnessThatAsksForAgentToolsLaunchesWithItsTerminalsEndpoint",
+    "owner": "72492ebb6"
+  },
+  "noMediaReason": "test-only and daemon ordering fix; no visible surface",
+  "recordings": []
+}
