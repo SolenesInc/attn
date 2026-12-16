@@ -19,7 +19,7 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{
-    NSArray, NSData, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPCookieDomain,
+    NSArray, NSBundle, NSData, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPCookieDomain,
     NSHTTPCookieExpires, NSHTTPCookieName, NSHTTPCookiePath, NSHTTPCookieSameSitePolicy,
     NSHTTPCookieSecure, NSHTTPCookieValue, NSKeyValueObservingOptions, NSObject,
     NSObjectNSKeyValueObserverRegistration, NSPoint, NSRect, NSRunLoop, NSSize, NSString, NSURL,
@@ -29,7 +29,7 @@ use objc2_web_kit::{
     WKContentWorld, WKFrameInfo, WKHTTPCookieStore, WKNavigationAction, WKNavigationActionPolicy,
     WKNavigationDelegate, WKNavigationType, WKPDFConfiguration, WKSnapshotConfiguration,
     WKUIDelegate, WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration,
-    WKWebsiteDataStore,
+    WKWebsiteDataStore, WKWindowFeatures,
 };
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Map, Value, json};
@@ -45,59 +45,6 @@ const RUNTIME_JS: &str = include_str!("runtime.js");
 const CONTROL_WORLD: &str = "attn-browser-control";
 /// The Tauri app's store, so a person signed in there stays signed in here.
 const DATA_STORE_ID: [u8; 16] = *b"attn-browser-v1!";
-/// Keeps every page in its tile: links, forms and `window.open` that would open another window
-/// load in this one.
-const SINGLE_TAB_JS: &str = r#"(() => {
-  const navigateInPlace = (raw) => {
-    try {
-      const url = new URL(String(raw), location.href);
-      if (url.protocol === 'http:' || url.protocol === 'https:') location.assign(url.href);
-    } catch {}
-  };
-  window.addEventListener('click', (event) => {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey) return;
-    const anchor = event.target?.closest?.('a[href][target]');
-    if (!anchor || anchor.download) return;
-    const target = anchor.getAttribute('target')?.toLowerCase();
-    if (!target || target === '_self') return;
-    event.preventDefault();
-    navigateInPlace(anchor.href);
-  }, true);
-  const retargetForm = (form, submitter) => {
-    const targetOwner = submitter?.hasAttribute?.('formtarget') ? submitter : form;
-    const attribute = targetOwner === form ? 'target' : 'formtarget';
-    const target = targetOwner.getAttribute(attribute)?.toLowerCase();
-    if (!target || target === '_self') return () => {};
-    const original = targetOwner.getAttribute(attribute);
-    targetOwner.setAttribute(attribute, '_self');
-    return () => {
-      if (original === null) targetOwner.removeAttribute(attribute);
-      else targetOwner.setAttribute(attribute, original);
-    };
-  };
-  window.addEventListener('submit', (event) => {
-    if (!(event.target instanceof HTMLFormElement)) return;
-    const restore = retargetForm(event.target, event.submitter);
-    window.setTimeout(restore, 0);
-  }, true);
-  const originalSubmit = HTMLFormElement.prototype.submit;
-  HTMLFormElement.prototype.submit = function() {
-    const restore = retargetForm(this, null);
-    try {
-      return originalSubmit.call(this);
-    } finally {
-      window.setTimeout(restore, 0);
-    }
-  };
-  const originalOpen = window.open.bind(window);
-  window.open = (url, target, features) => {
-    if (url) {
-      navigateInPlace(url);
-      return window;
-    }
-    return originalOpen(url, target, features);
-  };
-})()"#;
 const OFF_SCREEN: &str = "browser screenshot is unavailable while the browser tile is off screen; ask the user to bring it on screen with its entry on the shelf or by selecting its desktop, then retry";
 
 thread_local! {
@@ -242,13 +189,7 @@ impl WebKitHost {
                     &world,
                 );
             scripts.addUserScript(&runtime);
-            let single_tab = WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
-                WKUserScript::alloc(mtm),
-                &NSString::from_str(SINGLE_TAB_JS),
-                WKUserScriptInjectionTime::AtDocumentStart,
-                true,
-            );
-            scripts.addUserScript(&single_tab);
+            config.setApplicationNameForUserAgent(safari_user_agent().as_deref());
             if let Some(jar) = cookie_jar {
                 AWAITING_COOKIES.with_borrow_mut(|waiting| *waiting = Some(Vec::new()));
                 session_cookies::restore_then_keep(
@@ -1216,6 +1157,26 @@ define_class!(
 
     #[allow(non_snake_case)]
     unsafe impl WKUIDelegate for PageDialogs {
+        #[unsafe(method(webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:))]
+        fn webView_createWebViewWithConfiguration_forNavigationAction_windowFeatures(
+            &self,
+            webview: &WKWebView,
+            _configuration: &WKWebViewConfiguration,
+            action: &WKNavigationAction,
+            _features: &WKWindowFeatures,
+        ) -> *mut WKWebView {
+            let request = unsafe { action.request() };
+            let url = request.URL().and_then(|url| url.absoluteString());
+            let from_page =
+                unsafe { action.sourceFrame() }.is_some_and(|frame| unsafe { frame.isMainFrame() });
+            let pressed = unsafe { action.navigationType() } == WKNavigationType::LinkActivated;
+            let web = url.is_some_and(|url| crate::markdown::links::is_web(&url.to_string()));
+            if web && (from_page || pressed) {
+                unsafe { webview.loadRequest(&request) };
+            }
+            std::ptr::null_mut()
+        }
+
         #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
         fn webView_runJavaScriptAlertPanelWithMessage_initiatedByFrame_completionHandler(
             &self,
@@ -1316,6 +1277,19 @@ define_class!(
         }
     }
 );
+
+/// The installed Safari's version, to follow WebKit's own user agent, which names no browser, so
+/// sites that admit only known browsers take the page for Safari.
+fn safari_user_agent() -> Option<Retained<NSString>> {
+    let safari = NSBundle::bundleWithPath(ns_string!("/Applications/Safari.app"))?;
+    let version = safari
+        .objectForInfoDictionaryKey(ns_string!("CFBundleShortVersionString"))?
+        .downcast::<NSString>()
+        .ok()?;
+    Some(NSString::from_str(&format!(
+        "Version/{version} Safari/605.1.15"
+    )))
+}
 
 fn external_link(action: &WKNavigationAction) -> Option<String> {
     let link = unsafe { action.navigationType() } == WKNavigationType::LinkActivated;
