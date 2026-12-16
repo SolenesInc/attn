@@ -51,6 +51,8 @@ type kqueueFileBackend struct {
 	closeOnce sync.Once
 }
 
+func fileWatchKey(filePath string) string { return filePath }
+
 func newFileBackend(filePath string) (treeBackend, error) {
 	dir := filepath.Dir(filePath)
 	kq, err := unix.Kqueue()

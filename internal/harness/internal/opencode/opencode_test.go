@@ -1205,3 +1205,107 @@ func TestCancelledStartupReleasesOrphanedServer(t *testing.T) {
 		t.Fatalf("cancelled startup left orphaned server %q live", serverTerminal("prof1"))
 	}
 }
+
+func TestCallerResolvesHeldConversationsLocallyAndStopsAtHeldAncestor(t *testing.T) {
+	h, a := newTestHost(t)
+	h.sessions.holders["work:root"] = "session"
+	var gets atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/api/event" {
+			return
+		}
+		gets.Add(1)
+		if req.URL.Path != "/api/session/child" {
+			t.Errorf("unexpected lookup %s", req.URL.Path)
+		}
+		fmt.Fprint(w, `{"data":{"id":"child","parentID":"root"}}`)
+	}))
+	defer srv.Close()
+	s := attachTestServer(t, h, a, "work", srv, "opencode")
+	defer s.released()
+
+	check := func(conversation string, want harness.SessionID) {
+		t.Helper()
+		meta := json.RawMessage(`{"ai.opencode/sessionID":"` + conversation + `"}`)
+		if got, _, refusal := a.IdentifyCall(toolSubject("work"), meta); refusal != nil || got != want {
+			t.Fatalf("MCP caller for %s = %s, %v, want %s", conversation, got, refusal, want)
+		}
+		caller := harness.ServerCaller{Variable: ConversationEnv, Scope: "work", Conversation: conversation}
+		if got, _, _, ok := a.ResolveCaller(string(caller.Terminal())); !ok || got != want {
+			t.Fatalf("CLI caller for %s = %s, want %s", conversation, got, want)
+		}
+	}
+	check("root", "session")
+	if got := gets.Load(); got != 0 {
+		t.Fatalf("held root lookup made %d HTTP requests, want 0", got)
+	}
+	check("child", "session")
+	if got := gets.Load(); got == 0 {
+		t.Fatalf("child lookup made 0 HTTP requests, want parent lookup")
+	}
+	h.sessions.holders["work:root"] = "next"
+	check("child", "next")
+}
+
+func TestHistoryStartsColdServerAndOnlyModelsWarmsEachGeneration(t *testing.T) {
+	h, a := newTestHost(t)
+	h.binary = "/bin/opencode"
+	s := a.r.server("work")
+	defer s.released()
+	dir := a.r.profileDir(s.profile)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "opencode.db"), []byte("existing"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var polls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/api/model" {
+			if polls.Add(1) == 1 {
+				if !s.ensureMu.TryLock() {
+					t.Error("model warm-up held the startup lock")
+				} else {
+					s.ensureMu.Unlock()
+				}
+			}
+			fmt.Fprint(w, `{"data":[{"id":"model","providerID":"provider"}]}`)
+			return
+		}
+		fmt.Fprint(w, `{"data":[]}`)
+	}))
+	defer srv.Close()
+	h.terminals.onStart = func(harness.TerminalSpec) error {
+		return os.WriteFile(filepath.Join(dir, "address.json"), []byte(`{"url":"`+srv.URL+`"}`), 0o600)
+	}
+	at, release, err := a.history(t.Context(), harness.ConversationRef{Profile: s.profile, ID: "root"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if got := polls.Load(); got != 0 {
+		t.Fatalf("cold history requested models %d times", got)
+	}
+	list := func() {
+		t.Helper()
+		models, err := a.Models(t.Context(), s.profile)
+		if err != nil || len(models.List) != 1 {
+			t.Fatalf("Models = %+v, %v", models, err)
+		}
+	}
+	for generation := range 2 {
+		if generation > 0 {
+			a.r.connected(s, at)
+		}
+		before := polls.Load()
+		list()
+		if got := polls.Load() - before; got <= 1 {
+			t.Fatalf("first Models made %d requests, want warm-up then listing", got)
+		}
+		before = polls.Load()
+		list()
+		if got := polls.Load() - before; got != 1 {
+			t.Fatalf("second Models made %d requests, want only listing", got)
+		}
+	}
+}

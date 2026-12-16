@@ -26,7 +26,7 @@ import (
 
 type viewFollows struct {
 	mu       sync.Mutex
-	watchers map[string]*notebook.Watcher
+	watchers map[string]*notebook.FolderWatcher
 	refused  map[keptViewKey]string
 	running  map[string]chan struct{}
 	dirty    map[string]bool
@@ -39,7 +39,7 @@ func (d *Daemon) startViewFollows() {
 		return
 	}
 	for _, view := range followed {
-		d.watchFollowedFolder(view.Follows)
+		d.watchFollowedFolder(view.Follows, nil)
 	}
 	if len(followed) > 0 {
 		d.life.Go("reloadFollowedViews", func() {
@@ -50,7 +50,7 @@ func (d *Daemon) startViewFollows() {
 	}
 }
 
-func (d *Daemon) watchFollowedFolder(folder string) {
+func (d *Daemon) watchFollowedFolder(folder string, files []string) {
 	follows := &d.viewFollows
 	follows.mu.Lock()
 	defer follows.mu.Unlock()
@@ -71,11 +71,12 @@ func (d *Daemon) watchFollowedFolder(folder string) {
 		return
 	}
 	if follows.watchers == nil {
-		follows.watchers = map[string]*notebook.Watcher{}
+		follows.watchers = map[string]*notebook.FolderWatcher{}
 	}
 	follows.watchers[folder] = d.folderWatch(d.clock, folder,
-		func([]string) { d.scheduleFollowedFolderChange(folder) },
+		func() { d.scheduleFollowedFolderChange(folder) },
 		func(err error) { d.logf("follow %s: %v", folder, err) })
+	follows.watchers[folder].SetFiles(files)
 }
 
 func (d *Daemon) rewatchFollowedFolder(ctx context.Context, folder string) error {
@@ -85,7 +86,7 @@ func (d *Daemon) rewatchFollowedFolder(ctx context.Context, folder string) error
 	delete(follows.watchers, folder)
 	follows.mu.Unlock()
 	_ = w.Close()
-	defer d.watchFollowedFolder(folder)
+	defer d.watchFollowedFolder(folder, nil)
 	for {
 		follows.mu.Lock()
 		done := follows.running[folder]
@@ -111,7 +112,7 @@ func (d *Daemon) unwatchUnfollowedFolders() {
 		d.logf("followed views: %v", err)
 		return
 	}
-	var stale []*notebook.Watcher
+	var stale []*notebook.FolderWatcher
 	for folder, w := range follows.watchers {
 		if !slices.ContainsFunc(followed, func(v store.KeptView) bool { return v.Follows == folder }) {
 			delete(follows.watchers, folder)
@@ -212,7 +213,7 @@ func (d *Daemon) reloadFollowedLogged(ctx context.Context, view store.KeptView) 
 func (d *Daemon) reloadFollowed(ctx context.Context, view store.KeptView) (int, bool, error) {
 	defer pausepoint.At(pausepoint.ViewFollowReloadDone)
 	key := keptViewKey{profileID: view.ProfileID, name: view.Name}
-	files, err := d.followedFiles(ctx, view.Follows)
+	files, err := d.followedFiles(view.Follows)
 	pausepoint.At(pausepoint.ViewFollowRead)
 	now, stillFollowing, checkErr := d.noteFollowRefusalIfFollowing(key, view.Follows, err)
 	if checkErr != nil {
@@ -236,7 +237,7 @@ func (d *Daemon) reloadFollowed(ctx context.Context, view store.KeptView) (int, 
 		saved := store.ViewVersion{Note: "from " + view.Follows, SavedAt: time.Now()}
 		version, err := d.store.SaveFollowedViewVersion(view.ProfileID, view.Name, view.Version, view.Follows, viewMachine(files, view.MachineID, d.machineFor("").ID()), saved, files)
 		if errors.Is(err, store.ErrStaleView) {
-			files, err = d.followedFiles(ctx, view.Follows)
+			files, err = d.followedFiles(view.Follows)
 			now, stillFollowing, checkErr := d.noteFollowRefusalIfFollowing(key, view.Follows, err)
 			if checkErr != nil {
 				return view.Version, false, checkErr
@@ -260,7 +261,7 @@ func (d *Daemon) reloadFollowed(ctx context.Context, view store.KeptView) (int, 
 	}
 }
 
-func (d *Daemon) followedFiles(ctx context.Context, folder string) (views.Files, error) {
+func (d *Daemon) followedFiles(folder string) (views.Files, error) {
 	info, err := os.Stat(folder)
 	if err != nil {
 		return nil, err
@@ -268,11 +269,15 @@ func (d *Daemon) followedFiles(ctx context.Context, folder string) (views.Files,
 	if !info.IsDir() {
 		return nil, command.Refuse(command.CodeHasProblems, "%s is not a folder", folder)
 	}
+	d.viewFollows.mu.Lock()
+	watcher := d.viewFollows.watchers[folder]
+	d.viewFollows.mu.Unlock()
 	viewFile := filepath.Join(folder, views.ViewFile)
 	if fileInfo, err := os.Stat(viewFile); err == nil && fileInfo.IsDir() {
+		watcher.SetFiles(nil)
 		return nil, command.Refuse(command.CodeHasProblems, "%s is a folder, not a file", viewFile)
 	}
-	read, err := d.readViewFolder(ctx, protocol.ViewFolderReadMessage{Cmd: protocol.CmdViewFolderRead, Path: viewFile})
+	read, err := d.readViewFiles(viewFile, watcher)
 	if err != nil {
 		return nil, err
 	}
@@ -449,14 +454,14 @@ func (d *Daemon) runViewFollow(ctx context.Context, c command.Caller, a command.
 	if err != nil {
 		return nil, err
 	}
-	if _, err := d.followedFiles(ctx, folder); err != nil {
+	if _, err := d.followedFiles(folder); err != nil {
 		return nil, refusedView(err)
 	}
 	if err := d.store.SetViewFollows(profile.ID, view.name, folder); err != nil {
 		return nil, err
 	}
 	d.unwatchUnfollowedFolders()
-	d.watchFollowedFolder(folder)
+	d.watchFollowedFolder(folder, nil)
 	kept := *view.kept
 	kept.Follows = folder
 	version, _, err := d.reloadFollowed(ctx, kept)

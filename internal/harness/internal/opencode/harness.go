@@ -100,6 +100,7 @@ func (a adapter) Models(ctx context.Context, profile string) (harness.Models, er
 		return harness.Models{}, err
 	}
 	defer release()
+	a.r.warm(ctx, a.r.server(profile), at)
 	return listModels(ctx, at)
 }
 

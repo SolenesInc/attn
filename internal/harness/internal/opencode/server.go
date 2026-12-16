@@ -78,6 +78,7 @@ type server struct {
 	mu       sync.Mutex
 	at       endpoint
 	gen      uint64
+	warmed   chan struct{}
 	unfollow context.CancelCauseFunc
 	calls    int
 }
@@ -124,7 +125,8 @@ func (s *server) isCurrentGen(gen uint64) bool {
 	return s.gen == gen
 }
 
-func (s *server) stopFollowerLocked(cause error) {
+func (s *server) resetGenerationLocked(cause error) {
+	s.warmed = nil
 	if s.unfollow != nil {
 		s.unfollow(cause)
 		s.unfollow = nil
@@ -134,14 +136,14 @@ func (s *server) stopFollowerLocked(cause error) {
 func (s *server) clear(cause error) {
 	s.mu.Lock()
 	s.at = endpoint{}
-	s.stopFollowerLocked(cause)
+	s.resetGenerationLocked(cause)
 	s.mu.Unlock()
 }
 
 func (r *runtime) connected(s *server, at endpoint) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.stopFollowerLocked(errServerReplaced)
+	s.resetGenerationLocked(errServerReplaced)
 	s.gen++
 	gen := s.gen
 	s.at = at
@@ -520,7 +522,6 @@ func (r *runtime) await(ctx context.Context, s *server) (endpoint, error) {
 			if err = verify(ctx, at); err == nil {
 				r.connected(s, at)
 				r.sweep(ctx, s, at)
-				r.warm(ctx, at)
 				return at, nil
 			}
 		}
@@ -549,10 +550,28 @@ func (r *runtime) sweep(ctx context.Context, s *server, at endpoint) {
 	}
 }
 
-func (r *runtime) warm(ctx context.Context, at endpoint) {
-	deadline := time.Now().Add(serverWarmLimit)
+func (r *runtime) warm(ctx context.Context, s *server, at endpoint) {
+	s.mu.Lock()
+	if s.at != at {
+		s.mu.Unlock()
+		return
+	}
+	if warmed := s.warmed; warmed != nil {
+		s.mu.Unlock()
+		select {
+		case <-ctx.Done():
+		case <-warmed:
+		}
+		return
+	}
+	s.warmed = make(chan struct{})
+	defer close(s.warmed)
+	s.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(ctx, serverWarmLimit)
+	defer cancel()
 	listed, since := 0, time.Now()
-	for time.Now().Before(deadline) && ctx.Err() == nil {
+	for ctx.Err() == nil {
 		models, err := at.models(ctx)
 		if err != nil {
 			return

@@ -12,6 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/stepclock"
+	"github.com/victorarias/attn/internal/views"
 )
 
 const maxFsWatchers = 16
@@ -238,8 +239,8 @@ func openFsWatch(clock *stepclock.Clock, root, onlyFile string, changed func([]s
 	return notebook.NewFileWatcher(clock, filepath.Join(root, onlyFile), changed)
 }
 
-func openFolderWatch(clock *stepclock.Clock, folder string, changed func([]string), failed func(error)) *notebook.Watcher {
-	return notebook.NewFolderWatcher(clock, folder, fsdoc.CleanPath, changed, failed)
+func openFolderWatch(clock *stepclock.Clock, folder string, changed func(), failed func(error)) *notebook.FolderWatcher {
+	return notebook.NewFolderWatcher(clock, folder, views.ViewFile, changed, failed)
 }
 
 func (d *Daemon) ensureNotebookWatcher(root string) {

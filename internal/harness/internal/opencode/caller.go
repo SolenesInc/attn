@@ -54,15 +54,31 @@ func (a adapter) ResolveCaller(caller string) (harness.SessionID, harness.Termin
 }
 
 func (r *runtime) caller(profile, conversation string) (harness.SessionID, harness.TerminalID) {
-	at, ok := r.server(profile).endpoint()
-	if !ok || conversation == "" {
+	if conversation == "" {
 		return "", ""
 	}
-	root, err := rootOf(context.Background(), at, conversation, map[string]string{})
+	session, view := r.localCaller(profile, conversation)
+	if session != "" {
+		return session, view
+	}
+	at, ok := r.server(profile).endpoint()
+	if !ok {
+		return "", ""
+	}
+	ctx, cancel := context.WithTimeout(r.host.Life().Context(), serverCallLimit)
+	defer cancel()
+	_, err := rootOf(ctx, at, conversation, nil, func(parent string) bool {
+		session, view = r.localCaller(profile, parent)
+		return session != ""
+	})
 	if err != nil {
 		r.host.Logf("opencode: find the conversation a tool call of %s in profile %s runs under: %v", conversation, profileLabel(profile), err)
 		return "", ""
 	}
+	return session, view
+}
+
+func (r *runtime) localCaller(profile, root string) (harness.SessionID, harness.TerminalID) {
 	view := r.showing(profile, root)
 	if view != "" {
 		if s, ok := r.host.Sessions().Showing(view); ok && r.launched(s) {

@@ -555,3 +555,41 @@ func TestRenamingAFollowedViewReturnsItsReloadedVersion(t *testing.T) {
 		t.Fatalf("view rename answered version %d, want 2 after reloading followed folder", renamed.Version)
 	}
 }
+
+func TestViewFollowWatchesOnlyTheFilesNamedByTheCurrentView(t *testing.T) {
+	w := newFsWorld(t)
+	folder := fsDir(t, "project")
+	writeFollowed(t, folder, "Original")
+	writeViewFolder(t, filepath.Join(folder, "build"), map[string]string{"out.txt": "old"})
+	tile := followInATile(t, w, folder)
+	tile.shows("Original")
+	done := w.PassesOf(pausepoint.ViewFollowReloadDone)
+	observer := pickerApp(w)
+	fsMustWatch(t, observer, folder)
+	for _, name := range []string{"README.md", "build/out.txt"} {
+		fsWriteFile(t, filepath.Join(folder, name), []byte("unrelated"))
+		fsAwaitChanged(observer, func(m protocol.FsChangedMessage) bool {
+			return m.Root == folder && slices.Contains(m.Paths, name)
+		})
+	}
+	select {
+	case <-done:
+		t.Fatal("an unrelated edit reloaded the followed view")
+	default:
+	}
+
+	checkRows := func(file, name string) {
+		t.Helper()
+		rows := `[{"name":"` + name + `"}]`
+		fsWriteFile(t, filepath.Join(folder, file), []byte(rows))
+		testworld.Await(tile.app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+			return m.TileID == tile.tile && m.View != nil && viewValues(m.View)[file] == rows
+		})
+	}
+	checkRows("rows.json", "edited")
+	const next = "data/next.json"
+	writeViewFolder(t, folder, map[string]string{"view.md": strings.ReplaceAll(followedViewText("Nested"), "rows.json", next)})
+	tile.shows("Nested")
+	checkRows(next, "created")
+	checkRows(next, "changed")
+}

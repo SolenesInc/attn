@@ -3,52 +3,94 @@ package notebook
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/victorarias/attn/internal/stepclock"
 )
 
-func NewFolderWatcher(clock *stepclock.Clock, folder string, cleanPath func(string) (string, error), onChange func(paths []string), report func(error)) *Watcher {
+type FolderWatcher struct {
+	watcher *Watcher
+	backend *folderBackend
+}
+
+func NewFolderWatcher(clock *stepclock.Clock, folder, mainFile string, onChange func(), report func(error)) *FolderWatcher {
 	clean := filepath.Clean(folder)
-	backend := &folderBackend{
-		folder: clean, report: report,
-		changes: make(chan treeEvent), done: make(chan struct{}), stopped: make(chan struct{}),
+	b := &folderBackend{
+		folder: clean, main: filepath.Join(clean, mainFile), report: report,
+		changes: make(chan treeEvent), done: make(chan struct{}),
 	}
-	backend.arm()
-	go backend.loop()
-	return startWatcher(clock, clean, "", cleanPath, onChange, backend)
+	b.setFiles(nil)
+	w := startWatcher(clock, clean, mainFile, nil, func([]string) { onChange() }, b)
+	return &FolderWatcher{watcher: w, backend: b}
+}
+
+func (w *FolderWatcher) SetFiles(files []string) {
+	if w != nil {
+		w.backend.setFiles(files)
+	}
+}
+
+func (w *FolderWatcher) Close() error {
+	if w == nil {
+		return nil
+	}
+	return w.watcher.Close()
 }
 
 type folderBackend struct {
-	folder    string
-	report    func(error)
-	changes   chan treeEvent
-	done      chan struct{}
-	stopped   chan struct{}
-	closeOnce sync.Once
+	folder  string
+	main    string
+	report  func(error)
+	changes chan treeEvent
+	done    chan struct{}
+	wg      sync.WaitGroup
 
-	atPath   entryWatch
-	atTarget entryWatch
-	tree     treeBackend
+	mu      sync.Mutex
+	files   []string
+	watches map[string]treeBackend
+	entries map[string]bool
 }
 
-type entryWatch struct {
-	entry   string
-	backend treeBackend
+func (b *folderBackend) setFiles(files []string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	select {
+	case <-b.done:
+		return
+	default:
+	}
+	if b.watches != nil && slices.Equal(b.files, files) {
+		return
+	}
+	b.files = slices.Clone(files)
+	b.arm()
 }
 
-func watchEntryToward(path string) (entryWatch, error) {
+func (b *folderBackend) watchEntryToward(path string, rearm bool) {
 	for {
 		entry := firstEntryToCreate(path)
-		backend, err := newFileBackend(entry)
-		if entry == firstEntryToCreate(path) {
-			return entryWatch{entry: entry, backend: backend}, err
+		key := fileWatchKey(entry)
+		if b.watches[key] == nil {
+			backend, err := newFileBackend(entry)
+			if entry != firstEntryToCreate(path) {
+				if err == nil {
+					_ = backend.Close()
+				}
+				continue
+			}
+			if err != nil {
+				b.failed(err)
+				return
+			}
+			b.watches[key] = backend
+			b.wg.Go(func() { b.forward(key, filepath.Dir(entry), backend) })
 		}
-		if err == nil {
-			_ = backend.Close()
-		}
+		b.entries[entry] = b.entries[entry] || rearm || entry != path
+		return
 	}
 }
 
@@ -83,35 +125,36 @@ func linkedTarget(path string) (string, bool) {
 	return filepath.Clean(target), true
 }
 
-func (w entryWatch) events() <-chan treeEvent {
-	if w.backend == nil {
-		return nil
-	}
-	return w.backend.events()
-}
-
-func (w entryWatch) concerns(ev treeEvent) bool {
-	path := filepath.Clean(ev.Path)
-	return path == w.entry || path == filepath.Dir(w.entry)
-}
-
-func (w entryWatch) close() {
-	if w.backend != nil {
-		_ = w.backend.Close()
-	}
-}
-
 func (b *folderBackend) arm() {
-	var err error
-	b.atPath, err = watchEntryToward(b.folder)
-	b.failed(err)
+	if b.watches == nil {
+		b.watches = make(map[string]treeBackend)
+	}
+	stale := maps.Clone(b.watches)
+	b.entries = make(map[string]bool)
+	b.watchEntryToward(b.folder, true)
 	if target, linked := linkedTarget(b.folder); linked {
-		b.atTarget, err = watchEntryToward(target)
-		b.failed(err)
+		b.watchEntryToward(target, true)
 	}
 	if isDir(b.folder) {
-		b.tree, err = newTreeBackend(b.folder)
-		b.failed(err)
+		b.watchFile(b.main)
+		for _, file := range b.files {
+			b.watchFile(file)
+		}
+	}
+	for entry := range b.entries {
+		delete(stale, fileWatchKey(entry))
+	}
+	for key, w := range stale {
+		delete(b.watches, key)
+		_ = w.Close()
+	}
+}
+
+func (b *folderBackend) watchFile(file string) {
+	b.watchEntryToward(file, false)
+	if target, linked := linkedTarget(file); linked {
+		b.entries[file] = true
+		b.watchEntryToward(target, false)
 	}
 }
 
@@ -122,62 +165,45 @@ func (b *folderBackend) failed(err error) {
 }
 
 func (b *folderBackend) disarm() {
-	b.atPath.close()
-	b.atTarget.close()
-	if b.tree != nil {
-		_ = b.tree.Close()
+	for _, w := range b.watches {
+		_ = w.Close()
 	}
-	b.atPath, b.atTarget, b.tree = entryWatch{}, entryWatch{}, nil
-}
-
-func (b *folderBackend) rearm() treeEvent {
-	b.disarm()
-	b.arm()
-	return treeEvent{Path: b.folder, IsDir: true, Rescan: true}
+	b.watches = nil
 }
 
 func (b *folderBackend) events() <-chan treeEvent { return b.changes }
 
 func (b *folderBackend) Close() error {
-	b.closeOnce.Do(func() { close(b.done) })
-	<-b.stopped
+	b.mu.Lock()
+	close(b.done)
+	b.disarm()
+	b.mu.Unlock()
+	b.wg.Wait()
+	close(b.changes)
 	return nil
 }
 
-func (b *folderBackend) loop() {
-	defer close(b.stopped)
-	defer close(b.changes)
-	defer b.disarm()
+func (b *folderBackend) forward(key, dir string, backend treeBackend) {
 	for {
-		var tree <-chan treeEvent
-		if b.tree != nil {
-			tree = b.tree.events()
-		}
-		var change treeEvent
-		select {
-		case <-b.done:
+		ev, ok := <-backend.events()
+		b.mu.Lock()
+		if b.watches[key] != backend {
+			b.mu.Unlock()
 			return
-		case ev, ok := <-b.atPath.events():
-			if ok && !b.atPath.concerns(ev) {
-				continue
-			}
-			change = b.rearm()
-		case ev, ok := <-b.atTarget.events():
-			if ok && !b.atTarget.concerns(ev) {
-				continue
-			}
-			change = b.rearm()
-		case ev, ok := <-tree:
-			if ok {
-				change = ev
-			} else {
-				change = b.rearm()
-			}
 		}
-		select {
-		case b.changes <- change:
-		case <-b.done:
-			return
+		rearm, watched := b.entries[ev.Path]
+		if !ok || rearm || ev.Path == dir {
+			b.disarm()
+			b.arm()
+			watched = true
+		}
+		b.mu.Unlock()
+		if watched {
+			select {
+			case b.changes <- treeEvent{Rescan: true}:
+			case <-b.done:
+				return
+			}
 		}
 	}
 }

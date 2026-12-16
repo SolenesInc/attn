@@ -279,7 +279,7 @@ type Daemon struct {
 	notebookStores      map[string]*notebook.Store
 	rootWatcherMu       sync.Mutex
 	fsWatch             func(*stepclock.Clock, string, string, func([]string)) (*notebook.Watcher, error)
-	folderWatch         func(*stepclock.Clock, string, func([]string), func(error)) *notebook.Watcher
+	folderWatch         func(*stepclock.Clock, string, func(), func(error)) *notebook.FolderWatcher
 	clock               *stepclock.Clock
 	vitals              *machinevitals.Sampler
 	processes           *machinevitals.Processes

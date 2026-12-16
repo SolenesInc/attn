@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
@@ -38,13 +39,20 @@ func (d *Daemon) readViewFolder(_ context.Context, msg protocol.ViewFolderReadMe
 	if info, err := os.Stat(viewFile); err == nil && info.IsDir() {
 		viewFile = filepath.Join(viewFile, views.ViewFile)
 	}
+	return d.readViewFiles(viewFile, nil)
+}
+
+func (d *Daemon) readViewFiles(viewFile string, watcher *notebook.FolderWatcher) (protocol.ViewFolder, error) {
 	content, err := readMarkdownFile(viewFile)
 	if err != nil {
+		watcher.SetFiles(nil)
 		return protocol.ViewFolder{}, err
 	}
 	folder := filepath.Dir(viewFile)
 	found := protocol.ViewFolder{Files: protocol.RecordString{views.ViewFile: base64.StdEncoding.EncodeToString([]byte(content))}, Missing: []string{}, Bytes: len(content)}
-	for _, file := range keptViewFiles(folder, content, d.on(setting.ScriptedTilesEnabled)) {
+	files := keptViewFiles(folder, content, d.on(setting.ScriptedTilesEnabled))
+	watcher.SetFiles(files)
+	for _, file := range files {
 		name, _ := filepath.Rel(folder, file)
 		info, err := os.Stat(file)
 		if err != nil || !info.Mode().IsRegular() {

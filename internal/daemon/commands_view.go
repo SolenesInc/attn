@@ -231,7 +231,7 @@ func (d *Daemon) runViewKeep(ctx context.Context, c command.Caller, a command.Vi
 			return nil, err
 		}
 	}
-	folder, _, machineID, err := d.callerViewFolder(ctx, c, "path", a.Path)
+	folder, missing, machineID, err := d.callerViewFolder(ctx, c, "path", a.Path)
 	if err != nil {
 		return nil, err
 	}
@@ -252,7 +252,16 @@ func (d *Daemon) runViewKeep(ctx context.Context, c command.Caller, a command.Vi
 		if err := d.store.SetViewFollows(profile.ID, a.Name, follows); err != nil {
 			return nil, err
 		}
-		d.watchFollowedFolder(follows)
+		var paths []string
+		for name := range folder {
+			if name != views.ViewFile {
+				paths = append(paths, filepath.Join(follows, name))
+			}
+		}
+		for _, name := range missing {
+			paths = append(paths, filepath.Join(follows, name))
+		}
+		d.watchFollowedFolder(follows, paths)
 	}
 	d.evictViewStoreSchema(profile.ID, a.Name)
 	d.noteViewsChanged()

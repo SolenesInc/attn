@@ -370,7 +370,7 @@ func (f *follower) turn(root string) *turn {
 }
 
 func (f *follower) root(ctx context.Context, id string) (string, bool) {
-	root, err := rootOf(ctx, f.at, id, f.parents)
+	root, err := rootOf(ctx, f.at, id, f.parents, nil)
 	if err != nil {
 		f.r.host.Logf("opencode: read conversation %s of profile %s: %v", id, profileLabel(f.s.profile), err)
 		return "", false
@@ -378,7 +378,7 @@ func (f *follower) root(ctx context.Context, id string) (string, bool) {
 	return root, true
 }
 
-func rootOf(ctx context.Context, at endpoint, id string, parents map[string]string) (string, error) {
+func rootOf(ctx context.Context, at endpoint, id string, parents map[string]string, held func(string) bool) (string, error) {
 	for depth := 0; depth <= maxParents; depth++ {
 		parent, known := parents[id]
 		if !known {
@@ -389,10 +389,15 @@ func rootOf(ctx context.Context, at endpoint, id string, parents map[string]stri
 				return "", err
 			}
 			parent = info.ParentID
-			parents[id] = parent
+			if parents != nil {
+				parents[id] = parent
+			}
 		}
 		if parent == "" {
 			return id, nil
+		}
+		if held != nil && held(parent) {
+			return parent, nil
 		}
 		id = parent
 	}
