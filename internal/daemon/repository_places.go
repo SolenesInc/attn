@@ -218,8 +218,9 @@ func (d *Daemon) readRepositories(ctx context.Context, wait bool) ([]protocol.Re
 		}
 		return nil
 	}
+	locations := d.store.GetRecentLocations(recentLocationsTripwire, false)
 	lastUsed := map[string]string{}
-	for _, location := range d.store.GetRecentLocations(recentLocationsTripwire, false) {
+	for _, location := range locations {
 		host := d.machineOnWire(location.Host).ID()
 		for _, path := range []string{location.Path, protocol.Deref(location.RepoRoot)} {
 			if key := host + "\x00" + path; path != "" && location.LastSeen > lastUsed[key] {
@@ -251,6 +252,18 @@ func (d *Daemon) readRepositories(ctx context.Context, wait bool) ([]protocol.Re
 		}
 		if p := place(r, choice.Host); p != nil && choice.DefaultClone != "" {
 			p.DefaultClone = protocol.Ptr(choice.DefaultClone)
+		}
+	}
+	uses := map[string]map[string]int{}
+	for host := range scans {
+		_, uses[host] = d.recentRepositoriesIn(locations, host)
+	}
+	for id, r := range repositories {
+		for i := range r.Places {
+			p := &r.Places[i]
+			if opens, _ := openedClone(id, p.Checkouts, protocol.Deref(p.DefaultClone), uses[p.Machine]); opens != "" {
+				p.Opens = protocol.Ptr(opens)
+			}
 		}
 	}
 	listed := make([]protocol.Repository, 0, len(repositories))

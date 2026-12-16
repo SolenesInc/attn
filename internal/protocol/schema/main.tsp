@@ -4629,6 +4629,7 @@ model RepositoryPlace {
   reach: MachineReach;
   checkouts: RepositoryCheckout[]; // The repository's clones on this machine and their worktrees
   default_clone?: string;
+  opens?: string; // The clone a start on this machine opens: its default clone, else its most used clone
   unanswered?: string; // Why this machine's checkouts are unknown
 }
 

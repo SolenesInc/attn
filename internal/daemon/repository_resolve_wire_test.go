@@ -160,6 +160,33 @@ func TestADelegationByRepositoryLandsInTheCloneItsMachineUses(t *testing.T) {
 	}
 }
 
+func TestRepositoriesReadNamesTheCloneAStartOpensOnEachMachine(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	setSetting(t, app, "repository_resolver_enabled", "true")
+	projects := projectsFolder(t, app)
+	near := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
+	used := cloneAt(t, filepath.Join(projects, "work", "shop"), "git@forge.test:acme/shop.git")
+	w.SetCodexFolderTrust(used, "trusted")
+	w.Spawn(app, fakeagent.Codex, used)
+
+	opens := func(when, want string) {
+		t.Helper()
+		home := repositoryNamed(t, readRepositories(t, app), routedRepository).Places[0]
+		if got := protocol.Deref(home.Opens); got != want {
+			t.Errorf("%s: repositories_read says a start here opens %q; want %q", when, got, want)
+		}
+		if placed := resolveRepository(t, app, routedRepository); placed.Placement == nil || placed.Placement.Path != protocol.Deref(home.Opens) {
+			t.Errorf("%s: repository_resolve places shop at %+v; want the clone repositories_read named, %q", when, placed.Placement, protocol.Deref(home.Opens))
+		}
+	}
+	opens("with "+used+" started in", used)
+
+	home := repositoryNamed(t, readRepositories(t, app), routedRepository).Places[0].Machine
+	requireChoice(t, app, protocol.RepositoryDefaultCloneMessage{Cmd: protocol.CmdRepositoryDefaultClone, Identity: routedRepository, Machine: home, Path: protocol.Ptr(near)})
+	opens("with "+near+" the default clone", near)
+}
+
 func TestADelegationByRepositoryIsRefusedBeforeItIsAcceptedWhenItsMachineCannotListRepositories(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		startFarOutpostWith(t, w, nil, bridge.Handlers{

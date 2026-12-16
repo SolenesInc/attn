@@ -75,6 +75,7 @@ fn place(
         reach: reach.into(),
         checkouts,
         default_clone: None,
+        opens: None,
         unanswered: None,
     }
 }
@@ -116,6 +117,10 @@ fn repositories(choices: &Choices) -> Vec<Repository> {
     ];
     for p in &mut places {
         p.default_clone = choices.defaults.get(&p.machine).cloned();
+        p.opens = p
+            .default_clone
+            .clone()
+            .or_else(|| p.checkouts.first().map(|c| c.path.clone()));
     }
     let uncloned = choices
         .pinned_elsewhere
@@ -153,6 +158,26 @@ fn world_reading(routed: bool, answers_read: bool) -> World {
 /// The world with `here` as this machine's harnesses, when given: then each outpost answers its
 /// catalog with only Claude installed.
 fn world_having(routed: bool, answers_read: bool, here: Option<Vec<Harness>>) -> World {
+    world_recently(
+        routed,
+        answers_read,
+        here,
+        vec![
+            recent(Some(SANDBOX), ATTN, true, 3),
+            recent(None, ATTN, true, 2),
+            recent(None, NOTES, false, 1),
+            recent(Some(SANDBOX), NOTES, false, 0),
+        ],
+    )
+}
+
+/// The world with `recents` as the home's recent locations.
+fn world_recently(
+    routed: bool,
+    answers_read: bool,
+    here: Option<Vec<Harness>>,
+    recents: Vec<RecentLocation>,
+) -> World {
     let mut settings: BTreeMap<String, String> =
         BTreeMap::from([("new_session_agent".into(), "claude".into())]);
     if routed {
@@ -217,16 +242,11 @@ fn world_having(routed: bool, answers_read: bool, here: Option<Vec<Harness>>) ->
         });
     }
     daemon
-        .on("get_recent_locations", |_| {
+        .on("get_recent_locations", move |_| {
             message(RecentLocationsResultMessage {
                 success: true,
                 home_path: Some(HOME.into()),
-                recent_locations: vec![
-                    recent(Some(SANDBOX), ATTN, true, 3),
-                    recent(None, ATTN, true, 2),
-                    recent(None, NOTES, false, 1),
-                    recent(Some(SANDBOX), NOTES, false, 0),
-                ],
+                recent_locations: recents.clone(),
                 ..RecentLocationsResultMessage::new()
             })
         })
@@ -469,6 +489,26 @@ fn a_repository_on_two_machines_is_one_row_with_no_machine_and_enter_routes_it()
         sent[0]["host"]
     );
     assert_eq!(sent[0]["cwd"], "");
+}
+
+#[test]
+fn a_repository_row_is_named_after_the_clone_a_start_opens_not_the_clone_used_last() {
+    let world = world_recently(
+        true,
+        true,
+        None,
+        vec![
+            recent(None, AUTOMATIONS, true, 4),
+            recent(None, ATTN, true, 2),
+        ],
+    );
+
+    let listed = rows(&world);
+    assert_eq!(
+        listed.first().map(|(name, _)| name.as_str()),
+        Some("attn"),
+        "attn-automations was used last, but a start opens ~/projects/attn: {listed:?}"
+    );
 }
 
 #[test]

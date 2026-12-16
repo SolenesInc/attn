@@ -13076,6 +13076,9 @@ type RepositoryPlace struct {
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
+	// Opens corresponds to the JSON schema field "opens".
+	Opens *string `json:"opens,omitempty,omitzero"`
+
 	// Reach corresponds to the JSON schema field "reach".
 	Reach MachineReach `json:"reach"`
 

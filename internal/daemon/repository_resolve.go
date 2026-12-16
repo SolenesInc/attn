@@ -103,8 +103,12 @@ func (d *Daemon) lastScan(host string) *protocol.MachineClones {
 const recentLocationsTripwire = 100000
 
 func (d *Daemon) recentRepositories(host string) ([]string, map[string]int) {
+	return d.recentRepositoriesIn(d.store.GetRecentLocations(recentLocationsTripwire, false), host)
+}
+
+func (d *Daemon) recentRepositoriesIn(locations []*protocol.RecentLocation, host string) ([]string, map[string]int) {
 	paths, uses := []string{}, map[string]int{}
-	for _, location := range d.store.GetRecentLocations(recentLocationsTripwire, false) {
+	for _, location := range locations {
 		if d.machineOnWire(location.Host).ID() != host {
 			continue
 		}
@@ -227,20 +231,6 @@ func (d *Daemon) placeRepository(ctx context.Context, found foundRepository, hos
 	_, uses := d.recentRepositories(host)
 	placement := protocol.RepositoryPlacement{Identity: id.String(), Host: host, Others: []string{}}
 	clones, checkouts := clonesOf(scan, id)
-	useOf := func(path string) int {
-		total := uses[path]
-		for _, checkout := range checkouts {
-			if protocol.Deref(checkout.MainRepo) == path {
-				total += uses[checkout.Path]
-			}
-		}
-		return total
-	}
-	mostUsed := func(paths []string) string {
-		return slices.MinFunc(paths, func(a, b string) int {
-			return cmp.Or(useOf(b)-useOf(a), len(a)-len(b), strings.Compare(a, b))
-		})
-	}
 	others := func(chosen string) []string {
 		rest := []string{}
 		for _, clone := range clones {
@@ -258,36 +248,14 @@ func (d *Daemon) placeRepository(ctx context.Context, found foundRepository, hos
 			}
 		}
 		if len(onBranch) > 0 {
-			placement.Path = mostUsed(onBranch)
+			placement.Path = mostUsed(onBranch, checkouts, uses)
 			placement.Rule = "it has " + want.ReuseBranch + " checked out"
 			placement.Others = others(placement.Path)
 			return placement, nil
 		}
 	}
-	if path := d.repositoryDefaultClone(id, host); path != "" && slices.ContainsFunc(checkouts, func(checkout protocol.RepositoryCheckout) bool { return checkout.Path == path }) {
-		placement.Path, placement.Rule = path, "the default clone"
-		placement.Others = others(path)
-		return placement, nil
-	}
-	if len(clones) > 0 {
-		ownClones := slices.DeleteFunc(slices.Clone(clones), func(path string) bool {
-			return !slices.ContainsFunc(checkouts, func(checkout protocol.RepositoryCheckout) bool {
-				return checkout.Path == path && holdsAsOrigin(checkout, id)
-			})
-		})
-		candidates := ownClones
-		if len(candidates) == 0 {
-			candidates = clones
-		}
-		placement.Path = mostUsed(candidates)
-		placement.Rule = "the only clone"
-		if len(candidates) > 1 {
-			placement.Rule = fmt.Sprintf("the most used of %d clones", len(candidates))
-		}
-		if len(ownClones) == 0 {
-			placement.Rule = "its remote names " + id.String()
-		}
-		placement.Others = others(placement.Path)
+	if path, rule := openedClone(id, checkouts, d.repositoryDefaultClone(id, host), uses); path != "" {
+		placement.Path, placement.Rule, placement.Others = path, rule, others(path)
 		return placement, nil
 	}
 	if path, renamedFrom := d.renamedClone(ctx, id, scan); path != "" {
@@ -325,6 +293,51 @@ func clonesOf(scan protocol.RepositoryScan, id git.Identity) ([]string, []protoc
 		}
 	}
 	return clones, checkouts
+}
+
+// openedClone is the clone of id that a start on a machine opens when no branch chooses one, and why: the machine's
+// default clone while its checkouts list it, else the most used clone that holds id as its origin, else the most used
+// that holds id at all. checkouts are the machine's checkouts that hold id; uses counts the starts in each folder.
+// Empty when the machine has no clone of id.
+func openedClone(id git.Identity, checkouts []protocol.RepositoryCheckout, defaultClone string, uses map[string]int) (string, string) {
+	if defaultClone != "" && slices.ContainsFunc(checkouts, func(checkout protocol.RepositoryCheckout) bool { return checkout.Path == defaultClone }) {
+		return defaultClone, "the default clone"
+	}
+	clones, ownClones := []string{}, []string{}
+	for _, checkout := range checkouts {
+		if checkout.MainRepo != nil {
+			continue
+		}
+		clones = append(clones, checkout.Path)
+		if holdsAsOrigin(checkout, id) {
+			ownClones = append(ownClones, checkout.Path)
+		}
+	}
+	switch {
+	case len(clones) == 0:
+		return "", ""
+	case len(ownClones) == 0:
+		return mostUsed(clones, checkouts, uses), "its remote names " + id.String()
+	case len(ownClones) == 1:
+		return ownClones[0], "the only clone"
+	}
+	return mostUsed(ownClones, checkouts, uses), fmt.Sprintf("the most used of %d clones", len(ownClones))
+}
+
+// mostUsed is the path of paths with the most starts in it and its worktrees, then the shortest.
+func mostUsed(paths []string, checkouts []protocol.RepositoryCheckout, uses map[string]int) string {
+	useOf := func(path string) int {
+		total := uses[path]
+		for _, checkout := range checkouts {
+			if protocol.Deref(checkout.MainRepo) == path {
+				total += uses[checkout.Path]
+			}
+		}
+		return total
+	}
+	return slices.MinFunc(paths, func(a, b string) int {
+		return cmp.Or(useOf(b)-useOf(a), len(a)-len(b), strings.Compare(a, b))
+	})
 }
 
 // identitiesOf are the repositories a checkout holds: its origin's, then its other remotes'.

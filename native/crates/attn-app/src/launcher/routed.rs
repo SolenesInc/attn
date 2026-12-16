@@ -360,43 +360,34 @@ fn offerable(text: &str, known: &[Repository]) -> Option<String> {
 }
 
 /// What a repository's row is called: the folder of the clone named by the text, else of the clone
-/// used last, else the repository's name.
-fn shown_name(
-    repository: &Repository,
-    needle: &str,
-    recents: &[RecentLocation],
-    outposts: &[attn_protocol::OutpostInfo],
-) -> String {
-    let clones = repository
-        .places
-        .iter()
-        .flat_map(|p| {
-            let host = spot_of(p, outposts).host;
-            p.checkouts
-                .iter()
-                .filter(|c| c.main_repo.is_none())
-                .map(move |c| (host.clone(), c.path.clone()))
-        })
-        .collect::<Vec<_>>();
+/// a start opens on the machine it is pinned to or, unpinned, on the first machine that has one,
+/// else the repository's name.
+fn shown_name(repository: &Repository, needle: &str) -> String {
     if !needle.is_empty()
         && !repository.name.to_lowercase().contains(needle)
-        && let Some((_, path)) = clones
+        && let Some(path) = repository
+            .places
             .iter()
-            .find(|(_, path)| paths::basename(path).to_lowercase().contains(needle))
+            .flat_map(|p| &p.checkouts)
+            .filter(|c| c.main_repo.is_none())
+            .map(|c| c.path.as_str())
+            .find(|path| paths::basename(path).to_lowercase().contains(needle))
     {
         return paths::basename(path).to_owned();
     }
-    clones
+    repository
+        .places
         .iter()
-        .max_by_key(|(host, path)| {
-            (
-                last_seen(recents, host, path),
-                std::cmp::Reverse(path.len()),
-            )
+        .filter(|p| {
+            repository
+                .pinned_to
+                .as_ref()
+                .is_none_or(|pin| *pin == p.machine)
         })
+        .find_map(|p| p.opens.as_deref())
         .map_or_else(
             || repository.name.clone(),
-            |(_, path)| paths::basename(path).to_owned(),
+            |path| paths::basename(path).to_owned(),
         )
 }
 
@@ -469,7 +460,7 @@ pub(crate) fn rows(
         return order
             .into_iter()
             .map(|item| match item {
-                Ok(repository) => repository_row(repository, "", machine, recents, outposts),
+                Ok(repository) => repository_row(repository, "", machine),
                 Err(folder) => folder_row(folder),
             })
             .collect();
@@ -515,23 +506,17 @@ pub(crate) fn rows(
     rows.extend(
         repositories
             .into_iter()
-            .map(|r| repository_row(r, &needle, machine, recents, outposts)),
+            .map(|r| repository_row(r, &needle, machine)),
     );
     rows.extend(folders.into_iter().map(folder_row));
     rows
 }
 
-fn repository_row(
-    repository: &Repository,
-    needle: &str,
-    machine: Option<&Machine>,
-    recents: &[RecentLocation],
-    outposts: &[attn_protocol::OutpostInfo],
-) -> Row {
+fn repository_row(repository: &Repository, needle: &str, machine: Option<&Machine>) -> Row {
     Row {
         kind: Kind::Repository,
         path: repository.identity.clone(),
-        name: shown_name(repository, needle, recents, outposts),
+        name: shown_name(repository, needle),
         host: machine.and_then(|m| m.host.clone()),
         repo_root: None,
         last_seen: repository.last_used.clone(),
