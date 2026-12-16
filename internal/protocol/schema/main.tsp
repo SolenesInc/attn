@@ -4427,11 +4427,13 @@ model RepositoryResolveResultMessage {
 }
 
 // Every repository cloned on a machine of the home, once each, for the routed launcher. Asks every reachable machine
-// for its clones at once, and does not wait for one that answers late. Needs repository_resolver_enabled.
+// for its clones at once. Without wait it answers after the routed pick's window and names the machines still listing;
+// with wait it answers once their scans finish. Needs repository_resolver_enabled.
 @extension("x-on", #{ home: true })
 model RepositoriesReadMessage {
   cmd: "repositories_read";
   request_id: string;
+  wait?: boolean; // Answer once every machine's clone scan finished, instead of after the routed pick's window
 }
 model RepositoriesReadResultMessage {
   event: "repositories_read_result";
@@ -4439,6 +4441,7 @@ model RepositoriesReadResultMessage {
   success: boolean;
   error?: string;
   repositories: Repository[]; // The most recently used first, then by identity
+  listing?: string[]; // Names of the machines whose clone scan was still running; a read with wait waits for them
 }
 model Repository {
   identity: string; // host/owner/name
@@ -4603,6 +4606,13 @@ model MachineReading {
   agents: MachineAgents;
   vitals?: MachineVitals; // Absent when the machine did not answer
   groups: string[]; // The groups the person put this machine in, for delegation routing
+  clones?: MachineClones; // The machine's last clone scan since the home started; absent before its first
+}
+
+model MachineClones {
+  count: int32; // Checkouts the scan listed, worktrees included
+  took_ms: safeint; // From the home's ask to the machine's answer
+  slow: boolean; // Took longer than the launcher waits for a machine's repositories
 }
 
 model MachinesResult {

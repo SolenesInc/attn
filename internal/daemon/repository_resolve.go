@@ -41,7 +41,20 @@ const repositoryScanTripwire = 10 * time.Second
 
 const repositoryScanTimer stepclock.Name = "repository-scan"
 
+// scanMachine is host's clones. A scan already running for host answers every caller that asks while it runs, and it
+// runs to repositoryScanTripwire whether or not they stay, so a machine that answers late is not walked twice.
 func (d *Daemon) scanMachine(ctx context.Context, host string) (protocol.RepositoryScan, error) {
+	return d.repositoryScans().Do(ctx, host, func(ctx context.Context) (protocol.RepositoryScan, error) {
+		started := d.clock.Now()
+		scan, err := d.askScan(ctx, host)
+		if err == nil {
+			d.recordScan(host, len(scan.Checkouts), d.clock.Now().Sub(started))
+		}
+		return scan, err
+	})
+}
+
+func (d *Daemon) askScan(ctx context.Context, host string) (protocol.RepositoryScan, error) {
 	paths, _ := d.recentRepositories(host)
 	name := d.repositoryMachineName(host)
 	expired := fmt.Errorf("%s did not answer repository_scan within %s", name, repositoryScanTripwire)
@@ -57,6 +70,33 @@ func (d *Daemon) scanMachine(ctx context.Context, host string) (protocol.Reposit
 		return scan, fmt.Errorf("list the repositories on %s: %w", name, err)
 	}
 	return scan, nil
+}
+
+func (d *Daemon) repositoryScans() *sharedCalls[string, protocol.RepositoryScan] {
+	d.repositoryScanMu.Lock()
+	defer d.repositoryScanMu.Unlock()
+	if d.scanningRepositories == nil {
+		d.scanningRepositories = newDetachedSharedCalls[string, protocol.RepositoryScan](&d.life, "repositoryScan")
+	}
+	return d.scanningRepositories
+}
+
+func (d *Daemon) recordScan(host string, count int, took time.Duration) {
+	d.repositoryScanMu.Lock()
+	defer d.repositoryScanMu.Unlock()
+	if d.lastScans == nil {
+		d.lastScans = map[string]protocol.MachineClones{}
+	}
+	d.lastScans[host] = protocol.MachineClones{Count: count, TookMs: int(took.Milliseconds()), Slow: took > routedPickWithin}
+}
+
+func (d *Daemon) lastScan(host string) *protocol.MachineClones {
+	d.repositoryScanMu.Lock()
+	defer d.repositoryScanMu.Unlock()
+	if scan, ok := d.lastScans[host]; ok {
+		return &scan
+	}
+	return nil
 }
 
 // The home held 60 recent locations across two machines in 2026-11 (plot s-99kvcf F5).

@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/google/uuid"
 	"golang.org/x/crypto/ssh"
@@ -32,6 +33,8 @@ type routedOutpost struct {
 	strained  atomic.Bool
 	stalled   atomic.Bool
 	scanLate  atomic.Bool
+	scanTakes atomic.Int64
+	scans     atomic.Int32
 	hasClaude atomic.Bool
 	clones    atomic.Pointer[[]protocol.RepositoryCheckout]
 	catalogs  chan protocol.AgentCatalogMessage
@@ -80,6 +83,12 @@ func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable b
 					}
 					return protocol.AgentCatalogResult{Machine: "far", Harnesses: harnesses}, nil
 				case protocol.CmdRepositoryScan:
+					o.scans.Add(1)
+					select {
+					case <-time.After(time.Duration(o.scanTakes.Load())):
+					case <-ctx.Done():
+						return nil, ctx.Err()
+					}
 					if o.scanLate.Load() {
 						<-ctx.Done()
 						return nil, ctx.Err()
@@ -377,13 +386,18 @@ func requireChoice[M any](t *testing.T, app *testworld.Peer, msg M) {
 
 func readRepositories(t *testing.T, app *testworld.Peer) []protocol.Repository {
 	t.Helper()
+	return readRepositoriesWaiting(t, app, false).Repositories
+}
+
+func readRepositoriesWaiting(t *testing.T, app *testworld.Peer, wait bool) protocol.RepositoriesReadResultMessage {
+	t.Helper()
 	id := uuid.NewString()
-	result := testworld.Request(app, protocol.RepositoriesReadMessage{Cmd: protocol.CmdRepositoriesRead, RequestID: id},
+	result := testworld.Request(app, protocol.RepositoriesReadMessage{Cmd: protocol.CmdRepositoriesRead, RequestID: id, Wait: protocol.Ptr(wait)},
 		protocol.EventRepositoriesReadResult, func(r protocol.RepositoriesReadResultMessage) bool { return r.RequestID == id })
 	if !result.Success {
 		t.Fatalf("repositories_read failed: %s", protocol.Deref(result.Error))
 	}
-	return result.Repositories
+	return result
 }
 
 func repositoryNamed(t *testing.T, repositories []protocol.Repository, identity string) protocol.Repository {
@@ -438,6 +452,51 @@ func TestRepositoriesReadListsEachRepositoryOnceWithEveryMachineAsAPlace(t *test
 		o.stalled.Store(true)
 		if far := placeOn(repositoryNamed(t, readRepositories(t, app), routedRepository), o.id); far.Unanswered == nil || len(far.Checkouts) != 0 {
 			t.Errorf("shop on a far that does not answer = %+v; want its clones unknown, with why", far)
+		}
+	})
+}
+
+func TestAMachineThatListsItsClonesLateIsNamedThenItsRepositoriesArriveWithoutASecondScan(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app := w.App()
+		resolverOn(t, app)
+		setSetting(t, app, "machines_enabled", "true")
+		o := startRoutedOutpost(t, w, app, true)
+		o.holds("/far/projects/shop")
+		o.scanTakes.Store(int64(3 * time.Second))
+
+		first := readRepositoriesWaiting(t, app, false)
+		if !slices.Equal(first.Listing, []string{"far"}) {
+			t.Errorf("repositories_read after 1 s names %v as still listing; want far, whose scan takes 3 s", first.Listing)
+		}
+		for _, r := range first.Repositories {
+			if far := placeOn(r, o.id); protocol.Deref(far.Unanswered) != "still listing its clones" {
+				t.Errorf("%s on far after 1 s = %+v; want its clones unknown while far is still listing them", r.Identity, far)
+			}
+		}
+
+		late := readRepositoriesWaiting(t, app, true)
+		if len(late.Listing) != 0 {
+			t.Errorf("repositories_read with wait names %v as still listing; want none", late.Listing)
+		}
+		if far := placeOn(repositoryNamed(t, late.Repositories, routedRepository), o.id); len(far.Checkouts) != 1 || far.Unanswered != nil {
+			t.Errorf("shop on far once far answered = %+v; want its one clone", far)
+		}
+		if got := o.scans.Load(); got != 1 {
+			t.Errorf("far was asked to scan %d times; want once, the read with wait joining the scan already running", got)
+		}
+
+		id := uuid.NewString()
+		machines := testworld.Request(app, protocol.MachinesReadMessage{Cmd: protocol.CmdMachinesRead, RequestID: id},
+			protocol.EventMachinesReadResult, func(m protocol.MachinesReadResultMessage) bool { return m.RequestID == id })
+		for _, m := range machines.Machines {
+			want := protocol.MachineClones{Count: 1, TookMs: 3000, Slow: true}
+			if m.ID != o.id {
+				continue
+			}
+			if m.Clones == nil || *m.Clones != want {
+				t.Errorf("far's reading lists clones %+v; want %+v", m.Clones, want)
+			}
 		}
 	})
 }

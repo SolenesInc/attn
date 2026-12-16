@@ -134,17 +134,18 @@ func askMachines[T any](d *Daemon, ctx context.Context, readings []protocol.Mach
 }
 
 // scanAnswering asks every machine of readings that can answer for its clones at once. Its result waits for the
-// scans and holds each one that answered before ctx ended.
-func (d *Daemon) scanAnswering(ctx context.Context, readings []protocol.MachineReading) func() map[string]protocol.RepositoryScan {
+// scans and holds each answer that came before ctx ended, and the machines whose scan was still running then.
+func (d *Daemon) scanAnswering(ctx context.Context, readings []protocol.MachineReading) func() (map[string]machineAnswer[protocol.RepositoryScan], []string) {
 	asked := askMachines(d, ctx, readings, "repositoryScan", d.scanMachine)
-	return func() map[string]protocol.RepositoryScan {
-		scans := map[string]protocol.RepositoryScan{}
-		for host, scan := range asked() {
-			if scan.err == nil {
-				scans[host] = scan.value
+	return func() (map[string]machineAnswer[protocol.RepositoryScan], []string) {
+		answers := asked()
+		listing := []string{}
+		for _, reading := range readings {
+			if _, answered := answers[reading.ID]; !answered && (reading.Reach == protocol.MachineReachHere || reading.Reach == protocol.MachineReachReachable) {
+				listing = append(listing, reading.ID)
 			}
 		}
-		return scans
+		return answers, listing
 	}
 }
 

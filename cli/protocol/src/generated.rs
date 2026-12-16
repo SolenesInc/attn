@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "378bd1c7dd37";
+pub const PROTOCOL_VERSION: &str = "67294f125e2b";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -8907,6 +8907,12 @@ pub struct MachineCapacity {
     pub os: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineClones {
+    pub count: i64,
+    pub slow: bool,
+    pub took_ms: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MachineDisk {
     pub free: i64,
     pub path: String,
@@ -9008,6 +9014,8 @@ pub type MachineReach = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MachineReading {
     pub agents: MachineAgents,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clones: Option<MachineClones>,
     #[serde(deserialize_with = "null_as_default")]
     pub groups: Vec<String>,
     pub health: MachineHealth,
@@ -11553,6 +11561,8 @@ impl ReposUpdatedMessage {
 pub struct RepositoriesReadMessage {
     pub cmd: String,
     pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait: Option<bool>,
 }
 
 impl RepositoriesReadMessage {
@@ -11569,6 +11579,8 @@ pub struct RepositoriesReadResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listing: Option<Vec<String>>,
     #[serde(deserialize_with = "null_as_default")]
     pub repositories: Vec<Repository>,
     pub request_id: String,

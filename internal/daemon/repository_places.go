@@ -146,34 +146,57 @@ func repositoryChoiceResult(requestID string, err error) *protocol.RepositoryCho
 
 func (d *Daemon) handleRepositoriesRead(client *wsClient, msg *protocol.RepositoriesReadMessage) {
 	result := protocol.RepositoriesReadResultMessage{Event: protocol.EventRepositoriesReadResult, RequestID: msg.RequestID, Repositories: []protocol.Repository{}}
-	repositories, err := d.readRepositories(d.life.Context())
+	repositories, listing, err := d.readRepositories(d.life.Context(), protocol.Deref(msg.Wait))
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
 	} else {
-		result.Success, result.Repositories = true, repositories
+		result.Success, result.Repositories, result.Listing = true, repositories, listing
 	}
 	d.sendToClient(client, &result)
 }
 
 // readRepositories lists every repository a machine of the home holds or the person chose a place for, once each,
-// with every machine as a place for it (D25). A machine whose clones have not answered within routedPickWithin is a
-// place whose checkouts are unknown.
-func (d *Daemon) readRepositories(ctx context.Context) ([]protocol.Repository, error) {
+// with every machine as a place for it (D25), and names the machines still listing their clones. Unless wait, a
+// machine whose clones have not answered within routedPickWithin is a place whose checkouts are unknown.
+func (d *Daemon) readRepositories(ctx context.Context, wait bool) ([]protocol.Repository, []string, error) {
 	if err := d.requireRepositoryResolver(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	readings, err := d.machineReadings()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	choices, err := d.store.RepositoryChoices()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	ctx, stop := d.answeringWithin(ctx, routedPickTimer, routedPickWithin)
-	defer stop()
-	scans := d.scanAnswering(ctx, readings)()
-	unanswered := context.Cause(ctx)
+	if !wait {
+		var stop func()
+		ctx, stop = d.answeringWithin(ctx, routedPickTimer, routedPickWithin)
+		defer stop()
+	}
+	answers, listingIDs := d.scanAnswering(ctx, readings)()
+	scans := map[string]protocol.RepositoryScan{}
+	for host, answer := range answers {
+		if answer.err == nil {
+			scans[host] = answer.value
+		}
+	}
+	listing := []string{}
+	for _, reading := range readings {
+		if slices.Contains(listingIDs, reading.ID) {
+			listing = append(listing, reading.Name)
+		}
+	}
+	unanswered := func(reading protocol.MachineReading) *string {
+		if _, answered := scans[reading.ID]; answered {
+			return nil
+		}
+		if slices.Contains(listingIDs, reading.ID) {
+			return protocol.Ptr("still listing its clones")
+		}
+		return protocol.Ptr(cmp.Or(unansweredReason[reading.Reach], errorText(answers[reading.ID].err), "its clones could not be listed"))
+	}
 
 	repositories := map[git.Identity]*protocol.Repository{}
 	repository := func(id git.Identity) *protocol.Repository {
@@ -182,10 +205,7 @@ func (d *Daemon) readRepositories(ctx context.Context) ([]protocol.Repository, e
 		}
 		r := &protocol.Repository{Identity: id.String(), Name: id.Name, Places: make([]protocol.RepositoryPlace, len(readings))}
 		for i, reading := range readings {
-			r.Places[i] = protocol.RepositoryPlace{Machine: reading.ID, Name: reading.Name, Reach: reading.Reach, Checkouts: []protocol.RepositoryCheckout{}}
-			if _, answered := scans[reading.ID]; !answered {
-				r.Places[i].Unanswered = protocol.Ptr(cmp.Or(unansweredReason[reading.Reach], errorText(unanswered), "its clones could not be listed"))
-			}
+			r.Places[i] = protocol.RepositoryPlace{Machine: reading.ID, Name: reading.Name, Reach: reading.Reach, Checkouts: []protocol.RepositoryCheckout{}, Unanswered: unanswered(reading)}
 		}
 		repositories[id] = r
 		return r
@@ -240,7 +260,7 @@ func (d *Daemon) readRepositories(ctx context.Context) ([]protocol.Repository, e
 	slices.SortFunc(listed, func(a, b protocol.Repository) int {
 		return cmp.Or(strings.Compare(protocol.Deref(b.LastUsed), protocol.Deref(a.LastUsed)), strings.Compare(a.Identity, b.Identity))
 	})
-	return listed, nil
+	return listed, listing, nil
 }
 
 func errorText(err error) string {

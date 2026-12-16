@@ -173,6 +173,9 @@ type Daemon struct {
 	debugLogging            bool
 	ghRegistry              *github.ClientRegistry
 	repositoryIndex         git.CloneIndex
+	repositoryScanMu        sync.Mutex
+	scanningRepositories    *sharedCalls[string, protocol.RepositoryScan]
+	lastScans               map[string]protocol.MachineClones
 	reopenGitMu             sync.Mutex
 	returningWorktrees      *sharedCalls[protocol.SessionID, protocol.ReopenWorktreeResult]
 	reopenBranches          *sharedCalls[reopenBranchKey, branchInspection]

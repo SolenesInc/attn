@@ -9993,6 +9993,17 @@ type MachineCapacity struct {
 	Os string `json:"os"`
 }
 
+type MachineClones struct {
+	// Count corresponds to the JSON schema field "count".
+	Count int `json:"count"`
+
+	// Slow corresponds to the JSON schema field "slow".
+	Slow bool `json:"slow"`
+
+	// TookMs corresponds to the JSON schema field "took_ms".
+	TookMs int `json:"took_ms"`
+}
+
 type MachineDisk struct {
 	// Free corresponds to the JSON schema field "free".
 	Free int `json:"free"`
@@ -10151,6 +10162,9 @@ const MachineReachUnreachable MachineReach = "unreachable"
 type MachineReading struct {
 	// Agents corresponds to the JSON schema field "agents".
 	Agents MachineAgents `json:"agents"`
+
+	// Clones corresponds to the JSON schema field "clones".
+	Clones *MachineClones `json:"clones,omitempty,omitzero"`
 
 	// Groups corresponds to the JSON schema field "groups".
 	Groups []string `json:"groups"`
@@ -12891,6 +12905,9 @@ type RepositoriesReadMessage struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// Wait corresponds to the JSON schema field "wait".
+	Wait *bool `json:"wait,omitempty,omitzero"`
 }
 
 type RepositoriesReadResultMessage struct {
@@ -12899,6 +12916,9 @@ type RepositoriesReadResultMessage struct {
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+
+	// Listing corresponds to the JSON schema field "listing".
+	Listing []string `json:"listing,omitempty,omitzero"`
 
 	// Repositories corresponds to the JSON schema field "repositories".
 	Repositories []Repository `json:"repositories"`
