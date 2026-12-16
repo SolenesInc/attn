@@ -26,9 +26,9 @@ func TestLedgerRecreatesAnOutpostWorktreeAndContinuesItsConversationAndCost(t *t
 		remoteOnly bool
 		seedFolder string
 	}{
-		{"stale local worktree", protocol.SessionReopenActionRecreateWorktreeAndReopen, false, ""},
+		{"stale local worktree", protocol.SessionReopenActionReopen, false, ""},
 		{"branch on archive remote", protocol.SessionReopenActionFetchRecreateAndReopen, true, ""},
-		{"a seed's nested folder", protocol.SessionReopenActionRecreateWorktreeAndReopen, false, "subdir"},
+		{"a seed's nested folder", protocol.SessionReopenActionReopen, false, "subdir"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			home := testworld.NewStack(t)
