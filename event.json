@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "review-main P0: An ad frame can replace the whole browser-tile page without a click: the new-window delegate loads a script-clicked _blank link in the top view",
+  "at": "2026-12-16T19:13:06.681Z",
+  "detail": "Commit dcc437d2d (seed s-6sts53), reported by review-main pass 84 reviewer s-qh0qb6 (U13), confirmed by a fresh subagent. P0 by the rubric (security hole); downgrade to P1 if impact is weighed over the rubric: it reads no data and the tile shows the real URL.\n\nnative/crates/attn-app/src/browser/mac.rs:1362 (createWebViewWithConfiguration).\nAn ad frame can replace the whole browser-tile page without a click. Trigger: a frame sandboxed \"allow-scripts allow-popups\" (common for ads), with no allow-top-navigation, creates <a target=_blank href=evil> and calls a.click(). macOS WKWebView allows popups without a gesture by default (attn sets no preference), the script click counts as LinkActivated, and the delegate loads the URL in the top view. Before this commit there was no createWebView delegate, so the frame's new window was dropped.\nWhy: a third-party frame can swap a trusted page for a phishing page.\nEvidence: measured on macOS 26.5.2 with a headless WKWebView applying the delegate's rule.\nFix: set config.preferences().setJavaScriptCanOpenWindowsAutomatically(false) in WebKitHost::new. Measured: all frame cases are then blocked, and an agent's click on a _blank link still opens. A window.open with no gesture from the page itself is then blocked too, as in Safari."
+}
