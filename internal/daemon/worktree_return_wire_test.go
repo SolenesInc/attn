@@ -594,34 +594,73 @@ func TestARecoverableSessionWhoseWorktreeWasRemovedIsRevivedInsideItsWorktreeBro
 	}
 }
 
-func TestANewWorktreeCannotTakeTheBranchOrPathOfSavedWork(t *testing.T) {
+func TestANewWorktreeOverSavedWorkPutsItBackOnlyForItsBranchAtItsPath(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	repo := reopenRepoWithOrigin(t)
 	saved := savedNestedSession(t, w.World, app, cli, repo, "feat/held")
-	created := func(name string, msg any) {
+	create := func(msg any) protocol.CreateWorktreeResultMessage {
 		t.Helper()
-		result := testworld.Request(app, msg, protocol.EventCreateWorktreeResult, func(protocol.CreateWorktreeResultMessage) bool { return true })
-		if result.Success || !strings.Contains(protocol.Deref(result.Error), "saved work") {
+		return testworld.Request(app, msg, protocol.EventCreateWorktreeResult, func(protocol.CreateWorktreeResultMessage) bool { return true })
+	}
+	for name, msg := range map[string]any{
+		"the saved branch at another path": protocol.CreateWorktreeFromBranchMessage{
+			Cmd: protocol.CmdCreateWorktreeFromBranch, MainRepo: repo, Branch: "feat/held",
+		},
+		"a new branch at the saved path": protocol.CreateWorktreeMessage{
+			Cmd: protocol.CmdCreateWorktree, MainRepo: repo, Branch: "feat/squatter", Path: protocol.Ptr(saved.worktree), StartingFrom: protocol.Ptr("main"),
+		},
+	} {
+		if result := create(msg); result.Success || !strings.Contains(protocol.Deref(result.Error), "saved work") {
 			t.Errorf("%s answered %+v (%s), want it refused for the saved work", name, result, protocol.Deref(result.Error))
 		}
 		if _, err := os.Stat(saved.worktree); !os.IsNotExist(err) {
 			t.Errorf("%s put something at %s: %v", name, saved.worktree, err)
 		}
 	}
-	created("a worktree of the saved branch", protocol.CreateWorktreeFromBranchMessage{
-		Cmd: protocol.CmdCreateWorktreeFromBranch, MainRepo: repo, Branch: "feat/held",
-	})
-	created("a new branch at the saved path", protocol.CreateWorktreeMessage{
-		Cmd: protocol.CmdCreateWorktree, MainRepo: repo, Branch: "feat/squatter", Path: protocol.Ptr(saved.worktree), StartingFrom: protocol.Ptr("main"),
-	})
 	if refs := savedCheckoutRefs(t, repo); len(refs) != 1 {
 		t.Fatalf("saved checkout refs after the refused creates = %v, want the one saved", refs)
 	}
-	if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)}); err != nil {
-		t.Fatalf("reopen after the refused creates: %v", err)
+
+	result := create(protocol.CreateWorktreeFromBranchMessage{
+		Cmd: protocol.CmdCreateWorktreeFromBranch, MainRepo: repo, Branch: "feat/held", Path: protocol.Ptr(saved.worktree),
+	})
+	if !result.Success || protocol.Deref(result.Path) != saved.worktree {
+		t.Fatalf("the saved branch at the saved path answered %+v (%s), want the saved checkout back at %s", result, protocol.Deref(result.Error), saved.worktree)
 	}
-	if resumed := w.Launched(saved.session); resumed.Cwd != saved.cwd {
-		t.Errorf("resumed in %s, want %s", resumed.Cwd, saved.cwd)
+	if body, err := os.ReadFile(filepath.Join(saved.cwd, "app.txt")); err != nil || string(body) != "first\n" {
+		t.Errorf("web/app.txt came back as %q, %v", body, err)
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 0 {
+		t.Errorf("saved checkout refs after putting it back = %v, want none", refs)
+	}
+}
+
+func TestASavedCheckoutOfADeletedProfilesSessionStaysSaved(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	side := createProfile(app, "Archived")
+	repo := reopenRepoWithOrigin(t)
+	saved := savedNestedSession(t, w.World, w.AppOn(side.ID), cli, repo, "feat/archived")
+	for _, current := range w.AppOn(side.ID).Initial.Profiles {
+		if current.ID == side.ID {
+			side = current
+		}
+	}
+	if deleted := profileRequest(app, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: "archive", ProfileID: side.ID, ExpectedRevision: side.Revision}, "archive"); !deleted.Success {
+		t.Fatalf("delete the profile: %+v", deleted)
+	}
+
+	if verdict := reopenVerdict(t, cli, saved.session); verdict.Reopenable || !verdict.ProfileDeleted {
+		t.Errorf("verdict for a deleted profile's saved session = %+v (%q), want it refused for the deleted profile", verdict, protocol.Deref(verdict.Reason))
+	}
+	if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)}); err == nil {
+		t.Error("a deleted profile's session reopened")
+	}
+	if _, err := os.Stat(saved.worktree); !os.IsNotExist(err) {
+		t.Errorf("the refused reopen put %s back: %v", saved.worktree, err)
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 1 {
+		t.Errorf("saved checkout refs after the refused reopen = %v, want the one saved", refs)
 	}
 }

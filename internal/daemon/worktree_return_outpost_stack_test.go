@@ -84,3 +84,50 @@ func TestMailForATenderWhoseOutpostStallsPuttingItsWorktreeBackStaysQueuedAndArr
 		t.Fatalf("the woken tender reads %+v, want the message once", mail)
 	}
 }
+
+func TestASavedCheckoutOnTheHomeDoesNotDecideAnOutpostSessionAtTheSamePath(t *testing.T) {
+	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	recovered := home.PauseEvery(pausepoint.OutpostRecoveryApplied)
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.Start()
+	recovered.Await()
+	recovered.Release()
+	app, cli := pair.App, home.Client()
+	testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+		return slices.ContainsFunc(m.Outposts, func(row protocol.OutpostInfo) bool {
+			return row.ID == pair.Host && row.Notebook != nil && row.Notebook.State == protocol.OutpostNotebookStateInSync
+		})
+	})
+	shop := newRepo(t, "shop")
+	const branch = "feat-same-path"
+	checkout := shop + "--" + branch
+	runGit(t, shop, "worktree", "add", "-q", "-b", branch, checkout)
+	there := home.Spawn(app, fakeagent.Claude, checkout, func(m *protocol.SpawnSessionMessage) {
+		m.Host = protocol.Ptr(pair.Host)
+	})
+	takeTurn(app, outpost.LaunchedCarrying(app.Terminal(there)), there)
+	here := home.Spawn(app, fakeagent.Claude, checkout)
+	takeTurn(app, home.Launched(here), here)
+	closeSession(t, cli, there, "done there")
+	closeSession(t, cli, here, "done here")
+	awaitClosed(app, there)
+	awaitClosed(app, here)
+	if deleted := deleteThroughAttn(t, app, checkout); !deleted.Success {
+		t.Fatalf("deleting %s on the home: %s", checkout, protocol.Deref(deleted.Error))
+	}
+	if refs := savedCheckoutRefs(t, shop); len(refs) != 1 {
+		t.Fatalf("saved checkout refs after the home's delete = %v, want one", refs)
+	}
+
+	if verdict := reopenVerdict(t, cli, here); !strings.Contains(protocol.Deref(verdict.Warning), "saved") {
+		t.Errorf("the home session's verdict = %+v (%q, %q), want a reopen from the checkout the home saved", verdict, protocol.Deref(verdict.Reason), protocol.Deref(verdict.Warning))
+	}
+	if verdict := reopenVerdict(t, cli, there); !verdict.Reopenable || !strings.Contains(protocol.Deref(verdict.Warning), "from branch "+branch) {
+		t.Errorf("the outpost session's verdict = %+v (%q, %q), want the outpost to put it back from its branch, not from the home's saved checkout",
+			verdict, protocol.Deref(verdict.Reason), protocol.Deref(verdict.Warning))
+	}
+	if refs := savedCheckoutRefs(t, shop); len(refs) != 1 {
+		t.Errorf("saved checkout refs after inspecting both sessions = %v, want the home's still held", refs)
+	}
+}

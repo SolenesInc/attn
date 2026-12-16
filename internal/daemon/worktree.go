@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -108,11 +109,8 @@ func (d *Daemon) resolveWorktreeRepository(ctx context.Context, repo string) (st
 // makeWorktree makes the worktree through the first worktree.create provider that handles it, or
 // else git, and registers it.
 func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest) (string, string, error) {
-	if held, err := d.store.SavedCheckoutsFor(r.mainRepo, r.path(), r.localBranch()); err != nil {
-		return "", "", err
-	} else if len(held) > 0 {
-		return "", "", fmt.Errorf("attn holds saved work of %s on branch %s; reopen the session that used it to put it back, rather than starting a new worktree over it",
-			held[0].Path, held[0].Branch)
+	if path, branch, held, err := d.putBackSavedWorktree(ctx, protection, r); held || err != nil {
+		return path, branch, err
 	}
 	path, branch, handled, err := d.dispatchWorktreeCreateProvider(ctx, r.mainRepo, r.localBranch(), r.from(), r.requestedPath, r.recovering)
 	if err != nil {
@@ -133,6 +131,29 @@ func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupP
 	}
 	d.registerCreatedWorktree(protection, r.mainRepo, path, branch)
 	return path, branch, nil
+}
+
+// putBackSavedWorktree restores the checkout attn saved when the request names its branch at its
+// path, and refuses any other request that would cover saved work.
+func (d *Daemon) putBackSavedWorktree(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest) (string, string, bool, error) {
+	back, err := d.savedReturnFor(r.mainRepo, r.path(), r.localBranch())
+	switch {
+	case err != nil:
+		return "", "", true, err
+	case back.refuse != "":
+		return "", "", true, fmt.Errorf("attn holds saved work there: %s", back.refuse)
+	case back.row == nil:
+		return "", "", false, nil
+	case !r.existing:
+		return "", "", true, fmt.Errorf("attn holds saved work of %s on branch %s; a new branch cannot start over it", back.row.Path, back.row.Branch)
+	}
+	if moved, err := d.checkSavedTip(ctx, *back.row); err != nil || moved != "" {
+		return "", "", true, cmp.Or(err, errors.New(moved))
+	}
+	if err := d.restoreSavedCheckout(protection, *back.row); err != nil {
+		return "", "", true, err
+	}
+	return back.row.Path, back.row.Branch, true, nil
 }
 
 func (d *Daemon) fetchStartingPoint(ctx context.Context, client *git.Client, mainRepo, startingFrom string) {
