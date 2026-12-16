@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A restore that fails partway is reopened as if it had finished; a second session can start during a restore",
+  "at": "2026-12-16T13:44:37.716Z",
+  "detail": "Commit 1b9103781 (seed s-by3b9p), reported by review-main pass 83 reviewer s-wpzyvw, reproduced with a throwaway wire test and re-confirmed by a fresh subagent. No P0: the saved ref is kept in all three findings of this commit.\n\ninternal/daemon/session_reopen.go:153, session_reopen_machine.go:68, worktree_saved.go:240-257.\nTrigger: putting a saved checkout back fails mid-write (disk full; by code also a daemon stop mid-restore), then the user reopens again. The first reopen says it \"did not verify\"; the second succeeds with no warning, because a present directory is never checked against saved_checkouts (the \"restoring\" refusal at worktree_saved.go:186 is only reached when the directory is missing). The agent resumes in a checkout with files truncated or missing, shown by git as modified/deleted, and can commit that. The same gap lets a second session of that worktree start while a restore is still running (from code).\nFix needs: every start in a path (reopen, seed resume, tender mail) refuses while a generation at that root is restoring (or saving with a commit).",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/session_reopen.go",
+    "line": 153
+  },
+  "culprit": "1b9103781ef4c42f2192fc133775c3f52049d8da"
+}
