@@ -957,7 +957,7 @@ fn the_tile_holding_the_keyboard_hears_typed_composed_option_and_pasted_text() {
     );
 
     world.clipboard.set_text("ok 👍");
-    world.gesture(|app| app.press(super::super::terminal_view::paste_key()));
+    world.gesture(|app| app.press("mod+v"));
     world.settle();
     assert!(
         says(&world, "draft [Hi 'éãçåäöok 👍] 1 pastes"),
@@ -977,7 +977,7 @@ fn text_stays_out_of_the_tile_after_escape() {
     typed(&mut world, "x");
     world.gesture(|app| app.runtime.ime(rune::Ime::Commit("é".into())));
     world.clipboard.set_text("p");
-    world.gesture(|app| app.press(super::super::terminal_view::paste_key()));
+    world.gesture(|app| app.press("mod+v"));
     world.settle();
     assert!(
         says(&world, "draft [] 0 pastes"),
