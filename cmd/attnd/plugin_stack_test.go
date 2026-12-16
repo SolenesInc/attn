@@ -239,3 +239,14 @@ func TestPluginCommandsReplaceReloadAndUpdateAHarnessWhileItsSessionTakesInput(t
 	}
 	requireFailure(t, s.Attn("plugin", "update", "sample-harness"), "plugin update: ", "plugin \"sample-harness\" is linked to "+plugin+"; use reload to pick up its changes")
 }
+
+func TestPluginHelpFlags(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t)
+	for _, flag := range []string{"help", "--help", "-h"} {
+		got := s.Attn("plugin", flag)
+		if got.Code != 0 || !strings.Contains(got.Stdout, "usage: attn plugin") {
+			t.Fatalf("attn plugin %s exited %d: stdout=%q stderr=%q", flag, got.Code, got.Stdout, got.Stderr)
+		}
+	}
+}

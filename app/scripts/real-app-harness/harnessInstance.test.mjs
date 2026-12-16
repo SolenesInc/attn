@@ -73,8 +73,10 @@ describe('currentHarnessInstance (one-knob precedence)', () => {
 });
 
 describe('real-app harness production safety', () => {
-  it('detects production from the empty instance, app path, bundle id, or websocket', () => {
+  it('detects production from the empty instance, default alias, app path, bundle id, or websocket', () => {
     assert.equal(isProductionHarnessTarget({ instance: '' }), true);
+    assert.equal(isProductionHarnessTarget({ instance: 'default' }), true);
+    assert.equal(isProductionHarnessTarget({ instance: ' Default ' }), true);
     assert.equal(isProductionHarnessTarget({
       instance: 'dev',
       appPath: path.join(os.homedir(), 'Applications', 'attn.app'),

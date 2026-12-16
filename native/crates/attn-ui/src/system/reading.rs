@@ -1,7 +1,7 @@
 use rune::{Color, TextStyle};
 use rune_kit::MarkdownStyle;
 
-use super::{Space, door};
+use super::door;
 use crate::Tokens;
 
 /// What a run of a document's text is: the family a document is read in, apart from the
@@ -62,29 +62,14 @@ impl Reading {
     }
 }
 
-/// How wide a prose line runs in the editor, matching Read mode's [`crate::blocks::DOCUMENT`].
-pub const WRITTEN_MEASURE: f32 = 640.0;
-
-/// Per-level hanging indent of a list item, matching [`document_style`].
-pub const LIST_INDENT: f32 = Space::S24.pt();
-
-/// Vertical gap between consecutive list items, matching [`document_style`].
-pub const LIST_GAP: f32 = Space::S6.pt();
-
-/// A task ring checkbox's width and height, matching [`document_style`].
+pub const WRITTEN_MEASURE: f32 = crate::blocks::DOCUMENT;
+pub const LIST_INDENT: f32 = door::document::LIST_INDENT;
+pub const LIST_GAP: f32 = door::document::LIST_GAP;
 pub const TASK_BOX: f32 = door::document::CHECKBOX;
-
-/// Horizontal gap between a list marker or task box and its text, matching [`document_style`].
-pub const LIST_MARKER_GAP: f32 = Space::S8.pt();
-
-/// A blockquote's left rail width, matching [`document_style`].
+pub const LIST_MARKER_GAP: f32 = door::document::LIST_MARKER_GAP;
 pub const QUOTE_RAIL: f32 = door::document::RAIL;
-
-/// An alert's left rail width, matching [`document_style`].
 pub const ALERT_RAIL: f32 = door::document::ALERT_RAIL;
-
-/// Padding between a quote or alert rail and its text, matching [`document_style`].
-pub const QUOTE_PAD: f32 = Space::S16.pt();
+pub const QUOTE_PAD: f32 = door::document::QUOTE_PAD;
 
 /// The room before a written line where the marks of the line being written hang: three
 /// heading marks and a space in mono, with room to spare.

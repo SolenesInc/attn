@@ -307,10 +307,10 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
         .heading_margins_collapse(true)
         .list_font(Reading::Item.style())
         .list_marker(t.accent.alpha(0.6))
-        .list(pt(Space::S24), pt(Space::S6))
-        .list_margin(pt(Space::S6), pt(Space::S6))
+        .list(LIST_INDENT, LIST_GAP)
+        .list_margin(LIST_GAP, LIST_GAP)
         .list_markers_outside(true)
-        .list_marker_gap(pt(Space::S8))
+        .list_marker_gap(LIST_MARKER_GAP)
         .link_underline(Color::TRANSPARENT)
         .inline_code_size(Reading::InlineCode.style().size)
         .inline_code_font(1.0, 400.0)
@@ -323,7 +323,7 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
         .code_margin(pt(Space::S16), pt(Space::S16))
         .code_block_text(code.color(Syntax::Variable))
         .syntax_theme(code)
-        .quote(t.accent.alpha(0.5), RAIL, pt(Space::S16), t.text_secondary)
+        .quote(t.accent.alpha(0.5), RAIL, QUOTE_PAD, t.text_secondary)
         .quote_italic(true)
         .quote_margin(pt(Space::S16), pt(Space::S16))
         .rule(t.border.alpha(0.3))
@@ -381,6 +381,10 @@ pub(crate) const RAIL: f32 = 2.0;
 pub(crate) const ALERT_RAIL: f32 = 3.0;
 /// A task's checkbox, as tall as a line of list text is high less its leading.
 pub(crate) const CHECKBOX: f32 = 16.0;
+pub(crate) const LIST_INDENT: f32 = Space::S24.pt();
+pub(crate) const LIST_GAP: f32 = Space::S6.pt();
+pub(crate) const LIST_MARKER_GAP: f32 = Space::S8.pt();
+pub(crate) const QUOTE_PAD: f32 = Space::S16.pt();
 const CHECK_RING: f32 = 11.0;
 /// `Body` read as a document: 13 on a 20 line.
 const NOTE_LINE: f32 = 20.0;

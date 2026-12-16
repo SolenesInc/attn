@@ -19,15 +19,6 @@ export function assertFreshWorldTargetSafe({ instance, appPath } = {}) {
   if (!appPath) {
     throw new Error(`fresh-world preflight refused: appPath is empty/falsy (appPath=${JSON.stringify(appPath)}).`);
   }
-  // 'default' is the alias for the production instance; isProductionHarnessTarget
-  // only checks instance === '', so it would let a 'default' target through.
-  const normalizedInstance = instance.trim().toLowerCase();
-  if (normalizedInstance === '' || normalizedInstance === 'default') {
-    throw new Error(
-      `fresh-world preflight refused: instance ${JSON.stringify(instance)} is the production alias `
-      + '(\'default\' collapses to production). Refusing to quit/scrub a production app or daemon.',
-    );
-  }
   if (isProductionHarnessTarget({ instance, appPath })) {
     throw new Error(
       `fresh-world preflight refused: target looks like production (instance=${JSON.stringify(instance)}, `

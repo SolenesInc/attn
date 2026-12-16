@@ -10,8 +10,7 @@ use super::file_kind::FileKind;
 
 /// Tripwire cap on per-surface back/forward note history (sized past typical multi-hour browsing sessions; ~16 KB worst-case path memory).
 const HISTORY_LIMIT: usize = 200;
-/// Tripwire cap on per-profile visited note paths in memory (2× the 50-row finder display cap in `finder.rs`).
-const VISITED_LIMIT: usize = 100;
+const VISITED_LIMIT: usize = 2 * super::finder::LIMIT;
 
 /// Every notebook surface of the window, and the edits of tiles that left the screen.
 #[derive(Default)]

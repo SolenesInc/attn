@@ -19,9 +19,8 @@ use crate::launcher::{age, age_column};
 
 const LABEL: &str = "Find a note";
 const FIELD: &str = "notebook.finder.field";
-const LIMIT: usize = 50;
-/// Matches the global recent-files opener cap (`crate::opener::RECENTS = 50`).
-const RECENT_LIMIT: i64 = 50;
+pub(crate) const LIMIT: usize = 50;
+const RECENT_LIMIT: i64 = crate::opener::RECENTS;
 
 #[derive(Clone)]
 pub(crate) struct Touch {

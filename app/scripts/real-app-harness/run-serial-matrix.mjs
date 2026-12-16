@@ -25,8 +25,6 @@ import {
   onlyWritableSettings, putBackStoredSettingsAndListLeaks, readStoredSettings, storedSettingsChangedBetween,
 } from './settingsIsolation.mjs';
 
-// Must run before any import that reads ATTN_HARNESS_INSTANCE at module load.
-// An unset ATTN_INSTANCE falls back to dev, never to prod.
 if (process.env.ATTN_HARNESS_INSTANCE === undefined && !process.env.ATTN_INSTANCE) {
   process.env.ATTN_HARNESS_INSTANCE = 'dev';
 }

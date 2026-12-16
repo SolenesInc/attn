@@ -277,8 +277,10 @@ export function isProductionHarnessTarget({
   } catch {
   }
   const appName = path.basename(appPath || '').toLowerCase();
+  const normalizedInstance = typeof instance === 'string' ? instance.trim().toLowerCase() : '';
   return (
-    instance === ''
+    normalizedInstance === ''
+    || normalizedInstance === 'default'
     || appName === PROD_APP_NAME
     || appName === PROD_APP_TREE
     || bundleId === PROD_BUNDLE_ID

@@ -59,7 +59,7 @@ func runPluginCommand() {
 	}
 
 	switch os.Args[2] {
-	case "help":
+	case "help", "--help", "-h":
 		fmt.Print(pluginUsage)
 	case "install":
 		setCommandPath("plugin install")

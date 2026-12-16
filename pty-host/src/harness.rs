@@ -33,8 +33,6 @@ const ERR_AGENT_NOT_FOUND: &str = "agent_not_found";
 const ERR_AGENT_STOPPING: &str = "agent_stopping";
 const ERR_SHUTTING_DOWN: &str = "shutting_down";
 
-// The PTY host's TERMINATE_TIMEOUT: how long a stopped terminal gets before SIGKILL.
-const STOP_GRACE: Duration = Duration::from_secs(10);
 // What a person reads to see why an agent exited: the last screenful or two of its stderr.
 const STDERR_TAIL_BYTES: usize = 8 * 1024;
 const READ_CHUNK_BYTES: usize = 64 * 1024;
@@ -535,7 +533,7 @@ fn stop_agent(agent: &Arc<Agent>) -> Result<(), String> {
             let ended = lock(&waiting.ended);
             let (ended, _) = waiting
                 .ended_changed
-                .wait_timeout_while(ended, STOP_GRACE, |ended| !*ended)
+                .wait_timeout_while(ended, crate::session::TERMINATE_TIMEOUT, |ended| !*ended)
                 .expect("harness host mutex poisoned");
             if *ended {
                 return;

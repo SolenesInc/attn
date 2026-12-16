@@ -39,7 +39,7 @@ const READ_BUFFER_BYTES: usize = 4 * 1024;
 const OUTPUT_EVENT_MAX_BYTES: usize = (256 + 16) * 1024;
 const _: () = assert!(OUTPUT_BATCH_MAX_BYTES + READ_BUFFER_BYTES <= OUTPUT_EVENT_MAX_BYTES);
 const EXITED_SESSION_TTL: Duration = Duration::from_secs(45);
-const TERMINATE_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const TERMINATE_TIMEOUT: Duration = Duration::from_secs(10);
 const SIGTERM_TO_HUP_GRACE: Duration = Duration::from_secs(2);
 const SHELL_CLOSE_GRACE: Duration = Duration::from_millis(500);
 const EXIT_DRAIN_GRACE: Duration = Duration::from_millis(500);
