@@ -1,0 +1,3 @@
+With **Read documents with vim keys** on, plain h j k l now move like ← ↓ ↑ → in lists that take no typing: the pinned delegation chain, pull requests and seeds cards, the overview, Arrange mode and the profile switcher. Their key hints name the letters. In the delegation chain, `l` now moves on a closed agent instead of opening its ledger row, so the Ledger button shows no letter while vim keys are on. With the setting off, nothing changes.
+
+![Delegation chain with vim keys on](https://land-feed.caketroll.cloud/m/SolenesInc/attn/c7befa310ef38bd874fd9f7628df5cf6b0ec144060684d9fd44567e9a18f8933.png)
