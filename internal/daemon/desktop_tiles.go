@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
@@ -8,6 +9,7 @@ import (
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/store"
 )
 
 func tileLeafByID(tree layouttree.Node, tileID string) (layouttree.TileLeaf, bool) {
@@ -143,14 +145,14 @@ func (d *Daemon) resolvedDesktopTileDock(desktopID string, dock desktopTileDock)
 	if dock.sessionID == "" {
 		dock.sessionID = existing.TileSessionID
 	}
-	dock.params, err = d.effectiveTileParams(existing, dock.params)
+	dock.params, err = d.effectiveTileParams(desktop.ProfileID, existing, dock.params)
 	if err == nil && dock.tileKind == string(layouttree.TileKindSeed) {
 		err = d.requireSeedInProfile(dock.params, desktop.ProfileID, false)
 	}
 	return dock, err
 }
 
-func (d *Daemon) effectiveTileParams(tile layouttree.TileLeaf, requested string) (string, error) {
+func (d *Daemon) effectiveTileParams(profileID string, tile layouttree.TileLeaf, requested string) (string, error) {
 	if requested == "" || requested == tile.TileParams {
 		return tile.TileParams, nil
 	}
@@ -161,7 +163,7 @@ func (d *Daemon) effectiveTileParams(tile layouttree.TileLeaf, requested string)
 		}
 		return "", profiles.Errorf(profiles.CodeInvalid, "markdown tile %s keeps its file %s; dock a new tile for another file", tile.TileID, tile.TileParams)
 	}
-	return d.validatedTileParams(tile.TileKind, requested)
+	return d.validatedTileParams(profileID, tile.TileKind, requested)
 }
 
 func (d *Daemon) checkedTileSession(desktop profiles.Desktop, sessionID protocol.SessionID) error {
@@ -196,17 +198,19 @@ func (d *Daemon) validatedNewTileParams(profileID, kind, params string) (string,
 		if params == "" {
 			return "", nil
 		}
-		return d.validatedTileParams(kind, params)
-	case layouttree.TileKindSeed, layouttree.TileKindNotebook:
-		return d.validatedTileParams(kind, params)
+		return d.validatedTileParams(profileID, kind, params)
+	case layouttree.TileKindSeed, layouttree.TileKindNotebook, layouttree.TileKindArtifact:
+		return d.validatedTileParams(profileID, kind, params)
 	case layouttree.TileKindMachines:
 		return "", nil
 	}
-	return "", profiles.Errorf(profiles.CodeInvalid, "tile kind %q is not one of markdown, browser, seed, notebook or machines", kind)
+	return "", profiles.Errorf(profiles.CodeInvalid, "tile kind %q is not one of markdown, browser, seed, notebook, machines or artifact", kind)
 }
 
-func (d *Daemon) validatedTileParams(kind, params string) (string, error) {
+func (d *Daemon) validatedTileParams(profileID, kind, params string) (string, error) {
 	switch kind {
+	case string(layouttree.TileKindArtifact):
+		return d.artifactTileParams(profileID, params)
 	case string(layouttree.TileKindBrowser):
 		url, err := validateBrowserURL(params)
 		if err != nil {
@@ -325,7 +329,7 @@ func (d *Daemon) checkedDesktopTileUpdate(desktopID string, update desktopTileUp
 			return update, err
 		}
 	}
-	update.params, err = d.effectiveTileParams(tile, update.params)
+	update.params, err = d.effectiveTileParams(desktop.ProfileID, tile, update.params)
 	return update, err
 }
 
@@ -369,4 +373,21 @@ func (d *Daemon) handleDesktopUpdateTile(client *wsClient, msg *protocol.Desktop
 		})
 		return d.desktopChanged(desktop), err
 	})
+}
+
+func (d *Daemon) artifactTileParams(profileID, link string) (string, error) {
+	id, _, _ := strings.Cut(strings.TrimPrefix(link, artifactAddressStart), "#")
+	if !strings.HasPrefix(link, artifactAddressStart) || !strings.HasPrefix(id, artifactIDPrefix) {
+		return "", profiles.Errorf(profiles.CodeInvalid, "an artifact tile opens a link such as %sart-7k3f9m#b, not %q", artifactAddressStart, link)
+	}
+	artifact, err := d.store.Artifact(id)
+	switch {
+	case errors.Is(err, store.ErrArtifactNotFound) || err == nil && artifact.ProfileID != profileID:
+		return "", profiles.Errorf(profiles.CodeNotFound, "no artifact %s in this desktop's profile", id)
+	case err != nil:
+		return "", err
+	case !artifact.WithdrawnAt.IsZero():
+		return "", profiles.Errorf(profiles.CodeInvalid, "artifact %s was withdrawn", id)
+	}
+	return link, nil
 }
