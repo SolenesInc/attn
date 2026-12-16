@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: chat reload with gone directory",
+  "at": "2026-12-16T15:36:29.776Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49827374053",
+  "repairs": "fac4ca325"
+}
