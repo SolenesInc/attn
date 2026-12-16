@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "0a7d30a530d1c40759314d78d8013e00ffd5e0e9",
+  "head": "885e52d766b5a6e6c4535daf15d1c777699f8a26",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 41.804,
+    "ranOn": "885e52d766b5a6e6c4535daf15d1c777699f8a26"
+  },
+  "acknowledgedFlake": {
+    "test": "TestTurningOpenCodeTerminalsOffRefusesNewConversationsAndKeepsTheOnesAttnHolds",
+    "owner": "s-nngjjk"
+  },
+  "recordings": []
+}
