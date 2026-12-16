@@ -17,6 +17,7 @@ import { Owner, askRows } from './Owner'
 import { navigationOf } from './routes'
 import { Page, PairHint, PushNotes, pageScroll, paletteOf } from './Page'
 import { ForgetButtons, ForgetWarning } from './PairingsScreen'
+import { roleMark, RoleMarkView, type RoleMark } from './RoleMark'
 import {
   Badge,
   Empty,
@@ -64,6 +65,17 @@ export const launchText = (launch: SessionLaunch) =>
 const LaunchLine = (h: H, palette: Palette, launch: SessionLaunch | null) =>
   launch === null ? null : Line(h, launch.error === null ? palette.muted : palette.error, launchText(launch))
 
+const MarkedTitle = (
+  h: H,
+  palette: Palette,
+  mark: RoleMark | null,
+  live: boolean,
+  title: ReturnType<typeof Title>,
+) =>
+  h.view
+    .style({ flexDirection: 'row', alignItems: 'center', gap: 6 })
+    .children(mark === null ? null : RoleMarkView(h, palette, mark, live), title)
+
 const SessionEntry = (h: H, palette: Palette, row: SessionRow, now: number, title?: string) => {
   const { session } = row
   const failed = launchFailed(session)
@@ -85,12 +97,18 @@ const SessionEntry = (h: H, palette: Palette, row: SessionRow, now: number, titl
     AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: session.id }),
   ).children(
     Main(h).children(
-      Title(
+      MarkedTitle(
         h,
         palette,
-        row.live ? palette.text : palette.offline,
-        title ?? (session.title || session.id),
-        session.chief,
+        roleMark(session.crewMember !== null || session.chief, session.delegationRole),
+        row.live,
+        Title(
+          h,
+          palette,
+          row.live ? palette.text : palette.offline,
+          title ?? (session.title || session.id),
+          session.chief,
+        ),
       ),
       Line(h, palette.muted, `${session.agent} · ${where(row.pairing, session.host)}`),
       LaunchLine(h, palette, session.launch),
@@ -130,7 +148,13 @@ const BetweenSessionsEntry = (
       : undefined,
   ).children(
     Main(h).children(
-      Title(h, palette, row.live ? palette.muted : palette.offline, row.member.name, row.member.chief),
+      MarkedTitle(
+        h,
+        palette,
+        roleMark(true, null),
+        row.live,
+        Title(h, palette, row.live ? palette.muted : palette.offline, row.member.name, row.member.chief),
+      ),
       Line(h, palette.muted, where(row.pairing)),
       row.live && start?.status === 'refused' ? Line(h, palette.error, start.message) : null,
     ),

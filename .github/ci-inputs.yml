@@ -68,6 +68,8 @@ mobile:
   - 'internal/**'
   - 'testhistory/**'
   - '!internal/cloudlink/testdata/**'
+  - '!native/crates/attn-app/src/desktop/role_icon.rs'
+  - '!native/crates/attn-ui/src/icon.rs'
   - 'cli/**'
   - 'pty-host/**'
   - 'sdk/**'

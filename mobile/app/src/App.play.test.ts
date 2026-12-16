@@ -107,6 +107,51 @@ const replyToStart = (w: World, pairing: Pairing, crewMember: string, error?: st
 
 const pendingOf = (w: World, kind: string) => w.pending().filter((call) => call.kind === kind)
 
+const delegated = (
+  id: string,
+  title: string,
+  name: string,
+  builtin: string | null,
+  icon: string | null = null,
+) => ({
+  ...session(id, title, 'working'),
+  delegationRole: { name, builtin, icon },
+})
+
+const marks = (w: World) =>
+  Effect.map(w.all(role('image')), (nodes) => nodes.map((node) => node.props?.['accessibilityLabel']))
+
+describe('a queue row shows what its session does', () => {
+  it.effect('marks each delegated, crew and Chief session, and no session without a role', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* w
+          .home(personal)
+          .sessions(
+            [
+              member('c', 'chief', 'Chief', 'working', null, true),
+              delegated('1', 'A builder', 'Builder', 'builder'),
+              delegated('2', 'B pathfinder', 'Pathfinder', 'pathfinder'),
+              delegated('3', 'C debugger', 'Debugger', null, 'bug'),
+              delegated('4', 'D gardener', 'Gardener', null),
+              session('5', 'E plain', 'working'),
+            ],
+            [betweenSessions('keel', 'Keel')],
+          )
+        assert.deepStrictEqual(yield* marks(w), [
+          'Crew',
+          'Crew',
+          'Builder',
+          'Pathfinder',
+          'Debugger',
+          'Gardener',
+        ])
+        yield* w.expect(role('image', 'Gardener')).toHaveText('G')
+      }),
+    ),
+  )
+})
+
 describe('the queue merges every pairing into one list', () => {
   it.effect('puts waiting agents first, longest waiting first, across homes and profiles', () =>
     phone({ pairings: [personal, work, linux] }, (w) =>

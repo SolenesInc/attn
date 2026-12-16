@@ -87,6 +87,7 @@ export const session = (
   crewMember: null,
   crewMemberName: null,
   chief: false,
+  delegationRole: null,
   launch: null,
   scrollToBottom: null,
   pushBell: null,
@@ -207,6 +208,15 @@ const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
   ...(session.crewMember === null ? {} : { crew_member: session.crewMember }),
   ...(session.crewMemberName === null ? {} : { crew_member_name: session.crewMemberName }),
   ...(session.chief ? { chief: true } : {}),
+  ...(session.delegationRole === null
+    ? {}
+    : {
+        delegation_role: {
+          name: session.delegationRole.name,
+          ...(session.delegationRole.builtin === null ? {} : { builtin: session.delegationRole.builtin }),
+          ...(session.delegationRole.icon === null ? {} : { icon: session.delegationRole.icon }),
+        },
+      }),
   ...(session.launch === null
     ? {}
     : {

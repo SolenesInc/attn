@@ -124,6 +124,10 @@ replaced the earlier Capacitor app in place, on Android the app Firebase knows.
   document. A listener on the terminal's element alone never fires.
   `web/tsconfig.json` type-checks `web/` against the DOM and Vite client
   types, since `tsconfig.json` leaves `web/` out of `include`.
+- A queue row's role mark is an `Image` of a PNG in the committed
+  `src/roleIcons.generated.ts`. `pnpm run role-icons` draws those PNGs from
+  the Mac app's SVG icons, and needs a Mac. `web/role-icons.test.ts` fails when
+  the Mac's icons change and the file does not.
 - `patches/` fixes three things in the Effect UI preview build. React Native
   measures text nested in text (`RCTVirtualText`) as an empty rect, so the kit
   refused every press on an inline link. The kit never sent typed text back

@@ -91,7 +91,7 @@ export const Row = (
 
 export const Title = (h: H, palette: Palette, color: string, text: string, chief: boolean) =>
   h.text
-    .style({ fontSize: 16, fontWeight: '600', color })
+    .style({ fontSize: 16, fontWeight: '600', color, flexShrink: 1 })
     .prop('numberOfLines', 1)
     .children(
       text,
