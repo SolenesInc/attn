@@ -1,0 +1,1 @@
+TestAReturnCopiesASourceThatChangedSinceTheSaveAndSaysSo now waits for the reopened Codex session to launch before it ends, so teardown no longer removes the app-server socket under the resumed fake (28/30 failures on Linux before, 60/60 passes after). Same mechanism as b232e7e47.
