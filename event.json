@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "review-main P1: Pressing the already-selected \"Chosen roles\" turns every role back on and overwrites the saved phone push choice",
+  "at": "2026-12-16T13:51:39.328Z",
+  "detail": "Commits 9b9f5449f (Mac) and 83310a3ea (phone), seed s-821wc2, reported by review-main pass 83 reviewer s-c7k9rw, scratch tests failed on both clients and a fresh subagent reproduced and confirmed it (noting it is at the low edge of P1: switches visibly flip and a few presses restore).\n\nMac: native/crates/attn-app/src/settings/phone_rules.rs:62-69 (choose writes all six roles whatever is selected; segmented.rs keeps the press on the chosen segment).\nPhone: mobile/app/src/NotificationsScreen.ts:34-38 and :112 (withNotify returns all pushRoles for 'roles', sent even when the row is checked).\nTrigger: with e.g. only Builder chosen, click or tap \"Chosen roles\". The saved phone_push.roles becomes all six, silently overwriting the choice; phones then get pushes from agents the user left out.\nFix: pressing the selected mode changes nothing on both clients; add that press to the existing Mac wire test and the phone Play."
+}
