@@ -5139,6 +5139,17 @@ model DesktopDockTileMessage {
   tile_share?: float64;
 }
 
+// One tab of a browser tile, as the app names it. The app mints id when the tab
+// opens and keeps it across restarts.
+model BrowserTab {
+  id: string;
+  url: string;
+  title?: string;
+}
+
+// tile_tabs replaces a browser tile's tabs, and tile_tab_shown (default 0)
+// says which of them the tile shows; tile_params becomes the shown tab's url.
+// A single tab clears the list. tile_tabs and tile_params never come together.
 model DesktopUpdateTileMessage {
   cmd: "desktop_update_tile";
   request_id: string;
@@ -5146,6 +5157,8 @@ model DesktopUpdateTileMessage {
   tile_id: string;
   tile_params?: string;
   tile_session_id?: SessionID;
+  tile_tabs?: BrowserTab[];
+  tile_tab_shown?: int32;
 }
 
 model DesktopTileContentMessage {

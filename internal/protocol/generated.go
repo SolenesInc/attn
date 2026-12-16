@@ -2473,6 +2473,17 @@ type BrowserResult struct {
 	Data string `json:"data"`
 }
 
+type BrowserTab struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title *string `json:"title,omitempty,omitzero"`
+
+	// URL corresponds to the JSON schema field "url".
+	URL string `json:"url"`
+}
+
 type BuiltinDelegationRole string
 
 const BuiltinDelegationRoleBuilder BuiltinDelegationRole = "builder"
@@ -6245,6 +6256,12 @@ type DesktopUpdateTileMessage struct {
 
 	// TileSessionID corresponds to the JSON schema field "tile_session_id".
 	TileSessionID *SessionID `json:"tile_session_id,omitempty,omitzero"`
+
+	// TileTabShown corresponds to the JSON schema field "tile_tab_shown".
+	TileTabShown *int `json:"tile_tab_shown,omitempty,omitzero"`
+
+	// TileTabs corresponds to the JSON schema field "tile_tabs".
+	TileTabs []BrowserTab `json:"tile_tabs,omitempty,omitzero"`
 }
 
 type DetachSessionMessage struct {

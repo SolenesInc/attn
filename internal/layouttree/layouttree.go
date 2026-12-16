@@ -50,6 +50,8 @@ type Node struct {
 	TileParams    string             `json:"tile_params,omitempty"`
 	TileSessionID protocol.SessionID `json:"tile_session_id,omitempty"`
 	ShowRequests  int                `json:"show_requests,omitempty"`
+	Tabs          []Tab              `json:"tabs,omitempty"`
+	TabShown      int                `json:"tab_shown,omitempty"`
 	ColumnTraits
 	Window      *TileWindow `json:"window,omitempty"`
 	SplitID     string      `json:"split_id,omitempty"`
@@ -58,6 +60,14 @@ type Node struct {
 	RatioLocked bool        `json:"ratio_locked,omitempty"`
 	RatioMode   RatioMode   `json:"ratio_mode,omitempty"`
 	Children    []Node      `json:"children,omitempty"`
+}
+
+// Tab is one tab of a browser tile. A tile with one tab stores no list, and its address is
+// TileParams alone.
+type Tab struct {
+	ID    string `json:"id"`
+	URL   string `json:"url"`
+	Title string `json:"title,omitempty"`
 }
 
 type TileWindow struct {
@@ -419,7 +429,31 @@ func RequestTileShow(node Node, tileID string) (Node, bool) {
 }
 
 func UpdateTileParams(node Node, tileID, tileParams string) (Node, bool) {
-	return updateTile(node, tileID, func(tile *Node) { tile.TileParams = strings.TrimSpace(tileParams) })
+	return updateTile(node, tileID, func(tile *Node) { setTileParams(tile, tileParams) })
+}
+
+// setTileParams sets the tile's address, and a browser tile's shown tab goes there with it.
+func setTileParams(tile *Node, tileParams string) {
+	tile.TileParams = strings.TrimSpace(tileParams)
+	if tile.TabShown < len(tile.Tabs) {
+		tile.Tabs = slices.Clone(tile.Tabs)
+		tile.Tabs[tile.TabShown].URL = tile.TileParams
+	}
+}
+
+// UpdateTileTabs gives a browser tile its tabs and shows the one at shown, whose address becomes
+// the tile's. One tab clears the list.
+func UpdateTileTabs(node Node, tileID string, tabs []Tab, shown int) (Node, bool) {
+	if shown < 0 || shown >= len(tabs) {
+		return node, false
+	}
+	return updateTile(node, tileID, func(tile *Node) {
+		tile.Tabs, tile.TabShown = nil, 0
+		if len(tabs) > 1 {
+			tile.Tabs, tile.TabShown = slices.Clone(tabs), shown
+		}
+		tile.TileParams = tabs[shown].URL
+	})
 }
 
 func TileFractionByID(node Node, tileID string) (float64, bool) {
@@ -497,20 +531,20 @@ func tileToDock(node Node, anchorID, tileID, tileKind, tileParams string, tileSe
 	if tileID == "" || tileKind == "" || anchorID == "" || anchorID == tileID || HasPane(node, tileID) {
 		return node, Node{}, false
 	}
-	var traits ColumnTraits
-	var showRequests int
-	var window *TileWindow
 	cleaned = node
+	tile = Node{Type: "tile", TileID: tileID, TileKind: tileKind, TileSessionID: tileSessionID}
 	if rest, existing, found := takeLeafFromColumn(node, tileID); found {
 		cleaned = rest
-		traits = existing.ColumnTraits
-		showRequests = existing.ShowRequests
-		window = existing.Window
+		tile.ColumnTraits = existing.ColumnTraits
+		tile.ShowRequests = existing.ShowRequests
+		tile.Window = existing.Window
+		tile.Tabs, tile.TabShown = existing.Tabs, existing.TabShown
 		if tileSessionID == "" {
-			tileSessionID = existing.TileSessionID
+			tile.TileSessionID = existing.TileSessionID
 		}
 	}
-	return cleaned, Node{Type: "tile", TileID: tileID, TileKind: tileKind, TileParams: strings.TrimSpace(tileParams), TileSessionID: tileSessionID, ShowRequests: showRequests, ColumnTraits: traits, Window: window}, true
+	setTileParams(&tile, tileParams)
+	return cleaned, tile, true
 }
 
 type placement struct {

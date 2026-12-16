@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "53ea6cd96ab4";
+pub const PROTOCOL_VERSION: &str = "d44ca66c2f1a";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2114,6 +2114,13 @@ pub struct BrowserOpenResult {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BrowserResult {
     pub data: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BrowserTab {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub url: String,
 }
 pub type BuiltinDelegationRole = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -5399,6 +5406,10 @@ pub struct DesktopUpdateTileMessage {
     pub tile_params: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tile_session_id: Option<SessionID>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile_tab_shown: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile_tabs: Option<Vec<BrowserTab>>,
 }
 
 impl DesktopUpdateTileMessage {

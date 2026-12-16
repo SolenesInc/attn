@@ -87,6 +87,8 @@ type layoutNode struct {
 	TileParams     string                    `json:"tile_params"`
 	TileSessionID  string                    `json:"tile_session_id"`
 	ShowRequests   int                       `json:"show_requests"`
+	Tabs           []protocol.BrowserTab     `json:"tabs"`
+	TabShown       int                       `json:"tab_shown"`
 	WantedCols     int                       `json:"wanted_cols"`
 	WantedAreaCols int                       `json:"wanted_area_cols"`
 	Accordion      bool                      `json:"accordion"`

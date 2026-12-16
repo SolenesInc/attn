@@ -55,7 +55,7 @@ func dockTileOnDesktop(desktop profiles.Desktop, dock desktopTileDock) (profiles
 		desktop.ActivePaneID = dock.tileID
 	}
 	if anchor == "" {
-		desktop.Tree = layouttree.Node{Type: "tile", TileID: dock.tileID, TileKind: dock.tileKind, TileParams: dock.params, TileSessionID: dock.sessionID}
+		desktop.Tree = aloneOnDesktop(desktop.Tree, dock)
 		return desktop, nil
 	}
 	share := defaultTileFraction
@@ -84,6 +84,17 @@ func dockTileOnDesktop(desktop profiles.Desktop, dock desktopTileDock) (profiles
 	}
 	desktop.Tree = next
 	return desktop, nil
+}
+
+func aloneOnDesktop(tree layouttree.Node, dock desktopTileDock) layouttree.Node {
+	if tree.Type != "tile" || tree.TileID != dock.tileID {
+		return layouttree.Node{Type: "tile", TileID: dock.tileID, TileKind: dock.tileKind, TileParams: dock.params, TileSessionID: dock.sessionID}
+	}
+	tree, _ = layouttree.UpdateTileParams(tree, dock.tileID, dock.params)
+	if dock.sessionID != "" {
+		tree, _ = layouttree.UpdateTileSessionID(tree, dock.tileID, dock.sessionID)
+	}
+	return tree
 }
 
 func (d *Daemon) handleDesktopDockTile(client *wsClient, msg *protocol.DesktopDockTileMessage) {
@@ -219,11 +230,57 @@ type desktopTileUpdate struct {
 	params    string
 	hasParams bool
 	sessionID protocol.SessionID
+	tabs      []layouttree.Tab
+	tabShown  int
+}
+
+const browserTabTitleRunes = 256
+
+func browserTabsOf(tabs []protocol.BrowserTab, shown *int) ([]layouttree.Tab, int, error) {
+	if len(tabs) == 0 {
+		if shown != nil {
+			return nil, 0, profiles.Errorf(profiles.CodeInvalid, "tile_tab_shown needs tile_tabs")
+		}
+		return nil, 0, nil
+	}
+	at := protocol.Deref(shown)
+	if at < 0 || at >= len(tabs) {
+		return nil, 0, profiles.Errorf(profiles.CodeInvalid, "tile_tab_shown %d is not one of the %d tabs", at, len(tabs))
+	}
+	parsed := make([]layouttree.Tab, 0, len(tabs))
+	ids := make(map[string]bool, len(tabs))
+	for i, tab := range tabs {
+		id := strings.TrimSpace(tab.ID)
+		if id == "" {
+			return nil, 0, profiles.Errorf(profiles.CodeInvalid, "tab %d has no id", i)
+		}
+		if ids[id] {
+			return nil, 0, profiles.Errorf(profiles.CodeInvalid, "tab id %s is used by two tabs", id)
+		}
+		ids[id] = true
+		url, err := validateBrowserURL(tab.URL)
+		if err != nil {
+			return nil, 0, profiles.Errorf(profiles.CodeInvalid, "tab %d: %v", i, err)
+		}
+		parsed = append(parsed, layouttree.Tab{ID: id, URL: url, Title: cutRunes(strings.TrimSpace(protocol.Deref(tab.Title)), browserTabTitleRunes)})
+	}
+	return parsed, at, nil
+}
+
+func cutRunes(text string, most int) string {
+	runes := []rune(text)
+	if len(runes) <= most {
+		return text
+	}
+	return string(runes[:most])
 }
 
 func (d *Daemon) checkedDesktopTileUpdate(desktopID string, update desktopTileUpdate) (desktopTileUpdate, error) {
-	if update.tileID == "" || (!update.hasParams && update.sessionID == "") {
-		return update, profiles.Errorf(profiles.CodeInvalid, "updating a tile needs tile_id and tile_params or tile_session_id")
+	if update.tileID == "" || (!update.hasParams && update.sessionID == "" && update.tabs == nil) {
+		return update, profiles.Errorf(profiles.CodeInvalid, "updating a tile needs tile_id and tile_params, tile_tabs or tile_session_id")
+	}
+	if update.hasParams && update.tabs != nil {
+		return update, profiles.Errorf(profiles.CodeInvalid, "tile_tabs sets tile_params from the shown tab; send one of them")
 	}
 	desktop, err := d.store.GetDesktop(desktopID)
 	if err != nil {
@@ -235,6 +292,9 @@ func (d *Daemon) checkedDesktopTileUpdate(desktopID string, update desktopTileUp
 	}
 	if err := d.checkedTileSession(desktop, update.sessionID); err != nil {
 		return update, err
+	}
+	if update.tabs != nil && tile.TileKind != string(layouttree.TileKindBrowser) {
+		return update, profiles.Errorf(profiles.CodeInvalid, "tile %s is a %s tile; only a browser tile has tabs", update.tileID, tile.TileKind)
 	}
 	if !update.hasParams {
 		return update, nil
@@ -259,6 +319,9 @@ func applyDesktopTileUpdate(desktop profiles.Desktop, update desktopTileUpdate) 
 	if update.hasParams {
 		next, found = layouttree.UpdateTileParams(next, update.tileID, update.params)
 	}
+	if found && update.tabs != nil {
+		next, found = layouttree.UpdateTileTabs(next, update.tileID, update.tabs, update.tabShown)
+	}
 	if found && update.sessionID != "" {
 		next, found = layouttree.UpdateTileSessionID(next, update.tileID, update.sessionID)
 	}
@@ -271,11 +334,17 @@ func applyDesktopTileUpdate(desktop profiles.Desktop, update desktopTileUpdate) 
 
 func (d *Daemon) handleDesktopUpdateTile(client *wsClient, msg *protocol.DesktopUpdateTileMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
+		tabs, tabShown, err := browserTabsOf(msg.TileTabs, msg.TileTabShown)
+		if err != nil {
+			return profileActionOutcome{}, err
+		}
 		update, err := d.checkedDesktopTileUpdate(msg.DesktopID, desktopTileUpdate{
 			tileID:    strings.TrimSpace(msg.TileID),
 			params:    strings.TrimSpace(protocol.Deref(msg.TileParams)),
 			hasParams: msg.TileParams != nil,
 			sessionID: protocol.TrimID(protocol.Deref(msg.TileSessionID)),
+			tabs:      tabs,
+			tabShown:  tabShown,
 		})
 		if err != nil {
 			return profileActionOutcome{}, err

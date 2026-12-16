@@ -2,6 +2,8 @@ package daemon_test
 
 import (
 	"net/http"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,7 +14,10 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-const browserHostToken = "browser-host-secret"
+const (
+	browserHostToken = "browser-host-secret"
+	browserTile      = "tile-browser"
+)
 
 func TestBrowserCommandsRefuseWhatTheHostCannotRun(t *testing.T) {
 	w := newWorld(t)
@@ -202,4 +207,104 @@ func awaitBrowserNavigation(host *testworld.Peer, desktopID, url string) {
 	testworld.Await(host, protocol.EventBrowserControlRequest, func(r protocol.BrowserControlRequestMessage) bool {
 		return r.Action == "navigate" && r.DesktopID == desktopID && protocol.Deref(r.Text) == url
 	})
+}
+
+func TestABrowserTilesTabsSurviveARestartAndItsAddressIsTheShownTabs(t *testing.T) {
+	t.Setenv("ATTN_BROWSER_HOST_TOKEN", browserHostToken)
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	shop, desktopID, _ := w.RequestSpawn(app, shellHarness, w.Path("shop"))
+	focusAgent(t, w, app, string(shop.ID))
+	if err := cli.OpenBrowser("https://one.example/", ""); err != nil {
+		t.Fatalf("attn browser open: %v", err)
+	}
+	awaitBrowserTile(t, app, desktopID, "https://one.example/")
+
+	tabs := []protocol.BrowserTab{
+		{ID: "tab-1", URL: "https://one.example/", Title: protocol.Ptr("One")},
+		{ID: "tab-2", URL: "https://two.example/docs?page=2", Title: protocol.Ptr("Two")},
+		{ID: "tab-3", URL: "http://localhost:3000/"},
+	}
+	if updated := updateBrowserTabs(app, desktopID, tabs, protocol.Ptr(1)); !updated.Success {
+		t.Fatalf("storing three tabs: %s", protocol.Deref(updated.Error))
+	}
+
+	w.restart()
+	app = w.App()
+	host := browserHostPeer(w, "", browserHostToken)
+	browser := desktopTree(t, desktopOfDelegate(t, w, desktopID)).tiles()[browserTile]
+	if !reflect.DeepEqual(browser.Tabs, tabs) || browser.TabShown != 1 || browser.TileParams != "https://two.example/docs?page=2" {
+		t.Fatalf("after a restart the browser tile holds tabs %+v showing %d at %q, want the three tabs showing the second at its address", browser.Tabs, browser.TabShown, browser.TileParams)
+	}
+
+	if docked := dockOnDesktop(app, desktopOfDelegate(t, w, desktopID), protocol.DesktopDockTileMessage{TileID: browserTile, TileKind: "browser", Edge: protocol.LayoutDockEdgeLeft}); !docked.Success {
+		t.Fatalf("docking the browser tile again: %s", protocol.Deref(docked.Error))
+	}
+	if after := desktopTree(t, desktopOfDelegate(t, w, desktopID)).tiles()[browserTile]; !reflect.DeepEqual(after.Tabs, tabs) || after.TabShown != 1 {
+		t.Errorf("docking the tile again left tabs %+v showing %d, want them kept", after.Tabs, after.TabShown)
+	}
+
+	if machines := dockOnDesktop(app, desktopOfDelegate(t, w, desktopID), protocol.DesktopDockTileMessage{TileID: "tile-machines", TileKind: "machines", Edge: protocol.LayoutDockEdgeRight}); !machines.Success {
+		t.Fatalf("docking a machines tile: %s", protocol.Deref(machines.Error))
+	}
+	for _, tc := range []struct {
+		name   string
+		update protocol.DesktopUpdateTileMessage
+		want   string
+	}{
+		{"a tab that is not a web page", protocol.DesktopUpdateTileMessage{TileID: browserTile, TileTabs: []protocol.BrowserTab{tabs[0], {ID: "tab-file", URL: "file:///etc/hosts"}}}, "only http and https"},
+		{"a shown index past the tabs", protocol.DesktopUpdateTileMessage{TileID: browserTile, TileTabs: tabs, TileTabShown: protocol.Ptr(3)}, "not one of the 3 tabs"},
+		{"a negative shown index", protocol.DesktopUpdateTileMessage{TileID: browserTile, TileTabs: tabs, TileTabShown: protocol.Ptr(-1)}, "not one of the 3 tabs"},
+		{"two tabs with one id", protocol.DesktopUpdateTileMessage{TileID: browserTile, TileTabs: []protocol.BrowserTab{tabs[0], {ID: "tab-1", URL: "https://two.example/"}}}, "used by two tabs"},
+		{"a tab without an id", protocol.DesktopUpdateTileMessage{TileID: browserTile, TileTabs: []protocol.BrowserTab{tabs[0], {URL: "https://two.example/"}}}, "has no id"},
+		{"tabs with an address", protocol.DesktopUpdateTileMessage{TileID: browserTile, TileTabs: tabs, TileParams: protocol.Ptr("https://one.example/")}, "send one of them"},
+		{"a shown index without tabs", protocol.DesktopUpdateTileMessage{TileID: browserTile, TileTabShown: protocol.Ptr(0)}, "needs tile_tabs"},
+		{"tabs on a tile that is not a browser", protocol.DesktopUpdateTileMessage{TileID: "tile-machines", TileTabs: tabs}, "only a browser tile has tabs"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			update := tc.update
+			update.Cmd, update.DesktopID = protocol.CmdDesktopUpdateTile, desktopID
+			refused := desktopAction(app, update)
+			if refused.Success || !strings.Contains(protocol.Deref(refused.Error), tc.want) {
+				t.Fatalf("update = %+v, want it refused naming %q", refused, tc.want)
+			}
+			tiles := desktopTree(t, desktopOfDelegate(t, w, desktopID)).tiles()
+			if got := tiles[browserTile]; !reflect.DeepEqual(got.Tabs, tabs) || got.TabShown != 1 {
+				t.Errorf("a refused update left tabs %+v showing %d, want them as stored", got.Tabs, got.TabShown)
+			}
+			if got := tiles["tile-machines"]; got.Tabs != nil {
+				t.Errorf("the machines tile holds tabs %+v", got.Tabs)
+			}
+		})
+	}
+
+	if err := cli.OpenBrowser("https://agent.example/", ""); err != nil {
+		t.Fatalf("attn browser open on the open tile: %v", err)
+	}
+	awaitBrowserNavigation(host, desktopID, "https://agent.example/")
+	browser = awaitBrowserTile(t, app, desktopID, "https://agent.example/")[browserTile]
+	followed := slices.Clone(tabs)
+	followed[1].URL = "https://agent.example/"
+	if !reflect.DeepEqual(browser.Tabs, followed) {
+		t.Errorf("after an agent opened a page the tabs are %+v, want the shown tab there and the others where they were", browser.Tabs)
+	}
+
+	if updated := desktopAction(app, protocol.DesktopUpdateTileMessage{Cmd: protocol.CmdDesktopUpdateTile, DesktopID: desktopID, TileID: browserTile, TileParams: protocol.Ptr("https://three.example/")}); !updated.Success {
+		t.Fatalf("storing the shown tab's address: %s", protocol.Deref(updated.Error))
+	}
+	if got := desktopTree(t, desktopOfDelegate(t, w, desktopID)).tiles()[browserTile]; got.Tabs[1].URL != "https://three.example/" {
+		t.Errorf("after the tile's address changed the shown tab is at %q, want https://three.example/", got.Tabs[1].URL)
+	}
+
+	if updated := updateBrowserTabs(app, desktopID, tabs[2:], nil); !updated.Success {
+		t.Fatalf("storing one tab: %s", protocol.Deref(updated.Error))
+	}
+	if got := desktopTree(t, desktopOfDelegate(t, w, desktopID)).tiles()[browserTile]; got.Tabs != nil || got.TabShown != 0 || got.TileParams != "http://localhost:3000/" {
+		t.Errorf("a tile closed down to one tab holds tabs %+v showing %d at %q, want no list at the one tab's address", got.Tabs, got.TabShown, got.TileParams)
+	}
+}
+
+func updateBrowserTabs(app *testworld.Peer, desktopID string, tabs []protocol.BrowserTab, shown *int) protocol.ProfileActionResultMessage {
+	app.T.Helper()
+	return desktopAction(app, protocol.DesktopUpdateTileMessage{Cmd: protocol.CmdDesktopUpdateTile, DesktopID: desktopID, TileID: browserTile, TileTabs: tabs, TileTabShown: shown})
 }
