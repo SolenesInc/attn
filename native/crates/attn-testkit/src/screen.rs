@@ -199,11 +199,14 @@ impl Screen {
     /// What the window last told a screen reader through `Tx::announce`: the words, without
     /// the mark that makes the same words said again a change.
     pub fn announced(&self) -> Option<String> {
-        let node = self
-            .nodes()
-            .into_iter()
-            .find(|node| node.role == "status" && node.key.is_none())?;
-        Some(node.name?.trim_end_matches('\u{200b}').to_owned())
+        let announcer = self.announcer()?;
+        let name = announcer.get("name").and_then(Value::as_str)?;
+        Some(name.trim_end_matches('\u{200b}').to_owned())
+    }
+
+    fn announcer(&self) -> Option<&Value> {
+        let last = self.0.get("children")?.as_array()?.last()?;
+        is_rune_announcer(last).then_some(last)
     }
 
     fn nodes(&self) -> Vec<Node> {
@@ -211,9 +214,13 @@ impl Screen {
     }
 
     fn values(&self) -> Vec<&Value> {
+        let announcer = self.announcer().map(std::ptr::from_ref);
         let mut values = Vec::new();
         let mut stack = vec![&self.0];
         while let Some(value) = stack.pop() {
+            if announcer == Some(std::ptr::from_ref(value)) {
+                continue;
+            }
             values.push(value);
             if let Some(children) = value.get("children").and_then(Value::as_array) {
                 stack.extend(children.iter().rev());
@@ -221,6 +228,22 @@ impl Screen {
         }
         values
     }
+}
+
+fn is_rune_announcer(value: &Value) -> bool {
+    value.get("role").and_then(Value::as_str) == Some("status")
+        && value.get("key").is_none()
+        && value.get("children").is_none()
+        && value
+            .get("bounds")
+            .and_then(Value::as_array)
+            .is_some_and(|b| {
+                b.len() == 4
+                    && b[0].as_f64() == Some(0.0)
+                    && b[1].as_f64() == Some(0.0)
+                    && b[2].as_f64() == Some(1.0)
+                    && b[3].as_f64() == Some(1.0)
+            })
 }
 
 fn node(value: &Value) -> Node {
@@ -263,5 +286,36 @@ impl std::fmt::Display for Screen {
             "{}",
             serde_json::to_string_pretty(&self.0).unwrap_or_default()
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{Screen, Target};
+
+    #[test]
+    fn unnamed_status_target_skips_rune_announcer_while_announced_reads_it() {
+        let screen = Screen::read(json!({
+            "role": "window",
+            "children": [
+                {"role": "status", "name": "Saved", "bounds": [12.0, 12.0, 80.0, 20.0]},
+                {"role": "status", "name": "Copied\u{200b}", "bounds": [0.0, 0.0, 1.0, 1.0]}
+            ]
+        }));
+        let statuses = screen.all(Target::role("status"));
+        assert_eq!(statuses.len(), 1);
+        assert_eq!(statuses[0].name.as_deref(), Some("Saved"));
+        assert_eq!(screen.announced().as_deref(), Some("Copied"));
+
+        let silent = Screen::read(json!({
+            "role": "window",
+            "children": [
+                {"role": "status", "bounds": [0.0, 0.0, 1.0, 1.0]}
+            ]
+        }));
+        assert!(silent.find(Target::role("status")).is_none());
+        assert!(silent.announced().is_none());
     }
 }

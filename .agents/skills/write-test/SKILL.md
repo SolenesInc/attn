@@ -71,11 +71,11 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
   the spawn: for the time before Claude Code has started, call
   `w.terms.StartNextClaudeLate()` before the spawn. To test typing itself,
   start `w.typedAgent`, a plugin agent attn types into.
-- **Native wire tests (`attn-testkit`).** `Target::role("status")` without a
-  name always matches Rune's hidden announcement element. Omit empty optional
-  fields in command assertions (`request.get("field").is_none()`). End each
-  test with `assert!(world.runtime_is_at_rest())`. Measure per-frame work with
-  `attn_testkit::allocations::made_here()`, never wall time.
+- **Native wire tests (`attn-testkit`).** Omit empty optional fields in command
+  assertions (`request.get("field").is_none()`). Assert
+  `world.runtime_is_at_rest()` when proving an idle screen stops repainting.
+  Measure per-frame work with `attn_testkit::allocations::made_here()`, never
+  wall time.
 - **Stepping a connected home/outpost pair in a stack.** Advance in steps
   shorter than `bridge.StallAfter` and `AwaitTimer(bridge.StallTimer)` after
   each, or use `s.FireTimers(bridge.RetryTimer)` when a redial retry may or may
