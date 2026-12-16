@@ -66,7 +66,7 @@ var oldPhoneSteps = []oldPhoneStep{
 	{10, `{"cmd":"crew_start","crew_member":"keel","request_id":"start"}`, []string{"crew_start_result"}},
 	{16, `{"cmd":"push_bell_set","session_id":"$session","level":"attention","scope":"phone","request_id":"bell-set"}`, []string{"push_bell_set_result"}},
 	{16, `{"cmd":"push_bell_clear","session_id":"$session","scope":"phone","request_id":"bell-clear"}`, []string{"push_bell_clear_result"}},
-	{23, `{"cmd":"push_prefs_set","rules":{"notify":"roles","roles":["builder"],"asks_always":true},"request_id":"rules"}`, []string{"push_prefs_set_result"}},
+	{24, `{"cmd":"push_prefs_set","rules":{"notify":"roles","roles":["builder"],"asks_always":true},"request_id":"rules"}`, []string{"push_prefs_set_result"}},
 	{18, `{"cmd":"artifact_get","artifact_id":"$artifact","offset":0,"request_id":"artifact"}`, []string{"artifact_chunk"}},
 	{18, `{"cmd":"artifact_open","artifact_id":"$artifact"}`, []string{"artifact_changed"}},
 	{18, `{"cmd":"artifact_close","artifact_id":"$artifact"}`, nil},

@@ -1729,17 +1729,17 @@ describe('answering an agent from the phone', () => {
     ),
   )
 
-  it.effect('chooses which roles notify on the Notifications screen at api 23', () =>
+  it.effect('chooses which roles notify on the Notifications screen at api 24', () =>
     phone({ pairings: [personal] }, (w) =>
       Effect.gen(function* () {
         yield* w.press(role('tab', 'Pairings'))
-        yield* w.home(personal).welcome(22, { pushPrefs: { default_level: HomeGatewayPushLevel.All } })
+        yield* w.home(personal).welcome(23, { pushPrefs: { default_level: HomeGatewayPushLevel.All } })
         yield* w.expect(role('button', 'Notifications')).toBeAbsent()
 
         const all = { notify: HomeGatewayPushNotify.All, roles: [], asks_always: true }
         yield* w
           .home(personal)
-          .welcome(23, { pushPrefs: { default_level: HomeGatewayPushLevel.All, rules: all } })
+          .welcome(24, { pushPrefs: { default_level: HomeGatewayPushLevel.All, rules: all } })
         yield* w.press(role('button', 'Notifications'))
         yield* w.expect(role('switch', 'All agents')).toExist()
         assert.deepStrictEqual(yield* w.prop(role('switch', 'All agents'), 'accessibilityState'), {

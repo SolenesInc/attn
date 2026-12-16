@@ -26,10 +26,10 @@ const roleNames: Record<PushRole, string> = {
 
 const markOf = (role: PushRole): RoleMark | null =>
   role === 'crew'
-    ? roleMark(true, null)
+    ? roleMark({ icon: null, png: null }, null)
     : role === 'other'
       ? null
-      : roleMark(false, { name: roleNames[role], builtin: role, icon: null })
+      : roleMark(null, { name: roleNames[role], builtin: role, icon: null })
 
 const withNotify = (rules: PushRules, notify: PushNotify): PushRules => ({
   ...rules,
