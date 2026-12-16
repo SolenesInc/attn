@@ -673,7 +673,11 @@ func (t *Terminal) format(emit C.GhosttyFormatterFormat) []byte {
 	if n == 0 {
 		return nil
 	}
-	return C.GoBytes(unsafe.Pointer(ptr), C.int(n))
+	formatted := C.GoBytes(unsafe.Pointer(ptr), C.int(n))
+	if emit == C.GHOSTTY_FORMATTER_FORMAT_VT {
+		formatted = t.joinWrappedRows(formatted, C.GHOSTTY_POINT_TAG_SCREEN)
+	}
+	return formatted
 }
 
 func (t *Terminal) formatViewport(emit C.GhosttyFormatterFormat) ([]byte, bool) {
@@ -688,19 +692,19 @@ func (t *Terminal) formatViewport(emit C.GhosttyFormatterFormat) ([]byte, bool) 
 	}
 	formatted := C.GoBytes(unsafe.Pointer(ptr), C.int(n))
 	if emit == C.GHOSTTY_FORMATTER_FORMAT_VT {
-		formatted = t.joinWrappedRows(formatted)
+		formatted = t.joinWrappedRows(formatted, C.GHOSTTY_POINT_TAG_VIEWPORT)
 	}
 	return formatted, true
 }
 
-func (t *Terminal) joinWrappedRows(dump []byte) []byte {
+func (t *Terminal) joinWrappedRows(dump []byte, tag C.GhosttyPointTag) []byte {
 	if !bool(C.ghosttyvt_wraparound(t.term)) {
 		return dump
 	}
 	rows := bytes.Split(dump, []byte("\r\n"))
 	joined := append(make([]byte, 0, len(dump)), rows[0]...)
 	for y, row := range rows[1:] {
-		if !bool(C.ghosttyvt_row_wraps_into_next(t.term, C.GHOSTTY_POINT_TAG_VIEWPORT, C.uint16_t(t.cols), C.uint32_t(y))) {
+		if !bool(C.ghosttyvt_row_wraps_into_next(t.term, tag, C.uint16_t(t.cols), C.uint32_t(y))) {
 			joined = append(joined, "\r\n"...)
 		}
 		joined = append(joined, row...)
