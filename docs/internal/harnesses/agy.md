@@ -5,18 +5,9 @@ claims: [Harness behavior](../harnesses.md).
 
 ## Chat
 
-The chat adapter runs `agy acp` over stdio, with the ACP adapter
-[Claude Code's chat](claude.md#chat) uses; this part lists where agy
-differs. agy starts no work by itself, so attn opens no run for what it
-sends with no prompt open (`OwnWork`). It marks no command it leaves running,
-as Claude Code does, so attn cannot tell an idle agent from one whose command
-still runs, and keeps the agent while its chat is open (`MarksBackground`).
-Versions are agy's. The fake plays attn's own journal of agy
-(`internal/fakeagent/journals/`).
-
-- **Skill folder attn fills:** `~/.agents/skills`.
-- **Stops when idle:** no.
-- **Live turn measured:** yes.
+Runs `agy acp` over stdio (differences from [Claude Code's chat](claude.md#chat);
+versions are agy's; attn-side config lives in
+`internal/harness/internal/acpdef/acpdef.go`). Live turn measured: yes.
 
 - **Tools:** `initialize` states no `mcpCapabilities`, yet `session/new`
   takes an HTTP server: a turn on a test account called attn's `presence`

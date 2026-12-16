@@ -2,14 +2,10 @@
 
 Wall-clock timing cannot gate a landing on a loaded machine. The only landing
 gate is `TestEveryCommandStartsWithoutPayingForInitItNeverUses`
-(`cmd/attnd/cli_start_stack_test.go`), which caps `GODEBUG=inittrace=1 attn version`
-allocations at `maxPackageInitAllocs` (baseline ~4,346 macOS arm64 on
-2026-12-08, ~4,256 Linux on 2026-12-08; `make lint-go` also bans heavy init
-dependencies by name and package-level `regexp.MustCompile` in the attn
-packages `attn` links). Raise
-the limit only when you can name what the extra init work buys, and record the
-measurement on the constant. For other performance checks, see the
-`verify-perf` skill.
+(`cmd/attnd/cli_start_stack_test.go`, which holds the current
+`maxPackageInitAllocs` receipt). Raise that limit only when you can name what
+the extra init work buys, and record the new measurement on the constant. For
+other performance checks, see `.agents/skills/verify-perf/SKILL.md`.
 
 ## Tool index
 
@@ -18,35 +14,27 @@ Pass `--help` to any script for flags and output fields.
 | Surface | Command | Notes |
 | --- | --- | --- |
 | Go microbenchmarks | `go test -run '^$' -bench . -benchmem ./internal/daemon/ ./internal/transcript/` | Compare `allocs/op`; compare `ns/op` only on the same machine. |
-| App gates (macOS) | `ATTN_HARNESS_INSTANCE=<name> node app/scripts/real-app-harness/scenario-perf-gates.mjs` | Uses `proc_pid_rusage`; compare retired instructions when CPU core placement differs. Real Mac only; from another machine, see [Run the app gates on the MacBook](#run-the-app-gates-on-the-macbook-from-another-machine). |
+| App gates (macOS) | `ATTN_HARNESS_INSTANCE=<name> node app/scripts/real-app-harness/scenario-perf-gates.mjs` | Uses `proc_pid_rusage`; compare retired instructions when CPU core placement differs. Real Mac only; from another machine, see below. |
 | Terminal streaming | `ATTN_HARNESS_INSTANCE=<name> pnpm --dir app run real-app:scenario-perf-pty-stream -- --workload drawn\|hidden\|unmounted` | Add `--profile-dir` / `--pprof-port` for profiles (not for baselines). |
 | Real-app memory | `pnpm --dir app run real-app:scenario-perf-{baseline,cold-warm,leak-soak}` | `cold-warm` and `leak-soak` wipe their instance; use `INSTANCE=perf`. Pass `--record-baseline` only for intentional footprint changes. |
 | Garden push / read | `go run ./scripts/gardenpushperf` / `go run ./scripts/gardenreadperf` | Run in a production-copy instance's env with `-vars http://127.0.0.1:<port>/debug/vars`. |
 | Session facts | `go run ./scripts/sessionfactperf -vars http://127.0.0.1:<port>/debug/vars -n 10` | For before/after, profile `/debug/pprof/profile` and `/debug/pprof/allocs` (`projectSessionStateChanged`); worktree sweeps add idle noise. |
 | Shared PTY host | `bash scripts/measure-pty-host.sh <host-bin> <name>` | See `pty-host/AGENTS.md`. |
-| App over a real link to a remote home | `node app/scripts/real-app-harness/remote-home-traffic.mjs` | Bytes from `scripts/wirecount` as the daemon's ssh ProxyCommand; connect, idle, reconnect, echo under flood, Cmd+P, upload. |
-| Scripted tiles | `cargo run --release -p attn-tile --example measure -- [frames\|hostile\|twenty\|desktop\|ops\|hidden]` | Windowless runtime; "update" is the drawing thread's CPU for one frame, before GPU work. `desktop` splits it into scripts, renders and Rune, with commits a frame, for animated tiles beside idle ones. The receipts on `native/crates/attn-tile/src/fences.rs` come from it. |
+| App over a real link to a remote home | `node app/scripts/real-app-harness/remote-home-traffic.mjs` | Bytes from `scripts/wirecount` as the daemon's ssh ProxyCommand. |
+| Scripted tiles | `cargo run --release -p attn-tile --example measure -- [frames\|hostile\|twenty\|desktop\|ops\|hidden]` | Windowless runtime; receipts live on `native/crates/attn-tile/src/fences.rs`. |
 | Land / CI cost | `scripts/measure-verification-cost.py [--runs 1 land]` | Uses `/tmp/attn-verification-cost.lock`; runs in an isolated scratch clone. |
 
 ## Run the app gates on the MacBook from another machine
 
-The app gates measure only on a real Mac, because the macOS VM's numbers are
-not representative ([macOS VM](macos-vm.md)). An agent on oma or another
-machine runs them on the user's MacBook through an attn terminal, and nobody
-at the Mac needs to do anything. The gates keep the harness's parked launch
-([real-app harness](../../app/scripts/real-app-harness/AGENTS.md)), so the app
-never takes focus.
+The app gates measure only on a real Mac, because macOS VM numbers are not
+representative ([macOS VM](macos-vm.md)). Run them over an attn terminal; the
+gates keep the parked launch so the app never takes focus.
 
 1. Open a shell in the Mac's attn clone with
-   `attn terminal open --host <mac> --cwd <clone>`. [macOS VM](macos-vm.md)
-   says what `<mac>` is. If the Mac is asleep or unreachable, wait for it. Do
-   not wake it.
-2. Build the commit to measure on an instance of its own, then run the gates.
-   Use the `release` profile: a named instance builds with `fast` by default,
-   which compiles `attn-app` at `opt-level = 0` and so measures a build that
-   never ships. `caffeinate -i` keeps the Mac from idle sleep until the
-   command ends. Type each command with `attn terminal run`, and wait for it
-   with `attn terminal wait <terminal> --until prompt`.
+   `attn terminal open --host <mac> --cwd <clone>` ([macOS VM](macos-vm.md)). If
+   the Mac is asleep or unreachable, wait for it; do not wake it.
+2. Build with `ATTN_APP_CARGO_PROFILE=release` (the default `fast` profile uses
+   `opt-level = 0`) and run the gates under `caffeinate -i`:
 
    ```sh
    git fetch origin main && git worktree add --detach ../attn--perf-gates <commit>
@@ -56,20 +44,13 @@ never takes focus.
      --workloads idle1,quiet4,rest,stream,launch
    ```
 
-3. Read one `{"type":"summary"}` line per workload. The artifacts folder
-   that the `ATTN_VERDICT` line names holds `runs.jsonl` and each rest
-   sample.
-4. Read `rest`'s signs. `metalHeapPurge` counts a timer whose every sample is
-   Apple's Metal driver releasing its heap after launch
-   (`AGX::Device::purgeDevice`, then `AGX::Heap::shrink`), so that driver work
-   never counts as `timer`. It showed in 1 of 5 samples on 2026-12-04. Any
-   other timer still counts as `timer`. Read its stack in the sample to find
-   what woke the app.
-5. Clean up. The gates leave the instance's mock GitHub running, so stop it
-   first. Then clean the instance, remove the worktree, and close the terminal
-   with `attn terminal close <terminal>`. If `instance clean` cannot stop a
-   process, leave it and report the output
-   ([drive-attn Cleanup](../../.agents/skills/drive-attn/SKILL.md#cleanup)).
+3. Read one `{"type":"summary"}` line per workload (`runs.jsonl` and rest
+   samples live in the artifacts folder named by `ATTN_VERDICT`).
+4. In `rest`, `metalHeapPurge` excludes Apple's Metal post-launch heap purge
+   (`AGX::Device::purgeDevice` → `AGX::Heap::shrink`, observed in 1 of 5 samples
+   on 2026-12-04). Any other `timer` sample warrants reading its stack.
+5. Clean up (stop mock GitHub before `instance clean`; follow
+   [Instances](instances.md) cleanup rules):
 
    ```sh
    ATTN_INSTANCE=perfgate pnpm --dir app run real-app:mock-github stop
@@ -77,8 +58,8 @@ never takes focus.
    cd <clone> && git worktree remove --force ../attn--perf-gates
    ```
 
-On the MacBook (Mac17,3) on 2026-12-04, the build took 141 s from an empty
-target folder, and the gates took 976 s (5 runs of each workload).
+Reference runtime on Mac17,3 (2026-12-04): 141 s cold build, 976 s for 5 runs
+of each workload.
 
 ## Measuring on a copy of production
 
@@ -89,12 +70,10 @@ ATTN_PPROF=6060 attn daemon ensure
 ```
 
 - `copy-production.sh` copies `~/.attn/attn.db` read-only and neutralizes
-  notebooks, crew homes, outposts and automations. Copied sessions move to a
-  non-existent `copy source` outpost so they stay offline without monitors
-  (a copy's idle numbers therefore exclude monitors).
-- `ATTN_PPROF=<port>` serves `/debug/vars` (`ws_addr`, `worker_pids`,
-  `doc_subscriptions`) and `/debug/pprof/{heap,allocs,profile}` on loopback.
-  Per-session memory lives in the PTY host, not the daemon heap.
+  external links so copied sessions stay offline without monitors (idle numbers
+  on a copy therefore exclude monitors).
+- `ATTN_PPROF=<port>` serves `/debug/vars` and `/debug/pprof/{heap,allocs,profile}`
+  on loopback. Per-session memory lives in the PTY host, not the daemon heap.
 - Before repeating a daemon run on a copy, back up and restore the copied DB
   with `sqlite3 <dataDir>/attn.db ".backup <file>"`.
 

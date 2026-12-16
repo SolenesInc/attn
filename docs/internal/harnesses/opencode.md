@@ -127,30 +127,12 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
   user starts keeps asking, since the adapter states
   `Options.AutoApproveUnreviewed` without `Options.AutoApprove`. `[2.5.1]`
 
-## Turning terminals off
-
-`opencode_terminal_enabled` governs new starts: a new conversation and
-OpenCode in the picker. Turned off, a profile that holds no OpenCode terminal
-lists no OpenCode models, answers no model call and starts no OpenCode
-process. A profile that still holds one, open or recoverable, keeps its
-server, models, model calls, delivery, history, resume and recovery after a
-restart. So rolling back is turning the
-setting off: running conversations go on, and no new one starts.
-
 ## Chat
 
-The chat adapter runs `opencode acp` over stdio, with the ACP adapter
-[Claude Code's chat](claude.md#chat) uses; this part lists where OpenCode
-differs. OpenCode starts no work by itself, so attn opens no run for what it
-sends with no prompt open (`OwnWork`). It marks no command it leaves running,
-as Claude Code does, so attn cannot tell an idle agent from one whose command
-still runs, and keeps the agent while its chat is open (`MarksBackground`).
-Versions are OpenCode's. The fake answers OpenCode's handshake from its
-journal and its prompts as the scripted agent does (`internal/fakeagent/journals/`).
-
-- **Skill folder attn fills:** `~/.agents/skills`.
-- **Stops when idle:** no.
-- **Live turn measured:** no; no sign-in exists for a test account.
+Runs `opencode acp` over stdio (differences from
+[Claude Code's chat](claude.md#chat); versions are OpenCode's; attn-side config
+lives in `internal/harness/internal/acpdef/acpdef.go`). Live turn measured: no
+(no test account sign-in).
 
 - **Tools, and instructions in the first prompt:** `initialize` states
   `mcpCapabilities.http`, no `systemPrompt`, and `_meta.steering`

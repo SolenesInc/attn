@@ -94,9 +94,6 @@ In the index, "both" means people and agents.
 - A verb that calls a harness CLI itself, outside the daemon, never reaches
   the mock agent. The recipe for such a verb puts a stand-in on `PATH`, as
   [vision-check.md](vision-check.md) does.
-- `--help` is not universal. `attn plugin` takes `--help` as an unknown
-  subcommand. Read its source instead of running
-  `--help`.
 - `./attn` is this checkout's build, run in the instance shell. `wsctl` and
   `bridge` are the shell functions the env file defines. Every command is
   literal: keep names, flags and JSON as written.
@@ -297,21 +294,6 @@ HEAD.
   descendant.
 
 ## Features
-
-How the recipes were checked: the Driving it section of
-[garden.md](garden.md) ran live on a named instance at commit `b3d0df90a`, for
-the daemon and the CLI only. Those steps used the instance shell and the
-agents' entrypoints. In them the mock agent tended, watched, armed a harvest on
-merge, and harvested. Three groups of steps come from reading the source and the
-CLI's help and have not run: the garden.md steps that arm a harvest without a
-url and take the arming back, the garden.md `bridge` steps, and the Driving it
-section of every other file. The live run used its own shell, not the env file
-and its prefix. Those were checked only against a stand-in `attn`, not an
-instance. The Driving it section of [agent-tools.md](agent-tools.md) ran live
-on Linux at commit `347c1d475`, with real Claude Code and Codex, the
-sample harness and the app under Xvfb, except the outpost step, which needs a
-second machine. A file
-whose recipe ran live says so here. A Linux audit pass at `f6c39a2ed`, on a named instance under Xvfb with the mock agent, drove the Linux chords of home, settings, palette, the agent list, garden, asks, ledger, the sidebar toggle, the cheat sheet, the launcher, the profile switcher and the fullscreen Notebook; a callout tour with its card keys; the CLI of doc store, instances, diagnostics, settings, machines, model calls, enrollment, shared Codex, agent guidance, worktrees, profiles, garden, crew, automations, browser and vision check; and, through a mock agent, journal append, callout show, artifact publish with its served headers, terminal open, markdown open, presence, agent msg, vent and seed plant. It did not drive annotations, harnesses, phones, outposts, quick capture, pull requests, the ask answer, crew start, automation runs, delegation, desktops beyond one, telemetry upload or the Linux browser host beyond `attn browser open`, nor the other bullets of the files it drove.
 
 ### Agents and sessions
 

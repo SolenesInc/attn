@@ -11,11 +11,10 @@ adds to them.
 
 ## Commit
 
-Inside attn, `.githooks/prepare-commit-msg` adds the `Attn-Session:` and
-`Attn-Seed:` trailers, as `AGENTS.md` describes. Check that every commit
-carries them. Outside attn, leave them out. When a commit fixes a registered
-bug, add a `Fixes-Bug: <id>` trailer (repeatable) as `land guide` describes so
-landing closes it on the feed.
+Check that every commit follows `AGENTS.md` for `Attn-Session:` and
+`Attn-Seed:` trailers. When a commit fixes a registered bug, add a
+`Fixes-Bug: <id>` trailer (repeatable) as `land guide` describes so landing
+closes it on the feed.
 
 When a slice adds code that nothing uses yet, state in one line of the commit
 message what will use the code and which seed or plan section says so.
@@ -23,11 +22,10 @@ Reviewers on `main` read that line.
 
 ## Check
 
-Run targeted tests for the behavior you changed. Then check the change on every
-surface it touches: the CLI, the daemon over `wsctl`, a non-production
-instance, or the app. The `drive-attn` skill's feature map lists every way into
-a feature. Do not run a full suite locally. CI runs the full suites on `main`
-after landing, as `AGENTS.md` "Commands and verification" says.
+Run targeted tests for the behavior you changed (see `AGENTS.md`), then check
+the change on every surface it touches: the CLI, the daemon over `wsctl`, a
+non-production instance, or the app. The `drive-attn` skill's feature map lists
+every way into a feature.
 
 When the machine has the capacity, you may run the scenarios that cover an
 app-observable change on a non-production instance. When no scenario covers the
@@ -100,19 +98,9 @@ and paste the printed markdown line into `.land/note.md`.
 land
 ```
 
-`land` reads `land.toml`:
-
-- `resolve = "scripts/land-resolve.sh"` automatically regenerates conflicts
-  that touch only protocol or prompt generated files during rebase.
-- `gate = "scripts/land-gate.sh"` runs the selected Linux scenarios
-  (`scripts/land-linux.sh`) beside the fast host gate and landing tests from
-  shared test history (`scripts/landing-tests`, `go tool test-history land`),
-  then syncs test receipts.
-- `feed = "https://land-feed.caketroll.cloud"` publishes the landing ref,
-  `.land/note.md`, and any linked recordings.
-
-`.githooks/pre-push` refuses a plain `git push` to `main`. Use
-`git push --no-verify` only when `land` cannot run, after you run
+`land` is wired through `land.toml` (`scripts/land-resolve.sh`,
+`scripts/land-gate.sh`, `scripts/land-record.sh`). Use
+`git push --no-verify` only when `land` cannot run, after running
 `scripts/land-gate.sh` yourself.
 
 One selected scenario adds about five minutes, and 23 added about 17. The gate
@@ -155,8 +143,8 @@ When a landing test fails:
      details and send it to the chief (`attn seed send-to-chief <seed-id>`).
      Then run `land --ack-flake '<unit>' --owner <seed-id>`.
 
-Run `ATTN_LAND_BASELINE=1 land` (baseline groups alone) only when shared test
-history or test selection misbehaves, never to skip a failing test.
+Use `ATTN_LAND_BASELINE=1 land` only per `docs/internal/test-history.md`, never
+to skip a failing test.
 
 ## Report
 

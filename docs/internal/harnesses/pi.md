@@ -5,22 +5,11 @@ claims: [Harness behavior](../harnesses.md).
 
 ## Chat
 
-The chat adapter runs `pi-acp` over stdio, with the ACP adapter
-[Claude Code's chat](claude.md#chat) uses; this part lists where Pi
-differs. Pi starts no work by itself, so attn opens no run for what it
-sends with no prompt open (`OwnWork`). It marks no command it leaves running,
-as Claude Code does, so attn cannot tell an idle agent from one whose command
-still runs, and keeps the agent while its chat is open (`MarksBackground`).
-Versions are pi-acp's. `pi-acp` runs `pi` over pi's own RPC. The fake answers
-`initialize` and `session/new` from attn's own journal of Pi signed in to
-OpenAI (`internal/fakeagent/journals/pi.journal`), refuses `session/new`
-while signed out, answers the prompt `recorded` with the turn pi failed in
-that journal, and answers other prompts as the scripted agent does.
-
-- **Skill folder attn fills:** `~/.agents/skills`.
-- **Stops when idle:** no.
-- **Live turn measured:** yes, two turns signed in to OpenAI with a ChatGPT
-  account, on 2026-12-16 `[0.0.36, pi 1.3.0]`.
+Runs `pi-acp` over stdio (differences from [Claude Code's chat](claude.md#chat);
+versions are `pi-acp`'s; `pi-acp` runs `pi` over pi's own RPC; attn-side config
+lives in `internal/harness/internal/acpdef/acpdef.go`). Live turn measured: yes,
+two turns signed in to OpenAI with a ChatGPT account, on 2026-12-16
+`[0.0.36, pi 1.3.0]`.
 
 - **No tools:** pi-acp states `mcpCapabilities.http` false and keeps a
   session's `mcpServers` without passing them to pi

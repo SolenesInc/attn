@@ -48,29 +48,17 @@ is shared with other work and installs the enabled workflow skill into your
 harness homes. Keep a list of every name you start. Clean each name as
 [Cleanup](#cleanup) says, including when you abandon the run.
 
-Sourcing the env file runs `attn instance-env <name>`, which selects the
-instance and clears inherited routing. Sourcing also changes the directory to
-this checkout. The file's `unset` line drops the identity of the session you
-run in, so the instance does not mistake your shell for one of its terminals.
-The `unset` line also drops an inherited `ATTN_ANALYTICS_INGEST_URL`, so
-analytics uploads go nowhere. With the exports in the file, the daemon
-launches the mock agent for `claude` and `codex` and the mock ACP agent for
-a chat on `claude`, finds no chat program for `codex`, `agy`, `opencode` or `pi` of the
-machine's, so it never runs one on your own sign-in, refuses headless model
-tasks, keeps secrets such as `brout.secrets` in its database instead of your
-keychain, and talks to the mock GitHub. `ATTN_TOOL_HOME` gives the instance a
-scratch harness home. The daemon looks for Claude Code's and Codex's
-homes under it, so a mock conversation that a fixture makes resumable stays
-there and not in your `~/.claude` or `~/.codex`. A real `claude` or `codex` uses your own home unless a wrapper
-points it at the tool home, as [features/agent-tools.md](features/agent-tools.md)
-does, and signs it in as [Sign in to real accounts](#sign-in-to-real-accounts)
-says. `ATTN_SCRATCH_TOOL_HOME` gives each outpost the instance adds a scratch
-tool home of its own, as [features/outposts.md](features/outposts.md) says.
-The file also defines
-`wsctl`, `bridge` and `DRIVE_ENV`. `DRIVE_ENV` holds the path of the file
-itself, which recipes append their variables to
-([features/README.md](features/README.md)). Running `write-env.sh` again
-starts the file over.
+`scripts/write-env.sh` selects `<name>` via `attn instance-env`, clears
+inherited session/caller/analytics env vars, points harness executables at the
+mock agents (or absent scratch paths so real logins never run), turns headless
+tasks and keychain off, wires mock GitHub, sets `ATTN_TOOL_HOME` and
+`ATTN_SCRATCH_TOOL_HOME=1`, and defines `wsctl`, `bridge`, and `DRIVE_ENV`
+(read the script for exact exports). A real `claude` or `codex` still uses your
+own home unless wrapped as in [features/agent-tools.md](features/agent-tools.md)
+and signed in via [Sign in to real accounts](#sign-in-to-real-accounts).
+Recipes append session-scoped variables to `$DRIVE_ENV`
+([features/README.md](features/README.md)); re-running `write-env.sh` starts
+the file over.
 
 On a Linux host, run `pnpm --dir app install` once first, because `bridge` and `wsctl` import `ws` from `app/node_modules` and `bridge` fails with `ERR_MODULE_NOT_FOUND` without it. The app needs an X display. Start your own X server with a PID you capture, `{ Xvfb :97 -noreset -screen 0 2560x1440x24 & echo $! > /tmp/xvfb-<name>.pid; }`, and append `export DISPLAY=:97` to the env file, so the app survives between commands. On a host with a live Wayland session, append `unset WAYLAND_DISPLAY XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE` as well. Without it, `bridge --launch` opens the app on the person's own screen and prints `Window placement failed: Linux input driver found no mapped app window`. Check `bridge native_windows` lists `main` before you drive. Stop the X server at the end with the captured PID. A command that reaches the app can also run inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'` instead, as the feature files say.
 
@@ -128,20 +116,12 @@ your own environment: attn never sets it.
 . /tmp/drive-attn-<name>.env && .agents/skills/drive-attn/scripts/sign-in.sh $ATTN_TOOL_HOME claude agy
 ```
 
-The script runs `$ATTN_TEST_ACCOUNTS install <provider> <tool home>` for each
-provider you name. Then, by provider:
-
-- `claude`: it writes `<tool home>/bin/claude`, which runs the real `claude`
-  with `CLAUDE_CONFIG_DIR=<tool home>/.claude` and
-  `ANTHROPIC_CONFIG_DIR=<tool home>/.config/anthropic`. Point
-  `ATTN_CLAUDE_EXECUTABLE` at it.
-- `agy`: it only installs the account. Run agy from a wrapper as the
-  **agy, OpenCode and Pi over ACP** recipe in
-  [features/harnesses.md](features/harnesses.md) says, or agy signs in with
-  your own sign-in from the keyring and can overwrite it.
-
-For an outpost's tool home, `outpost.sh --sign-in <provider>` runs the same
-script on the outpost ([features/outposts.md](features/outposts.md)).
+`scripts/sign-in.sh` runs `$ATTN_TEST_ACCOUNTS install` for each provider and,
+for `claude`, writes `<tool home>/bin/claude` (point `ATTN_CLAUDE_EXECUTABLE`
+at it). For `agy`, still run from a wrapper per **agy, OpenCode and Pi over
+ACP** in [features/harnesses.md](features/harnesses.md), or `agy` reads and can
+overwrite your keyring sign-in. For an outpost's tool home, use
+`outpost.sh --sign-in <provider>` ([features/outposts.md](features/outposts.md)).
 
 If `ATTN_TEST_ACCOUNTS` is unset, the script says so and exits 1. Stop the
 recipe there. If the command reports that a provider has no sign-in, ask the
@@ -227,17 +207,12 @@ typing.
 . /tmp/drive-attn-<name>.env && ./attn agent peek <session>   # the agent's screen, as text
 ```
 
-**bridge.** Reads: `tree` for the accessibility tree, `find` and
-`wait '{"target":{"key":"..."}}'` for one element, and `state '{"of":"..."}'`
-for a slice of the store or the window, such as `sessions`, `desktops`,
-`settings` or `terminal:<runtime id>`. Input: `key '{"chord":"mod+shift+k"}'`,
-`type '{"text":"...","target":{...}}'`, `press`, `hover`, `drag` and `scroll`
-on a target. Capture: `shot '{"path":"<file>"}'`. `run '{"name":"<action id>"}'`
-dispatches an action without its key: use it to set up, never as proof of a
-person's way in. Read `native/crates/attn-automation/src/` for every action and
-payload, and [Native app](../../../docs/internal/native-app.md#automation) for
-targeting and wait rules. `bridge --capture` drives the Quick Capture panel,
-which serves its own actions.
+**bridge.** Drives the window (`tree`, `find`, `wait`, `state`, `key`, `type`,
+`press`, `hover`, `drag`, `scroll`, `shot`, `run`; `--capture` for Quick
+Capture). `run` bypasses keybindings: use it for setup, never as proof of a
+person's way in. See `native/crates/attn-automation/src/`,
+[Native app](../../../docs/internal/native-app.md#automation), and
+[features/README.md](features/README.md#in-the-app).
 
 **Scenarios.** Read the scenario and the harness guide before running one.
 On a shared Mac, use a focus-free scenario directly, such as
@@ -277,27 +252,16 @@ move on. For each instance you started:
 .agents/skills/drive-attn/scripts/clean.sh <name>
 ```
 
-The script sources the env file, reads the instance's outposts from its
-daemon and runs `./attn instance clean <name>`. Then, over ssh, it runs
-`attn instance clean <name>` on each outpost, which removes the outpost's data
-folder with its tool home, and removes the instance's install there
-(`~/.local/share/attn-outpost-instances/<name>`). It names an outpost it could
-not clean, with the commands to run there, and goes on. Then it stops the
-instance's mock GitHub, removes the scratch tool home (`$ATTN_TOOL_HOME`), and
-removes the env file. The script stops at the first other command that fails
-and keeps the env file, so you can run the script again.
-Close a terminal that sourced the env file.
+`scripts/clean.sh` cleans the local instance, every outpost registered on it,
+mock GitHub, `$ATTN_TOOL_HOME`, and the env file (keeping the env file if a
+local step fails so you can re-run). Close any terminal that sourced the env
+file.
 
-`clean` quits the app, stops the daemon, reaps the daemon's workers, shared
-PTY hosts and plugin drivers, and removes the app, the data folder and the
-instance's notebook folder, `~/attn-notebook-<name>`, with whatever the run
-wrote to the notebook or attached to seeds.
-`clean` refuses the default (production) instance. Never pass `--force` to
-`clean`. If `clean` reports a live app, run `./attn instance stop-app` in the
-instance shell and run `clean.sh` again. If `clean` reports anything else it
-could not stop, leave the process alone and bring `clean`'s output to the
-user. Never stop that process by a PID you looked up or by its name, and never
-delete a data folder by hand.
+Never pass `--force` to `attn instance clean` (it already refuses the default
+production instance). If `clean` reports a live app, run `./attn instance
+stop-app` in the instance shell and run `clean.sh` again. If it reports
+anything else it could not stop, leave the process alone and bring `clean`'s
+output to the user; never kill by lookup or delete a data folder by hand.
 
 Keep proof in your own folder or on your stake, which cleaning leaves alone.
 

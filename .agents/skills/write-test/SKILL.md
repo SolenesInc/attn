@@ -71,15 +71,10 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
   the spawn: for the time before Claude Code has started, call
   `w.terms.StartNextClaudeLate()` before the spawn. To test typing itself,
   start `w.typedAgent`, a plugin agent attn types into.
-- **Stack tests need `scripts/test-go.sh`.** It supplies `ATTN_TEST_PTY_HOST`
-  and `ATTN_NATIVE_APP_BIN` from the build store. A test calling
-  `Stack.StartNativeApp` must be named `TestTheNativeApp*`.
-- **Native wire tests (`attn-testkit`).** Build protocol messages with
-  `InitialStateMessage::new()` (not `Default::default()`, which leaves `event`
-  empty). `Target::role("status")` without a name always matches Rune's hidden
-  announcement element. Omit empty optional fields in command assertions
-  (`request.get("field").is_none()`). End each test with
-  `assert!(world.runtime_is_at_rest())`. Measure per-frame work with
+- **Native wire tests (`attn-testkit`).** `Target::role("status")` without a
+  name always matches Rune's hidden announcement element. Omit empty optional
+  fields in command assertions (`request.get("field").is_none()`). End each
+  test with `assert!(world.runtime_is_at_rest())`. Measure per-frame work with
   `attn_testkit::allocations::made_here()`, never wall time.
 - **Stepping a connected home/outpost pair in a stack.** Advance in steps
   shorter than `bridge.StallAfter` and `AwaitTimer(bridge.StallTimer)` after
@@ -95,11 +90,6 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
 
 ### Time
 
-- Sleeping, or polling for a result the test could be told about, in a Go or
-  app test. Wait for the signal that the result happened: the event on a peer
-  that connected before the call (`testworld.Await`,
-  `testworld.AwaitSession`), the CLI's output, or a pipe the process opens
-  when ready.
 - Connecting a peer after the step it then waits for. The daemon sends an
   event only to clients connected at that moment, so an update from a daemon's
   startup work is lost to a peer that connects after `w.restart()` or
@@ -114,16 +104,11 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
   `default_terminal_model_claude`, `session_unregistered` before the arrangement
   without the pane, an earlier toast still showing, half a terminal row.
   Make the wait the assertion: await every value the test then reads, in
-  `testworld.Await`'s predicate, in the native driver's `state` `expect`,
-  or in a scenario's `waitForPaneState` predicate.
-- Waiting for a timer to fire. Move the clock: `w.advance(d)` in a world,
-  `s.Advance(d)` in a stack. When the timer is armed asynchronously, wait
-  for the timer first, by the name its package gives it: `w.awaitTimer(name)`
-  in a world outside a bubble, `s.AwaitTimer(name)` in a stack.
-- `time.After(5 * time.Second)` as a deadline, in a `select` or stored first.
-  A short deadline fails on a loaded machine, and a long deadline is a sleep.
-  The only real-time bound is `fakeagent.HangGuard`, for a signal that never
-  arrives.
+  `testworld.Await`'s predicate or the native driver's `state` `expect`.
+- Moving a clock before an asynchronously armed timer exists. Wait for the
+  timer by the name its package gives it before calling `w.advance(d)` or
+  `s.Advance(d)`: `w.awaitTimer(name)` in a world outside a bubble,
+  `s.AwaitTimer(name)` in a stack.
 - Waiting a while to show that something never happens. Run in `inBubble`
   and advance past the moment it would have happened. Under `synctest`,
   "nothing happened" is exact.
@@ -131,46 +116,34 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
   bug. `time.Now()` reads the bubble's clock, which moves only while every
   goroutine in the bubble waits. So a `time.Since(before) != 0` in a bubble
   means the call waited on a timer.
-- `await new Promise((r) => setTimeout(r, ms))`, `Bun.sleep(ms)` or a
-  `Date.now()` deadline loop in a plugin or SDK test. Have the fake resolve a
-  promise when the call the test waits for arrives.
 
 ### Internals
 
-- Writing store rows, reading daemon structs, or writing the test in
-  `package daemon` to set up or check state. Write the test in
-  `package daemon_test`. To set a session's state, spawn a fake agent and
-  have the agent `Reply` with the state marker. For state from before a
-  restart, create the state through the protocol and call `w.restart()`. To
-  check a result, request the result over the protocol or through the CLI.
+- Writing store rows or reading daemon structs to set up or check state.
+  To set a session's state, spawn a fake agent and have it `Reply` with the
+  state marker. For state from before a restart, create the state through the
+  protocol and call `w.restart()`. To check a result, request it over the
+  protocol or through the CLI.
 - Asserting on a log line, such as one saying mail was claimed. Await the
   event on a connected peer.
 - Poking launch internals to catch an agent mid-boot. `w.HoldNextBoot()`
   holds the fake agent, not the daemon, and orders a daemon step only if that
-  step waits for the agent every time. To fault a daemon step, hold the step
-  at its own pause point, arm the fault, then release the step.
-- Avoiding a pause or crash point because the point lives in attn's code, or
-  calling the point a harness that sets attn's state. When the promise is
-  about a moment between two steps of one action, such as a change landing
-  while a request is held, reach the moment with `w.PauseAt`, `s.PauseAt` or
-  `s.StartCrashingAt`. To reach another such moment, add a new point:
-  `pausepoint.At` for a moment, and `pausepoint.Done` for a finished step, so
-  that a failed step never looks finished.
+  step waits for the agent every time. To fault a daemon step, hold it at its
+  own pause point (`w.PauseAt`, `s.PauseAt`, `s.StartCrashingAt`; see
+  `docs/internal/testing.md`), arm the fault, then release it.
 - Awaiting a state that may already hold as proof that your action was
   processed. Await a receipt that only the awaited step can produce, such as
   a fresh label.
 
 ### Flaky tests
 
-- Retrying a flaky test, or giving the test a longer timeout. Find the step
-  the test races, usually a wait with no signal behind it, and give that step
-  a signal or a stepped clock.
 - A bubble test that hangs until the test alarm, with a daemon goroutine in
   `sync.Mutex.Lock` in the dump. `synctest.Wait` does not count a mutex wait as
   durably blocked, so it never returns while the mutex's holder waits for the
   test. When the daemon holds a lock across a call the test answers, such as a
   plugin's `driver.deliver_message`, make that lock a channel, as
-  `inboxDeliveryState.lock` does. Never add a timeout to the test.
+  `jsonrpcPeer.writeGate` (`internal/daemon/jsonrpc_peer.go`) does. Never add a
+  timeout to the test.
 
 ## Finish
 

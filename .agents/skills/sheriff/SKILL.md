@@ -15,9 +15,6 @@ or Pathfinders. Never edit code, reproduce bugs, commit, or re-run CI yourself.
 Keep failure records in the matching Branch health issue and on your own seed,
 not in the conversation.
 
-attn's commands below are calls: run a call that only reads or records in an
-`attn_record` script, and one that acts in an `attn_do` script.
-
 ## Pass
 
 Work through these outcomes in order on each run.
@@ -151,7 +148,7 @@ gathered through fast reads without reproducing bugs or burning context.
   Drill past aggregate jobs (`Acceptance`, `macOS acceptance`,
   `Full macOS run`, `App acceptance`, and `App acceptance (native) / Matrix`).
   For App acceptance failures, note the evidence artifact
-  (`app-acceptance-evidence-native-<attempt>-shard-<n>` or
+  (`app-acceptance-evidence-<attempt>-shard-<n>` or
   `app-acceptance-macos-native-evidence-<attempt>`).
 - Check `CI flake ledger`, or run `scripts/ci-flake-report.sh` to inspect
   every lane from CI's receipts. `go tool test-history explain --test
@@ -232,13 +229,11 @@ self-contained for a reader with no context.
 - Include this **repair bar** in live-author messages and Builder briefs:
   - Reproduce the failing test alone on the failing platform before fixing
     (control timing with `synctest`, `-race`, `-count`, or load). For Linux
-    reproductions that need CI's Ubuntu 24.04 environment (from a Mac, or from
-    a non-Ubuntu outpost that lacks Ubuntu's `DejaVu Sans Mono` font), run
-    `pnpm --dir app real-app:linux` with `--provider ssh --target attn-linux`
-    per [Local Linux runner](../../../docs/internal/linux-runner.md#landing-runner),
-    never the primary landing runner. Record receipts through
-    `scripts/test-go.sh --packages`, `scripts/landing-tests.sh --unit`, or app
-    test commands. Stop and report if the failure will not reproduce.
+    reproductions that need CI's Ubuntu 24.04 environment, run on `attn-linux`
+    per [Local Linux runner](../../../docs/internal/linux-runner.md), never the
+    primary landing runner. Record receipts through `scripts/test-go.sh
+    --packages`, `scripts/landing-tests.sh --unit`, or app test commands. Stop
+    and report if the failure will not reproduce.
   - Add the catching test to `scripts/landing-tests` only when it runs in
     seconds and needs coverage beyond `test-history`'s 30-revision clearing span.
   - For a revert, revert only the culprit (`git revert <culprit>`), name the

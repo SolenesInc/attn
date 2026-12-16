@@ -72,15 +72,11 @@ on the same file it waits forever. Mind the other
 
 1. Note the start time on your stake. The sync's "hours to landing" runs from
    here to the landing, across weekly runs.
-2. Run `scripts/rune-upstream digest >digest.txt`. It fetches upstream's `dev`
-   and the fork's `main` into the Rune clone at `~/projects/rune`, and lists
-   each upstream commit since their merge base with its changelog entries.
-   When it lists no commits, note that on your stake and stop.
-3. Run `scripts/rune-upstream scorecard >scorecard.txt`. It prints the row's
-   commits, conflicted files and fork delta for merging upstream's `dev` into
-   the fork's `main`. Attach both files to your stake with
+2. Run `scripts/rune-upstream digest >digest.txt` (stops early if empty) and
+   `scripts/rune-upstream scorecard >scorecard.txt` (`scripts/rune-upstream
+   --help` describes both). Attach both files to your stake with
    `attn seed attach <stake> --path <file> --move`.
-4. Make a Rune worktree on a new branch from the fork's `main`, named for
+3. Make a Rune worktree on a new branch from the fork's `main`, named for
    today, and merge upstream's `dev` into it:
 
    ```sh
@@ -89,7 +85,7 @@ on the same file it waits forever. Mind the other
    git merge --no-commit refs/rune-upstream/upstream/dev
    ```
 
-5. Resolve each conflicted file (`git diff --name-only --diff-filter=U`):
+4. Resolve each conflicted file (`git diff --name-only --diff-filter=U`):
    - A file the fork changed and upstream changed: take upstream's version
      with `git checkout --theirs <file>`, then write the fork's lines back at
      upstream's new anchors. `git diff <merge-base> refs/rune-upstream/fork/main -- <file>`
@@ -102,13 +98,13 @@ on the same file it waits forever. Mind the other
      now lives. Where Rust allows, put them in a file of the fork's own, such
      as an inherent `impl` in its own module, so the next merge does not
      conflict there again.
-6. Settle each row whose code the merge touched, by the rules in
+5. Settle each row whose code the merge touched, by the rules in
    [What goes into the fork](../../../docs/internal/rune-fork.md#what-goes-into-the-fork).
    To drop a row that upstream now covers, delete its code and its `fork_`
    tests, and move attn to upstream's name for the same thing.
    Write down each row you drop and each clash, with the upstream commit
    behind it.
-7. Check that the crates the fork tests build, fix what fails, commit the
+6. Check that the crates the fork tests build, fix what fails, commit the
    merge, and push the branch. The commit message names upstream's `dev`
    commit.
 
@@ -160,16 +156,15 @@ on the same file it waits forever. Mind the other
 
 ## Measure the build's memory
 
-Measure a cold build of the `rune` lib tests in the sync's Rune worktree with
-attn's `scripts/rune-build-peak`, from the attn folder this run started in:
+Measure a cold build of the `rune` lib tests against the limit in
+[Merge upstream](../../../docs/internal/rune-fork.md#merge-upstream):
 
 ```sh
-scripts/rune-build-peak ~/projects/rune--sync-<yyyy-mm-dd>
+scripts/rune-build-peak --max-gb 16 ~/projects/rune--sync-<yyyy-mm-dd>
 ```
 
-Note `peak_anon_GB`. If it passes the limit in
-[Merge upstream](../../../docs/internal/rune-fork.md#merge-upstream), stop.
-Take the measured peak and the options from that section to
+Note `peak_anon_GB`. If it exits non-zero (over the limit), stop and take the
+measured peak and the options from `docs/internal/rune-fork.md` to
 [Tell the user](#tell-the-user).
 
 ## Run the app's perf gates at the new pin

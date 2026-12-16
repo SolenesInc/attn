@@ -16,25 +16,14 @@ The SDK's `mcp` package imports `encoding/gob`, its OAuth packages and
 `github.com/google/jsonschema-go`, and the SDK has no narrower package. `/mcp`
 needs a small part of MCP, so this package serves only that part.
 
-## Keep it lightweight and stateless
+## External client quirks
 
-- The server keeps no state between requests. It sets no session id and holds
-  no stream open. Each POST carries one JSON-RPC message and gets one JSON body
-  back. A notification gets 202, and GET and DELETE get 405.
-- It answers `initialize`, `ping`, `tools/list` and `tools/call`, and refuses
-  every other method with -32601. It negotiates protocol versions 2024-11-05
-  to 2025-11-25 in `initialize` and ignores the `MCP-Protocol-Version` header.
-- Claude Code opens with `server/discover` (protocol 2026-07-28). The -32601
-  makes it fall back to `initialize`. Codex and `@earendil-works/pi-mcp` start
-  with `initialize`.
-- `Schema` checks only the JSON Schema keywords that `cmd/cligen` writes into
-  tool input schemas, and `ParseSchema` refuses any other keyword. When the
-  generator writes a new keyword, add it to `Schema` and to the drawing in
-  `schema_test.go`. That test compares `Schema` with jsonschema-go over every
-  catalog input.
-- The SDK and jsonschema-go stay test-only. The `/mcp` wire tests connect with
-  the SDK's client to prove that the server speaks MCP. `make lint-go` refuses
-  both packages in `attnd`.
+- Claude Code opens with `server/discover` (protocol 2026-07-28). Returning
+  `-32601` makes it fall back to `initialize`. Codex and `@earendil-works/pi-mcp`
+  start with `initialize`.
+- `Schema` validates only the JSON Schema keywords `cmd/cligen` writes into tool
+  input schemas. When `cmd/cligen` writes a new keyword, add it to `Schema` and
+  to the generator in `schema_test.go`.
 
 ## Agree a departure with the user first
 

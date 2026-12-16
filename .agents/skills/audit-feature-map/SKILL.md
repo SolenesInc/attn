@@ -93,16 +93,18 @@ last audited revision: run
 the audit stakes, and take the newest revision among those that don't start
 with `blocked`. Passes from before these outcomes harvested only when they
 finished, so their revisions count. Read the commits that touch `cmd/attnd`,
-`native/crates/attn-app/src/keymap.rs`, `native/crates/attn-app/src/action.rs`,
-`native/crates/attn-app/src/palette` or `internal/prompts/content`, from
-the last audited revision to your revision. Count a way in as missing only when
-you can point at the source that adds the way in.
+`cli/attn`, `internal/catalog`, `native/crates/attn-app/src/keymap.rs`,
+`native/crates/attn-app/src/action.rs`, `native/crates/attn-app/src/palette` or
+`internal/prompts/content`, from the last audited revision to your revision.
+Count a way in as missing only when you can point at the source that adds the
+way in.
 
 ### 4. Drive every feature
 
 Do this even when the source reading found nothing. Drive every feature
 yourself, one after another, on one instance, as drive-attn describes. Build
-with `make build`, and name the instance `audit-$(date +%y%m%d%H%M)`.
+with `make build build-pty-host`, and name the instance
+`audit-$(date +%y%m%d%H%M)`.
 
 Three rules hold for the whole step:
 
@@ -115,8 +117,7 @@ Three rules hold for the whole step:
   `mktemp -d /tmp/drive-attn-audit.XXXX`. After each cleanup, check that the
   folder is still there.
 - **Clean up as you go.** When a drive fails, remove what the drive left on
-  the instance before the next drive. Stop a process only by a PID you captured when
-  you started it. Stop everything else with drive-attn's `clean.sh`.
+  the instance before the next drive, following `drive-attn` cleanup rules.
 
 When the doctor fails because drive-attn's instructions are out of date, fix
 the instructions and try once more. If the doctor still fails, the pass is

@@ -36,8 +36,9 @@ decision for the user. If the request did not say, ask with `attn ask`.
    `native/crates/attn-app/src/settings/sections.rs`, as Analytics does with
    `feature_item`, so the page head carries its switch. A feature with its own
    page keeps that page and its switch.
-3. Remove "experimental" from `Description`, `Summary` and the docs, and
-   "off by default" too for `OnByDefault`.
+3. Remove "experimental" (and "off by default" for `OnByDefault`) from docs
+   and user-facing text (`internal/setting/wording_test.go` guards the registry
+   strings).
 
 ### Drop
 
@@ -60,9 +61,9 @@ go run ./cmd/db-migrations new retire_<key>_setting
 DELETE FROM settings WHERE key = '<key>';
 ```
 
-The statement also matches the copies outposts keep, which carry `copied_from`.
-Then run `make generate-schema`, and follow
-`docs/internal/db-migrations.md`. A switch that stays needs no migration.
+The statement also matches outpost copies (which carry `copied_from`). Follow
+`docs/internal/db-migrations.md` to create the migration and regenerate the
+schema. A switch that stays needs no migration.
 
 ## Leave no trace of a drop
 
@@ -70,10 +71,10 @@ Remove the feature's name from code, comments, docs, skills, prompts, tests and
 fixtures. Do not write "removed", "formerly", "no longer" or a tombstone
 anywhere, and do not add a `changelog.d` fragment.
 
-Two kinds of text keep the name, because the repository's rules protect them:
+Two kinds of text keep the name:
 
-- The migration above, which is the only new trace. `make check-migrations`
-  refuses any edit or deletion of a merged migration, so it stays for good.
+- The retirement migration above (merged migrations are immutable; see
+  `docs/internal/db-migrations.md`).
 - A frozen migration or legacy writer that reads the setting. If deleting the
   variable breaks one, move only the key to `internal/setting/retired.go`, and
   say so in your report. Frozen code must keep behaving as it did.
@@ -82,9 +83,10 @@ Git history and the existing sections of `CHANGELOG.md` are records. Leave them.
 
 ## Walk every surface
 
-Search for the key, the Go and TypeScript identifiers, and the display name.
-This example is for `garden_v2_enabled`, displayed as Garden v2. The first
-search matches `garden_v2_enabled`, `GardenV2Enabled` and `gardenV2Enabled`:
+Search for the key, the Go, Rust, and TypeScript identifiers, and the display
+name. This example is for `garden_v2_enabled`, displayed as Garden v2. The
+first search matches `garden_v2_enabled`, `GardenV2Enabled` and
+`gardenV2Enabled`:
 
 ```sh
 git grep -il -E 'garden_?v2_?enabled'
@@ -98,9 +100,9 @@ assumes off.
 | Surface | Where |
 |---|---|
 | Registry | `internal/setting/settings.go` |
-| Generated | `make generate-types` rewrites `cli/protocol/src/go_values.rs` and `cli/testdata/` |
-| Daemon | Reads in `internal/daemon` and `internal/store`, `Refusal()` errors, and the session launch environment in `cmd/attn` and `internal/config` |
-| App | `setting::on` callers in `native/`, its page or nav entry in `native/crates/attn-app/src/settings/sections.rs` and `pages.rs`, and the palette commands that `native/crates/attn-app/src/palette/commands.rs` builds from `FEATURES` |
+| Generated | `make generate-types` |
+| Daemon | Reads in `internal/daemon` and `internal/store`, `Refusal()` errors, and the session launch environment in `cmd/attnd`, `cli/attn`, and `internal/config` |
+| App | `setting::on` callers in `native/`, its page or nav entry in `native/crates/attn-app/src/settings/` (`sections.rs`, `route.rs`, `view.rs`), and the palette commands that `native/crates/attn-app/src/palette/commands.rs` builds from `FEATURES` |
 | CLI | `attn settings`, including `list --features`, and any command that refuses while the feature is off |
 | Agent guidance | `FlagField` in `internal/prompts/session.go`, content under `internal/prompts/content`, and scenarios in `internal/prompts/scenarios`; then `make generate-prompts` |
 | Outposts | Home settings copy to outposts, so check for code that reads the copy or a remote that sets it |

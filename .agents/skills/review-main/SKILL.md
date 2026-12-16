@@ -14,9 +14,6 @@ You orchestrate attn agents. They read the code; you never do, and you never
 use your harness's own subagents. Review the whole range, however large. Split
 the range into units, and give each unit a reviewer of its own.
 
-attn's commands below are calls: run a call that only reads or records in an
-`attn_record` script, and one that acts in an `attn_do` script.
-
 0. Run `git fetch origin`. Call `origin/main` `<head>` for the rest of the
    pass. Call the `session_id` that `presence()` returns `<orchestrator>`.
 1. Close any reviewer left over from an earlier pass whose seed is harvested.

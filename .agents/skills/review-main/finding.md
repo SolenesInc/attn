@@ -67,13 +67,13 @@ case added to a surviving test. Never restore the deleted file.
 
 Look in this order:
 
-1. Design. Does the change fit attn's model (`docs/internal/glossary.md`)? For
-   each new layer, option, fallback, cache or copy of state, name the current
-   requirement it serves. If none does, say what to remove and why behavior
-   stays the same.
+1. Design. Does the change fit attn's model (`docs/internal/glossary.md`) and
+   avoid unneeded machinery (every new layer, option, fallback, cache or copy
+   of state serves a current requirement; otherwise say what to remove and why
+   behavior stays the same)?
 2. Behavior. Edge cases, concurrency, restarts, Linux, what the user sees.
-3. Tests that pass while the behavior they guard is broken, including
-   assertions widened or retries or timeouts added to silence a flake.
+3. Tests that pass while the behavior they guard is broken or weaken a test to
+   silence a flake.
 
 Leave out style, naming, anything CI checks, and what predates the unit.
 When you are not sure, leave the finding out. Return no finding rather than a

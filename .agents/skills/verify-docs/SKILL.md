@@ -35,9 +35,12 @@ This skill covers:
 
 ## Judge each change
 
-- Does the change repeat what this text or another place already says? One home
-  per rule: reject repeating rules across `AGENTS.md`, `docs/internal/` and
-  `.agents/skills/`. Name the place that should own the statement.
+- Does the change follow `AGENTS.md` ("Documentation" and "Working rules"),
+  `internal/prompts/content/skills/attn-workflow/references/technical-writing.md`,
+  and (for harness notes) `docs/internal/harnesses.md`? In particular, reject
+  duplicating a rule across homes, implementation notes, prose restating code
+  or allowlists, or a new `docs/internal/` file for traps local to one
+  directory. Name the single home that should own a duplicated statement.
 - Does the change contradict the rest of the text, another doc, the glossary
   or the code?
 - Does the change belong where it was added? A new paragraph at the end, or a
@@ -48,18 +51,6 @@ This skill covers:
 - Does anything now refer to a renamed or removed thing, or give an example
   that is no longer true?
 - Does the change use glossary terms, and no legacy names?
-- Does the change follow
-  `internal/prompts/content/skills/attn-workflow/references/technical-writing.md`?
-- Does the change follow `AGENTS.md` ("Documentation" and "Working rules")?
-  Reject implementation notes, product prompts that address "Victor", and
-  internal-doc (`docs/internal/**`, scoped `AGENTS.md`) changes that include:
-  - human onboarding tutorials, UI click-ops manuals, or illustrative textbook
-    scenarios;
-  - prose restating Go, Rust, JS, shell scripts, workflow YAML, or lint
-    allowlists (`scripts/harnesslint/`, `native/clippy.toml`);
-  - probe diaries or unversioned claims in `docs/internal/harnesses/*.md` (raw
-    probe output belongs on the seed; see `docs/internal/harnesses.md`);
-  - a new `docs/internal/` file for traps or recipes local to one directory.
 - Text that agents load in every session, like `AGENTS.md`, the glossary and
   priming prompts, costs context everywhere. Does each added line earn that
   cost?

@@ -15,12 +15,8 @@ not edit.
 
 ## Run the lint
 
-1. Run `make lint-harness`. It checks Go code and `pty-host/`, `native/`,
-   `cli/`, and `mobile/`.
-2. Report each failure as a finding. Never add a line to
-   `scripts/harnesslint/allow.txt` or `scripts/harnesslint/violations.txt` to
-   pass the lint: the allow list needs the user's approval, and the violation
-   list only shrinks.
+Run `make lint-harness` and report each failure as a finding. Exception lists
+follow [the harness contract](../../../docs/internal/harness-contract.md).
 
 ## Read the change
 
@@ -72,8 +68,8 @@ not edit.
      or unreached `Conversation` handles, confirm that
      `TestEveryHarnessAnswersTheContractWithItsFake`
      (`internal/daemon/harness_conformance_wire_test.go`) exercises it,
-     including any changed meaning, across Claude Code, Codex, the chats over
-     ACP, and a terminal plugin (`house`).
+     including any changed meaning, across Claude Code, Codex, OpenCode, the
+     chats over ACP, and a terminal plugin (`house`).
    - For any other part of the contract, name the wire tests that cover each
      kind of harness, and report any kind none of them covers.
    - When plugins supply or rely on the member, check that
@@ -82,29 +78,27 @@ not edit.
 
 ## Test each lead against every harness
 
-For each lead in generic code, work out what the code does for four harnesses:
-Claude Code, Codex, a chat over ACP, and a plugin harness that runs in a
-terminal. Start with the `AdapterFacts` field or optional part that
-decides which harnesses reach the code at all. Then read each adapter's side
-instead of assuming it. The Go adapters live in
-`internal/harness/internal/` (`claude`, `codex`, `acp`, and `plugin`). For the
-plugin process itself, read its checkout when you have one, and otherwise read
-the fake harnesses in `internal/fakeagent/`. Code whose rule holds for all
-four without knowing which harness it has is not a leak. Display-only
-formatting that degrades cleanly for any value shape, such as omitting a
-repeated provider label from the start of an id, is not a leak either. Code
-that is right for some harnesses and wrong for others is a finding, even when
-no test fails today.
+For each lead in generic code, work out what the code does across every harness
+kind: Claude Code, Codex, OpenCode, a chat over ACP, and a terminal plugin.
+Start with the `AdapterFacts` field or optional part that decides which
+harnesses reach the code at all. Then read each adapter's side in
+`internal/harness/internal/` (`claude`, `codex`, `opencode`, `acp`, `plugin`)
+instead of assuming it. For the plugin process itself, read its checkout when
+you have one, and otherwise read the fake harnesses in `internal/fakeagent/`.
+Code whose rule holds for all of them without knowing which harness it has is
+not a leak. Display-only formatting that degrades cleanly for any value shape,
+such as omitting a repeated provider label from the start of an id, is not a
+leak either. Code that is right for some harnesses and wrong for others is a
+finding, even when no test fails today.
 
-The four differ most in how attn learns what they do and how they live across
+They differ most in how attn learns what they do and how they live across
 machines. Claude Code and Codex report through CLI hooks and a transcript file,
-and Codex also runs a server. A chat over ACP reports over ACP from the
-harness host and keeps its rows in attn's chat log. A terminal
-plugin may report nothing but its screen. Any harness can have a missing
-executable, and a plugin harness can be unregistered after a restart or owned
-by another plugin on an outpost. Code that reads state, delivers input, caches
-catalogs, or recovers a session usually holds for one of these and not the
-others.
+and Codex and OpenCode run servers. A chat over ACP reports over ACP from the
+harness host and keeps its rows in attn's chat log. A terminal plugin may
+report nothing but its screen. Any harness can have a missing executable, and a
+plugin harness can be unregistered after a restart or owned by another plugin
+on an outpost. Code that reads state, delivers input, caches catalogs, or
+recovers a session usually holds for one of these and not the others.
 
 If you wrote the change and it adds a contract member or a field that harnesses
 fill, or gives one a new meaning, ask one fresh reader that has not seen your
@@ -117,11 +111,10 @@ another reader and say so.
 
 ## Judge
 
-The approved leaks in `docs/internal/harness-contract.md` (Leak 1, Leak 2, and
-the CLI hook adapters) are not findings, and neither is a single-implementer
-exception or migration trade-off the user already approved on the seed. A new
-use of a Leak 1 part outside the caller files in `scripts/harnesslint/allow.txt`
-is a finding.
+Approved leaks and single-implementer exceptions in
+`docs/internal/harness-contract.md` (or already approved by the user on the
+seed) are not findings. A new use of a Leak 1 part outside the allowlisted
+files is a finding.
 
 `make lint-harness` enforces the mechanical checks from the contract doc, and
 where the last column names `harnesslint`, it guards only that narrow path.
