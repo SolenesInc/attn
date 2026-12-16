@@ -77,6 +77,8 @@ func TestACrewMemberDrawnAsAnSVGKeepsOnlyTheDrawingUntilAnIconReplacesIt(t *test
 	}
 	_, err = cli.CrewSetMessage(protocol.CrewSetMessage{Member: "keel", IconSvg: protocol.Ptr(`<svg><circle r="1"/></svg>`)})
 	crewErrorContains(t, err, "needs a viewBox")
+	_, err = cli.CrewSetMessage(protocol.CrewSetMessage{Member: "keel", IconSvg: protocol.Ptr(`<svg viewBox="0 0 100 100"><text y=".9em" font-size="90">🦉</text></svg>`)})
+	crewErrorContains(t, err, "nothing in it draws", "convert <text> to paths")
 	_, err = cli.CrewSetMessage(protocol.CrewSetMessage{Member: "keel", Icon: protocol.Ptr("bug"), IconSvg: protocol.Ptr(drawnIcon)})
 	crewErrorContains(t, err, "not both")
 	if got := crewRosterMember(t, cli, "keel"); protocol.Deref(got.IconSvg) != svg {

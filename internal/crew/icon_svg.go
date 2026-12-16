@@ -27,11 +27,12 @@ const svgNamespace = "http://www.w3.org/2000/svg"
 
 const currentColorOnAnyTheme = "#808080"
 
-var svgElements = []string{
+var svgShapes = []string{"path", "circle", "ellipse", "rect", "line", "polyline", "polygon"}
+
+var svgElements = slices.Concat(svgShapes, []string{
 	"svg", "g", "defs", "symbol", "use", "title", "desc",
-	"path", "circle", "ellipse", "rect", "line", "polyline", "polygon",
 	"linearGradient", "radialGradient", "stop", "clipPath", "mask",
-}
+})
 
 var svgStyleProperties = []string{
 	"color", "fill", "fill-opacity", "fill-rule", "clip-rule", "opacity",
@@ -77,7 +78,7 @@ func sanitizeSVG(raw string) (string, error) {
 	decoder := xml.NewDecoder(strings.NewReader(raw))
 	decoder.Strict = true
 	var out strings.Builder
-	depth, skipping, seenRoot := 0, 0, false
+	depth, skipping, seenRoot, keepsShape := 0, 0, false, false
 	var open []openSVGElement
 	var gradients strings.Builder
 	body, inGradient, rootTagEnd := &out, 0, 0
@@ -109,6 +110,7 @@ func sanitizeSVG(raw string) (string, error) {
 				skipping = 1
 				continue
 			}
+			keepsShape = keepsShape || slices.Contains(svgShapes, t.Name.Local)
 			attrs := keptAttributes(t.Attr)
 			element := openSVGElement{keepText: t.Name.Local == "title" || t.Name.Local == "desc", color: currentColorOnAnyTheme}
 			if len(open) > 0 {
@@ -164,6 +166,9 @@ func sanitizeSVG(raw string) (string, error) {
 	}
 	if !seenRoot {
 		return "", errors.New("it holds no <svg> element")
+	}
+	if !keepsShape {
+		return "", errors.New("nothing in it draws: attn keeps shapes and paths only, so convert <text> to paths")
 	}
 	sanitized := out.String()
 	return sanitized[:rootTagEnd] + gradients.String() + sanitized[rootTagEnd:], nil
