@@ -4,7 +4,7 @@ use attn_app::Action;
 use attn_app::browser::{Heard, PageId, Pick, PickLayer, Proposal, Proposed};
 use attn_protocol::{AskAnswerResultMessage, AskPart};
 use attn_testkit::message;
-use attn_testkit::{Daemon, Target, World};
+use attn_testkit::{ArtifactReceiver, Daemon, Target, World};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
 
@@ -24,6 +24,7 @@ const ADD: &str = "asks.panel.artifact.comment.add";
 const SEND: &str = "asks.panel.artifact.comment.send";
 const DONE: &str = "asks.panel.artifact.comment.done";
 const SENT: &str = "asks.panel.artifact.comment.sent";
+const RECEIVER: &str = "asks.panel.artifact.receiver";
 
 /// A daemon with an ask that links `LINK`, serving version 1 of artifact `ID`, with
 /// `settings`.
@@ -320,10 +321,10 @@ fn an_artifact_opened_after_a_wide_one_closed_keeps_the_question_beside_it() {
     assert!(shows(&world, "asks.ask"));
 }
 
-/// The app on the artifact's version 1, which the daemon says someone receives comments on.
+/// The app on the artifact's version 1, whose comments the daemon says go to "Fix the parser".
 fn start_commenting() -> (World, Engine) {
     let daemon = daemon(&[]);
-    daemon.artifact_receiver(ID, true);
+    daemon.artifact_receiver(ID, ArtifactReceiver::To("Fix the parser"));
     let (mut world, engine) = start_on(daemon);
     open_the_ask(&mut world);
     world.gesture(|app| app.click(Target::key(LINK)));
@@ -773,16 +774,64 @@ fn the_key_that_comments_on_a_selection_turns_comment_mode_on_and_off_on_an_arti
     );
 }
 
+fn comment_disabled(world: &World) -> bool {
+    world.screen().get(Target::key(COMMENT)).is("disabled")
+}
+
 #[test]
-fn an_artifact_nobody_receives_comments_on_offers_no_comment_mode() {
+fn the_artifact_tab_names_who_receives_comments_beside_comment_and_send_and_follows_the_daemon() {
+    let (mut world, _engine) = start_commenting();
+    assert_eq!(
+        said(&world, RECEIVER).as_deref(),
+        Some("Comments go to Fix the parser")
+    );
+    assert!(!comment_disabled(&world));
+
+    world
+        .daemon
+        .artifact_receiver(ID, ArtifactReceiver::To("Lay out the launcher"));
+    world.settle_until("the tab names the new receiver", |w| {
+        said(w, RECEIVER).as_deref() == Some("Comments go to Lay out the launcher")
+    });
+
+    comment_on(&mut world);
+    picked(&mut world, chip());
+    world.gesture(|app| app.type_text("smaller"));
+    world.settle();
+    assert!(shows(&world, SEND));
+    assert_eq!(
+        said(&world, RECEIVER).as_deref(),
+        Some("Comments go to Lay out the launcher"),
+        "beside Send in comment mode"
+    );
+}
+
+#[test]
+fn an_artifact_nobody_receives_comments_on_says_why_beside_a_disabled_comment() {
     let (mut world, engine) = start_commenting();
-    world.daemon.artifact_receiver(ID, false);
-    world.settle_until("the tab stops offering comments", |w| !shows(w, COMMENT));
+    world.daemon.artifact_receiver(
+        ID,
+        ArtifactReceiver::Nobody("the session that published it has ended"),
+    );
+    world.settle_until("the tab says nobody receives comments", |w| {
+        said(w, RECEIVER).as_deref()
+            == Some("Nobody receives comments: the session that published it has ended")
+    });
+    assert!(comment_disabled(&world));
+    comment_on(&mut world);
     press(&mut world, Action::NotebookComment);
     world.settle();
-    assert!(picks(&engine).is_empty(), "the comment key arms nothing");
+    assert!(
+        picks(&engine).is_empty(),
+        "neither Comment nor the comment key arms anything"
+    );
     picked(&mut world, chip());
     assert!(!shows(&world, WORDS));
+
+    world
+        .daemon
+        .artifact_receiver(ID, ArtifactReceiver::To("Lay out the launcher"));
+    world.settle_until("the tab offers comments again", |w| !comment_disabled(w));
 }
 
 /// The app on an ask with two questions that links the artifact, which the person has not

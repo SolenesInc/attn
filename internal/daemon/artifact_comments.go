@@ -95,7 +95,7 @@ func (d *Daemon) commentOnArtifact(profileID string, msg protocol.ArtifactCommen
 	}
 	to, ok := d.artifactReceiver(artifact)
 	if !ok {
-		return fmt.Errorf("%s, so no agent receives your comments on artifact %s", artifactWithoutReceiver(artifact), artifact.Name)
+		return fmt.Errorf("%s, so no agent receives your comments on artifact %s", d.artifactWithoutReceiver(artifact), artifact.Name)
 	}
 	text := artifactCommentsText(artifact.Name, msg.Window, msg.Comments)
 	if _, err := d.sendToInbox(inbox.Item{To: to, Kind: inbox.ArtifactComments, Source: artifact.ID, Text: text}); err != nil {
@@ -107,11 +107,40 @@ func (d *Daemon) commentOnArtifact(profileID string, msg protocol.ArtifactCommen
 	return nil
 }
 
-func artifactWithoutReceiver(a store.Artifact) string {
-	if a.Owner.SeedID != "" {
-		return "nobody tends seed " + a.Owner.SeedID + " and the session that published it has ended"
+// artifactReceiverSaid is what an artifact's /events stream says of who receives comments on it: a name, or why nobody does.
+type artifactReceiverSaid struct {
+	To   string `json:"to,omitempty"`
+	None string `json:"none,omitempty"`
+}
+
+func (d *Daemon) artifactReceiverSaid(a store.Artifact) artifactReceiverSaid {
+	to, ok := d.artifactReceiver(a)
+	if !ok {
+		return artifactReceiverSaid{None: d.artifactWithoutReceiver(a)}
 	}
-	return "the session that published it has ended"
+	if name, held := d.addresseeName(to); held {
+		return artifactReceiverSaid{To: name}
+	}
+	seedID, _ := to.TenderOf()
+	return artifactReceiverSaid{To: "the tender of “" + d.seedTitle(seedID) + "”"}
+}
+
+func (d *Daemon) artifactWithoutReceiver(a store.Artifact) string {
+	switch {
+	case !a.WithdrawnAt.IsZero():
+		return "it was withdrawn"
+	case a.Owner.SeedID != "":
+		return "nobody tends “" + d.seedTitle(a.Owner.SeedID) + "” and the session that published it has ended"
+	default:
+		return "the session that published it has ended"
+	}
+}
+
+func (d *Daemon) seedTitle(id string) string {
+	if seed, _, err := d.readSeed(id); err == nil {
+		return seed.Title
+	}
+	return id
 }
 
 // artifactCommentsText is the message a batch of comments becomes, as F10 on s-177022 gives it: the version once when

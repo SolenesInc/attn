@@ -113,15 +113,24 @@ struct Script {
 }
 
 /// An artifact the daemon serves: its name, its latest version, whether its agent withdrew it,
-/// whether someone receives comments on it, and the `/events` streams open on it.
+/// what it says of who receives comments on it, and the `/events` streams open on it.
 #[derive(Default)]
 struct Artifact {
     name: String,
     version: u32,
     withdrawn: bool,
-    receiver: bool,
+    receiver: Option<String>,
     streams: Vec<mpsc::UnboundedSender<Option<String>>>,
 }
+
+/// Who receives comments on an artifact, as the daemon's `receiver` event names them, or why
+/// nobody does.
+pub enum ArtifactReceiver<'a> {
+    To(&'a str),
+    Nobody(&'a str),
+}
+
+const NOBODY_RECEIVES: &str = r#"{"none":"the session that published it has ended"}"#;
 
 impl Artifact {
     /// Sends `event` on every open stream, or ends them on `None`.
@@ -462,13 +471,19 @@ impl Daemon {
         script.artifacts.entry(id.to_owned()).or_default().name = name.to_owned();
     }
 
-    /// Says whether someone receives comments on artifact `id`, as the home does when the session
-    /// that published it ends or a session tends its seed: each stream open on it hears it.
-    pub fn artifact_receiver(&self, id: &str, receiver: bool) {
+    /// Says who receives comments on artifact `id`, or why nobody does, as the home does when the
+    /// session that published it is renamed or ends or a session tends its seed: each stream open
+    /// on it hears it.
+    pub fn artifact_receiver(&self, id: &str, receiver: ArtifactReceiver) {
+        let data = match receiver {
+            ArtifactReceiver::To(name) => serde_json::json!({ "to": name }),
+            ArtifactReceiver::Nobody(why) => serde_json::json!({ "none": why }),
+        }
+        .to_string();
         let mut script = self.shared.script.lock().unwrap();
         let artifact = script.artifacts.entry(id.to_owned()).or_default();
-        artifact.receiver = receiver;
-        artifact.tell(Some(format!("event: receiver\ndata: {receiver}\n\n")));
+        artifact.tell(Some(format!("event: receiver\ndata: {data}\n\n")));
+        artifact.receiver = Some(data);
     }
 
     /// Withdraws artifact `id`: its streams hear `withdrawn` and end, and it answers 410 after.
@@ -1022,7 +1037,9 @@ async fn artifact_events(shared: Arc<Shared>, id: String, head: &[u8], mut strea
             Some(artifact) if artifact.withdrawn => Err("410 Gone"),
             Some(artifact) => {
                 artifact.streams.push(out);
-                Ok((artifact.name.clone(), artifact.version, artifact.receiver))
+                let receiver =
+                    (artifact.receiver.clone()).unwrap_or_else(|| NOBODY_RECEIVES.to_owned());
+                Ok((artifact.name.clone(), artifact.version, receiver))
             }
             None => Err("404 Not Found"),
         }

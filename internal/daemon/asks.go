@@ -696,11 +696,8 @@ func (d *Daemon) answerAddress(profileID string, stored store.Ask, toChief bool)
 }
 
 func (d *Daemon) askTaker(a store.Ask) string {
-	if holder := d.inboxHolder(a.To); holder != nil {
-		return d.partyView(d.partyOfSession(holder.ID)).Name
-	}
-	if key, member := a.To.Member(); member {
-		return d.crewMemberName(key.String())
+	if name, held := d.addresseeName(a.To); held {
+		return name
 	}
 	seedID, _ := a.To.TenderOf()
 	return fmt.Sprintf("the tender of %s, whom an answer wakes from its wait", seedID)
