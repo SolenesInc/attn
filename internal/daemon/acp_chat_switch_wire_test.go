@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -73,6 +74,40 @@ func TestAChatSwitchesHarnessAndBackAndEachHarnessResumesItsOwnSessionToldOnlyWh
 	rows = rowTexts(turnRows(t, app, session, sending))
 	if last := rows[len(rows)-1]; last != "assistant: you said: and now?" || len(rows) != 8 {
 		t.Fatalf("the chat's rows are %q, want every earlier row, the switch back, and Claude's answer", rows)
+	}
+}
+
+func TestWordsGoingToAChatAsItSwitchesHarnessAreAnsweredOnceByTheHarnessPicked(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
+	claude := w.AwaitACPRead("session/new").Session
+	w.AwaitACPRead(acpPrompt)
+	idleRows(t, app, session, 0)
+
+	delivering, held := w.PauseAt(pausepoint.SessionInputDelivering), w.PauseAt(pausepoint.ChatSwitchHeld)
+	awaitsInput := w.PassesOf(pausepoint.ChatSwitchAwaitsInput)
+	prompts, sending := w.ACPReadCount(acpPrompt), len(app.Log())
+	app.Send(protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "model"})
+	delivering.Await()
+	requireTalked(t, "a pick of Codex's Astra while words go to Claude", pickHarnessModel(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra"))
+	codexHeldFirst := held.AwaitBefore(awaitsInput)
+	delivering.Release()
+	if !codexHeldFirst {
+		held.Await()
+	}
+	held.Release()
+
+	requireTalked(t, "the words sent as the chat switched", testworld.Await(app, protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == "words-1" }))
+	rows := rowTexts(turnRows(t, app, session, sending))
+	if last := rows[len(rows)-1]; last != "assistant: on gpt-6.2-astra at low" {
+		t.Fatalf("the chat's rows are %q, want the words sent as it switched answered by Codex's Astra", rows)
+	}
+	if codex := w.AwaitACPRead("session/new").Session; codex == "" || codex == claude {
+		t.Fatalf("Codex opened session %q, want a session of its own beside Claude's %q", codex, claude)
+	}
+	if got := w.ACPReadCount(acpPrompt) - prompts; got != 1 {
+		t.Fatalf("the words sent as the chat switched reached the agents %d times, want once", got)
 	}
 }
 

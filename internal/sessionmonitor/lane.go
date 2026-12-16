@@ -469,6 +469,7 @@ func (l *lane) placeOverConversationLocked(ctx context.Context, delivery Deliver
 	facts := l.monitor.sessionFactsLocked()
 	var custody harness.Custody
 	l.unlockedWhilePlacing(func() {
+		pausepoint.At(pausepoint.SessionInputDelivering)
 		conversation := l.monitor.registry.host.Conversation(facts)
 		if delivery.Compact {
 			custody = conversation.Compact(ctx, in)

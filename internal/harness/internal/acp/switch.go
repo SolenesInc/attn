@@ -132,6 +132,7 @@ func (c *chat) holdLocked(ctx context.Context, head chatlog.Head) error {
 	}
 	if head.LeavingFor != nil {
 		crashpoint.At(pausepoint.ChatSwitchHeld)
+		pausepoint.At(pausepoint.ChatSwitchHeld)
 	}
 	c.endJournal(ctx, left.Host)
 	return nil

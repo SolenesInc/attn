@@ -67,6 +67,7 @@ const (
 	SessionInputPlacing            = "session-input-placing"
 	SessionInputPasteGap           = "session-input-paste-gap"
 	SessionInputHanded             = "session-input-handed"
+	SessionInputDelivering         = "session-input-delivering"
 	ReturnedInputWaits             = "returned-input-waits"
 	ClaudeModEnqueuing             = "claude-mod-enqueuing"
 	ModelCallReportKept            = "model-call-report-kept"
@@ -199,6 +200,7 @@ const (
 	ChatSwitchParked               = "chat-switch-parked"
 	ChatSwitchSaved                = "chat-switch-saved"
 	ChatSwitchHeld                 = "chat-switch-held"
+	ChatSwitchAwaitsInput          = "chat-switch-awaits-input"
 	ViewStartedTaking              = "view-started-taking"
 	PhonePushSent                  = "phone-push-sent"
 )
