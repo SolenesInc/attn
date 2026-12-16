@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Setting a wait no longer refused a tender whose removed worktree cannot come back",
+  "at": "2026-12-16T15:57:52.454Z",
+  "fixesBug": "7a215b418dc96d4958d3b5de3f28fb431f91601c"
+}
