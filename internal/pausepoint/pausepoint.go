@@ -195,6 +195,8 @@ const (
 	ACPBatchCommitted              = "acp-batch-committed"
 	ACPLineWritten                 = "acp-line-written"
 	ACPPromptOwed                  = "acp-prompt-owed"
+	OpenCodeServerAsking           = "opencode-server-asking"
+	OpenCodeServerIdle             = "opencode-server-idle"
 	ACPRunEndReported              = "acp-run-end-reported"
 	ChatSwitchLeaving              = "chat-switch-leaving"
 	ChatSwitchParked               = "chat-switch-parked"

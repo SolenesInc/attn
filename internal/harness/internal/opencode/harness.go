@@ -16,6 +16,7 @@ import (
 
 	"github.com/victorarias/attn/internal/harness"
 	recovery "github.com/victorarias/attn/internal/harness/internal/server"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 )
@@ -378,12 +379,19 @@ func (a adapter) lookup(ctx context.Context, ref harness.ConversationRef) error 
 		return errNoProfile
 	}
 	s := a.r.server(profile)
+	if _, up := s.endpoint(); !up {
+		return nil
+	}
+	defer a.r.hold(profile)()
+	s.ensureMu.Lock()
 	at, up := s.endpoint()
+	s.ensureMu.Unlock()
 	if !up || !a.r.running(ctx, s.terminal) {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
 	defer cancel()
+	pausepoint.At(pausepoint.OpenCodeServerAsking)
 	_, err := at.session(ctx, ref.ID)
 	if errors.Is(err, errNotFound) {
 		return missing(ref.ID, profile)

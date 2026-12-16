@@ -24,6 +24,7 @@ import (
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/launchenv"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/unixsock"
 )
 
@@ -544,7 +545,11 @@ func (r *runtime) release(profile string) {
 	}
 	s.ensureMu.Lock()
 	defer s.ensureMu.Unlock()
-	if r.needed(profile) {
+	if r.hasSession(profile) {
+		return
+	}
+	defer pausepoint.At(pausepoint.OpenCodeServerIdle)
+	if s.held() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), serverCallLimit)
@@ -566,21 +571,10 @@ func (r *runtime) release(profile string) {
 // serves is whether profile may run its server: while OpenCode terminals are on, or while the profile holds an
 // OpenCode terminal, so turning them off stops new conversations and keeps the ones attn holds.
 func (r *runtime) serves(profile string) bool {
-	if r.enabled() {
-		return true
-	}
-	for _, session := range r.host.Sessions().List() {
-		if session.ProfileID == profile && r.launched(session.ID) {
-			return true
-		}
-	}
-	return false
+	return r.enabled() || r.hasSession(profile)
 }
 
-func (r *runtime) needed(profile string) bool {
-	if r.server(profile).held() {
-		return true
-	}
+func (r *runtime) hasSession(profile string) bool {
 	for _, session := range r.host.Sessions().List() {
 		if session.ProfileID == profile && r.launched(session.ID) {
 			return true

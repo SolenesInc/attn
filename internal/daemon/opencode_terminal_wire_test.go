@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/testworld"
@@ -451,4 +452,43 @@ func TestTurningOpenCodeTerminalsOffRefusesNewConversationsAndKeepsTheOnesAttnHo
 		m.ResumeSessionID = protocol.Ptr(root)
 	})
 	app.AwaitTerminalScreen(app.Terminal(resumed), "opencode session "+root)
+}
+
+func TestResumingAnOpenCodeConversationSucceedsWhileTheServersLastSessionCloses(t *testing.T) {
+	t.Setenv("ATTN_PTY_HOST_BINARY", testworld.SharedHostBinary(t))
+	w := newWorld(t, fakeagent.OpenCode)
+	t.Cleanup(func() { ptyhost.ReapDataDir(w.Dir) })
+	idle := w.PassesOf(pausepoint.OpenCodeServerIdle)
+	app := w.App()
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	earlier := spawnOpenCode(w, app, w.Path("shop"))
+	terminal := app.Terminal(earlier)
+	app.AwaitTerminalScreen(terminal, "opencode follows the server")
+	typeInto(app, terminal, "prompt say first\r")
+	app.AwaitTerminalScreen(terminal, "opencode turn 1 succeeded")
+	conversation := openCodeRoot(t, w).ID
+	last := spawnOpenCode(w, app, w.Path("shop"))
+	app.AwaitTerminalScreen(app.Terminal(last), "opencode follows the server")
+	closeSessions(t, app, earlier)
+	awaitClosed(app, earlier)
+
+	asking := w.PauseAt(pausepoint.OpenCodeServerAsking)
+	resumer, resumed := w.App(), make(chan protocol.SpawnResultMessage, 1)
+	go func() {
+		result, _, _ := w.RequestSpawn(resumer, fakeagent.OpenCode, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+			m.Kind = protocol.Ptr(protocol.SessionKindTerminal)
+			m.ResumeSessionID = protocol.Ptr(conversation)
+		})
+		resumed <- result
+	}()
+	asking.Await()
+	closeSessions(t, app, last)
+	awaitClosed(app, last)
+	<-idle
+	asking.Release()
+	result := <-resumed
+	if !result.Success {
+		t.Fatalf("resume %s while the profile's last OpenCode session closed: %s", conversation, protocol.Deref(result.Error))
+	}
+	resumer.AwaitTerminalScreen(resumer.Terminal(string(result.ID)), "opencode session "+conversation)
 }
