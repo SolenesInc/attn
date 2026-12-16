@@ -46,11 +46,8 @@ var deflaters = sync.Pool{New: func() any {
 	return w
 }}
 
-// Deflate packs p whole, as one deflate stream with its final block, the way a courier packs its messages.
 func Deflate(p []byte) []byte { return deflate(nil, p, true) }
 
-// deflate packs p referring back into dict. A pooled writer's Reset would refer back into the dictionary its last
-// user gave it, so every use names its own.
 func deflate(dict, p []byte, whole bool) []byte {
 	var out bytes.Buffer
 	w := deflaters.Get().(*flate.Writer)
@@ -67,22 +64,14 @@ func deflate(dict, p []byte, whole bool) []byte {
 
 var errStopping = errors.New("attn is stopping")
 
-// Source hands a courier what it carries. It blocks until it has something newer than what it last returned, and
-// fresh marks a load that replaces everything before it. The courier calls it again only while less than SendAhead is
-// unacknowledged, and cancels ctx when it closes. An error ends the courier, with the error as its reason.
 type Source func(ctx context.Context) (load []byte, fresh bool, err error)
 
-// Message is one load of a courier, numbered from 1. Deflated is the load as the next part of the courier's deflate
-// stream, ending in a sync flush; a fresh message starts a new stream, so a screen inflates each message with what it
-// inflated since the last fresh one.
 type Message struct {
 	N        int
 	Fresh    bool
 	Deflated []byte
 }
 
-// Screen is where a courier's messages go, in order. No call may block. Lost is for a hop between the owner and
-// the screen: the way to the owner closed, and the owner may keep the courier for its grace time.
 type Screen struct {
 	Send func(Message)
 	End  func(reason string)
@@ -98,7 +87,6 @@ type Clock interface {
 	AfterFunc(name stepclock.Name, d time.Duration, f func()) stepclock.Timer
 }
 
-// Couriers holds the couriers an owner runs, by the id each screen chose, kept through a screen's absence for Grace.
 type Couriers struct {
 	life  Life
 	clock Clock
@@ -111,7 +99,6 @@ func New(life Life, clock Clock) *Couriers {
 	return &Couriers{life: life, clock: clock, byID: make(map[string]*courier)}
 }
 
-// Channel is one screen's hold on a courier, until it leaves, closes or a newer channel resumes the courier.
 type Channel struct {
 	c      *courier
 	screen Screen
@@ -135,9 +122,6 @@ type courier struct {
 	window []byte
 }
 
-// Carry gives screen what courier id carries. With resume, the number of the last message the screen applied, a kept
-// courier of that id sends only what the screen missed. Otherwise open's source starts the courier over, with a fresh
-// message numbered 1, sending at most MessagesAhead messages and SendAhead bytes ahead of the screen's acknowledgements.
 func (cs *Couriers) Carry(id string, resume *int, screen Screen, open func(context.Context) (Source, error)) (*Channel, error) {
 	ch := &Channel{screen: screen}
 	cs.mu.Lock()
@@ -168,7 +152,6 @@ func (cs *Couriers) Carry(id string, resume *int, screen Screen, open func(conte
 	return ch, nil
 }
 
-// Ack forgets the messages through applied, which lets the courier pull again once it is under SendAhead.
 func (ch *Channel) Ack(applied int) {
 	c := ch.c
 	c.mu.Lock()
@@ -179,7 +162,6 @@ func (ch *Channel) Ack(applied int) {
 	c.forgetThroughLocked(applied)
 }
 
-// Leave keeps the courier for Grace after its screen's link went away, so the screen can resume it.
 func (ch *Channel) Leave() {
 	c := ch.c
 	c.mu.Lock()
@@ -193,7 +175,6 @@ func (ch *Channel) Leave() {
 	c.grace = c.cs.clock.AfterFunc(GraceTimer, Grace, func() { c.cs.expire(c, leave) })
 }
 
-// Close ends the courier now: its screen no longer shows what it carries.
 func (ch *Channel) Close() { ch.c.cs.close(ch.c, ch) }
 
 func (cs *Couriers) close(c *courier, holder *Channel) {

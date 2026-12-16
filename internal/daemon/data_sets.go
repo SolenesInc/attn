@@ -18,8 +18,6 @@ import (
 	"github.com/victorarias/attn/internal/viewlang/catalog"
 )
 
-// dataSetKey names one data set as one profile sees it, or the store name of
-// the profile's kept view view.
 type dataSetKey struct {
 	profileID string
 	name      string
@@ -33,10 +31,6 @@ type heldDataSet struct {
 	next     time.Time
 }
 
-// dataSets holds the data sets that shown views name, shaped for the profile
-// each is shown in, and reshapes them when a fact arrives or a set's next
-// change comes. A set that reads as it did keeps its revision, so its tiles
-// are sent nothing.
 type dataSets struct {
 	mu               sync.Mutex
 	wake             chan struct{}
@@ -63,8 +57,6 @@ func (sets *dataSets) nudge() {
 	}
 }
 
-// want takes the sets the shown views need now, forgets the others, and
-// reshapes when one is new.
 func (sets *dataSets) want(wanted map[dataSetKey]bool) {
 	sets.mu.Lock()
 	defer sets.mu.Unlock()
@@ -291,8 +283,6 @@ func (d *Daemon) runDataSets(done <-chan struct{}) {
 	}
 }
 
-// reshapeDataSets shapes every dirty or due wanted set again, tells the tiles
-// when one changed, and says when the soonest wanted set next changes on its own.
 func (d *Daemon) reshapeDataSets() time.Time {
 	now := time.Now()
 	sets := &d.dataSets
@@ -360,7 +350,6 @@ func (d *Daemon) reshapeDataSets() time.Time {
 	return soonest
 }
 
-// dataSetFacts reads only the slices needed by names as profileID sees them.
 func (d *Daemon) dataSetFacts(profileID string, names []string, rateLimitedUntil string) *dataSetFacts {
 	var needSessions, needDesktops, needSettings, needHarnesses, needOutposts, needCrew, needAsks, needSeeds, needPRs bool
 	for _, name := range names {
@@ -433,9 +422,6 @@ func (d *Daemon) dataSetFacts(profileID string, names []string, rateLimitedUntil
 	return facts
 }
 
-// viewSourceKeys is the data set each attn= and store= source of a view
-// kept as kept reads, by the source's place in its sources. A store of its own
-// has none while the view is not kept.
 func viewSourceKeys(view *protocol.ViewDocument, kept keptViewKey, profileID string) map[int]dataSetKey {
 	keys := map[int]dataSetKey{}
 	if view == nil {
@@ -456,7 +442,6 @@ func viewSourceKeys(view *protocol.ViewDocument, kept keptViewKey, profileID str
 	return keys
 }
 
-// shapeViewStore reads the items of the store key names.
 func (d *Daemon) shapeViewStore(key dataSetKey) heldDataSet {
 	items, err := d.viewStoreItems(viewStore{profileID: key.profileID, view: key.view, set: key.name})
 	if err != nil {
@@ -470,9 +455,6 @@ func (d *Daemon) shapeViewStore(key dataSetKey) heldDataSet {
 	return heldDataSet{values: raw}
 }
 
-// withDataSets is view, kept as kept, with the values of its data sets and
-// stores as profileID sees them, and the newest revision among them; false
-// while one is not read yet.
 func (d *Daemon) withDataSets(view *protocol.ViewDocument, kept keptViewKey, profileID string) (*protocol.ViewDocument, int, bool) {
 	keys := viewSourceKeys(view, kept, profileID)
 	if len(keys) == 0 && (view == nil || !ownsViewStore(view)) {
@@ -494,8 +476,6 @@ func (d *Daemon) withDataSets(view *protocol.ViewDocument, kept keptViewKey, pro
 	return filled, revision, true
 }
 
-// withLiveDataSets fills view's attn= and store= sources directly for
-// one-shot reads such as view_read.
 func (d *Daemon) withLiveDataSets(view *protocol.ViewDocument, kept keptViewKey, profileID string) *protocol.ViewDocument {
 	keys := viewSourceKeys(view, kept, profileID)
 	if len(keys) == 0 && (view == nil || !ownsViewStore(view)) {

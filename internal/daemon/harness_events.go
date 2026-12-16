@@ -13,9 +13,6 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-// harnessEvents is the one sink of what harnesses report. A report that is not inferred is the harness's first
-// report of its launch. A turn report with an epoch sets state outright, not through the resolver, because its
-// epoch and sequence fence is part of the store's state write; every other report is evidence for the resolver.
 type harnessEvents struct{ daemon *Daemon }
 
 func (d *Daemon) events() harness.Events { return harnessEvents{daemon: d} }

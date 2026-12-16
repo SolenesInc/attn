@@ -27,7 +27,6 @@ const (
 	routingAuto = "auto"
 )
 
-// routing is a routing value read against the home's machines: here, auto, one machine, or a group.
 type routing struct {
 	text  string
 	here  bool
@@ -46,8 +45,6 @@ func (d *Daemon) requireDelegationRouting() error {
 	return d.requireRepositoryResolver()
 }
 
-// machineGroups is every group of the home's machines, by its lowercase name: its name as first written, and the ids
-// of its machines.
 func (d *Daemon) machineGroups() (map[string]routing, error) {
 	self, err := d.store.SelfMachine()
 	if err != nil {
@@ -69,7 +66,6 @@ func (d *Daemon) machineGroups() (map[string]routing, error) {
 	return groups, nil
 }
 
-// readRouting is the routing text names: here, auto, a machine by name or id, or a group, ignoring case.
 func (d *Daemon) readRouting(text string) (routing, error) {
 	text = strings.TrimSpace(text)
 	switch strings.ToLower(text) {
@@ -111,7 +107,6 @@ func (d *Daemon) readRouting(text string) (routing, error) {
 	return routing{}, protocol.Refuse(protocol.RefusalNotFound, "no machine or group %q; machines: %s; groups: %s", text, strings.Join(unknown.Names, ", "), cmp.Or(strings.Join(names, ", "), "none"))
 }
 
-// routingChoice is the routing value the walk found for a delegation, and where it found it.
 type routingChoice struct {
 	text  string
 	from  protocol.DelegationRouteSource
@@ -128,7 +123,6 @@ func (c routingChoice) said() string {
 	return "delegation.routing " + c.text
 }
 
-// chainRouting is the routing set on session or on the nearest dispatcher above it, and the session it was set on.
 func (d *Daemon) chainRouting(session protocol.SessionID, routings map[protocol.SessionID]string, dispatchers map[protocol.SessionID]who.Actor) (string, protocol.SessionID, bool) {
 	if session == "" {
 		return "", "", false
@@ -141,8 +135,6 @@ func (d *Daemon) chainRouting(session protocol.SessionID, routings map[protocol.
 	return "", "", false
 }
 
-// delegationRouting walks to the routing of a delegation from caller: the call's host, the nearest session from the
-// caller up its chain of dispatchers that set one, delegation.routing, then here.
 func (d *Daemon) delegationRouting(caller protocol.SessionID, call string) (routingChoice, error) {
 	if call = strings.TrimSpace(call); call != "" {
 		return routingChoice{text: call, from: protocol.DelegationRouteSourceCall}, nil
@@ -178,8 +170,6 @@ func (d *Daemon) sessionRoutings() map[protocol.SessionID]string {
 	return routings
 }
 
-// delegationPlace is where a delegation goes: its machine, the repository it names by identity when it is placed
-// through the resolver, whether a pin placed it, and how routing chose the machine.
 type delegationPlace struct {
 	host        string
 	repository  string
@@ -281,8 +271,6 @@ func (d *Daemon) placeDelegation(ctx context.Context, msg *protocol.DelegateMess
 	return route(place, fmt.Sprintf("%s: %s", choice.said(), picked.reason))
 }
 
-// placeOnHost places a delegation the way a delegation without routing goes: on host when it names one, or the
-// caller's machine, and a --repo there or on the repository's pin.
 func (d *Daemon) placeOnHost(ctx context.Context, msg *protocol.DelegateMessage, host *string, explicit bool) (delegationPlace, error) {
 	resolved, err := d.resolveCallerHost(protocol.Deref(msg.SourceSessionID), host)
 	if err != nil {
@@ -295,8 +283,6 @@ func (d *Daemon) placeOnHost(ctx context.Context, msg *protocol.DelegateMessage,
 	return place, err
 }
 
-// routedRepository is the identity of the repository a delegation names, read on the caller's machine for a
-// --cwd with --new-worktree, or why the delegation names no repository it can be routed with.
 func (d *Daemon) routedRepository(ctx context.Context, msg *protocol.DelegateMessage, caller string) (string, string, error) {
 	if protocol.Deref(msg.Repo) != "" {
 		identity, _, _, err := d.delegationRepository(ctx, msg, caller, false)
@@ -332,8 +318,6 @@ func (d *Daemon) routedRepository(ctx context.Context, msg *protocol.DelegateMes
 	return identity, "", nil
 }
 
-// delegationOffer says whether a machine can start the delegation's agent: the agent it names, or the harness its
-// role resolves to.
 func (d *Daemon) delegationOffer(msg *protocol.DelegateMessage) func(ctx context.Context, host string) error {
 	agent := protocol.Deref(msg.Agent)
 	if usesDelegationPreferences(msg) {
@@ -344,8 +328,6 @@ func (d *Daemon) delegationOffer(msg *protocol.DelegateMessage) func(ctx context
 	return d.agentOffer(&protocol.SpawnSessionMessage{Agent: agent})
 }
 
-// startsInFlightLocked is the delegations each machine accepted whose session is not stored yet, with the picks made
-// and not yet accepted. The caller holds routingMu.
 func (d *Daemon) startsInFlightLocked() map[string]int {
 	counts := map[string]int{}
 	records, err := d.store.PendingDelegationOperations()
@@ -364,8 +346,6 @@ func (d *Daemon) startsInFlightLocked() map[string]int {
 	return counts
 }
 
-// startReservation counts a pick as an agent on its machine until the start it picked for is accepted, so starts
-// picked together spread.
 type startReservation struct {
 	d    *Daemon
 	host string
@@ -402,7 +382,6 @@ func (d *Daemon) launcherPool() []string {
 	return value.hosts
 }
 
-// delegationSelection is the harness a delegation's role resolves to, with no machine's catalog asked.
 func (d *Daemon) delegationSelection(msg *protocol.DelegateMessage) (string, error) {
 	cfg, err := d.store.GetDelegationPreferences()
 	if err != nil {

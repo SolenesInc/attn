@@ -32,7 +32,6 @@ type rpcError struct {
 
 func (e *rpcError) Error() string { return fmt.Sprintf("%s (code %d)", e.Message, e.Code) }
 
-// conn speaks JSON-RPC with Content-Length framing over a server's stdio.
 type conn struct {
 	w       io.Writer
 	writeMu sync.Mutex
@@ -43,8 +42,6 @@ type conn struct {
 	closed  error
 }
 
-// serve reads messages until the stream ends, answering each server request
-// with handle and passing each notification to notify.
 func (c *conn) serve(r io.Reader, handle func(method string, params json.RawMessage) any, notify func(method string, params json.RawMessage)) error {
 	reader := bufio.NewReader(r)
 	for {

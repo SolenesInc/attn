@@ -24,7 +24,6 @@ const askCommandFileChunkBytes = 1 << 20
 // 2 MiB to the outpost's, at 17.5 MiB/s (2026-12-08). The largest real recording is 36.7 MiB; 64 MiB takes about 4 s.
 const askCommandFileLimit = 64 << 20
 
-// readAskCommandFile reads a chunk of the file a command block names, on this machine.
 func (d *Daemon) readAskCommandFile(_ context.Context, msg protocol.AskCommandFileReadMessage) (protocol.AskCommandFileReadResult, error) {
 	name := msg.Path
 	switch {
@@ -67,8 +66,6 @@ func (d *Daemon) readAskCommandFile(_ context.Context, msg protocol.AskCommandFi
 	return protocol.AskCommandFileReadResult{Bytes: size, DataBase64: base64.StdEncoding.EncodeToString(data), Eof: msg.Offset+n == size}, nil
 }
 
-// carryAskCommandFile copies the file a block names from the block's machine into an attachment of the ask that the
-// asking agent can save.
 func (d *Daemon) carryAskCommandFile(ctx context.Context, open askCommandOpen, profileID string) (protocol.Attachment, error) {
 	id := uuid.NewString()
 	carried, err := d.carryAskCommandFileInto(ctx, open, profileID, id)

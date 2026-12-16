@@ -12,7 +12,6 @@ import (
 
 type Option func(*Listener)
 
-// Rate delivers each direction of a connection at most bytesPerSecond, on the clock the caller runs under.
 func Rate(bytesPerSecond float64) Option {
 	return func(l *Listener) { l.rate = bytesPerSecond }
 }
@@ -55,7 +54,6 @@ func (l *Listener) Accept() (net.Conn, error) {
 func (l *Listener) Close() error   { l.once.Do(func() { close(l.closed) }); return nil }
 func (l *Listener) Addr() net.Addr { return addr{} }
 
-// Cut holds every byte in flight on every connection until Cut(false).
 func (l *Listener) Cut(held bool) { l.cut.store(held) }
 
 func (l *Listener) SetDelay(oneWay time.Duration) { l.delay.Store(int64(oneWay)) }

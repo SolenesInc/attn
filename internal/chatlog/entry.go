@@ -5,8 +5,6 @@ import (
 	"fmt"
 )
 
-// Kind names what an entry records. The timeline draws one row of the same name from each entry, except that an end
-// whose outcome is Answered draws nothing.
 type Kind string
 
 const (
@@ -18,11 +16,8 @@ const (
 	KindEnd       Kind = "end"
 )
 
-// Data is an entry's content; its type names its kind.
 type Data interface{ Kind() Kind }
 
-// Entry is one message, call or notice of a chat. Seq orders a chat's entries and never changes; ID is fixed by the
-// writer when it adds the entry; Changed is the position of the commit that last changed it.
 type Entry struct {
 	Seq     int64
 	ID      string
@@ -30,13 +25,11 @@ type Entry struct {
 	Data    Data
 }
 
-// Author is who wrote an input: two strings attn chooses, shown by name.
 type Author struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
-// User is an input as it was sent to the agent. It opens a run, which an End closes.
 type User struct {
 	Input  string `json:"input"`
 	Author Author `json:"author"`
@@ -44,19 +37,16 @@ type User struct {
 	At     int64  `json:"at"`
 }
 
-// Assistant is what the model said. Append grows its text.
 type Assistant struct {
 	Text string `json:"text"`
 	At   int64  `json:"at"`
 }
 
-// Reasoning is what the model thought, where its agent shows it. Append grows its text.
 type Reasoning struct {
 	Text string `json:"text"`
 	At   int64  `json:"at"`
 }
 
-// ToolKind is what a call does, whichever agent named its tool.
 type ToolKind string
 
 const (
@@ -79,8 +69,6 @@ const (
 	CallInterrupted CallStatus = "interrupted"
 )
 
-// Call is one call of a tool. Input holds its whole arguments, and Paths the files its agent says it works on.
-// Append grows its output's text. Task names the background task the call left running when it returned.
 type Call struct {
 	Tool    ToolKind        `json:"tool"`
 	Name    string          `json:"name"`
@@ -96,7 +84,6 @@ type Call struct {
 	Task    string          `json:"task,omitempty"`
 }
 
-// Diff is an edit's change as unified diff lines.
 type Diff struct {
 	Added     int    `json:"added"`
 	Removed   int    `json:"removed"`
@@ -104,7 +91,6 @@ type Diff struct {
 	Truncated bool   `json:"truncated,omitempty"`
 }
 
-// Output is what a call showed, as the writer bounded it.
 type Output struct {
 	Text      string `json:"text"`
 	Truncated bool   `json:"truncated,omitempty"`
@@ -120,9 +106,6 @@ const (
 	NoticeReset       NoticeEvent = "reset"
 )
 
-// Notice is something that happened to the chat between its messages. An interrupted notice carries the stop's
-// RequestID and the inputs the stop withdrew, oldest first. A model notice carries the model the chat runs on from
-// then on; one with neither author nor text only changes how the chat stands, and draws no row.
 type Notice struct {
 	Event     NoticeEvent `json:"event"`
 	Author    *Author     `json:"author,omitempty"`
@@ -133,8 +116,6 @@ type Notice struct {
 	At        int64       `json:"at"`
 }
 
-// Model is a chat's model and effort, as its agent's provider names them. Asked: the person picked it and the agent
-// has not yet said it runs on it.
 type Model struct {
 	Harness string `json:"harness"`
 	ID      string `json:"id"`
@@ -142,7 +123,6 @@ type Model struct {
 	Asked   bool   `json:"asked,omitempty"`
 }
 
-// Quiet says the notice draws no row.
 func (n Notice) Quiet() bool { return n.Model != nil && n.Author == nil && n.Text == "" }
 
 type Withdrawn struct {
@@ -165,7 +145,6 @@ const (
 // ReasonSignedOut is the Reason of a run that ended because its agent asks for a sign-in first.
 const ReasonSignedOut = "signed_out"
 
-// End closes a run. Every run has exactly one.
 type End struct {
 	Outcome    Outcome  `json:"outcome"`
 	StopReason string   `json:"stop_reason,omitempty"`
@@ -176,12 +155,10 @@ type End struct {
 	Cost       *Cost    `json:"cost,omitempty"`
 	Context    *Context `json:"context,omitempty"`
 	Model      string   `json:"model,omitempty"`
-	// Harness ran the run: a chat that switches harness runs each one's session in turn.
-	Harness string `json:"harness,omitempty"`
-	At      int64  `json:"at"`
+	Harness    string   `json:"harness,omitempty"`
+	At         int64    `json:"at"`
 }
 
-// Usage is the tokens a run spent.
 type Usage struct {
 	Input       int64 `json:"input"`
 	Output      int64 `json:"output"`
@@ -189,13 +166,11 @@ type Usage struct {
 	CachedWrite int64 `json:"cached_write,omitempty"`
 }
 
-// Cost is what the agent says its conversation has cost so far, not the run alone.
 type Cost struct {
 	Amount   float64 `json:"amount"`
 	Currency string  `json:"currency"`
 }
 
-// Context is how full the model's context was at the run's end.
 type Context struct {
 	Used int64 `json:"used"`
 	Size int64 `json:"size"`

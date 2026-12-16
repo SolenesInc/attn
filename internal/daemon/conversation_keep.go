@@ -41,7 +41,6 @@ func conversationKeepQuiet() time.Duration {
 	if quiet, err := time.ParseDuration(os.Getenv("ATTN_CONVERSATION_KEEP_QUIET")); err == nil && quiet >= 0 {
 		return quiet
 	}
-	// Claude prunes after 30 days; one quiet day leaves 29 days to take the copy.
 	return 24 * time.Hour
 }
 
@@ -405,8 +404,6 @@ func (d *Daemon) retireConversations(all []store.KeptConversation, changed map[c
 	if len(all) == 0 {
 		return
 	}
-	// Garden role writes and foreground planting use different guards.
-	// Hold both only across reference inspection and archive retirement.
 	d.gardenWatchMu.Lock()
 	defer d.gardenWatchMu.Unlock()
 	err := d.worktreeMaintenance.TryBackgroundRemoval(context.Background(), d.queueConversationKeep, func(automaticWorktreeCleanupProtection) error {
@@ -693,7 +690,6 @@ func (d *Daemon) restoreConversationArchive(path, agent, resumeID string, now ti
 		return err
 	}
 	defer outputs.Close()
-	// An opened archive survives deletion; replacement installs a complete archive by rename.
 	src, err := os.Open(path)
 	if err != nil {
 		return err

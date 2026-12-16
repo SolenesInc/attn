@@ -12,9 +12,6 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-// chatLeft carries out a switch the chat's harness parked its session for: the home makes the picked harness the
-// chat's, its monitor learns that harness, and the harness takes the chat. Each step is safe to repeat, and the harness
-// that left reports Left again until one has taken the chat.
 func (d *Daemon) chatLeft(session protocol.SessionID, to harness.Choice) {
 	d.life.Go("chatLeft", func() {
 		pausepoint.At(pausepoint.ChatSwitchLeft)
@@ -109,9 +106,6 @@ func (d *Daemon) switchChat(ctx context.Context, session protocol.SessionID, to 
 	return err
 }
 
-// saveSessionAgent makes the picked harness the chat's at the home and replaces the chat's stored launch with the
-// pick, so a reload, a restart or a reopen runs what the session names. It answers a chat's outpost with the
-// session's copy.
 func (d *Daemon) saveSessionAgent(ctx context.Context, msg protocol.SessionAgentSaveMessage) (protocol.SessionAgentSaveResult, error) {
 	origin, remote := OriginOf(ctx)
 	if remote && d.sessionHost(msg.SessionID) != origin.Host {
@@ -142,7 +136,6 @@ func (d *Daemon) saveSessionAgent(ctx context.Context, msg protocol.SessionAgent
 	return protocol.SessionAgentSaveResult{Copy: copied}, err
 }
 
-// relearnMonitorAdapter gives the session's monitor what it knows of the adapter the session now names.
 func (d *Daemon) relearnMonitorAdapter(session protocol.SessionID) {
 	r := d.monitors()
 	monitor := r.monitor(session)

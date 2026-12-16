@@ -17,17 +17,13 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// accounts holds what the agent last said of its sign-in, so a list that does not ask for a refresh starts no agent.
 type accounts struct {
 	mu     sync.Mutex
 	probed *probed
 }
 
-// providerID names the agent's account: its provider's, or the harness's own for an agent that names no provider.
 func (h *Harness) providerID() string { return cmp.Or(h.def.Harness.Provider.ID, string(h.def.ID())) }
 
-// Provider is the agent as one account on this machine: whether it is installed, whether it says it is signed in,
-// and what attn can do to its sign-in and to the program attn downloaded.
 func (h *Harness) Provider(ctx context.Context, refresh bool) (protocol.ChatProvider, error) {
 	if !h.enabled() {
 		return protocol.ChatProvider{}, errOff
@@ -63,8 +59,6 @@ func (h *Harness) Provider(ctx context.Context, refresh bool) (protocol.ChatProv
 	return p, nil
 }
 
-// status is how the agent stands by what it last said: signed out when it said so or refused a session, unconfirmed
-// when it never says, else ready.
 func (h *Harness) status(said probed) protocol.ChatProviderStatus {
 	switch {
 	case said.signIn.state == signedOut:
@@ -76,7 +70,6 @@ func (h *Harness) status(said probed) protocol.ChatProviderStatus {
 	}
 }
 
-// said is what the agent last said of itself, asked again when refresh or when it never said.
 func (h *Harness) said(ctx context.Context, refresh bool) (probed, error) {
 	h.accounts.mu.Lock()
 	defer h.accounts.mu.Unlock()
@@ -91,8 +84,6 @@ func (h *Harness) said(ctx context.Context, refresh bool) (probed, error) {
 	return p, nil
 }
 
-// login is the agent's own sign-in: its first auth method of type terminal, as the agent's command with the method's
-// args and env, else its definition's Login.
 func (h *Harness) login(said probed) (acpdef.Terminal, map[string]string, bool) {
 	if len(said.logins) > 0 {
 		return acpdef.Terminal{Args: slices.Concat(h.def.Args, said.logins[0].Args)}, said.logins[0].Env, true
@@ -108,7 +99,6 @@ const (
 	signOutFlow = "sign-out/"
 )
 
-// SignIn starts the agent's own sign-in in a terminal the person types in, which the app opens on this machine.
 func (h *Harness) SignIn(ctx context.Context) (protocol.ChatSignIn, error) {
 	if err := h.on(); err != nil {
 		return protocol.ChatSignIn{}, err
@@ -124,7 +114,6 @@ func (h *Harness) SignIn(ctx context.Context) (protocol.ChatSignIn, error) {
 	return h.inTerminal(signInFlow, login, env)
 }
 
-// SignOut starts the agent's own sign-out in a terminal, which ends as a sign-in in a terminal does.
 func (h *Harness) SignOut(_ context.Context) (*protocol.ChatSignIn, error) {
 	if err := h.on(); err != nil {
 		return nil, err
@@ -139,7 +128,6 @@ func (h *Harness) SignOut(_ context.Context) (*protocol.ChatSignIn, error) {
 	return &out, nil
 }
 
-// inTerminal is command waiting in a terminal on this machine, with env, as a flow of kind.
 func (h *Harness) inTerminal(kind string, command acpdef.Terminal, env map[string]string) (protocol.ChatSignIn, error) {
 	executable, err := h.terminalExecutable(command)
 	if err != nil {
@@ -165,8 +153,6 @@ func (h *Harness) inTerminal(kind string, command acpdef.Terminal, env map[strin
 	return in, nil
 }
 
-// terminalExecutable is the program command runs: the harness's terminal program, else the agent's, else Beside the
-// agent's download.
 func (h *Harness) terminalExecutable(command acpdef.Terminal) (string, error) {
 	kind, exe := harness.Chat, h.def.Executable
 	if command.OfTerminal && h.terminal != nil {
@@ -182,8 +168,6 @@ func (h *Harness) terminalExecutable(command acpdef.Terminal) (string, error) {
 	return executable, err
 }
 
-// SignInAnswer ends a sign-in or sign-out by how its terminal command ended, as the agent then says it is signed in or
-// out.
 func (h *Harness) SignInAnswer(ctx context.Context, flow string, answer harness.SignInAnswer) (protocol.ChatSignIn, error) {
 	if err := h.on(); err != nil {
 		return protocol.ChatSignIn{}, err

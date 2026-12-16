@@ -66,8 +66,6 @@ func (b *eventsBackend) loop() {
 	for {
 		select {
 		case <-b.streamDone:
-			// Stop prevents new callbacks; leave room for the serial queue's last send.
-			// The library owns Events, so it must stay open.
 			for {
 				select {
 				case <-b.stream.Events:

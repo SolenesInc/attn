@@ -29,7 +29,6 @@ const AvailableShare = 0.05
 // attn-linux and 1.7 GB on the Mac, so this holds four.
 const DiskFree = 10_000_000_000
 
-// Of is the health of a machine that answered with v, and why when it is not ok.
 func Of(v protocol.MachineVitals) (protocol.MachineHealth, string) {
 	if reason := strained(v); reason != "" {
 		return protocol.MachineHealthStrained, reason

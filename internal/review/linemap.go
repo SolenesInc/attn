@@ -12,9 +12,6 @@ import (
 // is one replaced block, and the caller says so.
 const diffBudget = 100_000_000
 
-// lineMap carries line numbers of one text into another. A line that survives
-// maps to its line in the other text; a changed line maps to the lines that
-// replaced it.
 type lineMap struct {
 	kept     []int
 	lo, hi   []int
@@ -68,9 +65,6 @@ func (m lineMap) span(from, to int) (start, end int, ok bool) {
 	return start, end, true
 }
 
-// withHeads gives each row the line at head that it shows: a line now through
-// the map from head to now, and a line removed since head through the map from
-// base to head.
 func withHeads(rows []protocol.ReviewRow, base, head, now []string) {
 	if head == nil {
 		return
@@ -101,8 +95,6 @@ func withHeads(rows []protocol.ReviewRow, base, head, now []string) {
 	}
 }
 
-// rows are the lines now..to of the text now with the change from base:
-// unchanged and added lines, and the removed lines that sat between them.
 func rows(base, now []string, from, to int) ([]protocol.ReviewRow, bool) {
 	baseChanged, nowChanged, complete := textdiff.Changed(base, now, diffBudget)
 	var out []protocol.ReviewRow

@@ -17,8 +17,6 @@ import (
 // artifactQuoteRunes is how much of an element's visible text, and of its path, the agent reads (F10 on s-177022).
 const artifactQuoteRunes = 120
 
-// artifactReceiver is the address comments on the artifact go to: the tender of the seed that owns it, else the session
-// that published its latest version while that session runs.
 func (d *Daemon) artifactReceiver(a store.Artifact) (who.Address, bool) {
 	if !a.WithdrawnAt.IsZero() {
 		return who.Address{}, false
@@ -69,8 +67,6 @@ func artifactCommentUnread(to homeGatewayAddress, why string) any {
 	return homegateway.HomeGatewayArtifactCommentResult{Event: "artifact_comment_result", RequestID: to.RequestID, ArtifactID: to.ArtifactID, Error: &why}
 }
 
-// commentOnArtifact types the user's comments on versions of an artifact of profileID into its receiver's conversation,
-// as one message in the user's voice.
 func (d *Daemon) commentOnArtifact(profileID string, msg protocol.ArtifactCommentMessage) error {
 	if !d.on(setting.ArtifactsEnabled) {
 		return setting.ArtifactsEnabled.Refusal()

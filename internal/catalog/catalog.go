@@ -801,9 +801,6 @@ func schemaProblems(schema map[string]any, at string) []string {
 	return problems
 }
 
-// SharedPositional reports, for a positional arg that shares its one_of with
-// another positional, the partner it takes the word from and the literal
-// prefix of its type's pattern that a word must start with to be its.
 func (c *Catalog) SharedPositional(cmd *Command, a Arg) (partner, prefix string, ok bool) {
 	if a.CLI != "pos" || a.OneOf == "" {
 		return "", "", false

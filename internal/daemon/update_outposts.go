@@ -33,9 +33,6 @@ func (d *Daemon) failUpdateOutpost(run store.UpdateRun, row store.Machine, build
 	d.setUpdateRow(run, failed)
 }
 
-// stageOutposts readies every outpost at once before the home switches and
-// returns the failures that must stop a run in which the home has not
-// restarted yet. The app machine that started the run has a row of its own.
 func (d *Daemon) stageOutposts(ctx context.Context, run store.UpdateRun, target bridge.Build, without []string, appMachine string) []string {
 	if !d.enrollmentStatus().IsHome() {
 		return nil
@@ -85,8 +82,6 @@ func (d *Daemon) stageOutposts(ctx context.Context, run store.UpdateRun, target 
 	return slices.DeleteFunc(failures, func(failure string) bool { return failure == "" })
 }
 
-// stageOutpost returns the build the outpost runs once it answers, skip when it cannot be reached, and err, with
-// its reason, when it cannot be staged.
 func (d *Daemon) stageOutpost(ctx context.Context, run store.UpdateRun, row store.Machine, target bridge.Build) (build string, skip, err error) {
 	remote := d.outpostSSH(row)
 	if err := remote.EnsureMaster(ctx); err != nil {
@@ -134,8 +129,6 @@ func (d *Daemon) noticeOutposts(ctx context.Context, run store.UpdateRun, target
 	d.sendOutpostNotices(ctx, run, target.String())
 }
 
-// withdrawOutpostNotices tells staged outposts the home is staying up. The
-// bridge never dropped, so no new hello would clear their notice.
 func (d *Daemon) withdrawOutpostNotices(run store.UpdateRun) {
 	d.sendOutpostNotices(d.life.Context(), run, "")
 }
@@ -199,9 +192,6 @@ func (d *Daemon) answerUpdateStatusFromNotice(conn net.Conn) bool {
 	return true
 }
 
-// switchOutposts moves the staged outposts onto this daemon's build. It runs
-// after the home has restarted, so a failure here leaves the home updated. It
-// returns the text to add to the run's outcome.
 func (d *Daemon) switchOutposts(run store.UpdateRun) string {
 	latest := d.latestUpdateRun()
 	if latest == nil {
@@ -260,8 +250,6 @@ func (d *Daemon) switchOutposts(run store.UpdateRun) string {
 	return summary.String()
 }
 
-// switchOutpost returns the build the outpost ran when it answered, and why it did not come back on this
-// daemon's build.
 func (d *Daemon) switchOutpost(ctx context.Context, row store.Machine) (string, error) {
 	remote := d.outpostSSH(row)
 	if err := remote.EnsureMaster(ctx); err != nil {

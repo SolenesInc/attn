@@ -146,8 +146,6 @@ func conversationReleasedByTx(tx *sql.Tx, id protocol.SessionID) (string, error)
 	return strings.TrimSpace(conversation), err
 }
 
-// closeSessionTx closes an open session's row, unplaces it, finalizes its cost and closes the asks
-// addressed to it; the caller forgets the cost and announces an emptied desktop after commit.
 func (s *Store) closeSessionTx(tx *sql.Tx, id protocol.SessionID, closed SessionClose, at, closedAskFact string) (bool, bool, []string, error) {
 	result, err := tx.Exec(`UPDATE sessions SET closed_at = ?, closed_by = ?, close_reason = ?,
 		user_label = CASE WHEN agent = 'shell' AND user_label = '' THEN ? ELSE user_label END
@@ -828,12 +826,10 @@ func unplaceClosingSession(tx *sql.Tx, now string, id protocol.SessionID) error 
 	return err
 }
 
-// SessionDirectoryProfile is a profile one of whose sessions on a host, open or closed, ran in a directory.
 type SessionDirectoryProfile struct {
 	Directory, Host, Profile string
 }
 
-// SessionDirectoryProfiles lists, for every directory a session of this store ever ran in, the profiles of those sessions.
 func (s *Store) SessionDirectoryProfiles() ([]SessionDirectoryProfile, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -863,14 +859,11 @@ func (s *Store) SessionDirectoryProfiles() ([]SessionDirectoryProfile, error) {
 	return out, rows.Err()
 }
 
-// SessionDirectoryUse is the latest time any session of a host, open or closed, was seen, active or closed in a
-// directory.
 type SessionDirectoryUse struct {
 	Directory, Host string
 	LastAt          time.Time
 }
 
-// SessionDirectoryUses lists, for every directory a session of this store ever ran in, when one was last there.
 func (s *Store) SessionDirectoryUses() ([]SessionDirectoryUse, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

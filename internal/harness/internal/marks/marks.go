@@ -1,4 +1,3 @@
-// Package marks holds the official marks that more than one harness draws: the Claude and Codex marks, each drawn in a terminal and in a chat, and the marks of the providers harnesses answer through.
 package marks
 
 import (

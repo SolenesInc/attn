@@ -115,32 +115,31 @@ const (
 )
 
 type Daemon struct {
-	monitorsOnce        sync.Once
-	monitorState        *monitorIndex
-	outposts            outpostsRuntime
-	releases            releaseAvailability
-	homeUpdate          homeUpdateNotice
-	updateRuns          updateRuns
-	outpost             outpostRuntime
-	homeGateway         homeGatewayConns
-	phones              phonesRuntime
-	senders             senderPairings
-	recentFileStat      func(string) (os.FileInfo, error)
-	recentFilePruneGate chan struct{}
-	socketPath          string
-	pidPath             string
-	run                 daemonRun
-	pidFile             *os.File
-	dataRoot            string
-	daemonInstanceID    string
-	clientToken         string
-	agentKey            agentKey
-	agentToolSet        agentToolServers
-	store               *store.Store
-	gardenSeeds         store.DocumentsMemo[gardenSeeds]
-	gardenBeds          store.DocumentsMemo[gardenBeds]
-	gardenBedsMu        sync.Mutex
-	// Serializes PR fetches with review-request edge reconciliation.
+	monitorsOnce            sync.Once
+	monitorState            *monitorIndex
+	outposts                outpostsRuntime
+	releases                releaseAvailability
+	homeUpdate              homeUpdateNotice
+	updateRuns              updateRuns
+	outpost                 outpostRuntime
+	homeGateway             homeGatewayConns
+	phones                  phonesRuntime
+	senders                 senderPairings
+	recentFileStat          func(string) (os.FileInfo, error)
+	recentFilePruneGate     chan struct{}
+	socketPath              string
+	pidPath                 string
+	run                     daemonRun
+	pidFile                 *os.File
+	dataRoot                string
+	daemonInstanceID        string
+	clientToken             string
+	agentKey                agentKey
+	agentToolSet            agentToolServers
+	store                   *store.Store
+	gardenSeeds             store.DocumentsMemo[gardenSeeds]
+	gardenBeds              store.DocumentsMemo[gardenBeds]
+	gardenBedsMu            sync.Mutex
 	prRefreshMu             sync.Mutex
 	launchFetch             launchFetch
 	prDetailFetches         prDetailFetches
@@ -336,12 +335,11 @@ type Daemon struct {
 	lastBackupMu sync.Mutex
 	lastBackupAt time.Time
 
-	gardenMintNoteID       func() (string, error)
-	gardenNow              func() time.Time
-	gitHubPollingOffLogged bool
-	checkIDsMu             sync.Mutex
-	gardenWatchMu          sync.Mutex
-	// gardenBellsResolvedThrough is the last bus seq whose seed bells were resolved; gardenWatchMu guards it.
+	gardenMintNoteID           func() (string, error)
+	gardenNow                  func() time.Time
+	gitHubPollingOffLogged     bool
+	checkIDsMu                 sync.Mutex
+	gardenWatchMu              sync.Mutex
 	gardenBellsResolvedThrough int64
 	dispatchSeedsMu            sync.Mutex
 	dispatchSeeds              map[protocol.SessionID]string
@@ -507,7 +505,6 @@ func (d *Daemon) setCurrentTerminalTheme(theme pty.TerminalTheme) {
 	d.terminalThemeMu.Unlock()
 }
 
-// StartedByHomeUnit has this daemon wait for a running daemon of its data folder to exit instead of failing.
 func (d *Daemon) StartedByHomeUnit() { d.startedByHomeUnit = true }
 
 func (d *Daemon) RecoverGUIPath() {
@@ -1110,7 +1107,6 @@ func (d *Daemon) reconcileStartupWorkerSessions(recoveryReport ptybackend.Recove
 	allowIdleDemotion := recoverErr == nil && recoveryReport.Missing == 0 && recoveryReport.Failed == 0
 	if !allowIdleDemotion {
 		for attempt := 1; attempt <= startupRecoveryRetryMax; attempt++ {
-			// A recovery cut short would read as no live PTYs; stop leaves reconciliation to the next daemon.
 			if d.stopping() {
 				return
 			}
@@ -1689,8 +1685,6 @@ func (d *Daemon) stop() {
 	d.closeBroutEndpoint()
 	d.stopHarnesses()
 	d.stopViewFollows()
-	// Work begun before the stop finishes; later exits and failures are the teardown's, not outcomes.
-	// PTYs shut next so no real exit lands between the drain and the shutdown.
 	d.life.wait(d.logf)
 	d.stopMonitorCatchUps()
 	d.codeNav.Stop()
@@ -1707,7 +1701,6 @@ func (d *Daemon) stop() {
 	d.stopInbox()
 	d.stopAutoSettleTimers()
 	d.closeChatAgents()
-	// Store.Close drains connections and checkpoints the WAL so attn.db alone holds every commit.
 	if d.store != nil {
 		if err := d.store.Close(); err != nil {
 			d.logf("close database: %v", err)
@@ -1986,8 +1979,7 @@ func (d *Daemon) removeRetrying(terminal harness.TerminalID, remove func(context
 }
 
 type sessionTeardown struct {
-	session *protocol.Session
-	// Captured before the pane closes: teardown kills the terminals the session showed.
+	session          *protocol.Session
 	terminals        []harness.TerminalID
 	driverRun        store.AgentDriverReportCursor
 	lifecycleLock    *sessionLockLease
@@ -2273,7 +2265,6 @@ func (d *Daemon) terminateSessionAsync(sessionID protocol.SessionID, sig syscall
 			d.store.ClearSessionIntentionalClose(sessionID)
 		}
 	}
-	// A close the user asked for still ends the session while the daemon stops, on the caller's goroutine.
 	if !d.life.Go("terminateSessionAsync", terminate) {
 		terminate()
 	}
@@ -2721,7 +2712,6 @@ func (d *Daemon) discoverGitHubHosts(cliUsable bool) error {
 		discovered[hostInfo.Host] = true
 		pausepoint.At(pausepoint.DaemonGitHubHostRegistered)
 	}
-	// Stop cancels the token fetches; hosts it cut short are not gone.
 	if d.stopping() {
 		return nil
 	}
@@ -2913,8 +2903,6 @@ func (d *Daemon) acquirePIDLock() error {
 	return nil
 }
 
-// awaitRunningDaemonExit lets the home unit's daemon take over from a daemon something else started, such as the one
-// that committed a move to this machine, once that one exits, instead of failing and having systemd restart it.
 func (d *Daemon) awaitRunningDaemonExit(f *os.File, namedPID string) error {
 	fmt.Fprintf(os.Stderr, "attn daemon: waiting for the running daemon (pid %s) to exit\n", namedPID)
 	d.logf("home unit: waiting for the running daemon (pid %s) to exit", namedPID)
@@ -2968,8 +2956,6 @@ func (d *Daemon) handleConnection(conn net.Conn) {
 
 func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
-	// Stop ends reads on a command socket at once and gives writes the 10s a WebSocket client gets (defaultWSWriteTimeout),
-	// so a finished command still sends its reply but a client that stopped reading cannot hold stop.
 	stopReading := context.AfterFunc(d.life.Context(), func() {
 		_ = conn.SetReadDeadline(time.Now())
 		_ = conn.SetWriteDeadline(time.Now().Add(defaultWSWriteTimeout))
@@ -2994,7 +2980,6 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 			_ = json.NewEncoder(conn).Encode(jsonRPCFailure(helloID, jsonRPCInvalidRequest, err.Error()))
 			return
 		}
-		// A plugin socket stays open until the plugin shuts down, after the wait, so requests to it finish.
 		stopReading()
 		d.handlePluginConnection(conn, reader, helloID, helloParams)
 		return

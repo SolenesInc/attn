@@ -109,8 +109,6 @@ func (d *Daemon) createOwnedWorktree(ctx context.Context, repo string, owner *pr
 	return result, nil
 }
 
-// claimWorktree reads the branch a new worktree checked out and, for an owned one, checks it is the
-// one asked for and writes the owner's token into it.
 func (d *Daemon) claimWorktree(ctx context.Context, path, branch, requestedPath string, owner *protocol.DelegationWorktreeOwner) (string, error) {
 	if owner != nil && requestedPath != "" && path != localMachine().canonicalize(requestedPath).path {
 		return "", fmt.Errorf("worktree provider returned %s, expected requested path %s; checkout was left in place", path, requestedPath)
@@ -129,8 +127,6 @@ func (d *Daemon) claimWorktree(ctx context.Context, path, branch, requestedPath 
 
 var errWorktreeUnclaimed = errors.New("ownership cannot be proven")
 
-// adoptOwnedWorktree answers the path of a worktree an interrupted earlier run of the same owner
-// made, or nothing when none is there yet. Any other checkout at the path is refused.
 func (d *Daemon) adoptOwnedWorktree(ctx context.Context, repo, branch, path string, owner *protocol.DelegationWorktreeOwner) (string, error) {
 	if path == "" {
 		path = localMachine().canonicalize(git.GenerateWorktreePath(repo, branch)).path

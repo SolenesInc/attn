@@ -77,7 +77,6 @@ type pluginRegistry struct {
 	registered chan struct{}
 }
 
-// conversationWait is a plugin method's answer that waits until a reported conversation is recorded.
 type conversationWait = func(context.Context) error
 
 func newPluginRegistry() *pluginRegistry {
@@ -169,8 +168,6 @@ func (r *pluginRegistry) announceRegistrationLocked() {
 	r.registered = make(chan struct{})
 }
 
-// surfaceHandler is plugin's handler of surface, if it is connected and registered one, with the
-// channel that closes at the next registration.
 func (r *pluginRegistry) surfaceHandler(plugin, surface string) (pluginSurfaceHandler, bool, <-chan struct{}) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -325,8 +322,6 @@ func newPluginConnection(conn net.Conn, reader *bufio.Reader, params pluginHello
 	}
 }
 
-// send bounds every write to a plugin by the longest a driver call may take: a plugin that stops reading that long
-// is gone, and a write left blocked would hold Daemon.stop until plugins are killed after its wait.
 func (p *pluginConnection) send(msg jsonRPCMessage) error {
 	ctx, cancel := context.WithTimeout(context.Background(), pluginDriverCallTimeout)
 	defer cancel()
@@ -506,8 +501,6 @@ func (d *Daemon) ensurePluginRegistry() *pluginRegistry {
 	return d.plugins
 }
 
-// handlePluginConnection runs on a transport goroutine: its read loop ends when the plugin does, and
-// everything that touches daemon state runs inside life.Hold or life.Do.
 func (d *Daemon) handlePluginConnection(conn net.Conn, reader *bufio.Reader, helloID json.RawMessage, params pluginHelloParams) {
 	plugin := newPluginConnection(conn, reader, params)
 	registry := d.ensurePluginRegistry()
@@ -527,7 +520,6 @@ func (d *Daemon) handlePluginConnection(conn net.Conn, reader *bufio.Reader, hel
 	}
 	defer func() {
 		registry.unregister(plugin)
-		// Stop kills plugins after its wait; a disconnect it causes is no crash to restart.
 		release, held := d.life.Hold("handlePluginConnection")
 		if !held {
 			plugin.closePending(io.EOF)

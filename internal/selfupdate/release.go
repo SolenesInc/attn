@@ -38,10 +38,6 @@ func newReleasePlan(install Install, dataDir string) (Plan, error) {
 	return plan, nil
 }
 
-// Download puts the latest release in Dir when it is newer than current and
-// passes its integrity check. On a refusal Dir is left empty and the install
-// is untouched. It reports false with nothing downloaded when current is the
-// latest.
 func (p Plan) Download(ctx context.Context, releaseSource, current string, env []string, log io.Writer) (Release, bool, error) {
 	latest, err := FindLatest(ctx, releaseSource)
 	if err != nil {
@@ -153,8 +149,6 @@ func (p Plan) downloadApp(ctx context.Context, releaseSource, version string, en
 	return nil
 }
 
-// installedRequirement is the installed app's designated requirement, which
-// for a Developer ID build names its identifier and its team.
 func (p Plan) installedRequirement(ctx context.Context, env []string) (string, error) {
 	cmd := exec.CommandContext(ctx, "codesign", "-d", "-r-", p.Root)
 	cmd.Env = env

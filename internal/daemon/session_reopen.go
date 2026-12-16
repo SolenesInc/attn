@@ -405,7 +405,6 @@ func (d *Daemon) reopenConversation(execution garden.Execution, kind harness.Kin
 	return availability.Resumable, availability.Reason
 }
 
-// resumableInItsSession checks ref with the adapter of the kind of session it names.
 func (d *Daemon) resumableInItsSession(ref harness.ConversationRef) harness.Availability {
 	return d.conversationResumable(ref, d.kindOf(ref.Session))
 }
@@ -632,10 +631,6 @@ func (d *Daemon) returnToWorktree(ctx context.Context, back worktreeReturn) (pro
 	return result, err
 }
 
-// admitRecordedStart admits a start in the directory recorded with the session. When a local
-// session's directory is gone, its worktree comes back first; a present directory costs one stat and
-// no Git work. A chat whose worktree cannot come back starts anyway, since its harness owns its
-// directory. An outpost session's directory is left to the spawn on its machine.
 func (d *Daemon) admitRecordedStart(ctx context.Context, session *protocol.Session, directory string) (checkout.Admission, error) {
 	local := d.machineOnWire(session.Host).IsLocal()
 	if local {

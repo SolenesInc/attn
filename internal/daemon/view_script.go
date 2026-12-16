@@ -8,10 +8,6 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-// scriptReports holds, for each connected app, the last report of each
-// scripted tile it runs, by the desktop and tile it runs at. A report lives
-// while its app stays connected: an app that connects again reports its tiles
-// again.
 type scriptReports struct {
 	mu       sync.Mutex
 	byClient map[*wsClient]map[desktopTileKey]scriptReport
@@ -56,8 +52,6 @@ func (d *Daemon) forgetScriptReports(client *wsClient) {
 	d.scriptReports.mu.Unlock()
 }
 
-// scriptState says whether an app runs the script of a tile of profileID that
-// shows document, and the problems the apps last reported for it, each once.
 func (d *Daemon) scriptState(profileID string, document tileDocument, script string) (runs bool, problems []protocol.ViewProblem) {
 	view := d.viewAnswersKey(document)
 	reports := &d.scriptReports

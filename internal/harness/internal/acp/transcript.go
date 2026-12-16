@@ -17,7 +17,6 @@ import (
 	"github.com/victorarias/attn/internal/transcript"
 )
 
-// cursor is how far a transcript read got: the entry at seq, of which it read the first events events.
 type cursor struct {
 	seq    int64
 	events int
@@ -44,7 +43,6 @@ func parseCursor(s string) (cursor, error) {
 	return cursor{seq: seq, events: events}, nil
 }
 
-// readable is the log of a chat attn runs, for a reader of its conversation.
 func (h *Harness) readable(ref harness.ConversationRef) (*chatlog.Chat, error) {
 	if !h.enabled() || ref.Session == "" || h.host.Sessions().Get(ref.Session) == nil {
 		return nil, harness.ErrTranscriptUnavailable
@@ -64,7 +62,6 @@ func (h *Harness) Page(ctx context.Context, ref harness.ConversationRef, at stri
 	return page(ctx, log, at, limit)
 }
 
-// page reads the events after at, up to the first entry that can still show more, so each event is read once.
 func page(ctx context.Context, log *chatlog.Chat, at string, limit int) (transcript.EventPage, error) {
 	from, err := parseCursor(at)
 	if err != nil {
@@ -118,7 +115,6 @@ func newestSeq(ctx context.Context, log *chatlog.Chat) (int64, error) {
 	return read.Entries[0].Seq, nil
 }
 
-// readEvents is entryEvents for an entry of log: a call that never returned is over once its run ended.
 func readEvents(ctx context.Context, log *chatlog.Chat, e chatlog.Entry, newest bool) ([]transcript.Event, bool, error) {
 	over := false
 	if call, ok := e.Data.(chatlog.Call); ok && call.Status == chatlog.CallRunning {
@@ -131,8 +127,6 @@ func readEvents(ctx context.Context, log *chatlog.Chat, e chatlog.Entry, newest 
 	return events, open, nil
 }
 
-// entryEvents is what a reader sees of an entry now, cursors aside, and whether the entry can still show more: a
-// message is whole once another entry follows it, and a call once it returned or its run is over.
 func entryEvents(e chatlog.Entry, newest, over bool) ([]transcript.Event, bool) {
 	var events []transcript.Event
 	open := false

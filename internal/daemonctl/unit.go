@@ -17,7 +17,6 @@ import (
 
 const homeUnitEnv = "ATTN_HOME_UNIT"
 
-// HomeUnitName is the systemd user unit that starts this instance's daemon once this machine holds the home.
 func HomeUnitName() string {
 	if instance := config.Instance(); instance != "" && instance != "default" {
 		return "attn-" + instance + ".service"
@@ -33,9 +32,6 @@ func HomeUnitPath() (string, error) {
 	return filepath.Join(dir, "systemd", "user", HomeUnitName()), nil
 }
 
-// HomeUnitText runs this binary's daemon for the data folder in env, with env's BirthEnv, restarting it whenever it
-// ends. It leaves out the display, which the systemd user manager takes afresh at each graphical login. The daemon it starts waits for any other daemon of the folder to exit instead of failing, so the unit never
-// restarts in a loop. systemd stops only the daemon, so the PTY host it started, and every shell, outlives a restart.
 func HomeUnitText(executable string, env []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "[Unit]\nDescription=attn home\nStartLimitIntervalSec=0\n\n[Service]\nExecStart=%s daemon\n", systemdQuote(executable))
@@ -49,8 +45,6 @@ func HomeUnitText(executable string, env []string) string {
 	return b.String()
 }
 
-// TakeHomeUnitStart reports whether this daemon's home unit started it, and keeps the processes it starts from
-// inheriting that.
 func TakeHomeUnitStart() bool {
 	started := os.Getenv(homeUnitEnv) == "1"
 	os.Unsetenv(homeUnitEnv)
@@ -61,7 +55,6 @@ func systemdQuote(value string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "%", "%%", "$", "$$").Replace(value) + `"`
 }
 
-// installedHomeUnit is this daemon's home unit when this machine holds the home and the unit runs this data folder.
 func installedHomeUnit() (string, bool) {
 	return installedHomeUnitFor(config.DataDir())
 }
@@ -100,8 +93,6 @@ func stopHomeUnit(unit string) error {
 	return nil
 }
 
-// startHomeUnit has systemd start the daemon, so the unit runs the only daemon of this data folder, and waits until
-// it answers.
 func startHomeUnit(ctx context.Context, unit string) error {
 	if output, err := exec.CommandContext(ctx, "systemctl", "--user", "start", unit).CombinedOutput(); err != nil {
 		return fmt.Errorf("systemctl --user start %s: %w: %s", unit, err, strings.TrimSpace(string(output)))

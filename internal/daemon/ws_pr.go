@@ -23,7 +23,6 @@ func (d *Daemon) handleApprovePRWS(client *wsClient, msg *protocol.ApprovePRMess
 	})
 }
 
-// approvePR approves the pull request id on GitHub and keeps the approval.
 func (d *Daemon) approvePR(id string) error {
 	d.logf("Processing approve for %s", id)
 	ghClient, repo, number, _, err := d.clientForPRID(id)
@@ -58,7 +57,6 @@ func (d *Daemon) handleMergePRWS(client *wsClient, msg *protocol.MergePRMessage)
 	})
 }
 
-// mergePR merges the pull request id on GitHub by method.
 func (d *Daemon) mergePR(id, method string) error {
 	ghClient, repo, number, _, err := d.clientForPRID(id)
 	if err != nil {

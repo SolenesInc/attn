@@ -8,14 +8,8 @@ import (
 	"strings"
 )
 
-// Op is one operation on a timeline: ["s", path, value] sets, ["d", path] deletes a key, ["a", path, text] appends
-// text, and ["p", path, at, deleteCount, items] splices an array. A path is the keys and indexes from the root.
 type Op []any
 
-// Diff is the operations that turn before into after. Rows are matched by id from both
-// ends, and between the ends as far as they are the same rows in the same order; a matched row changes in place and the
-// rest are spliced. The operations run from the last row to the first, so each names a place no earlier operation
-// moved. A string that only grew costs its new characters.
 func Diff(before, after Timeline) []Op {
 	var ops []Op
 	old, now := before.Rows, after.Rows

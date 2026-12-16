@@ -24,7 +24,6 @@ func (d *Daemon) harnesses() []harness.Harness {
 	return append(d.builtinHarnesses(), d.pluginHarnesses.Harnesses()...)
 }
 
-// adapters walks every adapter of every harness, with its harness.
 func (d *Daemon) adapters() iter.Seq2[harness.Harness, harness.Adapter] {
 	return func(yield func(harness.Harness, harness.Adapter) bool) {
 		for _, h := range d.harnesses() {
@@ -49,7 +48,6 @@ func (d *Daemon) builtinHarnesses() []harness.Harness {
 	return slices.Clone(d.builtins)
 }
 
-// harnessChoices names the harnesses a caller may start work on, for a refusal.
 func (d *Daemon) harnessChoices() string {
 	var offered []string
 	for _, h := range d.harnesses() {
@@ -70,7 +68,6 @@ func (d *Daemon) harness(id string) (harness.Harness, error) {
 	return harness.Harness{}, fmt.Errorf("agent %q is not available", id)
 }
 
-// adapter is the adapter that runs harness id in sessions of kind.
 func (d *Daemon) adapter(id string, kind harness.Kind) (harness.Adapter, error) {
 	h, err := d.harness(id)
 	if err != nil {
@@ -82,8 +79,6 @@ func (d *Daemon) adapter(id string, kind harness.Kind) (harness.Adapter, error) 
 	return nil, fmt.Errorf("agent %q does not run in a %s session", h.ID, kind)
 }
 
-// adapterOf is the adapter that runs harness id in sessions of kind, or for an agent no harness runs there, the
-// adapter of an agent no connected plugin registers.
 func (d *Daemon) adapterOf(id harness.ID, kind harness.Kind) harness.Adapter {
 	if a, err := d.adapter(id, kind); err == nil {
 		return a
@@ -91,8 +86,6 @@ func (d *Daemon) adapterOf(id harness.ID, kind harness.Kind) harness.Adapter {
 	return d.pluginHarnesses.Unconnected(id).Terminal
 }
 
-// askedKind is the kind of session a command's flags ask for: a chat with --chat, a terminal when they name a harness
-// without it, else none.
 func askedKind(chat, namesHarness bool) *protocol.SessionKind {
 	switch {
 	case chat:
@@ -103,7 +96,6 @@ func askedKind(chat, namesHarness bool) *protocol.SessionKind {
 	return nil
 }
 
-// kindOf is the session's kind, read from its ledger row once it has closed, else terminal.
 func (d *Daemon) kindOf(sessionID protocol.SessionID) harness.Kind {
 	if session := d.store.Get(sessionID); session != nil {
 		return session.Kind
@@ -114,12 +106,10 @@ func (d *Daemon) kindOf(sessionID protocol.SessionID) harness.Kind {
 	return harness.Terminal
 }
 
-// conversationsOf is the conversation store of the adapter that runs ref's session.
 func (d *Daemon) conversationsOf(ref harness.ConversationRef) harness.ConversationStore {
 	return d.adapterOf(ref.Harness, d.kindOf(ref.Session)).Conversations()
 }
 
-// sessionAdapter is the adapter that runs the session's harness in the session's kind.
 func (d *Daemon) sessionAdapter(sessionID protocol.SessionID) harness.Adapter {
 	agent, kind, _ := d.store.SessionLifetime(sessionID)
 	return d.adapterOf(agent, kind)

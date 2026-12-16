@@ -16,27 +16,19 @@ import (
 	"github.com/victorarias/attn/internal/transcript"
 )
 
-// Host is what attn gives an adapter that runs its own processes: a lifetime, the session reads and writes it needs, and terminals of its own.
 type Host interface {
 	Life() Life
 	Logf(format string, args ...any)
 	Events() Events
 	Setting(s *setting.Setting) string
-	// LoginEnv is the latest login-shell environment attn read, without waiting for a fresh one.
 	LoginEnv() []string
 	SpawnRoutingEnv() []string
-	// ServerTools are attn's tools for the agents of a server holding subject, and whether attn offers them.
 	ServerTools(subject string) (AgentTools, bool)
-	// TerminalTools are attn's tools for the agent in terminal t, and whether attn offers them.
 	TerminalTools(t TerminalID) (AgentTools, bool)
-	// ChatTools are attn's tools for the agent of chat s, and whether attn offers them.
 	ChatTools(s SessionID) (AgentTools, bool)
-	// PluginMCPServers are the MCP servers enabled plugins declare, in priority order.
 	PluginMCPServers() []MCPServer
-	// ExecutableHealth reports whether the program exe that harness id runs in a session of kind is installed on this machine, without waiting for the login environment.
 	ExecutableHealth(id ID, kind Kind, exe Executable, offered bool) Health
 	Sessions() HostSessions
-	// Files reads the conversations a harness writes as transcript files.
 	Files() FileConversations
 	Terminals() HostTerminals
 	Machines() ([]machinename.Machine, error)
@@ -44,15 +36,12 @@ type Host interface {
 	RunInShellTile(ctx context.Context, host, profile, desktop, label, command string) (ran bool, err error)
 	Records() ServerRecords
 	Clock() Clock
-	// ListenAgentSocket opens the socket at path that attn's agents reach it on.
 	ListenAgentSocket(path string) (net.Listener, error)
-	// Executable resolves the program exe that harness id runs in a session of kind on this machine: configured, else its setting, else its login-environment variable, else its default.
 	Executable(id ID, kind Kind, exe Executable, configured string) (string, error)
 	RunBinary(ctx context.Context, binary string, args ...string) ([]byte, error)
 	RegisterCron(kind string, interval time.Duration, runOnStart bool, fn func(context.Context) error) (enqueueNow func())
 	Notifications() HostNotifications
 	Profiles() HostProfiles
-	// Headless is attn's one entry for model calls; it refuses while headless tasks are off.
 	Headless(task string, id ID, session protocol.SessionID) (OneShot, error)
 	RegisterClientCommand(cmd string, blocksDuringRecovery bool, fn func(profile string, msg any) any)
 	RegisterSocketCommand(cmd string, fn func(ctx context.Context, msg any) protocol.Response)
@@ -64,16 +53,12 @@ type Host interface {
 }
 
 type Life interface {
-	// Go runs fn until attn stops, or reports false when attn is stopping.
 	Go(name string, fn func()) bool
-	// Do runs fn on the calling goroutine unless attn is stopping, and reports whether it ran.
 	Do(name string, fn func()) bool
-	// Hold admits work running on a goroutine attn did not start; false means attn is stopping.
 	Hold(name string) (release func(), ok bool)
 	Context() context.Context
 }
 
-// Clock makes timers a test can step by name.
 type Clock interface {
 	Now() time.Time
 	NewTimer(name stepclock.Name, d time.Duration) stepclock.Timer
@@ -115,21 +100,14 @@ type HostSessions interface {
 	Reload(id SessionID, cols, rows int) error
 	LaunchUnconfirmed(id SessionID, reason string)
 	EnsureTranscriptWatcher(id SessionID, path string)
-	// StopHookReported takes what the stop hook of the harness in terminal t reported as its turn ended: the transcript
-	// it named, the background tasks it left running and how many prompts it scheduled.
 	StopHookReported(t TerminalID, transcriptPath string, running []protocol.BackgroundTask, scheduled int)
 	FinishUsage(id SessionID)
-	// Remote: the session runs on another machine, so its conversation is not this machine's to run.
 	Remote(id SessionID) bool
 	PrimaryTerminal(id SessionID) TerminalID
-	// Showing is the session terminal t shows.
 	Showing(t TerminalID) (SessionID, bool)
-	// ChannelUp asks the machine that runs the session whether its harness's channel reaches it.
 	ChannelUp(id SessionID) bool
-	// Evidence is what the session's monitor holds, and false when no monitor watches the session.
 	Evidence(id SessionID) (SessionEvidence, bool)
 	TraceServerStatus(id SessionID, turn Turn, at time.Time)
-	// BeginLaunch holds the reports of run until its launch is committed, so a report that arrives while the harness starts is applied after it.
 	BeginLaunch(id SessionID, owner, run, route string)
 }
 
@@ -159,30 +137,22 @@ type SessionLaunchInfo struct {
 
 type SessionEvidence struct {
 	TurnOpen, ToolOpen, Compacting bool
-	// TurnEnded: the session's prompt is ready for input.
-	TurnEnded bool
-	// ObservedCompletion is the last of the server's finished runs the session saw.
-	ObservedCompletion    int64
-	TerminalClaimsWorking bool
-	FollowsServer         bool
+	TurnEnded                      bool
+	ObservedCompletion             int64
+	TerminalClaimsWorking          bool
+	FollowsServer                  bool
 }
 
-// HostTerminals are the adapter's own terminals. attn records each one as the adapter's, so restarts and prunes keep it.
 type HostTerminals interface {
 	Live(ctx context.Context) map[TerminalID]struct{}
 	LocalLive(ctx context.Context) map[TerminalID]struct{}
-	// Start runs spec in a terminal of the adapter's, with the login-shell environment and without the caller's identity.
 	Start(ctx context.Context, spec TerminalSpec) error
-	// RequireStartable answers why Start cannot run a terminal now, before the caller ends the one it would replace.
 	RequireStartable(ctx context.Context) error
-	// Adopt records a running terminal as the adapter's.
 	Adopt(ctx context.Context, t TerminalID)
 	Owned(t TerminalID) bool
 	Info(ctx context.Context, t TerminalID) (TerminalInfo, bool, error)
 	Kill(ctx context.Context, t TerminalID, sig syscall.Signal) error
-	// Remove ends the terminal and forgets it before returning.
 	Remove(ctx context.Context, t TerminalID) error
-	// RemoveExited clears the runtime an Exited event reported and leaves one that has taken its place.
 	RemoveExited(ctx context.Context, t TerminalID, exited Exited) error
 }
 
@@ -252,16 +222,12 @@ type TerminalView struct {
 	Profile  string
 }
 
-// FileConversations reads conversations from the transcript files attn located for their sessions.
 type FileConversations interface {
 	Page(ctx context.Context, ref ConversationRef, cursor string, limit int) (transcript.EventPage, error)
 	LastReply(ctx context.Context, ref ConversationRef, max int) (string, error)
 	Window(ctx context.Context, ref ConversationRef) (AssistantWindow, bool)
 	Activity(ctx context.Context, ref ConversationRef, kind, cursor string) (protocol.TranscriptActivityResult, error)
-	// Path is the transcript file of ref's session, or "" when attn has none to read.
 	Path(ref ConversationRef) string
-	// Check says which of refs can resume: resumable reads the harness's own storage, and attn's kept copies count too.
 	Check(refs []ConversationRef, resumable func(id string) bool) map[ConversationRef]Availability
-	// Ready restores attn's kept copy of ref when the harness lost it, and reports whether ref can resume.
 	Ready(ref ConversationRef, resumable func(id string) bool) bool
 }

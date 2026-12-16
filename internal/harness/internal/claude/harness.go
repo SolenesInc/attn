@@ -19,7 +19,6 @@ type claudeHarness struct {
 	mod  *claudeMod
 }
 
-// New is the Claude Code harness, reaching attn through host.
 func New(host harness.Host) harness.Adapter { return newClaudeHarness(host) }
 
 func newClaudeHarness(host harness.Host) claudeHarness {
@@ -31,7 +30,6 @@ func (claudeHarness) Facts() harness.AdapterFacts { return Facts() }
 // Claude Code 2.1.332 binds ctrl+End to scroll:bottom. Its wheel scroll speeds up with the events' timing and drops the first event after a turn, so equal wheel-downs left it 9 to 28 lines short in 3 of 3 runs on an Android phone.
 const claudeScrollToBottom = "\x1b[1;5F"
 
-// Harness is who Claude Code is.
 func Harness() harness.Harness {
 	return harness.Harness{
 		ID:          claudeID,
@@ -44,7 +42,6 @@ func Harness() harness.Harness {
 	}
 }
 
-// Facts are how the terminal adapter runs Claude Code.
 func Facts() harness.AdapterFacts {
 	return harness.ApplyCapabilityEnv(claudeID, harness.AdapterFacts{
 		Options: harness.Options{

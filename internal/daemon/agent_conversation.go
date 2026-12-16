@@ -100,9 +100,6 @@ func (d *Daemon) proposeMove(terminal protocol.TerminalID, observation agentConv
 	return receipt, nil
 }
 
-// conversationIn routes a conversation the harness in terminal t reports from SessionStart or
-// UserPromptSubmit, or a shared Codex terminal from the reply that moves it. Those arrive in
-// order, so only they may open or show a session.
 func (d *Daemon) conversationIn(t harness.TerminalID, observation agentConversationObservation) (*sessionmonitor.ConversationReceipt, bool) {
 	observation.SessionID = d.sessionInTerminal(t)
 	return d.proposeMonitorConversation(observation, sessionmonitor.ConversationObserved, t)

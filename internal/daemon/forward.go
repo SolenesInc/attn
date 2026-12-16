@@ -40,9 +40,6 @@ type forwardInput interface {
 	SetReadDeadline(time.Time) error
 }
 
-// Forward runs a frame on the home for caller and copies the home's reply
-// frames to out. input carries what the caller sends after the frame, as a
-// socket client does; nil sends the frame alone.
 func (r *Router) Forward(ctx context.Context, frame []byte, caller forwardRequest, input forwardInput, out io.Writer) error {
 	d := r.daemon
 	conn, name, err := d.homeConn(d.enrollmentStatus())

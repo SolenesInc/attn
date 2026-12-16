@@ -54,7 +54,6 @@ func lastRun(ctx context.Context, log *chatlog.Chat) (lastRunRead, error) {
 	}
 }
 
-// runOpen says whether the chat's newest run has not ended.
 func runOpen(ctx context.Context, log *chatlog.Chat) (bool, error) {
 	before := int64(0)
 	for {

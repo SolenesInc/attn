@@ -55,18 +55,17 @@ var attentionFactChanges = bus.Filter{
 }
 
 type attentionCheckpoints struct {
-	mu          sync.Mutex
-	judging     map[protocol.SessionID]chan struct{}
-	lastFactAt  time.Time
-	unsubscribe func()
-	stops       map[protocol.SessionID]stepclock.Timer
-	elapsed     map[protocol.SessionID]elapsedCheckpoint
-	judged      map[protocol.SessionID]judgedFacts
-	surfaced    map[protocol.SessionID]surfacedTurn
-	followUps   map[protocol.SessionID][]*attentionFollowUp
-	startedAt   time.Time
-	waits       map[protocol.SessionID]*supervisedWait
-	// dispatcherAsks holds, per delegate, the deadline of the notice that asked its dispatcher about it.
+	mu             sync.Mutex
+	judging        map[protocol.SessionID]chan struct{}
+	lastFactAt     time.Time
+	unsubscribe    func()
+	stops          map[protocol.SessionID]stepclock.Timer
+	elapsed        map[protocol.SessionID]elapsedCheckpoint
+	judged         map[protocol.SessionID]judgedFacts
+	surfaced       map[protocol.SessionID]surfacedTurn
+	followUps      map[protocol.SessionID][]*attentionFollowUp
+	startedAt      time.Time
+	waits          map[protocol.SessionID]*supervisedWait
 	dispatcherAsks map[protocol.SessionID]stepclock.Timer
 	finished       map[protocol.SessionID]*finishedAgent
 }

@@ -108,7 +108,6 @@ func load1() (float64, error) {
 	return strconv.ParseFloat(first, 64)
 }
 
-// psiSome reads "some avg10" from /proc/pressure/<resource>; nil when the kernel has no PSI.
 func psiSome(resource string) *float64 {
 	data, err := os.ReadFile("/proc/pressure/" + resource)
 	if err != nil {

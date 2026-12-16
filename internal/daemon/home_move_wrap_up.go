@@ -21,8 +21,6 @@ const stepWrappingUp = "wrapping-up"
 
 const stepCancelled = "cancelled"
 
-// moveWrapUp is a move from the user's Move until the fence: no automation run and no crew member starts, while the
-// home's agents finish.
 type moveWrapUp struct {
 	cancelled chan struct{}
 	cancel    sync.Once
@@ -30,7 +28,6 @@ type moveWrapUp struct {
 
 func (w *moveWrapUp) stop() { w.cancel.Do(func() { close(w.cancelled) }) }
 
-// moveHoldsAgents says why no automation run and no crew member starts now, or is empty when no move holds them.
 func (d *Daemon) moveHoldsAgents() string {
 	d.homeMove.mu.Lock()
 	defer d.homeMove.mu.Unlock()
@@ -46,7 +43,6 @@ func (d *Daemon) endWrapUp() {
 	d.homeMove.mu.Unlock()
 }
 
-// moveAgent is one of the home's agents a move wraps up.
 type moveAgent struct {
 	protocol.HomeMoveAgent
 	memberID  string
@@ -67,7 +63,6 @@ func automationWorking(session *protocol.Session) bool {
 	return session.State == protocol.SessionStateWorking || session.State == protocol.SessionStateLaunching
 }
 
-// homeAgents lists the crew members in session and the automation sessions that are working.
 func (d *Daemon) homeAgents() []moveAgent {
 	var agents []moveAgent
 	members, _, err := d.readCrewMembers()
@@ -106,7 +101,6 @@ func wireAgents(agents []moveAgent) []protocol.HomeMoveAgent {
 	return wire
 }
 
-// followMoveAgents moves each agent on to the state its session is in now, and counts those the move still waits for.
 func (d *Daemon) followMoveAgents(agents []moveAgent) int {
 	waiting := 0
 	for i := range agents {
@@ -131,17 +125,12 @@ func (d *Daemon) followMoveAgents(agents []moveAgent) int {
 	return waiting
 }
 
-// wrappedUp is what a move's wrap-up leaves: each agent in its last state, the runs it stopped, and the profiles
-// whose Chief it closed.
 type wrappedUp struct {
 	agents       []protocol.HomeMoveAgent
 	stopped      []homemove.StoppedRun
 	closedChiefs []string
 }
 
-// wrapUpForMove holds the scheduler and crew start, asks each crew member in session to write its letter and close,
-// and waits until each has closed and each automation session that was working has settled or ended. It answers
-// false when the move was cancelled while it waited.
 func (d *Daemon) wrapUpForMove(id string, steps *moveSteps) (wrappedUp, bool) {
 	wrap := &moveWrapUp{cancelled: make(chan struct{})}
 	d.homeMove.mu.Lock()
@@ -220,7 +209,6 @@ func (d *Daemon) requestCrewCloseFor(memberID string, sessionID protocol.Session
 	return err
 }
 
-// showWrapUp has the move's status name the agents it waits for, for a client that did not start the move.
 func (d *Daemon) showWrapUp(id string, agents []moveAgent) {
 	d.homeMove.mu.Lock()
 	defer d.homeMove.mu.Unlock()
@@ -230,8 +218,6 @@ func (d *Daemon) showWrapUp(id string, agents []moveAgent) {
 	}
 }
 
-// stopPendingRunsForMove cancels the runs still waiting to be delivered. A pending run's snapshot names the old
-// machine's paths, so the new home must not deliver it.
 func (d *Daemon) stopPendingRunsForMove(id string) []homemove.StoppedRun {
 	d.automationMu.Lock()
 	defer d.automationMu.Unlock()
@@ -256,7 +242,6 @@ func (d *Daemon) stopPendingRunsForMove(id string) []homemove.StoppedRun {
 	return stopped
 }
 
-// moveEnding is a move that has ended, as the machine that is then the home tells each Chief about it.
 type moveEnding struct {
 	id, from, to string
 	moved        bool
@@ -268,8 +253,6 @@ func endingOf(record homemove.Record, moved bool) moveEnding {
 	return moveEnding{id: record.ID, from: record.From.Name, to: record.To.Name, moved: moved, stopped: record.StoppedRuns, closedChiefs: record.ClosedChiefs}
 }
 
-// settleMoveAgents mails each Chief the move closed, or whose profile had a run stopped, and the mail starts it.
-// Every other crew member the move closed stays closed until the user starts it.
 func (d *Daemon) settleMoveAgents(ending moveEnding) {
 	profiles := slices.Clone(ending.closedChiefs)
 	for _, run := range ending.stopped {
@@ -310,9 +293,6 @@ func (d *Daemon) settleMoveAgents(ending moveEnding) {
 	}
 }
 
-// settleEndedMove tells each Chief about a move that ended with this machine as the home, once per move: on the new
-// home after the move, on the old home once a rollback gives it the home again, or on the old home after a restart
-// ended a move it had staged, which it then forgets.
 func (d *Daemon) settleEndedMove() {
 	record, found, err := homemove.Latest(d.dataRoot)
 	if err != nil || !found || record.Settled {

@@ -22,8 +22,6 @@ type codeNavSetupKey struct {
 	language   string
 }
 
-// codeNavSetups are the setups still launching, so a second request does not
-// start a second agent.
 type codeNavSetups struct {
 	mu        sync.Mutex
 	launching map[codeNavSetupKey]bool
@@ -48,8 +46,6 @@ func (s *codeNavSetups) end(key codeNavSetupKey) {
 	delete(s.launching, key)
 }
 
-// withCodeNavSetups is the review as the app sees it: each language whose
-// server an agent was started to set up names that agent's session.
 func (d *Daemon) withCodeNavSetups(host string, review *protocol.ReviewBundle) *protocol.ReviewBundle {
 	if review == nil || len(review.Navigation) == 0 {
 		return review
@@ -84,10 +80,6 @@ func (d *Daemon) handleCodeNavSetupWS(client *wsClient, msg *protocol.CodeNavSet
 	})
 }
 
-// startCodeNavSetup starts an agent on the review's machine that sets up the
-// language's server: the user's delegation fallback when they configured one,
-// else the harness they picked for new sessions. It answers once the agent
-// runs, so a launch that fails reaches the reader with its reason.
 func (d *Daemon) startCodeNavSetup(ctx context.Context, msg *protocol.CodeNavSetupMessage, by who.Actor) (protocol.SessionID, error) {
 	if msg.State != codenav.StateMissing && msg.State != codenav.StateFailed {
 		return "", fmt.Errorf("setup is for a language with no working server; %s is %s", msg.Language, msg.State)
@@ -178,14 +170,11 @@ func validateCodeNavSetupOffer(value string) error {
 	return fmt.Errorf("the setup offer is off, or empty to offer setup: %s", value)
 }
 
-// delegationFallbackReady says whether the user chose a harness for work no
-// delegation role fits; without one a delegation runs the default agent.
 func (d *Daemon) delegationFallbackReady() bool {
 	cfg, err := d.store.GetDelegationPreferences()
 	return err == nil && delegationprefs.Active(prompts.ExpandDelegationPreferences(cfg)).Fallback != nil
 }
 
-// reviewsOfRepositoryChanged sends the shown reviews of a repository again.
 func (d *Daemon) reviewsOfRepositoryChanged(host, repository string) {
 	delivery := &d.desktopTiles
 	delivery.mu.Lock()

@@ -7,7 +7,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Exited reports whether process pid exits within timeout, whoever its parent is.
 func Exited(pid int, timeout time.Duration) (bool, error) {
 	kq, err := unix.Kqueue()
 	if err != nil {

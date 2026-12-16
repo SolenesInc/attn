@@ -12,9 +12,6 @@ import (
 	"github.com/victorarias/attn/internal/who"
 )
 
-// Succession puts To in the terminal From showed: To takes From's place, process, driver run, launch intent and
-// Conversation; everything else stays with From. A new To gets Label; an existing one keeps its own.
-// When Member's day is still From, the day moves to To.
 type Succession struct {
 	From, To     protocol.SessionID
 	Label        string
@@ -201,8 +198,6 @@ func agentToolsJSON(carried *bool) any {
 	return strconv.FormatBool(*carried)
 }
 
-// takeOverTx brings an existing To back into From's terminal, running From's process. Its launch counts
-// from now, so the lines its transcript already holds predate it.
 func takeOverTx(tx *sql.Tx, sc Succession, at string) error {
 	if _, err := tx.Exec(`
 		UPDATE sessions SET closed_at = '', closed_by = '', close_reason = '', launched_at = ?,

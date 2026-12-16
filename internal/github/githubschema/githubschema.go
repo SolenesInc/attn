@@ -1,5 +1,3 @@
-// Package githubschema checks GraphQL queries against GitHub's public schema,
-// refreshed from https://docs.github.com/public/fpt/schema.docs.graphql.
 package githubschema
 
 import (

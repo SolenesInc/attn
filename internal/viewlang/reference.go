@@ -19,6 +19,4 @@ var reference = sync.OnceValues(func() (catalog.Reference, error) {
 	return catalog.NewReference(examples)
 })
 
-// Reference is what agents read about the view language, as view_guide
-// serves it.
 func Reference() (catalog.Reference, error) { return reference() }

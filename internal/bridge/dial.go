@@ -32,12 +32,8 @@ type DialConfig struct {
 	CheckHostKey  func(string) *Refusal
 	Handlers      Handlers
 	HandlersAfter <-chan struct{}
-	// Recognize, for a peer that dialed in, picks the pin, the peer's machine id and the handlers by the host key the
-	// peer presents. Its refusal reaches the peer in this side's hello.
-	Recognize func(hostKey string) (Recognized, *Refusal)
-	// Claimed, for a peer that dialed in, is the host key pinned for the machine the peer claims to be. It picks which
-	// of the peer's host keys the peer proves; Recognize still decides on the key it proves.
-	Claimed string
+	Recognize     func(hostKey string) (Recognized, *Refusal)
+	Claimed       string
 }
 
 type Recognized struct {

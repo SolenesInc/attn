@@ -26,8 +26,6 @@ const (
 	usageSource  = "opencode:"
 )
 
-// follower turns one server's events into attn's reports on the sessions that hold its conversations. The server
-// keeps no events for a stream that was away, so each connection starts by reading where every conversation stands.
 type follower struct {
 	r   *runtime
 	s   *server
@@ -40,7 +38,6 @@ type follower struct {
 	calls   map[string]trackedCall
 }
 
-// turn is what attn knows of a root conversation's turn.
 type turn struct {
 	running bool
 	said    string
@@ -67,15 +64,12 @@ type serverEvent struct {
 }
 
 type eventData struct {
-	SessionID string `json:"sessionID"`
-	ParentID  string `json:"parentID"`
-	// Text of session.text.ended, Title of session.renamed.
-	Text  string `json:"text"`
-	Title string `json:"title"`
-	// Error of session.execution.failed and session.compaction.failed, Reason of an interrupt or a compaction.
-	Error  *runError `json:"error"`
-	Reason string    `json:"reason"`
-	// ID: a form's or a tool call's. RequestID: the permission a reply answers.
+	SessionID string          `json:"sessionID"`
+	ParentID  string          `json:"parentID"`
+	Text      string          `json:"text"`
+	Title     string          `json:"title"`
+	Error     *runError       `json:"error"`
+	Reason    string          `json:"reason"`
 	ID        string          `json:"id"`
 	RequestID string          `json:"requestID"`
 	Name      string          `json:"name"`
@@ -94,7 +88,6 @@ type eventData struct {
 	} `json:"form"`
 }
 
-// follow reports the events of server s at at until the server stops answering there or attn stops.
 func (r *runtime) follow(ctx context.Context, s *server, at endpoint, gen uint64) {
 	f := &follower{r: r, s: s, at: at, gen: gen, parents: map[string]string{}, turns: map[string]*turn{}, queued: map[string]queuedItem{}, calls: map[string]trackedCall{}}
 	for {
@@ -376,7 +369,6 @@ func (f *follower) turn(root string) *turn {
 	return t
 }
 
-// root is the conversation an attn session holds for conversation id: id itself, or the root a subagent's runs under.
 func (f *follower) root(ctx context.Context, id string) (string, bool) {
 	root, err := rootOf(ctx, f.at, id, f.parents)
 	if err != nil {
@@ -386,7 +378,6 @@ func (f *follower) root(ctx context.Context, id string) (string, bool) {
 	return root, true
 }
 
-// rootOf walks id's parents to its root conversation, learning each parent into parents.
 func rootOf(ctx context.Context, at endpoint, id string, parents map[string]string) (string, error) {
 	for depth := 0; depth <= maxParents; depth++ {
 		parent, known := parents[id]
@@ -460,7 +451,6 @@ func (f *follower) pending(ctx context.Context, conversation string, depth int, 
 	return asks, forms, nil
 }
 
-// holder is the session that shows root, when one of attn's OpenCode terminal sessions does.
 func (f *follower) holder(root string) protocol.SessionID {
 	holder := f.r.host.Sessions().Holder(f.s.profile, root)
 	if holder == "" || !f.r.launched(holder) {
@@ -475,12 +465,10 @@ func (f *follower) report(root string, e harness.TurnEvent) {
 	}
 }
 
-// status is the server's state of root's turn, the only source of a session's state while OpenCode runs it.
 func (f *follower) status(root string, turn harness.Turn, said *string, inferred bool) {
 	f.report(root, harness.TurnEvent{Turn: turn, Status: true, Inferred: inferred, Said: said})
 }
 
-// ended reports root's turn over; answered: it ended with the answer it said, which attn classifies.
 func (f *follower) ended(root string, t *turn, answered bool) {
 	said := t.said
 	t.running, t.said = false, ""
@@ -501,7 +489,6 @@ func (f *follower) ended(root string, t *turn, answered bool) {
 	}
 }
 
-// waiting reports what root's turn waits on: an approval before a question, else the turn goes on.
 func (f *follower) waiting(root string, t *turn) {
 	t.running = true
 	for _, detail := range t.asks {
@@ -515,7 +502,6 @@ func (f *follower) waiting(root string, t *turn) {
 	f.status(root, harness.TurnRunning, nil, false)
 }
 
-// usage replaces what conversation spent with the server's own totals, so a repeated or missed report counts once.
 func (f *follower) usage(ctx context.Context, root, conversation string) {
 	holder := f.holder(root)
 	if holder == "" {
@@ -554,8 +540,6 @@ func (f *follower) edited(root, path string) {
 	}
 }
 
-// reconcile reads where each session's conversation stands after the follower was away: a turn that ended meanwhile
-// is settled from the conversation's last end.
 func (f *follower) reconcile(ctx context.Context) {
 	pendingCompacts := f.r.profileCompacts(f.s.profile)
 	activeCtx, cancel := context.WithTimeout(ctx, serverCallLimit)
@@ -656,8 +640,6 @@ func (f *follower) reconcileCompacts(ctx context.Context, pendingCompacts map[st
 	}
 }
 
-// settle reports how root's turn ended while the follower was away, from the conversation's last end. A turn whose
-// tool never returned and that has no end was cut short by its server.
 func (f *follower) settle(ctx context.Context, root string, t *turn) {
 	t.running = false
 	f.dropCallsFor(root)
@@ -726,7 +708,6 @@ func (f *follower) settle(ctx context.Context, root string, t *turn) {
 	t.said = ""
 }
 
-// serverGone ends every turn the stopped server held: a tool waiting on an approval will never run.
 func (f *follower) serverGone() {
 	if !f.s.isCurrentGen(f.gen) {
 		return

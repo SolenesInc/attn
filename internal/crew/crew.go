@@ -90,12 +90,10 @@ func (m Member) CharterPath(dataRoot string) string {
 	return filepath.Join(m.HomeDir(dataRoot), CharterFileName)
 }
 
-// Harness is the harness the member's days run on, or "" before the user picks one.
 func (m Member) Harness() string {
 	return strings.TrimSpace(strings.ToLower(m.Agent))
 }
 
-// SessionKind is the kind of session the member's days run in.
 func (m Member) SessionKind() protocol.SessionKind {
 	if m.Kind == "" {
 		return protocol.SessionKindTerminal

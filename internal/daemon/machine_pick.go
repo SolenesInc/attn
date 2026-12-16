@@ -88,8 +88,6 @@ type machineAnswer[T any] struct {
 	err   error
 }
 
-// askMachines asks every machine of readings that can answer, all at once. Its result waits for the answers and holds
-// each one that came before ctx ended.
 func askMachines[T any](d *Daemon, ctx context.Context, readings []protocol.MachineReading, name string, ask func(ctx context.Context, host string) (T, error)) func() map[string]machineAnswer[T] {
 	type reply struct {
 		host   string
@@ -128,8 +126,6 @@ func askMachines[T any](d *Daemon, ctx context.Context, readings []protocol.Mach
 	}
 }
 
-// scanAnswering asks every machine of readings that can answer for its clones at once. Its result waits for the
-// scans and holds each answer that came before ctx ended, and the machines whose scan was still running then.
 func (d *Daemon) scanAnswering(ctx context.Context, readings []protocol.MachineReading) func() (map[string]machineAnswer[protocol.RepositoryScan], []string) {
 	asked := askMachines(d, ctx, readings, "repositoryScan", d.scanMachine)
 	return func() (map[string]machineAnswer[protocol.RepositoryScan], []string) {
@@ -149,10 +145,6 @@ func (d *Daemon) scanAnswering(ctx context.Context, readings []protocol.MachineR
 	}
 }
 
-// pickMachine is the machine of readings a routed start of found goes to: of those whose vitals and clones both
-// answered, that are not strained and, when filtered, that offer the start's agent, the one with the fewest agents per
-// core, then one that holds a clone, then tieTo, then the one with the most memory available. The reason names the
-// pick's agents and cores and why each other machine was left out.
 func pickMachine(readings []protocol.MachineReading, found foundRepository, filtered bool, offering map[string]machineAnswer[struct{}], tieTo string) (string, string, error) {
 	type candidate struct {
 		reading protocol.MachineReading

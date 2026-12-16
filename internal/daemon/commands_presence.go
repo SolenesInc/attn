@@ -50,7 +50,6 @@ func (d *Daemon) presenceWithSeeds(c command.Caller) (protocol.PresenceResult, e
 	return result, nil
 }
 
-// seedsTendedBy lists the growing seeds the caller's session tends, by delegation or by claiming them.
 func (d *Daemon) seedsTendedBy(c command.Caller) ([]string, error) {
 	msg := seedListRequest{Cmd: cmdSeedList}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)

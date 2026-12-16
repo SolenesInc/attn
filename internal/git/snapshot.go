@@ -71,16 +71,11 @@ func (c *Client) ResolveCommit(ctx context.Context, root, rev string) (string, e
 	return strings.TrimSpace(string(out)), nil
 }
 
-// UpdateRef points ref at commit.
 func (c *Client) UpdateRef(ctx context.Context, root, ref, commit string) error {
 	_, err := c.outputWithEnv(ctx, OpMetadata, root, nil, nil, "update-ref", ref, commit)
 	return err
 }
 
-// SnapshotWorktree writes the working tree, tracked and untracked files, as a
-// commit whose parent is HEAD, through a private copy of the index so the
-// user's index never changes, and points ref at it. Untracked directories and
-// files past limits stay out of the commit and come back as LeftOut.
 func (c *Client) SnapshotWorktree(ctx context.Context, root, ref, message string, limits UntrackedLimits) (string, []LeftOut, error) {
 	env, leftOut, done, err := c.stageWorktree(ctx, root, limits)
 	if err != nil {
@@ -106,8 +101,6 @@ func (c *Client) SnapshotWorktree(ctx context.Context, root, ref, message string
 	return sha, leftOut, nil
 }
 
-// privateIndex copies the repository's index so a command can stage into it
-// without the user's index changing. done removes the copy.
 func (c *Client) privateIndex(ctx context.Context, root string) (map[string]string, func(), error) {
 	indexPath, err := c.outputWithEnv(ctx, OpMetadata, root, nil, nil, "rev-parse", "--path-format=absolute", "--git-path", "index")
 	if err != nil {
@@ -126,9 +119,6 @@ func (c *Client) privateIndex(ctx context.Context, root string) (map[string]stri
 	return map[string]string{"GIT_INDEX_FILE": private}, done, nil
 }
 
-// copyIndex keeps the index's modification time on the copy: git trusts an
-// entry's stat data only when the file is older than the index, so a fresh
-// time would hide a same-size edit made in the second the index was written.
 func copyIndex(from, to string) error {
 	info, err := os.Stat(from)
 	if errors.Is(err, os.ErrNotExist) {
@@ -147,10 +137,6 @@ func copyIndex(from, to string) error {
 	return os.Chtimes(to, info.ModTime(), info.ModTime())
 }
 
-// stageWorktree copies the index and stages into the copy every path whose
-// working tree differs from the index, so the copy holds the working tree. Status runs in the default
-// untracked mode because only that mode uses the untracked cache; the others
-// read every directory of the repository.
 func (c *Client) stageWorktree(ctx context.Context, root string, limits UntrackedLimits) (map[string]string, []LeftOut, func(), error) {
 	status, err := c.outputWithEnv(ctx, OpStatus, root, nil, nil, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=normal", "--ignore-submodules=dirty")
 	if err != nil {
@@ -196,8 +182,6 @@ func (c *Client) stageWorktree(ctx context.Context, root string, limits Untracke
 	return env, leftOut, done, nil
 }
 
-// oversizedUntracked names the untracked tops, as status lists them, that
-// hold more than limits allow.
 func (c *Client) oversizedUntracked(ctx context.Context, root string, tops []string, limits UntrackedLimits) ([]LeftOut, error) {
 	if len(tops) == 0 {
 		return nil, nil
@@ -288,8 +272,6 @@ func splitNUL(out []byte) []string {
 	return parts
 }
 
-// ReadBlobs answers each "<rev>:<path>" spec in one process. A spec naming
-// nothing, or something other than a file, comes back not found.
 func (c *Client) ReadBlobs(ctx context.Context, root string, specs []string) ([]Blob, error) {
 	blobs := make([]Blob, len(specs))
 	if len(specs) == 0 {
@@ -329,7 +311,6 @@ func (c *Client) ReadBlobs(ctx context.Context, root string, specs []string) ([]
 	return blobs, nil
 }
 
-// TreeChanges lists what changed from one commit to another, with renames.
 func (c *Client) TreeChanges(ctx context.Context, root, from, to string) ([]FileChange, error) {
 	out, err := c.outputWithEnv(ctx, OpDiff, root, nil, nil, "diff-tree", "-r", "-z", "-M", "--no-ext-diff", "--raw", "--numstat", from, to)
 	if err != nil {
@@ -338,8 +319,6 @@ func (c *Client) TreeChanges(ctx context.Context, root, from, to string) ([]File
 	return parseChanges(out), nil
 }
 
-// WorktreeChanges lists what changed from a commit to the working tree, with
-// renames, untracked files included as added and those past limits left out.
 func (c *Client) WorktreeChanges(ctx context.Context, root, from string, limits UntrackedLimits) ([]FileChange, error) {
 	env, _, done, err := c.stageWorktree(ctx, root, limits)
 	if err != nil {
@@ -353,8 +332,6 @@ func (c *Client) WorktreeChanges(ctx context.Context, root, from string, limits 
 	return parseChanges(out), nil
 }
 
-// parseChanges reads `--raw --numstat -z`: every raw record, then every
-// numstat record, each naming its path again.
 func parseChanges(out []byte) []FileChange {
 	parts := strings.Split(string(out), "\x00")
 	var changes []FileChange

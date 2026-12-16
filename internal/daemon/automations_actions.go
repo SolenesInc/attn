@@ -443,7 +443,6 @@ func (d *Daemon) automationRunSummary(run store.AutomationRunWithOccurrenceKey) 
 	return summary
 }
 
-// automationOutOfScope reports a definition of a profile other than scope, which the request treats as unknown.
 func (d *Daemon) automationOutOfScope(id int, scope string) bool {
 	if scope == "" || id == 0 {
 		return false

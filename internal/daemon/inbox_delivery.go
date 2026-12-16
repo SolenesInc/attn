@@ -213,7 +213,6 @@ func (d *Daemon) inboxRecipient(a who.Address) (*protocol.Session, string, error
 	return d.store.Get(id), memberID, nil
 }
 
-// inboxStartRequester names who a mail start for this address answers: the oldest unread message's sender.
 func (d *Daemon) inboxStartRequester(a who.Address) string {
 	deliveries, err := d.store.UnreadInboxDeliveries(a)
 	if err != nil || len(deliveries) == 0 {
@@ -999,7 +998,6 @@ func (d *Daemon) subscribeInboxFacts() {
 			}
 			d.life.Go("inbox-seed-holder-change", func() { d.kickSeedInboxes() })
 		default:
-			// Holder resolution runs outside publishMu, through lifetime work.
 			d.life.Go("inbox-holder-change", func() {
 				d.kickSessionInboxAddresses(protocol.SessionID(ev.Subject))
 				d.kickSeedInboxes()

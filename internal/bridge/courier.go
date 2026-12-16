@@ -22,7 +22,6 @@ type CourierRequest struct {
 	Resume  *int
 }
 
-// CourierHold is the owner's hold on a courier that a bridge channel carries.
 type CourierHold interface {
 	Ack(applied int)
 	Leave()
@@ -57,8 +56,6 @@ type courierReturn struct {
 	Close   bool `json:"close,omitempty"`
 }
 
-// CourierStream is the home's end of a courier that runs on the bridge's peer. It passes the screen's
-// acknowledgements to the owner and keeps nothing of what it carries.
 type CourierStream struct {
 	channel ssh.Channel
 	mu      sync.Mutex
@@ -66,7 +63,6 @@ type CourierStream struct {
 	left    bool
 }
 
-// Courier opens the courier the peer runs for request, and gives screen its messages in order.
 func (c *Conn) Courier(ctx context.Context, request CourierRequest, screen courier.Screen) (*CourierStream, error) {
 	payload, err := json.Marshal(request)
 	if err != nil {
@@ -112,7 +108,6 @@ func (s *CourierStream) send(r courierReturn) {
 
 func (s *CourierStream) Ack(applied int) { s.send(courierReturn{Applied: &applied}) }
 
-// Leave lets the owner keep the courier for its grace time, as when the screen's link goes away.
 func (s *CourierStream) Leave() {
 	s.mu.Lock()
 	s.left = true
@@ -120,14 +115,11 @@ func (s *CourierStream) Leave() {
 	_ = s.channel.Close()
 }
 
-// Close ends the courier on the owner now.
 func (s *CourierStream) Close() {
 	s.send(courierReturn{Close: true})
 	s.Leave()
 }
 
-// ServeCourier runs the owner's end of a courier channel. carry starts or resumes the courier with a screen that
-// writes to the channel; the channel's credit is the bridge's, shared fairly with terminals and ahead of bulk flows.
 func (c *Conn) ServeCourier(parent context.Context, incoming ssh.NewChannel, carry func(CourierRequest, courier.Screen) (CourierHold, error)) error {
 	var request CourierRequest
 	if err := json.Unmarshal(incoming.ExtraData(), &request); err != nil {
@@ -201,8 +193,6 @@ func (c *Conn) ServeCourier(parent context.Context, incoming ssh.NewChannel, car
 	}
 }
 
-// courierOutbox queues what a courier sends until the channel's credit lets it through. A courier sends ahead only
-// within courier.SendAhead of its screen's acknowledgements, so the queue holds at most that and one load past it.
 type courierOutbox struct {
 	mu     sync.Mutex
 	frames []courierFrame

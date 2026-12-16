@@ -157,8 +157,6 @@ func PruneBackups(dir string, keep int, protected map[string]struct{}) error {
 	return firstErr
 }
 
-// ChatLogBackup is the chat log's copy taken with the rotating attn.db backup at backup: chatlog-<timestamp>.db
-// beside attn-<timestamp>.db. It is empty when backup is not a rotating backup.
 func ChatLogBackup(backup string) string {
 	name := filepath.Base(backup)
 	if _, ok := parseRotatingBackupName(name); !ok {

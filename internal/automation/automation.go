@@ -91,8 +91,6 @@ func ParseDefinitionYAML(data []byte) (DefinitionSpec, []byte, error) {
 	return ParseDefinitionEdit(data, nil)
 }
 
-// ParseDefinitionEdit parses a definition as ParseDefinitionYAML does, except that a folder the saved definition of
-// the same id already names is kept as saved, though it no longer exists on this machine.
 func ParseDefinitionEdit(data []byte, saved func(id int) (DefinitionSpec, bool)) (DefinitionSpec, []byte, error) {
 	var spec DefinitionSpec
 	var probe map[string]any

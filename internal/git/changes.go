@@ -7,20 +7,12 @@ import (
 	"strings"
 )
 
-// WorktreeChanges is what a working tree folder holds against its commit.
 type WorktreeChanges struct {
-	Head string
-	// Dirty are the files under the folder that differ from Head, untracked
-	// ones included, as absolute paths.
+	Head  string
 	Dirty []string
-	// Moved are the files under the folder that differ between the commit the
-	// caller last saw and Head, as absolute paths.
 	Moved []string
 }
 
-// WorktreeChangesSince reads folder's commit and its changed files, and the
-// files that changed between since and that commit when since is set and
-// differs.
 func (c *Client) WorktreeChangesSince(ctx context.Context, folder, since string) (WorktreeChanges, error) {
 	out, err := c.Output(ctx, OpMetadata, folder, "rev-parse", "--show-prefix", "HEAD")
 	if err != nil {

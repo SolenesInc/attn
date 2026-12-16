@@ -444,7 +444,6 @@ func repositoryPlacementLine(placement protocol.RepositoryPlacement, machine str
 }
 
 func (d *Daemon) finishDelegationFailure(id string, err error) {
-	// A failure during stop is the teardown's (git executor closed, sessions killed); the next daemon resumes it.
 	if d.stopping() {
 		d.logf("delegate operation %s stays pending across daemon stop: %v", id, err)
 		return

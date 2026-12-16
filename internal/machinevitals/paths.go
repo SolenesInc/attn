@@ -1,6 +1,5 @@
 package machinevitals
 
-// ProcessPaths is one process of this machine's own user with its working directory and the files it holds open.
 type ProcessPaths struct {
 	PID   int
 	Name  string
@@ -13,5 +12,4 @@ type ProcessPaths struct {
 // CPU each, where lsof needs 10.5-10.9 s for the same open files.
 func ReadProcessPaths() ([]ProcessPaths, error) { return readProcessPaths() }
 
-// ReadProcessCommand returns the command line a process of this machine's own user was started with.
 func ReadProcessCommand(pid int) ([]string, error) { return readProcessCommand(pid) }

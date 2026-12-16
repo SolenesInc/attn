@@ -414,7 +414,6 @@ func billedAs(model string, settings map[string]string) string {
 	return builtInBilledAs[model]
 }
 
-// ValidateBilledAs accepts only aliases attn knows and targets with a built-in rate card.
 func ValidateBilledAs(key, value string) error {
 	alias := strings.TrimPrefix(key, SessionCostBilledAsPrefix)
 	if _, ok := builtInBilledAs[alias]; !ok {

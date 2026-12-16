@@ -16,8 +16,6 @@ import (
 	"github.com/victorarias/attn/internal/whatsnew"
 )
 
-// dataSetFacts is what the app holds for one profile, as the daemon sends it:
-// the values today's Home and the data sets are both shaped from.
 type dataSetFacts struct {
 	profileID        string
 	sessions         []protocol.Session
@@ -39,9 +37,6 @@ func (f *dataSetFacts) on(s *setting.Setting) bool {
 	return setting.ParseBool(s.WithDefault(f.settings[s.Key]))
 }
 
-// shapeDataSet shapes the data set name from f at now, and says the next
-// instant the set reads differently while nothing else changes, or the zero
-// time when it never does.
 func shapeDataSet(name string, f *dataSetFacts, now time.Time) (any, time.Time) {
 	switch name {
 	case "sessions":
@@ -59,13 +54,11 @@ func shapeDataSet(name string, f *dataSetFacts, now time.Time) (any, time.Time) 
 }
 
 type sessionsSet struct {
-	Commands   []string     `json:"commands"`
-	Empty      bool         `json:"empty"`
-	AllSettled string       `json:"all_settled,omitempty"`
-	Asks       []askRow     `json:"asks"`
-	Turns      []sessionRow `json:"turns"`
-	// Unreachable counts the owed turns on machines the home cannot reach,
-	// which the count of turns that need the user leaves out.
+	Commands    []string       `json:"commands"`
+	Empty       bool           `json:"empty"`
+	AllSettled  string         `json:"all_settled,omitempty"`
+	Asks        []askRow       `json:"asks"`
+	Turns       []sessionRow   `json:"turns"`
 	Unreachable int            `json:"unreachable"`
 	Settled     bool           `json:"settled"`
 	Groups      []sessionGroup `json:"groups"`
@@ -141,8 +134,6 @@ var stillRunning = []struct {
 	{protocol.SessionStateRecoverable, "recoverable"},
 }
 
-// groupedState is the state group a session's state falls in: a state no
-// group names is unknown.
 func groupedState(state protocol.SessionState) protocol.SessionState {
 	for _, group := range sessionStateGroups {
 		if group.state == state {
@@ -157,9 +148,6 @@ type placedSession struct {
 	desktop string
 }
 
-// placedSessions is the profile's agents in place order: each desktop's in
-// desktop order, then, when the queue shows hidden sessions, the hidden ones
-// on no desktop. Shells are left out.
 func placedSessions(f *dataSetFacts) ([]placedSession, map[protocol.SessionID]string) {
 	desktops := slices.Clone(f.desktops)
 	slices.SortStableFunc(desktops, func(a, b protocol.Desktop) int { return cmp.Compare(a.OrderKey, b.OrderKey) })
@@ -196,9 +184,6 @@ type queueBands struct {
 	snoozed []placedSession
 }
 
-// bands sorts the placed agents into the queue: the automations queue, crew
-// when the crew does not queue, and an agent's child on the agent's desktop
-// take no band.
 func bands(f *dataSetFacts, placed []placedSession, desktopOf map[protocol.SessionID]string, now time.Time) queueBands {
 	crewQueues := f.on(setting.QueueCrewEnabled)
 	var b queueBands
@@ -261,8 +246,6 @@ func parseInstant(instant string) (time.Time, bool) {
 	return at, err == nil
 }
 
-// offline is whether the session runs on a machine the home cannot reach: an
-// outpost no row names, or one whose reach is neither reachable nor connecting.
 func (f *dataSetFacts) offline(s *protocol.Session) bool {
 	host := protocol.Deref(s.Host)
 	if host == "" {
@@ -276,9 +259,6 @@ func (f *dataSetFacts) offline(s *protocol.Session) bool {
 	return true
 }
 
-// shapeSessions shapes the Sessions view's set. In queue flow the owed turns
-// come first, oldest first, and the rest sit by state under Settled;
-// otherwise every agent sits by state. Snoozed agents sit apart in either.
 func shapeSessions(f *dataSetFacts, now time.Time) (sessionsSet, time.Time) {
 	placed, desktopOf := placedSessions(f)
 	queueFlow := f.on(setting.QueueModeEnabled)
@@ -393,7 +373,6 @@ func shapeSessions(f *dataSetFacts, now time.Time) (sessionsSet, time.Time) {
 	return set, next
 }
 
-// waitRows is the profile's open waits, soonest deadline first.
 func (f *dataSetFacts) waitRows() []waitRow {
 	open := []waitRow{}
 	for _, seed := range f.seeds {
@@ -519,8 +498,6 @@ func unknownBecause(reason string) string {
 	return ""
 }
 
-// activityStaleAfter is how long an activity line reads as current: three
-// times the longer of the generator's intervals.
 func activityStaleAfter(f *dataSetFacts) time.Duration {
 	intervals, err := parseActivityIntervals(f.settings[setting.ActivityIntervals.Key])
 	if err != nil {
@@ -530,8 +507,6 @@ func activityStaleAfter(f *dataSetFacts) time.Duration {
 	return time.Duration(seconds) * 3 * time.Second
 }
 
-// displayName is the name a row shows: the session's label, its title, or its
-// harness's name.
 func (f *dataSetFacts) displayName(s *protocol.Session) string {
 	if s.Label != "" {
 		return s.Label
@@ -593,9 +568,6 @@ func shapeAsks(f *dataSetFacts, now time.Time) (asksSet, time.Time) {
 	return liveAsks(f, now)
 }
 
-// liveAsks lists the open asks, those of agents the user owes a turn first,
-// oldest turn first; a snoozed agent's asks apart, by when they wake; and the
-// asks answered in the last day, newest first.
 func liveAsks(f *dataSetFacts, now time.Time) (asksSet, time.Time) {
 	set := asksSet{Commands: []string{}, Open: []askRow{}, Snoozed: []askRow{}, Answered: []askRow{}}
 	var next time.Time
@@ -668,9 +640,6 @@ func (f *dataSetFacts) askRow(a *protocol.Ask) askRow {
 	return row
 }
 
-// askHolder is the agent an ask waits on: whoever the garden says tends its
-// seed, its crew member's session, or the session that asked. A seed the
-// garden does not hold is tended by the session that names it as its stake.
 func (f *dataSetFacts) askHolder(a *protocol.Ask) *protocol.Session {
 	for i := range f.sessions {
 		if f.askBelongsTo(a, &f.sessions[i]) {
@@ -716,7 +685,6 @@ func (f *dataSetFacts) chief() *protocol.CrewMember {
 	return nil
 }
 
-// askFrom names who asked, as the asks sheet does.
 func (f *dataSetFacts) askFrom(a *protocol.Ask, holder *protocol.Session) string {
 	if holder != nil && protocol.Deref(holder.ChiefOfStaff) {
 		return "Chief"
@@ -795,8 +763,6 @@ var seedGroups = []struct{ key, label string }{
 	{"parked", "Parked"},
 }
 
-// shapeSeeds groups the open seeds the garden keeps live: growing, ready to
-// tend, planted and waiting, parked. Templates are not work and stay out.
 func shapeSeeds(f *dataSetFacts) seedsSet {
 	set := seedsSet{Commands: []string{}, Groups: []seedGroup{}}
 	for _, group := range seedGroups {
@@ -845,8 +811,7 @@ func seedGroupOf(seed protocol.Seed) string {
 }
 
 type pullRequestsSet struct {
-	Commands []string `json:"commands"`
-	// PollingOff says why attn does not poll GitHub, in place of every list.
+	Commands         []string `json:"commands"`
 	PollingOff       string   `json:"polling_off,omitempty"`
 	RateLimitedUntil string   `json:"rate_limited_until,omitempty"`
 	Empty            string   `json:"empty,omitempty"`
@@ -888,9 +853,6 @@ type prRow struct {
 	Commands     []string `json:"commands"`
 }
 
-// shapePullRequests shapes the Pull requests view's set: the user's own pull
-// requests, then the review requests by repository, none of them muted, by
-// itself, its repository or its author.
 func shapePullRequests(f *dataSetFacts, now time.Time) (pullRequestsSet, time.Time) {
 	set := pullRequestsSet{Commands: []string{"refresh"}, Yours: []prRow{}, Review: []prRepo{}}
 	var next time.Time
@@ -1032,8 +994,6 @@ type whatsNew struct {
 	Commands []string `json:"commands"`
 }
 
-// shapeApp shapes the app's set, with the line about what is new until the
-// user dismisses it for this release.
 func shapeApp(f *dataSetFacts) appSet {
 	set := appSet{
 		Commands: []string{"settings"},

@@ -92,8 +92,6 @@ func (d *Daemon) latestUpdateRun() *store.UpdateRun {
 	return run
 }
 
-// latestUpdateRunForApp leaves out an update of the home that ended before the home last answered this machine,
-// since the home's own run tells the rest.
 func (d *Daemon) latestUpdateRunForApp() *protocol.UpdateRun {
 	run := d.latestUpdateRun()
 	if run != nil && run.InstallKind == installKindHome && !run.Open() {
@@ -116,8 +114,6 @@ func (d *Daemon) updatePlan() (selfupdate.Plan, error) {
 	return selfupdate.NewPlan(d.ownInstall(), d.dataRoot, config.InstanceOriginWorktree(d.dataRoot))
 }
 
-// ownInstall is how this machine's own attn was installed. A machine that dials its home installs its own build
-// as the install it is, though the home counts it an outpost.
 func (d *Daemon) ownInstall() selfupdate.Install {
 	install := d.install()
 	if d.dialsHome() {
@@ -127,10 +123,6 @@ func (d *Daemon) ownInstall() selfupdate.Install {
 	return install
 }
 
-// updateBuilder is the machine that builds this home's update, or "" when this home builds its own or cannot update,
-// as err says. A source build this home cannot plan is one that a machine dialing it built and pushed, and only such
-// a machine can build the fleet's next one: via, the machine relaying the user's app, else one that dials and is
-// reachable, else one that dials.
 func (d *Daemon) updateBuilder(via string) (string, error) {
 	_, err := d.updatePlan()
 	if err == nil || buildinfo.Channel != "source" {
@@ -265,9 +257,6 @@ func (d *Daemon) handleStartUpdate(client *wsClient, msg *protocol.StartUpdateMe
 	answer(updateRunToProtocol(run), err)
 }
 
-// askToUpdateFromSource has machine run the update and answers its run. The agents that asked for an update join
-// this home's run once machine stages its outposts (stageFleet), which closes their notification; until then a run
-// that fails on machine leaves their request open for the next.
 func (d *Daemon) askToUpdateFromSource(machine string, without []string) (*protocol.UpdateRun, error) {
 	run, err := Call[protocol.UpdateRun](d.life.Context(), d.router(), protocol.UpdateFromSourceMessage{Cmd: protocol.CmdUpdateFromSource, Host: machine, WithoutOutposts: without})
 	if rejected := (*bridge.CallRejected)(nil); errors.As(err, &rejected) {
@@ -292,7 +281,6 @@ func (d *Daemon) handleStartStagedUpdate(conn net.Conn, msg *protocol.StartUpdat
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, UpdateRun: updateRunToProtocol(run)})
 }
 
-// startUpdate gets the build first, unless stagedDir already holds one.
 func (d *Daemon) startUpdate(without []string, stagedDir string) (*store.UpdateRun, error) {
 	switch {
 	case stagedDir != "":
@@ -304,8 +292,6 @@ func (d *Daemon) startUpdate(without []string, stagedDir string) (*store.UpdateR
 	}
 }
 
-// updateFromSource runs on a machine that dials its home, for the app it relays there: it builds this machine's
-// newest source, and its run brings the home and the home's outposts to that build before it installs it here.
 func (d *Daemon) updateFromSource(_ context.Context, msg protocol.UpdateFromSourceMessage) (protocol.UpdateRun, error) {
 	if !d.dialsHome() {
 		return protocol.UpdateRun{}, errors.New("this machine does not dial its home, so the home updates itself")
@@ -317,7 +303,6 @@ func (d *Daemon) updateFromSource(_ context.Context, msg protocol.UpdateFromSour
 	return *updateRunToProtocol(run), nil
 }
 
-// startRun joins the open run, or starts one with the plan it makes.
 func (d *Daemon) startRun(without []string, makePlan func() (selfupdate.Plan, error)) (*store.UpdateRun, error) {
 	d.updateRuns.mu.Lock()
 	defer d.updateRuns.mu.Unlock()
@@ -352,8 +337,6 @@ func (d *Daemon) createUpdateRun(kind string) (store.UpdateRun, error) {
 	return d.store.CreateUpdateRun(id, kind, string(protocol.UpdatePhasePreparing), filepath.Join(logDir, id+".log"), time.Now())
 }
 
-// stagedPlan refuses a tree whose daemon is the build this daemon is, as after a change to the app alone: its
-// outposts have nothing to stage, and make installs the tree itself.
 func (d *Daemon) stagedPlan(stagedDir string) (selfupdate.Plan, error) {
 	plan, err := selfupdate.NewStagedPlan(d.ownInstall(), stagedDir)
 	if err != nil {
@@ -560,8 +543,6 @@ func (d *Daemon) runUpdate(run store.UpdateRun, plan selfupdate.Plan, without []
 	}
 }
 
-// getUpdateBuild puts the build in the plan's folder. It reports true when the
-// run has already finished, failed or with nothing to do.
 func (d *Daemon) getUpdateBuild(ctx context.Context, run store.UpdateRun, plan selfupdate.Plan, env []string, log *os.File) bool {
 	limit := selfupdate.BuildTimeoutFromEnv()
 	limited, cancel := context.WithTimeout(ctx, limit)
@@ -625,9 +606,6 @@ func (d *Daemon) startUpdateHelper(run store.UpdateRun, plan selfupdate.Plan, en
 	return nil
 }
 
-// failRunOfOtherMachines fails a home or fleet run that a restart cut, before a bridge can join it: its work
-// belongs to a machine on the other end, which starts it again. A fleet run whose build this daemon now is has
-// reached its switch, and reconcileUpdateRun finishes it.
 func (d *Daemon) failRunOfOtherMachines() {
 	run := d.latestUpdateRun()
 	if run == nil || !run.Open() || (run.InstallKind != installKindHome && run.InstallKind != installKindFleet) {
@@ -654,8 +632,6 @@ func (d *Daemon) failRunOfOtherMachines() {
 	d.finishUpdateRun(*run, protocol.UpdatePhaseFailed, "the update was interrupted: attn restarted before it finished")
 }
 
-// reconcileUpdateRun runs at every start. The run is the helper's only way to
-// hand back to a daemon: the build this daemon is decides how the run ended.
 func (d *Daemon) reconcileUpdateRun(atStart *store.UpdateRun) {
 	_ = os.Remove(selfupdate.RestartMarkerPath(d.dataRoot))
 	run := d.latestUpdateRun()
@@ -678,9 +654,6 @@ func (d *Daemon) reconcileUpdateRun(atStart *store.UpdateRun) {
 	d.redialHome()
 }
 
-// settleMachineRows ends the home and app machine rows of a run this daemon's build reached: a staged one switched
-// with this restart, and a home switched for this machine's build is done once it connects on it. A skipped home
-// refuses this machine's build at the next dial, which starts its update.
 func (d *Daemon) settleMachineRows(run store.UpdateRun) string {
 	running := d.bridgeIdentity().Build.String()
 	var summary strings.Builder

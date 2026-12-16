@@ -37,30 +37,20 @@ func (s *Store) GetMarkdownAnnotationDraft(key HostPath) (*MarkdownAnnotationDra
 	return draft, nil
 }
 
-// ChangeMarkdownAnnotations applies one reader's changes to whatever the draft
-// holds now, so marks the reader did not change stay. It returns the draft as it
-// then stands.
 func (s *Store) ChangeMarkdownAnnotations(key HostPath, upserts []protocol.MarkdownAnnotation, removedIDs []string, now time.Time) ([]protocol.MarkdownAnnotation, int, error) {
 	return s.rewriteMarkdownDraft(key, now, func(marks []protocol.MarkdownAnnotation) []protocol.MarkdownAnnotation {
 		return withUpserts(withoutIDs(marks, removedIDs), upserts)
 	})
 }
 
-// SpendMarkdownAnnotations removes the marks a send delivered from whatever the
-// draft holds now, so marks saved while the send was under way stay. It returns
-// the draft as it then stands.
 func (s *Store) SpendMarkdownAnnotations(key HostPath, sent []protocol.MarkdownAnnotation, now time.Time) ([]protocol.MarkdownAnnotation, int, error) {
 	return s.rewriteMarkdownDraft(key, now, func(marks []protocol.MarkdownAnnotation) []protocol.MarkdownAnnotation {
 		return withoutDelivered(marks, sent)
 	})
 }
 
-// ErrNoQuestion is returned when an answer names a mark the draft does not
-// hold as a question.
 var ErrNoQuestion = errors.New("no such question")
 
-// AnswerMarkdownQuestion stores an answer on a question in the draft and
-// returns the draft's generation after it.
 func (s *Store) AnswerMarkdownQuestion(key HostPath, id, answer string, now time.Time) (int, error) {
 	asked := false
 	_, generation, err := s.rewriteMarkdownDraft(key, now, func(marks []protocol.MarkdownAnnotation) []protocol.MarkdownAnnotation {

@@ -76,8 +76,6 @@ var releaseTag = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$`)
 })
 
-// FindLatest follows the /releases/latest redirect that sits beside the release
-// source's /download path. Drafts and prereleases never get that redirect.
 func FindLatest(ctx context.Context, releaseSource string) (Release, error) {
 	latest := strings.TrimSuffix(strings.TrimRight(releaseSource, "/"), "/download") + "/latest"
 	request, err := http.NewRequestWithContext(ctx, http.MethodHead, latest, nil)

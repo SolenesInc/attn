@@ -44,7 +44,6 @@ type Host interface {
 	PlaceInput(ctx context.Context, terminal harness.TerminalID, data []byte, within time.Duration) error
 	Conversation(harness.SessionFacts) harness.Conversation
 	LocateTranscript(ref harness.ConversationRef) string
-	// Adapter is the adapter that runs agent in the session's kind, never nil: an unknown id answers as an adapter with no parts.
 	Adapter(session harness.SessionID, agent harness.ID) harness.Adapter
 	NoteKey(terminal harness.TerminalID, at time.Time)
 	LastKey(terminal harness.TerminalID) time.Time

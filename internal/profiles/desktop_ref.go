@@ -7,8 +7,6 @@ import (
 	"strings"
 )
 
-// DesktopLabel is the name a desktop shows; an unnamed one reads "Desktop N"
-// like the native app's desktop_title (native/crates/attn-app/src/sidebar/model.rs).
 func DesktopLabel(desktop Desktop, desktops []Desktop) string {
 	if desktop.Kind == DesktopKindHome {
 		return HomeDesktopLabel
@@ -42,8 +40,6 @@ func orderedDesktops(desktops []Desktop) []Desktop {
 	return ordered
 }
 
-// ResolveDesktopRef finds a profile's desktop the way the user addresses it: a
-// shortcut digit, a desktop id, or its label (case-insensitive, exact).
 func ResolveDesktopRef(profile Profile, desktops []Desktop, ref string) (Desktop, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
@@ -81,7 +77,6 @@ func ResolveDesktopRef(profile Profile, desktops []Desktop, ref string) (Desktop
 	return Desktop{}, Errorf(CodeInvalid, "desktop %q is ambiguous in profile %q: %s; pass its digit or id", ref, profile.Name, strings.Join(named, ", "))
 }
 
-// DesktopDirectory lists a profile's desktops as the refs that address them.
 func DesktopDirectory(profile Profile, desktops []Desktop) string {
 	ordered := orderedDesktops(desktops)
 	entries := make([]string, len(ordered))

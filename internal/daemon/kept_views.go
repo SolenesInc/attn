@@ -21,8 +21,6 @@ import (
 	"github.com/victorarias/attn/internal/views"
 )
 
-// keptViewFolders is how the daemon brings each kept view's folder on its
-// machine up to its newest version: one placement at a time per view.
 type keptViewFolders struct {
 	mu      sync.Mutex
 	placing map[keptViewKey]chan struct{}
@@ -35,8 +33,6 @@ type keptViewKey struct {
 
 var namedFilePattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`!\[[^\]]*\]\(([^()\s{}]+)\)`) })
 
-// readViewFolder reads, on this machine, the view file at msg.Path or in the
-// folder msg.Path, and the files it names inside its folder.
 func (d *Daemon) readViewFolder(_ context.Context, msg protocol.ViewFolderReadMessage) (protocol.ViewFolder, error) {
 	viewFile := filepath.Clean(msg.Path)
 	if info, err := os.Stat(viewFile); err == nil && info.IsDir() {
@@ -77,9 +73,6 @@ func readBounded(path string, limit int) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(file, int64(limit)+1))
 }
 
-// keptViewFiles is the files besides the view file that a kept view keeps:
-// those its sources read and its commands run, and the pictures and clips it
-// names, inside folder.
 func keptViewFiles(folder, content string, scripted bool) []string {
 	files := viewDataFiles(folder, viewlang.Check(content, viewFolder(folder, scripted)))
 	for _, match := range namedFilePattern().FindAllStringSubmatch(content, -1) {
@@ -103,8 +96,6 @@ func keptViewFolder(profileID, name string) (string, error) {
 	return filepath.Join(config.DataDir(), "views", profileID, name), nil
 }
 
-// writeViewFolder makes this machine's folder of a kept view hold exactly
-// msg.Files, and the responses the user sent from it; no files removes it.
 func (d *Daemon) writeViewFolder(_ context.Context, msg protocol.ViewFolderWriteMessage) (protocol.ViewFolderWritten, error) {
 	folder, err := keptViewFolder(msg.ProfileID, msg.View)
 	if err != nil {
@@ -164,9 +155,6 @@ func (d *Daemon) writeViewFolder(_ context.Context, msg protocol.ViewFolderWrite
 	return protocol.ViewFolderWritten{Folder: folder}, err
 }
 
-// viewPrograms is the files of the view's folder that its commands run as
-// their program, which a folder written from the database must make
-// executable again.
 func viewPrograms(encoded string) ([]string, error) {
 	content, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
@@ -181,8 +169,6 @@ func viewPrograms(encoded string) ([]string, error) {
 	return programs, nil
 }
 
-// discardKeptViewFiles lets go of the files the user gave the kept view's
-// answers and no send gave an agent.
 func (d *Daemon) discardKeptViewFiles(view store.KeptView) error {
 	answers, err := d.store.ViewAnswers(view.ProfileID, store.HostPath{Host: d.machineFor(view.MachineID).ID(), Path: view.ViewFile()})
 	if err != nil {
@@ -218,10 +204,6 @@ func writeFileAtomically(path string, content []byte, mode os.FileMode) error {
 	return os.Rename(partial.Name(), path)
 }
 
-// placeKeptView brings the folder of the kept view on its machine up to its
-// newest version, and tells the tiles that show it. Concurrent callers for
-// the same kept view wait for the placement in flight rather than returning
-// before it finishes.
 func (d *Daemon) placeKeptView(ctx context.Context, profileID, name string) error {
 	return d.placeKeptViewWith(ctx, profileID, name, true)
 }
@@ -288,8 +270,6 @@ func (d *Daemon) placeKeptViewWith(ctx context.Context, profileID, name string, 
 	}
 }
 
-// placeKeptViewLater places the kept view's folder off the caller's path,
-// for a tile that shows a view whose machine lags its newest version.
 func (d *Daemon) placeKeptViewLater(profileID, name string) {
 	key := keptViewKey{profileID: profileID, name: name}
 	folders := &d.keptViewFolders
@@ -326,8 +306,6 @@ func decodedViewFiles(files map[string]string) (views.Files, error) {
 	return decoded, nil
 }
 
-// keptViewDocument is where the tile that names the kept view name in the
-// profile reads it: its view file in the folder its machine holds.
 func (d *Daemon) keptViewDocument(profileID, name string) (tileDocument, error) {
 	view, kept, err := d.store.KeptView(profileID, name)
 	if err != nil {

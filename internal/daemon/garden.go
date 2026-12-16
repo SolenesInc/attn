@@ -624,7 +624,6 @@ func (d *Daemon) seedsForBroadcast(profileID ...string) (seeds []protocol.Seed, 
 	return read.wireWithoutBodies(live), len(read.seeds), gardenClosedCounts(read)
 }
 
-// dataSetSeeds is the garden the app holds.
 func (d *Daemon) dataSetSeeds(profileID string) []protocol.Seed {
 	if d.store == nil {
 		return nil

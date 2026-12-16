@@ -45,7 +45,6 @@ func newCodexHarness(host harness.Host) codexHarness {
 
 func (codexHarness) Facts() harness.AdapterFacts { return Facts() }
 
-// Harness is who Codex is.
 func Harness() harness.Harness {
 	return harness.Harness{
 		ID:          codexID,
@@ -58,7 +57,6 @@ func Harness() harness.Harness {
 	}
 }
 
-// Facts are how the terminal adapter runs Codex.
 func Facts() harness.AdapterFacts {
 	return harness.ApplyCapabilityEnv(codexID, harness.AdapterFacts{
 		Options: harness.Options{

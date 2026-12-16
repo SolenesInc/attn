@@ -26,14 +26,11 @@ const (
 	homePathMissing = "missing"
 )
 
-// homeBoundPath is a home-bound path with the git remote of its folder on this machine, when it is a clone.
 type homeBoundPath struct {
 	store.HomeBoundPath
 	remote string
 }
 
-// readHomeBoundPaths lists the home's home-bound paths with the remote of each folder that is a clone, which a move
-// reads before it leaves the machine that has the folders.
 func (d *Daemon) readHomeBoundPaths(ctx context.Context) ([]homeBoundPath, error) {
 	paths, err := d.store.HomeBoundPaths()
 	if err != nil {
@@ -79,7 +76,6 @@ func (d *Daemon) folderRemote(ctx context.Context, dir string) string {
 	return remote
 }
 
-// pathsExist answers, on this machine, whether each path exists, expanding ~/ to this machine's home.
 func pathsExist(paths []string) []bool {
 	exists := make([]bool, len(paths))
 	for i, path := range paths {
@@ -89,8 +85,6 @@ func pathsExist(paths []string) []bool {
 	return exists
 }
 
-// checkedHomePaths groups the home-bound paths as a move to a target finds them: inside a Notebook folder the target
-// holds a copy of, there unchanged, or missing there.
 func checkedHomePaths(paths []homeBoundPath, remaps []store.PathRemap, exists []bool, sourceHome string, profileNames map[string]string) []protocol.HomePath {
 	checked := make([]protocol.HomePath, 0, len(paths))
 	for i, path := range paths {
@@ -109,8 +103,6 @@ func checkedHomePaths(paths []homeBoundPath, remaps []store.PathRemap, exists []
 	return checked
 }
 
-// homeFixList is the home-bound paths that don't exist on this machine, each with the remote the last move read for
-// it. A profile limits it to that profile's records; an empty one lists every profile's.
 func (d *Daemon) homeFixList(profile string) ([]protocol.HomePath, error) {
 	stored, err := d.store.HomeBoundPaths()
 	if err != nil {
@@ -190,7 +182,6 @@ func homePathEffect(path store.HomeBoundPath) string {
 	return path.Name + "'s runs fail."
 }
 
-// homePathFix is the command that points the path's record at another folder, with <folder> or <file> in its place.
 func homePathFix(path store.HomeBoundPath, all []homeBoundPath, profileNames map[string]string) string {
 	if path.Record == store.HomeBoundCrew {
 		set := "attn crew set " + shellQuote(path.Name)
@@ -252,7 +243,6 @@ func (d *Daemon) handleHomePathsWS(client *wsClient, msg *protocol.HomePathsMess
 	d.sendToClient(client, result)
 }
 
-// homePathsResult is the profile's fix list with its open fix seed, as the app shows it.
 func (d *Daemon) homePathsResult(profile string) (protocol.HomePathsResultMessage, error) {
 	paths, err := d.homeFixList(profile)
 	if err != nil {
@@ -261,7 +251,6 @@ func (d *Daemon) homePathsResult(profile string) (protocol.HomePathsResultMessag
 	return protocol.HomePathsResultMessage{Event: protocol.EventHomePathsResult, Paths: paths, FixSeed: d.fixSeedID(profile)}, nil
 }
 
-// fixSeedID is the profile's open fix seed, as the fix list names it.
 func (d *Daemon) fixSeedID(profile string) *string {
 	if seed, _ := d.openFixSeed(profile); seed != nil {
 		return protocol.Ptr(seed.ID)
@@ -269,15 +258,12 @@ func (d *Daemon) fixSeedID(profile string) *string {
 	return nil
 }
 
-// homePathsPush runs one read of the fix list at a time off the bus, since a stat can hang on a mount, and reads
-// once more after the last change that came while one ran.
 type homePathsPush struct {
 	mu      sync.Mutex
 	running bool
 	again   bool
 }
 
-// projectHomePaths sends each app its profile's fix list as a crew member or an automation changes.
 func (d *Daemon) projectHomePaths() {
 	if !d.runsHomeRole() {
 		return
@@ -309,7 +295,6 @@ func (d *Daemon) pushHomePaths() {
 	}
 }
 
-// sendHomePathsToEachApp sends every app its profile's fix list, reading each profile's list once.
 func (d *Daemon) sendHomePathsToEachApp() {
 	if d.wsHub == nil {
 		return
@@ -340,7 +325,6 @@ func (d *Daemon) handleHomePathSetWS(client *wsClient, msg *protocol.HomePathSet
 	d.sendToClient(client, result)
 }
 
-// setHomePath saves path as a home-bound field through the command the field's fix names.
 func (d *Daemon) setHomePath(ctx context.Context, msg *protocol.HomePathSetMessage) error {
 	switch msg.Record {
 	case store.HomeBoundCrew:
@@ -388,8 +372,6 @@ func awarenessIndex(field string, count int) (int, error) {
 	return at, nil
 }
 
-// setAutomationPaths sets paths of an automation's definition by field name, as home_paths names them, and saves it
-// as automation apply does.
 func (d *Daemon) setAutomationPaths(ctx context.Context, id int, scope string, paths map[string]string) (*store.AutomationDefinition, error) {
 	definition, err := d.store.GetAutomationDefinition(id)
 	if err != nil {

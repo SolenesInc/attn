@@ -29,22 +29,16 @@ type SavedCheckout struct {
 	Ignored    []string
 	Failure    string
 	CreatedAt  time.Time
-	// Plugins are the plugins that set the checkout up, as its worktree recorded them when it was saved.
-	Plugins WorktreeSetup
-	// Setup is what each plugin's worktree.capture answered, in the order restore replays it.
-	Setup []PluginSetup
+	Plugins    WorktreeSetup
+	Setup      []PluginSetup
 }
 
-// PluginSetup is one plugin's answer to worktree.capture: what it needs to set the checkout up again,
-// and the ignored entries its worktree.restore makes again.
 type PluginSetup struct {
 	Plugin      string          `json:"plugin"`
 	Setup       json.RawMessage `json:"setup,omitempty"`
 	Rebuildable []Rebuildable   `json:"rebuildable,omitempty"`
 }
 
-// Rebuildable is an ignored entry, relative to the checkout, that a plugin's restore makes again. From
-// names the file restore copies it from, and Sha256 is the sum of the bytes both held when it was saved.
 type Rebuildable struct {
 	Path   string `json:"path"`
 	From   string `json:"from,omitempty"`
@@ -109,7 +103,6 @@ func (s *Store) RecordSavedCheckout(saved SavedCheckout, now time.Time) error {
 		saved.Commit, saved.Head, saved.GitDir, string(ignored), now.UTC().Format(time.RFC3339Nano), saved.Generation)
 }
 
-// MoveSavedCheckout changes a generation's phase only from the phase given, so one caller wins.
 func (s *Store) MoveSavedCheckout(generation string, from, to SavedCheckoutPhase, failure string, now time.Time) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -144,19 +137,14 @@ func (s *Store) updateSavedCheckout(query string, args ...any) error {
 	return err
 }
 
-// SavedCheckoutsFor lists the generations saved at path or of branch in mainRepo, oldest first.
 func (s *Store) SavedCheckoutsFor(mainRepo, path, branch string) ([]SavedCheckout, error) {
 	return s.querySavedCheckouts(`WHERE path = ? OR (main_repo = ? AND branch = ?)`, path, mainRepo, branch)
 }
 
-// UnfinishedSavedCheckouts lists the generations whose checkout is being put back or removed.
 func (s *Store) UnfinishedSavedCheckouts() ([]SavedCheckout, error) {
 	return s.querySavedCheckouts(`WHERE phase = ? OR (phase = ? AND git_commit <> '')`, SavedCheckoutRestoring, SavedCheckoutSaving)
 }
 
-// MarkSavedCheckoutRemoved moves a generation from saving to saved. It forgets the older ones of the
-// same branch at the same path, whose refs it returns, and moves those of other branches there from
-// restoring back to saved, as nothing half restored is left at the path.
 func (s *Store) MarkSavedCheckoutRemoved(generation string, now time.Time) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -204,7 +192,6 @@ func (s *Store) MarkSavedCheckoutRemoved(generation string, now time.Time) ([]st
 	return superseded, tx.Commit()
 }
 
-// UnsettledSavedCheckouts lists the generations a save or a restore was still moving when it stopped.
 func (s *Store) UnsettledSavedCheckouts() ([]SavedCheckout, error) {
 	return s.querySavedCheckouts(`WHERE phase IN (?, ?)`, SavedCheckoutSaving, SavedCheckoutRestoring)
 }
@@ -231,7 +218,6 @@ func (s *Store) querySavedCheckouts(where string, args ...any) ([]SavedCheckout,
 	return out, rows.Err()
 }
 
-// SavedCheckouts lists every saved generation, or those of mainRepo, oldest first.
 func (s *Store) SavedCheckouts(mainRepo string) ([]SavedCheckout, error) {
 	if mainRepo == "" {
 		return s.querySavedCheckouts(``)

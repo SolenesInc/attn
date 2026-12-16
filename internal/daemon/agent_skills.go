@@ -50,7 +50,6 @@ func (d *Daemon) availableSkillHarnesses() []string {
 	return harnesses
 }
 
-// installedAndOffered reports whether an adapter of h is offered and not missing on this machine.
 func (d *Daemon) installedAndOffered(h harnessapi.Harness) bool {
 	for _, a := range h.Adapters() {
 		if health := a.Health(d.life.Context()); health.Offered && health.Installation != harnessapi.Missing {

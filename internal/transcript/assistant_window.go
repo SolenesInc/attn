@@ -17,7 +17,6 @@ const (
 	annotatableWindowMaxChars  = 256 * 1024
 )
 
-// AnnotatableWindowLimits returns the bounds of the annotatable assistant message window.
 func AnnotatableWindowLimits() AssistantWindowLimits {
 	return AssistantWindowLimits{
 		MaxMessages:     annotatableWindowMessages,
@@ -26,7 +25,6 @@ func AnnotatableWindowLimits() AssistantWindowLimits {
 	}
 }
 
-// NewAnnotatableWindow holds the newest assistant messages a user can annotate.
 func NewAnnotatableWindow() *AssistantWindow {
 	return NewAssistantWindow(AnnotatableWindowLimits())
 }

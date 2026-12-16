@@ -11,11 +11,8 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// Shells a block may name with shell=.
 var Shells = []string{"bash", "zsh", "fish"}
 
-// Command is a shell block of an ask: Index counts them from 1 in reading order across the ask's parts, as every
-// client counts them. Host is a machine id, empty for the home's own machine.
 type Command struct {
 	Index  int
 	Text   string
@@ -56,8 +53,6 @@ func readBlockWords(language string, words []string) (blockWords, error) {
 	return read, nil
 }
 
-// Commands lists ask's shell blocks in reading order, each with the place the ask's references resolved for its
-// address and the words that follow the address.
 func Commands(ask protocol.Ask) []Command {
 	var found []Command
 	for _, part := range ask.Parts {

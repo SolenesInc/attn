@@ -1,4 +1,3 @@
-// Package artifactsnap folds an HTML file and what its tags load by relative path into one self-contained document.
 package artifactsnap
 
 import (
@@ -138,7 +137,6 @@ func dropAttributes(token *html.Token, keys ...string) {
 	token.Attr = kept
 }
 
-// Snapshot returns the file at path as one document, with a warning for each reference it could not fold in.
 func Snapshot(path string) ([]byte, []string, error) {
 	source, err := os.ReadFile(path)
 	if err != nil {

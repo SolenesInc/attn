@@ -46,19 +46,13 @@ const viewRunWaitDelay = 5 * time.Second
 
 const viewStderrTail = 2 << 10
 
-// viewCommand is a command of a view that runs only once the user starts it:
-// a run= source, which attn reruns every so often or runs once when every is
-// zero, or one of the view's own commands, which a control runs.
 type viewCommand struct {
 	line      string
 	every     time.Duration
 	everyText string
-	// own is set for a view's own command, whose line is its definition.
-	own *protocol.ViewOwnCommand
+	own       *protocol.ViewOwnCommand
 }
 
-// words is the program and the arguments that could name a file of the view's
-// folder.
 func (c viewCommand) words() []string {
 	if c.own == nil {
 		return strings.Fields(c.line)
@@ -72,8 +66,6 @@ func (c viewCommand) words() []string {
 	return words
 }
 
-// viewCommands lists the run= commands of a view's parts that have no problem,
-// in the order its sources are listed, then its own commands.
 func viewCommands(parts []protocol.ViewPart) []viewCommand {
 	var commands []viewCommand
 	listed := func(line string) bool {
@@ -104,7 +96,6 @@ func viewCommands(parts []protocol.ViewPart) []viewCommand {
 	return commands
 }
 
-// viewScriptFiles is the regular files of folder that the words name.
 func viewScriptFiles(folder string, words []string) []string {
 	var files []string
 	for _, file := range viewLineFiles(folder, words) {
@@ -115,8 +106,6 @@ func viewScriptFiles(folder string, words []string) []string {
 	return files
 }
 
-// viewLineFiles is the paths in folder that the words could name, whether or
-// not a file is there yet.
 func viewLineFiles(folder string, words []string) []string {
 	var files []string
 	for _, word := range words {
@@ -127,8 +116,6 @@ func viewLineFiles(folder string, words []string) []string {
 	return files
 }
 
-// viewScript is the sha256 of the names and contents of files, which the user
-// starts a command under.
 func viewScript(folder string, files []string) string {
 	hash := sha256.New()
 	for _, file := range files {
@@ -144,8 +131,6 @@ func viewScript(folder string, files []string) string {
 	return hex.EncodeToString(hash.Sum(nil))
 }
 
-// viewCommandState is how a command stands against the commands the user
-// started for its view, and, when it changed, what changed.
 func viewCommandState(folder string, command viewCommand, files []string, script string, started []protocol.ViewStartedCommand, lines []string) (protocol.ViewRunState, *string) {
 	matchedLine := false
 	for _, s := range started {
@@ -166,13 +151,10 @@ func viewCommandState(folder string, command viewCommand, files []string, script
 	return protocol.ViewRunStateWaiting, nil
 }
 
-// startedViewLine reports whether the user started line, under any script.
 func startedViewLine(started []protocol.ViewStartedCommand, line string) bool {
 	return slices.ContainsFunc(started, func(s protocol.ViewStartedCommand) bool { return s.Line == line })
 }
 
-// replacedViewLine is a line the user started that the view no longer holds,
-// which a command not started took the place of.
 func replacedViewLine(started []protocol.ViewStartedCommand, lines []string) (string, bool) {
 	for _, s := range started {
 		if !slices.Contains(lines, s.Line) {
@@ -182,7 +164,6 @@ func replacedViewLine(started []protocol.ViewStartedCommand, lines []string) (st
 	return "", false
 }
 
-// viewScriptChange says what changed in the files a command runs, read after the command's line.
 func viewScriptChange(folder string, command viewCommand, files []string) string {
 	if len(files) != 1 {
 		return "uses a file that changed since you started it"
@@ -196,8 +177,6 @@ func viewScriptChange(folder string, command viewCommand, files []string) string
 
 const viewValuesOwner = "view"
 
-// viewValuesDir is where this machine keeps the last output of each run=
-// command of the view at path, beside a file that names the view.
 func viewValuesDir(path string) string {
 	sum := sha256.Sum256([]byte(path))
 	return filepath.Join(config.DataDir(), "view-values", hex.EncodeToString(sum[:]))
@@ -227,8 +206,6 @@ func readLastViewValues(path, line string) (any, []byte, bool) {
 	return values, output, true
 }
 
-// removeOrphanViewValues drops the last values this machine keeps for a view
-// whose file is gone, and for a command its view no longer has.
 func removeOrphanViewValues() {
 	root := filepath.Join(config.DataDir(), "view-values")
 	views, _ := os.ReadDir(root)
@@ -260,8 +237,6 @@ func removeOrphanViewValues() {
 	}
 }
 
-// viewRun is one command of a shown view: the loop that reruns it while it
-// stays started, and its last values or failure, which outlive the loop.
 type viewRun struct {
 	command viewCommand
 	script  string
@@ -273,8 +248,6 @@ type viewRun struct {
 	failure string
 }
 
-// showOthers gives run the values the line it replaced printed last. They
-// carry no digest, so the first output of run's own command counts as new.
 func (run *viewRun) showOthers(has bool, values any, size int) {
 	run.has, run.values, run.size = has, values, size
 }
@@ -286,8 +259,6 @@ func (run *viewRun) halt() {
 	}
 }
 
-// viewRuns holds the commands of the shown views of this machine, each view's
-// by its line, and the commands the user started.
 type viewRuns struct {
 	mu      sync.Mutex
 	started map[string][]protocol.ViewStartedCommand
@@ -304,8 +275,6 @@ func (runs *viewRuns) has(path string) bool {
 	return len(runs.views[path]) > 0
 }
 
-// setStarted takes the commands the user started, and reports the views whose
-// started commands changed.
 func (runs *viewRuns) setStarted(started []protocol.ViewStartedCommand) []string {
 	runs.mu.Lock()
 	defer runs.mu.Unlock()
@@ -351,10 +320,6 @@ func (d *Daemon) readViewCommands(path string) []viewCommandRead {
 	return read
 }
 
-// followViewRuns runs each started command of the view at path while the home
-// lists the view as shown, and stops each that is not. A command it holds no
-// values for takes the last ones this machine kept. It reports whether a
-// command started or stopped.
 func (d *Daemon) followViewRuns(path string) bool {
 	read := d.readViewCommands(path)
 	w := &d.tileDocuments
@@ -427,9 +392,6 @@ func (d *Daemon) followViewRuns(path string) bool {
 	return changed
 }
 
-// rerunViewCommand runs command in the view's folder, again at each tick of
-// its every while it stays started under script. A run still going when a tick
-// comes skips that tick.
 func (d *Daemon) rerunViewCommand(ctx context.Context, path string, run *viewRun, command viewCommand, script string) {
 	folder := filepath.Dir(path)
 	for {
@@ -483,8 +445,6 @@ func (d *Daemon) rerunViewCommand(ctx context.Context, path string, run *viewRun
 	}
 }
 
-// runViewCommand runs line as a program and its arguments in folder, never
-// through a shell, and reads the one JSON object it prints.
 func runViewCommand(ctx context.Context, folder, line string) (any, []byte, error) {
 	tooLarge := fmt.Errorf("%s printed more than %d bytes, past what a view's sources hold together", line, maxViewDataBytes)
 	ctx, cancel := context.WithCancelCause(ctx)
@@ -503,9 +463,6 @@ func runViewCommand(ctx context.Context, folder, line string) (any, []byte, erro
 	return values, stdout.data, nil
 }
 
-// runViewProgram runs words as a program and its arguments in folder, never
-// through a shell, in a process group of its own that a timeout or ctx ends.
-// It says the command as line in what it reports.
 func runViewProgram(ctx context.Context, folder, line string, words []string, stdout io.Writer) error {
 	timedOut := fmt.Errorf("%s ran for more than %s, so attn stopped it", line, viewRunTimeout)
 	ctx, stop := context.WithTimeoutCause(ctx, viewRunTimeout, timedOut)
@@ -567,7 +524,6 @@ func (w *viewTail) lastLine() string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
-// viewRunCommands is how each command of the view at path stands for the user.
 func (d *Daemon) viewRunCommands(path string, commands []viewCommand) []protocol.ViewRunCommand {
 	folder := filepath.Dir(path)
 	lines := make([]string, 0, len(commands))
@@ -613,9 +569,6 @@ func (d *Daemon) viewRunsOf(path string) map[string]viewRunRead {
 	return read
 }
 
-// viewSources lists the sources the parts of the view at path name, in the
-// order they first appear, with the values of its files and of its commands'
-// last runs.
 func (d *Daemon) viewSources(path string, parts []protocol.ViewPart, commands []viewCommand) ([]protocol.ViewSource, []protocol.ViewValues) {
 	folder := filepath.Dir(path)
 	sources := namedViewSources(parts)
@@ -671,8 +624,6 @@ func (d *Daemon) viewSources(path string, parts []protocol.ViewPart, commands []
 	return sources, values
 }
 
-// viewDataFiles is the files of a view's folder that its parts show, its
-// commands run or its script part names, so a change to one reaches the tile.
 func viewDataFiles(folder string, checked viewlang.Checked) []string {
 	var files []string
 	for _, source := range namedViewSources(checked.Parts) {

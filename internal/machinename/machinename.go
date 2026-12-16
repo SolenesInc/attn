@@ -1,4 +1,3 @@
-// Package machinename reads a machine's name as a person or an agent wrote it.
 package machinename
 
 import (
@@ -10,14 +9,12 @@ import (
 // HomeName names the home, wherever it runs.
 const HomeName = "home"
 
-// Machine is one machine a name can read as. Home marks the home's own machine.
 type Machine struct {
 	ID   string
 	Name string
 	Home bool
 }
 
-// Unknown is a name no machine holds. Names are the names that do.
 type Unknown struct {
 	Text  string
 	Names []string
@@ -27,7 +24,6 @@ func (e *Unknown) Error() string {
 	return fmt.Sprintf("no machine %q; machines: %s", e.Text, strings.Join(e.Names, ", "))
 }
 
-// Shared is a name that more than one machine holds. IDs are theirs, in the order the list gave them.
 type Shared struct {
 	Text string
 	IDs  []string
@@ -37,8 +33,6 @@ func (e *Shared) Error() string {
 	return fmt.Sprintf("%q names more than one machine: %s; name one by its id", e.Text, strings.Join(e.IDs, ", "))
 }
 
-// Read returns the machine whose name or id is text, ignoring case. `home` names the home, even beside an
-// older outpost that holds the name.
 func Read(text string, machines []Machine) (Machine, error) {
 	text = strings.TrimSpace(text)
 	if home := slices.IndexFunc(machines, func(m Machine) bool { return m.Home }); home >= 0 && strings.EqualFold(text, HomeName) {
@@ -77,18 +71,13 @@ func names(machines []Machine) []string {
 	return out
 }
 
-// MachinePath is text that names a machine and a place on it, as ssh writes it.
 type MachinePath struct {
 	Machine Machine
 	Rest    string
 }
 
-// schemes start text that is a URL, never a machine path.
 var schemes = []string{"http", "https", "mailto", "attn", "file"}
 
-// ReadPath splits `<machine>:<rest>` where rest is an absolute or `~` path. The longest machine name that
-// starts text wins, so names that hold `:` work as written. ok is false when text is not written as a machine path,
-// such as a bare path, a relative rest or a URL; err says why the machine it names is not one.
 func ReadPath(text string, machines []Machine) (path MachinePath, ok bool, err error) {
 	lower := strings.ToLower(text)
 	if slices.ContainsFunc(schemes, func(s string) bool { return strings.HasPrefix(lower, s+":") }) {

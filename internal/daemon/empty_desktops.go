@@ -10,7 +10,6 @@ import (
 // Tests that cannot fake the clock shorten it with ATTN_EMPTY_DESKTOP_GRACE.
 const emptyDesktopGrace = 30 * time.Second
 
-// emptyDesktopRemoval holds one timer, armed for the earliest due removal and only while one is due.
 type emptyDesktopRemoval struct {
 	grace time.Duration
 	mu    sync.Mutex

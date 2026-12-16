@@ -198,8 +198,6 @@ func (d *Daemon) applyOutpostCopyForLaunch(ctx context.Context, home string, row
 	return nil
 }
 
-// dropStaleCopy keeps only the copy from the home this daemon is enrolled to, and closes a bridge from any
-// other home.
 func (d *Daemon) dropStaleCopy() error {
 	return d.refreshEnrollment(true)
 }

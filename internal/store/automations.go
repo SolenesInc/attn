@@ -844,7 +844,6 @@ func (s *Store) ReconcileAutomationReviewRequestHeads(definitionID int, host str
 	} else if err != nil {
 		return nil, err
 	} else if cursor, parseErr := docstore.ParseTime(cursorRaw); parseErr == nil && observedAt.Before(cursor) {
-		// An older observation must not undo newer edge state.
 		return nil, nil
 	}
 	current := make(map[string]string, len(observations))

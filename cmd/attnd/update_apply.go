@@ -47,8 +47,6 @@ func runUpdateApply() {
 	}
 }
 
-// installedBuild is how one kind of install holds its old build while the new
-// one starts. restoreOld must be safe after a replace that failed part way.
 type installedBuild interface {
 	daemon() string
 	keepOld() error
@@ -99,8 +97,6 @@ func (a updateApply) fail(cause string) error {
 	return fmt.Errorf("%s", cause)
 }
 
-// rollBack records the cause before starting the old build, because that start
-// is what reads it.
 func (a updateApply) rollBack(build installedBuild, cause error) error {
 	failure := fmt.Sprintf("the new build did not start, so attn went back to the old one: %v", cause)
 	_ = a.fail(failure)
@@ -123,9 +119,6 @@ func (a updateApply) app() instanceResolved {
 	return app
 }
 
-// relaunchApp reopens the app, as make run opens it: a named instance's app in
-// the background, never taking focus. The app started any run but a staged
-// one, so only a staged run asks whether the app was running.
 func (a updateApply) relaunchApp() error {
 	app := config.AppExecutableInTree(a.root)
 	if _, err := os.Stat(app); err != nil || !a.appWasRunning {
@@ -188,9 +181,6 @@ func (t appTree) restoreOld() error {
 
 func (t appTree) discardOld() error { return os.RemoveAll(t.previous()) }
 
-// appBundle exchanges the staged bundle with the installed one, so a complete
-// bundle is at the app's path at every moment. After the exchange the staged
-// path holds the old bundle.
 type appBundle struct {
 	apply     updateApply
 	exchanged bool
@@ -224,8 +214,6 @@ func (b *appBundle) restoreOld() error {
 
 func (b *appBundle) discardOld() error { return os.RemoveAll(b.apply.dir) }
 
-// looseBinaries replaces only the named files beside the daemon. The directory
-// they sit in, such as ~/.local/bin, belongs to the user.
 type looseBinaries struct{ apply updateApply }
 
 func (l looseBinaries) names() []string { return []string{ptyhost.BinaryName, "attnd", "attn"} }

@@ -13,7 +13,6 @@ import (
 	"github.com/victorarias/attn/internal/ptyhost"
 )
 
-// ReapDataDir shuts down every harness host a data dir's daemons started, and every agent on them.
 func ReapDataDir(dataDir string) []procreap.ReapResult {
 	paths, _ := filepath.Glob(filepath.Join(dataDir, "harness-hosts", "*", "hosts", "*.json"))
 	var results []procreap.ReapResult
@@ -75,7 +74,6 @@ func waitGone(pid int) bool {
 	return true
 }
 
-// RunningHostPIDs lists harness hosts that run from dataDir, whether or not a registry names them.
 func RunningHostPIDs(dataDir string) ([]int, error) {
 	out, err := exec.Command("ps", "-axww", "-o", "pid=,command=").Output()
 	if err != nil {

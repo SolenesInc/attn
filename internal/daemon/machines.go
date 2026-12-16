@@ -49,8 +49,6 @@ func (d *Daemon) handleMachinesRead(client *wsClient, msg *protocol.MachinesRead
 	d.sendToClient(client, result)
 }
 
-// readMachines asks every machine of the home for its vitals at once and returns one reading for each, the home
-// first and then the outposts by name.
 func (d *Daemon) readMachines(ctx context.Context) ([]protocol.MachineReading, error) {
 	if !d.on(setting.MachinesEnabled) {
 		return nil, setting.MachinesEnabled.Refusal()
@@ -65,7 +63,6 @@ func (d *Daemon) readMachines(ctx context.Context) ([]protocol.MachineReading, e
 	return readings, nil
 }
 
-// answeringWithin is ctx ended once limit has passed, with the cause that a machine did not answer within limit.
 func (d *Daemon) answeringWithin(ctx context.Context, timer stepclock.Name, limit time.Duration) (context.Context, func()) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	deadline := d.clock.AfterFunc(timer, limit, func() { cancel(fmt.Errorf("did not answer within %s", limit)) })
@@ -75,8 +72,6 @@ func (d *Daemon) answeringWithin(ctx context.Context, timer stepclock.Name, limi
 	}
 }
 
-// answerVitals asks each machine of readings that can answer for its vitals, all at once, and gives each reading its
-// health. A machine that has not answered when ctx ends is unreachable for this reading, for the reason ctx ended.
 func (d *Daemon) answerVitals(ctx context.Context, readings []protocol.MachineReading, atOnce bool) {
 	type answer struct {
 		index  int
@@ -141,8 +136,6 @@ collect:
 	}
 }
 
-// callMachine runs msg on the machine it names, and gives up when that machine has not answered within
-// machineAnswerWithin, as a stalled bridge would otherwise hold the caller until the bridge is lost.
 func callMachine[R any](d *Daemon, ctx context.Context, msg protocol.Placed) (R, error) {
 	ctx, stop := d.answeringWithin(ctx, machineAnswerTimer, machineAnswerWithin)
 	defer stop()
@@ -153,7 +146,6 @@ func callMachine[R any](d *Daemon, ctx context.Context, msg protocol.Placed) (R,
 	return answer, err
 }
 
-// machineReadings is what the home knows of each machine before it asks: its name, reach and agents.
 func (d *Daemon) machineReadings() ([]protocol.MachineReading, error) {
 	self, err := d.store.SelfMachine()
 	if err != nil {

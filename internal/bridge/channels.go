@@ -16,8 +16,6 @@ import (
 // carries at most 262118 bytes with a 4-byte kind (its packet limit is 256 KiB); this leaves room for the kind.
 const MaxCallRequest = 255 << 10
 
-// Handlers run on the bridge's one dispatch loop, in the order the peer opened the channels, so a
-// handler that queues work before returning keeps that order. A handler must not block.
 type Handlers map[string]func(*Conn, ssh.NewChannel)
 
 type CallRejected struct {

@@ -13,7 +13,6 @@ import (
 
 type homeGatewayCommand func(d *Daemon, conn *homeGatewayConn, cmd string, frame []byte) error
 
-// homeGatewayAddress holds the fields a command's answer repeats, read from a frame that may not decode as its command.
 type homeGatewayAddress struct {
 	RequestID  string `json:"request_id"`
 	TerminalID string `json:"terminal_id"`
@@ -51,8 +50,6 @@ var homeGatewayCommands = map[string]homeGatewayCommand{
 	"push_prefs_set":    homeGatewayServes((*Daemon).homeGatewayPushPrefsSet, pushPrefsSetUnread),
 }
 
-// homeGatewayServes runs a command that decodes, and answers one that does not with unread, keeping the phone connected.
-// A command with no answer has no unread.
 func homeGatewayServes[T any](run func(*Daemon, *homeGatewayConn, T) error, unread func(homeGatewayAddress, string) any) homeGatewayCommand {
 	return func(d *Daemon, conn *homeGatewayConn, cmd string, frame []byte) error {
 		var command T

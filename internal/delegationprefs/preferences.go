@@ -167,8 +167,6 @@ func Resolve(c Config, r Request) (Resolved, error) {
 	return out, nil
 }
 
-// ApplyOverrides changes s by what a caller names: another harness or kind starts a fresh selection, as another model
-// clears the effort.
 func ApplyOverrides(s *Selection, harness *string, kind *protocol.SessionKind, model, effort *string) {
 	if harness != nil && *harness != s.Harness || kind != nil && *kind != cmp.Or(protocol.Deref(s.Kind), protocol.SessionKindTerminal) {
 		next := Selection{Harness: s.Harness, Kind: kind}

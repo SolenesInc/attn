@@ -500,8 +500,6 @@ func protocolWorktree(wt *store.Worktree) protocol.Worktree {
 	return out
 }
 
-// nextWorktreeCheck is when the sweep next looks at the worktree: the pass after the one that last
-// observed it, or the end of its idle window when that comes later.
 func nextWorktreeCheck(wt *store.Worktree) time.Time {
 	var next time.Time
 	if observed, err := time.Parse(time.RFC3339, wt.ObservedAt); err == nil {

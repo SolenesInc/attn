@@ -174,9 +174,6 @@ func (d *Daemon) runArtifactPublish(ctx context.Context, c command.Caller, a com
 	return found.explain(result, nil)
 }
 
-// callerOwners lists who may own the session's artifacts, the owner of a new one first: the seed it tends (its stake,
-// else the one seed it claimed), then the seeds it tends besides, then the session, whose artifacts from before it
-// tended a seed keep their names. A session that claimed several seeds and holds no stake owns its new artifacts itself.
 func (d *Daemon) callerOwners(session protocol.SessionID) ([]store.ArtifactOwner, error) {
 	if session == "" {
 		return nil, command.Refuse(command.CodeUsage, "an artifact belongs to the seed a session tends or to the session; run this from an agent's session, or pass --session")
@@ -354,7 +351,6 @@ func artifactHostID(host string) (id string, page bool, ok bool) {
 	return match[2], match[1] != "", true
 }
 
-// artifactHosts answers an artifact's own address and hands every other request to next.
 func (d *Daemon) artifactHosts(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, page, ok := artifactHostID(r.Host)

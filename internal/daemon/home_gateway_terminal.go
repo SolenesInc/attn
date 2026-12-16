@@ -30,13 +30,12 @@ type homeGatewayTerminal struct {
 	id   protocol.TerminalID
 	conn *homeGatewayConn
 
-	mu         sync.Mutex
-	stream     ptybackend.Stream
-	pending    []homeGatewayChunk
-	pendingLen int
-	floor      uint32
-	credit     int
-	// A screen covers the output dropped before it was asked for; one asked for during a snapshot needs another.
+	mu             sync.Mutex
+	stream         ptybackend.Stream
+	pending        []homeGatewayChunk
+	pendingLen     int
+	floor          uint32
+	credit         int
 	screensAsked   uint64
 	screensCovered uint64
 	flushing       bool
@@ -268,7 +267,6 @@ func (d *Daemon) homeGatewayAwaitHost(terminal *homeGatewayTerminal, host string
 	d.homeGatewayTerminalError(terminal.conn, terminal.id, fmt.Sprintf("lost the terminal on %s (%v); it comes back when %s answers again", name, err, name))
 }
 
-// homeGatewayResumeAwaiting runs on every change the Home Gateway hears, so a terminal whose outpost answers again resumes.
 func (d *Daemon) homeGatewayResumeAwaiting(conn *homeGatewayConn) {
 	conn.terminalsMu.Lock()
 	var resuming []*homeGatewayTerminal

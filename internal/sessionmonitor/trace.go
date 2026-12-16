@@ -20,7 +20,6 @@ const (
 	StateSourceResolver        = "resolver"
 )
 
-// Reported records the harness's first report of this launch.
 func (m *Monitor) Reported() {
 	if m == nil {
 		return

@@ -17,17 +17,15 @@ import (
 	"github.com/victorarias/attn/internal/timeline"
 )
 
-// Deps are what every chat harness of a daemon shares: its harness hosts and its chat log, each made on first use.
 type Deps struct {
 	Hosts func() (*harnesshost.Hosts, error)
 	Log   func() (*chatlog.Log, error)
 }
 
 type Harness struct {
-	def  acpdef.Definition
-	host harness.Host
-	deps Deps
-	// terminal is the harness's terminal adapter, nil when it runs in no terminal.
+	def      acpdef.Definition
+	host     harness.Host
+	deps     Deps
 	terminal harness.Adapter
 
 	mu    sync.Mutex
@@ -37,7 +35,6 @@ type Harness struct {
 	installs installs
 }
 
-// New is the chat adapter of def's harness, whose terminal adapter is terminal, or nil when it runs in no terminal.
 func New(def acpdef.Definition, terminal harness.Adapter, host harness.Host, deps Deps) harness.ChatAdapter {
 	return &Harness{def: def, terminal: terminal, host: host, deps: deps, chats: map[harness.SessionID]*chat{}}
 }
@@ -56,8 +53,6 @@ func (h *Harness) Plan(req harness.LaunchRequest) (harness.Planned, error) {
 	return harness.Planned{Lifetime: harness.InServer, Conversation: harness.ConversationIs(string(req.Session))}, nil
 }
 
-// Launch starts the chat's agent in the harness host, unless it runs, with the first prompt as the chat's first
-// input, and runs nothing in a terminal.
 func (h *Harness) Launch(ctx context.Context, req harness.LaunchRequest) (harness.Command, error) {
 	if !h.enabled() {
 		return harness.Command{}, errOff
@@ -100,7 +95,6 @@ func (h *Harness) forget(c *chat) {
 	}
 }
 
-// heldChat is the chat of a session attn runs, or an error that says why it holds none.
 func (h *Harness) heldChat(s harness.SessionID) (*chat, error) {
 	if s == "" {
 		return nil, harness.NoChat(s)
@@ -163,7 +157,6 @@ func (*Harness) Terminal(harness.TerminalID, harness.TerminalEvent) {}
 
 func (*Harness) Start(context.Context) error { return nil }
 
-// Recover picks up each open chat's agent where the daemon left it: its journal is read from the stored offset.
 func (h *Harness) Recover(ctx context.Context, point harness.RecoverPoint) {
 	if point != harness.RecoverProcesses || !h.enabled() {
 		return

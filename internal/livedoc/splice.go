@@ -17,8 +17,6 @@ type Op struct {
 	Splices []Splice `json:"splices,omitempty"`
 }
 
-// Transform rewrites a to apply after b, when both were made against the same text. Two inserts at
-// one place go in Client order, lower first.
 func Transform(a, b Op) Op {
 	if len(b.Splices) == 0 {
 		return a

@@ -6,9 +6,6 @@ import (
 	"errors"
 )
 
-// LiveDoc is a live Notebook document's row: Written is the document as of WrittenRev, whose text the
-// file held when the daemon last wrote or read it, and Ops are the entries confirmed since, in rev
-// order. Reconcile is what the daemon knows about outside writes between write-outs.
 type LiveDoc struct {
 	Path       string
 	WrittenRev int
@@ -22,15 +19,12 @@ type LiveDocOp struct {
 	Entry json.RawMessage
 }
 
-// LiveDocCollabRow holds only the persisted collab snapshot field and subsequent collab journal
-// entries for a live document row, avoiding loading document text when querying Collab state.
 type LiveDocCollabRow struct {
 	Path          string
 	WrittenCollab json.RawMessage
 	CollabOps     []json.RawMessage
 }
 
-// HasLiveDoc answers whether a row exists in live_docs for path.
 func (s *Store) HasLiveDoc(path string) (bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -42,7 +36,6 @@ func (s *Store) HasLiveDoc(path string) (bool, error) {
 	return err == nil, err
 }
 
-// LiveDocCollab answers the persisted collab metadata for path without decoding document text.
 func (s *Store) LiveDocCollab(path string) (LiveDocCollabRow, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -80,7 +73,6 @@ func (s *Store) LiveDocCollab(path string) (LiveDocCollabRow, bool, error) {
 	return out, true, rows.Err()
 }
 
-// ListCollabLiveDocs returns rows that carry persisted collab metadata or uncompacted collab ops.
 func (s *Store) ListCollabLiveDocs() ([]LiveDocCollabRow, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -144,7 +136,6 @@ func (s *Store) ListCollabLiveDocs() ([]LiveDocCollabRow, error) {
 	return out, nil
 }
 
-// LiveDoc answers the row of the document at path, with its journal, or false when it has none.
 func (s *Store) LiveDoc(path string) (LiveDoc, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -176,8 +167,6 @@ func (s *Store) LiveDoc(path string) (LiveDoc, bool, error) {
 	return doc, true, rows.Err()
 }
 
-// AppendLiveDocOp journals one confirmed entry and stores the reconcile state as it stands after it,
-// in one transaction.
 func (s *Store) AppendLiveDocOp(path string, op LiveDocOp, reconcile json.RawMessage) error {
 	return s.liveDocTx(func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`INSERT INTO live_doc_ops (path, rev, entry) VALUES (?, ?, ?)`, path, op.Rev, string(op.Entry)); err != nil {
@@ -188,8 +177,6 @@ func (s *Store) AppendLiveDocOp(path string, op LiveDocOp, reconcile json.RawMes
 	})
 }
 
-// WriteLiveDoc stores the document as written at rev and drops the journal up to it, creating the
-// row when there is none.
 func (s *Store) WriteLiveDoc(path string, rev int, written, reconcile json.RawMessage) error {
 	return s.liveDocTx(func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`INSERT INTO live_docs (path, written_rev, written, reconcile) VALUES (?, ?, ?, ?)
@@ -219,7 +206,6 @@ func (s *Store) DeleteLiveDoc(path string) error {
 	})
 }
 
-// MoveLiveDoc gives the row at from, with its journal, to the path to, replacing any row there.
 func (s *Store) MoveLiveDoc(from, to string) error {
 	return s.liveDocTx(func(tx *sql.Tx) error {
 		for _, table := range []string{"live_doc_ops", "live_docs"} {
@@ -235,7 +221,6 @@ func (s *Store) MoveLiveDoc(from, to string) error {
 	})
 }
 
-// LiveDocPathsAt answers the rows at each of paths or inside a folder among them.
 func (s *Store) LiveDocPathsAt(paths []string) ([]string, error) {
 	if len(paths) == 0 {
 		return nil, nil

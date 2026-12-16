@@ -1,9 +1,3 @@
-// Package script runs a model's JavaScript in a child process. The script is
-// hostile: it can send any call the pipe can carry. Run refuses a call to a
-// command outside Job.Functions and a call whose arguments are not one JSON
-// object, and nothing more. The host function must itself check, for every
-// call, that the command's effect is one the tool may have and that the caller
-// holds its grant.
 package script
 
 import (
@@ -36,8 +30,8 @@ type Limits struct {
 }
 
 var DefaultLimits = Limits{
-	Memory:  64 << 20,        // Parsing a 211 KB result leaves the child at 28 to 31 MB; an endless allocation ended at 90 to 99 MB.
-	Stack:   512 << 10,       // 494 nested calls fit on darwin/arm64 and 816 on linux/amd64.
+	Memory:  64 << 20, // Parsing a 211 KB result leaves the child at 28 to 31 MB; an endless allocation ended at 90 to 99 MB.
+	Stack:   512 << 10,
 	Compute: 2 * time.Second, // 1,000 commands took 0.04 to 0.08 s of CPU, and 192 reads of a 211 KB result 0.5 to 1.3 s.
 }
 
@@ -66,7 +60,7 @@ type Output struct {
 	Returned string   `json:"returned,omitempty"`
 	Has      bool     `json:"has,omitempty"`
 	Logs     []string `json:"logs,omitempty"`
-	Dropped  int      `json:"dropped,omitempty"` // characters of Logs and Returned past ResultText
+	Dropped  int      `json:"dropped,omitempty"`
 	Failed   string   `json:"failed,omitempty"`
 	Line     int      `json:"line,omitempty"`
 }

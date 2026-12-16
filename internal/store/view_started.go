@@ -4,15 +4,11 @@ import (
 	"time"
 )
 
-// StartedViewCommand is a command of a view that the user started: its line
-// and the sha256 of the files it names, as they were when started.
 type StartedViewCommand struct {
 	Line         string
 	ScriptSHA256 string
 }
 
-// StartViewCommands records commands as the started commands of the view on
-// machineID in the profile, in place of those started before.
 func (s *Store) StartViewCommands(profileID, view, machineID string, commands []StartedViewCommand, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -33,8 +29,6 @@ func (s *Store) StartViewCommands(profileID, view, machineID string, commands []
 	return tx.Commit()
 }
 
-// StartedViewCommands is the commands started for the view on machineID in
-// profileID.
 func (s *Store) StartedViewCommands(profileID, view, machineID string) ([]StartedViewCommand, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

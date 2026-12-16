@@ -27,8 +27,6 @@ func (c *Client) binaryPath() string {
 	return `"` + strings.Replace(c.InstallPath(), "~", "$attn_root", 1) + `"`
 }
 
-// locate sets $target to the attn this client probes and installs over: the install path, or on a home whose
-// install path holds none, the attn on its PATH with its links resolved, so the files beside it are the real ones.
 func (c *Client) locate() string {
 	script := `target=` + c.binaryPath() + `; `
 	if c.Home {
@@ -129,8 +127,6 @@ func (c *Client) Bridge(ctx context.Context) (net.Conn, error) {
 	return c.pipe(ctx, "exec "+c.binaryPath()+" _bridge")
 }
 
-// ReverseBridge connects to the home at the destination, which this machine dials. The home's attn is the one at
-// the install path, or else the attn on the home's PATH.
 func (c *Client) ReverseBridge(ctx context.Context) (net.Conn, error) {
 	return c.pipe(ctx, "target="+c.binaryPath()+`; [ -x "$target" ] || target=$(command -v attn) || { echo "attn is not installed on this machine" >&2; exit 127; }; exec "$target" _reverse-bridge`)
 }

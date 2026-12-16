@@ -8,13 +8,9 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// Options say how to project a stretch of entries.
 type Options struct {
-	// Work names a work row: answer the rows it stands for in place of the rows.
 	Work string
-	// Over says every run among the entries is over, though the newest one's end is not among them.
 	Over bool
-	// Live says the newest of the entries is the chat's newest, so it streams while its run goes on.
 	Live bool
 }
 
@@ -29,9 +25,6 @@ type placed struct {
 	endedAt int64
 }
 
-// Rows projects entries, oldest first and in a row, into the rows a screen draws. A call joins its result in its own
-// entry, so a stretch needs nothing past it. Two or more calls that a run that is over made in a row, with what the
-// model thought among them, fold into one work row; what the model said stays a row, and so does a call alone.
 func Rows(entries []chatlog.Entry, o Options) []Row {
 	rows, made := fold(place(entries, o), o.Over)
 	if o.Work != "" {

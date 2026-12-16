@@ -15,8 +15,6 @@ const (
 	dbusProbeTimeout = 5 * time.Second
 )
 
-// systemHasKeychain asks the session bus whether a Secret Service owns its name, or can be started for it. It reaches
-// the bus only at the address go-keyring's SessionBusAddress allows, which never starts a bus and is never a network.
 func systemHasKeychain() bool {
 	address, err := ss.SessionBusAddress()
 	if err != nil {

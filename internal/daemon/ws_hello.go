@@ -65,8 +65,6 @@ func tokenMatches(required, provided string) bool {
 	return required != "" && subtle.ConstantTimeCompare([]byte(required), []byte(provided)) == 1
 }
 
-// helloRefusal is the command_error that refuses msg, or nil when it proves the client token: this daemon's, or for
-// an app relayed from another machine, that machine's.
 func (d *Daemon) helloRefusal(relay *appRelay, msg *protocol.ClientHelloMessage) *protocol.WebSocketEvent {
 	required := d.clientToken
 	reason := fmt.Sprintf(

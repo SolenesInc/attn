@@ -60,8 +60,6 @@ func (d *Daemon) doCreateWorktree(msg *protocol.CreateWorktreeMessage) (string, 
 	return result.Path, err
 }
 
-// worktreeRequest is a worktree to make in a resolved repository: a new branch from a starting
-// point, or with existing a branch checked out, a remote one as its local branch.
 type worktreeRequest struct {
 	mainRepo      string
 	branch        string
@@ -79,7 +77,6 @@ func (r worktreeRequest) localBranch() string {
 	return r.branch
 }
 
-// from is the starting point that hooks and providers hear: for an existing branch, the branch.
 func (r worktreeRequest) from() string {
 	if r.existing {
 		return r.branch
@@ -108,15 +105,11 @@ func (d *Daemon) resolveWorktreeRepository(ctx context.Context, repo string) (st
 	return mainRepo, nil
 }
 
-// madeWorktree is a worktree makeWorktree made, or put back from the checkout attn saved there;
-// one put back is already set up, so the worktree.after_create hooks do not run on it.
 type madeWorktree struct {
 	path, branch string
 	putBack      bool
 }
 
-// makeWorktree makes the worktree through the first worktree.create provider that handles it, or
-// else git, and registers it.
 func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest) (madeWorktree, error) {
 	if path, branch, held, err := d.putBackSavedWorktree(ctx, protection, r); held || err != nil {
 		return madeWorktree{path: path, branch: branch, putBack: true}, err
@@ -142,8 +135,6 @@ func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupP
 	return madeWorktree{path: path, branch: branch}, nil
 }
 
-// putBackSavedWorktree restores the checkout attn saved when the request names its branch at its
-// path, and refuses any other request that would cover saved work.
 func (d *Daemon) putBackSavedWorktree(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest) (string, string, bool, error) {
 	targetPath := r.path()
 	rows, err := d.store.SavedCheckoutsFor(r.mainRepo, targetPath, r.localBranch())
@@ -270,8 +261,7 @@ func (d *Daemon) readWorktreeFromGit(ctx context.Context, path string) *store.Wo
 type deleteWorktreeOptions struct {
 	RemovalAction string
 	RemovalReason string
-	// SaveChanges is the token of the preview the person approved, so removal saves exactly those unfinished changes.
-	SaveChanges string
+	SaveChanges   string
 }
 
 type deleteWorktreeFailureKind string
@@ -363,9 +353,6 @@ func (d *Daemon) worktreeOfInterruptedRemoval(path string) (*store.Worktree, err
 	return nil, nil
 }
 
-// disposeUnstartedLaunch removes, with everything in it, a checkout a launch made moments ago and
-// dropped before its session started. The branch goes too only when the launch made it and nothing
-// moved it since. A checkout that a saved generation names is never disposed this way.
 func (d *Daemon) disposeUnstartedLaunch(protection worktreeCleanupProtection, wt *store.Worktree, branchMade bool, opts deleteWorktreeOptions) *removalFailure {
 	rows, err := d.savedCheckoutsAt(wt.MainRepo, wt.Path)
 	if err != nil {

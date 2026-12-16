@@ -61,8 +61,6 @@ func (d *differ) replace(aLo, aHi, bLo, bHi int) {
 	}
 }
 
-// bisect finds a point on an optimal edit path by running the search from
-// both ends until the two meet.
 func (d *differ) bisect(aLo, aHi, bLo, bHi int) (int, int, bool) {
 	n, m := aHi-aLo, bHi-bLo
 	most := (n + m + 1) / 2

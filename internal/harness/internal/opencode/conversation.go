@@ -21,7 +21,6 @@ const (
 	recentMessages = 50
 )
 
-// conversation is a session's root conversation in its profile's server, which takes attn's input itself.
 type conversation struct {
 	r       *runtime
 	profile string
@@ -44,8 +43,6 @@ func (a adapter) Conversation(facts harness.SessionFacts) harness.Conversation {
 
 func (conversation) CanCompact() error { return nil }
 
-// messageID is the server's id for input id, the same on every attempt, so a retry the server already took is not
-// placed twice.
 func messageID(input string) string {
 	if input == "" {
 		input = rand.Text()
@@ -108,7 +105,6 @@ func (c conversation) place(ctx context.Context, at endpoint, id string, in harn
 	return took, at.prompt(call, c.id, m)
 }
 
-// placed reports whether the server already holds message id, waiting or delivered.
 func (c conversation) placed(ctx context.Context, at endpoint, id string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
 	defer cancel()
@@ -126,7 +122,6 @@ func (c conversation) placed(ctx context.Context, at endpoint, id string) (bool,
 	return slices.ContainsFunc(recent.Data, func(m serverMessage) bool { return m.ID == id }), nil
 }
 
-// interrupt stops the running turn and waits until the server has ended it.
 func (c conversation) interrupt(ctx context.Context, at endpoint) error {
 	call, cancel := context.WithTimeout(ctx, serverCallLimit)
 	_, err := at.interrupt(call, c.id)
@@ -181,7 +176,6 @@ func (c conversation) Compact(ctx context.Context, in harness.Input) harness.Cus
 	return harness.Custody{Outcome: harness.Taken, At: time.Now()}
 }
 
-// compacting remembers the pending compact attn asked of conversation, which its end answers.
 func (r *runtime) compacting(conversation string, p pendingCompaction) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

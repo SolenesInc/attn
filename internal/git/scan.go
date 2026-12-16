@@ -12,10 +12,9 @@ import (
 )
 
 type Checkout struct {
-	Path     string
-	MainRepo string
-	Origin   string
-	// OtherRemotes are the URLs of the remotes besides origin, in config order.
+	Path         string
+	MainRepo     string
+	Origin       string
 	OtherRemotes []string
 	Branch       string
 }
@@ -220,8 +219,6 @@ func readOriginURL(config string) string {
 	return origin
 }
 
-// readRemoteURLs reads each remote's first url from a git config: origin's, and the others' in the order the config
-// lists them.
 func readRemoteURLs(config string) (string, []string) {
 	file, err := os.Open(config)
 	if err != nil {

@@ -129,8 +129,6 @@ func (d *Daemon) startChat(ctx context.Context, msg protocol.ChatStartMessage) (
 	return struct{}{}, d.startOnMachine(ctx, msg.Session, "", start)
 }
 
-// startOnMachine starts a session's launch on this machine: in terminal, or, with none, as a chat whose harness
-// starts its conversation on its server.
 func (d *Daemon) startOnMachine(ctx context.Context, session protocol.Session, terminal harness.TerminalID, start machineLaunch) error {
 	pausepoint.At(pausepoint.TerminalStarting)
 	opts, err := d.decodeLaunch(start.launch)
@@ -392,7 +390,6 @@ func (d *Daemon) readTerminalLaunch(ctx context.Context, msg protocol.TerminalLa
 
 func (d *Daemon) writeTerminal(ctx context.Context, msg protocol.TerminalWriteMessage) (struct{}, error) {
 	if sessionmonitor.IsComposerKeystroke(msg.Source, []byte(msg.Data)) {
-		// Hold the existing timer before the agent can take this input and arm a new one.
 		if sessionID, shown := d.shownIn(msg.TerminalID); shown {
 			d.sessionMonitor(sessionID).HoldAutoSettle()
 		}

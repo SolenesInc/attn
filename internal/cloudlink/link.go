@@ -40,8 +40,7 @@ type Pairing struct {
 	PhoneNoisePub []byte
 	Name          string
 	PushKey       *PushKey
-	// API is the Home Gateway api the phone spoke at its last hello; 0 before it first connects.
-	API int
+	API           int
 }
 
 type Phone struct {
@@ -58,9 +57,7 @@ type Stream interface {
 type Home interface {
 	Pairings() ([]Pairing, error)
 	AddPairing(Pairing) error
-	// PushKey returns the pairing's push key, storing fresh first when the pairing has none.
 	PushKey(phone Phone, fresh PushKey) (PushKey, error)
-	// Serve answers the phone over stream. pushKey is the pairing's, for the phone to open its notes with.
 	Serve(phone Phone, stream Stream, pushKey PushKey)
 	Changed()
 	Logf(format string, args ...any)
@@ -147,7 +144,6 @@ func (l *Link) Status() Status {
 	return l.status
 }
 
-// NextConnect closes on the link's next connect. Take it before a Push, so a connect between the two is not missed.
 func (l *Link) NextConnect() <-chan struct{} {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -232,7 +228,6 @@ func (l *Link) NewPairingCode(profileID, profileName string, holder any) (Pairin
 	return *pairingCode, nil
 }
 
-// OldPhoneApps names the pairings whose phone last tried a handshake from an attn app too old for the post-quantum handshake.
 func (l *Link) OldPhoneApps() map[Phone]bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -835,7 +830,6 @@ func (l *Link) findPairing(phoneID, profileID string) (Pairing, error) {
 	return Pairing{}, fmt.Errorf("phone %s has no pairing with profile %q on this home; it was revoked or never paired", phoneID, profileID)
 }
 
-// The first transport message is the first proof that a pairing phone holds the secret.
 func (d *phoneConn) acceptFirstMessage(ciphertext []byte) error {
 	plaintext, err := d.answered.transport.open(ciphertext)
 	if err != nil {

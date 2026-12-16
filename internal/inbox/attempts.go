@@ -14,7 +14,6 @@ type Receipt struct {
 	Detail      string
 }
 
-// Due returns the next attempt time while an address has an outstanding attempt.
 func Due(last, now time.Time) time.Time {
 	if last.IsZero() || !now.Before(last.Add(AttemptDelay)) {
 		return now

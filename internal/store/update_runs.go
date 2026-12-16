@@ -90,7 +90,6 @@ func (s *Store) FinishUpdateRun(id, phase, outcome string, now time.Time) error 
 	return err
 }
 
-// LatestUpdateRun returns nil when no update has ever run.
 func (s *Store) LatestUpdateRun() (*UpdateRun, error) {
 	var run UpdateRun
 	var created, finished string

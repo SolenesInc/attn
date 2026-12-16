@@ -15,8 +15,6 @@ const ModelCallSpareExpiryTimer stepclock.Name = "model-call-spare-expiry"
 // The user's "several hours" (plot s-jhntry, D4): a constant, not a setting.
 const modelCallsInUseFor = 4 * time.Hour
 
-// modelCallSpare is the one owner of the spare: one harness process started
-// ahead of any model call while model calls are in use.
 type modelCallSpare struct {
 	mu      sync.Mutex
 	ready   *readySpare
@@ -36,8 +34,6 @@ func (r *readySpare) Answer(ctx context.Context, request harness.OneShotRequest)
 
 func (r *readySpare) Close() { r.spare.Close() }
 
-// used records that model calls are in use now: the user was present or a
-// call arrived. It keeps or starts the spare and moves its expiry.
 func (s *modelCallSpare) used(d *Daemon) {
 	s.mu.Lock()
 	s.lastUse = d.clock.Now()
@@ -55,7 +51,6 @@ func (s *modelCallSpare) used(d *Daemon) {
 	}
 }
 
-// take hands the ready spare for harness to one call and starts the next.
 func (s *modelCallSpare) take(d *Daemon, harness string) *readySpare {
 	s.mu.Lock()
 	taken := s.ready
@@ -72,9 +67,6 @@ func (s *modelCallSpare) take(d *Daemon, harness string) *readySpare {
 	return taken
 }
 
-// checkModelCallSpare keeps one spare for the default harness while headless
-// tasks are on, the harness can start ahead, a sender is paired and model
-// calls are in use, and ends it otherwise.
 func (d *Daemon) checkModelCallSpare() {
 	s := &d.modelCallSpare
 	s.mu.Lock()

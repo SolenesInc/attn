@@ -8,9 +8,6 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-// Plain is line, one line of an ask such as its subject, as its words read with their inline
-// markdown taken off. A line that reads as anything but one paragraph is returned as written, as
-// the apps show it.
 func Plain(line string) string {
 	source := []byte(line)
 	document := imageMarkdown.Parse(text.NewReader(source))

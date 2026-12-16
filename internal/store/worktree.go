@@ -70,8 +70,6 @@ type Worktree struct {
 	Setup WorktreeSetup `json:"-"`
 }
 
-// WorktreeSetup names the plugins that set a worktree up when attn made it. Known is false for a
-// worktree attn only observed, or made before it recorded this.
 type WorktreeSetup struct {
 	Known   bool
 	Plugins []string

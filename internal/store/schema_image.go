@@ -261,8 +261,6 @@ func backup(src, dst *sql.DB) error {
 	})
 }
 
-// stampIdentity gives a copy of the image what the image leaves to each database: its Default profile's and
-// machine's ids, its times, and its Home's arrangement, which follows profiles.HomeTree in whichever build made it.
 func stampIdentity(db *sql.DB, profileID, machineID, machineName string, now time.Time, homeTree string) error {
 	tx, err := db.Begin()
 	if err != nil {

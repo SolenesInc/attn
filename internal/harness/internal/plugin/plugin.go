@@ -1,4 +1,3 @@
-// Package plugin is the harness of every agent a plugin registers with attn.
 package plugin
 
 import (
@@ -22,7 +21,6 @@ const deliverTimeout = 15 * time.Second
 // Full header scans: 91 real files <=125ms; 10,000 synthetic files across two directories <=7.3s.
 const resumeAvailabilityTimeout = 10 * time.Second
 
-// Source is the plugin harnesses: one for each agent a connected plugin registered.
 type Source struct {
 	host    harness.Host
 	plugins harness.PluginHost
@@ -32,7 +30,6 @@ func New(host harness.Host, plugins harness.PluginHost) *Source {
 	return &Source{host: host, plugins: plugins}
 }
 
-// Harnesses are the harnesses of the registered agents.
 func (s *Source) Harnesses() []harness.Harness {
 	registered := s.plugins.Drivers()
 	all := make([]harness.Harness, 0, len(registered))
@@ -42,7 +39,6 @@ func (s *Source) Harnesses() []harness.Harness {
 	return all
 }
 
-// Unconnected is the harness of an agent no connected plugin registers.
 func (s *Source) Unconnected(id harness.ID) harness.Harness {
 	return s.record(harness.PluginDriver{Agent: id})
 }
@@ -56,7 +52,6 @@ func (s *Source) harness(reg harness.PluginDriver) Harness {
 	return Harness{src: s, reg: reg}
 }
 
-// Harness is the terminal adapter of one agent a plugin registered.
 type Harness struct {
 	src *Source
 	reg harness.PluginDriver
@@ -226,7 +221,6 @@ func (Harness) Terminal(harness.TerminalID, harness.TerminalEvent) {}
 
 func (Harness) End(context.Context, harness.Ending) {}
 
-// RunEnded tells the plugin the run ended, addressing it by the terminal the driver launched it in.
 func (h Harness) RunEnded(e harness.RunEnd) {
 	plugin, terminal, run := e.Owner, e.Terminal, e.Run
 	host := h.src.host

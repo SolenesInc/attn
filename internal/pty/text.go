@@ -46,7 +46,6 @@ type WaitBlockResult struct {
 	ExitCode *int       `json:"exit_code,omitempty"`
 }
 
-// TextLine is a typed line that ended: its status is the status of its last statement.
 type TextLine struct {
 	ID         uint64  `json:"id"`
 	ExitCode   *int32  `json:"exit_code,omitempty"`

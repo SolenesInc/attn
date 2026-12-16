@@ -113,8 +113,6 @@ func updateRunSummary(run *protocol.UpdateRun) string {
 	return string(run.Phase) + ", log at " + run.LogPath
 }
 
-// updateRowLine is one machine of a run: its role, name and state, then the build it runs, and for a failure
-// the reason, its cause and the one action.
 func updateRowLine(row protocol.UpdateOutpostProgress) string {
 	role := "outpost"
 	switch protocol.Deref(row.Role) {
@@ -169,8 +167,6 @@ func runUpdateStart() {
 	os.Exit(followUpdateRun(c, *run, os.Stdout))
 }
 
-// followUpdateRun prints the run's phase and rows as they change, across the
-// daemon's restart, and returns the exit code of how the run ended.
 func followUpdateRun(c *client.Client, run protocol.UpdateRun, w io.Writer) int {
 	shown := map[string]string{}
 	show := func(key, line string) {

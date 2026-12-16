@@ -18,8 +18,6 @@ type GrepHit struct {
 	Text string
 }
 
-// ListFiles names the files of the working tree: tracked, and untracked ones
-// git does not ignore.
 func (c *Client) ListFiles(ctx context.Context, root string) ([]string, error) {
 	out, err := c.outputWithEnv(ctx, OpMetadata, root, nil, nil, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	if err != nil {
@@ -28,8 +26,6 @@ func (c *Client) ListFiles(ctx context.Context, root string) ([]string, error) {
 	return splitNUL(out), nil
 }
 
-// ListFilesMatching names the working tree's files that match any of globs,
-// git pathspec globs such as "**/BUILD.bazel", relative to root.
 func (c *Client) ListFilesMatching(ctx context.Context, root string, globs []string) ([]string, error) {
 	args := []string{"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}
 	for _, glob := range globs {
@@ -42,17 +38,12 @@ func (c *Client) ListFilesMatching(ctx context.Context, root string, globs []str
 	return splitNUL(out), nil
 }
 
-// GrepResult holds the first hits of a search, at most perFile in each file.
-// Crowded names the files that had more, and More says the search stopped at
-// its limit before reading every match.
 type GrepResult struct {
 	Hits    []GrepHit
 	Crowded []string
 	More    bool
 }
 
-// Grep finds query as fixed text, ignoring case, in the working tree's text
-// files. It stops git once limit hits are kept.
 func (c *Client) Grep(ctx context.Context, root, query string, perFile, limit, lineBytes int) (GrepResult, error) {
 	var result GrepResult
 	inFile := map[string]int{}

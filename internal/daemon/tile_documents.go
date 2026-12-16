@@ -27,8 +27,6 @@ import (
 	"github.com/victorarias/attn/internal/viewlang"
 )
 
-// documentKinds says which kinds of document a tile reads as more than
-// markdown and a review, by the experimental settings that are on.
 type documentKinds struct {
 	view    bool
 	scripts bool
@@ -45,9 +43,6 @@ type watchedTileDocument struct {
 	version int
 }
 
-// watchShown follows the files a document shows besides itself, a review
-// document's stops or a view's data files, so their changes reach the tile as
-// a new version of the document.
 func (doc *watchedTileDocument) watchShown(path string, kinds documentKinds, now time.Time) {
 	doc.kinds, doc.shown = kinds, nil
 	content, err := readMarkdownFile(path)
@@ -93,8 +88,6 @@ func newTileDocumentWatch() tileDocumentWatch {
 	return tileDocumentWatch{watched: map[string]*watchedTileDocument{}, wake: make(chan struct{}, 1)}
 }
 
-// unwatchTileDocuments lets go of what the documents at paths held while the
-// home watched them: their language servers and their view's commands.
 func (d *Daemon) unwatchTileDocuments(paths []string) {
 	for _, path := range paths {
 		d.releaseCodeNavigation(path)
@@ -209,8 +202,6 @@ func (w *tileDocumentWatch) bumpWritten(filePath, text, hexHash string, kinds do
 	return doc.version, nil
 }
 
-// bump gives each watched document of paths a new version, so its tile reads
-// it again.
 func (w *tileDocumentWatch) bump(paths []string) []protocol.TileDocumentVersion {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -225,7 +216,6 @@ func (w *tileDocumentWatch) bump(paths []string) []protocol.TileDocumentVersion 
 	return changed
 }
 
-// bumpAll marks every watched document changed.
 func (w *tileDocumentWatch) bumpAll() []protocol.TileDocumentVersion {
 	w.mu.Lock()
 	paths := make([]string, 0, len(w.watched))

@@ -24,7 +24,6 @@ const (
 	homeIDFile   = "cloud_home_id"
 )
 
-// Identity is the home's standing with Attn Cloud. Its keys are created once and never replaced: a new key would orphan every pairing.
 type Identity struct {
 	dir      string
 	SignKey  ed25519.PrivateKey
@@ -94,7 +93,6 @@ type registration struct {
 	HomeSignPub string `json:"home_sign_pub"`
 }
 
-// HomeID is the id Attn Cloud gave this signing key; an id saved for another key does not count.
 func (id Identity) HomeID() string {
 	data, err := os.ReadFile(filepath.Join(id.dir, homeIDFile))
 	if err != nil {

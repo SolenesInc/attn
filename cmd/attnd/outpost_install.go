@@ -91,8 +91,6 @@ func switchOutpostBinaries(args []string) error {
 	return nil
 }
 
-// checkedOutpostInstall returns the paths it parsed even when a check fails,
-// so the caller can remove what was sent.
 func checkedOutpostInstall(name string, args []string) (outpostInstall, error) {
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	size := flags.Int64("size", 0, "Expected binary size")
@@ -158,8 +156,6 @@ func checkedOutpostInstall(name string, args []string) (outpostInstall, error) {
 	return install, nil
 }
 
-// recordBuildSource names the pushing machine as the holder of a source build's source, so this home asks it for
-// the binaries of other platforms. A release has none to ask for: each machine downloads its own.
 func recordBuildSource(install outpostInstall) error {
 	if buildinfo.Channel != "source" {
 		return outpostbuild.ForgetSource(config.DataDir())
@@ -176,7 +172,6 @@ func runOutpostCachePut() {
 	}
 }
 
-// putOutpostCache receives one binary of a build for an outpost platform into this home's outpost build cache.
 func putOutpostCache(args []string, input io.Reader) error {
 	flags := flag.NewFlagSet("_outpost-cache-put", flag.ContinueOnError)
 	build := flags.String("build", "", "Build JSON")

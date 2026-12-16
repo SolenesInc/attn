@@ -254,7 +254,6 @@ func (e *UsageExtractor) extractCodexUsage(line []byte, sourceKey string) (Token
 	if payload.Type == "thread_settings_applied" && payload.ThreadSettings != nil {
 		tier := payload.ThreadSettings.ServiceTier
 		e.codexFastMode = tier == "priority" || tier == "fast"
-		// Codex can persist the turn's settings immediately after its turn_context.
 		if !e.codexUsageStarted {
 			e.codexTurnFastMode = e.codexFastMode
 		}

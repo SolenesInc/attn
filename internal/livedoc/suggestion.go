@@ -21,9 +21,6 @@ const (
 	SuggestionInsertAfter SuggestionMode = "insert-after"
 )
 
-// Suggestion proposes text for the range [Start, End), which held Asked when it was asked for.
-// Edit names the edit it becomes on accept, written by Author; Action and Ask are what was asked
-// for, and Error why a failed suggestion has no alternatives.
 type Suggestion struct {
 	ID           string          `json:"id"`
 	Edit         string          `json:"edit"`
@@ -40,7 +37,6 @@ type Suggestion struct {
 	Mode         SuggestionMode  `json:"mode"`
 }
 
-// Suggest adds s, or replaces the suggestion with its id. Its range must fit the text.
 func (d *Document) Suggest(s Suggestion) error {
 	if s.ID == "" || s.Edit == "" {
 		return fmt.Errorf("a suggestion needs an id and an edit")
@@ -57,7 +53,6 @@ func (d *Document) Suggest(s Suggestion) error {
 	return nil
 }
 
-// Dismiss drops the suggestion with id, if there is one.
 func (d *Document) Dismiss(id string) {
 	d.Suggestions = slices.DeleteFunc(slices.Clone(d.Suggestions), func(s Suggestion) bool { return s.ID == id })
 	if len(d.Suggestions) == 0 {
@@ -65,7 +60,6 @@ func (d *Document) Dismiss(id string) {
 	}
 }
 
-// Suggestion answers the suggestion with id.
 func (d *Document) Suggestion(id string) (Suggestion, bool) {
 	i := slices.IndexFunc(d.Suggestions, func(s Suggestion) bool { return s.ID == id })
 	if i < 0 {
@@ -74,7 +68,6 @@ func (d *Document) Suggestion(id string) (Suggestion, bool) {
 	return d.Suggestions[i], true
 }
 
-// Through moves s through splices made after it was asked, as the document moves its suggestions.
 func (s Suggestion) Through(splices []Splice) Suggestion {
 	for _, sp := range splices {
 		s = s.through(sp)

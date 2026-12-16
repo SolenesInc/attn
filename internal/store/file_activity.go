@@ -30,13 +30,11 @@ func sourceWeight(source string) float64 {
 	return 1
 }
 
-// HostPath is a path on the machine whose id is Host.
 type HostPath struct {
 	Host string
 	Path string
 }
 
-// FileActivity is one open or edit of a file, on the machine whose id is Host, scoped to ProfileID.
 type FileActivity struct {
 	ProfileID string
 	Host      string
@@ -46,14 +44,10 @@ type FileActivity struct {
 	At        time.Time
 }
 
-// RecordFileActivity counts the activity as a new use of the file.
 func (s *Store) RecordFileActivity(activity FileActivity) {
 	s.recordFileActivity(activity, false)
 }
 
-// CatchUpFileActivity records activity reported again after a gap, counting it
-// only when it is newer than what the file already holds, so activity already
-// recorded before the gap is not counted twice.
 func (s *Store) CatchUpFileActivity(activity FileActivity) {
 	s.recordFileActivity(activity, true)
 }
@@ -114,8 +108,6 @@ func halved(age, halfLife time.Duration) float64 {
 	return math.Exp2(-max(age, 0).Seconds() / halfLife.Seconds())
 }
 
-// GetRecentFiles ranks every machine's files best first for profileID, or across
-// all profiles when profileID is empty.
 func (s *Store) GetRecentFiles(profileID string) []protocol.FileActivity {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -209,8 +201,6 @@ func (s *Store) GetRecentFiles(profileID string) []protocol.FileActivity {
 	return best
 }
 
-// DeleteFileActivity forgets the paths on the machine named by host, empty for
-// the home.
 func (s *Store) DeleteFileActivity(host string, paths ...string) {
 	if len(paths) == 0 {
 		return

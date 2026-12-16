@@ -1,6 +1,3 @@
-// Package cloudrelaytest checks a Cloud Relay against docs/internal/cloud-relay-contract.md through its public HTTP and WebSocket
-// boundary. It keeps its own copy of the contract's numbers and strings, so a change to attn's clients or stand-in
-// Cloud Relay fails here instead of moving the contract with it.
 package cloudrelaytest
 
 import (
@@ -55,7 +52,6 @@ const (
 // replyWait is a tripwire for a Cloud Relay that never answers. A local Cloud Relay answers in milliseconds.
 const replyWait = 30 * time.Second
 
-// Run drives the Cloud Relay at baseURL through the contract. Run it against a fresh Cloud Relay of your own, because it uses up the day's new homes.
 func Run(t *testing.T, baseURL string) {
 	r := cloudRelay{base: strings.TrimRight(baseURL, "/")}
 	t.Run("version", r.version)
@@ -351,7 +347,6 @@ type pairing struct {
 	Until     int64  `json:"until"`
 }
 
-// newToken returns a relay token, which is 32 opaque bytes to a Cloud Relay, and the pairing that accepts it until the given time.
 func newToken(t *testing.T, until int64) ([]byte, pairing) {
 	t.Helper()
 	token := make([]byte, 32)
@@ -395,7 +390,6 @@ func (r cloudRelay) dialDevice(t *testing.T, h *home, k key) *socket {
 	return r.dial(t, "device", "/v1/homes/"+h.id+"/device?device_sign_pub="+k.pub)
 }
 
-// answerChallenge reads the device's challenge and sends its auth frame: the signature, then the token when there is one.
 func (s *socket) answerChallenge(h *home, k key, token []byte) {
 	s.t.Helper()
 	nonce := s.expect(challenge)
@@ -405,7 +399,6 @@ func (s *socket) answerChallenge(h *home, k key, token []byte) {
 	s.send(auth, 0, append(ed25519.Sign(k.private, append([]byte("attn-cloud/v1 auth device\n"+h.id+"\n"), nonce.payload...)), token...))
 }
 
-// connectDevice leaves the socket after ready, with the presence frame that follows it unread.
 func (r cloudRelay) connectDevice(t *testing.T, h *home, k key) (*socket, uint32) {
 	t.Helper()
 	return r.connectWithToken(t, h, k, nil)
@@ -422,7 +415,6 @@ func (r cloudRelay) connectWithToken(t *testing.T, h *home, k key, token []byte)
 	return s, got.connID
 }
 
-// pairedDevice connects an allowed device to a connected home, with both sockets' opening frames read.
 func (r cloudRelay) pairedDevice(t *testing.T, h *home) (*socket, key, uint32) {
 	t.Helper()
 	k := newKey(t)
@@ -626,7 +618,6 @@ func (r cloudRelay) relayToken(t *testing.T) {
 	far := time.Now().Add(time.Hour).UnixMilli()
 	past := time.Now().Add(-time.Hour).UnixMilli()
 
-	// expectRefused checks the socket's close, then that the home heard nothing of it: the next open must be this other device's.
 	expectRefused := func(t *testing.T, h *home, s *socket, code int, reason string) {
 		t.Helper()
 		s.expectClosed(code, reason)

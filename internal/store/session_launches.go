@@ -11,14 +11,11 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// SessionLaunch is a session's start from placement until its terminal starts: the
-// request that resume and retry run again, and the steps in run order.
 type SessionLaunch struct {
 	Request json.RawMessage
 	Steps   []protocol.LaunchStep
 }
 
-// AddWithLaunchUnlessTeardown stores a session and its launch in one write, so no reader sees the session without it.
 func (s *Store) AddWithLaunchUnlessTeardown(session *protocol.Session, userLabel string, launch SessionLaunch, facts ...BusEvent) error {
 	steps, err := json.Marshal(launch.Steps)
 	if err != nil {
@@ -68,7 +65,6 @@ func (s *Store) SessionLaunch(id protocol.SessionID) (SessionLaunch, bool) {
 	return launch, true
 }
 
-// SessionLaunches returns every launch, by session, for a broadcast of many sessions.
 func (s *Store) SessionLaunches() map[protocol.SessionID]SessionLaunch {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -132,7 +128,6 @@ func (s *Store) SetLaunchStep(id protocol.SessionID, index int, step protocol.La
 	return tx.Commit()
 }
 
-// SetLaunchRequest replaces what a launch runs again, as its steps record what they found.
 func (s *Store) SetLaunchRequest(id protocol.SessionID, request json.RawMessage) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -184,7 +179,6 @@ func (s *Store) RemoveSessionLaunch(id protocol.SessionID, facts ...BusEvent) (b
 	return n > 0, nil
 }
 
-// UnfinishedLaunches returns the open sessions that have a launch, oldest first.
 func (s *Store) UnfinishedLaunches() []protocol.SessionID {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

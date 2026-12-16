@@ -93,10 +93,8 @@ const (
 	defaultParkedAfter          = 30 * time.Minute
 )
 
-// Shell is the signals of a shell session, which runs no harness.
 var Shell = harness.Signals{Heartbeat: 2500 * time.Millisecond, ReviewerDwell: 60 * time.Second}
 
-// Unregistered is the signals of a session whose harness has not registered, such as a plugin's before it connects.
 var Unregistered = harness.Signals{Heartbeat: 500 * time.Millisecond, ReviewerDwell: 60 * time.Second}
 
 func PolicyFor(signals harness.Signals) Policy {

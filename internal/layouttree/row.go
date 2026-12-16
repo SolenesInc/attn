@@ -244,10 +244,6 @@ type stacked struct {
 	height float64
 }
 
-// MoveInStack trades leafID's place with the tile above it, or below it when down, in its
-// column. Every tile keeps its height: the column's splits are laid again as one chain, with
-// the column's split ids, automatic while none of them was set by hand and locked to each
-// height otherwise. The column's wanted width stays on whichever tile ends up first.
 func MoveInStack(tree Node, leafID string, down bool) (Node, bool) {
 	at, ok := ColumnOf(tree, leafID)
 	if !ok {

@@ -91,7 +91,6 @@ func tooLargeAsk(full homegateway.HomeGatewayAsk, size int) homegateway.HomeGate
 	return out
 }
 
-// homeGatewayAsk is wire as a phone reads it; machines names each machine by its wire host, "" for this daemon's own.
 func homeGatewayAsk(wire protocol.Ask, machines map[string]string, api int) homegateway.HomeGatewayAsk {
 	out := homegateway.HomeGatewayAsk{
 		ID:         wire.ID,

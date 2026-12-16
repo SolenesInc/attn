@@ -141,7 +141,6 @@ func (d *Daemon) commitCrewMember(schema docstore.CollectionSchema, member crew.
 	sideFacts := make([]store.BusEvent, 0, 1+len(extra))
 	sideFacts = append(sideFacts, busFact(FactCrewUpdated, member.ID))
 	sideFacts = append(sideFacts, extra...)
-	// A member's binding decides which session its seed roles reach, so it changes under the role lock.
 	d.lockGardenRoles()
 	write := store.DocumentWrite{Schema: schema, ID: member.ID, Body: body, Expected: &expected}
 	var written store.DocumentWriteResult
@@ -406,7 +405,6 @@ func (d *Daemon) releaseCrewBinding(memberID string, sessionID protocol.SessionI
 }
 
 func (d *Daemon) releaseExitedCrewBinding(sessionID protocol.SessionID) {
-	// Sessions a stopping daemon kills come back recoverable; the next daemon releases and reports them.
 	if d.stopping() {
 		return
 	}

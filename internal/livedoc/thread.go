@@ -12,8 +12,6 @@ const (
 	ThreadKindQuestion = "question"
 )
 
-// ThreadMessage is one message inside an anchored two-way document thread.
-// Pending marks user-authored collab messages queued locally on the daemon until flushed in a batch.
 type ThreadMessage struct {
 	ID        string    `json:"id"`
 	Author    Author    `json:"author"`
@@ -22,8 +20,6 @@ type ThreadMessage struct {
 	Pending   bool      `json:"pending,omitempty"`
 }
 
-// Thread is a two-way discussion anchored to byte range [Start, End) of Document.Text.
-// An empty Quote with Start == 0 and End == 0 denotes an overall document thread.
 type Thread struct {
 	ID       string          `json:"id"`
 	Start    int             `json:"start"`
@@ -35,7 +31,6 @@ type Thread struct {
 	Messages []ThreadMessage `json:"messages"`
 }
 
-// Collab describes the active collaboration roster and agent edit policy on a live document.
 type Collab struct {
 	Active        bool     `json:"active"`
 	ProfileID     string   `json:"profile_id,omitempty"`
@@ -43,7 +38,6 @@ type Collab struct {
 	Policy        string   `json:"policy,omitempty"`
 }
 
-// OpenThread adds t, or replaces an existing thread with the same id.
 func (d *Document) OpenThread(t Thread) error {
 	if t.ID == "" {
 		return fmt.Errorf("a thread needs an id")
@@ -67,7 +61,6 @@ func (d *Document) OpenThread(t Thread) error {
 	return nil
 }
 
-// ReplyThread appends msg to threadID (idempotent on msg.ID) and resolves the thread when resolve is true.
 func (d *Document) ReplyThread(threadID string, msg ThreadMessage, resolve bool) error {
 	i := slices.IndexFunc(d.Threads, func(t Thread) bool { return t.ID == threadID })
 	if i < 0 {
@@ -89,7 +82,6 @@ func (d *Document) ReplyThread(threadID string, msg ThreadMessage, resolve bool)
 	return nil
 }
 
-// ResolveThread sets threadID's resolved status.
 func (d *Document) ResolveThread(threadID string, resolved bool) error {
 	i := slices.IndexFunc(d.Threads, func(t Thread) bool { return t.ID == threadID })
 	if i < 0 {
@@ -101,8 +93,6 @@ func (d *Document) ResolveThread(threadID string, resolved bool) error {
 	return nil
 }
 
-// PublishThreadDrafts clears Pending on pending messages matching messageIDs when provided, or
-// matching threadIDs when provided, or across every thread when both are empty.
 func (d *Document) PublishThreadDrafts(threadIDs, messageIDs []string) {
 	if len(d.Threads) == 0 {
 		return
@@ -149,8 +139,6 @@ func threadsThroughSplices(threads []Thread, text string, splices []Splice) []Th
 	return out
 }
 
-// Through shifts t's anchor over splices that yielded text, re-anchoring unresolved threads to a
-// unique occurrence of Quote when damaged or already orphaned.
 func (t Thread) Through(text string, splices []Splice) Thread {
 	if t.Quote == "" {
 		t.Start, t.End, t.Orphan = 0, 0, false
@@ -194,8 +182,6 @@ func (t Thread) Through(text string, splices []Splice) Thread {
 	return t
 }
 
-// FitAnchor ensures t fits within text at rune boundaries and matches Quote when anchored,
-// re-anchoring to a unique match or marking the thread orphaned if the span drifted.
 func (t Thread) FitAnchor(text string) Thread {
 	if t.Quote == "" {
 		t.Start, t.End, t.Orphan = 0, 0, false

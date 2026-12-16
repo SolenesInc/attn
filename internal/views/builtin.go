@@ -9,8 +9,6 @@ import (
 //go:embed builtin
 var builtInFiles embed.FS
 
-// Shipped is what attn ships as its view name: the view file, and the files in
-// the folder of the same name beside it.
 func Shipped(name string) (Files, bool) {
 	if !BuiltIn(name) {
 		return nil, false

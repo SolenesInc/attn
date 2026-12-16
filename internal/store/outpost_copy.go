@@ -31,7 +31,6 @@ type outboxEntry struct {
 	key   string
 }
 
-// OutboxChanged closes when a copy change for any outpost is next written.
 func (s *Store) OutboxChanged() <-chan struct{} {
 	return s.writes.outbox.wait()
 }
@@ -284,16 +283,12 @@ func (s *Store) copyEndsAnalyticsGenerationLocked(settings []protocol.CopyRow, h
 	})
 }
 
-// StartCopyOrder begins a new bridge from home. Its rows are compared only with each other, because restoring
-// home's database moves its sequence back.
 func (s *Store) StartCopyOrder() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.copiedSessionSeq = make(map[string]int)
 }
 
-// DropCopyNotFrom forgets every row copied here from a home other than home, and every closed copied row,
-// so the terminals they bound are pruned. An empty home drops every copy.
 func (s *Store) DropCopyNotFrom(home string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -342,7 +337,6 @@ func (s *Store) DropCopyNotFrom(home string) error {
 	return nil
 }
 
-// AdoptCopySource stores the copies held under the daemon id from as copies of the home with id to.
 func (s *Store) AdoptCopySource(from, to string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -506,8 +500,6 @@ func (s *Store) RequeueOutpostCopy(host string) error {
 	return nil
 }
 
-// SessionHost names the outpost a session runs on, whether this daemon holds the session as a copy
-// from its home, and whether the session has a record here (open or closed).
 func (s *Store) SessionHost(id protocol.SessionID) (host string, copied, known bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

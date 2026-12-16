@@ -15,16 +15,12 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// LaunchDesktopSetting names an existing desktop, Own for a lazy own launch desktop, or with
-// DesktopName a new desktop to create; a numbered DesktopID then gives the new desktop that ⌘ slot.
 type LaunchDesktopSetting struct {
 	DesktopID   string
 	DesktopName string
 	Own         bool
 }
 
-// LaunchDesktopItem is a crew member or automation and the desktop it starts on. DesktopID is
-// empty only before FinishPendingProfileMigration gives an upgraded home's item its own desktop.
 type LaunchDesktopItem struct {
 	Kind        string
 	ID          string
@@ -64,7 +60,6 @@ func launchDesktopLabel(name string, slot int) string {
 	return name + " (no ⌘ number)"
 }
 
-// LaunchDesktopLabel names a desktop the way launch settings show it.
 func (s *Store) LaunchDesktopLabel(desktopID string) (string, error) {
 	var label string
 	err := s.profilesTx(func(tx *sql.Tx, _ string) error {
@@ -186,9 +181,6 @@ func saveLaunchSetting(tx *sql.Tx, now string, kind, id string, setting LaunchDe
 	return err
 }
 
-// startOnOwnDesktop gives a new item its own unslotted launch desktop binding, created lazily on
-// first launch. Before an upgraded home's migration finishes, FinishPendingProfileMigration does
-// it instead.
 func startOnOwnDesktop(tx *sql.Tx, kind, id string) error {
 	var reviewed bool
 	if err := tx.QueryRow(`SELECT launch_review_complete FROM profile_migration WHERE id = 1`).Scan(&reviewed); err != nil || !reviewed {
@@ -393,8 +385,6 @@ func rebindLaunchDesktop(tx *sql.Tx, written *documentWrites, oldID, newID strin
 	return err
 }
 
-// loadOrCreateNumberedDesktop loads a desktop, creating a missing numbered one
-// on its shortcut slot; any other missing desktop is not found.
 func loadOrCreateNumberedDesktop(tx *sql.Tx, now, profileID, id string) (profiles.Desktop, bool, error) {
 	desktop, err := loadDesktop(tx, id)
 	if !profiles.IsNotFound(err) || !profiles.IsNumberedDesktopID(profileID, id) {
@@ -592,9 +582,6 @@ func removableDesktopCondition(tx *sql.Tx) (string, error) {
 	return removableDesktop + ` AND kind = 'desktop'`, nil
 }
 
-// stampEmptyDesktops records when each removable desktop (unnamed and untied, or an ephemeral own
-// launch desktop) became empty and not current; true when one just did. It reads first so a
-// read-only profiles transaction never takes SQLite's write lock.
 func stampEmptyDesktops(tx *sql.Tx, now string) (bool, error) {
 	removable, err := removableDesktopCondition(tx)
 	if err != nil {
@@ -615,12 +602,10 @@ func stampEmptyDesktops(tx *sql.Tx, now string) (bool, error) {
 	return count > 0, err
 }
 
-// OnEmptyDesktop tells fn when a removable desktop just became empty and not current.
 func (s *Store) OnEmptyDesktop(fn func(emptiedAt time.Time)) {
 	s.emptyDesktop = fn
 }
 
-// TerminalBinding survives placement changes until its session closes.
 type TerminalBinding struct {
 	TerminalID protocol.TerminalID
 	SessionID  protocol.SessionID
@@ -630,8 +615,6 @@ type TerminalBinding struct {
 	ChatSignIn protocol.ChatSignInPlace
 }
 
-// OnTerminalBindings hands fn every binding after each commit that can change them, under the store
-// lock, so the registry it feeds never sees two commits out of order.
 func (s *Store) OnTerminalBindings(fn func([]TerminalBinding)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -674,8 +657,6 @@ func (s *Store) announceEmptyDesktop(emptiedAt time.Time) {
 	}
 }
 
-// RemoveEmptyDesktops deletes removable desktops empty and not current for at least grace. It names their
-// profiles and when the next remaining one is due, zero when none is.
 func (s *Store) RemoveEmptyDesktops(grace time.Duration) ([]string, time.Time, error) {
 	var profileIDs []string
 	var next time.Time
@@ -712,7 +693,6 @@ func (s *Store) RemoveEmptyDesktops(grace time.Duration) ([]string, time.Time, e
 	return profileIDs, next, err
 }
 
-// appendLaunchDesktopFacts refreshes the items that start on desktopID, whose labels name it.
 func appendLaunchDesktopFacts(tx *sql.Tx, desktopID string) error {
 	rows, err := tx.Query(`SELECT kind,item_id FROM launch_desktops WHERE desktop_id = ?`, desktopID)
 	if err != nil {
@@ -748,7 +728,6 @@ func bindTerminalTx(tx *sql.Tx, terminal protocol.TerminalID, session protocol.S
 	return err
 }
 
-// PlaceInAsk makes the open ask askID the place of session's terminal, with no pane; ErrAskNotOpen when it is not open.
 func (s *Store) PlaceInAsk(session protocol.SessionID, terminal protocol.TerminalID, askID string) error {
 	return s.profilesTx(func(tx *sql.Tx, _ string) error {
 		return expectOpenAsk(tx.Exec(`INSERT INTO terminal_bindings (terminal_id, session_id, ask_id)
@@ -757,7 +736,6 @@ func (s *Store) PlaceInAsk(session protocol.SessionID, terminal protocol.Termina
 	})
 }
 
-// PlaceInMoveCheck makes the failed home move check named check the place of session's terminal, with no pane.
 func (s *Store) PlaceInMoveCheck(session protocol.SessionID, terminal protocol.TerminalID, check string) error {
 	return s.profilesTx(func(tx *sql.Tx, _ string) error {
 		_, err := tx.Exec(`INSERT INTO terminal_bindings (terminal_id, session_id, move_check) VALUES (?, ?, ?)
@@ -766,7 +744,6 @@ func (s *Store) PlaceInMoveCheck(session protocol.SessionID, terminal protocol.T
 	})
 }
 
-// PlaceInChatSignIn makes the chat sign-in signIn, on session's machine, the place of session's terminal, with no pane.
 func (s *Store) PlaceInChatSignIn(session protocol.SessionID, terminal protocol.TerminalID, signIn protocol.ChatSignInPlace) error {
 	return s.profilesTx(func(tx *sql.Tx, _ string) error {
 		_, err := tx.Exec(`INSERT INTO terminal_bindings (terminal_id, session_id, chat_sign_in_agent) VALUES (?, ?, ?)
@@ -775,12 +752,10 @@ func (s *Store) PlaceInChatSignIn(session protocol.SessionID, terminal protocol.
 	})
 }
 
-// TerminalsOfMoveChecks lists the terminals that a move check holds on machine host, leaving out the copies an outpost keeps of its home's.
 func (s *Store) TerminalsOfMoveChecks(host string) ([]TerminalBinding, error) {
 	return s.moveCheckTerminals(` AND s.host = ?`, host)
 }
 
-// TerminalsOfAllMoveChecks lists the terminals that a move check holds on any machine, leaving out the copies an outpost keeps of its home's.
 func (s *Store) TerminalsOfAllMoveChecks() ([]TerminalBinding, error) {
 	return s.moveCheckTerminals(``)
 }
@@ -808,7 +783,6 @@ func (s *Store) moveCheckTerminals(onHost string, args ...any) ([]TerminalBindin
 	return bindings, rows.Err()
 }
 
-// TerminalsOfClosedAsks lists the terminals held by an ask that is no longer open, leaving out the copies an outpost keeps of its home's.
 func (s *Store) TerminalsOfClosedAsks() ([]TerminalBinding, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

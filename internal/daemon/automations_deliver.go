@@ -41,7 +41,6 @@ func (d *Daemon) handleAutomationDeliveryError(run *store.AutomationRun, deliver
 	var retryable *retryableAutomationDeliveryError
 	message := strings.ToLower(deliveryErr.Error())
 	diskFull := errors.Is(deliveryErr, syscall.ENOSPC) || store.IsStorageFull(deliveryErr) || strings.Contains(message, "no space left on device") || strings.Contains(message, "database or disk is full")
-	// A delivery cut short by shutdown stays pending, and the next start delivers it again.
 	if !diskFull && d.stopping() {
 		current, err := d.store.GetAutomationRun(run.ID)
 		return current, errors.Join(deliveryErr, err)

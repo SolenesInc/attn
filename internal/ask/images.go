@@ -45,9 +45,6 @@ var imageMarkdown = parser.NewParser(
 	parser.WithParagraphTransformers(append(parser.DefaultParagraphTransformers(), util.Prioritized(tableCells{}, 200))...),
 )
 
-// tableCells splits a GFM table into one paragraph per cell, as the app's renderer does, so no
-// inline span crosses a cell boundary. goldmark's table extension does the same, but importing it
-// runs the init of its HTML renderers on every CLI start.
 type tableCells struct{}
 
 func (tableCells) Transform(paragraph *ast.Paragraph, reader text.Reader, _ parser.Context) {
@@ -127,9 +124,6 @@ func rowCells(line text.Segment, source []byte) []text.Segment {
 	return cells
 }
 
-// ImagePaths lists the local images the ask's parts show, as the app resolves them against
-// baseDir: absolute paths with an image extension, each once, in reading order. It passes over
-// every other image target, as reading an ask stored before ShownImages refused them must.
 func ImagePaths(parts []protocol.AskPart, baseDir string) []string {
 	var paths []string
 	seen := map[string]bool{}
@@ -145,9 +139,6 @@ func ImagePaths(parts []protocol.AskPart, baseDir string) []string {
 	return paths
 }
 
-// ShownImages lists the images of ImagePaths for an ask being opened or amended, and refuses
-// the first image target that the app or the phone cannot show, and any image in a line that
-// reads inline: the subject, a question's first line, a choice's label or note.
 func ShownImages(subject string, parts []protocol.AskPart, baseDir string) ([]string, error) {
 	for _, field := range inlineFields(subject, parts) {
 		if targets := imageTargets(field.text); len(targets) > 0 {
@@ -266,8 +257,6 @@ func htmlImageSources(raw []byte) []imageTarget {
 	}
 }
 
-// ResolveImage resolves an image target, with its markdown escapes and HTML references already decoded, to the
-// absolute local path the app shows, or reports that the target is no local image.
 func ResolveImage(baseDir, target string) (string, bool) {
 	resolved, err := resolveImage(baseDir, target)
 	return resolved, err == nil

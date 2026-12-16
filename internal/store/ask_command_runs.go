@@ -9,8 +9,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// AskCommandRun is one run of an ask's command block in a shell attn opened for it. Host is the machine id of the
-// block's machine, empty for the home's own.
 type AskCommandRun struct {
 	AskID      string
 	Command    int
@@ -26,7 +24,6 @@ type AskCommandRun struct {
 
 const askCommandRunColumns = "ask_id, command, run, session_id, host, state, exit_code, duration_ms, why, started_at"
 
-// StartAskCommandRun keeps a running run of an open ask, numbered after the block's earlier runs.
 func (s *Store) StartAskCommandRun(r AskCommandRun) (AskCommandRun, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -45,8 +42,6 @@ func (s *Store) StartAskCommandRun(r AskCommandRun) (AskCommandRun, error) {
 	return r, err
 }
 
-// EndAskCommandRun records how a running run ended, with the notice that tells the asking agent, when there is one,
-// and facts, in one transaction. A run already ended stays as it was, and reports false.
 func (s *Store) EndAskCommandRun(r AskCommandRun, notice *inbox.Item, at time.Time, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -77,8 +72,6 @@ func (s *Store) EndAskCommandRun(r AskCommandRun, notice *inbox.Item, at time.Ti
 	return true, tx.Commit()
 }
 
-// EndRunningAskCommandRuns marks each run still running that started before a daemon started not ended: no
-// daemon watches it.
 func (s *Store) EndRunningAskCommandRuns(startedBefore time.Time, why string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -90,7 +83,6 @@ func (s *Store) EndRunningAskCommandRuns(startedBefore time.Time, why string) er
 	return err
 }
 
-// AskCommandRuns lists an ask's runs by block, then run.
 func (s *Store) AskCommandRuns(askID string) ([]AskCommandRun, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

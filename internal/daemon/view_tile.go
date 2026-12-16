@@ -180,8 +180,6 @@ func tilePoint(arg, raw string) (protocol.ViewTilePoint, error) {
 	return protocol.ViewTilePoint{X: x, Y: y}, nil
 }
 
-// viewTileApp is the app that shows document on a desktop of profileID, and
-// where.
 func (d *Daemon) viewTileApp(profileID string, document tileDocument) (*wsClient, desktopTileKey, bool) {
 	var apps []*wsClient
 	if d.wsHub != nil {

@@ -55,14 +55,11 @@ var svgAttributes = slices.Concat(svgStyleProperties, []string{
 	"href",
 })
 
-// IconSVG is a member's own drawing: the SVG kept after sanitizing, and the PNG a phone draws.
 type IconSVG struct {
 	SVG string
 	PNG []byte
 }
 
-// ParseIconSVG keeps the parts of raw that draw a picture and nothing that runs or reaches
-// outside it, and rasterizes the result for the phone.
 func ParseIconSVG(raw string) (IconSVG, error) {
 	if len(raw) > MaxIconSVGBytes {
 		return IconSVG{}, fmt.Errorf("the SVG is %d bytes; an icon is at most %d", len(raw), MaxIconSVGBytes)

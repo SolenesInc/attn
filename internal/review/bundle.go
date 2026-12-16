@@ -29,8 +29,6 @@ const MaxBundleBytes = protocol.MaxSocketFrameBytes - 2<<20
 
 var fileStatus = map[byte]string{'A': "added", 'D': "deleted", 'M': "modified", 'R': "renamed", 'C': "copied", 'T': "type_changed"}
 
-// Resolve turns a review document into its bundle. Every problem names its
-// document line and the fix; the parts that resolve are kept.
 func Resolve(ctx context.Context, client *git.Client, document, text string) protocol.ReviewBundle {
 	doc := parse(text)
 	bundle := protocol.ReviewBundle{
@@ -67,8 +65,6 @@ func Resolve(ctx context.Context, client *git.Client, document, text string) pro
 	return bundle
 }
 
-// Repository is the absolute repository a review document names in its
-// frontmatter.
 func Repository(text string) (string, bool) {
 	root, ok := parse(text).meta.get("repository")
 	if !ok || !filepath.IsAbs(root.value) {
@@ -77,9 +73,6 @@ func Repository(text string) (string, bool) {
 	return root.value, true
 }
 
-// StopFiles are the files a document's stops show, absolute, so a watcher can
-// tell when the bundle changes. A document that does not name its repository
-// has none.
 func StopFiles(text string) []string {
 	doc := parse(text)
 	root, ok := doc.meta.get("repository")
@@ -106,10 +99,9 @@ type resolver struct {
 	root       string
 	base, head string
 	headLine   int
-	// Paths at head mapped to their path at base, for files renamed between.
-	basePath map[string]string
-	change   []git.FileChange
-	changeOK bool
+	basePath   map[string]string
+	change     []git.FileChange
+	changeOK   bool
 }
 
 func (r *resolver) readMeta(bundle *protocol.ReviewBundle) {
@@ -158,8 +150,6 @@ func (r *resolver) readMeta(bundle *protocol.ReviewBundle) {
 	}
 }
 
-// basePaths maps the paths at head of files renamed since base to their paths
-// at base. It is the one place that decides where a file was at base.
 func basePaths(ctx context.Context, client *git.Client, root, base, head string) (map[string]string, error) {
 	changes, err := client.TreeChanges(ctx, root, base, head)
 	if err != nil {
@@ -416,8 +406,6 @@ func (r *resolver) files() []protocol.ReviewFile {
 	return files
 }
 
-// checkCoverage asks that every changed file is shown by a stop or listed
-// under Not shown, so the reader knows the review covers the whole change.
 func (r *resolver) checkCoverage() {
 	if !r.changeOK {
 		return
@@ -522,8 +510,6 @@ func (r *resolver) stopShowing(ref stopRef) (stop, bool) {
 	return stop{}, false
 }
 
-// checkFrame names a frame pick the document cannot fill; the reader then
-// opens the review in Brief.
 func (r *resolver) checkFrame(bundle protocol.ReviewBundle) {
 	frame, _ := r.doc.meta.get("frame")
 	switch {

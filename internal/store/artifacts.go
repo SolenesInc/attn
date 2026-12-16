@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// ArtifactOwner is the seed the publishing session tends, or that session when it tends none.
 type ArtifactOwner struct {
 	SeedID    string
 	SessionID string
@@ -42,7 +41,6 @@ type ArtifactVersion struct {
 	PublishedAt time.Time
 }
 
-// ArtifactPublish is one publish: States nil and Width 0 keep the latest version's.
 type ArtifactPublish struct {
 	NewID     string
 	ProfileID string
@@ -122,7 +120,6 @@ func loadArtifact(q querier, where string, args ...any) (Artifact, error) {
 
 const liveArtifactByName = "profile_id = ? AND ifnull(owner_seed_id, '') = ? AND ifnull(owner_session_id, '') = ? AND name = ? AND withdrawn_at_ms IS NULL"
 
-// Artifact returns the artifact with id, withdrawn or not.
 func (s *Store) Artifact(id string) (Artifact, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -132,7 +129,6 @@ func (s *Store) Artifact(id string) (Artifact, error) {
 	return loadArtifact(s.db, "id = ?", id)
 }
 
-// LiveArtifact returns the owner's artifact named name that is not withdrawn.
 func (s *Store) LiveArtifact(profileID string, owner ArtifactOwner, name string) (Artifact, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -142,7 +138,6 @@ func (s *Store) LiveArtifact(profileID string, owner ArtifactOwner, name string)
 	return loadArtifact(s.db, liveArtifactByName, profileID, owner.SeedID, owner.SessionID, name)
 }
 
-// LiveArtifacts lists the profile's artifacts that are not withdrawn, by name.
 func (s *Store) LiveArtifacts(profileID string) ([]Artifact, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -174,9 +169,6 @@ func (s *Store) LiveArtifacts(profileID string) ([]Artifact, error) {
 	return out, nil
 }
 
-// PublishArtifact adds a version to the owner's live artifact named p.Name, creating the artifact with p.NewID when
-// there is none. The same bytes as the latest version add nothing and report unchanged. keep writes the version's
-// bytes under the artifact's id before the version is committed; fact names the change committed with it.
 func (s *Store) PublishArtifact(p ArtifactPublish, keep func(id string) error, fact func(Artifact) BusEvent) (Artifact, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -232,7 +224,6 @@ func (s *Store) PublishArtifact(p ArtifactPublish, keep func(id string) error, f
 	return a, false, tx.Commit()
 }
 
-// WithdrawArtifact marks the artifact withdrawn; its versions stay listed so the caller can remove their bytes.
 func (s *Store) WithdrawArtifact(id string, at time.Time, fact func(Artifact) BusEvent) (Artifact, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

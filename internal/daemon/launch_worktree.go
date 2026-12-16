@@ -16,34 +16,23 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-// launchWorktree is a worktree launch's progress, stored with the launch so a retry or a resume
-// goes on from where the last run stopped: what the repository and worktree steps found, and the
-// hook handlers and providers fixed when the launch started.
 type launchWorktree struct {
-	MainRepo     string `json:"main_repo,omitempty"`
-	StartingFrom string `json:"starting_from,omitempty"`
-	Planned      string `json:"planned,omitempty"`
-	Path         string `json:"path,omitempty"`
-	Branch       string `json:"branch,omitempty"`
-	// BranchMadeAt is the commit the branch started at when this launch made the branch; empty
-	// when the branch was there before.
-	BranchMadeAt  string `json:"branch_made_at,omitempty"`
-	BranchExisted bool   `json:"branch_existed,omitempty"`
-	// Shared is set when the existing branch asked for already had a worktree: the launch starts
-	// in it, and neither makes a worktree nor runs the worktree hooks.
-	Shared bool `json:"shared,omitempty"`
-	// PutBack is set when the worktree came back from the checkout attn saved there, already set
-	// up, so the worktree.after_create hooks do not run on it.
-	PutBack      bool     `json:"put_back,omitempty"`
-	BeforeCreate []string `json:"before_create,omitempty"`
-	Providers    []string `json:"providers,omitempty"`
-	AfterCreate  []string `json:"after_create,omitempty"`
+	MainRepo      string   `json:"main_repo,omitempty"`
+	StartingFrom  string   `json:"starting_from,omitempty"`
+	Planned       string   `json:"planned,omitempty"`
+	Path          string   `json:"path,omitempty"`
+	Branch        string   `json:"branch,omitempty"`
+	BranchMadeAt  string   `json:"branch_made_at,omitempty"`
+	BranchExisted bool     `json:"branch_existed,omitempty"`
+	Shared        bool     `json:"shared,omitempty"`
+	PutBack       bool     `json:"put_back,omitempty"`
+	BeforeCreate  []string `json:"before_create,omitempty"`
+	Providers     []string `json:"providers,omitempty"`
+	AfterCreate   []string `json:"after_create,omitempty"`
 }
 
 const crashLaunchWorktreeMade = "launch-worktree-made-crash"
 
-// newLaunchWorktree fixes the hooks a new worktree launch runs. On an outpost its plugins run its
-// hooks inside the worktree step, because the home cannot list them before it reaches the outpost.
 func (d *Daemon) newLaunchWorktree(req *spawnRequest) *launchWorktree {
 	if req.msg.Worktree == nil {
 		return nil
@@ -66,8 +55,6 @@ func handlerPlugins(handlers []pluginSurfaceHandler) []string {
 	return plugins
 }
 
-// launchWorktreeSteps reads the repository and makes the worktree. A start that names a repository
-// reads it in its repository step, once that step has found or cloned it.
 func (d *Daemon) launchWorktreeSteps(req *spawnRequest) []launchStep {
 	if req.msg.Worktree == nil {
 		return nil
@@ -142,7 +129,6 @@ func (req *spawnRequest) worktreeOwner() *protocol.DelegationWorktreeOwner {
 	return &protocol.DelegationWorktreeOwner{Token: string(req.msg.ID), Recovering: req.policy.resumesLaunch}
 }
 
-// readWorktreeRepository reads the repository a new worktree is made from, on the launch's machine.
 func (d *Daemon) readWorktreeRepository(ctx context.Context, req *spawnRequest) error {
 	if protocol.Deref(req.msg.Host) != "" {
 		return d.readRemoteLaunchRepository(ctx, req)
@@ -191,8 +177,6 @@ func (d *Daemon) readLaunchRepository(ctx context.Context, req *spawnRequest) er
 	return d.recordLaunchProgress(req)
 }
 
-// findBranchWorktree marks the launch shared when the existing branch it checks out already has a
-// worktree, as a second open of the same pull request finds the first one's.
 func (d *Daemon) findBranchWorktree(ctx context.Context, req *spawnRequest) error {
 	branch := req.worktreeRequest().localBranch()
 	entries, err := gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) ([]git.WorktreeEntry, error) {
@@ -239,8 +223,6 @@ func (d *Daemon) readRemoteLaunchRepository(ctx context.Context, req *spawnReque
 	return d.recordLaunchProgress(req)
 }
 
-// makeLaunchWorktree makes the launch's worktree, owned by its session, or adopts the one an
-// interrupted earlier run made.
 func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) error {
 	if req.worktree.Shared {
 		return d.launchInWorktree(req, req.worktree.Path, req.worktree.Branch)
@@ -296,9 +278,6 @@ func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) erro
 	return d.launchInWorktree(req, path, branch)
 }
 
-// finishPlannedWorktree takes the worktree an earlier run of this launch began at its planned path
-// and was cut short before claiming. No session has run in it, so its checkout is written afresh.
-// Any worktree.create provider of the launch may have made it, so each counts as having set it up.
 func (d *Daemon) finishPlannedWorktree(ctx context.Context, req *spawnRequest, r worktreeRequest) (string, error) {
 	path, branch := req.worktree.Planned, r.localBranch()
 	if wt := d.readWorktreeFromGit(ctx, path); wt == nil || strings.TrimSpace(wt.Branch) != branch {
@@ -350,8 +329,6 @@ func (d *Daemon) makeRemoteLaunchWorktree(ctx context.Context, req *spawnRequest
 	return err
 }
 
-// launchInWorktree moves the launching session into its new worktree, named for it unless the
-// spawn named the session.
 func (d *Daemon) launchInWorktree(req *spawnRequest, path, branch string) error {
 	req.worktree.Path, req.worktree.Branch = path, branch
 	req.cwd = path
@@ -363,7 +340,6 @@ func (d *Daemon) launchInWorktree(req *spawnRequest, path, branch string) error 
 	return d.recordLaunchProgress(req)
 }
 
-// branchCommit answers the commit `branch` points at in `repo`, or nothing when it has none.
 func (d *Daemon) branchCommit(ctx context.Context, repo, branch string) string {
 	commit, err := gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (string, error) {
 		return client.ResolveCommit(ctx, repo, "refs/heads/"+branch)
@@ -374,12 +350,6 @@ func (d *Daemon) branchCommit(ctx context.Context, repo, branch string) string {
 	return commit
 }
 
-// removeDroppedLaunchWorktree removes the worktree a launch made when the launch is dropped before
-// its terminal started, with everything in it, as the failed tile says before Close, so a later
-// start of the same branch makes it afresh. A worktree the launch adopted instead
-// of making, one this session does not own, and one another session is in stay. The branch goes
-// with the worktree only when the launch made the branch and nothing has moved it since. A
-// worktree on an outpost stays.
 func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *launchWorktree, host string) {
 	if worktree == nil || worktree.Shared {
 		return

@@ -1,12 +1,3 @@
-// Package chatlog keeps each attn chat's log: its entries, its inputs, the lines attn owes its agent, the calls attn
-// waits on, its position and its journal offset. The owner daemon keeps every chat's log in one SQLite file,
-// chatlog.db, beside attn.db.
-//
-// One commit is one Batch, whole or not at all, and moves the chat's position by one. A batch that changes nothing is
-// not a commit. A reader waits for a commit past a position with Chat.Wait.
-//
-// Batching rule for a journal reader: commit every line one read of the journal finds in one batch, at most
-// MaxBatchLines, and never wait for more lines to arrive.
 package chatlog
 
 import (
@@ -30,7 +21,6 @@ import (
 // under the 21.7 ms between lines of the fastest stream measured (46 a second); 1024 took up to 45 ms (2026-12-08).
 const MaxBatchLines = 512
 
-// Log is the open chatlog.db.
 type Log struct {
 	write *sql.DB
 	read  *sql.DB
@@ -39,8 +29,6 @@ type Log struct {
 	chats map[string]*Chat
 }
 
-// Open opens the file at path, creating it and applying its migrations as needed. It refuses a file that holds a
-// migration this build does not know.
 func Open(path string) (*Log, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
@@ -87,7 +75,6 @@ func (l *Log) Close() error {
 	return errors.Join(l.read.Close(), l.write.Close())
 }
 
-// Chat is the handle of one chat's log. Every caller in a process shares it, so a commit wakes every waiter.
 func (l *Log) Chat(id string) *Chat {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -99,8 +86,6 @@ func (l *Log) Chat(id string) *Chat {
 	return c
 }
 
-// Holding is the chats whose agent runs agentSession as its own session, or keeps it parked while another harness
-// holds the chat.
 func (l *Log) Holding(ctx context.Context, agentSession string) ([]string, error) {
 	rows, err := l.read.QueryContext(ctx, `SELECT id FROM chat WHERE agent_session = ? UNION SELECT chat FROM harness_session WHERE session = ? ORDER BY 1`, agentSession, agentSession)
 	if err != nil {
@@ -118,7 +103,6 @@ func (l *Log) Holding(ctx context.Context, agentSession string) ([]string, error
 	return chats, rows.Err()
 }
 
-// Remove deletes a chat's log. The chat's id is not used again.
 func (l *Log) Remove(ctx context.Context, chat string) error {
 	tx, err := l.write.BeginTx(ctx, nil)
 	if err != nil {
@@ -161,67 +145,49 @@ type Chat struct {
 	removed  bool
 }
 
-// Head is what a chat's log stands at. AgentSession, AgentConfig, Journal and the outbox and waits are the process
-// state of the harness that holds the chat.
 type Head struct {
 	Position     int64
 	AgentSession string
 	AgentConfig  string
 	Journal      Mark
 	OutSeq       int64
-	// Harness holds the chat; none while a switch has parked the last one and the next has not taken it.
-	Harness harness.ID
-	// LeavingFor is the pick a switch waits on, until the harness it names holds the chat.
-	LeavingFor *harness.Choice
-	// Owed: the holder is owed a catch-up of the entries after this seq, which it has not been told.
-	Owed *int64
+	Harness      harness.ID
+	LeavingFor   *harness.Choice
+	Owed         *int64
 }
 
-// Mark is how far the owner has read a harness journal.
 type Mark struct {
 	Host   string
 	Offset int64
 }
 
-// Batch is what one commit changes.
 type Batch struct {
-	Entries []Change
-	Inputs  []InputChange
-	// Journal: the journal position after the lines this batch applies.
-	Journal *Mark
-	// Out: lines attn now owes the agent. They take the outbox numbers after Head.OutSeq, in order.
-	Out []string
-	// Passed: the journal shows every outbox line through this number passed to the agent; they leave the outbox.
-	Passed int64
-	// Waits: calls attn made to the agent and now waits on. Answered: calls the agent answered.
-	Waits    []Wait
-	Answered []int64
-	// AgentSession: the agent's own id for the chat, once the agent gives it.
+	Entries      []Change
+	Inputs       []InputChange
+	Journal      *Mark
+	Out          []string
+	Passed       int64
+	Waits        []Wait
+	Answered     []int64
 	AgentSession string
-	// AgentConfig: the agent's own settings for the chat, as the JSON of its latest answer that named them.
-	AgentConfig string
-	// Leaving: the chat waits to switch to this pick. Stays: it switches to none.
-	Leaving *harness.Choice
-	Stays   bool
-	// CaughtUp: the holder was told what it was owed.
-	CaughtUp bool
+	AgentConfig  string
+	Leaving      *harness.Choice
+	Stays        bool
+	CaughtUp     bool
 }
 
 type Change interface{ change() }
 
-// Add makes a new entry.
 type Add struct {
 	ID   string
 	Data Data
 }
 
-// Append adds text to an assistant's or reasoning's text, or to a call's output.
 type Append struct {
 	ID   string
 	Text string
 }
 
-// Set replaces an entry's data with data of the same kind.
 type Set struct {
 	ID   string
 	Data Data
@@ -233,11 +199,8 @@ func (Set) change()    {}
 
 type InputChange interface{ inputChange() }
 
-// Take stores an input. Taking an input whose ID the chat already has changes nothing. A batch that puts an input's
-// prompt in the outbox moves the input to InputSent, so a send that is tried again is refused.
 type Take struct{ Input Input }
 
-// Move moves a stored input to InputSent or InputWithdrawn.
 type Move struct {
 	ID string
 	To InputState
@@ -254,18 +217,15 @@ const (
 	InputWithdrawn InputState = "withdrawn"
 )
 
-// Input is one delivery to the chat, in the order the chat took it.
 type Input struct {
 	ID     string
 	Author Author
 	Text   string
 	Turn   harness.TurnUse
 	State  InputState
-	// Ring is the inbox ring the input carries, which goes back to the inbox if the input is withdrawn.
-	Ring *protocol.InboxRingRecord
+	Ring   *protocol.InboxRingRecord
 }
 
-// Wait is a call attn made to the agent, named by its JSON-RPC id, and the input it carried, if any.
 type Wait struct {
 	RPC    int64
 	Method string
@@ -278,21 +238,15 @@ type Line struct {
 	Text string
 }
 
-// Read is what a chat held at one position.
 type Read struct {
 	Position int64
 	Entries  []Entry
 }
 
-// ErrConflict marks a batch that contradicts the log; Commit refused it whole.
 var ErrConflict = errors.New("chatlog: batch contradicts the log")
 
-// ErrRemoved is what Wait answers once the chat's log is removed.
 var ErrRemoved = errors.New("chatlog: the chat's log is removed")
 
-// Commit applies b whole or not at all. It refuses a batch that contradicts the log, such as an entry that exists or
-// is missing, or an input that is not stored; the log is then unchanged. A batch that changes nothing returns the
-// head as it was.
 func (c *Chat) Commit(ctx context.Context, b Batch) (Head, error) {
 	tx, err := c.log.write.BeginTx(ctx, nil)
 	if err != nil {
@@ -622,11 +576,6 @@ func (c *Chat) Head(ctx context.Context) (Head, error) {
 	return readHead(ctx, c.log.read, c.id)
 }
 
-// Hold makes h the harness that holds the chat. When another harness still holds it, that one is parked in the same
-// commit. h takes back the session and settings it had when it last held the chat, and is owed a catch-up of what
-// came after; a harness new to a chat another one held is owed all of it, and the first one to hold a chat nothing.
-// Hold clears the pick a switch waited on, and answers the journal a harness it parked left, for the caller to stop.
-// A chat another harness took from h stays with that harness: Hold answers held false.
 func (c *Chat) Hold(ctx context.Context, h harness.ID) (left Mark, held bool, err error) {
 	held = true
 	err = c.switching(ctx, func(tx *sql.Tx, head Head) (bool, error) {
@@ -668,8 +617,6 @@ func (c *Chat) Hold(ctx context.Context, h harness.ID) (left Mark, held bool, er
 	return left, held, err
 }
 
-// TakenFrom says whether another harness holds the chat, or a switch to another harness waits on it, so the chat is
-// not id's to serve.
 func (h Head) TakenFrom(id harness.ID) bool {
 	if h.LeavingFor != nil {
 		return h.Harness != id && h.LeavingFor.Harness != id
@@ -677,10 +624,6 @@ func (h Head) TakenFrom(id harness.ID) bool {
 	return h.Harness != "" && h.Harness != id
 }
 
-// Park parks h's session for the chat once h holds it and a switch waits on another harness: h's session, settings
-// and how far it was told are kept until it holds the chat again, and its journal, outbox and waits leave the head.
-// It answers the pick h's session is parked for, which it still is when a Park before this one parked it, or nil;
-// left is the journal h left, for the caller to remove.
 func (c *Chat) Park(ctx context.Context, h harness.ID) (left Mark, to *harness.Choice, err error) {
 	err = c.switching(ctx, func(tx *sql.Tx, head Head) (bool, error) {
 		if head.LeavingFor == nil || head.LeavingFor.Harness == h {
@@ -725,7 +668,6 @@ func (c *Chat) park(ctx context.Context, tx *sql.Tx, head Head) error {
 	return err
 }
 
-// switching runs one commit of a switch: change reads the head and says whether it changed the chat.
 func (c *Chat) switching(ctx context.Context, change func(*sql.Tx, Head) (bool, error)) error {
 	tx, err := c.log.write.BeginTx(ctx, nil)
 	if err != nil {
@@ -754,7 +696,6 @@ func (c *Chat) switching(ctx context.Context, change func(*sql.Tx, Head) (bool, 
 	return nil
 }
 
-// Count counts the chat's entries of kinds after seq after and before seq before.
 func (c *Chat) Count(ctx context.Context, after, before int64, kinds ...Kind) (int, error) {
 	var n int
 	err := c.log.read.QueryRowContext(ctx, `SELECT count(*) FROM entry WHERE chat = ? AND seq > ? AND seq < ? AND kind IN (SELECT value FROM json_each(?))`,
@@ -762,7 +703,6 @@ func (c *Chat) Count(ctx context.Context, after, before int64, kinds ...Kind) (i
 	return n, err
 }
 
-// First reads the first entry of kind after seq after, and says whether the chat has one.
 func (c *Chat) First(ctx context.Context, after int64, kind Kind) (Entry, bool, error) {
 	read, err := c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq > ? AND kind = ? ORDER BY seq LIMIT 1`, c.id, after, kind)
 	if err != nil || len(read.Entries) == 0 {
@@ -776,12 +716,10 @@ func kindList(kinds []Kind) string {
 	return string(b)
 }
 
-// Changed reads the entries that commits after position after added or changed, in entry order.
 func (c *Chat) Changed(ctx context.Context, after int64) (Read, error) {
 	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND changed > ? ORDER BY seq`, c.id, after)
 }
 
-// Page reads the newest limit entries before seq before, oldest first; before 0 reads from the newest entry.
 func (c *Chat) Page(ctx context.Context, before int64, limit int) (Read, error) {
 	if before <= 0 {
 		before = 1<<63 - 1
@@ -790,12 +728,10 @@ func (c *Chat) Page(ctx context.Context, before int64, limit int) (Read, error) 
 		c.id, before, limit)
 }
 
-// From reads at most limit entries from seq from on, oldest first.
 func (c *Chat) From(ctx context.Context, from int64, limit int) (Read, error) {
 	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq >= ? ORDER BY seq LIMIT ?`, c.id, from, limit)
 }
 
-// Entry reads the entry id, and says whether the chat has it.
 func (c *Chat) Entry(ctx context.Context, id string) (Entry, bool, error) {
 	read, err := c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND id = ?`, c.id, id)
 	if err != nil || len(read.Entries) == 0 {
@@ -804,21 +740,17 @@ func (c *Chat) Entry(ctx context.Context, id string) (Entry, bool, error) {
 	return read.Entries[0], true, nil
 }
 
-// Marks reads the chat's ends and notices before seq before, oldest first: what its totals are made of, without
-// the messages and calls between them.
 func (c *Chat) Marks(ctx context.Context, before int64) (Read, error) {
 	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq < ? AND kind IN (?, ?) ORDER BY seq`,
 		c.id, before, KindEnd, KindNotice)
 }
 
-// EndsAfter says whether a run of the chat ended after seq after.
 func (c *Chat) EndsAfter(ctx context.Context, after int64) (bool, error) {
 	var found int
 	err := c.log.read.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM entry WHERE chat = ? AND seq > ? AND kind = ? LIMIT 1)`, c.id, after, KindEnd).Scan(&found)
 	return found > 0, err
 }
 
-// Backgrounded says whether a call whose id starts with prefix left a background task running when it returned.
 func (c *Chat) Backgrounded(ctx context.Context, prefix string) (bool, error) {
 	var found int
 	err := c.log.read.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM entry WHERE chat = ? AND id >= ? AND id < ? AND kind = ? AND json_extract(data, '$.task') <> '' LIMIT 1)`,
@@ -826,7 +758,6 @@ func (c *Chat) Backgrounded(ctx context.Context, prefix string) (bool, error) {
 	return found > 0, err
 }
 
-// RunFrom reads the first message or call after seq after and before seq before: where a run open there began.
 func (c *Chat) RunFrom(ctx context.Context, after, before int64) (Read, error) {
 	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq > ? AND seq < ? AND kind NOT IN (?, ?) ORDER BY seq LIMIT 1`,
 		c.id, after, before, KindEnd, KindNotice)
@@ -863,7 +794,6 @@ func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read
 	return read, rows.Err()
 }
 
-// Stored reads the inputs the chat holds to send, in the order it took them.
 func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
 	rows, err := c.log.read.QueryContext(ctx, `SELECT id, author_id, author_name, text, turn, state, ring FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
 	if err != nil {
@@ -889,7 +819,6 @@ func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
 	return inputs, rows.Err()
 }
 
-// Outbox reads the lines attn still owes the agent, in order.
 func (c *Chat) Outbox(ctx context.Context) ([]Line, error) {
 	rows, err := c.log.read.QueryContext(ctx, `SELECT seq, line FROM outbox WHERE chat = ? ORDER BY seq`, c.id)
 	if err != nil {
@@ -907,7 +836,6 @@ func (c *Chat) Outbox(ctx context.Context) ([]Line, error) {
 	return lines, rows.Err()
 }
 
-// Waiting reads the calls attn waits on, by id.
 func (c *Chat) Waiting(ctx context.Context) ([]Wait, error) {
 	rows, err := c.log.read.QueryContext(ctx, `SELECT rpc_id, method, input FROM waiting WHERE chat = ? ORDER BY rpc_id`, c.id)
 	if err != nil {
@@ -925,7 +853,6 @@ func (c *Chat) Waiting(ctx context.Context) ([]Wait, error) {
 	return waits, rows.Err()
 }
 
-// Wait returns the chat's position once it is past after, ErrRemoved once the chat's log is removed, or ctx's error.
 func (c *Chat) Wait(ctx context.Context, after int64) (int64, error) {
 	for {
 		c.mu.Lock()

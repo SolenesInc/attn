@@ -8,13 +8,10 @@ import (
 	"strconv"
 )
 
-// ID is a JSON-RPC id as its sender wrote it: a number or a string. attn's own calls use numbers; agents use either
-// (agy's are strings, Claude's numbers from 0).
 type ID struct{ raw string }
 
 func NumberID(n int64) ID { return ID{raw: strconv.FormatInt(n, 10)} }
 
-// Number is the id's value when it is a whole number.
 func (id ID) Number() (int64, bool) {
 	n, err := strconv.ParseInt(id.raw, 10, 64)
 	return n, err == nil
@@ -40,8 +37,6 @@ func (id *ID) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Message is one JSON-RPC 2.0 message: a request (Method and ID), a notification (Method only) or a response (ID
-// with Result or Error).
 type Message struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      *ID             `json:"id,omitempty"`
@@ -63,8 +58,6 @@ func (m Message) IsRequest() bool      { return m.Method != "" && m.ID != nil }
 func (m Message) IsNotification() bool { return m.Method != "" && m.ID == nil }
 func (m Message) IsResponse() bool     { return m.Method == "" && m.ID != nil }
 
-// ParseMessage reads one line of JSON-RPC. It keeps fields it does not know out of the way: an agent sends more
-// than the schema has (F31).
 func ParseMessage(line []byte) (Message, error) {
 	var m Message
 	if err := json.Unmarshal(line, &m); err != nil {
@@ -76,7 +69,6 @@ func ParseMessage(line []byte) (Message, error) {
 	return m, nil
 }
 
-// DecodeParams decodes a request's or notification's params into T.
 func DecodeParams[T any](m Message) (T, error) {
 	var v T
 	if len(m.Params) == 0 {
@@ -86,7 +78,6 @@ func DecodeParams[T any](m Message) (T, error) {
 	return v, err
 }
 
-// DecodeResult decodes a response's result into T, or returns its error.
 func DecodeResult[T any](m Message) (T, error) {
 	var v T
 	if m.Error != nil {

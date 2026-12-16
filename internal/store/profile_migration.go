@@ -70,9 +70,6 @@ func saveMigrationRow(tx *sql.Tx, view *ProfileMigrationView) error {
 	return err
 }
 
-// FinishPendingProfileMigration completes an upgraded home's migration at start, once crew files are
-// imported: every imported workspace keeps the desktop its saved draft gives it, and every launch item
-// without a desktop starts on its own.
 func (s *Store) FinishPendingProfileMigration() error {
 	return s.profilesTx(func(tx *sql.Tx, now string) error {
 		var phase string

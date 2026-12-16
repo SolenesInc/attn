@@ -1,5 +1,3 @@
-// Package timelinetest applies a chat timeline's operations as the app's Chat::apply does, for tests that hold a
-// timeline as a screen does.
 package timelinetest
 
 import (
@@ -7,8 +5,6 @@ import (
 	"fmt"
 )
 
-// Apply applies a load's operations to a timeline held as plain JSON, refusing what the app's Chat::apply refuses:
-// a path that names nothing, an append to what is not a string, a splice out of range.
 func Apply(root map[string]any, ops []any) error {
 	for _, raw := range ops {
 		op, ok := raw.([]any)

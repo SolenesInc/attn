@@ -16,10 +16,6 @@ var machineHostTables = []string{"recent_locations", "file_activity", "markdown_
 
 var machineSettingKeyPrefixes = []string{"new_session_yolo_", "code_review_setup_offer_", "new_session_destination_"}
 
-// AdoptMachineID gives this machine the id its home knows it by: its self row and every stored reference to it move
-// from the current id to id in one transaction, written as the copy applier writes so that its own rows may sit beside
-// the home's copies. A reference already stored under id wins over one it would replace, and copies stay as the home
-// sent them.
 func (s *Store) AdoptMachineID(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -192,8 +192,6 @@ func (c *Client) send(msg interface{}) (*protocol.Response, error) {
 	return c.sendUntil(msg, nil)
 }
 
-// sendUntil reads the replies to msg until done accepts one, for a command that streams progress
-// before its answer; with no done, it reads the one reply.
 func (c *Client) sendUntil(msg interface{}, done func(protocol.Response) bool) (*protocol.Response, error) {
 	if c.gardenProfile != "" || c.gardenSession != "" {
 		raw, err := json.Marshal(msg)
@@ -482,8 +480,6 @@ func (c *Client) UpdateStatus() (*protocol.UpdateStatus, error) {
 	return resp.UpdateStatus, nil
 }
 
-// UpdateStatusOf is attn update status for a caller that follows run, which a machine that dials its home answers
-// itself.
 func (c *Client) UpdateStatusOf(run string) (*protocol.UpdateStatus, error) {
 	resp, err := c.send(protocol.UpdateStatusMessage{Cmd: protocol.CmdUpdateStatus, RunID: protocol.Ptr(run)})
 	if err != nil {
@@ -919,7 +915,6 @@ func (c *Client) queryResponse(filter string) (*protocol.Response, error) {
 	return resp, nil
 }
 
-// CallerSession names the session the terminal shows, or "" when it shows none.
 func (c *Client) CallerSession(terminal protocol.TerminalID) (protocol.SessionID, error) {
 	resp, err := c.send(protocol.CallerSessionMessage{Cmd: protocol.CmdCallerSession, CallerID: &terminal})
 	if err != nil {
@@ -955,7 +950,6 @@ func (c *Client) List(filter string) (*ListResult, error) {
 	}, nil
 }
 
-// OpenMarkdown answers the problems of a review document, as review check lists them.
 func (c *Client) OpenMarkdown(path string, sessionID protocol.SessionID) ([]protocol.ReviewProblem, error) {
 	msg := protocol.OpenMarkdownMessage{
 		Cmd:  protocol.CmdOpenMarkdown,

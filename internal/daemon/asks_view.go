@@ -6,8 +6,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// handleAsksViewShow keeps the view the app's Asks panel shows, at the place
-// the app names, so the tile delivery sends it and takes its view messages.
 func (d *Daemon) handleAsksViewShow(client *wsClient, msg *protocol.AsksViewShowMessage) {
 	var shown *desktopMarkdownTile
 	if tile := protocol.Deref(msg.TileID); tile != "" && protocol.Deref(msg.Path) != "" {
@@ -26,9 +24,6 @@ func (d *Daemon) handleAsksViewShow(client *wsClient, msg *protocol.AsksViewShow
 	d.nudgeDesktopTileContent()
 }
 
-// shownPlaces is every place client shows a document at: the markdown tiles
-// of its current desktop and its Asks panel's view. The caller holds
-// arrangementMu.
 func (c *wsClient) shownPlaces() []desktopMarkdownTile {
 	if c.asksView == nil {
 		return c.shownTiles
@@ -36,7 +31,6 @@ func (c *wsClient) shownPlaces() []desktopMarkdownTile {
 	return append(append([]desktopMarkdownTile(nil), c.shownTiles...), *c.asksView)
 }
 
-// asksViewAt is the view client's Asks panel shows, when it shows one at key.
 func (c *wsClient) asksViewAt(key desktopTileKey) (desktopMarkdownTile, bool) {
 	c.arrangementMu.Lock()
 	defer c.arrangementMu.Unlock()

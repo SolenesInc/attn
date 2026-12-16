@@ -145,12 +145,10 @@ func WriteSystemPrompt(request TaskRequest) (string, func(), error) {
 	return path, remove, nil
 }
 
-// Env is the part of the user's environment a provider's headless run keeps, beyond the base every run keeps.
 type Env struct {
 	Names    []string
 	Prefixes []string
-	// Extra returns variables to add after filtering, given the filtered environment.
-	Extra func(filtered []string) []string
+	Extra    func(filtered []string) []string
 }
 
 var baseNames = []string{
@@ -258,7 +256,6 @@ type TaskProvider interface {
 	RunHeadlessTask(ctx context.Context, request TaskRequest) (TaskResult, error)
 }
 
-// RunOneShot answers req with the harness CLI at executable, its tools off, in a scratch folder when req.Dir is "".
 func RunOneShot(ctx context.Context, provider TaskProvider, executable string, user []string, req harness.OneShotRequest) (harness.OneShotResult, error) {
 	dir := req.Dir
 	if dir == "" {

@@ -600,8 +600,6 @@ func (d *Daemon) joinHome(ctx context.Context, destination, name string) (protoc
 	return d.homeDialState(), err
 }
 
-// pointHomeDialAt points an enrolled machine's dial at destination, which must reach the same home, as it does once the
-// home has moved to another machine. When the dial fails, the machine dials its home where it did before.
 func (d *Daemon) pointHomeDialAt(ctx context.Context, status enrollment.Status, current *homeDial, destination string) (protocol.HomeDial, error) {
 	d.stopHomeDial(current)
 	dial := d.startHomeDial(destination, false, "")

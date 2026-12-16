@@ -111,8 +111,6 @@ func bootTime() (time.Time, error) {
 	return time.Time{}, fmt.Errorf("/proc/stat has no btime")
 }
 
-// procBuffer reads one pass's /proc files into one buffer, which a pass of some 600 processes would otherwise
-// allocate twice for each process.
 type procBuffer struct{ data []byte }
 
 func (b *procBuffer) read(path string) ([]byte, error) {
@@ -143,8 +141,6 @@ func (b *procBuffer) read(path string) ([]byte, error) {
 	}
 }
 
-// stat reads /proc/<pid>/stat. The name sits in parentheses and may hold spaces and parentheses itself, so the
-// fields after it start after the last ')'.
 func (b *procBuffer) stat(pid int) (procStat, error) {
 	data, err := b.read("/proc/" + strconv.Itoa(pid) + "/stat")
 	if err != nil {

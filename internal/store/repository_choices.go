@@ -1,6 +1,5 @@
 package store
 
-// RepositoryChoice is what the person chose for one repository on one machine: a pin, a default clone, or both.
 type RepositoryChoice struct {
 	Identity     string
 	Host         string
@@ -27,7 +26,6 @@ func (s *Store) RepositoryChoices() ([]RepositoryChoice, error) {
 	return choices, rows.Err()
 }
 
-// PinRepository pins identity to host, moving any other pin it had; an empty host unpins it.
 func (s *Store) PinRepository(identity, host string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -51,7 +49,6 @@ func (s *Store) PinRepository(identity, host string) error {
 	return tx.Commit()
 }
 
-// SetRepositoryDefaultClone makes path the clone of identity a start uses on host; an empty path clears it.
 func (s *Store) SetRepositoryDefaultClone(identity, host, path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

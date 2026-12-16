@@ -103,8 +103,6 @@ type LaunchIntent struct {
 	UnattendedLaunch launchcontract.UnattendedLaunchSpec `json:"unattended_launch,omitzero"`
 }
 
-// ChatHarness is the harness a chat switches to, on the model and effort picked, and whether that harness takes attn's
-// tools.
 type ChatHarness struct {
 	Agent      string
 	Model      string
@@ -112,8 +110,6 @@ type ChatHarness struct {
 	AgentTools bool
 }
 
-// Switched is the launch of a chat that switched to another harness, built as a new chat of that harness builds it:
-// nothing of it names the harness that left.
 func (i LaunchIntent) Switched(to ChatHarness) LaunchIntent {
 	i.Model, i.Effort, i.Executable, i.AgentTools = to.Model, to.Effort, "", to.AgentTools
 	if !i.UnattendedLaunch.IsZero() {
@@ -864,11 +860,8 @@ func (s *Store) UpdateSessionLabel(id protocol.SessionID, label string, facts ..
 	return tx.Commit()
 }
 
-// ErrTerminalKeepsItsHarness refuses to change the harness of a terminal session: only a chat switches harness.
 var ErrTerminalKeepsItsHarness = errors.New("a terminal session keeps its harness")
 
-// SetSessionAgent makes agent the harness of the open chat id and replaces its launch intent with launch's answer, in
-// one transaction, with facts when the harness changes. A save of the harness the chat already has is a no-op.
 func (s *Store) SetSessionAgent(id protocol.SessionID, to ChatHarness, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -11,7 +11,6 @@ type ModelDiscoverer interface {
 	DiscoverHarnessModels(context.Context, string, string) ([]protocol.HarnessModel, error)
 }
 
-// DiscoverModels asks the harness CLI at executable for its models, from a scratch folder.
 func DiscoverModels(ctx context.Context, discoverer ModelDiscoverer, executable string) (Models, error) {
 	cwd, err := os.MkdirTemp("", "attn-model-discovery-")
 	if err != nil {

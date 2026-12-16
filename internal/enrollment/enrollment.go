@@ -30,9 +30,6 @@ const (
 	RoleOutpost Role = "outpost"
 )
 
-// Record is enrollment.json. A record written before homes had ids holds only HomeDaemonID. The builds before
-// homes had ids read only HomeDaemonID, and key the state they store by it: at the home it is the home's own
-// daemon id, on an outpost the daemon id of the home it bridged with last.
 type Record struct {
 	Role          Role   `json:"role,omitempty"`
 	HomeID        string `json:"home_id,omitempty"`
@@ -45,7 +42,6 @@ type Record struct {
 	RecordedAt    string `json:"recorded_at,omitempty"`
 }
 
-// Status is an enrollment as this build reads it. It names the home by HomeDaemonID only while HomeID is empty.
 type Status struct {
 	DaemonID      string `json:"daemon_id"`
 	Role          Role   `json:"role"`
@@ -57,7 +53,6 @@ type Status struct {
 	Dial          string `json:"dial,omitempty"`
 }
 
-// UnmarshalJSON reads a status printed by any build, including one from before homes had ids.
 func (s *Status) UnmarshalJSON(data []byte) error {
 	type plain Status
 	if err := json.Unmarshal(data, (*plain)(s)); err != nil {
@@ -79,7 +74,6 @@ func (s Status) IsHome() bool { return s.Role == RoleHome }
 
 func (s Status) IsOutpost() bool { return s.Role == RoleOutpost }
 
-// CopiedFrom is the key of the rows this outpost holds as copies of its home's.
 func (s Status) CopiedFrom() string {
 	switch {
 	case !s.IsOutpost():
@@ -91,10 +85,8 @@ func (s Status) CopiedFrom() string {
 	}
 }
 
-// AwaitsHomeID says the record names its home only by the home's daemon id, from before homes had ids.
 func (s Status) AwaitsHomeID() bool { return s.IsOutpost() && s.HomeID == "" }
 
-// Adopting says a build before homes had ids may have stored state under HomeDaemonID, to key on HomeID.
 func (s Status) Adopting() bool { return s.HomeID != "" && s.HomeDaemonID != "" }
 
 func (s Status) homeLabel() string {
@@ -108,7 +100,6 @@ func (s Status) homeLabel() string {
 	return s.HomeName + " (" + id + ")"
 }
 
-// Home is a home as one of its daemons presents it: its own machine id, and the id it knows this machine by.
 type Home struct {
 	ID, DaemonID, Name       string
 	MachineID, PeerMachineID string
@@ -121,7 +112,6 @@ func (h Home) label() string {
 	return h.Name + " (" + h.ID + ")"
 }
 
-// CheckHome refuses home when this daemon is enrolled to another home.
 func (s Status) CheckHome(home Home) error {
 	switch {
 	case !s.IsOutpost(), s.HomeID != "" && s.HomeID == home.ID, s.AwaitsHomeID() && s.HomeDaemonID == home.DaemonID:
@@ -239,9 +229,6 @@ func Load(dataRoot string) (Status, error) {
 	return record.status(daemonID), nil
 }
 
-// RecordHome enrolls this data folder to home, whose daemon is bridging now, and dial is the ssh destination this
-// machine dials it by, empty when the home dials. A record from before homes had ids
-// takes the home id when home's daemon is the one it names.
 func RecordHome(dataRoot string, home Home, dial string) (Status, error) {
 	if !ValidHomeID(home.ID) {
 		return Status{}, fmt.Errorf("home %s sent invalid home id %q", home.DaemonID, home.ID)
@@ -281,9 +268,6 @@ func RecordHome(dataRoot string, home Home, dial string) (Status, error) {
 	return next.status(daemonID), nil
 }
 
-// Leave makes this data folder its own home again when it is enrolled to homeID, under the home id it had before it
-// enrolled, so its own outposts know it again, or a new one when the record does not name it. It writes what attn
-// enrollment leave writes.
 func Leave(dataRoot, homeID string) (Status, error) {
 	daemonID, err := ReadDaemonID(dataRoot)
 	if err != nil {
@@ -315,7 +299,6 @@ func Leave(dataRoot, homeID string) (Status, error) {
 	return record.status(daemonID), nil
 }
 
-// RecordMachineID records the id this home's database gives its own machine.
 func RecordMachineID(dataRoot, machineID string) (Status, error) {
 	daemonID, err := ReadDaemonID(dataRoot)
 	if err != nil {
@@ -415,7 +398,6 @@ func readRecord(path, daemonID string) (Record, error) {
 	}
 }
 
-// WriteRecord replaces this data folder's record with record, as a move's commit does.
 func WriteRecord(dataRoot string, record Record) error {
 	recordPath := filepath.Join(dataRoot, RecordFileName)
 	unlock, err := lockPath(recordPath)

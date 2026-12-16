@@ -28,7 +28,6 @@ const retryAfter = time.Second
 // 627 Claude Code sessions came within 15 minutes, each later minute adding under 0.5%.
 const idleAfter = 15 * time.Minute
 
-// chat is one attn chat over ACP: its log and the agent that runs it now, if one does.
 type chat struct {
 	h     *Harness
 	id    harness.SessionID
@@ -49,10 +48,8 @@ type chat struct {
 	working  bool
 }
 
-// epoch is the run the chat's monitor fences its turn reports on: the chat itself, so reports go on across agents.
 func (c *chat) epoch() string { return string(c.id) }
 
-// start stores inputs, and starts the chat's agent unless one runs.
 func (c *chat) start(ctx context.Context, dir string, inputs []chatlog.InputChange) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -124,7 +121,6 @@ func agentID(s harness.SessionID) (string, error) {
 	return string(s) + "-" + hex.EncodeToString(b), nil
 }
 
-// run carries the agent's journal into the chat log until the agent ends.
 func (c *chat) run(agent acpconn.Agent) {
 	ctx := c.h.host.Life().Context()
 	for {
@@ -175,7 +171,6 @@ func (c *chat) run(agent acpconn.Agent) {
 	}
 }
 
-// stopAgent asks the agent to end; an input that comes before it has starts the next agent.
 func (c *chat) stopAgent(agent acpconn.Agent) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -192,14 +187,12 @@ func (c *chat) stopLocked(agent acpconn.Agent) {
 	})
 }
 
-// leaving says whether the agent is asked to end, so it takes no more input.
 func (c *chat) leaving(agent acpconn.Agent) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.ending || c.agent == nil || c.agent.ID != agent.ID
 }
 
-// rest stops the agent once it has had nothing to do for idleAfter, and keeps it while it has work.
 func (c *chat) rest(agent acpconn.Agent, idle bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -222,7 +215,6 @@ func (c *chat) rest(agent acpconn.Agent, idle bool) {
 	c.resting = timer
 }
 
-// wake keeps the agent: work came. The caller holds c.mu.
 func (c *chat) wake() {
 	if c.resting != nil {
 		c.resting.Stop()
@@ -262,7 +254,6 @@ func (c *chat) recover(ctx context.Context) error {
 	return nil
 }
 
-// close ends the chat for good: its agent stops, and its log and journal go once the agent has ended.
 func (c *chat) close() {
 	c.mu.Lock()
 	c.closing = true
@@ -299,8 +290,6 @@ func (c *chat) removeJournal(mark string) {
 	}
 }
 
-// report tells attn how the chat stands at position: working while a run is open or input waits for a live agent.
-// While the chat stays as it was, only a run that opened or ended (turned) is news.
 func (c *chat) report(position int64, working, turned bool) {
 	c.reportMu.Lock()
 	defer c.reportMu.Unlock()
@@ -318,7 +307,6 @@ func (c *chat) report(position int64, working, turned bool) {
 	}
 }
 
-// holding says whether attn's input waits out the person's stop; the person's own words end the wait.
 func (c *chat) holding(thePersons bool) (stoppedAt time.Time, holds bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -335,8 +323,6 @@ func (c *chat) resumeInput() {
 	c.stoppedAt = time.Time{}
 }
 
-// tookAs is how a run takes an input of turn now: an interrupt that meets a run with no interrupt ahead of it stops the
-// run and starts the next one; anything else waits for the run to end.
 func (c *chat) tookAs(ctx context.Context, turn harness.TurnUse) (harness.TurnUse, error) {
 	if turn != harness.Interrupt {
 		return harness.Queue, nil
@@ -355,9 +341,6 @@ func (c *chat) tookAs(ctx context.Context, turn harness.TurnUse) (harness.TurnUs
 	return harness.Interrupt, nil
 }
 
-// interrupt stops the chat's run as the person: the inputs it had not sent come back in one interrupted notice, attn's
-// rings among them go back to the inbox, and attn's input waits harness.StopHold. The agent's run is cancelled by the
-// next step of its connection.
 func (c *chat) interrupt(ctx context.Context, request string) error {
 	c.mu.Lock()
 	done := c.stops[request]
@@ -408,8 +391,6 @@ func (c *chat) interrupt(ctx context.Context, request string) error {
 	}
 }
 
-// serve starts the chat's agent for the inputs its log stores. When the agent cannot start, each input's run ends
-// failed with the reason, and continue sends it again.
 func (c *chat) serve(ctx context.Context) error {
 	err := c.start(ctx, "", nil)
 	if err != nil {
@@ -440,9 +421,6 @@ func (c *chat) startFailed(ctx context.Context, reason error) {
 	c.report(head.Position, false, true)
 }
 
-// resume runs the chat again after a run that ended without an answer. A run that failed before its agent took its
-// input sends that input again. Any other run sends what the log knows of it instead, because sending its input
-// again runs its calls twice (F33).
 func (c *chat) resume(ctx context.Context) error {
 	waiting, err := c.log.Waiting(ctx)
 	if err != nil {

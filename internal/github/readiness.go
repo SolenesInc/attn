@@ -208,7 +208,6 @@ func (c *Client) GraphQL(ctx context.Context, query string, variables map[string
 	if !ok {
 		return result, err
 	}
-	// A separate pool guarantees a fresh connection even when HTTP/2 has other active streams.
 	fresh := base.Clone()
 	defer fresh.CloseIdleConnections()
 	retryClient := *c.httpClient

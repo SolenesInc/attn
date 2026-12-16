@@ -52,7 +52,6 @@ func SocketPath(dataRoot, daemonInstanceID, incarnation string) (string, error) 
 	return SocketPathIn(filepath.Join(Root(dataRoot, daemonInstanceID), "sock"), incarnation)
 }
 
-// SocketPathIn names an incarnation's socket in root, cut to fit the platform's limit on a socket's path.
 func SocketPathIn(root, incarnation string) (string, error) {
 	incarnation = strings.TrimSpace(incarnation)
 	if incarnation == "" || strings.ContainsAny(incarnation, `/\\`) {
@@ -76,7 +75,6 @@ func ValidateSocketPath(dataRoot, daemonInstanceID, socketPath string) error {
 	return ValidateSocketPathIn(filepath.Join(Root(dataRoot, daemonInstanceID), "sock"), socketPath)
 }
 
-// ValidateSocketPathIn refuses a socket path that is not a .sock file directly in root.
 func ValidateSocketPathIn(root, socketPath string) error {
 	root = filepath.Clean(root)
 	clean := filepath.Clean(socketPath)

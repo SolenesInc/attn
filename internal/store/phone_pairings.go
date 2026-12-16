@@ -155,8 +155,6 @@ func (s *Store) AddPhonePairing(p PhonePairing) error {
 	return err
 }
 
-// SetPhonePairingAPI records the Home Gateway api the phone spoke at its last hello, so the home knows what a phone
-// handles while it is offline.
 func (s *Store) SetPhonePairingAPI(phoneID, profileID string, api int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -164,8 +162,6 @@ func (s *Store) SetPhonePairingAPI(phoneID, profileID string, api int) error {
 	return err
 }
 
-// PhonePushKey returns the pairing's push key, storing fresh first when the pairing has none. A pairing keeps its key
-// until it is paired again.
 func (s *Store) PhonePushKey(phoneID, profileID string, fresh PhonePushKey) (PhonePushKey, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

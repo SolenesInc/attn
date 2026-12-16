@@ -1,5 +1,3 @@
-// Package whatsnew names the story this release tells, which the app's tour
-// and Home's banner show and the app data set carries.
 package whatsnew
 
 // Release is the story's id. A new story gets a new id, so everyone sees it once.

@@ -10,7 +10,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// repositoryPin is the machine id id is pinned to, or empty.
 func (d *Daemon) repositoryPin(id git.Identity) (string, error) {
 	choices, err := d.store.RepositoryChoices()
 	if err != nil {
@@ -60,7 +59,6 @@ func (d *Daemon) delegationRepository(ctx context.Context, msg *protocol.Delegat
 	return identity.String(), host, pin != "", nil
 }
 
-// pinHostsOf is the machines the repositories with short's owner and name are pinned to.
 func (d *Daemon) pinHostsOf(short git.OwnerName) ([]string, error) {
 	choices, err := d.store.RepositoryChoices()
 	if err != nil {

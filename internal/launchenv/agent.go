@@ -5,17 +5,11 @@ import (
 	"strings"
 )
 
-// Agent is attn's part of an agent process's environment, the same for an agent in a terminal and one in a chat.
 type Agent struct {
-	// Name is the harness the process runs; a shell has none, and gets no caller.
-	Name string
-	// Caller is the id the daemon resolves to the process's session.
-	Caller string
-	// Attn is the attn executable the process finds first on PATH.
-	Attn string
-	// Own is the process's own variables, over attn's caller variables.
-	Own []string
-	// Routing is the daemon's instance routing, over everything, so the process reaches the daemon that started it.
+	Name    string
+	Caller  string
+	Attn    string
+	Own     []string
 	Routing []string
 }
 
@@ -32,7 +26,6 @@ func (a Agent) Env(env []string) []string {
 	return MergeEnvironment(MergeEnvironment(env, a.Own), a.Routing)
 }
 
-// Without is env with no entry named by keys.
 func Without(env []string, keys ...string) []string {
 	out := make([]string, 0, len(env))
 	for _, entry := range env {

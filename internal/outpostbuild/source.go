@@ -11,8 +11,6 @@ import (
 
 const sourceFileName = "build-source.json"
 
-// Source names the machine that holds the source of a build made from source
-// elsewhere, which this machine received from it.
 type Source struct {
 	Build     bridge.Build `json:"build"`
 	MachineID string       `json:"machine_id"`
@@ -38,7 +36,6 @@ func ForgetSource(dataDir string) error {
 	return nil
 }
 
-// SourceOf returns the machine holding build's source when this machine received build from it.
 func SourceOf(dataDir string, build bridge.Build) (Source, bool) {
 	data, err := os.ReadFile(filepath.Join(dataDir, sourceFileName))
 	if err != nil {

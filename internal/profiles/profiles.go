@@ -65,7 +65,6 @@ type Pane struct {
 	DesktopID string
 	Kind      PaneKind
 	SessionID protocol.SessionID
-	// RuntimeID names the terminal the pane holds; it outlives the session shown in it.
 	RuntimeID protocol.TerminalID
 	Title     string
 	Status    PaneStatus
@@ -141,12 +140,10 @@ func ValidateShortcutSlot(slot int) error {
 
 const numberedDesktopPrefix = "desktop_"
 
-// NumberedDesktopID is the stable id of a profile's desktop on ⌘slot; its number never changes.
 func NumberedDesktopID(profileID string, slot int) string {
 	return fmt.Sprintf("%s/%s%d", profileID, numberedDesktopPrefix, slot)
 }
 
-// DesktopSlot is the ⌘ number a desktop id carries, 0 for an unnumbered desktop.
 func DesktopSlot(id string) int {
 	suffix := id[strings.LastIndex(id, "/")+1:]
 	if !strings.HasPrefix(suffix, numberedDesktopPrefix) {
@@ -164,8 +161,6 @@ func IsNumberedDesktopID(profileID, id string) bool {
 	return slot != 0 && id == NumberedDesktopID(profileID, slot)
 }
 
-// NumberedDesktopRef is the numbered desktop id a ⌘ digit or a numbered id
-// names, whether or not that desktop exists; "" for any other ref.
 func NumberedDesktopRef(profileID, ref string) string {
 	ref = strings.TrimSpace(ref)
 	if slot, err := strconv.Atoi(ref); err == nil && slot >= FirstShortcutSlot && slot <= LastShortcutSlot {

@@ -83,7 +83,6 @@ func (r *runtime) savedLaunch(t harness.TerminalID) string {
 	return string(launch)
 }
 
-// openView listens for the reports of the view observer in terminal t, whose launch shows conversation.
 func (r *runtime) openView(t harness.TerminalID, profile, conversation, launch string) (string, error) {
 	r.viewMu.Lock()
 	defer r.viewMu.Unlock()

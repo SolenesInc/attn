@@ -22,10 +22,9 @@ type profileActionOutcome struct {
 	paneID          string
 	closedSessionID protocol.SessionID
 	moved           []protocol.LeafMoved
-	// The action may change what the requester shows, so it gets its own answer.
-	arranges bool
-	publish  func()
-	finish   func() (profileActionOutcome, error)
+	arranges        bool
+	publish         func()
+	finish          func() (profileActionOutcome, error)
 }
 
 func (o profileActionOutcome) withProfile(profile profiles.Profile) profileActionOutcome {
@@ -301,7 +300,6 @@ func (d *Daemon) runProfileAction(client *wsClient, action, requestID string, ru
 	complete(err)
 }
 
-// While a client's own request runs, broadcasts to it wait, so its change reaches it first as its own answer.
 func (c *wsClient) holdArrangements() {
 	c.arrangementMu.Lock()
 	defer c.arrangementMu.Unlock()
@@ -321,7 +319,6 @@ func (d *Daemon) releaseArrangements(client *wsClient) {
 	}
 }
 
-// sendArrangement sends the client its selected profile's arrangement now; a request id marks it as that request's answer.
 func (d *Daemon) sendArrangement(client *wsClient, requestID string, moved []protocol.LeafMoved) {
 	profileID := client.selectedProfile()
 	if profileID == "" {
@@ -353,7 +350,6 @@ func (d *Daemon) sendArrangement(client *wsClient, requestID string, moved []pro
 	}
 }
 
-// arrangementMessage reads a profile's arrangement once and encodes it once for every client it goes to.
 func (d *Daemon) arrangementMessage(profileID string, moved []protocol.LeafMoved) (protocol.ProfileArrangementChangedMessage, []byte, *arrangementDelivery, bool) {
 	profile, desktops, seq, err := d.store.ProfileArrangementSeq(profileID)
 	if err != nil {

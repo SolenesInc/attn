@@ -253,7 +253,6 @@ func (d *Daemon) reconnectOutpostOnHomeBuild(ctx context.Context, row store.Mach
 	}
 }
 
-// heldOutpostBinaries are the binaries of build for platform that this machine already holds.
 func (d *Daemon) heldOutpostBinaries(build bridge.Build, platform string) (outpostbuild.Binaries, bool) {
 	if config.Instance() != "" || os.Getenv("ATTN_HARNESS_DATA_DIR") != "" {
 		attn := os.Getenv("ATTN_HARNESS_OUTPOST_BINARY")

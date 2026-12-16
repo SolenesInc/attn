@@ -1,5 +1,3 @@
-// Package builtinfacts answers what each harness built into attn is, without the code that runs them, so packages
-// below the harnesses, such as the terminal layer, can read it.
 package builtinfacts
 
 import (
@@ -17,8 +15,6 @@ type builtin struct {
 	adapters map[harness.Kind]harness.AdapterFacts
 }
 
-// NewSessionAdapter is what the adapter a new session of the built-in harness id runs in states: its terminal
-// adapter's, else its chat adapter's.
 func NewSessionAdapter(id harness.ID) (harness.AdapterFacts, bool) {
 	b, ok := find(id)
 	for _, kind := range harness.Kinds {
@@ -29,7 +25,6 @@ func NewSessionAdapter(id harness.ID) (harness.AdapterFacts, bool) {
 	return harness.AdapterFacts{}, false
 }
 
-// Adapter is what the built-in harness id's adapter for sessions of kind states, when it has one.
 func Adapter(id harness.ID, kind harness.Kind) (harness.AdapterFacts, bool) {
 	b, ok := find(id)
 	facts, has := b.adapters[kind]
@@ -73,7 +68,6 @@ func builtins() []builtin {
 	return all
 }
 
-// CallerEnvs are the environment variables every built-in adapter's server sets for its tool callers.
 func CallerEnvs() []harness.CallerEnv {
 	var callers []harness.CallerEnv
 	for _, b := range builtins() {

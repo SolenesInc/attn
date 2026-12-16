@@ -21,7 +21,6 @@ const catchUpOutputChars = 2_000
 
 var toldKinds = []chatlog.Kind{chatlog.KindUser, chatlog.KindAssistant, chatlog.KindCall}
 
-// catchUp is what the chat's harness is owed of the entries after seq owed, in front of its next prompt.
 func (h *handler) catchUp(ctx context.Context, owed int64) (string, error) {
 	return renderCatchUp(ctx, h.c.log, owed, catchUpChars, len(h.tools()) > 0)
 }
@@ -151,7 +150,6 @@ func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget in
 	return header + "\n\n" + strings.Join(kept, "\n\n"), nil
 }
 
-// told is how the catch-up tells an entry, or nothing for an entry it leaves out.
 func told(d chatlog.Data) string {
 	switch d := d.(type) {
 	case chatlog.User:
@@ -180,7 +178,6 @@ func told(d chatlog.Data) string {
 	return ""
 }
 
-// cutOutput is a call's output as a catch-up tells it: its start, and how much it cut.
 func cutOutput(text string) string {
 	if len(text) <= catchUpOutputChars {
 		return text

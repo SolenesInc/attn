@@ -339,7 +339,6 @@ func (s *Store) BusEventsSince(cursor int64, limit int) ([]BusEvent, error) {
 	return scanBusEvents(rows)
 }
 
-// BusEventsNamedBetween returns events in (after, through] whose name matches the GLOB pattern.
 func (s *Store) BusEventsNamedBetween(after, through int64, pattern string, limit int) ([]BusEvent, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -357,7 +356,6 @@ func (s *Store) BusEventsNamedBetween(after, through int64, pattern string, limi
 	return scanBusEvents(rows)
 }
 
-// BusEventsAbout returns events named name whose subject is in subjects, with after < seq <= through, in seq order.
 func (s *Store) BusEventsAbout(name string, subjects []string, after, through int64) ([]BusEvent, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -465,8 +463,6 @@ func (s *Store) SaveBusConsumer(c BusConsumer, now time.Time) error {
 	return err
 }
 
-// SetBusConsumerCursor moves an enabled consumer's cursor and reports whether
-// it moved; checking enabled in the same UPDATE makes a disable final.
 func (s *Store) SetBusConsumerCursor(name string, cursor int64, now time.Time) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

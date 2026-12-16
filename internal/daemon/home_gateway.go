@@ -21,15 +21,12 @@ import (
 	"github.com/victorarias/attn/internal/who"
 )
 
-// HomeGatewayPhone is a phone the caller has already authenticated, with the profile its pairing reaches.
 type HomeGatewayPhone struct {
 	PhoneID   string
 	ProfileID string
-	// PushKey is the pairing's, which the welcome carries.
-	PushKey *cloudlink.PushKey
+	PushKey   *cloudlink.PushKey
 }
 
-// HomeGatewayStream carries one phone's Home Gateway messages, one JSON message per frame. Close must unblock Recv.
 type HomeGatewayStream interface {
 	Recv() ([]byte, error)
 	Send([]byte) error
@@ -279,8 +276,6 @@ func (d *Daemon) phoneAccessEnabled() bool {
 	return d.on(setting.PhoneAccessEnabled)
 }
 
-// ServeHomeGateway answers one phone until its stream ends, the home turns phone access off, or the daemon stops.
-// A daemon stop closes the stream.
 func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStream) error {
 	defer stream.Close()
 	release, ok := d.life.Hold("home-gateway")

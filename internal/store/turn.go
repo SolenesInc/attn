@@ -103,7 +103,6 @@ func (s *Store) turnStampsLocked(id protocol.SessionID) TurnStamps {
 	}
 }
 
-// SetTurn records the turn of a session that no monitor on this machine watches.
 func (s *Store) SetTurn(id protocol.SessionID, openedAt, settledAt time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

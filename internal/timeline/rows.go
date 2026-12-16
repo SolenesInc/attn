@@ -7,17 +7,12 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 )
 
-// Query names rows of a chat outside its window: with From, the entries From through To; without it, back from To
-// until Limit rows are held, and on to where their run begins. With Work, the rows that work row stands for, in place
-// of the rows. A zero To reads to the chat's newest entry, and a zero Limit reads PageRows.
 type Query struct {
 	From, To int64
 	Limit    int
 	Work     string
 }
 
-// ReadRows answers q from the chat's log. A run that To cuts reads as over when its end lies past To, so its work
-// folds as the window showed it.
 func ReadRows(ctx context.Context, chat *chatlog.Chat, q Query) (Page, error) {
 	over, err := endsAfter(ctx, chat, q.To)
 	if err != nil {

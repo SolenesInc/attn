@@ -311,7 +311,6 @@ func (d *Daemon) removePhonePairing(phone cloudlink.Phone) error {
 	return err
 }
 
-// phonePairingRemoved tells the Cloud Relay and the app that a removed pairing is gone, which ends the phone's conversation.
 func (d *Daemon) phonePairingRemoved(phone cloudlink.Phone) {
 	d.logf("phones: revoked phone %s from profile %s", phone.ID, phone.ProfileID)
 	if link := d.cloudLink(); link != nil {

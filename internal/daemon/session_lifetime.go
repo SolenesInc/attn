@@ -37,8 +37,6 @@ func (d *Daemon) conversationShowsInManyTerminals(sessionID protocol.SessionID) 
 	return d.lifetime(sessionID) == harness.InServer
 }
 
-// monitorAnchor is the terminal a server session's monitor is keyed on: its server's terminal, or for a chat whose
-// agent runs in no terminal, a name of its own.
 func (d *Daemon) monitorAnchor(sessionID protocol.SessionID) (harness.TerminalID, bool) {
 	agent, kind, lifetime := d.store.SessionLifetime(sessionID)
 	session := d.store.Get(sessionID)
@@ -68,9 +66,6 @@ func (d *Daemon) admitConversation(session *protocol.Session, conversation strin
 	return d.adapterOf(session.Agent, session.Kind).Conversations().Admit(harness.ConversationRef{Harness: harness.ID(session.Agent), Session: session.ID, Profile: session.ProfileID, Host: protocol.Deref(session.Host), ID: conversation, Lifetime: harness.InServer})
 }
 
-// heldInOtherKind refuses conversation to session, of kind, while an open session of the other kind holds it: a
-// conversation is open in one kind of session at a time. A chat holds the harness sessions its log keeps, parked ones
-// too.
 func (d *Daemon) heldInOtherKind(session protocol.SessionID, kind harness.Kind, conversation string) error {
 	if conversation == "" {
 		return nil
@@ -103,7 +98,6 @@ func (d *Daemon) serverConversation(sessionID protocol.SessionID) string {
 	return d.store.GetSessionConversation(sessionID).NativeID
 }
 
-// chat reports whether a session is a chat, which no terminal ever runs.
 func (d *Daemon) chat(session *protocol.Session) bool {
 	return session != nil && session.Kind == protocol.SessionKindChat
 }
@@ -193,7 +187,6 @@ func (d *Daemon) spawnShowing(sessionID protocol.SessionID, cols, rows int) (*pr
 	return spawn, policy, nil
 }
 
-// showChat gives a chat no pane shows a pane; its conversation already runs on its server.
 func (d *Daemon) showChat(sessionID protocol.SessionID, beside *launchPlacement) error {
 	release := d.acquireSpawnLock(sessionID)
 	defer release()

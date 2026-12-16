@@ -1,4 +1,3 @@
-// Package unixsock opens the Unix sockets attn serves on.
 package unixsock
 
 import (

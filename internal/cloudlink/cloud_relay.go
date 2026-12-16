@@ -15,8 +15,6 @@ import (
 	"nhooyr.io/websocket"
 )
 
-// The wire contract: docs/internal/cloud-relay-contract.md.
-
 const envelopeVersion = 1
 
 type frameType byte

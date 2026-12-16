@@ -57,38 +57,29 @@ type File struct {
 	SHA256 string `json:"sha256,omitempty"`
 	Size   int64  `json:"size"`
 	Mode   uint32 `json:"mode,omitempty"`
-	// Link is the target of a symbolic link, which moves as the link itself.
-	Link string `json:"link,omitempty"`
+	Link   string `json:"link,omitempty"`
 }
 
-// Record is one machine's side of a move, in <data-dir>/home-move/<id>/move.json. The machine that applies it
-// swaps in the database staged beside the record, writes Enrollment, and puts Roots in place.
 type Record struct {
-	ID         string            `json:"id"`
-	Side       Side              `json:"side"`
-	HomeID     string            `json:"home_id"`
-	From       Machine           `json:"from"`
-	To         Machine           `json:"to"`
-	Step       Step              `json:"step"`
-	Enrollment enrollment.Record `json:"enrollment"`
-	Roots      []string          `json:"roots,omitempty"`
-	Files      []File            `json:"files,omitempty"`
-	Displaced  []string          `json:"displaced"`
-	// Notebook names, on the target, where each of the home's Notebook roots is now.
-	Notebook []Remap `json:"notebook,omitempty"`
-	// Paths are the home-bound paths as the move's checks found them on the target.
-	Paths []protocol.HomePath `json:"paths,omitempty"`
-	// TargetReturned marks, on the old home, a rolled-back move whose target is an outpost again.
-	TargetReturned bool `json:"target_returned,omitempty"`
-	// StoppedRuns are the automation runs the move's wrap-up stopped before they finished.
-	StoppedRuns []StoppedRun `json:"stopped_runs,omitempty"`
-	// ClosedChiefs are the profiles whose Chief the move's wrap-up closed.
-	ClosedChiefs []string `json:"closed_chiefs,omitempty"`
-	// Settled marks a move whose end the machine that is then the home has told each Chief about.
-	Settled   bool   `json:"settled,omitempty"`
-	Error     string `json:"error,omitempty"`
-	StartedAt string `json:"started_at"`
-	UpdatedAt string `json:"updated_at"`
+	ID             string              `json:"id"`
+	Side           Side                `json:"side"`
+	HomeID         string              `json:"home_id"`
+	From           Machine             `json:"from"`
+	To             Machine             `json:"to"`
+	Step           Step                `json:"step"`
+	Enrollment     enrollment.Record   `json:"enrollment"`
+	Roots          []string            `json:"roots,omitempty"`
+	Files          []File              `json:"files,omitempty"`
+	Displaced      []string            `json:"displaced"`
+	Notebook       []Remap             `json:"notebook,omitempty"`
+	Paths          []protocol.HomePath `json:"paths,omitempty"`
+	TargetReturned bool                `json:"target_returned,omitempty"`
+	StoppedRuns    []StoppedRun        `json:"stopped_runs,omitempty"`
+	ClosedChiefs   []string            `json:"closed_chiefs,omitempty"`
+	Settled        bool                `json:"settled,omitempty"`
+	Error          string              `json:"error,omitempty"`
+	StartedAt      string              `json:"started_at"`
+	UpdatedAt      string              `json:"updated_at"`
 }
 
 type Remap struct {
@@ -110,12 +101,10 @@ func StagedDatabase(dataRoot, id string) string { return filepath.Join(Dir(dataR
 
 func Snapshot(dataRoot, id string) string { return filepath.Join(Dir(dataRoot, id), "snapshot.db") }
 
-// StagedChatLog is the home's chat log that a move to this machine carries; Apply puts it beside the database.
 func StagedChatLog(dataRoot, id string) string {
 	return filepath.Join(Dir(dataRoot, id), chatlog.FileName)
 }
 
-// ChatLogSnapshot is the old home's copy of its chat log for the move to carry.
 func ChatLogSnapshot(dataRoot, id string) string {
 	return filepath.Join(Dir(dataRoot, id), "chatlog-snapshot.db")
 }
@@ -124,7 +113,6 @@ func StagedFiles(dataRoot, id string) string { return filepath.Join(Dir(dataRoot
 
 func preMove(dataRoot, id string) string { return filepath.Join(Dir(dataRoot, id), "pre-move") }
 
-// PreMoveDatabase is where Apply keeps this machine's own database once it has moved it aside.
 func PreMoveDatabase(dataRoot, id string) string {
 	return filepath.Join(preMove(dataRoot, id), "attn.db")
 }
@@ -165,7 +153,6 @@ func Read(dataRoot, id string) (Record, error) {
 	return record, nil
 }
 
-// Latest is the newest move this data folder took part in.
 func Latest(dataRoot string) (Record, bool, error) {
 	entries, err := os.ReadDir(filepath.Join(dataRoot, DirName))
 	if errors.Is(err, os.ErrNotExist) {
@@ -194,7 +181,6 @@ func Latest(dataRoot string) (Record, bool, error) {
 	return latest, found, nil
 }
 
-// Abort forgets a move that was staged or committing and never committed. Nothing outside its folder changed.
 func Abort(dataRoot, id string) error {
 	record, err := Read(dataRoot, id)
 	if errors.Is(err, os.ErrNotExist) {
@@ -209,17 +195,11 @@ func Abort(dataRoot, id string) error {
 	return os.RemoveAll(Dir(dataRoot, id))
 }
 
-// ApplyHooks lets the caller run idempotent steps inside Apply before StepApplied is persisted.
 type ApplyHooks struct {
-	// PrepareDatabase runs after dbPath has been checkpointed and moved aside, before staged replaces dbPath.
 	PrepareDatabase func(record Record, ownDB string) error
-	// BeforeApplied runs after roots are moved and before StepApplied is written.
-	BeforeApplied func(record Record) error
+	BeforeApplied   func(record Record) error
 }
 
-// Apply finishes a committed move while no daemon runs on dataRoot: it keeps the database, the enrollment record
-// and the moving files it replaces under pre-move/, then puts the staged ones in place. Each part checks what is
-// already done, so a run cut short is finished by the next.
 func Apply(dataRoot, dbPath string, hooks ApplyHooks) (Record, bool, error) {
 	record, found, err := Latest(dataRoot)
 	if err != nil || !found || record.Step != StepCommitted {
@@ -321,8 +301,6 @@ func Apply(dataRoot, dbPath string, hooks ApplyHooks) (Record, bool, error) {
 	return record, true, Write(dataRoot, record)
 }
 
-// Rollback puts back what Apply replaced on this machine, keeping what the move had put in place under
-// rolled-back/. A committed move that was never applied is only marked rolled back.
 func Rollback(dataRoot, dbPath, id string) (Record, error) {
 	record, err := Read(dataRoot, id)
 	if err != nil {
@@ -394,16 +372,12 @@ func Rollback(dataRoot, dbPath, id string) (Record, error) {
 	return record, Write(dataRoot, record)
 }
 
-// MovingRoots are the data folder's entries that belong to the home rather than the machine. The repository
-// cache (repos/, automation/repos/) is not among them: the new home clones again on first use.
 var MovingRoots = []string{"crew", "attachments", "conversations", "quick-captures", "plugins", "automation/occurrences", "automation/runs", "asks", "cloud_sign_key", "cloud_noise_key", "cloud_home_id", "analytics-secret", "analytics-token", attention.DecisionLogFile}
 
-// RewrittenFiles are this machine's own files that a move rewrites in place, kept so a rollback restores them.
 var RewrittenFiles = []string{enrollment.RecordFileName, NotebookSyncState}
 
 const NotebookSyncState = "notebook-sync/state.json"
 
-// NeverMoves are the entries that name this data folder's own daemon. A move refuses to carry them.
 var NeverMoves = []string{"daemon-id", "agent-key", "bridge_host_key", "client-token", enrollment.RecordFileName}
 
 func CheckRoots(roots []string) error {

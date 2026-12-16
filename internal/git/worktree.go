@@ -69,8 +69,6 @@ func (c *Client) ForgetMissingWorktree(ctx context.Context, repoDir, path string
 	return c.NoOutput(ctx, OpWorktree, repoDir, "worktree", "remove", ExpandPath(path))
 }
 
-// FinishWorktreeCheckout writes a worktree's index and files from its HEAD, completing a checkout
-// that was cut short.
 func (c *Client) FinishWorktreeCheckout(ctx context.Context, path string) error {
 	return c.NoOutput(ctx, OpWorktree, path, "reset", "-q", "--hard")
 }

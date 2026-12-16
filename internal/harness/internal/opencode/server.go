@@ -78,10 +78,8 @@ type server struct {
 	mu       sync.Mutex
 	at       endpoint
 	gen      uint64
-	// unfollow stops the follower of the server at gen.
 	unfollow context.CancelCauseFunc
-	// calls counts the callers holding the server against stopping or replacement.
-	calls int
+	calls    int
 }
 
 func (r *runtime) acquireHold(s *server) func() {
@@ -140,8 +138,6 @@ func (s *server) clear(cause error) {
 	s.mu.Unlock()
 }
 
-// connected records the server answering at at and follows its events for the profile's sessions. The follower of a
-// server that died ends the turns it held when it finds the server gone.
 func (r *runtime) connected(s *server, at endpoint) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -160,7 +156,6 @@ func (r *runtime) connected(s *server, at endpoint) {
 	}
 }
 
-// released forgets the server it stopped, whose sessions are gone, so its follower reports nothing.
 func (s *server) released() {
 	s.clear(errServerReplaced)
 }
@@ -184,18 +179,15 @@ func (r *runtime) server(profile string) *server {
 	return s
 }
 
-// ensure returns the profile's live server, adopting one the PTY host kept across a daemon restart or starting one.
 func (r *runtime) ensure(ctx context.Context, profile, configured string, user harness.SessionID) (endpoint, error) {
 	at, _, err := r.ensureLocked(ctx, profile, configured, user, false)
 	return at, err
 }
 
-// ensureHeld returns the profile's live server held against release and replacement until release is called.
 func (r *runtime) ensureHeld(ctx context.Context, profile, configured string, user harness.SessionID) (endpoint, func(), error) {
 	return r.ensureLocked(ctx, profile, configured, user, true)
 }
 
-// reachHeld returns the profile's running server held against release, whatever executable it runs, or starts one.
 func (r *runtime) reachHeld(ctx context.Context, profile string) (endpoint, func(), error) {
 	if profile == "" {
 		return endpoint{}, func() {}, errNoProfile
@@ -388,7 +380,6 @@ func (r *runtime) start(ctx context.Context, s *server, binary string) error {
 	return nil
 }
 
-// serverEnv is the environment a profile's server starts with: its database, its profile, and attn's configuration with its tools and the plugins' MCP servers.
 func (r *runtime) serverEnv(s *server) []string {
 	config, env := map[string]any{"plugins": []string{r.observerDir()}}, []string{"OPENCODE_DB=" + filepath.Join(r.profileDir(s.profile), "opencode.db")}
 	if s.profile != machineScope {
@@ -603,7 +594,6 @@ func (r *runtime) writeObserver() error {
 	})
 }
 
-// release stops the profile's server once no view and no session of the profile uses it.
 func (r *runtime) release(profile string) {
 	r.mu.Lock()
 	s := r.servers[profile]
@@ -636,8 +626,6 @@ func (r *runtime) release(profile string) {
 	r.host.Logf("opencode: stopped the server of profile %s; nothing uses it", profileLabel(profile))
 }
 
-// serves is whether profile may run its server: while OpenCode terminals are on, or while the profile holds an
-// OpenCode terminal, so turning them off stops new conversations and keeps the ones attn holds.
 func (r *runtime) serves(profile string) bool {
 	return r.enabled() || r.hasSession(profile)
 }
@@ -740,7 +728,6 @@ func (r *runtime) serverMissing(ctx context.Context, profile string) {
 	}
 }
 
-// relaunchOrphans relaunches the terminals of each profile whose server exited while attn was down.
 func (r *runtime) relaunchOrphans(ctx context.Context) {
 	byProfile := map[string][]harness.TerminalID{}
 	r.mu.Lock()
@@ -757,7 +744,6 @@ func (r *runtime) relaunchOrphans(ctx context.Context) {
 	}
 }
 
-// relaunch reloads the session each terminal shows, so its OpenCode interface attaches to the profile's new server.
 func (r *runtime) relaunch(terminals []harness.TerminalID) {
 	for _, t := range terminals {
 		session, shown := r.host.Sessions().Showing(t)

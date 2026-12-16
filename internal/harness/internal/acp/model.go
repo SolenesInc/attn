@@ -27,7 +27,6 @@ import (
 	"github.com/victorarias/attn/internal/stepclock"
 )
 
-// config is an agent's own settings for one session: its config options, as its latest answer named them.
 type config []acpconn.ConfigOption
 
 func configOf(raw string) config {
@@ -60,7 +59,6 @@ func (c config) offers(category, value string) bool {
 	return o != nil && slices.ContainsFunc(o.Options, func(v acpconn.ConfigOptionValue) bool { return v.Value == value })
 }
 
-// model is what the agent runs on, as a chat's model notice names it: no effort when the agent picks its own.
 func (h *Harness) model(c config) chatlog.Model {
 	return chatlog.Model{Harness: h.def.ID(), ID: c.current(acpconn.CategoryModel), Effort: named(c.current(acpconn.CategoryThoughtLevel))}
 }
@@ -77,8 +75,6 @@ func named(value string) string {
 	return value
 }
 
-// standsFor is the model the stand-in runs: the one listed under the name its description gives, as it is or with
-// the version the agent adds to a name ("Sonnet" for "Sonnet 5.5"). Empty when no one listed model has that name.
 func standsFor(models []acpconn.ConfigOptionValue) string {
 	i := slices.IndexFunc(models, func(m acpconn.ConfigOptionValue) bool { return m.Value == standIn })
 	if i < 0 || models[i].Description == "" {
@@ -105,7 +101,6 @@ func isVersion(word string) bool {
 	return word != "" && word[0] >= '0' && word[0] <= '9' && strings.Trim(word, "0123456789.") == ""
 }
 
-// chatModel is the model of the chat's newest model notice, or nil before its agent first said what it runs on.
 func chatModel(ctx context.Context, log *chatlog.Chat) (*chatlog.Model, error) {
 	marks, err := log.Marks(ctx, math.MaxInt64)
 	if err != nil {
@@ -120,9 +115,6 @@ func chatModel(ctx context.Context, log *chatlog.Chat) (*chatlog.Model, error) {
 	return newest, nil
 }
 
-// Model asks the chat's agent to run its next turn on model and effort: model as its catalog names it, or empty to
-// keep the chat's, and an empty effort for the one the agent picks. The chat shows the pick at once, and its next
-// input waits until the agent has taken it.
 func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort string) (string, error) {
 	c, err := h.heldChat(s)
 	if err != nil {
@@ -187,10 +179,6 @@ func pickID() (string, error) {
 	return "model/" + hex.EncodeToString(b), nil
 }
 
-// askLaunchModel asks for the model the launch names, or the agent's own when it names none, for a chat that has none
-// yet, so the chat names its provider before its agent answers, as a signed-out agent never does: a chat launched
-// again keeps the model it was switched to. The notice draws no row, because the person picked the model in an
-// earlier chat.
 func (h *Harness) askLaunchModel(ctx context.Context, c *chat, req harness.LaunchRequest) error {
 	current, err := chatModel(ctx, c.log)
 	if err != nil || current != nil {
@@ -201,8 +189,6 @@ func (h *Harness) askLaunchModel(ctx context.Context, c *chat, req harness.Launc
 	return err
 }
 
-// Models are what the harness command offers a new session, read from a session in a scratch folder that never
-// takes a turn.
 func (h *Harness) Models(ctx context.Context, _ string) (harness.Models, error) {
 	p, err := h.probe(ctx)
 	if err == nil && p.signIn.state == signedOut && p.config == nil {
@@ -216,14 +202,11 @@ func (h *Harness) Models(ctx context.Context, _ string) (harness.Models, error) 
 
 var errSignIn = errors.New("it asks you to sign in first")
 
-// probed is what the harness command says of itself and of a new session in a scratch folder that never takes a
-// turn.
 type probed struct {
 	version string
 	logins  []acpconn.AuthMethod
 	signIn  signIn
 	config  config
-	// efforts are each model's efforts as the probe learned them: a model absent is unknown, one with no levels has none.
 	efforts map[string][]string
 }
 
@@ -235,8 +218,6 @@ const (
 	signedOut
 )
 
-// signIn is whether the agent says it is signed in, and as whom: by auth/status_update before its session, or by
-// refusing the session with auth_required. An agent that does neither leaves it unknown.
 type signIn struct {
 	state   signInState
 	account string
@@ -386,7 +367,6 @@ func probeSession(stdin io.Writer, stdout io.Reader, dir string, awaitSignIn boo
 	return p, nil
 }
 
-// levels are the efforts the config's thought_level offers, without the stand-in: none without a thought_level.
 func (c config) levels() []string {
 	levels := []string{}
 	if o := c.option(acpconn.CategoryThoughtLevel); o != nil {
@@ -399,7 +379,6 @@ func (c config) levels() []string {
 	return levels
 }
 
-// startingEfforts are the efforts a session offers on the model it starts on, also under the model a stand-in runs.
 func startingEfforts(c config) map[string][]string {
 	efforts := map[string][]string{}
 	models := c.option(acpconn.CategoryModel)
@@ -416,8 +395,6 @@ func startingEfforts(c config) map[string][]string {
 
 type caller func(id int64, method string, params any) (acpconn.Message, error)
 
-// switchedEfforts sets the session to each model it lists in turn and reads the efforts each answer offers. A model
-// the agent refuses to switch to stays unknown.
 func switchedEfforts(call caller, session string, c config) (map[string][]string, error) {
 	efforts := startingEfforts(c)
 	models := c.option(acpconn.CategoryModel)
@@ -441,9 +418,6 @@ func switchedEfforts(call caller, session string, c config) (map[string][]string
 	return efforts, nil
 }
 
-// statedEfforts are the efforts the agent states on each model option under AIR, none where a model states none, or
-// nil when the agent did not confirm AIR or states no option's efforts. A stand-in that states none is not stated:
-// claude-agent-acp 0.115.1 states the stand-in's efforts only when it lists the model the stand-in runs.
 func statedEfforts(c config, confirmed bool) map[string][]string {
 	models := c.option(acpconn.CategoryModel)
 	if !confirmed || models == nil {
@@ -484,9 +458,6 @@ func signInOf(params json.RawMessage) signIn {
 	return signIn{}
 }
 
-// catalog is each model a session offers, with the efforts the probe learned it offers, and the model and effort a new
-// session runs marked as the defaults. The stand-in model is an alias of the model it runs, or named after what it runs
-// when no listed model is that one; the stand-in effort is no level, and marks no default.
 func (h *Harness) catalog(p probed) []protocol.HarnessModel {
 	offered := p.config
 	models := offered.option(acpconn.CategoryModel)

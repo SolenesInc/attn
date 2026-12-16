@@ -329,7 +329,6 @@ func (s *Store) UpdateDelegationOperation(id string, state protocol.DelegationOp
 	return err
 }
 
-// DelegationOperationsChanged closes when a delegation operation is next updated.
 func (s *Store) DelegationOperationsChanged() <-chan struct{} {
 	return s.delegationChanges.wait()
 }

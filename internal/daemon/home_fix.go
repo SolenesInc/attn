@@ -17,8 +17,6 @@ import (
 	"github.com/victorarias/attn/internal/who"
 )
 
-// homeFixRequest is one call of attn home fix: the profile whose list it hands off, and the crew member who takes it,
-// or none for a new agent on the home.
 type homeFixRequest struct {
 	profile string
 	member  string
@@ -26,7 +24,6 @@ type homeFixRequest struct {
 	by      who.Actor
 }
 
-// source is the session the request came from, for the seed's log, or none from the app or a terminal outside attn.
 func (r homeFixRequest) source() *protocol.SessionID {
 	if r.session == "" {
 		return nil
@@ -61,8 +58,6 @@ func (d *Daemon) handleHomeFixWS(client *wsClient, msg *protocol.HomeFixMessage)
 	d.sendToClient(client, response)
 }
 
-// homeFix hands the profile's fix list to an agent as one seed. An open fix seed whose tender's claim holds is named and
-// left alone; one nobody holds, such as after its agent's session closed, is handed off again instead of planting another.
 func (d *Daemon) homeFix(ctx context.Context, request homeFixRequest) (*protocol.HomeFixResult, error) {
 	paths, err := d.homeFixList(request.profile)
 	if err != nil {
@@ -129,7 +124,6 @@ func (d *Daemon) homeFix(ctx context.Context, request homeFixRequest) (*protocol
 	return result, nil
 }
 
-// memberCantStart names the member's own folder on the fix list that keeps it from starting, while it is closed.
 func memberCantStart(member crew.Member, live bool, paths []protocol.HomePath) string {
 	if live {
 		return ""
@@ -146,7 +140,6 @@ func memberCantStart(member crew.Member, live bool, paths []protocol.HomePath) s
 	return "launch folder " + paths[at].Path
 }
 
-// openFixSeed is the profile's fix seed while it is open.
 func (d *Daemon) openFixSeed(profile string) (*garden.Seed, error) {
 	id := d.store.ProfileSetting(profile, setting.HomeFixSeed.Key)
 	if id == "" {
@@ -173,7 +166,6 @@ func (d *Daemon) plantFixSeed(ctx context.Context, request homeFixRequest, machi
 	return seed, err
 }
 
-// fixSeedEntries writes the fix list as the seed's body lists it: each path with what breaks and its command.
 func fixSeedEntries(paths []protocol.HomePath) string {
 	var entries strings.Builder
 	for i, path := range paths {
@@ -189,7 +181,6 @@ func fixSeedEntries(paths []protocol.HomePath) string {
 	return entries.String()
 }
 
-// homePathTitle names a path by its record and what the path is to it, as the app's rows do.
 func homePathTitle(path protocol.HomePath) string {
 	switch {
 	case path.Record == store.HomeBoundCrew && path.Field == "home_dir":
@@ -206,8 +197,6 @@ func homePathTitle(path protocol.HomePath) string {
 	return "automation " + path.Name + ", clones folder"
 }
 
-// giveFixSeedTo makes the member the fix seed's tender, as seed tend --for does, and rings it with a note that hands
-// it the seed. The ring reaches the member's mailbox, which starts a closed member and names the seed in its start.
 func (d *Daemon) giveFixSeedTo(member crew.Member, seedID string, request homeFixRequest) error {
 	source := request.source()
 	tend := &protocol.SeedTransitionMessage{Cmd: protocol.CmdSeedTransition, SeedID: seedID, Verb: string(garden.VerbTend), Assignee: protocol.Ptr(member.Name), ProfileID: protocol.Ptr(request.profile), SourceSessionID: source}

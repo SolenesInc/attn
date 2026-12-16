@@ -20,8 +20,6 @@ type docWriteResult struct {
 	version  int
 }
 
-// docBacking abstracts storage for a live markdown document so liveDoc and callers behave
-// identically whether the file lives in the Notebook, a local directory, or an outpost.
 type docBacking interface {
 	Key() string
 	Display() string

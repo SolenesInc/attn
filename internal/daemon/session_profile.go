@@ -33,8 +33,7 @@ type launchPlacement struct {
 	askID        string
 	moveCheck    string
 	chatSignIn   protocol.ChatSignInPlace
-	// terminal is the one the launch runs in, recorded on the pane it gets.
-	terminal harness.TerminalID
+	terminal     harness.TerminalID
 }
 
 func (p *launchPlacement) holder() terminalHolder {
@@ -255,8 +254,6 @@ func (d *Daemon) placementBeside(sessionID protocol.SessionID) *launchPlacement 
 	return &launchPlacement{desktopID: placement.DesktopID, anchorPaneID: placement.PaneID, direction: layouttree.DirectionVertical}
 }
 
-// resolveDesktopRef names a desktop of profile by digit, name or id; an id on
-// another profile is refused naming both profiles.
 func (d *Daemon) resolveDesktopRef(profile profiles.Profile, ref string) (profiles.Desktop, error) {
 	_, desktops, err := d.store.ProfileArrangement(profile.ID)
 	if err != nil {
@@ -278,8 +275,6 @@ func (d *Daemon) resolveDesktopRef(profile profiles.Profile, ref string) (profil
 		elsewhere.ID, owner.Name, profile.Name, profiles.DesktopDirectory(profile, desktops))
 }
 
-// resolveDesktopTarget names the desktop a ref addresses, including a numbered
-// desktop the store will create when it is missing.
 func (d *Daemon) resolveDesktopTarget(profile profiles.Profile, ref string) (string, error) {
 	desktop, err := d.resolveDesktopRef(profile, ref)
 	if numbered := profiles.NumberedDesktopRef(profile.ID, ref); numbered != "" && profiles.IsNotFound(err) {

@@ -13,25 +13,17 @@ import (
 	"github.com/victorarias/attn/internal/setting"
 )
 
-// machineTables hold what a daemon knows about its own machine rather than its home, in insert order: a move
-// keeps each machine's rows on that machine.
 var machineTables = []string{"worktrees", "monitored_worktree_repositories", "forgotten_worktree_pins", "repo_integration_branches", "repo_merged_branches", "worktree_sweep_log", "saved_checkouts", "adapter_terminals", "supervised_parks"}
 
 var ErrFenced = errors.New("the home is moving; this database takes no writes until the move ends")
 
-// writesAFenceAllows are the daemon's own bookkeeping, which a moving home keeps writing: the event bus, the copies
-// queued for outposts, and its bridges' pins. None of it is home state the new home needs from after the snapshot.
 var writesAFenceAllows = []string{"bus_events", "bus_consumers", "outpost_outbox", "machines"}
 
-// Fence refuses every write to the home's state until lift runs, so nothing is written after the snapshot a move
-// carries. A document write fails at once with ErrFenced; any other write fails at its commit.
 func (s *Store) Fence() (lift func()) {
 	s.writes.documents.fenced.Store(true)
 	return func() { s.writes.documents.fenced.Store(false) }
 }
 
-// Snapshot writes a consistent copy of this database to path, holding the value of every secret, the ones this home
-// keeps in its keychain too.
 func (s *Store) Snapshot(path string) error {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -46,14 +38,12 @@ func (s *Store) Snapshot(path string) error {
 	return s.carryKeychainSecrets(path)
 }
 
-// PathRemap moves a Notebook root and the profiles that use it to the target's copy of that folder.
 type PathRemap struct {
 	From     string   `json:"from"`
 	To       string   `json:"to"`
 	Profiles []string `json:"profiles,omitempty"`
 }
 
-// MovedHome rewrites a snapshot of the home's database into the database the target runs as the new home.
 type MovedHome struct {
 	Home, Target  string
 	HomeTransport string
@@ -61,24 +51,13 @@ type MovedHome struct {
 	HomeHostKey   string
 	HomeDaemonID  string
 	Remaps        []PathRemap
-	// TargetStream is the suffix the target's analytics streams carry at the home, the same one its forwards carry;
-	// empty when analytics is off, which leaves nothing of the target's to forward.
-	TargetStream string
-	// HomeDir is the source home user's home directory, used to expand ~/ paths before matching Notebook remaps.
-	HomeDir string
-	Logf    func(string, ...any) `json:"-"`
+	TargetStream  string
+	HomeDir       string
+	Logf          func(string, ...any) `json:"-"`
 }
 
 var notTheListThatMovesWithThePlugins = "key != '" + setting.DisabledPlugins.Key + "'"
 
-// BuildMovedHome writes, at out, the new home's database for this machine, the target, from a snapshot of the
-// home's and this machine's own database at machineDB: the two machines' rows trade roles by id, this machine's own
-// tables, session runtime and machine settings replace the home's, its unsent analytics join the home's as forwarded
-// records, and Notebook roots and the home-bound paths inside them move to their copies here. No other row changes, so every stored machine reference
-// stays valid. The analytics stay the home's, as the analytics token that moves with the home names their sequences.
-// Each secret goes into this machine's keychain, in the items of daemon keychainOf, when it has one, and stays in the database
-// otherwise. A staged move passes no keychainOf, so nothing outside the move's folder changes before the move commits;
-// the build at the first start after the commit writes the keychain.
 func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, machineDB, out, keychainOf string) error {
 	if m.HomeTransport != "ssh" && m.HomeTransport != TransportReverse {
 		return fmt.Errorf("the old home cannot be reached as %q", m.HomeTransport)
@@ -167,9 +146,6 @@ func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, machineDB, out, 
 	})
 }
 
-// BuildMovedOutpost writes, at out, the database the old home runs as an outpost of homeID: a new database with
-// its own machine tables and settings, its home's settings as copies, and copies of the open sessions it runs, so
-// its terminals keep their sessions until the new home's first copy arrives.
 func BuildMovedOutpost(ctx context.Context, snapshot, out, homeID, machineID string) error {
 	if err := os.Remove(out); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -274,8 +250,6 @@ func schemaOfThisBuild(path string) error {
 	return nil
 }
 
-// moveHomeHeldViews has the new home place again each kept view the home
-// holds, and keys what the user answered in it by the new home.
 func moveHomeHeldViews(tx *sql.Tx, from, to string) error {
 	for _, statement := range []string{
 		`UPDATE main.view_drafts SET host = ?2 WHERE host = ?1 AND EXISTS (SELECT 1 FROM main.views v WHERE v.machine_id = '' AND v.folder != '' AND v.profile_id = main.view_drafts.profile_id AND v.folder || '/' || '` + viewFileName + `' = main.view_drafts.path)`,

@@ -39,7 +39,6 @@ const downloadsEnv = "ATTN_ACP_DOWNLOADS"
 // versionFile, in the folder of a program attn downloaded, holds the version attn downloaded.
 const versionFile = ".attn-version"
 
-// installs holds the one install of the agent that runs, which every chat_install for it joins.
 type installs struct {
 	mu      sync.Mutex
 	running *install
@@ -51,8 +50,6 @@ type install struct {
 	ended protocol.ChatInstall
 }
 
-// Install downloads the agent into attn's own folder, or joins the download that runs, or with cancel stops it, and
-// answers once it has ended, with the agent's account as it is after it.
 func (h *Harness) Install(ctx context.Context, cancel bool) (protocol.ChatInstallResult, error) {
 	if err := h.on(); err != nil {
 		return protocol.ChatInstallResult{}, err
@@ -112,7 +109,6 @@ func (h *Harness) runInstall(ctx context.Context, run *install) {
 	close(run.done)
 }
 
-// downloadable is the version attn downloads of the agent on this machine, if it can.
 func (h *Harness) downloadable() (version string, ok bool) {
 	d, err := h.downloadOf()
 	if err != nil {
@@ -152,14 +148,11 @@ func readDownloads(path string) (map[string]*acpdef.Download, error) {
 
 func platform() string { return runtime.GOOS + "-" + runtime.GOARCH }
 
-// downloaded says attn downloaded the agent's program on this machine.
 func (h *Harness) downloaded() bool {
 	_, err := os.Stat(harness.OwnProgram(h.host.DataDir(), h.def.ID(), harness.Chat, h.def.Executable))
 	return err == nil
 }
 
-// update is the version a download puts in place of the program attn downloaded before, when that program runs and
-// attn downloaded it at another version; empty for an agent that updates itself.
 func (h *Harness) update() string {
 	if _, ok := h.downloadable(); h.def.UpdatesItself || !ok {
 		return ""
@@ -178,7 +171,6 @@ func (h *Harness) update() string {
 	return d.Version
 }
 
-// Remove deletes the program attn downloaded for the agent, never one installed otherwise, unless a download runs.
 func (h *Harness) Remove(context.Context) error {
 	if err := h.on(); err != nil {
 		return err
@@ -194,9 +186,6 @@ func (h *Harness) Remove(context.Context) error {
 	return os.RemoveAll(harness.OwnPrograms(h.host.DataDir(), h.def.ID(), harness.Chat))
 }
 
-// download puts the agent's program in attn's own folder, unless it is there at the version attn downloads or the
-// agent updates itself: it builds in a folder of its own beside it and moves the program in last, so a download that
-// fails or is stopped leaves the program that was there.
 func (h *Harness) download(ctx context.Context) error {
 	d, err := h.downloadOf()
 	if err != nil {
@@ -257,8 +246,6 @@ func (h *Harness) fetchArchive(ctx context.Context, d *acpdef.Download, staging,
 	return nil
 }
 
-// npmInstall installs packages into the folder into with the machine's npm, which checks each against the registry's
-// integrity hash, running none of their install scripts.
 func (h *Harness) npmInstall(ctx context.Context, packages []string, into string) error {
 	env := h.host.LoginEnv()
 	npm, ok := lookPath("npm", env)
@@ -281,7 +268,6 @@ func (h *Harness) npmInstall(ctx context.Context, packages []string, into string
 	return nil
 }
 
-// lookPath finds the program name on the PATH of env.
 func lookPath(name string, env []string) (string, bool) {
 	for _, dir := range filepath.SplitList(envValue(env, "PATH")) {
 		path := filepath.Join(dir, name)
@@ -301,9 +287,6 @@ func envValue(env []string, key string) string {
 	return ""
 }
 
-// agentEnv is the environment the agent at executable runs in: the login environment and its definition's under
-// inAttn, with the folder of a program attn downloaded first on PATH, ahead of attn's own, so it finds what came with
-// it, as codex-acp finds codex.
 func (h *Harness) agentEnv(executable string, inAttn launchenv.Agent) []string {
 	env := inAttn.Env(append(append([]string(nil), h.host.LoginEnv()...), h.def.Env...))
 	if path, ok := h.ownPATH(executable, env); ok {
@@ -312,12 +295,10 @@ func (h *Harness) agentEnv(executable string, inAttn launchenv.Agent) []string {
 	return env
 }
 
-// inAttn is attn's part of the environment of chat s's agent, as a terminal's agent gets it.
 func (h *Harness) inAttn(s harness.SessionID) launchenv.Agent {
 	return launchenv.Agent{Name: string(h.def.ID()), Caller: string(harness.ChatAnchor(s)), Attn: launchenv.ActiveAttnExecutable(), Routing: h.host.SpawnRoutingEnv()}
 }
 
-// ownPATH is the PATH in env with the folder of executable first, when executable is the program attn downloaded.
 func (h *Harness) ownPATH(executable string, env []string) (string, bool) {
 	own := harness.OwnProgram(h.host.DataDir(), h.def.ID(), harness.Chat, h.def.Executable)
 	if h.def.Executable.Own == "" || executable != own {

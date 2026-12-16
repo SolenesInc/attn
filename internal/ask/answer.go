@@ -14,9 +14,6 @@ import (
 
 const MaxAnswerBytes = 16 << 10
 
-// Reply is the message the user's answer becomes. seen names each artifact of the ask the user opened where they
-// answered, at the version it last showed. artifactNames names the artifacts the answer names, by id; an artifact it
-// does not name reads as its id.
 func Reply(ask protocol.Ask, answers []protocol.AskAnswer, note string, files []protocol.Attachment, seen []protocol.AskAnswerArtifact, artifactNames map[string]string) (string, error) {
 	questions := Questions(ask.Parts)
 	byKey, active, err := resolveAnswers(questions, answers)
@@ -385,7 +382,6 @@ func runOutcome(run protocol.AskCommandRun) string {
 	}
 }
 
-// RunStatus is a run's exit status as the agent reads it.
 func RunStatus(exitCode *int) string {
 	if exitCode == nil {
 		return "no exit status"
@@ -393,7 +389,6 @@ func RunStatus(exitCode *int) string {
 	return "exit " + strconv.Itoa(*exitCode)
 }
 
-// RunDuration is a run's duration as the agent reads it: tenths of a second under a minute.
 func RunDuration(ms int) string {
 	d := time.Duration(ms) * time.Millisecond
 	if d < time.Minute {

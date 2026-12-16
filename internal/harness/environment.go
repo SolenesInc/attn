@@ -27,7 +27,6 @@ func (c ServerCaller) Terminal() TerminalID {
 
 const chatAnchorPrefix = "chat/"
 
-// ChatAnchor names chat s where a terminal names a terminal session: its monitor's key and its agent's caller id.
 func ChatAnchor(s SessionID) TerminalID { return TerminalID(chatAnchorPrefix + string(s)) }
 
 func ChatOfAnchor(t TerminalID) (SessionID, bool) {
@@ -86,9 +85,6 @@ func ResolveTerminalFromEnv(callers ...CallerEnv) (TerminalID, error) {
 	return TerminalID(os.Getenv("ATTN_SESSION_ID")), nil
 }
 
-// UserEnv is the environment a program the user starts from their shell sees: attn's own, under the login shell's,
-// as a session gets it. A daemon started by launchd, systemd or attn daemon ensure has only its birth environment, so
-// what the user's shell profile sets reaches the daemon's own reads through here.
 func UserEnv(h Host) []string {
 	if h == nil {
 		return os.Environ()

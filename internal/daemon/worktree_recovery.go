@@ -19,9 +19,6 @@ import (
 // previewItems is how many files or commits a preview names before it counts the rest.
 const previewItems = 200
 
-// worktreeAccess decides which checkouts a profile may see the recovery of and act on: those one of
-// its sessions ever ran in, and those no profile's session ran in. It reads which profiles worked
-// where on its first question.
 type worktreeAccess struct {
 	profile string
 	d       *Daemon
@@ -72,7 +69,6 @@ func (a worktreeAccess) worked() ([]workedDirectory, error) {
 	return resolved, nil
 }
 
-// allows answers for a checkout on this machine; host names the machine a request is about.
 func (a worktreeAccess) allows(host, path string) bool {
 	if a.profile == "" || a.d == nil || !a.d.machineFor(host).IsLocal() {
 		return false
@@ -95,9 +91,6 @@ func (a worktreeAccess) allows(host, path string) bool {
 	return !worked
 }
 
-// sessionDirectories remembers each existing session directory's canonical form, which costs a
-// filesystem walk, so a list of saved worktrees pays it once per directory for the daemon's life.
-// Missing or unresolvable paths fall back without being permanently cached.
 type sessionDirectories struct {
 	mu    sync.Mutex
 	paths map[string]normalizedPath
@@ -127,8 +120,6 @@ func (s *sessionDirectories) canonical(raw string) normalizedPath {
 	return localMachine().normalize(trimmed)
 }
 
-// socketWorktreeProfile is the profile a socket request about worktrees speaks for: the caller
-// session's, or the one it names, or the only one there is.
 func (d *Daemon) socketWorktreeProfile(callerProfile, requested string) (string, error) {
 	requested = strings.TrimSpace(requested)
 	if callerProfile != "" {
@@ -190,7 +181,6 @@ func (d *Daemon) savedWorktreeRecovery(row store.SavedCheckout) *protocol.Worktr
 	return recovery
 }
 
-// registeredCheckoutOf is another worktree attn lists with the saved checkout's branch checked out.
 func (d *Daemon) registeredCheckoutOf(row store.SavedCheckout) string {
 	for _, wt := range d.store.ListWorktreesByRepo(row.MainRepo) {
 		if wt.Branch == row.Branch && wt.Path != row.Path && !wt.Prunable {
@@ -226,7 +216,6 @@ const (
 	restoreFailed       worktreeRestoreRefusal = "failed"
 )
 
-// restoreWorktree puts the worktree attn saved at path back there, for a profile that worked in it.
 func (d *Daemon) restoreWorktree(ctx context.Context, access worktreeAccess, path string) protocol.WorktreeRestoreResult {
 	path = localMachine().canonicalize(path).path
 	result := protocol.WorktreeRestoreResult{Path: path}

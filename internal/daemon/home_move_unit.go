@@ -59,9 +59,6 @@ func (d *Daemon) startHomeUnit(ctx context.Context) error {
 	return d.runOnThisMachine(ctx, "systemctl", "--user", "start", "--no-block", daemonctl.HomeUnitName())
 }
 
-// keepHomeUnit installs the unit of a home that systemd does not start at boot, as one that stopped between its
-// commit and the end of the install does, without starting it: this daemon already runs the home. It asks systemd
-// with this daemon's own environment, so a start does not wait for the login shell.
 func (d *Daemon) keepHomeUnit(ctx context.Context) error {
 	if runtime.GOOS != "linux" {
 		return nil
@@ -72,8 +69,6 @@ func (d *Daemon) keepHomeUnit(ctx context.Context) error {
 	return d.installHomeUnit(ctx)
 }
 
-// removeHomeUnit stops systemd from starting this daemon at boot once this machine no longer holds the home. The
-// running daemon keeps running; the home starts it over ssh when it needs it.
 func (d *Daemon) removeHomeUnit(ctx context.Context) error {
 	if runtime.GOOS != "linux" {
 		return nil

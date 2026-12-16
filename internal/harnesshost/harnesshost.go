@@ -1,7 +1,3 @@
-// Package harnesshost starts, finds and talks to the harness host: the one process on a machine that runs every
-// chat's harness command, holds its pipes for as long as it lives, and writes its journal. The host is the
-// attn-pty-host binary run with Flag. Its socket and files change only by addition, because a running host keeps
-// them for as long as its agents live.
 package harnesshost
 
 import (
@@ -39,11 +35,8 @@ const (
 )
 
 var (
-	// ErrGone: the host no longer runs, so neither do its agents.
-	ErrGone = errors.New("harness host is gone")
-	// ErrAgentNotFound: the host runs, and the agent does not run on it.
+	ErrGone          = errors.New("harness host is gone")
 	ErrAgentNotFound = errors.New("harness host has no such agent")
-	// ErrAgentStopping: the agent was asked to stop and takes no more lines.
 	ErrAgentStopping = errors.New("harness host agent is stopping")
 
 	errShuttingDown = errors.New("harness host is shutting down")
@@ -53,7 +46,6 @@ func Root(dataRoot, daemonInstanceID string) string {
 	return filepath.Join(dataRoot, "harness-hosts", daemonInstanceID)
 }
 
-// AgentDir is the folder that holds one agent's journal and exit file.
 func AgentDir(dataRoot, daemonInstanceID, agent string) string {
 	return filepath.Join(Root(dataRoot, daemonInstanceID), "agents", agent)
 }
@@ -69,11 +61,9 @@ func socketDir(root string) string { return filepath.Join(root, "sock") }
 type Config struct {
 	DataRoot         string
 	DaemonInstanceID string
-	// Artifact is the attn-pty-host binary new hosts run.
-	Artifact ptyhost.Artifact
+	Artifact         ptyhost.Artifact
 }
 
-// Agent is one harness command to start.
 type Agent struct {
 	ID   string
 	Argv []string
@@ -81,7 +71,6 @@ type Agent struct {
 	Cwd  string
 }
 
-// Exit is what the host wrote in an agent's exit file.
 type Exit struct {
 	Code   int    `json:"code"`
 	Stderr string `json:"stderr"`
@@ -96,7 +85,6 @@ func ReadExit(agentDir string) (Exit, error) {
 	return exit, json.Unmarshal(data, &exit)
 }
 
-// Hosts is a daemon's view of its harness hosts: one connection to each, shared by every chat on it.
 type Hosts struct {
 	cfg Config
 
@@ -108,8 +96,6 @@ func New(cfg Config) *Hosts {
 	return &Hosts{cfg: cfg, open: map[string]*Host{}}
 }
 
-// Start starts an agent on a host of the configured artifact, starting that host when none runs. Starting an agent
-// that already runs on that host returns it as it is.
 func (hs *Hosts) Start(ctx context.Context, agent Agent) (*Host, int, error) {
 	for attempt := 0; ; attempt++ {
 		host, err := hs.ensure(ctx)
@@ -127,8 +113,6 @@ func (hs *Hosts) Start(ctx context.Context, agent Agent) (*Host, int, error) {
 	}
 }
 
-// Find returns a host by its incarnation, also after a daemon restart. A host that is gone is found too: its calls
-// return ErrGone, and its agents' journals can still be read to their end.
 func (hs *Hosts) Find(incarnation string) (*Host, error) {
 	hs.mu.Lock()
 	defer hs.mu.Unlock()
@@ -148,7 +132,6 @@ func (hs *Hosts) Find(incarnation string) (*Host, error) {
 	return hs.adoptLocked(incarnation, entry)
 }
 
-// Close closes the daemon's connections. The hosts and their agents run on.
 func (hs *Hosts) Close() {
 	hs.mu.Lock()
 	open := hs.open
@@ -280,7 +263,6 @@ func (hs *Hosts) startLocked(ctx context.Context) (*Host, error) {
 	}
 }
 
-// Host is one running harness host.
 type Host struct {
 	cfg         Config
 	incarnation string
@@ -292,17 +274,14 @@ type Host struct {
 	watchers map[string]map[*Watch]struct{}
 }
 
-// Incarnation names this host for Hosts.Find, also after a daemon restart.
 func (h *Host) Incarnation() string { return h.incarnation }
 
 func (h *Host) PID() int { return h.entry.HostPID }
 
-// AgentDir is the folder of an agent on this host's daemon.
 func (h *Host) AgentDir(agent string) string {
 	return AgentDir(h.cfg.DataRoot, h.cfg.DaemonInstanceID, agent)
 }
 
-// Alive reports whether the host process still runs.
 func (h *Host) Alive() bool { return procreap.ProcessAlive(h.entry.HostPID) }
 
 type Info struct {
@@ -336,8 +315,6 @@ func (h *Host) start(ctx context.Context, agent Agent) (int, error) {
 	return result.PID, err
 }
 
-// Write passes line to the agent as number seq. A number at or below one the host already passed is dropped, and
-// Write then returns passed false. The host journals the line before the agent reads it.
 func (h *Host) Write(ctx context.Context, agent string, seq int64, line string) (passed bool, err error) {
 	var result struct {
 		Passed bool `json:"passed"`
@@ -346,18 +323,14 @@ func (h *Host) Write(ctx context.Context, agent string, seq int64, line string) 
 	return result.Passed, err
 }
 
-// Stop closes the agent's stdin and asks it and everything it started to end. The journal's last line tells when
-// it has.
 func (h *Host) Stop(ctx context.Context, agent string) error {
 	return h.call(ctx, "stop", map[string]any{"agent": agent}, nil)
 }
 
-// Shutdown ends every agent on the host at once, and the host with them.
 func (h *Host) Shutdown(ctx context.Context) error {
 	return h.call(ctx, "shutdown", struct{}{}, nil)
 }
 
-// call dials the host for each call, so a write blocked on one agent's full pipe holds up no other agent.
 func (h *Host) call(ctx context.Context, method string, params, result any) error {
 	conn, err := h.dial(ctx)
 	if err != nil {
@@ -405,8 +378,6 @@ func (h *Host) close() {
 	}
 }
 
-// Watch wakes on Wake each time the agent's journal grows or the agent exits. Lost closes when the watch stream to
-// the host ends; the watcher then reads what it missed from its own offset and watches again.
 type Watch struct {
 	Wake <-chan struct{}
 	Lost <-chan struct{}

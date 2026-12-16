@@ -54,8 +54,6 @@ func (d *Daemon) markdownTileDocument(params string) (tileDocument, error) {
 	return tileDocument{host: host, path: located.Path}, nil
 }
 
-// tileDocumentOf is where the markdown tile with params on a desktop of the
-// profile reads its document: its file, or the folder of the kept view it names.
 func (d *Daemon) tileDocumentOf(profileID, params string) (tileDocument, error) {
 	if view, named := profiles.ViewNamed(params); named {
 		if views.BuiltIn(view) {
@@ -186,9 +184,6 @@ func observeTileContent(path string, sig tileContentSig, now time.Time) (tileCon
 	return next, next.hasHash != sig.hasHash || next.hash != sig.hash
 }
 
-// openedDocument is what whoever opened a document hears beside the tile: the
-// problems `attn review check` would report for a review document or a view,
-// and the commands a view waits for the user to start.
 type openedDocument struct {
 	problems []protocol.ReviewProblem
 	commands []protocol.ViewRunCommand

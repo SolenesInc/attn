@@ -47,8 +47,6 @@ type seedChangeLog struct {
 	entries []garden.Note
 }
 
-// seedChangeLog is the one way a seed change reaches the event log: the change's events, the log
-// entries their rules write and the caller's own entries, each entry with one NoteAdded naming it.
 func (d *Daemon) seedChangeLog(change seedChange) (seedChangeLog, error) {
 	entries := append([]seedMoveNote(nil), change.entries...)
 	moveOn := map[string]int{}
@@ -140,8 +138,6 @@ func (d *Daemon) seedChangeLogWire(l seedChangeLog, now time.Time) []protocol.Se
 	return wire
 }
 
-// writeSeedChange commits the seed document with its change's events and log entries. It returns
-// every entry written, the caller's own first and in the order given.
 func (d *Daemon) writeSeedChange(
 	schema docstore.CollectionSchema, seed garden.Seed, expected int64, change seedChange,
 ) (docstore.Document, []protocol.SeedNote, error) {

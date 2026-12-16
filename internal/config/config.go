@@ -254,7 +254,6 @@ func unsetInheritedCaller() {
 	}
 }
 
-// Git config injected through the environment (such as url.insteadOf rewrites) changes what attn's git calls see.
 func unsetInheritedGitConfig() {
 	os.Unsetenv("GIT_CONFIG_PARAMETERS")
 	for _, entry := range os.Environ() {
@@ -453,7 +452,6 @@ func validateDaemonDatabaseIsolation(socketPath string) error {
 	)
 }
 
-// SessionScopedEnv names the variables attn sets for one session, terminal or run. A daemon never starts with them.
 var SessionScopedEnv = []string{
 	sessionHomeEnv, sessionBinaryEnv,
 	"ATTN_TERMINAL_ID", "ATTN_SESSION_ID", "ATTN_AGENT", "ATTN_INSIDE_APP", "ATTN_WRAPPER_PATH",
@@ -463,7 +461,6 @@ var SessionScopedEnv = []string{
 
 func InstanceOriginPath(dataDir string) string { return filepath.Join(dataDir, "origin.json") }
 
-// InstanceOriginWorktree is the worktree this instance was installed from, or "".
 func InstanceOriginWorktree(dataDir string) string {
 	data, err := os.ReadFile(InstanceOriginPath(dataDir))
 	if err != nil {

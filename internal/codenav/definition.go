@@ -12,21 +12,15 @@ import (
 	"strings"
 )
 
-// Definition says how to launch the language server for one language in one
-// repository.
 type Definition struct {
-	Command    []string        `json:"command"`
-	Extensions []string        `json:"extensions"`
-	Roots      []string        `json:"roots,omitempty"`
-	Settings   json.RawMessage `json:"settings,omitempty"`
-	Prepare    *Prepare        `json:"prepare,omitempty"`
-	// LanguageIDs names the LSP language of a file by its extension, for
-	// servers that serve several; a missing extension uses the language.
+	Command     []string          `json:"command"`
+	Extensions  []string          `json:"extensions"`
+	Roots       []string          `json:"roots,omitempty"`
+	Settings    json.RawMessage   `json:"settings,omitempty"`
+	Prepare     *Prepare          `json:"prepare,omitempty"`
 	LanguageIDs map[string]string `json:"language_ids,omitempty"`
 }
 
-// Prepare runs before the server starts, and again before a start once a file
-// its inputs match has changed.
 type Prepare struct {
 	Command []string `json:"command"`
 	Inputs  []string `json:"inputs"`
@@ -44,11 +38,8 @@ var builtins = map[string]Definition{
 	"python": {Command: []string{"pyright-langserver", "--stdio"}, Extensions: []string{".py", ".pyi"}, Roots: []string{"pyproject.toml", "setup.py", "setup.cfg"}},
 }
 
-// Builtins are the languages attn can navigate with no setting, by name.
 func Builtins() map[string]Definition { return builtins }
 
-// undefinedLanguages are programming languages attn recognizes by extension
-// but has no built-in definition for, so a review can offer to set one up.
 var undefinedLanguages = map[string][]string{
 	"java":   {".java"},
 	"kotlin": {".kt", ".kts"},
@@ -63,13 +54,10 @@ var undefinedLanguages = map[string][]string{
 	"elixir": {".ex", ".exs"},
 }
 
-// NoDefinition is the detail of a recognized language no definition serves.
 func NoDefinition(language string) string {
 	return fmt.Sprintf("attn has no definition for %s. Set one with `attn nav set`.", language)
 }
 
-// UndefinedLanguageOf is the recognized programming language of a file no
-// definition serves, or "".
 func (defs Definitions) UndefinedLanguageOf(path string) string {
 	if defs.LanguageOf(path) != "" {
 		return ""
@@ -83,8 +71,6 @@ func (defs Definitions) UndefinedLanguageOf(path string) string {
 	return ""
 }
 
-// ParseDefinition reads a definition as stored in its setting, and names each
-// problem with the fix.
 func ParseDefinition(value string) (Definition, error) {
 	var def Definition
 	decoder := json.NewDecoder(strings.NewReader(value))
@@ -125,12 +111,8 @@ func (def Definition) languageID(language, path string) string {
 	return language
 }
 
-// Definitions are the server definitions in force for one repository: the
-// built-ins, each replaced by a setting for the same language.
 type Definitions map[string]Definition
 
-// LanguageOf is the language a file belongs to, or "" when no definition
-// serves it.
 func (defs Definitions) LanguageOf(path string) string {
 	for _, language := range defs.languages() {
 		if defs[language].serves(path) {
@@ -149,8 +131,6 @@ func (defs Definitions) languages() []string {
 	return names
 }
 
-// workspaceFolder is the nearest folder above path, up to the repository,
-// that holds one of the definition's root markers; else the repository.
 func (def Definition) workspaceFolder(repository, path string) string {
 	dir := filepath.Dir(path)
 	for {
@@ -166,7 +146,6 @@ func (def Definition) workspaceFolder(repository, path string) string {
 	}
 }
 
-// Missing is a server whose program is not installed on this machine.
 type Missing struct {
 	Program string
 	BinDir  string
@@ -191,7 +170,6 @@ func lookPath(program string) (string, error) {
 	return "", exec.ErrNotFound
 }
 
-// Locate finds a server's program: linked in binDir first, then on PATH.
 func Locate(binDir, program string) (string, error) {
 	if filepath.IsAbs(program) {
 		if _, err := os.Stat(program); err != nil {

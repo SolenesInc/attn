@@ -2,7 +2,6 @@ package harness
 
 import "strings"
 
-// DirectCommand runs the harness's own command in a login shell. The executable is the explicit one, else the login environment's executableEnv, else the command's first word.
 func DirectCommand(executableEnv, explicitExecutable string, command, env []string) Command {
 	argv := append([]string{"/bin/sh", "-c", directLaunchScript, "attn-agent", executableEnv, explicitExecutable}, command...)
 	var kept []string

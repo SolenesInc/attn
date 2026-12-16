@@ -208,7 +208,6 @@ func (m *Monitor) startTranscriptWatcher(transcriptPath string, replaceCurrent b
 	watcher := newTranscriptWatcher(m, agent, part.Format(), cwd, startedAt, behavior)
 	watcher.preferredPath = preferredPath
 
-	// Admitted before it replaces the previous watcher, so a refused start leaves that one to stop's final reconcile.
 	predecessorDone := m.lastWatcherDone
 	if !m.registry.host.Go("runTranscriptWatcher", func() { watcher.run(predecessorDone) }) {
 		m.mu.Unlock()

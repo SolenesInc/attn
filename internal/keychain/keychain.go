@@ -21,15 +21,11 @@ type items interface {
 	Delete(service, user string) error
 }
 
-// Keychain holds one daemon's secrets in this machine's keychain, each in an item named by the daemon's id and the
-// setting's key, so two instances on one machine keep separate items.
 type Keychain struct {
 	items  items
 	daemon string
 }
 
-// Find returns this machine's keychain, holding the items of daemonID, and false when the machine has none: on
-// macOS the login Keychain, on Linux a Secret Service the session bus has or can start.
 func Find(daemonID string) (Keychain, bool) {
 	switch served := os.Getenv(config.TestKeychainEnv); served {
 	case "":
@@ -59,7 +55,6 @@ func (k Keychain) Set(key, value string) error {
 	return k.items.Set(service, k.user(key), value)
 }
 
-// Delete removes the item of key, and succeeds when there is none.
 func (k Keychain) Delete(key string) error {
 	if err := k.items.Delete(service, k.user(key)); err != nil && !errors.Is(err, keyring.ErrNotFound) {
 		return err
@@ -73,7 +68,6 @@ func (systemItems) Set(service, user, secret string) error   { return keyring.Se
 func (systemItems) Get(service, user string) (string, error) { return keyring.Get(service, user) }
 func (systemItems) Delete(service, user string) error        { return keyring.Delete(service, user) }
 
-// servedItems are the items of a test's fake keychain, served over HTTP at the URL in config.TestKeychainEnv.
 type servedItems struct{ url string }
 
 func (s servedItems) present() bool {

@@ -196,8 +196,6 @@ func (d *Daemon) outpostPlatforms() []string {
 	return outposts
 }
 
-// missingOutpostPlatforms are the platforms of the paired SSH outposts this update will stage whose binaries of build
-// the home does not hold. Outposts whose platform has not been recorded yet are probed in parallel.
 func (d *Daemon) missingOutpostPlatforms(ctx context.Context, build bridge.Build, without []string, appMachine string) []string {
 	if !d.enrollmentStatus().IsHome() {
 		return nil
@@ -401,8 +399,6 @@ func (d *Daemon) dialOutpost(ctx context.Context, row store.Machine, run *outpos
 	}
 }
 
-// outpostDialed settles one connection attempt to row: it pins a first contact, and either shows the failure,
-// returning the least delay before the next attempt, or runs the bridge until it ends. stop says the dialer ends.
 func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *outpostDial, push *outpostPush, pin *bridge.Pin, conn *bridge.Conn, seen *bridge.Pin, err error, recorded chan struct{}) (floor time.Duration, failed, stop bool) {
 	if ctx.Err() != nil {
 		if push != nil {

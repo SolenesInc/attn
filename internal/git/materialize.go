@@ -95,8 +95,6 @@ func (c *Client) EnsureManagedClone(ctx context.Context, cloneURL, target, expec
 	return mainRepo, err == nil, err
 }
 
-// ClonePersonal clones into target with the machine's own git credentials. Nothing appears at target unless the
-// clone finished and its origin is expectedIdentity.
 func (c *Client) ClonePersonal(ctx context.Context, cloneURL, target, expectedIdentity string) (string, error) {
 	return c.cloneThroughStaging(ctx, cloneURL, target, expectedIdentity, "", nil)
 }

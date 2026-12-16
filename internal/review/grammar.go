@@ -23,11 +23,8 @@ type field struct {
 	line       int
 }
 
-// frontmatter is the block between the first two --- lines, kept in order so
-// review start can rewrite its own keys and leave the rest as written.
 type frontmatter struct {
-	fields []field
-	// The line after the closing ---, 0-based; 0 when there is no frontmatter.
+	fields    []field
 	bodyStart int
 }
 
@@ -79,8 +76,6 @@ type caption struct {
 	text string
 }
 
-// flowGroup is a block, from its opening line to its end, or one else, and or
-// option section inside it. It holds the messages written while it is open.
 type flowGroup struct {
 	line        int
 	kind, label string
@@ -144,7 +139,6 @@ func parseFrontmatter(lines []string) frontmatter {
 	return frontmatter{}
 }
 
-// IsReview reports whether a markdown document declares attn: review.
 func IsReview(text string) bool {
 	attn, _ := parseFrontmatter(splitLines(text)).get("attn")
 	return attn.value == "review"
@@ -258,9 +252,6 @@ func parse(text string) document {
 	return doc
 }
 
-// sequenceDiagramAt finds the sequenceDiagram line that opens a mermaid
-// fence, past what mermaid reads before it: blank lines, %% comments and
-// directives, and a --- frontmatter block.
 func sequenceDiagramAt(lines []string, fenceMark string) (int, bool) {
 	inFrontmatter := false
 	for i, line := range lines {
@@ -353,8 +344,6 @@ func (d *document) flowProblem(open *flow, number int, format string, args ...an
 	}
 }
 
-// section is the line of the innermost open block section, 0 outside every
-// block.
 func (f *flow) section() int {
 	if len(f.open) == 0 {
 		return 0
@@ -389,8 +378,6 @@ func isSection(group flowGroup) bool {
 	return sectionOf[group.kind] != ""
 }
 
-// flowSection opens an else, option or and section. The block stays open
-// under it, so the block's group spans all its sections.
 func (d *document) flowSection(open *flow, section flowGroup) {
 	blockKind := sectionOf[section.kind]
 	at := len(open.open) - 1
@@ -408,7 +395,6 @@ func (d *document) flowSection(open *flow, section flowGroup) {
 	open.open = append(open.open, section)
 }
 
-// closeBlock ends the innermost block and the section open inside it.
 func (d *document) closeBlock(open *flow) {
 	if isSection(open.open[len(open.open)-1]) {
 		d.closeGroup(open)
@@ -426,8 +412,6 @@ func (d *document) closeGroup(open *flow) {
 	open.groups = append(open.groups, group)
 }
 
-// closeFlow ends a diagram at its closing fence, or at the end of the
-// document when the fence never closes.
 func (d *document) closeFlow(open *flow, number int) {
 	for len(open.open) > 0 {
 		block := open.open[len(open.open)-1]
@@ -440,8 +424,6 @@ func (d *document) closeFlow(open *flow, number int) {
 	slices.SortStableFunc(open.groups, func(a, b flowGroup) int { return a.line - b.line })
 }
 
-// participant returns the id a participant line or message names, declaring
-// it on first use as mermaid does.
 func (f *flow) participant(id, label string, actor bool) string {
 	id = strings.TrimSpace(id)
 	label = strings.TrimSpace(label)

@@ -13,14 +13,10 @@ const FileName = "chatlog.db"
 
 const unfinishedBackupName = "unfinished-chatlog-backup"
 
-// BackupTo writes a consistent copy of the log to path, which appears whole or not at all.
 func (l *Log) BackupTo(ctx context.Context, path string) error {
 	return vacuumInto(ctx, l.read, path)
 }
 
-// Snapshot writes a consistent copy of the chat log file at from to path, which appears whole or not at all. It reads
-// from as it stands, commits still in its write-ahead log included, and never writes to it, so call it only while no
-// Log has the file open.
 func Snapshot(ctx context.Context, from, path string) error {
 	db, err := sql.Open("sqlite3", (&url.URL{Scheme: "file", Path: from, RawQuery: "mode=ro"}).String())
 	if err != nil {

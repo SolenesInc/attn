@@ -27,7 +27,6 @@ type harnessDiscovery struct {
 	Err     error
 }
 
-// modelScope is whose models a read asks for: profile's, or the machine's own when profile is empty.
 type modelScope struct {
 	profile string
 	harness string

@@ -13,9 +13,6 @@ import (
 // readPage is how many entries one read of the log takes when the timeline pages through it.
 const readPage = 256
 
-// Source carries a chat's timeline to one screen: first the window of its newest entries, then, after each commit,
-// the operations that turn the timeline it last handed out into the newest one. A screen that reads slowly is pulled
-// from less often, so it gets fewer, larger changes, and nothing queues for it.
 func Source(chat *chatlog.Chat, conversation string) courier.Source {
 	s := &source{chat: chat, view: view{conversation: conversation}}
 	return s.pull
@@ -110,7 +107,6 @@ func (v *view) open(ctx context.Context, chat *chatlog.Chat) error {
 	return nil
 }
 
-// learn takes one entry, read in the order of the log, into what the view knows of the whole chat.
 func (v *view) learn(e chatlog.Entry) {
 	switch d := e.Data.(type) {
 	case chatlog.End:

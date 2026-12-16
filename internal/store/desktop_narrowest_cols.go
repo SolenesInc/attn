@@ -50,7 +50,6 @@ func loadProfileNarrowestCols(q queryer, profileID string, desktops []profiles.D
 	return rows.Err()
 }
 
-// desktopNarrowestColsStored is false on a database before the migration that gave desktops their own narrowest width.
 func desktopNarrowestColsStored(q queryer) (bool, error) {
 	var stored bool
 	err := q.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('desktops') WHERE name = 'narrowest_cols')`).Scan(&stored)

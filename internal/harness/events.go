@@ -8,7 +8,6 @@ import (
 	"github.com/victorarias/attn/internal/sessioncost"
 )
 
-// Turn is where a session's turn stands after a report.
 type Turn uint8
 
 const (
@@ -30,47 +29,30 @@ const (
 	TurnFailed
 )
 
-// TurnEvent is one report on a session's turn.
 type TurnEvent struct {
-	Turn Turn
-	// Epoch (one launch of the harness) and Seq order the reports of a harness that sets state itself, which can
-	// arrive reordered: core drops one from another epoch or not after the last. A report with an epoch sets the state.
-	Epoch string
-	Seq   uint64
-	// Restated repeats the harness's state after a reconnect; core takes it only while it cannot tell.
-	Restated bool
-	// Inferred: attn read the report from what the harness did not say, so it does not show that a launch started.
-	Inferred bool
-	// Status: a server's program status, which holds until its next one.
-	Status bool
-	// Detail is the harness's words for an approval, an aborted turn or a failure.
-	Detail string
-	// Stop is what the harness said as its turn stopped.
-	Stop *Stop
-	// Completion counts the server's finished runs, so a run that ended while attn was away is seen once.
+	Turn       Turn
+	Epoch      string
+	Seq        uint64
+	Restated   bool
+	Inferred   bool
+	Status     bool
+	Detail     string
+	Stop       *Stop
 	Completion int64
-	// Said is the answer the turn ended with, classified for the state it leaves. An answer can have no words, and
-	// nil is no answer.
-	Said *string
+	Said       *string
 }
 
-// Stop is a turn's end as the harness reported it.
 type Stop struct {
-	// Left is what the harness's stop hook says it left running.
-	Left *Left
-	// Yielded: work goes on in the background, so the stop ends no turn.
+	Left       *Left
 	Yielded    bool
 	Classifies bool
 }
 
-// Left is the work a stopped turn left behind.
 type Left struct {
 	BackgroundWork bool
 	PendingCron    bool
 }
 
-// Reporter is where an event came from: a session, or a hook's terminal, which can show a conversation that is not
-// yet its session's.
 type Reporter struct {
 	session  SessionID
 	terminal TerminalID
@@ -84,24 +66,18 @@ func (r Reporter) Session() SessionID { return r.session }
 
 func (r Reporter) Terminal() TerminalID { return r.terminal }
 
-// Prompt is a prompt the harness shows in its conversation.
 type Prompt struct {
-	Text string
-	// Live: the prompt reached the harness now, so it counts as the user's submission.
-	Live bool
-	// History: the prompt is from before this launch, so it can only title the session.
+	Text    string
+	Live    bool
 	History bool
-	// Titles: attn may title the session from this prompt.
-	Titles bool
+	Titles  bool
 }
 
-// ToolUse is what the harness's tools did: the markdown files they edited and the pull requests they opened.
 type ToolUse struct {
 	EditedFiles  []string
 	PullRequests []string
 }
 
-// Move is a conversation the harness now runs for its reporter.
 type Move struct {
 	Conversation    string
 	Path            string
@@ -117,7 +93,6 @@ type Adoption struct {
 	Reopen       bool
 }
 
-// Events is core's side of a harness: everything the harness tells attn arrives here.
 type Events interface {
 	Turn(r Reporter, at time.Time, e TurnEvent)
 	Compacting(r Reporter, active bool, trigger string)
@@ -126,22 +101,13 @@ type Events interface {
 	Usage(session SessionID, source string, root bool, observations []sessioncost.Observation)
 	Replied(session SessionID)
 	Named(session SessionID, title string)
-	// Moved returns what to wait on until the move is recorded, or nil when nothing is to wait on.
 	Moved(r Reporter, m Move) (wait func(context.Context) error)
 	Adopted(a Adoption) (wait func(context.Context) error)
-	// Compaction answers a Conversation.Compact, matched by its input id.
 	Compaction(session SessionID, c Compaction)
-	// Returned gives back the user's words the harness took but did not place, so attn places them again: with Steer
-	// into the running turn, with Queue once the session is at its prompt.
 	Returned(session SessionID, id, text string, turn TurnUse)
-	// Settled says how a ring the harness held ended: placed, or given back. takenAs says when the running turn took it as a steer or an interrupt. done runs once the home has the report.
 	Settled(delivery string, ring protocol.InboxRingRecord, placed bool, takenAs *protocol.PeerTurn, done func())
-	// Reach says the harness's channel into the session came up or went down.
 	Reach(session SessionID, r Reach)
-	// Reloaded says the harness's instance in this session was replaced; anything handed to the old one may need placing again.
 	Reloaded(session SessionID)
-	// Left says the harness parked its session for the chat, which waits for the harness of to. It can come again for
-	// the same switch.
 	Left(session SessionID, to Choice)
 }
 
@@ -157,9 +123,8 @@ const (
 )
 
 type Compaction struct {
-	Input  string
-	Result CompactionResult
-	Reason string
-	// TurnUnknown: the compact failed before the harness could say whether the turn ended.
+	Input       string
+	Result      CompactionResult
+	Reason      string
 	TurnUnknown bool
 }

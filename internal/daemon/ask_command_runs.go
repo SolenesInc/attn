@@ -30,7 +30,6 @@ const (
 	askCommandTailBytes = 16 << 10
 )
 
-// askCommandOpen is a command block of an open ask that a spawn runs, as the block's machine checked it.
 type askCommandOpen struct {
 	stored    store.Ask
 	command   ask.Command
@@ -50,8 +49,6 @@ func lastRunOf(runs []store.AskCommandRun, command int) *store.AskCommandRun {
 	return last
 }
 
-// prepareAskCommand reads the block a spawn names with ask_command and places the spawn on the block's machine,
-// in its folder, after that machine checked the block with its shell's parser.
 func (d *Daemon) prepareAskCommand(msg *protocol.SpawnSessionMessage) (*askCommandOpen, error) {
 	if msg.Placement == nil || msg.Placement.AskCommand == nil {
 		return nil, nil
@@ -161,8 +158,6 @@ func (d *Daemon) findShell(ctx context.Context, name string) (string, error) {
 	return "", fmt.Errorf("%s is not installed on this machine", name)
 }
 
-// runAskCommand types the block into the shell a spawn opened for it and presses Enter, or types it and leaves it
-// when its shell's parser refused it, then tells the asking agent how the typed line ended.
 func (d *Daemon) runAskCommand(session protocol.SessionID, open askCommandOpen) {
 	terminal := d.primaryTerminal(session)
 	machine := d.machineNamesByHost()[open.command.Host]
@@ -247,7 +242,6 @@ func (d *Daemon) endAskCommandRun(open askCommandOpen, run store.AskCommandRun, 
 	}
 }
 
-// askCommandRunNotice is the notice that tells the asking agent how a run ended, or nil once the ask is no longer open.
 func (d *Daemon) askCommandRunNotice(open askCommandOpen, run store.AskCommandRun, machine, output string) *inbox.Item {
 	if _, err := d.store.GetOpenAsk(run.AskID); err != nil {
 		return nil
@@ -351,7 +345,6 @@ func quoteLines(text string) string {
 	return strings.Join(lines, "\n")
 }
 
-// wireAskCommands lists the ask's command blocks with their runs, for every client that shows the ask.
 func (d *Daemon) wireAskCommands(wire protocol.Ask) []protocol.AskCommand {
 	commands := ask.Commands(wire)
 	if len(commands) == 0 {

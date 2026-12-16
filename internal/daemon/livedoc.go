@@ -48,18 +48,14 @@ type liveDocs struct {
 	gone            liveDocsGone
 }
 
-// liveDoc is one open live markdown document. Its owner goroutine (run) alone changes the document,
-// its rev and its row; everything else reaches it through post.
 type liveDoc struct {
 	d     *Daemon
 	id    string
 	inbox chan func()
 	done  chan struct{}
 
-	// Guarded by liveDocs.mu; changed only by the owner, so the owner reads it without the lock.
 	backing docBacking
 
-	// Guarded by liveDocs.mu: each open's client id and the connection it came on.
 	members map[string]*wsClient
 	holds   int
 	clients int
@@ -82,7 +78,6 @@ type liveDoc struct {
 	ended         bool
 }
 
-// liveDocEntry is one sequenced change, as the journal keeps it and live_doc_ops sends it.
 type liveDocEntry struct {
 	Rev          int                    `json:"rev"`
 	Kind         string                 `json:"kind"`
@@ -167,10 +162,6 @@ func (d *Daemon) liveDocCount() int {
 	return len(d.liveDocs.byID)
 }
 
-// acquireLiveDoc finds the live document at backing, starting it when create allows, and joins
-// client to it as a new member, under the client id it answers, or, without a client, holds it
-// open until release. It answers nil when the document is not open and create is false, or when
-// the daemon is stopping.
 func (d *Daemon) acquireLiveDoc(backing docBacking, client *wsClient, create bool) (*liveDoc, string) {
 	key := backing.Key()
 	r := &d.liveDocs
@@ -218,16 +209,12 @@ func (d *Daemon) acquireLiveDoc(backing docBacking, client *wsClient, create boo
 	}
 }
 
-// release lets go of a hold (no client id) or a member, and closes the document when nothing else
-// holds it.
 func (d *Daemon) releaseLiveDoc(ld *liveDoc, clientID string) {
 	if last, ok := ld.forget(clientID); ok {
 		ld.post(func() { ld.left(clientID, last) })
 	}
 }
 
-// forget takes a member, or a hold, out of the document, and answers whether that was the last one:
-// the document is closing from then on, so a new open waits for it and starts afresh.
 func (ld *liveDoc) forget(clientID string) (last, ok bool) {
 	r := &ld.d.liveDocs
 	r.mu.Lock()
@@ -252,7 +239,6 @@ func (ld *liveDoc) left(clientID string, last bool) {
 	ld.trimHistory()
 }
 
-// post runs fn on the owner; false when the document has already ended.
 func (ld *liveDoc) post(fn func()) bool {
 	select {
 	case ld.inbox <- fn:
@@ -262,7 +248,6 @@ func (ld *liveDoc) post(fn func()) bool {
 	}
 }
 
-// call runs fn on the owner and waits for it.
 func (ld *liveDoc) call(fn func()) bool {
 	ran := make(chan struct{})
 	if !ld.post(func() { defer close(ran); fn() }) {
@@ -401,8 +386,6 @@ func (ld *liveDoc) reconcileJSON() json.RawMessage {
 	return raw
 }
 
-// sequence applies e as the next rev, journals it, and sends it to the document's clients. A refused
-// entry changes nothing.
 func (ld *liveDoc) sequence(e liveDocEntry, client string) error {
 	before := livedoc.Document{
 		Fragment:    ld.doc.Fragment,
@@ -484,7 +467,6 @@ func (ld *liveDoc) sendSnapshot(clientID, requestID string) {
 	ld.d.sendToClient(conn, msg)
 }
 
-// recoded converts between a livedoc value and its wire shape, which share their JSON.
 func recoded[T any](v any) T {
 	var out T
 	raw, err := json.Marshal(v)
@@ -563,7 +545,6 @@ func (ld *liveDoc) receiveOp(clientID string, op livedoc.Op) {
 	ld.trimHistory()
 }
 
-// transformed rewrites op, made against op.Base, to apply at the current rev.
 func (ld *liveDoc) transformed(op livedoc.Op) livedoc.Op {
 	for _, e := range ld.history {
 		if e.Rev > op.Base && e.Op != nil {
@@ -574,7 +555,6 @@ func (ld *liveDoc) transformed(op livedoc.Op) livedoc.Op {
 	return op
 }
 
-// trimHistory forgets entries no client's next op and no reconcile needs to transform over.
 func (ld *liveDoc) trimHistory() {
 	floor := ld.fileRev
 	for _, f := range ld.floors {
@@ -708,8 +688,6 @@ func (ld *liveDoc) reconcile(content string) error {
 	return nil
 }
 
-// reported takes a session's report that it edited the file: it claims the outside write already
-// reconciled without an author, or waits for the next one.
 func (ld *liveDoc) reported(author livedoc.Author) {
 	if edit, ok := ld.doc.Edits[ld.reconciling.Awaiting]; ok && edit.Author.Kind == livedoc.AuthorUnknown {
 		ld.reconciling.Awaiting = ""
@@ -766,7 +744,6 @@ func (ld *liveDoc) close() {
 	}
 }
 
-// moveTo follows the file to rel after a rename, keeping the doc and its rev.
 func (ld *liveDoc) moveTo(rel string) {
 	oldKey := ld.backing.Key()
 	next := ld.backing.Move(rel)
@@ -790,7 +767,6 @@ func (ld *liveDoc) moveTo(rel string) {
 	}
 }
 
-// liveDocMember finds the document doc that the connection opened as client clientID.
 func (d *Daemon) liveDocMember(conn *wsClient, doc, clientID string) *liveDoc {
 	d.liveDocs.mu.Lock()
 	defer d.liveDocs.mu.Unlock()
@@ -801,8 +777,6 @@ func (d *Daemon) liveDocMember(conn *wsClient, doc, clientID string) *liveDoc {
 	return ld
 }
 
-// acquireLiveDocMember finds the document doc opened by conn as clientID and takes a temporary
-// hold so the actor cannot exit while the caller completes async work.
 func (d *Daemon) acquireLiveDocMember(conn *wsClient, doc, clientID string) *liveDoc {
 	d.liveDocs.mu.Lock()
 	defer d.liveDocs.mu.Unlock()
@@ -873,7 +847,6 @@ func (d *Daemon) handleLiveDocRevert(client *wsClient, msg *protocol.LiveDocReve
 	d.routeLiveDoc(client, msg.Doc, msg.Client, "", func(ld *liveDoc) { ld.receiveRevert(msg.Client, msg.Edit) })
 }
 
-// dropLiveDocClient takes a gone connection's members out of every document it held open.
 func (d *Daemon) dropLiveDocClient(conn *wsClient) {
 	type member struct {
 		ld       *liveDoc
@@ -932,7 +905,6 @@ func (d *Daemon) notifyOpenLocalLiveDocs(root string, rels []string) {
 	}
 }
 
-// withOpenLiveDocBacking runs fn on backing when open, and answers false when not.
 func (d *Daemon) withOpenLiveDocBacking(backing docBacking, fn func(ld *liveDoc)) bool {
 	ld, _ := d.acquireLiveDoc(backing, nil, false)
 	if ld == nil {
@@ -1010,8 +982,6 @@ func (d *Daemon) sessionAuthor(id protocol.SessionID) livedoc.Author {
 	return author
 }
 
-// liveDocEdited takes a session's report that it edited path: the document's next or last outside
-// write is the session's. A document with a row but no editor opens for the claim and closes again.
 func (d *Daemon) liveDocEdited(session protocol.SessionID, filePath string) {
 	if !strings.EqualFold(filepath.Ext(strings.TrimSpace(filePath)), ".md") {
 		return
@@ -1068,8 +1038,6 @@ const LiveDocForgetTimer stepclock.Name = "live-doc-forget"
 // sync can apply them in separate passes; a minute is past both, so only a deletion meets it.
 const LiveDocForgetDelay = time.Minute
 
-// liveDocGone is a row whose file went away with the changed path under, waiting for the file to
-// arrive elsewhere until due.
 type liveDocGone struct {
 	root, under string
 	written     string
@@ -1160,8 +1128,6 @@ func (d *Daemon) liveDocWaitsForItsFile(path string, gone liveDocGone) {
 	}
 }
 
-// liveDocsArrived moves each waiting row to the file that arrived with its text: the arrived path
-// itself, or the same place under an arrived folder when the row's file went away with its folder.
 func (d *Daemon) liveDocsArrived(root string, abs []string) {
 	g := &d.liveDocs.gone
 	g.mu.Lock()
@@ -1226,8 +1192,6 @@ func (d *Daemon) followLiveDoc(root, from, to string) {
 	}
 }
 
-// forgetGoneLiveDocs deletes the rows whose files stayed away past their wait. An open document
-// keeps its text, and its close deletes the row when the file is still gone.
 func (d *Daemon) forgetGoneLiveDocs() {
 	g := &d.liveDocs.gone
 	g.mu.Lock()
@@ -1267,7 +1231,6 @@ func (d *Daemon) forgetGoneLiveDocs() {
 	}
 }
 
-// changeSize answers how many bytes turning a into b deletes and inserts.
 func changeSize(a, b string) int {
 	size := 0
 	for _, s := range livedoc.Diff(a, b) {

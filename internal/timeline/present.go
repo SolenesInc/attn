@@ -34,7 +34,6 @@ var outputChars = map[chatlog.ToolKind]int{
 	chatlog.ToolPlan:    0,
 }
 
-// OutputChars is the most of a call's output a row of that kind carries.
 func OutputChars(kind chatlog.ToolKind) int { return outputChars[kind] }
 
 func oneLine(text string) string {

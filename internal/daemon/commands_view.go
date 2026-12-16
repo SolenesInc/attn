@@ -42,8 +42,6 @@ func (d *Daemon) keptViewCommands() map[string]command.Handler {
 	}
 }
 
-// viewsProfile is the profile whose views the caller works with, while
-// views_enabled is on.
 func (d *Daemon) viewsProfile(c command.Caller) (profiles.Profile, error) {
 	if !d.on(setting.ViewsEnabled) {
 		return profiles.Profile{}, errViewsOff
@@ -71,8 +69,6 @@ func (d *Daemon) runViewGuide(_ context.Context, _ command.Caller, a command.Vie
 	return command.Teaching(page), nil
 }
 
-// refusedView turns a refusal of the views rules into the command's refusal,
-// each problem on its own line.
 func refusedView(err error) error {
 	var refused *views.Refusal
 	if !errors.As(err, &refused) {
@@ -89,8 +85,6 @@ func notKept(name string) error {
 	return command.Refuse(command.CodeNotFound, "this profile keeps no view %s", name)
 }
 
-// namedView is a view of the profile by its name: a kept view, or one of
-// attn's own with the override its edits keep, if any.
 type namedView struct {
 	name    string
 	builtIn bool
@@ -98,8 +92,6 @@ type namedView struct {
 	kept    *store.KeptView
 }
 
-// version is the view's newest version. One of attn's own that was never
-// edited reads as version 1, which its first edit saves it as.
 func (v namedView) version() int {
 	if v.kept == nil {
 		return 1
@@ -107,11 +99,8 @@ func (v namedView) version() int {
 	return v.kept.Version
 }
 
-// shipped is whether the view is one of attn's own that was never edited.
 func (v namedView) shipped() bool { return v.kept == nil }
 
-// machine is the machine a new version of the kept view, made of files and
-// saved from saver, runs on. The home holds attn's own views.
 func (v namedView) machine(files views.Files, saver string) string {
 	if v.builtIn {
 		return ""
@@ -123,7 +112,6 @@ func (v namedView) machine(files views.Files, saver string) string {
 	return viewMachine(files, runsOn, saver)
 }
 
-// saved places the view's newest version once a save made it.
 func (d *Daemon) saved(ctx context.Context, profileID string, view namedView) {
 	if view.kept == nil {
 		d.placed(ctx, profileID, view.name)
@@ -158,8 +146,6 @@ func (d *Daemon) files(profileID string, view namedView) (views.Files, error) {
 	return d.store.ViewFiles(profileID, view.name, view.kept.Version)
 }
 
-// callerViewFolder reads the folder at the caller's path on the caller's
-// machine, and the id of that machine.
 func (d *Daemon) callerViewFolder(ctx context.Context, c command.Caller, arg, value string) (views.Files, []string, string, error) {
 	path, found, err := d.callerPath(ctx, c, callerFile(arg, value))
 	if err != nil {
@@ -189,10 +175,6 @@ func callerHost(ctx context.Context) string {
 	return ""
 }
 
-// viewMachine is the machine a version of a view made of files runs on: none,
-// so the home holds it, when it runs no command; else the machine its
-// commands already run on, or the machine of whoever saves the first version
-// with commands.
 func viewMachine(files views.Files, runsOn, saver string) string {
 	if len(viewCommands(viewlang.Check(string(files[views.ViewFile]), viewlang.Folder{}).Parts)) == 0 {
 		return ""
@@ -207,8 +189,6 @@ func savedVersion(c command.Caller, note string) store.ViewVersion {
 	return store.ViewVersion{Note: strings.TrimSpace(note), SavedAt: time.Now(), SavedBy: string(c.Session)}
 }
 
-// replaced places the view's newest version, and takes the folder off the
-// machine that held view before, when placement succeeded on another machine.
 func (d *Daemon) replaced(ctx context.Context, view store.KeptView) {
 	if err := d.placeKeptView(ctx, view.ProfileID, view.Name); err != nil {
 		d.logf("kept view %s: %v", view.Name, err)
@@ -380,8 +360,6 @@ func (d *Daemon) runViewRestore(ctx context.Context, c command.Caller, a command
 	return protocol.ViewRestoreResult{View: view.name, Version: protocol.Ptr(version), RestoredFrom: protocol.Ptr(restore)}, nil
 }
 
-// restoreOriginal drops the override of a view attn or a plugin ships, so the
-// view shows what is shipped again and follows its changes.
 func (d *Daemon) restoreOriginal(profileID string, view namedView, version *int64) (any, error) {
 	if !view.builtIn && view.plugin == "" {
 		return nil, command.Refuse(command.CodeNotBuiltIn, "%s is not one of attn's own views, so it has no original; restore one of its versions", view.name)
@@ -515,7 +493,6 @@ func (d *Daemon) runViewDelete(ctx context.Context, c command.Caller, a command.
 	return protocol.ViewDeleteResult{View: view.Name, Closed: closed, Stores: stores}, nil
 }
 
-// viewShownOn is each tile of the profile's desktops that names the view.
 func (d *Daemon) viewShownOn(profileID, name string) ([]protocol.ViewShownOn, error) {
 	_, desktops, err := d.store.ProfileArrangement(profileID)
 	if err != nil {
@@ -549,8 +526,6 @@ func (d *Daemon) removeViewTiles(desktopID, name string) ([]string, error) {
 	return removed, err
 }
 
-// viewDesktop is the desktop ref names in the profile, the Home desktop when
-// it names none.
 func (d *Daemon) viewDesktop(profile profiles.Profile, ref string) (profiles.Desktop, error) {
 	if strings.TrimSpace(ref) == "" {
 		return d.store.GetDesktop(profiles.HomeDesktopID(profile.ID))
@@ -562,7 +537,6 @@ func (d *Daemon) viewDesktop(profile profiles.Profile, ref string) (profiles.Des
 	return desktop, err
 }
 
-// viewExists refuses a name that is neither one of attn's views nor kept.
 func (d *Daemon) viewExists(profileID, name string) error {
 	if views.BuiltIn(name) || d.hasPluginView(name) {
 		return nil

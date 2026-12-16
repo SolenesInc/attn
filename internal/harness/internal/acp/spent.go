@@ -16,7 +16,6 @@ import (
 // last.
 const usageSource = "chat"
 
-// reportUsage tells attn what each run of the chat spent, read whole from its ends, so a report replaces the last.
 func (h *handler) reportUsage(ctx context.Context) {
 	marks, err := h.c.log.Marks(ctx, math.MaxInt64)
 	if err != nil {
@@ -28,9 +27,6 @@ func (h *handler) reportUsage(ctx context.Context) {
 	}
 }
 
-// spentBy is one observation for each run that spent tokens or money. An end's cost is its harness's session's so
-// far, as ACP's usage_update defines it, so a run's is what it adds to the last one counted of that harness; a lower
-// one is a new session, which starts from nothing.
 func spentBy(entries []chatlog.Entry) []sessioncost.Observation {
 	var spent []sessioncost.Observation
 	models, paidBy := map[string]string{}, map[string]float64{}
@@ -63,8 +59,6 @@ func spentBy(entries []chatlog.Entry) []sessioncost.Observation {
 	return spent
 }
 
-// reportTool tells attn the markdown files a returned call edited and the pull requests it opened, by what the call
-// does rather than what its agent names its tool.
 func (h *handler) reportTool(call chatlog.Call) {
 	home, _ := os.UserHomeDir()
 	var use harness.ToolUse

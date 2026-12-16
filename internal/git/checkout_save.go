@@ -17,10 +17,6 @@ import (
 	"syscall"
 )
 
-// SavedCheckout names one generation that holds a linked worktree's work:
-// its commit's parent is the checkout's HEAD, and its tree keeps the index,
-// the tracked working tree, the untracked files and the worktree's own setup
-// as separate parts.
 type SavedCheckout struct {
 	Ref     string
 	Commit  string
@@ -29,12 +25,9 @@ type SavedCheckout struct {
 	Branch  string
 	Head    string
 	Ignored []string
-	// Vouched are the ignored entries a plugin's restore makes again, so a removal may drop them too.
 	Vouched []Vouched
 }
 
-// Refusal reports why a checkout or a saved generation was left as it was.
-// No checkout, ref or worktree registration changed.
 type Refusal struct{ Reasons []string }
 
 func (r *Refusal) Error() string { return "kept as it was: " + strings.Join(r.Reasons, "; ") }
@@ -104,10 +97,6 @@ var noLazyFetch = map[string]string{"GIT_NO_LAZY_FETCH": "1"}
 
 var supportedWorktreeConfig = []string{"core.sparsecheckout", "core.sparsecheckoutcone", "index.sparse"}
 
-// SaveCheckout records the linked worktree at path in a new generation at
-// ref, which must not exist yet. cwd, relative to path, is kept as an empty
-// directory when nothing else would recreate it. Branch and stash refs stay
-// unchanged. Work the generation cannot hold exactly comes back as a Refusal.
 func (c *Client) SaveCheckout(ctx context.Context, path, ref, cwd string) (SavedCheckout, error) {
 	if cwd != "" && !filepath.IsLocal(cwd) {
 		return SavedCheckout{}, refuse(fmt.Sprintf("cwd %q is not inside the checkout", cwd))
@@ -148,11 +137,6 @@ func (c *Client) confirmSaved(ctx context.Context, live liveCheckout, commit, cw
 	return nil
 }
 
-// RemoveSavedCheckout removes the checkout saved, after verifying again that
-// the generation holds everything on disk in it and that SortIgnored finds
-// every ignored path replaceable. The checkout is first moved aside on the same volume and
-// verified there. A checkout that no longer matches comes back to its path
-// and is kept. A removal that was interrupted resumes from where it stopped.
 func (c *Client) RemoveSavedCheckout(ctx context.Context, saved SavedCheckout) error {
 	aside, removed, err := removalPaths(saved)
 	if err != nil {
@@ -256,8 +240,6 @@ func finishRemoval(saved SavedCheckout, removed string) error {
 	return os.RemoveAll(saved.GitDir)
 }
 
-// matchingCheckout reads the checkout at root and refuses it unless it is the generation and kept,
-// given its ignored entries, leaves none.
 func (c *Client) matchingCheckout(ctx context.Context, root string, gen generation, kept func(ignored []string) []string) (liveCheckout, error) {
 	live, err := c.readCheckout(ctx, root, gen.cwd, false)
 	if err != nil {
@@ -291,16 +273,6 @@ func checkWorktreeRegistration(gitDir, root string) error {
 	return nil
 }
 
-// RestoreSavedCheckout recreates the checkout saved at its path from the
-// generation: the branch at the saved tip, the worktree's setup, the index
-// and every saved file. The path must be free, no removal of it may be
-// half-verified, and the branch must still point at the saved tip; otherwise
-// it returns a Refusal and changes nothing. It first finishes a verified
-// removal that was interrupted.
-// A restore whose files cannot all be written, as on a full disk, is taken
-// back out and returns a Refusal. A restore that does not match the
-// generation returns an error and leaves the new checkout in place for
-// inspection.
 func (c *Client) RestoreSavedCheckout(ctx context.Context, repoDir string, saved SavedCheckout) error {
 	if _, err := os.Lstat(saved.Path); !errors.Is(err, fs.ErrNotExist) {
 		return refuse(saved.Path + " is taken")
@@ -363,9 +335,6 @@ func (saved SavedCheckout) keptIgnored(root string) func([]string) []string {
 	return func(ignored []string) []string { return SortIgnored(root, ignored, saved.Vouched).Kept }
 }
 
-// TakeBackRestore removes, with everything in it, a checkout that a restore
-// put back at path and did not finish. Only the restore that put it back
-// calls this, while its generation still holds everything saved.
 func (c *Client) TakeBackRestore(ctx context.Context, repoDir, path string) error {
 	if out, err := c.Combined(context.WithoutCancel(ctx), OpWorktree, repoDir, "worktree", "remove", "--force", "--", path); err != nil {
 		return fmt.Errorf("taking %s back out failed: %s", path, strings.TrimSpace(string(out)))
@@ -373,10 +342,6 @@ func (c *Client) TakeBackRestore(ctx context.Context, repoDir, path string) erro
 	return nil
 }
 
-// MatchesSavedCheckout returns nil when the checkout at the saved path is
-// the generation put back whole and registered at that path, holding no
-// ignored entries unless withIgnored; otherwise a Refusal that names the
-// difference.
 func (c *Client) MatchesSavedCheckout(ctx context.Context, repoDir string, saved SavedCheckout, withIgnored bool) error {
 	tolerated := func(ignored []string) []string {
 		if withIgnored {
@@ -517,7 +482,6 @@ func writeBlob(reader *bufio.Reader, root string, entry treeEntry) error {
 	return err
 }
 
-// SavedRefCommit returns the commit ref points at directly in repoDir, or "" when ref does not exist.
 func (c *Client) SavedRefCommit(ctx context.Context, repoDir, ref string) (string, error) {
 	out, err := c.outputWithEnv(ctx, OpMetadata, repoDir, nil, nil, "for-each-ref", "--format=%(objectname)", ref)
 	if err != nil {
@@ -526,8 +490,6 @@ func (c *Client) SavedRefCommit(ctx context.Context, repoDir, ref string) (strin
 	return strings.TrimSpace(string(out)), nil
 }
 
-// ReleaseSavedCheckout deletes the generation's ref when it still points at
-// the saved commit. A ref already gone is released.
 func (c *Client) ReleaseSavedCheckout(ctx context.Context, repoDir string, saved SavedCheckout) error {
 	current, err := c.SavedRefCommit(ctx, repoDir, saved.Ref)
 	if err != nil {

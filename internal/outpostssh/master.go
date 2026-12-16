@@ -15,8 +15,7 @@ import (
 
 type Client struct {
 	Destination, ControlPath, Instance string
-	// Home is set when the machine at Destination is this machine's home, whose attn may sit anywhere on its PATH.
-	Home bool
+	Home                               bool
 }
 
 const masterIDPrefixBytes = 12

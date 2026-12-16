@@ -22,8 +22,6 @@ type Capacity struct {
 	Arch   string
 }
 
-// Pressure holds what the kernel says about work waiting. Linux fills the PSI "some avg10" percentages; macOS fills
-// MemoryLevel from the kernel's memory pressure level.
 type Pressure struct {
 	CPU, Memory, IO *float64
 	MemoryLevel     MemoryLevel
@@ -37,7 +35,6 @@ const (
 	MemoryCritical MemoryLevel = "critical"
 )
 
-// Disk is one volume. Folders lists every folder asked about that lies on it; Path is the first of them.
 type Disk struct {
 	Path        string
 	Folders     []string
@@ -68,7 +65,6 @@ type machine interface {
 
 type thisMachine struct{}
 
-// described is the machine EnvVitals gives. Its CPU counters never move, so it is as busy as it says.
 type described Vitals
 
 func (described) cpu() (cpuTicks, error) { return cpuTicks{}, nil }
@@ -105,8 +101,6 @@ const stalestCounters = 20 * time.Second
 
 const WindowTimer stepclock.Name = "machine-vitals-window"
 
-// Sampler turns two CPU counter readings into busy cores. It keeps the last reading between requests and starts no
-// goroutine and no timer until a request calls Read.
 type Sampler struct {
 	clock    *stepclock.Clock
 	machine  machine
@@ -115,14 +109,10 @@ type Sampler struct {
 	diskSlot chan struct{}
 }
 
-// New samples the machine it runs on, or the one EnvVitals describes.
 func New(clock *stepclock.Clock) *Sampler {
 	return &Sampler{clock: clock, machine: machineHere(), diskSlot: make(chan struct{}, 1)}
 }
 
-// Read samples this machine. folders name the volumes whose free space it reports; one that does not exist is
-// skipped, and two on one volume report it once. atOnce answers without waiting out ColdWindow, so busy cores cover
-// only the time since the last reading, none when there was none.
 func (s *Sampler) Read(ctx context.Context, folders []string, atOnce bool) (Vitals, error) {
 	if ctx.Err() != nil {
 		return Vitals{}, context.Cause(ctx)

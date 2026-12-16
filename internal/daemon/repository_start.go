@@ -49,8 +49,6 @@ func (d *Daemon) routeRepositoryStart(ctx context.Context, msg *protocol.SpawnSe
 	return &picked.found, nil
 }
 
-// agentOffer says whether the machine at host can start msg's agent, as the launch's harness step will find; nil for a
-// terminal, which every machine starts, and for no agent, which the spawn refuses itself.
 func (d *Daemon) agentOffer(msg *protocol.SpawnSessionMessage) func(ctx context.Context, host string) error {
 	agent := harnessID(msg.Agent)
 	if agent == protocol.AgentShellValue || agent == "" {

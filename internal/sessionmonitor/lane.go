@@ -494,7 +494,6 @@ func (l *lane) placeOverConversationLocked(ctx context.Context, delivery Deliver
 	return Attempt{Stage: Placed, At: custody.At, Held: held, TakenAs: PeerTurn(custody.TookAs), steered: held}, true
 }
 
-// tookLocked credits the user's words to the run going, or to the next turn start when none has started since placing began.
 func (l *lane) tookLocked(delivery Delivery, epochAtPlacing uint64) runRef {
 	if !delivery.userAwaitsReply() {
 		return runRef{}

@@ -26,7 +26,6 @@ func (d *Daemon) seedUnblocked(seedID string) ([]garden.Seed, []protocol.Seed) {
 	return unblocked, read.wire(unblocked)
 }
 
-// seedTenderMember resolves a seed's tender name to a crew member of the seed's own profile.
 func (d *Daemon) seedTenderMember(seed garden.Seed) (crew.Member, bool, error) {
 	key, ok := seed.Tender.Member()
 	if !ok {

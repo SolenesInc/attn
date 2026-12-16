@@ -10,7 +10,6 @@ import (
 	"strconv"
 )
 
-// JournalKind is what a harness journal line records.
 type JournalKind byte
 
 const (
@@ -20,23 +19,14 @@ const (
 	JournalExited    JournalKind = 'x'
 )
 
-// JournalLine is one line of a harness journal, as the harness host writes it:
-//
-//	s <ms> <pid>         the agent started
-//	< <ms> <line>        a line the agent wrote
-//	> <ms> <seq> <line>  outbox line seq, passed to the agent
-//	x <ms> <code>        the agent exited; the journal's last line
 type JournalLine struct {
 	Kind JournalKind
 	At   int64
-	// Seq: the outbox number of a JournalToAgent line.
-	Seq int64
-	// PID of JournalStarted; Code of JournalExited.
+	Seq  int64
 	PID  int
 	Code int
 	Text []byte
-	// End is the journal offset just past this line.
-	End int64
+	End  int64
 }
 
 func ParseJournalLine(raw []byte) (JournalLine, error) {
@@ -88,8 +78,6 @@ func field(b []byte) (head, rest []byte, ok bool) {
 	return b[:i], b[i+1:], true
 }
 
-// ReadJournal reads at most max whole lines of the journal at path, from offset from. A line the host is still
-// writing waits for the next read.
 func ReadJournal(path string, from int64, max int) ([]JournalLine, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -124,7 +112,6 @@ func ReadJournal(path string, from int64, max int) ([]JournalLine, error) {
 // exitLineMax is past the longest exit line, "x <13-digit ms> <code>": 28 bytes with a 10-digit code.
 const exitLineMax = 64
 
-// exitedAt reports whether the journal line that ends at offset is the agent's exit.
 func exitedAt(path string, offset int64) bool {
 	f, err := os.Open(path)
 	if err != nil {

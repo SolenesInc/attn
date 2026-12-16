@@ -16,8 +16,6 @@ import (
 // for a locked or headless prompt nobody answers, so boot and bridge finish never hang.
 const movedSecretKeychainTimeout = 5 * time.Second
 
-// KeepSecretsInKeychainOf has the store keep secrets in this machine's keychain, in the items of daemonID, whenever
-// it finds one. Until it is called the store keeps them in its database.
 func (s *Store) KeepSecretsInKeychainOf(daemonID string) {
 	s.keychainOf = daemonID
 }
@@ -45,8 +43,6 @@ func keychainOf(daemonID string) (keychain.Keychain, bool) {
 	return keychain.Find(daemonID)
 }
 
-// ForgetSecretsInKeychain deletes every secret this machine's keychain holds in the items of daemonID. A target that
-// rolls back a move it took, or an old home once its move is done, runs it: an outpost holds no home secrets.
 func ForgetSecretsInKeychain(daemonID string) error {
 	if daemonID == "" {
 		return nil
@@ -79,8 +75,6 @@ func ForgetSecretsInKeychain(daemonID string) error {
 	}
 }
 
-// Secret reads a secret's value from the store that holds it. A keychain read can wait on the keychain for as long as
-// it takes to answer, so call it only off any path that must not wait.
 func (s *Store) Secret(key string) (string, error) {
 	switch s.GetSetting(key) {
 	case "":
@@ -116,9 +110,6 @@ func (s *Store) secretWritable() error {
 	return nil
 }
 
-// SetSecret stores a secret in this machine's keychain when the store finds one, and in its database otherwise, and
-// answers what settings show for it. An empty value clears the secret from the store that holds it. A keychain that
-// refuses the write refuses the set, and the database keeps what it had.
 func (s *Store) SetSecret(key, value string) (string, error) {
 	s.secretWrites.Lock()
 	defer s.secretWrites.Unlock()
@@ -188,8 +179,6 @@ func (s *Store) writeSecret(key, inDatabase, shown string) error {
 	return nil
 }
 
-// carryKeychainSecrets writes into the database at path the value of each secret this home keeps in its keychain, so
-// the copy holds every secret of the home.
 func (s *Store) carryKeychainSecrets(path string) error {
 	var held []string
 	for _, spec := range setting.All() {
@@ -221,8 +210,6 @@ func (s *Store) carryKeychainSecrets(path string) error {
 	return nil
 }
 
-// keepMovedSecrets stores each secret of a moved home by where this machine keeps secrets: the keychain of daemonID
-// when it finds one and it answers in time, otherwise the database the home moved in.
 func keepMovedSecrets(ctx context.Context, tx *sql.Tx, daemonID string, logf func(string, ...any)) error {
 	rows, err := tx.Query(`SELECT key, value FROM main.secrets`)
 	if err != nil {

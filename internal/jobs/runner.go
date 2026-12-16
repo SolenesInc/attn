@@ -101,13 +101,10 @@ type Runner struct {
 	done chan struct{}
 	exit chan struct{}
 
-	wakeMu sync.Mutex
-	// busy releases the clock hold covering wakes and ticks the loop has not finished handling.
+	wakeMu  sync.Mutex
 	busy    func()
 	stopped bool
 
-	// nextDue is when the earliest queued job becomes eligible; the zero value means now.
-	// Every job write nudges the loop, whose pass re-reads it, so ticks before it skip the store.
 	nextDue time.Time
 
 	lockToken string
@@ -900,7 +897,6 @@ func (r *Runner) signal(ch chan struct{}) {
 	}
 }
 
-// settle releases the loop's clock hold once no wake or tick waits to be handled, or at once when stopping.
 func (r *Runner) settle(stopping bool) {
 	r.wakeMu.Lock()
 	defer r.wakeMu.Unlock()

@@ -1,4 +1,3 @@
-// Package builtin holds the harnesses built into attn.
 package builtin
 
 import (
@@ -13,14 +12,11 @@ import (
 	"github.com/victorarias/attn/internal/harnesshost"
 )
 
-// Chats are what the chat harnesses share: the harness hosts their agents run in and the chat log, each made on
-// first use.
 type Chats struct {
 	Hosts func() (*harnesshost.Hosts, error)
 	Log   func() (*chatlog.Log, error)
 }
 
-// All are the built-in harnesses with their adapters, their chats kept by chats.
 func All(host func(owner string) harness.Host, chats Chats) []harness.Harness {
 	terminals := map[harness.ID]harness.Adapter{claude.Harness().ID: claude.New(host("")), codex.Harness().ID: codex.New(host), acpdef.OpenCode.ID(): opencode.New(host)}
 	all := make([]harness.Harness, 0, len(acpdef.Definitions))
@@ -33,14 +29,11 @@ func All(host func(owner string) harness.Host, chats Chats) []harness.Harness {
 	return all
 }
 
-// PluginHarnesses are the harnesses of the agents plugins register.
 type PluginHarnesses interface {
 	Harnesses() []harness.Harness
-	// Unconnected is the harness of an agent no connected plugin registers.
 	Unconnected(id harness.ID) harness.Harness
 }
 
-// Plugins are the harnesses of the agents plugins register through plugins.
 func Plugins(host harness.Host, plugins harness.PluginHost) PluginHarnesses {
 	return plugin.New(host, plugins)
 }

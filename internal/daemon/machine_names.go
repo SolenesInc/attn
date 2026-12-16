@@ -26,7 +26,6 @@ func (d *Daemon) machineNames() ([]machinename.Machine, error) {
 	return machines, nil
 }
 
-// readMachine is the machine that text, as a person or an agent wrote it, names.
 func (d *Daemon) readMachine(text string) (machine, error) {
 	machines, err := d.machineNames()
 	if err != nil {
@@ -39,7 +38,6 @@ func (d *Daemon) readMachine(text string) (machine, error) {
 	return d.machineFor(named.ID), nil
 }
 
-// readMachinePath splits text written as `<machine>:<path>`; ok is false when text names no machine.
 func (d *Daemon) readMachinePath(text string) (place machine, rest string, ok bool, err error) {
 	machines, err := d.machineNames()
 	if err != nil {
@@ -63,7 +61,6 @@ func refuseMachineName(err error) error {
 	return protocol.Refuse(protocol.RefusalInvalidInput, "%s", err.Error())
 }
 
-// refuseMachineNameTaken refuses a name for a new machine that `home` or another machine already holds.
 func (d *Daemon) refuseMachineNameTaken(name string) error {
 	if strings.EqualFold(strings.TrimSpace(name), machinename.HomeName) {
 		return protocol.Refuse(protocol.RefusalInvalidInput, "machine name %q is reserved for the home", name)

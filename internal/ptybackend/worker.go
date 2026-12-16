@@ -561,7 +561,6 @@ func (b *WorkerBackend) WorkerPIDs(_ context.Context) map[string]int {
 	return pids
 }
 
-// ShellPIDs answers from what the host reported at spawn, with no call to the host.
 func (b *WorkerBackend) ShellPIDs(_ context.Context) map[string]int {
 	b.mu.RLock()
 	defer b.mu.RUnlock()

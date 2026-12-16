@@ -45,8 +45,6 @@ var editorRefineActivities = map[protocol.LiveDocRefineAction]string{
 	protocol.LiveDocRefineActionAsk:     "Refine",
 }
 
-// liveDocRefining is a refinement's model call while it runs; run tells a superseded call's answer
-// from the current one's.
 type liveDocRefining struct {
 	cancel context.CancelFunc
 	run    int
@@ -232,8 +230,6 @@ func (ld *liveDoc) startRefine(clientID, profile string, s livedoc.Suggestion, r
 	}
 }
 
-// refined takes a refinement's answer into its suggestion, unless a retry or a dismissal has
-// replaced the call since.
 func (ld *liveDoc) refined(id string, run int, refined liveDocRefined) {
 	if current, ok := ld.refining[id]; !ok || current.run != run {
 		return
@@ -298,8 +294,6 @@ func (ld *liveDoc) receiveSuggestionAct(clientID, profile string, msg protocol.L
 	}
 }
 
-// accept applies a ready suggestion's alternative as its edit, written by its author and already
-// reviewed; the kernel drops the suggestion as it applies the edit.
 func (ld *liveDoc) accept(s livedoc.Suggestion, alternative int) error {
 	if s.State != livedoc.SuggestionReady {
 		return fmt.Errorf("suggestion %s is %s, not ready", s.ID, s.State)
@@ -332,8 +326,6 @@ func (ld *liveDoc) stopRefine(id string) {
 	}
 }
 
-// failWaiting turns every refinement still waiting for its model into a failed one that says
-// why, and stops its call: a pending one, and a stale one whose call had not answered yet.
 func (ld *liveDoc) failWaiting(reason string) {
 	for _, s := range ld.doc.Suggestions {
 		if !waitsForItsModel(s) {
@@ -352,8 +344,6 @@ func waitsForItsModel(s livedoc.Suggestion) bool {
 	return !answered && (s.State == livedoc.SuggestionPending || s.State == livedoc.SuggestionStale)
 }
 
-// refine runs s's model call on the harness model calls use, at the action's tier, and answers its
-// alternatives or why there are none.
 func (d *Daemon) refine(ctx context.Context, profile string, s livedoc.Suggestion, before, after string) liveDocRefined {
 	author := livedoc.Author{Kind: livedoc.AuthorRefine}
 	action := protocol.LiveDocRefineAction(s.Action)
@@ -425,8 +415,6 @@ func parseRefinement(structured json.RawMessage, text string) ([]string, error) 
 	return out, nil
 }
 
-// surroundingParagraphs answers the paragraph before the passage's paragraphs and the one after
-// them, as context for the model.
 func surroundingParagraphs(text string, start, end int) (before, after string) {
 	from := strings.LastIndex(text[:start], "\n\n")
 	if from < 0 {

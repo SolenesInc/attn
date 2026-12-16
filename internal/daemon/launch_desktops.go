@@ -151,7 +151,6 @@ func (d *Daemon) handleLaunchDesktopSet(client *wsClient, msg *protocol.LaunchDe
 	d.sendToClient(client, d.launchDesktopResult(msg.Cmd, msg.RequestID, string(msg.Kind), msg.ItemID, msg.Setting, msg.DesktopRef, msg.DesktopName))
 }
 
-// storeLaunchSetting reads a setting sent back without a desktop, a review suggestion, as no choice.
 func storeLaunchSetting(setting *protocol.LaunchDesktopSetting) *store.LaunchDesktopSetting {
 	if setting == nil || (protocol.Deref(setting.DesktopID) == "" && protocol.Deref(setting.DesktopName) == "") {
 		return nil
@@ -159,8 +158,6 @@ func storeLaunchSetting(setting *protocol.LaunchDesktopSetting) *store.LaunchDes
 	return &store.LaunchDesktopSetting{DesktopID: protocol.Deref(setting.DesktopID), DesktopName: protocol.Deref(setting.DesktopName)}
 }
 
-// launchDesktopFromRef reads the CLI's --launch-desktop: "own" or an empty slot is a new desktop
-// named --desktop-name, else the item's name; anything else names an existing desktop.
 func (d *Daemon) launchDesktopFromRef(profileID, itemName, ref string, name *string) (store.LaunchDesktopSetting, error) {
 	newName := itemName
 	if name != nil {

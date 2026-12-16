@@ -53,7 +53,6 @@ func (a adapter) ResolveCaller(caller string) (harness.SessionID, harness.Termin
 	return session, view, c.Scope, true
 }
 
-// caller is the session that conversation, or the root it runs under, belongs to, and the terminal showing that root.
 func (r *runtime) caller(profile, conversation string) (harness.SessionID, harness.TerminalID) {
 	at, ok := r.server(profile).endpoint()
 	if !ok || conversation == "" {
@@ -87,7 +86,6 @@ func (r *runtime) showing(profile, root string) harness.TerminalID {
 	return ""
 }
 
-// mcpServers are the plugins' MCP servers and attn's own tools as OpenCode's config names them.
 func (r *runtime) mcpServers(profile string) map[string]any {
 	servers := map[string]any{}
 	for _, s := range r.host.PluginMCPServers() {

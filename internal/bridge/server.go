@@ -56,7 +56,6 @@ func Serve(ctx context.Context, listener net.Listener, cfg ServerConfig, onConn 
 	}
 }
 
-// ServeConn serves one bridge on raw, a connection this side dialed, until the bridge ends.
 func ServeConn(ctx context.Context, raw net.Conn, cfg ServerConfig, onConn func(*Conn)) error {
 	defer raw.Close()
 	keys, err := hostKeys(cfg.HostKeyPath)

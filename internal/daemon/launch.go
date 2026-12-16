@@ -17,8 +17,6 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-// spawnLaunch is one run of a session's start. A launch placed first is recorded on its session
-// from placement until the terminal starts; any other launch lives only for its run.
 type spawnLaunch struct {
 	recorded bool
 	steps    []launchStep
@@ -37,8 +35,6 @@ func (l *spawnLaunch) wire() []protocol.LaunchStep {
 	return out
 }
 
-// adopt carries a stored launch's progress into the steps built for its next run: done steps
-// stay done, and a step that was running when its run ended runs again.
 func (l *spawnLaunch) adopt(stored []protocol.LaunchStep) {
 	for i := range l.steps {
 		for _, step := range stored {
@@ -71,7 +67,6 @@ func failedStep(steps []protocol.LaunchStep) (int, bool) {
 	return 0, false
 }
 
-// launchRequest is what a recorded launch needs to run again after a restart or a retry.
 type launchRequest struct {
 	Spawn       protocol.SpawnSessionMessage `json:"spawn"`
 	Policy      launchPolicy                 `json:"policy"`
@@ -96,8 +91,6 @@ type launchPolicy struct {
 	StartsLaunching        bool                                `json:"starts_launching,omitempty"`
 }
 
-// wireLaunch is a stored launch as clients see it: its steps, the folder and worktree its spawn
-// asked for, which Change… on a failed launch starts from again, and the worktree it made here.
 func wireLaunch(stored store.SessionLaunch) *protocol.SessionLaunch {
 	launch := &protocol.SessionLaunch{Steps: stored.Steps}
 	var request launchRequest
@@ -228,8 +221,6 @@ func (d *Daemon) resolveLaunchCwd(req *spawnRequest, path string) error {
 	return d.recordLaunchProgress(req)
 }
 
-// beginLaunch builds the launch's steps and, for a launch placed first, persists the session
-// and its launch, places its pane and announces it before any step runs.
 func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 	id := req.msg.ID
 	if req.policy.resumesLaunch {
@@ -278,8 +269,6 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 	return nil
 }
 
-// runLaunch runs the launch from its first step not done. The terminal step ends it: the launch
-// row goes in the same step that records the terminal start.
 func (d *Daemon) runLaunch(ctx context.Context, req *spawnRequest) (placementOutcome, *spawnRejection) {
 	steps := req.launch.steps
 	for i := range steps[:len(steps)-1] {
@@ -342,9 +331,6 @@ func (d *Daemon) markLaunchStep(req *spawnRequest, index int, state protocol.Lau
 
 const crashLaunchStepRunning = "launch-step-running-crash"
 
-// failLaunch keeps a failed user-started launch on its session, with its turn open, until
-// retry_launch or a close; any other recorded launch goes with its session, as an unplaced
-// start fails today. A launch its close cancelled is the close's to remove.
 func (d *Daemon) failLaunch(ctx context.Context, req *spawnRequest, index int, failure error) (placementOutcome, *spawnRejection) {
 	id := req.msg.ID
 	rejection := &spawnRejection{err: failure}
@@ -363,8 +349,6 @@ func (d *Daemon) failLaunch(ctx context.Context, req *spawnRequest, index int, f
 	return placementOutcome{}, rejection
 }
 
-// failLaunchBeforeItsSteps records on its first step not done the refusal of a retried or resumed
-// launch that the pipeline turned down before any step ran.
 func (d *Daemon) failLaunchBeforeItsSteps(id protocol.SessionID, userStarted bool, failure error) {
 	release := d.acquireSpawnLock(id)
 	defer release()
@@ -394,8 +378,6 @@ func (d *Daemon) keepOrDropFailedLaunch(id protocol.SessionID, userStarted bool)
 	d.dropLaunchSession(id)
 }
 
-// The session's monitor holds its turn when one watches it on this machine. A session bound for
-// an outpost has none until its terminal starts there, so the store holds its failed launch's turn.
 func (d *Daemon) openFailedLaunchTurn(id protocol.SessionID) {
 	now := time.Now()
 	if monitor := d.sessionMonitor(id); monitor != nil {
@@ -430,8 +412,6 @@ func (d *Daemon) endLaunch(id protocol.SessionID, facts ...store.BusEvent) bool 
 	return removed
 }
 
-// dropLaunchSession removes a session whose launch never started its terminal, with the worktree
-// its launch made. It was never a running session, so it leaves no ledger row.
 func (d *Daemon) dropLaunchSession(id protocol.SessionID) {
 	unregistered := d.sessionForBroadcast(d.store.Get(id))
 	_, request, _ := d.storedLaunchRequest(id)
@@ -445,9 +425,6 @@ func (d *Daemon) dropLaunchSession(id protocol.SessionID) {
 	}
 }
 
-// closeUnfinishedLaunch closes a session whose launch has not started its terminal: it cancels the
-// running step, waits for it to stop, then drops the session. It reports false when the session
-// has no launch, or its launch finished meanwhile, so the regular close applies.
 func (d *Daemon) closeUnfinishedLaunch(id protocol.SessionID) bool {
 	if _, ok := d.store.SessionLaunch(id); !ok {
 		return false
@@ -473,9 +450,6 @@ func (d *Daemon) hasLaunch(id protocol.SessionID) bool {
 	return ok
 }
 
-// resumeLaunches runs again every launch the previous daemon left unfinished, from its first
-// step not done. A failed launch waits for retry_launch or a close instead, and a pending
-// delegation's launch is resumed by its operation, which tends the seed first.
 func (d *Daemon) resumeLaunches() {
 	delegated := map[protocol.SessionID]bool{}
 	if pending, err := d.store.PendingDelegationOperations(); err == nil {
@@ -523,8 +497,6 @@ func (d *Daemon) handleRetryLaunchWS(client *wsClient, msg *protocol.RetryLaunch
 	d.life.Go("retryLaunch", func() { answer(d.retryLaunch(msg.SessionID, msg.Choices)) })
 }
 
-// retryLaunch runs a failed launch again from its failed step, with other choices when given. It
-// answers when that run ends.
 func (d *Daemon) retryLaunch(id protocol.SessionID, choices *protocol.LaunchChoices) error {
 	if err := d.failedLaunch(id); err != nil {
 		return err
@@ -567,9 +539,6 @@ func (d *Daemon) prepareRetryLaunch(ctx context.Context, id protocol.SessionID, 
 	return msg, policy, nil
 }
 
-// recordChangedLaunch saves a launch that runs again with other choices than it started with: its
-// session as the new harness has it, and its steps as they now run, so a later retry or restart
-// goes on with them.
 func (d *Daemon) recordChangedLaunch(req *spawnRequest, was launchRequest) *spawnRejection {
 	request, err := d.marshalLaunchRequest(req, was.Policy)
 	if err == nil && was.Spawn.Agent != req.msg.Agent {
@@ -596,7 +565,6 @@ func (d *Daemon) failedLaunch(id protocol.SessionID) error {
 	return nil
 }
 
-// launchRuns holds the running launch of each session, so a close can cancel it and wait.
 type launchRuns struct {
 	mu   sync.Mutex
 	runs map[protocol.SessionID]*launchRun

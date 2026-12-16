@@ -39,21 +39,16 @@ type heldTileDocument struct {
 	answers       map[string]*protocol.ViewAnswers
 	answerSerial  map[string]int
 	startedSerial map[string]int
-	// How each view command a control ran last stands.
-	commands []protocol.ViewCommand
-	err      error
-	// The draft generation an annotation change outside the app reached.
-	annotations int
-	// The profiles whose windows show it, whose started commands its machine runs.
-	profiles []string
-	// The kept view it is the view file of, if any.
-	kept keptViewKey
+	commands      []protocol.ViewCommand
+	err           error
+	annotations   int
+	profiles      []string
+	kept          keptViewKey
 }
 
 type deliveredTileFile struct {
-	document tileDocument
-	serial   int
-	// The newest revision of the data sets its view shows.
+	document      tileDocument
+	serial        int
 	dataSets      int
 	answerSerial  int
 	startedSerial int
@@ -119,12 +114,9 @@ func (d *Daemon) markdownTilesOnCurrentDesktop(profile profiles.Profile, desktop
 	return tiles
 }
 
-// arrangementDelivery is what an arrangement carries besides its bytes.
 type arrangementDelivery struct {
 	shown []desktopMarkdownTile
-	// The store read it came from: a client is never sent one older than it already has.
-	seq int64
-	// Its content without request id: a client already holding it is not sent it again.
+	seq   int64
 	print [sha256.Size]byte
 }
 
@@ -192,8 +184,6 @@ func desktopTileContentMessage(key desktopTileKey, document tileDocument, held *
 	return message
 }
 
-// annotationsChanged tells the app showing a document that its annotation
-// draft changed without it, so the app reads the draft again.
 func (d *Daemon) annotationsChanged(key store.HostPath, generation int) {
 	delivery := &d.desktopTiles
 	delivery.mu.Lock()
@@ -466,8 +456,6 @@ func (d *Daemon) keepTileDocumentsWatched(ctx context.Context, host string, conn
 	}
 }
 
-// startedViewCommands is the commands the user started in the views on host
-// that windows show, deduplicated across the profiles that show each.
 func (d *Daemon) startedViewCommands(host string, showing map[string][]string) []protocol.ViewStartedCommand {
 	machineID := d.machineFor(host).ID()
 	var started []protocol.ViewStartedCommand
@@ -491,9 +479,6 @@ func (d *Daemon) startedViewCommands(host string, showing map[string][]string) [
 	return started
 }
 
-// scopeViewCommands adjusts view's command states and run= sources to the
-// commands profileID itself started on document, so another profile's
-// approvals never leak into profileID's tile or view_read.
 func (d *Daemon) scopeViewCommands(view *protocol.ViewDocument, document tileDocument, profileID string) *protocol.ViewDocument {
 	if view == nil || len(view.Commands) == 0 {
 		return view
@@ -575,8 +560,6 @@ func profileViewCommandState(cmd protocol.ViewRunCommand, started []protocol.Vie
 	return protocol.ViewRunStateWaiting, nil
 }
 
-// handleViewStart starts the commands of the view a tile shows, as the tile
-// was last sent them, in the profile of the tile's desktop.
 func (d *Daemon) handleViewStart(client *wsClient, msg *protocol.ViewStartMessage) {
 	if err := d.startView(client, client.selectedProfile(), msg.DesktopID, msg.TileID); err != nil {
 		d.logf("view_start %s on %s: %v", msg.TileID, msg.DesktopID, err)

@@ -76,8 +76,6 @@ func (s stagedBinaries) installArguments(build bridge.Build) (string, error) {
 	return ` --size ` + fmt.Sprint(s.attnd.size) + ` --sha256 ` + s.attnd.digest + ` --cli "$staged_cli" --cli-size ` + fmt.Sprint(s.attn.size) + ` --cli-sha256 ` + s.attn.digest + ` --host "$staged_host" --host-size ` + fmt.Sprint(s.host.size) + ` --host-sha256 ` + s.host.digest + ` --build ` + shellWord(string(raw)) + ` --target "$target"`, nil
 }
 
-// Stage sends the binaries and has the new attnd check them against build and
-// this machine. Nothing installed changes.
 func (c *Client) Stage(ctx context.Context, binaries outpostbuild.Binaries, build bridge.Build, phase func(string)) error {
 	staged, closeFiles, err := openStagedBinaries(binaries)
 	if err != nil {
@@ -106,13 +104,8 @@ func (c *Client) Stage(ctx context.Context, binaries outpostbuild.Binaries, buil
 	})
 }
 
-// Pusher is the machine that pushes its own build to its home. The home names it as the holder of a source
-// build's source.
 type Pusher struct{ MachineID, Name string }
 
-// Switch makes binaries already staged by Stage the installed ones. The daemon
-// restarts on the next bridge dial. markRestart leaves the restart marker that
-// tells CLI callers why the daemon is down.
 func (c *Client) Switch(ctx context.Context, binaries outpostbuild.Binaries, build bridge.Build, markRestart bool, from *Pusher) error {
 	staged, closeFiles, err := openStagedBinaries(binaries)
 	if err != nil {
@@ -133,8 +126,6 @@ func (c *Client) Switch(ctx context.Context, binaries outpostbuild.Binaries, bui
 	return c.Stream(ctx, command, strings.NewReader(""), func(string) {})
 }
 
-// PutCache sends binaries into the outpost build cache of the home at the destination, as the binaries of build
-// for platform.
 func (c *Client) PutCache(ctx context.Context, binaries outpostbuild.Binaries, build bridge.Build, platform string) error {
 	staged, closeFiles, err := openStagedBinaries(binaries)
 	if err != nil {
@@ -160,8 +151,6 @@ func (c *Client) PutCache(ctx context.Context, binaries outpostbuild.Binaries, b
 // UnknownCommandExit is how attn exits for a command it does not know, as a home on a build before stage-fleet does.
 const UnknownCommandExit = 2
 
-// StageFleet runs attn update stage-fleet at the home: the home stages build on its outposts, or names the outpost
-// platforms its build cache lacks. It returns the command's JSON answer.
 func (c *Client) StageFleet(ctx context.Context, build bridge.Build, from Pusher, without []string) ([]byte, error) {
 	raw, err := json.Marshal(build)
 	if err != nil {
@@ -174,7 +163,6 @@ func (c *Client) StageFleet(ctx context.Context, build bridge.Build, from Pusher
 	return c.Run(ctx, command)
 }
 
-// shellWord quotes value for the double-quoted context of a remote script.
 func shellWord(value string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`").Replace(value) + `"`
 }

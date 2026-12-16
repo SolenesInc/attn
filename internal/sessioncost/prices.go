@@ -38,8 +38,7 @@ var fastRateMultipliers = map[string]float64{
 	"claude-opus-5-5":  2,
 	"claude-opus-5":    2,
 	"claude-opus-4-8":  2,
-	// Claude Code 2.1.321 prices Opus 4.6 fast mode at $30 / $150.
-	"claude-opus-4-6": 6,
+	"claude-opus-4-6":  6,
 
 	// https://developers.openai.com/api/docs/pricing (2026-09-29), Fast table.
 	"gpt-6.1-sol":   2,
@@ -82,7 +81,6 @@ var OpenAIBillingModels = []string{
 	"gpt-5-codex",
 }
 
-// Codex picks the auto-review model server-side; attn assumes gpt-6-luna until the user says otherwise.
 var builtInBilledAs = map[string]string{
 	CodexAutoReviewAlias: "gpt-6-luna",
 }

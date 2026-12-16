@@ -44,7 +44,6 @@ func durationFromEnv(name string, fallback time.Duration) time.Duration {
 	return fallback
 }
 
-// LimitedStep runs step under the step limit and names the limit when it is hit.
 func LimitedStep(ctx context.Context, what string, step func(context.Context) error) error {
 	limit := StepTimeoutFromEnv()
 	limited, cancel := context.WithTimeout(ctx, limit)
@@ -56,8 +55,6 @@ func LimitedStep(ctx context.Context, what string, step func(context.Context) er
 	return err
 }
 
-// Plan is how one install gets and applies a build. Dir is where make runs.
-// A staged plan finds the build already in Dir.
 type Plan struct {
 	Kind       Kind
 	Repository string
@@ -67,9 +64,6 @@ type Plan struct {
 	staged     bool
 }
 
-// InstallRoot is the app tree this instance installs to, the one
-// install-staged replaces. It is the only directory an update may copy or
-// remove, so an executable anywhere else is refused.
 func InstallRoot(executable, instance string) (string, error) {
 	root := config.AppPathForInstance(instance)
 	if !isInside(resolved(executable), resolved(root)) {
@@ -135,8 +129,6 @@ func NewPlan(install Install, dataDir, originWorktree string) (Plan, error) {
 	return plan, nil
 }
 
-// NewStagedPlan installs the staged tree in stagedDir, as make install-staged
-// does from a checkout after make build-app.
 func NewStagedPlan(install Install, stagedDir string) (Plan, error) {
 	if install.Kind != Source && install.Kind != NamedInstance {
 		return Plan{}, fmt.Errorf("a %s install does not install a staged tree", install.Kind.Label())
@@ -148,9 +140,6 @@ func NewStagedPlan(install Install, stagedDir string) (Plan, error) {
 	return Plan{Kind: install.Kind, Repository: stagedDir, Dir: stagedDir, Instance: install.Facts.Instance, Root: root, staged: true}, nil
 }
 
-// Checkout puts Dir at the build to make and returns its commit. A source
-// install always builds origin's main; a named instance builds its worktree
-// as it stands and returns no commit.
 func (p Plan) Checkout(ctx context.Context, env []string, log io.Writer) (string, error) {
 	if p.Kind != Source || p.staged {
 		return "", nil
@@ -230,7 +219,6 @@ func ReadStagedBuild(ctx context.Context, daemon string) (StagedBuild, error) {
 	return build, nil
 }
 
-// CheckDatabase asks the staged build whether it can open this database.
 func CheckDatabase(ctx context.Context, daemon, dbPath string, build fmt.Stringer) error {
 	output, err := exec.CommandContext(ctx, daemon, "--check-schema", dbPath).CombinedOutput()
 	if err != nil {
@@ -284,17 +272,12 @@ func (b *tailBuffer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// Files the helper and the next daemon start share in the data folder.
-
 func RestartMarkerPath(dataDir string) string { return filepath.Join(dataDir, "update-restarting") }
 
-// WriteRestartMarker records why this daemon is about to be down. The file's
-// modification time is when the restart began.
 func WriteRestartMarker(dataDir, reason string) error {
 	return os.WriteFile(RestartMarkerPath(dataDir), []byte(reason), 0o600)
 }
 
-// RestartMarkerText says why the daemon is down, or "" with no marker.
 func RestartMarkerText(dataDir string, now time.Time) string {
 	path := RestartMarkerPath(dataDir)
 	reason, err := os.ReadFile(path)
@@ -323,7 +306,6 @@ func WriteFailure(dataDir string, failure Failure) error {
 	return os.WriteFile(failurePath(dataDir), data, 0o600)
 }
 
-// TakeFailure returns what the helper reported about this run, once.
 func TakeFailure(dataDir, run string) string {
 	path := failurePath(dataDir)
 	data, err := os.ReadFile(path)

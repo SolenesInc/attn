@@ -32,8 +32,6 @@ func readJSONLLines(r io.Reader, fn func(line []byte)) error {
 
 const reverseReadChunk = 64 << 10
 
-// readJSONLLinesReverse calls fn with each non-blank line of the first size bytes, last line first,
-// until fn returns true. A line longer than the chunk grows the next read, so copying stays linear.
 func readJSONLLinesReverse(r io.ReaderAt, size int64, fn func(line []byte) bool) error {
 	var tail []byte
 	pos := size
@@ -179,8 +177,6 @@ func ExtractLastAssistantMessageFrom(file *os.File, maxChars int) (string, error
 	return lastAssistantContent, nil
 }
 
-// ExtractLastAssistantMessageBetween returns the newest assistant message written from from through to,
-// or nothing when the newest message at or before to is older than from or carries no timestamp.
 func ExtractLastAssistantMessageBetween(path string, maxChars int, from, to time.Time) (string, error) {
 	var message string
 	if err := readJSONLFileReverse(path, func(line []byte) bool {
@@ -205,8 +201,6 @@ func ExtractLastAssistantMessageBetween(path string, maxChars int, from, to time
 	return message, nil
 }
 
-// ExtractLastAssistantTurnAfterLastUserSince reads back from the end to the last user or assistant
-// entry: a user entry there means the latest turn has no reply yet.
 func ExtractLastAssistantTurnAfterLastUserSince(path string, maxChars int, minAssistantTimestamp time.Time) (AssistantTurn, error) {
 	var turn AssistantTurn
 	if err := readJSONLFileReverse(path, func(line []byte) bool {

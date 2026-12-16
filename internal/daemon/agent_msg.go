@@ -85,7 +85,6 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 		}
 		address = who.ToTenderOf(seed.ID)
 	} else {
-		// A target in another profile is answered exactly like an unknown one.
 		notFound := func() error {
 			return command.Refuse("session_or_crew_member_not_found", "no session or crew member matches %q; `{attn agent list}` names sessions and `{attn crew list}` names members", protocol.TrimID(targetRef))
 		}
@@ -177,7 +176,6 @@ func (d *Daemon) runAgentMsg(ctx context.Context, c command.Caller, a command.Ag
 	return result, nil
 }
 
-// peerTurnResult reads what became of a message's turn use from the message itself, whichever delivery placed or refused it.
 func (d *Daemon) peerTurnResult(message inbox.Message, receipt inbox.Receipt, holder *protocol.Session) (protocol.AgentMsgStatus, string, bool) {
 	asUser := inbox.UsersVoice(inbox.PeerMessage, &message)
 	record, err := d.store.PeerMessageRecord(message.ID)

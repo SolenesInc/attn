@@ -93,8 +93,6 @@ func (d *Daemon) readRepoInfoHere(ctx context.Context, msg protocol.GetRepoInfoM
 	}, nil
 }
 
-// defaultStartingPoint is where a new worktree of repo starts when nothing names a point: its
-// default branch's remote ref, else that local branch, else the branch checked out now.
 func defaultStartingPoint(ctx context.Context, client *git.Client, repo, currentBranch string) (string, error) {
 	branch, err := client.GetDefaultBranch(ctx, repo)
 	if err != nil {

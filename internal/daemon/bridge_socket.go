@@ -40,7 +40,6 @@ type outpostRuntime struct {
 	homeBridged chan struct{}
 }
 
-// homeStateChanges is closed at the next change of this machine's bridge to its home, or of the reason it gives.
 func (d *Daemon) homeStateChanges() <-chan struct{} {
 	r := &d.outpost
 	r.mu.Lock()
@@ -98,8 +97,6 @@ func (d *Daemon) startBridgeSocket() error {
 	return nil
 }
 
-// outpostServerConfig serves a home's bridge to this machine; dial is the destination this machine dials the home
-// by, empty when the home dials.
 func (d *Daemon) outpostServerConfig(dial string) bridge.ServerConfig {
 	r := &d.outpost
 	return bridge.ServerConfig{

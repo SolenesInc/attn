@@ -35,7 +35,6 @@ func MarkdownEdits(name string, raw json.RawMessage, cwd, home string) []string 
 	return MarkdownFiles(paths, cwd, home)
 }
 
-// MarkdownFiles is the markdown files among paths, resolved against cwd and home.
 func MarkdownFiles(paths []string, cwd, home string) []string {
 	var markdown []string
 	for _, path := range paths {

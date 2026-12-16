@@ -17,7 +17,6 @@ func (d *Daemon) registerChatAccountParts(parts map[string]machinePart) {
 	runs(parts, false, d.removeChatProvider)
 }
 
-// accounts are the accounts of agent's harness on this machine.
 func (d *Daemon) accounts(agent string) (harness.Accounts, error) {
 	h, err := d.harness(agent)
 	if err != nil {

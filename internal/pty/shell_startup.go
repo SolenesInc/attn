@@ -31,8 +31,6 @@ var shellStartupStrategies = map[string]shellStartupStrategy{
 	"fish": prepareFishShellPaneLaunch,
 }
 
-// shellKind names the startup strategy a shell gets: the first of its names, as invoked and then resolved, that has
-// one. /bin/sh linked to bash is "sh", because bash invoked as sh starts in POSIX mode.
 func shellKind(shellPath string) string {
 	for _, name := range shellNames(shellPath) {
 		if _, ok := shellStartupStrategies[name]; ok {

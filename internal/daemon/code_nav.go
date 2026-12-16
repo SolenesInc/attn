@@ -114,8 +114,6 @@ func codeNavSettingKey(origin, language string) string {
 	return "code_navigation_" + origin + "_" + language
 }
 
-// codeNavDefinitions are the built-ins with the definitions set for the
-// repository's origin in their place.
 func (d *Daemon) codeNavDefinitions(repository string) codenav.Definitions {
 	defs := codenav.Definitions{}
 	for language, def := range codenav.Builtins() {
@@ -144,8 +142,6 @@ func (d *Daemon) codeNavSetDefinitions(origin string) map[string]string {
 	return set
 }
 
-// codeNavFiles are the files a review shows or changes, absolute: the files
-// whose languages it needs a server for.
 func codeNavFiles(bundle protocol.ReviewBundle) []string {
 	var files []string
 	for _, path := range reviewFilePaths(bundle) {
@@ -154,8 +150,6 @@ func codeNavFiles(bundle protocol.ReviewBundle) []string {
 	return files
 }
 
-// reviewFilePaths are the review's stops' files, then its changed files,
-// relative to the repository.
 func reviewFilePaths(bundle protocol.ReviewBundle) []string {
 	var paths []string
 	for _, stop := range bundle.Stops {
@@ -174,8 +168,6 @@ func reviewFileLanguage(defs codenav.Definitions, path string) string {
 	return defs.UndefinedLanguageOf(path)
 }
 
-// needCodeNavigation starts the servers a watched review needs and fills the
-// bundle's navigation with their states.
 func (d *Daemon) needCodeNavigation(document string, bundle *protocol.ReviewBundle) {
 	if bundle.Repository == "" {
 		return
@@ -220,28 +212,19 @@ func startedAt(status codenav.Status) *string {
 	return protocol.Ptr(status.StartedAt.UTC().Format(time.RFC3339Nano))
 }
 
-// navigationRank orders the states of one language's servers in several
-// folders: the reader shows the one furthest from working.
 var navigationRank = map[string]int{codenav.StateFailed: 0, codenav.StateMissing: 1, codenav.StateStarting: 2, codenav.StateReady: 3}
 
-// releaseUnlessShown drops a need registered by a read or a question that
-// raced with the document leaving the watch set: the watch releases a document
-// after removing it, so a check after the need always ends released.
 func (d *Daemon) releaseUnlessShown(document string) {
 	if d.tileDocuments.version(document) == 0 {
 		d.codeNav.Release(document)
 	}
 }
 
-// releaseCodeNavigation drops a document's need of its servers, and forgets
-// the outside paths its answers named.
 func (d *Daemon) releaseCodeNavigation(document string) {
 	d.codeNav.Release(document)
 	d.codeNavOutside.forget(document)
 }
 
-// warmCodeNavigation starts the servers a review needs before anyone shows it,
-// so the first question does not wait for the load.
 func (d *Daemon) warmCodeNavigation(document string) {
 	d.life.Go("warmCodeNavigation", func() {
 		content, err := readMarkdownFile(document)
@@ -256,8 +239,6 @@ func (d *Daemon) warmCodeNavigation(document string) {
 	})
 }
 
-// codeNavOutside records the paths outside a review's repository that a
-// navigation answer named, the only outside files the file view may read.
 type codeNavOutside struct {
 	mu    sync.Mutex
 	paths map[string]map[string]bool
@@ -329,8 +310,6 @@ func (d *Daemon) answerCodeNav(ctx context.Context, msg protocol.CodeNavMessage)
 	return result, nil
 }
 
-// codeNavPath resolves a path the reader asks about: a file of the review's
-// repository, or an outside file an earlier answer named.
 func (d *Daemon) codeNavPath(document, repository, path string) (string, error) {
 	if filepath.IsAbs(path) {
 		if !d.codeNavOutside.allowed(document, filepath.Clean(path)) {
@@ -344,8 +323,6 @@ func (d *Daemon) codeNavPath(document, repository, path string) (string, error) 
 	return filepath.Join(repository, filepath.FromSlash(path)), nil
 }
 
-// codeNavLocations are the answer's places, with paths inside the repository
-// made relative and each line's text read for a list of uses.
 func codeNavLocations(repository string, locations []codenav.Location) []protocol.CodeNavLocation {
 	files := map[string][]string{}
 	wire := make([]protocol.CodeNavLocation, 0, len(locations))
@@ -382,14 +359,12 @@ func (d *Daemon) handleCodeNavWS(client *wsClient, msg *protocol.CodeNavMessage)
 	})
 }
 
-// repositoryRoot is the top of the repository that holds dir.
 func (d *Daemon) repositoryRoot(ctx context.Context, dir string) (string, error) {
 	return gitValue(ctx, d.gitExecution(), reviewTask, func(ctx context.Context, client *attngit.Client) (string, error) {
 		return client.GetRepoRoot(ctx, dir)
 	})
 }
 
-// identifiers are the names on a line, each with its UTF-16 offset.
 func identifiers(line string) []struct {
 	name      string
 	character int
@@ -523,9 +498,6 @@ func (d *Daemon) checkCodeNav(ctx context.Context, repositoryDir, file string, l
 	return result, nil
 }
 
-// definitionElsewhere is the first answer that is not the asked name itself:
-// a server still indexing, or asked about a keyword, answers with the name's
-// own place, which proves nothing.
 func definitionElsewhere(locations []protocol.CodeNavLocation, path string, line, character int) (protocol.CodeNavLocation, bool) {
 	for _, location := range locations {
 		own := location.Path == path && location.Line == line && location.EndLine == line && character >= location.Character && character <= location.EndCharacter

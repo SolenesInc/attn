@@ -13,7 +13,6 @@ import (
 	"strings"
 )
 
-// endpoint is a running server's address, the password it was started with, the executable it runs and the digest of the configuration it was started with.
 type endpoint struct {
 	URL      string
 	Password string
@@ -193,7 +192,6 @@ func sessionPath(session string, rest ...string) string {
 	return "/api/session/" + url.PathEscape(session) + strings.Join(append([]string{""}, rest...), "/")
 }
 
-// active is the conversations the server runs a turn of now.
 func (e endpoint) active(ctx context.Context) (map[string]bool, error) {
 	var out struct {
 		Data map[string]json.RawMessage
@@ -269,7 +267,6 @@ func (e endpoint) inbox(ctx context.Context, session string) ([]inboxItem, error
 	return out.Data, err
 }
 
-// serverMessage is one entry of a conversation's history.
 type serverMessage struct {
 	ID      string    `json:"id"`
 	Type    string    `json:"type"`
@@ -302,7 +299,6 @@ type content struct {
 	} `json:"state"`
 }
 
-// said is the text of an input message.
 func (m serverMessage) said() string {
 	if m.Text != "" {
 		return m.Text
@@ -310,7 +306,6 @@ func (m serverMessage) said() string {
 	return m.Payload.Text
 }
 
-// reply is the last text the message said.
 func (m serverMessage) reply() string {
 	for i := len(m.Content) - 1; i >= 0; i-- {
 		if m.Content[i].Type == "text" {
@@ -342,7 +337,6 @@ type messagePage struct {
 	}
 }
 
-// messages reads a page of a conversation's history: order asc or desc, from cursor, of the type kinds.
 func (e endpoint) messages(ctx context.Context, session, order, cursor, kind string, limit int) (messagePage, error) {
 	q := url.Values{"limit": {fmt.Sprint(limit)}}
 	if cursor != "" {
@@ -358,7 +352,6 @@ func (e endpoint) messages(ctx context.Context, session, order, cursor, kind str
 	return out, err
 }
 
-// last is the conversation's newest message of type kind, if it has one.
 func (e endpoint) last(ctx context.Context, session, kind string) (serverMessage, bool, error) {
 	page, err := e.messages(ctx, session, "desc", "", kind, 1)
 	if err != nil || len(page.Data) == 0 {

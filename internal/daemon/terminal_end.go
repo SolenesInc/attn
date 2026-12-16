@@ -20,7 +20,6 @@ type terminalEndLock struct {
 	unlockFn  func()
 }
 
-// Take after the session's lifecycle lock.
 func (d *Daemon) lockTerminalEnds(sessionID protocol.SessionID) *terminalEndLock {
 	lease := d.terminalEndLocks.lease(sessionID)
 	lease.Lock()

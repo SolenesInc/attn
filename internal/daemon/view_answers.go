@@ -18,15 +18,11 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-// shownViewTile is a tile that shows a view file: where the file is, and the
-// agent that opened it, when one did.
 type shownViewTile struct {
 	document tileDocument
 	opener   protocol.SessionID
 }
 
-// shownViewTile is the view client shows at a place: its Asks panel's view,
-// or a tile on a desktop of its profile.
 func (d *Daemon) shownViewTile(client *wsClient, profileID, desktopID, tileID string) (shownViewTile, error) {
 	if shown, ok := client.asksViewAt(desktopTileKey{desktopID: desktopID, tileID: tileID}); ok {
 		document, err := d.tileDocumentOf(profileID, shown.params)
@@ -54,14 +50,10 @@ func (d *Daemon) viewAnswersKey(document tileDocument) store.HostPath {
 	return store.HostPath{Host: d.machineFor(document.host).ID(), Path: document.path}
 }
 
-// viewFilesOwner owns the files the user gives the view at key in profileID:
-// the view itself in that profile, as its drafts are keyed.
 func viewFilesOwner(profileID string, key store.HostPath) protocol.AttachmentOwner {
 	return protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindView, ID: profileID + ":" + key.Host + ":" + key.Path}
 }
 
-// viewAnswers is what the user answered the view in document in profileID,
-// with the files the answers give.
 func (d *Daemon) viewAnswers(profileID string, document tileDocument) (protocol.ViewAnswers, error) {
 	key := d.viewAnswersKey(document)
 	answers, err := d.store.ViewAnswers(profileID, key)
@@ -84,8 +76,6 @@ func (d *Daemon) viewAnswers(profileID string, document tileDocument) (protocol.
 	return answers, nil
 }
 
-// showsViewOwning says whether a tile of profileID shows the view whose files
-// owner owns.
 func (d *Daemon) showsViewOwning(profileID string, owner protocol.AttachmentOwner) bool {
 	delivery := &d.desktopTiles
 	delivery.mu.Lock()
@@ -140,8 +130,6 @@ func (d *Daemon) answerView(client *wsClient, msg *protocol.ViewAnswerMessage) e
 	return nil
 }
 
-// checkViewFiles refuses an answer whose files were not uploaded, whole, for
-// the view owner owns.
 func (d *Daemon) checkViewFiles(profileID string, owner protocol.AttachmentOwner, ids []string) error {
 	for _, id := range ids {
 		a, err := d.store.Attachment(id)
@@ -158,8 +146,6 @@ func (d *Daemon) checkViewFiles(profileID string, owner protocol.AttachmentOwner
 	return nil
 }
 
-// discardViewFiles forgets the files of an answer the user replaced that the
-// new answer does not keep, unless a send already gave them to the agent.
 func (d *Daemon) discardViewFiles(profileID string, replaced, kept []string) {
 	d.attachmentMu.Lock()
 	defer d.attachmentMu.Unlock()
@@ -182,8 +168,6 @@ func (d *Daemon) discardViewFiles(profileID string, replaced, kept []string) {
 	}
 }
 
-// viewAnswersChanged gives the tiles of profileID that show document its
-// answers again.
 func (d *Daemon) viewAnswersChanged(profileID string, document tileDocument) {
 	answers, err := d.viewAnswers(profileID, document)
 	if err != nil {
@@ -206,9 +190,6 @@ func (d *Daemon) viewAnswersChanged(profileID string, document tileDocument) {
 	d.nudgeDesktopTileContent()
 }
 
-// heldView is the view the home last read for document, if any tile shows
-// it, with profileID's started commands and attn's data sets as profileID sees
-// them, as its tiles show it.
 func (d *Daemon) heldView(document tileDocument, profileID string) *protocol.ViewDocument {
 	delivery := &d.desktopTiles
 	delivery.mu.Lock()
@@ -290,8 +271,6 @@ func (d *Daemon) sendView(client *wsClient, profileID string, msg *protocol.View
 	return sent, nil
 }
 
-// viewResponsesPath is where the responses to the view at path go: beside
-// it, named after it.
 func viewResponsesPath(path string) string {
 	return strings.TrimSuffix(path, filepath.Ext(path)) + ".responses.json"
 }
@@ -319,9 +298,6 @@ func (d *Daemon) writeViewResponses(_ context.Context, msg protocol.ViewResponse
 	return protocol.ViewResponsesWritten{Path: path}, os.Rename(partial.Name(), path)
 }
 
-// viewResponsesFile is what the agent reads back: each question's answer
-// outside a list of items, and each row's verdict and answers, keyed by the
-// row's id.
 type viewResponsesFile struct {
 	View    string                      `json:"view"`
 	Path    string                      `json:"path"`
@@ -335,22 +311,18 @@ type viewResponseRow struct {
 	Answers map[string]any `json:"answers"`
 }
 
-// viewRow is one item of an each or a one-by-one, as the view shows it.
 type viewRow struct {
 	id        string
 	stepped   bool
 	questions viewQuestions
 }
 
-// viewQuestions are the questions among some parts, by name.
 type viewQuestions map[string]viewQuestion
 
 type viewQuestion struct {
-	several bool
-	files   bool
-	// valued is a question-text with a Value:, which the user may change.
-	valued bool
-	// scripted is an answer a tile script gave, as the JSON of its value.
+	several  bool
+	files    bool
+	valued   bool
 	scripted bool
 }
 
@@ -371,8 +343,6 @@ func questionsAmong(parts []protocol.ViewPart) viewQuestions {
 	return questions
 }
 
-// viewResponses joins the user's answers to the view at path into its
-// responses file, and says in one clause what the user did.
 func viewResponses(path string, view *protocol.ViewDocument, answers protocol.ViewAnswers, now time.Time) (viewResponsesFile, string) {
 	files := map[string]protocol.Attachment{}
 	for _, file := range answers.Files {
@@ -483,9 +453,6 @@ func countOf(n int, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
-// viewAnswerValue is how the responses file says an answer: the picked label
-// of a choice question, the list of labels of a question-multi, the text, or
-// for a question-file the line that retrieves each file.
 func viewAnswerValue(answer protocol.ViewAnswer, question viewQuestion, files map[string]protocol.Attachment) any {
 	switch {
 	case question.scripted:
@@ -513,7 +480,6 @@ func viewAnswerValue(answer protocol.ViewAnswer, question viewQuestion, files ma
 	}
 }
 
-// viewTitle is the view's first heading, or its file's name.
 func viewTitle(path string, view *protocol.ViewDocument) string {
 	for _, part := range view.Parts {
 		if part.Markdown == nil {
@@ -532,8 +498,6 @@ func viewTitle(path string, view *protocol.ViewDocument) string {
 	return filepath.Base(path)
 }
 
-// viewRows lists the rows of the view's each and one-by-one parts, in the
-// order the view shows them.
 func viewRows(parts []protocol.ViewPart, scope viewScope, out *[]viewRow) {
 	for _, part := range parts {
 		var items *protocol.ViewItems
@@ -554,8 +518,6 @@ func viewRows(parts []protocol.ViewPart, scope viewScope, out *[]viewRow) {
 	}
 }
 
-// viewRowID is how the responses name a row: its item's id, or its place
-// from 1 when the item has none.
 func viewRowID(item any, n int) string {
 	if fields, isObject := item.(map[string]any); isObject {
 		switch id := fields["id"].(type) {
@@ -575,8 +537,6 @@ type viewScopeData struct {
 	value any
 }
 
-// viewScope is where a part reads its fields, as the app reads them: the
-// items around it, innermost first, then the view's data.
 type viewScope struct {
 	data   []viewScopeData
 	files  map[string]any

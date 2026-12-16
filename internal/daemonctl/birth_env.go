@@ -14,9 +14,6 @@ var graphicalLoginEnvNames = []string{"DISPLAY", "XAUTHORITY"}
 
 var startHandoffEnv = []string{readyFDEnv, harnessWSListenerFDEnv, harnessLifelineFDEnv, homeUnitEnv}
 
-// BirthEnv is the environment a daemon starts with, whoever starts it: the variables a login session gets from the
-// OS, without those naming the login session itself, the debug level, and attn's own variables except those attn
-// sets for one session, terminal or start.
 func BirthEnv(env []string) []string {
 	byName := make(map[string]string, len(env))
 	for _, entry := range env {

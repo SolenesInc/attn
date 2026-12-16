@@ -61,15 +61,10 @@ type homeMoveRuntime struct {
 	inFlight bool
 	held     bool
 	lift     func()
-	// yielded is a home that rolled a move back and runs no home role until the target is its outpost again, so
-	// two machines never run the home at once.
-	yielded bool
-	// checking is the move whose checks run before it writes its record.
+	yielded  bool
 	checking *protocol.HomeMove
-	// run is the move this machine runs now, or the last it ran since it started.
-	run *homeMoveRun
-	// wrapUp is the move that is wrapping up the home's agents.
-	wrapUp *moveWrapUp
+	run      *homeMoveRun
+	wrapUp   *moveWrapUp
 }
 
 type homeMoveFolder struct {
@@ -89,8 +84,7 @@ type homeMoveCheckAnswer struct {
 	Dial   string                   `json:"dial,omitempty"`
 	Remaps []store.PathRemap        `json:"remaps"`
 	Sleeps bool                     `json:"sleeps,omitempty"`
-	// Exists answers, for each of the request's paths, whether it exists on the target.
-	Exists []bool `json:"exists"`
+	Exists []bool                   `json:"exists"`
 }
 
 type homeMoveStage struct {
@@ -118,22 +112,18 @@ type homeMovePlan struct {
 	targetChecked bool
 }
 
-// exitForMove ends this daemon so the next start applies or rolls back the move recorded on disk. Whatever started it
-// starts it again: the systemd unit, the app, or the bridge that dials it.
 var exitForMove = func() { _ = syscall.Kill(os.Getpid(), syscall.SIGTERM) }
 
 func (d *Daemon) runsHomeRole() bool {
 	return d.enrollmentStatus().IsHome() && d.homeMoveIdle() == ""
 }
 
-// homeMoveRun is one move command, and how it ended once ended closes.
 type homeMoveRun struct {
 	ended   chan struct{}
 	outcome protocol.HomeMove
 	err     error
 }
 
-// homeMoveIdle says why a move keeps this home from running its role, or is empty when none does.
 func (d *Daemon) homeMoveIdle() string {
 	d.homeMove.mu.Lock()
 	defer d.homeMove.mu.Unlock()
@@ -152,9 +142,6 @@ func (d *Daemon) homeMoveHeld() bool {
 	return d.homeMove.held
 }
 
-// holdForMove holds this home until the move ends: its cloud link stops, its home jobs end, the conversations the
-// wrap-up closed are copied while their transcripts are here, and then its database refuses every write, so nothing is
-// written after the snapshot the target holds.
 func (d *Daemon) holdForMove(id string) {
 	d.homeMove.mu.Lock()
 	if d.homeMove.held {
@@ -177,8 +164,6 @@ func (d *Daemon) holdForMove(id string) {
 	d.homeMove.mu.Unlock()
 }
 
-// fenceHeldHome fences a home that restarted while its move was committing, once start-up recovery has written what
-// it needs. Until then it takes writes as any starting daemon does.
 func (d *Daemon) fenceHeldHome() {
 	d.homeMove.mu.Lock()
 	defer d.homeMove.mu.Unlock()
@@ -200,7 +185,6 @@ func (d *Daemon) releaseMoveHold() {
 	d.refreshJobQueueRole()
 }
 
-// settleHomeMoveAtStart runs before the store opens: a committed move is applied, a requested rollback is done.
 func (d *Daemon) settleHomeMoveAtStart() error {
 	record, applied, err := homemove.Apply(d.dataRoot, config.DBPath(), homemove.ApplyHooks{
 		PrepareDatabase: func(record homemove.Record, ownDB string) error {
@@ -239,8 +223,6 @@ func (d *Daemon) settleHomeMoveAtStart() error {
 	return nil
 }
 
-// rebuildMovedHome builds the new home's database again from the staged snapshot and this machine's checkpointed
-// database before a committed move swaps it in, so nothing this machine wrote after it staged the move is lost.
 func rebuildMovedHome(dataRoot, daemonID string, record homemove.Record, ownDB string, logf func(string, ...any)) error {
 	if record.Side != homemove.SideTo {
 		return nil
@@ -279,9 +261,6 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-// resumeHomeMoveAtStart ends a move this home staged but never began to commit, which settleEndedMove settles and
-// forgets once the daemon has started, and holds a home whose move is
-// committing until the move is finished or rolled back. The target keeps what it staged: the home may still commit it.
 func (d *Daemon) resumeHomeMoveAtStart() {
 	record, found, err := homemove.Latest(d.dataRoot)
 	if err != nil {
@@ -342,8 +321,6 @@ func moveInfo(record homemove.Record) protocol.HomeMove {
 	return info
 }
 
-// handleHomeMove answers the move command once the move ends. Asked from a crew member's session, it answers as soon
-// as the move waits for that member's letter, so the member can write it; the move goes on without the asker.
 func (d *Daemon) handleHomeMove(ctx context.Context, conn net.Conn, msg *protocol.HomeMoveMessage, caller protocol.SessionID) {
 	encoder := json.NewEncoder(conn)
 	answered := false
@@ -400,9 +377,6 @@ func homeMoveResult(requestID string, move protocol.HomeMove, err error) protoco
 	return result
 }
 
-// homeMoveStatusOnceEnded answers with how the move this machine runs, or ran last, ended, as the move command
-// answered, so a window that lost the answer of the move it started still hears it. With no such move since this
-// daemon started, it answers the status.
 func (d *Daemon) homeMoveStatusOnceEnded(ctx context.Context) (protocol.HomeMove, error) {
 	d.homeMove.mu.Lock()
 	run := d.homeMove.run
@@ -432,8 +406,6 @@ func (d *Daemon) homeMoveStatus() (protocol.HomeMove, error) {
 	return moveInfo(record), nil
 }
 
-// handleHomeMoveWS answers a move command from the app with home_move_result. A daemon the command ends exits once it
-// has written the answer.
 func (d *Daemon) handleHomeMoveWS(client *wsClient, requestID string, run func(context.Context) (protocol.HomeMove, bool, error)) {
 	d.life.Go("homeMoveWS", func() {
 		move, exit, err := run(d.life.Context())
@@ -783,8 +755,6 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 // messages a second are a few hundred bytes beside a copy of megabytes a second.
 const homeMoveProgressEvery = 250 * time.Millisecond
 
-// moveSteps tells the one who asked for a move each step as it begins and the copy's bytes as they go, and logs how
-// long each step took.
 type moveSteps struct {
 	d      *Daemon
 	id     string
@@ -856,9 +826,6 @@ func (d *Daemon) finishOwnCommit(record homemove.Record) (protocol.HomeMove, boo
 	return moveInfo(record), true, nil
 }
 
-// finishHomeMoveCommit finishes a move whose commit may not have reached the target. A target that still bridges
-// commits again by the move's id; a target that refused this home's bridge because it holds the home since this
-// move has committed.
 func (d *Daemon) finishHomeMoveCommit(ctx context.Context, record homemove.Record) (protocol.HomeMove, bool, error) {
 	if conn, _, err := d.outpostConn(record.To.ID); err == nil {
 		return d.commitHomeMove(ctx, conn, record)
@@ -1506,9 +1473,6 @@ func (d *Daemon) commitStagedHome(id string) error {
 	return nil
 }
 
-// homeMoveAdmit refuses a bridge from a home that claims this machine's own home id. When this machine took the home
-// from that daemon by a move, the refusal says so, so the old home finishes its commit; when the old home rolled the
-// move back, this machine rolls back too.
 func (d *Daemon) homeMoveAdmit(home bridge.Identity) *bridge.Refusal {
 	status := d.enrollmentStatus()
 	if !status.IsHome() || home.HomeID == "" || home.HomeID != status.HomeID {
@@ -1546,8 +1510,6 @@ func (d *Daemon) homeMoveAdmit(home bridge.Identity) *bridge.Refusal {
 
 const homeMoveRolledBack = "rolled-back"
 
-// followRolledBackMove rolls back this machine's side of a move once the machine it took the home from refuses its
-// bridge because it rolled the move back.
 func (d *Daemon) followRolledBackMove(outpostID string, err error) {
 	var refusal *bridge.Refusal
 	if !errors.As(err, &refusal) || refusal.Reason != homeMoveRolledBack {
@@ -1579,8 +1541,6 @@ func (d *Daemon) rollBackTakenHome(record homemove.Record) error {
 	return nil
 }
 
-// keepNotebookAsCopy has the old home sync each Notebook folder where it already is. The folders are in sync with the
-// new home, so they are prepared copies, and an outpost moves aside only a copy it has not prepared.
 func keepNotebookAsCopy(dataRoot string) error {
 	path := filepath.Join(dataRoot, filepath.FromSlash(homemove.NotebookSyncState))
 	data, err := os.ReadFile(path)
@@ -1616,7 +1576,6 @@ func keepNotebookAsCopy(dataRoot string) error {
 	return os.Rename(temp, path)
 }
 
-// finishMoveOnBridge records the old home's move done once it has bridged to the new home.
 func (d *Daemon) finishMoveOnBridge(home string) {
 	record, found, err := homemove.Latest(d.dataRoot)
 	if err != nil || !found || record.Side != homemove.SideFrom || record.Step != homemove.StepApplied || record.To.DaemonID != home {
@@ -1637,7 +1596,6 @@ func (d *Daemon) finishMoveOnBridge(home string) {
 	pausepoint.At(pausepoint.HomeMoveFinished)
 }
 
-// homeReturned ends the wait of a home that rolled a move back once the move's target bridges as its outpost again.
 func (d *Daemon) homeReturned(outpostID string) {
 	d.homeMove.mu.Lock()
 	yielded := d.homeMove.yielded
@@ -1668,7 +1626,6 @@ func (d *Daemon) endHomeYield() {
 	d.refreshJobQueueRole()
 }
 
-// analyticsStreamAtHome is the suffix this outpost's analytics streams carry at its home.
 func (d *Daemon) analyticsStreamAtHome() string {
 	secret, err := d.analyticsSecret()
 	if err != nil || len(secret) == 0 {

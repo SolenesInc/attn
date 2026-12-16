@@ -1143,8 +1143,6 @@ func (d *Daemon) handleSeedFileTarget(client *wsClient, msg *protocol.SeedFileTa
 	d.sendToClient(client, result)
 }
 
-// seedFilePathOn is where the seed's file is on the machine host: the home's own file, or
-// the file in that outpost's copy of the seed's Notebook folder.
 func (d *Daemon) seedFilePathOn(host, seedID, filename string) (string, error) {
 	if host == "" || host == d.store.MachineID() {
 		_, dir, err := d.seedFileDir(seedID, false)

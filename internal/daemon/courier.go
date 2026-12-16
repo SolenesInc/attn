@@ -211,7 +211,6 @@ func (d *Daemon) endCouriersOutside(client *wsClient, profileID string) {
 	}
 }
 
-// chatRows is the owner's answer to a chat_rows read: the server's page, deflated whole.
 type chatRows struct {
 	Page []byte `json:"page"`
 }

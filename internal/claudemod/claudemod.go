@@ -1,4 +1,3 @@
-// Package claudemod holds the Claude Code mod attn ships, and where it lives on this machine.
 package claudemod
 
 import (

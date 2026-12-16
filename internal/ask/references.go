@@ -19,8 +19,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// Place is where an ask's markdown was written: the machine id of the asking session, and the folder its
-// relative links resolve against, as its images do.
 type Place struct {
 	Host    string
 	BaseDir string
@@ -33,10 +31,6 @@ var (
 
 var CodeBlockShells = []string{"sh", "bash", "zsh", "fish", "shell"}
 
-// References lists the files markdown's links name and the folders named after a code block's language, in
-// reading order. A link or a code block that names a machine is on that machine; any other local link is on
-// place's. Paths that start with ~ stay as written. It refuses a machine name no machine or several hold, and a
-// shell block that names no machine path.
 func References(markdown string, machines []machinename.Machine, place Place) ([]protocol.AskReference, error) {
 	source := []byte(strings.ReplaceAll(markdown, "\r\n", "\n"))
 	lineAt := func(offset int) int { return strings.Count(string(source[:offset]), "\n") + 1 }

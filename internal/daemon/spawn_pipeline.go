@@ -41,9 +41,8 @@ type internalSpawnPolicy struct {
 	launchCtx              context.Context
 	beforeTerminal         func() error
 	start                  *checkout.Admission
-	// The client that asked; it gets the placement as its own answer before any broadcast of it.
-	requester *wsClient
-	opener    terminalClient
+	requester              *wsClient
+	opener                 terminalClient
 }
 
 type spawnRequest struct {
@@ -236,7 +235,6 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 	return &spawnRequest{msg: msg, policy: policy, agent: agent, pluginDriver: pluginDriver, hasPluginDriver: hasPluginDriver, isShell: isShell, kind: kind, initialPrompt: initialPrompt, profile: profile, placement: placement, addsTerminal: addsTerminal, startsNew: startsNew, askCommand: askCommand}, nil
 }
 
-// spawnKind is the kind of session the spawn launches: the one it names, else its session's, else a terminal session.
 func (d *Daemon) spawnKind(msg *protocol.SpawnSessionMessage, isShell bool) (protocol.SessionKind, error) {
 	asked := protocol.Deref(msg.Kind)
 	session := d.store.Get(msg.ID)
@@ -594,14 +592,10 @@ func (d *Daemon) spawnSessionRecord(req *spawnRequest) *protocol.Session {
 
 func (req *spawnRequest) chat() bool { return req.kind == protocol.SessionKindChat }
 
-// discardsSessionOnFailure says a failed start removes the session it persisted: a new session
-// that no launch placed first, because no client has seen it.
 func (req *spawnRequest) discardsSessionOnFailure() bool {
 	return req.existingSession == nil && !req.launch.recorded
 }
 
-// machineLaunch is what the machine that runs a session gets to start it: the launch as the home built it, and,
-// for an outpost, its name and the rows of the session it copies first.
 type machineLaunch struct {
 	launch   string
 	agent    *string
@@ -673,8 +667,6 @@ func (d *Daemon) executeAddedTerminal(ctx context.Context, req *spawnRequest, pl
 	return &spawnOutcome{err: err}
 }
 
-// launchTerminal picks the terminal a launch runs in before its worker starts: the one a pane already
-// holds for the session unless the launch adds a terminal, else a new one its pane will record.
 func (d *Daemon) launchTerminal(req *spawnRequest) harness.TerminalID {
 	if terminal, ok := d.terminals().Primary(req.msg.ID); ok && !req.addsTerminal {
 		return terminal
@@ -693,8 +685,6 @@ func (d *Daemon) expectTerminal(terminal harness.TerminalID, session protocol.Se
 	}
 }
 
-// launchedHere reports whether a resume id names the conversation a launch of this session
-// created: the session's own id before terminals had ids, else one of its terminals.
 func (d *Daemon) launchedHere(sessionID protocol.SessionID, resumeID string) bool {
 
 	return slices.Contains(d.terminals().Of(sessionID), harness.TerminalID(resumeID))
@@ -895,8 +885,6 @@ func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtectio
 	return d.runLaunch(launchCtx, req)
 }
 
-// startLaunchTerminal is a launch's terminal step: it starts the session's terminal and commits
-// the spawn.
 func (d *Daemon) startLaunchTerminal(ctx context.Context, req *spawnRequest) (placementOutcome, *spawnRejection) {
 	msg := req.msg
 	if req.existingSession != nil && !req.addsTerminal {

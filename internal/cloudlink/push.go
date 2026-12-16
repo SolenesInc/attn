@@ -15,8 +15,6 @@ const MaxPushPlaintextBytes = 2952
 
 const pushKeyIDBytes = 8
 
-// PushKey seals a pairing's push notes. The home sends it to the phone only over a hybrid session, so it is as
-// secret as that session.
 type PushKey struct {
 	ID  []byte
 	Key []byte
@@ -38,8 +36,6 @@ type pushFrame struct {
 	Silent     bool   `json:"silent,omitempty"`
 }
 
-// Seal encrypts plaintext with ChaCha20-Poly1305 under the push key. The result is the key id, the 12-byte
-// random nonce, then the ciphertext and its tag.
 func (k PushKey) Seal(plaintext []byte) ([]byte, error) {
 	aead, err := chacha20poly1305.New(k.Key)
 	if err != nil {
@@ -50,7 +46,6 @@ func (k PushKey) Seal(plaintext []byte) ([]byte, error) {
 	return aead.Seal(sealed, nonce, plaintext, nil), nil
 }
 
-// PushCapabilities reports whether the home currently holds a Cloud Relay session and whether that relay advertised push_silent.
 func (l *Link) PushCapabilities() (connected, pushSilent bool) {
 	l.mu.Lock()
 	s := l.session
@@ -61,17 +56,10 @@ func (l *Link) PushCapabilities() (connected, pushSilent bool) {
 	return true, s.pushSilent
 }
 
-// Push asks Attn Cloud to deliver plaintext, sealed under the pairing's push key, as a notification. A pairing with
-// no push key, which has not connected since its phone could take one, gets nothing. It returns ErrLinkDown
-// when the link closed before the write returned, even if the frame already reached the Cloud Relay; the caller decides
-// whether to wait for NextConnect and send again under the same collapse id. The Cloud Relay reports its own refusals as
-// error frames.
 func (l *Link) Push(p Pairing, plaintext []byte, collapseID string) error {
 	return l.push(p, plaintext, collapseID, false)
 }
 
-// PushSilent asks Attn Cloud to deliver plaintext as a background/silent push when GET /v1/version advertised push_silent.
-// Against a Cloud Relay without push_silent, it returns ErrSilentPushUnsupported without writing a frame.
 func (l *Link) PushSilent(p Pairing, plaintext []byte, collapseID string) error {
 	return l.push(p, plaintext, collapseID, true)
 }

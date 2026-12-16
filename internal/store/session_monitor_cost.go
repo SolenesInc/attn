@@ -83,7 +83,6 @@ func (s *Store) flushSessionCosts() {
 	}
 }
 
-// saveUnsavedSessionCostTx writes a live session's pending cost into tx, so a close finalizes it.
 func (s *Store) saveUnsavedSessionCostTx(tx *sql.Tx, sessionID protocol.SessionID) error {
 	s.costMu.Lock()
 	entry := s.liveCosts[sessionID]

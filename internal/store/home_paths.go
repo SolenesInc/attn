@@ -20,7 +20,6 @@ const (
 	HomeBoundAutomation = "automation"
 )
 
-// HomeBoundPath is a path in the home's own records that means "on the home's machine".
 type HomeBoundPath struct {
 	Record  string
 	ID      string
@@ -36,7 +35,6 @@ type homeBoundField struct {
 	jsonPath string
 }
 
-// HomeBoundPaths lists every home-bound path the home's records hold, as stored.
 func (s *Store) HomeBoundPaths() ([]HomeBoundPath, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -143,8 +141,6 @@ func readAutomationHomeBoundFields(q homeBoundReader) ([]homeBoundField, error) 
 	return fields, rows.Err()
 }
 
-// rewriteHomeBoundPaths moves each home-bound path inside a Notebook folder the remaps name into the target's copy
-// of that folder. A path already in a copy lies in no remap's From, so a second run changes nothing.
 func rewriteHomeBoundPaths(tx *sql.Tx, remaps []PathRemap, sourceHome string) error {
 	if len(remaps) == 0 {
 		return nil
@@ -171,7 +167,6 @@ func rewriteHomeBoundPaths(tx *sql.Tx, remaps []PathRemap, sourceHome string) er
 	return nil
 }
 
-// ExpandFromHome expands a leading ~/ (or bare ~) against homeDir, leaving other paths unchanged.
 func ExpandFromHome(path, homeDir string) string {
 	if homeDir == "" {
 		return path
@@ -185,7 +180,6 @@ func ExpandFromHome(path, homeDir string) string {
 	return path
 }
 
-// FollowNotebook is path inside the target's copy of the Notebook folder that holds it, when a remap names one.
 func FollowNotebook(path string, remaps []PathRemap) (string, bool) {
 	for _, remap := range remaps {
 		rel, err := filepath.Rel(remap.From, path)

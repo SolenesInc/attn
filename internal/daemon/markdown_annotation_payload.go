@@ -46,9 +46,6 @@ func formatQuestionPayload(source annotationDocumentSource, machine string, ques
 	return prompts.RenderText("annotation-markdown", "question", values)
 }
 
-// inReadingOrder puts marks in the order a reader meets them: by their line in
-// the document, then by their line in the file a stop shows, with general
-// feedback last in the order it was written.
 func inReadingOrder(anns []protocol.MarkdownAnnotation) []protocol.MarkdownAnnotation {
 	var anchored, globals []protocol.MarkdownAnnotation
 	for _, a := range anns {
@@ -133,8 +130,6 @@ func filePlace(anchor *protocol.MarkdownAnnotationAnchor) string {
 	return fmt.Sprintf("%s:%d", *anchor.File, from)
 }
 
-// codeFence is a backtick fence longer than any backtick run in the code it
-// encloses, so the code cannot close it.
 func codeFence(code string) string {
 	longest, run := 0, 0
 	for _, r := range code {

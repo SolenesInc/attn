@@ -54,14 +54,10 @@ type Store interface {
 	Append(e Event, now time.Time) (int64, error)
 	AppendBatch(events []Event, now time.Time) ([]int64, error)
 	Since(cursor int64, limit int) ([]Event, error)
-	// Bounds reports head as the last seq ever assigned, and earliest as
-	// head+1 when retention has removed every event.
 	Bounds() (earliest, head int64, err error)
 	GetConsumer(name string) (Consumer, bool, error)
 	SaveConsumer(c Consumer, now time.Time) error
 	DeleteConsumer(name string) error
-	// SetCursor moves the cursor only while the consumer is enabled and
-	// reports whether it moved.
 	SetCursor(name string, cursor int64, now time.Time) (bool, error)
 	ListConsumers() ([]Consumer, error)
 	Trim(cutoff time.Time) (int, error)
@@ -703,8 +699,6 @@ func (b *Bus) deliver(d *durable) {
 	}
 }
 
-// drain stops quietly when advance finds the consumer disabled: a disable is
-// final at the store, so the events handled since are redelivered on enable.
 func (b *Bus) drain(d *durable) error {
 	if err := b.drainEnabled(d); !errors.Is(err, errDisabled) {
 		return err

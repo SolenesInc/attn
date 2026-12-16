@@ -47,12 +47,11 @@ type SpawnOptions struct {
 	AgentLoginShell  bool
 	TitleSignals     harness.TitleKind
 	AgentArgv        []string
-	// Shell is the path of the shell a shell session runs, on the session's machine; empty runs the login shell.
-	Shell       string
-	AgentEnv    []string
-	ExternalCWD string
-	DaemonEnv   []string
-	LifecycleID string
+	Shell            string
+	AgentEnv         []string
+	ExternalCWD      string
+	DaemonEnv        []string
+	LifecycleID      string
 
 	LoginShellEnv []string
 
@@ -154,7 +153,6 @@ type ResizeResult struct {
 }
 
 type SessionInfo struct {
-	// SessionID is the terminal id; the worker protocol predates terminals.
 	SessionID string
 	Agent     string
 	CWD       string
@@ -252,7 +250,6 @@ type WorkerProcessProvider interface {
 	WorkerPIDs(ctx context.Context) map[string]int
 }
 
-// ShellProcessProvider maps each terminal to the pid of the process its PTY runs.
 type ShellProcessProvider interface {
 	ShellPIDs(ctx context.Context) map[string]int
 }

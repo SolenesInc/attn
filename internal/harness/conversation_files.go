@@ -23,7 +23,6 @@ func OpenConversationFiles(home string) (*ConversationFileSystem, error) {
 	return &ConversationFileSystem{f}, nil
 }
 
-// Pin each parent directory and refuse symlinks before opening the next component.
 func (c *ConversationFileSystem) parent(name string, create bool) (*os.File, string, error) {
 	if !fs.ValidPath(name) || name == "." {
 		return nil, "", fmt.Errorf("invalid conversation path: %s", name)
@@ -105,7 +104,6 @@ func (c *ConversationFileSystem) Restore(src io.Reader, name string, directory b
 	if err := unix.Futimes(output, []unix.Timeval{stamp, stamp}); err != nil {
 		return err
 	}
-	// Install without replacing a harness file, even if one appeared during the copy.
 	if err := unix.Linkat(fd, temporary, fd, leaf, 0); err != nil {
 		if err != unix.EEXIST {
 			return err

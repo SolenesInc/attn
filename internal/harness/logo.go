@@ -11,13 +11,11 @@ import (
 // MaxLogoBody is nine times the largest built-in logo's body, Antigravity's at 7,040 bytes.
 const MaxLogoBody = 64 << 10
 
-// Logo is an SVG body inside a square view box of side View, drawn in currentColor or in its own colours. The zero Logo draws the generic mark.
 type Logo struct {
 	View float64
 	Body string
 }
 
-// NewLogo refuses only a logo that would break attn: a view box that is zero, negative or not finite, or a body over MaxLogoBody.
 func NewLogo(view float64, body string) (Logo, error) {
 	if math.IsNaN(view) || math.IsInf(view, 0) || view <= 0 {
 		return Logo{}, fmt.Errorf("a logo's view must be a positive number, not %v", view)
@@ -28,7 +26,6 @@ func NewLogo(view float64, body string) (Logo, error) {
 	return Logo{View: view, Body: body}, nil
 }
 
-// Hash names the logo by its content, or is "" for the generic mark.
 func (l Logo) Hash() string {
 	if l == (Logo{}) {
 		return ""

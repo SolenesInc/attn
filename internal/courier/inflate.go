@@ -11,8 +11,6 @@ const inflateWindow = 32 << 10
 
 var finalBlock = []byte{0x01, 0x00, 0x00, 0xff, 0xff}
 
-// Inflater is a Go screen's end of a courier's deflate stream, for wsctl and tests: the app inflates in Rust. Give it
-// each message the screen applies, in order, and none it does not apply.
 type Inflater struct {
 	window []byte
 }
@@ -32,7 +30,6 @@ func (in *Inflater) Inflate(deflated []byte, fresh bool) ([]byte, error) {
 	return load, nil
 }
 
-// Inflate unpacks what Deflate packed.
 func Inflate(p []byte) ([]byte, error) {
 	return io.ReadAll(flate.NewReader(bytes.NewReader(p)))
 }

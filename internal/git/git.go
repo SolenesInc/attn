@@ -71,7 +71,6 @@ func (c *Client) branchInfoFromFiles(ctx context.Context, dir string) (*BranchIn
 	if !ok {
 		return nil, false
 	}
-	// Git owns safe.directory decisions for repositories owned by other users.
 	for _, path := range []string{root, gitDir} {
 		entry, err := os.Stat(path)
 		if err != nil || !gitPathOwnedByCurrentUser(entry) {
@@ -85,7 +84,6 @@ func (c *Client) branchInfoFromFiles(ctx context.Context, dir string) (*BranchIn
 	if _, err := os.Stat(filepath.Join(gitDir, "config.worktree")); !os.IsNotExist(err) {
 		return nil, false
 	}
-	// Reftable's HEAD can be a stub; git owns decoding that backend.
 	for _, refDir := range []string{gitDir, commonDir} {
 		if _, err := os.Stat(filepath.Join(refDir, "reftable")); !os.IsNotExist(err) {
 			return nil, false
@@ -185,7 +183,6 @@ func commonGitDir(gitDir string) string {
 	return filepath.Clean(commonDir)
 }
 
-// Accept simple local config; git resolves includes and other config forms.
 func recognizesWorktreeConfig(gitDir, root string) bool {
 	content, err := os.ReadFile(filepath.Join(gitDir, "config"))
 	if err != nil {

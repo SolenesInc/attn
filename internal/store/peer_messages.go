@@ -171,7 +171,6 @@ func (s *Store) PutPeerMessage(message inbox.Message, to who.Address) error {
 	return tx.Commit()
 }
 
-// DropPeerTurn makes the messages behind these inbox items wait undelivered for the turn to end, as messages sent without a turn use do, and keeps the sender's account of why.
 func (s *Store) DropPeerTurn(items []string, lapse string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -179,7 +178,6 @@ func (s *Store) DropPeerTurn(items []string, lapse string) error {
 	return err
 }
 
-// DeliverPeerAs records that a running turn took the messages behind these inbox items as turn.
 func (s *Store) DeliverPeerAs(items []string, turn protocol.PeerTurn) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -193,7 +191,6 @@ func deliverPeerAs(db interface {
 	return err
 }
 
-// PlaceHeldRing records that the harness placed the items it held from the ring stamped stamp, and how a running turn took them when it did.
 func (s *Store) PlaceHeldRing(addresses []who.Address, items []string, stamp string, takenAs *protocol.PeerTurn) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

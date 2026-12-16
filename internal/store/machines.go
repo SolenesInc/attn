@@ -10,7 +10,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// Machine is one daemon as this database knows it: its own (transport self) or an outpost.
 type Machine struct {
 	ID                string
 	Name              string
@@ -25,10 +24,8 @@ type Machine struct {
 	Groups            []string
 }
 
-// MachineID is this database's own machine row: on an enrolled outpost, the id its home knows it by (AdoptMachineID).
 func (s *Store) MachineID() string { return *s.machineID.Load() }
 
-// WireHost is a stored machine reference as the protocol carries it: absent for this daemon's own machine.
 func (s *Store) WireHost(machine string) *string {
 	if machine == "" || machine == s.MachineID() {
 		return nil
@@ -36,7 +33,6 @@ func (s *Store) WireHost(machine string) *string {
 	return protocol.Ptr(machine)
 }
 
-// StoredHost is the machine a protocol host names, with absent meaning this daemon's own machine.
 func (s *Store) StoredHost(host *string) string {
 	if h := protocol.Deref(host); h != "" {
 		return h
@@ -95,7 +91,6 @@ func (s *Store) AddOutpost(name, destination string, factForID ...func(string) B
 	return row, nil
 }
 
-// AddReverseMachine adds a machine that dials this home, pinned to the host key and daemon id it presented.
 func (s *Store) AddReverseMachine(id, name, hostKey, daemonID string, facts ...BusEvent) (Machine, error) {
 	now := time.Now()
 	stamp := now.UTC().Format(time.RFC3339Nano)
@@ -119,7 +114,6 @@ func (s *Store) AddReverseMachine(id, name, hostKey, daemonID string, facts ...B
 	return row, nil
 }
 
-// SelfMachine is this database's own machine row.
 func (s *Store) SelfMachine() (Machine, error) {
 	var row Machine
 	var groups string
@@ -152,7 +146,6 @@ func (s *Store) ListOutposts() ([]Machine, error) {
 	return out, rows.Err()
 }
 
-// SetMachineGroups replaces the groups of the machine id, the home's own or an outpost.
 func (s *Store) SetMachineGroups(id string, groups []string, facts ...BusEvent) error {
 	encoded, err := json.Marshal(groups)
 	if err != nil {

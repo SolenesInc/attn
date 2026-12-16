@@ -19,7 +19,6 @@ import (
 	"github.com/victorarias/attn/internal/rankkey"
 )
 
-// errNoTerminal refuses a lookup by terminal that names none, which would match every chat pane.
 var errNoTerminal = errors.New("no terminal named: a chat pane holds none")
 
 type LeafMove struct {
@@ -44,11 +43,9 @@ type LeafMoveRequest struct {
 }
 
 type SessionPlacementRequest struct {
-	DesktopID string
-	SessionID protocol.SessionID
-	// Kind is the pane's kind; absent, an agent pane.
-	Kind profiles.PaneKind
-	// RuntimeID selects a terminal; absent, reuse the session binding or allocate one. A chat pane holds none.
+	DesktopID    string
+	SessionID    protocol.SessionID
+	Kind         profiles.PaneKind
 	RuntimeID    protocol.TerminalID
 	AnchorPaneID string
 	Direction    layouttree.Direction
@@ -85,7 +82,6 @@ func (s *Store) profilesTx(fn func(tx *sql.Tx, now string) error) error {
 	return err
 }
 
-// Every profiles transaction takes the next seq: a read with a higher one never shows less.
 func (s *Store) profilesTxSeq(fn func(tx *sql.Tx, now string) error) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1121,8 +1117,6 @@ func placeShownSession(tx *sql.Tx, now string, profile profiles.Profile, session
 	return desktop, paneID, writeCurrentDesktopArrangement(tx, now, &desktop)
 }
 
-// shownSessionPlace is where a session with no tile shows: beside the newest tile of the agent
-// whose ask holds its terminal, else beside the active tile of the profile's current desktop.
 func shownSessionPlace(tx *sql.Tx, profile profiles.Profile, sessionID protocol.SessionID) (profiles.Desktop, string, error) {
 	var asker protocol.SessionID
 	held, err := rowFound(tx.QueryRow(`SELECT a.session_id FROM terminal_bindings b JOIN asks a ON a.id = b.ask_id
@@ -1535,8 +1529,6 @@ func (s *Store) SetDesktopWantedWidth(desktopID, leafID string, cols, areaCols i
 	})
 }
 
-// SetDesktopAccordion folds every tile of leafID's stack but the one in use to its header, or
-// unfolds them.
 func (s *Store) SetDesktopAccordion(desktopID, leafID string, on bool) (profiles.Desktop, error) {
 	return s.EditDesktopArrangement(desktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
 		at, ok := layouttree.ColumnOf(desktop.Tree, leafID)
@@ -1589,8 +1581,6 @@ func (s *Store) SetDesktopSplitRatio(desktopID, splitID string, ratio float64) (
 	})
 }
 
-// MoveLeafInStack trades leafID's place with its neighbour above or below in its column,
-// keeping every tile's height.
 func (s *Store) MoveLeafInStack(desktopID, leafID string, down bool) (profiles.Desktop, error) {
 	return s.EditDesktopArrangement(desktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
 		next, ok := layouttree.MoveInStack(desktop.Tree, leafID, down)

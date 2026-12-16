@@ -25,8 +25,6 @@ func (d *Daemon) homeDesktopsListingChanged() {
 	}
 }
 
-// settleHiddenHomeDesktops leaves, while views_enabled is off, no profile on its Home desktop and nothing on
-// Home but its views, so no terminal waits where the user cannot see it.
 func (d *Daemon) settleHiddenHomeDesktops() {
 	if d.on(setting.ViewsEnabled) {
 		return

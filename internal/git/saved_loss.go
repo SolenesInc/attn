@@ -15,15 +15,11 @@ import (
 	"strings"
 )
 
-// LostCommit is a commit only a saved generation reaches.
 type LostCommit struct {
 	Commit  string
 	Subject string
 }
 
-// SavedLoss is what releasing a saved generation loses for good: the commits no branch, remote or
-// tag reaches, and the saved files that differ from the commit it was saved at. Token names exactly
-// this loss. Held says the generation's ref still points at it.
 type SavedLoss struct {
 	Held    bool
 	Commits []LostCommit
@@ -39,8 +35,6 @@ func (l SavedLoss) Bytes() int64 {
 	return total
 }
 
-// SavedCheckoutLoss reads what releasing saved would lose. A generation whose ref is gone or points
-// elsewhere loses nothing more.
 func (c *Client) SavedCheckoutLoss(ctx context.Context, repoDir string, saved SavedCheckout) (SavedLoss, error) {
 	if _, err := os.Stat(repoDir); errors.Is(err, fs.ErrNotExist) {
 		return SavedLoss{Held: false, Token: lossToken(saved.Commit, nil, nil)}, nil

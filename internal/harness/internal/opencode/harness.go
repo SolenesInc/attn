@@ -1,5 +1,3 @@
-// Package opencode runs OpenCode in terminal sessions: one private OpenCode server per profile, which each terminal's
-// OpenCode interface attaches to.
 package opencode
 
 import (
@@ -36,11 +34,10 @@ type runtime struct {
 	host      harness.Host
 	terminals harness.HostTerminals
 
-	mu      sync.Mutex
-	viewMu  sync.Mutex
-	servers map[string]*server
-	views   map[harness.TerminalID]*view
-	// compacts is the pending compact attn asked of each conversation, until its end.
+	mu       sync.Mutex
+	viewMu   sync.Mutex
+	servers  map[string]*server
+	views    map[harness.TerminalID]*view
 	compacts map[string]pendingCompaction
 }
 
@@ -58,7 +55,6 @@ func profileLabel(profile string) string {
 	return profile
 }
 
-// Facts are how the terminal adapter runs OpenCode.
 func Facts() harness.AdapterFacts {
 	return harness.AdapterFacts{
 		Options: harness.Options{
@@ -147,7 +143,6 @@ func (adapter) Plan(req harness.LaunchRequest) (harness.Planned, error) {
 	return harness.Planned{Lifetime: harness.InServer, Conversation: harness.ConversationIs(rootID(req))}, nil
 }
 
-// rootID names the conversation a new session's launch creates, the same for every launch of the session.
 func rootID(req harness.LaunchRequest) string {
 	sum := sha256.Sum256([]byte(req.Session))
 	return "ses_attn" + hex.EncodeToString(sum[:11])
@@ -227,7 +222,6 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 	return id, nil
 }
 
-// instructionsID is the message that gives conversation id attn's instructions, which its history leaves out.
 func instructionsID(conversation string) string {
 	return "msg_" + strings.TrimPrefix(conversation, "ses_") + "i"
 }

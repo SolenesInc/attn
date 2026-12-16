@@ -10,7 +10,6 @@ import (
 	"github.com/victorarias/attn/internal/who"
 )
 
-// sendToInbox is the way to put something in front of an agent.
 func (d *Daemon) sendToInbox(item inbox.Item) (inbox.Receipt, error) {
 	if item.ID == "" {
 		item.ID = uuid.NewString()
@@ -30,7 +29,6 @@ func (d *Daemon) deliverSavedInbox(to who.Address, id string, savedAt time.Time)
 		receipt.Detail = "queued (item saved; delivery deferred)"
 		return receipt
 	}
-	// A concurrent delivery, such as the holder's prompt-ready kick, may place the ring that covers this item.
 	if !receipt.Rang && d.inboxItemRungSince(id, savedAt) {
 		receipt.Rang, receipt.Outstanding, receipt.Detail = true, false, "notified"
 		if holder := d.inboxHolder(to); holder != nil {

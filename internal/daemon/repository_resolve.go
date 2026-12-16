@@ -41,8 +41,6 @@ const repositoryScanTripwire = 10 * time.Second
 
 const repositoryScanTimer stepclock.Name = "repository-scan"
 
-// scanMachine is host's clones. A scan already running for host answers every caller that asks while it runs, and it
-// runs to repositoryScanTripwire whether or not they stay, so a machine that answers late is not walked twice.
 func (d *Daemon) scanMachine(ctx context.Context, host string) (protocol.RepositoryScan, error) {
 	return d.repositoryScans().Do(ctx, host, func(ctx context.Context) (protocol.RepositoryScan, error) {
 		started := d.clock.Now()
@@ -280,8 +278,6 @@ func (d *Daemon) placeRepository(ctx context.Context, found foundRepository, hos
 	return placement, nil
 }
 
-// clonesOf lists the clones and checkouts that hold id, as their origin or as another remote, such as the upstream of a
-// fork's clone.
 func clonesOf(scan protocol.RepositoryScan, id git.Identity) ([]string, []protocol.RepositoryCheckout) {
 	clones, checkouts := []string{}, []protocol.RepositoryCheckout{}
 	for _, checkout := range scan.Checkouts {
@@ -295,10 +291,6 @@ func clonesOf(scan protocol.RepositoryScan, id git.Identity) ([]string, []protoc
 	return clones, checkouts
 }
 
-// openedClone is the clone of id that a start on a machine opens when no branch chooses one, and why: the machine's
-// default clone while its checkouts list it, else the most used clone that holds id as its origin, else the most used
-// that holds id at all. checkouts are the machine's checkouts that hold id; uses counts the starts in each folder.
-// Empty when the machine has no clone of id.
 func openedClone(id git.Identity, checkouts []protocol.RepositoryCheckout, defaultClone string, uses map[string]int) (string, string) {
 	if defaultClone != "" && slices.ContainsFunc(checkouts, func(checkout protocol.RepositoryCheckout) bool { return checkout.Path == defaultClone }) {
 		return defaultClone, "the default clone"
@@ -324,7 +316,6 @@ func openedClone(id git.Identity, checkouts []protocol.RepositoryCheckout, defau
 	return mostUsed(ownClones, checkouts, uses), fmt.Sprintf("the most used of %d clones", len(ownClones))
 }
 
-// mostUsed is the path of paths with the most starts in it and its worktrees, then the shortest.
 func mostUsed(paths []string, checkouts []protocol.RepositoryCheckout, uses map[string]int) string {
 	useOf := func(path string) int {
 		total := uses[path]
@@ -340,7 +331,6 @@ func mostUsed(paths []string, checkouts []protocol.RepositoryCheckout, uses map[
 	})
 }
 
-// identitiesOf are the repositories a checkout holds: its origin's, then its other remotes'.
 func identitiesOf(checkout protocol.RepositoryCheckout) []git.Identity {
 	held := []git.Identity{}
 	for _, remote := range append([]string{checkout.Origin}, checkout.OtherRemotes...) {

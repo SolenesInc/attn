@@ -41,7 +41,6 @@ type Ask struct {
 	CreatedAt  string
 	Re         *protocol.AskThread
 	Amendments []AskAmendment
-	// References are the ask's own, with each host a machine id; an amendment keeps its own.
 	References []protocol.AskReference
 	Reply      *protocol.AskReply
 	Draft      *protocol.AskDraft
@@ -181,7 +180,6 @@ func (s *Store) queryAsks(query string, args ...any) ([]Ask, error) {
 	return asks, nil
 }
 
-// readAskAfterward reads what an ask holds beside its row: its references and its amendments with theirs.
 func readAskAfterward(db rowsQuerier, a *Ask) error {
 	references, err := referencesOf(db, a.ID)
 	if err != nil {
@@ -202,7 +200,6 @@ func addAskReferences(tx *sql.Tx, askID string, amendment int, references []prot
 	return nil
 }
 
-// referencesOf are the ask's references by the amendment that holds them, 0 for the ask's own.
 func referencesOf(db rowsQuerier, askID string) (map[int][]protocol.AskReference, error) {
 	rows, err := db.Query("SELECT amendment, kind, text, host, path, line FROM ask_references WHERE ask_id = ? ORDER BY amendment, seq", askID)
 	if err != nil {

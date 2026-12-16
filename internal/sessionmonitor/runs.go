@@ -341,8 +341,6 @@ func (m *Monitor) Agent() protocol.SessionAgent {
 	return m.agent
 }
 
-// Switched makes agent the session's harness, as a chat that switches harness does, once the input being placed with
-// the harness it leaves has gone in, so the harness it takes finds that input in the chat.
 func (m *Monitor) Switched(agent protocol.SessionAgent) {
 	if m == nil {
 		return

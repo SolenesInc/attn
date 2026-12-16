@@ -2,7 +2,6 @@ package store
 
 import "github.com/victorarias/attn/internal/protocol"
 
-// SetSessionRouting stores where the delegations of session go, or forgets it when routing is empty.
 func (s *Store) SetSessionRouting(session protocol.SessionID, routing string) error {
 	if routing == "" {
 		_, err := s.db.Exec(`DELETE FROM session_routings WHERE session_id=?`, session)
@@ -12,7 +11,6 @@ func (s *Store) SetSessionRouting(session protocol.SessionID, routing string) er
 	return err
 }
 
-// SessionRoutings is every routing a person or an agent set on a session, by session.
 func (s *Store) SessionRoutings() (map[protocol.SessionID]string, error) {
 	rows, err := s.db.Query(`SELECT session_id, routing FROM session_routings`)
 	if err != nil {

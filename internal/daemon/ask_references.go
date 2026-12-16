@@ -16,9 +16,6 @@ import (
 	"github.com/victorarias/attn/internal/setting"
 )
 
-// askReferences resolves the places the subject the agent wrote and markdown name against the ask's place, with
-// every ~ path read on its machine. A reference in the subject has line 0.
-// writtenIn is where the markdown was written; a relative link must name the same file from there as from the place.
 func (d *Daemon) askReferences(subject, markdown string, place ask.Place, writtenIn, askID string) ([]protocol.AskReference, error) {
 	machines, err := d.machineNames()
 	if err != nil {
@@ -64,8 +61,6 @@ func (d *Daemon) askReferences(subject, markdown string, place ask.Place, writte
 	return references, nil
 }
 
-// tagViews makes each linked markdown file written in the view language a
-// view, which the app draws beside the question, while views show in asks.
 func (d *Daemon) tagViews(references []protocol.AskReference) {
 	if !d.on(setting.ViewsEnabled) || !d.on(setting.ArtifactsEnabled) {
 		return
@@ -116,7 +111,6 @@ func (d *Daemon) machineHome(host string) (string, error) {
 	return shell.Home, nil
 }
 
-// machineNamesByHost names each machine by the host the wire carries it as: "" for this daemon's own.
 func (d *Daemon) machineNamesByHost() map[string]string {
 	names := map[string]string{}
 	machines, err := d.machineNames()
@@ -133,7 +127,6 @@ func (d *Daemon) machineNamesByHost() map[string]string {
 	return names
 }
 
-// wireReferences are stored references as the protocol carries them: no host for this daemon's own machine.
 func (d *Daemon) wireReferences(stored []protocol.AskReference) []protocol.AskReference {
 	out := make([]protocol.AskReference, len(stored))
 	for i, reference := range stored {

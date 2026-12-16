@@ -10,9 +10,6 @@ import (
 	"github.com/victorarias/attn/internal/views"
 )
 
-// builtInViewDocument is where a tile that names attn's view name in the
-// profile reads it: the profile's folder for that view at the home, which
-// holds what attn ships until an edit keeps an override there.
 func (d *Daemon) builtInViewDocument(profileID, name string) (tileDocument, error) {
 	view, overridden, err := d.store.KeptView(profileID, name)
 	if err != nil {
@@ -32,9 +29,6 @@ func (d *Daemon) builtInViewDocument(profileID, name string) (tileDocument, erro
 	return tileDocument{path: file}, nil
 }
 
-// shipBuiltInView writes what attn ships as its view name into the profile's
-// folder for it, unless the folder already holds exactly its files (plus any
-// sent responses).
 func (d *Daemon) shipBuiltInView(profileID, name string) error {
 	files, _ := views.Shipped(name)
 	return d.shipViewFiles(profileID, name, files)

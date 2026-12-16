@@ -221,9 +221,6 @@ func (h *handler) loadSession(session string) acpconn.LoadSessionParams {
 	return acpconn.LoadSessionParams{SessionID: session, Cwd: h.cwd(), MCPServers: tools, SystemPrompt: prompt, Meta: meta}
 }
 
-// instructions append attn's launch instructions as systemPrompt when the agent states it, else under the _meta path
-// its definition names. Each session call carries them, because an agent that resumes in a new process builds its
-// system prompt from that call alone.
 func (h *handler) instructions(tools []acpconn.MCPServer) (*acpconn.SystemPrompt, map[string]any) {
 	if !h.takesInstructionsInSession() {
 		return nil, nil
@@ -247,8 +244,6 @@ func (h *handler) takesInstructionsInSession() bool {
 	return h.caps.SessionCapabilities.SystemPrompt != nil || len(h.c.h.def.InstructionsMeta) > 0
 }
 
-// promptInstructions put attn's launch instructions in front of the first prompt an agent session takes, for an agent
-// that takes them in no session call (F26). An agent without attn's tools gets them worded for the attn command.
 func (h *handler) promptInstructions() []acpconn.ContentBlock {
 	if !h.unprompted || h.takesInstructionsInSession() {
 		return nil
@@ -260,8 +255,6 @@ func (h *handler) promptInstructions() []acpconn.ContentBlock {
 	return []acpconn.ContentBlock{acpconn.TextBlock(text)}
 }
 
-// tools are attn's MCP server for this chat alone, named again on each session call because the agent keeps none
-// across them (F25).
 func (h *handler) tools() []acpconn.MCPServer {
 	tools, offered := h.c.h.host.ChatTools(h.c.id)
 	if !offered {
@@ -274,7 +267,6 @@ func (h *handler) tools() []acpconn.MCPServer {
 	return []acpconn.MCPServer{{Type: "http", Name: tools.Name, URL: tools.URL, Headers: []acpconn.HTTPHeader{auth}}}
 }
 
-// startOver opens a new session for a chat whose agent cannot take its old one back, and says so in the chat.
 func (h *handler) startOver(s *step, at int64) error {
 	s.Change(chatlog.Add{ID: "reset/" + h.agent.ID, Data: chatlog.Notice{Event: chatlog.NoticeReset, Text: "the agent could not resume its session, so it starts over without what came before", At: at}})
 	return s.call(acpconn.MethodSessionNew, h.newSession(), "")
@@ -300,8 +292,6 @@ func (h *handler) setupFailed(s *step, got acpconn.Received, err error, stored [
 	h.c.stopAgent(h.agent)
 }
 
-// exitEnd ends the run an agent's exit left open: cut short once the agent read its prompt, and unsent before, so
-// continue sends the words again.
 func (h *handler) exitEnd(s *step, exit acpconn.Exit) chatlog.End {
 	if prompt := s.waiting(acpconn.MethodSessionPrompt); prompt != nil && prompt.RPC > exit.Read {
 		return chatlog.End{Outcome: chatlog.Failed, StopReason: stopUnsent, Message: "the agent ended before it read these words"}
@@ -309,8 +299,6 @@ func (h *handler) exitEnd(s *step, exit acpconn.Exit) chatlog.End {
 	return chatlog.End{Outcome: chatlog.CutShort, Calls: h.unreturned()}
 }
 
-// failedEnd ends a run the agent failed with err, as signed out when the agent asks for a sign-in, so the chat offers
-// one.
 func failedEnd(err error) chatlog.End {
 	end := chatlog.End{Outcome: chatlog.Failed, Message: err.Error()}
 	if refused := (*acpconn.Error)(nil); errors.As(err, &refused) && refused.Code == acpconn.CodeAuthRequired {
@@ -412,8 +400,6 @@ func (h *handler) update(s *step, got acpconn.Received) error {
 	return nil
 }
 
-// startupNotice says whether the chunk is the notice the agent's answer to session/new carried under its definition's
-// StartupMeta, which it sends with no prompt open but attn may read after its first prompt.
 func (h *handler) startupNotice(kind string, u *acpconn.ContentChunk) bool {
 	if h.startup == "" || kind != acpconn.UpdateAgentMessageChunk || u.Content.Type != "text" || u.Content.Text != h.startup {
 		return false
@@ -441,9 +427,6 @@ func metaText(result json.RawMessage, path []string) string {
 	return text
 }
 
-// takesWork opens a run for work the agent started by itself, such as after a background command ended (F20), and
-// says whether a run is open to take new work. Between a stop and the next prompt the agent starts no work of its
-// own, so what it sends then is the stopped work's and opens no run.
 func (h *handler) takesWork(s *step) bool {
 	if h.run == nil && h.c.h.def.OwnWork && !h.afterStop && s.session != "" && s.waiting(setupMethods...) == nil {
 		h.run = &openRun{own: true}
@@ -474,7 +457,6 @@ func (h *handler) chunk(s *step, kind string, u *acpconn.ContentChunk, got acpco
 	h.newest, h.message = chatlog.Entry{ID: id, Data: data}, u.MessageID
 }
 
-// toolCall sets a call the chat has, whichever run it began in, and adds a call only when the agent starts it.
 func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) error {
 	id := callID(h.agent.ID, u.ToolCallID)
 	call, known, err := h.call(u.ToolCallID)
@@ -517,8 +499,6 @@ func (h *handler) call(toolCall string) (chatlog.Call, bool, error) {
 
 func callID(agent, toolCall string) string { return "c/" + agent + "/" + toolCall }
 
-// pump sends the agent the oldest stored input when no run is open, and cancels an open run that a stop or an
-// interrupting input ended, whether a prompt started it or the agent did.
 func (h *handler) pump(s *step, stored []chatlog.Input) error {
 	if s.waiting(acpconn.MethodSessionPrompt) != nil || h.run != nil && h.run.own {
 		if h.run == nil || h.run.cancelled {
@@ -701,8 +681,6 @@ func (h *handler) load(ctx context.Context) error {
 	}
 }
 
-// observe learns an entry of the log. An entry it saw before and finds changed is a call set again, which opens
-// no run.
 func (h *handler) observe(e chatlog.Entry) {
 	if call, ok := e.Data.(chatlog.Call); ok {
 		if toolCall, ours := strings.CutPrefix(e.ID, callID(h.agent.ID, "")); ours {
@@ -867,8 +845,6 @@ func bound(text string, tail bool) chatlog.Output {
 	return chatlog.Output{Text: string(r[:outputMax]), Truncated: true}
 }
 
-// started takes what a new or resumed session runs on. A chat that has not run before takes the agent's model; a
-// chat that has keeps its own, which the next step asks of the agent.
 func (h *handler) started(s *step, got acpconn.Received, options []acpconn.ConfigOption) {
 	s.setConfig(options)
 	if h.model == nil {
@@ -876,8 +852,6 @@ func (h *handler) started(s *step, got acpconn.Received, options []acpconn.Confi
 	}
 }
 
-// switchModel asks the agent for the chat's model, then its effort, one call at a time, before the next prompt. Once
-// the agent runs on them, or offers no way to, the chat records what it runs on. It says whether a call waits.
 func (h *handler) switchModel(s *step) (bool, error) {
 	if s.waiting(acpconn.MethodSetConfigOption) != nil {
 		return true, nil
@@ -906,14 +880,12 @@ func (h *handler) switchModel(s *step) (bool, error) {
 	return false, nil
 }
 
-// settled records what the agent runs on as the chat's model, when the chat holds another.
 func (h *handler) settled(s *step, got acpconn.Received) {
 	if now := h.c.h.model(s.config); now.ID != "" && (h.model == nil || *h.model != now) {
 		h.noteModel(s, got, now, "")
 	}
 }
 
-// noteModel makes model the chat's model; text, when the agent did not take the model the person picked, says why.
 func (h *handler) noteModel(s *step, got acpconn.Received, model chatlog.Model, text string) {
 	s.notes++
 	id := fmt.Sprintf("model/%s/%d/%d", h.agent.ID, s.Head.Position, s.notes)

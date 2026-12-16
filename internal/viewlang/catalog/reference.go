@@ -6,8 +6,6 @@ import (
 	"strings"
 )
 
-// Reference is what agents read about the view language: the guide, then
-// one page for each part.
 type Reference struct {
 	Guide string
 	Parts []PartPage
@@ -18,7 +16,6 @@ type PartPage struct {
 	Text string
 }
 
-// Text is the whole reference, the guide and then every part's page.
 func (r Reference) Text() string {
 	pages := []string{r.Guide}
 	for _, part := range r.Parts {
@@ -36,9 +33,6 @@ func (r Reference) Part(name string) (string, bool) {
 	return "", false
 }
 
-// NewReference writes the reference from the catalog. examples holds the
-// view files the reference shows under views/, and the reference tiles under
-// tiles/, by the names the catalog gives them.
 func NewReference(examples fs.FS) (Reference, error) {
 	guide, err := writeGuide(examples)
 	if err != nil {

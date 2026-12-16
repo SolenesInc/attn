@@ -10,7 +10,6 @@ type NotebookFolderKey struct {
 	ID, Key, CopyName string
 }
 
-// NotebookFolderKeys returns the stored key of each Notebook root, storing fresh(root) for a root seen first.
 func (s *Store) NotebookFolderKeys(roots []string, fresh func(root string) NotebookFolderKey) (map[string]NotebookFolderKey, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

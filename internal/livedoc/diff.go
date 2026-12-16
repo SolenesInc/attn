@@ -6,9 +6,6 @@ import (
 	"github.com/victorarias/attn/internal/textdiff"
 )
 
-// Diff answers splices that turn a into b, each at offsets in the text the splice before it left:
-// whole lines first, then words inside the lines that differ, so an outside write is attributed
-// word by word.
 func Diff(a, b string) []Splice {
 	var out []Splice
 	shift := 0
@@ -37,10 +34,6 @@ type hunk struct{ aStart, aEnd, bStart, bEnd int }
 
 func (h hunk) size() int { return max(h.aEnd-h.aStart, h.bEnd-h.bStart) }
 
-// changed answers the byte ranges where a and b differ, in order, given each text cut into tokens:
-// token i of a is a[ab[i]:ab[i+1]]. Two ranges whose kept text between them is no longer than either
-// become one, so a rewritten passage is one change rather than new words threaded through the old
-// spaces and short words it happened to keep.
 func changed(a, b string, ab, bb []int) []hunk {
 	var out []hunk
 	for _, h := range tokenHunks(a, b, ab, bb) {
@@ -96,7 +89,6 @@ func lineBounds(text string) []int {
 	return bounds
 }
 
-// wordBounds cuts text into runs of letters and digits, runs of spaces, and single other characters.
 func wordBounds(text string) []int {
 	bounds := []int{0}
 	class := func(r rune) int {

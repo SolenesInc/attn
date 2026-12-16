@@ -103,8 +103,6 @@ func JournalPath(dateISO string) (string, error) {
 	return path.Join(DirJournal, dateISO+".md"), nil
 }
 
-// AppendedJournal answers the journal of dateISO after entry is added at its end, given what its file
-// holds when it exists.
 func AppendedJournal(existing []byte, exists bool, dateISO, entry string) ([]byte, error) {
 	if strings.TrimSpace(entry) == "" {
 		return nil, fmt.Errorf("notebook: empty journal entry")

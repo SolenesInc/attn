@@ -15,8 +15,6 @@ import (
 	"github.com/victorarias/attn/internal/ptyhost"
 )
 
-// chatAgents are the chat log and the harness hosts of the daemon's chats over ACP. Neither exists until a chat
-// asks for it, which only happens while chat_agents_enabled is on.
 type chatAgents struct {
 	mu        sync.Mutex
 	hosts     *harnesshost.Hosts
@@ -45,9 +43,6 @@ func (d *Daemon) chatLog() (*chatlog.Log, error) {
 	return c.log, nil
 }
 
-// chatsHolding are the open chats whose agent runs conversation as its own session. A chat's agent runs on after
-// chat_agents_enabled is turned off, so it reads the chat log whenever one exists, and a home that never ran a chat
-// never opens one.
 func (d *Daemon) chatsHolding(conversation string) []protocol.SessionID {
 	if conversation == "" {
 		return nil
@@ -88,7 +83,6 @@ func (d *Daemon) chatHosts() (*harnesshost.Hosts, error) {
 	return c.hosts, nil
 }
 
-// harnessHostArtifact is the attn-pty-host build that new harness hosts run: the shared PTY host's checked build.
 func (d *Daemon) harnessHostArtifact() (ptyhost.Artifact, error) {
 	if d.sharedPTYHost != nil {
 		return d.sharedPTYHost.LaunchArtifact(d.life.Context())

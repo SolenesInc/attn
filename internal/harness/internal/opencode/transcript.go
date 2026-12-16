@@ -17,7 +17,6 @@ const (
 	replySearch = 20
 )
 
-// history is the server that keeps ref's conversation, held against release until done is called.
 func (a adapter) history(ctx context.Context, ref harness.ConversationRef) (at endpoint, done func(), err error) {
 	profile := a.r.profileOf(ref)
 	if ref.ID == "" || profile == "" || !a.r.serves(profile) {
@@ -26,7 +25,6 @@ func (a adapter) history(ctx context.Context, ref harness.ConversationRef) (at e
 	return a.r.reachHeld(ctx, profile)
 }
 
-// Page reads the conversation's finished messages from cursor, the server's own cursor past the last message read.
 func (a adapter) Page(ctx context.Context, ref harness.ConversationRef, cursor string, limit int) (transcript.EventPage, error) {
 	at, done, err := a.history(ctx, ref)
 	defer done()
@@ -162,7 +160,6 @@ func (a adapter) Window(ctx context.Context, ref harness.ConversationRef) (harne
 	return harness.AssistantWindow{Status: protocol.SessionMessageWindowStatusReady, Messages: shown, Report: report}, true
 }
 
-// messageEvents is what message m of conversation shows in its history, and whether m is still being written.
 func messageEvents(conversation string, m serverMessage) ([]transcript.Event, bool) {
 	if m.ID == instructionsID(conversation) {
 		return nil, false

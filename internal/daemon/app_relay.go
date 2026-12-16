@@ -21,8 +21,6 @@ import (
 
 const appRelayChannel = "attn-app"
 
-// appRelayCredentials are the app machine's own tokens. A relayed app proves them in its client_hello, as it would
-// to its own daemon.
 type appRelayCredentials struct {
 	ClientToken      string `json:"client_token"`
 	BrowserHostToken string `json:"browser_host_token,omitempty"`
@@ -172,8 +170,6 @@ func (d *Daemon) answerAwayFromHome(w http.ResponseWriter, r *http.Request, chan
 	_ = conn.Close(websocket.StatusTryAgainLater, "the home's state changed")
 }
 
-// sendLocalAppsToHome closes the apps this daemon serves itself, so they connect again and reach the home through
-// the relay. Only apps that connected before this machine had a home to relay to are served here.
 func (d *Daemon) sendLocalAppsToHome() {
 	var local []*wsClient
 	d.wsHub.ForEachClient(func(client *wsClient) {

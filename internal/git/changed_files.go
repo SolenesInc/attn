@@ -13,15 +13,12 @@ import (
 	"strings"
 )
 
-// ChangedFile is one entry git status lists in a worktree, with the bytes its working copy holds.
 type ChangedFile struct {
 	Path   string
 	Status string
 	Bytes  int64
 }
 
-// ChangedWork is every changed and untracked file in a worktree, and Token, which differs as soon as
-// any of them, what is staged, or the worktree's HEAD differs.
 type ChangedWork struct {
 	Files []ChangedFile
 	Token string

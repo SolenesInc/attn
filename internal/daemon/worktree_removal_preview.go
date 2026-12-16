@@ -24,11 +24,6 @@ import (
 
 const addedOutsideAttnReason = "git lists it but no attn session or seed ever worked in it, so it stays until you remove it"
 
-// previewWorktreeRemovals decides, without changing anything, which tracked worktrees an idle or low-space cleanup
-// would remove now and what holds every other one.
-// previewWorktreeRemovals decides what an idle or low-space cleanup would do now. Reading the
-// contents of the worktrees old enough to go takes minutes on large checkouts, so it tells progress
-// before each one.
 func (d *Daemon) previewWorktreeRemovals(ctx context.Context, now time.Time, progress func(protocol.WorktreeRemovalPreviewProgress)) (protocol.WorktreeRemovalPreview, error) {
 	local := localMachine()
 	rows := d.store.ListWorktrees()
@@ -360,8 +355,6 @@ func worktreeVolumes(local machine, roots []string, disks []machinevitals.Disk, 
 	return volumeOf, volumes
 }
 
-// reclaimableBytes is the disk space removing the tree at root frees: the blocks of every file whose every hard link
-// lies inside it, symlinks counted as links. APFS clones share blocks the count cannot see, so it can overstate.
 func reclaimableBytes(root string) (int64, error) {
 	type inode struct{ dev, ino uint64 }
 	links := map[inode]uint64{}

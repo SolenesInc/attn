@@ -24,9 +24,6 @@ func (d *Daemon) storedViewTileParams(profileID, view string) (string, error) {
 	return profiles.ViewParams(view), nil
 }
 
-// readView checks the view at path, whose text is content, and reads the
-// values of the files it names from its folder and of its commands' last runs,
-// and its tile script while scripted is on.
 func (d *Daemon) readView(path, content string, scripted bool) *protocol.ViewDocument {
 	checked := viewlang.Check(content, viewFolder(filepath.Dir(path), scripted))
 	commands := viewCommands(checked.Parts)
@@ -34,14 +31,11 @@ func (d *Daemon) readView(path, content string, scripted bool) *protocol.ViewDoc
 	return &protocol.ViewDocument{Language: checked.Language, Parts: checked.Parts, Problems: checked.Problems, Sources: sources, Values: values, Commands: d.viewRunCommands(path, commands)}
 }
 
-// viewFiles is the files the view at path shows besides itself.
 func viewFiles(path, content string, scripted bool) []string {
 	folder := filepath.Dir(path)
 	return viewDataFiles(folder, viewlang.Check(content, viewFolder(folder, scripted)))
 }
 
-// viewFolder is the view folder as the checker sees it on the machine that runs
-// the view's commands, with its tile scripts while scripted is on.
 func viewFolder(folder string, scripted bool) viewlang.Folder {
 	seen := viewlang.Folder{Stranded: func(program string) bool {
 		info, err := os.Stat(filepath.Join(folder, program))
@@ -59,7 +53,6 @@ func viewFolder(folder string, scripted bool) viewlang.Folder {
 	return seen
 }
 
-// openProblems is what open answers about a view's problems.
 func openProblems(view *protocol.ViewDocument) []protocol.ReviewProblem {
 	problems := make([]protocol.ReviewProblem, 0, len(view.Problems))
 	for _, problem := range view.Problems {

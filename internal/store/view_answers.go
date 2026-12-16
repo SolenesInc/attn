@@ -9,8 +9,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// ViewAnswers is what the user answered the view at view in profileID, a file
-// on the machine whose id is Host, and when they last sent it.
 func (s *Store) ViewAnswers(profileID string, view HostPath) (protocol.ViewAnswers, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -46,9 +44,6 @@ func (s *Store) ViewAnswers(profileID string, view HostPath) (protocol.ViewAnswe
 	return answers, nil
 }
 
-// SaveViewAnswer keeps answer as the user's answer to its question, or as
-// their step on its row, in place of the one before. An answer that holds no
-// value takes the earlier one back.
 func (s *Store) SaveViewAnswer(profileID string, view HostPath, answer protocol.ViewAnswer) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -67,8 +62,6 @@ func (s *Store) SaveViewAnswer(profileID string, view HostPath, answer protocol.
 	return err
 }
 
-// CommitViewFiles marks the files a send gives the agent as sent, so a later
-// answer that replaces them no longer removes them.
 func (s *Store) CommitViewFiles(profileID string, owner protocol.AttachmentOwner, files []protocol.Attachment) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -80,7 +73,6 @@ func (s *Store) CommitViewFiles(profileID string, owner protocol.AttachmentOwner
 	return nil
 }
 
-// RecordViewSent keeps when the user last sent the view's answers.
 func (s *Store) RecordViewSent(profileID string, view HostPath, sent protocol.ViewSent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

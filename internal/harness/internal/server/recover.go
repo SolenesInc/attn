@@ -6,10 +6,6 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 )
 
-// RecoverProcesses reconnects to the server terminal of every profile this machine serves and removes the
-// adapter's local terminals that no such profile owns. A profile this machine serves is a listed profile, or one
-// known only through a session the adapter launched here, such as an outpost's. reconnect runs for each profile whose
-// terminal is live, missing for each whose terminal is not.
 func RecoverProcesses(ctx context.Context, h harness.Host, name string,
 	terminal func(profile string) harness.TerminalID,
 	launched func(harness.SessionID) bool,
@@ -53,7 +49,6 @@ func RecoverProcesses(ctx context.Context, h harness.Host, name string,
 	}
 }
 
-// RecoverViews reopens each saved view of kind whose terminal is live and forgets the others.
 func RecoverViews(ctx context.Context, h harness.Host, name, kind string, reopen func(harness.TerminalView) error) {
 	live := h.Terminals().Live(ctx)
 	views, err := h.Records().TerminalViews(kind)

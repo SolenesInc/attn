@@ -126,7 +126,6 @@ func (s *Store) GetSessionConversation(sessionID protocol.SessionID) SessionConv
 	return binding
 }
 
-// ConversationBoundToOtherSession reports whether an open session other than sessionID holds nativeID.
 func (s *Store) ConversationBoundToOtherSession(sessionID protocol.SessionID, nativeID string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -144,8 +143,6 @@ func (s *Store) ConversationBoundToOtherSession(sessionID protocol.SessionID, na
 	return bound
 }
 
-// ConversationOwner names the session other than sessionID that holds nativeID: an open one first,
-// else the one closed last. It is empty when none does.
 func (s *Store) ConversationOwner(sessionID protocol.SessionID, nativeID string) protocol.SessionID {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -197,8 +194,6 @@ func (s *Store) SessionLaunchedAt(sessionID protocol.SessionID) time.Time {
 	return parsed
 }
 
-// ConversationsOpenInManySessions groups the open sessions of one profile and agent that hold the
-// same conversation. Conversations held by a single open session are left out.
 func (s *Store) ConversationsOpenInManySessions() [][]protocol.SessionID {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

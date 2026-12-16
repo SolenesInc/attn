@@ -38,8 +38,6 @@ func (d *Daemon) signalHere(_ context.Context, msg protocol.MachineSignalMessage
 	return struct{}{}, machinevitals.Signal(msg.Pid, started, sig)
 }
 
-// processRoots names the owner of each process that roots one: each terminal's shell, and the daemon and its PTY
-// hosts for attn itself. A process belongs to the nearest root among its ancestors.
 func (d *Daemon) processRoots(ctx context.Context) map[int]*protocol.MachineProcessOwner {
 	attn := &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindAttn, Name: "attn"}
 	roots := map[int]*protocol.MachineProcessOwner{os.Getpid(): attn}
@@ -148,8 +146,6 @@ func arrangeProcesses(table machinevitals.ProcessTable, roots map[int]*protocol.
 	return out
 }
 
-// processOwners finds each process's nearest ancestor that roots an owner. A pid the kernel reuses while a pass
-// reads the table can make the parents loop; such a process has no owner.
 func processOwners(processes []machinevitals.Process, roots map[int]*protocol.MachineProcessOwner) func(int) *protocol.MachineProcessOwner {
 	parent := make(map[int]int, len(processes))
 	for _, p := range processes {

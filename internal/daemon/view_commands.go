@@ -17,8 +17,6 @@ import (
 	"github.com/victorarias/attn/internal/who"
 )
 
-// viewCommandKey is one control's run: a command, its arguments, the part that
-// offers it and the rows it is in.
 type viewCommandKey struct {
 	command string
 	args    string
@@ -45,8 +43,6 @@ func (d *Daemon) handleViewRun(client *wsClient, msg *protocol.ViewRunMessage) {
 	d.sendToClient(client, result)
 }
 
-// runView starts the command a control of a tile's view names, from the row
-// the control is in, and keeps its phase on the tile until it ends.
 func (d *Daemon) runView(client *wsClient, profileID string, msg *protocol.ViewRunMessage) error {
 	tile, err := d.shownViewTile(client, profileID, msg.DesktopID, msg.TileID)
 	if err != nil {
@@ -76,13 +72,8 @@ func (d *Daemon) runView(client *wsClient, profileID string, msg *protocol.ViewR
 	return nil
 }
 
-// viewCommandRun is a view command a control asked for, ready to run against
-// the document of the view.
 type viewCommandRun func(ctx context.Context, d *Daemon, document tileDocument) error
 
-// viewCommandOf is the run of the command msg names: a store's, one of
-// attn's, or one the view defines, with its arguments filled from the row the
-// control is in.
 func viewCommandOf(view *protocol.ViewDocument, msg *protocol.ViewRunMessage, kept keptViewKey) (viewCommandRun, error) {
 	if isViewStoreCommand(msg.Command) {
 		return viewStoreRun(view, msg, kept)
@@ -124,8 +115,6 @@ func viewCommandOf(view *protocol.ViewDocument, msg *protocol.ViewRunMessage, ke
 	}, nil
 }
 
-// attnViewCommand is the run of one of attn's commands that the home runs, on
-// the values around its control, which must list the command.
 func attnViewCommand(command catalog.Command, scope viewScope) (viewCommandRun, error) {
 	listed, _ := scope.field([]string{"commands"}).([]any)
 	if !slices.Contains(listed, any(command.Name)) {
@@ -204,9 +193,6 @@ func ownViewCommand(parts []protocol.ViewPart, name string) *protocol.ViewOwnCom
 	return found
 }
 
-// viewCallScope is where the part on line reads its fields in the rows whose
-// ids are rows, outermost first: the items of the each and one-by-one parts
-// around it, then the row of its own list.
 func viewCallScope(parts []protocol.ViewPart, scope viewScope, line int, rows []string) (viewScope, bool) {
 	for _, part := range parts {
 		if part.Line == line {
@@ -246,7 +232,6 @@ func viewPartHolds(parts []protocol.ViewPart, line int) bool {
 	return held
 }
 
-// row is the scope inside the item of items whose id is the one row.
 func (s viewScope) row(items protocol.ViewItems, rows []string) (viewScope, bool) {
 	if len(rows) != 1 {
 		return s, false
@@ -259,9 +244,6 @@ func (s viewScope) row(items protocol.ViewItems, rows []string) (viewScope, bool
 	return s, false
 }
 
-// text is template with each field's value in its place, as a program reads
-// it: text as it is, a number as written, true or false, and other values as
-// JSON.
 func (s viewScope) text(template []protocol.ViewTemplatePiece) string {
 	var out strings.Builder
 	for _, piece := range template {
@@ -285,9 +267,6 @@ func (s viewScope) text(template []protocol.ViewTemplatePiece) string {
 	return out.String()
 }
 
-// setViewCommandPhase keeps how a control's run stands on the document that
-// shows it, and sends it to the windows showing it. A busy run cannot start
-// again while it is busy, so starting reports false then.
 func (d *Daemon) setViewCommandPhase(document tileDocument, ran protocol.ViewCommand, starting bool) bool {
 	delivery := &d.desktopTiles
 	delivery.mu.Lock()
@@ -357,8 +336,6 @@ func pruneViewCommands(commands []protocol.ViewCommand, views ...*protocol.ViewD
 	return kept
 }
 
-// runOwnViewCommand runs a view's own command with the arguments the home
-// filled, while its line and script are still the ones the user started.
 func (d *Daemon) runOwnViewCommand(ctx context.Context, msg protocol.ViewCommandRunMessage) (struct{}, error) {
 	read := d.readViewCommands(msg.Path)
 	i := slices.IndexFunc(read, func(r viewCommandRead) bool { return r.command.own != nil && r.command.line == msg.Line })

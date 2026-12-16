@@ -69,8 +69,6 @@ func (d *Daemon) announceGardenCommit(seqs []int64) {
 	})
 }
 
-// lockGardenRoles resolves the bells of every seed event already committed, so no role change made
-// under the lock reaches the audience of an earlier event; the durable consumer backstops a crash.
 func (d *Daemon) lockGardenRoles() {
 	d.gardenWatchMu.Lock()
 	d.resolveCommittedGardenSeedBells()
@@ -82,8 +80,6 @@ func (d *Daemon) unlockGardenRoles() {
 
 const gardenSeedBellBatch = 256
 
-// resolveCommittedGardenSeedBells runs under the role lock. Receipts make each event's bells
-// resolve once, whether here or in the durable consumer.
 func (d *Daemon) resolveCommittedGardenSeedBells() {
 	if d.store == nil {
 		return
@@ -101,7 +97,6 @@ func (d *Daemon) resolveCommittedGardenSeedBells() {
 		d.logf("Garden seed bells were left to the consumer: reading its cursor: %v", err)
 		return
 	}
-	// A paused consumer (`attn bus disable`) holds its bells until it is enabled again.
 	if !ok || !consumer.Enabled {
 		return
 	}

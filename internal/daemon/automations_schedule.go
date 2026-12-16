@@ -292,8 +292,6 @@ func (d *Daemon) releaseUnresumableSingleton(definitionID int, agent string) err
 	return d.store.ReleaseAutomationContinuityBindings(definitionID, store.AutomationBindingReleasedUnresumable, time.Now())
 }
 
-// releaseContinuityFromAnotherMachine has the next run start a fresh session when the session it would continue ran
-// on another machine, as one does after the home moves: that session and its worktree stayed on the old machine.
 func (d *Daemon) releaseContinuityFromAnotherMachine(definitionID int, key string) error {
 	binding, err := d.store.GetActiveAutomationContinuityBinding(definitionID, key)
 	if err != nil || binding == nil {

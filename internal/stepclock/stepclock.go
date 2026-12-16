@@ -14,8 +14,6 @@ import (
 
 const EnvSocket = "ATTN_STEP_CLOCK_SOCK"
 
-// Name identifies the operation a timer belongs to, so a test can wait for that timer and no other.
-// It is one word: the line protocol splits on spaces.
 type Name string
 
 type Timer interface {
@@ -30,7 +28,6 @@ func (t realTimer) C() <-chan time.Time        { return t.timer.C }
 func (t realTimer) Reset(d time.Duration) bool { return t.timer.Reset(d) }
 func (t realTimer) Stop() bool                 { return t.timer.Stop() }
 
-// A nil *Clock reads real time.
 type Clock struct {
 	mu      sync.Mutex
 	started time.Time
@@ -56,7 +53,6 @@ var process = sync.OnceValue(func() *Clock {
 	return c
 })
 
-// Process is the clock ATTN_STEP_CLOCK_SOCK selects: stepped by the hub listening there, or real time when unset.
 func Process() *Clock { return process() }
 
 func NewTimer(name Name, d time.Duration) Timer { return Process().NewTimer(name, d) }
@@ -70,7 +66,6 @@ func (c *Clock) NewTimer(name Name, d time.Duration) Timer {
 	return c.newTimer(name, nil, after(d))
 }
 
-// NewTimerAt fires at an instant. Arming NewTimer with at.Sub(Now()) reads the clock twice, so a step between the reads moves the deadline.
 func (c *Clock) NewTimerAt(name Name, at time.Time) Timer {
 	if c == nil {
 		return realTimer{time.NewTimer(time.Until(at))}
@@ -101,7 +96,6 @@ func (c *Clock) Now() time.Time {
 	return c.now
 }
 
-// Advanced is how far the clock has been stepped; zero for real time.
 func (c *Clock) Advanced() time.Duration {
 	if c == nil {
 		return 0
@@ -111,7 +105,6 @@ func (c *Clock) Advanced() time.Duration {
 	return c.now.Sub(c.started)
 }
 
-// Hold marks the clock's process busy until release is called, so a test can step it only once that work has settled.
 func (c *Clock) Hold() (release func()) {
 	if c == nil {
 		return func() {}
@@ -134,7 +127,6 @@ func (c *Clock) Hold() (release func()) {
 	}
 }
 
-// AwaitIdle waits until nothing holds the clock. When ctx ends first it returns false.
 func (c *Clock) AwaitIdle(ctx context.Context) bool {
 	for {
 		c.mu.Lock()
@@ -225,7 +217,6 @@ func (c *Clock) reportLocked(format string, args ...any) {
 	}
 }
 
-// Advance fires every timer due by now+d and returns once their callbacks have run.
 func (c *Clock) Advance(d time.Duration) {
 	c.mu.Lock()
 	c.pending.mark()
@@ -233,8 +224,6 @@ func (c *Clock) Advance(d time.Duration) {
 	c.fireLocked(func(t *timer) bool { return !t.deadline.After(c.now) })
 }
 
-// Fire fires every pending timer named name now, without moving the clock, and returns once their callbacks have run.
-// It is for a timer whose moment is no promise, such as a poll for changes the test has just made.
 func (c *Clock) Fire(name Name) {
 	c.mu.Lock()
 	c.fireLocked(func(t *timer) bool { return t.name == name })
@@ -264,40 +253,30 @@ func (c *Clock) fireLocked(due func(*timer) bool) {
 	running.Wait()
 }
 
-// FireEach fires each timer named name as soon as it is armed, until ctx ends. Like Fire, it is for a timer whose moment is
-// no promise, and it neither waits for nor moves the AwaitTimer mark.
 func (c *Clock) FireEach(ctx context.Context, name Name) {
 	for c.pending.awaitArmed(ctx, &c.mu, name, 0) {
 		c.Fire(name)
 	}
 }
 
-// AwaitTimer waits until a timer named name, armed or reset after the last Advance or AwaitTimer, is pending.
-// When ctx ends first it returns false with the timers pending then, as "name duration".
 func (c *Clock) AwaitTimer(ctx context.Context, name Name) ([]string, bool) {
 	return c.pending.await(ctx, &c.mu, name)
 }
 
-// AwaitArmed waits until a timer named name is armed now, however long ago it was armed. Unlike AwaitTimer, it neither
-// waits for nor moves the AwaitTimer mark. It returns false when ctx ends first.
 func (c *Clock) AwaitArmed(ctx context.Context, name Name) bool {
 	return c.pending.awaitArmed(ctx, &c.mu, name, 0)
 }
 
-// Armings counts the timers armed or reset so far, for AwaitArmedSince.
 func (c *Clock) Armings() uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.pending.revision
 }
 
-// AwaitArmedSince waits until a timer named name, armed or reset after Armings answered armings, is armed now. Like
-// AwaitArmed, it neither waits for nor moves the AwaitTimer mark. It returns false when ctx ends first.
 func (c *Clock) AwaitArmedSince(ctx context.Context, name Name, armings uint64) bool {
 	return c.pending.awaitArmed(ctx, &c.mu, name, armings)
 }
 
-// pending tracks armed timers by key, so a waiter can tell a timer armed after its mark from an older one.
 type pending[K comparable] struct {
 	timers   map[K]armedTimer
 	revision uint64

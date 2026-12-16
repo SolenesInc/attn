@@ -153,7 +153,6 @@ func (d *Daemon) sessionLifecycleLockFor(sessionID protocol.SessionID) *sessionL
 	return d.sessionLifecycleLocks.lease(sessionID)
 }
 
-// lockSessionLifecycles takes the sessions' lifecycle locks in id order, so two handovers never wait on each other.
 func (d *Daemon) lockSessionLifecycles(ids ...protocol.SessionID) (unlock func()) {
 	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
 	leases := make([]*sessionLockLease, 0, len(ids))
@@ -292,7 +291,6 @@ func (d *Daemon) reloadLiveOrPlanResume(sessionID protocol.SessionID, cols, rows
 	return &storedIntentResume{msg: msg, policy: policy}, nil
 }
 
-// ptyRespawn names the terminal whose process a respawn replaced; the fact's subject is its session.
 type ptyRespawn struct {
 	Terminal string `json:"terminal,omitempty"`
 }

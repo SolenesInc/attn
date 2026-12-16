@@ -22,8 +22,6 @@ import (
 // (20,922 files, 298 MB) and an investigation's logs (81 files, 435 MB).
 var UntrackedLimits = git.UntrackedLimits{Files: 1000, Bytes: 64 << 20, FileBytes: 16 << 20}
 
-// refPrefix names the refs that keep a document's snapshots alive. The head
-// ref is written by every start; the sent ref by a sent review.
 func refPrefix(document string) string {
 	sum := sha256.Sum256([]byte(document))
 	return "refs/attn/review/" + hex.EncodeToString(sum[:8])
@@ -33,10 +31,6 @@ func HeadRef(document string) string { return refPrefix(document) + "/head" }
 
 func SentRef(document string) string { return refPrefix(document) + "/sent" }
 
-// Start takes a fresh head for a review document and writes frame,
-// repository, base and head into its frontmatter, leaving the text below as
-// written. Base is the one asked for, else the head of the last sent review,
-// else the document's own base.
 func Start(ctx context.Context, client *git.Client, document, dir, base string) (protocol.ReviewStartResult, error) {
 	result := protocol.ReviewStartResult{Document: document, LeftOut: []protocol.ReviewLeftOut{}}
 	if !filepath.IsAbs(document) {
@@ -84,9 +78,6 @@ func Start(ctx context.Context, client *git.Client, document, dir, base string) 
 	return result, nil
 }
 
-// MarkSent records that the user sent a review of the head the document
-// shows, so the next start takes it as its base and the user sees what changed
-// since.
 func MarkSent(ctx context.Context, client *git.Client, document, text string) error {
 	meta := parse(text).meta
 	repository, ok := meta.get("repository")
@@ -123,9 +114,6 @@ func startBase(ctx context.Context, client *git.Client, root, document, asked st
 	return commit, nil
 }
 
-// rewriteFrontmatter sets the given keys, in place where the document already
-// has them and after its own keys where it does not; an empty value removes
-// the key.
 func rewriteFrontmatter(text string, meta frontmatter, values []field) string {
 	lines := splitLines(text)
 	var kept []string

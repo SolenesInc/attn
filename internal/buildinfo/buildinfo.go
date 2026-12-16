@@ -21,7 +21,6 @@ var (
 	Dirty             bool
 )
 
-// Override holds values patched into a test copy of attnd via Patch.
 type Override struct {
 	Version           string
 	Channel           string
@@ -125,7 +124,6 @@ func applyOverrideSlot() {
 	}
 }
 
-// Patch returns a copy of executable with its buildinfo override slot populated.
 func Patch(executable []byte, o Override) ([]byte, error) {
 	payload, err := o.encode()
 	if err != nil {

@@ -15,8 +15,7 @@ const recentDocumentWrites = 1024
 type documentWrites struct {
 	mu      sync.Mutex
 	byTable map[string]*tableDocumentWrites
-	// fenced refuses every write to the home's state while the home moves; see Store.Fence.
-	fenced atomic.Bool
+	fenced  atomic.Bool
 }
 
 type tableDocumentWrites struct {
@@ -81,9 +80,6 @@ func (w *documentWrites) writtenSince(gen documentsGeneration) ([]string, bool) 
 	return append([]string(nil), t.recent[uint64(len(t.recent))-behind:]...), true
 }
 
-// DocumentsMemo keeps a value derived from one document collection until the collection's next write. Every document
-// write holds s.mu exclusively until it commits, and RememberDocuments returns only a value whose generation is current
-// under s.mu, so a returned value is never older than the last committed write.
 type DocumentsMemo[T any] struct {
 	reading sync.Mutex
 	mu      sync.Mutex
@@ -92,9 +88,6 @@ type DocumentsMemo[T any] struct {
 	value   T
 }
 
-// RememberDocuments returns the kept value while the collection is unchanged. After writes it hands the kept value and
-// the written ids to refresh, or calls read when it kept nothing or the writes outran what the table remembers. Both run
-// outside s.mu, one caller at a time, because a cold read of a large collection takes longer than any writer can wait.
 func RememberDocuments[T any](
 	s *Store, memo *DocumentsMemo[T], schema docstore.CollectionSchema,
 	read func() (T, error), refresh func(previous T, written []string) (T, error),

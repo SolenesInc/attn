@@ -23,8 +23,6 @@ import (
 	"github.com/victorarias/attn/internal/views"
 )
 
-// viewStore is the set a kept view of a profile keeps, one collection of the
-// document store.
 type viewStore struct {
 	profileID string
 	view      string
@@ -43,8 +41,6 @@ func (k keptViewKey) forProfile(profileID string) keptViewKey {
 	return k
 }
 
-// storeOfSource is the store a store= source names in a view kept as kept:
-// "view/set" names another kept view's, a bare set the view's own.
 func storeOfSource(id string, kept keptViewKey, profileID string) (viewStore, error) {
 	kept = kept.forProfile(profileID)
 	if owner, set, shared := strings.Cut(id, "/"); shared {
@@ -58,7 +54,6 @@ func storeOfSource(id string, kept keptViewKey, profileID string) (viewStore, er
 
 var errViewNotKept = errors.New("only a kept view has a store: keep the view with view_keep, then show it with view_show")
 
-// ownViewStore is the store= source of the view's own store, if it has one.
 func ownViewStore(view *protocol.ViewDocument) (protocol.ViewSource, bool) {
 	for _, source := range view.Sources {
 		if source.Kind == protocol.ViewSourceKindStore && !strings.Contains(source.ID, "/") {
@@ -73,8 +68,6 @@ func ownsViewStore(view *protocol.ViewDocument) bool {
 	return owns
 }
 
-// withUnkeptStoreProblem is view with the problem a store of its own has
-// while document is not a kept view in profileID.
 func (d *Daemon) withUnkeptStoreProblem(view *protocol.ViewDocument, document tileDocument, profileID string) *protocol.ViewDocument {
 	if view == nil {
 		return view
@@ -96,7 +89,6 @@ func (d *Daemon) withUnkeptStoreProblem(view *protocol.ViewDocument, document ti
 	return &filled
 }
 
-// heldKeptView is the kept view a shown document is the view file of.
 func (d *Daemon) heldKeptView(document tileDocument) keptViewKey {
 	delivery := &d.desktopTiles
 	delivery.mu.Lock()
@@ -107,7 +99,6 @@ func (d *Daemon) heldKeptView(document tileDocument) keptViewKey {
 	return keptViewKey{}
 }
 
-// keptViewOf is the kept view whose folder document is, or none.
 func (d *Daemon) keptViewOf(document tileDocument) (keptViewKey, error) {
 	if path.Base(document.path) != views.ViewFile {
 		return keptViewKey{}, nil
@@ -152,8 +143,6 @@ func (d *Daemon) evictProfileViewStoreSchemas(profileID string) {
 	c.mu.Unlock()
 }
 
-// viewStoreFields is the fields the newest version of the store's view
-// declares for it, cached by (profileID, view, version).
 func (d *Daemon) viewStoreFields(s viewStore) ([]protocol.ViewStoreField, error) {
 	view, kept, err := d.store.KeptView(s.profileID, s.view)
 	if err != nil {
@@ -199,8 +188,6 @@ var docstoreFieldTypes = map[protocol.ViewStoreType]docstore.FieldType{
 	protocol.ViewStoreTypeYesNo:  docstore.FieldBool,
 }
 
-// declaredViewStore declares the store's collection with fields, once they
-// differ from what it holds, and answers its schema.
 func (d *Daemon) declaredViewStore(s viewStore, fields []protocol.ViewStoreField) (docstore.CollectionSchema, error) {
 	want := docstore.CollectionSchema{Namespace: s.namespace(), Collection: s.collection()}
 	for _, field := range fields {
@@ -222,8 +209,6 @@ func (d *Daemon) declaredViewStore(s viewStore, fields []protocol.ViewStoreField
 	return *schema, nil
 }
 
-// viewStoreItems is the store's items, oldest first, each its id and the
-// fields the view declares now.
 func (d *Daemon) viewStoreItems(s viewStore) ([]any, error) {
 	fields, err := d.viewStoreFields(s)
 	if err != nil {
@@ -250,8 +235,6 @@ func (d *Daemon) viewStoreItems(s viewStore) ([]any, error) {
 	return items, nil
 }
 
-// shownViewItem is the item as a view shows it: its id and each declared
-// field, a field it lacks or holds of another type as its type's empty value.
 func shownViewItem(document docstore.Document, fields []protocol.ViewStoreField) map[string]any {
 	var body map[string]any
 	_ = json.Unmarshal(document.Body, &body)
@@ -288,8 +271,6 @@ func emptyViewStoreValue(kind protocol.ViewStoreType) any {
 	return ""
 }
 
-// viewItemFields reads given, the fields an agent wrote for an item, against
-// the store's fields.
 func viewItemFields(given json.RawMessage, fields []protocol.ViewStoreField) (map[string]any, error) {
 	var values map[string]any
 	if err := json.Unmarshal(given, &values); err != nil || values == nil {
@@ -341,8 +322,6 @@ func jsonWord(value any) string {
 	return "an object"
 }
 
-// viewStoreValue is text, which a control or an entry gives, as the value
-// of a field of kind.
 func viewStoreValue(text string, field protocol.ViewStoreField) (any, error) {
 	switch field.Type {
 	case protocol.ViewStoreTypeNumber:
@@ -363,7 +342,6 @@ func viewStoreValue(text string, field protocol.ViewStoreField) (any, error) {
 	return text, nil
 }
 
-// addViewStoreItem adds an item with values, every other field empty.
 func (d *Daemon) addViewStoreItem(s viewStore, fields []protocol.ViewStoreField, values map[string]any) (map[string]any, error) {
 	body := map[string]any{}
 	for _, field := range fields {
@@ -380,8 +358,6 @@ func (d *Daemon) addViewStoreItem(s viewStore, fields []protocol.ViewStoreField,
 	return shownViewItem(document, fields), nil
 }
 
-// changeViewStoreItem changes the item id with change, which gets its stored
-// fields, a field an edit removed among them.
 func (d *Daemon) changeViewStoreItem(s viewStore, id string, change func(body map[string]any, fields []protocol.ViewStoreField) error) (map[string]any, error) {
 	fields, err := d.viewStoreFields(s)
 	if err != nil {
@@ -428,7 +404,6 @@ func (d *Daemon) writeViewStoreItem(s viewStore, fields []protocol.ViewStoreFiel
 	return docstore.Document{ID: id, Body: encoded, Rev: written.Rev}, nil
 }
 
-// removeViewStoreItem removes the item id.
 func (d *Daemon) removeViewStoreItem(s viewStore, id string) error {
 	if _, err := d.viewStoreFields(s); err != nil {
 		return err
@@ -453,7 +428,6 @@ func (d *Daemon) removeViewStoreItem(s viewStore, id string) error {
 	return nil
 }
 
-// deleteViewStores deletes every store the kept view keeps.
 func (d *Daemon) deleteViewStores(view store.KeptView) ([]protocol.ViewStoreRemoved, error) {
 	collections, err := d.store.ListDocumentCollections()
 	if err != nil {
@@ -478,8 +452,6 @@ func (d *Daemon) deleteViewStores(view store.KeptView) ([]protocol.ViewStoreRemo
 	return removed, nil
 }
 
-// viewStoreRun is the run of the store command msg names, from the part and
-// rows it ran from, against the view's own store.
 func viewStoreRun(view *protocol.ViewDocument, msg *protocol.ViewRunMessage, kept keptViewKey) (viewCommandRun, error) {
 	call, found := viewCallOf(view.Parts, msg)
 	if !found {
@@ -549,8 +521,6 @@ func viewStoreRun(view *protocol.ViewDocument, msg *protocol.ViewRunMessage, kep
 	}, nil
 }
 
-// viewCallOf is the control of the part on msg's line that runs msg's
-// command with its arguments.
 func viewCallOf(parts []protocol.ViewPart, msg *protocol.ViewRunMessage) (protocol.ViewCommandCall, bool) {
 	var calls []protocol.ViewCommandCall
 	eachViewPart(parts, func(part protocol.ViewPart) {
@@ -591,7 +561,6 @@ func (d *Daemon) viewStoreCommands() map[string]command.Handler {
 	}
 }
 
-// callerViewStore is the store set of the kept view the caller names.
 func (d *Daemon) callerViewStore(c command.Caller, name, set string) (viewStore, error) {
 	profile, err := d.viewsProfile(c)
 	if err != nil {

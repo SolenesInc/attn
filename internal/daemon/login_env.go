@@ -21,8 +21,6 @@ const pluginStartLimit = supervise.StableConnection
 
 const PluginStartLimitTimer stepclock.Name = "plugin-start-limit"
 
-// loginEnv owns the login environment. One capture runs at a time. A failed capture is not remembered: the next Wait starts
-// another, and until one succeeds the latest answer stays the failed one, so a retry never holds a reader that does not launch.
 type loginEnv struct {
 	life *lifetime
 	logf func(string, ...interface{})
@@ -88,8 +86,6 @@ func (e *loginEnv) settleLocked(c *loginCapture, err error) {
 	}
 }
 
-// Wait is how something that will keep the environment for its life reads it: an agent or shell pane starting, or a shared server.
-// It joins the running capture, or starts one when the latest failed.
 func (e *loginEnv) Wait(ctx context.Context) ([]string, error) {
 	e.mu.Lock()
 	c := e.running
@@ -103,7 +99,6 @@ func (e *loginEnv) Wait(ctx context.Context) ([]string, error) {
 	return c.await(ctx)
 }
 
-// Latest is how everything but a launch reads the environment: it waits only for the first capture, and starts none.
 func (e *loginEnv) Latest(ctx context.Context) []string {
 	e.Begin()
 	e.mu.Lock()
@@ -209,7 +204,6 @@ func (d *Daemon) startPluginsAfterLoginEnvCapture() {
 
 const notificationKindLoginEnvFailed = "login_env_failed"
 
-// showLoginEnvFailure keeps one unread notification for the failure shown, and none once a capture succeeds.
 func (d *Daemon) showLoginEnvFailure(latest *loginCapture, shown string) string {
 	failure := ""
 	if latest.err != nil {
@@ -259,11 +253,6 @@ func (d *Daemon) showLoginEnvFailure(latest *loginCapture, shown string) string 
 	return failure
 }
 
-// awaitHarness holds a launch until the daemon can answer whether its harness exists: until the first capture ends, and again
-// when only a failed capture stands between the launch and its harness. The terminal start runs the capture for a launch that
-// found its harness, so one launch waits for one capture. For a harness
-// no plugin has registered yet, until a plugin registers it or the plugins started after the first capture have had pluginStartLimit.
-// The caller then looks the harness up as usual.
 func (d *Daemon) awaitHarness(agent string) {
 	agent = strings.TrimSpace(strings.ToLower(agent))
 	if agent == "" || agent == protocol.AgentShellValue {

@@ -28,9 +28,6 @@ func NewStore(root string) *Store {
 	return &Store{root: root, mu: &sync.Mutex{}}
 }
 
-// WithDotPaths is this store seen as a repository's working tree, where files
-// under dot directories such as .github are ordinary files. It shares the
-// store's writes, so an edit through either one conflicts with the other.
 func (s *Store) WithDotPaths() *Store {
 	return &Store{root: s.root, dotPaths: true, mu: s.mu}
 }

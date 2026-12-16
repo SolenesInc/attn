@@ -21,7 +21,6 @@ import (
 	"github.com/victorarias/attn/internal/ptybackend"
 )
 
-// crewRunsOwn is whether a day on agent in a session of kind runs on the member's own harness and kind.
 func crewRunsOwn(member crew.Member, agent string, kind harness.Kind) bool {
 	return strings.EqualFold(strings.TrimSpace(agent), member.Harness()) && kind == member.SessionKind()
 }
@@ -70,14 +69,12 @@ func (d *Daemon) crewAgentAvailable(agent string, kind harness.Kind) bool {
 	return false
 }
 
-// A start the user did not ask for is announced with who asked for it.
 type crewStartRequest struct {
 	RequestedBy string
 	UserStarted bool
 	Cause       string
 	SessionID   protocol.SessionID
-	// Kind is the kind of session a start on another harness runs.
-	Kind protocol.SessionKind
+	Kind        protocol.SessionKind
 }
 
 func (d *Daemon) crewLaunchDir(member crew.Member) (string, error) {

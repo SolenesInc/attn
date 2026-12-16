@@ -51,10 +51,6 @@ type worktreeRemovalDecision struct {
 	measured    bool
 }
 
-// planWorktreeRemovals decides, for each candidate in order, whether it stays or goes. A held candidate stays. One
-// idle for the whole idle window goes. While a volume's free space, with the idle removals on it counted, stays
-// under worktreeLowSpace, its candidates idle past worktreeRecentUseFloor go too, the longest idle first, until the
-// space they free brings it back; an unknown volume never removes early.
 func planWorktreeRemovals(candidates []worktreeRemovalCandidate, volumes map[string]worktreeVolumeSpace, now time.Time, idleWindow time.Duration) []worktreeRemovalDecision {
 	decisions := make([]worktreeRemovalDecision, len(candidates))
 	projected := make(map[string]uint64, len(volumes))

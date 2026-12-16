@@ -9,37 +9,25 @@ import (
 	"time"
 )
 
-// ErrViewExists is a keep or fork that names a view the profile already keeps.
 var ErrViewExists = errors.New("the profile already keeps a view of that name")
 
-// ErrStaleView is a save made from a version that is no longer the view's newest.
 var ErrStaleView = errors.New("the view has a newer version")
 
-// KeptView is a view the profile keeps: its newest version, the machine its
-// commands run on, and the folder where that machine holds the version
-// FolderVersion.
 type KeptView struct {
-	ProfileID string
-	Name      string
-	Version   int
-	// MachineID is the machine the view's commands run on; a view without
-	// commands has none and is held by the home, wherever the home is.
-	MachineID     string
-	Folder        string
-	FolderVersion int
-	// OverridesPlugin is the plugin whose view this one is an edit of.
+	ProfileID       string
+	Name            string
+	Version         int
+	MachineID       string
+	Folder          string
+	FolderVersion   int
 	OverridesPlugin string
-	// Follows is the folder on the home's machine whose files the view saves
-	// as its next version whenever they change; "" when it follows none.
-	Follows string
+	Follows         string
 }
 
 const viewFileName = "view.md"
 
-// ViewFile is where the machine of view holds its view file.
 func (v KeptView) ViewFile() string { return path.Join(v.Folder, viewFileName) }
 
-// ViewVersion is one saved state of a kept view.
 type ViewVersion struct {
 	Version      int
 	Note         string
@@ -48,8 +36,6 @@ type ViewVersion struct {
 	SavedBy      string
 }
 
-// KeepView keeps the files as version 1 of a new view named name in the
-// profile, whose commands run on the machine machineID.
 func (s *Store) KeepView(profileID, name, machineID string, version ViewVersion, files map[string][]byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -74,8 +60,6 @@ func (s *Store) KeepView(profileID, name, machineID string, version ViewVersion,
 	return tx.Commit()
 }
 
-// OverrideView keeps an override of a view attn or a plugin ships as two
-// versions: what was shipped as version 1 and the edit as version 2.
 func (s *Store) OverrideView(profileID, name, machineID, plugin string, shipped ViewVersion, shippedFiles map[string][]byte, edited ViewVersion, editedFiles map[string][]byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -103,14 +87,10 @@ func (s *Store) OverrideView(profileID, name, machineID, plugin string, shipped 
 	return tx.Commit()
 }
 
-// SaveViewVersion saves the files as the view's next version, when after is
-// still its newest, and answers the version saved.
 func (s *Store) SaveViewVersion(profileID, name string, after int, machineID string, version ViewVersion, files map[string][]byte) (int, error) {
 	return s.saveViewVersion(profileID, name, after, "", machineID, version, files)
 }
 
-// SaveFollowedViewVersion saves the files as the view's next version when
-// after is still its newest and the view still follows folder.
 func (s *Store) SaveFollowedViewVersion(profileID, name string, after int, folder, machineID string, version ViewVersion, files map[string][]byte) (int, error) {
 	return s.saveViewVersion(profileID, name, after, folder, machineID, version, files)
 }
@@ -168,7 +148,6 @@ func insertViewVersion(tx *sql.Tx, profileID, name string, version ViewVersion, 
 	return nil
 }
 
-// KeptView is the view the profile keeps under name, when it keeps one.
 func (s *Store) KeptView(profileID, name string) (KeptView, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -181,8 +160,6 @@ func (s *Store) KeptView(profileID, name string) (KeptView, bool, error) {
 	return view, err == nil, err
 }
 
-// KeptViewAt is the kept view held in folder by one of machineIDs, where ""
-// is the home.
 func (s *Store) KeptViewAt(folder string, machineIDs ...string) (KeptView, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -199,14 +176,12 @@ func (s *Store) KeptViewAt(folder string, machineIDs ...string) (KeptView, bool,
 	return view, err == nil, err
 }
 
-// KeptViews is every view the profile keeps, by name.
 func (s *Store) KeptViews(profileID string) ([]KeptView, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.keptViews(`WHERE views.profile_id = ? ORDER BY views.name`, profileID)
 }
 
-// FollowedViews is every kept view, in every live profile, that follows a folder.
 func (s *Store) FollowedViews() ([]KeptView, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -230,7 +205,6 @@ func (s *Store) keptViews(clause string, args ...any) ([]KeptView, error) {
 	return views, rows.Err()
 }
 
-// SetViewFollows makes the kept view follow folder, or no folder when it is "".
 func (s *Store) SetViewFollows(profileID, name, folder string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -238,9 +212,6 @@ func (s *Store) SetViewFollows(profileID, name, folder string) error {
 	return err
 }
 
-// RenameView gives the kept view, with its versions, the name to. Its machine
-// no longer holds it under the new name, so it must be placed again; placing
-// it moves what the user answered in it along.
 func (s *Store) RenameView(profileID, from, to string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -268,7 +239,6 @@ func (s *Store) RenameView(profileID, from, to string) error {
 	return tx.Commit()
 }
 
-// ViewVersions is every saved version of the kept view, oldest first.
 func (s *Store) ViewVersions(profileID, name string) ([]ViewVersion, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -290,7 +260,6 @@ func (s *Store) ViewVersions(profileID, name string) ([]ViewVersion, error) {
 	return versions, rows.Err()
 }
 
-// ViewFile is one file of a saved version of the kept view.
 func (s *Store) ViewFile(profileID, name string, version int, file string) ([]byte, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -302,7 +271,6 @@ func (s *Store) ViewFile(profileID, name string, version int, file string) ([]by
 	return content, err
 }
 
-// ViewFiles is the files of one saved version of the kept view.
 func (s *Store) ViewFiles(profileID, name string, version int) (map[string][]byte, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -329,10 +297,6 @@ func (s *Store) ViewFiles(profileID, name string, version int) (map[string][]byt
 	return files, nil
 }
 
-// SetViewFolder records that host holds version of the kept view in folder.
-// When the folder moved on that host, as a home-held view's does when the
-// home moves to a machine with another data folder, what the user answered
-// in it moves along.
 func (s *Store) SetViewFolder(profileID, name, host, folder string, version int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -364,8 +328,6 @@ func (s *Store) SetViewFolder(profileID, name, host, folder string, version int)
 	return tx.Commit()
 }
 
-// DeleteView forgets the kept view, its versions, and what the user started
-// and answered in it.
 func (s *Store) DeleteView(view KeptView, host string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

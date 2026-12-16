@@ -13,7 +13,6 @@ var BuiltinIcons = []string{"search", "diamond", "code", "arrow", "list", "bug",
 // maxEmojiRunes fits the longest emoji ZWJ sequences, such as a family of four with skin tones.
 const maxEmojiRunes = 16
 
-// ParseIcon reads a member's icon: one of BuiltinIcons, one emoji, or empty for the default crew mark.
 func ParseIcon(raw string) (string, error) {
 	icon := strings.TrimSpace(raw)
 	if icon == "" || slices.Contains(BuiltinIcons, strings.ToLower(icon)) {

@@ -144,8 +144,6 @@ const courierFresh byte = 1
 // MaxFrameID is the longest courier or request id a frame carries: its length is one byte.
 const MaxFrameID = 255
 
-// CourierFrame is one message of a courier as binary frame 0x03 carries it. Load is the next part of the courier's
-// deflate stream: a fresh message starts a new stream, and each message ends with a sync flush.
 type CourierFrame struct {
 	Courier string
 	N       int
@@ -186,8 +184,6 @@ func DecodeCourierFrame(frame []byte) (CourierFrame, error) {
 	}, nil
 }
 
-// ChatRowsFrame answers a chat_rows read that succeeded, as binary frame 0x04 carries it. Page is the server's
-// timeline/rows answer deflated whole, as one stream with its final block.
 type ChatRowsFrame struct {
 	RequestID string
 	Page      []byte

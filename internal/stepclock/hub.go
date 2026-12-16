@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// Hub steps the clocks of every process started with its Env, as one clock.
 type Hub struct {
 	socket   string
 	listener net.Listener
@@ -146,7 +145,6 @@ func (h *Hub) answer(p *peer, answer string) bool {
 	return true
 }
 
-// Advance moves every connected process's clock by d and returns once each has fired its due timers or exited.
 func (h *Hub) Advance(ctx context.Context, d time.Duration) error {
 	h.stepping.Lock()
 	defer h.stepping.Unlock()
@@ -156,10 +154,6 @@ func (h *Hub) Advance(ctx context.Context, d time.Duration) error {
 	return h.command(ctx, fmt.Sprintf("advance %s", d), "advanced", func(*peer) bool { return true })
 }
 
-// Fire fires every timer named name in each connected process that has one armed now, without moving the clocks, and
-// returns once each has run their callbacks or exited. It is for a timer whose moment is no promise, such as a poll for
-// changes the test has just made. It neither waits for nor moves the AwaitTimer mark, so it runs beside a pending
-// AwaitTimer.
 func (h *Hub) Fire(ctx context.Context, name Name) error {
 	h.firing.Lock()
 	defer h.firing.Unlock()
@@ -208,8 +202,6 @@ func (h *Hub) command(ctx context.Context, command, answer string, asked func(*p
 	return nil
 }
 
-// FireEach fires each timer named name as soon as any process arms it, until ctx ends. Like Fire, it is for a timer whose
-// moment is no promise, and it neither waits for nor moves the AwaitTimer mark.
 func (h *Hub) FireEach(ctx context.Context, name Name) {
 	for h.pending.awaitArmed(ctx, &h.mu, name, 0) {
 		if h.Fire(ctx, name) != nil {
@@ -218,35 +210,26 @@ func (h *Hub) FireEach(ctx context.Context, name Name) {
 	}
 }
 
-// AwaitArmed waits until any process has a timer named name armed now, however long ago it was armed. Unlike
-// AwaitTimer, it neither waits for nor moves the AwaitTimer mark. It returns false when ctx ends first.
 func (h *Hub) AwaitArmed(ctx context.Context, name Name) bool {
 	return h.pending.awaitArmed(ctx, &h.mu, name, 0)
 }
 
-// Armings counts the timers the processes have armed or reset so far, for AwaitArmedSince.
 func (h *Hub) Armings() uint64 {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.pending.revision
 }
 
-// AwaitArmedSince waits until any process has a timer named name, armed or reset after Armings answered armings, armed
-// now. Like AwaitArmed, it neither waits for nor moves the AwaitTimer mark. It returns false when ctx ends first.
 func (h *Hub) AwaitArmedSince(ctx context.Context, name Name, armings uint64) bool {
 	return h.pending.awaitArmed(ctx, &h.mu, name, armings)
 }
 
-// AwaitTimer waits until any process has a timer named name pending, armed or reset after the last Advance or AwaitTimer.
-// When ctx ends first it returns false with the timers pending then, as "name duration".
 func (h *Hub) AwaitTimer(ctx context.Context, name Name) ([]string, bool) {
 	h.stepping.Lock()
 	defer h.stepping.Unlock()
 	return h.pending.await(ctx, &h.mu, name)
 }
 
-// AwaitIdle waits until no connected process holds its clock busy, as the job runner does while it has work in hand.
-// When ctx ends first it returns false with the pids still busy.
 func (h *Hub) AwaitIdle(ctx context.Context) ([]int, bool) {
 	for {
 		h.mu.Lock()

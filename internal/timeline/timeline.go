@@ -1,6 +1,3 @@
-// Package timeline makes a chat's timeline from its log: the rows a screen draws and how the chat stands, the window of newest entries a screen opens with, older rows on request, and
-// the operations that turn the timeline a screen holds into the newest one. Its wire shapes are the Chat* models of
-// internal/protocol/schema/main.tsp.
 package timeline
 
 import (
@@ -18,16 +15,13 @@ const (
 	PageRows = 40
 )
 
-// Timeline is what a screen holds of a chat: rows oldest first, the entry before them, and how the chat stands.
 type Timeline struct {
 	Conversation string
 	Rows         []Row
-	// Before is the entry just before the window; 0 when the window starts the chat.
-	Before int64
-	State  protocol.ChatState
+	Before       int64
+	State        protocol.ChatState
 }
 
-// Row is one row as a screen receives it: its id and its JSON, one of the Chat*Row models.
 type Row struct {
 	ID   string
 	JSON json.RawMessage
@@ -39,7 +33,6 @@ func (t Timeline) wire() protocol.ChatTimeline {
 
 func (t Timeline) MarshalJSON() ([]byte, error) { return json.Marshal(t.wire()) }
 
-// Page is the answer of chat_rows.
 type Page struct {
 	Rows   []Row
 	Before int64
@@ -65,12 +58,10 @@ func nonzero(n int64) *int {
 	return &v
 }
 
-// Start is the load a courier opens with: the whole timeline.
 func Start(t Timeline) ([]byte, error) {
 	return json.Marshal([]protocol.ChatTimelineStart{{Tag: "timeline", Timeline: t.wire()}})
 }
 
-// Change is a load of the operations that turn what a screen holds into the newest timeline.
 func Change(ops []Op) ([]byte, error) {
 	raw := make([]any, len(ops))
 	for i, op := range ops {

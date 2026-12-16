@@ -654,7 +654,6 @@ func redactEvent(event *Event) {
 	event.Text = RedactText(strings.TrimSpace(event.Text))
 }
 
-// Shown is events as a reader sees them: without attn's state markers, and with secrets redacted.
 func Shown(events []Event) []Event {
 	events = withoutStateMarkers(events)
 	for i := range events {
@@ -663,7 +662,6 @@ func Shown(events []Event) []Event {
 	return events
 }
 
-// RenderJSON is a tool's input or output as a reader sees it, with secrets redacted.
 func RenderJSON(raw json.RawMessage) string { return renderJSONValue(raw) }
 
 func RedactText(text string) string {

@@ -485,8 +485,6 @@ func recordProfileConversion(tx *sql.Tx, manifest profilemigration.Manifest) err
 	return err
 }
 
-// addPaneRuntimeColumn gives desktop panes their terminal id ahead of migration 169, which the
-// conversion needs; panes from before terminal ids keep their session's id.
 func addPaneRuntimeColumn(tx *sql.Tx) error {
 	has, err := columnExists(tx, "desktop_panes", "runtime_id")
 	if err != nil || has {

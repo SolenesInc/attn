@@ -501,8 +501,6 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 	return nil
 }
 
-// answerArtifactNames names the artifacts of profileID the answer names, by id: those whose proposed answers the user
-// took and those they opened.
 func (d *Daemon) answerArtifactNames(profileID string, msg *protocol.AskAnswerMessage) map[string]string {
 	named := slices.Clone(msg.ArtifactsSeen)
 	for _, answer := range msg.Answers {

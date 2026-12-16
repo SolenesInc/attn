@@ -24,9 +24,6 @@ import (
 	"github.com/victorarias/attn/internal/views"
 )
 
-// viewFollows watches each folder that kept views follow, once however many
-// views in however many profiles follow it, and holds why the folder's files
-// were last refused as a view's next version.
 type viewFollows struct {
 	mu       sync.Mutex
 	watchers map[string]*notebook.Watcher
@@ -35,8 +32,6 @@ type viewFollows struct {
 	dirty    map[string]bool
 }
 
-// startViewFollows watches the folders kept views follow, and saves what
-// changed in them while the daemon was not watching.
 func (d *Daemon) startViewFollows() {
 	followed, err := d.store.FollowedViews()
 	if err != nil {
@@ -107,7 +102,6 @@ func (d *Daemon) rewatchFollowedFolder(ctx context.Context, folder string) error
 	return nil
 }
 
-// unwatchUnfollowedFolders stops watching each folder no kept view follows.
 func (d *Daemon) unwatchUnfollowedFolders() {
 	follows := &d.viewFollows
 	follows.mu.Lock()
@@ -215,10 +209,6 @@ func (d *Daemon) reloadFollowedLogged(ctx context.Context, view store.KeptView) 
 	}
 }
 
-// reloadFollowed saves the files of the folder view follows as its next
-// version when they differ from its newest, and answers its newest version
-// and whether this saved it. A folder with problems is refused, and the
-// view's tiles show why beside its last good version.
 func (d *Daemon) reloadFollowed(ctx context.Context, view store.KeptView) (int, bool, error) {
 	defer pausepoint.At(pausepoint.ViewFollowReloadDone)
 	key := keptViewKey{profileID: view.ProfileID, name: view.Name}
@@ -270,8 +260,6 @@ func (d *Daemon) reloadFollowed(ctx context.Context, view store.KeptView) (int, 
 	}
 }
 
-// followedFiles is the next version the folder's files make, or the
-// refusal that says what to fix.
 func (d *Daemon) followedFiles(ctx context.Context, folder string) (views.Files, error) {
 	info, err := os.Stat(folder)
 	if err != nil {
@@ -363,8 +351,6 @@ func (d *Daemon) noteFollowRefusalIfFollowing(key keptViewKey, expectedFollows s
 	return now, true, nil
 }
 
-// noteFollowRefusal holds why the folder a view follows was refused, or
-// that it no longer is, and redraws the view's tiles when that changed.
 func (d *Daemon) noteFollowRefusal(key keptViewKey, err error) {
 	why := followRefusalReason(err)
 	follows := &d.viewFollows
@@ -394,8 +380,6 @@ func (d *Daemon) forgetProfileFollowRefusals(profileID string) {
 	follows.mu.Unlock()
 }
 
-// withFollowRefusal adds to the view kept as key why the folder it follows
-// was last refused, so its tile says it shows its last good version.
 func (d *Daemon) withFollowRefusal(view *protocol.ViewDocument, key keptViewKey) *protocol.ViewDocument {
 	if view == nil || key.name == "" {
 		return view
@@ -415,8 +399,6 @@ func (d *Daemon) withFollowRefusal(view *protocol.ViewDocument, key keptViewKey)
 	return &shown
 }
 
-// followedFolder is the folder on the home's machine that the caller's path
-// names, the folder itself or its view file.
 func (d *Daemon) followedFolder(ctx context.Context, c command.Caller, value string) (string, error) {
 	if callerHost(ctx) != "" {
 		return "", command.Refuse(command.CodeNotHome, "a view follows a folder on the home's machine, and this session runs on another machine")
@@ -565,7 +547,6 @@ func (d *Daemon) runViewRename(ctx context.Context, c command.Caller, a command.
 	return protocol.ViewRenameResult{View: a.Name, From: named.name, Version: version}, nil
 }
 
-// viewStoreSets is the sets of the stores the kept view owns.
 func (d *Daemon) viewStoreSets(view store.KeptView) ([]string, error) {
 	collections, err := d.store.ListDocumentCollections()
 	if err != nil {
@@ -581,8 +562,6 @@ func (d *Daemon) viewStoreSets(view store.KeptView) ([]string, error) {
 	return sets, nil
 }
 
-// renameViewTiles makes each tile of the profile's desktops that shows the
-// view from show it as to, where it is.
 func (d *Daemon) renameViewTiles(profileID, from, to string) error {
 	shown, err := d.viewShownOn(profileID, from)
 	if err != nil {

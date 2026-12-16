@@ -21,14 +21,13 @@ import (
 )
 
 type AgentLaunch struct {
-	Context          hooks.Launch
-	AwarenessDirs    []string
-	InitialPrompt    string
-	Lifetime         harness.Lifetime
-	PreviousLifetime harness.Lifetime
-	Profile          string
-	Owner            string
-	// Kind is the kind of session the launch runs.
+	Context              hooks.Launch
+	AwarenessDirs        []string
+	InitialPrompt        string
+	Lifetime             harness.Lifetime
+	PreviousLifetime     harness.Lifetime
+	Profile              string
+	Owner                string
 	Kind                 harness.Kind
 	Monitor              sessionmonitor.Launch
 	InstallWorkflowSkill bool

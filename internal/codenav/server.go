@@ -31,7 +31,6 @@ const (
 // stderrTailBytes keeps the end of a server's stderr for the reason it failed.
 const stderrTailBytes = 4 << 10
 
-// Key names one language server: a language in a workspace folder.
 type Key struct {
 	Folder   string
 	Language string
@@ -39,11 +38,10 @@ type Key struct {
 
 func (k Key) String() string { return k.Language + " in " + k.Folder }
 
-// Location is one place a server answered with.
 type Location struct {
 	Path      string
-	Line      int // 1-based
-	Character int // UTF-16 code units, 0-based
+	Line      int
+	Character int
 	EndLine   int
 	EndChar   int
 }
@@ -79,8 +77,6 @@ type openFile struct {
 	sum     [sha256.Size]byte
 }
 
-// Worktree is what a workspace folder holds against its commit: the files that
-// differ from it, and the files that differ between an earlier commit and it.
 type Worktree struct {
 	Head  string
 	Dirty []string
@@ -134,8 +130,6 @@ func uriPath(uri string) string {
 	return filepath.FromSlash(parsed.Path)
 }
 
-// startServer launches the program and begins the LSP handshake; the answer
-// comes later, through the state.
 func startServer(key Key, def Definition, program, reapDir string, worktree func(context.Context, string, string) (Worktree, error), now func() time.Time, changed func()) (*server, error) {
 	cmd := exec.Command(program, def.Command[1:]...)
 	cmd.Dir = key.Folder
@@ -278,8 +272,6 @@ func (s *server) heard(method string, params json.RawMessage) {
 	}
 }
 
-// settleLocked derives the state from the handshake and the work the server
-// reports: it is starting while it loads, and ready once nothing is in progress.
 func (s *server) settleLocked() {
 	if s.state == StateFailed {
 		return
@@ -350,8 +342,6 @@ func (s *server) stop() {
 	<-s.exited
 }
 
-// awaitReady waits for the handshake: a request made while the server loads
-// is held until it can answer (F8).
 func (s *server) awaitReady(ctx context.Context) error {
 	select {
 	case <-s.ready:
@@ -364,7 +354,6 @@ func (s *server) awaitReady(ctx context.Context) error {
 	}
 }
 
-// open tells the server the file's text as it is on disk now.
 func (s *server) open(path string) error {
 	text, err := os.ReadFile(path)
 	if err != nil {
@@ -392,9 +381,6 @@ func (s *server) open(path string) error {
 	})
 }
 
-// catchUp tells the server about each file that changed on disk since it
-// last looked, because a server rereads only what it is told changed: an open
-// document gets its new text, any other file a change event.
 func (s *server) catchUp(ctx context.Context) error {
 	s.diskMu.Lock()
 	defer s.diskMu.Unlock()
@@ -434,9 +420,6 @@ func (s *server) catchUp(ctx context.Context) error {
 	return s.conn.notify("workspace/didChangeWatchedFiles", map[string]any{"changes": events})
 }
 
-// diskChanges reads the folder's commit and dirty files and names the files
-// that changed since the last read: those the commit moved, and dirty files
-// that are new, edited again, or no longer dirty.
 func (s *server) diskChanges(ctx context.Context) ([]string, error) {
 	now, err := s.worktree(ctx, s.key.Folder, s.head)
 	if err != nil {
@@ -532,7 +515,6 @@ func (s *server) hover(ctx context.Context, path string, line, character int) (s
 	return hoverText(answer.Contents), nil
 }
 
-// hoverText flattens the three shapes LSP allows for hover contents.
 func hoverText(raw json.RawMessage) string {
 	var markup struct {
 		Value string `json:"value"`

@@ -104,8 +104,6 @@ func truncateDelegationName(name string) string {
 	return strings.TrimRight(string(runes[:maxSessionNameRunes]), "-_. \t")
 }
 
-// delegationHarness is the harness and kind a delegation launches: the harness it names, else its caller's; the kind
-// it names, else its caller's with the caller's harness, else terminal.
 func delegationHarness(source *protocol.Session, agent *string, kind *protocol.SessionKind) (string, harness.Kind) {
 	named, asked := harnessID(protocol.Deref(agent)), protocol.Deref(kind)
 	if named == "" && source != nil && harnessID(source.Agent) != protocol.AgentShellValue {

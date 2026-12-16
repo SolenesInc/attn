@@ -33,13 +33,10 @@ type Edit struct {
 	Reviewed bool      `json:"reviewed,omitempty"`
 }
 
-// ByUser is the author of the user's own typing, which makes no edit: text no span covers is the
-// user's.
 func ByUser() Edit {
 	return Edit{Author: Author{Kind: AuthorUser}}
 }
 
-// HoldsUserText answers whether any byte of [start, end) is the user's: covered by no span.
 func (f Fragment) HoldsUserText(start, end int) bool {
 	covered := start
 	for _, s := range f.Spans {
@@ -72,7 +69,6 @@ type Span struct {
 	Edit  string `json:"edit"`
 }
 
-// Tombstone is a zero-width mark where an edit removed text. Marks at one offset keep their order.
 type Tombstone struct {
 	At      int      `json:"at"`
 	Edit    string   `json:"edit"`
@@ -97,8 +93,6 @@ func NewDocument(text string) *Document {
 	return &Document{Fragment: Fragment{Text: text}}
 }
 
-// Apply applies op's splices in order, each at offsets in the text the splice before it left. It
-// changes nothing when any splice does not fit.
 func (d *Document) Apply(op Op, by Edit) error {
 	if !by.byUser() {
 		if by.ID == "" {
@@ -148,9 +142,6 @@ func (d *Document) Apply(op Op, by Edit) error {
 	return nil
 }
 
-// Revert takes an unreviewed edit out wherever it is, inside removed text too: its text goes and
-// its removed text comes back with its authors. It answers the splices that changed the text, in
-// order, for transforming concurrent ops.
 func (d *Document) Revert(id string) ([]Splice, error) {
 	e, ok := d.Edits[id]
 	if !ok {
@@ -167,7 +158,6 @@ func (d *Document) Revert(id string) ([]Splice, error) {
 	return splices, nil
 }
 
-// Review marks an edit reviewed and forgets the text it removed; its spans stay.
 func (d *Document) Review(id string) error {
 	e, ok := d.Edits[id]
 	if !ok {

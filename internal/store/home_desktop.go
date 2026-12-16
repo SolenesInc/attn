@@ -9,7 +9,6 @@ import (
 	"github.com/victorarias/attn/internal/rankkey"
 )
 
-// ListHomeDesktop says whether the profiles' lists of desktops hold their Home desktop, as views_enabled does.
 func (s *Store) ListHomeDesktop(listed bool) {
 	s.homeListed.Store(listed)
 }
@@ -64,7 +63,6 @@ func loadDesktopKind(q queryer, desktop *profiles.Desktop) error {
 	return q.QueryRow(`SELECT kind FROM desktops WHERE id = ?`, desktop.ID).Scan(&desktop.Kind)
 }
 
-// desktopKindsStored is false on a database before the migration that gave desktops their kind.
 func desktopKindsStored(q queryer) (bool, error) {
 	var stored bool
 	err := q.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('desktops') WHERE name = 'kind')`).Scan(&stored)
@@ -101,7 +99,6 @@ func homeTreeJSON() (string, error) {
 	return layouttree.EncodeLayout(profiles.HomeTree())
 }
 
-// HomeDesktop is the profile's Home desktop, listed or not.
 func (s *Store) HomeDesktop(profileID string) (profiles.Desktop, error) {
 	var desktop profiles.Desktop
 	err := s.profilesTx(func(tx *sql.Tx, _ string) error {
@@ -121,7 +118,6 @@ func (s *Store) HomeDesktop(profileID string) (profiles.Desktop, error) {
 
 const homeUnlisted = "Home is a desktop only while the experimental setting views_enabled is on"
 
-// unlistedHome reports whether desktop is a Home that no list holds now: nothing lands on it or shows it.
 func (s *Store) unlistedHome(desktop profiles.Desktop) bool {
 	return desktop.Kind == profiles.DesktopKindHome && !s.homeListed.Load()
 }
@@ -133,7 +129,6 @@ func refuseHomeDesktop(desktop profiles.Desktop, refusal string) error {
 	return nil
 }
 
-// ResetHomeDesktop puts the profile's Home back at the top of its desktops, its views where HomeTree places them and its other tiles after them.
 func (s *Store) ResetHomeDesktop(profileID string) ([]profiles.Desktop, error) {
 	home, err := s.HomeDesktop(profileID)
 	if err != nil {

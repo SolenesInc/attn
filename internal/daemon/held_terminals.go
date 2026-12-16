@@ -62,8 +62,6 @@ func (d *Daemon) endHeldShell(binding store.TerminalBinding, reason string) erro
 	return nil
 }
 
-// abandonHeldShell ends a held shell that no later settle will reach. On a machine the home cannot reach, it closes
-// the record alone, as removing that machine does, and the machine's next copy of the home prunes the runtime.
 func (d *Daemon) abandonHeldShell(binding store.TerminalBinding, reason string) error {
 	if d.unreachableSessionHost(binding.SessionID) == "" {
 		return d.endHeldShell(binding, reason)
@@ -75,8 +73,6 @@ func (d *Daemon) abandonHeldShell(binding store.TerminalBinding, reason string) 
 	return err
 }
 
-// terminalHolder is what holds a terminal in place of a pane: an open ask, a failed check of a home move to the
-// terminal's machine, or a chat sign-in on the terminal's machine.
 type terminalHolder struct {
 	ask        string
 	moveCheck  string
@@ -108,8 +104,6 @@ func (d *Daemon) heldInPlaceOfPanes(sessionID protocol.SessionID) bool {
 	return len(terminals) > 0
 }
 
-// settleMoveCheckTerminals ends the shells that a check of a move to machine holds once a check run of that machine
-// finds the check passing or no longer applicable.
 func (d *Daemon) settleMoveCheckTerminals(machine string, checks []protocol.HomeMoveCheck) {
 	held, err := d.store.TerminalsOfMoveChecks(machine)
 	if err != nil {
@@ -133,8 +127,6 @@ func (d *Daemon) settleMoveCheckTerminals(machine string, checks []protocol.Home
 	}
 }
 
-// endMoveCheckTerminals ends the shells that move checks hold on every machine as a move to machine starts, which
-// leaves no other move pending.
 func (d *Daemon) endMoveCheckTerminals(machine string) {
 	held, err := d.store.TerminalsOfAllMoveChecks()
 	if err != nil {

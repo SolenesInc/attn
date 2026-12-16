@@ -189,7 +189,6 @@ var Formats = []Named{
 	{Name: "ago", Doc: "an instant, drawn as how long ago it was, such as 4m ago, or how long until it comes, such as in 2h"},
 }
 
-// DataSet is one of attn's data sets, with the fields its values hold.
 type DataSet struct {
 	Name   string
 	Doc    string
@@ -210,8 +209,6 @@ var StoreTypes = []Named{
 	{Name: "yes-no", Doc: "yes or no"},
 }
 
-// Runner is the side of attn that runs one of its view commands: the home
-// daemon, or the app window the control is in.
 type Runner int
 
 const (
@@ -219,7 +216,6 @@ const (
 	RunsInApp
 )
 
-// Reveal is when a row shows one of its controls.
 type Reveal int
 
 const (
@@ -227,13 +223,6 @@ const (
 	ShowsAlways
 )
 
-// Command is one of attn's view commands. Each owns what its control does:
-// who runs it, what its control says when not its name, the glyph a row's
-// control draws instead of words and the words it adds, the question it asks
-// first, when a row shows it, the key that runs it on the highlighted row,
-// whether it is a switch, and whether the view's header draws it as its glyph
-// alone. A control shows
-// only where the values around it list the command in their `commands`.
 type Command struct {
 	Name        string
 	Doc         string
@@ -269,7 +258,6 @@ var Commands = []Command{
 	{Name: "dismiss-whats-new", Doc: "hides the line about what is new in attn until the next release", Runs: RunsAtHome, Label: "Dismiss what's new", Glyph: "times", Reveal: ShowsAlways},
 }
 
-// FindCommand is attn's view command name, when it is one.
 func FindCommand(name string) (Command, bool) {
 	for _, command := range Commands {
 		if command.Name == name {

@@ -189,7 +189,6 @@ func (w *Watcher) handleEvent(ev treeEvent, pending map[string]struct{}) {
 		for _, rel := range files {
 			pending[rel] = struct{}{}
 		}
-		// A rescan still invalidates the root after its last file disappears.
 		if ev.Rescan && filepath.Clean(ev.Path) == w.root {
 			pending["."] = struct{}{}
 		}

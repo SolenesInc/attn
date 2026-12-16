@@ -116,15 +116,12 @@ func (m *Model) BreakCompacts(broken bool) {
 	m.breakCompacts = broken
 }
 
-// RefuseAfter makes the API refuse, with an invalid request error, every turn request whose newest text holds prompt.
-// An empty prompt ends that.
 func (m *Model) RefuseAfter(prompt string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.refuses = prompt
 }
 
-// MeetGoal makes Claude's goal evaluator answer that the goal is met. Until then it answers GoalUnmetReason.
 func (m *Model) MeetGoal() {
 	m.mu.Lock()
 	defer m.mu.Unlock()

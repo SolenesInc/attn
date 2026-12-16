@@ -25,24 +25,14 @@ type Checked struct {
 	Language int
 	Parts    []protocol.ViewPart
 	Problems []protocol.ViewProblem
-	// Script is the file the view's script part names, whether or not it
-	// could be read, so a change to it reaches the tile.
-	Script string
+	Script   string
 }
 
-// Scripts reads a tile script by its path in the view's folder.
 type Scripts func(file string) ([]byte, error)
 
-// Folder is what Check sees of the view's folder. A caller that reads only the
-// parts passes the zero Folder.
 type Folder struct {
-	// Stranded says whether program, named without a slash, is a file in the
-	// folder that the machine running the view's commands does not find on its
-	// PATH, so the command cannot start. It is nil where that PATH is unknown.
 	Stranded func(program string) bool
-	// Scripts is nil while scripted tiles are off, and Check then refuses
-	// the script part.
-	Scripts Scripts
+	Scripts  Scripts
 }
 
 // MaxScriptBytes bounds a tile script, which reaches the app inside the view's
@@ -344,8 +334,6 @@ func (c *checker) part(b document.Block, line int, sc *shape, top bool, answers 
 	return c.finish(result, part, payload, mark)
 }
 
-// script reads the tile script the script part names into its payload. A view
-// runs one script, so a second script part is a problem.
 func (c *checker) script(line int, payload out) {
 	if c.scriptLine != 0 {
 		c.report(line, "Keep one \":::script\" part, and draw the whole tile from its script.", "the view already runs the script of line %d, and a view runs one", c.scriptLine)
@@ -369,9 +357,6 @@ func (c *checker) script(line int, payload out) {
 	}
 }
 
-// drawnBesideScript reports each part that draws beside the view's script,
-// which fills the tile alone, and leaves out the title the view may begin
-// with, which names the tile and draws nothing.
 func (c *checker) drawnBesideScript(parts []out) []out {
 	if c.scriptLine == 0 {
 		return parts
@@ -640,8 +625,6 @@ func count(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-// stranded reports a program named without a slash that PATH does not hold
-// and the view's folder does: the command looks only on PATH, so it cannot start.
 func (c *checker) stranded(line int, runner, program string) {
 	if strings.Contains(program, "/") || c.folder.Stranded == nil || !c.folder.Stranded(program) {
 		return

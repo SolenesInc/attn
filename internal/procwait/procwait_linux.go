@@ -7,7 +7,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Exited reports whether process pid exits within timeout, whoever its parent is.
 func Exited(pid int, timeout time.Duration) (bool, error) {
 	fd, err := unix.PidfdOpen(pid, 0)
 	if errors.Is(err, unix.ESRCH) {

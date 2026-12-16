@@ -59,7 +59,6 @@ func switching(s harness.SessionID, to harness.Choice) error {
 	return fmt.Errorf("chat %s is switching to %s: pick again once it has", s, displayName(to.Harness))
 }
 
-// switched is the row that marks a switch from one harness and model to another.
 func switched(from *chatlog.Model, to chatlog.Model) string {
 	text := author(harness.VoiceUser).Name + " switched "
 	if from != nil {
@@ -87,7 +86,6 @@ func displayName(id harness.ID) string {
 	return string(id)
 }
 
-// leavesFor is the pick a switch away from this harness waits on, or nil when the chat stays on it or waits for it.
 func (c *chat) leavesFor(head chatlog.Head) *harness.Choice {
 	if to := head.LeavingFor; to != nil && to.Harness != c.h.def.ID() {
 		return to
@@ -95,8 +93,6 @@ func (c *chat) leavesFor(head chatlog.Head) *harness.Choice {
 	return nil
 }
 
-// claim takes the chat for this harness, and goes on leaving it when a switch away from this harness waits. Inputs the
-// chat took meanwhile are sent.
 func (c *chat) claim(ctx context.Context) error {
 	stored, err := c.log.Stored(ctx)
 	if err != nil {
@@ -151,9 +147,6 @@ func (c *chat) notHeld(head chatlog.Head) error {
 	return fmt.Errorf("%s does not hold chat %s", c.h.def.Harness.DisplayName, c.id)
 }
 
-// holdLocked makes this harness the one that holds the chat, and stops an agent of another harness that held it,
-// unless another harness took the chat from this one. It answers whether this harness holds the chat. The caller holds
-// c.mu.
 func (c *chat) holdLocked(ctx context.Context, head chatlog.Head) (bool, error) {
 	if head.Harness == c.h.def.ID() {
 		return true, nil
@@ -170,8 +163,6 @@ func (c *chat) holdLocked(ctx context.Context, head chatlog.Head) (bool, error) 
 	return true, nil
 }
 
-// parkLocked parks this harness's session for the chat, which no agent of it runs, and reports Left. The caller holds
-// c.mu.
 func (c *chat) parkLocked(ctx context.Context) error {
 	left, to, err := c.log.Park(ctx, c.h.def.ID())
 	if err != nil || to == nil {
@@ -184,7 +175,6 @@ func (c *chat) parkLocked(ctx context.Context) error {
 	return nil
 }
 
-// endJournal stops the agent whose journal mark names, if it runs, and removes its journal.
 func (c *chat) endJournal(ctx context.Context, mark string) {
 	incarnation, id, ok := acpconn.JournalOf(mark)
 	if !ok {

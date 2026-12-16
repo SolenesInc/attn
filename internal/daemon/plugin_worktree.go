@@ -110,8 +110,6 @@ func (d *Daemon) callWorktreeHook(ctx context.Context, handler pluginSurfaceHand
 	return nil
 }
 
-// runWorktreeHook runs one plugin's handler of a worktree hook surface. A launch fixes its hooks
-// when it starts, so a step that runs after a daemon restart waits for its plugin to connect again.
 func (d *Daemon) runWorktreeHook(ctx context.Context, plugin, surface string, params any) error {
 	handler, err := d.awaitSurfaceHandler(ctx, plugin, surface)
 	if err != nil {
@@ -120,8 +118,6 @@ func (d *Daemon) runWorktreeHook(ctx context.Context, plugin, surface string, pa
 	return d.callWorktreeHook(ctx, handler, surface, params)
 }
 
-// awaitSurfaceHandler answers plugin's handler of surface, waiting for the plugin to connect while
-// the daemon is still starting its plugins.
 func (d *Daemon) awaitSurfaceHandler(ctx context.Context, plugin, surface string) (pluginSurfaceHandler, error) {
 	for {
 		handler, ok, registered := d.ensurePluginRegistry().surfaceHandler(plugin, surface)
@@ -141,8 +137,6 @@ func (d *Daemon) awaitSurfaceHandler(ctx context.Context, plugin, surface string
 	}
 }
 
-// dispatchWorktreeCreateProvider answers the worktree the first provider that handles the request
-// made, and that provider's name; no name means none handled it.
 func (d *Daemon) dispatchWorktreeCreateProvider(ctx context.Context, mainRepo, branch, startingFrom, requestedPath string, acceptsEarlierWorktree bool) (string, string, string, error) {
 	providers := d.ensurePluginRegistry().handlersForSurface(worktreeCreateProviderSurface)
 	if len(providers) == 0 {
@@ -349,8 +343,6 @@ type worktreeRestoreResult struct {
 	Error  string `json:"error,omitempty"`
 }
 
-// setupOfNewWorktree names the plugins that set up a worktree attn makes now: the provider that made
-// it, if any, and every worktree.after_create hook, which runs on it next.
 func (d *Daemon) setupOfNewWorktree(provider string) store.WorktreeSetup {
 	setup := store.WorktreeSetup{Known: true}
 	if provider != "" {
@@ -364,8 +356,6 @@ func (d *Daemon) setupOfNewWorktree(provider string) store.WorktreeSetup {
 	return setup
 }
 
-// setupPluginsOf names the plugins whose setup a removal of wt must capture. For a worktree attn did
-// not record, that is every plugin installed that makes, sets up or deletes worktrees.
 func (d *Daemon) setupPluginsOf(wt *store.Worktree) store.WorktreeSetup {
 	if wt.Setup.Known {
 		return wt.Setup
@@ -382,8 +372,6 @@ func (d *Daemon) setupPluginsOf(wt *store.Worktree) store.WorktreeSetup {
 	return setup
 }
 
-// captureWorktreeSetup asks each plugin that set wt up what it needs to set it up again. Capture
-// only reads. A plugin attn recorded as setting wt up must answer; one it did not record may decline.
 func (d *Daemon) captureWorktreeSetup(ctx context.Context, wt *store.Worktree, plugins store.WorktreeSetup, tip string) ([]store.PluginSetup, *removalFailure) {
 	registry := d.ensurePluginRegistry()
 	params := worktreeSetupParams{MainRepo: wt.MainRepo, Path: wt.Path, Branch: wt.Branch, Tip: tip}
@@ -425,8 +413,6 @@ func (d *Daemon) captureWorktreeSetup(ctx context.Context, wt *store.Worktree, p
 	return captured, nil
 }
 
-// restoreWorktreeSetup replays each plugin's setup on a checkout put back from its saved generation,
-// in the order it was captured, waiting for a plugin that has not connected yet since attn started.
 func (d *Daemon) restoreWorktreeSetup(ctx context.Context, row store.SavedCheckout) error {
 	for _, setup := range row.Setup {
 		handler, err := d.awaitSurfaceHandler(ctx, setup.Plugin, worktreeRestoreSurface)
@@ -468,7 +454,6 @@ func (d *Daemon) restoreWorktreeSetup(ctx context.Context, row store.SavedChecko
 	return nil
 }
 
-// vouchedEntries are the ignored entries plugins said their restore makes again.
 func vouchedEntries(setups []store.PluginSetup) []git.Vouched {
 	var vouched []git.Vouched
 	for _, setup := range setups {
@@ -479,9 +464,6 @@ func vouchedEntries(setups []store.PluginSetup) []git.Vouched {
 	return vouched
 }
 
-// pinRebuildable accepts what a plugin said its restore makes again only for entries inside the
-// checkout reached without a link: a directory, or a file whose source outside the checkout holds
-// the same bytes now, which it pins by their sum.
 func pinRebuildable(root string, entries []worktreeRebuildable) ([]store.Rebuildable, error) {
 	pinned := make([]store.Rebuildable, 0, len(entries))
 	for _, entry := range entries {
@@ -526,9 +508,6 @@ func pinRebuildable(root string, entries []worktreeRebuildable) ([]store.Rebuild
 	return pinned, nil
 }
 
-// copiedFileBack checks that restore copied entry back from its source, which may hold other bytes
-// than when the worktree was saved, and says when it does. A source that is gone keeps the worktree
-// saved.
 func copiedFileBack(made string, entry store.Rebuildable) (changed string, err error) {
 	source, err := git.FileSum(entry.From)
 	switch {
@@ -550,7 +529,6 @@ func sourceChanged(entry store.Rebuildable) string {
 	return fmt.Sprintf("%s comes back with the current bytes of %s, which changed since the worktree was saved", entry.Path, entry.From)
 }
 
-// changedSources says which files a return of row copies from a source that changed since it was saved.
 func changedSources(row store.SavedCheckout) []string {
 	var changed []string
 	for _, setup := range row.Setup {

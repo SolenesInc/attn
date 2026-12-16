@@ -62,8 +62,6 @@ type Node struct {
 	Children    []Node      `json:"children,omitempty"`
 }
 
-// Tab is one tab of a browser tile. A tile with one tab stores no list, and its address is
-// TileParams alone.
 type Tab struct {
 	ID    string `json:"id"`
 	URL   string `json:"url"`
@@ -250,8 +248,6 @@ func Split(node Node, targetLeafID, newPaneID, splitID string, direction Directi
 	})
 }
 
-// SetSplitRatio locks split splitID at ratio, kept inside the collapse margin. A ratio of 0
-// clears the lock, and the split shares its chain again.
 func SetSplitRatio(node Node, splitID string, ratio float64) (Node, bool) {
 	const margin = 0.001
 	clears := ratio == 0
@@ -432,7 +428,6 @@ func UpdateTileParams(node Node, tileID, tileParams string) (Node, bool) {
 	return updateTile(node, tileID, func(tile *Node) { setTileParams(tile, tileParams) })
 }
 
-// setTileParams sets the tile's address, and a browser tile's shown tab goes there with it.
 func setTileParams(tile *Node, tileParams string) {
 	tile.TileParams = strings.TrimSpace(tileParams)
 	if tile.TabShown >= 0 && tile.TabShown < len(tile.Tabs) {
@@ -441,8 +436,6 @@ func setTileParams(tile *Node, tileParams string) {
 	}
 }
 
-// UpdateTileTabs gives a browser tile its tabs and shows the one at shown, whose address becomes
-// the tile's. One tab clears the list.
 func UpdateTileTabs(node Node, tileID string, tabs []Tab, shown int) (Node, bool) {
 	if shown < 0 || shown >= len(tabs) {
 		return node, false

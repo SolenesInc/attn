@@ -34,7 +34,6 @@ type ClientCapabilities struct {
 	Meta     *Meta                `json:"_meta,omitempty"`
 }
 
-// Meta is the vendor extensions attn declares or reads under _meta: JetBrains' AIR.
 type Meta struct {
 	JetBrains *JetBrains `json:"jetbrains,omitempty"`
 }
@@ -43,8 +42,6 @@ type JetBrains struct {
 	AIR *AIR `json:"air,omitempty"`
 }
 
-// AIR is JetBrains' AIR extension. A client declares it in initialize with its version and capabilities, and the agent
-// confirms it in its answer; claude-agent-acp 0.115.1 then states each model option's ReasoningEfforts.
 type AIR struct {
 	Version          int               `json:"version"`
 	Capabilities     []string          `json:"capabilities,omitzero"`
@@ -55,7 +52,6 @@ type ReasoningEfforts struct {
 	Values []string `json:"values"`
 }
 
-// AIR is the AIR extension m carries, or nil.
 func (m *Meta) AIR() *AIR {
 	if m == nil || m.JetBrains == nil {
 		return nil
@@ -63,8 +59,6 @@ func (m *Meta) AIR() *AIR {
 	return m.JetBrains.AIR
 }
 
-// AuthCapabilities: with Terminal, the client runs an agent's login in a terminal, so the agent lists its methods
-// of type terminal.
 type AuthCapabilities struct {
 	Terminal bool `json:"terminal"`
 }
@@ -106,7 +100,6 @@ type MCPCapabilities struct {
 	SSE  bool `json:"sse"`
 }
 
-// SessionCapabilities: a capability is stated by its key being present.
 type SessionCapabilities struct {
 	Resume       *json.RawMessage `json:"resume,omitempty"`
 	SystemPrompt *json.RawMessage `json:"systemPrompt,omitempty"`
@@ -153,7 +146,6 @@ type NewSessionParams struct {
 	Meta         map[string]any `json:"_meta,omitempty"`
 }
 
-// LoadSessionParams is also the params of session/resume.
 type LoadSessionParams struct {
 	SessionID    string         `json:"sessionId"`
 	Cwd          string         `json:"cwd"`
@@ -188,7 +180,6 @@ type NewSessionResult struct {
 	Modes         *SessionModes  `json:"modes,omitempty"`
 }
 
-// LoadSessionResult is also the result of session/resume.
 type LoadSessionResult struct {
 	ConfigOptions []ConfigOption `json:"configOptions"`
 	Modes         *SessionModes  `json:"modes,omitempty"`
@@ -314,7 +305,6 @@ const (
 	UpdateUsage             = "usage_update"
 )
 
-// SessionUpdate holds one session/update as sent. Decode turns it into the type its kind names.
 type SessionUpdate struct {
 	Kind string
 	raw  json.RawMessage
@@ -333,9 +323,6 @@ func (u *SessionUpdate) UnmarshalJSON(data []byte) error {
 
 func (u SessionUpdate) MarshalJSON() ([]byte, error) { return u.raw, nil }
 
-// Decode returns *ContentChunk, *ToolCall (for tool_call and tool_call_update), *Plan, *UsageUpdate,
-// *SessionInfoUpdate, *ConfigOptionUpdate, *CurrentModeUpdate or *AvailableCommandsUpdate. It returns nil for a
-// kind attn does not know.
 func (u SessionUpdate) Decode() (any, error) {
 	var v any
 	switch u.Kind {
@@ -364,7 +351,6 @@ func (u SessionUpdate) Decode() (any, error) {
 	return v, nil
 }
 
-// ContentChunk is a piece of a user's, the agent's or the agent's reasoning message. agy sends no MessageID.
 type ContentChunk struct {
 	Content   ContentBlock `json:"content"`
 	MessageID string       `json:"messageId,omitempty"`
@@ -388,7 +374,6 @@ const (
 	ToolFailed     = "failed"
 )
 
-// ToolCall is a tool_call, or a tool_call_update that sets only the fields it sends.
 type ToolCall struct {
 	ToolCallID string            `json:"toolCallId"`
 	Title      *string           `json:"title,omitempty"`
@@ -401,8 +386,6 @@ type ToolCall struct {
 	Meta       json.RawMessage   `json:"_meta,omitempty"`
 }
 
-// BackgroundTask is the task a call left running when it returned, as Claude's tool_call_update names it in
-// "_meta.claudeCode.toolResponse.backgroundTaskId", and empty for any other call.
 func (t ToolCall) BackgroundTask() string {
 	var meta struct {
 		ClaudeCode struct {
@@ -441,9 +424,6 @@ type PlanEntry struct {
 	Status   string `json:"status"`
 }
 
-// UsageUpdate: the context window used and its size. On Claude, the update that closes a turn, or work the agent
-// started by itself, carries the cost of the conversation so far, across its turns and resumes, and an update amid
-// one carries none (F20).
 type UsageUpdate struct {
 	Used int64           `json:"used"`
 	Size int64           `json:"size"`
@@ -451,7 +431,6 @@ type UsageUpdate struct {
 	Meta json.RawMessage `json:"_meta,omitempty"`
 }
 
-// Model is the model that spent the usage, where the agent names it in Meta, else "".
 func (u UsageUpdate) Model() string {
 	var meta struct {
 		Model string `json:"_claude/model"`
@@ -514,7 +493,6 @@ type RequestPermissionResult struct {
 	Outcome PermissionOutcome `json:"outcome"`
 }
 
-// PermissionOutcome is "selected" with an OptionID, or "cancelled".
 type PermissionOutcome struct {
 	Outcome  string `json:"outcome"`
 	OptionID string `json:"optionId,omitempty"`

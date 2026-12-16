@@ -334,7 +334,6 @@ func (d *Daemon) forgetConversation(id string, unlinkCrewLetters bool) (*protoco
 			}
 			result.UnlinkedCrewLetters = append(result.UnlinkedCrewLetters, letter)
 		}
-		// Commit the deletion before unlinking; the keep job removes leftovers after a crash.
 		if err := d.store.ForgetKeptConversation(key.agent, key.resumeID, time.Now()); err != nil {
 			return err
 		}

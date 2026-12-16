@@ -69,8 +69,6 @@ func (repo repository) local(path string) (string, error) {
 	return filepath.Join(repo.root, filepath.FromSlash(path)), nil
 }
 
-// File is the whole file at path, relative to the review's repository, as it
-// is now, with the lines removed since base drawn in.
 func File(ctx context.Context, client *git.Client, text, path string) (protocol.ReviewFileResultMessage, error) {
 	repo, err := openRepository(ctx, client, text)
 	if err != nil {
@@ -115,8 +113,6 @@ func File(ctx context.Context, client *git.Client, text, path string) (protocol.
 	return answer, nil
 }
 
-// OutsideFile is a file outside the review's repository that a navigation
-// answer named, such as the standard library: its lines now, with no change.
 func OutsideFile(path string) (protocol.ReviewFileResultMessage, error) {
 	now, hash, gone, err := readNow(path)
 	if err != nil {
@@ -135,8 +131,6 @@ func OutsideFile(path string) (protocol.ReviewFileResultMessage, error) {
 	return answer, nil
 }
 
-// headLines are the file's lines in the snapshot the review presents, or
-// none when the file is not in it.
 func (repo repository) headLines(ctx context.Context, client *git.Client, path string) []string {
 	if repo.head == "" {
 		return nil
@@ -152,8 +146,6 @@ func (repo repository) headLines(ctx context.Context, client *git.Client, path s
 	return lines
 }
 
-// baseLines are the file's lines at base, following a rename between base
-// and the review's head. A file that is new since base has none.
 func (repo repository) baseLines(ctx context.Context, client *git.Client, path string) ([]string, error) {
 	renames, err := basePaths(ctx, client, repo.root, repo.base, repo.head)
 	if err != nil {
@@ -174,8 +166,6 @@ func (repo repository) baseLines(ctx context.Context, client *git.Client, path s
 	return lines, nil
 }
 
-// Search finds files of the review's repository whose path holds query, and
-// lines that hold it as text, ignoring case.
 func Search(ctx context.Context, client *git.Client, text, query string) (protocol.ReviewSearchResultMessage, error) {
 	repo, err := openRepository(ctx, client, text)
 	if err != nil {
@@ -215,8 +205,6 @@ func Search(ctx context.Context, client *git.Client, text, query string) (protoc
 	return answer, nil
 }
 
-// filesNamed puts paths whose file name holds query before paths that hold it
-// only in a directory, each group in path order.
 func filesNamed(files []string, query string) []string {
 	query = strings.ToLower(query)
 	var byName, byDirectory []string
@@ -234,10 +222,6 @@ func filesNamed(files []string, query string) []string {
 	return append(append([]string{}, byName...), byDirectory...)
 }
 
-// Edit replaces the lines from..to of a file of the review's repository, as it
-// is now, with text, while the file still has the hash the text was edited
-// against. A file that changed since is left untouched and reported as a
-// conflict. storeFor gives the one store that writes the files under a root.
 func Edit(text string, edit protocol.ReviewEditMessage, storeFor func(root string) *fsdoc.Store) (protocol.ReviewEditResultMessage, error) {
 	root, ok := parse(text).meta.get("repository")
 	if !ok || !filepath.IsAbs(root.value) {
