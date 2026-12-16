@@ -389,8 +389,11 @@ func TestAHeldAnnotationSurvivesClaudeExitingWhileItIsTyped(t *testing.T) {
 	delivered(t, app, session, "check the rounding")
 	modEvent(t, run, fakeagent.ModEventHeld, "check the rounding")
 
+	placing := w.PauseAt(pausepoint.SessionInputPlacing)
 	pasteGap := w.PauseAt(pausepoint.SessionInputPasteGap)
 	run.ModEsc()
+	placing.Await()
+	placing.Release()
 	pasteGap.Await()
 	run.Exit(1)
 	pasteGap.Release()
