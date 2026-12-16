@@ -1,0 +1,1 @@
+Claude chats keep each model's own efforts when the Default model states none. claude-agent-acp leaves Default's efforts off when it cannot find the model Default runs, and attn then offered no efforts for any other Claude model; now Default keeps the efforts it offers and every other model keeps the ones the agent states.
