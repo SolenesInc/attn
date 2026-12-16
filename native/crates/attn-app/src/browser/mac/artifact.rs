@@ -322,7 +322,7 @@ pub(super) fn decide(
     let to_id = id_of(&to);
     let from_id = text_of(unsafe { web.URL() }).and_then(|from| id_of(&from));
     let asked = (web.downcast_ref::<PageView>())
-        .and_then(|web| ASKED.with_borrow(|asked| asked.get(web.ivars()).cloned()));
+        .and_then(|web| ASKED.with_borrow(|asked| asked.get(&web.ivars().page).cloned()));
     let own = to_id.is_some() && (to_id == from_id || to_id == asked);
     if main && own {
         return Some(WKNavigationActionPolicy::Allow);
