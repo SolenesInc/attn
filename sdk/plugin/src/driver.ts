@@ -167,6 +167,8 @@ export type DriverPromises = {
   modelPin?: boolean;
   /** `spawn` and `resume` honor `effort`. */
   effortPin?: boolean;
+  /** Each model has efforts of its own, so attn sends no effort for a launch that names no model. */
+  modelEfforts?: boolean;
   /** `spawn` and `resume` honor `instructions`. */
   launchInstructions?: boolean;
   /** `spawn` and `resume` give the harness `agent_tools`. */
@@ -231,6 +233,7 @@ export function driverCapabilities(definition: DriverDefinition): Record<string,
     initial_prompt: !!definition.initialPrompt,
     model_pin: !!definition.modelPin,
     effort_pin: !!definition.effortPin,
+    model_efforts: !!definition.modelEfforts,
     launch_instructions: !!definition.launchInstructions,
     agent_tools: !!definition.agentTools,
     state_reporting: !!definition.stateReporting,

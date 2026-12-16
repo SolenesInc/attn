@@ -86,6 +86,7 @@ func (h Harness) Facts() harness.AdapterFacts {
 			LaunchInstructions: declared["launch_instructions"],
 			ModelPin:           declared["model_pin"],
 			EffortPin:          declared["effort_pin"],
+			ModelEfforts:       declared["model_efforts"],
 		},
 		Signals:        signals(h.reg),
 		Recovery:       harness.ByTerminal,

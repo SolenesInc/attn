@@ -17,7 +17,7 @@ import (
 //
 //	say <text>        answers text
 //	hold              answers once the test releases it (the TUI's release), unless interrupted
-//	ask <command>     asks to run command and waits for the reply
+//	ask <command>     asks to run command and waits for the reply, or runs it when the conversation's rules allow it
 //	asks <a>|<b>      asks to run each command at once and waits for every reply
 //	mcp <tool> [json] calls tool of the attn MCP server in the server's config, naming the conversation in _meta
 //	run <command>     runs command in a shell whose OPENCODE_SESSION_ID names the conversation
@@ -216,6 +216,10 @@ func (s *openCodeServer) step(id string, run *openCodeRun, text string) (string,
 		}
 		reply = "held"
 	case "ask", "asks":
+		if s.allowed(id, "shell") {
+			reply = "allowed: " + arg
+			break
+		}
 		var asks []*openCodeAsk
 		for _, command := range strings.Split(arg, "|") {
 			asks = append(asks, &openCodeAsk{ID: s.live.id("per"), SessionID: id, Action: "shell", Resources: []string{strings.TrimSpace(command)}})
@@ -227,7 +231,7 @@ func (s *openCodeServer) step(id string, run *openCodeRun, text string) (string,
 		reply = strings.Join(answers, ", ") + ": " + arg
 	case "child":
 		child := s.live.id("ses")
-		s.db.Sessions[child] = &OpenCodeSession{ID: child, ParentID: id, Model: s.db.Sessions[id].Model, Metadata: map[string]string{}}
+		s.db.Sessions[child] = &OpenCodeSession{ID: child, ParentID: id, Model: s.db.Sessions[id].Model, Permissions: s.db.Sessions[id].Permissions, Metadata: map[string]string{}}
 		s.publish("session.created", map[string]string{"sessionID": child, "parentID": id})
 		s.publish("session.execution.started", map[string]string{"sessionID": child})
 		outcome, failure := s.step(child, run, arg)
@@ -272,6 +276,19 @@ func (s *openCodeServer) step(id string, run *openCodeRun, text string) (string,
 	s.publish("session.text.ended", map[string]any{"sessionID": id, "assistantMessageID": assistant, "ordinal": 0, "text": reply})
 	s.db.Sessions[id].Messages = append(s.db.Sessions[id].Messages, OpenCodeMessage{ID: assistant, Type: "assistant", Text: reply, Created: s.live.now()})
 	return "succeeded", nil
+}
+
+// allowed says whether conversation id's own permission rules allow action on every resource without asking: the last
+// rule whose action matches, as OpenCode reads them.
+func (s *openCodeServer) allowed(id, action string) bool {
+	var rules []struct{ Action, Resource, Effect string }
+	_ = json.Unmarshal(s.db.Sessions[id].Permissions, &rules)
+	for _, rule := range slices.Backward(rules) {
+		if rule.Action == "*" || rule.Action == action {
+			return rule.Resource == "*" && rule.Effect == "allow"
+		}
+	}
+	return false
 }
 
 func (s *openCodeServer) unlocked(do func() string) string {

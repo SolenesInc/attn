@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -55,10 +56,12 @@ func Facts() harness.AdapterFacts {
 	return harness.AdapterFacts{
 		Options: harness.Options{
 			Resume:             true,
+			Yolo:               true,
 			InitialPrompt:      true,
 			LaunchInstructions: true,
 			ModelPin:           true,
 			EffortPin:          true,
+			ModelEfforts:       true,
 		},
 		Executable:     harness.Executable{Default: "opencode", Env: executableEnv},
 		ModelDiscovery: true,
@@ -88,11 +91,11 @@ func (a adapter) Models(ctx context.Context, profile string) (harness.Models, er
 	if profile == "" {
 		profile = machineScope
 	}
+	defer a.r.hold(profile)()
 	at, err := a.r.ensure(ctx, profile, "", "")
 	if err != nil {
 		return harness.Models{}, err
 	}
-	defer a.r.idleSoon(profile)
 	return listModels(ctx, at)
 }
 
@@ -103,7 +106,7 @@ func listModels(ctx context.Context, at endpoint) (harness.Models, error) {
 	}
 	models := make([]protocol.HarnessModel, 0, len(listed))
 	for _, m := range listed {
-		model := protocol.HarnessModel{Harness: ID, ID: m.ProviderID + "/" + m.ID, Name: m.Name, Provider: m.ProviderID, Family: protocol.Ptr(m.Family), EffortSupport: protocol.ModelCapabilitySupportUnsupported, Access: protocol.ModelCapabilitySupportUnknown}
+		model := protocol.HarnessModel{Harness: ID, ID: m.ProviderID + "/" + m.ID, Name: m.Name, Provider: m.ProviderID, Family: protocol.Ptr(m.ID), EffortSupport: protocol.ModelCapabilitySupportUnsupported, Access: protocol.ModelCapabilitySupportUnknown}
 		for _, v := range m.Variants {
 			model.EffortLevels = append(model.EffortLevels, v.ID)
 		}
@@ -182,14 +185,22 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 		if errors.Is(err, errNotFound) {
 			return "", missing(req.Conversation, req.Profile)
 		}
-		return info.ID, err
+		if err != nil {
+			return "", err
+		}
+		if slices.Equal(info.Permissions, everything("allow")) != req.Options.Yolo {
+			if err := at.setPermissions(ctx, info.ID, approvals(req.Options)); err != nil {
+				return "", fmt.Errorf("set the OpenCode conversation's approvals: %w", err)
+			}
+		}
+		return info.ID, nil
 	}
 	model, err := pinnedModel(req.Options.Model, req.Options.Effort)
 	if err != nil {
 		return "", err
 	}
 	id, dir := rootID(req), filepath.Clean(req.Dir)
-	created, err := at.createSession(ctx, createSession{ID: id, Location: location{Directory: dir}, Model: model, Metadata: map[string]string{"attn": string(req.Session)}})
+	created, err := at.createSession(ctx, createSession{ID: id, Location: location{Directory: dir}, Model: model, Metadata: map[string]string{"attn": string(req.Session)}, Permissions: approvals(req.Options)})
 	if err != nil {
 		return "", fmt.Errorf("create the OpenCode conversation: %w", err)
 	}
@@ -209,6 +220,15 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 		}
 	}
 	return id, nil
+}
+
+// approvals are a conversation's own permission rules for a launch: a yolo launch's allow everything without asking,
+// and its subagents inherit them; any other has none, so OpenCode asks as its configuration says.
+func approvals(o harness.LaunchOptions) []rule {
+	if o.Yolo {
+		return everything("allow")
+	}
+	return []rule{}
 }
 
 // instructionsID is the message that gives conversation id attn's instructions, which its history leaves out.

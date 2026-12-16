@@ -190,6 +190,11 @@ func renderTable(host *stubHost, columns []column) string {
 			plugin: "Declared (`effort_pin`)",
 		},
 		{
+			label:  "Efforts per model",
+			cell:   func(c column) string { return yesNo(c.adapter.Facts().Options.ModelEfforts) },
+			plugin: "Declared (`model_efforts`)",
+		},
+		{
 			label:  "Model discovery",
 			cell:   func(c column) string { return yesNo(c.adapter.Facts().ModelDiscovery) },
 			plugin: "Declared (`model_discovery`)",

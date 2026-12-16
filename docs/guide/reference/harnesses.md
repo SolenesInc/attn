@@ -10,17 +10,18 @@ Attn hosts coding agent CLIs as they are. Claude Code and Codex are built into A
 | Offered by default | Experimental (`chat_agents_enabled`) | Yes | Experimental (`chat_agents_enabled`) | Yes | Experimental (`chat_agents_enabled`) | Experimental (`opencode_terminal_enabled`) | Experimental (`chat_agents_enabled`) | Experimental (`chat_agents_enabled`) | While plugin is connected |
 | Executable setting | `agy_chat_executable` (`ATTN_AGY_CHAT_EXECUTABLE`, default `agy`) | `claude_terminal_executable` (`ATTN_CLAUDE_EXECUTABLE`, default `claude`) | `claude_chat_executable` (`ATTN_CLAUDE_CHAT_EXECUTABLE`, default `claude-agent-acp`) | `codex_terminal_executable` (`ATTN_CODEX_EXECUTABLE`, default `codex`) | `codex_chat_executable` (`ATTN_CODEX_CHAT_EXECUTABLE`, default `codex-acp`) | `opencode_terminal_executable` (`ATTN_OPENCODE_EXECUTABLE`, default `opencode`) | `opencode_chat_executable` (`ATTN_OPENCODE_CHAT_EXECUTABLE`, default `opencode`) | `pi_chat_executable` (`ATTN_PI_CHAT_EXECUTABLE`, default `pi-acp`) | Owned by plugin (optional `<harness>_terminal_executable`) |
 | Resume closed session | No | Yes | No | Yes | No | Yes | No | No | Declared (`resume`) |
-| YOLO approval bypass | No | Yes | No | Yes | No | No | No | No | Declared (`yolo`) |
+| YOLO approval bypass | No | Yes | No | Yes | No | Yes | No | No | Declared (`yolo`) |
 | Auto-approve | No | Yes | No | Yes | No | No | No | No | No |
 | Automation executable override | No | Yes | No | No | No | No | No | No | No |
 | Initial prompt and delegation | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Declared (`initial_prompt`) |
 | Launch guidance | No | Yes | No | Yes | No | Yes | No | No | Declared (`launch_instructions`) |
 | Model pin | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Declared (`model_pin`) |
 | Effort pin | Yes | Yes | Yes | Yes | Yes | Yes | No | Yes | Declared (`effort_pin`) |
+| Efforts per model | No | No | No | No | No | Yes | No | No | Declared (`model_efforts`) |
 | Model discovery | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Declared (`model_discovery`) |
 | Context window cap | No | Yes | No | Yes | No | No | No | No | No |
 | Automation advisor model | No | Yes | No | No | No | No | No | No | No |
-| One-shot calls (background tasks and `attn model`) | No | Yes | No | Yes | No | No | No | No | No |
+| One-shot calls (background tasks and `attn model`) | No | Yes | No | Yes | No | Yes | No | No | No |
 | Session activity lines | Yes | Yes | Yes | Yes | Yes | No | Yes | Yes | No |
 | Lost-terminal state recovery | From server | From terminal claims | From server | From terminal claims | From server | From terminal claims | From server | From server | From terminal claims |
 | Folder trust pre-check | No | Yes | No | Yes | No | No | No | No | No |

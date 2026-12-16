@@ -65,6 +65,10 @@ unless the harness must ship built-in. For a built-in adapter:
    of session.
    - Answers through one account: state it as `Harness.Provider`, under the id a
      chat harness lists it by.
+   - Takes efforts that differ from model to model, such as one harness
+     reaching several providers: state `Options.ModelEfforts`. Attn then adds
+     no effort to a launch that names no model, and adds its default `medium`
+     only for a model whose catalog lists it.
 
    Marks more than one harness draws live in
    `internal/harness/internal/marks`.

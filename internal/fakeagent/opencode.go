@@ -26,6 +26,7 @@ const OpenCodeSecret = "sk-attn-fake-opencode-secret-0000"
 var OpenCodeModels = []OpenCodeModel{
 	{Provider: "fakeprov", ID: "fake-large", Name: "Fake Large", Family: "fake", Variants: []string{"low", "high"}},
 	{Provider: "fakeprov", ID: "fake-small", Name: "Fake Small", Family: "fake"},
+	{Provider: "fakeprov", ID: "fake-luna", Name: "Fake Luna", Family: "fake"},
 }
 
 type OpenCodeModel struct {
@@ -47,6 +48,20 @@ type OpenCodeDB struct {
 	Sessions map[string]*OpenCodeSession `json:"sessions"`
 	// Config is the OPENCODE_CONFIG_CONTENT the server last booted with.
 	Config string `json:"config"`
+	// Generated is each generate call the server answered or was asked, in order.
+	Generated []OpenCodeGenerate `json:"generated,omitempty"`
+}
+
+// OpenCodeGenerate is one generate call: the conversation it ran in as it stood, what it was asked and how it ended:
+// answered, failed or cancelled, or running while it waits.
+type OpenCodeGenerate struct {
+	Session     string          `json:"session"`
+	Model       json.RawMessage `json:"model,omitempty"`
+	Permissions json.RawMessage `json:"permissions,omitempty"`
+	Directory   string          `json:"directory,omitempty"`
+	Context     []string        `json:"context,omitempty"`
+	Prompt      string          `json:"prompt"`
+	Outcome     string          `json:"outcome"`
 }
 
 type OpenCodeSession struct {
@@ -57,11 +72,12 @@ type OpenCodeSession struct {
 	Location struct {
 		Directory string `json:"directory"`
 	} `json:"location"`
-	Metadata map[string]string `json:"metadata"`
-	Messages []OpenCodeMessage `json:"messages,omitempty"`
-	Title    string            `json:"title,omitempty"`
-	Cost     float64           `json:"cost"`
-	Tokens   openCodeTokens    `json:"tokens"`
+	Metadata    map[string]string `json:"metadata"`
+	Permissions json.RawMessage   `json:"permissions,omitempty"`
+	Messages    []OpenCodeMessage `json:"messages,omitempty"`
+	Title       string            `json:"title,omitempty"`
+	Cost        float64           `json:"cost"`
+	Tokens      openCodeTokens    `json:"tokens"`
 }
 
 type openCodeFork struct {
@@ -206,7 +222,12 @@ func (s *openCodeServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		s.publish("session.deleted", map[string]string{"sessionID": parts[1]})
 		w.WriteHeader(http.StatusNoContent)
+	case req.Method == http.MethodPatch && len(parts) == 2 && parts[0] == "session":
+		s.patch(w, req, parts[1])
+	case req.Method == http.MethodPost && len(parts) == 3 && parts[0] == "session" && parts[2] == "generate":
+		s.generate(w, req, parts[1])
 	case req.Method == http.MethodGet && len(parts) == 2 && parts[0] == "session" && parts[1] != "active":
 		session := s.db.Sessions[parts[1]]
 		if session == nil {
@@ -543,6 +564,35 @@ func (t *openCodeTUI) call(method, path string, body any) error {
 	return nil
 }
 
+// OpenCodeGenerating returns a channel that closes once the fake OpenCode server keeping the database at path starts a
+// slow generation.
+func OpenCodeGenerating(t testing.TB, path string) <-chan struct{} {
+	t.Helper()
+	fifo := path + ".generating"
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{})
+	go func() {
+		defer close(started)
+		if f, err := os.Open(fifo); err == nil {
+			_, _ = f.Read(make([]byte, 1))
+			_ = f.Close()
+		}
+		_ = os.Remove(fifo)
+	}()
+	return started
+}
+
+func (s *openCodeServer) signalGenerating() {
+	f, err := os.OpenFile(s.path+".generating", os.O_WRONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return
+	}
+	_, _ = f.Write([]byte{1})
+	_ = f.Close()
+}
+
 // AwaitOpenCodeServerGone waits for the fake OpenCode server that keeps the database at path to exit: each server holds
 // a lock beside its database for as long as it runs.
 func AwaitOpenCodeServerGone(t testing.TB, path string) {
@@ -561,5 +611,89 @@ func AwaitOpenCodeServerGone(t testing.TB, path string) {
 		}
 	case <-time.After(HangGuard):
 		t.Fatalf("the OpenCode server of %s still runs after %s", path, HangGuard)
+	}
+}
+
+func (s *openCodeServer) patch(w http.ResponseWriter, req *http.Request, id string) {
+	session := s.db.Sessions[id]
+	if session == nil {
+		http.NotFound(w, req)
+		return
+	}
+	var in struct {
+		Permissions json.RawMessage `json:"permissions"`
+	}
+	if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
+		http.Error(w, "bad session", http.StatusBadRequest)
+		return
+	}
+	if in.Permissions != nil {
+		session.Permissions = in.Permissions
+	}
+	if err := s.save(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeData(w, session)
+}
+
+// generate answers a prompt from a conversation's context, as OpenCode's session generate does, and follows the
+// prompt's last line: slow publishes fake.generate.started and waits until the caller leaves or the test releases it, fail refuses as a provider refusing
+// the key, anything else answers "answer: <line>". Each answer spends 100 input, 20 cache read, 5 cache write and 10
+// output tokens and $0.01.
+func (s *openCodeServer) generate(w http.ResponseWriter, req *http.Request, id string) {
+	session := s.db.Sessions[id]
+	if session == nil {
+		http.NotFound(w, req)
+		return
+	}
+	var in struct {
+		Prompt string `json:"prompt"`
+	}
+	if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
+		http.Error(w, "bad generate", http.StatusBadRequest)
+		return
+	}
+	call := OpenCodeGenerate{Session: id, Model: session.Model, Permissions: session.Permissions, Directory: session.Location.Directory, Prompt: in.Prompt, Outcome: "running"}
+	for _, m := range session.Messages {
+		call.Context = append(call.Context, m.Text)
+	}
+	s.db.Generated = append(s.db.Generated, call)
+	index := len(s.db.Generated) - 1
+	ended := func(outcome string) {
+		s.db.Generated[index].Outcome = outcome
+		_ = s.save()
+	}
+	_ = s.save()
+	lines := strings.Split(strings.TrimSpace(in.Prompt), "\n")
+	switch last := strings.TrimSpace(lines[len(lines)-1]); last {
+	case "slow":
+		s.publish("fake.generate.started", map[string]string{"sessionID": id})
+		s.signalGenerating()
+		release := make(chan struct{})
+		s.live.held = append(s.live.held, release)
+		cancelled := s.unlocked(func() string {
+			select {
+			case <-req.Context().Done():
+				return "cancelled"
+			case <-release:
+				return ""
+			}
+		})
+		if cancelled != "" {
+			ended(cancelled)
+			return
+		}
+		fallthrough
+	default:
+		ended("answered")
+		writeData(w, map[string]any{"text": "answer: " + last, "cost": openCodeStepCost, "tokens": map[string]any{
+			"input": openCodeStepInput, "output": openCodeStepOutput, "reasoning": 0, "cache": map[string]int{"read": 20, "write": 5},
+		}})
+	case "fail":
+		ended("failed")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"_tag":"ServiceUnavailableError","message":"Unauthorized","service":"session generation"}`))
 	}
 }

@@ -428,8 +428,10 @@ type Options struct {
 	LaunchInstructions    bool
 	ModelPin              bool
 	EffortPin             bool
-	ContextCap            bool
-	Picker                bool
+	// ModelEfforts: each model has efforts of its own, so attn picks none for a launch that names no model.
+	ModelEfforts bool
+	ContextCap   bool
+	Picker       bool
 	// Advisor: a launch can name a second model the agent consults.
 	Advisor bool
 }

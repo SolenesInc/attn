@@ -86,6 +86,7 @@ await client.connect();
 | `attributedInput: true` | `attributed_input` | tells `deliver` who is speaking and which conversation it is for |
 | `safeDuringQuestion: true` | `safe_during_question` | delivers text while a permission question that came during a turn is open, because your `deliver` cannot answer it |
 | `yolo`, `initialPrompt`, `modelPin`, `effortPin`, `launchInstructions` | the same names, in snake case | passes `yolo`, `initial_prompt` (needed to delegate to the harness), `model`, `effort` and `instructions` to `spawn` and `resume` |
+| `modelEfforts` | `model_efforts` | with `effortPin`, sends no `effort` when a launch names no model, and sends its default `medium` only to a model whose `effort_levels` list it. Declare it when each model has its own efforts |
 | `stateReporting` | `state_reporting` | takes the launch's state only from `run.state` and stops inferring it from the terminal, so report every start and end of a turn |
 | `pullRequestReporting` | `pull_request_reporting` | with `launchInstructions`, leaves out the instruction that tells the agent to report its own pull requests |
 | `agentTools: true` | `agent_tools` | passes `agent_tools`, attn's MCP server, to `spawn` and `resume`, as [Give the harness attn's tools](#give-the-harness-attns-tools) describes |

@@ -79,6 +79,31 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
   `[2.5.1]`
 - The `shell` tool's commands get `OPENCODE_SESSION_ID`; a local MCP server
   does not. `[2.5.1]`
+- A conversation's `permissions` (on `POST /api/session` and `PATCH
+  /api/session/{id}`) is a list of `{action, resource, effect}` rules, and the
+  last match wins over the agent's own rules. A subagent's conversation
+  inherits them. "Allow always" saves a rule for the whole project and settles
+  only what would ask. So attn gives a yolo session's conversation `*`/`*`
+  `allow`, and any other `[]`, and sets them again on resume when they
+  differ. `[2.5.1]`
+- `POST /api/session/{id}/generate` with `{prompt}` answers once without
+  changing the conversation's history, under the agent's system prompt with
+  the tools the conversation's rules do not deny. It answers `{text, tokens,
+  cost}`, `tokens.input` without the cache, and a provider failure as HTTP 503
+  `ServiceUnavailableError`. Before answering it connects the server's MCP
+  servers: on a profile's server a cold call waited 30 s for a plugin server's
+  timeout, and 6 s on a server with none. Instructions given as an earlier
+  message were ignored, and the same text before the input was followed. So a
+  model call runs on the machine-wide server, which no TUI attaches to, puts
+  its system text before its input, denies every tool, and deletes the
+  conversation afterwards. `GET /api/session` lists such a conversation while
+  it exists. `DELETE /api/session/{id}` removes it and its children in 10 ms.
+  `[2.5.1]`
+- A model's efforts are its `variants`, which differ by provider and model,
+  and many models have none. So the terminal adapter states
+  `Options.ModelEfforts`. `[2.5.1]`
+- OpenCode has no folder trust and no approval reviewer, so automations,
+  which need automatic approval, are refused for it. `[2.5.1]`
 
 ## Chat
 

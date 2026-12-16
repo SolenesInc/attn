@@ -73,6 +73,28 @@ type server struct {
 	at       endpoint
 	// unfollow stops the follower of the server at at.
 	unfollow context.CancelFunc
+	// calls counts the model lists and model calls running on the server, which keep it from stopping or being replaced.
+	calls int
+}
+
+// hold keeps the profile's server running, unreplaced, until the call it returns runs.
+func (r *runtime) hold(profile string) func() {
+	s := r.server(profile)
+	s.mu.Lock()
+	s.calls++
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		s.calls--
+		s.mu.Unlock()
+		r.idleSoon(profile)
+	}
+}
+
+func (s *server) held() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.calls > 0
 }
 
 func (s *server) endpoint() (endpoint, bool) {
@@ -196,6 +218,9 @@ func (r *runtime) live(ctx context.Context, s *server) (endpoint, bool, error) {
 }
 
 func (r *runtime) usedBesides(profile string, user harness.SessionID) bool {
+	if r.server(profile).held() {
+		return true
+	}
 	for _, session := range r.host.Sessions().List() {
 		if session.ProfileID == profile && session.ID != user && r.launched(session.ID) {
 			return true
@@ -530,6 +555,9 @@ func (r *runtime) release(profile string) {
 }
 
 func (r *runtime) needed(profile string) bool {
+	if r.server(profile).held() {
+		return true
+	}
 	for _, session := range r.host.Sessions().List() {
 		if session.ProfileID == profile && r.launched(session.ID) {
 			return true

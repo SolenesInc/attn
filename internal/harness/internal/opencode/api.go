@@ -87,9 +87,10 @@ type sessionInfo struct {
 	Fork     *struct {
 		SessionID string `json:"sessionID"`
 	} `json:"fork,omitempty"`
-	Model    *modelRef `json:"model,omitempty"`
-	Location location  `json:"location"`
-	Metadata struct {
+	Model       *modelRef `json:"model,omitempty"`
+	Location    location  `json:"location"`
+	Permissions []rule    `json:"permissions,omitempty"`
+	Metadata    struct {
 		Attn string `json:"attn,omitempty"`
 	} `json:"metadata"`
 	Cost   float64 `json:"cost"`
@@ -107,11 +108,21 @@ type tokens struct {
 }
 
 type createSession struct {
-	ID       string            `json:"id"`
-	Location location          `json:"location"`
-	Model    *modelRef         `json:"model,omitempty"`
-	Metadata map[string]string `json:"metadata"`
+	ID          string            `json:"id"`
+	Location    location          `json:"location"`
+	Model       *modelRef         `json:"model,omitempty"`
+	Metadata    map[string]string `json:"metadata"`
+	Permissions []rule            `json:"permissions"`
 }
+
+// rule is one of a conversation's own permission rules; the last whose action and resource match decides.
+type rule struct {
+	Action   string `json:"action"`
+	Resource string `json:"resource"`
+	Effect   string `json:"effect"`
+}
+
+func everything(effect string) []rule { return []rule{{Action: "*", Resource: "*", Effect: effect}} }
 
 func (e endpoint) session(ctx context.Context, id string) (sessionInfo, error) {
 	var out struct{ Data sessionInfo }
@@ -122,6 +133,27 @@ func (e endpoint) session(ctx context.Context, id string) (sessionInfo, error) {
 func (e endpoint) createSession(ctx context.Context, req createSession) (sessionInfo, error) {
 	var out struct{ Data sessionInfo }
 	err := e.call(ctx, http.MethodPost, "/api/session", nil, req, &out)
+	return out.Data, err
+}
+
+func (e endpoint) setPermissions(ctx context.Context, session string, rules []rule) error {
+	return e.call(ctx, http.MethodPatch, sessionPath(session), nil, map[string][]rule{"permissions": rules}, nil)
+}
+
+func (e endpoint) deleteSession(ctx context.Context, session string) error {
+	return e.call(ctx, http.MethodDelete, sessionPath(session), nil, nil, nil)
+}
+
+type generated struct {
+	Text   string  `json:"text"`
+	Tokens tokens  `json:"tokens"`
+	Cost   float64 `json:"cost"`
+}
+
+// generate answers prompt from the conversation's context without adding to its history.
+func (e endpoint) generate(ctx context.Context, session, prompt string) (generated, error) {
+	var out struct{ Data generated }
+	err := e.call(ctx, http.MethodPost, sessionPath(session, "generate"), nil, map[string]string{"prompt": prompt}, &out)
 	return out.Data, err
 }
 

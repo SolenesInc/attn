@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -148,12 +149,27 @@ func (d *Daemon) validateHarnessModelEffort(agent string, kind harness.Kind, mod
 	return h.Accept(d.factsOrNone(h.ID, kind), harness.Request{Model: model != "", Effort: effort != ""})
 }
 
-func (d *Daemon) defaultDelegationEffort(agent string, kind harness.Kind, effort string) string {
-	if effort != "" {
-		return effort
+// defaultDelegationEffort is medium for a harness that pins efforts. One whose efforts belong to each model gets
+// medium only for a named model its catalog lists medium for, and no effort otherwise.
+func (d *Daemon) defaultDelegationEffort(msg *resolvedDelegationLaunch, agent string, kind harness.Kind, model string) string {
+	options := d.factsOrNone(agent, kind).Options
+	if !options.EffortPin {
+		return ""
 	}
-	if d.factsOrNone(agent, kind).Options.EffortPin {
+	if !options.ModelEfforts {
 		return "medium"
+	}
+	if model == "" {
+		return ""
+	}
+	catalog, err := Call[protocol.AgentCatalogResult](context.Background(), d.router(), protocol.AgentCatalogMessage{Cmd: protocol.CmdAgentCatalog, Host: protocol.Deref(msg.Host), ModelsFor: &agent, ModelsKind: protocol.Ptr(kind), ProfileID: msg.ProfileID})
+	if err != nil {
+		return ""
+	}
+	for _, m := range catalog.Models {
+		if m.ID == model && slices.Contains(m.EffortLevels, "medium") {
+			return "medium"
+		}
 	}
 	return ""
 }
@@ -352,7 +368,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 		return nil, err
 	}
 	if resolved == nil && msg.Effort == nil {
-		effort = d.defaultDelegationEffort(agent, kind, effort)
+		effort = d.defaultDelegationEffort(msg, agent, kind, model)
 	}
 	if handover == nil && msg.Assignment.Kind != protocol.DelegateAssignmentKindNew {
 		seedID := strings.TrimSpace(protocol.Deref(msg.Plot))
