@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A followed folder that is a symlink to a directory is never watched on Linux",
+  "at": "2026-12-16T19:03:06.031Z",
+  "detail": "Commit 480f79515 (seed s-b5kx0q), reported by review-main pass 84 reviewer s-9nz6jz (U14), reproduced by the reviewer and a fresh verifier with temporary daemon wire tests on Linux.\n\ninternal/daemon/view_follow.go:262-283 (with internal/notebook/watch_other.go:59-73): on a Linux home, a followed folder path that is a symlink to a directory is never watched.\nTrigger: view keep --follow (or view follow) on a symlinked folder, as in a dotfiles layout. followedFolder does not resolve the link, and addTree's WalkDir does not enter a symlinked root, so no watch is added and no error is returned. The command reports success, and edits are silently ignored until a manual reload or a restart.\nFix needs: resolve the symlink before watching (or in the tree backend). Regression test: follow a symlinked folder, edit, tile updates.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/view_follow.go",
+    "line": 262
+  },
+  "culprit": "480f79515f3889f60635f912b93271adf0c8cc5c"
+}
