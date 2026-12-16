@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The replay fix 386019d45 breaks TestAClientAttachingAfterALineWiderThanTheTerminalSeesTheLineWhole on main",
+  "at": "2026-12-16T17:50:56.527Z",
+  "detail": "Commit 386019d45 (the fix for 54c21d1, landed by review-main pass 83 reviewer s-4e0fh1 / K2) broke main. TestAClientAttachingAfterALineWiderThanTheTerminalSeesTheLineWhole (b0f29655d) passes 5/5 on fff1798aa and fails 10/10 on 386019d45; TestAnOpenCodeTerminalRunsInItsProfilesServerAndFollowsItsConversationThroughRestarts also fails on it (index out of range at opencode_terminal_wire_test.go:172).\nCause (read in code by the author): unwrap was turned off in ghosttyvt format() (Go VTDump) but wrapped rows are joined only in formatViewport; the test peer restores snapshots through VTDump. Product paths: VTDump's only non-test caller is testworld; Snapshot/viewport and the Rust handover do join. The land gate did not select the test.\nFix: join wrapped rows in format() too, as Rust vt_dump does. The author is fixing forward.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/ghosttyvt/ghosttyvt.go"
+  },
+  "culprit": "386019d4513a91513579966b8508e60bb676f572"
+}
