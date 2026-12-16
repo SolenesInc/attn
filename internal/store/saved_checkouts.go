@@ -112,13 +112,21 @@ func (s *Store) updateSavedCheckout(query string, args ...any) error {
 
 // SavedCheckoutsFor lists the generations saved at path or of branch in mainRepo, oldest first.
 func (s *Store) SavedCheckoutsFor(mainRepo, path, branch string) ([]SavedCheckout, error) {
+	return s.querySavedCheckouts(`WHERE path = ? OR (main_repo = ? AND branch = ?)`, path, mainRepo, branch)
+}
+
+// UnsettledSavedCheckouts lists the generations a save or a restore was still moving when it stopped.
+func (s *Store) UnsettledSavedCheckouts() ([]SavedCheckout, error) {
+	return s.querySavedCheckouts(`WHERE phase IN (?, ?)`, SavedCheckoutSaving, SavedCheckoutRestoring)
+}
+
+func (s *Store) querySavedCheckouts(where string, args ...any) ([]SavedCheckout, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`SELECT `+savedCheckoutColumns+` FROM saved_checkouts
-		WHERE path = ? OR (main_repo = ? AND branch = ?) ORDER BY created_at, generation`, path, mainRepo, branch)
+	rows, err := s.db.Query(`SELECT `+savedCheckoutColumns+` FROM saved_checkouts `+where+` ORDER BY created_at, generation`, args...)
 	if err != nil {
 		return nil, err
 	}

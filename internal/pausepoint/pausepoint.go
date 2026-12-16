@@ -38,6 +38,13 @@ const (
 	SeedBodiesAdopting        = "seed-bodies-adopting"
 	SeedWaitRead              = "seed-wait-read"
 
+	SavedCheckoutBegun     = "saved-checkout-begun"
+	SavedCheckoutRecorded  = "saved-checkout-recorded"
+	SavedCheckoutRemoved   = "saved-checkout-removed"
+	SavedCheckoutRestoring = "saved-checkout-restoring"
+	SavedCheckoutRestored  = "saved-checkout-restored"
+	SavedCheckoutsSettled  = "saved-checkouts-settled"
+
 	DaemonEnrollmentLoaded         = "daemon-enrollment-loaded"
 	PRPollSaving                   = "pr-poll-saving"
 	DaemonStartupRecovery          = "daemon-startup-recovery"

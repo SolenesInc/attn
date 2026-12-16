@@ -282,9 +282,6 @@ type removalFailure struct {
 	unclassified bool
 }
 
-// disposeUnstartedLaunch removes, with everything in it, a checkout a launch made moments ago and
-// dropped before its session started. The branch goes too only when the launch made it and nothing
-// moved it since. A checkout that a saved generation names is never disposed this way.
 func (d *Daemon) worktreeOfInterruptedRemoval(path string) (*store.Worktree, error) {
 	rows, err := d.store.SavedCheckoutsFor("", path, "")
 	if err != nil {
@@ -298,6 +295,9 @@ func (d *Daemon) worktreeOfInterruptedRemoval(path string) (*store.Worktree, err
 	return nil, nil
 }
 
+// disposeUnstartedLaunch removes, with everything in it, a checkout a launch made moments ago and
+// dropped before its session started. The branch goes too only when the launch made it and nothing
+// moved it since. A checkout that a saved generation names is never disposed this way.
 func (d *Daemon) disposeUnstartedLaunch(protection worktreeCleanupProtection, wt *store.Worktree, branchMade bool, opts deleteWorktreeOptions) *removalFailure {
 	rows, err := d.savedCheckoutsAt(wt.MainRepo, wt.Path)
 	if err != nil {

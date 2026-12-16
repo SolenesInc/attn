@@ -156,12 +156,10 @@ func (c *Client) RemoveSavedCheckout(ctx context.Context, saved SavedCheckout, d
 		return err
 	}
 	if _, err := os.Lstat(saved.Path); errors.Is(err, fs.ErrNotExist) {
-		switch {
-		case exists(aside):
+		if exists(aside) {
 			return c.removeAside(ctx, saved, aside, removed, disposable)
-		case exists(removed):
-			return finishRemoval(saved, removed)
 		}
+		return finishRemoval(saved, removed)
 	}
 	gen, err := c.savedGeneration(ctx, saved.Path, saved)
 	if err != nil {
@@ -349,6 +347,24 @@ func (c *Client) RestoreSavedCheckout(ctx context.Context, repoDir string, saved
 	}
 	if diff := stateDifference(state, restored.state); diff != "" {
 		return fmt.Errorf("restored %s does not match the saved generation: %s", saved.Path, diff)
+	}
+	return nil
+}
+
+// MatchesSavedCheckout returns nil when the checkout at the saved path is
+// the generation put back whole, registered at that path; otherwise a
+// Refusal that names the difference.
+func (c *Client) MatchesSavedCheckout(ctx context.Context, repoDir string, saved SavedCheckout) error {
+	gen, err := c.savedGeneration(ctx, repoDir, saved)
+	if err != nil {
+		return err
+	}
+	live, err := c.matchingCheckout(ctx, saved.Path, gen, nil)
+	if err != nil {
+		return err
+	}
+	if err := checkWorktreeRegistration(live.gitDir, live.root); err != nil {
+		return refuse(err.Error())
 	}
 	return nil
 }

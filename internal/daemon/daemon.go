@@ -876,6 +876,7 @@ func (d *Daemon) Start() error {
 		d.setRecovering(false)
 		d.startPermanentMaintenance()
 		d.life.Go("reconcileUpdateRun", func() { d.reconcileUpdateRun(updateRunAtStart) })
+		d.settleSavedCheckoutsAtStart()
 		d.resumePendingDelegations()
 		d.reviveRecoverableAgents("")
 		d.startAttentionCheckpoints()

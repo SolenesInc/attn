@@ -619,6 +619,9 @@ func TestInterruptedRemovalResumes(t *testing.T) {
 				if exists(interrupted) || exists(saved.GitDir) {
 					t.Fatalf("resumed removal left %s or %s", interrupted, saved.GitDir)
 				}
+				if err := c.RemoveSavedCheckout(ctx, saved, nil); err != nil {
+					t.Fatalf("removing a finished removal again: %v", err)
+				}
 			}
 			err = c.RestoreSavedCheckout(ctx, fx.main, saved)
 			if tc.reason != "" {

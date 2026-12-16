@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/git"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 )
@@ -65,6 +67,7 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 	if err := d.store.BeginSavingCheckout(row, time.Now()); err != nil {
 		return &removalFailure{err: fmt.Errorf("kept %s: recording its saved generation failed: %w", wt.Path, err), unclassified: true}
 	}
+	crashpoint.At(pausepoint.SavedCheckoutBegun)
 	saved, err := gitValue(protection.Context(), d.gitExecution(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (git.SavedCheckout, error) {
 		return client.SaveCheckout(ctx, wt.Path, row.Ref, "")
 	})
@@ -77,6 +80,7 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 		d.releaseUnusedGeneration(protection.Context(), row, saved)
 		return &removalFailure{err: fmt.Errorf("kept %s: recording its saved generation failed: %w", wt.Path, err), unclassified: true}
 	}
+	crashpoint.At(pausepoint.SavedCheckoutRecorded)
 	if _, err := Call[struct{}](protection.Context(), d.router(), protocol.WorktreeRemovedMessage{Cmd: protocol.CmdWorktreeRemoved, Path: wt.Path}); err != nil {
 		d.releaseUnusedGeneration(protection.Context(), row, saved)
 		return &removalFailure{err: fmt.Errorf("kept %s: closing its sessions failed: %w", wt.Path, err), unclassified: true}
@@ -93,6 +97,7 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 		_ = d.store.NoteSavedCheckoutFailure(generation, removeErr.Error(), time.Now())
 		return &removalFailure{err: fmt.Errorf("removing %s stopped partway, and removing it again finishes: %w", wt.Path, removeErr), unclassified: true}
 	}
+	crashpoint.At(pausepoint.SavedCheckoutRemoved)
 	if moved, err := d.store.MoveSavedCheckout(generation, store.SavedCheckoutSaving, store.SavedCheckoutSaved, "", time.Now()); err != nil || !moved {
 		return &removalFailure{err: fmt.Errorf("worktree %s was removed, but recording its saved generation failed (moved %v): %v", wt.Path, moved, err), unclassified: true}
 	}
@@ -244,6 +249,7 @@ func (d *Daemon) restoreSavedCheckout(protection foregroundCleanupProtection, ro
 	if !moved {
 		return fmt.Errorf("%s is already being put back", row.Path)
 	}
+	crashpoint.At(pausepoint.SavedCheckoutRestoring)
 	restoreErr := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 		return client.RestoreSavedCheckout(ctx, row.MainRepo, saved)
 	})
@@ -256,8 +262,14 @@ func (d *Daemon) restoreSavedCheckout(protection foregroundCleanupProtection, ro
 		_ = d.store.NoteSavedCheckoutFailure(row.Generation, restoreErr.Error(), time.Now())
 		return fmt.Errorf("putting %s back did not verify; it stays there for inspection and its saved work stays at %s: %w", row.Path, row.Ref, restoreErr)
 	}
+	crashpoint.At(pausepoint.SavedCheckoutRestored)
+	d.finishRestore(protection, row)
+	return nil
+}
+
+func (d *Daemon) finishRestore(protection foregroundCleanupProtection, row store.SavedCheckout) {
 	releaseErr := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
-		return client.ReleaseSavedCheckout(ctx, row.MainRepo, saved)
+		return client.ReleaseSavedCheckout(ctx, row.MainRepo, gitSavedCheckout(row))
 	})
 	if releaseErr != nil {
 		d.logf("worktree %s: put back, but releasing %s failed: %v", row.Path, row.Ref, releaseErr)
@@ -266,5 +278,57 @@ func (d *Daemon) restoreSavedCheckout(protection foregroundCleanupProtection, ro
 		d.logf("worktree %s: put back, but forgetting generation %s failed: %v", row.Path, row.Generation, err)
 	}
 	d.registerCreatedWorktree(protection, row.MainRepo, row.Path, row.Branch)
+}
+
+// settleSavedCheckoutsAtStart finishes or undoes every save and restore that stopped when the
+// daemon did, from what the path, its registration and the generation's ref show now. A put-back
+// checkout that does not match its generation stays restoring for an explicit recovery.
+func (d *Daemon) settleSavedCheckoutsAtStart() {
+	defer pausepoint.At(pausepoint.SavedCheckoutsSettled)
+	rows, err := d.store.UnsettledSavedCheckouts()
+	if err != nil {
+		d.logf("saved checkouts: reading the unsettled ones failed: %v", err)
+		return
+	}
+	for _, row := range rows {
+		err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.Background(), func(protection foregroundCleanupProtection) error {
+			return d.settleSavedCheckout(protection, row)
+		})
+		if err != nil {
+			d.logf("saved checkout %s at %s (%s): %v", row.Generation, row.Path, row.Phase, err)
+		}
+	}
+}
+
+func (d *Daemon) settleSavedCheckout(protection foregroundCleanupProtection, row store.SavedCheckout) error {
+	_, statErr := os.Lstat(row.Path)
+	missing := errors.Is(statErr, fs.ErrNotExist)
+	switch {
+	case row.Phase == store.SavedCheckoutSaving && row.Commit == "":
+		return d.store.ForgetSavedCheckout(row.Generation)
+	case row.Phase == store.SavedCheckoutSaving && missing:
+		wt := d.store.GetWorktree(row.Path)
+		if wt == nil {
+			wt = &store.Worktree{Path: row.Path, MainRepo: row.MainRepo, Branch: row.Branch}
+		}
+		if failure := d.finishInterruptedRemoval(protection, wt, row); failure != nil {
+			return failure.err
+		}
+		return nil
+	case row.Phase == store.SavedCheckoutSaving:
+		d.releaseUnusedGeneration(protection.Context(), row, gitSavedCheckout(row))
+		return nil
+	case missing:
+		_, err := d.store.MoveSavedCheckout(row.Generation, store.SavedCheckoutRestoring, store.SavedCheckoutSaved, "", time.Now())
+		return err
+	}
+	matchErr := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+		return client.MatchesSavedCheckout(ctx, row.MainRepo, gitSavedCheckout(row))
+	})
+	if matchErr != nil {
+		_ = d.store.NoteSavedCheckoutFailure(row.Generation, matchErr.Error(), time.Now())
+		return fmt.Errorf("left for an explicit recovery: %w", matchErr)
+	}
+	d.finishRestore(protection, row)
 	return nil
 }

@@ -339,7 +339,7 @@ func savedCheckoutRefs(t *testing.T, repo string) []string {
 	return strings.Fields(runGit(t, repo, "for-each-ref", "--format=%(refname)", "refs/attn/worktrees/"))
 }
 
-func closedNestedSession(t *testing.T, w *world, app *testworld.Peer, cli *client.Client, repo, branch string) savedWorktree {
+func closedNestedSession(t *testing.T, w *testworld.World, app *testworld.Peer, cli *client.Client, repo, branch string) savedWorktree {
 	t.Helper()
 	worktree, cwd := nestedWorktree(t, repo, branch)
 	w.SetCodexFolderTrust(cwd, "trusted")
@@ -351,7 +351,7 @@ func closedNestedSession(t *testing.T, w *world, app *testworld.Peer, cli *clien
 	return savedWorktree{repo: repo, worktree: worktree, cwd: cwd, branch: branch, session: session, conversation: first.ConversationID}
 }
 
-func savedNestedSession(t *testing.T, w *world, app *testworld.Peer, cli *client.Client, repo, branch string) savedWorktree {
+func savedNestedSession(t *testing.T, w *testworld.World, app *testworld.Peer, cli *client.Client, repo, branch string) savedWorktree {
 	t.Helper()
 	saved := closedNestedSession(t, w, app, cli, repo, branch)
 	if deleted := deleteThroughAttn(t, app, saved.worktree); !deleted.Success {
@@ -367,7 +367,7 @@ func TestADeletedWorktreeComesBackFromItsSavedCheckoutOnAPlainReopen(t *testing.
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	repo := reopenRepoWithOrigin(t)
-	saved := savedNestedSession(t, w, app, cli, repo, "feat/saved")
+	saved := savedNestedSession(t, w.World, app, cli, repo, "feat/saved")
 	if refs := savedCheckoutRefs(t, repo); len(refs) != 1 {
 		t.Fatalf("saved checkout refs after the delete = %v, want one", refs)
 	}
@@ -405,9 +405,9 @@ func TestASavedCheckoutCannotBeBypassed(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	repo := reopenRepoWithOrigin(t)
-	cases := map[string]savedWorktree{"moved": savedNestedSession(t, w, app, cli, repo, "feat/moved")}
+	cases := map[string]savedWorktree{"moved": savedNestedSession(t, w.World, app, cli, repo, "feat/moved")}
 	movedRefs := savedCheckoutRefs(t, repo)
-	cases["missing"] = savedNestedSession(t, w, app, cli, repo, "feat/missing")
+	cases["missing"] = savedNestedSession(t, w.World, app, cli, repo, "feat/missing")
 	for _, ref := range savedCheckoutRefs(t, repo) {
 		if !slices.Contains(movedRefs, ref) {
 			runGit(t, repo, "update-ref", "-d", ref)
@@ -454,7 +454,7 @@ func TestAnInterruptedSaveIsRedoneAndARefusedRestoreStaysSaved(t *testing.T) {
 		}
 	}
 	t.Cleanup(unlock)
-	saved := closedNestedSession(t, w, app, cli, repo, "feat/interrupted")
+	saved := closedNestedSession(t, w.World, app, cli, repo, "feat/interrupted")
 
 	lock()
 	if deleted := deleteThroughAttn(t, app, saved.worktree); deleted.Success {
@@ -526,7 +526,7 @@ func TestADeleteThatStoppedAfterTheCheckoutLeftItsPathFinishesWhenRetried(t *tes
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	repo := reopenRepoWithOrigin(t)
-	saved := closedNestedSession(t, w, app, cli, repo, "feat/stuck")
+	saved := closedNestedSession(t, w.World, app, cli, repo, "feat/stuck")
 	if err := os.Chmod(saved.cwd, 0o555); err != nil {
 		t.Fatal(err)
 	}
