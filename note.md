@@ -1,0 +1,1 @@
+Fixes a flaky chat harness switch (sheriff run 49864981884). If the harness a chat left ended its agent late, after the newly picked harness had taken the chat, it could report the chat idle in the middle of the new harness's turn, or take the chat back. `chatlog.Hold` now refuses a harness the chat was taken from, and that harness's run end no longer reports on the chat.
