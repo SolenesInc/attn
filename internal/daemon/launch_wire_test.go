@@ -14,16 +14,20 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func sendSpawn(t *testing.T, app *testworld.Peer, h fakeagent.Harness, cwd string) string {
+func sendSpawn(t *testing.T, app *testworld.Peer, h fakeagent.Harness, cwd string, opts ...func(*protocol.SpawnSessionMessage)) string {
 	t.Helper()
 	if err := os.MkdirAll(cwd, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	id := uuid.NewString()
-	app.Send(protocol.SpawnSessionMessage{
+	msg := protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: string(h), Cwd: cwd,
 		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
-	})
+	}
+	for _, opt := range opts {
+		opt(&msg)
+	}
+	app.Send(msg)
 	return id
 }
 

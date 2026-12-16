@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harnesshost"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/stepclock"
 )
 
@@ -307,6 +308,9 @@ func (c *chat) report(position int64, working, turned bool) {
 		turn = harness.TurnRunning
 	}
 	c.h.host.Events().Turn(harness.FromSession(c.id), c.h.host.Clock().Now(), harness.TurnEvent{Turn: turn, Epoch: c.epoch(), Seq: uint64(position)})
+	if !working {
+		pausepoint.At(pausepoint.ACPRunEndReported)
+	}
 }
 
 // holding says whether attn's input waits out the person's stop; the person's own words end the wait.

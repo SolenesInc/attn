@@ -15,6 +15,7 @@ import (
 
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -83,6 +84,29 @@ func TestAChatOverACPAnswersItsFirstPromptAndTheWordsSentToItInItsTimeline(t *te
 	rows = turnRows(t, app, session, asking)
 	if got := rowTexts(rows); got[len(got)-1] != "assistant: allowed once" {
 		t.Fatalf("after the agent asked, the chat's rows are %q, want it allowed once, which leaves no rule behind", got)
+	}
+}
+
+func TestAChatWhoseAgentAnswersBeforeItsLaunchIsActivatedGoesIdleWithTheAnswer(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	activating := w.PauseAt(pausepoint.AgentLaunchActivating)
+	answered := w.PauseAt(pausepoint.ACPRunEndReported)
+	session := sendSpawn(t, app, fakeagent.Claude, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) {
+		m.InitialPrompt = protocol.Ptr("find the flaky test")
+	})
+	activating.Await()
+	answered.Await()
+	answered.Release()
+	activating.Release()
+	if result := awaitSpawnResult(app, session); !result.Success {
+		t.Fatalf("spawn the chat: %s", protocol.Deref(result.Error))
+	}
+
+	rows := idleRows(t, app, session, 0)
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: find the flaky test | assistant: you said: find the flaky test"; got != want {
+		t.Fatalf("the chat's rows are %q, want %q", got, want)
 	}
 }
 

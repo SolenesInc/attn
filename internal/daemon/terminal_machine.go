@@ -216,6 +216,7 @@ func (d *Daemon) startReadyOnMachine(ctx context.Context, session protocol.Sessi
 	if err := d.prepareMachineAgent(ctx, session.ID, dir, &opts, agent, false); err != nil {
 		return err
 	}
+	pausepoint.At(pausepoint.AgentLaunchActivating)
 	run, _, err := d.sessionMonitor(session.ID).ActivateLaunch()
 	if err != nil {
 		d.abortLaunch(session.ID)
