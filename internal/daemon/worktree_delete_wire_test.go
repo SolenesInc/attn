@@ -47,6 +47,11 @@ func TestDeletingADirtyWorktreeIsRefusedAndACleanOneTakesItsSessionsAlong(t *tes
 	if refused := deleteWorktree(); refused.Success || refused.ReasonKind != "dirty_worktree" {
 		t.Errorf("deleting the dirty worktree = %+v; want a refusal as dirty", refused)
 	}
+	olderClient := testworld.Request(app, map[string]any{"cmd": protocol.CmdDeleteWorktree, "path": path, "force": true},
+		protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == path })
+	if olderClient.Success || olderClient.ReasonKind != "dirty_worktree" {
+		t.Errorf("an older client's forced delete of the dirty worktree = %+v; want the same refusal as dirty", olderClient)
+	}
 	if _, err := os.Stat(filepath.Join(path, "local.txt")); err != nil {
 		t.Errorf("the refused delete lost the local change: %v", err)
 	}
@@ -61,7 +66,7 @@ func TestDeletingADirtyWorktreeIsRefusedAndACleanOneTakesItsSessionsAlong(t *tes
 	if deleted := deleteWorktree(); !deleted.Success {
 		t.Fatalf("deleting the committed worktree failed: %s", protocol.Deref(deleted.Error))
 	}
-	for _, want := range []protocol.GitOperationStatus{protocol.GitOperationStatusFailed, protocol.GitOperationStatusSucceeded} {
+	for _, want := range []protocol.GitOperationStatus{protocol.GitOperationStatusFailed, protocol.GitOperationStatusFailed, protocol.GitOperationStatusSucceeded} {
 		started := testworld.Await(app, protocol.EventGitOperationStarted, func(e protocol.GitOperationStartedMessage) bool {
 			return e.Operation.Kind == protocol.GitOperationKindDeleteWorktree
 		}).Operation
