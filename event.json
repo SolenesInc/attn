@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: home move rollback flake, torn Notebook snapshot (syncthing v0.1.13)",
+  "at": "2026-12-16T21:36:57.560Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49815504214"
+}
