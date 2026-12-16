@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "review-main P1: Pasting an image into a script tile is broken when the app's home runs on another machine",
+  "at": "2026-12-16T18:56:45.821Z",
+  "detail": "Commit 2896b1c90 (seed s-0z7bjr), reported by review-main pass 84 reviewer s-92nre3 (U11), verified with a throwaway wire test (app relayed to home \"oma\").\n\nnative/crates/attn-app/src/view/script.rs:205 (and :226-231): onPaste takes the wrong machine for the app's when the home runs elsewhere.\nTrigger: the app's home is on another machine, and the user pastes a screenshot into a script tile. For a view on the home's machine (host omitted on the wire), the PNG is written on the app's machine, the script gets e.path and no e.error, and tile.run hands that path to a command that runs on the home, where the file does not exist. A view on the app's own machine is refused with \"the view is on <raw machine id>\".\nWhy it matters: image paste is broken both ways for every app that dials a remote home.\nFix needs: decide with Machines::of(&state.facts).on_app_machine(host) (src/machine.rs), name the other machine with .away(host), and a wire test with the app on a machine other than its home."
+}
