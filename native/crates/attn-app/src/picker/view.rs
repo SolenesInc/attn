@@ -15,13 +15,10 @@ pub(crate) fn dialog(state: &State, t: &Tokens) -> Vec<El> {
         .key("new-session")
         .role("dialog")
         .label("New agent")
-        .modal_tx(false, |state: &mut State, tx: &mut Tx| {
-            crate::launcher::escape(state, tx)
-        });
+        .on_escape(crate::launcher::escape)
+        .modal_tx(true, crate::launcher::dismiss);
     vec![
-        attn_ui::Backdrop::modal(t)
-            .draw("new-session.scrim")
-            .on_press_tx(crate::launcher::dismiss),
+        attn_ui::Backdrop::modal(t).draw("new-session.scrim"),
         finder::placed(frame, FinderSize::Wide).key("new-session.layer"),
     ]
 }

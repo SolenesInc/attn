@@ -199,7 +199,11 @@ fn open_on(
     let epoch = state.window.ledger.epoch;
     let mut conversations = conversations::Kept::default();
     conversations.epoch = state.window.ledger.conversations.epoch;
-    let worktrees = state.window.ledger.worktrees.reset(None);
+    let worktrees = state
+        .window
+        .ledger
+        .worktrees
+        .reset(None, &state.facts.profiles.selected);
     let query = match &sought {
         Some(entry) => short(&entry.id).into_owned(),
         None => query::format(&filters, &named_with),
@@ -282,6 +286,8 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
+    let selected = state.facts.profiles.selected.clone();
+    let profile_switched = state.window.ledger.worktrees.follow_profile(&selected);
     if !is_open(state) {
         return;
     }
@@ -298,7 +304,8 @@ pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
     }
     let mut reread = !was_connected
         || ledger.priced_with != pricing
-        || ledger.seen_kept != state.facts.kept_conversations;
+        || ledger.seen_kept != state.facts.kept_conversations
+        || (ledger.tab == Tab::Worktrees && profile_switched);
     ledger.seen_kept = state.facts.kept_conversations;
     ledger.priced_with = pricing;
     if ledger.named_with != names {
@@ -309,12 +316,11 @@ pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
         ledger.named_with = names;
         reread = true;
     }
-    let selected = &state.facts.profiles.selected;
     let closes = &state.facts.closes;
     match closes.since(ledger.seen_closes) {
         Some(new) => {
             for entry in new {
-                take_close(ledger, entry.clone(), selected);
+                take_close(ledger, entry.clone(), &selected);
             }
         }
         None => reread = true,

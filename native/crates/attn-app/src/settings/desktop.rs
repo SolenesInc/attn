@@ -1,5 +1,5 @@
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Prose, Section, SettingRow};
+use attn_ui::blocks::{Block, Prose, Section, SettingRow, Status};
 use attn_ui::system::{Button, Tone, tag};
 use rune::{El, Tx};
 
@@ -52,41 +52,42 @@ fn browse_button(key: &'static str, title: &'static str, t: &Tokens) -> El {
 }
 
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
-    let effective = state
-        .facts
-        .settings
-        .get(NOTEBOOK_ROOT_EFFECTIVE)
-        .filter(|root| !root.is_empty())
-        .map(|root| {
-            Prose::hint("settings.notebook.effective", "This profile uses:")
-                .code(root.clone())
-                .build(t)
-        });
-    vec![
-        Section::new("settings.block.locations", "Locations")
-            .description("Where attn opens files, clones repositories and keeps your Notebook.")
-            .push(
-                SettingField::new(EDITOR, "Editor")
-                    .placeholder("$EDITOR")
-                    .hint("The editor used when opening files.")
-                    .build(state, t),
+    let mut locations = Section::new("settings.block.locations", "Locations")
+        .description("Where attn opens files, clones repositories and keeps your Notebook.")
+        .push(
+            SettingField::new(EDITOR, "Editor")
+                .placeholder("$EDITOR")
+                .hint("The editor used when opening files.")
+                .build(state, t),
+        )
+        .push(
+            SettingRow::new(
+                "settings.row.editor-in-terminal",
+                "Run the editor in a terminal",
+                "For an editor such as nvim. Opening a text file from a terminal, or running Open in editor, starts the editor in a new terminal beside yours. Markdown still opens in attn. With the Editor field empty, the shell's $EDITOR runs, else its $VISUAL.",
+                setting_switch(state, EDITOR_IN_TERMINAL, "Run the editor in a terminal", t),
             )
-            .push(
-                SettingRow::new(
-                    "settings.row.editor-in-terminal",
-                    "Run the editor in a terminal",
-                    "For an editor such as nvim. Opening a text file from a terminal, or running Open in editor, starts the editor in a new terminal beside yours. Markdown still opens in attn. With the Editor field empty, the shell's $EDITOR runs, else its $VISUAL.",
-                    setting_switch(state, EDITOR_IN_TERMINAL, "Run the editor in a terminal", t),
-                )
-                .build(t),
-            )
-            .push(
-                SettingField::new(PROJECTS_DIRECTORY, "Projects directory")
-                    .placeholder("/Users/you/projects")
-                    .hint("Where Git repositories are cloned and opened in worktrees.")
-                    .action(browse_button(PROJECTS_DIRECTORY, "Select Projects Directory", t))
-                    .build(state, t),
-            )
+            .build(t),
+        )
+        .push(
+            SettingField::new(PROJECTS_DIRECTORY, "Projects directory")
+                .placeholder("/Users/you/projects")
+                .hint("Where Git repositories are cloned and opened in worktrees.")
+                .action(browse_button(PROJECTS_DIRECTORY, "Select Projects Directory", t))
+                .build(state, t),
+        );
+    if state.facts.profile_settings_ready {
+        let effective = state
+            .facts
+            .settings
+            .get(NOTEBOOK_ROOT_EFFECTIVE)
+            .filter(|root| !root.is_empty())
+            .map(|root| {
+                Prose::hint("settings.notebook.effective", "This profile uses:")
+                    .code(root.clone())
+                    .build(t)
+            });
+        locations = locations
             .push(
                 SettingField::new(NOTEBOOK_ROOT, "Notebook folder")
                     .placeholder("~/attn-notebook")
@@ -94,8 +95,19 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                     .action(browse_button(NOTEBOOK_ROOT, "Select Notebook Folder", t))
                     .build(state, t),
             )
-            .push_all(effective)
+            .push_all(effective);
+    } else {
+        locations = locations.push(
+            Status::new(
+                "settings.notebook.loading",
+                "Loading Notebook folder…",
+                true,
+            )
             .build(t),
+        );
+    }
+    vec![
+        locations.build(t),
         Section::new("settings.block.worktree-sweep", "Worktree sweep")
             .description("Reclaims worktrees whose work has landed. A worktree is only removed when it has been idle for 14 days, has no uncommitted or stashed changes, has nothing unpushed beyond what merged, holds no live session or open seed, and its branch is on the repository's integration branch — as a merged pull request, as an ancestor, or with an identical tree. Everything it keeps says why, and every removal lands in the sweep log and as a note on the seeds that worked there. On by default.")
             .push(

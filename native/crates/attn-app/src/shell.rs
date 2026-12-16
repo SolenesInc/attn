@@ -281,6 +281,7 @@ pub struct Holder {
 #[derive(Clone, Debug)]
 pub struct Notice {
     pub text: String,
+    profile: Option<String>,
     until: f64,
     seconds: f64,
     held: bool,
@@ -436,7 +437,12 @@ impl Window {
     }
 
     pub(crate) fn notify(&mut self, text: String, tx: &mut Tx) {
-        self.show_notice(text, None, NOTICE_SECONDS, tx);
+        self.show_notice(text, None, None, NOTICE_SECONDS, tx);
+    }
+
+    /// A notice about `profile`, cleared when the window moves to another profile.
+    pub(crate) fn notify_for_profile(&mut self, profile: String, text: String, tx: &mut Tx) {
+        self.show_notice(text, Some(profile), None, NOTICE_SECONDS, tx);
     }
 
     pub(crate) fn notify_offering(
@@ -462,13 +468,21 @@ impl Window {
             action,
             done: false,
         };
-        self.show_notice(text, Some(offer), seconds, tx);
+        self.show_notice(text, None, Some(offer), seconds, tx);
     }
 
-    fn show_notice(&mut self, text: String, offer: Option<Offer>, seconds: f64, tx: &mut Tx) {
+    fn show_notice(
+        &mut self,
+        text: String,
+        profile: Option<String>,
+        offer: Option<Offer>,
+        seconds: f64,
+        tx: &mut Tx,
+    ) {
         let until = tx.clock() + seconds;
         self.notice = Some(Notice {
             text,
+            profile,
             until,
             seconds,
             held: false,
@@ -478,6 +492,14 @@ impl Window {
     }
 
     pub(crate) fn follow(&mut self, facts: &Facts) {
+        if self
+            .notice
+            .as_ref()
+            .and_then(|n| n.profile.as_deref())
+            .is_some_and(|p| p != facts.profiles.selected)
+        {
+            self.notice = None;
+        }
         let was = self.desk.shown_desktop().map(str::to_owned);
         self.desk.follow(facts);
         if self.tile.is_some() {

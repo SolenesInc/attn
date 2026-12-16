@@ -1422,3 +1422,315 @@ fn with_terminal_tab_browses_a_repository_as_a_folder() {
         rest(&mut world);
     }
 }
+
+#[test]
+fn deleting_a_worktree_shows_deleting_progress_and_stalled_outpost_delete_can_be_dismissed() {
+    let mut world = open("main_repo");
+    open_where(&mut world);
+    type_path(&mut world, "new-session", "feature");
+    world
+        .daemon
+        .answer_in_turn("delete_worktree", [Answer::Hold]);
+
+    chord(&mut world, "mod+backspace");
+
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("new-session.progress"))
+            .name
+            .as_deref(),
+        Some("Deleting…")
+    );
+    let req = world.daemon.sent_of("delete_worktree").pop().unwrap();
+    world.daemon.reply_to(
+        &req,
+        message(DeleteWorktreeResultMessage {
+            success: true,
+            path: TREE.into(),
+            ..DeleteWorktreeResultMessage::new()
+        }),
+    );
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("new-session.progress"))
+            .is_none()
+    );
+    rest(&mut world);
+
+    let outpost_id = "outpost-ai";
+    let connected_outpost = OutpostInfo {
+        id: outpost_id.into(),
+        name: "ai-sandbox".into(),
+        state: "connected".into(),
+        reach: "reachable".into(),
+        ..OutpostInfo::default()
+    };
+    let stalled_outpost = OutpostInfo {
+        state: "stalled".into(),
+        state_since: "2026-05-16T16:00:00Z".into(),
+        ..connected_outpost.clone()
+    };
+    let mut initial_state = initial(
+        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
+        &settings("main_repo"),
+    );
+    initial_state.outposts = Some(vec![connected_outpost.clone()]);
+    let daemon = Daemon::scripted().state(initial_state);
+    daemon.on("get_recent_locations", move |_| {
+        message(RecentLocationsResultMessage {
+            success: true,
+            recent_locations: vec![RecentLocation {
+                path: REPO.into(),
+                host: Some(outpost_id.into()),
+                last_seen: "2026-05-16T16:09:00Z".into(),
+                use_count: 1,
+                repo_root: Some(REPO.into()),
+            }],
+            ..RecentLocationsResultMessage::new()
+        })
+    });
+    daemon.on("get_repo_info", |_| {
+        message(GetRepoInfoResultMessage {
+            success: true,
+            info: Some(shop("origin/main")),
+            ..GetRepoInfoResultMessage::new()
+        })
+    });
+    daemon.answer_in_turn("delete_worktree", [Answer::Hold, Answer::Hold]);
+    let mut world = World::start(daemon);
+    world.open_desktop();
+
+    press_action(&mut world, &Action::SessionNew);
+    press(&mut world, Key::Tab);
+    assert!(where_shows(&world));
+    type_path(&mut world, "new-session", "feature");
+    chord(&mut world, "mod+backspace");
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("new-session.progress"))
+            .name
+            .as_deref(),
+        Some("Deleting on ai-sandbox…")
+    );
+
+    world.daemon.emit(OutpostsUpdatedMessage {
+        outposts: vec![stalled_outpost.clone()],
+        ..OutpostsUpdatedMessage::new()
+    });
+    world.settle();
+    world.advance(Duration::from_secs(4));
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("new-session.progress"))
+            .name
+            .as_deref(),
+        Some("Deleting on ai-sandbox… no answer for 4s")
+    );
+    press(&mut world, Key::Escape);
+    assert!(!dialog_open(&world));
+
+    world.daemon.emit(OutpostsUpdatedMessage {
+        outposts: vec![connected_outpost],
+        ..OutpostsUpdatedMessage::new()
+    });
+    world.settle();
+    press_action(&mut world, &Action::SessionNew);
+    press(&mut world, Key::Tab);
+    assert!(where_shows(&world));
+    type_path(&mut world, "new-session", "feature");
+    chord(&mut world, "mod+backspace");
+    world.daemon.emit(OutpostsUpdatedMessage {
+        outposts: vec![stalled_outpost],
+        ..OutpostsUpdatedMessage::new()
+    });
+    world.settle();
+    world.gesture(|app| app.click_at((20.0, 20.0)));
+    assert!(!dialog_open(&world));
+    rest(&mut world);
+}
+
+#[test]
+fn mod_backspace_on_a_non_existing_where_row_clears_the_branch_field_instead_of_swallowing() {
+    let mut world = open("main_repo");
+    open_where(&mut world);
+
+    type_path(&mut world, "new-session", "wip");
+    assert_eq!(
+        selected(&world, "new-session.where.row.").as_deref(),
+        Some("from origin/main")
+    );
+    chord(&mut world, "mod+backspace");
+    assert!(world.daemon.sent_of("delete_worktree").is_empty());
+    assert_eq!(field(&world, "new-session"), "");
+
+    type_path(&mut world, "new-session", "wip");
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Down);
+    assert_eq!(
+        selected(&world, "new-session.where.row.").as_deref(),
+        Some("main checkout")
+    );
+    chord(&mut world, "mod+backspace");
+    assert!(world.daemon.sent_of("delete_worktree").is_empty());
+    assert_eq!(field(&world, "new-session"), "");
+    rest(&mut world);
+}
+
+#[test]
+fn dismissed_stalled_delete_error_is_suppressed_after_switching_profiles() {
+    let outpost_id = "outpost-ai";
+    let connected_outpost = OutpostInfo {
+        id: outpost_id.into(),
+        name: "ai-sandbox".into(),
+        state: "connected".into(),
+        reach: "reachable".into(),
+        ..OutpostInfo::default()
+    };
+    let stalled_outpost = OutpostInfo {
+        state: "stalled".into(),
+        state_since: "2026-05-16T16:00:00Z".into(),
+        ..connected_outpost.clone()
+    };
+    let mut initial_state = initial(
+        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
+        &settings("main_repo"),
+    );
+    initial_state.profiles.as_mut().unwrap().push(Profile {
+        id: "personal".into(),
+        name: "Personal".into(),
+        current_desktop_id: "d2".into(),
+        ..Profile::default()
+    });
+    initial_state.outposts = Some(vec![connected_outpost.clone()]);
+    let daemon = Daemon::scripted().state(initial_state);
+    daemon.on("get_recent_locations", move |_| {
+        message(RecentLocationsResultMessage {
+            success: true,
+            recent_locations: vec![RecentLocation {
+                path: REPO.into(),
+                host: Some(outpost_id.into()),
+                last_seen: "2026-05-16T16:09:00Z".into(),
+                use_count: 1,
+                repo_root: Some(REPO.into()),
+            }],
+            ..RecentLocationsResultMessage::new()
+        })
+    });
+    daemon.on("get_repo_info", |_| {
+        message(GetRepoInfoResultMessage {
+            success: true,
+            info: Some(shop("origin/main")),
+            ..GetRepoInfoResultMessage::new()
+        })
+    });
+    daemon.answer_in_turn("delete_worktree", [Answer::Hold, Answer::Hold]);
+    let mut world = World::start(daemon);
+    world.open_desktop();
+
+    press_action(&mut world, &Action::SessionNew);
+    press(&mut world, Key::Tab);
+    assert!(where_shows(&world));
+    type_path(&mut world, "new-session", "feature");
+    chord(&mut world, "mod+backspace");
+    let del_req = world.daemon.sent_of("delete_worktree").pop().unwrap();
+
+    world.daemon.emit(OutpostsUpdatedMessage {
+        outposts: vec![stalled_outpost.clone()],
+        ..OutpostsUpdatedMessage::new()
+    });
+    world.settle();
+    press(&mut world, Key::Escape);
+    assert!(!dialog_open(&world));
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "personal".into(),
+            name: "Personal".into(),
+            current_desktop_id: "d2".into(),
+            ..Profile::default()
+        },
+        desktops: vec![desktop("d2", "Personal", vec![pane("d2", "p2")])],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+
+    world.daemon.reply_to(
+        &del_req,
+        message(DeleteWorktreeResultMessage {
+            request_id: del_req["request_id"].as_str().map(str::to_owned),
+            success: false,
+            path: TREE.into(),
+            error: Some("work secret path /work/secret/file.env".into()),
+            ..DeleteWorktreeResultMessage::new()
+        }),
+    );
+    world.settle();
+
+    assert!(notice(&world).is_none());
+
+    world.daemon.emit(OutpostsUpdatedMessage {
+        outposts: vec![connected_outpost],
+        ..OutpostsUpdatedMessage::new()
+    });
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "default".into(),
+            name: "Default".into(),
+            current_desktop_id: "d1".into(),
+            ..Profile::default()
+        },
+        desktops: vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+
+    press_action(&mut world, &Action::SessionNew);
+    press(&mut world, Key::Tab);
+    assert!(where_shows(&world));
+    type_path(&mut world, "new-session", "feature");
+    chord(&mut world, "mod+backspace");
+    let second_req = world.daemon.sent_of("delete_worktree").pop().unwrap();
+
+    world.daemon.emit(OutpostsUpdatedMessage {
+        outposts: vec![stalled_outpost],
+        ..OutpostsUpdatedMessage::new()
+    });
+    world.settle();
+    press(&mut world, Key::Escape);
+    assert!(!dialog_open(&world));
+
+    world.daemon.reply_to(
+        &second_req,
+        message(DeleteWorktreeResultMessage {
+            request_id: second_req["request_id"].as_str().map(str::to_owned),
+            success: false,
+            path: TREE.into(),
+            error: Some("work secret path /work/secret/file.env".into()),
+            ..DeleteWorktreeResultMessage::new()
+        }),
+    );
+    world.settle();
+    assert_eq!(
+        notice(&world).as_deref(),
+        Some("work secret path /work/secret/file.env")
+    );
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "personal".into(),
+            name: "Personal".into(),
+            current_desktop_id: "d2".into(),
+            ..Profile::default()
+        },
+        desktops: vec![desktop("d2", "Personal", vec![pane("d2", "p2")])],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    assert!(notice(&world).is_none());
+    rest(&mut world);
+}

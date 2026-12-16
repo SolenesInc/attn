@@ -5,8 +5,9 @@ use attn_protocol::{
     InitialStateMessage, PhoneLink, PhonePairBeginResultMessage, PhonePairCancelResultMessage,
     PhonePairing, PhonePairingCode, PhonePairingPushPrefsSetResultMessage,
     PhonePairingRevokeResultMessage, PhonesUpdatedMessage, Profile,
+    ProfileArrangementChangedMessage, SettingsUpdatedMessage,
 };
-use attn_testkit::{Daemon, Target, World, message};
+use attn_testkit::{Answer, Daemon, Target, World, message};
 use rune::Key;
 use serde_json::Value;
 
@@ -451,5 +452,229 @@ fn choosing_which_agents_notify_saves_the_profiles_roles_and_asks() {
     click(&mut world, "settings.choice.phone_push.roles.none");
     assert_eq!(settings.lock().unwrap()["phone_push.roles"], "none");
     assert!(!shows(&world, builder));
+    rest(&mut world);
+}
+
+#[test]
+fn rapidly_toggling_two_roles_in_phone_rules_keeps_both_changes() {
+    let initial_roles = "crew,orchestrator,builder,pathfinder,prototyper,other";
+    let (daemon, _) = accepting(&[
+        ("phone_access_enabled", "true"),
+        ("phone_push.roles", initial_roles),
+    ]);
+    daemon.on("phones_get", |_| message(phones(vec![], vec![])));
+    daemon.answer_in_turn("set_setting", [Answer::Hold, Answer::Hold]);
+    let mut world = World::start(daemon);
+    on_phones(&mut world);
+
+    let builder = "settings.switch.phone_push.roles.builder";
+    let crew = "settings.switch.phone_push.roles.crew";
+    let pathfinder = "settings.switch.phone_push.roles.pathfinder";
+    assert!(world.screen().get(Target::key(builder)).is("checked"));
+    assert!(world.screen().get(Target::key(crew)).is("checked"));
+
+    click(&mut world, builder);
+    assert!(!world.screen().get(Target::key(builder)).is("checked"));
+    assert!(world.screen().get(Target::key(crew)).is("checked"));
+
+    click(&mut world, crew);
+    assert!(!world.screen().get(Target::key(builder)).is("checked"));
+    assert!(!world.screen().get(Target::key(crew)).is("checked"));
+
+    let sent = world.daemon.sent_of("set_setting");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0]["value"],
+        "crew,orchestrator,pathfinder,prototyper,other"
+    );
+
+    let first_value = sent[0]["value"].as_str().unwrap().to_owned();
+    world.daemon.reply_to(
+        &sent[0],
+        message(SettingsUpdatedMessage {
+            request_id: sent[0]["request_id"].as_str().map(str::to_owned),
+            changed_key: Some("phone_push.roles".into()),
+            success: Some(true),
+            ..SettingsUpdatedMessage::new()
+        }),
+    );
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(
+            [
+                ("phone_access_enabled".into(), "true".into()),
+                ("phone_push.roles".into(), first_value),
+            ]
+            .into(),
+        ),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+
+    let sent = world.daemon.sent_of("set_setting");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1]["value"], "orchestrator,pathfinder,prototyper,other");
+
+    let second_value = sent[1]["value"].as_str().unwrap().to_owned();
+    world.daemon.reply_to(
+        &sent[1],
+        message(SettingsUpdatedMessage {
+            request_id: sent[1]["request_id"].as_str().map(str::to_owned),
+            changed_key: Some("phone_push.roles".into()),
+            success: Some(true),
+            ..SettingsUpdatedMessage::new()
+        }),
+    );
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(
+            [
+                ("phone_access_enabled".into(), "true".into()),
+                ("phone_push.roles".into(), second_value),
+            ]
+            .into(),
+        ),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+
+    assert!(!world.screen().get(Target::key(builder)).is("checked"));
+    assert!(!world.screen().get(Target::key(crew)).is("checked"));
+    assert!(world.screen().get(Target::key(pathfinder)).is("checked"));
+    rest(&mut world);
+}
+
+#[test]
+fn phone_rule_drafts_and_in_flight_replies_do_not_cross_profiles() {
+    let work = Profile {
+        id: "work".into(),
+        name: "Work".into(),
+        ..Profile::default()
+    };
+    let personal = Profile {
+        id: "personal".into(),
+        name: "Personal".into(),
+        ..Profile::default()
+    };
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![work.clone(), personal.clone()]),
+        settings: Some(
+            [
+                ("phone_access_enabled".into(), "true".into()),
+                ("phone_push.roles".into(), "crew,builder".into()),
+                ("phone_push.asks_always".into(), "on".into()),
+            ]
+            .into(),
+        ),
+        ..InitialStateMessage::new()
+    });
+    daemon.on("phones_get", |_| message(phones(vec![], vec![])));
+    daemon.answer_in_turn("set_setting", [Answer::Hold, Answer::Hold]);
+    let mut world = World::start(daemon);
+    on_phones(&mut world);
+
+    let builder = "settings.switch.phone_push.roles.builder";
+    let asks = "settings.switch.phone_push.asks_always";
+    assert!(world.screen().get(Target::key(builder)).is("checked"));
+
+    click(&mut world, builder);
+    let first = world.daemon.sent_of("set_setting")[0].clone();
+    assert_eq!(first["key"], "phone_push.roles");
+    assert_eq!(first["value"], "crew");
+    assert_eq!(first["profile_id"], "work");
+    world.daemon.reply_to(
+        &first,
+        message(SettingsUpdatedMessage {
+            request_id: first["request_id"].as_str().map(str::to_owned),
+            changed_key: Some("phone_push.roles".into()),
+            success: Some(false),
+            error: Some("work save refused".into()),
+            ..SettingsUpdatedMessage::new()
+        }),
+    );
+    world.settle();
+    assert!(!world.screen().get(Target::key(builder)).is("checked"));
+    assert_eq!(
+        named(&world, "settings.refusal.phone_push.roles").as_deref(),
+        Some("work save refused")
+    );
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: personal.clone(),
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    assert!(!shows(&world, builder));
+    assert!(!shows(&world, asks));
+    assert!(!shows(&world, "settings.refusal.phone_push.roles"));
+    assert!(shows(&world, "settings.phones.personal.loading"));
+
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(
+            [
+                ("phone_access_enabled".into(), "true".into()),
+                ("phone_push.roles".into(), "crew,builder".into()),
+                ("phone_push.asks_always".into(), "on".into()),
+            ]
+            .into(),
+        ),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+
+    assert!(!shows(&world, "settings.phones.personal.loading"));
+    assert!(world.screen().get(Target::key(builder)).is("checked"));
+    assert!(!shows(&world, "settings.refusal.phone_push.roles"));
+
+    click(&mut world, asks);
+    let second = world.daemon.sent_of("set_setting")[1].clone();
+    assert_eq!(second["key"], "phone_push.asks_always");
+    assert_eq!(second["value"], "off");
+    assert_eq!(second["profile_id"], "personal");
+    assert_eq!(world.daemon.sent_of("set_setting").len(), 2);
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: work.clone(),
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    assert!(shows(&world, "settings.phones.work.loading"));
+    assert!(!shows(&world, asks));
+
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some([("phone_access_enabled".into(), "true".into())].into()),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    assert!(!shows(&world, "settings.phones.work.loading"));
+
+    world.daemon.reply_to(
+        &second,
+        message(SettingsUpdatedMessage {
+            request_id: second["request_id"].as_str().map(str::to_owned),
+            changed_key: Some("phone_push.asks_always".into()),
+            success: Some(false),
+            error: Some("personal late refusal".into()),
+            ..SettingsUpdatedMessage::new()
+        }),
+    );
+    world.settle();
+
+    assert!(!shows(&world, "settings.refusal.phone_push.asks_always"));
+    assert!(world.screen().get(Target::key(asks)).is("checked"));
+    assert!(!shows(&world, builder));
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: personal,
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    assert!(shows(&world, "settings.phones.personal.loading"));
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some([("phone_access_enabled".into(), "true".into())].into()),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    assert!(!shows(&world, "settings.phones.personal.loading"));
+    assert!(world.screen().get(Target::key(asks)).is("checked"));
     rest(&mut world);
 }

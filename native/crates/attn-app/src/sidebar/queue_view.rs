@@ -163,23 +163,24 @@ struct RoleChips {
 }
 
 impl RoleChips {
-    fn of<'r>(rows: impl Iterator<Item = &'r QueueRow<'r>>) -> RoleChips {
+    fn of<'r>(profile: &str, rows: impl Iterator<Item = &'r QueueRow<'r>>) -> RoleChips {
         let held: Vec<Section> = rows.map(|row| Section::of(row.session)).collect();
         let roles: Vec<(Section, usize)> = Section::ALL
             .into_iter()
             .map(|section| (section, held.iter().filter(|s| **s == section).count()))
             .filter(|(_, n)| *n > 0)
             .collect();
-        let chosen = if roles.len() > 1 {
-            roles::chosen().only(|c| roles.iter().any(|(s, _)| *s == c))
-        } else {
-            Sections::default()
-        };
+        let present = Sections::from_iter(roles.iter().map(|(s, _)| *s));
+        let chosen = roles::chosen(profile).normalized(present);
         RoleChips {
             total: held.len(),
             roles,
             chosen,
         }
+    }
+
+    fn present(&self) -> Sections {
+        Sections::from_iter(self.roles.iter().map(|(s, _)| *s))
     }
 
     fn shown(&self) -> bool {
@@ -221,6 +222,7 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
     let all_working: Vec<&QueueRow<'_>> = bands.settled.iter().chain(crew_working).collect();
     let all_snoozed: Vec<&QueueRow<'_>> = bands.snoozed.iter().chain(crew_snoozed).collect();
     let chips = RoleChips::of(
+        &state.facts.profiles.selected,
         bands
             .turns
             .iter()
@@ -417,7 +419,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             window.agent_list_open,
             window.automations_finished_open,
             roles::folded(),
-            roles::chosen(),
+            roles::chosen(&facts.profiles.selected),
         ),
         (
             &window.agent_filter,
@@ -494,7 +496,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
 
         let mut queue_children: Vec<El> = Vec::new();
         if data.chips.shown() {
-            queue_children.push(role_chips(&data.chips, &t));
+            queue_children.push(role_chips(&facts.profiles.selected, &data.chips, &t));
             queue_children.push(gap("queue.chips.gap"));
         }
         queue_children.push(waiting_block);
@@ -657,8 +659,10 @@ pub(super) fn crew_rule(key: String, t: &Tokens) -> El {
         .build(t)
 }
 
-fn role_chips(chips: &RoleChips, t: &Tokens) -> El {
+fn role_chips(profile: &str, chips: &RoleChips, t: &Tokens) -> El {
+    let present = chips.present();
     let all = role_chip(
+        profile,
         "queue.chip.all",
         "All",
         chips.total,
@@ -669,12 +673,13 @@ fn role_chips(chips: &RoleChips, t: &Tokens) -> El {
     );
     let roles = chips.roles.iter().map(|(section, n)| {
         role_chip(
+            profile,
             &format!("queue.chip.{}", section.key()),
             section.label(),
             *n,
             chips.chosen.has(*section),
             Some(*section),
-            chips.chosen.toggled(*section),
+            chips.chosen.toggled(*section).normalized(present),
             t,
         )
     });
@@ -685,7 +690,9 @@ fn role_chips(chips: &RoleChips, t: &Tokens) -> El {
         .children(roles)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn role_chip(
+    profile: &str,
     key: &str,
     label: &str,
     count: usize,
@@ -705,13 +712,14 @@ fn role_chip(
         Some(section) => system::glyph(chip_glyph(section), IconSize::Small, ink),
         None => words("All", Type::Small, ink).single_line(),
     };
+    let profile = profile.to_owned();
     system::pill_surface(key, said.clone(), look, t)
         .role("button")
         .focusable(true)
         .a11y_value(if lit { "selected" } else { "" })
         .help(said)
         .child(face.a11y_hidden())
-        .on_press_tx(move |_: &mut State, _: &mut Tx| roles::choose(pressed))
+        .on_press_tx(move |_: &mut State, _: &mut Tx| roles::choose(&profile, pressed))
 }
 
 fn chip_glyph(section: Section) -> attn_ui::Glyph {

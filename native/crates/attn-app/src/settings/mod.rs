@@ -199,13 +199,38 @@ fn page_fields(state: &State) -> Vec<(String, autosave::Codec)> {
         Section::Chat => chat::fields(state),
         Section::BackgroundAgents => background::fields(),
         Section::Models => models::fields(),
+        Section::Phones => phone_rules::fields(),
         _ => Vec::new(),
     }
 }
 
+fn ensure_text_fields(state: &mut State) -> bool {
+    let settings = crate::machine::settings(&state.facts).into_owned();
+    let ready = state.facts.profile_settings_ready;
+    let mut added = false;
+    for (key, trim) in TEXT_FIELDS {
+        if !ready && autosave::is_profile_scoped(key) {
+            continue;
+        }
+        let codec = if *trim {
+            autosave::TRIMMED
+        } else {
+            autosave::PLAIN
+        };
+        let fields = &mut state.window.settings.autosave;
+        added |= fields.field(key).is_none();
+        fields.ensure(key, &settings, codec);
+    }
+    added
+}
+
 fn ensure_page_fields(state: &mut State) -> bool {
+    let ready = state.facts.profile_settings_ready;
     let mut added = false;
     for (key, codec) in page_fields(state) {
+        if !ready && autosave::is_profile_scoped(&key) {
+            continue;
+        }
         let fields = &mut state.window.settings.autosave;
         added |= fields.field(&key).is_none();
         fields.ensure(&key, &crate::machine::settings(&state.facts), codec);
@@ -223,7 +248,8 @@ fn refresh(state: &mut State, tx: &mut Tx) -> bool {
     {
         go(state, Leave::Show(Section::Agents), tx);
     }
-    let mut shown = ensure_page_fields(state);
+    let mut shown = ensure_text_fields(state);
+    shown |= ensure_page_fields(state);
     shown |= background::follow(state);
     shown |= agents::follow(state);
     chat::follow(state, tx);
@@ -262,15 +288,12 @@ pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
 pub(crate) fn open(state: &mut State, section: Section, tx: &mut Tx) {
     crate::chief::dismiss(state, false, tx);
     state.window.settings.section = section;
-    let settings = crate::machine::settings(&state.facts).into_owned();
-    for (key, trim) in TEXT_FIELDS {
-        let codec = if *trim {
-            autosave::TRIMMED
-        } else {
-            autosave::PLAIN
-        };
-        state.window.settings.autosave.ensure(key, &settings, codec);
-    }
+    state
+        .window
+        .settings
+        .autosave
+        .follow_profile(&state.facts.profiles.selected);
+    ensure_text_fields(state);
     ensure_page_fields(state);
     invalidate(state);
     harnesses::opened(state);
@@ -367,12 +390,17 @@ pub(crate) fn disconnected(state: &mut State) {
 }
 
 pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: &mut Tx) {
+    let profile_switched = state
+        .window
+        .settings
+        .autosave
+        .follow_profile(&state.facts.profiles.selected);
     let listed = Slices::SETTINGS
         | Slices::HARNESSES
         | Slices::PLUGINS
         | Slices::DELEGATION
         | Slices::CONNECTION;
-    if changed.intersects(listed) {
+    if profile_switched || changed.intersects(listed) {
         invalidate(state);
     }
     if changed.intersects(Slices::HARNESSES) {
@@ -380,6 +408,9 @@ pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: 
     }
     let settings = crate::machine::settings(&state.facts);
     state.window.settings.autosave.sync(&settings);
+    if profile_switched {
+        flushed(state, tx);
+    }
     catalogs::follow(state);
     tasks::follow(state, tx);
     machines::follow(state, changed, home_closed, tx);

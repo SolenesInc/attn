@@ -1,4 +1,9 @@
+use std::collections::BTreeMap;
+
 use attn_protocol::Session;
+
+use super::{actions, queue};
+use crate::State;
 
 const FOLDED_PREF: &str = "sidebar.folded_roles";
 const CHOSEN_PREF: &str = "sidebar.role_filter";
@@ -74,8 +79,7 @@ impl Section {
 pub struct Sections(u8);
 
 impl Sections {
-    fn read(pref: &str) -> Sections {
-        let stored = crate::frame::pref_string(pref).unwrap_or_default();
+    fn parse(stored: &str) -> Sections {
         Sections(
             Section::ALL
                 .iter()
@@ -85,13 +89,26 @@ impl Sections {
         )
     }
 
-    fn keep(self, pref: &str) {
+    fn encode(self) -> String {
         let kept: Vec<&str> = Section::ALL
             .into_iter()
             .filter(|s| self.has(*s))
             .map(Section::key)
             .collect();
-        crate::frame::set_pref_string(pref, &kept.join(","));
+        kept.join(",")
+    }
+
+    fn read(pref: &str) -> Sections {
+        let stored = crate::frame::pref_string(pref).unwrap_or_default();
+        Sections::parse(&stored)
+    }
+
+    fn keep(self, pref: &str) {
+        crate::frame::set_pref_string(pref, &self.encode());
+    }
+
+    pub fn from_iter(sections: impl IntoIterator<Item = Section>) -> Sections {
+        Sections(sections.into_iter().fold(0, |bits, s| bits | bit(s)))
     }
 
     pub fn has(self, section: Section) -> bool {
@@ -106,13 +123,18 @@ impl Sections {
         Sections(self.0 ^ bit(section))
     }
 
-    pub fn only(self, present: impl Fn(Section) -> bool) -> Sections {
-        Sections(
-            Section::ALL
-                .into_iter()
-                .filter(|s| self.has(*s) && present(*s))
-                .fold(0, |bits, s| bits | bit(s)),
-        )
+    /// Keeps only the sections in `present`, collapsing to All (empty) when only one section is
+    /// present or when every present section is chosen.
+    pub fn normalized(self, present: Sections) -> Sections {
+        if present.0.count_ones() <= 1 {
+            return Sections::default();
+        }
+        let kept = Sections(self.0 & present.0);
+        if kept == present {
+            Sections::default()
+        } else {
+            kept
+        }
     }
 }
 
@@ -124,12 +146,87 @@ pub fn toggle_folded(section: Section) {
     folded().toggled(section).keep(FOLDED_PREF);
 }
 
-pub fn chosen() -> Sections {
-    Sections::read(CHOSEN_PREF)
+enum StoredFilter {
+    Empty,
+    PerProfile(BTreeMap<String, String>),
+    Legacy(Sections),
 }
 
-pub fn choose(sections: Sections) {
-    sections.keep(CHOSEN_PREF);
+fn read_filter() -> StoredFilter {
+    let stored = crate::frame::pref_string(CHOSEN_PREF).unwrap_or_default();
+    let trimmed = stored.trim();
+    if trimmed.is_empty() {
+        return StoredFilter::Empty;
+    }
+    if let Ok(map) = serde_json::from_str::<BTreeMap<String, String>>(trimmed) {
+        return StoredFilter::PerProfile(map);
+    }
+    StoredFilter::Legacy(Sections::parse(trimmed))
+}
+
+/// The sections the user narrowed `profile`'s queue sidebar to; empty shows every agent. A plain
+/// comma-separated preference saved by an older app still reads until updated.
+pub fn chosen(profile: &str) -> Sections {
+    match read_filter() {
+        StoredFilter::Empty => Sections::default(),
+        StoredFilter::PerProfile(map) => map
+            .get(profile)
+            .map(|s| Sections::parse(s))
+            .unwrap_or_default(),
+        StoredFilter::Legacy(sections) => sections,
+    }
+}
+
+pub fn choose(profile: &str, sections: Sections) {
+    let mut map = match read_filter() {
+        StoredFilter::PerProfile(map) => map,
+        StoredFilter::Empty | StoredFilter::Legacy(_) => BTreeMap::new(),
+    };
+    if sections.is_empty() {
+        map.remove(profile);
+    } else {
+        map.insert(profile.to_owned(), sections.encode());
+    }
+    if map.is_empty() {
+        crate::frame::set_pref_string(CHOSEN_PREF, "");
+    } else if let Ok(json) = serde_json::to_string(&map) {
+        crate::frame::set_pref_string(CHOSEN_PREF, &json);
+    }
+}
+
+/// Prunes roles that are no longer present in the selected profile's queue so a closed role does
+/// not resurrect later, and migrates a legacy global preference to the selected profile.
+pub(crate) fn follow(state: &State) {
+    if state.facts.connection != attn_client::Connection::Connected
+        || state.facts.profiles.selected.is_empty()
+        || !actions::queue_flow(state)
+    {
+        return;
+    }
+    let profile = &state.facts.profiles.selected;
+    let stored = read_filter();
+    let (legacy, current) = match &stored {
+        StoredFilter::Empty => return,
+        StoredFilter::PerProfile(map) => match map.get(profile) {
+            Some(s) => (false, Sections::parse(s)),
+            None => return,
+        },
+        StoredFilter::Legacy(sections) => (true, *sections),
+    };
+    let bands = queue::bands(&state.facts, state.window.now_ms);
+    let present = Sections::from_iter(
+        bands
+            .turns
+            .iter()
+            .chain(&bands.settled)
+            .chain(&bands.snoozed)
+            .chain(&bands.crew)
+            .map(|row| Section::of(row.session)),
+    );
+    let normalized = current.normalized(present);
+    if legacy || normalized != current {
+        choose(profile, normalized);
+    }
 }
 
 fn bit(section: Section) -> u8 {

@@ -15,7 +15,6 @@ use attn_protocol::{
 };
 use rune::{TextEdit, Tx};
 
-use super::Note;
 use super::query::{base_name, matches_words};
 use crate::State;
 use crate::requests::Answer;
@@ -47,19 +46,120 @@ impl Scope {
 pub struct Worktrees {
     pub scope: Scope,
     pub query: TextEdit,
+    selected_profile: String,
     registry: Option<Registry>,
     sweep_log: Vec<WorktreeSweepEntry>,
-    error: Option<String>,
+    error: Option<StatusError>,
     pub(super) epoch: u64,
     pub(super) log_epoch: u64,
     seen: u64,
     pub selected: Option<String>,
     pub menu: Option<String>,
-    unsaved: HashMap<String, WorktreeUnsavedPreview>,
-    losses: HashMap<String, WorktreeSavedLoss>,
-    notes: HashMap<String, Note>,
-    refresh: Option<Refresh>,
+    rows: HashMap<String, RowState>,
+    refresh_asked_at: Option<i64>,
     preview: Option<Preview>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ErrorKind {
+    List,
+    SweepLog,
+    Refresh,
+    Preview,
+}
+
+struct StatusError {
+    kind: ErrorKind,
+    message: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RowVerb {
+    Keep(bool),
+    Delete,
+    Restore,
+    Discard,
+}
+
+impl RowVerb {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            RowVerb::Keep(true) => "keeping…",
+            RowVerb::Keep(false) => "releasing…",
+            RowVerb::Delete => "deleting…",
+            RowVerb::Restore => "restoring…",
+            RowVerb::Discard => "discarding…",
+        }
+    }
+
+    pub(crate) fn matches(self, verb: &Verb) -> bool {
+        matches!(
+            (self, verb),
+            (RowVerb::Keep(_), Verb::Keep(_))
+                | (
+                    RowVerb::Delete,
+                    Verb::Delete | Verb::SaveAndDelete | Verb::FinishRemoval
+                )
+                | (RowVerb::Restore, Verb::Restore)
+                | (RowVerb::Discard, Verb::Discard | Verb::DiscardNow)
+        )
+    }
+}
+
+pub(crate) enum RowState {
+    Busy(RowVerb),
+    Refused(String),
+    ConfirmSave {
+        reason: String,
+        preview: WorktreeUnsavedPreview,
+    },
+    ConfirmDiscard {
+        reason: String,
+        loss: WorktreeSavedLoss,
+    },
+}
+
+impl RowState {
+    pub(crate) fn is_busy(&self) -> bool {
+        matches!(self, RowState::Busy(_))
+    }
+
+    pub(crate) fn is_confirming(&self) -> bool {
+        matches!(
+            self,
+            RowState::ConfirmSave { .. } | RowState::ConfirmDiscard { .. }
+        )
+    }
+
+    pub(crate) fn busy_verb(&self) -> Option<RowVerb> {
+        match self {
+            RowState::Busy(verb) => Some(*verb),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn reason(&self) -> Option<&str> {
+        match self {
+            RowState::Refused(why)
+            | RowState::ConfirmSave { reason: why, .. }
+            | RowState::ConfirmDiscard { reason: why, .. } => Some(why.as_str()),
+            RowState::Busy(_) => None,
+        }
+    }
+
+    pub(crate) fn unsaved(&self) -> Option<&WorktreeUnsavedPreview> {
+        match self {
+            RowState::ConfirmSave { preview, .. } => Some(preview),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn loss(&self) -> Option<&WorktreeSavedLoss> {
+        match self {
+            RowState::ConfirmDiscard { loss, .. } => Some(loss),
+            _ => None,
+        }
+    }
 }
 
 struct Registry {
@@ -74,7 +174,6 @@ pub(crate) enum Preview {
         progress: Option<WorktreeRemovalPreviewProgress>,
     },
     Read(WorktreeRemovalPreview),
-    Failed(String),
 }
 
 #[derive(Clone, Copy)]
@@ -103,11 +202,6 @@ impl Row<'_> {
             Row::Saved(s) => &s.main_repo,
         }
     }
-}
-
-pub(crate) enum Refresh {
-    Asked(i64),
-    Refused(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,16 +237,16 @@ impl Verb {
 }
 
 impl Worktrees {
-    pub(crate) fn note(&self, key: &str) -> Option<&Note> {
-        self.notes.get(key)
+    pub(crate) fn row_state(&self, key: &str) -> Option<&RowState> {
+        self.rows.get(key)
     }
 
-    pub(crate) fn unsaved(&self, path: &str) -> Option<&WorktreeUnsavedPreview> {
-        self.unsaved.get(path)
+    pub(crate) fn unsaved(&self, key: &str) -> Option<&WorktreeUnsavedPreview> {
+        self.rows.get(key).and_then(RowState::unsaved)
     }
 
-    pub(crate) fn loss(&self, path: &str) -> Option<&WorktreeSavedLoss> {
-        self.losses.get(path)
+    pub(crate) fn loss(&self, key: &str) -> Option<&WorktreeSavedLoss> {
+        self.rows.get(key).and_then(RowState::loss)
     }
 
     pub(crate) fn preview(&self) -> Option<&Preview> {
@@ -167,11 +261,45 @@ impl Worktrees {
     }
 
     pub(crate) fn error(&self) -> Option<&str> {
-        self.error.as_deref()
+        self.error.as_ref().map(|e| e.message.as_str())
     }
 
-    pub(crate) fn refresh(&self) -> Option<&Refresh> {
-        self.refresh.as_ref()
+    pub(crate) fn refresh_asked_at(&self) -> Option<i64> {
+        self.refresh_asked_at
+    }
+
+    fn set_error(&mut self, kind: ErrorKind, message: String) {
+        self.error = Some(StatusError { kind, message });
+    }
+
+    fn clear_error(&mut self, kind: ErrorKind) {
+        if self.error.as_ref().is_some_and(|e| e.kind == kind) {
+            self.error = None;
+        }
+    }
+
+    fn invalidate_preview(&mut self) {
+        if matches!(self.preview, Some(Preview::Read(_))) {
+            self.preview = None;
+        }
+    }
+
+    pub(super) fn follow_profile(&mut self, profile: &str) -> bool {
+        if self.selected_profile == profile {
+            return false;
+        }
+        self.selected_profile = profile.to_owned();
+        self.registry = None;
+        self.sweep_log.clear();
+        self.rows.clear();
+        self.preview = None;
+        self.refresh_asked_at = None;
+        self.error = None;
+        self.selected = None;
+        self.menu = None;
+        self.epoch += 1;
+        self.log_epoch += 1;
+        true
     }
 
     pub(crate) fn loaded(&self) -> bool {
@@ -204,13 +332,22 @@ pub(crate) struct LiveSession {
     pub name: String,
 }
 
+pub(crate) fn is_local_profile_session(state: &State, s: &attn_protocol::Session) -> bool {
+    s.host.is_none()
+        && (state.facts.profiles.selected.is_empty()
+            || s.profile_id == state.facts.profiles.selected)
+}
+
 pub(crate) fn live_sessions(state: &State, path: &str) -> Vec<LiveSession> {
     let inside = format!("{path}/");
     state
         .facts
         .sessions
         .iter()
-        .filter(|s| s.directory == path || s.directory.starts_with(&inside))
+        .filter(|s| {
+            is_local_profile_session(state, s)
+                && (s.directory == path || s.directory.starts_with(&inside))
+        })
         .map(|s| LiveSession {
             id: s.id.clone(),
             name: crate::sidebar::model::display_name(s, &state.facts.harnesses),
@@ -233,6 +370,7 @@ pub(crate) fn saved_verbs(ledger: &Worktrees, saved: &SavedWorktree) -> Vec<Verb
     let Some(recovery) = &saved.recovery else {
         return Vec::new();
     };
+    let key = saved_key(&saved.path);
     let open = recovery
         .occupied_by
         .iter()
@@ -243,7 +381,7 @@ pub(crate) fn saved_verbs(ledger: &Worktrees, saved: &SavedWorktree) -> Vec<Verb
         .filter_map(|action| match action.as_str() {
             "restore" => Some(Verb::Restore),
             "finish_removal" => Some(Verb::FinishRemoval),
-            "discard" if ledger.losses.contains_key(&saved.path) => Some(Verb::DiscardNow),
+            "discard" if ledger.loss(&key).is_some() => Some(Verb::DiscardNow),
             "discard" => Some(Verb::Discard),
             _ => None,
         });
@@ -253,11 +391,9 @@ pub(crate) fn saved_verbs(ledger: &Worktrees, saved: &SavedWorktree) -> Vec<Verb
 pub(crate) fn verbs(state: &State, worktree: &Worktree) -> Vec<Verb> {
     let ledger = &state.window.ledger.worktrees;
     let flagged = |id: &str| {
-        state
-            .facts
-            .sessions
-            .iter()
-            .any(|s| s.id == id && s.priority.unwrap_or_default())
+        state.facts.sessions.iter().any(|s| {
+            is_local_profile_session(state, s) && s.id == id && s.priority.unwrap_or_default()
+        })
     };
     let mut verbs = vec![
         Verb::Keep(!worktree.pinned.unwrap_or_default()),
@@ -275,7 +411,7 @@ pub(crate) fn verbs(state: &State, worktree: &Worktree) -> Vec<Verb> {
                 id: s.id,
             }),
     );
-    verbs.push(if ledger.unsaved.contains_key(&worktree.path) {
+    verbs.push(if ledger.unsaved(&worktree.path).is_some() {
         Verb::SaveAndDelete
     } else {
         Verb::Delete
@@ -396,22 +532,33 @@ pub(crate) fn selected_key(state: &State) -> Option<String> {
 }
 
 pub(crate) fn enter(state: &mut State, path: Option<String>, tx: &mut Tx) {
+    let profile = state.facts.profiles.selected.clone();
     let ledger = &mut state.window.ledger.worktrees;
-    *ledger = ledger.reset(path);
+    *ledger = ledger.reset(path, &profile);
     read(state, tx);
 }
 
 impl Worktrees {
-    pub(super) fn reset(&mut self, selected: Option<String>) -> Worktrees {
-        let mut notes = std::mem::take(&mut self.notes);
-        notes.retain(|_, note| matches!(note, Note::Busy(_)));
+    pub(super) fn reset(&mut self, selected: Option<String>, profile: &str) -> Worktrees {
+        if self.selected_profile != profile {
+            return Worktrees {
+                selected_profile: profile.to_owned(),
+                epoch: self.epoch + 1,
+                log_epoch: self.log_epoch + 1,
+                selected,
+                ..Worktrees::default()
+            };
+        }
+        let mut rows = std::mem::take(&mut self.rows);
+        rows.retain(|_, row_state| row_state.is_busy());
         Worktrees {
+            selected_profile: profile.to_owned(),
             registry: self.registry.take(),
             preview: self
                 .preview
                 .take()
                 .filter(|p| matches!(p, Preview::Reading { .. })),
-            notes,
+            rows,
             epoch: self.epoch,
             log_epoch: self.log_epoch,
             selected,
@@ -439,16 +586,23 @@ pub(crate) fn read(state: &mut State, tx: &mut Tx) {
             match reply.filter(|r| r.success) {
                 Some(reply) => {
                     let result = reply.worktree_list_result;
+                    let saved = result.saved.unwrap_or_default();
+                    ledger.rows.retain(|key, row_state| {
+                        row_state.is_busy()
+                            || result.worktrees.iter().any(|w| w.path == *key)
+                            || saved.iter().any(|s| saved_key(&s.path) == *key)
+                    });
                     ledger.registry = Some(Registry {
                         worktrees: result.worktrees,
                         repositories: result.repositories,
-                        saved: result.saved.unwrap_or_default(),
+                        saved,
                     });
-                    ledger.error = None;
+                    ledger.clear_error(ErrorKind::List);
                 }
-                None => {
-                    ledger.error = Some(super::answer_error(&answer, "Reading worktrees failed"))
-                }
+                None => ledger.set_error(
+                    ErrorKind::List,
+                    super::answer_error(&answer, "Reading worktrees failed"),
+                ),
             }
             keep_selection(state);
         },
@@ -478,13 +632,14 @@ fn read_sweep_log(state: &mut State, tx: &mut Tx) {
                 .parse::<WorktreeSweepLogResultEvent>()
                 .filter(|r| r.success)
             {
-                Some(reply) => ledger.sweep_log = reply.worktree_sweep_log_result.entries,
-                None => {
-                    ledger.error = Some(super::answer_error(
-                        &answer,
-                        "Reading removed worktrees failed",
-                    ))
+                Some(reply) => {
+                    ledger.sweep_log = reply.worktree_sweep_log_result.entries;
+                    ledger.clear_error(ErrorKind::SweepLog);
                 }
+                None => ledger.set_error(
+                    ErrorKind::SweepLog,
+                    super::answer_error(&answer, "Reading removed worktrees failed"),
+                ),
             }
             keep_selection(state);
         },
@@ -517,6 +672,15 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
                         None => registry.worktrees.push(worktree.clone()),
                     }
                 }
+                if worktree.dirty == Some(false)
+                    && matches!(
+                        ledger.rows.get(&worktree.path),
+                        Some(RowState::ConfirmSave { .. })
+                    )
+                {
+                    ledger.rows.remove(&worktree.path);
+                }
+                ledger.invalidate_preview();
             }
             WorktreePush::Swept(entry) => {
                 if let Some(registry) = &mut ledger.registry {
@@ -525,7 +689,8 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
                 ledger.sweep_log.retain(|e| e.id != entry.id);
                 ledger.sweep_log.insert(0, entry.clone());
                 ledger.sweep_log.truncate(attn_client::SWEEPS_KEPT);
-                ledger.unsaved.remove(&entry.path);
+                ledger.rows.remove(&entry.path);
+                ledger.invalidate_preview();
                 removed = true;
             }
         }
@@ -552,8 +717,12 @@ pub(crate) fn set_scope(state: &mut State, scope: Scope, tx: &mut Tx) {
     ledger.scope = scope;
     ledger.selected = None;
     ledger.menu = None;
-    if scope == Scope::Removed {
-        read_sweep_log(state, tx);
+    ledger
+        .rows
+        .retain(|_, row_state| !row_state.is_confirming());
+    match scope {
+        Scope::Active => ledger.clear_error(ErrorKind::SweepLog),
+        Scope::Removed => read_sweep_log(state, tx),
     }
 }
 
@@ -566,6 +735,9 @@ pub(crate) fn select(state: &mut State, key: &str) {
     if ledger.selected.as_deref() != Some(key) {
         ledger.menu = None;
     }
+    ledger
+        .rows
+        .retain(|row_key, row_state| row_key == key || !row_state.is_confirming());
     ledger.selected = Some(key.to_owned());
 }
 
@@ -606,7 +778,10 @@ pub(crate) fn run(state: &mut State, key: &str, verb: Verb, tx: &mut Tx) {
     let ledger = &mut state.window.ledger.worktrees;
     ledger.selected = Some(key.to_owned());
     ledger.menu = None;
-    if matches!(ledger.notes.get(key), Some(Note::Busy(_))) {
+    ledger
+        .rows
+        .retain(|row_key, row_state| row_key == key || !row_state.is_confirming());
+    if ledger.rows.get(key).is_some_and(RowState::is_busy) {
         return;
     }
     let path = key.strip_prefix(SAVED).unwrap_or(key).to_owned();
@@ -623,13 +798,13 @@ pub(crate) fn run(state: &mut State, key: &str, verb: Verb, tx: &mut Tx) {
         }
         Verb::Delete | Verb::FinishRemoval => delete(state, key.to_owned(), path, None, tx),
         Verb::SaveAndDelete => {
-            let token = ledger.unsaved.get(&path).map(|u| u.token.clone());
+            let token = ledger.unsaved(key).map(|u| u.token.clone());
             delete(state, key.to_owned(), path, token, tx);
         }
         Verb::Restore => restore(state, key.to_owned(), path, tx),
         Verb::Discard => discard(state, key.to_owned(), path, None, tx),
         Verb::DiscardNow => {
-            let token = ledger.losses.get(&path).map(|l| l.token.clone());
+            let token = ledger.loss(key).map(|l| l.token.clone());
             discard(state, key.to_owned(), path, token, tx);
         }
         Verb::ShowCheckout { path } => select(state, &path),
@@ -638,9 +813,13 @@ pub(crate) fn run(state: &mut State, key: &str, verb: Verb, tx: &mut Tx) {
 
 fn keep_worktree(state: &mut State, worktree: Worktree, keep: bool, tx: &mut Tx) {
     let path = worktree.path;
-    let words = if keep { "keeping…" } else { "releasing…" };
-    let notes = &mut state.window.ledger.worktrees.notes;
-    notes.insert(path.clone(), Note::Busy(words.into()));
+    let profile = state.facts.profiles.selected.clone();
+    state
+        .window
+        .ledger
+        .worktrees
+        .rows
+        .insert(path.clone(), RowState::Busy(RowVerb::Keep(keep)));
     let asked = path.clone();
     state.ask(
         |request_id| WorktreeKeepMessage {
@@ -650,16 +829,20 @@ fn keep_worktree(state: &mut State, worktree: Worktree, keep: bool, tx: &mut Tx)
             ..WorktreeKeepMessage::new()
         },
         move |state, answer, _| {
+            let ledger = &mut state.window.ledger.worktrees;
+            if ledger.selected_profile != profile {
+                return;
+            }
             let updated = answer
                 .parse::<WorktreeKeepResultEvent>()
                 .filter(|r| r.success)
                 .and_then(|r| r.worktrees)
                 .and_then(|w| w.into_iter().next());
-            let ledger = &mut state.window.ledger.worktrees;
             match updated {
                 Some(updated) => {
-                    ledger.notes.remove(&path);
-                    ledger.error = None;
+                    ledger.rows.remove(&path);
+                    ledger.clear_error(ErrorKind::List);
+                    ledger.invalidate_preview();
                     if let Some(row) = ledger
                         .registry
                         .as_mut()
@@ -670,7 +853,7 @@ fn keep_worktree(state: &mut State, worktree: Worktree, keep: bool, tx: &mut Tx)
                 }
                 None => {
                     let why = super::answer_error(&answer, "Changing the keep failed");
-                    ledger.notes.insert(path, Note::Refused(why));
+                    ledger.rows.insert(path, RowState::Refused(why));
                 }
             }
         },
@@ -679,38 +862,49 @@ fn keep_worktree(state: &mut State, worktree: Worktree, keep: bool, tx: &mut Tx)
 }
 
 fn delete(state: &mut State, key: String, path: String, save_changes: Option<String>, tx: &mut Tx) {
-    let notes = &mut state.window.ledger.worktrees.notes;
-    notes.insert(key.clone(), Note::Busy("deleting…".into()));
-    let asked = path.clone();
+    let profile = state.facts.profiles.selected.clone();
+    state
+        .window
+        .ledger
+        .worktrees
+        .rows
+        .insert(key.clone(), RowState::Busy(RowVerb::Delete));
     state.ask(
         |request_id| DeleteWorktreeMessage {
             request_id: Some(request_id),
-            path: asked,
+            path,
             save_changes,
             ..DeleteWorktreeMessage::new()
         },
-        move |state, answer, _| {
-            let result = answer.parse::<DeleteWorktreeResultMessage>();
+        move |state, answer, tx| {
             let ledger = &mut state.window.ledger.worktrees;
+            if ledger.selected_profile != profile {
+                return;
+            }
+            let result = answer.parse::<DeleteWorktreeResultMessage>();
             match result {
                 Some(result) if result.success => {
-                    ledger.notes.remove(&key);
-                    ledger.unsaved.remove(&path);
+                    ledger.rows.remove(&key);
+                    ledger.invalidate_preview();
+                    read(state, tx);
                 }
                 Some(result) => {
                     let why = result
                         .error
                         .filter(|e| !e.is_empty())
                         .unwrap_or_else(|| "Deleting the worktree failed".into());
-                    ledger.notes.insert(key, Note::Refused(why));
-                    match result.unsaved {
-                        Some(unsaved) => ledger.unsaved.insert(path, unsaved),
-                        None => ledger.unsaved.remove(&path),
+                    let next = match result.unsaved {
+                        Some(preview) => RowState::ConfirmSave {
+                            reason: why,
+                            preview,
+                        },
+                        None => RowState::Refused(why),
                     };
+                    ledger.rows.insert(key, next);
                 }
                 None => {
                     let why = super::answer_error(&answer, "Deleting the worktree failed");
-                    ledger.notes.insert(key, Note::Refused(why));
+                    ledger.rows.insert(key, RowState::Refused(why));
                 }
             }
         },
@@ -719,8 +913,13 @@ fn delete(state: &mut State, key: String, path: String, save_changes: Option<Str
 }
 
 fn restore(state: &mut State, key: String, path: String, tx: &mut Tx) {
-    let notes = &mut state.window.ledger.worktrees.notes;
-    notes.insert(key.clone(), Note::Busy("restoring…".into()));
+    let profile = state.facts.profiles.selected.clone();
+    state
+        .window
+        .ledger
+        .worktrees
+        .rows
+        .insert(key.clone(), RowState::Busy(RowVerb::Restore));
     state.ask(
         |request_id| WorktreeRestoreMessage {
             request_id: Some(request_id),
@@ -728,24 +927,28 @@ fn restore(state: &mut State, key: String, path: String, tx: &mut Tx) {
             ..WorktreeRestoreMessage::new()
         },
         move |state, answer, tx| {
+            let ledger = &mut state.window.ledger.worktrees;
+            if ledger.selected_profile != profile {
+                return;
+            }
             let result = answer
                 .parse::<WorktreeRestoreResultEvent>()
                 .map(|r| r.worktree_restore_result);
-            let ledger = &mut state.window.ledger.worktrees;
             match result {
                 Some(result) if result.success => {
-                    ledger.notes.remove(&key);
+                    ledger.rows.remove(&key);
+                    ledger.invalidate_preview();
                 }
                 Some(result) => {
                     let why = result
                         .error
                         .filter(|e| !e.is_empty())
                         .unwrap_or_else(|| "Restoring the worktree failed".into());
-                    ledger.notes.insert(key, Note::Refused(why));
+                    ledger.rows.insert(key, RowState::Refused(why));
                 }
                 None => {
                     let why = super::answer_error(&answer, "Restoring the worktree failed");
-                    ledger.notes.insert(key, Note::Refused(why));
+                    ledger.rows.insert(key, RowState::Refused(why));
                 }
             }
             read(state, tx);
@@ -755,25 +958,32 @@ fn restore(state: &mut State, key: String, path: String, tx: &mut Tx) {
 }
 
 fn discard(state: &mut State, key: String, path: String, confirm: Option<String>, tx: &mut Tx) {
-    let notes = &mut state.window.ledger.worktrees.notes;
-    notes.insert(key.clone(), Note::Busy("discarding…".into()));
-    let asked = path.clone();
+    let profile = state.facts.profiles.selected.clone();
+    state
+        .window
+        .ledger
+        .worktrees
+        .rows
+        .insert(key.clone(), RowState::Busy(RowVerb::Discard));
     state.ask(
         |request_id| WorktreeDiscardMessage {
             request_id: Some(request_id),
-            path: asked,
+            path,
             confirm,
             ..WorktreeDiscardMessage::new()
         },
         move |state, answer, tx| {
+            let ledger = &mut state.window.ledger.worktrees;
+            if ledger.selected_profile != profile {
+                return;
+            }
             let result = answer
                 .parse::<WorktreeDiscardResultEvent>()
                 .map(|r| r.worktree_discard_result);
-            let ledger = &mut state.window.ledger.worktrees;
             match result {
                 Some(result) if result.success => {
-                    ledger.notes.remove(&key);
-                    ledger.losses.remove(&path);
+                    ledger.rows.remove(&key);
+                    ledger.invalidate_preview();
                     read(state, tx);
                 }
                 Some(result) => {
@@ -781,15 +991,15 @@ fn discard(state: &mut State, key: String, path: String, confirm: Option<String>
                         .error
                         .filter(|e| !e.is_empty())
                         .unwrap_or_else(|| "Discarding the save failed".into());
-                    ledger.notes.insert(key, Note::Refused(why));
-                    match result.loss {
-                        Some(loss) => ledger.losses.insert(path, loss),
-                        None => ledger.losses.remove(&path),
+                    let next = match result.loss {
+                        Some(loss) => RowState::ConfirmDiscard { reason: why, loss },
+                        None => RowState::Refused(why),
                     };
+                    ledger.rows.insert(key, next);
                 }
                 None => {
                     let why = super::answer_error(&answer, "Discarding the save failed");
-                    ledger.notes.insert(key, Note::Refused(why));
+                    ledger.rows.insert(key, RowState::Refused(why));
                 }
             }
         },
@@ -805,7 +1015,9 @@ pub(crate) fn preview(state: &mut State, tx: &mut Tx) {
         return;
     }
     let request_id = state.next_request_id();
-    state.window.ledger.worktrees.preview = Some(Preview::Reading {
+    let ledger = &mut state.window.ledger.worktrees;
+    ledger.clear_error(ErrorKind::Preview);
+    ledger.preview = Some(Preview::Reading {
         request_id: request_id.clone(),
         progress: None,
     });
@@ -826,10 +1038,19 @@ pub(crate) fn preview(state: &mut State, tx: &mut Tx) {
                 .parse::<WorktreeRemovalPreviewResultEvent>()
                 .filter(|r| r.success)
                 .and_then(|r| r.worktree_removal_preview);
-            ledger.preview = Some(match read {
-                Some(read) => Preview::Read(read),
-                None => Preview::Failed(super::answer_error(&answer, "The preview failed")),
-            });
+            match read {
+                Some(read) => {
+                    ledger.preview = Some(Preview::Read(read));
+                    ledger.clear_error(ErrorKind::Preview);
+                }
+                None => {
+                    ledger.preview = None;
+                    ledger.set_error(
+                        ErrorKind::Preview,
+                        super::answer_error(&answer, "The preview failed"),
+                    );
+                }
+            }
         },
         tx,
     );
@@ -857,12 +1078,13 @@ pub(crate) fn progressed(state: &mut State, reply: &Reply) -> bool {
 }
 
 pub(crate) fn refresh(state: &mut State, tx: &mut Tx) {
+    let profile = state.facts.profiles.selected.clone();
     state.ask(
         |request_id| WorktreeRefreshMessage {
             request_id: Some(request_id),
             ..WorktreeRefreshMessage::new()
         },
-        |state, answer, _| {
+        move |state, answer, _| {
             let refused = match answer {
                 Answer::Reply(reply)
                     if reply.event == "worktree_refresh_result"
@@ -874,10 +1096,19 @@ pub(crate) fn refresh(state: &mut State, tx: &mut Tx) {
             };
             let now_ms = state.wall_ms();
             let ledger = &mut state.window.ledger.worktrees;
-            ledger.refresh = Some(match refused {
-                None => Refresh::Asked(now_ms),
-                Some(why) => Refresh::Refused(why),
-            });
+            if ledger.selected_profile != profile {
+                return;
+            }
+            match refused {
+                None => {
+                    ledger.refresh_asked_at = Some(now_ms);
+                    ledger.clear_error(ErrorKind::Refresh);
+                }
+                Some(why) => {
+                    ledger.refresh_asked_at = None;
+                    ledger.set_error(ErrorKind::Refresh, why);
+                }
+            }
         },
         tx,
     );

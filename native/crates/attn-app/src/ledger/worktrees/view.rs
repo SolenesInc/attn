@@ -15,10 +15,10 @@ use super::super::view::{
     chosen as chosen_button, kicker_line, link, query_field, row_verb, status_link, status_text,
     toolbar_line, value_with, verb_button,
 };
-use super::super::{LIST, Note, QUERY};
+use super::super::{LIST, QUERY};
 use super::{
-    Preview, Refresh, Row, Scope, Verb, live_sessions, refreshing, row_verbs, saved_key,
-    saved_verbs, verbs,
+    Preview, Row, RowState, Scope, Verb, is_local_profile_session, live_sessions, refreshing,
+    row_verbs, saved_key, saved_verbs, verbs,
 };
 use crate::State;
 use crate::settings::machines::bytes_text;
@@ -233,17 +233,15 @@ fn saved_meta(state: &State, s: &SavedWorktree) -> Vec<String> {
     meta
 }
 
-fn note_line(key: &str, note: Option<&Note>, t: &Tokens) -> Option<El> {
-    match note {
-        Some(Note::Refused(said)) => Some(
-            words(said.clone(), Type::Small, t.warning)
-                .key(key.to_owned())
-                .role("status")
-                .label(said.clone())
-                .wrap(),
-        ),
-        _ => None,
-    }
+fn note_line(key: &str, row_state: Option<&RowState>, t: &Tokens) -> Option<El> {
+    let said = row_state.and_then(RowState::reason)?;
+    Some(
+        words(said.to_owned(), Type::Small, t.warning)
+            .key(key.to_owned())
+            .role("status")
+            .label(said.to_owned())
+            .wrap(),
+    )
 }
 
 fn glyph(state: &State, w: &Worktree) -> Glyph {
@@ -270,20 +268,26 @@ fn glyph(state: &State, w: &Worktree) -> Glyph {
 fn worktree_row(state: &State, w: &Worktree, selected: bool, t: &Tokens) -> (ListRow, Vec<Block>) {
     let ledger = &state.window.ledger.worktrees;
     let path = w.path.clone();
-    let note = ledger.note(&path);
-    let busy = matches!(note, Some(Note::Busy(_)));
+    let row_state = ledger.row_state(&path);
+    let running = row_state.and_then(RowState::busy_verb);
+    let busy = running.is_some();
     let verbs = verbs(state, w);
     let menu_open = ledger.menu.as_deref() == Some(path.as_str());
     let name = base_name(&path).to_owned();
     let primary = verbs.first().map(|verb| {
         let (p, verb) = (path.clone(), verb.clone());
-        let said = match note {
-            Some(Note::Busy(busy)) => busy.clone(),
+        let said = match running {
+            Some(running) if running.matches(&verb) => running.label().to_owned(),
             _ => verb.label(),
         };
-        row_verb(format!("ledger.row.{path}.verb"), said, t).on_press_tx(
-            move |state: &mut State, tx: &mut Tx| super::run(state, &p, verb.clone(), tx),
-        )
+        let button = row_verb(format!("ledger.row.{path}.verb"), said, t);
+        if busy {
+            button.a11y_value("disabled").opacity(0.5)
+        } else {
+            button.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                super::run(state, &p, verb.clone(), tx)
+            })
+        }
     });
     let more = (verbs.len() > 1 && !busy).then(|| {
         let p = path.clone();
@@ -315,7 +319,7 @@ fn worktree_row(state: &State, w: &Worktree, selected: bool, t: &Tokens) -> (Lis
             super::select(state, &chosen);
             tx.focus(LIST, false);
         });
-    let under = note_line(&format!("ledger.row.{path}.note"), note, t)
+    let under = note_line(&format!("ledger.row.{path}.note"), row_state, t)
         .map(|line| Block::custom(format!("ledger.row.{path}.note.block"), line))
         .into_iter()
         .collect();
@@ -330,20 +334,26 @@ fn saved_row(
 ) -> (ListRow, Vec<Block>) {
     let ledger = &state.window.ledger.worktrees;
     let key = saved_key(&s.path);
-    let note = ledger.note(&key);
-    let busy = matches!(note, Some(Note::Busy(_)));
+    let row_state = ledger.row_state(&key);
+    let running = row_state.and_then(RowState::busy_verb);
+    let busy = running.is_some();
     let verbs = saved_verbs(ledger, s);
     let menu_open = ledger.menu.as_deref() == Some(key.as_str());
     let name = base_name(&s.path).to_owned();
     let primary = verbs.first().map(|verb| {
         let (k, verb) = (key.clone(), verb.clone());
-        let said = match note {
-            Some(Note::Busy(busy)) => busy.clone(),
+        let said = match running {
+            Some(running) if running.matches(&verb) => running.label().to_owned(),
             _ => verb.label(),
         };
-        row_verb(format!("ledger.row.{key}.verb"), said, t).on_press_tx(
-            move |state: &mut State, tx: &mut Tx| super::run(state, &k, verb.clone(), tx),
-        )
+        let button = row_verb(format!("ledger.row.{key}.verb"), said, t);
+        if busy {
+            button.a11y_value("disabled").opacity(0.5)
+        } else {
+            button.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                super::run(state, &k, verb.clone(), tx)
+            })
+        }
     });
     let more = (verbs.len() > 1 && !busy).then(|| {
         let k = key.clone();
@@ -376,7 +386,7 @@ fn saved_row(
             super::select(state, &chosen);
             tx.focus(LIST, false);
         });
-    let under = note_line(&format!("ledger.row.{key}.note"), note, t)
+    let under = note_line(&format!("ledger.row.{key}.note"), row_state, t)
         .map(|line| Block::custom(format!("ledger.row.{key}.note.block"), line))
         .into_iter()
         .collect();
@@ -428,7 +438,7 @@ fn session_label(state: &State, id: &str) -> Option<String> {
         .facts
         .sessions
         .iter()
-        .find(|s| s.id == id)
+        .find(|s| is_local_profile_session(state, s) && s.id == id)
         .map(|s| crate::sidebar::model::display_name(s, &state.facts.harnesses))
 }
 
@@ -507,7 +517,7 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
     let ledger = &state.window.ledger.worktrees;
     let now = state.window.now_ms;
     let path = w.path.clone();
-    let note = ledger.note(&path);
+    let row_state = ledger.row_state(&path);
     let sweep = sweep_word(w, now);
     let mut kicker = vec![sweep.clone()];
     if refreshing(state, &path) {
@@ -631,7 +641,7 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
                 )
             })),
     );
-    let delete = if ledger.unsaved(&path).is_some() {
+    let delete = if row_state.and_then(RowState::unsaved).is_some() {
         Verb::SaveAndDelete
     } else {
         Verb::Delete
@@ -639,7 +649,7 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
     let actions = action_buttons(
         &path,
         vec![Verb::Keep(!w.pinned.unwrap_or_default()), delete],
-        note,
+        row_state,
         t,
     );
     let mut facts = Facts::new("ledger.inspector.facts")
@@ -663,9 +673,13 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
     } else {
         facts.item("ledger.inspector.sessions", "Sessions", sessions)
     };
-    note_line("ledger.inspector.note", note, t)
+    note_line("ledger.inspector.note", row_state, t)
         .into_iter()
-        .chain(ledger.unsaved(&path).map(|u| unsaved_lines(u, t)))
+        .chain(
+            row_state
+                .and_then(RowState::unsaved)
+                .map(|u| unsaved_lines(u, t)),
+        )
         .chain([actions])
         .fold(
             Inspector::new("ledger.inspector", base_name(&path).to_owned())
@@ -684,11 +698,12 @@ fn until_or_due(at: i64, now: i64) -> String {
     }
 }
 
-fn action_buttons(key: &str, verbs: Vec<Verb>, note: Option<&Note>, t: &Tokens) -> El {
-    let busy = matches!(note, Some(Note::Busy(_)));
+fn action_buttons(key: &str, verbs: Vec<Verb>, row_state: Option<&RowState>, t: &Tokens) -> El {
+    let running = row_state.and_then(RowState::busy_verb);
+    let busy = running.is_some();
     Inline::tight().children(verbs.into_iter().enumerate().map(|(at, verb)| {
-        let words = match note {
-            Some(Note::Busy(busy)) if at == 0 => busy.clone(),
+        let words = match running {
+            Some(running) if running.matches(&verb) => running.label().to_owned(),
             _ => verb.label(),
         };
         let look = match verb {
@@ -700,8 +715,7 @@ fn action_buttons(key: &str, verbs: Vec<Verb>, note: Option<&Note>, t: &Tokens) 
             Verb::Keep(_) | Verb::Restore => Look::Primary,
             _ => Look::Quiet,
         };
-        let el = verb_button(&format!("ledger.inspector.action.{at}"), words, look, t)
-            .label(verb.label());
+        let el = verb_button(&format!("ledger.inspector.action.{at}"), words, look, t);
         if busy {
             el.a11y_value("disabled").opacity(0.5)
         } else {
@@ -793,7 +807,7 @@ fn loss_lines(loss: &WorktreeSavedLoss, t: &Tokens) -> El {
 fn saved_inspector(state: &State, s: &SavedWorktree, copied: Option<&str>, t: &Tokens) -> El {
     let ledger = &state.window.ledger.worktrees;
     let key = saved_key(&s.path);
-    let note = ledger.note(&key);
+    let row_state = ledger.row_state(&key);
     let mut facts = Facts::new("ledger.inspector.facts")
         .control(
             "ledger.inspector.path",
@@ -826,10 +840,10 @@ fn saved_inspector(state: &State, s: &SavedWorktree, copied: Option<&str>, t: &T
             );
         }
     }
-    let actions = action_buttons(&key, saved_verbs(ledger, s), note, t);
-    note_line("ledger.inspector.note", note, t)
+    let actions = action_buttons(&key, saved_verbs(ledger, s), row_state, t);
+    note_line("ledger.inspector.note", row_state, t)
         .into_iter()
-        .chain(ledger.loss(&s.path).map(|l| loss_lines(l, t)))
+        .chain(row_state.and_then(RowState::loss).map(|l| loss_lines(l, t)))
         .chain([actions])
         .fold(
             Inspector::new("ledger.inspector", base_name(&s.path).to_owned())
@@ -885,14 +899,14 @@ pub(crate) fn status(state: &State, t: &Tokens) -> Vec<El> {
         Scope::Removed => counts.push(format!("{} removed", super::removed_rows(state).len())),
     }
     let mut out = vec![status_text(counts.join("  ·  "), t.text_tertiary).key("ledger.counts")];
-    let asked = match ledger.refresh() {
-        Some(Refresh::Asked(at)) => {
+    let asked = match ledger.refresh_asked_at() {
+        Some(at) => {
             format!(
                 "refresh · asked {}",
-                relative_stamp(*at, state.window.now_ms)
+                relative_stamp(at, state.window.now_ms)
             )
         }
-        _ => "refresh".into(),
+        None => "refresh".into(),
     };
     out.push(
         status_link("ledger.refresh", asked, t)
@@ -926,23 +940,12 @@ pub(crate) fn status(state: &State, t: &Tokens) -> Vec<El> {
                 .on_press_tx(|state: &mut State, tx: &mut Tx| super::preview(state, tx))
         }
     });
-    let error = ledger
-        .error()
-        .map(str::to_owned)
-        .or(match ledger.refresh() {
-            Some(Refresh::Refused(why)) => Some(why.clone()),
-            _ => None,
-        })
-        .or(match ledger.preview() {
-            Some(Preview::Failed(why)) => Some(why.clone()),
-            _ => None,
-        });
-    if let Some(error) = error {
+    if let Some(error) = ledger.error() {
         out.push(
-            status_text(error.clone(), t.error)
+            status_text(error.to_owned(), t.error)
                 .key("ledger.error")
                 .role("alert")
-                .label(error),
+                .label(error.to_owned()),
         );
     }
     out
@@ -1009,13 +1012,13 @@ pub(crate) fn back_out(state: &mut State) -> bool {
     let Some(key) = super::selected_key(state) else {
         return false;
     };
-    let path = key.strip_prefix(super::SAVED).unwrap_or(&key);
     let ledger = &mut state.window.ledger.worktrees;
-    let put_away = ledger.unsaved.remove(path).is_some() | ledger.losses.remove(path).is_some();
-    if put_away {
-        ledger.notes.remove(&key);
+    if ledger.rows.get(&key).is_some_and(RowState::is_confirming) {
+        ledger.rows.remove(&key);
+        true
+    } else {
+        false
     }
-    put_away
 }
 
 fn query_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {

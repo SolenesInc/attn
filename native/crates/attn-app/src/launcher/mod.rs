@@ -62,8 +62,7 @@ pub(crate) struct Launcher {
     repositories_asked: u64,
     pub(crate) places: Option<Places>,
     pub(crate) problem: Option<Problem>,
-    pub(crate) busy: bool,
-    pub(crate) starting: Option<Starting>,
+    pub(crate) busy: Option<Busy>,
     generation: u64,
     names: BTreeMap<String, String>,
     replaces: Option<String>,
@@ -121,6 +120,32 @@ impl From<String> for Problem {
 pub(crate) struct Starting {
     pub(crate) host: Option<String>,
     pub(crate) at_ms: i64,
+}
+
+/// What the launcher is waiting on the daemon to finish, on which machine and since when.
+pub(crate) enum Busy {
+    Starting(Starting),
+    Deleting {
+        host: Option<String>,
+        path: String,
+        at_ms: i64,
+    },
+}
+
+impl Busy {
+    pub(crate) fn host(&self) -> Option<&str> {
+        match self {
+            Busy::Starting(starting) => starting.host.as_deref(),
+            Busy::Deleting { host, .. } => host.as_deref(),
+        }
+    }
+
+    pub(crate) fn at_ms(&self) -> i64 {
+        match self {
+            Busy::Starting(starting) => starting.at_ms,
+            Busy::Deleting { at_ms, .. } => *at_ms,
+        }
+    }
 }
 
 pub(crate) enum Listing {
@@ -419,8 +444,7 @@ impl Launcher {
             enter_waits: None,
             places: None,
             problem: None,
-            busy: false,
-            starting: None,
+            busy: None,
             generation: 0,
             names: BTreeMap::new(),
             replaces: None,
@@ -929,9 +953,13 @@ impl Launcher {
         }
     }
 
+    pub(crate) fn is_busy(&self) -> bool {
+        self.busy.is_some()
+    }
+
     pub(crate) fn stalled<'a>(&self, state: &'a State) -> Option<&'a OutpostInfo> {
-        let host = self.starting.as_ref()?.host.as_deref()?;
-        outpost(outposts(state), host).filter(|o| self.busy && o.state == "stalled")
+        let host = self.busy.as_ref()?.host()?;
+        outpost(outposts(state), host).filter(|o| o.state == "stalled")
     }
 
     pub(crate) fn asking(&self, state: &State) -> bool {
@@ -1582,7 +1610,7 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
     let Some(launcher) = state.window.launching.launcher(which) else {
         return false;
     };
-    if launcher.busy {
+    if launcher.is_busy() {
         if ev.key == Key::Escape && launcher.stalled(state).is_some() {
             background(state, which, tx);
         }
@@ -1681,14 +1709,16 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
             true
         }
         Key::Backspace if choosing.is_some() && accel("mod+backspace") => {
-            let launcher = state.window.launching.launcher_mut(which).expect("open");
-            launcher.problem = None;
             if let Some(WhereRow::Existing { path, .. }) =
                 selected.and_then(|i| choosing.as_ref()?.get(i)).cloned()
             {
+                let launcher = state.window.launching.launcher_mut(which).expect("open");
+                launcher.problem = None;
                 delete_worktree(state, which, path, tx);
+                true
+            } else {
+                false
             }
-            true
         }
         Key::Backspace if choosing.is_some() && branch_empty => {
             step_back(state, which, tx);
@@ -1853,7 +1883,7 @@ fn step_back(state: &mut State, which: Which, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
     };
-    if launcher.busy {
+    if launcher.is_busy() {
         if launcher.stalled(state).is_some() {
             background(state, which, tx);
         }
@@ -1900,7 +1930,7 @@ pub(crate) fn dismiss(state: &mut State, tx: &mut Tx) {
         .window
         .launching
         .launcher(Which::Dialog)
-        .is_some_and(|l| !l.busy)
+        .is_some_and(|l| !l.is_busy() || l.stalled(state).is_some())
     {
         close(state, tx);
     }
@@ -2099,6 +2129,7 @@ fn open_where_for(
 struct Start {
     which: Which,
     opening: u64,
+    profile: String,
     agent: String,
     yolo: bool,
     host: Option<String>,
@@ -2182,7 +2213,7 @@ fn launch(
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
     };
-    if launcher.busy {
+    if launcher.is_busy() {
         return;
     }
     if launcher.choosing.is_some() {
@@ -2294,6 +2325,7 @@ fn prepare_start(
     Some(Start {
         which,
         opening: launcher.opening,
+        profile: state.facts.profiles.selected.clone(),
         yolo: agent != TERMINAL && launcher.choice.yolo_for(state, &agent),
         agent,
         host,
@@ -2334,10 +2366,9 @@ fn under_way(state: &mut State, which: Which, host: Option<String>, tx: &mut Tx)
     let at_ms = state.wall_ms();
     let launcher = state.window.launching.launcher_mut(which).expect("open");
     launcher.generation += 1;
-    launcher.busy = true;
+    launcher.busy = Some(Busy::Starting(Starting { host, at_ms }));
     launcher.problem = None;
     launcher.now_ms = at_ms;
-    launcher.starting = Some(Starting { host, at_ms });
     if state
         .window
         .launching
@@ -2360,7 +2391,7 @@ fn launch_repository(
         .window
         .launching
         .launcher(which)
-        .is_none_or(|l| l.busy)
+        .is_none_or(Launcher::is_busy)
     {
         return;
     }
@@ -2538,49 +2569,83 @@ fn continues(state: &State, session: &str, spawn: &Spawn) -> Option<String> {
 fn failed(state: &mut State, start: &Start, id: Option<&str>, error: String, tx: &mut Tx) {
     let machine = machine_name(&offered(state, outposts(state)), start.host.as_deref());
     let tiled = id.is_some_and(|id| crate::picker::placed(state, id));
+    let same_profile = state.facts.profiles.selected == start.profile;
     match this(state, start.which, start.opening) {
         Some(launcher) => {
-            launcher.busy = false;
-            launcher.starting = None;
+            launcher.busy = None;
             launcher.problem = (!error.is_empty()).then(|| error.into());
         }
-        None if !error.is_empty() && !tiled => {
-            state
-                .window
-                .notify(format!("Starting on {machine} failed: {error}"), tx);
+        None if !error.is_empty() && !tiled && same_profile => {
+            state.window.notify_for_profile(
+                start.profile.clone(),
+                format!("Starting on {machine} failed: {error}"),
+                tx,
+            );
         }
         None => {}
     }
 }
 
 fn delete_worktree(state: &mut State, which: Which, path: String, tx: &mut Tx) {
+    let at_ms = state.wall_ms();
+    let profile = state.facts.profiles.selected.clone();
     let Some(launcher) = state.window.launching.launcher_mut(which) else {
         return;
     };
+    if launcher.is_busy() {
+        return;
+    }
     let opening = launcher.opening;
     let host = launcher.place.as_ref().and_then(|p| p.host.clone());
-    launcher.busy = true;
+    launcher.busy = Some(Busy::Deleting {
+        host: host.clone(),
+        path: path.clone(),
+        at_ms,
+    });
     launcher.problem = None;
-    let asked = path.clone();
+    launcher.now_ms = at_ms;
+    if state
+        .window
+        .launching
+        .launcher(which)
+        .is_some_and(|l| l.stalled(state).is_some())
+    {
+        tx.wake_at(tx.clock() + STARTING_TICK);
+    }
     state.ask(
         |id| DeleteWorktreeMessage {
-            path: asked,
+            path,
             host,
             request_id: Some(id),
             ..DeleteWorktreeMessage::new()
         },
         move |state, reply, tx| {
+            let result: Option<DeleteWorktreeResultMessage> = reply.parse();
             let Some(launcher) = this(state, which, opening) else {
+                if !result.as_ref().is_some_and(|r| r.success)
+                    && state.facts.profiles.selected == profile
+                {
+                    let error = result
+                        .and_then(|r| r.error)
+                        .filter(|e| !e.is_empty())
+                        .unwrap_or_else(|| "Failed to delete worktree".into());
+                    state.window.notify_for_profile(profile, error, tx);
+                }
                 return;
             };
-            launcher.busy = false;
-            let result: Option<DeleteWorktreeResultMessage> = reply.parse();
+            let deleted = match launcher.busy.take() {
+                Some(Busy::Deleting { path, .. }) => path,
+                other => {
+                    launcher.busy = other;
+                    return;
+                }
+            };
             match result {
                 Some(r) if r.success => {
                     if let Some(place) = &mut launcher.place {
                         let at = place.highlighted_at();
                         if let Some(info) = &mut place.info {
-                            info.worktrees.retain(|w| w.path != path);
+                            info.worktrees.retain(|w| w.path != deleted);
                         }
                         let kept = at.map(|i| i.min(place.rows().len().saturating_sub(1)));
                         select(state, which, kept, tx);
@@ -2605,7 +2670,7 @@ pub(crate) fn pick(state: &mut State, which: Which, index: usize, row: Row, tx: 
     let Some(launcher) = state.window.launching.launcher_mut(which) else {
         return;
     };
-    if launcher.busy {
+    if launcher.is_busy() {
         return;
     }
     select(state, which, Some(index), tx);
@@ -2622,7 +2687,7 @@ pub(crate) fn pick_place(
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
     };
-    if launcher.busy {
+    if launcher.is_busy() {
         return;
     }
     select(state, which, Some(index), tx);
@@ -2639,7 +2704,7 @@ pub(crate) fn pick_destination(
     let Some(launcher) = state.window.launching.launcher_mut(which) else {
         return;
     };
-    if launcher.busy {
+    if launcher.is_busy() {
         return;
     }
     select(state, which, Some(index), tx);

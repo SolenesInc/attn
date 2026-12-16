@@ -355,6 +355,7 @@ pub fn bind(
             context_cap::follow(state);
             sender_pairing::follow(state, tx);
             sidebar::width::follow(state);
+            sidebar::roles::follow(state);
             palette::follow(state);
             asks::follow(state, tx);
             ledger::follow(state, was, tx);

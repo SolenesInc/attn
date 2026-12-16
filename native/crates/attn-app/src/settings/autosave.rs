@@ -30,9 +30,23 @@ pub(crate) const TRIMMED: Codec = Codec {
     serialize: |_, draft| Ok(draft.trim().to_owned()),
 };
 
+const PROFILE_SCOPED: &[&str] = &[
+    super::desktop::NOTEBOOK_ROOT,
+    super::agents::OWN_PR_COMMENTS,
+    super::agents::TENDER_RESUME,
+    super::phone_rules::ROLES,
+    super::phone_rules::ASKS_ALWAYS,
+];
+
+pub(super) fn is_profile_scoped(key: &str) -> bool {
+    PROFILE_SCOPED.contains(&key)
+}
+
 #[derive(Default)]
 pub(crate) struct Autosave {
     fields: BTreeMap<String, Field>,
+    profile: String,
+    profile_epoch: u64,
 }
 
 pub(crate) struct Field {
@@ -121,6 +135,17 @@ impl Autosave {
                     ..Field::default()
                 }
             });
+    }
+
+    pub(crate) fn follow_profile(&mut self, selected: &str) -> bool {
+        if self.profile == selected {
+            return false;
+        }
+        self.profile = selected.to_owned();
+        self.profile_epoch += 1;
+        self.fields
+            .retain(|key, field| field.on.is_some() || !is_profile_scoped(key));
+        true
     }
 
     pub(crate) fn sync(&mut self, settings: &BTreeMap<String, String>) {
@@ -212,6 +237,9 @@ fn autosave(state: &mut State) -> &mut Autosave {
 }
 
 pub(crate) fn apply(state: &mut State, key: &str, value: &str, tx: &mut Tx) {
+    if is_profile_scoped(key) && !state.facts.profile_settings_ready {
+        return;
+    }
     let settings = crate::machine::settings(&state.facts).into_owned();
     let fields = autosave(state);
     fields.ensure(key, &settings, PLAIN);
@@ -294,6 +322,10 @@ fn send(state: &mut State, key: &str, cause: Cause, tx: &mut Tx) {
         Some((machine, setting)) => (Some(machine.clone()), setting.clone()),
         None => (None, key.to_owned()),
     };
+    let profile_scoped = machine.is_none() && is_profile_scoped(&setting);
+    let sent_profile_epoch = profile_scoped.then_some(autosave(state).profile_epoch);
+    let profile_id = (profile_scoped && !state.facts.profiles.selected.is_empty())
+        .then(|| state.facts.profiles.selected.clone());
     let key = key.to_owned();
     let id = state.next_request_id();
     let reach = match machine {
@@ -304,6 +336,7 @@ fn send(state: &mut State, key: &str, cause: Cause, tx: &mut Tx) {
         key: setting,
         value,
         machine,
+        profile_id,
         request_id: Some(id.clone()),
         ..SetSettingMessage::new()
     };
@@ -315,7 +348,7 @@ fn send(state: &mut State, key: &str, cause: Cause, tx: &mut Tx) {
             let outcome = answer
                 .outcome()
                 .map(|reply| reply.body["notice"].as_str().map(str::to_owned));
-            landed(state, &key, draft, outcome, cause, tx);
+            landed(state, &key, draft, sent_profile_epoch, outcome, cause, tx);
         },
         tx,
     );
@@ -342,10 +375,14 @@ fn landed(
     state: &mut State,
     key: &str,
     draft: String,
+    sent_profile_epoch: Option<u64>,
     outcome: Result<Option<String>, String>,
     cause: Cause,
     tx: &mut Tx,
 ) {
+    if sent_profile_epoch.is_some_and(|epoch| autosave(state).profile_epoch != epoch) {
+        return;
+    }
     let now = tx.clock();
     let Some(field) = autosave(state).fields.get_mut(key) else {
         return;

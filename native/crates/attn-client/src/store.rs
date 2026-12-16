@@ -117,6 +117,18 @@ pub struct SharedCodex {
     pub state: Option<SharedCodexState>,
 }
 
+/// Settings stored per profile by the daemon, dropped from `Facts::settings` when the
+/// selected profile changes until the replacement snapshot arrives.
+const PROFILE_SETTINGS: &[&str] = &[
+    "notebook.root",
+    "notebook.root.effective",
+    "pull_requests.own_comments",
+    "garden.tender_resume",
+    "phone_push.roles",
+    "phone_push.asks_always",
+    "home_paths.fix_seed",
+];
+
 /// The daemon's facts as this process last heard them. Each slice sits behind its own `Arc`,
 /// so a slice that did not change keeps its pointer and a view's `memo` can key on it.
 #[derive(Clone, Default)]
@@ -134,6 +146,8 @@ pub struct Facts {
     /// where it was to where it is, as the daemon said; each arrangement replaces them.
     pub moved_tiles: Arc<Vec<(TileKey, TileKey)>>,
     pub settings: Arc<BTreeMap<String, String>>,
+    /// Whether `settings` has received a snapshot for the currently selected profile.
+    pub profile_settings_ready: bool,
     /// Every harness the home can run a session on, offered or not, as the daemon last sent it.
     pub harnesses: Arc<Vec<Harness>>,
     /// Whether the daemon has pushed its harness catalog on this connection.
@@ -925,6 +939,7 @@ impl Store {
                 facts.tile_contents = Arc::new(kept);
             }
             facts.settings = Arc::new(state.settings.unwrap_or_default());
+            facts.profile_settings_ready = true;
             facts.outposts = Arc::new(state.outposts.unwrap_or_default());
             facts.home_name = state.home_name.unwrap_or_default();
             facts.home_groups = state.home_groups.unwrap_or_default();
@@ -970,8 +985,14 @@ impl Store {
 
     pub(crate) fn set_settings(&self, settings: BTreeMap<String, String>) {
         self.change(|facts| {
+            let became_ready = !facts.profile_settings_ready;
+            facts.profile_settings_ready = true;
             if *facts.settings == settings {
-                return Slices::NONE;
+                return if became_ready {
+                    Slices::SETTINGS
+                } else {
+                    Slices::NONE
+                };
             }
             facts.settings = Arc::new(settings);
             Slices::SETTINGS
@@ -1382,11 +1403,22 @@ impl Store {
             let mut profiles = (*facts.profiles).clone();
             if profiles.selected != profile.id {
                 profiles.selected = profile.id.clone();
+                facts.profile_settings_ready = false;
+                if PROFILE_SETTINGS
+                    .iter()
+                    .any(|key| facts.settings.contains_key(*key))
+                {
+                    let mut settings = (*facts.settings).clone();
+                    for key in PROFILE_SETTINGS {
+                        settings.remove(*key);
+                    }
+                    facts.settings = Arc::new(settings);
+                }
                 facts.asks = Arc::default();
                 facts.held_terminals = Arc::default();
                 facts.vents = Arc::default();
                 facts.home_paths = Arc::default();
-                changed |= Slices::ASKS | Slices::VENTS | Slices::HOME_PATHS;
+                changed |= Slices::SETTINGS | Slices::ASKS | Slices::VENTS | Slices::HOME_PATHS;
                 if facts
                     .tile_contents
                     .tiles

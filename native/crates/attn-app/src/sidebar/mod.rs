@@ -9,7 +9,7 @@ pub(crate) mod queue;
 mod queue_view;
 pub(crate) mod rename;
 pub(crate) mod reorder;
-mod roles;
+pub(crate) mod roles;
 pub(crate) mod session_menu;
 pub(crate) mod snooze;
 pub(crate) mod width;

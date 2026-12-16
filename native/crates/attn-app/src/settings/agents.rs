@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    Block, Disclosure, Facts, Inline, Notice, Prose, Section, SettingRow, Stack,
+    Block, Disclosure, Facts, Inline, Notice, Prose, Section, SettingRow, Stack, Status,
 };
 use attn_ui::system::{
     Beside, Control, DotShape, DotSize, Segment, Segmented, Tone, Type, dot, switch, tag, words,
@@ -23,8 +23,8 @@ const AUTO_APPROVE: &str = "auto_approve_enabled";
 const ASKS: &str = "asks_enabled";
 const ARTIFACTS: &str = "artifacts_enabled";
 const OPENCODE_TERMINALS: &str = "opencode_terminal_enabled";
-const TENDER_RESUME: &str = "garden.tender_resume";
-const OWN_PR_COMMENTS: &str = "pull_requests.own_comments";
+pub(super) const TENDER_RESUME: &str = "garden.tender_resume";
+pub(super) const OWN_PR_COMMENTS: &str = "pull_requests.own_comments";
 
 const RESUME_CHOICES: &[(&str, &str)] = &[("on", "On"), ("off", "Off")];
 
@@ -412,6 +412,14 @@ fn resume_choice(settings: &BTreeMap<String, String>) -> &'static str {
 const VERDICT_W: f32 = 72.0;
 
 fn waiting_seeds(state: &State, t: &Tokens) -> Block {
+    if !state.facts.profile_settings_ready {
+        return Section::new("settings.block.waiting-seeds", "Waiting seeds")
+            .description(
+                "Resume a closed agent when its seed's wait ends. Off never resumes a closed session: the wake waits in the seed's mailbox.",
+            )
+            .push(Status::new("settings.wait.loading", "Loading profile settings…", true).build(t))
+            .build(t);
+    }
     let settings = &state.facts.settings;
     let choice = resume_choice(settings);
     let ring = settings.get(OWN_PR_COMMENTS).is_some_and(|v| v == "ring");

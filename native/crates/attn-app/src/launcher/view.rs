@@ -12,7 +12,7 @@ use rune_kit::{ScrollBar, Spinner};
 use super::note::{Note, NoteRow};
 use super::routed::{self, PlaceRow};
 use super::{
-    Address, Kind, Launcher, Listing, Memory, Row, Showing, WhereRow, address_of, completion,
+    Address, Busy, Kind, Launcher, Listing, Memory, Row, Showing, WhereRow, address_of, completion,
     machine_name, machine_of, machine_prefix, memory, offered, outpost, outposts, reachable,
     split_browse,
 };
@@ -76,8 +76,8 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
             notices.push(Prose::lead(format!("{w}.error.reason"), reason.clone()).build(t));
         }
     }
-    if launcher.busy {
-        notices.push(progress(state, launcher, t));
+    if let Some(busy) = &launcher.busy {
+        notices.push(progress(state, launcher, busy, t));
     }
     col()
         .w_full()
@@ -136,20 +136,24 @@ fn controls(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> E
     )
 }
 
-fn progress(state: &State, launcher: &Launcher, t: &Tokens) -> Block {
-    let host = launcher.starting.as_ref().and_then(|s| s.host.as_deref());
+fn progress(state: &State, launcher: &Launcher, busy: &Busy, t: &Tokens) -> Block {
+    let host = busy.host();
+    let verb = match busy {
+        Busy::Starting(_) => "Starting",
+        Busy::Deleting { .. } => "Deleting",
+    };
     let mut message = match host {
         Some(_) => format!(
-            "Starting on {}…",
+            "{verb} on {}…",
             machine_name(&offered(state, outposts(state)), host)
         ),
-        None => "Starting…".to_owned(),
+        None => format!("{verb}…"),
     };
     let stalled = launcher.stalled(state);
-    if let (Some(outpost), Some(starting)) = (stalled, &launcher.starting) {
+    if let Some(outpost) = stalled {
         let since = crate::calendar::seconds_of_rfc3339(&outpost.state_since)
             .map_or(0, |s| (s * 1000.0) as i64);
-        let waited = (launcher.now_ms - starting.at_ms.max(since)).max(0);
+        let waited = (launcher.now_ms - busy.at_ms().max(since)).max(0);
         message.push_str(&format!(
             " no answer for {}s",
             (waited as f64 / 1000.0).round() as i64
@@ -1124,7 +1128,7 @@ fn hints(
     let mut hints: Vec<Hint> = Vec::new();
     if launcher.stalled(state).is_some() {
         hints.push(Hint::keys("", "Esc", " keep waiting in the background").at_end());
-    } else if launcher.busy {
+    } else if launcher.is_busy() {
     } else if launcher.choosing.is_some() {
         hints.push(Hint::keys("", "↑↓", " move"));
         hints.push(Hint::keys("", "Enter", " choose"));

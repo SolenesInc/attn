@@ -1,11 +1,11 @@
 use attn_protocol::{
-    SavedWorktree, Session, Worktree, WorktreeListResult, WorktreeListResultEvent,
-    WorktreeRecovery, WorktreeRemovalDecision, WorktreeRemovalPreview,
-    WorktreeRemovalPreviewProgress, WorktreeRemovalPreviewProgressEvent,
+    Profile, ProfileArrangementChangedMessage, SavedWorktree, Session, Worktree,
+    WorktreeListResult, WorktreeListResultEvent, WorktreeRecovery, WorktreeRemovalDecision,
+    WorktreeRemovalPreview, WorktreeRemovalPreviewProgress, WorktreeRemovalPreviewProgressEvent,
     WorktreeRemovalPreviewResultEvent, WorktreeRepository, WorktreeStateChangedEvent,
     WorktreeSweepEntry, WorktreeSweepLogResult, WorktreeSweepLogResultEvent, WorktreeSweptEvent,
 };
-use attn_testkit::{Request, World, message};
+use attn_testkit::{Answer, Request, World, message};
 use rune::Key;
 
 use super::super::queue::ago;
@@ -678,4 +678,623 @@ fn shows_a_sessions_worktree_and_a_worktrees_sessions_across_the_two_lists() {
     assert!(!has(&world, "ledger.refresh"));
     assert_eq!(query_text(&world), format!("dir:{TWO}"));
     assert_eq!(rows(&world), ["wt"]);
+}
+
+#[test]
+fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_profile_and_local_host()
+{
+    let work_id = "11111111-1111-1111-1111-111111111111";
+    let personal_id = "22222222-2222-2222-2222-222222222222";
+    let remote_id = "33333333-3333-3333-3333-333333333333";
+    let work_session = Session {
+        id: work_id.into(),
+        label: "Work Agent".into(),
+        agent: "claude".into(),
+        state: "working".into(),
+        directory: PATH.into(),
+        profile_id: "work".into(),
+        ..Session::default()
+    };
+    let personal_session = Session {
+        id: personal_id.into(),
+        label: "Personal Secret".into(),
+        agent: "claude".into(),
+        state: "working".into(),
+        directory: PATH.into(),
+        profile_id: "personal".into(),
+        ..Session::default()
+    };
+    let remote_session = Session {
+        id: remote_id.into(),
+        label: "Remote Box".into(),
+        agent: "claude".into(),
+        state: "working".into(),
+        directory: PATH.into(),
+        profile_id: "work".into(),
+        host: Some("outpost-1".into()),
+        ..Session::default()
+    };
+    let mut initial = state(
+        vec![work_session, personal_session, remote_session],
+        vec![desktop("d0", "a0", "One", vec![pane("d0", "p0", work_id)])],
+    );
+    initial.profiles.as_mut().unwrap().push(Profile {
+        id: "personal".into(),
+        name: "Personal".into(),
+        current_desktop_id: "d1".into(),
+        ..Profile::default()
+    });
+    let mut world = World::start(ledger_daemon(initial, vec![]));
+    let work_wt = Worktree {
+        sweep_reason: Some(format!("blocked by {work_id}, {personal_id}, {remote_id}")),
+        ..feat_one()
+    };
+    let work_saved = saved(
+        GONE,
+        Some(WorktreeRecovery {
+            actions: vec!["restore".into(), "discard".into()],
+            problem: Some("work secret problem".into()),
+            ..WorktreeRecovery::default()
+        }),
+    );
+    serve_saved(&world, vec![work_wt.clone()], vec![work_saved]);
+    serve_log(&world, vec![]);
+    world.daemon.on("worktree_discard", |r| {
+        serde_json::json!({
+            "event": "worktree_discard_result",
+            "request_id": r["request_id"],
+            "worktree_discard_result": {
+                "path": r["path"],
+                "success": false,
+                "error": "discarding loses work secret commit",
+                "loss": {
+                    "token": "tok-work",
+                    "commits": [{"commit": "abcdef1234567890", "subject": "work secret commit"}],
+                    "commits_omitted": 0,
+                    "files": [],
+                    "files_omitted": 0,
+                    "bytes": 0,
+                },
+            },
+        })
+    });
+    world.daemon.on("worktree_removal_preview", |r| {
+        message(WorktreeRemovalPreviewResultEvent {
+            request_id: r["request_id"].as_str().map(str::to_owned),
+            success: true,
+            worktree_removal_preview: Some(WorktreeRemovalPreview {
+                decisions: vec![WorktreeRemovalDecision {
+                    path: PATH.into(),
+                    main_repo: MAIN.into(),
+                    action: "idle".into(),
+                    reasons: vec!["idle".into()],
+                    ..WorktreeRemovalDecision::default()
+                }],
+                ..WorktreeRemovalPreview::default()
+            }),
+            ..WorktreeRemovalPreviewResultEvent::new()
+        })
+    });
+
+    open(&mut world);
+    click(&mut world, "ledger.tab.worktrees");
+
+    assert!(meta(&world, PATH).contains("1 live session"));
+    assert!(has(&world, &format!("ledger.inspector.session.{work_id}")));
+    assert!(!has(
+        &world,
+        &format!("ledger.inspector.session.{personal_id}")
+    ));
+    assert!(!has(
+        &world,
+        &format!("ledger.inspector.session.{remote_id}")
+    ));
+    let reason = name(&world, "ledger.inspector.sweep-reason");
+    assert!(reason.contains("Work Agent"), "{reason}");
+    assert!(!reason.contains("Personal Secret"), "{reason}");
+    assert!(!reason.contains("Remote Box"), "{reason}");
+
+    let gone = format!("saved:{GONE}");
+    click(&mut world, "ledger.preview");
+    assert_eq!(
+        name(&world, "ledger.preview"),
+        "preview cleanup · 1 would go"
+    );
+    click(&mut world, &format!("ledger.row.{gone}"));
+    click(&mut world, "ledger.inspector.action.1");
+    assert!(text_in(&world, "ledger.inspector.loss").contains("work secret commit"));
+
+    let reads_before = world.daemon.sent_of("worktree_list").len();
+    world.daemon.answer_in_turn("worktree_list", [Answer::Hold]);
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "personal".into(),
+            name: "Personal".into(),
+            current_desktop_id: "d1".into(),
+            ..Profile::default()
+        },
+        desktops: vec![desktop(
+            "d1",
+            "a1",
+            "Personal",
+            vec![pane("d1", "p1", personal_id)],
+        )],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+
+    assert!(rows(&world).is_empty());
+    assert_eq!(name(&world, "ledger.empty"), "Reading the registry…");
+    assert!(!has(&world, "ledger.inspector.loss"));
+    assert_eq!(name(&world, "ledger.preview"), "preview cleanup");
+    let requests = world.daemon.sent_of("worktree_list");
+    assert_eq!(requests.len(), reads_before + 1);
+
+    let mut personal_reply = listed(requests.last().unwrap(), vec![work_wt], integration());
+    personal_reply["worktree_list_result"]["saved"] =
+        serde_json::to_value(vec![saved(GONE, None)]).unwrap();
+    world
+        .daemon
+        .reply_to(requests.last().unwrap(), personal_reply);
+    world.settle();
+
+    assert!(has(
+        &world,
+        &format!("ledger.inspector.session.{personal_id}")
+    ));
+    assert!(!has(&world, &format!("ledger.inspector.session.{work_id}")));
+    let personal_reason = name(&world, "ledger.inspector.sweep-reason");
+    assert!(
+        personal_reason.contains("Personal Secret"),
+        "{personal_reason}"
+    );
+    assert!(!personal_reason.contains("Work Agent"), "{personal_reason}");
+    click(&mut world, &format!("ledger.row.{gone}"));
+    assert!(
+        text_in(&world, "ledger.inspector").contains("only a profile whose sessions worked here")
+    );
+    assert!(!text_in(&world, "ledger.inspector").contains("work secret problem"));
+
+    plain(&mut world, Key::Escape);
+    assert!(!has(&world, "ledger.panel"));
+
+    world.daemon.answer_in_turn("worktree_list", [Answer::Hold]);
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "d0".into(),
+            ..Profile::default()
+        },
+        desktops: vec![desktop("d0", "a0", "One", vec![pane("d0", "p0", work_id)])],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+
+    click(&mut world, "titlebar.ledger");
+    assert!(rows(&world).is_empty());
+    assert_eq!(name(&world, "ledger.empty"), "Reading the registry…");
+    let reopen_req = world.daemon.sent_of("worktree_list").pop().unwrap();
+    world.daemon.reply_to(
+        &reopen_req,
+        listed(&reopen_req, vec![feat_one()], integration()),
+    );
+    world.settle();
+    assert_eq!(rows(&world), [PATH]);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn background_delete_completing_in_another_profile_does_not_reread_or_cache_its_registry() {
+    let work_id = "11111111-1111-1111-1111-111111111111";
+    let personal_id = "22222222-2222-2222-2222-222222222222";
+    let mut initial = state(
+        vec![],
+        vec![desktop("d0", "a0", "One", vec![pane("d0", "p0", work_id)])],
+    );
+    initial.profiles.as_mut().unwrap().push(Profile {
+        id: "personal".into(),
+        name: "Personal".into(),
+        current_desktop_id: "d1".into(),
+        ..Profile::default()
+    });
+    let mut world = World::start(ledger_daemon(initial, vec![]));
+    serve(&world, vec![feat_one()], integration());
+    world
+        .daemon
+        .answer_in_turn("delete_worktree", [Answer::Hold]);
+
+    click(&mut world, "titlebar.ledger");
+    click(&mut world, "ledger.tab.worktrees");
+    click(&mut world, "ledger.inspector.action.1");
+    let del_req = world.daemon.sent_of("delete_worktree").pop().unwrap();
+
+    plain(&mut world, Key::Escape);
+    assert!(!has(&world, "ledger.panel"));
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "personal".into(),
+            name: "Personal".into(),
+            current_desktop_id: "d1".into(),
+            ..Profile::default()
+        },
+        desktops: vec![desktop(
+            "d1",
+            "a1",
+            "Personal",
+            vec![pane("d1", "p1", personal_id)],
+        )],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+
+    let reads_before = world.daemon.sent_of("worktree_list").len();
+    serve_saved(
+        &world,
+        vec![],
+        vec![saved(
+            GONE,
+            Some(WorktreeRecovery {
+                actions: vec!["restore".into()],
+                failure: Some("personal secret failure".into()),
+                ..WorktreeRecovery::default()
+            }),
+        )],
+    );
+    world.daemon.reply_to(
+        &del_req,
+        serde_json::json!({
+            "event": "delete_worktree_result",
+            "request_id": del_req["request_id"],
+            "path": PATH,
+            "success": true,
+        }),
+    );
+    world.settle();
+    assert_eq!(world.daemon.sent_of("worktree_list").len(), reads_before);
+
+    world.daemon.answer_in_turn("worktree_list", [Answer::Hold]);
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "d0".into(),
+            ..Profile::default()
+        },
+        desktops: vec![desktop("d0", "a0", "One", vec![pane("d0", "p0", work_id)])],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+
+    click(&mut world, "titlebar.ledger");
+    assert!(rows(&world).is_empty());
+    assert_eq!(name(&world, "ledger.empty"), "Reading the registry…");
+    let reopen_req = world.daemon.sent_of("worktree_list").pop().unwrap();
+    world.daemon.reply_to(
+        &reopen_req,
+        listed(&reopen_req, vec![feat_one()], integration()),
+    );
+    world.settle();
+    assert_eq!(rows(&world), [PATH]);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn busy_only_marks_the_clicked_verb_and_escape_or_row_switch_clears_only_confirmation() {
+    let mut world = start_saved(
+        vec![
+            Worktree {
+                dirty: Some(true),
+                dirty_files: Some(1),
+                ..feat_one()
+            },
+            worktree(TWO, "feat/two"),
+        ],
+        vec![saved(
+            PATH,
+            Some(WorktreeRecovery {
+                actions: vec!["restore".into(), "discard".into()],
+                ..WorktreeRecovery::default()
+            }),
+        )],
+    );
+    world
+        .daemon
+        .answer_in_turn("delete_worktree", [Answer::Hold]);
+
+    click(&mut world, "ledger.inspector.action.1");
+    assert_eq!(name(&world, "ledger.inspector.action.0"), "Keep");
+    assert_eq!(name(&world, "ledger.inspector.action.1"), "deleting…");
+    assert_eq!(name(&world, &format!("ledger.row.{PATH}.verb")), "Keep");
+
+    let del_req = world.daemon.sent_of("delete_worktree").pop().unwrap();
+    world.daemon.reply_to(
+        &del_req,
+        serde_json::json!({
+            "event": "delete_worktree_result",
+            "request_id": del_req["request_id"],
+            "path": PATH,
+            "success": false,
+            "error": "kept it: unfinished changes",
+            "unsaved": {
+                "token": "tok-1",
+                "files": [{"path": "wip.txt", "status": "??", "bytes": 4}],
+                "omitted": 0,
+                "bytes": 4,
+            },
+        }),
+    );
+    world.settle();
+    assert_eq!(
+        name(&world, "ledger.inspector.action.1"),
+        "Save changes and delete"
+    );
+
+    click(&mut world, &format!("ledger.row.{TWO}"));
+    click(&mut world, &format!("ledger.row.{PATH}"));
+    assert_eq!(name(&world, "ledger.inspector.action.1"), "Delete");
+    assert!(!has(&world, "ledger.inspector.unsaved"));
+
+    answer(
+        &world,
+        "worktree_keep",
+        "worktree_keep_result",
+        serde_json::json!({"success": false, "error": "keep blocked"}),
+    );
+    click(&mut world, "ledger.inspector.action.0");
+    assert_eq!(
+        name(&world, &format!("ledger.row.{PATH}.note")),
+        "keep blocked"
+    );
+
+    let saved_path = format!("saved:{PATH}");
+    click(&mut world, &format!("ledger.row.{saved_path}"));
+    world
+        .daemon
+        .answer_in_turn("worktree_discard", [Answer::Hold]);
+    click(&mut world, "ledger.inspector.action.1");
+    assert_eq!(name(&world, "ledger.inspector.action.0"), "Restore");
+    assert_eq!(name(&world, "ledger.inspector.action.1"), "discarding…");
+    assert_eq!(
+        name(&world, &format!("ledger.row.{saved_path}.verb")),
+        "Restore"
+    );
+
+    let disc_req = world.daemon.sent_of("worktree_discard").pop().unwrap();
+    world.daemon.reply_to(
+        &disc_req,
+        serde_json::json!({
+            "event": "worktree_discard_result",
+            "request_id": disc_req["request_id"],
+            "worktree_discard_result": {
+                "path": PATH,
+                "success": false,
+                "error": "discarding loses a commit",
+                "loss": {
+                    "token": "tok-2",
+                    "commits": [{"commit": "abcdef1234567890", "subject": "saved commit"}],
+                    "commits_omitted": 0,
+                    "files": [],
+                    "files_omitted": 0,
+                    "bytes": 0,
+                },
+            },
+        }),
+    );
+    world.settle();
+    assert_eq!(
+        name(&world, "ledger.inspector.action.1"),
+        "Discard for good"
+    );
+
+    plain(&mut world, Key::Escape);
+    assert_eq!(name(&world, "ledger.inspector.action.1"), "Discard…");
+    assert!(!has(&world, "ledger.inspector.loss"));
+    assert!(has(&world, "ledger.panel"));
+    assert_eq!(
+        name(&world, &format!("ledger.row.{PATH}.note")),
+        "keep blocked"
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn delete_rereads_restore_clears_loss_clean_observed_clears_confirm_and_mutations_invalidate_preview()
+ {
+    let dirty_one = Worktree {
+        dirty: Some(true),
+        dirty_files: Some(1),
+        ..feat_one()
+    };
+    let saved_gone = saved(
+        GONE,
+        Some(WorktreeRecovery {
+            actions: vec!["restore".into(), "discard".into()],
+            ..WorktreeRecovery::default()
+        }),
+    );
+    let mut world = start_saved(
+        vec![dirty_one.clone(), worktree(TWO, "feat/two")],
+        vec![saved_gone.clone()],
+    );
+    world.daemon.on("worktree_removal_preview", |r| {
+        message(WorktreeRemovalPreviewResultEvent {
+            request_id: r["request_id"].as_str().map(str::to_owned),
+            success: true,
+            worktree_removal_preview: Some(WorktreeRemovalPreview {
+                decisions: vec![WorktreeRemovalDecision {
+                    path: PATH.into(),
+                    main_repo: MAIN.into(),
+                    action: "idle".into(),
+                    reasons: vec!["idle".into()],
+                    ..WorktreeRemovalDecision::default()
+                }],
+                ..WorktreeRemovalPreview::default()
+            }),
+            ..WorktreeRemovalPreviewResultEvent::new()
+        })
+    });
+    world.daemon.on("worktree_keep", |r| {
+        serde_json::json!({
+            "event": "worktree_keep_result",
+            "request_id": r["request_id"],
+            "success": true,
+            "worktrees": [Worktree {
+                pinned: Some(true),
+                dirty: Some(true),
+                dirty_files: Some(1),
+                ..feat_one()
+            }],
+        })
+    });
+
+    click(&mut world, "ledger.preview");
+    assert_eq!(
+        name(&world, "ledger.preview"),
+        "preview cleanup · 1 would go"
+    );
+    click(&mut world, &format!("ledger.row.{PATH}.verb"));
+    assert_eq!(name(&world, "ledger.preview"), "preview cleanup");
+    assert!(!meta(&world, PATH).contains("cleanup removes it"));
+
+    click(&mut world, "ledger.preview");
+    assert_eq!(
+        name(&world, "ledger.preview"),
+        "preview cleanup · 1 would go"
+    );
+    serve_saved(&world, vec![dirty_one.clone()], vec![saved_gone.clone()]);
+    answer(
+        &world,
+        "delete_worktree",
+        "delete_worktree_result",
+        serde_json::json!({"success": true}),
+    );
+    let reads = world.daemon.sent_of("worktree_list").len();
+    click(&mut world, &format!("ledger.row.{TWO}"));
+    click(&mut world, "ledger.inspector.action.1");
+    assert_eq!(world.daemon.sent_of("worktree_list").len(), reads + 1);
+    assert_eq!(rows(&world), [PATH.to_owned(), format!("saved:{GONE}")]);
+    assert_eq!(name(&world, "ledger.preview"), "preview cleanup");
+
+    click(&mut world, "ledger.preview");
+    assert_eq!(
+        name(&world, "ledger.preview"),
+        "preview cleanup · 1 would go"
+    );
+    world.daemon.on("delete_worktree", |r| {
+        serde_json::json!({
+            "event": "delete_worktree_result",
+            "request_id": r["request_id"],
+            "path": r["path"],
+            "success": false,
+            "error": "kept it: dirty",
+            "unsaved": {
+                "token": "tok-dirty",
+                "files": [{"path": "wip.txt", "status": "??", "bytes": 4}],
+                "omitted": 0,
+                "bytes": 4,
+            },
+        })
+    });
+    click(&mut world, &format!("ledger.row.{PATH}"));
+    click(&mut world, "ledger.inspector.action.1");
+    assert_eq!(
+        name(&world, "ledger.inspector.action.1"),
+        "Save changes and delete"
+    );
+    world.daemon.emit(WorktreeStateChangedEvent {
+        worktrees: vec![Worktree {
+            dirty: Some(false),
+            dirty_files: Some(0),
+            ..feat_one()
+        }],
+        ..WorktreeStateChangedEvent::new()
+    });
+    world.settle();
+    assert_eq!(name(&world, "ledger.inspector.action.1"), "Delete");
+    assert!(!has(&world, "ledger.inspector.unsaved"));
+    assert_eq!(name(&world, "ledger.preview"), "preview cleanup");
+
+    click(&mut world, "ledger.preview");
+    assert_eq!(
+        name(&world, "ledger.preview"),
+        "preview cleanup · 1 would go"
+    );
+    world.daemon.on("worktree_discard", |r| {
+        serde_json::json!({
+            "event": "worktree_discard_result",
+            "request_id": r["request_id"],
+            "worktree_discard_result": {
+                "path": r["path"],
+                "success": false,
+                "error": "discarding loses a commit",
+                "loss": {
+                    "token": "tok-loss",
+                    "commits": [{"commit": "abcdef1234567890", "subject": "only in save"}],
+                    "commits_omitted": 0,
+                    "files": [],
+                    "files_omitted": 0,
+                    "bytes": 0,
+                },
+            },
+        })
+    });
+    let gone = format!("saved:{GONE}");
+    click(&mut world, &format!("ledger.row.{gone}"));
+    click(&mut world, "ledger.inspector.action.1");
+    assert!(has(&world, "ledger.inspector.loss"));
+
+    serve_saved(&world, vec![feat_one()], vec![]);
+    answer(
+        &world,
+        "worktree_restore",
+        "worktree_restore_result",
+        serde_json::json!({"worktree_restore_result": {"path": GONE, "success": true}}),
+    );
+    click(&mut world, "ledger.inspector.action.0");
+    assert!(!has(&world, "ledger.inspector.loss"));
+    assert_eq!(rows(&world), [PATH]);
+    assert_eq!(name(&world, "ledger.preview"), "preview cleanup");
+
+    world.daemon.on("worktree_list", |r| {
+        serde_json::json!({
+            "event": "worktree_list_result",
+            "request_id": r["request_id"],
+            "success": false,
+            "error": "list failed",
+        })
+    });
+    hang_up(&mut world);
+    come_back(&mut world);
+    assert_eq!(name(&world, "ledger.error"), "list failed");
+
+    world.daemon.on("worktree_refresh", |r| {
+        serde_json::json!({
+            "event": "worktree_refresh_result",
+            "request_id": r["request_id"],
+            "success": false,
+        })
+    });
+    click(&mut world, "ledger.refresh");
+    assert_eq!(
+        name(&world, "ledger.error"),
+        "The daemon has no job queue running, so no refresh was queued"
+    );
+
+    world.daemon.on("worktree_removal_preview", |r| {
+        serde_json::json!({
+            "event": "worktree_removal_preview_result",
+            "request_id": r["request_id"],
+            "success": false,
+            "error": "preview failed",
+        })
+    });
+    click(&mut world, "ledger.preview");
+    assert_eq!(name(&world, "ledger.error"), "preview failed");
+
+    serve(&world, vec![feat_one()], integration());
+    hang_up(&mut world);
+    come_back(&mut world);
+    assert!(world.runtime_is_at_rest());
 }

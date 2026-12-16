@@ -6,7 +6,7 @@ use attn_app::{Action, Keymap};
 use attn_protocol::{
     AutomationProvenance, Desktop, DesktopPane, InitialStateMessage, Profile,
     ProfileActionResultMessage, ProfileArrangementChangedMessage, Session,
-    SessionStateChangedMessage, SessionUnregisteredMessage,
+    SessionRegisteredMessage, SessionStateChangedMessage, SessionUnregisteredMessage,
 };
 use attn_testkit::{Daemon, Target, WALL_START_MS, World};
 
@@ -1844,4 +1844,177 @@ fn an_agent_joins_its_root_runs_queue_and_the_automations_queue_s_desktops_stay_
         "with nothing owed the waiting well dissolves"
     );
     assert_eq!(name(&world, "queue.waiting-head"), "Nothing owed");
+}
+
+#[test]
+fn a_vanished_role_filter_is_pruned_and_does_not_resurrect_when_that_role_returns() {
+    let mut world = World::start(Daemon::scripted().state(four_roles()));
+    world.gesture(|app| app.click(Target::key("queue.chip.builders")));
+    assert_eq!(chip_value(&world, "builders"), "selected");
+    assert_eq!(name(&world, "queue.waiting-head"), "1 waiting");
+
+    for session in [
+        with_role_turn("bt", "builder", 10),
+        with_role("b1", Some("builder"), "Builder"),
+    ] {
+        world.daemon.emit(SessionUnregisteredMessage {
+            session,
+            ..SessionUnregisteredMessage::new()
+        });
+    }
+    world.settle();
+    assert_eq!(chip_value(&world, "all"), "selected");
+    assert_eq!(name(&world, "queue.waiting-head"), "1 waiting");
+    assert!(lines(&world).contains(&"queue-turn.pt".to_owned()));
+
+    let returned = with_role_turn("b2", "builder", 5);
+    world.daemon.emit(SessionRegisteredMessage {
+        session: returned,
+        ..SessionRegisteredMessage::new()
+    });
+    let mut d1 = slotted(
+        desktop(
+            "d1",
+            "a",
+            "",
+            vec![
+                pane("d1", "p0", "pt"),
+                pane("d1", "p1", "o1"),
+                pane("d1", "p2", "plain"),
+                pane("d1", "p3", "b2"),
+            ],
+        ),
+        1,
+    );
+    d1.active_pane_id = "p0".into();
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "d1".into(),
+            ..Profile::default()
+        },
+        desktops: vec![d1],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+
+    assert_eq!(chip_value(&world, "all"), "selected");
+    assert_eq!(chip_value(&world, "builders"), "");
+    assert_eq!(name(&world, "queue.waiting-head"), "2 waiting");
+    assert!(lines(&world).contains(&"queue-turn.pt".to_owned()));
+    assert!(lines(&world).contains(&"queue-turn.b2".to_owned()));
+}
+
+#[test]
+fn role_filters_do_not_leak_across_profiles() {
+    let mut work_b = with_role_turn("wb", "builder", 10);
+    work_b.profile_id = "work".into();
+    let mut work_p = with_role_turn("wp", "pathfinder", 20);
+    work_p.profile_id = "work".into();
+    let mut personal_b = with_role_turn("pb", "builder", 10);
+    personal_b.profile_id = "personal".into();
+    let mut personal_p = with_role_turn("pp", "pathfinder", 20);
+    personal_p.profile_id = "personal".into();
+    let work_desktop = slotted(
+        desktop(
+            "d-work",
+            "a",
+            "Work",
+            vec![pane("d-work", "p0", "wb"), pane("d-work", "p1", "wp")],
+        ),
+        1,
+    );
+    let mut personal_desktop = slotted(
+        desktop(
+            "d-personal",
+            "a",
+            "Personal",
+            vec![
+                pane("d-personal", "p2", "pb"),
+                pane("d-personal", "p3", "pp"),
+            ],
+        ),
+        1,
+    );
+    personal_desktop.profile_id = "personal".into();
+    let mut initial = queue(state(
+        vec![work_b, work_p, personal_b, personal_p],
+        vec![work_desktop.clone()],
+    ));
+    initial.profiles.as_mut().unwrap().push(Profile {
+        id: "personal".into(),
+        name: "Personal".into(),
+        current_desktop_id: "d-personal".into(),
+        ..Profile::default()
+    });
+    let mut world = World::start(Daemon::scripted().state(initial));
+
+    world.gesture(|app| app.click(Target::key("queue.chip.builders")));
+    assert_eq!(chip_value(&world, "builders"), "selected");
+    assert_eq!(name(&world, "queue.waiting-head"), "1 waiting");
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "personal".into(),
+            name: "Personal".into(),
+            current_desktop_id: "d-personal".into(),
+            ..Profile::default()
+        },
+        desktops: vec![personal_desktop],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+
+    assert_eq!(chip_value(&world, "all"), "selected");
+    assert_eq!(chip_value(&world, "builders"), "");
+    assert_eq!(name(&world, "queue.waiting-head"), "2 waiting");
+
+    world.gesture(|app| app.click(Target::key("queue.chip.pathfinders")));
+    assert_eq!(chip_value(&world, "pathfinders"), "selected");
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "d-work".into(),
+            ..Profile::default()
+        },
+        desktops: vec![work_desktop],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+
+    assert_eq!(chip_value(&world, "builders"), "selected");
+    assert_eq!(chip_value(&world, "pathfinders"), "");
+    assert_eq!(name(&world, "queue.waiting-head"), "1 waiting");
+}
+
+#[test]
+fn selecting_every_present_role_chip_normalizes_to_all_and_restores_jump_hint() {
+    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
+        with_role_turn("bt", "builder", 10),
+        with_role_turn("pt", "pathfinder", 20),
+    ]))));
+    let jump_hint = keys_of(Action::SessionJumpToWaiting);
+    let head_description = |world: &World| {
+        world
+            .screen()
+            .get(Target::key("queue.waiting-head"))
+            .description
+            .clone()
+            .unwrap_or_default()
+    };
+
+    assert!(head_description(&world).contains(&jump_hint));
+    world.gesture(|app| app.click(Target::key("queue.chip.builders")));
+    assert_eq!(chip_value(&world, "builders"), "selected");
+    assert_eq!(chip_value(&world, "all"), "");
+    assert!(!head_description(&world).contains(&jump_hint));
+
+    world.gesture(|app| app.click(Target::key("queue.chip.pathfinders")));
+    assert_eq!(chip_value(&world, "all"), "selected");
+    assert_eq!(chip_value(&world, "builders"), "");
+    assert_eq!(chip_value(&world, "pathfinders"), "");
+    assert!(head_description(&world).contains(&jump_hint));
 }
