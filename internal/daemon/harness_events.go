@@ -120,6 +120,13 @@ func (e harnessEvents) Compacting(r harness.Reporter, active bool, trigger strin
 }
 
 func (e harnessEvents) fencedTurn(sessionID protocol.SessionID, at time.Time, event harness.TurnEvent) {
+	apply := func() { e.applyFencedTurn(sessionID, at, event) }
+	if !e.daemon.sessionMonitor(sessionID).QueueDuringLaunch("", event.Epoch, apply, func() {}) {
+		apply()
+	}
+}
+
+func (e harnessEvents) applyFencedTurn(sessionID protocol.SessionID, at time.Time, event harness.TurnEvent) {
 	d := e.daemon
 	state := fencedTurnStates[event.Turn]
 	if event.Restated {

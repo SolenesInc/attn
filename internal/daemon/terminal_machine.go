@@ -238,6 +238,9 @@ func (d *Daemon) startReadyOnMachine(ctx context.Context, session protocol.Sessi
 		return err
 	}
 	d.agentStarted(session.ID, agent)
+	if terminal == "" {
+		d.sessionMonitor(session.ID).FinishLaunch(run.ID)
+	}
 	if len(start.copy) > 0 {
 		d.clearExitScreenBefore(session.ID, startedAt)
 	}
