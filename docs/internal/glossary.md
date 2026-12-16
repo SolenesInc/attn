@@ -558,11 +558,8 @@ Temporary debt. Read the old name as the new term. Never write the old name.
 
 ### Changes to make
 
-- Named claims let any name tend a seed. Remove them, or define who can use
-  them.
-- A seed watch belongs to a session. Make it belong to an address, so a crew
-  member's watch outlives their session.
-- Prompts say hold, held and holder for a claimed seed
-  (internal/prompts/content/garden.md, the delegation reference). Say claim and
-  tender.
+- Prompts still say hold and held for a claimed seed
+  (internal/prompts/content/crew/garden-*.md,
+  internal/prompts/content/crew/v2/garden*.md,
+  internal/prompts/content/session/plot-blocked.md). Say claim and tender.
 - The Ledger button and action say Reopen. Rename them to Resume.
