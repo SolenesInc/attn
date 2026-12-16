@@ -399,6 +399,39 @@ fn up_and_down_past_a_column_preview_the_desktop_above_and_below_and_stop_at_the
 }
 
 #[test]
+fn with_vim_keys_on_h_j_k_l_step_the_highlight_as_the_arrows_and_with_them_off_they_do_nothing() {
+    for vim in [true, false] {
+        let mut state = initial(three_desktops());
+        state
+            .settings
+            .get_or_insert_default()
+            .insert("vim_mode_enabled".into(), vim.to_string());
+        let mut world = start_on(Daemon::scripted().state(state));
+        press(&mut world, Action::DesktopOverview);
+        let expected: &[(&str, Option<&str>)] = if vim {
+            &[
+                ("l", Some("b")),
+                ("h", Some("a")),
+                ("j", Some("y")),
+                ("k", Some("a")),
+            ]
+        } else {
+            &[("l", Some("a")), ("j", Some("a"))]
+        };
+        for (letter, lands) in expected {
+            key(&mut world, Key::Text((*letter).into()));
+            assert_eq!(
+                highlight(&world).as_deref(),
+                *lands,
+                "vim {vim}: after {letter}"
+            );
+        }
+        assert!(open(&world));
+        rest(&mut world);
+    }
+}
+
+#[test]
 fn return_and_a_press_land_on_the_tile_and_close() {
     type Landing = (&'static str, &'static str, &'static str, fn(&mut World));
     let landings: [Landing; 5] = [
