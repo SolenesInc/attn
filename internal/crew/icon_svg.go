@@ -25,6 +25,8 @@ const IconPNGSide = 48
 
 const svgNamespace = "http://www.w3.org/2000/svg"
 
+const currentColorOnAnyTheme = "#808080"
+
 var svgElements = []string{
 	"svg", "g", "defs", "symbol", "use", "title", "desc",
 	"path", "circle", "ellipse", "rect", "line", "polyline", "polygon",
@@ -32,7 +34,7 @@ var svgElements = []string{
 }
 
 var svgStyleProperties = []string{
-	"fill", "fill-opacity", "fill-rule", "clip-rule", "opacity",
+	"color", "fill", "fill-opacity", "fill-rule", "clip-rule", "opacity",
 	"stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-linejoin",
 	"stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset",
 	"stop-color", "stop-opacity", "clip-path", "mask",
@@ -76,7 +78,9 @@ func sanitizeSVG(raw string) (string, error) {
 	decoder.Strict = true
 	var out strings.Builder
 	depth, skipping, seenRoot := 0, 0, false
-	var keepText []bool
+	var open []openSVGElement
+	var gradients strings.Builder
+	body, inGradient, rootTagEnd := &out, 0, 0
 	for {
 		token, err := decoder.Token()
 		if errors.Is(err, io.EOF) {
@@ -105,35 +109,78 @@ func sanitizeSVG(raw string) (string, error) {
 				skipping = 1
 				continue
 			}
-			out.WriteString("<" + t.Name.Local)
+			attrs := keptAttributes(t.Attr)
+			element := openSVGElement{keepText: t.Name.Local == "title" || t.Name.Local == "desc", color: currentColorOnAnyTheme}
+			if len(open) > 0 {
+				element.color = open[len(open)-1].color
+			}
+			if own := valueOf(attrs, "color"); own != "" && !strings.EqualFold(own, "currentColor") && !strings.EqualFold(own, "inherit") {
+				element.color = own
+			}
+			open = append(open, element)
+			if inGradient > 0 || strings.HasSuffix(t.Name.Local, "Gradient") {
+				inGradient++
+				body = &gradients
+			}
+			body.WriteString("<" + t.Name.Local)
 			if depth == 1 {
-				out.WriteString(` xmlns="` + svgNamespace + `"`)
+				body.WriteString(` xmlns="` + svgNamespace + `"`)
 			}
-			for _, attr := range keptAttributes(t.Attr) {
-				out.WriteString(" " + attr.Name.Local + `="`)
-				xml.EscapeText(&out, []byte(attr.Value))
-				out.WriteString(`"`)
+			for _, attr := range attrs {
+				if attr.Name.Local == "color" {
+					continue
+				}
+				value := attr.Value
+				if strings.EqualFold(value, "currentColor") {
+					value = element.color
+				}
+				body.WriteString(" " + attr.Name.Local + `="`)
+				xml.EscapeText(body, []byte(value))
+				body.WriteString(`"`)
 			}
-			out.WriteString(">")
-			keepText = append(keepText, t.Name.Local == "title" || t.Name.Local == "desc")
+			body.WriteString(">")
+			if depth == 1 {
+				rootTagEnd = out.Len()
+			}
 		case xml.EndElement:
 			depth--
 			if skipping > 0 {
 				skipping--
 				continue
 			}
-			out.WriteString("</" + t.Name.Local + ">")
-			keepText = keepText[:len(keepText)-1]
+			body.WriteString("</" + t.Name.Local + ">")
+			open = open[:len(open)-1]
+			if inGradient > 0 {
+				inGradient--
+				if inGradient == 0 {
+					body = &out
+				}
+			}
 		case xml.CharData:
-			if skipping == 0 && len(keepText) > 0 && keepText[len(keepText)-1] {
-				xml.EscapeText(&out, t)
+			if skipping == 0 && len(open) > 0 && open[len(open)-1].keepText {
+				xml.EscapeText(body, t)
 			}
 		}
 	}
 	if !seenRoot {
 		return "", errors.New("it holds no <svg> element")
 	}
-	return out.String(), nil
+	sanitized := out.String()
+	return sanitized[:rootTagEnd] + gradients.String() + sanitized[rootTagEnd:], nil
+}
+
+type openSVGElement struct {
+	keepText bool
+	color    string
+}
+
+func valueOf(attrs []xml.Attr, name string) string {
+	for _, attr := range attrs {
+		if attr.Name.Local == name {
+			return attr.Value
+		}
+	}
+	return ""
 }
 
 func keptAttributes(attrs []xml.Attr) []xml.Attr {

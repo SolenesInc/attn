@@ -121,6 +121,22 @@ func TestACrewMemberDrawingKeepsTheColorsItsStyleAttributesName(t *testing.T) {
 	}
 }
 
+func TestACrewMemberDrawingTakesCurrentColorFromItsColorOrAGreyBothThemesShow(t *testing.T) {
+	w := newCrewWorld(t, fakeagent.Claude)
+	svg := drawKeel(t, w.Client(), `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><g style="color:#cc0000"><path d="M4 4h16v16z" fill="currentColor"/></g></svg>`)
+	if !strings.Contains(svg, `stroke="#808080"`) || !strings.Contains(svg, `fill="#cc0000"`) || strings.Contains(svg, "currentColor") {
+		t.Errorf("keel's drawing = %q, want grey where no color is named and the group's color inside it", svg)
+	}
+}
+
+func TestACrewMemberDrawingMayNameAGradientDefinedAfterTheShape(t *testing.T) {
+	w := newCrewWorld(t, fakeagent.Claude)
+	svg := drawKeel(t, w.Client(), `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="url(#late)"/><defs><linearGradient id="late"><stop offset="0" stop-color="#ff8800"/></linearGradient></defs></svg>`)
+	if !strings.Contains(svg, `fill="url(#late)"`) || !strings.Contains(svg, `stop-color="#ff8800"`) {
+		t.Errorf("keel's drawing = %q, want the circle still painted with the gradient", svg)
+	}
+}
+
 func TestHomeGatewayShowsEachCrewMembersIcon(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
