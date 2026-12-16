@@ -108,8 +108,8 @@ it stores them:
   `h:` and 12 hex digits, with a secret that never leaves your machines
   (`<data-dir>/analytics-secret` on the home, which copies it to its outposts over
   the bridge). The same subject always gives the same hash, so records about one thing group together without revealing what the thing is.
-- A string becomes its length, `{"s": 24}`, unless
-  `internal/analytics/fields.go` classifies its field. A field whose values
+- A string becomes its length, `{"s": 24}`, unless Attn classifies its field
+  as safe, an id, or an actor. A field whose values
   come from a fixed set, such as a status or a kind, is kept as it is. A field
   that holds an id, such as the session that planted a seed
   (`caused_by_session_id`), becomes the same keyed hash as that id's subject,
@@ -284,8 +284,7 @@ while a backlog waits, the uploads can reach the limit, and Attn then waits for 
 The first upload registers the install and keeps the install's token in
 `<data-dir>/analytics-token`. The token identifies the install, not you. The
 server also keeps a keyed hash of the address each batch came from, never the
-address. [attn-ingest](../../internal/attn-ingest.md) describes the service and
-its limits.
+address.
 
 When the service refuses a batch, the records stay and **Settings → Analytics**
 shows the refusal with the limit, the limit's value and the value the batch

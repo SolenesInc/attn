@@ -271,3 +271,15 @@ What ratio?
 		})
 	}
 }
+
+func TestReferenceEmbedAndMakefileMatchCatalogLanguage(t *testing.T) {
+	want := fmt.Sprintf("testdata/v%d", catalog.Language)
+	refSource := read(t, "reference.go")
+	if !strings.Contains(refSource, want+"/views/*.md") || !strings.Contains(refSource, `"`+want+`"`) {
+		t.Errorf("reference.go does not embed %s for catalog.Language=%d", want, catalog.Language)
+	}
+	makefile := read(t, filepath.Join("..", "..", "Makefile"))
+	if !strings.Contains(makefile, "cmd/viewgen internal/viewlang/"+want+" ") {
+		t.Errorf("Makefile generate-types does not point cmd/viewgen at internal/viewlang/%s for catalog.Language=%d", want, catalog.Language)
+	}
+}

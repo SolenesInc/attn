@@ -48,7 +48,7 @@ Attn runs the argv your `spawn` handler returned, in the terminal, in the
 folder you picked.
 
 The ID is yours to choose: lowercase letters, numbers, hyphens and underscores,
-starting with a letter or number. The built-in names `claude`, `codex`, and `shell` are taken. Two plugins cannot
+starting with a letter or number. The built-in names `claude`, `codex`, `opencode`, `agy`, `pi`, and `shell` are taken. Two plugins cannot
 register one ID.
 
 ## What the plugin declares

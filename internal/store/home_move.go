@@ -15,7 +15,7 @@ import (
 
 // machineTables hold what a daemon knows about its own machine rather than its home, in insert order: a move
 // keeps each machine's rows on that machine.
-var machineTables = []string{"worktrees", "monitored_worktree_repositories", "forgotten_worktree_pins", "repo_integration_branches", "repo_merged_branches", "worktree_sweep_log", "adapter_terminals", "supervised_parks"}
+var machineTables = []string{"worktrees", "monitored_worktree_repositories", "forgotten_worktree_pins", "repo_integration_branches", "repo_merged_branches", "worktree_sweep_log", "saved_checkouts", "adapter_terminals", "supervised_parks"}
 
 var ErrFenced = errors.New("the home is moving; this database takes no writes until the move ends")
 

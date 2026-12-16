@@ -29,7 +29,7 @@ Add installs your home's Linux build, `attn` and the shared terminal host
 
 The outpost needs `sh`, `uname`, `cat`, `mkdir`, `mv`, `chmod`, and `busctl`.
 
-The home and the outpost use the same [instance](../../internal/instances.md)
+The home and the outpost use the same instance
 name. A named home starts only its same-named instance on the outpost.
 
 To add an outpost:
@@ -310,7 +310,7 @@ reconnect, the home marks the shell recoverable. **Resume** starts a new shell
 in its place.
 
 An `attn` command in an outpost shell or a plain SSH shell reaches the home
-through the outpost. [Garden](../../internal/glossary.md) commands and document
+through the outpost. [Garden](delegation.md) commands and document
 subscriptions use the home's records. Hooks run on the outpost, and the command reads and changes machine settings there. If the home is unreachable, the command fails
 immediately and names the home. If the bridge is lost during a command, the
 error reports that the command may have run.
