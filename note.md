@@ -1,0 +1,1 @@
+Script tests run green on Linux again: `scripts/vm_test.sh` now fakes `lockf` (macOS-only) beside its fake tart, attn and launchctl, so the macvm section runs on Linux CI and still passes on the Mac. The macvm assertions no longer pass vacuously when `macvm up` fails, and `macvm stop` is checked against a known caller pid.
