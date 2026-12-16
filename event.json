@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Script tests: macvm test fails on Linux, lockf not found",
+  "at": "2026-12-16T22:50:02.224Z",
+  "fixesBug": "0b098aae339425e13f3ed9cb8ba7c304fd4f1811"
+}
