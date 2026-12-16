@@ -37,17 +37,25 @@ type runtime struct {
 	terminals harness.HostTerminals
 
 	mu      sync.Mutex
+	viewMu  sync.Mutex
 	servers map[string]*server
 	views   map[harness.TerminalID]*view
-	// compacts is the input of the compact attn asked of each conversation, until its end.
-	compacts map[string]string
+	// compacts is the pending compact attn asked of each conversation, until its end.
+	compacts map[string]pendingCompaction
 }
 
 type adapter struct{ r *runtime }
 
 func New(host func(owner string) harness.Host) harness.Adapter {
 	h := host(serverAgent)
-	return adapter{r: &runtime{host: h, terminals: h.Terminals(), servers: map[string]*server{}, views: map[harness.TerminalID]*view{}, compacts: map[string]string{}}}
+	return adapter{r: &runtime{host: h, terminals: h.Terminals(), servers: map[string]*server{}, views: map[harness.TerminalID]*view{}, compacts: map[string]pendingCompaction{}}}
+}
+
+func profileLabel(profile string) string {
+	if profile == machineScope {
+		return "machine"
+	}
+	return profile
 }
 
 // Facts are how the terminal adapter runs OpenCode.
@@ -91,11 +99,11 @@ func (a adapter) Models(ctx context.Context, profile string) (harness.Models, er
 	if profile == "" {
 		profile = machineScope
 	}
-	defer a.r.hold(profile)()
-	at, err := a.r.ensure(ctx, profile, "", "")
+	at, release, err := a.r.ensureHeld(ctx, profile, "", "")
 	if err != nil {
 		return harness.Models{}, err
 	}
+	defer release()
 	return listModels(ctx, at)
 }
 
@@ -262,10 +270,13 @@ func (a adapter) Recover(ctx context.Context, point harness.RecoverPoint) {
 			func(ctx context.Context, profile string) error {
 				ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
 				defer cancel()
+				if !a.r.serves(profile) {
+					return a.r.terminals.Remove(ctx, serverTerminal(profile))
+				}
 				_, err := a.r.ensure(ctx, profile, "", "")
 				return err
 			},
-			func(string) {})
+			func(profile string) { a.r.serverMissing(ctx, profile) })
 	case harness.RecoverViews:
 		recovery.RecoverViews(ctx, a.r.host, "opencode", linkKind, func(v harness.TerminalView) error {
 			conversation := ""
@@ -294,8 +305,12 @@ func (a adapter) Released(profile string) { a.r.release(profile) }
 
 func (a adapter) Stop() {
 	a.r.mu.Lock()
-	defer a.r.mu.Unlock()
+	views := make([]*view, 0, len(a.r.views))
 	for _, v := range a.r.views {
+		views = append(views, v)
+	}
+	a.r.mu.Unlock()
+	for _, v := range views {
 		_ = v.server.Close()
 	}
 }
@@ -347,16 +362,15 @@ func (a adapter) lookup(ctx context.Context, ref harness.ConversationRef) error 
 		return errNoProfile
 	}
 	s := a.r.server(profile)
-	if _, up := s.endpoint(); !up {
-		return nil
-	}
-	defer a.r.hold(profile)()
 	s.ensureMu.Lock()
 	at, up := s.endpoint()
-	s.ensureMu.Unlock()
 	if !up || !a.r.running(ctx, s.terminal) {
+		s.ensureMu.Unlock()
 		return nil
 	}
+	release := a.r.acquireHold(s)
+	s.ensureMu.Unlock()
+	defer release()
 	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
 	defer cancel()
 	pausepoint.At(pausepoint.OpenCodeServerAsking)
@@ -372,7 +386,7 @@ type missingConversation struct{ conversation, profile string }
 func missing(conversation, profile string) error { return missingConversation{conversation, profile} }
 
 func (e missingConversation) Error() string {
-	return fmt.Sprintf("OpenCode conversation %s is not in profile %s's OpenCode server", e.conversation, e.profile)
+	return fmt.Sprintf("OpenCode conversation %s is not in profile %s's OpenCode server", e.conversation, profileLabel(e.profile))
 }
 
 func (missingConversation) Is(target error) bool { return target == errNotFound }

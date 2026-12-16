@@ -34,10 +34,11 @@ func (d *Daemon) headless(task headless.Task, id harness.ID, session protocol.Se
 }
 
 func (d *Daemon) profileOfSession(id protocol.SessionID) string {
-	if session := d.store.Get(id); session != nil {
-		return session.ProfileID
+	if id == "" {
+		return ""
 	}
-	return ""
+	profile, _ := d.store.SessionProfileID(id)
+	return profile
 }
 
 func (c headlessCall) Run(ctx context.Context, req harness.OneShotRequest) (harness.OneShotResult, error) {
@@ -73,6 +74,7 @@ func (c headlessCall) answer(ctx context.Context, req harness.OneShotRequest) (h
 }
 
 func (c headlessCall) answerOnSpare(ctx context.Context, spare *readySpare, req harness.OneShotRequest) (harness.OneShotResult, error) {
+	req.Profile = c.profile
 	return spare.Answer(ctx, req)
 }
 

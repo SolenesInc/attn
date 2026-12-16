@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -417,4 +418,80 @@ func TestAnOpenCodeTerminalThatClosesCompactingCompactsItsConversationOnceAndClo
 	if got := len(openCodeMessages(t, w, "compaction")); got != 1 {
 		t.Errorf("the conversation compacted %d times before the close, want once", got)
 	}
+}
+
+func TestAClosedOpenCodeSessionsTranscriptAndLastReplyStayReadable(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	checkout := w.Spawn(app, fakeagent.OpenCode, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+		m.Kind = protocol.Ptr(protocol.SessionKindTerminal)
+		m.InitialPrompt = protocol.Ptr("say the coupon field is in")
+	})
+	terminal := app.Terminal(checkout)
+	app.AwaitTerminalScreen(terminal, "opencode follows the server")
+	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateIdle && s.Usage != nil && s.Usage.TotalTokens == 110
+	})
+	typeInto(app, terminal, "prompt say the tax table is fine\r")
+	app.AwaitTerminalScreen(terminal, "opencode turn 1 succeeded")
+	path, _ := onlyOpenCodeDBAt(t, w)
+
+	closeSessions(t, app, checkout)
+	awaitClosed(app, checkout)
+	fakeagent.AwaitOpenCodeServerGone(t, path)
+
+	read, err := cli.SessionTranscript(checkout, "")
+	if err != nil {
+		t.Fatalf("closed OpenCode session transcript failed: %v", err)
+	}
+	want := []string{
+		"user: say the coupon field is in",
+		"assistant: the coupon field is in",
+		"user: say the tax table is fine",
+		"assistant: the tax table is fine",
+	}
+	if got := transcriptTexts(read.Events); !slices.Equal(got, want) || !read.AtEnd {
+		t.Fatalf("closed OpenCode transcript = %q (atEnd=%v), want %q", got, read.AtEnd, want)
+	}
+
+	reply, err := w.daemon.MonitorLastAssistant(context.Background(), protocol.SessionID(checkout))
+	if err != nil {
+		t.Fatalf("closed OpenCode session LastReply failed: %v", err)
+	}
+	if reply != "the tax table is fine" {
+		t.Fatalf("closed OpenCode LastReply = %q, want %q", reply, "the tax table is fine")
+	}
+	fakeagent.AwaitOpenCodeServerGone(t, path)
+}
+
+func TestAnOpenCodeSessionReturnsToWorkingAfterApprovalWhileTheTurnContinues(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	checkout := spawnOpenCode(w, app, w.Path("shop"))
+	terminal := app.Terminal(checkout)
+	app.AwaitTerminalScreen(terminal, "opencode follows the server")
+
+	mark := len(app.Log())
+	typeInto(app, terminal, "prompt ask npm publish\r")
+	app.AwaitTerminalScreen(terminal, "opencode asks npm publish")
+	testworld.AwaitSessionSince(app, mark, checkout, func(s protocol.Session) bool {
+		return s.State == protocol.SessionStatePendingApproval
+	})
+
+	callOpenCodeServer(t, w, http.MethodPost, "/api/session/"+openCodeRoot(t, w).ID+"/prompt", `{"id":"msg_hold_after_approve","text":"hold","resume":true}`)
+
+	mark = len(app.Log())
+	typeInto(app, terminal, "approve\r")
+	testworld.AwaitSessionSince(app, mark, checkout, func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateWorking
+	})
+
+	mark = len(app.Log())
+	typeInto(app, terminal, "release\r")
+	app.AwaitTerminalScreen(terminal, "opencode turn 1 succeeded")
+	testworld.AwaitSessionSince(app, mark, checkout, func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateIdle
+	})
 }

@@ -371,7 +371,6 @@ type serverModel struct {
 	ID         string `json:"id"`
 	ProviderID string `json:"providerID"`
 	Name       string `json:"name"`
-	Family     string `json:"family"`
 	Variants   []struct {
 		ID string `json:"id"`
 	} `json:"variants"`

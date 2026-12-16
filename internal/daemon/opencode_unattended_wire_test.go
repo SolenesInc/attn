@@ -119,8 +119,13 @@ func TestAYoloOpenCodeSessionRunsWithoutAskingWhileAnInteractiveOneOnTheSameServ
 		t.Fatalf("reloading the yolo session: %+v", r)
 	}
 	app.AwaitTerminalScreen(unattendedTerminal, "opencode follows the server")
+	mark = len(app.Log())
 	typeInto(app, unattendedTerminal, "prompt ask npm test\r")
 	app.AwaitTerminalScreen(unattendedTerminal, "opencode said: once: npm test")
+	testworld.AwaitSessionSince(app, mark, unattended, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	if got := queriedSession(t, w.Client(), unattended); got.State != protocol.SessionStateIdle {
+		t.Errorf("after yolo auto-approved turn ended, session state = %s, want idle", got.State)
+	}
 }
 
 func TestAYoloOpenCodeSessionStillObeysTheDenyRulesOfItsProject(t *testing.T) {
@@ -349,7 +354,7 @@ func TestAnOpenCodeSessionsTurnIsClassifiedOnItsProfilesServer(t *testing.T) {
 	}
 
 	classified := func(call fakeagent.OpenCodeGenerate) bool {
-		return strings.Contains(call.Prompt, "which shelf should I tidy?")
+		return strings.Contains(call.Prompt, "which shelf should I tidy?") && strings.Contains(call.Prompt, `"verdict"`)
 	}
 	if db := onlyOpenCodeDB(t, w); !slices.ContainsFunc(db.Generated, classified) {
 		t.Errorf("the profile's server was asked %+v, want it to have judged the turn", db.Generated)

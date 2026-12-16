@@ -25,7 +25,7 @@ func (adapter) OwnsCredential(subject string) bool {
 }
 
 func (adapter) Authenticate(subject string, _ http.Header) (harness.SessionID, string, bool, error) {
-	return "", "OpenCode server of profile " + strings.TrimPrefix(subject, serverToolPrefix), true, nil
+	return "", "OpenCode server of profile " + profileLabel(strings.TrimPrefix(subject, serverToolPrefix)), true, nil
 }
 
 func (a adapter) IdentifyCall(subject string, meta json.RawMessage) (harness.SessionID, string, *harness.Refusal) {
@@ -34,12 +34,12 @@ func (a adapter) IdentifyCall(subject string, meta json.RawMessage) (harness.Ses
 	_ = json.Unmarshal(meta, &named)
 	conversation, _ := named[conversationMeta].(string)
 	if conversation = strings.TrimSpace(conversation); conversation == "" {
-		return "", "OpenCode server of profile " + profile, &harness.Refusal{Code: "no_conversation", Message: "the call's _meta names no OpenCode conversation in " + conversationMeta, Fix: "Call the tool from an OpenCode conversation; OpenCode names it in _meta."}
+		return "", "OpenCode server of profile " + profileLabel(profile), &harness.Refusal{Code: "no_conversation", Message: "the call's _meta names no OpenCode conversation in " + conversationMeta, Fix: "Call the tool from an OpenCode conversation; OpenCode names it in _meta."}
 	}
 	who := "OpenCode conversation " + conversation
 	session, _ := a.r.caller(profile, conversation)
 	if session == "" {
-		return "", who, &harness.Refusal{Code: "no_session", Message: fmt.Sprintf("no session of profile %s holds OpenCode conversation %s", profile, conversation), Fix: "Call the tool from a conversation that an attn session shows."}
+		return "", who, &harness.Refusal{Code: "no_session", Message: fmt.Sprintf("no session of profile %s holds OpenCode conversation %s", profileLabel(profile), conversation), Fix: "Call the tool from a conversation that an attn session shows."}
 	}
 	return session, who, nil
 }
@@ -61,7 +61,7 @@ func (r *runtime) caller(profile, conversation string) (harness.SessionID, harne
 	}
 	root, err := rootOf(context.Background(), at, conversation, map[string]string{})
 	if err != nil {
-		r.host.Logf("opencode: find the conversation a tool call of %s in profile %s runs under: %v", conversation, profile, err)
+		r.host.Logf("opencode: find the conversation a tool call of %s in profile %s runs under: %v", conversation, profileLabel(profile), err)
 		return "", ""
 	}
 	view := r.showing(profile, root)

@@ -2,6 +2,7 @@ package opencode
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,15 +17,13 @@ const (
 	replySearch = 20
 )
 
-// history is the server that keeps ref's conversation, started when it is not running, and done, which lets that
-// server stop once nothing uses it.
+// history is the server that keeps ref's conversation, held against release until done is called.
 func (a adapter) history(ctx context.Context, ref harness.ConversationRef) (at endpoint, done func(), err error) {
 	profile := a.r.profileOf(ref)
 	if ref.ID == "" || profile == "" || !a.r.serves(profile) {
 		return endpoint{}, func() {}, harness.ErrTranscriptUnavailable
 	}
-	at, err = a.r.reach(ctx, profile)
-	return at, func() { a.r.idleSoon(profile) }, err
+	return a.r.reachHeld(ctx, profile)
 }
 
 // Page reads the conversation's finished messages from cursor, the server's own cursor past the last message read.
@@ -41,7 +40,7 @@ func (a adapter) Page(ctx context.Context, ref harness.ConversationRef, cursor s
 	if err != nil {
 		return transcript.EventPage{}, err
 	}
-	out := transcript.EventPage{Events: []transcript.Event{}, NextCursor: page.Cursor.Next, AtEnd: len(page.Data) < limit}
+	out := transcript.EventPage{Events: []transcript.Event{}, NextCursor: page.Cursor.Next, AtEnd: len(page.Data) < limit || page.Cursor.Next == ""}
 	for i, m := range page.Data {
 		events, open := messageEvents(ref.ID, m)
 		if open {
@@ -84,13 +83,15 @@ func (a adapter) LastReply(ctx context.Context, ref harness.ConversationRef, max
 				continue
 			}
 			if reply := m.reply(); strings.TrimSpace(reply) != "" {
-				if runes := []rune(reply); len(runes) > max {
-					reply = string(runes[len(runes)-max:])
+				if max > 0 {
+					if runes := []rune(reply); len(runes) > max {
+						reply = string(runes[len(runes)-max:])
+					}
 				}
 				return reply, nil
 			}
 		}
-		if len(page.Data) < historyPage {
+		if len(page.Data) < historyPage || page.Cursor.Next == "" || page.Cursor.Next == cursor {
 			return "", nil
 		}
 		cursor = page.Cursor.Next
@@ -104,24 +105,59 @@ func (a adapter) Window(ctx context.Context, ref harness.ConversationRef) (harne
 	if err != nil {
 		return harness.AssistantWindow{}, false
 	}
-	page, err := at.messages(ctx, ref.ID, "desc", "", "", historyPage+1)
-	if err != nil {
-		return harness.AssistantWindow{}, false
-	}
-	window := transcript.NewAnnotatableWindow()
-	messages := page.Data
-	if len(messages) > historyPage {
-		window.MarkPrefixOmitted()
-		messages = messages[:historyPage]
-	}
-	for i := len(messages) - 1; i >= 0; i-- {
-		if events, open := messageEvents(ref.ID, messages[i]); !open {
-			for j := range events {
-				events[j].Cursor = messages[i].ID + "." + strconv.Itoa(j)
-			}
-			window.Apply(events)
+	limits := transcript.AnnotatableWindowLimits()
+	var collected []transcript.Event
+	keptCount, keptChars := 0, 0
+	olderText := false
+	cursor := ""
+	for !olderText {
+		page, err := at.messages(ctx, ref.ID, "desc", cursor, "assistant", historyPage)
+		if err != nil {
+			return harness.AssistantWindow{}, false
 		}
+		for _, m := range page.Data {
+			events, open := messageEvents(ref.ID, m)
+			if open {
+				continue
+			}
+			for j := len(events) - 1; j >= 0; j-- {
+				ev := events[j]
+				if ev.Kind != transcript.EventKindAssistant || ev.Text == "" {
+					continue
+				}
+				ev.Cursor = m.ID + "." + strconv.Itoa(j)
+				if limits.MaxMessageChars > 0 && len(ev.Text) > limits.MaxMessageChars {
+					if limits.MaxMessages > 0 && keptCount >= limits.MaxMessages {
+						olderText = true
+						break
+					}
+					collected = append(collected, ev)
+					continue
+				}
+				if (limits.MaxMessages > 0 && keptCount >= limits.MaxMessages) ||
+					(limits.MaxTotalChars > 0 && keptChars+len(ev.Text) > limits.MaxTotalChars) {
+					olderText = true
+					break
+				}
+				collected = append(collected, ev)
+				keptCount++
+				keptChars += len(ev.Text)
+			}
+			if olderText {
+				break
+			}
+		}
+		if olderText || len(page.Data) < historyPage || page.Cursor.Next == "" || page.Cursor.Next == cursor {
+			break
+		}
+		cursor = page.Cursor.Next
 	}
+	slices.Reverse(collected)
+	window := transcript.NewAnnotatableWindow()
+	if olderText {
+		window.MarkPrefixOmitted()
+	}
+	window.Apply(collected)
 	shown, report := window.Snapshot()
 	return harness.AssistantWindow{Status: protocol.SessionMessageWindowStatusReady, Messages: shown, Report: report}, true
 }

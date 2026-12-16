@@ -17,13 +17,18 @@ const (
 	annotatableWindowMaxChars  = 256 * 1024
 )
 
-// NewAnnotatableWindow holds the newest assistant messages a user can annotate.
-func NewAnnotatableWindow() *AssistantWindow {
-	return NewAssistantWindow(AssistantWindowLimits{
+// AnnotatableWindowLimits returns the bounds of the annotatable assistant message window.
+func AnnotatableWindowLimits() AssistantWindowLimits {
+	return AssistantWindowLimits{
 		MaxMessages:     annotatableWindowMessages,
 		MaxMessageChars: annotatableMessageMaxChars,
 		MaxTotalChars:   annotatableWindowMaxChars,
-	})
+	}
+}
+
+// NewAnnotatableWindow holds the newest assistant messages a user can annotate.
+func NewAnnotatableWindow() *AssistantWindow {
+	return NewAssistantWindow(AnnotatableWindowLimits())
 }
 
 type AssistantWindowReport struct {

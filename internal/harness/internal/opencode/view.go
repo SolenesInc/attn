@@ -26,8 +26,9 @@ const (
 )
 
 var (
-	errStopping = errors.New("attn is stopping")
-	errStale    = errors.New("this report comes from an OpenCode interface attn has since relaunched")
+	errStopping       = errors.New("attn is stopping")
+	errStale          = errors.New("this report comes from an OpenCode interface attn has since relaunched")
+	errNestingTooDeep = errors.New("conversation nests deeper than allowed")
 )
 
 type view struct {
@@ -84,15 +85,25 @@ func (r *runtime) savedLaunch(t harness.TerminalID) string {
 
 // openView listens for the reports of the view observer in terminal t, whose launch shows conversation.
 func (r *runtime) openView(t harness.TerminalID, profile, conversation, launch string) (string, error) {
+	r.viewMu.Lock()
+	defer r.viewMu.Unlock()
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if v := r.views[t]; v != nil {
+		profileChanged := v.profile != profile
 		v.profile, v.launch = profile, launch
 		if conversation != "" {
 			v.shows = conversation
 		}
-		return v.socket, nil
+		socket := v.socket
+		r.mu.Unlock()
+		if profileChanged {
+			if err := r.host.Records().SaveTerminalView(harness.TerminalView{Terminal: t, Kind: linkKind, Profile: profile}); err != nil {
+				return "", err
+			}
+		}
+		return socket, nil
 	}
+	r.mu.Unlock()
 	if err := unixsock.EnsurePrivateDir(r.socketDir()); err != nil {
 		return "", err
 	}
@@ -110,16 +121,24 @@ func (r *runtime) openView(t harness.TerminalID, profile, conversation, launch s
 	if !r.host.Life().Go("opencodeView", func() { _ = v.server.Serve(listener) }) {
 		_ = listener.Close()
 		_ = os.Remove(v.socket)
+		_ = r.host.Records().DeleteTerminalView(t)
 		return "", errStopping
 	}
+	r.mu.Lock()
 	r.views[t] = v
+	r.mu.Unlock()
 	return v.socket, nil
 }
 
 func (r *runtime) closeView(t harness.TerminalID) (profile string, closed bool) {
+	r.viewMu.Lock()
+	defer r.viewMu.Unlock()
 	r.mu.Lock()
 	v := r.views[t]
-	delete(r.views, t)
+	if v != nil {
+		profile = v.profile
+		delete(r.views, t)
+	}
 	r.mu.Unlock()
 	if v == nil {
 		return "", false
@@ -130,7 +149,7 @@ func (r *runtime) closeView(t harness.TerminalID) (profile string, closed bool) 
 	if err := r.host.Records().DeleteTerminalView(t); err != nil {
 		r.host.Logf("opencode: forget the view of terminal %s: %v", t, err)
 	}
-	return v.profile, true
+	return profile, true
 }
 
 type route struct {
@@ -163,7 +182,20 @@ func (r *runtime) report(v *view, w http.ResponseWriter, req *http.Request) {
 	err := r.shown(context.Background(), v, launch, shown)
 	v.reports.Unlock()
 	if err != nil {
-		r.host.Logf("opencode: the view of terminal %s: %v", v.terminal, err)
+		switch {
+		case errors.Is(err, errStale):
+			http.Error(w, err.Error(), http.StatusConflict)
+		case errors.Is(err, errNotFound):
+			r.host.Logf("opencode: the view of terminal %s: %v", v.terminal, err)
+			http.Error(w, err.Error(), http.StatusNotFound)
+		case errors.Is(err, errNestingTooDeep):
+			r.host.Logf("opencode: the view of terminal %s: %v", v.terminal, err)
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		default:
+			r.host.Logf("opencode: the view of terminal %s: %v", v.terminal, err)
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		}
+		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -175,24 +207,28 @@ func (r *runtime) current(v *view, launch string) bool {
 }
 
 func (r *runtime) shown(ctx context.Context, v *view, launch string, shown route) error {
+	r.mu.Lock()
+	if r.views[v.terminal] != v || launch == "" || v.launch != launch {
+		r.mu.Unlock()
+		return errStale
+	}
 	if shown.Type != "session" || shown.SessionID == "" {
-		r.mu.Lock()
-		if v.launch == launch {
-			v.shows = ""
-		}
+		v.shows = ""
 		r.mu.Unlock()
 		return nil
 	}
-	at, ok := r.server(v.profile).endpoint()
+	profile := v.profile
+	r.mu.Unlock()
+	at, ok := r.server(profile).endpoint()
 	if !ok {
-		return fmt.Errorf("no server of profile %s answers for conversation %s", v.profile, shown.SessionID)
+		return fmt.Errorf("no server of profile %s answers for conversation %s", profileLabel(profile), shown.SessionID)
 	}
 	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
 	defer cancel()
 	info, err := at.session(ctx, shown.SessionID)
 	for depth := 0; err == nil && info.ParentID != ""; depth++ {
 		if depth == maxParents {
-			return fmt.Errorf("conversation %s nests deeper than %d", shown.SessionID, maxParents)
+			return fmt.Errorf("conversation %s nests deeper than %d: %w", shown.SessionID, maxParents, errNestingTooDeep)
 		}
 		info, err = at.session(ctx, info.ParentID)
 	}

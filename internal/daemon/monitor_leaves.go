@@ -226,7 +226,17 @@ func (d *Daemon) transcriptPage(ctx context.Context, session *protocol.SessionLe
 }
 
 func (d *Daemon) ledgerConversation(session *protocol.SessionLedgerEntry) harness.ConversationRef {
-	return harness.ConversationRef{Harness: session.Agent, Session: session.ID, ID: d.store.GetSessionConversation(session.ID).NativeID}
+	profile := session.ProfileID
+	if profile == "" {
+		profile, _ = d.store.SessionProfileID(session.ID)
+	}
+	conversation := d.store.GetSessionConversation(session.ID).NativeID
+	if conversation == "" {
+		if records := d.store.SessionRuntimeRecords(session.ID); records.HomeID != "" {
+			conversation = records.ConversationNativeID
+		}
+	}
+	return harness.ConversationRef{Harness: session.Agent, Session: session.ID, Profile: profile, ID: conversation}
 }
 
 func (d *Daemon) monitorTranscriptSession(id protocol.SessionID) *protocol.SessionLedgerEntry {
@@ -241,6 +251,6 @@ func (d *Daemon) monitorTranscriptSession(id protocol.SessionID) *protocol.Sessi
 }
 
 func (d *Daemon) assistantWindow(ctx context.Context, session *protocol.Session) (sessionmonitor.AssistantWindow, bool) {
-	ref := harness.ConversationRef{Harness: session.Agent, Session: session.ID, ID: d.store.GetSessionConversation(session.ID).NativeID}
+	ref := harness.ConversationRef{Harness: session.Agent, Session: session.ID, Profile: session.ProfileID, ID: d.store.GetSessionConversation(session.ID).NativeID}
 	return d.conversationsOf(ref).Window(ctx, ref)
 }

@@ -1,10 +1,12 @@
 package opencode
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -28,11 +30,11 @@ func (a adapter) Run(ctx context.Context, req harness.OneShotRequest) (harness.O
 		return harness.OneShotResult{}, err
 	}
 	profile := cmp.Or(req.Profile, machineScope)
-	defer a.r.hold(profile)()
-	at, err := a.r.ensure(ctx, profile, "", "")
+	at, release, err := a.r.ensureHeld(ctx, profile, "", "")
 	if err != nil {
 		return harness.OneShotResult{}, err
 	}
+	defer release()
 	dir := req.Dir
 	if dir == "" {
 		dir = filepath.Join(a.r.profileDir(profile), "calls")
@@ -77,14 +79,96 @@ func answer(ctx context.Context, at endpoint, model *modelRef, dir string, req h
 	if m := created.Model; m != nil {
 		result.Model = m.ProviderID + "/" + m.ID
 	}
+	if schema := bytes.TrimSpace(req.Schema); len(schema) > 0 {
+		if structured, ok := extractStructuredJSON(result.Text, schema); ok {
+			result.Structured = structured
+		}
+	}
 	return result, nil
 }
 
 func prompt(req harness.OneShotRequest) string {
+	var parts []string
 	if system := strings.TrimSpace(req.System); system != "" {
-		return system + "\n\n" + req.Input
+		parts = append(parts, system)
 	}
-	return req.Input
+	if schema := bytes.TrimSpace(req.Schema); len(schema) > 0 {
+		parts = append(parts, "Respond with a single JSON value matching this JSON Schema and nothing else (no markdown fences, no commentary):\n"+string(schema))
+	}
+	parts = append(parts, req.Input)
+	return strings.Join(parts, "\n\n")
+}
+
+func extractStructuredJSON(text string, schema []byte) (json.RawMessage, bool) {
+	wantType := schemaRootType(schema)
+	trimmed := strings.TrimSpace(text)
+	if raw, ok := matchJSONValue(trimmed, wantType); ok {
+		return raw, true
+	}
+	for rest := trimmed; ; {
+		start := strings.Index(rest, "```")
+		if start < 0 {
+			break
+		}
+		afterOpen := rest[start+3:]
+		nl := strings.IndexByte(afterOpen, '\n')
+		if nl < 0 {
+			break
+		}
+		body := afterOpen[nl+1:]
+		end := strings.Index(body, "```")
+		if end < 0 {
+			break
+		}
+		if raw, ok := matchJSONValue(strings.TrimSpace(body[:end]), wantType); ok {
+			return raw, true
+		}
+		rest = body[end+3:]
+	}
+	for i := 0; i < len(trimmed); i++ {
+		ch := trimmed[i]
+		if (wantType == "object" && ch != '{') || (wantType == "array" && ch != '[') || (wantType == "" && ch != '{' && ch != '[') {
+			continue
+		}
+		var raw json.RawMessage
+		if err := json.NewDecoder(strings.NewReader(trimmed[i:])).Decode(&raw); err == nil && matchesJSONType(raw, wantType) {
+			return raw, true
+		}
+	}
+	return nil, false
+}
+
+func schemaRootType(schema []byte) string {
+	var parsed struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(schema, &parsed) == nil {
+		return parsed.Type
+	}
+	return ""
+}
+
+func matchJSONValue(s, wantType string) (json.RawMessage, bool) {
+	raw := bytes.TrimSpace([]byte(s))
+	if !matchesJSONType(raw, wantType) {
+		return nil, false
+	}
+	return json.RawMessage(raw), true
+}
+
+func matchesJSONType(raw []byte, wantType string) bool {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || !json.Valid(trimmed) {
+		return false
+	}
+	switch wantType {
+	case "object":
+		return trimmed[0] == '{'
+	case "array":
+		return trimmed[0] == '['
+	default:
+		return true
+	}
 }
 
 func callID() (string, error) {

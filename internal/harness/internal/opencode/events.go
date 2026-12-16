@@ -2,6 +2,7 @@ package opencode
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,14 +29,15 @@ const (
 // follower turns one server's events into attn's reports on the sessions that hold its conversations. The server
 // keeps no events for a stream that was away, so each connection starts by reading where every conversation stands.
 type follower struct {
-	r  *runtime
-	s  *server
-	at endpoint
+	r   *runtime
+	s   *server
+	at  endpoint
+	gen uint64
 
 	parents map[string]string
 	turns   map[string]*turn
 	queued  map[string]queuedItem
-	calls   map[string]toolCall
+	calls   map[string]trackedCall
 }
 
 // turn is what attn knows of a root conversation's turn.
@@ -47,14 +49,16 @@ type turn struct {
 }
 
 type queuedItem struct {
+	root         string
 	conversation string
 	kind         string
 	text         string
 }
 
-type toolCall struct {
-	name  string
-	input json.RawMessage
+type trackedCall struct {
+	root         string
+	conversation string
+	path         string
 }
 
 type serverEvent struct {
@@ -91,20 +95,29 @@ type eventData struct {
 }
 
 // follow reports the events of server s at at until the server stops answering there or attn stops.
-func (r *runtime) follow(ctx context.Context, s *server, at endpoint) {
-	f := &follower{r: r, s: s, at: at, parents: map[string]string{}, turns: map[string]*turn{}, queued: map[string]queuedItem{}, calls: map[string]toolCall{}}
+func (r *runtime) follow(ctx context.Context, s *server, at endpoint, gen uint64) {
+	f := &follower{r: r, s: s, at: at, gen: gen, parents: map[string]string{}, turns: map[string]*turn{}, queued: map[string]queuedItem{}, calls: map[string]trackedCall{}}
 	for {
 		err := f.stream(ctx)
-		if ctx.Err() != nil {
+		if r.host.Life().Context().Err() != nil {
 			return
 		}
-		if current, up := s.endpoint(); !up || current.URL != at.URL || current.Password != at.Password {
+		if ctx.Err() != nil {
+			if errors.Is(context.Cause(ctx), errServerDied) {
+				f.serverGone()
+			}
+			return
+		}
+		if !s.servesGen(gen, at) {
 			f.serverGone()
 			return
 		}
-		r.host.Logf("opencode: the event stream of profile %s's server ended (%v); connecting again", s.profile, err)
+		r.host.Logf("opencode: the event stream of profile %s's server ended (%v); connecting again", profileLabel(s.profile), err)
 		select {
 		case <-ctx.Done():
+			if r.host.Life().Context().Err() == nil && errors.Is(context.Cause(ctx), errServerDied) {
+				f.serverGone()
+			}
 			return
 		case <-time.After(followRetry):
 		}
@@ -134,7 +147,7 @@ func (f *follower) stream(ctx context.Context) error {
 		}
 		var e serverEvent
 		if err := json.Unmarshal([]byte(strings.TrimSpace(data)), &e); err != nil {
-			f.r.host.Logf("opencode: an event of profile %s's server does not parse: %v", f.s.profile, err)
+			f.r.host.Logf("opencode: an event of profile %s's server does not parse: %v", profileLabel(f.s.profile), err)
 			continue
 		}
 		f.handle(ctx, e)
@@ -146,12 +159,16 @@ func (f *follower) stream(ctx context.Context) error {
 }
 
 func (f *follower) handle(ctx context.Context, e serverEvent) {
+	if ctx.Err() != nil || !f.s.isCurrentGen(f.gen) {
+		return
+	}
 	if e.Type == "server.connected" {
 		f.reconcile(ctx)
 		return
 	}
 	var d eventData
-	if json.Unmarshal(e.Data, &d) != nil {
+	if err := json.Unmarshal(e.Data, &d); err != nil {
+		f.r.host.Logf("opencode: event %s of profile %s's server does not parse: %v", e.Type, profileLabel(f.s.profile), err)
 		return
 	}
 	if e.Type == "form.created" {
@@ -160,64 +177,94 @@ func (f *follower) handle(ctx context.Context, e serverEvent) {
 	if d.SessionID == "" {
 		return
 	}
-	if e.Type == "session.created" && d.ParentID != "" {
+	if e.Type == "session.created" {
 		f.parents[d.SessionID] = d.ParentID
+		return
+	}
+	if e.Type == "session.deleted" {
+		f.sessionDeleted(d.SessionID)
+		return
 	}
 	root, ok := f.root(ctx, d.SessionID)
 	if !ok {
 		return
 	}
 	isRoot := root == d.SessionID
-	t := f.turn(root)
 	switch e.Type {
 	case "session.execution.started":
 		if isRoot {
+			t := f.turn(root)
 			t.running, t.said = true, ""
 			f.status(root, harness.TurnRunning, nil, false)
 		}
 	case "session.execution.succeeded":
 		f.usage(ctx, root, d.SessionID)
 		if isRoot {
-			f.ended(root, t, true)
+			f.ended(root, f.turn(root), true)
 		}
 	case "session.execution.failed":
 		f.usage(ctx, root, d.SessionID)
 		if isRoot {
 			f.report(root, harness.TurnEvent{Turn: harness.TurnFailed, Detail: d.Error.String()})
-			f.ended(root, t, false)
+			f.ended(root, f.turn(root), false)
 		}
 	case "session.execution.interrupted":
 		f.usage(ctx, root, d.SessionID)
 		if isRoot {
 			f.report(root, harness.TurnEvent{Turn: harness.TurnAborted, Detail: "OpenCode stopped the turn (" + d.Reason + ")"})
-			f.ended(root, t, false)
+			f.ended(root, f.turn(root), false)
 		}
 	case "session.text.ended":
 		if isRoot {
-			t.said = d.Text
+			f.turn(root).said = d.Text
 		}
 	case "permission.asked":
 		var asked permission
-		if json.Unmarshal(e.Data, &asked) != nil || f.approve(ctx, root, asked) {
+		if err := json.Unmarshal(e.Data, &asked); err != nil {
+			f.r.host.Logf("opencode: permission event of profile %s's server does not parse: %v", profileLabel(f.s.profile), err)
 			return
 		}
+		if asked.ID == "" || f.approve(ctx, root, asked) {
+			return
+		}
+		t := f.turn(root)
 		t.asks[asked.ID] = asked.detail()
 		f.waiting(root, t)
 	case "permission.replied":
-		delete(t.asks, d.RequestID)
-		f.waiting(root, t)
+		t := f.turns[root]
+		if t == nil {
+			return
+		}
+		if _, had := t.asks[d.RequestID]; had {
+			delete(t.asks, d.RequestID)
+			if t.running {
+				f.waiting(root, t)
+			}
+		}
 	case "form.created":
+		if d.ID == "" {
+			return
+		}
+		t := f.turn(root)
 		t.forms[d.ID] = d.Title
 		f.waiting(root, t)
 	case "form.replied", "form.cancelled":
-		delete(t.forms, d.ID)
-		f.waiting(root, t)
+		t := f.turns[root]
+		if t == nil {
+			return
+		}
+		if _, had := t.forms[d.ID]; had {
+			delete(t.forms, d.ID)
+			if t.running {
+				f.waiting(root, t)
+			}
+		}
 	case "session.renamed":
 		if holder := f.holder(root); isRoot && holder != "" && strings.TrimSpace(d.Title) != "" {
 			f.r.host.Events().Named(holder, strings.TrimSpace(d.Title))
 		}
 	case "session.inbox.enqueued":
-		f.queued[d.InboxID] = queuedItem{conversation: d.SessionID, kind: d.Item.Type, text: d.Item.Payload.Text}
+		f.queued[d.InboxID] = queuedItem{root: root, conversation: d.SessionID, kind: d.Item.Type, text: d.Item.Payload.Text}
 	case "session.inbox.cancelled":
 		delete(f.queued, d.InboxID)
 	case "session.inbox.delivered":
@@ -231,31 +278,92 @@ func (f *follower) handle(ctx context.Context, e serverEvent) {
 			f.r.host.Events().Compacting(harness.FromSession(holder), true, d.Reason)
 		}
 	case "session.compaction.ended", "session.compaction.failed":
-		if holder := f.holder(root); isRoot && holder != "" {
+		if !isRoot {
+			return
+		}
+		holder := f.holder(root)
+		if holder != "" {
 			f.r.host.Events().Compacting(harness.FromSession(holder), false, d.Reason)
-			if input, asked := f.r.compacted(root); asked {
-				c := harness.Compaction{Input: input, Result: harness.Compacted}
+		}
+		if pending, asked := f.r.compacted(root); asked {
+			if target := cmp.Or(holder, pending.session); target != "" {
+				c := harness.Compaction{Input: pending.input, Result: harness.Compacted}
 				if e.Type == "session.compaction.failed" {
 					c.Result, c.Reason = harness.CompactionFailed, d.Error.String()
 				}
-				f.r.host.Events().Compaction(holder, c)
+				f.r.host.Events().Compaction(target, c)
 			}
 		}
 	case "session.tool.input.started":
-		f.calls[d.ID] = toolCall{name: d.Name}
+		if d.Name == "write" || d.Name == "edit" {
+			f.calls[d.ID] = trackedCall{root: root, conversation: d.SessionID}
+		}
 	case "session.tool.called":
-		call := f.calls[d.ID]
-		call.input = d.Input
-		f.calls[d.ID] = call
+		if call, tracked := f.calls[d.ID]; tracked || d.Name == "write" || d.Name == "edit" {
+			var input struct {
+				Path string `json:"path"`
+			}
+			if err := json.Unmarshal(d.Input, &input); err != nil {
+				f.r.host.Logf("opencode: tool call %s input of profile %s's server does not parse: %v", d.ID, profileLabel(f.s.profile), err)
+			} else if input.Path != "" {
+				call.root, call.conversation, call.path = root, d.SessionID, input.Path
+				f.calls[d.ID] = call
+			}
+		}
 	case "session.tool.failed":
 		delete(f.calls, d.ID)
 	case "session.tool.success":
-		call := f.calls[d.ID]
-		delete(f.calls, d.ID)
-		f.edited(root, call)
-	case "session.deleted":
-		delete(f.turns, d.SessionID)
-		delete(f.parents, d.SessionID)
+		if call, tracked := f.calls[d.ID]; tracked {
+			delete(f.calls, d.ID)
+			if call.path != "" {
+				f.edited(root, call.path)
+			}
+		}
+	}
+}
+
+func (f *follower) sessionDeleted(id string) {
+	deleted := map[string]bool{id: true}
+	for changed := true; changed; {
+		changed = false
+		for child, parent := range f.parents {
+			if deleted[parent] && !deleted[child] {
+				deleted[child] = true
+				changed = true
+			}
+		}
+	}
+	for sid := range deleted {
+		delete(f.turns, sid)
+		delete(f.parents, sid)
+		if pending, asked := f.r.compacted(sid); asked {
+			if target := cmp.Or(f.holder(sid), pending.session); target != "" {
+				f.r.host.Events().Compacting(harness.FromSession(target), false, "")
+				f.r.host.Events().Compaction(target, harness.Compaction{
+					Input:  pending.input,
+					Result: harness.CompactionFailed,
+					Reason: "the OpenCode conversation was deleted during compaction",
+				})
+			}
+		}
+	}
+	for id, call := range f.calls {
+		if deleted[call.root] || deleted[call.conversation] {
+			delete(f.calls, id)
+		}
+	}
+	for id, item := range f.queued {
+		if deleted[item.root] || deleted[item.conversation] {
+			delete(f.queued, id)
+		}
+	}
+}
+
+func (f *follower) dropCallsFor(root string) {
+	for id, call := range f.calls {
+		if call.root == root {
+			delete(f.calls, id)
+		}
 	}
 }
 
@@ -272,7 +380,7 @@ func (f *follower) turn(root string) *turn {
 func (f *follower) root(ctx context.Context, id string) (string, bool) {
 	root, err := rootOf(ctx, f.at, id, f.parents)
 	if err != nil {
-		f.r.host.Logf("opencode: read conversation %s of profile %s: %v", id, f.s.profile, err)
+		f.r.host.Logf("opencode: read conversation %s of profile %s: %v", id, profileLabel(f.s.profile), err)
 		return "", false
 	}
 	return root, true
@@ -314,23 +422,42 @@ func (f *follower) approve(ctx context.Context, root string, asked permission) b
 	return true
 }
 
-func (f *follower) pending(ctx context.Context, conversation string) ([]permission, error) {
+func (f *follower) pending(ctx context.Context, conversation string, depth int, seen map[string]bool) ([]permission, []form, error) {
+	if depth > maxParents || seen[conversation] {
+		return nil, nil, nil
+	}
+	seen[conversation] = true
 	asks, err := f.at.permissions(ctx, conversation)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	forms, err := f.at.forms(ctx, conversation)
+	if err != nil {
+		return nil, nil, err
+	}
+	if depth == maxParents {
+		return asks, forms, nil
 	}
 	children, err := f.at.sessions(ctx, url.Values{"parentID": {conversation}})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, child := range children {
-		theirs, err := f.pending(ctx, child.ID)
-		if err != nil {
-			return nil, err
+		if seen[child.ID] {
+			continue
 		}
-		asks = append(asks, theirs...)
+		f.parents[child.ID] = conversation
+		childAsks, childForms, err := f.pending(ctx, child.ID, depth+1, seen)
+		if errors.Is(err, errNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		asks = append(asks, childAsks...)
+		forms = append(forms, childForms...)
 	}
-	return asks, nil
+	return asks, forms, nil
 }
 
 // holder is the session that shows root, when one of attn's OpenCode terminal sessions does.
@@ -359,13 +486,18 @@ func (f *follower) ended(root string, t *turn, answered bool) {
 	t.running, t.said = false, ""
 	clear(t.asks)
 	clear(t.forms)
+	f.dropCallsFor(root)
+	holder := f.holder(root)
 	if !answered {
 		f.status(root, harness.TurnEnded, nil, false)
-		return
+	} else {
+		f.status(root, harness.TurnEnded, &said, false)
+		if holder != "" {
+			f.r.host.Events().Replied(holder)
+		}
 	}
-	f.status(root, harness.TurnEnded, &said, false)
-	if holder := f.holder(root); holder != "" {
-		f.r.host.Events().Replied(holder)
+	if holder != "" {
+		f.r.host.Events().Compaction(holder, harness.Compaction{Result: harness.CompactionReady})
 	}
 }
 
@@ -409,18 +541,11 @@ func (f *follower) usage(ctx context.Context, root, conversation string) {
 	f.r.host.Events().Usage(holder, usageSource+conversation, conversation == root, []sessioncost.Observation{{ObservationID: conversation, Model: info.Model.ProviderID + "/" + info.Model.ID, Usage: spent}})
 }
 
-func (f *follower) edited(root string, call toolCall) {
-	if call.name != "write" && call.name != "edit" {
-		return
-	}
-	var input struct {
-		Path string `json:"path"`
-	}
+func (f *follower) edited(root, path string) {
 	holder := f.holder(root)
-	if holder == "" || json.Unmarshal(call.input, &input) != nil || input.Path == "" {
+	if holder == "" || path == "" {
 		return
 	}
-	path := input.Path
 	if session := f.r.host.Sessions().Get(holder); session != nil && !filepath.IsAbs(path) {
 		path = filepath.Join(session.Directory, path)
 	}
@@ -432,55 +557,102 @@ func (f *follower) edited(root string, call toolCall) {
 // reconcile reads where each session's conversation stands after the follower was away: a turn that ended meanwhile
 // is settled from the conversation's last end.
 func (f *follower) reconcile(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
-	defer cancel()
-	running, err := f.at.active(ctx)
+	pendingCompacts := f.r.profileCompacts(f.s.profile)
+	activeCtx, cancel := context.WithTimeout(ctx, serverCallLimit)
+	running, err := f.at.active(activeCtx)
+	cancel()
 	if err != nil {
-		f.r.host.Logf("opencode: read the running turns of profile %s's server: %v", f.s.profile, err)
+		f.r.host.Logf("opencode: read the running turns of profile %s's server: %v", profileLabel(f.s.profile), err)
 		return
 	}
+	liveRoots := map[string]bool{}
 	for _, session := range f.r.host.Sessions().List() {
 		if session.ProfileID != f.s.profile || !f.r.launched(session.ID) || f.r.host.Sessions().Remote(session.ID) {
 			continue
 		}
-		root := f.r.host.Sessions().Conversation(session.ID)
-		if root == "" {
+		if root := f.r.host.Sessions().Conversation(session.ID); root != "" {
+			liveRoots[root] = true
+		}
+		f.reconcileSession(ctx, session, running)
+	}
+	for id, call := range f.calls {
+		if !liveRoots[call.root] || !running[call.root] {
+			delete(f.calls, id)
+		}
+	}
+	for id, item := range f.queued {
+		if !liveRoots[item.root] {
+			delete(f.queued, id)
+		}
+	}
+	f.reconcileCompacts(ctx, pendingCompacts, running)
+}
+
+func (f *follower) reconcileSession(ctx context.Context, session *protocol.Session, running map[string]bool) {
+	root := f.r.host.Sessions().Conversation(session.ID)
+	if root == "" {
+		return
+	}
+	callCtx, cancel := context.WithTimeout(ctx, serverCallLimit)
+	defer cancel()
+	f.parents[root] = ""
+	t := f.turn(root)
+	asks, forms, err := f.pending(callCtx, root, 0, map[string]bool{})
+	if errors.Is(err, errNotFound) {
+		f.sessionDeleted(root)
+		return
+	}
+	if err != nil {
+		f.r.host.Logf("opencode: read the approvals and questions of conversation %s: %v", root, err)
+		return
+	}
+	clear(t.asks)
+	clear(t.forms)
+	for _, a := range asks {
+		if !f.approve(callCtx, root, a) {
+			t.asks[a.ID] = a.detail()
+		}
+	}
+	for _, q := range forms {
+		t.forms[q.ID] = q.Title
+	}
+	switch {
+	case len(t.asks) > 0 || len(t.forms) > 0:
+		f.waiting(root, t)
+	case running[root]:
+		t.running = true
+		f.status(root, harness.TurnRunning, nil, true)
+	case t.running || inTurn(session.State):
+		f.settle(callCtx, root, t)
+	}
+}
+
+func (f *follower) reconcileCompacts(ctx context.Context, pendingCompacts map[string]pendingCompaction, running map[string]bool) {
+	for conv, pending := range pendingCompacts {
+		if running[conv] {
 			continue
 		}
-		f.parents[root] = ""
-		t := f.turn(root)
-		asks, err := f.pending(ctx, root)
-		if errors.Is(err, errNotFound) {
+		callCtx, cancel := context.WithTimeout(ctx, serverCallLimit)
+		last, found, err := f.at.last(callCtx, conv, "compaction")
+		cancel()
+		settled, ok := f.r.compactedIf(conv, pending.input)
+		if !ok {
 			continue
 		}
-		if err != nil {
-			f.r.host.Logf("opencode: read the approvals of conversation %s: %v", root, err)
+		target := cmp.Or(f.holder(conv), settled.session)
+		if target == "" {
 			continue
 		}
-		forms, err := f.at.forms(ctx, root)
-		if err != nil {
-			f.r.host.Logf("opencode: read the questions of conversation %s: %v", root, err)
+		f.r.host.Events().Compacting(harness.FromSession(target), false, "")
+		if err == nil && found && last.ID == messageID(settled.input) {
+			f.r.host.Events().Compaction(target, harness.Compaction{Input: settled.input, Result: harness.Compacted})
 			continue
 		}
-		clear(t.asks)
-		clear(t.forms)
-		for _, a := range asks {
-			if !f.approve(ctx, root, a) {
-				t.asks[a.ID] = a.detail()
-			}
+		reason := "OpenCode's event stream reconnected after compaction without reporting its outcome"
+		if err != nil && !errors.Is(err, errNotFound) {
+			reason = err.Error()
 		}
-		for _, q := range forms {
-			t.forms[q.ID] = q.Title
-		}
-		switch {
-		case len(t.asks) > 0 || len(t.forms) > 0:
-			f.waiting(root, t)
-		case running[root]:
-			t.running = true
-			f.status(root, harness.TurnRunning, nil, true)
-		case t.running || inTurn(session.State):
-			f.settle(ctx, root, t)
-		}
+		f.r.host.Events().Compaction(target, harness.Compaction{Input: settled.input, Result: harness.CompactionFailed, Reason: reason})
 	}
 }
 
@@ -488,48 +660,99 @@ func (f *follower) reconcile(ctx context.Context) {
 // tool never returned and that has no end was cut short by its server.
 func (f *follower) settle(ctx context.Context, root string, t *turn) {
 	t.running = false
+	f.dropCallsFor(root)
 	f.usage(ctx, root, root)
 	end, ended, err := f.at.last(ctx, root, "idle")
-	var reply serverMessage
-	replied := false
+	var reply, userMsg, synthMsg serverMessage
+	var replied, hasUser, hasSynth bool
 	if err == nil {
 		reply, replied, err = f.at.last(ctx, root, "assistant")
 	}
+	if err == nil {
+		userMsg, hasUser, err = f.at.last(ctx, root, "user")
+	}
+	if err == nil {
+		synthMsg, hasSynth, err = f.at.last(ctx, root, "synthetic")
+	}
+	latestPromptAt := int64(0)
+	if hasUser && userMsg.Time.Created > latestPromptAt {
+		latestPromptAt = userMsg.Time.Created
+	}
+	if hasSynth && synthMsg.ID != instructionsID(root) && synthMsg.Time.Created > latestPromptAt {
+		latestPromptAt = synthMsg.Time.Created
+	}
+	latestActivity := latestPromptAt
+	if replied && reply.Time.Created > latestActivity {
+		latestActivity = reply.Time.Created
+	}
 	switch {
 	case err != nil:
-	case replied && (!ended || end.Time.Created < reply.Time.Created):
+	case latestActivity > 0 && (!ended || end.Time.Created < latestActivity):
 		end = serverMessage{Outcome: "cut short"}
 	case !ended:
 		end = serverMessage{Outcome: "succeeded"}
 	}
-	t.said = reply.reply()
+	if replied && reply.Time.Created >= latestPromptAt {
+		t.said = reply.reply()
+	} else {
+		t.said = ""
+	}
 	if err != nil {
 		f.r.host.Logf("opencode: read how conversation %s's turn ended: %v", root, err)
 		f.status(root, harness.TurnUnknown, nil, true)
 		return
 	}
+	holder := f.holder(root)
 	switch end.Outcome {
 	case "succeeded":
 		said := t.said
 		f.status(root, harness.TurnEnded, &said, true)
+		if holder != "" {
+			f.r.host.Events().Replied(holder)
+		}
 	case "failed":
 		f.report(root, harness.TurnEvent{Turn: harness.TurnFailed, Inferred: true, Detail: end.Error.String()})
+		f.status(root, harness.TurnEnded, nil, true)
+	case "interrupted":
+		f.report(root, harness.TurnEvent{Turn: harness.TurnAborted, Inferred: true, Detail: "OpenCode stopped the turn"})
 		f.status(root, harness.TurnEnded, nil, true)
 	default:
 		f.report(root, harness.TurnEvent{Turn: harness.TurnAborted, Inferred: true, Detail: "OpenCode's server stopped during the turn; nothing it was doing was run again"})
 		f.status(root, harness.TurnEnded, nil, true)
+	}
+	if holder != "" {
+		f.r.host.Events().Compaction(holder, harness.Compaction{Result: harness.CompactionReady})
 	}
 	t.said = ""
 }
 
 // serverGone ends every turn the stopped server held: a tool waiting on an approval will never run.
 func (f *follower) serverGone() {
+	if !f.s.isCurrentGen(f.gen) {
+		return
+	}
 	for root, t := range f.turns {
+		if !f.s.isCurrentGen(f.gen) {
+			return
+		}
 		if !t.running && len(t.asks) == 0 && len(t.forms) == 0 {
 			continue
 		}
 		f.report(root, harness.TurnEvent{Turn: harness.TurnAborted, Inferred: true, Detail: "OpenCode's server stopped during the turn; nothing it was doing was run again"})
 		f.ended(root, t, false)
+	}
+	if !f.s.isCurrentGen(f.gen) {
+		return
+	}
+	for root, pending := range f.r.takeProfileCompacts(f.s.profile) {
+		if target := cmp.Or(f.holder(root), pending.session); target != "" {
+			f.r.host.Events().Compacting(harness.FromSession(target), false, "")
+			f.r.host.Events().Compaction(target, harness.Compaction{
+				Input:  pending.input,
+				Result: harness.CompactionFailed,
+				Reason: "OpenCode's server stopped during compaction",
+			})
+		}
 	}
 }
 

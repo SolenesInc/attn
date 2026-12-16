@@ -25,27 +25,24 @@ const (
 type conversation struct {
 	r       *runtime
 	profile string
+	session harness.SessionID
 	id      string
+}
+
+type pendingCompaction struct {
+	profile string
+	session harness.SessionID
+	input   string
 }
 
 func (a adapter) Conversation(facts harness.SessionFacts) harness.Conversation {
 	if facts.Lifetime != harness.InServer || facts.Conversation == "" || facts.Profile == "" {
 		return harness.TypedConversation(errors.New("this OpenCode session has no conversation in its profile's OpenCode server to compact"))
 	}
-	return conversation{r: a.r, profile: facts.Profile, id: facts.Conversation}
+	return conversation{r: a.r, profile: facts.Profile, session: facts.Session, id: facts.Conversation}
 }
 
 func (conversation) CanCompact() error { return nil }
-
-// reach is the profile's server for a delivery or a read: the one running, whatever executable it runs, or else one
-// started with the configured executable.
-func (r *runtime) reach(ctx context.Context, profile string) (endpoint, error) {
-	s := r.server(profile)
-	if at, ok := s.endpoint(); ok && r.running(ctx, s.terminal) {
-		return at, nil
-	}
-	return r.ensure(ctx, profile, "", "")
-}
 
 // messageID is the server's id for input id, the same on every attempt, so a retry the server already took is not
 // placed twice.
@@ -63,10 +60,11 @@ func (c conversation) Deliver(ctx context.Context, in harness.Input) harness.Cus
 	}
 	ctx, cancel := context.WithTimeout(ctx, serverStartLimit)
 	defer cancel()
-	at, err := c.r.reach(ctx, c.profile)
+	at, release, err := c.r.reachHeld(ctx, c.profile)
 	if err != nil {
-		return harness.Custody{Reason: fmt.Sprintf("reach profile %s's OpenCode server: %v", c.profile, err)}
+		return harness.Custody{Reason: fmt.Sprintf("reach profile %s's OpenCode server: %v", profileLabel(c.profile), err)}
 	}
+	defer release()
 	id := messageID(in.ID)
 	took, err := c.place(ctx, at, id, in)
 	if err != nil {
@@ -157,10 +155,11 @@ func (c conversation) interrupt(ctx context.Context, at endpoint) error {
 func (c conversation) Compact(ctx context.Context, in harness.Input) harness.Custody {
 	ctx, cancel := context.WithTimeout(ctx, serverStartLimit)
 	defer cancel()
-	at, err := c.r.reach(ctx, c.profile)
+	at, release, err := c.r.reachHeld(ctx, c.profile)
 	if err != nil {
-		return harness.Custody{Reason: fmt.Sprintf("reach profile %s's OpenCode server: %v", c.profile, err)}
+		return harness.Custody{Reason: fmt.Sprintf("reach profile %s's OpenCode server: %v", profileLabel(c.profile), err)}
 	}
+	defer release()
 	call, cancel := context.WithTimeout(ctx, serverCallLimit)
 	defer cancel()
 	running, err := at.active(call)
@@ -170,28 +169,71 @@ func (c conversation) Compact(ctx context.Context, in harness.Input) harness.Cus
 	if running[c.id] {
 		if holder := c.r.host.Sessions().Holder(c.profile, c.id); holder != "" {
 			c.r.host.Events().Compaction(holder, harness.Compaction{Input: in.ID, Result: harness.CompactionBusy, Reason: "the conversation runs a turn"})
+			return harness.Custody{Outcome: harness.Taken, At: time.Now()}
 		}
-		return harness.Custody{Outcome: harness.Taken, At: time.Now()}
+		return harness.Custody{Outcome: harness.Deferred, Reason: "the conversation runs a turn"}
 	}
-	c.r.compacting(c.id, in.ID)
+	c.r.compacting(c.id, pendingCompaction{profile: c.profile, session: c.session, input: in.ID})
 	if err := at.compact(call, c.id, messageID(in.ID)); err != nil {
-		c.r.compacted(c.id)
+		c.r.compactedIf(c.id, in.ID)
 		return harness.Custody{Reason: fmt.Sprintf("compact OpenCode conversation %s: %v", c.id, err)}
 	}
 	return harness.Custody{Outcome: harness.Taken, At: time.Now()}
 }
 
-// compacting remembers the input of the compact attn asked of conversation, which its end answers.
-func (r *runtime) compacting(conversation, input string) {
+// compacting remembers the pending compact attn asked of conversation, which its end answers.
+func (r *runtime) compacting(conversation string, p pendingCompaction) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.compacts[conversation] = input
+	r.compacts[conversation] = p
 }
 
-func (r *runtime) compacted(conversation string) (string, bool) {
+func (r *runtime) compacted(conversation string) (pendingCompaction, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	input, asked := r.compacts[conversation]
+	p, asked := r.compacts[conversation]
 	delete(r.compacts, conversation)
-	return input, asked
+	return p, asked
+}
+
+func (r *runtime) compactedIf(conversation, input string) (pendingCompaction, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, asked := r.compacts[conversation]
+	if !asked || p.input != input {
+		return pendingCompaction{}, false
+	}
+	delete(r.compacts, conversation)
+	return p, true
+}
+
+func (r *runtime) profileCompacts(profile string) map[string]pendingCompaction {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out map[string]pendingCompaction
+	for conv, p := range r.compacts {
+		if p.profile == profile {
+			if out == nil {
+				out = map[string]pendingCompaction{}
+			}
+			out[conv] = p
+		}
+	}
+	return out
+}
+
+func (r *runtime) takeProfileCompacts(profile string) map[string]pendingCompaction {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out map[string]pendingCompaction
+	for conv, p := range r.compacts {
+		if p.profile == profile {
+			if out == nil {
+				out = map[string]pendingCompaction{}
+			}
+			out[conv] = p
+			delete(r.compacts, conv)
+		}
+	}
+	return out
 }

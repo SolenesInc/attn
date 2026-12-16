@@ -190,3 +190,8 @@ func ShortenInputPlacementWindow(t testing.TB) {
 func (w *WireDaemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStream) error {
 	return w.d.ServeHomeGateway(phone, stream)
 }
+
+func (w *WireDaemon) MonitorLastAssistant(ctx context.Context, session protocol.SessionID) (string, error) {
+	answer, err := Call[protocol.MonitorLastAssistantResult](ctx, w.d.router(), protocol.MonitorLastAssistantMessage{Cmd: protocol.CmdMonitorLastAssistant, SessionID: session})
+	return answer.Text, err
+}

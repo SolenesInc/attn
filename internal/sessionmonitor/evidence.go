@@ -162,10 +162,13 @@ func holdsProgramStatus(e *Evidence, obs pty.Observation, source sessionstate.So
 	if !reported {
 		return e.ProgramStatus == nil
 	}
-	return e.ProgramStatus != nil &&
-		e.ProgramStatus.Source == source &&
-		e.ProgramStatus.Claim == claim &&
-		e.ProgramStatus.Detail == obs.Detail
+	if e.ProgramStatus == nil ||
+		e.ProgramStatus.Source != source ||
+		e.ProgramStatus.Claim != claim ||
+		e.ProgramStatus.Detail != obs.Detail {
+		return false
+	}
+	return e.LastHarnessEvent == nil || !e.LastHarnessEvent.ObservedAt.After(e.ProgramStatus.ObservedAt)
 }
 
 func programStatusEvidence(obs pty.Observation, at time.Time, source sessionstate.Source) func(*Evidence) {
