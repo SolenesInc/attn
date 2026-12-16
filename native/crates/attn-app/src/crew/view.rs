@@ -157,6 +157,7 @@ fn icon_section(state: &State, member: &CrewMember, t: &Tokens) -> Block {
         .then(|| edit.error.clone())
         .flatten();
     let id = member.id.clone();
+    let shown = member.id.clone();
     let input = TextInput::new(if edit.member == member.id {
         &edit.emoji
     } else {
@@ -175,11 +176,11 @@ fn icon_section(state: &State, member: &CrewMember, t: &Tokens) -> Block {
         }
         &mut edit.emoji
     })
-    .on_submit(|state: &mut State, tx: &mut Tx| {
+    .on_submit(move |state: &mut State, tx: &mut Tx| {
         let edit = &state.window.crew.icon;
-        let (member, emoji) = (edit.member.clone(), edit.emoji.text.trim().to_owned());
-        if !emoji.is_empty() {
-            super::set_icon(state, &member, super::NewIcon::Named(emoji), tx);
+        let emoji = edit.emoji.text.trim().to_owned();
+        if edit.member == shown && !emoji.is_empty() {
+            super::set_icon(state, &shown, super::NewIcon::Named(emoji), tx);
         }
     });
     let custom = match &drawn.svg {

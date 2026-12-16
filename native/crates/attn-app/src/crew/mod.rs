@@ -461,8 +461,7 @@ pub(crate) fn choose_svg(_: &mut State, member: &str, tx: &mut Tx) {
     };
     tx.open_file(options, move |state: &mut State, chosen, tx| {
         let read = match chosen {
-            Ok(Some(path)) => std::fs::read_to_string(&path)
-                .map_err(|why| format!("Cannot read {}: {why}", path.display())),
+            Ok(Some(path)) => read_drawing(&path),
             Ok(None) => return,
             Err(why) => Err(format!("Cannot choose a file: {why}")),
         };
@@ -477,6 +476,22 @@ pub(crate) fn choose_svg(_: &mut State, member: &str, tx: &mut Tx) {
             }
         }
     });
+}
+
+/// The largest SVG a member's mark takes, as the daemon's `crew.MaxIconSVGBytes` caps it.
+const MAX_DRAWING_BYTES: u64 = 32 << 10;
+
+fn read_drawing(path: &std::path::Path) -> Result<String, String> {
+    let cannot = |why: std::io::Error| format!("Cannot read {}: {why}", path.display());
+    let size = std::fs::metadata(path).map_err(cannot)?.len();
+    if size > MAX_DRAWING_BYTES {
+        return Err(format!(
+            "{} is {} KiB; an icon's SVG takes at most 32 KiB",
+            path.display(),
+            size.div_ceil(1024)
+        ));
+    }
+    std::fs::read_to_string(path).map_err(cannot)
 }
 
 /// Gives `member` the mark `icon`.
