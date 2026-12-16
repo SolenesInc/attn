@@ -67,7 +67,7 @@ type spawnRequest struct {
 	terminal        harness.TerminalID
 	kind            protocol.SessionKind
 	addsTerminal    bool
-	startsSession   bool
+	startsNew       bool
 	launch          *spawnLaunch
 	worktree        *launchWorktree
 	repository      *foundRepository
@@ -138,11 +138,12 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 	if hasPluginDriver && kind != harness.Terminal {
 		return nil, &spawnRejection{err: fmt.Errorf("agent %q does not run in a %s session", requestedAgent, kind)}
 	}
+	startsNew := startsSession && !policy.resumesLaunch && protocol.Deref(msg.ResumeSessionID) == ""
 	if !hasPluginDriver && requestedAgent != "" && !isShell {
-		if !d.knowsHarness(requestedAgent) || startsSession && !d.offered(requestedAgent, kind) {
-			if _, err := d.adapter(requestedAgent, kind); d.knowsHarness(requestedAgent) && err != nil {
-				return nil, &spawnRejection{err: err}
-			}
+		if _, err := d.adapter(requestedAgent, kind); startsSession && d.knowsHarness(requestedAgent) && err != nil {
+			return nil, &spawnRejection{err: err}
+		}
+		if !d.knowsHarness(requestedAgent) || startsNew && !d.offered(requestedAgent, kind) {
 			return nil, &spawnRejection{err: fmt.Errorf("agent %q is not available", requestedAgent)}
 		}
 	}
@@ -232,7 +233,7 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 	if err != nil {
 		return nil, &spawnRejection{err: err}
 	}
-	return &spawnRequest{msg: msg, policy: policy, agent: agent, pluginDriver: pluginDriver, hasPluginDriver: hasPluginDriver, isShell: isShell, kind: kind, initialPrompt: initialPrompt, profile: profile, placement: placement, addsTerminal: addsTerminal, startsSession: startsSession, askCommand: askCommand}, nil
+	return &spawnRequest{msg: msg, policy: policy, agent: agent, pluginDriver: pluginDriver, hasPluginDriver: hasPluginDriver, isShell: isShell, kind: kind, initialPrompt: initialPrompt, profile: profile, placement: placement, addsTerminal: addsTerminal, startsNew: startsNew, askCommand: askCommand}, nil
 }
 
 // spawnKind is the kind of session the spawn launches: the one it names, else its session's, else a terminal session.

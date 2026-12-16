@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -394,4 +395,60 @@ func TestAnOpenCodeServerMovesToANewExecutableOnlyOnceNoOtherTerminalUsesIt(t *t
 	if len(db.Sessions) != 2 {
 		t.Errorf("after the server moved, it holds %d conversations, want both terminals' kept", len(db.Sessions))
 	}
+}
+
+func TestTurningOpenCodeTerminalsOffRefusesNewConversationsAndKeepsTheOnesAttnHolds(t *testing.T) {
+	t.Setenv("ATTN_PTY_HOST_BINARY", testworld.SharedHostBinary(t))
+	w := newWorld(t, fakeagent.OpenCode)
+	t.Cleanup(func() { ptyhost.ReapDataDir(w.Dir) })
+	app, cli := w.App(), w.Client()
+	registerSessions(t, w, cli, "lead")
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	kept := spawnOpenCode(w, app, w.Path("shop"))
+	terminal := app.Terminal(kept)
+	app.AwaitTerminalScreen(terminal, "opencode follows the server")
+	mark := len(app.Log())
+	typeInto(app, terminal, "prompt say first\r")
+	app.AwaitTerminalScreen(terminal, "opencode turn 1 succeeded")
+	testworld.AwaitSessionSince(app, mark, kept, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	root := openCodeRoot(t, w).ID
+	setSetting(t, app, "opencode_terminal_enabled", "false")
+
+	refused, _, _ := w.RequestSpawn(app, fakeagent.OpenCode, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+		m.Kind = protocol.Ptr(protocol.SessionKindTerminal)
+	})
+	if refused.Success {
+		t.Fatal("a new OpenCode conversation started with OpenCode terminals off")
+	}
+	if db := onlyOpenCodeDB(t, w); len(db.Sessions) != 1 || len(db.Boots) != 1 {
+		t.Fatalf("the refused start left %d conversations on %d server boots, want the one held on the first", len(db.Sessions), len(db.Boots))
+	}
+
+	mark = len(app.Log())
+	sendPeerMessage(t, cli, "lead", kept, "say hello from lead")
+	app.AwaitTerminalScreen(terminal, "opencode turn 2 succeeded")
+	testworld.AwaitSessionSince(app, mark, kept, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	if !slices.ContainsFunc(openCodeMessages(t, w, "synthetic"), func(m fakeagent.OpenCodeMessage) bool { return strings.Contains(m.Text, "attn inbox") }) {
+		t.Fatalf("the message did not reach the conversation through its server: %+v", openCodeRoot(t, w).Messages)
+	}
+
+	w.restart()
+	app = w.App()
+	if db := onlyOpenCodeDB(t, w); len(db.Boots) != 1 {
+		t.Fatalf("after attn restarted with OpenCode terminals off, the server booted %d times, want the first kept", len(db.Boots))
+	}
+	mark = len(app.Log())
+	typeInto(app, terminal, "prompt say after the restart\r")
+	app.AwaitTerminalScreen(terminal, "opencode turn 3 succeeded")
+	testworld.AwaitSessionSince(app, mark, kept, func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateIdle && s.Label == "fake title: say first"
+	})
+
+	closeSessions(t, app, kept)
+	awaitClosed(app, kept)
+	resumed := w.Spawn(app, fakeagent.OpenCode, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+		m.Kind = protocol.Ptr(protocol.SessionKindTerminal)
+		m.ResumeSessionID = protocol.Ptr(root)
+	})
+	app.AwaitTerminalScreen(app.Terminal(resumed), "opencode session "+root)
 }

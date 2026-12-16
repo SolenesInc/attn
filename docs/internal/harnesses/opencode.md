@@ -112,6 +112,15 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
 - OpenCode has no folder trust and no approval reviewer, so automations,
   which need automatic approval, are refused for it. `[2.5.1]`
 
+## Turning terminals off
+
+`opencode_terminal_enabled` governs new starts: a new conversation, OpenCode
+in the picker and on the Models page, and model calls. Turned off, it starts
+no OpenCode process for a profile that holds no OpenCode terminal. A profile
+that still holds one, open or recoverable, keeps its server, delivery,
+history, resume and recovery after a restart. So rolling back is turning the
+setting off: running conversations go on, and no new one starts.
+
 ## Chat
 
 The chat adapter runs `opencode acp` over stdio, with the ACP adapter

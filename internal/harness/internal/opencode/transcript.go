@@ -20,7 +20,7 @@ const (
 // server stop once nothing uses it.
 func (a adapter) history(ctx context.Context, ref harness.ConversationRef) (at endpoint, done func(), err error) {
 	profile := a.r.profileOf(ref)
-	if !a.r.enabled() || ref.ID == "" || profile == "" {
+	if ref.ID == "" || profile == "" || !a.r.serves(profile) {
 		return endpoint{}, func() {}, harness.ErrTranscriptUnavailable
 	}
 	at, err = a.r.reach(ctx, profile)

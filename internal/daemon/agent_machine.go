@@ -312,13 +312,13 @@ func (d *Daemon) handleAgentCatalogWS(client *wsClient, msg *protocol.AgentCatal
 	})
 }
 
-func (d *Daemon) requireCatalogAgent(ctx context.Context, host, agent string, kind harness.Kind, explicit string, startsSession bool) error {
+func (d *Daemon) requireCatalogAgent(ctx context.Context, host, agent string, kind harness.Kind, explicit string, startsNew bool) error {
 	catalog, err := Call[protocol.AgentCatalogResult](ctx, d.router(), protocol.AgentCatalogMessage{Cmd: protocol.CmdAgentCatalog, Host: host})
 	if err != nil {
 		return err
 	}
 	i := slices.IndexFunc(catalog.Harnesses, func(h protocol.Harness) bool { return h.ID == agent })
-	if listed := i >= 0; listed && (catalog.Harnesses[i].Adapter(kind).Available() || explicit != "") || !listed && !startsSession {
+	if listed := i >= 0; listed && (catalog.Harnesses[i].Adapter(kind).Available() || explicit != "") || !listed && !startsNew {
 		return nil
 	}
 	return fmt.Errorf("agent %q is not available on %s", agent, catalog.Machine)

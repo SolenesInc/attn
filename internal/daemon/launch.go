@@ -179,7 +179,7 @@ func (d *Daemon) launchSteps(req *spawnRequest) []launchStep {
 		steps = append(steps, launchStep{
 			LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindHarness, Label: label},
 			run: func(ctx context.Context) error {
-				return d.requireCatalogAgent(ctx, host, req.agent, req.kind, explicit, req.startsSession)
+				return d.requireCatalogAgent(ctx, host, req.agent, req.kind, explicit, req.startsNew)
 			},
 		})
 	}

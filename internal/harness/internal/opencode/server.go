@@ -156,7 +156,7 @@ func (r *runtime) server(profile string) *server {
 
 // ensure returns the profile's live server, adopting one the PTY host kept across a daemon restart or starting one.
 func (r *runtime) ensure(ctx context.Context, profile, configured string, user harness.SessionID) (endpoint, error) {
-	if !r.enabled() {
+	if !r.serves(profile) {
 		return endpoint{}, errOff
 	}
 	if profile == "" {
@@ -561,6 +561,20 @@ func (r *runtime) release(profile string) {
 	}
 	s.released()
 	r.host.Logf("opencode: stopped the server of profile %s; nothing uses it", profile)
+}
+
+// serves is whether profile may run its server: while OpenCode terminals are on, or while the profile holds an
+// OpenCode terminal, so turning them off stops new conversations and keeps the ones attn holds.
+func (r *runtime) serves(profile string) bool {
+	if r.enabled() {
+		return true
+	}
+	for _, session := range r.host.Sessions().List() {
+		if session.ProfileID == profile && r.launched(session.ID) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *runtime) needed(profile string) bool {

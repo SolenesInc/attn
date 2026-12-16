@@ -148,6 +148,9 @@ func rootID(req harness.LaunchRequest) string {
 
 func (a adapter) Launch(ctx context.Context, req harness.LaunchRequest) (harness.Command, error) {
 	req = req.Normalize(Facts())
+	if req.Conversation == "" && !a.r.enabled() {
+		return harness.Command{}, errOff
+	}
 	if err := a.Admit(harness.ConversationRef{Harness: ID, Session: req.Session, Profile: req.Profile, ID: req.Conversation}); err != nil {
 		return harness.Command{}, err
 	}
@@ -364,9 +367,6 @@ func (a adapter) Prepare(ctx context.Context, ref harness.ConversationRef) (bool
 }
 
 func (a adapter) lookup(ctx context.Context, ref harness.ConversationRef) error {
-	if !a.r.enabled() {
-		return errOff
-	}
 	if ref.ID == "" {
 		return missing(ref.ID, ref.Profile)
 	}
