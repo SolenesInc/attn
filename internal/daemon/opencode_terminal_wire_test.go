@@ -215,6 +215,7 @@ func TestEachProfileRunsItsOwnOpenCodeServerOnlyWhileOpenCodeTerminalsAreOn(t *t
 	w := newWorld(t, fakeagent.OpenCode)
 	app := w.App()
 	shop := w.Path("shop")
+	setSetting(t, app, "opencode_terminal_enabled", "false")
 
 	if models := harnessCatalog(app, "opencode", protocol.SessionKindTerminal, true); models.Success {
 		t.Errorf("with the feature off, the OpenCode catalog answered %d models", len(models.Models))

@@ -16,7 +16,7 @@ agent brains, built as a harness augmenter. What it does today:
 
 - **Durability.** Restart the attn app, its daemon, even your computer. Open
   attn again and your agents and terminals are still there, waiting for you.
-- **Bring your own harness.** attn runs Claude Code and Codex as they are,
+- **Bring your own harness.** attn runs Claude Code, Codex and OpenCode as they are,
   and other CLI agents through plugins. You get their native experience, but
   better. A big lab ships a fancy new feature? You get it immediately, as they
   designed it. Tired of attn? Just use the harness in the terminal.

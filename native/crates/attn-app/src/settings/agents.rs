@@ -26,6 +26,7 @@ const DEFAULT_AGENT: &str = "new_session_agent";
 const AUTO_APPROVE: &str = "auto_approve_enabled";
 const ASKS: &str = "asks_enabled";
 const ARTIFACTS: &str = "artifacts_enabled";
+const OPENCODE_TERMINALS: &str = "opencode_terminal_enabled";
 const TENDER_RESUME: &str = "garden.tender_resume";
 const OWN_PR_COMMENTS: &str = "pull_requests.own_comments";
 
@@ -308,6 +309,7 @@ fn session_defaults(state: &State, t: &Tokens) -> Block {
     }
     let asks = feature(ASKS);
     let artifacts = feature(ARTIFACTS);
+    let opencode = feature(OPENCODE_TERMINALS);
     section
         .push(
             SettingRow::new(
@@ -346,6 +348,16 @@ fn session_defaults(state: &State, t: &Tokens) -> Block {
                 feature_switch(state, ARTIFACTS, Beside::Nothing, t),
             )
             .note(feature_note(state, ARTIFACTS, t))
+            .build(t),
+        )
+        .push(
+            SettingRow::new(
+                "settings.row.opencode-terminals",
+                opencode.name,
+                opencode.summary,
+                feature_switch(state, OPENCODE_TERMINALS, Beside::Nothing, t),
+            )
+            .note(feature_note(state, OPENCODE_TERMINALS, t))
             .build(t),
         )
         .build(t)

@@ -28,10 +28,11 @@ type stubHost struct {
 func (*stubHost) Logf(string, ...any) {}
 
 func (h *stubHost) Setting(s *setting.Setting) string {
-	if s != nil {
-		h.lastSetting = s.Key
+	if s == nil {
+		return ""
 	}
-	return ""
+	h.lastSetting = s.Key
+	return s.Default
 }
 
 func (*stubHost) Terminals() harness.HostTerminals { return nil }

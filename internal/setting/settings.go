@@ -61,12 +61,14 @@ var (
 		Since:   "2026-12-08",
 		Search:  "chat acp harness agent courier",
 	})
-	OpenCodeTerminalEnabled = feature("opencode_terminal_enabled", "Run OpenCode in terminal sessions on a private OpenCode server per profile: true or false. Experimental and in progress; off by default.", Info{
+	OpenCodeTerminalEnabled = feature("opencode_terminal_enabled", "Offer OpenCode for new terminal sessions, each profile on a private OpenCode server: true or false. On by default; turning it off keeps the OpenCode terminals already running.", Info{
 		Name:    "OpenCode terminals",
-		Summary: "Run OpenCode in terminal sessions. In progress: each profile gets its own private OpenCode server with its own conversations, and each terminal attaches OpenCode's own interface to it.",
+		Summary: "Offer OpenCode for new terminal sessions. Each profile gets its own private OpenCode server with its own conversations, and each terminal attaches OpenCode's own interface to it.",
+		Note:    "Turning it off starts no new OpenCode conversation and keeps the ones already running.",
 		Group:   Agents,
 		Applies: Now,
-		Stage:   Experimental,
+		Stage:   OnByDefault,
+		Where:   "Agents and models → Session defaults",
 		Since:   "2026-12-15",
 		Search:  "opencode terminal harness agent server",
 	})

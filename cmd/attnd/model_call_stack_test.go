@@ -156,8 +156,8 @@ func TestAModelCallIsRefusedOrEndsAsItsCallerSays(t *testing.T) {
 		{map[string]any{"tier": "huge"}, `model call: tier must be light, standard or deep, not "huge"`},
 		{map[string]any{"input": ""}, "model call: input must not be empty; send the text the model answers"},
 		{map[string]any{"input": " \n", "harness": "codex"}, "model call: input must not be empty; send the text the model answers"},
-		{map[string]any{"harness": "gemini"}, `model call: "gemini" does not answer model calls; model calls are answered by claude or codex`},
-		{map[string]any{"harness": "agy"}, `model call: "agy" does not answer model calls; model calls are answered by claude or codex`},
+		{map[string]any{"harness": "gemini"}, `model call: "gemini" does not answer model calls; model calls are answered by claude or codex or opencode`},
+		{map[string]any{"harness": "agy"}, `model call: "agy" does not answer model calls; model calls are answered by claude or codex or opencode`},
 	} {
 		result := s.Run(testworld.Invocation{Args: []string{"model", "call", "--token-stdin"}, Stdin: modelCallStdin(token, refused.request)})
 		if result.Code != 1 || result.Stdout != "" || lastLine(result.Stderr) != refused.stderr {

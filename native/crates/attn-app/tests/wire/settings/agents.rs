@@ -91,6 +91,12 @@ fn resume_choice(world: &World, name: &str) -> Node {
 
 /// Clicks Off in the resume choice, whose name and key the asks motion's Off shares.
 fn click_resume_off(world: &mut World) {
+    world
+        .automate(
+            "scroll",
+            json!({"target": {"key": "settings.choice.garden.tender_resume"}, "dy": 400}),
+        )
+        .unwrap_or_else(|why| panic!("scroll to the resume choice: {why}"));
     let [x, y, w, h] = world
         .runtime()
         .elements()

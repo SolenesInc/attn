@@ -11,7 +11,7 @@ launcher: pick a harness or a plain shell, type a project or a path, and press
 Enter. Cmd+T (Ctrl+Shift+T on Linux) opens it with a shell picked. An empty
 desktop shows the launcher in place of its tiles.
 
-Attn runs Claude Code and Codex, and other harnesses through plugins.
+Attn runs Claude Code, Codex and OpenCode, and other harnesses through plugins.
 See [Harnesses](harnesses.md) for what each harness supports, and
 [Writing a harness plugin](writing-harness-plugins.md) to add one. You get each harness as its makers built it,
 and you can still use its bare CLI whenever you want.
