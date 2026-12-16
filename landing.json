@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "b63a1b08581ae919931e74082cd674273d4a5b14",
+  "head": "01c96146ab07244077901ffa4e6b45ef1e8b78bc",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 90.544,
+    "ranOn": "01c96146ab07244077901ffa4e6b45ef1e8b78bc"
+  },
+  "acknowledgedFlake": {
+    "test": "not-a-flake: gate setup, mobile/app install fails under pnpm 12, rerun with pnpm 10.24.0",
+    "owner": "s-ys11bg"
+  },
+  "recordings": [
+    {
+      "sha256": "bb0b1e985a44d931085f64d8ce6ccf96f1b10ff77e46f21f0c5889356a0d5e81",
+      "ext": "png",
+      "bytes": 381771
+    },
+    {
+      "sha256": "0c92ae94838c486ff92b31abd5be5f1279c35476a2776b81f84b94020ce873a5",
+      "ext": "png",
+      "bytes": 408908
+    },
+    {
+      "sha256": "8b1c7bc615e0055846a654ecd3cf16fab11c2c5a8be52e263f72a9631fd45dac",
+      "ext": "png",
+      "bytes": 574157
+    }
+  ]
+}
