@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An SVG path with compact arc flags is accepted but the phone's PNG of the crew icon is blank",
+  "at": "2026-12-16T16:23:57.832Z",
+  "detail": "Commit 1cca6183a (seed s-5eam5z), found by review-main pass 83 reviewer s-nb7sxj (N2) while fixing de39c35 and confirmed by an adversarial reader; judged P1 by the reviewer: older than the fixes of that pass.\n\ninternal/crew/icon_svg.go rasterizeSVG (IgnoreErrorMode). A path with compact arc flags, as SVGO and many icon sets write them (\"a9 9 0 11-18 0\"), is accepted, but the phone's PNG is blank: 0 pixels, against 1078 with the flags spaced. oksvg cannot parse the compact flags; resvg, which the Mac app uses, draws such paths, so the Mac shows the icon and the phone a blank.\nFix needs: normalize compact arc flags into spaced flags in the sanitizer (so oksvg draws them), or refuse the drawing with a message that says what to change; add a wire case that fails without the fix (the phone PNG has pixels).",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/crew/icon_svg.go"
+  },
+  "culprit": "1cca6183a7cd9ac1c27b000b38e47999157deaa5"
+}
