@@ -38,12 +38,13 @@ func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWords(t *testing.T) {
 		t.Fatalf("after the call agy asked permission for, the rows are %+v, want the call done and its answer", rows)
 	}
 
-	sendToChat(t, app, session, "words-2", "Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it.")
+	running := sendToChat(t, app, session, "words-2", "Start the shell command sleep 20; echo finished in the background, and end your turn right away without waiting for it.")
 	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return strings.HasPrefix(r.Text, "Started") })
 	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: protocol.SessionID(session)}))
 	if got := w.AwaitACPRead("session/cancel").Method; got != "session/cancel" {
 		t.Fatalf("the stop sent %q", got)
 	}
+	turnEnded(app, session, running)
 
 	mark = sendToChat(t, app, session, "words-3", "Reply with exactly one word: done")
 	rows = turnRows(t, app, session, mark)
