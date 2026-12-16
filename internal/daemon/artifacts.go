@@ -447,6 +447,8 @@ func (d *Daemon) serveArtifact(w http.ResponseWriter, r *http.Request, id string
 	}
 }
 
+var artifactReceiverFacts = bus.Filter{"garden.seed.*", FactSessionClosed, FactSessionUnregistered, FactSessionRenamed, FactSessionTitleChanged, "crew.*"}
+
 func (d *Daemon) serveArtifactEvents(w http.ResponseWriter, r *http.Request, id string) {
 	changes := make(chan artifactChanged, 8)
 	unsubscribe := d.eventBus.Subscribe(bus.Filter{FactArtifactChanged}, func(ev bus.Event) {
@@ -461,17 +463,40 @@ func (d *Daemon) serveArtifactEvents(w http.ResponseWriter, r *http.Request, id 
 		}
 	})
 	defer unsubscribe()
+	wake := make(chan struct{}, 1)
+	unheed := d.eventBus.Subscribe(artifactReceiverFacts, func(bus.Event) {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	})
+	defer unheed()
 	w.Header().Set("Content-Type", "text/event-stream")
 	flusher := http.NewResponseController(w)
+	var said *artifactReceiverSaid
+	sayReceiver := func() bool {
+		artifact, err := d.store.Artifact(id)
+		if err != nil || !artifact.WithdrawnAt.IsZero() {
+			return true
+		}
+		now := d.artifactReceiverSaid(artifact)
+		if said != nil && *said == now {
+			return true
+		}
+		said = &now
+		data, err := json.Marshal(now)
+		if err != nil {
+			return false
+		}
+		_, err = fmt.Fprintf(w, "event: receiver\ndata: %s\n\n", data)
+		return err == nil
+	}
 	send := func(change artifactChanged) bool {
 		event := "version"
 		if change.Withdrawn {
 			event = "withdrawn"
-		} else if artifact, err := d.store.Artifact(id); err == nil {
-			_, receiver := d.artifactReceiver(artifact)
-			if _, err := fmt.Fprintf(w, "event: receiver\ndata: %t\n\n", receiver); err != nil {
-				return false
-			}
+		} else if !sayReceiver() {
+			return false
 		}
 		_, err := fmt.Fprintf(w, "event: %s\ndata: %d\n\n", event, change.Version)
 		return err == nil && flusher.Flush() == nil && !change.Withdrawn
@@ -494,6 +519,10 @@ func (d *Daemon) serveArtifactEvents(w http.ResponseWriter, r *http.Request, id 
 			return
 		case change := <-changes:
 			if !send(change) {
+				return
+			}
+		case <-wake:
+			if !sayReceiver() || flusher.Flush() != nil {
 				return
 			}
 		}

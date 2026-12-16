@@ -98,6 +98,95 @@ func streamedOpening(t *testing.T, w *world, id string) (name, receiver string) 
 	return "", ""
 }
 
+// artifactStream is one artifact /events stream held open, read as the Mac app reads it.
+type artifactStream struct {
+	t     *testing.T
+	lines *bufio.Scanner
+}
+
+func openArtifactStream(t *testing.T, w *world, id string) artifactStream {
+	t.Helper()
+	conn, err := net.Dial("tcp", w.WSAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	_, port, _ := net.SplitHostPort(w.WSAddr)
+	fmt.Fprintf(conn, "GET /events HTTP/1.0\r\nHost: %s:%s\r\nAccept: text/event-stream\r\n\r\n", hostOf(id), port)
+	return artifactStream{t: t, lines: bufio.NewScanner(conn)}
+}
+
+// awaitReceiver reads the stream's receiver events until one says want, and gives those it read.
+func (s artifactStream) awaitReceiver(want string) []string {
+	s.t.Helper()
+	var heard []string
+	for s.lines.Scan() {
+		if s.lines.Text() != "event: receiver" {
+			continue
+		}
+		s.lines.Scan()
+		heard = append(heard, strings.TrimPrefix(s.lines.Text(), "data: "))
+		if heard[len(heard)-1] == want {
+			return heard
+		}
+	}
+	s.t.Fatalf("the stream ended having said receivers %q, want %s: %v", heard, want, s.lines.Err())
+	return nil
+}
+
+func TestAnOpenArtifactStreamSaysWhoReceivesCommentsEachTimeThatChanges(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	if err := os.MkdirAll(w.Path("shop"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	a := artifactWorld{t: t, w: w}
+	publish := func(session, name string) string {
+		t.Helper()
+		published, err := a.publish(session, name+".html", "<!doctype html><p>Two layouts</p>", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return published.Artifact.ID
+	}
+	nameOf := func(session string) string {
+		t.Helper()
+		return testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.Label != "" }).Label
+	}
+
+	notes := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Label = protocol.Ptr("Board notes") })
+	w.Launched(notes)
+	awaitClaudeAtItsPrompt(app, notes)
+	board := openArtifactStream(t, w, publish(notes, "board"))
+	t.Logf("the publisher: %q", board.awaitReceiver(`{"to":"Board notes"}`))
+	if renamed := renameFromApp(app, protocol.RenameSessionMessage{Cmd: protocol.CmdRenameSession, SessionID: protocol.SessionID(notes), Label: "Fix the parser"}, notes); !renamed.Success {
+		t.Fatalf("renaming the publisher: %+v", renamed)
+	}
+	t.Logf("renamed: %q", board.awaitReceiver(`{"to":"Fix the parser"}`))
+	if closed := closeFromApp(app, notes); !closed.Accepted {
+		t.Fatalf("close %s: %+v", notes, closed)
+	}
+	t.Logf("closed: %q", board.awaitReceiver(`{"none":"the session that published it has ended"}`))
+
+	cwd := registerDelegationCaller(t, w, cli, "caller")
+	seed := plantDelegationSeed(t, cli, "caller", "Lay out the launcher")
+	first, err := cli.Delegate(delegateAtSeed("caller", cwd, seed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Launched(string(first.SessionID))
+	launcher := openArtifactStream(t, w, publish(string(first.SessionID), "launcher"))
+	t.Logf("the tender: %q", launcher.awaitReceiver(`{"to":"`+nameOf(string(first.SessionID))+`"}`))
+	handover := delegateAtSeed("caller", cwd, seed)
+	handover.Assignment.Handover = &protocol.DelegateHandover{}
+	second, err := cli.Delegate(handover)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Launched(string(second.SessionID))
+	t.Logf("handed over: %q", launcher.awaitReceiver(`{"to":"`+nameOf(string(second.SessionID))+`"}`))
+}
+
 func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -157,7 +246,7 @@ func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *
 	board := publish(notes, "board", "<!doctype html><p>Two layouts</p>")
 	phone := connectPhone(t, w, "phone", app.SelectedProfile())
 	phone.welcomed()
-	if !phone.receiverOf(board) || streamedReceiver(t, w, board) != "true" {
+	if !phone.receiverOf(board) || !strings.HasPrefix(streamedReceiver(t, w, board), `{"to":`) {
 		t.Fatalf("an artifact whose publisher runs says it has no receiver")
 	}
 	if name, _ := streamedOpening(t, w, board); name != "board" {
@@ -188,7 +277,7 @@ func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *
 	if closed := closeFromApp(app, notes); !closed.Accepted {
 		t.Fatalf("close %s: %+v", notes, closed)
 	}
-	if phone.receiverOf(board) || streamedReceiver(t, w, board) != "false" {
+	if phone.receiverOf(board) || streamedReceiver(t, w, board) != `{"none":"the session that published it has ended"}` {
 		t.Fatalf("an artifact whose publisher ended says it has a receiver")
 	}
 	if result := phone.comment(board, "still too big"); result.Error == nil || !strings.Contains(*result.Error, "has ended") {

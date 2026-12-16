@@ -1,9 +1,11 @@
 package daemon_test
 
 import (
+	"bufio"
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -60,4 +62,56 @@ func TestAHostileArtifactInChromiumReachesNothingPastItsGuards(t *testing.T) {
 	if got := run.Prompted(); !strings.HasPrefix(got, "The user commented on artifact hostile (version 1), seen in a 1100×813 window:") || !strings.HasSuffix(got, launcherComments[0].Words) {
 		t.Fatalf("the agent's next message is\n%s\nwant the app's comment, with nothing from the artifact before it", got)
 	}
+}
+
+func TestTheArtifactsBrowserPageHidesCommentOnceNobodyReceivesComments(t *testing.T) {
+	if os.Getenv(chromiumEnv) == "" {
+		t.Skip(chromiumEnv + " is unset: CI's Daemon (1) job sets it after installing testdata/artifact-browser and its Chromium")
+	}
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	setSetting(t, app, "artifacts_enabled", "true")
+	if err := os.MkdirAll(w.Path("shop"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_, port, err := net.SplitHostPort(w.WSAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := artifactWorld{t: t, w: w, port: port}
+	agent := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+	w.Launched(agent)
+	awaitClaudeAtItsPrompt(app, agent)
+	published, err := a.publish(agent, "board.html", "<!doctype html><h1>Two layouts</h1>", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	browser := exec.Command("node", "testdata/artifact-browser/receiver.mjs", "http://"+pageOf(published.Artifact.ID)+":"+port+"/")
+	browser.Stderr = browser.Stdout
+	out, err := browser.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := browser.Start(); err != nil {
+		t.Fatal(err)
+	}
+	said := bufio.NewScanner(out)
+	var heard []string
+	for said.Scan() && said.Text() != "Comment shows" {
+		heard = append(heard, said.Text())
+	}
+	if said.Text() != "Comment shows" {
+		t.Fatalf("the page never showed Comment while its publisher runs:\n%s", strings.Join(heard, "\n"))
+	}
+	if closed := closeFromApp(app, agent); !closed.Accepted {
+		t.Fatalf("close %s: %+v", agent, closed)
+	}
+	for said.Scan() {
+		heard = append(heard, said.Text())
+	}
+	if err := browser.Wait(); err != nil || !slices.Contains(heard, "Comment hides") {
+		t.Fatalf("the open page kept Comment once its publisher ended (%v):\n%s", err, strings.Join(heard, "\n"))
+	}
+	t.Logf("the browser check: Comment shows, then %s", strings.Join(heard, "\n"))
 }

@@ -223,7 +223,7 @@ $('boxsend').addEventListener('click', send);
 
 const events = new EventSource('/events');
 events.addEventListener('receiver', (event) => {
-  state.receiver = event.data === 'true';
+  state.receiver = Boolean(JSON.parse(event.data).to);
   draw();
 });
 events.addEventListener('version', (event) => {

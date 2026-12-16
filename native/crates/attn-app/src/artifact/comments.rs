@@ -90,7 +90,10 @@ pub(crate) fn offered(state: &State, page: &PageId) -> bool {
         return false;
     };
     let feed = state.window.artifacts.feeds.of(&shown.id);
-    shown.pinned.is_some() && feed.is_some_and(|feed| feed.receiver && !feed.withdrawn)
+    shown.pinned.is_some()
+        && feed.is_some_and(|feed| {
+            matches!(feed.receiver, Some(super::feeds::Receiver::To(_))) && !feed.withdrawn
+        })
 }
 
 pub(crate) fn on(state: &State, page: &PageId) -> bool {
@@ -436,10 +439,14 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                 .key(DONE),
         )
     });
+    let receiver = comments
+        .on
+        .then(|| super::bar::receiver(state, page, t))
+        .flatten();
     let actions = Inline::joined()
         .key("asks.panel.artifact.comment.actions")
         .w_full()
-        .child(rune::col().grow(1.0))
+        .child(receiver.map_or_else(|| rune::col().grow(1.0), |said| said.grow(1.0)))
         .children(add)
         .children(done)
         .children(send);

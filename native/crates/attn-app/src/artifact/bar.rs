@@ -4,10 +4,23 @@ use attn_ui::system::{Button, Look, Size};
 use rune::{El, Tx};
 
 use super::comments;
+use super::feeds::Receiver;
 use crate::State;
 use crate::browser::PageId;
 
 const LOAD_VERSION: &str = "asks.panel.artifact.load";
+const RECEIVER: &str = "asks.panel.artifact.receiver";
+
+pub(crate) fn receiver(state: &State, page: &PageId, t: &Tokens) -> Option<El> {
+    let shown = super::shown(state, page)?;
+    let feed = state.window.artifacts.feeds.of(&shown.id)?;
+    let said = match feed.receiver.as_ref()? {
+        Receiver::To(name) => format!("Comments go to {name}"),
+        Receiver::Nobody(why) => format!("Nobody receives comments: {why}"),
+    };
+    let said = attn_ui::system::words(said, attn_ui::system::Type::Body, t.text_secondary);
+    Some(said.key(RECEIVER).min_w(0.0).truncate())
+}
 
 pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
     let shown = super::shown(state, page)?;
@@ -51,7 +64,8 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                 .key(LOAD_VERSION);
             (words, El::from(button))
         });
-    let comment = (comments::offered(state, page) && !comments::on(state, page)).then(|| {
+    let receiver = receiver(state, page, t).filter(|_| !comments::on(state, page));
+    let comment = receiver.is_some().then(|| {
         let label = match comments::key_label(state) {
             Some(key) => format!("Comment  {key}"),
             None => "Comment".to_owned(),
@@ -60,6 +74,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
             Button::new(label)
                 .size(Size::Compact)
                 .look(Look::Quiet)
+                .disabled(!comments::offered(state, page))
                 .on_press_tx({
                     let page = page.clone();
                     move |state: &mut State, tx: &mut Tx| {
@@ -77,6 +92,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
     let bar = bar
         .child(said(words.unwrap_or_default(), "asks.panel.artifact.said"))
         .children(load)
+        .children(receiver)
         .children(comment);
     Some(Block::custom("asks.panel.artifact.block", bar))
 }

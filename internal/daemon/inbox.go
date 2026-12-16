@@ -81,6 +81,26 @@ func (d *Daemon) withdrawFromInbox(to who.Address, kind inbox.Kind, key string) 
 	return nil
 }
 
+// addresseeName names who address a reaches: the live session that holds it, else the crew member it starts; false for a
+// seed's tender with neither.
+func (d *Daemon) addresseeName(a who.Address) (string, bool) {
+	if holder := d.inboxHolder(a); holder != nil {
+		return d.partyView(d.partyOfSession(holder.ID)).Name, true
+	}
+	key, member := a.Member()
+	if seedID, tender := a.TenderOf(); tender {
+		seed, _, err := d.readSeed(seedID)
+		if err != nil {
+			return "", false
+		}
+		key, member = seed.Tender.Member()
+	}
+	if member {
+		return d.crewMemberName(key.String()), true
+	}
+	return "", false
+}
+
 func (d *Daemon) inboxAddressOf(sessionID protocol.SessionID) who.Address {
 	if member, bound := d.crewMemberBoundToSession(sessionID); bound {
 		return who.Member(member.Key).Address()

@@ -1,14 +1,14 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Shutdown, TcpStream};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{self, Sender, channel};
 
 use crate::State;
 
 #[derive(Default)]
 pub(crate) struct Feeds {
     wake: Option<rune::Waker>,
-    heard: Option<(Sender<Said>, Receiver<Said>)>,
+    heard: Option<(Sender<Said>, mpsc::Receiver<Said>)>,
     by_id: HashMap<String, Feed>,
     opened: u64,
     links: u64,
@@ -18,8 +18,31 @@ pub(crate) struct Feed {
     pub(crate) name: Option<String>,
     pub(crate) latest: Option<u32>,
     pub(crate) withdrawn: bool,
-    pub(crate) receiver: bool,
+    pub(crate) receiver: Option<Receiver>,
     held: Option<Held>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Receiver {
+    To(String),
+    Nobody(String),
+}
+
+impl Receiver {
+    fn parse(data: &str) -> Option<Self> {
+        #[derive(serde::Deserialize)]
+        struct Said {
+            to: Option<String>,
+            none: Option<String>,
+        }
+        match serde_json::from_str(data).ok()? {
+            Said { to: Some(to), .. } => Some(Self::To(to)),
+            Said {
+                none: Some(why), ..
+            } => Some(Self::Nobody(why)),
+            Said { .. } => None,
+        }
+    }
 }
 
 struct Held {
@@ -43,7 +66,7 @@ struct Said {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Event {
     Name(String),
-    Receiver(bool),
+    Receiver(Receiver),
     Version(u32),
     Withdrawn,
     Ended,
@@ -88,7 +111,7 @@ impl Feeds {
             };
             match said.event {
                 Event::Name(name) => feed.name = Some(name),
-                Event::Receiver(receives) => feed.receiver = receives,
+                Event::Receiver(receiver) => feed.receiver = Some(receiver),
                 Event::Version(n) => feed.latest = Some(n),
                 Event::Withdrawn => {
                     feed.withdrawn = true;
@@ -113,7 +136,7 @@ impl Feeds {
                     name: None,
                     latest: None,
                     withdrawn: false,
-                    receiver: false,
+                    receiver: None,
                     held,
                 };
                 self.by_id.insert(id, feed);
@@ -198,7 +221,7 @@ impl Events {
             return match event.as_str() {
                 "name" => (!data.is_empty()).then_some(Event::Name(data)),
                 "version" => data.parse().ok().map(Event::Version),
-                "receiver" => data.parse().ok().map(Event::Receiver),
+                "receiver" => Receiver::parse(&data).map(Event::Receiver),
                 "withdrawn" => Some(Event::Withdrawn),
                 _ => None,
             };
@@ -234,7 +257,7 @@ mod tests {
 
     #[test]
     fn the_stream_says_each_version_and_the_withdrawal_its_events_carry() {
-        let cases: [(&[&str], &[Event]); 9] = [
+        let cases: [(&[&str], &[Event]); 10] = [
             (&["event: version", "data: 3", ""], &[Event::Version(3)]),
             (
                 &[
@@ -251,18 +274,28 @@ mod tests {
             (
                 &[
                     "event: receiver",
-                    "data: true",
+                    r#"data: {"to":"Fix the parser"}"#,
                     "",
                     "event: version",
                     "data: 2",
                     "",
                 ],
-                &[Event::Receiver(true), Event::Version(2)],
+                &[
+                    Event::Receiver(Receiver::To("Fix the parser".to_owned())),
+                    Event::Version(2),
+                ],
             ),
             (
-                &["event: receiver", "data: false", ""],
-                &[Event::Receiver(false)],
+                &[
+                    "event: receiver",
+                    r#"data: {"none":"the session that published it has ended"}"#,
+                    "",
+                ],
+                &[Event::Receiver(Receiver::Nobody(
+                    "the session that published it has ended".to_owned(),
+                ))],
             ),
+            (&["event: receiver", "data: true", ""], &[]),
             (
                 &[
                     "event: name",
