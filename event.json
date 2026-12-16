@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: interrupted outpost delegation respawned a live terminal after a home restart",
+  "at": "2026-12-16T18:15:27.338Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49859564618"
+}
