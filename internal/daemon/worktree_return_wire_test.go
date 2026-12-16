@@ -364,6 +364,36 @@ func deleteThroughAttn(t *testing.T, app *testworld.Peer, path string) protocol.
 		protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == path })
 }
 
+func TestSeedMailForAWorktreeWhoseRestoreStoppedPartwayBlocksAndSaysWhy(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		repo := reopenRepoWithOrigin(t)
+		worktree, _, delegated := worktreeTender(t, w, repo, "feat/tended")
+		if deleted := deleteThroughAttn(t, app, worktree); !deleted.Success {
+			t.Fatalf("deleting %s: %s", worktree, protocol.Deref(deleted.Error))
+		}
+		stopBreaking := breakRestoreVerification(t, repo)
+		if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: delegated.SessionID}); err == nil {
+			t.Fatalf("the restore of %s passed its verification with a stray file in it", worktree)
+		}
+		stopBreaking()
+
+		reason := "putting " + worktree + " back has not finished"
+		if sent := sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved"); !strings.Contains(sent.Detail, reason) {
+			t.Fatalf("mail for a tender whose restore stopped partway = %+v, want it queued naming %q", sent, reason)
+		}
+		sendAgentMessage(t, cli, "sender", delegated.SeedID, "the checks passed too")
+		for range inbox.MaxAttempts {
+			synctest.Wait()
+			noResumeBlocked(t, app, cli, delegated.SeedID)
+			w.advance(inbox.AttemptDelay)
+		}
+		synctest.Wait()
+		resumeBlockedNotice(t, app, cli, delegated.SeedID, reason)
+		stillClosed(t, cli, delegated, "a restore that stopped partway")
+	})
+}
+
 func savedCheckoutRefs(t *testing.T, repo string) []string {
 	t.Helper()
 	return strings.Fields(runGit(t, repo, "for-each-ref", "--format=%(refname)", "refs/attn/worktrees/"))

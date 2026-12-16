@@ -283,6 +283,11 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 		receipt.Detail = d.blockTenderResume(a, seed, blocked.Error())
 		return receipt, nil
 	}
+	if unchecked := (continuationDirectoryUnchecked{}); errors.As(err, &unchecked) {
+		d.logf("tender resume: seed %s: %v", seed.ID, err)
+		receipt.Detail = d.chargeFailedResumeLocked(a, wake, seed, sessionID, unchecked, now)
+		return receipt, nil
+	}
 	if returning := (continuationReturning{}); errors.As(err, &returning) {
 		d.returnTenderWorktree(a, seed, returning.back)
 		receipt.Detail = fmt.Sprintf("queued: %s waits while %s; the mail is delivered once its tender is back", seed.ID, returning.Error())
@@ -353,17 +358,21 @@ func (d *Daemon) chargeFailedWorktreeReturn(a who.Address, seed garden.Seed, ses
 	if alreadyChargedByAnotherWaiter {
 		return
 	}
+	d.chargeFailedResumeLocked(a, wake, seed, sessionID, failure, now)
+}
+
+func (d *Daemon) chargeFailedResumeLocked(a who.Address, wake *mailboxWake, seed garden.Seed, sessionID protocol.SessionID, failure error, now time.Time) string {
 	if started, err := d.store.StampInboxWake(a, sessionID, now); err != nil || !started {
 		if err != nil {
 			d.logf("tender resume: seed %s: %v", seed.ID, err)
 		}
-		return
+		return failure.Error()
 	}
 	if remaining, err := d.store.InboxAttempt(a); err == nil && remaining.Live == 0 {
-		d.blockTenderResume(a, seed, failure.Error())
-		return
+		return d.blockTenderResume(a, seed, failure.Error())
 	}
 	d.armMailboxWakeLocked(a, wake, inbox.AttemptDelay)
+	return failure.Error()
 }
 
 func (d *Daemon) noteUnreturnedWorktree(a who.Address, seed garden.Seed, failure error) {

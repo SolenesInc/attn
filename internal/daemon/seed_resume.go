@@ -67,6 +67,12 @@ type tenderResumeBlocked struct{ err error }
 func (e tenderResumeBlocked) Error() string { return e.err.Error() }
 func (e tenderResumeBlocked) Unwrap() error { return e.err }
 
+type continuationDirectoryUnchecked struct{ err error }
+
+func (e continuationDirectoryUnchecked) Error() string { return e.err.Error() }
+
+func (e continuationDirectoryUnchecked) Unwrap() error { return e.err }
+
 type continuationNotAdmitted struct{ err error }
 
 func (e continuationNotAdmitted) Error() string { return e.err.Error() }
@@ -119,6 +125,9 @@ func (d *Daemon) admitContinuation(ctx context.Context, seed garden.Seed, contin
 	if reason != "" {
 		refusal := protocol.Refuse(protocol.RefusalWrongState, "%s", reason)
 		if !continuation.ResumeAvailable && continuation.ResumeCheckFailed {
+			if continuation.DirectoryState == directoryUnavailable {
+				return admittedContinuation{}, continuationDirectoryUnchecked{err: refusal}
+			}
 			return admittedContinuation{}, refusal
 		}
 		return admittedContinuation{}, blockedResume(refusal)
