@@ -10,6 +10,7 @@ import (
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -328,7 +329,9 @@ func TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart(t *testing.T) 
 			home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 			outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 			pair := testworld.PrepareOutpostPair(t, home, outpost)
+			views := outpost.PauseEvery(pausepoint.OutpostViewsSending)
 			pair.Start()
+			sendViews := views.Take()
 			awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
 			source := home.Spawn(pair.App, fakeagent.Claude, outpost.Path("source"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
 			outpost.LaunchedCarrying(pair.App.Terminal(source))
@@ -354,6 +357,7 @@ func TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart(t *testing.T) 
 			}
 			home.Stop()
 			pair.Disconnect()
+			sendViews()
 			home.Start()
 			pair.App = home.App()
 			retry := home.Launch(testworld.Invocation{Dir: callerDirectory, Args: []string{
@@ -391,7 +395,10 @@ func TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart(t *testing.T) 
 			pair.Reconnect()
 			home.Advance(bridge.ReconnectInterval)
 			outpostStateOnConnect(pair.App, "outpost", protocol.OutpostStateConnected)
+			sendViews = views.Take()
 			boot.Release()
+			retry.AwaitStderr("waiting for claude's first turn")
+			sendViews()
 			completed := retry.Wait()
 			if completed.Code != 0 {
 				t.Fatal(completed)
