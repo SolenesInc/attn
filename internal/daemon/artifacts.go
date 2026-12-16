@@ -522,6 +522,10 @@ func (d *Daemon) homeArtifactRoundTrip(r *http.Request) (*http.Response, func(),
 	if err != nil {
 		return nil, nil, err
 	}
+	return roundTripOverChannel(channel, r)
+}
+
+func roundTripOverChannel(channel ssh.Channel, r *http.Request) (*http.Response, func(), error) {
 	stop := context.AfterFunc(r.Context(), func() { _ = channel.Close() })
 	done := func() {
 		stop()
@@ -531,12 +535,20 @@ func (d *Daemon) homeArtifactRoundTrip(r *http.Request) (*http.Response, func(),
 		done()
 		return nil, nil, err
 	}
-	answer, err := http.ReadResponse(bufio.NewReader(channel), r)
+	reader := bufio.NewReader(channel)
+	answer, err := http.ReadResponse(reader, r)
+	for err == nil && isInterim(answer.StatusCode) {
+		answer, err = http.ReadResponse(reader, r)
+	}
 	if err != nil {
 		done()
 		return nil, nil, err
 	}
 	return answer, done, nil
+}
+
+func isInterim(status int) bool {
+	return status >= 100 && status < 200 && status != http.StatusSwitchingProtocols
 }
 
 func (d *Daemon) relayArtifactToHome(w http.ResponseWriter, r *http.Request) {
@@ -548,6 +560,10 @@ func (d *Daemon) relayArtifactToHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
+	relayAnswer(w, answer)
+}
+
+func relayAnswer(w http.ResponseWriter, answer *http.Response) {
 	defer answer.Body.Close()
 	for key, values := range answer.Header {
 		w.Header()[key] = values

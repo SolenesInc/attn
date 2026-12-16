@@ -409,35 +409,43 @@ func (d *Daemon) acceptBrout(listener net.Listener) {
 			}
 			return
 		}
-		if d.enrollmentStatus().IsHome() {
-			d.serveBrout(conn, "")
-			continue
-		}
-		if !d.life.Go("broutForward", func() { d.forwardBrout(conn.(*net.TCPConn)) }) {
-			_ = conn.Close()
-		}
+		d.serveBrout(conn, http.HandlerFunc(d.answerBroutEndpoint))
 	}
 }
 
-func (d *Daemon) forwardBrout(local *net.TCPConn) {
-	status := d.enrollmentStatus()
-	home, name, err := d.homeConn(status)
-	if err == nil {
-		var channel ssh.Channel
-		var requests <-chan *ssh.Request
-		channel, requests, err = home.Open(d.life.Context(), bridgeBrout, nil)
-		if err == nil {
-			goTransport(func() { ssh.DiscardRequests(requests) })
-			splice(home.Context(), local, channel)
-			return
-		}
-		if refused, ok := errors.AsType[*bridge.CallRejected](err); ok {
-			err = fmt.Errorf("%s refused brout's API: %s", name, refused.Reason)
-		} else {
-			err = d.homeUnreachable(name)
-		}
+func (d *Daemon) answerBroutEndpoint(w http.ResponseWriter, r *http.Request) {
+	if d.enrollmentStatus().IsHome() {
+		d.answerBrout(w, r)
+		return
 	}
-	d.serveBrout(local, err.Error())
+	d.forwardBrout(w, r)
+}
+
+func (d *Daemon) forwardBrout(w http.ResponseWriter, r *http.Request) {
+	home, name, err := d.homeConn(d.enrollmentStatus())
+	if err != nil {
+		writeBroutUnavailable(w, err.Error())
+		return
+	}
+	channel, requests, err := home.Open(r.Context(), bridgeBrout, nil)
+	if refused, ok := errors.AsType[*bridge.CallRejected](err); ok {
+		writeBroutUnavailable(w, fmt.Sprintf("%s refused brout's API: %s", name, refused.Reason))
+		return
+	}
+	if err != nil {
+		writeBroutUnavailable(w, d.homeUnreachable(name).Error())
+		return
+	}
+	goTransport(func() { ssh.DiscardRequests(requests) })
+	out := r.Clone(r.Context())
+	out.RequestURI = ""
+	answer, done, err := roundTripOverChannel(channel, out)
+	if err != nil {
+		writeBroutUnavailable(w, fmt.Sprintf("lost %s during this call; it may have run", name))
+		return
+	}
+	defer done()
+	relayAnswer(w, answer)
 }
 
 func (d *Daemon) broutBridgeHandler(host string) func(*bridge.Conn, ssh.NewChannel) {
@@ -459,7 +467,7 @@ func (d *Daemon) broutBridgeHandler(host string) func(*bridge.Conn, ssh.NewChann
 				return
 			}
 			goTransport(func() { ssh.DiscardRequests(requests) })
-			d.serveBrout(server, "")
+			d.serveBrout(server, http.HandlerFunc(d.answerBrout))
 			splice(conn.Context(), relay, channel)
 		}) {
 			_ = incoming.Reject(ssh.ResourceShortage, "daemon is stopping")
@@ -491,11 +499,11 @@ func splice(ctx context.Context, a, b halfCloser) {
 	_ = b.Close()
 }
 
-func (d *Daemon) serveBrout(conn net.Conn, unavailable string) {
+func (d *Daemon) serveBrout(conn net.Conn, handler http.Handler) {
 	if !d.life.Go("broutConnection", func() {
 		stop := context.AfterFunc(d.life.Context(), func() { _ = conn.Close() })
 		defer stop()
-		_ = (&http.Server{Handler: d.broutHandler(unavailable)}).Serve(newOneConnListener(conn))
+		_ = (&http.Server{Handler: handler}).Serve(newOneConnListener(conn))
 	}) {
 		_ = conn.Close()
 	}
@@ -525,24 +533,17 @@ func (d *Daemon) broutEndpointState() string {
 	return e.state
 }
 
-func (d *Daemon) broutHandler(unavailable string) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if unavailable != "" {
-			w.Header().Set("Connection", "close")
-			writeBroutUnavailable(w, unavailable)
-			return
+func (d *Daemon) answerBrout(w http.ResponseWriter, r *http.Request) {
+	if !d.broutDecides() {
+		reason := d.broutHomeOff()
+		d.retryFailedBroutLoad()
+		if reason == "" {
+			reason = "this attn home has no routing entry"
 		}
-		if !d.broutDecides() {
-			reason := d.broutHomeOff()
-			d.retryFailedBroutLoad()
-			if reason == "" {
-				reason = "this attn home has no routing entry"
-			}
-			writeBroutUnavailable(w, reason)
-			return
-		}
-		d.broutServer.ServeHTTP(w, r)
-	})
+		writeBroutUnavailable(w, reason)
+		return
+	}
+	d.broutServer.ServeHTTP(w, r)
 }
 
 func writeBroutUnavailable(w http.ResponseWriter, reason string) {
