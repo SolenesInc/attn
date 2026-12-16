@@ -62,6 +62,11 @@ pub struct Tiles {
 }
 
 impl Tiles {
+    /// The scripted tile the keyboard is inside.
+    pub(crate) fn typing_in(&self) -> Option<&str> {
+        self.keyboard.typing_in()
+    }
+
     fn of(&self, place: &TileKey) -> TileState {
         self.tiles.get(place).cloned().unwrap_or_default()
     }
@@ -192,6 +197,7 @@ pub(crate) struct TileDoor<'a> {
     state: &'a TileState,
     scripts: &'a script::Scripts,
     given_version: u64,
+    typing: bool,
 }
 
 impl TileDoor<'_> {
@@ -529,6 +535,7 @@ pub(crate) fn body(
                 t.dark,
                 reduced_motion,
             ),
+            typing: tiles.typing_in() == Some(tile),
         },
         room: room(),
     };

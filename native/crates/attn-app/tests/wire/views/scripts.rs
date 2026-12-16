@@ -942,6 +942,11 @@ fn alt(text: &str) -> rune::KeyEvent {
 fn the_tile_holding_the_keyboard_hears_typed_composed_option_and_pasted_text() {
     let mut world = start();
     show(&mut world, scripted(DRAFT, two_cards()));
+    world.settle();
+    assert!(
+        input_method_on(&world),
+        "dead keys compose only with the input method on"
+    );
     typed(&mut world, "Hi ");
     for composed in ["'", "é", "ã", "ç"] {
         world.gesture(|app| app.runtime.ime(rune::Ime::Commit(composed.into())));
@@ -984,4 +989,19 @@ fn text_stays_out_of_the_tile_after_escape() {
         "text reached the tile after Escape: {:#?}",
         shown(&world)
     );
+    assert!(
+        !input_method_on(&world),
+        "the input method stayed on after Escape"
+    );
+
+    press(&mut world, Key::Enter);
+    world.settle();
+    assert!(
+        input_method_on(&world),
+        "↩ back into the tile left the input method off"
+    );
+}
+
+fn input_method_on(world: &World) -> bool {
+    world.runtime().ime_area.is_some()
 }

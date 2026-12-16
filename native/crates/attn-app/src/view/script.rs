@@ -71,14 +71,20 @@ pub(super) fn tile(part: &ViewPart, doors: &Doors<'_>) -> El {
         reduced_motion: doors.room.reduced_motion,
     };
     let version = doors.tile.given_version;
-    (doors.tile.scripts.draw(
+    let drawn = (doors.tile.scripts.draw(
         doors.tile.place,
         &doors.tile.place.tile,
         script,
         version,
         given,
     ))
-    .on_key_preview(leave)
+    .on_key_preview(leave);
+    let hears_text =
+        || (doors.tile.scripts.keys(doors.tile.place).iter()).any(attn_tile::TileKeys::hear_text);
+    match doors.tile.typing && hears_text() {
+        true => drawn.ime_cursor(),
+        false => drawn,
+    }
 }
 
 fn leave(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -128,6 +134,12 @@ fn hand_keyboard(state: &mut State, shown: &HashSet<TileKey>, tx: &mut Tx) {
     } else if !keyboard.focus_asked {
         tx.focus(key(tile), false);
         keyboard.focus_asked = true;
+    }
+}
+
+impl Keyboard {
+    pub(super) fn typing_in(&self) -> Option<&str> {
+        self.holder.as_deref().filter(|_| self.inside)
     }
 }
 

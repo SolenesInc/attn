@@ -147,6 +147,11 @@ impl TileKeys {
         }
     }
 
+    /// Whether these keys hear text, through `onText`.
+    pub fn hear_text(&self) -> bool {
+        self.text.is_some()
+    }
+
     /// Runs `onText` with `text`: typed, composed by an input method, or pasted. Whether these
     /// keys hear text.
     pub fn text<S: 'static>(&self, s: &mut S, text: &str, paste: bool, tx: &mut Tx) -> bool {

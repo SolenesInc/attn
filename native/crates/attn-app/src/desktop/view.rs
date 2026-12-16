@@ -178,6 +178,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                     (
                         state.views.revision,
                         state.views.scripts.revision(),
+                        state.views.typing_in().map(str::to_owned),
                         reduced,
                     ),
                     crate::view::ticks(&facts.tile_contents, state.window.now_ms),
