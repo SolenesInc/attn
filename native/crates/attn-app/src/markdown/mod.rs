@@ -155,6 +155,10 @@ pub(crate) fn body(
         ids: kept.ids.clone(),
         placed: Vec::new(),
         notebook_root,
+        tile: Some(attn_client::TileKey {
+            desktop: content.desktop_id.clone(),
+            tile: tile.to_owned(),
+        }),
     };
     let read_source = |source: &str, part: Option<usize>, marking: Marking| {
         let pictures = pictures.of(host);
@@ -257,6 +261,7 @@ pub(crate) fn still(
                 ids: ids.clone(),
                 placed: Vec::new(),
                 notebook_root: None,
+                tile: None,
             },
             pictures.of(host),
             annotating::Kept::default(),

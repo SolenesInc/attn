@@ -904,6 +904,7 @@ pub(crate) fn document(state: &State, ask: &Ask) -> links::Document {
         ids: state.readings.ids.clone(),
         placed: placed_files(&machines, ask),
         notebook_root: None,
+        tile: None,
     }
 }
 

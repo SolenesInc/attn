@@ -201,6 +201,7 @@ impl TileRow {
             "browser" => "WEB",
             "notebook" => "NOTE",
             crate::machines::KIND => "MACH",
+            crate::artifact::tile::KIND => "ART",
             _ => "TILE",
         }
     }
@@ -219,6 +220,7 @@ pub fn tile_icon(kind: &str) -> &'static rune::Icon {
         "markdown" => &attn_ui::icon::MARKDOWN,
         "browser" => &attn_ui::icon::BROWSER,
         crate::machines::KIND => &attn_ui::icon::MACHINES,
+        crate::artifact::tile::KIND => &attn_ui::icon::ARTIFACT,
         _ => &attn_ui::icon::NOTEBOOK,
     }
 }
@@ -264,6 +266,7 @@ pub(crate) fn tile_title_with_draft(
     draft_title: Option<&str>,
     seeds: &[std::sync::Arc<attn_protocol::Seed>],
     garden: Option<&crate::garden::Garden>,
+    artifacts: Option<&crate::artifact::feeds::Feeds>,
 ) -> String {
     if let Some(view) = crate::BuiltInView::shown_by(kind, Some(params)) {
         return view.title().to_owned();
@@ -289,6 +292,7 @@ pub(crate) fn tile_title_with_draft(
         "seed" => "seed".into(),
         "browser" if !params.is_empty() => web_site(params),
         crate::machines::KIND => "Machines".into(),
+        crate::artifact::tile::KIND => crate::artifact::tile::title(artifacts, params),
         "notebook" => crate::notebook::Params::parse(params)
             .path
             .map_or_else(|| "Editor".into(), |path| basename(&path)),
@@ -682,6 +686,7 @@ pub fn desktop_lines(
     facts: &Facts,
     garden: Option<&crate::garden::Garden>,
     notebook: Option<&crate::notebook::Notebook>,
+    artifacts: Option<&crate::artifact::feeds::Feeds>,
     home: bool,
     on_screen: &[String],
     crew_entries: &[super::crew::DesktopEntry],
@@ -754,6 +759,7 @@ pub fn desktop_lines(
                             notebook.and_then(|n| n.tile_document_title(&leaf.id)),
                             facts.garden.of(&facts.profiles.selected),
                             garden,
+                            artifacts,
                         ),
                         selected: shown && leaf.id == desktop.active_pane_id,
                         id: leaf.id.clone(),

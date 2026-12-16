@@ -516,7 +516,11 @@ pub(crate) fn follow_title(state: &mut State, tx: &mut Tx) {
                     &state.facts.harnesses,
                     &state.facts.tile_contents,
                     crate::garden::seeds(state),
-                    (Some(&state.window.garden), Some(&state.notebook)),
+                    (
+                        Some(&state.window.garden),
+                        Some(&state.notebook),
+                        Some(&state.window.artifacts.feeds),
+                    ),
                     leaf,
                 )),
                 Node::Split(_) => None,

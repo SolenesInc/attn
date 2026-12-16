@@ -1505,9 +1505,15 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
                 let in_tile = crate::markdown::links::wants_browser_tile(tx);
                 crate::markdown::links::open_external(state, &url, in_tile, tx)
             }
-            Some(crate::markdown::links::Target::Artifact { id, state: at }) => {
-                crate::artifact::open(state, id, at, true, tx)
-            }
+            Some(crate::markdown::links::Target::Artifact {
+                id: artifact,
+                state: at,
+            }) => match tile_desktop(state, &id).filter(|_| !tx.mods().cmd) {
+                Some((desktop, tile)) => {
+                    crate::artifact::tile::open_beside(state, desktop, Some(tile), artifact, at, tx)
+                }
+                None => crate::artifact::open(state, artifact, at, true, tx),
+            },
             Some(crate::markdown::links::Target::Local(abs)) => {
                 let session = agent::of(state, &id).map(|s| s.id.clone());
                 let machines = crate::machine::Machines::of(&state.facts);
@@ -1565,6 +1571,14 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
     }
 }
 
+fn tile_desktop(state: &State, id: &SurfaceId) -> Option<(String, String)> {
+    let SurfaceId::Tile(tile) = id else {
+        return None;
+    };
+    let (_, desktop) = state.notebook.tile_owners.get(tile)?;
+    Some((desktop.clone(), tile.clone()))
+}
+
 pub(crate) fn follow_document_link(
     state: &mut State,
     document: &crate::markdown::links::Document,
@@ -1618,6 +1632,7 @@ pub(crate) fn document_of_editor(
         ids: state.readings.ids.clone(),
         placed: Vec::new(),
         notebook_root: on_notebook.then_some(root),
+        tile: None,
     };
     Some((doc, surface.pinned))
 }

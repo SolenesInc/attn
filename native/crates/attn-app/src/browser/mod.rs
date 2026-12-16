@@ -20,7 +20,7 @@ pub use host::{
     Proposal, Proposed, Tab, claims_key, forget_tab, hear, hosts_pages, page_alert,
     page_alert_in_tab, page_edit, quit, set_shown_tab, use_host,
 };
-pub(crate) use view::{address_input, page_area, page_slot};
+pub(crate) use view::{address_input, page_area, page_key, page_slot};
 
 use crate::State;
 use crate::desktop::layout::{LeafKind, Node};
@@ -66,7 +66,13 @@ struct Wanted {
     of: Arc<Vec<Desktop>>,
     profile: String,
     loaded: (Option<String>, Option<String>),
-    tiles: Vec<(TileKey, String)>,
+    tiles: Vec<(TileKey, Holds)>,
+}
+
+#[derive(Clone, PartialEq)]
+enum Holds {
+    Web(String),
+    Artifact(String),
 }
 
 struct Page {
@@ -151,7 +157,7 @@ impl Browsers {
     }
 }
 
-fn wanted(state: &mut State) -> Vec<(TileKey, String)> {
+fn wanted(state: &mut State) -> Vec<(TileKey, String, bool)> {
     if state.window.tile.is_some() {
         return Vec::new();
     }
@@ -169,14 +175,16 @@ fn wanted(state: &mut State) -> Vec<(TileKey, String)> {
         memo.profile.clone_from(&facts.profiles.selected);
         memo.loaded = (current.map(str::to_owned), previous.map(str::to_owned));
     }
-    memo.tiles.clone()
+    (state.browser.wanted.tiles.iter())
+        .filter_map(|(key, holds)| match holds {
+            Holds::Web(url) => Some((key.clone(), url.clone(), false)),
+            Holds::Artifact(link) => crate::artifact::tile::page_url(state, key, link)
+                .map(|url| (key.clone(), url, true)),
+        })
+        .collect()
 }
 
-fn tiles_of(
-    facts: &Facts,
-    current: Option<&str>,
-    previous: Option<&str>,
-) -> Vec<(TileKey, String)> {
+fn tiles_of(facts: &Facts, current: Option<&str>, previous: Option<&str>) -> Vec<(TileKey, Holds)> {
     facts
         .desktops
         .iter()
@@ -190,19 +198,29 @@ fn tiles_of(
             tree.leaves()
                 .into_iter()
                 .filter(|leaf| loaded || leaf.window.is_some())
-                .filter_map(|leaf| match &leaf.kind {
-                    LeafKind::Tile { kind, params, .. } if kind == KIND => Some((
-                        TileKey {
-                            desktop: desktop.id.clone(),
-                            tile: leaf.id.clone(),
-                        },
-                        params.clone().unwrap_or_default(),
-                    )),
-                    _ => None,
+                .filter_map(|leaf| {
+                    let LeafKind::Tile {
+                        kind,
+                        params: Some(params),
+                        ..
+                    } = &leaf.kind
+                    else {
+                        return None;
+                    };
+                    let holds = match kind.as_str() {
+                        _ if params.is_empty() => return None,
+                        KIND => Holds::Web(params.clone()),
+                        crate::artifact::tile::KIND => Holds::Artifact(params.clone()),
+                        _ => return None,
+                    };
+                    let key = TileKey {
+                        desktop: desktop.id.clone(),
+                        tile: leaf.id.clone(),
+                    };
+                    Some((key, holds))
                 })
                 .collect()
         })
-        .filter(|(_, url)| !url.is_empty())
         .collect()
 }
 
@@ -238,17 +256,19 @@ fn keep_pages(state: &mut State, now: f64) -> bool {
         .browser
         .pages
         .keys()
-        .filter(|key| !wanted.iter().any(|(w, _)| w == *key))
+        .filter(|key| !wanted.iter().any(|(w, _, _)| w == *key))
         .cloned()
         .collect();
     for key in gone {
         close_page(state, &key);
         changed = true;
     }
-    for (key, url) in wanted {
+    for (key, url, artifact) in wanted {
         let Some(page) = state.browser.pages.get_mut(&key) else {
             open_page(state, &key, &url, now);
-            addressed.push((key, url));
+            if !artifact {
+                addressed.push((key, url));
+            }
             changed = true;
             continue;
         };
@@ -264,7 +284,9 @@ fn keep_pages(state: &mut State, now: f64) -> bool {
         if echo.is_none() && page.url != url {
             host::with_host(|h| h.navigate(&PageId::Tile(key.clone()), &url));
             page.url = url.clone();
-            addressed.push((key, url));
+            if !artifact {
+                addressed.push((key, url));
+            }
             changed = true;
         }
     }
@@ -406,6 +428,17 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             Heard::Located {
                 page: PageId::Tile(page),
                 url,
+            } if holds_artifact(state, &page) => {
+                crate::artifact::located(state, &PageId::Tile(page.clone()), &url);
+                follow_artifact_page(state, &page);
+                to_artifact_window(state, &page, move |state, page, _| {
+                    crate::artifact::located(state, page, &url);
+                });
+                changed = true;
+            }
+            Heard::Located {
+                page: PageId::Tile(page),
+                url,
             } => changed |= located(state, page, url, tx),
             Heard::Located {
                 page: PageId::Asks,
@@ -417,14 +450,36 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             }
             Heard::Served { page, url, version } => {
                 let took = crate::artifact::served(state, &page, &url, version);
-                if let (PageId::Asks, Some(id)) = (&page, took) {
-                    crate::asks::panel::saw(state, id, version);
+                match (&page, took) {
+                    (PageId::Asks, Some(id)) => crate::asks::panel::saw(state, id, version),
+                    (PageId::Asks, None) => {}
+                    (PageId::Tile(key), _) => {
+                        follow_artifact_page(state, key);
+                        to_artifact_window(state, key, move |state, page, _| {
+                            crate::artifact::served(state, page, &url, version);
+                        });
+                    }
                 }
                 follow_asks_page(state);
                 changed = true;
             }
+            Heard::Picked {
+                page: PageId::Tile(key),
+                pick,
+            } if popped_out(state, &key) => {
+                to_artifact_window(state, &key, move |state, page, tx| {
+                    crate::artifact::comments::picked(state, page, pick, tx);
+                });
+            }
             Heard::Picked { page, pick } => {
                 changed |= crate::artifact::comments::picked(state, &page, pick, tx)
+            }
+            Heard::PickLayerLoaded {
+                page: PageId::Tile(key),
+            } if popped_out(state, &key) => {
+                to_artifact_window(state, &key, |state, page, _| {
+                    crate::artifact::comments::layer_loaded(state, page);
+                });
             }
             Heard::PickLayerLoaded { page } => {
                 crate::artifact::comments::layer_loaded(state, &page)
@@ -463,7 +518,15 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 page: PageId::Asks,
                 url,
             } => open_external(state, &url, tx),
+            Heard::OpenTab {
+                page: PageId::Tile(page),
+                url,
+            } if holds_artifact(state, &page) => open_external(state, &url, tx),
             Heard::OpenTab { page, url } => host::with_host(|h| h.open_tab(&page, Tab::at(&url))),
+            Heard::Tabs {
+                page: PageId::Tile(page),
+                ..
+            } if holds_artifact(state, &page) => {}
             Heard::Tabs {
                 page: PageId::Tile(page),
                 tabs,
@@ -475,6 +538,34 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
         }
     }
     changed
+}
+
+fn holds_artifact(state: &State, page: &TileKey) -> bool {
+    crate::artifact::shown(state, &PageId::Tile(page.clone())).is_some()
+}
+
+fn follow_artifact_page(state: &mut State, page: &TileKey) {
+    let shown = crate::artifact::shown(state, &PageId::Tile(page.clone())).map(|s| s.url());
+    if let (Some(known), Some(url)) = (state.browser.pages.get_mut(page), shown) {
+        known.url.clone_from(&url);
+        known.stored = url;
+    }
+}
+
+fn to_artifact_window(
+    state: &State,
+    page: &TileKey,
+    heard: impl FnOnce(&mut State, &PageId, &mut Tx) + Send + 'static,
+) {
+    if !popped_out(state, page) {
+        return;
+    }
+    let shown = PageId::Tile(page.clone());
+    state.window.desk.windows.to_window(
+        &page.desktop,
+        &page.tile,
+        Box::new(move |state: &mut State, tx: &mut Tx| heard(state, &shown, tx)),
+    );
 }
 
 fn open_external(state: &mut State, url: &str, tx: &mut Tx) {
@@ -1100,7 +1191,7 @@ fn placed(
 
 fn follow_out(state: &mut State, tx: &mut Tx) -> bool {
     let page = crate::desktop::tile_window_leaf(state)
-        .filter(|(desktop, leaf)| is_browser(state, desktop, leaf))
+        .filter(|(desktop, leaf)| has_page(state, desktop, leaf))
         .map(|(desktop, tile)| TileKey { desktop, tile });
     if state.browser.out.as_ref().map(|out| &out.page) != page.as_ref() {
         if let Some(gone) = state.browser.out.take()
@@ -1154,14 +1245,15 @@ fn report_out(state: &mut State, page: TileKey, tx: &mut Tx) {
     });
 }
 
-fn is_browser(state: &State, desktop: &str, leaf: &str) -> bool {
+fn has_page(state: &State, desktop: &str, leaf: &str) -> bool {
     let page = TileKey {
         desktop: desktop.to_owned(),
         tile: leaf.to_owned(),
     };
     leaf_of(state, &page).is_some_and(|leaf| match leaf.kind {
         LeafKind::Tile { kind, params, .. } => {
-            kind == KIND && params.is_some_and(|p| !p.is_empty())
+            (kind == KIND || kind == crate::artifact::tile::KIND)
+                && params.is_some_and(|p| !p.is_empty())
         }
         _ => false,
     })
@@ -1787,11 +1879,15 @@ fn focus_address_field(state: &mut State, page: &TileKey, tx: &mut Tx) {
 }
 
 fn has_tile(state: &State, page: &TileKey) -> bool {
-    leaf_of(state, page)
-        .is_some_and(|leaf| matches!(leaf.kind, LeafKind::Tile { kind, .. } if kind == KIND))
+    has_tile_of(state, page, KIND)
 }
 
-fn show_page(state: &mut State, page: &TileKey, tx: &mut Tx) {
+pub(crate) fn has_tile_of(state: &State, page: &TileKey, kind: &str) -> bool {
+    leaf_of(state, page)
+        .is_some_and(|leaf| matches!(leaf.kind, LeafKind::Tile { kind: k, .. } if k == kind))
+}
+
+pub(crate) fn show_page(state: &mut State, page: &TileKey, tx: &mut Tx) {
     if popped_out(state, page) {
         state
             .window

@@ -417,6 +417,10 @@ pub(crate) fn body(
         ids: Default::default(),
         placed: Vec::new(),
         notebook_root: None,
+        tile: Some(attn_client::TileKey {
+            desktop: content.message.desktop_id.clone(),
+            tile: tile.to_owned(),
+        }),
     };
     let place = TileKey {
         desktop: content.message.desktop_id.clone(),

@@ -1,0 +1,448 @@
+//! An artifact opens in a desktop tile beside the terminal, document or seed that linked it.
+
+use attn_app::Action;
+use attn_app::browser::{Heard, PageId, Pick, PickLayer};
+use attn_client::TileKey;
+use attn_protocol::DesktopTileContentMessage;
+use attn_testkit::tree::{pane, row, tile};
+use attn_testkit::{ArtifactReceiver, Daemon, Target, World};
+use serde_json::{Value, json};
+
+use super::browser::{
+    Asked, Engine, daemon_of, docks, initial_state, lay_out, link_click, page_says, press, rest,
+    start_on,
+};
+use super::terminal::output_frame_to;
+
+const DESKTOP: &str = "work/desktop_1";
+const ID: &str = "art-m0qake";
+const NAME: &str = "layouts";
+const LINK: &str = "attn://artifact/art-m0qake#b";
+const TILE: &str = "tile-artifact-art-m0qake";
+const RECEIVER: &str = "Lay out the launcher";
+/// A terminal line with the artifact's link in state b at column 4 and in state c at column 37.
+const PRINTED: &[u8] = b"see attn://artifact/art-m0qake#b and attn://artifact/art-m0qake#c\r\n";
+const AT_B: u16 = 10;
+const AT_C: u16 = 45;
+
+fn artifact_tile(link: &str) -> Value {
+    let mut artifact = tile(TILE, "artifact");
+    artifact["tile_params"] = json!(link);
+    artifact
+}
+
+fn page_id() -> PageId {
+    PageId::Tile(TileKey {
+        desktop: DESKTOP.into(),
+        tile: TILE.into(),
+    })
+}
+
+/// The key of the artifact tile's element `name`.
+fn key(name: &str) -> String {
+    format!("tile.{TILE}.artifact.{name}.{DESKTOP}")
+}
+
+fn page(path: &str) -> String {
+    format!("attn-artifact://{ID}/{path}")
+}
+
+/// A daemon whose desktop is laid out as `tree`, serving version 1 of artifact `ID`.
+fn serving(tree: Value) -> Daemon {
+    let daemon = daemon_of(initial_state(tree, &[]));
+    docks(&daemon);
+    daemon.name_artifact(ID, NAME);
+    daemon.publish_artifact(ID, 1);
+    daemon
+}
+
+/// The addresses the tile's page was asked to load, by opening or navigating.
+fn loads(engine: &Engine, page: &PageId) -> Vec<Asked> {
+    (engine.of(page).into_iter())
+        .filter(|asked| matches!(asked, Asked::Open(_) | Asked::Navigate(_) | Asked::Close))
+        .collect()
+}
+
+fn shows(world: &World, key: &str) -> bool {
+    world.screen().find(Target::key(key)).is_some()
+}
+
+fn said(world: &World, key: &str) -> Option<String> {
+    world.screen().find(Target::key(key)).and_then(|n| n.name)
+}
+
+fn served(world: &mut World, page: PageId, path: &str, version: u32) {
+    page_says(
+        world,
+        Heard::Served {
+            page,
+            url: self::page(path),
+            version,
+        },
+    );
+}
+
+fn docked(world: &World) -> Vec<Value> {
+    world.daemon.sent_of("desktop_dock_tile")
+}
+
+fn assert_docked_beside(world: &mut World, anchor: &str) {
+    let docked = docked(world);
+    assert_eq!(docked.len(), 1, "{docked:?}");
+    assert_eq!(docked[0]["desktop_id"], DESKTOP);
+    assert_eq!(docked[0]["tile_id"], TILE);
+    assert_eq!(docked[0]["tile_kind"], "artifact");
+    assert_eq!(docked[0]["tile_params"], LINK);
+    assert_eq!(docked[0]["anchor_id"], anchor);
+    assert_eq!(docked[0]["edge"], "right");
+    assert_eq!(
+        world
+            .daemon
+            .sent_of("desktop_show_leaf")
+            .last()
+            .map(|r| r["leaf_id"].clone()),
+        Some(json!(TILE))
+    );
+    assert!(world.opened_links().is_empty(), "no system browser");
+}
+
+#[test]
+fn a_command_click_on_an_artifact_link_in_a_terminal_docks_its_tile_to_the_right_and_a_second_one_shows_it_in_its_state()
+ {
+    let (mut world, engine) = start_on(serving(row(vec![pane("a")])));
+    world.daemon.emit_frame(output_frame_to("r-a", 1, PRINTED));
+    world.settle();
+
+    link_click(&mut world, AT_B, false);
+    assert_docked_beside(&mut world, "a");
+    lay_out(&mut world, row(vec![pane("a"), artifact_tile(LINK)]), 2);
+    assert_eq!(loads(&engine, &page_id()), [Asked::Open(page("#b"))]);
+    assert!(
+        engine.shown_of(&page_id()).is_some(),
+        "the page shows in its tile"
+    );
+    world.settle_until("the app hears the artifact's versions", |w| {
+        w.daemon.artifact_streams(ID) == 1
+    });
+    let row_key = format!("sidebar.tile.{DESKTOP}.{TILE}");
+    world.settle_until("the sidebar row names the artifact", |w| {
+        crate::wire::drawn_words(w, &row_key).is_some_and(|words| words.contains(NAME))
+    });
+    served(&mut world, page_id(), "#b", 1);
+
+    link_click(&mut world, AT_C, false);
+    assert_eq!(docked(&world).len(), 1, "one tile per artifact");
+    let updated = world.daemon.sent_of("desktop_update_tile");
+    assert_eq!(updated.len(), 1, "{updated:?}");
+    assert_eq!(updated[0]["tile_id"], TILE);
+    assert_eq!(updated[0]["tile_params"], "attn://artifact/art-m0qake#c");
+    assert_eq!(world.daemon.sent_of("desktop_show_leaf").len(), 2);
+    assert_eq!(
+        loads(&engine, &page_id()),
+        [Asked::Open(page("#b")), Asked::Navigate(page("#c"))],
+        "the tile goes to the state the link names at the latest version"
+    );
+    lay_out(
+        &mut world,
+        row(vec![
+            pane("a"),
+            artifact_tile("attn://artifact/art-m0qake#c"),
+        ]),
+        3,
+    );
+    assert_eq!(
+        loads(&engine, &page_id()).len(),
+        2,
+        "the stored link loads nothing more"
+    );
+
+    press(&mut world, Action::DesktopOverview);
+    world.settle();
+    let card = format!("overview.miniature.{TILE}");
+    assert!(
+        crate::wire::drawn_words(&world, &card).is_some_and(|words| words.contains(NAME)),
+        "the overview's card names the artifact: {:?}",
+        crate::wire::drawn_words(&world, &card)
+    );
+    world.gesture(|app| app.press("Escape"));
+    rest(&mut world);
+}
+
+#[test]
+fn without_a_web_engine_an_artifact_tile_offers_the_artifact_in_the_default_browser() {
+    let mut world = World::start_sized(
+        serving(row(vec![pane("a"), artifact_tile(LINK)])),
+        (1600.0, 900.0),
+    );
+    world.open_desktop();
+    assert_eq!(
+        said(&world, &key("elsewhere")).as_deref(),
+        Some("Artifacts open in your browser on this platform")
+    );
+    world.gesture(|app| app.click(Target::key(key("open-in-browser"))));
+    world.settle();
+    let port = world.daemon.address().port();
+    assert_eq!(
+        world.opened_links(),
+        [format!("http://attn.{ID}.localhost:{port}/#b")]
+    );
+    rest(&mut world);
+}
+
+/// The app with a web engine on a desktop holding an agent beside the artifact's tile at
+/// `LINK`, beside an ask that links it too, which asks whose comments the agent receives.
+fn start_beside_an_ask() -> (World, Engine) {
+    let mut state = initial_state(row(vec![pane("a"), artifact_tile(LINK)]), &[]);
+    state.asks = Some(vec![super::asks::ask(
+        "a-page",
+        "s-a",
+        "Pick a layout",
+        5,
+        vec![super::asks::prose(&format!("See [the layouts]({LINK})."))],
+    )]);
+    let daemon = daemon_of(state);
+    daemon.name_artifact(ID, NAME);
+    daemon.publish_artifact(ID, 1);
+    daemon.artifact_receiver(ID, ArtifactReceiver::To(RECEIVER));
+    let (mut world, engine) = start_on(daemon);
+    world.settle_until("the app hears the artifact", |w| {
+        w.daemon.artifact_streams(ID) == 1
+    });
+    (world, engine)
+}
+
+fn chip() -> Pick {
+    Pick {
+        text: "oma ×3".into(),
+        path: "div.as > span.mchips > span.mchip".into(),
+        rect: [694, 380, 54, 18],
+        window: [1100, 813],
+    }
+}
+
+fn picks(engine: &Engine, page: &PageId) -> Vec<PickLayer> {
+    (engine.of(page).into_iter())
+        .filter_map(|asked| match asked {
+            Asked::Pick(layer) => Some(layer),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_artifact_tile_and_a_panel_tab_of_one_artifact_each_offer_its_new_version_from_one_stream_and_the_tile_sends_comments_with_their_version()
+ {
+    let (mut world, engine) = start_beside_an_ask();
+    assert_eq!(loads(&engine, &page_id()), [Asked::Open(page("#b"))]);
+    served(&mut world, page_id(), "#b", 1);
+
+    super::asks::open_sheet(&mut world);
+    world.gesture(|app| app.click(Target::key(LINK)));
+    world.settle();
+    assert_eq!(loads(&engine, &PageId::Asks), [Asked::Open(page("#b"))]);
+    served(&mut world, PageId::Asks, "#b", 1);
+    assert_eq!(world.daemon.artifact_streams(ID), 1, "one stream for both");
+
+    world.daemon.publish_artifact(ID, 2);
+    world.settle_until("the panel offers version 2", |w| {
+        shows(w, "asks.panel.artifact.load")
+    });
+    assert_eq!(
+        said(&world, "asks.panel.artifact.said").as_deref(),
+        Some("Version 1")
+    );
+    world.gesture(|app| app.press("Escape"));
+    world.settle_until("the tile offers version 2", |w| shows(w, &key("load")));
+    assert_eq!(said(&world, &key("said")).as_deref(), Some("Version 1"));
+    assert_eq!(
+        said(&world, &key("receiver")).as_deref(),
+        Some("Comments go to Lay out the launcher")
+    );
+    world.gesture(|app| app.click(Target::key(key("load"))));
+    world.settle();
+    assert_eq!(
+        loads(&engine, &page_id()).last(),
+        Some(&Asked::Navigate(page("v/2#b")))
+    );
+    served(&mut world, page_id(), "v/2#b", 2);
+    assert!(!shows(&world, &key("load")), "nothing newer to offer");
+    assert!(
+        !(loads(&engine, &PageId::Asks).iter()).any(|asked| matches!(asked, Asked::Navigate(_))),
+        "the panel tab kept the version it showed"
+    );
+
+    world.gesture(|app| app.click(Target::key(key("comment"))));
+    world.settle();
+    assert_eq!(picks(&engine, &page_id()).last(), Some(&PickLayer::Armed));
+    page_says(
+        &mut world,
+        Heard::Picked {
+            page: page_id(),
+            pick: chip(),
+        },
+    );
+    world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key),
+        Some(key("comment.words"))
+    );
+    world.gesture(|app| app.type_text("what is the x3?"));
+    world.gesture(|app| app.click(Target::key(key("comment.send"))));
+    world.settle();
+    let sent = world.daemon.sent_of("artifact_comment");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["artifact_id"], ID);
+    assert_eq!(
+        sent[0]["comments"],
+        json!([{"version": 2, "text": "oma ×3", "path": "div.as > span.mchips > span.mchip", "box": {"x": 694, "y": 380, "width": 54, "height": 18}, "words": "what is the x3?"}])
+    );
+    assert!(
+        picks(&engine, &PageId::Asks).is_empty(),
+        "the panel tab's page hears nothing of the tile's comments"
+    );
+    world.daemon.reply_to(
+        &sent[0],
+        json!({"event": "artifact_comment_result", "request_id": sent[0]["request_id"], "success": true}),
+    );
+    world.settle_until("the comments are sent", |w| !shows(w, &key("comment.send")));
+}
+
+#[test]
+fn a_popped_out_artifact_tile_shows_its_version_and_comments_from_its_window() {
+    let mut popped = artifact_tile(LINK);
+    popped["window"] = json!({"x": 10.0, "y": 20.0, "width": 700.0, "height": 500.0});
+    let daemon = serving(row(vec![pane("a"), popped]));
+    daemon.artifact_receiver(ID, ArtifactReceiver::To(RECEIVER));
+    let (mut world, engine) = start_on(daemon);
+    let windows = world.tile_windows();
+    assert_eq!(windows.len(), 1, "{windows:?}");
+    let window = windows[0].key.clone();
+    assert_eq!(loads(&engine, &page_id()), [Asked::Open(page("#b"))]);
+    served(&mut world, page_id(), "#b", 1);
+    world.daemon.publish_artifact(ID, 2);
+    world.settle_until("the tile window offers version 2", |w| {
+        w.tile_screen(&window)
+            .find(Target::key(key("load")))
+            .is_some()
+    });
+    let tile_said = |world: &World, name: &str| {
+        (world.tile_screen(&window).find(Target::key(key(name)))).and_then(|n| n.name)
+    };
+    assert_eq!(tile_said(&world, "said").as_deref(), Some("Version 1"));
+    assert_eq!(
+        tile_said(&world, "receiver").as_deref(),
+        Some("Comments go to Lay out the launcher")
+    );
+
+    world.tile_gesture(&window, |app| app.click(Target::key(key("comment"))));
+    world.settle();
+    assert_eq!(picks(&engine, &page_id()).last(), Some(&PickLayer::Armed));
+    page_says(
+        &mut world,
+        Heard::Picked {
+            page: page_id(),
+            pick: chip(),
+        },
+    );
+    world.settle();
+    assert!(
+        world
+            .tile_screen(&window)
+            .find(Target::key(key("comment.words")))
+            .is_some(),
+        "the words go in the tile window's box"
+    );
+    world.tile_gesture(&window, |app| app.type_text("what is the x3?"));
+    world.tile_gesture(&window, |app| app.click(Target::key(key("comment.send"))));
+    world.settle();
+    let sent = world.daemon.sent_of("artifact_comment");
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0]["comments"][0]["version"], 1);
+    assert_eq!(sent[0]["comments"][0]["words"], "what is the x3?");
+
+    lay_out(&mut world, row(vec![pane("a"), artifact_tile(LINK)]), 2);
+    assert!(!world.tile_windows()[0].shown, "the tile window hid");
+    let shown = (engine.shown_of(&page_id())).expect("the page shows on its desktop again");
+    assert_eq!(shown.window, None);
+    assert_eq!(
+        loads(&engine, &page_id()),
+        [Asked::Open(page("#b"))],
+        "without loading again"
+    );
+    world.settle_until("the tile offers version 2 on the desktop", |w| {
+        shows(w, &key("load"))
+    });
+    rest(&mut world);
+    assert!(world.tile_windows_are_at_rest());
+}
+
+#[test]
+fn an_artifact_link_in_a_markdown_tile_or_a_seed_tile_docks_its_tile_beside_that_tile() {
+    let mut document = tile("m", "markdown");
+    document["tile_params"] = json!({ "path": "/work/a/plan.md" }).to_string().into();
+    let (mut world, engine) = start_on(serving(row(vec![pane("a"), document])));
+    world.daemon.emit(DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: "/work/a/plan.md".into(),
+        content: format!("See [the layouts]({LINK})."),
+        ..DesktopTileContentMessage::new()
+    });
+    world.settle();
+    world.gesture(|app| app.click(Target::key(LINK)));
+    world.settle();
+    assert_docked_beside(&mut world, "m");
+    drop((world, engine));
+
+    let mut seed = super::garden::seed("s-linked1", "a seed with a link");
+    seed.body = format!("See [the layouts]({LINK}).");
+    let mut initial = initial_state(
+        row(vec![
+            pane("a"),
+            json!({"type": "tile", "tile_id": "t", "tile_kind": "seed", "tile_params": "s-linked1"}),
+        ]),
+        &[],
+    );
+    initial.seeds_total = Some(1);
+    initial.seeds = Some(vec![seed.clone()]);
+    let sessions = initial.sessions.clone().unwrap_or_default();
+    let daemon = daemon_of(initial);
+    super::garden::attach_garden_handlers(&daemon, vec![seed], sessions, Vec::new());
+    docks(&daemon);
+    daemon.name_artifact(ID, NAME);
+    daemon.publish_artifact(ID, 1);
+    let (mut world, _engine) = start_on(daemon);
+    world.settle_until("the seed tile shows the link", |w| shows(w, LINK));
+    world.gesture(|app| app.click(Target::key(LINK)));
+    world.settle();
+    assert_docked_beside(&mut world, "t");
+    rest(&mut world);
+}
+
+#[test]
+fn two_artifact_tiles_each_load_their_artifact_and_an_idle_window_commits_nothing() {
+    const OTHER: &str = "art-x2p7rq";
+    let mut other = tile("tile-artifact-art-x2p7rq", "artifact");
+    other["tile_params"] = json!("attn://artifact/art-x2p7rq");
+    let daemon = serving(row(vec![artifact_tile(LINK), other]));
+    daemon.publish_artifact(OTHER, 3);
+    let (mut world, engine) = start_on(daemon);
+    let other_page = PageId::Tile(TileKey {
+        desktop: DESKTOP.into(),
+        tile: "tile-artifact-art-x2p7rq".into(),
+    });
+    assert_eq!(loads(&engine, &page_id()), [Asked::Open(page("#b"))]);
+    assert_eq!(
+        loads(&engine, &other_page),
+        [Asked::Open(format!("attn-artifact://{OTHER}/"))]
+    );
+    world.settle_until("the app hears both artifacts", |w| {
+        w.daemon.artifact_streams(ID) == 1 && w.daemon.artifact_streams(OTHER) == 1
+    });
+    for page in [page_id(), other_page] {
+        assert!(engine.shown_of(&page).is_some(), "{page:?} shows");
+    }
+    served(&mut world, page_id(), "#b", 1);
+    rest(&mut world);
+}

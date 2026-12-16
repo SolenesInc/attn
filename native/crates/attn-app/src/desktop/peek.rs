@@ -474,7 +474,11 @@ fn title(state: &State, open: &Open) -> String {
             Some(super::shelf::title(
                 d,
                 &state.facts,
-                (Some(&state.window.garden), Some(&state.notebook)),
+                (
+                    Some(&state.window.garden),
+                    Some(&state.notebook),
+                    Some(&state.window.artifacts.feeds),
+                ),
                 tree,
                 &open.leaf,
             ))
@@ -722,7 +726,11 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     let title = super::shelf::title(
         desktop,
         &state.facts,
-        (Some(&state.window.garden), Some(&state.notebook)),
+        (
+            Some(&state.window.garden),
+            Some(&state.notebook),
+            Some(&state.window.artifacts.feeds),
+        ),
         tree,
         &open.leaf,
     );

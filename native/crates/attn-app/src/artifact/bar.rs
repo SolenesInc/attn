@@ -8,9 +8,6 @@ use super::feeds::Receiver;
 use crate::State;
 use crate::browser::PageId;
 
-const LOAD_VERSION: &str = "asks.panel.artifact.load";
-const RECEIVER: &str = "asks.panel.artifact.receiver";
-
 pub(crate) fn receiver(state: &State, page: &PageId, t: &Tokens) -> Option<El> {
     let shown = super::shown(state, page)?;
     let feed = state.window.artifacts.feeds.of(&shown.id)?;
@@ -19,7 +16,7 @@ pub(crate) fn receiver(state: &State, page: &PageId, t: &Tokens) -> Option<El> {
         Receiver::Nobody(why) => format!("Nobody receives comments: {why}"),
     };
     let said = attn_ui::system::words(said, attn_ui::system::Type::Body, t.text_secondary);
-    Some(said.key(RECEIVER).min_w(0.0).truncate())
+    Some(said.key(super::key(page, "receiver")).min_w(0.0).truncate())
 }
 
 pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
@@ -35,13 +32,13 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
             .truncate()
     };
     let bar = Inline::joined()
-        .key("asks.panel.artifact.bar")
+        .key(super::key(page, "bar"))
         .w_full()
         .min_h(Size::Regular.height());
     if (state.window.artifacts.feeds.of(&shown.id)).is_some_and(|f| f.withdrawn) {
         let words = "This artifact was withdrawn.".to_owned();
-        let bar = bar.child(said(words, "asks.panel.artifact.withdrawn"));
-        return Some(Block::custom("asks.panel.artifact.block", bar));
+        let bar = bar.child(said(words, &super::key(page, "withdrawn")));
+        return Some(Block::custom(super::key(page, "block"), bar));
     }
     let newer = super::offered(state, page)
         .zip(shown.pinned)
@@ -61,7 +58,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                     }
                 })
                 .build(t)
-                .key(LOAD_VERSION);
+                .key(super::key(page, "load"));
             (words, El::from(button))
         });
     let receiver = receiver(state, page, t).filter(|_| !comments::on(state, page));
@@ -82,7 +79,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                     }
                 })
                 .build(t)
-                .key(comments::COMMENT),
+                .key(super::key(page, "comment")),
         )
     });
     if newer.is_none() && comment.is_none() {
@@ -90,9 +87,9 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
     }
     let (words, load) = newer.unzip();
     let bar = bar
-        .child(said(words.unwrap_or_default(), "asks.panel.artifact.said"))
+        .child(said(words.unwrap_or_default(), &super::key(page, "said")))
         .children(load)
         .children(receiver)
         .children(comment);
-    Some(Block::custom("asks.panel.artifact.block", bar))
+    Some(Block::custom(super::key(page, "block"), bar))
 }

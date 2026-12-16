@@ -69,6 +69,12 @@ outline!(
     "1.4",
     r#"<rect x="2" y="2.5" width="12" height="4.5" rx="1.2"/><rect x="2" y="9" width="12" height="4.5" rx="1.2"/><path d="M4.6 4.75h.01M4.6 11.25h.01"/>"#
 );
+outline!(
+    ARTIFACT,
+    16.0,
+    "1.4",
+    r#"<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M8 5.4l.8 1.8 1.8.8-1.8.8L8 10.6l-.8-1.8L5.4 8l1.8-.8Z"/>"#
+);
 outline!(COLLAPSE, 16.0, "1.4", r#"<path d="M10 3 5 8l5 5"/>"#);
 outline!(EXPAND, 16.0, "1.4", r#"<path d="M6 3l5 5-5 5"/>"#);
 outline!(

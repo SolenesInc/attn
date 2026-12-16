@@ -831,3 +831,64 @@ fn cmd_clicking_a_markdown_link_in_an_ask_shell_sends_the_shells_host_and_sessio
     assert_eq!(opened[0]["session_id"], session.as_str());
     assert_asks_at_rest(&mut world);
 }
+
+#[test]
+fn a_command_click_on_an_artifact_link_in_an_ask_shell_opens_it_in_the_panels_tab() {
+    use super::browser::Asked;
+    use attn_app::browser::PageId;
+
+    let engine = super::browser::scripted();
+    let mut world = start(far_state());
+    world.daemon.name_artifact("art-m0qake", "layouts");
+    world.daemon.publish_artifact("art-m0qake", 1);
+    open_sheet(&mut world);
+    letter(&mut world, "t");
+    let session = spawns(&world)[0]["id"].as_str().unwrap().to_owned();
+    bound(&mut world, &session, "/srv/shop", "rt-1");
+    world.daemon.emit_frame(output_frame_to(
+        "rt-1",
+        1,
+        b"see attn://artifact/art-m0qake#b\r\n",
+    ));
+    world.settle();
+
+    let (rect, _) =
+        (world.runtime().presented("terminal.rt-1")).expect("the panel draws the shell");
+    let metrics = Metrics::of(FONT_SIZE);
+    let (x, y) = (
+        rect[0] + 10.5 * metrics.cell_w,
+        rect[1] + 0.5 * metrics.cell_h,
+    );
+    let mods = rune::Mods {
+        logo: crate::wire::mac(),
+        cmd: true,
+        ctrl: !crate::wire::mac(),
+        ..rune::Mods::default()
+    };
+    world.advance(std::time::Duration::from_secs(1));
+    world.gesture(|app| {
+        app.runtime
+            .physical_input(rune::PhysicalInput::Modifiers(mods))
+    });
+    world.gesture(|app| {
+        app.runtime.pointer_move(x, y);
+        app.runtime.pointer_down(x, y);
+        app.runtime.pointer_up(x, y);
+    });
+    world.gesture(|app| {
+        app.runtime
+            .physical_input(rune::PhysicalInput::Modifiers(rune::Mods::default()))
+    });
+    world.settle();
+
+    assert!(
+        (engine.of(&PageId::Asks)).contains(&Asked::Open("attn-artifact://art-m0qake/#b".into())),
+        "the panel's page opens the artifact: {:?}",
+        engine.of(&PageId::Asks)
+    );
+    assert!(
+        world.daemon.sent_of("desktop_dock_tile").is_empty(),
+        "no tile"
+    );
+    assert!(world.opened_links().is_empty(), "no system browser");
+}

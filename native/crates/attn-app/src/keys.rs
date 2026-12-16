@@ -216,7 +216,8 @@ fn route(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> bool
     match state.keymap.press(ev, tx, focus) {
         Press::Action(action) => {
             state.window.vim_prefix = None;
-            crate::browser::press_page_key(state, &action, tx)
+            crate::artifact::tile::key(state, &action, tx)
+                || crate::browser::press_page_key(state, &action, tx)
                 || held(state, &action)
                 || run_chord(state, action, tx)
                 || send_to_terminal(state, terminal, ev, trace, tx)

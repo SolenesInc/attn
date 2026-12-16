@@ -229,6 +229,7 @@ pub(crate) fn lines(state: &State) -> Vec<Line> {
         &state.facts,
         Some(&state.window.garden),
         Some(&state.notebook),
+        Some(&state.window.artifacts.feeds),
         home,
         &on_screen,
         &crew::desktop_entries(state),
@@ -330,13 +331,15 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
     );
     let islands = crate::desktop::shows_islands(state);
     let edit_titles = state.notebook.tile_document_titles_hash();
-    memo("sidebar", (reads, islands, edit_titles), || {
+    let artifacts = crate::artifact::tile::reads(state);
+    memo("sidebar", (reads, islands, edit_titles, artifacts), || {
         let crew_entries = crew::desktop_entries(state);
         let has_crew = !crew_entries.is_empty();
         let lines = model::desktop_lines(
             facts,
             Some(&state.window.garden),
             Some(&state.notebook),
+            Some(&state.window.artifacts.feeds),
             home,
             &on_screen,
             &crew_entries,

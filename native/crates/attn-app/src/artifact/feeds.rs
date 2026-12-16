@@ -81,7 +81,6 @@ impl Feeds {
     pub(crate) fn of(&self, id: &str) -> Option<&Feed> {
         self.by_id.get(id)
     }
-
     pub(crate) fn reconnected(&mut self) {
         self.links += 1;
         self.by_id
@@ -236,19 +235,29 @@ impl Events {
 }
 
 pub(crate) fn poll(state: &mut State) -> bool {
-    let feeds = &mut state.window.artifacts.feeds;
+    let tiles = super::tile::keep(state);
+    let changed = state.window.artifacts.feeds.take_heard();
+    if changed {
+        state.window.artifacts.revision += 1;
+    }
     let panels = &state.window.asks.panels;
-    let changed = feeds.take_heard();
-    if feeds.by_id.is_empty() && !panels.has_artifacts() {
-        return changed;
+    let artifacts = &state.window.artifacts;
+    if artifacts.feeds.by_id.is_empty() && !panels.has_artifacts() && artifacts.tiles.is_empty() {
+        return changed || tiles;
     }
     let wanted = if crate::setting::on(&state.facts.settings, super::SETTING) {
-        panels.artifacts()
+        let mut wanted = panels.artifacts();
+        wanted.extend(super::tile::shown_ids(state));
+        wanted
     } else {
         HashSet::new()
     };
-    feeds.keep(wanted, state.daemon.daemon());
-    changed
+    state
+        .window
+        .artifacts
+        .feeds
+        .keep(wanted, state.daemon.daemon());
+    changed || tiles
 }
 
 #[cfg(test)]

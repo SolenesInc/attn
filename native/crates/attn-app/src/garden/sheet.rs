@@ -43,6 +43,16 @@ pub(super) enum Go {
 }
 
 impl Go {
+    fn tile(&self) -> Option<attn_client::TileKey> {
+        match self {
+            Go::Tile { desktop, tile } => Some(attn_client::TileKey {
+                desktop: desktop.clone(),
+                tile: tile.clone(),
+            }),
+            Go::Garden | Go::Panel => None,
+        }
+    }
+
     pub(super) fn to(&self, state: &mut State, id: &str, tx: &mut Tx) {
         match self {
             Go::Garden => super::drill(state, id, tx),
@@ -325,6 +335,7 @@ impl Sheet<'_> {
                         ids: kept.ids.clone(),
                         placed: Vec::new(),
                         notebook_root: None,
+                        tile: self.go.tile(),
                     },
                     std::rc::Rc::default(),
                     kept,
@@ -384,6 +395,7 @@ impl Sheet<'_> {
                         ids: kept.ids.clone(),
                         placed: Vec::new(),
                         notebook_root: None,
+                        tile: self.go.tile(),
                     },
                     pictures.clone(),
                     kept,

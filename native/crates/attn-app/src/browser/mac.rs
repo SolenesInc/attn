@@ -502,7 +502,7 @@ impl BrowserHost for WebKitHost {
                 artifact,
             },
         );
-        artifact::asked(url);
+        artifact::asked(page, url);
         load(&web, url);
     }
 
@@ -621,7 +621,7 @@ impl BrowserHost for WebKitHost {
                 return;
             }
         };
-        artifact::asked(url);
+        artifact::asked(page, url);
         if let Some(web) = web {
             load(&web, url);
         } else {
@@ -658,6 +658,7 @@ impl BrowserHost for WebKitHost {
             return;
         };
         let abandoned = super::host::forget(page);
+        artifact::closed(page);
         let tabs = std::mem::take(&mut shown.tabs.borrow_mut().tabs);
         for web in tabs.into_iter().filter_map(|tab| tab.web) {
             self.free_tab(&web, &shown.location, shown.artifact);

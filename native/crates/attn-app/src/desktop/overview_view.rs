@@ -115,7 +115,11 @@ fn asking(state: &State, desktop: &Desktop) -> Vec<Asking> {
             let member = super::shelf::member(
                 desktop,
                 facts,
-                (Some(&state.window.garden), Some(&state.notebook)),
+                (
+                    Some(&state.window.garden),
+                    Some(&state.notebook),
+                    Some(&state.window.artifacts.feeds),
+                ),
                 tree,
                 &unseen,
                 leaf,
@@ -258,7 +262,11 @@ fn row(
             let member = super::shelf::member(
                 desktop,
                 &state.facts,
-                (Some(&state.window.garden), Some(&state.notebook)),
+                (
+                    Some(&state.window.garden),
+                    Some(&state.notebook),
+                    Some(&state.window.artifacts.feeds),
+                ),
                 tree,
                 &unseen,
                 id,
@@ -380,7 +388,11 @@ fn strip(state: &State, desktop: &Desktop, t: &Tokens) -> El {
             super::shelf::member(
                 desktop,
                 facts,
-                (Some(&state.window.garden), Some(&state.notebook)),
+                (
+                    Some(&state.window.garden),
+                    Some(&state.notebook),
+                    Some(&state.window.artifacts.feeds),
+                ),
                 tree,
                 &unseen,
                 leaf,

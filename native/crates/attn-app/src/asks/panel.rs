@@ -1388,6 +1388,7 @@ fn markdown(
         ids: kept.ids.clone(),
         placed: Vec::new(),
         notebook_root: None,
+        tile: None,
     };
     let (padding, text_width) = crate::markdown::card_fit(kept.width, f32::INFINITY);
     let style = attn_ui::system::laid_out(

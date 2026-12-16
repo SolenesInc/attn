@@ -187,7 +187,11 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                 desktop.map(|d| crate::launch_tile::reads(facts, d)),
             ),
             state.window.follow_next_turn,
-            (crate::chat::reads(state), crate::machines::reads(state)),
+            (
+                crate::chat::reads(state),
+                crate::machines::reads(state),
+                crate::artifact::tile::reads(state),
+            ),
         ),
     );
     let launcher = desktop
@@ -196,9 +200,8 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
     let content = launcher.unwrap_or_else(|| {
         memo("tiles.area", reads, || {
             col().w_full().h_full().min_w(0.0).min_h(0.0).child(screen(
+                state,
                 desktop,
-                desk,
-                facts,
                 (&settles, &keys, &sublines),
                 holder.as_ref(),
                 (
@@ -583,6 +586,7 @@ pub(super) fn lone(
         .colors(t.dark)
         .terminal;
     let cx = TileCx {
+        state,
         desktop,
         seeds: &seeds,
         sessions: &state.facts.sessions,
@@ -677,9 +681,8 @@ type Stores<'a> = (
 );
 
 fn screen(
+    state: &State,
     desktop: Option<&Desktop>,
-    desk: &super::Desk,
-    facts: &attn_client::Facts,
     (settles, keys, sublines): HeaderReads,
     holder: Option<&Holder>,
     (
@@ -693,6 +696,7 @@ fn screen(
     ): Stores,
     (t, scale, now_ms, (focus_style, arranging, nudged), (following, reduced)): Drawing,
 ) -> El {
+    let (desk, facts) = (&state.window.desk, &state.facts);
     match desktop {
         None => empty(t, "No desktop"),
         Some(_) if desk.area().is_none() => col(),
@@ -715,6 +719,7 @@ fn screen(
                 let acting = desk.acting_leaf(desktop);
                 let folded = desk.folded(&desktop.id, &rendered);
                 let cx = TileCx {
+                    state,
                     desktop,
                     seeds,
                     sessions: &facts.sessions,
@@ -825,6 +830,7 @@ fn empty(t: &Tokens, message: &str) -> El {
 }
 
 struct TileCx<'a> {
+    state: &'a State,
     desktop: &'a Desktop,
     seeds: &'a crate::garden::TileReads<'a>,
     sessions: &'a [Session],
@@ -953,9 +959,10 @@ pub(crate) fn leaf_title(
     harnesses: &[attn_protocol::Harness],
     contents: &attn_client::TileContents,
     seeds: &[std::sync::Arc<attn_protocol::Seed>],
-    (garden, notebook): (
+    (garden, notebook, artifacts): (
         Option<&crate::garden::Garden>,
         Option<&crate::notebook::Notebook>,
+        Option<&crate::artifact::feeds::Feeds>,
     ),
     leaf: &Leaf,
 ) -> String {
@@ -972,6 +979,7 @@ pub(crate) fn leaf_title(
                 notebook.and_then(|n| n.tile_document_title(&leaf.id)),
                 seeds,
                 garden,
+                artifacts,
             )
         }
         LeafKind::Pane => {
@@ -1001,6 +1009,7 @@ pub(crate) fn tile_kind_label(kind: &str) -> &str {
         "seed" => "Seed",
         "notebook" => "Editor",
         crate::machines::KIND => "Machines",
+        crate::artifact::tile::KIND => "Artifact",
         other => other,
     }
 }
@@ -1033,7 +1042,11 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         cx.seeds.harnesses,
         cx.contents,
         cx.seeds.seeds,
-        (Some(cx.seeds.garden), Some(cx.notebook)),
+        (
+            Some(cx.seeds.garden),
+            Some(cx.notebook),
+            Some(&cx.state.window.artifacts.feeds),
+        ),
         leaf,
     );
     let holder = Holder {
@@ -1287,6 +1300,15 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         (LeafKind::Tile { kind, .. }, _) if kind == crate::browser::KIND => {
             crate::browser::page_area(cx.browsers, &browser_page(desktop, leaf), t)
         }
+        (LeafKind::Tile { kind, params, .. }, _) if kind == crate::artifact::tile::KIND => {
+            crate::artifact::tile::body(
+                cx.state,
+                &desktop.id,
+                &leaf.id,
+                params.as_deref().unwrap_or(""),
+                t,
+            )
+        }
         (LeafKind::Tile { kind, .. }, _) => empty(t, tile_kind_label(kind)),
     });
     let look = super::tile_look::Look::of(
@@ -1461,7 +1483,8 @@ const TILE_EXIT: rune::Spring = rune::Spring::new(0.11, 0.0);
 const TILE_EXIT_FADED: f32 = 0.12;
 
 fn slides(kind: &LeafKind) -> bool {
-    !matches!(kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND)
+    !matches!(kind, LeafKind::Tile { kind, .. }
+        if kind == crate::browser::KIND || kind == crate::artifact::tile::KIND)
 }
 
 fn unreachable_host(cx: &TileCx, pane: &Pane) -> Option<String> {
@@ -1522,7 +1545,11 @@ pub(crate) fn header_source(state: &State, leaf: &str) -> Option<super::drag::So
         label: super::shelf::title(
             desktop,
             facts,
-            (Some(&state.window.garden), Some(&state.notebook)),
+            (
+                Some(&state.window.garden),
+                Some(&state.notebook),
+                Some(&state.window.artifacts.feeds),
+            ),
             &tree,
             leaf,
         ),
@@ -2234,6 +2261,18 @@ fn terminal_slot(
                                 tx,
                             );
                             match opened {
+                                Ok(Some(InApp::Artifact { id, state: at }))
+                                    if !tile.desktop.is_empty() =>
+                                {
+                                    crate::artifact::tile::open_beside(
+                                        state,
+                                        tile.desktop.clone(),
+                                        Some(tile.pane.clone()),
+                                        id,
+                                        at,
+                                        tx,
+                                    )
+                                }
                                 Ok(Some(InApp::Artifact { id, state: at })) => {
                                     crate::artifact::open(state, id, at, false, tx)
                                 }

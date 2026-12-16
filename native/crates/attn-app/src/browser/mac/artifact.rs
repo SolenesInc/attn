@@ -41,8 +41,7 @@ thread_local! {
     /// The loads the handler started and WebKit has not stopped, by the number each started as.
     static TASKS: RefCell<HashMap<u64, Task>> = RefCell::new(HashMap::new());
     static STARTED: Cell<u64> = const { Cell::new(0) };
-    /// The artifact the app last asked the page to load, which the page may go to.
-    static ASKED: RefCell<Option<String>> = const { RefCell::new(None) };
+    static ASKED: RefCell<HashMap<PageId, String>> = RefCell::new(HashMap::new());
     /// The `window.attn.answer` calls the app has not settled, by the number each was told as.
     static REPLIES: RefCell<HashMap<u64, Reply>> = RefCell::new(HashMap::new());
     static PROPOSED: Cell<u64> = const { Cell::new(0) };
@@ -290,10 +289,14 @@ fn settle(reply: &Reply, outcome: Result<(), String>) {
     }
 }
 
-pub(super) fn asked(url: &str) {
-    if let Some(page) = artifact::page(url) {
-        ASKED.with_borrow_mut(|asked| *asked = Some(page.id));
+pub(super) fn asked(page: &PageId, url: &str) {
+    if let Some(artifact) = artifact::page(url) {
+        ASKED.with_borrow_mut(|asked| asked.insert(page.clone(), artifact.id));
     }
+}
+
+pub(super) fn closed(page: &PageId) {
+    ASKED.with_borrow_mut(|asked| asked.remove(page));
 }
 
 fn is_artifact_view(web: &WKWebView) -> bool {
@@ -318,7 +321,8 @@ pub(super) fn decide(
     let id_of = |url: &str| artifact::page(url).map(|page| page.id);
     let to_id = id_of(&to);
     let from_id = text_of(unsafe { web.URL() }).and_then(|from| id_of(&from));
-    let asked = ASKED.with_borrow(Clone::clone);
+    let asked = (web.downcast_ref::<PageView>())
+        .and_then(|web| ASKED.with_borrow(|asked| asked.get(web.ivars()).cloned()));
     let own = to_id.is_some() && (to_id == from_id || to_id == asked);
     if main && own {
         return Some(WKNavigationActionPolicy::Allow);

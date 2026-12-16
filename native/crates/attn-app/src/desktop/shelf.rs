@@ -95,13 +95,16 @@ fn icon_of(session: &attn_protocol::Session) -> Glyph {
     }
 }
 
+pub(crate) type TitleSources<'a> = (
+    Option<&'a crate::garden::Garden>,
+    Option<&'a crate::notebook::Notebook>,
+    Option<&'a crate::artifact::feeds::Feeds>,
+);
+
 pub(super) fn member(
     desktop: &Desktop,
     facts: &attn_client::Facts,
-    sources: (
-        Option<&crate::garden::Garden>,
-        Option<&crate::notebook::Notebook>,
-    ),
+    sources: TitleSources<'_>,
     tree: &Node,
     unseen: &[String],
     leaf: &str,
@@ -136,10 +139,7 @@ pub(super) fn member(
 pub(crate) fn title(
     desktop: &Desktop,
     facts: &attn_client::Facts,
-    sources: (
-        Option<&crate::garden::Garden>,
-        Option<&crate::notebook::Notebook>,
-    ),
+    sources: TitleSources<'_>,
     tree: &Node,
     leaf: &str,
 ) -> String {
@@ -168,13 +168,7 @@ fn label(titles: &[String]) -> String {
 
 fn entry(
     desktop: &Desktop,
-    (facts, sources): (
-        &attn_client::Facts,
-        (
-            Option<&crate::garden::Garden>,
-            Option<&crate::notebook::Notebook>,
-        ),
-    ),
+    (facts, sources): (&attn_client::Facts, TitleSources<'_>),
     tree: &Node,
     row: &super::RowState,
     flashing: &[(&str, u64)],
@@ -279,7 +273,14 @@ impl Shelf {
                 .map(|c| {
                     entry(
                         desktop,
-                        (facts, (Some(&state.window.garden), Some(&state.notebook))),
+                        (
+                            facts,
+                            (
+                                Some(&state.window.garden),
+                                Some(&state.notebook),
+                                Some(&state.window.artifacts.feeds),
+                            ),
+                        ),
                         &tree,
                         &row_state,
                         &flashing,

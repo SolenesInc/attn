@@ -1,6 +1,9 @@
 pub(crate) mod bar;
 pub(crate) mod comments;
 pub(crate) mod feeds;
+pub(crate) mod tile;
+
+use std::collections::HashMap;
 
 use attn_client::TileKey;
 use rune::Tx;
@@ -151,20 +154,34 @@ impl Shown {
 #[derive(Default)]
 pub(crate) struct Artifacts {
     pub(crate) feeds: feeds::Feeds,
+    tiles: HashMap<TileKey, Shown>,
+    kept: tile::Kept,
     unshown_words: rune::TextEdit,
+    revision: u64,
+}
+
+pub(crate) fn key(page: &PageId, name: &str) -> String {
+    match page {
+        PageId::Asks => format!("asks.panel.artifact.{name}"),
+        PageId::Tile(tile) => format!("tile.{}.artifact.{name}.{}", tile.tile, tile.desktop),
+    }
 }
 
 pub(crate) fn shown<'a>(state: &'a State, page: &PageId) -> Option<&'a Shown> {
     match page {
         PageId::Asks => crate::asks::panel::shown_artifact(state),
-        PageId::Tile(_) => None,
+        PageId::Tile(key) => state.window.artifacts.tiles.get(key),
     }
 }
 
 pub(crate) fn shown_mut<'a>(state: &'a mut State, page: &PageId) -> Option<&'a mut Shown> {
     match page {
         PageId::Asks => crate::asks::panel::shown_artifact_mut(state),
-        PageId::Tile(_) => None,
+        PageId::Tile(key) => {
+            let artifacts = &mut state.window.artifacts;
+            artifacts.revision += 1;
+            artifacts.tiles.get_mut(key)
+        }
     }
 }
 
@@ -188,7 +205,7 @@ pub(crate) fn held_mut<'a>(
 ) -> Option<&'a mut Shown> {
     match holder {
         Holder::Ask(ask) => crate::asks::panel::artifact_of(state, ask, id),
-        Holder::Tile(_) => None,
+        Holder::Tile(key) => shown_mut(state, &PageId::Tile(key.clone())).filter(|s| s.id == id),
     }
 }
 
@@ -224,6 +241,9 @@ pub(crate) fn load_offered(state: &mut State, page: &PageId) -> bool {
     };
     if let Some(shown) = shown_mut(state, page) {
         shown.pinned = Some(version);
+    }
+    if let PageId::Tile(key) = page {
+        tile::pinned_out(state, key, version);
     }
     true
 }

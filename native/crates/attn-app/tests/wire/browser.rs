@@ -267,14 +267,20 @@ fn start(url: &str) -> (World, Engine) {
 }
 
 pub(super) fn start_on(daemon: Daemon) -> (World, Engine) {
-    let engine = Engine::default();
-    browser::use_host(Box::new(Scripted(engine.clone())));
+    let engine = scripted();
     let mut world = World::start_sized(daemon, (1600.0, 900.0));
     world.open_desktop();
     (world, engine)
 }
 
-fn lay_out(world: &mut World, tree: Value, revision: i64) {
+/// The window's web engine from here on: one that notes what the window asks of it.
+pub(super) fn scripted() -> Engine {
+    let engine = Engine::default();
+    browser::use_host(Box::new(Scripted(engine.clone())));
+    engine
+}
+
+pub(super) fn lay_out(world: &mut World, tree: Value, revision: i64) {
     arrange(world, desktop(tree, revision));
 }
 
@@ -360,7 +366,7 @@ fn area_in(window: &rune::Runtime<attn_app::State>) -> [f32; 4] {
         .rect
 }
 
-fn rest(world: &mut World) {
+pub(super) fn rest(world: &mut World) {
     world.advance(Duration::from_secs(2));
     assert!(world.runtime_is_at_rest());
 }
@@ -2225,7 +2231,7 @@ fn start_with_links(daemon: Daemon) -> (World, Engine) {
 }
 
 /// Clicks the terminal's first row at column `col` with the link key held, and Shift too.
-fn link_click(world: &mut World, col: u16, shift: bool) {
+pub(super) fn link_click(world: &mut World, col: u16, shift: bool) {
     let mods = Mods {
         logo: crate::wire::mac(),
         cmd: true,
@@ -2252,7 +2258,7 @@ fn link_click(world: &mut World, col: u16, shift: bool) {
     world.gesture(|app| app.runtime.physical_input(none));
 }
 
-fn docks(daemon: &Daemon) {
+pub(super) fn docks(daemon: &Daemon) {
     for cmd in ["desktop_dock_tile", "desktop_show_leaf"] {
         daemon.on(cmd, move |r| {
             json!({"event": format!("{cmd}_result"), "request_id": r["request_id"], "success": true})

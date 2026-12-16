@@ -77,12 +77,6 @@ fn page_lets_go(state: &mut State, page: &PageId) {
     }
 }
 
-pub(crate) const COMMENT: &str = "asks.panel.artifact.comment";
-pub(crate) const WORDS: &str = "asks.panel.artifact.comment.words";
-pub(crate) const ADD: &str = "asks.panel.artifact.comment.add";
-pub(crate) const SEND: &str = "asks.panel.artifact.comment.send";
-pub(crate) const DONE: &str = "asks.panel.artifact.comment.done";
-pub(crate) const SENT: &str = "asks.panel.artifact.comment.sent";
 const QUOTE_CHARS: usize = 60;
 
 pub(crate) fn offered(state: &State, page: &PageId) -> bool {
@@ -142,7 +136,7 @@ pub(crate) fn picked(state: &mut State, page: &PageId, pick: Pick, tx: &mut Tx) 
     }
     sync(state, page);
     page_lets_go(state, page);
-    tx.focus(WORDS, false);
+    tx.focus(super::key(page, "comment.words"), false);
     true
 }
 
@@ -322,7 +316,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
             false => String::new(),
         };
         Inline::joined()
-            .key(format!("asks.panel.artifact.comment.{n}"))
+            .key(super::key(page, &format!("comment.{n}")))
             .w_full()
             .child(small(
                 format!(
@@ -331,7 +325,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                     quote(&comment.pick),
                     comment.words.lines().next().unwrap_or("")
                 ),
-                format!("asks.panel.artifact.comment.{n}.said"),
+                super::key(page, &format!("comment.{n}.said")),
             ))
             .child(El::from(
                 Button::new("Remove")
@@ -342,7 +336,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                         move |state: &mut State, _: &mut Tx| remove(state, &page, n)
                     })
                     .build(t)
-                    .key(format!("asks.panel.artifact.comment.{n}.remove")),
+                    .key(super::key(page, &format!("comment.{n}.remove"))),
             ))
     });
     let writing = comments.on.then(|| match &comments.picked {
@@ -350,11 +344,11 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
             .w_full()
             .child(small(
                 format!("On {}", quote(pick)),
-                "asks.panel.artifact.comment.on".into(),
+                super::key(page, "comment.on"),
             ))
             .child(El::from(area_box(
                 TextArea::new(&comments.words)
-                    .key(WORDS)
+                    .key(super::key(page, "comment.words"))
                     .rows(2)
                     .label("Your comment".to_owned())
                     .placeholder("What should the agent change here?".to_owned())
@@ -373,7 +367,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
             ))),
         None => small(
             "Click what you want to comment on in the artifact.".to_owned(),
-            "asks.panel.artifact.comment.pick".into(),
+            super::key(page, "comment.pick"),
         ),
     });
     let sent = (comments.sent)
@@ -381,9 +375,9 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
             1 => "Sent 1 comment.".to_owned(),
             n => format!("Sent {n} comments."),
         })
-        .map(|said| small(said, SENT.into()));
+        .map(|said| small(said, super::key(page, "comment.sent")));
     let refused = (comments.refused.clone())
-        .map(|why| Refusal::new("asks.panel.artifact.comment.refused", why).build(t));
+        .map(|why| Refusal::new(super::key(page, "comment.refused"), why).build(t));
     let unwritten = !written(state, page);
     let count = comments.gathered.len() + usize::from(!unwritten);
     let send = (count > 0).then(|| {
@@ -401,7 +395,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                     move |state: &mut State, tx: &mut Tx| send(state, &page, tx)
                 })
                 .build(t)
-                .key(SEND),
+                .key(super::key(page, "comment.send")),
         )
     });
     let add = (comments.picked.is_some() && comments.on).then(|| {
@@ -419,7 +413,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                     }
                 })
                 .build(t)
-                .key(ADD),
+                .key(super::key(page, "comment.add")),
         )
     });
     let done = comments.on.then(|| {
@@ -436,7 +430,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
                     move |state: &mut State, tx: &mut Tx| leave(state, &page, tx)
                 })
                 .build(t)
-                .key(DONE),
+                .key(super::key(page, "comment.done")),
         )
     });
     let receiver = comments
@@ -444,14 +438,14 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
         .then(|| super::bar::receiver(state, page, t))
         .flatten();
     let actions = Inline::joined()
-        .key("asks.panel.artifact.comment.actions")
+        .key(super::key(page, "comment.actions"))
         .w_full()
         .child(receiver.map_or_else(|| rune::col().grow(1.0), |said| said.grow(1.0)))
         .children(add)
         .children(done)
         .children(send);
     let body = Stack::loose()
-        .key("asks.panel.artifact.comments")
+        .key(super::key(page, "comments"))
         .role("group")
         .label("Comments on the artifact")
         .w_full()
@@ -460,7 +454,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
         .children(sent)
         .children(refused)
         .child(actions);
-    Some(Block::custom("asks.panel.artifact.comments.block", body))
+    Some(Block::custom(super::key(page, "comments.block"), body))
 }
 
 pub(crate) fn key_label(state: &State) -> Option<String> {

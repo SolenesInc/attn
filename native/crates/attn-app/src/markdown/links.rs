@@ -116,6 +116,7 @@ pub(crate) struct Document {
     pub(crate) ids: crate::terminal::Known,
     pub(crate) placed: Vec<Placed>,
     pub(crate) notebook_root: Option<String>,
+    pub(crate) tile: Option<attn_client::TileKey>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -365,9 +366,17 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
             let id = decoded(&fragment);
             tx.scroll_key_to(format!("{}/{id}", document.view), 0.0);
         }
-        (Some(Target::Artifact { id, state: at }), _) => {
-            crate::artifact::open(state, id, at, browser != Browser::Usual, tx)
-        }
+        (Some(Target::Artifact { id, state: at }), _) => match &document.tile {
+            Some(tile) if browser == Browser::Usual => crate::artifact::tile::open_beside(
+                state,
+                tile.desktop.clone(),
+                Some(tile.tile.clone()),
+                id,
+                at,
+                tx,
+            ),
+            _ => crate::artifact::open(state, id, at, browser != Browser::Usual, tx),
+        },
         (Some(Target::External(url)), _)
             if is_web(&url)
                 && browser == Browser::Usual

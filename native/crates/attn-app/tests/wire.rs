@@ -49,6 +49,7 @@ mod wire {
     }
 
     mod app_actions;
+    mod artifact_tile;
     mod artifacts;
     mod ask_drafts;
     mod ask_files;
