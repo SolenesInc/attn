@@ -617,6 +617,8 @@ const MAC: &[(Action, &str)] = &[
     (Action::UiDecreaseFontSize, "mod+-"),
     (Action::UiResetFontSize, "mod+0"),
     (Action::BrowserOpenTile, "mod+shift+b"),
+    (Action::BrowserPreviousTab, "mod+shift+["),
+    (Action::BrowserNextTab, "mod+shift+]"),
     (Action::NotebookOpenTile, "mod+alt+n"),
     (Action::NotebookOpenFullscreen, "mod+alt+shift+n"),
     (Action::NotebookToggleFiles, "mod+\\"),

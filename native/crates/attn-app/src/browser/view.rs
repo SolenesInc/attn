@@ -1,6 +1,6 @@
 use attn_client::TileKey;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Page, Prose};
+use attn_ui::blocks::{Page, Prose, Tabs};
 use rune::{El, Tx, col};
 use rune_kit::TextInput;
 
@@ -53,13 +53,25 @@ fn area_moved(state: &mut State, _: [f32; 4], tx: &mut Tx) {
     tx.live_only();
 }
 
-/// Where the tile's page shows. The page is a native view the host places over this area, in
-/// the main window or the tile window the tile popped out into; where no engine runs pages, the
-/// area says so.
-pub(crate) fn page_area(page: &TileKey, t: &Tokens) -> El {
+pub(crate) fn tabs_key(page: &TileKey) -> String {
+    format!("tile.{}.tabs.{}", page.tile, page.desktop)
+}
+
+/// Where the tile's page shows, under its strip of tabs while it has more than one. The page is
+/// a native view the host places over this area, in the main window or the tile window the tile
+/// popped out into; where no engine runs pages, the area says so.
+pub(crate) fn page_area(browsers: &super::Browsers, page: &TileKey, t: &Tokens) -> El {
     let area = page_slot(page_key(page));
     if super::hosts_pages() {
-        return area;
+        return match browsers.tabs(page) {
+            Some(strip) => col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(tab_strip(page, strip, t))
+                .child(area),
+            None => area,
+        };
     }
     let key = format!("tile.{}.unavailable", page.tile);
     area.child(
@@ -73,4 +85,25 @@ pub(crate) fn page_area(page: &TileKey, t: &Tokens) -> El {
             )
             .build(key, t),
     )
+}
+
+fn tab_strip(page: &TileKey, strip: &super::Tabs, t: &Tokens) -> El {
+    let key = tabs_key(page);
+    let mut tabs = Tabs::new(key.clone(), "Browser tabs");
+    for (index, tab) in strip.tabs.iter().enumerate() {
+        let name = if tab.title.trim().is_empty() {
+            tab.url.clone()
+        } else {
+            tab.title.clone()
+        };
+        let pressed = page.clone();
+        tabs = tabs.tab(
+            format!("{key}.{index}"),
+            name,
+            index == strip.shown,
+            t,
+            move |_: &mut State, _: &mut Tx| super::show_tab(&pressed, index),
+        );
+    }
+    tabs.build(t)
 }

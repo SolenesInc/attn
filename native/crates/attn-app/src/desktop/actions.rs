@@ -1003,6 +1003,14 @@ fn close(state: &mut State, tx: &mut Tx) {
         .find(|p| p.pane_id == leaf_id)
         .map(|p| p.session_id.clone());
     match kind {
+        LeafKind::Tile { .. }
+            if crate::browser::close_shown_tab(
+                state,
+                &attn_client::TileKey {
+                    desktop: desktop_id.clone(),
+                    tile: leaf_id.clone(),
+                },
+            ) => {}
         LeafKind::Tile { .. } => remove_tile(state, desktop_id, leaf_id, tx),
         LeafKind::Pane => {
             if session

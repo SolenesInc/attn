@@ -18,8 +18,15 @@ pub enum PageId {
 /// A web engine that holds one page per browser tile, and one for the Asks panel, as native views over the window that
 /// shows the tile: the main window, or the tile window it popped out into.
 pub trait BrowserHost {
-    /// Makes the page for `page`, hidden, and loads `url` in it.
+    /// Makes the page for `page`, hidden, and loads `url` in it, as its one tab.
     fn open(&mut self, page: &PageId, url: &str);
+    /// Loads `url` in a new tab of the page, behind the tab it shows. The page tells the window
+    /// its tabs through [`Heard::Tabs`].
+    fn open_tab(&mut self, page: &PageId, url: &str);
+    /// Shows the page's tab at `index`: it takes the shown tab's place, keyboard and actions.
+    fn select_tab(&mut self, page: &PageId, index: usize);
+    /// Frees the page's tab at `index`; closing the shown tab shows the one after it.
+    fn close_tab(&mut self, page: &PageId, index: usize);
     fn navigate(&mut self, page: &PageId, url: &str);
     fn reload(&mut self, page: &PageId);
     /// Goes back one page in the page's history, if it has one.
@@ -84,8 +91,17 @@ pub enum Heard {
     /// The page opened a dialog while agents' actions ran on it: those actions end, and the
     /// agent answers the dialog.
     Alerted { page: PageId },
-    /// A Command-click on a link in a page asked to open `url` in the default browser instead.
+    /// A Shift-Command-click on a link in a page asked to open `url` in the default browser.
     OpenExternal { url: String },
+    /// A Command-click or a middle-click on a link in a page asked to open `url` in a new tab.
+    OpenTab { page: PageId, url: String },
+    /// The page's tabs, in order, and which of them it shows, each time one opens, closes,
+    /// shows or changes its title or address.
+    Tabs {
+        page: PageId,
+        tabs: Vec<Tab>,
+        shown: usize,
+    },
     /// The Asks panel's page loaded `url`, an artifact's address, at the artifact's `version`.
     Served { url: String, version: u32 },
     /// The person clicked an element of the page's artifact while its pick layer was armed.
@@ -101,6 +117,13 @@ pub enum Heard {
         proposal: Proposal,
         reply: u64,
     },
+}
+
+/// One tab of a page, as its strip names it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tab {
+    pub title: String,
+    pub url: String,
 }
 
 /// An answer an artifact proposes with `window.attn.answer`: to the question with `question`'s

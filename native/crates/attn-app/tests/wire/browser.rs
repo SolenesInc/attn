@@ -3,7 +3,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use attn_app::browser::{
-    self, Alert, AlertKind, BrowserHost, Control, Heard, PageId, PickLayer, Placement,
+    self, Alert, AlertKind, BrowserHost, Control, Heard, LinkOpens, PageId, PickLayer, Placement,
+    Tab,
 };
 use attn_app::{Action, Binding, Keymap, Zoom};
 use attn_client::TileKey;
@@ -28,6 +29,9 @@ pub(super) const START: &str = "https://start.example/";
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Asked {
     Open(String),
+    OpenTab(String),
+    SelectTab(usize),
+    CloseTab(usize),
     Navigate(String),
     Reload,
     Back,
@@ -104,6 +108,15 @@ impl BrowserHost for Scripted {
     fn open(&mut self, page: &PageId, url: &str) {
         assert!(matches!(page, PageId::Asks | PageId::Tile(_)));
         self.note(page, Asked::Open(url.into()));
+    }
+    fn open_tab(&mut self, page: &PageId, url: &str) {
+        self.note(page, Asked::OpenTab(url.into()));
+    }
+    fn select_tab(&mut self, page: &PageId, index: usize) {
+        self.note(page, Asked::SelectTab(index));
+    }
+    fn close_tab(&mut self, page: &PageId, index: usize) {
+        self.note(page, Asked::CloseTab(index));
     }
     fn navigate(&mut self, page: &PageId, url: &str) {
         self.note(page, Asked::Navigate(url.into()));
@@ -1080,6 +1093,104 @@ fn a_click_in_the_address_field_makes_close_act_on_its_browser_tile() {
     rest(&mut world);
 }
 
+const OTHER: &str = "https://other.example/";
+
+fn tabs(urls: &[&str], shown: usize) -> Heard {
+    Heard::Tabs {
+        page: page_id(),
+        tabs: urls
+            .iter()
+            .map(|url| Tab {
+                title: format!("Title of {url}"),
+                url: (*url).into(),
+            })
+            .collect(),
+        shown,
+    }
+}
+
+fn strip_key() -> String {
+    format!("tile.{TILE}.tabs.{DESKTOP}")
+}
+
+#[test]
+fn a_link_opens_in_a_new_tab_with_command_or_the_middle_button_and_in_the_default_browser_with_shift_command()
+ {
+    assert_eq!(browser::link_opens(false, false, false), LinkOpens::InPlace);
+    assert_eq!(browser::link_opens(false, true, false), LinkOpens::InPlace);
+    assert_eq!(browser::link_opens(true, false, false), LinkOpens::InNewTab);
+    assert_eq!(browser::link_opens(false, false, true), LinkOpens::InNewTab);
+    assert_eq!(
+        browser::link_opens(true, true, false),
+        LinkOpens::InDefaultBrowser
+    );
+    assert_eq!(
+        browser::link_opens(true, true, true),
+        LinkOpens::InDefaultBrowser
+    );
+}
+
+#[test]
+fn a_tab_the_page_opens_shows_in_a_strip_whose_tabs_and_keys_switch_it_and_close_closes_the_shown_tab_first()
+ {
+    let (mut world, engine) = start(START);
+    engine.take();
+    assert!(world.screen().find(Target::key(strip_key())).is_none());
+
+    page_says(
+        &mut world,
+        Heard::OpenTab {
+            page: page_id(),
+            url: OTHER.into(),
+        },
+    );
+    assert_eq!(engine.take(), vec![Asked::OpenTab(OTHER.into())]);
+    page_says(&mut world, tabs(&[START, OTHER], 0));
+    assert!(world.screen().find(Target::key(strip_key())).is_some());
+    let behind = world
+        .screen()
+        .find(Target::key(format!("{}.1", strip_key())))
+        .expect("the new tab shows in the strip");
+    assert_eq!(
+        behind.name.as_deref(),
+        Some("Title of https://other.example/")
+    );
+    assert_eq!(address(&world), START, "the page stays where it is");
+
+    world.gesture(|app| app.click(Target::key(format!("{}.1", strip_key()))));
+    assert!(engine.take().contains(&Asked::SelectTab(1)));
+    page_says(&mut world, tabs(&[START, OTHER], 1));
+    page_says(
+        &mut world,
+        Heard::Located {
+            page: page_id(),
+            url: OTHER.into(),
+        },
+    );
+    assert_eq!(address(&world), OTHER);
+    assert_eq!(stored(&world).last().map(String::as_str), Some(OTHER));
+
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    arrange(&mut world, desktop_on(with_browser(OTHER), 2, TILE));
+    engine.take();
+    assert!(browser::claims_key(&chord_of(Action::BrowserNextTab)));
+    press(&mut world, Action::BrowserNextTab);
+    assert_eq!(engine.take(), vec![Asked::SelectTab(0)], "next wraps");
+    press(&mut world, Action::BrowserPreviousTab);
+    assert_eq!(engine.take(), vec![Asked::SelectTab(0)]);
+
+    press(&mut world, Action::SessionClose);
+    assert!(engine.take().contains(&Asked::CloseTab(1)));
+    assert!(world.daemon.sent_of("desktop_remove_leaf").is_empty());
+
+    page_says(&mut world, tabs(&[START], 0));
+    assert!(world.screen().find(Target::key(strip_key())).is_none());
+    press(&mut world, Action::SessionClose);
+    let removed = world.daemon.sent_of("desktop_remove_leaf");
+    assert_eq!(removed.len(), 1, "{removed:?}");
+    rest(&mut world);
+}
+
 fn popped_out(url: &str) -> Value {
     let mut popped = browser_at(url);
     popped["window"] = json!({"x": 10.0, "y": 20.0, "width": 500.0, "height": 400.0});
@@ -1184,6 +1295,28 @@ fn a_popped_out_browser_tile_shows_its_page_in_its_window_where_agents_act_on_it
     assert_eq!(stored(&world), vec!["https://link.example/"]);
     world.advance(Duration::from_secs(2));
     assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
+}
+
+#[test]
+fn a_popped_out_browser_tile_shows_its_tabs_in_its_window_and_close_there_closes_the_shown_tab() {
+    let (mut world, engine, window) = start_popped_out(START);
+    page_says(&mut world, tabs(&[START, OTHER], 0));
+    assert!(
+        world
+            .tile_screen(&window)
+            .find(Target::key(strip_key()))
+            .is_some()
+    );
+    engine.take();
+    world.tile_gesture(&window, |app| {
+        app.click(Target::key(format!("{}.1", strip_key())))
+    });
+    assert!(engine.take().contains(&Asked::SelectTab(1)));
+    page_says(&mut world, tabs(&[START, OTHER], 1));
+    world.tile_gesture(&window, |app| app.key(chord_of(Action::SessionClose)));
+    assert!(engine.take().contains(&Asked::CloseTab(1)));
+    assert!(world.tile_windows().len() == 1, "the tile stays out");
+    rest(&mut world);
 }
 
 #[test]

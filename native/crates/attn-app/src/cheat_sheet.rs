@@ -179,6 +179,10 @@ const SECTIONS: &[Section] = &[
             line("Focus utility terminal", &[Of(Action::TerminalOpen)]),
             line("Open the browser", &[Of(Action::BrowserOpenTile)]),
             line(
+                "Previous / next browser tab",
+                &[Of(Action::BrowserPreviousTab), Of(Action::BrowserNextTab)],
+            ),
+            line(
                 "Fewer, wider / more, narrower tiles",
                 &[Of(Action::ShelfFewerTiles), Of(Action::ShelfMoreTiles)],
             ),

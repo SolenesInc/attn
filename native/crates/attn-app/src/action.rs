@@ -405,6 +405,8 @@ actions! {
     UiDecreaseFontSize = "ui.decreaseFontSize", App, "Decrease font size";
     UiResetFontSize = "ui.resetFontSize", App, "Reset font size";
     BrowserOpenTile = "browser.openTile", App, "Open the browser";
+    BrowserPreviousTab = "browser.previousTab", App, "Show the browser's previous tab";
+    BrowserNextTab = "browser.nextTab", App, "Show the browser's next tab";
     NotebookOpenTile = "notebook.openTile", App, "Open Editor tile";
     NotebookOpenFullscreen = "notebook.openFullscreen", App, "Open Notebook fullscreen";
     NotebookToggleFiles = "notebook.toggleFiles", App, "Toggle Notebook files";
@@ -443,6 +445,8 @@ impl Action {
                 self,
                 Action::FileOpen
                     | Action::BrowserOpenTile
+                    | Action::BrowserPreviousTab
+                    | Action::BrowserNextTab
                     | Action::NotebookOpenTile
                     | Action::NotebookOpenFullscreen
                     | Action::NotebookToggleFiles

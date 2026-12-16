@@ -1336,7 +1336,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             crate::machines::tile_body(cx.machines, cx.facts, &cx.keys.machines, cx.now_ms, t)
         }
         (LeafKind::Tile { kind, .. }, _) if kind == crate::browser::KIND => {
-            crate::browser::page_area(&browser_page(desktop, leaf), t)
+            crate::browser::page_area(cx.browsers, &browser_page(desktop, leaf), t)
         }
         (LeafKind::Tile { kind, .. }, _) => empty(t, tile_kind_label(kind)),
     });

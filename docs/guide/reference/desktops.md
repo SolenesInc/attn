@@ -79,6 +79,14 @@ Cmd+Shift-click a web link in a markdown file, a seed, the Notebook, review pros
 tile, or right-click the link and choose **Open in browser tile**. Other clicks
 open links as before.
 
+In the browser tile's page, links open as in Safari. A click follows the link.
+Cmd+click or a middle-click opens it in a new tab behind the page, and
+Cmd+Shift+click opens it in your default browser. Once the tile has more than
+one tab, a strip of tabs shows above the page: click a tab to show it, and
+Cmd+Shift+[ and Cmd+Shift+] show the previous and next tab. Cmd+W closes the tab
+you see, and closes the tile once one tab is left. Agents act on the tab you
+see. Only that tab comes back after a restart.
+
 Drag a tile by its header to rearrange it on the desktop. Drag it over a
 desktop in the sidebar to switch to that desktop and drop it there. To stack a
 tile under another with keys, use Arrange mode, described below.

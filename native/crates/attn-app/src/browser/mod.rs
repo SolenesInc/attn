@@ -24,7 +24,7 @@ use serde_json::{Map, Value};
 
 pub use host::{
     Alert, AlertKind, BrowserHost, Control, Heard, PageEdit, PageId, Pick, PickLayer, Placement,
-    Proposal, Proposed, claims_key, hear, hosts_pages, page_alert, page_edit, quit, use_host,
+    Proposal, Proposed, Tab, claims_key, hear, hosts_pages, page_alert, page_edit, quit, use_host,
 };
 pub(crate) use view::{address_input, page_area, page_slot};
 
@@ -52,6 +52,8 @@ pub struct Browsers {
     pages: HashMap<TileKey, Page>,
     /// What each tile's address field holds.
     addresses: HashMap<TileKey, TextEdit>,
+    /// Each tile's tabs, as its page last told them, while it has more than one.
+    tabs: HashMap<TileKey, Tabs>,
     /// The page that holds the keyboard, until a click or a key gives it back to the window.
     focused: Option<PageId>,
     asks: Option<AsksPage>,
@@ -88,6 +90,13 @@ struct Page {
     /// The locations this page asked the daemon to store, oldest first, until the daemon's
     /// copy of the tile shows each: the daemon storing one of these is the page's own echo.
     sent: Vec<String>,
+}
+
+/// A page's tabs and the one it shows.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Tabs {
+    pub(crate) tabs: Vec<Tab>,
+    pub(crate) shown: usize,
 }
 
 /// The page the Asks panel shows its web tabs in, while the ask on screen has one: its own
@@ -128,6 +137,11 @@ impl Browsers {
     pub(crate) fn address_mut(&mut self, page: &TileKey) -> &mut TextEdit {
         self.revision += 1;
         self.addresses.entry(page.clone()).or_default()
+    }
+
+    /// The tile's tabs, while its page has more than one.
+    pub(crate) fn tabs(&self, page: &TileKey) -> Option<&Tabs> {
+        self.tabs.get(page)
     }
 
     pub(crate) fn revision(&self) -> u64 {
@@ -237,6 +251,7 @@ fn keep_pages(state: &mut State) -> bool {
         host::forget(&page);
         browsers.pages.remove(&key);
         browsers.addresses.remove(&key);
+        browsers.tabs.remove(&key);
         browsers.revision += 1;
         browsers.focused.take_if(|f| *f == page);
         changed = true;
@@ -410,16 +425,111 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             }
             Heard::Answered { request_id, result } => answered(state, request_id, result, tx),
             Heard::Alerted { page } => alerted(state, &page),
-            Heard::OpenExternal { url } => {
-                if let Err(why) = tx.open_url(&url) {
-                    state
-                        .window
-                        .notify(format!("Could not open {url}: {why}"), tx);
-                }
-            }
+            Heard::OpenExternal { url }
+            | Heard::OpenTab {
+                page: PageId::Asks,
+                url,
+            } => open_external(state, &url, tx),
+            Heard::OpenTab { page, url } => host::with_host(|h| h.open_tab(&page, &url)),
+            Heard::Tabs {
+                page: PageId::Tile(page),
+                tabs,
+                shown,
+            } => changed |= tabs_heard(state, page, tabs, shown),
+            Heard::Tabs {
+                page: PageId::Asks, ..
+            } => {}
         }
     }
     changed
+}
+
+fn open_external(state: &mut State, url: &str, tx: &mut Tx) {
+    if let Err(why) = tx.open_url(url) {
+        state
+            .window
+            .notify(format!("Could not open {url}: {why}"), tx);
+    }
+}
+
+/// The tile's page opened, closed, showed or renamed a tab: its strip shows them, in the tile
+/// window too while the tile is out, and only while there is more than one.
+fn tabs_heard(state: &mut State, page: TileKey, tabs: Vec<Tab>, shown: usize) -> bool {
+    let strip = (tabs.len() > 1).then_some(Tabs { tabs, shown });
+    let to = page.clone();
+    let forwarded = strip.clone();
+    state.window.desk.windows.to_window(
+        &page.desktop,
+        &page.tile,
+        Box::new(move |state: &mut State, _: &mut Tx| {
+            set_tabs(state, to, forwarded);
+        }),
+    );
+    set_tabs(state, page, strip)
+}
+
+fn set_tabs(state: &mut State, page: TileKey, strip: Option<Tabs>) -> bool {
+    let browsers = &mut state.browser;
+    if browsers.tabs.get(&page) == strip.as_ref() {
+        return false;
+    }
+    match strip {
+        Some(strip) => browsers.tabs.insert(page, strip),
+        None => browsers.tabs.remove(&page),
+    };
+    browsers.revision += 1;
+    place_again(state);
+    true
+}
+
+/// The person pressed a tab of the tile's strip.
+pub(crate) fn show_tab(page: &TileKey, index: usize) {
+    host::with_host(|h| h.select_tab(&PageId::Tile(page.clone()), index));
+}
+
+/// Closes the tab the tile shows, while it has more than one: false when it has one, so the
+/// tile itself closes.
+pub(crate) fn close_shown_tab(state: &State, page: &TileKey) -> bool {
+    let Some(strip) = state.browser.tabs.get(page) else {
+        return false;
+    };
+    host::with_host(|h| h.close_tab(&PageId::Tile(page.clone()), strip.shown));
+    true
+}
+
+/// In a tile window showing a browser tile with more than one tab, closes the tab it shows.
+pub(crate) fn close_shown_tab_out(state: &State) -> bool {
+    let Some(out) = &state.browser.out else {
+        return false;
+    };
+    close_shown_tab(state, &out.page)
+}
+
+/// Shows the tab `by` steps along from the shown one, wrapping, in the browser tile the window
+/// acts on: the tile window's, else the current desktop's. False when it has one tab.
+pub(crate) fn step_tab(state: &State, by: isize) -> bool {
+    let page = match &state.browser.out {
+        Some(out) => out.page.clone(),
+        None if state.window.tile.is_some() => return false,
+        None => {
+            let Some(desktop) = state.facts.current_desktop() else {
+                return false;
+            };
+            TileKey {
+                desktop: desktop.id.clone(),
+                tile: TILE_ID.into(),
+            }
+        }
+    };
+    let Some(strip) = state.browser.tabs.get(&page) else {
+        return false;
+    };
+    show_tab(&page, stepped(strip.shown, strip.tabs.len(), by));
+    true
+}
+
+fn stepped(from: usize, count: usize, by: isize) -> usize {
+    (from as isize + by).rem_euclid(count as isize) as usize
 }
 
 /// The page browsed to `url`: its address field shows it, and the daemon stores it as the
@@ -668,21 +778,24 @@ fn reported(state: &mut State, page: TileKey, at: Option<Placement>) {
     }
     show(state, &page, at.clone());
     let address = state.browser.address(&page).map(|a| a.text.clone());
+    let tabs = state.browser.tabs.get(&page).cloned();
     let (desktop, tile) = (page.desktop.clone(), page.tile.clone());
     state.window.desk.windows.to_window(
         &desktop,
         &tile,
-        Box::new(move |state: &mut State, tx: &mut Tx| placed(state, page, at, address, tx)),
+        Box::new(move |state: &mut State, tx: &mut Tx| {
+            placed(state, page, at, (address, tabs), tx)
+        }),
     );
 }
 
 /// In a tile window: the main window placed the page at `at`, or hid it. The first placement
-/// brings the main window's address along, then the page takes the window's keyboard.
+/// brings the main window's address and tabs along, then the page takes the window's keyboard.
 fn placed(
     state: &mut State,
     page: TileKey,
     at: Option<Placement>,
-    address: Option<String>,
+    (address, tabs): (Option<String>, Option<Tabs>),
     tx: &mut Tx,
 ) {
     let Some(out) = state.browser.out.as_mut().filter(|out| out.page == page) else {
@@ -690,8 +803,11 @@ fn placed(
     };
     let arrived = !out.placed && at.is_some();
     out.placed = at.is_some();
-    if arrived && let Some(address) = address {
-        *state.browser.address_mut(&page) = TextEdit::new(&address);
+    if arrived {
+        if let Some(address) = address {
+            *state.browser.address_mut(&page) = TextEdit::new(&address);
+        }
+        set_tabs(state, page.clone(), tabs);
     }
     hand_keys(state, tx);
 }
@@ -710,6 +826,7 @@ fn follow_out(state: &mut State, tx: &mut Tx) -> bool {
         }
         state.browser.focused = None;
         state.browser.addresses.clear();
+        state.browser.tabs.clear();
         place_again(state);
         state.browser.out = page.map(|page| Out {
             page,
@@ -1383,4 +1500,23 @@ fn is_loopback_v4(name: &str) -> bool {
         && parts[1..]
             .iter()
             .all(|p| (1..=3).contains(&p.len()) && p.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// Where a pressed link opens, as Safari opens it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkOpens {
+    InPlace,
+    InNewTab,
+    InDefaultBrowser,
+}
+
+/// Where a link pressed with these keys held, or with the middle button, opens: Shift-Command
+/// in the default browser, Command or the middle button in a new tab behind the page, else in
+/// place.
+pub fn link_opens(command: bool, shift: bool, middle: bool) -> LinkOpens {
+    match (command, shift, middle) {
+        (true, true, _) => LinkOpens::InDefaultBrowser,
+        (true, false, _) | (false, _, true) => LinkOpens::InNewTab,
+        _ => LinkOpens::InPlace,
+    }
 }

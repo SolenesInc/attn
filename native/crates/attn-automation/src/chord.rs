@@ -5,6 +5,9 @@ use rune::{Chord, ChordKey, ChordMod, Key, KeyEvent, KeyPlatform, Mods};
 pub fn key_event(chord: &Chord) -> Result<KeyEvent, String> {
     let mods = mods_of(chord.mods_on(KeyPlatform::current()))?;
     let key = match chord.key() {
+        ChordKey::Char(c) if (mods.cmd || mods.ctrl) && mods.shift && !c.is_alphanumeric() => {
+            Key::Command(shifted(c))
+        }
         ChordKey::Char(c) if mods.cmd || mods.ctrl => Key::Command(c),
         ChordKey::Char(c) if mods.shift => Key::Text(shifted(c).to_string()),
         ChordKey::Char(c) => Key::Text(c.to_string()),
