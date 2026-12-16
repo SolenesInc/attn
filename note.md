@@ -1,0 +1,1 @@
+A script tile's `onText` hears dead keys and input method text since d55c419bf. The view reference and feature map no longer promise the macOS emoji picker, which still does not reach it, and a test now holds that a tile without `onText` leaves the input method off.
