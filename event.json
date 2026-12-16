@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Words sent as a chat switches harness reach the old harness",
+  "at": "2026-12-16T17:29:30.597Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49848025826",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "478a53cd44548a726d90474b56ffaf4249471f1b"
+}
