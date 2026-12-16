@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Reloading a chat whose directory is gone fails: admitRecordedStart refuses when no worktree can come back",
+  "at": "2026-12-16T15:34:41.452Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/session_reopen.go",
+    "line": 630
+  },
+  "culprit": "fac4ca32546aa94a9b933c79020073b6313e8008"
+}
