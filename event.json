@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: macvm script test needs lockf on Linux",
+  "at": "2026-12-16T22:49:53.803Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49921840404",
+  "repairs": "e7f541173"
+}
