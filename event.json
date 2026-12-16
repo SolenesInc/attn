@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "review-main P1: The worktree sweep logs an expected keep as a new failure on every pass",
+  "at": "2026-12-16T13:45:02.809Z",
+  "detail": "Commit 1b9103781 (seed s-by3b9p), reported by review-main pass 83 reviewer s-wpzyvw, reproduced and re-confirmed by a fresh subagent.\n\ninternal/daemon/worktree_saved.go:55, worktree_sweep.go:229-232 and :429.\nTrigger: the sweep is on by default; any merged, idle, clean worktree holding an ignored entry (node_modules, target/), or any worktree while a delete provider is installed. Every hourly pass appends a \"failed\" row to worktree_sweep_log (never pruned) and publishes a fact, forever; the worktree row keeps its old, now wrong, reason (e.g. \"scheduled\"). Before this commit those worktrees were reclaimed. Keeping them looks deliberate; recording it as an hourly failure is the defect.\nFix needs: record a keep as the row's kept status and reason, not a sweep-log failure per pass."
+}
