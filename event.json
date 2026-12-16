@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The macOS VM scripts/macvm share the user's real clipboard with the guest",
+  "at": "2026-12-16T21:06:53.104Z",
+  "detail": "Commit 55c085f5c (no seed), reported by review-main pass 86 reviewer s-7r0rvd (W3), source-read and confirmed by a fresh subagent; not observed live (no VM was run).\n\nscripts/macvm:188: the macOS VM shares the user's real clipboard.\nTrigger: any scripts/macvm up or scripts/vm up. It runs tart run --no-graphics without --no-clipboard; Tart 2.41.1 shares the clipboard by default (VM.swift:388-397, sharesClipboard = true), and the Cirrus guest runs tart-guest-agent --run-agent, which includes the clipboard agent.\nWhy it matters: text the user copies on the Mac (passwords included) is pushed into the guest, readable by every holder and the code under test; a copy inside the guest overwrites the user's clipboard. It contradicts scripts/macvm:3-5 and the isolation claims of docs/internal/macos-vm.md.\nFix: add --no-clipboard at scripts/macvm:188 (the only start path, base and clones); push/pull/exec do not use the clipboard. To measure on the Mac: copy a harmless marker, then scripts/macvm exec pbpaste. The line is unchanged from shell-config (524231a^:scripts/macvm.sh), so the move brought it into attn rather than wrote it.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "scripts/macvm",
+    "line": 188
+  },
+  "culprit": "55c085f5cd28409bb92be1725a452c2ad59beec6"
+}
