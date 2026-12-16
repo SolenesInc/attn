@@ -98,7 +98,7 @@ const Body = (h: H, owner: OwnerModel, home: Home, rules: PushRules, palette: Pa
         .prop('accessibilityRole', 'header')
         .style({ fontSize: 22, fontWeight: '700', color: palette.text })
         .children('Notifications'),
-      caption(`Which agents of ${where(home.pairing)} notify every phone paired with it.`),
+      caption(`Which agents notify the phones paired with ${where(home.pairing)}.`),
       Group(
         h,
         palette,
