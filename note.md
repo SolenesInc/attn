@@ -1,0 +1,1 @@
+The harness contract test now expects OpenCode's terminal adapter to state `AutoApproveUnreviewed`, which a9cda46ce added on purpose so OpenCode automations run with every tool call allowed. This turns main's Daemon shard green again; product behavior is unchanged.
