@@ -1,0 +1,1 @@
+An OpenCode session now allows every tool call only when it is an automation or a yolo launch, so a crew member or restored session moved onto OpenCode from an auto-approved Claude Code or Codex launch asks as usual. The automation form now says when its harness runs automations with no approval prompts.
