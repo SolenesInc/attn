@@ -16,7 +16,7 @@ const defaultWorktreeListLimit = 20
 
 const maxWorktreeListLimit = 5000
 
-func (d *Daemon) worktreeListResult(mainRepo string, limit int) *protocol.WorktreeListResult {
+func (d *Daemon) worktreeListResult(mainRepo string, limit int, access worktreeAccess) *protocol.WorktreeListResult {
 	if limit <= 0 {
 		limit = maxWorktreeListLimit
 	}
@@ -26,7 +26,8 @@ func (d *Daemon) worktreeListResult(mainRepo string, limit int) *protocol.Worktr
 
 	var rows []*store.Worktree
 	if mainRepo != "" {
-		rows = d.store.ListWorktreesByRepo(localMachine().canonicalize(mainRepo).path)
+		mainRepo = localMachine().canonicalize(mainRepo).path
+		rows = d.store.ListWorktreesByRepo(mainRepo)
 	} else {
 		rows = d.store.ListWorktrees()
 	}
@@ -41,6 +42,7 @@ func (d *Daemon) worktreeListResult(mainRepo string, limit int) *protocol.Worktr
 		Worktrees:    make([]protocol.Worktree, 0, len(rows)),
 		Repositories: make([]protocol.WorktreeRepository, 0),
 		Omitted:      omitted,
+		Saved:        d.savedWorktrees(mainRepo, access),
 	}
 	seenRepo := make(map[string]bool)
 	for _, row := range rows {
@@ -121,8 +123,13 @@ func (d *Daemon) queueWorktreeRefresh() bool {
 	return true
 }
 
-func (d *Daemon) handleWorktreeList(conn net.Conn, msg *protocol.WorktreeListMessage) {
-	result := d.worktreeListResult(protocol.Deref(msg.MainRepo), int(protocol.Deref(msg.Limit)))
+func (d *Daemon) handleWorktreeList(conn net.Conn, msg *protocol.WorktreeListMessage, callerProfile string) {
+	profile, err := d.socketWorktreeProfile(callerProfile, protocol.Deref(msg.Profile))
+	if err != nil && protocol.Deref(msg.Profile) != "" {
+		d.sendError(conn, err.Error())
+		return
+	}
+	result := d.worktreeListResult(protocol.Deref(msg.MainRepo), int(protocol.Deref(msg.Limit)), d.worktreeAccessFor(profile))
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, WorktreeListResult: result})
 }
 
@@ -151,7 +158,7 @@ func (d *Daemon) handleWorktreeRefresh(conn net.Conn, _ *protocol.WorktreeRefres
 }
 
 func (d *Daemon) handleWorktreeListWS(client *wsClient, msg *protocol.WorktreeListMessage) {
-	result := d.worktreeListResult(protocol.Deref(msg.MainRepo), int(protocol.Deref(msg.Limit)))
+	result := d.worktreeListResult(protocol.Deref(msg.MainRepo), int(protocol.Deref(msg.Limit)), d.worktreeAccessFor(client.selectedProfile()))
 	d.sendToClient(client, &protocol.WebSocketEvent{
 		Event:              protocol.EventWorktreeListResult,
 		RequestID:          msg.RequestID,

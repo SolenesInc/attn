@@ -3,6 +3,7 @@ package daemon
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -252,6 +253,8 @@ func (d *Daemon) readWorktreeFromGit(ctx context.Context, path string) *store.Wo
 type deleteWorktreeOptions struct {
 	RemovalAction string
 	RemovalReason string
+	// SaveChanges is the token of the preview the person approved, so removal saves exactly those unfinished changes.
+	SaveChanges string
 }
 
 type deleteWorktreeFailureKind string
@@ -509,21 +512,45 @@ func (d *Daemon) handleCreateWorktree(conn net.Conn, msg *protocol.CreateWorktre
 	d.sendOK(conn)
 }
 
-func (d *Daemon) handleDeleteWorktree(conn net.Conn, msg *protocol.DeleteWorktreeMessage) {
-	if result := d.deleteWorktree(msg); !result.Success {
-		d.sendError(conn, protocol.Deref(result.Error))
+func (d *Daemon) handleDeleteWorktree(conn net.Conn, msg *protocol.DeleteWorktreeMessage, callerProfile string) {
+	profile, err := d.socketWorktreeProfile(callerProfile, protocol.Deref(msg.Profile))
+	if err != nil && msg.SaveChanges != nil {
+		d.sendError(conn, err.Error())
 		return
 	}
-	d.sendOK(conn)
+	result := d.deleteWorktree(msg, d.worktreeAccessFor(profile))
+	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: result.Success, Error: result.Error, DeleteWorktreeResult: &result})
 }
 
-func (d *Daemon) deleteWorktree(msg *protocol.DeleteWorktreeMessage) protocol.DeleteWorktreeResultMessage {
+func (d *Daemon) deleteWorktree(msg *protocol.DeleteWorktreeMessage, access worktreeAccess) protocol.DeleteWorktreeResultMessage {
+	allowed := access.allows(protocol.Deref(msg.Host), msg.Path)
+	if msg.SaveChanges != nil && !allowed {
+		return protocol.DeleteWorktreeResultMessage{
+			Event: protocol.EventDeleteWorktreeResult, Path: msg.Path, RequestID: msg.RequestID, ReasonKind: string(deleteWorktreeFailureKept),
+			Error: protocol.Ptr(fmt.Sprintf("kept %s: %s", msg.Path, hiddenUnsavedReason(access, protocol.Deref(msg.Host)))),
+		}
+	}
 	result, err := Call[protocol.DeleteWorktreeResultMessage](context.Background(), d.router(), *msg)
 	if err != nil {
 		result = protocol.DeleteWorktreeResultMessage{Event: protocol.EventDeleteWorktreeResult, Path: msg.Path, Error: protocol.Ptr(err.Error())}
 	}
+	if !allowed && result.Unsaved != nil {
+		result.Unsaved = nil
+		result.Error = protocol.Ptr(protocol.Deref(result.Error) + "; " + hiddenUnsavedReason(access, protocol.Deref(msg.Host)))
+	}
 	result.RequestID = msg.RequestID
 	return result
+}
+
+func hiddenUnsavedReason(access worktreeAccess, host string) string {
+	switch {
+	case host != "" && !access.d.machineFor(host).IsLocal():
+		return "attn saves unfinished changes only for a worktree on this machine"
+	case access.profile == "":
+		return "name the profile whose sessions worked in it with --profile to see and save them"
+	default:
+		return "only a profile whose sessions worked in it can see and save them"
+	}
 }
 
 func (d *Daemon) handleCreateWorktreeWS(client *wsClient, msg *protocol.CreateWorktreeMessage) {
@@ -549,7 +576,7 @@ func (d *Daemon) handleDeleteWorktreeWS(client *wsClient, msg *protocol.DeleteWo
 	d.life.Go("handleDeleteWorktreeWS", func() {
 		defer d.publishFact(FactWorktreeSessionsRemoved, msg.Path, nil)
 
-		result := d.deleteWorktree(msg)
+		result := d.deleteWorktree(msg, d.worktreeAccessFor(client.selectedProfile()))
 		if result.Success {
 			d.logf("Delete worktree succeeded: %s", msg.Path)
 		} else {
@@ -561,7 +588,11 @@ func (d *Daemon) handleDeleteWorktreeWS(client *wsClient, msg *protocol.DeleteWo
 
 func (d *Daemon) deleteWorktreeHere(_ context.Context, msg protocol.DeleteWorktreeMessage) (protocol.DeleteWorktreeResultMessage, error) {
 	result := protocol.DeleteWorktreeResultMessage{Event: protocol.EventDeleteWorktreeResult, Path: msg.Path, Success: true}
-	err := d.doDeleteWorktree(msg.Path, deleteWorktreeOptions{})
+	opts := deleteWorktreeOptions{SaveChanges: protocol.Deref(msg.SaveChanges)}
+	if opts.SaveChanges != "" {
+		opts.RemovalAction, opts.RemovalReason = "deleted", "at your request, with its unfinished changes saved to local Git"
+	}
+	err := d.doDeleteWorktree(msg.Path, opts)
 	if err == nil {
 		return result, nil
 	}
@@ -572,6 +603,10 @@ func (d *Daemon) deleteWorktreeHere(_ context.Context, msg protocol.DeleteWorktr
 		if deleteErr.kind != "" {
 			result.ReasonKind = string(deleteErr.kind)
 		}
+	}
+	var kept *keptCheckoutError
+	if errors.As(err, &kept) && kept.unsaved != nil {
+		result.Unsaved = unsavedPreview(*kept.unsaved)
 	}
 	return result, nil
 }

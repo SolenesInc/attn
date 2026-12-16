@@ -491,8 +491,24 @@ func protocolWorktree(wt *store.Worktree) protocol.Worktree {
 	if wt.SweepAt != "" {
 		out.SweepAt = protocol.Ptr(wt.SweepAt)
 	}
+	if next := nextWorktreeCheck(wt); !next.IsZero() {
+		out.NextCheckAt = protocol.Ptr(next.Format(time.RFC3339))
+	}
 	if wt.RefreshError != "" {
 		out.RefreshError = protocol.Ptr(wt.RefreshError)
 	}
 	return out
+}
+
+// nextWorktreeCheck is when the sweep next looks at the worktree: the pass after the one that last
+// observed it, or the end of its idle window when that comes later.
+func nextWorktreeCheck(wt *store.Worktree) time.Time {
+	var next time.Time
+	if observed, err := time.Parse(time.RFC3339, wt.ObservedAt); err == nil {
+		next = observed.Add(worktreeSweepInterval())
+	}
+	if eligible, err := time.Parse(time.RFC3339, wt.SweepAt); err == nil && eligible.After(next) {
+		next = eligible
+	}
+	return next.UTC()
 }

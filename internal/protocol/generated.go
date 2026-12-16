@@ -5732,8 +5732,14 @@ type DeleteWorktreeMessage struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 
+	// Profile corresponds to the JSON schema field "profile".
+	Profile *string `json:"profile,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// SaveChanges corresponds to the JSON schema field "save_changes".
+	SaveChanges *string `json:"save_changes,omitempty,omitzero"`
 }
 
 type DeleteWorktreeResultMessage struct {
@@ -5754,6 +5760,9 @@ type DeleteWorktreeResultMessage struct {
 
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`
+
+	// Unsaved corresponds to the JSON schema field "unsaved".
+	Unsaved *WorktreeUnsavedPreview `json:"unsaved,omitempty,omitzero"`
 }
 
 type Desktop struct {
@@ -13232,6 +13241,10 @@ type Response struct {
 	// "delegation_operation".
 	DelegationOperation *DelegationOperation `json:"delegation_operation,omitempty,omitzero"`
 
+	// DeleteWorktreeResult corresponds to the JSON schema field
+	// "delete_worktree_result".
+	DeleteWorktreeResult *DeleteWorktreeResultMessage `json:"delete_worktree_result,omitempty,omitzero"`
+
 	// DocCollectionsResult corresponds to the JSON schema field
 	// "doc_collections_result".
 	DocCollectionsResult *DocCollectionsResult `json:"doc_collections_result,omitempty,omitzero"`
@@ -13399,6 +13412,14 @@ type Response struct {
 	// WorktreeRemovalPreview corresponds to the JSON schema field
 	// "worktree_removal_preview".
 	WorktreeRemovalPreview *WorktreeRemovalPreview `json:"worktree_removal_preview,omitempty,omitzero"`
+
+	// WorktreeRemovalPreviewProgress corresponds to the JSON schema field
+	// "worktree_removal_preview_progress".
+	WorktreeRemovalPreviewProgress *WorktreeRemovalPreviewProgress `json:"worktree_removal_preview_progress,omitempty,omitzero"`
+
+	// WorktreeRestoreResult corresponds to the JSON schema field
+	// "worktree_restore_result".
+	WorktreeRestoreResult *WorktreeRestoreResult `json:"worktree_restore_result,omitempty,omitzero"`
 
 	// WorktreeSweepLogResult corresponds to the JSON schema field
 	// "worktree_sweep_log_result".
@@ -13960,6 +13981,32 @@ type RuntimeRespawnedMessage struct {
 	// ID corresponds to the JSON schema field "id".
 	ID TerminalID `json:"id"`
 }
+
+type SavedWorktree struct {
+	// Branch corresponds to the JSON schema field "branch".
+	Branch string `json:"branch"`
+
+	// MainRepo corresponds to the JSON schema field "main_repo".
+	MainRepo string `json:"main_repo"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Phase corresponds to the JSON schema field "phase".
+	Phase SavedWorktreePhase `json:"phase"`
+
+	// Recovery corresponds to the JSON schema field "recovery".
+	Recovery *WorktreeRecovery `json:"recovery,omitempty,omitzero"`
+
+	// SavedAt corresponds to the JSON schema field "saved_at".
+	SavedAt string `json:"saved_at"`
+}
+
+type SavedWorktreePhase string
+
+const SavedWorktreePhaseRestoring SavedWorktreePhase = "restoring"
+const SavedWorktreePhaseSaved SavedWorktreePhase = "saved"
+const SavedWorktreePhaseSaving SavedWorktreePhase = "saving"
 
 type Seed struct {
 	// Authorization corresponds to the JSON schema field "authorization".
@@ -20859,6 +20906,9 @@ type Worktree struct {
 	// MergedSignal corresponds to the JSON schema field "merged_signal".
 	MergedSignal *string `json:"merged_signal,omitempty,omitzero"`
 
+	// NextCheckAt corresponds to the JSON schema field "next_check_at".
+	NextCheckAt *string `json:"next_check_at,omitempty,omitzero"`
+
 	// ObservedAt corresponds to the JSON schema field "observed_at".
 	ObservedAt *string `json:"observed_at,omitempty,omitzero"`
 
@@ -20961,6 +21011,9 @@ type WorktreeListMessage struct {
 	// MainRepo corresponds to the JSON schema field "main_repo".
 	MainRepo *string `json:"main_repo,omitempty,omitzero"`
 
+	// Profile corresponds to the JSON schema field "profile".
+	Profile *string `json:"profile,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
 }
@@ -20971,6 +21024,9 @@ type WorktreeListResult struct {
 
 	// Repositories corresponds to the JSON schema field "repositories".
 	Repositories []WorktreeRepository `json:"repositories"`
+
+	// Saved corresponds to the JSON schema field "saved".
+	Saved []SavedWorktree `json:"saved,omitempty,omitzero"`
 
 	// Worktrees corresponds to the JSON schema field "worktrees".
 	Worktrees []Worktree `json:"worktrees"`
@@ -20989,6 +21045,25 @@ type WorktreeListResultEvent struct {
 	// WorktreeListResult corresponds to the JSON schema field "worktree_list_result".
 	WorktreeListResult WorktreeListResult `json:"worktree_list_result"`
 }
+
+type WorktreeRecovery struct {
+	// Actions corresponds to the JSON schema field "actions".
+	Actions []WorktreeRecoveryAction `json:"actions"`
+
+	// Failure corresponds to the JSON schema field "failure".
+	Failure *string `json:"failure,omitempty,omitzero"`
+
+	// OccupiedBy corresponds to the JSON schema field "occupied_by".
+	OccupiedBy *string `json:"occupied_by,omitempty,omitzero"`
+
+	// Problem corresponds to the JSON schema field "problem".
+	Problem *string `json:"problem,omitempty,omitzero"`
+}
+
+type WorktreeRecoveryAction string
+
+const WorktreeRecoveryActionFinishRemoval WorktreeRecoveryAction = "finish_removal"
+const WorktreeRecoveryActionRestore WorktreeRecoveryAction = "restore"
 
 type WorktreeRefreshMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
@@ -21088,6 +21163,49 @@ type WorktreeRemovalPreview struct {
 type WorktreeRemovalPreviewMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+}
+
+type WorktreeRemovalPreviewProgress struct {
+	// Done corresponds to the JSON schema field "done".
+	Done int `json:"done"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Total corresponds to the JSON schema field "total".
+	Total int `json:"total"`
+}
+
+type WorktreeRemovalPreviewProgressEvent struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Progress corresponds to the JSON schema field "progress".
+	Progress WorktreeRemovalPreviewProgress `json:"progress"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+}
+
+type WorktreeRemovalPreviewResultEvent struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+
+	// WorktreeRemovalPreview corresponds to the JSON schema field
+	// "worktree_removal_preview".
+	WorktreeRemovalPreview *WorktreeRemovalPreview `json:"worktree_removal_preview,omitempty,omitzero"`
 }
 
 type WorktreeRemovalVolume struct {
@@ -21121,6 +21239,49 @@ type WorktreeRepository struct {
 
 	// MainRepo corresponds to the JSON schema field "main_repo".
 	MainRepo string `json:"main_repo"`
+}
+
+type WorktreeRestoreMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Profile corresponds to the JSON schema field "profile".
+	Profile *string `json:"profile,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+}
+
+type WorktreeRestoreResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// OccupiedBy corresponds to the JSON schema field "occupied_by".
+	OccupiedBy *string `json:"occupied_by,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// ReasonKind corresponds to the JSON schema field "reason_kind".
+	ReasonKind interface{} `json:"reason_kind,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
+type WorktreeRestoreResultEvent struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// WorktreeRestoreResult corresponds to the JSON schema field
+	// "worktree_restore_result".
+	WorktreeRestoreResult WorktreeRestoreResult `json:"worktree_restore_result"`
 }
 
 type WorktreeSeedOwners struct {
@@ -21213,4 +21374,29 @@ type WorktreeSweptEvent struct {
 
 	// SweepEntry corresponds to the JSON schema field "sweep_entry".
 	SweepEntry WorktreeSweepEntry `json:"sweep_entry"`
+}
+
+type WorktreeUnsavedFile struct {
+	// Bytes corresponds to the JSON schema field "bytes".
+	Bytes int `json:"bytes"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status string `json:"status"`
+}
+
+type WorktreeUnsavedPreview struct {
+	// Bytes corresponds to the JSON schema field "bytes".
+	Bytes int `json:"bytes"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files []WorktreeUnsavedFile `json:"files"`
+
+	// Omitted corresponds to the JSON schema field "omitted".
+	Omitted int `json:"omitted"`
+
+	// Token corresponds to the JSON schema field "token".
+	Token string `json:"token"`
 }

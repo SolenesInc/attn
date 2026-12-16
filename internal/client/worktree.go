@@ -56,7 +56,9 @@ func (c *Client) WorktreeSweepLog(mainRepo string, limit int) (*protocol.Worktre
 }
 
 func (c *Client) WorktreeRemovalPreview() (*protocol.WorktreeRemovalPreview, error) {
-	resp, err := c.send(protocol.WorktreeRemovalPreviewMessage{Cmd: protocol.CmdWorktreeRemovalPreview})
+	resp, err := c.sendUntil(protocol.WorktreeRemovalPreviewMessage{Cmd: protocol.CmdWorktreeRemovalPreview}, func(r protocol.Response) bool {
+		return r.WorktreeRemovalPreviewProgress == nil
+	})
 	if err != nil {
 		return nil, err
 	}

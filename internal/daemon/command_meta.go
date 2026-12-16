@@ -122,6 +122,7 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdWorktreeKeep:               commandMetadata(false, true),
 	protocol.CmdWorktreeSweepLog:           commandMetadata(false, true),
 	protocol.CmdWorktreeRemovalPreview:     commandMetadata(false, true),
+	protocol.CmdWorktreeRestore:            commandMetadata(false, true),
 	protocol.CmdWorktreeRefresh:            commandMetadata(false, true),
 	protocol.CmdGetSettings:                commandMetadata(true, true),
 	protocol.CmdSetSetting:                 commandMetadata(true, true),

@@ -240,6 +240,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdWorktreeKeep:               decodeInto[WorktreeKeepMessage],
 	CmdWorktreeSweepLog:           decodeInto[WorktreeSweepLogMessage],
 	CmdWorktreeRemovalPreview:     decodeInto[WorktreeRemovalPreviewMessage],
+	CmdWorktreeRestore:            decodeInto[WorktreeRestoreMessage],
 	CmdWorktreeRefresh:            decodeInto[WorktreeRefreshMessage],
 	CmdGetSettings:                decodeInto[GetSettingsMessage],
 	CmdSetSetting:                 decodeInto[SetSettingMessage],

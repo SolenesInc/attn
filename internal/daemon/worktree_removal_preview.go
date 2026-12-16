@@ -26,7 +26,10 @@ const addedOutsideAttnReason = "git lists it but no attn session or seed ever wo
 
 // previewWorktreeRemovals decides, without changing anything, which tracked worktrees an idle or low-space cleanup
 // would remove now and what holds every other one.
-func (d *Daemon) previewWorktreeRemovals(ctx context.Context, now time.Time) (protocol.WorktreeRemovalPreview, error) {
+// previewWorktreeRemovals decides what an idle or low-space cleanup would do now. Reading the
+// contents of the worktrees old enough to go takes minutes on large checkouts, so it tells progress
+// before each one.
+func (d *Daemon) previewWorktreeRemovals(ctx context.Context, now time.Time, progress func(protocol.WorktreeRemovalPreviewProgress)) (protocol.WorktreeRemovalPreview, error) {
 	local := localMachine()
 	rows := d.store.ListWorktrees()
 	processes, processErr := localProcessPaths(local)
@@ -121,13 +124,18 @@ func (d *Daemon) previewWorktreeRemovals(ctx context.Context, now time.Time) (pr
 		candidate.lastUse = lastUse
 		candidates = append(candidates, candidate)
 	}
+	var reading []int
 	for i := range candidates {
+		if mayGo(candidates[i], volumes, now, worktreeSweepIdle()) {
+			reading = append(reading, i)
+		}
+	}
+	for done, i := range reading {
 		if cause := context.Cause(ctx); cause != nil {
 			return protocol.WorktreeRemovalPreview{}, cause
 		}
-		if mayGo(candidates[i], volumes, now, worktreeSweepIdle()) {
-			d.readWorktreeContents(ctx, rows[i], &candidates[i])
-		}
+		progress(protocol.WorktreeRemovalPreviewProgress{Done: done, Total: len(reading), Path: rows[i].Path})
+		d.readWorktreeContents(ctx, rows[i], &candidates[i])
 	}
 
 	decisions := planWorktreeRemovals(candidates, volumes, now, worktreeSweepIdle())
@@ -388,11 +396,16 @@ func reclaimableBytes(root string) (int64, error) {
 	return total, err
 }
 
-func (d *Daemon) handleWorktreeRemovalPreview(conn net.Conn, _ *protocol.WorktreeRemovalPreviewMessage) {
-	preview, err := d.previewWorktreeRemovals(context.Background(), time.Now())
+func (d *Daemon) handleWorktreeRemovalPreview(ctx context.Context, conn net.Conn, _ *protocol.WorktreeRemovalPreviewMessage) {
+	ctx, cancel := d.connectionContext(ctx, conn)
+	defer cancel()
+	encoder := json.NewEncoder(conn)
+	preview, err := d.previewWorktreeRemovals(ctx, time.Now(), func(progress protocol.WorktreeRemovalPreviewProgress) {
+		_ = encoder.Encode(protocol.Response{Ok: true, WorktreeRemovalPreviewProgress: &progress})
+	})
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
 	}
-	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, WorktreeRemovalPreview: &preview})
+	_ = encoder.Encode(protocol.Response{Ok: true, WorktreeRemovalPreview: &preview})
 }

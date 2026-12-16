@@ -92,12 +92,18 @@ func (c *Client) UnsavedFiles(ctx context.Context, path string) (Unsaved, error)
 	if unsaved.Changed > 0 {
 		return unsaved, nil
 	}
+	unsaved.Ignored, err = c.IgnoredEntries(ctx, root)
+	return unsaved, err
+}
+
+// IgnoredEntries lists a worktree's ignored entries, an ignored directory once, sorted by SortIgnored.
+func (c *Client) IgnoredEntries(ctx context.Context, path string) (IgnoredEntries, error) {
+	root := CanonicalizePath(path)
 	ignored, err := c.Output(ctx, OpStatus, root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
 	if err != nil {
-		return Unsaved{}, err
+		return IgnoredEntries{}, err
 	}
-	unsaved.Ignored = SortIgnored(root, splitNUL(ignored), nil)
-	return unsaved, nil
+	return SortIgnored(root, splitNUL(ignored), nil), nil
 }
 
 // WorktreeSetup is what a linked worktree's own Git directory says without changing anything: when the worktree was

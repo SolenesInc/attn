@@ -23,9 +23,10 @@ import (
 const savedCheckoutRefPrefix = "refs/attn/worktrees/"
 
 type keptCheckoutError struct {
-	path string
-	why  string
-	kind deleteWorktreeFailureKind
+	path    string
+	why     string
+	kind    deleteWorktreeFailureKind
+	unsaved *git.ChangedWork
 }
 
 func (e *keptCheckoutError) Error() string { return "kept " + e.path + ": " + e.why }
@@ -67,7 +68,16 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 	case err != nil:
 		return &removalFailure{err: fmt.Errorf("kept %s: reading what it holds failed: %w", wt.Path, err)}
 	case unsaved.Changed > 0:
-		return &removalFailure{err: &keptCheckoutError{path: wt.Path, why: "it has unfinished changes; commit or stash them, then delete it", kind: deleteWorktreeFailureDirtyWorktree}}
+		if failure := d.admitUnfinishedChanges(protection, wt, opts.SaveChanges); failure != nil {
+			return failure
+		}
+		ignored, err := gitValue(protection.Context(), d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (git.IgnoredEntries, error) {
+			return client.IgnoredEntries(ctx, wt.Path)
+		})
+		if err != nil {
+			return &removalFailure{err: fmt.Errorf("kept %s: reading what it holds failed: %w", wt.Path, err)}
+		}
+		unsaved.Ignored = ignored
 	}
 	plugins := d.setupPluginsOf(wt)
 	setup, failure := d.captureWorktreeSetup(protection.Context(), wt, plugins, unsaved.tip)
@@ -134,6 +144,33 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 		return &removalFailure{err: fmt.Errorf("worktree %s was removed, but recording its saved generation failed: %w", wt.Path, err), unclassified: true}
 	}
 	return d.finalizeDeletedWorktree(protection, wt, plan.Seeds, opts)
+}
+
+// admitUnfinishedChanges lets a removal save a worktree's unfinished changes only when the person
+// asked for it with the token of a preview that still describes exactly those changes.
+func (d *Daemon) admitUnfinishedChanges(protection worktreeCleanupProtection, wt *store.Worktree, approved string) *removalFailure {
+	dirty := func(why string, work *git.ChangedWork) *removalFailure {
+		return &removalFailure{err: &keptCheckoutError{path: wt.Path, why: why, kind: deleteWorktreeFailureDirtyWorktree, unsaved: work}}
+	}
+	if _, automatic := protection.(automaticWorktreeCleanupProtection); automatic {
+		return dirty("it has unfinished changes; commit or stash them, then delete it", nil)
+	}
+	work, err := gitValue(protection.Context(), d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (git.ChangedWork, error) {
+		return client.ChangedWork(ctx, wt.Path)
+	})
+	switch {
+	case err != nil:
+		return &removalFailure{err: fmt.Errorf("kept %s: reading its unfinished changes failed: %w", wt.Path, err)}
+	case approved == "":
+		files := fmt.Sprintf("%d files", len(work.Files))
+		if len(work.Files) == 1 {
+			files = "1 file"
+		}
+		return dirty(fmt.Sprintf("it has unfinished changes in %s; commit or stash them, or save them to local Git with the delete", files), &work)
+	case approved != work.Token:
+		return dirty("its unfinished changes are not the ones you approved; review them again", &work)
+	}
+	return nil
 }
 
 func (d *Daemon) clearWorktreeOfProcesses(protection worktreeCleanupProtection, path string) *removalFailure {

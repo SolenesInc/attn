@@ -1264,6 +1264,10 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleWorktreeSweepLogWS(client, msg.(*protocol.WorktreeSweepLogMessage))
 	case protocol.CmdWorktreeRefresh:
 		d.handleWorktreeRefreshWS(client, msg.(*protocol.WorktreeRefreshMessage))
+	case protocol.CmdWorktreeRestore:
+		d.handleWorktreeRestoreWS(client, msg.(*protocol.WorktreeRestoreMessage))
+	case protocol.CmdWorktreeRemovalPreview:
+		d.handleWorktreeRemovalPreviewWS(client, msg.(*protocol.WorktreeRemovalPreviewMessage))
 	case protocol.CmdGetSettings:
 		d.handleGetSettingsWS(client, msg.(*protocol.GetSettingsMessage))
 	case protocol.CmdSetSetting:

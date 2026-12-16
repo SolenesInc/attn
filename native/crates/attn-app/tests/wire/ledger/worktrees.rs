@@ -66,6 +66,7 @@ fn listed(
             worktrees,
             repositories,
             omitted: 0,
+            saved: None,
         },
         ..WorktreeListResultEvent::new()
     })

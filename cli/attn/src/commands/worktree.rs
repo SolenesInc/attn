@@ -1,29 +1,38 @@
-use super::support::{client, parse_or_exit};
+use super::support::{client, format_bytes, parse_or_exit};
 use super::{Run, Stop, USAGE_UNKNOWN_COMMAND, absolute, print_reply_field, print_stdout};
 use crate::client::SendError;
 use crate::paths::base;
 use attn::go::flag::{Flag, FlagDefault, FlagSet};
 use attn::go::time::Time;
 use attn_protocol::{
-    DeleteWorktreeMessage, Worktree, WorktreeKeepMessage, WorktreeKeepResult, WorktreeListMessage,
-    WorktreeListResult, WorktreeRefreshMessage, WorktreeRefreshResult, WorktreeRemovalPreview,
-    WorktreeRemovalPreviewMessage, WorktreeSweepLogMessage, WorktreeSweepLogResult,
+    DeleteWorktreeMessage, DeleteWorktreeResultMessage, SavedWorktree, Worktree,
+    WorktreeKeepMessage, WorktreeKeepResult, WorktreeListMessage, WorktreeListResult,
+    WorktreeRefreshMessage, WorktreeRefreshResult, WorktreeRemovalPreview,
+    WorktreeRemovalPreviewMessage, WorktreeRemovalPreviewProgress, WorktreeRestoreMessage,
+    WorktreeRestoreResult, WorktreeSweepLogMessage, WorktreeSweepLogResult, WorktreeUnsavedPreview,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
+use std::io::IsTerminal as _;
 
-const USAGE: &str = r"usage: attn worktree list [--repo <path>] [--limit <n>] [--json]
+const USAGE: &str = r"usage: attn worktree list [--repo <path>] [--limit <n>] [--profile <name|id>] [--json]
        attn worktree keep <path>
        attn worktree unkeep <path>
-       attn worktree delete <path>
+       attn worktree delete [--save-changes <token>] [--profile <name|id>] <path>
+       attn worktree restore [--profile <name|id>] <path>
        attn worktree log [--repo <path>] [--limit <n>] [--json]
        attn worktree refresh
        attn worktree preview [--json]
 
-  list      every worktree of every tracked repository, with why the sweep kept it
+  list      every worktree of every tracked repository, with why the sweep kept it and when it looks
+            again, then the worktrees attn saved and can put back
   keep      pin a worktree so the sweep never reclaims it
   unkeep    drop the pin; the next sweep decides again
-  delete    remove a clean worktree now; reopening its session puts it back
+  delete    save a worktree in its repository's local Git and remove it, keeping its branch;
+            reopening its session or restore puts it back. A worktree with unfinished changes is
+            refused with the files saving them would write; --save-changes with the token that
+            refusal printed saves exactly those changes
+  restore   put a saved worktree back at its path, without a session
   log       what the sweep removed, newest first
   refresh   ask the daemon to refresh worktree state now instead of on its tick
   preview   what an idle or low-space cleanup would remove now, and what keeps the rest; changes nothing
@@ -43,7 +52,7 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let rest = &args[1..];
     if matches!(
         verb,
-        "list" | "keep" | "unkeep" | "delete" | "log" | "refresh" | "preview"
+        "list" | "keep" | "unkeep" | "delete" | "restore" | "log" | "refresh" | "preview"
     ) {
         run.path = format!("worktree {verb}");
     }
@@ -52,6 +61,7 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         "keep" => keep(run, rest, true),
         "unkeep" => keep(run, rest, false),
         "delete" => delete(run, rest),
+        "restore" => restore(run, rest),
         "log" => log(run, rest),
         "refresh" => refresh(run),
         "preview" => preview(run, rest),
@@ -70,7 +80,18 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
 struct Query {
     repo: Option<String>,
     limit: Option<i64>,
+    profile: Option<String>,
     json: bool,
+}
+
+const PROFILE_FLAG: Flag<'static> = Flag {
+    name: "profile",
+    default: FlagDefault::String(""),
+    usage: "the profile asking, when your session does not say",
+};
+
+fn profile_of(flags: &FlagSet) -> Option<String> {
+    Some(flags.string("profile").trim().to_string()).filter(|profile| !profile.is_empty())
 }
 
 fn query_flags(run: &mut Run<'_>, name: &str, args: &[String]) -> Result<Query, Stop> {
@@ -93,6 +114,7 @@ fn query_flags(run: &mut Run<'_>, name: &str, args: &[String]) -> Result<Query, 
                 default: FlagDefault::Bool(false),
                 usage: "print the raw result",
             },
+            PROFILE_FLAG,
         ],
     );
     parse_or_exit(run, &mut flags, args)?;
@@ -100,6 +122,7 @@ fn query_flags(run: &mut Run<'_>, name: &str, args: &[String]) -> Result<Query, 
     Ok(Query {
         repo: (!repo.trim().is_empty()).then(|| path_argument(repo)),
         limit: Some(flags.int("limit")).filter(|limit| *limit > 0),
+        profile: profile_of(&flags),
         json: flags.bool("json"),
     })
 }
@@ -119,6 +142,7 @@ fn list(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let mut message = WorktreeListMessage::new();
     message.main_repo = query.repo;
     message.limit = query.limit;
+    message.profile = query.profile;
     super::warn_if_stale(run.paths);
     let reply = client(run)
         .call_field(
@@ -139,7 +163,8 @@ fn list(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
 }
 
 fn render_list(result: &WorktreeListResult) -> String {
-    if result.worktrees.is_empty() {
+    let saved = result.saved.as_deref().unwrap_or_default();
+    if result.worktrees.is_empty() && saved.is_empty() {
         return "no worktrees tracked yet; run `attn worktree refresh` if a repository is missing\n"
             .to_string();
     }
@@ -158,15 +183,23 @@ fn render_list(result: &WorktreeListResult) -> String {
             ))
         })
         .collect();
-    let mut by_repo: BTreeMap<&str, Vec<&Worktree>> = BTreeMap::new();
+    let mut by_repo: BTreeMap<&str, (Vec<&Worktree>, Vec<&SavedWorktree>)> = BTreeMap::new();
     for worktree in &result.worktrees {
         by_repo
             .entry(worktree.main_repo.as_str())
             .or_default()
+            .0
             .push(worktree);
     }
+    for saved in saved {
+        by_repo
+            .entry(saved.main_repo.as_str())
+            .or_default()
+            .1
+            .push(saved);
+    }
     let mut out = String::new();
-    for (index, (repo, worktrees)) in by_repo.iter().enumerate() {
+    for (index, (repo, (worktrees, saved))) in by_repo.iter().enumerate() {
         if index > 0 {
             out.push('\n');
         }
@@ -175,26 +208,84 @@ fn render_list(result: &WorktreeListResult) -> String {
             let _ = write!(out, "   merges into {branch}");
         }
         out.push('\n');
-        let mut rows = vec![
-            ["WORKTREE", "BRANCH", "STATE", "SWEEP", "WHY"]
-                .map(String::from)
-                .to_vec(),
-        ];
-        for worktree in worktrees {
-            rows.push(vec![
-                base(&worktree.path).to_string(),
-                branch_label(worktree),
-                state_label(worktree),
-                sweep_label(worktree),
-                worktree.sweep_reason.clone().unwrap_or_default(),
-            ]);
+        if !worktrees.is_empty() {
+            let mut rows = vec![
+                ["WORKTREE", "BRANCH", "STATE", "SWEEP", "NEXT CHECK", "WHY"]
+                    .map(String::from)
+                    .to_vec(),
+            ];
+            for worktree in worktrees {
+                rows.push(vec![
+                    base(&worktree.path).to_string(),
+                    branch_label(worktree),
+                    state_label(worktree),
+                    sweep_label(worktree),
+                    next_check_label(worktree),
+                    worktree.sweep_reason.clone().unwrap_or_default(),
+                ]);
+            }
+            out.push_str(&format_table(&rows));
         }
-        out.push_str(&format_table(&rows));
+        if !saved.is_empty() {
+            out.push_str(&render_saved(saved));
+        }
     }
     if result.omitted > 0 {
         out.push_str(&omitted_line(result.worktrees.len(), result.omitted));
     }
     out
+}
+
+fn render_saved(saved: &[&SavedWorktree]) -> String {
+    let mut rows = vec![
+        ["SAVED", "BRANCH", "SINCE", "STATE", "DO"]
+            .map(String::from)
+            .to_vec(),
+    ];
+    for worktree in saved {
+        let since = Time::parse_rfc3339(&worktree.saved_at).map_or_else(
+            |_| worktree.saved_at.clone(),
+            |at| at.format_local("2006-01-02 15:04"),
+        );
+        let (state, actions) = match &worktree.recovery {
+            None => (worktree.phase.clone(), String::new()),
+            Some(recovery) => {
+                let mut state = recovery
+                    .problem
+                    .clone()
+                    .unwrap_or_else(|| worktree.phase.clone());
+                if let Some(failure) = &recovery.failure {
+                    let _ = write!(state, "; last try failed: {failure}");
+                }
+                let actions = recovery
+                    .actions
+                    .iter()
+                    .map(|action| match action.as_str() {
+                        "restore" => format!("attn worktree restore {}", worktree.path),
+                        "finish_removal" => format!("attn worktree delete {}", worktree.path),
+                        other => other.to_string(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                (state, actions)
+            }
+        };
+        rows.push(vec![
+            worktree.path.clone(),
+            worktree.branch.clone(),
+            since,
+            state,
+            actions,
+        ]);
+    }
+    format_table(&rows)
+}
+
+fn next_check_label(worktree: &Worktree) -> String {
+    match Time::parse_rfc3339(worktree.next_check_at.as_deref().unwrap_or("")) {
+        Ok(at) => at.format_local("2006-01-02 15:04"),
+        Err(_) => "-".to_string(),
+    }
 }
 
 fn branch_label(worktree: &Worktree) -> String {
@@ -282,21 +373,111 @@ fn keep(run: &mut Run<'_>, args: &[String], keep: bool) -> Result<(), Stop> {
 }
 
 fn delete(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
-    let mut flags = FlagSet::new("worktree delete", &[]);
+    let mut flags = FlagSet::new(
+        "worktree delete",
+        &[
+            Flag {
+                name: "save-changes",
+                default: FlagDefault::String(""),
+                usage: "save the unfinished changes the refused delete listed, by its token",
+            },
+            PROFILE_FLAG,
+        ],
+    );
     parse_or_exit(run, &mut flags, args)?;
     let Some(first) = flags.args().first() else {
-        eprintln!("usage: attn worktree delete <path>");
+        eprintln!("usage: attn worktree delete [--save-changes <token>] <path>");
         return Err(Stop(1));
     };
     let path = path_argument(first);
     let mut message = DeleteWorktreeMessage::new();
     message.path.clone_from(&path);
+    message.profile = profile_of(&flags);
+    let token = flags.string("save-changes").trim().to_string();
+    if !token.is_empty() {
+        message.save_changes = Some(token);
+    }
     super::warn_if_stale(run.paths);
-    client(run)
-        .send(&message)
+    let reply = client(run)
+        .call_command(&message, None)
         .map_err(|error| failed(run, &error))?;
-    print_stdout(&format!("deleted {path}\n"));
-    Ok(())
+    let result: Option<DeleteWorktreeResultMessage> = reply.value("delete_worktree_result").ok();
+    match result {
+        Some(result) if result.success => {
+            print_stdout(&format!(
+                "deleted {path}; its branch stays, and `attn worktree restore {path}` puts it back\n"
+            ));
+            Ok(())
+        }
+        Some(result) => {
+            eprintln!("error: {}", result.error.unwrap_or_default());
+            if let Some(unsaved) = &result.unsaved {
+                eprint!("{}", render_unsaved(&path, unsaved));
+            }
+            Err(Stop(1))
+        }
+        None => {
+            eprintln!("error: {}", reply.optional_string("error"));
+            Err(Stop(1))
+        }
+    }
+}
+
+fn render_unsaved(path: &str, unsaved: &WorktreeUnsavedPreview) -> String {
+    let mut out = format!(
+        "\nsaving them writes these {} files, {}, into the repository's local Git (a ref under refs/attn/worktrees/, never pushed), where anyone who can read the repository can read them:\n",
+        unsaved.files.len() + usize::try_from(unsaved.omitted).unwrap_or(0),
+        format_bytes(unsaved.bytes)
+    );
+    let mut rows = Vec::new();
+    for file in &unsaved.files {
+        rows.push(vec![
+            format!("  {}", file.status),
+            file.path.clone(),
+            format_bytes(file.bytes),
+        ]);
+    }
+    rows.insert(0, vec![String::new(); 3]);
+    out.push_str(format_table(&rows).trim_start_matches('\n'));
+    if unsaved.omitted > 0 {
+        let _ = writeln!(out, "  and {} more", unsaved.omitted);
+    }
+    let _ = writeln!(
+        out,
+        "\nto save exactly these and delete it: attn worktree delete --save-changes {} {path}",
+        unsaved.token
+    );
+    out
+}
+
+fn restore(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
+    let mut flags = FlagSet::new("worktree restore", &[PROFILE_FLAG]);
+    parse_or_exit(run, &mut flags, args)?;
+    let Some(first) = flags.args().first() else {
+        eprintln!("usage: attn worktree restore <path>");
+        return Err(Stop(1));
+    };
+    let mut message = WorktreeRestoreMessage::new();
+    message.path = path_argument(first);
+    message.profile = profile_of(&flags);
+    super::warn_if_stale(run.paths);
+    let reply = client(run)
+        .call_command(&message, None)
+        .map_err(|error| failed(run, &error))?;
+    match reply.value::<WorktreeRestoreResult>("worktree_restore_result") {
+        Ok(result) if result.success => {
+            print_stdout(&format!("restored {}\n", result.path));
+            Ok(())
+        }
+        Ok(result) => {
+            eprintln!("error: {}", result.error.unwrap_or_default());
+            Err(Stop(1))
+        }
+        Err(_) => {
+            eprintln!("error: {}", reply.optional_string("error"));
+            Err(Stop(1))
+        }
+    }
 }
 
 fn log(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
@@ -380,13 +561,38 @@ fn preview(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     );
     parse_or_exit(run, &mut flags, args)?;
     super::warn_if_stale(run.paths);
+    let on_terminal = std::io::stderr().is_terminal();
     let reply = client(run)
-        .call_field(
-            &WorktreeRemovalPreviewMessage::new(),
-            "worktree_removal_preview",
-            "daemon returned no preview",
-        )
-        .map_err(|error| failed(run, &error))?;
+        .open_stream(&WorktreeRemovalPreviewMessage::new())
+        .and_then(|mut stream| {
+            loop {
+                let reply = stream.next_reply()?;
+                if !reply.present("worktree_removal_preview_progress") {
+                    break Ok(reply);
+                }
+                let progress: WorktreeRemovalPreviewProgress =
+                    reply.value("worktree_removal_preview_progress")?;
+                let line = format!(
+                    "reading {} of {} worktrees old enough to go: {}",
+                    progress.done + 1,
+                    progress.total,
+                    progress.path
+                );
+                if on_terminal {
+                    eprint!("\r\x1b[2K{line}");
+                } else {
+                    eprintln!("{line}");
+                }
+            }
+        });
+    if on_terminal {
+        eprint!("\r\x1b[2K");
+    }
+    let reply = reply.map_err(|error| failed(run, &error))?;
+    if !reply.present("worktree_removal_preview") {
+        eprintln!("error: {}", reply.optional_string("error"));
+        return Err(Stop(1));
+    }
     if flags.bool("json") {
         return print_reply_field(&reply, &["worktree_removal_preview"])
             .map_err(|error| failed(run, &error));

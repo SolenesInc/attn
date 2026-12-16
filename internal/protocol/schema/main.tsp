@@ -417,6 +417,61 @@ model Worktree {
   sweep_reason?: string;
   // While scheduled, the date the worktree becomes eligible.
   sweep_at?: string;
+  // When the sweep next looks at the worktree: its next pass, or later while it is too young.
+  next_check_at?: string;
+}
+
+// A worktree attn removed and saved in its repository's Git, which comes back
+// at its path. Every profile sees the path, branch and phase, as the removal
+// log shows them; recovery is set only for a profile that worked there.
+model SavedWorktree {
+  path: string;
+  main_repo: string;
+  branch: string;
+  phase: SavedWorktreePhase;
+  saved_at: string; // ISO timestamp
+  recovery?: WorktreeRecovery;
+}
+
+enum SavedWorktreePhase {
+  saving,    // removing it stopped partway; deleting it again finishes
+  saved,
+  restoring, // attn is putting it back now, or putting it back stopped partway
+}
+
+// What a profile that worked in a saved worktree can do about it.
+model WorktreeRecovery {
+  actions: WorktreeRecoveryAction[];
+  // Why it cannot come back as it is, such as its branch having moved.
+  problem?: string;
+  // The checkout that has its branch checked out now.
+  occupied_by?: string;
+  // The last restore or removal that failed, and why.
+  failure?: string;
+}
+
+enum WorktreeRecoveryAction {
+  restore,
+  finish_removal,
+}
+
+// The changes a delete would write to local Git before removing a worktree.
+// Deleting with save_changes set to token saves them only while the worktree
+// still holds exactly these changes.
+model WorktreeUnsavedPreview {
+  token: string;
+  files: WorktreeUnsavedFile[];
+  // Files beyond those listed.
+  omitted: int32;
+  // Bytes the changed and new files hold, which their saved copy adds to the repository.
+  bytes: safeint;
+}
+
+model WorktreeUnsavedFile {
+  path: string;
+  // git status --porcelain's two letters, such as " M", "A " or "??".
+  status: string;
+  bytes: safeint;
 }
 
 model WorktreeSweepEntry {
@@ -2419,6 +2474,9 @@ model DeleteWorktreeMessage {
   cmd: "delete_worktree";
   host?: string;
   path: string;
+  // Save the worktree's unfinished changes to local Git first: the token of the preview a refused delete answered.
+  save_changes?: string;
+  profile?: string; // The profile asking; the caller's session decides when it has one
   request_id?: string;
 }
 
@@ -2472,6 +2530,7 @@ model WorktreeListMessage {
   cmd: "worktree_list";
   main_repo?: string;
   limit?: int32;
+  profile?: string; // The profile asking, which sees the recovery of the saved worktrees it worked in
   request_id?: string; // set by the WS frontend to correlate the result event
 }
 
@@ -2479,6 +2538,7 @@ model WorktreeListResult {
   worktrees: Worktree[];
   repositories: WorktreeRepository[];
   omitted: int32;
+  saved?: SavedWorktree[];
 }
 
 model WorktreeRepository {
@@ -2519,6 +2579,7 @@ model WorktreeSweepLogResult {
 @extension("x-on", #{ here: true })
 model WorktreeRemovalPreviewMessage {
   cmd: "worktree_removal_preview";
+  request_id?: string; // set by the WS frontend to correlate the result event
 }
 
 model WorktreeRemovalPreview {
@@ -2550,9 +2611,36 @@ model WorktreeRemovalDecision {
   reclaimable_bytes?: safeint;
 }
 
+// How far a preview has come in reading the worktrees old enough to go,
+// which reads every file in each; it streams before the preview's answer.
+model WorktreeRemovalPreviewProgress {
+  done: int32;
+  total: int32;
+  path: string; // The worktree it reads now
+}
+
 model WorktreeRemovalVolume {
   path: string;
   free_bytes: safeint;
+}
+
+// Put a saved worktree back at its path, without a session. Only a profile
+// that worked there may, and only while its branch still points where it did.
+@extension("x-on", #{ here: true })
+model WorktreeRestoreMessage {
+  cmd: "worktree_restore";
+  path: string;
+  profile?: string; // The profile asking; the caller's session decides when it has one
+  request_id?: string;
+}
+
+model WorktreeRestoreResult {
+  path: string;
+  success: boolean;
+  error?: string;
+  reason_kind?: "occupied" | "conflict" | "pending" | "not_found" | "unauthorized" | "failed";
+  // The checkout that has the branch checked out, for a profile that worked there.
+  occupied_by?: string;
 }
 
 // Ask for a refresh now instead of waiting for the tick. Returns as soon as the
@@ -7122,7 +7210,29 @@ model DeleteWorktreeResultMessage {
   success: boolean;
   error?: string;
   reason_kind?: "dirty_worktree" | "kept" | "provider_error" | "not_found" | "git_error";
+  // For a dirty_worktree refusal, to a profile that worked there: what saving the changes would write.
+  unsaved?: WorktreeUnsavedPreview;
   request_id?: string;
+}
+
+model WorktreeRestoreResultEvent {
+  event: "worktree_restore_result";
+  request_id?: string;
+  worktree_restore_result: WorktreeRestoreResult;
+}
+
+model WorktreeRemovalPreviewProgressEvent {
+  event: "worktree_removal_preview_progress";
+  request_id?: string;
+  progress: WorktreeRemovalPreviewProgress;
+}
+
+model WorktreeRemovalPreviewResultEvent {
+  event: "worktree_removal_preview_result";
+  request_id?: string;
+  success: boolean;
+  error?: string;
+  worktree_removal_preview?: WorktreeRemovalPreview;
 }
 
 model GitOperationStartedMessage {
@@ -9570,6 +9680,10 @@ model Response {
   worktree_sweep_log_result?: WorktreeSweepLogResult;
   worktree_refresh_result?: WorktreeRefreshResult;
   worktree_removal_preview?: WorktreeRemovalPreview;
+  // worktree_removal_preview streams how far it has come before its worktree_removal_preview answer.
+  worktree_removal_preview_progress?: WorktreeRemovalPreviewProgress;
+  worktree_restore_result?: WorktreeRestoreResult;
+  delete_worktree_result?: DeleteWorktreeResultMessage;
   ask_open_result?: Ask;
   ask_amend_result?: Ask;
   session_list_result?: SessionListResult;
@@ -11775,6 +11889,9 @@ alias DaemonEvent =
   | WorktreeKeepResultEvent
   | WorktreeSweepLogResultEvent
   | WorktreeRefreshResultEvent
+  | WorktreeRestoreResultEvent
+  | WorktreeRemovalPreviewResultEvent
+  | WorktreeRemovalPreviewProgressEvent
   | CreateWorktreeResultMessage
   | DeleteWorktreeResultMessage
   | GitOperationStartedMessage

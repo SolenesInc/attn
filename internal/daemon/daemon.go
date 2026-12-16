@@ -178,6 +178,7 @@ type Daemon struct {
 	lastScans               map[string]protocol.MachineClones
 	reopenGitMu             sync.Mutex
 	leftoverSaves           leftoverSaves
+	sessionDirectories      sessionDirectories
 	comingBack              worktreesComingBack
 	returningWorktrees      *sharedCalls[protocol.SessionID, protocol.ReopenWorktreeResult]
 	reopenBranches          *sharedCalls[reopenBranchKey, branchInspection]
@@ -3235,7 +3236,7 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdCreateWorktree:
 		d.handleCreateWorktree(conn, msg.(*protocol.CreateWorktreeMessage))
 	case protocol.CmdDeleteWorktree:
-		d.handleDeleteWorktree(conn, msg.(*protocol.DeleteWorktreeMessage))
+		d.handleDeleteWorktree(conn, msg.(*protocol.DeleteWorktreeMessage), callerProfile)
 	case protocol.CmdKeptConversationList:
 		d.handleKeptConversationList(conn, msg.(*protocol.KeptConversationListMessage))
 	case protocol.CmdKeptConversationKeep:
@@ -3243,13 +3244,15 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdKeptConversationForget:
 		d.handleKeptConversationForget(conn, msg.(*protocol.KeptConversationForgetMessage))
 	case protocol.CmdWorktreeList:
-		d.handleWorktreeList(conn, msg.(*protocol.WorktreeListMessage))
+		d.handleWorktreeList(conn, msg.(*protocol.WorktreeListMessage), callerProfile)
 	case protocol.CmdWorktreeKeep:
 		d.handleWorktreeKeep(conn, msg.(*protocol.WorktreeKeepMessage))
 	case protocol.CmdWorktreeSweepLog:
 		d.handleWorktreeSweepLog(conn, msg.(*protocol.WorktreeSweepLogMessage))
 	case protocol.CmdWorktreeRemovalPreview:
-		d.handleWorktreeRemovalPreview(conn, msg.(*protocol.WorktreeRemovalPreviewMessage))
+		d.handleWorktreeRemovalPreview(ctx, conn, msg.(*protocol.WorktreeRemovalPreviewMessage))
+	case protocol.CmdWorktreeRestore:
+		d.handleWorktreeRestore(conn, msg.(*protocol.WorktreeRestoreMessage), callerProfile)
 	case protocol.CmdWorktreeRefresh:
 		d.handleWorktreeRefresh(conn, msg.(*protocol.WorktreeRefreshMessage))
 	default:

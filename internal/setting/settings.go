@@ -208,6 +208,7 @@ var (
 	OpenSentFilesEnabled         = add(&Setting{Key: "open_sent_files_enabled", Class: Home, Kind: Bool, Default: On, Description: "Open files sent by agents: true or false."})
 	HeadlessTasksEnabled         = add(&Setting{Key: "headless_tasks.enabled", Class: Home, Kind: Bool, Default: On, Description: "Run background tasks on your harness's models: true or false. An environment override takes precedence."})
 	WorktreeSweepEnabled         = add(&Setting{Key: "worktree_sweep_enabled", Class: Machine, Kind: Bool, Default: On, Description: "Remove unused worktrees automatically: true or false."})
+	WorktreeSweepDirtyEnabled    = add(&Setting{Key: "worktree_sweep_dirty_enabled", Class: Machine, Kind: Bool, Description: "Let the sweep save a worktree's unfinished changes to local Git before it removes the worktree: true or false."})
 	AutoSettleArmSeconds         = add(&Setting{Key: "auto_settle_arm_seconds", Class: Home, Kind: Checked, Description: "Delay before arming automatic settlement, in seconds. Empty uses the default delay."})
 	AutoSettleCountdownSeconds   = add(&Setting{Key: "auto_settle_countdown_seconds", Class: Home, Kind: Checked, Description: "Automatic settlement countdown, in seconds. Empty uses the default countdown."})
 	HeadlessContextWindowCap     = add(&Setting{Key: "headless_context_window_cap", Class: Home, Kind: Checked, Description: "Background model context budget in tokens, from 10000 to 2000000. Empty uses the default budget."})

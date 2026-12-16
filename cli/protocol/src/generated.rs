@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "7e5527a1d073";
+pub const PROTOCOL_VERSION: &str = "7e6cb176bcda";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4891,7 +4891,11 @@ pub struct DeleteWorktreeMessage {
     pub host: Option<String>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save_changes: Option<String>,
 }
 
 impl DeleteWorktreeMessage {
@@ -4914,6 +4918,8 @@ pub struct DeleteWorktreeResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub success: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsaved: Option<WorktreeUnsavedPreview>,
 }
 
 impl DeleteWorktreeResultMessage {
@@ -11871,6 +11877,8 @@ pub struct Response {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegation_operation: Option<DelegationOperation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delete_worktree_result: Option<DeleteWorktreeResultMessage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doc_collections_result: Option<DocCollectionsResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doc_count_result: Option<DocCountResult>,
@@ -11973,6 +11981,10 @@ pub struct Response {
     pub worktree_refresh_result: Option<WorktreeRefreshResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_removal_preview: Option<WorktreeRemovalPreview>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_removal_preview_progress: Option<WorktreeRemovalPreviewProgress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_restore_result: Option<WorktreeRestoreResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_sweep_log_result: Option<WorktreeSweepLogResult>,
 }
@@ -12447,6 +12459,17 @@ impl RuntimeRespawnedMessage {
         }
     }
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SavedWorktree {
+    pub branch: String,
+    pub main_repo: String,
+    pub path: String,
+    pub phase: SavedWorktreePhase,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery: Option<WorktreeRecovery>,
+    pub saved_at: String,
+}
+pub type SavedWorktreePhase = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Seed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18052,6 +18075,8 @@ pub struct Worktree {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merged_signal: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_check_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observed_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
@@ -18138,6 +18163,8 @@ pub struct WorktreeListMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub main_repo: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
 
@@ -18155,6 +18182,8 @@ pub struct WorktreeListResult {
     pub omitted: i64,
     #[serde(deserialize_with = "null_as_default")]
     pub repositories: Vec<WorktreeRepository>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved: Option<Vec<SavedWorktree>>,
     #[serde(deserialize_with = "null_as_default")]
     pub worktrees: Vec<Worktree>,
 }
@@ -18176,6 +18205,18 @@ impl WorktreeListResultEvent {
         }
     }
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeRecovery {
+    #[serde(deserialize_with = "null_as_default")]
+    pub actions: Vec<WorktreeRecoveryAction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occupied_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+}
+pub type WorktreeRecoveryAction = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorktreeRefreshMessage {
     pub cmd: String,
@@ -18266,6 +18307,8 @@ pub struct WorktreeRemovalPreview {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorktreeRemovalPreviewMessage {
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
 }
 
 impl WorktreeRemovalPreviewMessage {
@@ -18273,6 +18316,50 @@ impl WorktreeRemovalPreviewMessage {
     pub fn new() -> Self {
         Self {
             cmd: "worktree_removal_preview".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeRemovalPreviewProgress {
+    pub done: i64,
+    pub path: String,
+    pub total: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeRemovalPreviewProgressEvent {
+    pub event: String,
+    pub progress: WorktreeRemovalPreviewProgress,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+}
+
+impl WorktreeRemovalPreviewProgressEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "worktree_removal_preview_progress".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeRemovalPreviewResultEvent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub success: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_removal_preview: Option<WorktreeRemovalPreview>,
+}
+
+impl WorktreeRemovalPreviewResultEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "worktree_removal_preview_result".to_string(),
             ..Self::default()
         }
     }
@@ -18308,6 +18395,53 @@ pub struct WorktreeRepository {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integration_source: Option<String>,
     pub main_repo: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeRestoreMessage {
+    pub cmd: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+}
+
+impl WorktreeRestoreMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "worktree_restore".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeRestoreResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occupied_by: Option<String>,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason_kind: Option<String>,
+    pub success: bool,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeRestoreResultEvent {
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub worktree_restore_result: WorktreeRestoreResult,
+}
+
+impl WorktreeRestoreResultEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "worktree_restore_result".to_string(),
+            ..Self::default()
+        }
+    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorktreeSeedOwners {
@@ -18418,6 +18552,20 @@ impl WorktreeSweptEvent {
         }
     }
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeUnsavedFile {
+    pub bytes: i64,
+    pub path: String,
+    pub status: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeUnsavedPreview {
+    pub bytes: i64,
+    #[serde(deserialize_with = "null_as_default")]
+    pub files: Vec<WorktreeUnsavedFile>,
+    pub omitted: i64,
+    pub token: String,
+}
 impl ResponseField for AttachmentResult {
     const FIELD: &'static str = "attachment_result";
 }
@@ -18438,6 +18586,9 @@ impl ResponseField for CrewHandoffsGetResult {
 }
 impl ResponseField for DelegateResult {
     const FIELD: &'static str = "delegate_result";
+}
+impl ResponseField for DeleteWorktreeResultMessage {
+    const FIELD: &'static str = "delete_worktree_result";
 }
 impl ResponseField for DocCollectionsResult {
     const FIELD: &'static str = "doc_collections_result";
@@ -18522,6 +18673,9 @@ impl ResponseField for WorktreeListResult {
 }
 impl ResponseField for WorktreeRefreshResult {
     const FIELD: &'static str = "worktree_refresh_result";
+}
+impl ResponseField for WorktreeRestoreResult {
+    const FIELD: &'static str = "worktree_restore_result";
 }
 impl ResponseField for WorktreeSweepLogResult {
     const FIELD: &'static str = "worktree_sweep_log_result";

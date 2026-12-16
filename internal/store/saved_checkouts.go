@@ -230,3 +230,11 @@ func (s *Store) querySavedCheckouts(where string, args ...any) ([]SavedCheckout,
 	}
 	return out, rows.Err()
 }
+
+// SavedCheckouts lists every saved generation, or those of mainRepo, oldest first.
+func (s *Store) SavedCheckouts(mainRepo string) ([]SavedCheckout, error) {
+	if mainRepo == "" {
+		return s.querySavedCheckouts(``)
+	}
+	return s.querySavedCheckouts(`WHERE main_repo = ?`, mainRepo)
+}

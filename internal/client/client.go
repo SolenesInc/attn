@@ -189,6 +189,12 @@ func (c *Client) WithCaller(terminal protocol.TerminalID) *Client {
 }
 
 func (c *Client) send(msg interface{}) (*protocol.Response, error) {
+	return c.sendUntil(msg, nil)
+}
+
+// sendUntil reads the replies to msg until done accepts one, for a command that streams progress
+// before its answer; with no done, it reads the one reply.
+func (c *Client) sendUntil(msg interface{}, done func(protocol.Response) bool) (*protocol.Response, error) {
 	if c.gardenProfile != "" || c.gardenSession != "" {
 		raw, err := json.Marshal(msg)
 		if err != nil {
@@ -223,15 +229,27 @@ func (c *Client) send(msg interface{}) (*protocol.Response, error) {
 	_, writeErr := conn.Write(frame)
 
 	var resp protocol.Response
-	reply, err := readReply(conn)
-	if err == nil {
-		err = json.Unmarshal(reply, &resp)
-	}
-	if err != nil {
-		if writeErr != nil {
-			return nil, fmt.Errorf("send message: %w", writeErr)
+	stream := json.NewDecoder(conn)
+	for {
+		resp = protocol.Response{}
+		var err error
+		if done == nil {
+			var reply []byte
+			if reply, err = readReply(conn); err == nil {
+				err = json.Unmarshal(reply, &resp)
+			}
+		} else {
+			err = stream.Decode(&resp)
 		}
-		return nil, fmt.Errorf("receive response: %w", err)
+		if err != nil {
+			if writeErr != nil {
+				return nil, fmt.Errorf("send message: %w", writeErr)
+			}
+			return nil, fmt.Errorf("receive response: %w", err)
+		}
+		if !resp.Ok || done == nil || done(resp) {
+			break
+		}
 	}
 
 	noteReply(resp.Ok, resp.Refusal)

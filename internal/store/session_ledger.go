@@ -828,6 +828,38 @@ func unplaceClosingSession(tx *sql.Tx, now string, id protocol.SessionID) error 
 	return err
 }
 
+// SessionDirectoryProfile is a profile one of whose sessions on a host, open or closed, ran in a directory.
+type SessionDirectoryProfile struct {
+	Directory, Host, Profile string
+}
+
+// SessionDirectoryProfiles lists, for every directory a session of this store ever ran in, the profiles of those sessions.
+func (s *Store) SessionDirectoryProfiles() ([]SessionDirectoryProfile, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.db == nil {
+		var out []SessionDirectoryProfile
+		for _, session := range s.sessions {
+			out = append(out, SessionDirectoryProfile{Directory: session.Directory, Host: protocol.Deref(session.Host), Profile: session.ProfileID})
+		}
+		return out, nil
+	}
+	rows, err := s.db.Query(`SELECT DISTINCT directory, host, profile_id FROM sessions`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SessionDirectoryProfile
+	for rows.Next() {
+		var use SessionDirectoryProfile
+		if err := rows.Scan(&use.Directory, &use.Host, &use.Profile); err != nil {
+			return nil, err
+		}
+		out = append(out, use)
+	}
+	return out, rows.Err()
+}
+
 // SessionDirectoryUse is the latest time any session of a host, open or closed, was seen, active or closed in a
 // directory.
 type SessionDirectoryUse struct {

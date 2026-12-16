@@ -254,6 +254,7 @@ var Placements = map[string][]Placement{
 	"worktree_removal_prepare":       {Placement{LocatorHome, ""}},
 	"worktree_removal_preview":       {Placement{LocatorHere, ""}},
 	"worktree_removed":               {Placement{LocatorHome, ""}},
+	"worktree_restore":               {Placement{LocatorHere, ""}},
 	"worktree_seed_owners":           {Placement{LocatorHome, ""}},
 	"worktree_sweep_log":             {Placement{LocatorHere, ""}},
 }
@@ -3156,6 +3157,18 @@ func (m WorktreeRemovedMessage) Placement() Placement {
 }
 
 func (m WorktreeRemovedMessage) Locate() string {
+	return ""
+}
+
+func (WorktreeRestoreMessage) CommandName() string {
+	return "worktree_restore"
+}
+
+func (m WorktreeRestoreMessage) Placement() Placement {
+	return Placement{LocatorHere, ""}
+}
+
+func (m WorktreeRestoreMessage) Locate() string {
 	return ""
 }
 
