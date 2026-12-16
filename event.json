@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "review-main P1: A followed folder that is removed and recreated is never watched again, so later edits are silently not saved",
+  "at": "2026-12-16T19:03:01.754Z",
+  "detail": "Commit 480f79515 (seed s-b5kx0q), reported by review-main pass 84 reviewer s-9nz6jz (U14), reproduced by the reviewer and a fresh verifier with temporary daemon wire tests on Linux.\n\ninternal/daemon/view_follow.go:63-65: a followed folder that is removed or renamed away and recreated is never watched again.\nTrigger: follow a folder in a git repo, git checkout a branch without it and back (or rm -rf and regenerate, or swap by rename). The dead watcher stays in viewFollows.watchers, so watchFollowedFolder returns early. Later edits are silently not saved. view reload and view follow on the same path save once but do not restore watching; only a daemon restart, or stopping every view that follows the path and following again, does.\nFix needs: notice that the root was lost, replace the watcher, and see the folder come back without polling; reload must restore watching too. Regression test: remove, recreate, edit, tile updates. macOS has the same shape by code reading (watch_darwin.go closes the backend on RootChanged, the map keeps the watcher); not run."
+}
