@@ -1,0 +1,1 @@
+Pasting a screenshot into a script tile now works when the app's home runs on another machine: a view on the app's machine gets the PNG's path, and a view anywhere else gets `e.error` naming that machine. Before, a view on the home got a path that existed only on the app's machine.
