@@ -1149,6 +1149,23 @@
     ],
     "type": "object"
   },
+  "HomeGatewayDelegationRole": {
+    "properties": {
+      "builtin": {
+        "type": "string"
+      },
+      "icon": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "type": "object"
+  },
   "HomeGatewayGarden": {
     "properties": {
       "event": {
@@ -2017,6 +2034,9 @@
       },
       "crew_member_name": {
         "type": "string"
+      },
+      "delegation_role": {
+        "$ref": "HomeGatewayDelegationRole.json"
       },
       "host": {
         "type": "string"

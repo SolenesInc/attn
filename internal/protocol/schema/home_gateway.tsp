@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 21;
+const HOME_GATEWAY_API_VERSION = 22;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -105,6 +105,15 @@ enum HomeGatewaySessionState {
   state_unknown: "unknown",
 }
 
+// Since api 22: the delegation role a session was started with.
+model HomeGatewayDelegationRole {
+  name: string;
+  // The attn role it comes from, such as builder; absent for a role of the user's own.
+  builtin?: string;
+  // The name of the icon chosen for the role; absent while it has none of its own.
+  icon?: string;
+}
+
 model HomeGatewaySession {
   id: string;
   title: string;
@@ -124,6 +133,8 @@ model HomeGatewaySession {
   crew_member_name?: string;
   // Since api 8: true on the profile's Chief.
   chief?: boolean;
+  // Since api 22: absent on a session started with no role.
+  delegation_role?: HomeGatewayDelegationRole;
   // Since api 11: the step a session's start is at, while it has a launch.
   launch?: HomeGatewayLaunch;
   // Since api 14: the input that brings the session's agent back to its latest

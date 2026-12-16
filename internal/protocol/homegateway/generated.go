@@ -681,6 +681,17 @@ type HomeGatewayCrewStartResult struct {
 	RequestID string `json:"request_id"`
 }
 
+type HomeGatewayDelegationRole struct {
+	// Builtin corresponds to the JSON schema field "builtin".
+	Builtin *string `json:"builtin,omitempty,omitzero"`
+
+	// Icon corresponds to the JSON schema field "icon".
+	Icon *string `json:"icon,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
 type HomeGatewayGarden struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
@@ -1190,6 +1201,9 @@ type HomeGatewaySession struct {
 
 	// CrewMemberName corresponds to the JSON schema field "crew_member_name".
 	CrewMemberName *string `json:"crew_member_name,omitempty,omitzero"`
+
+	// DelegationRole corresponds to the JSON schema field "delegation_role".
+	DelegationRole *HomeGatewayDelegationRole `json:"delegation_role,omitempty,omitzero"`
 
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`

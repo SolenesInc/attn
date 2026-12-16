@@ -1,6 +1,6 @@
 // To parse this data:
 //
-//   import { Convert, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerArtifact, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskCommandBlock, HomeGatewayAskCommandOpen, HomeGatewayAskCommandOpenResult, HomeGatewayAskCommandRun, HomeGatewayAskCommandRunState, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
+//   import { Convert, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerArtifact, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskCommandBlock, HomeGatewayAskCommandOpen, HomeGatewayAskCommandOpenResult, HomeGatewayAskCommandRun, HomeGatewayAskCommandRunState, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayDelegationRole, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
 //
 //   const homeGatewayArtifactBox = Convert.toHomeGatewayArtifactBox(json);
 //   const homeGatewayArtifactChanged = Convert.toHomeGatewayArtifactChanged(json);
@@ -47,6 +47,7 @@
 //   const homeGatewayCrewMemberBetweenSessions = Convert.toHomeGatewayCrewMemberBetweenSessions(json);
 //   const homeGatewayCrewStart = Convert.toHomeGatewayCrewStart(json);
 //   const homeGatewayCrewStartResult = Convert.toHomeGatewayCrewStartResult(json);
+//   const homeGatewayDelegationRole = Convert.toHomeGatewayDelegationRole(json);
 //   const homeGatewayGarden = Convert.toHomeGatewayGarden(json);
 //   const homeGatewayGardenSeeds = Convert.toHomeGatewayGardenSeeds(json);
 //   const homeGatewayHello = Convert.toHomeGatewayHello(json);
@@ -738,6 +739,13 @@ export enum HomeGatewayCrewStartResultEvent {
     CrewStartResult = "crew_start_result",
 }
 
+export interface HomeGatewayDelegationRole {
+    builtin?: string;
+    icon?:    string;
+    name:     string;
+    [property: string]: any;
+}
+
 export interface HomeGatewayGarden {
     event: HomeGatewayGardenEvent;
     ids:   string[];
@@ -1269,6 +1277,7 @@ export interface HomeGatewaySession {
     chief?:            boolean;
     crew_member?:      string;
     crew_member_name?: string;
+    delegation_role?:  DelegationRole;
     host?:             string;
     id:                string;
     launch?:           Launch;
@@ -1280,6 +1289,13 @@ export interface HomeGatewaySession {
     title:             string;
     turn_owed?:        boolean;
     waiting_since?:    Date;
+    [property: string]: any;
+}
+
+export interface DelegationRole {
+    builtin?: string;
+    icon?:    string;
+    name:     string;
     [property: string]: any;
 }
 
@@ -1330,6 +1346,7 @@ export interface SessionElement {
     chief?:            boolean;
     crew_member?:      string;
     crew_member_name?: string;
+    delegation_role?:  DelegationRole;
     host?:             string;
     id:                string;
     launch?:           Launch;
@@ -1900,6 +1917,14 @@ export class Convert {
 
     public static homeGatewayCrewStartResultToJson(value: HomeGatewayCrewStartResult): string {
         return JSON.stringify(uncast(value, r("HomeGatewayCrewStartResult")), null, 2);
+    }
+
+    public static toHomeGatewayDelegationRole(json: string): HomeGatewayDelegationRole {
+        return cast(JSON.parse(json), r("HomeGatewayDelegationRole"));
+    }
+
+    public static homeGatewayDelegationRoleToJson(value: HomeGatewayDelegationRole): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayDelegationRole")), null, 2);
     }
 
     public static toHomeGatewayGarden(json: string): HomeGatewayGarden {
@@ -2953,6 +2978,11 @@ const typeMap: any = {
         { json: "event", js: "event", typ: r("HomeGatewayCrewStartResultEvent") },
         { json: "request_id", js: "request_id", typ: "" },
     ], "any"),
+    "HomeGatewayDelegationRole": o([
+        { json: "builtin", js: "builtin", typ: u(undefined, "") },
+        { json: "icon", js: "icon", typ: u(undefined, "") },
+        { json: "name", js: "name", typ: "" },
+    ], "any"),
     "HomeGatewayGarden": o([
         { json: "event", js: "event", typ: r("HomeGatewayGardenEvent") },
         { json: "ids", js: "ids", typ: a("") },
@@ -3228,6 +3258,7 @@ const typeMap: any = {
         { json: "chief", js: "chief", typ: u(undefined, true) },
         { json: "crew_member", js: "crew_member", typ: u(undefined, "") },
         { json: "crew_member_name", js: "crew_member_name", typ: u(undefined, "") },
+        { json: "delegation_role", js: "delegation_role", typ: u(undefined, r("DelegationRole")) },
         { json: "host", js: "host", typ: u(undefined, "") },
         { json: "id", js: "id", typ: "" },
         { json: "launch", js: "launch", typ: u(undefined, r("Launch")) },
@@ -3239,6 +3270,11 @@ const typeMap: any = {
         { json: "title", js: "title", typ: "" },
         { json: "turn_owed", js: "turn_owed", typ: u(undefined, true) },
         { json: "waiting_since", js: "waiting_since", typ: u(undefined, Date) },
+    ], "any"),
+    "DelegationRole": o([
+        { json: "builtin", js: "builtin", typ: u(undefined, "") },
+        { json: "icon", js: "icon", typ: u(undefined, "") },
+        { json: "name", js: "name", typ: "" },
     ], "any"),
     "Launch": o([
         { json: "error", js: "error", typ: u(undefined, "") },
@@ -3264,6 +3300,7 @@ const typeMap: any = {
         { json: "chief", js: "chief", typ: u(undefined, true) },
         { json: "crew_member", js: "crew_member", typ: u(undefined, "") },
         { json: "crew_member_name", js: "crew_member_name", typ: u(undefined, "") },
+        { json: "delegation_role", js: "delegation_role", typ: u(undefined, r("DelegationRole")) },
         { json: "host", js: "host", typ: u(undefined, "") },
         { json: "id", js: "id", typ: "" },
         { json: "launch", js: "launch", typ: u(undefined, r("Launch")) },

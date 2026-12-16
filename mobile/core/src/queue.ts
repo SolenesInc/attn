@@ -64,6 +64,13 @@ export const activePushBell = (bell: SessionPushBell | null, now: number): Sessi
 export const isPushPaused = (prefs: PushPrefs, now: number): boolean =>
   prefs.paused && (prefs.pausedUntil === null || now <= 0 || prefs.pausedUntil > now)
 
+export const DelegationRole = Schema.Struct({
+  name: Schema.String,
+  builtin: Schema.NullOr(Schema.String),
+  icon: Schema.NullOr(Schema.String),
+})
+export type DelegationRole = typeof DelegationRole.Type
+
 export const QueueSession = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
@@ -76,6 +83,7 @@ export const QueueSession = Schema.Struct({
   crewMember: Schema.NullOr(Schema.String),
   crewMemberName: Schema.NullOr(Schema.String),
   chief: Schema.Boolean,
+  delegationRole: Schema.NullOr(DelegationRole),
   launch: Schema.NullOr(SessionLaunch),
   scrollToBottom: Schema.NullOr(Schema.String),
   pushBell: Schema.NullOr(SessionPushBell),
@@ -124,6 +132,13 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
   crewMember: session.crew_member ?? null,
   crewMemberName: session.crew_member_name ?? null,
   chief: session.chief ?? false,
+  delegationRole: session.delegation_role
+    ? {
+        name: session.delegation_role.name,
+        builtin: session.delegation_role.builtin ?? null,
+        icon: session.delegation_role.icon ?? null,
+      }
+    : null,
   launch: session.launch ? { step: session.launch.step, error: session.launch.error ?? null } : null,
   scrollToBottom: session.scroll_to_bottom ?? null,
   pushBell: session.push_bell

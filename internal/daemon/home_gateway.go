@@ -85,6 +85,14 @@ const homeGatewayPushBellAPI = 16
 // homeGatewayPushClearAPI is the first phone api whose app handles a silent clear push and reads turn_owed.
 const homeGatewayPushClearAPI = 17
 
+func homeGatewayDelegationRole(role protocol.SessionDelegationRole) *homegateway.HomeGatewayDelegationRole {
+	out := &homegateway.HomeGatewayDelegationRole{Name: role.Name, Icon: role.Icon}
+	if role.Builtin != nil {
+		out.Builtin = protocol.Ptr(string(*role.Builtin))
+	}
+	return out
+}
+
 func homeGatewayLaunch(steps []protocol.LaunchStep) *homegateway.HomeGatewayLaunch {
 	for _, step := range steps {
 		if step.State != protocol.LaunchStepStateDone {
@@ -489,6 +497,7 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 	chief := d.chiefOfProfile(profileID)
 	sessions := []homegateway.HomeGatewaySession{}
 	launches := d.store.SessionLaunches()
+	roles := d.sessionDelegationRoles()
 	var bellsBySession map[string][]store.PhonePushBell
 	if api >= homeGatewayPushBellAPI {
 		if bells, err := d.store.LivePhonePushBells(profileID, d.clock.Now()); err != nil {
@@ -525,6 +534,9 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 		}
 		if session.ID == chief {
 			out.Chief = protocol.Ptr(true)
+		}
+		if role := roles[session.ID]; role != nil {
+			out.DelegationRole = homeGatewayDelegationRole(*role)
 		}
 		if api >= homeGatewayLaunchAPI {
 			out.Launch = homeGatewayLaunch(launch.Steps)
