@@ -87,10 +87,16 @@ func TestASaveOrRestoreCutOffByACrashSettlesWhenTheDaemonStarts(t *testing.T) {
 	}
 
 	removed := closed("feat/removed")
+	notes := filepath.Join(removed.cwd, "notes.txt")
+	writeFile(t, notes, "unfinished\n")
+	preview := deleteWorktreeAs(s.App(), removed.worktree, "")
+	if preview.Unsaved == nil {
+		t.Fatalf("deleting the dirty worktree = %+v; want a preview", preview)
+	}
 	s.Stop()
 	s.StartCrashingAt(pausepoint.SavedCheckoutRemoved)
 	<-settled
-	deleteSent(removed.worktree)()
+	s.App().Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: removed.worktree, SaveChanges: protocol.Ptr(preview.Unsaved.Token)})
 	s.AwaitCrash()
 	held := s.PauseAt(pausepoint.DaemonStartupRecovery)
 	s.StartHeldAt(held)
@@ -110,6 +116,9 @@ func TestASaveOrRestoreCutOffByACrashSettlesWhenTheDaemonStarts(t *testing.T) {
 			verdict, protocol.Deref(verdict.Reason), protocol.Deref(verdict.Warning))
 	}
 	reopensInPlace(pausepoint.SavedCheckoutRemoved, removed)
+	if body, err := os.ReadFile(notes); err != nil || string(body) != "unfinished\n" {
+		t.Errorf("the unfinished file came back as %q, %v", body, err)
+	}
 }
 
 func TestARestoreCutOffBeforeItsPluginSetItUpIsTakenBackOutAndReplayedOnUse(t *testing.T) {

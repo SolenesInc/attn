@@ -9,12 +9,12 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 )
 
-type worktreesComingBack struct {
+type worktreeClaims struct {
 	mu    sync.Mutex
 	roots map[string]chan struct{}
 }
 
-func (w *worktreesComingBack) claim(ctx context.Context, root string) (func(), error) {
+func (w *worktreeClaims) claim(ctx context.Context, root string) (func(), error) {
 	root = localMachine().canonicalize(root).path
 	for {
 		w.mu.Lock()
@@ -34,6 +34,7 @@ func (w *worktreesComingBack) claim(ctx context.Context, root string) (func(), e
 			}, nil
 		}
 		w.mu.Unlock()
+		pausepoint.At(pausepoint.WorktreeClaimAwaited)
 		select {
 		case <-held:
 		case <-ctx.Done():
@@ -42,7 +43,7 @@ func (w *worktreesComingBack) claim(ctx context.Context, root string) (func(), e
 	}
 }
 
-func (w *worktreesComingBack) covering(dir string) <-chan struct{} {
+func (w *worktreeClaims) covering(dir string) <-chan struct{} {
 	dir = localMachine().canonicalize(dir).path
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -54,7 +55,7 @@ func (w *worktreesComingBack) covering(dir string) <-chan struct{} {
 	return nil
 }
 
-func (w *worktreesComingBack) await(ctx context.Context, dir string) error {
+func (w *worktreeClaims) await(ctx context.Context, dir string) error {
 	for {
 		done := w.covering(dir)
 		if done == nil {

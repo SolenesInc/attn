@@ -292,6 +292,11 @@ func (d *Daemon) doDeleteWorktreeProtected(protection foregroundCleanupProtectio
 	defer func() {
 		finishOperation(err)
 	}()
+	release, err := d.removing.claim(protection.Context(), path)
+	if err != nil {
+		return &deleteWorktreeError{err: err, kind: deleteWorktreeFailureGitError}
+	}
+	defer release()
 
 	wt := d.store.GetWorktree(path)
 	if wt == nil {

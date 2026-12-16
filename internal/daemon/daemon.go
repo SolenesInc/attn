@@ -179,7 +179,8 @@ type Daemon struct {
 	reopenGitMu             sync.Mutex
 	leftoverSaves           leftoverSaves
 	sessionDirectories      sessionDirectories
-	comingBack              worktreesComingBack
+	comingBack              worktreeClaims
+	removing                worktreeClaims
 	returningWorktrees      *sharedCalls[protocol.SessionID, protocol.ReopenWorktreeResult]
 	reopenBranches          *sharedCalls[reopenBranchKey, branchInspection]
 	gitExec                 gitExecutor

@@ -45,16 +45,13 @@ func keptCheckout(path, format string, args ...any) *removalFailure {
 // saveAndRemoveCheckout records the checkout in a saved generation, closes its sessions, and removes
 // it only once the generation holds everything on disk. The branch, its commits and its stashes stay.
 func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt *store.Worktree, opts deleteWorktreeOptions) *removalFailure {
-	if strings.TrimSpace(wt.Branch) == "" {
-		return keptCheckout(wt.Path, "it is on no branch, so nothing could bring it back")
-	}
 	finished, failure := d.settleEarlierSaves(protection, wt)
 	if failure != nil || finished {
 		return failure
 	}
 	type onDisk struct {
 		git.Unsaved
-		tip string
+		tip, branch string
 	}
 	unsaved, err := gitValue(protection.Context(), d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (onDisk, error) {
 		held, err := client.UnsavedFiles(ctx, wt.Path)
@@ -62,12 +59,20 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 			return onDisk{}, err
 		}
 		tip, err := client.GetHeadCommit(ctx, wt.Path)
-		return onDisk{Unsaved: held, tip: tip}, err
+		if err != nil {
+			return onDisk{}, err
+		}
+		branch, err := client.CheckedOutBranch(ctx, wt.Path)
+		return onDisk{Unsaved: held, tip: tip, branch: branch}, err
 	})
 	switch {
 	case err != nil:
 		return &removalFailure{err: fmt.Errorf("kept %s: reading what it holds failed: %w", wt.Path, err)}
-	case unsaved.Changed > 0:
+	case unsaved.branch == "":
+		return keptCheckout(wt.Path, "it is on no branch, so nothing could bring it back")
+	}
+	wt.Branch = unsaved.branch
+	if unsaved.Changed > 0 {
 		if failure := d.admitUnfinishedChanges(protection, wt, opts.SaveChanges); failure != nil {
 			return failure
 		}
@@ -100,6 +105,7 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 		return &removalFailure{err: fmt.Errorf("kept %s: recording its saved generation failed: %w", wt.Path, err), unclassified: true}
 	}
 	crashpoint.At(pausepoint.SavedCheckoutBegun)
+	pausepoint.At(pausepoint.SavedCheckoutBegun)
 	saved, err := gitValue(protection.Context(), d.gitExecution(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (git.SavedCheckout, error) {
 		return client.SaveCheckout(ctx, wt.Path, row.Ref, "")
 	})
@@ -111,6 +117,10 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 			return keptCheckout(wt.Path, "%v", err)
 		}
 		return &removalFailure{err: fmt.Errorf("kept %s: %w", wt.Path, err)}
+	}
+	if saved.Branch != row.Branch {
+		d.releaseUnusedGeneration(protection.Context(), row, saved)
+		return keptCheckout(wt.Path, "it left branch %s while attn was saving it; delete it again", row.Branch)
 	}
 	row.Commit, row.Head, row.GitDir, row.Ignored = saved.Commit, saved.Head, saved.GitDir, saved.Ignored
 	if err := d.store.RecordSavedCheckout(row, time.Now()); err != nil {

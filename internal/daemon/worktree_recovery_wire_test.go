@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -338,5 +339,91 @@ func TestDiscardingASaveWhoseSnapshotIsGoneForgetsItAndLeavesTheRefAlone(t *test
 	}
 	if got := strings.TrimSpace(runGit(t, repo, "rev-parse", refs[0])); got != main {
 		t.Errorf("%s after the discard = %s; want it left at %s", refs[0], got, main)
+	}
+}
+
+func TestASaveRecordsTheBranchTheWorktreeHasCheckedOut(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	repo := newRepo(t, "shop")
+	path := createWorktree(t, app, repo, "feat-made")
+	runGit(t, path, "checkout", "-b", "feat-switched")
+	commitFile(t, path, "committed.txt", "committed\n")
+	writeFile(t, filepath.Join(path, "unfinished.txt"), "unfinished\n")
+
+	preview := deleteWorktreeAs(app, path, "")
+	if preview.Unsaved == nil {
+		t.Fatalf("deleting the dirty worktree = %+v; want a preview", preview)
+	}
+	begun := w.PauseAt(pausepoint.SavedCheckoutBegun)
+	id := uuid.NewString()
+	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, SaveChanges: protocol.Ptr(preview.Unsaved.Token), RequestID: protocol.Ptr(id)})
+	begun.Await()
+	runGit(t, path, "checkout", "-b", "feat-meanwhile")
+	begun.Release()
+	raced := testworld.Await(app, protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return protocol.Deref(r.RequestID) == id })
+	if raced.Success || raced.ReasonKind != "kept" || savedAt(listWorktrees(app, repo), path) != nil {
+		t.Fatalf("deleting while the branch was switched under the save = %+v; want it kept and nothing saved", raced)
+	}
+
+	runGit(t, path, "checkout", "feat-switched")
+	preview = deleteWorktreeAs(app, path, "")
+	if deleted := deleteWorktreeAs(app, path, preview.Unsaved.Token); !deleted.Success {
+		t.Fatalf("saving and deleting it failed: %s", protocol.Deref(deleted.Error))
+	}
+	if saved := savedAt(listWorktrees(app, repo), path); saved == nil || saved.Branch != "feat-switched" {
+		t.Fatalf("the saved worktree = %+v; want it on feat-switched", saved)
+	}
+	if restored := restoreWorktree(app, path); !restored.Success {
+		t.Fatalf("restoring it failed: %s", protocol.Deref(restored.Error))
+	}
+	if body, err := os.ReadFile(filepath.Join(path, "unfinished.txt")); err != nil || string(body) != "unfinished\n" {
+		t.Errorf("the unfinished file came back as %q, %v", body, err)
+	}
+
+	runGit(t, path, "checkout", "--detach")
+	if refused := deleteWorktreeAs(app, path, ""); refused.Success || refused.ReasonKind != "kept" {
+		t.Errorf("deleting it detached = %+v; want it kept, with no changes offered for saving", refused)
+	}
+}
+
+func TestASecondDeleteWaitsForTheSaveUnderWayInTheSameWorktree(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	repo := newRepo(t, "shop")
+	path := createWorktree(t, app, repo, "feat-twice")
+	writeFile(t, filepath.Join(path, "unfinished.txt"), "unfinished\n")
+	preview := deleteWorktreeAs(app, path, "")
+	if preview.Unsaved == nil {
+		t.Fatalf("deleting the dirty worktree = %+v; want a preview", preview)
+	}
+
+	begun := w.PauseAt(pausepoint.SavedCheckoutBegun)
+	waiting := w.PauseAt(pausepoint.WorktreeClaimAwaited)
+	id := uuid.NewString()
+	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, SaveChanges: protocol.Ptr(preview.Unsaved.Token), RequestID: protocol.Ptr(id)})
+	begun.Await()
+	answered := make(chan struct{})
+	var second error
+	go func() {
+		defer close(answered)
+		second = cli.DeleteWorktree(path)
+	}()
+	if !waiting.AwaitBefore(answered) {
+		t.Fatalf("the second delete answered %v while the first was still saving; want it to wait", second)
+	}
+	waiting.Release()
+	begun.Release()
+
+	first := testworld.Await(app, protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return protocol.Deref(r.RequestID) == id })
+	<-answered
+	if !first.Success || second != nil {
+		t.Fatalf("the saving delete = %+v and the one that waited = %v; want both to find it deleted", first, second)
+	}
+	if restored := restoreWorktree(app, path); !restored.Success {
+		t.Fatalf("restoring the saved changes failed: %s", protocol.Deref(restored.Error))
+	}
+	if body, err := os.ReadFile(filepath.Join(path, "unfinished.txt")); err != nil || string(body) != "unfinished\n" {
+		t.Errorf("the unfinished file came back as %q, %v", body, err)
 	}
 }

@@ -59,6 +59,18 @@ func (c *Client) GetCurrentBranch(ctx context.Context, repoDir string) (string, 
 	return strings.TrimSpace(string(out)), nil
 }
 
+func (c *Client) CheckedOutBranch(ctx context.Context, dir string) (string, error) {
+	out, err := c.Output(ctx, OpMetadata, dir, "symbolic-ref", "--quiet", "HEAD")
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("git checked out branch failed: %w", err)
+	}
+	return strings.TrimPrefix(strings.TrimSpace(string(out)), "refs/heads/"), nil
+}
+
 func (c *Client) ListRemotes(ctx context.Context, repoDir string) ([]string, error) {
 	resolvedDir, err := c.ResolveRepoDir(ctx, repoDir)
 	if err != nil {
