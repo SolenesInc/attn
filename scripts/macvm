@@ -58,6 +58,9 @@ UP_WAIT_LIMIT="${UP_WAIT_LIMIT:-30m}"
 # daemon reaches this.
 PROBE_LIMIT_SECONDS=120
 STOPS_KEPT=200
+# Tart 2.43.0 dropped `tart exec -i` streams of 36 to 60 MB with "Transport became
+# inactive"; 16 MB streams arrived whole 60 times of 60.
+PIECE_SIZE=16m
 DISPLAY_SIZE=1920x1200
 # Tart's default "pt" unit offered only 1x modes on an M-series MacBook Pro with Tart 2.43.0.
 FRAMEBUFFER=3840x2400px@144
@@ -114,6 +117,18 @@ claim_field() { sed -n "s/^$2=//p" "$1"; }
 
 in_vm() { tart exec "$1" /usr/bin/env PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin "${@:2}"; }
 in_vm_stdin() { tart exec -i "$1" /usr/bin/env PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin "${@:2}"; }
+
+copy_into_vm() {
+    local vm="$1" dest="$2" src="$3" staging archive piece
+    staging="$(mktemp -d)"
+    tar cf - -C "$(dirname "$src")" "$(basename "$src")" | split -b "$PIECE_SIZE" - "$staging/piece."
+    archive="$(in_vm "$vm" mktemp /tmp/macvm-copy.XXXXXX)"
+    for piece in "$staging"/piece.*; do
+        in_vm_stdin "$vm" /bin/sh -c 'cat >>"$1"' sh "$archive" <"$piece"
+    done
+    in_vm "$vm" /bin/sh -c 'cd && mkdir -p "$1" && tar xf "$2" -C "$1" && rm "$2"' sh "$dest" "$archive"
+    /bin/rm -rf "$staging"
+}
 
 pid_start() { LC_ALL=C date -j -f '%a %b %e %T %Y' "$(LC_ALL=C ps -o lstart= -p "$1" | sed 's/^ *//;s/ *$//')" +%s 2>/dev/null || true; }
 
@@ -667,8 +682,7 @@ push)
     dest="$2"
     for src in "${@:3}"; do
         [ -e "$src" ] || die "no such file: $src"
-        tar cf - -C "$(dirname "$src")" "$(basename "$src")" |
-            in_vm_stdin "$vm" /bin/sh -c 'cd && mkdir -p "$1" && tar xf - -C "$1"' sh "$dest"
+        copy_into_vm "$vm" "$dest" "$src"
     done
     ;;
 pull)
@@ -686,7 +700,7 @@ install-app)
     [ -d "$app" ] && [[ "$app" == *.app ]] || die "not an app bundle: $app"
     name="$(basename "$app")"
     in_vm "$vm" /bin/sh -c 'cd && rm -rf "Applications/$1" && mkdir -p Applications' sh "$name"
-    tar cf - -C "$(dirname "$app")" "$name" | in_vm_stdin "$vm" /bin/sh -c 'cd && tar xf - -C Applications'
+    copy_into_vm "$vm" Applications "$app"
     in_vm_stdin "$vm" /bin/sh -c 'cd && /bin/sh -s install-app "$HOME/Applications/$1"' sh "$name" <"$HERE/guest.sh"
     ;;
 *) usage ;;
