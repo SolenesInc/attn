@@ -82,7 +82,7 @@ while [ $# -gt 0 ]; do
     --udid) udid=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     -h | --help) usage; exit 0 ;;
-    pair | relaunch | push | asks | garden | terminal | type | forget | tile) steps+=("$1"); shift ;;
+    pair | relaunch | push | asks | garden | terminal | type | notifications | forget | tile) steps+=("$1"); shift ;;
     *) usage >&2; exit 64 ;;
   esac
 done
