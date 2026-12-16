@@ -1,9 +1,3 @@
-//! Who wrote what in a live note, as the editor shows it (D5). Text another author wrote and the
-//! user has not reviewed is underlined in the author's colour, and where such an edit removed
-//! text a pill says so; the status line counts the edits waiting, and the details card of the
-//! edit the user moved to says who made it and offers Mark reviewed, Open session and Revert.
-//! Holding Alt tints every author's text, and resting on a name in the status line tints theirs.
-
 use std::collections::BTreeMap;
 use std::ops::Range;
 
@@ -28,25 +22,15 @@ const STATUS_NAME_MAX_W: f32 = 160.0;
 /// How much of the removed text the card quotes.
 const QUOTED_CHARS: usize = 240;
 
-/// The authorship the editor marks, in the editor's own text: the confirmed document's spans and
-/// removals carried over the typing the daemon has not confirmed yet.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Attribution {
     pub(crate) edits: BTreeMap<String, Edit>,
-    /// Another author's text, by byte range of the editor's text, in order.
     spans: Vec<(Range<usize>, String)>,
-    /// The same text cut at line ends, in order.
     pieces: Vec<Piece>,
-    /// Where an unreviewed edit removed text, in order.
     removals: Vec<Removal>,
-    /// The edit the next-review key moved to: its card holds the keyboard.
     pub(crate) chosen: Option<String>,
-    /// The edit whose card Esc closed, and where the caret stood then: the card stays closed
-    /// until the caret moves.
     pub(crate) dismissed: Option<(String, Pos)>,
-    /// Alt is held: every author's text is tinted.
     pub(crate) xray: bool,
-    /// The author whose name the pointer rests on in the status line: their text is tinted.
     pub(crate) spotlight: Option<String>,
 }
 
@@ -66,7 +50,6 @@ struct Removal {
 }
 
 impl Removal {
-    /// What the pill in the text says.
     fn label(&self) -> String {
         match self.words {
             0 => "removed".to_owned(),
@@ -77,8 +60,6 @@ impl Removal {
 }
 
 impl Attribution {
-    /// Takes the authorship of `document`, the daemon's confirmed copy, carried over `pending`,
-    /// the user's changes it has not confirmed, onto the editor's text `lines`.
     pub(crate) fn follow<'a>(
         &mut self,
         document: &Document,
@@ -145,7 +126,6 @@ impl Attribution {
         }
     }
 
-    /// The unreviewed edits in the order their text comes, each with where it starts.
     pub(crate) fn waiting(&self) -> Vec<(Pos, &str)> {
         let mut first: BTreeMap<&str, Pos> = BTreeMap::new();
         let places = self
@@ -164,9 +144,6 @@ impl Attribution {
         order
     }
 
-    /// The colour of the first author whose unreviewed text or removal lies in `lines`, for a
-    /// block drawn without its text, such as a table or the front matter's card, or a line whose
-    /// removals no pill shows.
     pub(crate) fn hidden_mark(
         &self,
         lines: Range<usize>,
@@ -188,7 +165,6 @@ impl Attribution {
         Some(author_color(&self.edits.get(id)?.author, t))
     }
 
-    /// Whether no one else wrote in the note.
     pub(crate) fn is_empty(&self) -> bool {
         self.spans.is_empty() && self.removals.is_empty()
     }
@@ -197,8 +173,6 @@ impl Attribution {
         self.edits.get(id).is_some_and(|e| !e.reviewed)
     }
 
-    /// The lines that hold something waiting for the user, an unreviewed edit's text or
-    /// removal, in order, each with the author of the first edit waiting there.
     pub(crate) fn waiting_lines(&self) -> Vec<(usize, &Author)> {
         let mut lines: Vec<(Pos, &str)> = self
             .pieces
@@ -215,8 +189,6 @@ impl Attribution {
             .collect()
     }
 
-    /// The unreviewed edits whose text `splices`, the user's changes in order, delete from or
-    /// type inside: editing inside an edit reviews it.
     pub(crate) fn edited_inside(&self, splices: &[Splice]) -> Vec<String> {
         let mut spans: Vec<(Range<usize>, &str)> = self
             .spans
@@ -256,7 +228,6 @@ impl Attribution {
         &self.pieces[from..to]
     }
 
-    /// The edit at `p`: the one whose text or removal holds it, an unreviewed one first.
     fn at(&self, p: Pos) -> Option<&str> {
         let pieces = self
             .pieces_on(p.line)
@@ -273,7 +244,6 @@ impl Attribution {
         found.first().copied()
     }
 
-    /// Puts each unreviewed removal's pill into line `line` as `shown` draws it.
     pub(crate) fn put_pills(&self, line: usize, shown: &mut Shown) {
         for removal in self.removals_on(line) {
             let at = shown.to_display(removal.at.col);
@@ -284,9 +254,6 @@ impl Attribution {
         }
     }
 
-    /// How line `line`, drawn as `shown`, marks its authorship: an unreviewed edit's text
-    /// underlined in dashes of its author's colour, a removal's pill, and each author's text
-    /// tinted while Alt is held or their name is spotlit.
     pub(crate) fn decorate(
         &self,
         line: usize,
@@ -350,8 +317,6 @@ impl Attribution {
                 .any(|r| lines.contains(&r.at.line) && active_edit(&r.edit))
     }
 
-    /// The edit whose card shows: while the user writes, the unreviewed edit at the caret, or
-    /// any edit there while Alt is held; else the one the next-review key moved to.
     pub(super) fn carded(&self, editor: &Editor) -> Option<&str> {
         if !editor.focused {
             return self.chosen.as_deref();
@@ -364,7 +329,6 @@ impl Attribution {
         (self.unreviewed(id) || self.xray).then_some(id)
     }
 
-    /// The line an edit's card stands beside: the line its text or removal starts on.
     fn anchor(&self, id: &str) -> Option<usize> {
         self.pieces
             .iter()
@@ -380,15 +344,12 @@ impl Attribution {
     }
 }
 
-/// Which edge of a range an offset is: text typed at a span's start lands before it, and text
-/// typed at its end or at a removal lands after it, as the daemon's kernel places them.
 #[derive(Clone, Copy)]
 enum Edge {
     Start,
     End,
 }
 
-/// Offset `at` carried over `splices`, applied in order.
 fn carried<'a>(mut at: usize, splices: impl Iterator<Item = &'a Splice>, edge: Edge) -> usize {
     for s in splices {
         let end = s.at + s.del;
@@ -411,7 +372,6 @@ fn quote(removed: &str) -> String {
     }
 }
 
-/// Who an author is, as one key: their text tints together.
 pub(crate) fn author_key(author: &Author) -> String {
     match author.kind {
         AuthorKind::Agent if !author.session_id.is_empty() => {
@@ -424,7 +384,6 @@ pub(crate) fn author_key(author: &Author) -> String {
     }
 }
 
-/// An author's name, as the card and the status line say it.
 pub(crate) fn author_name(author: &Author) -> String {
     match author.kind {
         AuthorKind::Agent if !author.name.is_empty() => author.name.clone(),
@@ -435,8 +394,6 @@ pub(crate) fn author_name(author: &Author) -> String {
     }
 }
 
-/// An author's colour, from the theme: refinements in its purple, a write from outside attn
-/// quiet, and each agent session one of the theme's state colours, the same every time.
 pub(crate) fn author_color(author: &Author, t: &Tokens) -> Color {
     match author.kind {
         AuthorKind::Refine => t.merged,
@@ -451,13 +408,10 @@ pub(crate) fn author_color(author: &Author, t: &Tokens) -> Color {
     }
 }
 
-/// The key of the details card of the editor keyed `editor`.
 pub(crate) fn card_key(editor: &str) -> String {
     format!("{editor}.review")
 }
 
-/// The details card of the edit the editor keyed `key` shows, with the row it stands beside:
-/// the row that draws the line the edit starts on.
 pub(crate) fn card(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Option<(usize, El)> {
     let attribution = &editor.attribution;
     let id = attribution.carded(editor)?;
@@ -581,9 +535,6 @@ pub(crate) fn card(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Optio
     Some((line, built))
 }
 
-/// What the status line says of the note's authorship, when anyone else wrote in it: how many
-/// edits wait for review, with the key that moves to the next, and each author's name, which
-/// tints their text while the pointer rests on it.
 pub(crate) fn status(
     editor: &Editor,
     key: &str,

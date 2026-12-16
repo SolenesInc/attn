@@ -194,15 +194,11 @@ pub(super) fn wait_controls(
     controls
 }
 
-/// How many times its size the garden draws inside a window the app's text size already
-/// zooms: its own size over the app's.
 pub(crate) fn zoom(state: &State) -> f32 {
     let settings = &state.facts.settings;
     crate::settings::garden_scale(settings) / crate::settings::text_scale(settings)
 }
 
-/// `content` at `zoom` times its size: laid out in a `1 / zoom` share of the box it fills and
-/// drawn from the box's top-left corner, so it fills the box again.
 pub(crate) fn zoomed(zoom: f32, content: El) -> El {
     col()
         .w_frac(zoom.recip())
@@ -212,8 +208,6 @@ pub(crate) fn zoomed(zoom: f32, content: El) -> El {
         .child(content)
 }
 
-/// How many garden rows this thread has built, memo misses only: a row whose seed and look did
-/// not change is reused and not counted.
 pub fn rows_built() -> usize {
     view::ROWS_BUILT.with(std::cell::Cell::get)
 }
@@ -223,7 +217,6 @@ const VIEW_PREF: &str = "attn.garden.fullscreenView";
 pub(crate) const SEARCH_FIELD: &str = "garden.search.field";
 pub(crate) const BODY: &str = "garden.body";
 
-/// Where the garden shows: closed, in the dock beside the work, or holding the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Mode {
     Closed,
@@ -231,8 +224,6 @@ pub(crate) enum Mode {
     Full,
 }
 
-/// A check whose box takes the keyboard when its seed's page next lays out on `sheet`, as a
-/// shared check's row goes to an inheriting seed.
 pub(super) struct CheckFocus {
     pub(super) sheet: String,
     pub(super) seed: String,
@@ -328,39 +319,22 @@ pub(super) struct SearchState {
     pub(super) retry_offset: i64,
 }
 
-/// The window's garden: its frame and the walk through it. The seeds are the daemon's.
 #[derive(Default)]
 pub(crate) struct Garden {
-    /// The garden the terminals last marked seed ids from, by its address, and the profile it
-    /// was read for.
     marked: (usize, String),
-    /// Each outpost's reach as the reads last followed it, and how often it has changed.
     reach: (Vec<(String, String)>, usize),
-    /// The garden push the reads last followed, by its address, and how many pushes it has been.
     pushes: (usize, usize),
-    /// The garden holds the window, over the dock.
     full: bool,
-    /// The frame the garden opens in, as the user last chose it; read from prefs at first use.
     last: Option<Mode>,
-    /// Fullscreen shows the board instead of the list; read from prefs at first use.
     board: Option<bool>,
-    /// The plots walked into from the root, then the seed opened, by id.
     pub(crate) trail: Vec<String>,
     pub(crate) query: TextEdit,
-    /// The plot the search stood in when it widened to the whole garden.
     pub(crate) wide_in: Option<String>,
-    /// The answer the arrows reached, for the question it answers.
     pub(crate) walked: (String, usize),
-    /// The folded trail is open.
     pub(crate) trail_open: bool,
-    /// Each shown seed's document, by seed.
     readings: HashMap<String, Reading>,
-    /// Rises with every change a seed page shows besides the seeds: a reading's answer, a
-    /// check's move, a fold opened.
     pub(crate) revision: u64,
-    /// What each part of a seed page is doing, and the words being written for it.
     edits: HashMap<spot::Spot, spot::Edit>,
-    /// The folds open on seed pages, by the key of the control that opens each.
     folds: HashSet<String>,
     pub(super) check_focus: Option<CheckFocus>,
     pub(crate) board_walk: board::Board,
@@ -369,7 +343,6 @@ pub(crate) struct Garden {
     pub(crate) lens: v2::Lens,
     pub(crate) bed_form: Option<v2::BedForm>,
     pub(crate) bed_picker: Option<v2::BedPicker>,
-    /// The seed page whose state menu is open.
     state_menu: Option<state_menu::Open>,
     pub(super) cancel_wait: Option<CancelWaitConfirm>,
     pub(super) pages: HashMap<PageKey, PageBucket>,
@@ -377,26 +350,19 @@ pub(crate) struct Garden {
     pending_open: Option<String>,
 }
 
-/// The count of garden pushes and of outpost reach changes, which a seed's document reads again
-/// on.
 type Followed = (usize, usize);
 
-/// A seed's document as the daemon last answered it.
 #[derive(Default)]
 struct Reading {
-    /// The garden push and outpost reach the latest read followed.
     asked: Option<Followed>,
-    /// The request of the read still on its way: a seed has one at a time.
     waiting: Option<String>,
     document: Option<Arc<SeedDocument>>,
     seed: Option<Arc<Seed>>,
     children: Vec<Arc<Seed>>,
     ancestors: Option<Vec<Arc<Seed>>>,
     related: Option<Vec<Arc<Seed>>>,
-    /// A read since the latest garden push answered, so the document describes that garden.
     answered: bool,
     error: Option<String>,
-    /// The linked files asked about, and those the daemon says are not on disk.
     looked_for: Vec<String>,
     missing: HashSet<String>,
 }
@@ -411,7 +377,6 @@ pub(crate) fn mode(state: &State) -> Mode {
     }
 }
 
-/// The seeds of the selected profile's garden, newest first.
 pub(crate) fn seeds(state: &State) -> &[Arc<Seed>] {
     state.facts.garden.of(&state.facts.profiles.selected)
 }
@@ -463,8 +428,6 @@ fn show(state: &mut State, frame: Mode, tx: &mut Tx) {
     follow(state, tx);
 }
 
-/// ⌘⇧T and the palette: opens the garden in the frame it last had, or moves an open garden
-/// between the dock and the window and remembers that frame.
 pub(crate) fn toggle_frame(state: &mut State, tx: &mut Tx) {
     let next = match mode(state) {
         Mode::Closed => last_frame(state),
@@ -479,7 +442,6 @@ pub(crate) fn toggle_frame(state: &mut State, tx: &mut Tx) {
     show(state, next, tx);
 }
 
-/// The sidebar icon: opens the garden in its last frame, or closes it.
 pub(crate) fn toggle_from_icon(state: &mut State, tx: &mut Tx) {
     match mode(state) {
         Mode::Closed => {
@@ -490,7 +452,6 @@ pub(crate) fn toggle_from_icon(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Whether the open garden has the keyboard, in the dock or holding the window.
 pub(crate) fn has_keyboard(tx: &Tx) -> bool {
     tx.focus_within(view::DOCK) || tx.focus_within(view::FRAME)
 }
@@ -544,7 +505,6 @@ pub(crate) fn living_trail(state: &State) -> Vec<String> {
     state.window.garden.trail.clone()
 }
 
-/// The seeds on screen: the one the garden opened and each seed tile's.
 fn shown_seeds(state: &State) -> HashSet<String> {
     let mut shown: HashSet<String> = state
         .facts
@@ -574,9 +534,6 @@ fn shown_seeds(state: &State) -> HashSet<String> {
     shown
 }
 
-/// Reads each shown seed's document whenever the seed or the garden around it changes, or an
-/// outpost's reach does. A seed has one read on its way at a time, and a change heard during it
-/// is read once that read answers.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let selected_profile = state.facts.profiles.selected.clone();
     if state.window.garden.last_profile != selected_profile {
@@ -1333,7 +1290,6 @@ fn fetch_search(
     );
 }
 
-/// The absolute paths of the files `document` links to.
 fn linked_files(document: Option<&SeedDocument>) -> Vec<String> {
     document
         .into_iter()
@@ -1343,7 +1299,6 @@ fn linked_files(document: Option<&SeedDocument>) -> Vec<String> {
         .collect()
 }
 
-/// Asks the daemon whether each linked file of seed `id` is on disk.
 fn look_for(state: &mut State, id: &str, paths: Vec<String>, tx: &mut Tx) {
     for path in paths {
         let Some((dir, name)) = path.rsplit_once('/').filter(|(dir, _)| !dir.is_empty()) else {
@@ -1380,18 +1335,14 @@ fn look_for(state: &mut State, id: &str, paths: Vec<String>, tx: &mut Tx) {
     }
 }
 
-/// Whether seed `id`'s document answers the read the latest garden push asked for.
 pub(super) fn answered(garden: &Garden, id: &str) -> bool {
     garden.readings.get(id).is_some_and(|r| r.answered)
 }
 
-/// The linked files of seed `id` the daemon says are not on disk.
 pub(super) fn missing<'a>(garden: &'a Garden, id: &str) -> Option<&'a HashSet<String>> {
     garden.readings.get(id).map(|r| &r.missing)
 }
 
-/// The shown seed's document as the daemon last answered it, and the error of its last read.
-/// Seed `id` as its tile shows it: the daemon's document of it, else the garden's copy.
 pub(crate) fn shown_seed<'a>(
     garden: &'a Garden,
     seeds: &'a [Arc<Seed>],
@@ -1445,8 +1396,6 @@ pub(super) fn reading_seeds<'a>(garden: &'a Garden, id: &str) -> Option<ReadingS
     })
 }
 
-/// A read seed's body, and its files as the daemon last described them: name, size and when
-/// each last changed.
 #[derive(Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct ReadBody {
     pub(crate) seed: String,
@@ -1454,7 +1403,6 @@ pub(crate) struct ReadBody {
     pub(crate) files: Vec<(String, i64, String)>,
 }
 
-/// The body and files of each seed whose document the window has read.
 pub(crate) fn read_bodies(state: &State) -> Vec<ReadBody> {
     let mut bodies: Vec<_> = state
         .window
@@ -1478,7 +1426,6 @@ pub(crate) fn read_bodies(state: &State) -> Vec<ReadBody> {
     bodies
 }
 
-/// Drops the walk into a plot or seed, and reads it.
 pub(crate) fn drill(state: &mut State, id: &str, tx: &mut Tx) {
     let mut trail = living_trail(state);
     trail.push(id.to_owned());
@@ -1487,7 +1434,6 @@ pub(crate) fn drill(state: &mut State, id: &str, tx: &mut Tx) {
     follow(state, tx);
 }
 
-/// Climbs to `depth` steps from the root, focusing the row it came out of.
 pub(crate) fn climb_to(state: &mut State, depth: usize, tx: &mut Tx) {
     let mut trail = living_trail(state);
     let from = trail.get(depth).cloned();
@@ -1500,7 +1446,6 @@ pub(crate) fn climb_to(state: &mut State, depth: usize, tx: &mut Tx) {
     follow(state, tx);
 }
 
-/// A row of the column `level` steps down picks that seed there, dropping what followed.
 pub(crate) fn select_at(state: &mut State, level: usize, id: &str, tx: &mut Tx) {
     let mut trail = living_trail(state);
     trail.truncate(level);
@@ -1510,13 +1455,10 @@ pub(crate) fn select_at(state: &mut State, level: usize, id: &str, tx: &mut Tx) 
     follow(state, tx);
 }
 
-/// Brings back the closed agent that tends seed `id` where it worked, and goes to it.
 pub(crate) fn resume_here(state: &mut State, id: &str, tx: &mut Tx) {
     continuation::resume(state, id, tx);
 }
 
-/// Opens seed `id` in the garden with its handover started, drafted from what its last agent
-/// left.
 pub(crate) fn hand_over(state: &mut State, id: &str, tx: &mut Tx) {
     let (asked, opened) = (id.to_owned(), id.to_owned());
     state.act(
@@ -1538,7 +1480,6 @@ pub(crate) fn hand_over(state: &mut State, id: &str, tx: &mut Tx) {
     );
 }
 
-/// Opens a seed in the garden, docking the garden when it is closed.
 pub(crate) fn open_seed(state: &mut State, id: &str, tx: &mut Tx) {
     if mode(state) == Mode::Closed {
         show(state, Mode::Dock, tx);
@@ -1548,7 +1489,6 @@ pub(crate) fn open_seed(state: &mut State, id: &str, tx: &mut Tx) {
     open_found(state, id, tx);
 }
 
-/// Opens a seed in the garden, or in a tile when the garden's window of seeds does not hold it.
 pub(crate) fn open_seed_or_tile(state: &mut State, id: &str, tx: &mut Tx) {
     if seeds(state).iter().any(|s| s.id == id) {
         open_seed(state, id, tx);
@@ -1557,14 +1497,11 @@ pub(crate) fn open_seed_or_tile(state: &mut State, id: &str, tx: &mut Tx) {
     }
 }
 
-/// Opens seed `id` in a tile, beside `session` when one asks for it.
 pub(crate) fn open_tile(state: &mut State, id: &str, tx: &mut Tx) {
     let session = crate::opener::behind_screen(state).map(|s| s.id.clone());
     open_tile_beside(state, id, session, tx);
 }
 
-/// Opens seed `id` as a tile beside `session` and shows it, putting the keyboard in it unless
-/// the user moved the keyboard while it opened.
 pub(crate) fn open_tile_beside(state: &mut State, id: &str, session: Option<String>, tx: &mut Tx) {
     if state.window.tile.is_some() {
         let id = id.to_owned();
@@ -1601,7 +1538,6 @@ pub(crate) fn open_tile_beside(state: &mut State, id: &str, session: Option<Stri
     );
 }
 
-/// Opens a found seed under the whole path of plots above it, and ends the search.
 pub(crate) fn open_found(state: &mut State, id: &str, tx: &mut Tx) {
     let index = view::index(state);
     let mut path = index.path_to(id);
@@ -1676,8 +1612,6 @@ pub(crate) fn set_query(state: &mut State, text: String, tx: &mut Tx) {
     follow(state, tx);
 }
 
-/// The search field's keys: the arrows walk the answers while there are some and show the one
-/// reached whole, Return opens it, and Alt+Return widens the scope out of the plot or back.
 pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let answers = view::answers(state);
     match ev.key {
@@ -1719,8 +1653,6 @@ pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-/// Escape in the garden puts away words being written on the seed it shows before it closes
-/// anything, as they were opened last.
 fn put_away_written(state: &mut State, tx: &mut Tx) -> bool {
     let Some(here) = living_trail(state).pop() else {
         return false;
@@ -1728,10 +1660,6 @@ fn put_away_written(state: &mut State, tx: &mut Tx) -> bool {
     spot::Spot::put_away_written(state, ("garden", &here), BODY, tx)
 }
 
-/// The garden's keys after app shortcuts: the seed page it reads takes them first, as
-/// [`reading::key`] says; then `/` or ⌘F goes to the search field, the arrows walk the rows of
-/// the place it stands in, → drills into the focused row in columns, ← climbs out, and Escape
-/// closes the garden.
 pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let find = reading::finds(ev);
     if !tx.in_text_field()
@@ -1819,8 +1747,6 @@ fn focused_row(tx: &Tx) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Moves focus to the last row of the focused row's column, or of the place the garden stands
-/// in, or to its first.
 fn walk_to_end(state: &mut State, last: bool, tx: &mut Tx) -> bool {
     let rows = view::walkable_rows(state, focused_row(tx).as_deref());
     let end = if last { rows.last() } else { rows.first() };
@@ -1831,8 +1757,6 @@ fn walk_to_end(state: &mut State, last: bool, tx: &mut Tx) -> bool {
     true
 }
 
-/// Moves focus one row down or up the rows of the focused row's column, or of the place the
-/// garden stands in, from the top or the bottom when no row has it.
 fn walk_rows(state: &mut State, down: bool, tx: &mut Tx) -> bool {
     let focused = focused_row(tx);
     let rows = view::walkable_rows(state, focused.as_deref());

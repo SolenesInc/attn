@@ -14,18 +14,13 @@ pub(crate) enum Partial {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Query {
-    /// Free-text terms, lowercased. Every term must hit, somewhere.
     pub(crate) terms: Vec<String>,
-    /// `is:` values, unioned. Empty means the default lens: open seeds only.
     pub(crate) is: Vec<&'static str>,
     pub(crate) tenders: Vec<String>,
     pub(crate) beds: Vec<String>,
-    /// Operator tokens with no such filter, verbatim.
     pub(crate) unknown: Vec<String>,
-    /// The operator the reader is mid-way through typing.
     pub(crate) partial: Option<Partial>,
     pub(crate) active: bool,
-    /// Text, a tender or a bed searches the subtree; a bare `is:` only filters what is on screen.
     pub(crate) searches: bool,
 }
 
@@ -89,7 +84,6 @@ pub(crate) fn parse(raw: &str, bed_op: bool) -> Query {
     q
 }
 
-/// Adds `token` to the raw query, or takes it out when it is there in any case.
 pub(crate) fn toggle_token(raw: &str, token: &str) -> String {
     let mut tokens: Vec<&str> = raw.split_whitespace().collect();
     match tokens.iter().position(|t| t.eq_ignore_ascii_case(token)) {
@@ -109,7 +103,6 @@ pub(crate) struct Snippet {
     pub(crate) ranges: Vec<Range>,
 }
 
-/// What a query reads from outside the seed.
 pub(crate) trait Lookups {
     fn blockers_of(&self, seed: &Seed) -> usize;
 }

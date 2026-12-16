@@ -10,23 +10,17 @@ use super::{Term, Terminals};
 /// The underline's opacity over the text's color.
 const UNDERLINE_ALPHA: u8 = 204;
 
-/// ⌘ or Ctrl, which turns a click on a link in a terminal into opening it.
 pub(crate) fn accelerator(mods: Mods) -> bool {
     mods.logo || mods.ctrl
 }
 
-/// Where a terminal's session runs: its directory, which relative paths resolve against, and
-/// the outpost it runs on, whose files this machine cannot see.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Place {
     pub cwd: Option<String>,
     pub host: Option<String>,
-    /// The machine the terminal runs on, when it is not this app's.
     pub away: Option<String>,
 }
 
-/// Where the pointer rests, the cell under it as a screen row and column, and the link over
-/// it. A stale hover reads the link again where the pointer rests before it next draws.
 pub(super) struct Hover {
     at: (f32, f32),
     pub(super) cell: (u32, u16),
@@ -34,16 +28,13 @@ pub(super) struct Hover {
     stale: bool,
 }
 
-/// What a clicked link shows in a tile.
 pub(crate) enum InApp {
     Markdown(String),
     Page(String),
-    /// An artifact, in the state its link names.
     Artifact {
         id: String,
         state: Option<String>,
     },
-    /// A text file for the editor in a new terminal, which starts in `cwd` on `host`.
     Editor {
         path: String,
         line: Option<u32>,
@@ -54,14 +45,10 @@ pub(crate) enum InApp {
 
 struct Found {
     target: Target,
-    /// The screen rows the link covers, each with its first column and the one after its last.
     rows: Vec<(u32, u16, u16)>,
 }
 
 impl Terminals {
-    /// The pointer moved to `at` over terminal `id`, or left it: the link under it is
-    /// underlined, and with ⌘ or Ctrl held the slot shows the pointing hand over it or over a
-    /// session id. True when the cursor changed, which the view draws.
     pub(super) fn hover(&mut self, id: &str, at: Option<(f32, f32)>, accelerator: bool) -> bool {
         let metrics = self.metrics();
         let home = home();
@@ -95,7 +82,6 @@ impl Terminals {
         self.pointing_link_in(pointing)
     }
 
-    /// ⌘ or Ctrl went down or up: the pointing hand follows it over a hovered link or id.
     pub(crate) fn accelerator(&mut self, held: bool) -> bool {
         let hovered: Vec<(String, bool)> = self
             .panes
@@ -118,15 +104,10 @@ impl Terminals {
         true
     }
 
-    /// The terminal whose slot shows the pointing hand over a link or a session id.
     pub(crate) fn pointing_link(&self) -> Option<&str> {
         self.pointing.as_deref()
     }
 
-    /// A ⌘- or Ctrl-click at `at` in terminal `id` ended: the link under it opens, except a
-    /// markdown file, an artifact, with `in_app` a web page, and with `in_editor` a text file,
-    /// which come back for the app to show. A file on another machine stays shut, and the refusal
-    /// is what to tell the person.
     pub(crate) fn open_link_at(
         &mut self,
         id: &str,
@@ -177,8 +158,6 @@ impl Terminals {
         self.clicked_at(id, at).is_some()
     }
 
-    /// Whether the link at `at` in terminal `id` is one its hover underlines, which an id
-    /// inside it gives way to.
     pub(super) fn shows_link_at(&mut self, id: &str, at: (f32, f32)) -> bool {
         let metrics = self.metrics();
         let home = home();
@@ -189,8 +168,6 @@ impl Terminals {
             .is_some_and(|cell| find(term, cell, home.as_deref()).is_some())
     }
 
-    /// What a click at `at` in terminal `id` opens, read afresh: the link its hover shows, or
-    /// in a terminal on another machine the path the text names there.
     fn clicked_at(&mut self, id: &str, at: (f32, f32)) -> Option<Target> {
         let metrics = self.metrics();
         let home = home();
@@ -201,8 +178,6 @@ impl Terminals {
             .or_else(|| path_elsewhere(term, cell))
     }
 
-    /// Output, a scroll or a resize moved the text: the hover reads the link under the pointer
-    /// again, and the ids on screen are found again.
     pub(super) fn hover_moved(term: &mut Term) {
         if let Some(hover) = &mut term.view.hover {
             hover.stale = true;
@@ -210,7 +185,6 @@ impl Terminals {
         term.view.ids = None;
     }
 
-    /// Reads each stale hover's link again where its pointer rests, before the terminal draws.
     pub(super) fn refresh_hovers(&mut self) {
         let metrics = self.metrics();
         let home = home();
@@ -227,7 +201,6 @@ impl Terminals {
         }
     }
 
-    /// The underline under the hovered link of a terminal, in its view's rows.
     pub(super) fn link_overlays(term: &mut Term, theme: &TerminalColors) -> Vec<Overlay> {
         let Some(found) = term.view.hover.as_ref().and_then(|h| h.link.as_ref()) else {
             return Vec::new();
@@ -249,7 +222,6 @@ impl Terminals {
     }
 }
 
-/// Opens `target`: a web, mail or phone link in its handler, a path with the system's opener.
 fn open(opening: Open, tx: &mut Tx) {
     let _ = match opening {
         Open::Url(uri) if uri.starts_with("tel:") => tx.open_uri(&uri),
@@ -281,9 +253,6 @@ fn line_at(term: &mut Term, (row, col): (u32, u16)) -> Option<(Line, usize, u32)
     Some((line, index, top))
 }
 
-/// The link over screen cell `cell`: an OSC 8 hyperlink first, since its label may hold spaces,
-/// then a URL, then a path that exists on this disk, which a terminal on another machine has
-/// none of.
 fn find(term: &mut Term, cell: (u32, u16), home: Option<&str>) -> Option<Found> {
     let (line, index, top) = line_at(term, cell)?;
     let found = |link: links::Link| Found {
@@ -336,9 +305,6 @@ fn find(term: &mut Term, cell: (u32, u16), home: Option<&str>) -> Option<Found> 
         .map(found)
 }
 
-/// The path a click at `cell` names in a terminal on another machine, whose disk this one
-/// can't check: the innermost path the text holds, against the terminal's cwd, with `~` kept
-/// as written since only that machine knows its home.
 fn path_elsewhere(term: &mut Term, cell: (u32, u16)) -> Option<Target> {
     term.place.away.as_ref()?;
     let (line, index, _) = line_at(term, cell)?;

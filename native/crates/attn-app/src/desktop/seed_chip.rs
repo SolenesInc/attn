@@ -14,8 +14,6 @@ use super::fit::{Level, Widths};
 use super::header_pop::{self, Pop, What};
 use crate::State;
 
-/// What an agent's header says about its work: the seed it tends, the plot its seeds share,
-/// how many it tends, or the seed it reports to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Kind {
     Crown,
@@ -24,8 +22,6 @@ enum Kind {
     Multi,
 }
 
-/// Why a seed is in an agent's list: the plot its tended seeds share, one it tends, or the
-/// one it reports to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Role {
     Plot,
@@ -58,14 +54,11 @@ impl Entry {
     }
 }
 
-/// An agent's seed chip: what it names, where a press takes it, and the seeds its popover
-/// lists.
 #[derive(Clone, Debug, PartialEq, Hash)]
 pub(crate) struct Chip {
     kind: Kind,
     label: String,
     status: String,
-    /// The seed a press opens; an aggregate chip opens its list instead.
     opens: Option<String>,
     fraction: Option<String>,
     counts: Vec<(&'static str, i64)>,
@@ -124,7 +117,6 @@ fn state_meaning(status: &str) -> &'static str {
     }
 }
 
-/// A seed state's color: each state's hue mixed into a text color.
 pub(crate) fn state_color(status: &str, t: &Tokens) -> Color {
     let mix = attn_ui::colors::mix_srgb;
     match status {
@@ -171,13 +163,11 @@ fn normalized(title: &str) -> String {
     kept.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Whether one title starts the other, so a chip beside it would only say it again.
 pub(crate) fn titles_repeat(a: &str, b: &str) -> bool {
     let (x, y) = (normalized(a), normalized(b));
     !x.is_empty() && !y.is_empty() && (x.starts_with(&y) || y.starts_with(&x))
 }
 
-/// The chip of `session`, whose header reads `title`, from the garden's `seeds`.
 pub(crate) fn of(session: &Session, seeds: &[Arc<Seed>], title: &str) -> Option<Chip> {
     let tended: Vec<Arc<Seed>> = seeds
         .iter()
@@ -259,7 +249,6 @@ pub(crate) fn of(session: &Session, seeds: &[Arc<Seed>], title: &str) -> Option<
     })
 }
 
-/// The chip of `session` from what the window knows.
 fn of_facts(session: &str, facts: &Facts) -> Option<Chip> {
     let session = facts.sessions.iter().find(|s| s.id == session)?;
     let title = crate::sidebar::display_name(session, &facts.harnesses);
@@ -271,7 +260,6 @@ impl Chip {
         matches!(self.kind, Kind::Plot | Kind::Multi)
     }
 
-    /// Whether the popover tells one seed's story instead of listing seeds.
     fn single(&self) -> bool {
         match self.entries.as_slice() {
             [_] => true,
@@ -295,19 +283,16 @@ impl Chip {
     }
 }
 
-/// Whether `session` has a seed for its header to name.
 pub(crate) fn shown(session: &Session, facts: &Facts) -> bool {
     of(session, facts.garden.of(&facts.profiles.selected), "").is_some()
 }
 
-/// The row a pinned list picks first: the first seed the agent tends.
 pub(crate) fn first_pick(session: &str, facts: &Facts) -> usize {
     of_facts(session, facts)
         .and_then(|c| c.entries.iter().position(|e| e.role != Role::Crown))
         .unwrap_or(0)
 }
 
-/// The seed whose story the open popover tells, which the garden reads while it is open.
 pub(crate) fn told(state: &State) -> Option<String> {
     let pop = state
         .window
@@ -320,7 +305,6 @@ pub(crate) fn told(state: &State) -> Option<String> {
     chip.single().then(|| chip.entries[0].id.clone())
 }
 
-/// What a part of the chip is inked as.
 enum Ink<'a> {
     State(&'a str),
     Label,
@@ -335,7 +319,6 @@ fn ink(t: &Tokens) -> impl Fn(Ink) -> Color + '_ {
     }
 }
 
-/// The chip at `level`, inked by `ink`.
 fn face(chip: &Chip, anchor: &str, level: Level, ink: impl Fn(Ink) -> Color) -> HeaderPiece {
     let full = level != Level::Icon;
     let mut face = HeaderPiece::new().mark(
@@ -371,8 +354,6 @@ fn face(chip: &Chip, anchor: &str, level: Level, ink: impl Fn(Ink) -> Color) -> 
     face
 }
 
-/// The chip in the header of `leaf`: a press opens its seed beside the agent, or pins the list
-/// of an aggregate chip; resting on it previews the popover.
 pub(super) fn piece(leaf: &str, session: &str, chip: &Chip, level: Level, t: &Tokens) -> El {
     let anchor = header_pop::anchor(leaf, What::Seed);
     let pressed = (leaf.to_owned(), session.to_owned(), chip.opens.clone());
@@ -384,7 +365,6 @@ pub(super) fn piece(leaf: &str, session: &str, chip: &Chip, level: Level, t: &To
     header_pop::hovers(button, leaf, session, What::Seed)
 }
 
-/// The chip's width in full, with its label cut short, and as its mark alone.
 pub(super) fn widths(chip: &Chip) -> Widths {
     let at = |level| face(chip, "", level, |_| Color::TRANSPARENT).button_width();
     Widths {
@@ -408,7 +388,6 @@ fn open(state: &mut State, seed: &str, session: &str, tx: &mut Tx) {
     crate::garden::open_tile_beside(state, seed, Some(session.to_owned()), tx);
 }
 
-/// Plain words from markdown `body`, cut at a word near `max` characters.
 pub(crate) fn excerpt(body: &str, max: usize) -> String {
     let mut prose = String::new();
     let mut hidden = 0usize;
@@ -468,7 +447,6 @@ fn seed_key(pop: &Pop, i: usize) -> String {
 /// How wide the seed popover stands: a seed's title of 50 characters keeps two lines in `Name`.
 const POPOVER_W: f32 = 360.0;
 
-/// The open seed popover, under its chip.
 pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     let chip = of_facts(&pop.session, &state.facts)?;
     let single = chip.single();
@@ -505,8 +483,6 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     ))
 }
 
-/// The story of the one seed the agent works on: its title, its state and how long it has been
-/// in it, its latest note, why it closed, and the way to open it.
 fn context(state: &State, pop: &Pop, chip: &Chip, t: &Tokens) -> El {
     let surface_key = pop.surface();
     let primary = &chip.entries[0];
@@ -646,7 +622,6 @@ fn garden_seed<'a>(state: &'a State, id: &str) -> Option<&'a Seed> {
         .map(|s| &**s)
 }
 
-/// The seeds an agent works on, to pick one to open.
 fn list(state: &State, pop: &Pop, chip: &Chip, t: &Tokens) -> El {
     let picked = state.window.desk.header_pop.picked;
     let rows = chip.entries.iter().enumerate().map(|(i, entry)| {

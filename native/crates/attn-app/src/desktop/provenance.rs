@@ -11,8 +11,6 @@ use super::fit::{Level, Widths};
 use super::header_pop::{self, Pop, What};
 use crate::State;
 
-/// Where the session came from, as its header says it: the automation that started it and
-/// the pull request it works on.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Line {
     automation: Option<Automation>,
@@ -33,7 +31,6 @@ struct Target {
     title: Option<String>,
 }
 
-/// How a pull request's status reads at a glance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Tone {
     Ok,
@@ -120,7 +117,6 @@ fn state_rank(pr: &SessionPullRequest) -> u8 {
     }
 }
 
-/// The session's pull requests, open ones first, then merged, then closed, newest first.
 pub(crate) fn pull_requests(session: &Session) -> Vec<&SessionPullRequest> {
     let mut all: Vec<&SessionPullRequest> = session.pull_requests.iter().flatten().collect();
     let created =
@@ -218,7 +214,6 @@ pub(crate) fn run_view(row_key: &str, run: &Run, t: &Tokens) -> El {
         }))
 }
 
-/// The pull request the header names: the best one, unless even that one is closed.
 pub(crate) fn pull_request(session: &Session) -> Option<&SessionPullRequest> {
     pull_requests(session)
         .into_iter()
@@ -261,7 +256,6 @@ fn status(pr: &SessionPullRequest) -> Said {
     }
 }
 
-/// One part of the provenance line, and the glyph it keeps when the line shrinks to its icons.
 struct Part<'a> {
     text: String,
     icon: Option<&'static str>,
@@ -276,8 +270,6 @@ enum Does<'a> {
     ShowDetails,
 }
 
-/// An automation run's provenance as words, as the drawer's run history says it:
-/// "⚡ Automation · nightly docs · Superseded session · attn #20".
 pub(crate) fn automation_words(provenance: &AutomationProvenance) -> String {
     let line = Line {
         automation: Some(automation(provenance)),
@@ -385,14 +377,12 @@ fn face(leaf: &str, session: &str, line: &Line, level: Level, t: Option<&Tokens>
         })
 }
 
-/// The provenance line in the header of `leaf`, in full or as its icons alone.
 pub(super) fn piece(leaf: &str, session: &str, line: &Line, level: Level, t: &Tokens) -> El {
     face(leaf, session, line, level, Some(t))
         .build(t)
         .key(format!("tile.{leaf}.provenance"))
 }
 
-/// The provenance line's width in full, and as its icons alone.
 pub(super) fn widths(line: &Line) -> Widths {
     let at = |level| face("", "", line, level, None).width();
     let has_icons = parts(line).iter().any(|p| p.icon.is_some());
@@ -438,12 +428,10 @@ fn fetched(pr: &SessionPullRequest) -> bool {
         .is_some_and(|at| !at.is_empty())
 }
 
-/// The pull request's name, as "attn#812".
 pub(crate) fn name(pr: &SessionPullRequest) -> String {
     target_name(&pr.repository, pr.number)
 }
 
-/// The dot in the colour of a pull request's status, as its sidebar row shows it.
 pub(crate) fn status_dot(pr: &SessionPullRequest, t: &Tokens) -> El {
     dot(status(pr).1.color(t), DotShape::Filled, DotSize::Small)
 }
@@ -460,8 +448,6 @@ fn capitalized(said: &str) -> String {
         .unwrap_or_default()
 }
 
-/// What stands between the pull request and its merge, as its watch or else its status says it:
-/// a word, its tone, and the reason when there is one to add.
 fn verdict(pr: &SessionPullRequest, now_ms: i64) -> (String, Tone, Option<String>) {
     match pr.state.as_str() {
         "merged" => return ("Merged".into(), Tone::Merged, None),
@@ -496,7 +482,6 @@ fn verdict(pr: &SessionPullRequest, now_ms: i64) -> (String, Tone, Option<String
     }
 }
 
-/// Why GitHub does not merge an approved pull request yet, from its merge state.
 fn merge_hold(pr: &SessionPullRequest) -> &'static str {
     match pr.mergeable_state.as_deref() {
         Some("behind") => "Its branch is behind the base",
@@ -506,7 +491,6 @@ fn merge_hold(pr: &SessionPullRequest) -> &'static str {
     }
 }
 
-/// Why the watch reads its pull request as it does, from the reason the daemon reported.
 fn readiness_words(pr: &SessionPullRequest, now_ms: i64) -> Option<String> {
     let named = pr.watch_reviewer.as_deref().filter(|r| !r.is_empty());
     let reviewer = named.unwrap_or("the reviewer");
@@ -548,7 +532,6 @@ fn readiness_words(pr: &SessionPullRequest, now_ms: i64) -> Option<String> {
     Some(said)
 }
 
-/// The gates a pull request passes before its merge: each one's name, and how it stands.
 fn gates(pr: &SessionPullRequest) -> [(&'static str, Said); 3] {
     [
         ("Checks", checks(pr)),
@@ -557,7 +540,6 @@ fn gates(pr: &SessionPullRequest) -> [(&'static str, Said); 3] {
     ]
 }
 
-/// How a gate stands, as a mark of its own shape.
 fn gate_mark(tone: Tone, t: &Tokens) -> El {
     let ink = tone.color(t);
     match tone {
@@ -589,8 +571,6 @@ fn title_of(pr: &SessionPullRequest) -> String {
         .unwrap_or_else(|| pr.url.clone())
 }
 
-/// What stands before the pull request's merge and why, and why its watch is late. `key` names
-/// the one shown.
 fn standing(key: Option<&str>, pr: &SessionPullRequest, now_ms: i64, t: &Tokens) -> El {
     let (word, tone, why) = verdict(pr, now_ms);
     let ink = match tone {
@@ -623,9 +603,6 @@ fn standing(key: Option<&str>, pr: &SessionPullRequest, now_ms: i64, t: &Tokens)
         .children(error.map(|e| keyed(e, "watch")))
 }
 
-/// The picked pull request: where it is and how old, its title, which opens it, its checks, review
-/// and merge in a cell each, and what stands before its merge and why. Over a list, each part keeps
-/// the room the list's pull requests need at most, so the list holds still while the pick moves.
 fn details(key: &str, all: &[&SessionPullRequest], picked: usize, now_ms: i64, t: &Tokens) -> El {
     let pr = all[picked];
     let listed = all.len() > 1;
@@ -712,8 +689,6 @@ fn details(key: &str, all: &[&SessionPullRequest], picked: usize, now_ms: i64, t
         ))
 }
 
-/// The session's pull requests, one row each, the picked one marked: its number, its title, and
-/// how its checks, review and merge stand, in columns.
 fn list(key: &str, all: &[&SessionPullRequest], picked: usize, t: &Tokens) -> El {
     let one_repository = all.iter().all(|pr| pr.repository == all[0].repository);
     let number_of = |pr: &SessionPullRequest| match one_repository {
@@ -796,8 +771,6 @@ fn list(key: &str, all: &[&SessionPullRequest], picked: usize, t: &Tokens) -> El
 /// keeps two lines in `Name`.
 const DETAILS_W: f32 = 400.0;
 
-/// The open details popover: the picked pull request over the session's pull requests to pick
-/// from, when it has more than one.
 pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     let session = state.facts.sessions.iter().find(|s| s.id == pop.session)?;
     let all = pull_requests(session);

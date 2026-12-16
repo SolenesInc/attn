@@ -1,5 +1,3 @@
-//! Settings → Experimental: every experimental feature, by group, each with its switch.
-
 use attn_protocol::go_values::{FEATURES, Feature};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Section, SettingRow};

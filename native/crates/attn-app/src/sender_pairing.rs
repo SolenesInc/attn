@@ -1,7 +1,3 @@
-//! The sender approval dialog: a program that ran `attn send pair` waits for the user to allow
-//! or deny it, with the code it shows, over everything in the main window until
-//! the daemon says it no longer waits.
-
 use attn_protocol::{SenderPairDecideMessage, SenderPairingRequest, SendersGetMessage};
 use attn_ui::blocks::{Actions, MatchCode, Notice};
 use attn_ui::system::{Button, Look};
@@ -14,8 +10,6 @@ const KEY: &str = "sender-pairing";
 const DENY: &str = "sender-pairing.deny";
 const ALLOW: &str = "sender-pairing.allow";
 
-/// The answer the window gave the request it shows, while the daemon decides it, and why the
-/// last one failed.
 #[derive(Default)]
 pub(crate) struct SenderPairing {
     shown: Option<String>,
@@ -32,12 +26,10 @@ fn waiting(state: &State) -> Option<&SenderPairingRequest> {
         .flatten()
 }
 
-/// Asks on each connect for the program waiting now, as the daemon tells only of changes.
 pub(crate) fn connected(state: &mut State) {
     let _ = state.daemon.send(&SendersGetMessage::new());
 }
 
-/// Starts each request the daemon asks about afresh, with the keyboard on Deny.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let request = waiting(state).map(|r| r.id.clone());
     if state.window.sender_pairing.shown == request {
@@ -94,7 +86,6 @@ fn decide(state: &mut State, allow: bool, tx: &mut Tx) {
     );
 }
 
-/// Return presses the focused answer, as it does on an HTML button.
 fn press_focused(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key != Key::Enter || ev.mods != Mods::default() {
         return false;

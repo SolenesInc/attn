@@ -1,7 +1,3 @@
-//! A review's sequence diagram, drawn from the flow the daemon parsed: participants with their
-//! lifelines, the messages as arrows with their labels and captions, and the blocks around
-//! them as boxes.
-
 use std::collections::HashMap;
 
 use attn_protocol::{ReviewFlow, ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant};
@@ -46,8 +42,6 @@ fn clip(text: &str, limit: usize) -> String {
     }
 }
 
-/// Words in at most `count` lines of about `limit` characters; the last line takes the rest,
-/// cut short.
 fn wrap(text: &str, limit: usize, count: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for word in text.split_whitespace() {
@@ -87,7 +81,6 @@ fn lines_width(lines: &[String], char_width: f32) -> f32 {
         .fold(0.0, f32::max)
 }
 
-/// A participant's name and, after a `<br/>` in its alias, its second line.
 fn participant_lines(participant: &ReviewFlowParticipant) -> (String, String) {
     let lower = participant.label.to_ascii_lowercase();
     let cut = ["<br/>", "<br />", "<br>"]
@@ -110,7 +103,6 @@ fn participant_lines(participant: &ReviewFlowParticipant) -> (String, String) {
     }
 }
 
-/// A block's title: its keyword and what follows it, except for `rect`, whose label is a color.
 fn group_title(group: &ReviewFlowGroup) -> String {
     match group.kind.as_str() {
         "rect" => String::new(),
@@ -153,8 +145,6 @@ struct Layout<'a> {
     dividers: Vec<Divider<'a>>,
 }
 
-/// Columns are as far apart as the widest label or caption between neighbours needs; rows are
-/// as tall as their label and caption, with room for the head of each block that opens on them.
 fn layout(flow: &ReviewFlow) -> Layout<'_> {
     let ids: Vec<&str> = flow.participants.iter().map(|p| p.id.as_str()).collect();
     let column: HashMap<&str, usize> = ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
@@ -341,14 +331,11 @@ fn layout(flow: &ReviewFlow) -> Layout<'_> {
     }
 }
 
-/// How a message is drawn: the review tile and the place key it takes the cursor under, if
-/// any, and whether the cursor or the Map stands on it.
 pub(super) struct Mark {
     pub(super) place: Option<(String, String)>,
     pub(super) current: bool,
 }
 
-/// The diagram of `flow`, keyed `key`, each message marked as `mark` says.
 pub(super) fn diagram(
     key: &str,
     flow: &ReviewFlow,
@@ -600,7 +587,6 @@ fn head(shape: Shape, arrow: &str, x: f32, y: f32, direction: f32, color: Color)
     }
 }
 
-/// The width the diagram of `flow` draws at.
 pub(super) fn width(flow: &ReviewFlow) -> f32 {
     layout(flow).width
 }

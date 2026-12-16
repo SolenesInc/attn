@@ -47,9 +47,6 @@ thread_local! {
 
 pub(crate) use queue_view::AgentLine;
 
-/// The window's sidebar for its flow: the queue sidebar in queue flow, the desktop sidebar
-/// otherwise. Collapsed, desktop flow keeps the rail and queue flow keeps nothing here,
-/// since the queue bar moves into the title bar. An agent shown alone hides it in either flow.
 pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     if crate::desktop::shows_an_agent_alone(state) {
         return None;
@@ -73,8 +70,6 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     )
 }
 
-/// How the sidebar comes and goes: it slides in opaque on the spring of the tiles that make room
-/// for it, over the rail it replaces, and fades out in place as it hides.
 fn comes_and_goes() -> rune::Transition {
     let fades = rune::Transition::opacity();
     rune::Transition::asymmetric(rune::Transition::move_edge(rune::Edge::Leading), fades).springs(
@@ -85,8 +80,6 @@ fn comes_and_goes() -> rune::Transition {
     )
 }
 
-/// What the title bar's middle holds around the tile shelf: the queue bar, in queue flow with
-/// the sidebar collapsed, or only the shelf.
 pub(crate) fn title_middle(state: &State, shelf: El, t: &Tokens) -> (El, crowding::GivenUp) {
     if actions::queue_flow(state) && state.window.sidebar_hidden {
         let bands = queue::bands(&state.facts, state.window.now_ms);
@@ -103,7 +96,6 @@ pub(crate) fn title_middle(state: &State, shelf: El, t: &Tokens) -> (El, crowdin
     }
 }
 
-/// Runs the actions the sidebar, the queue and home own; false for any other.
 pub(crate) fn dispatch(state: &mut State, action: &crate::Action, tx: &mut Tx) -> bool {
     use crate::Action;
     let queue = actions::queue_flow(state);
@@ -144,7 +136,6 @@ pub(crate) use queue_view::{agent_rows as queue_rows, automations as queue_autom
 pub(crate) const DESKTOP_LIST: &str = "sidebar.desktops";
 pub(crate) const AUTOMATIONS_LIST: &str = "sidebar.automations";
 
-/// The next wall-clock moment a turn age or automation snooze the window shows reads differently.
 pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
     let run_snooze = state
         .facts
@@ -168,15 +159,10 @@ pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
     }
 }
 
-/// How many sidebar rows this thread has built, memo misses only: a row whose model did not
-/// change is reused and not counted.
 pub fn rows_built() -> usize {
     ROWS_BUILT.with(Cell::get)
 }
 
-/// The element whose desktops take a dragged tile: the title bar, which holds the queue
-/// bar's chips, in queue flow with the sidebar collapsed, the sidebar otherwise. The rail
-/// takes none.
 pub(crate) fn drop_scope(state: &State) -> &'static str {
     if actions::queue_flow(state) && state.window.sidebar_hidden {
         "titlebar"
@@ -185,7 +171,6 @@ pub(crate) fn drop_scope(state: &State) -> &'static str {
     }
 }
 
-/// The desktop a line or chip at element path `path` shows.
 pub(crate) fn desktop_at(state: &State, path: &str) -> Option<String> {
     let slot = path.split('/').find_map(|segment| {
         ["queue.desktop.", "queue-bar.desktop."]
@@ -211,7 +196,6 @@ pub(crate) fn desktop_at(state: &State, path: &str) -> Option<String> {
         .map(|l| l.desktop().to_owned())
 }
 
-/// Whether the sidebar draws the agent row keyed `key` now.
 pub(crate) fn draws_row(state: &State, key: &str) -> bool {
     if state.window.sidebar_hidden {
         return false;
@@ -238,7 +222,6 @@ pub(crate) fn draws_row(state: &State, key: &str) -> bool {
     }
 }
 
-/// The desktop sidebar's lines, in the order it shows them.
 pub(crate) fn lines(state: &State) -> Vec<Line> {
     let home = state.window.view == View::Home;
     let on_screen = crate::desktop::on_screen_sessions(state);
@@ -252,7 +235,6 @@ pub(crate) fn lines(state: &State) -> Vec<Line> {
     )
 }
 
-/// The desktop sidebar's unified Automations section.
 pub(crate) fn automations(state: &State) -> model::AutomationSection {
     let home = state.window.view == View::Home;
     let on_screen = crate::desktop::on_screen_sessions(state);
@@ -444,7 +426,6 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
     })
 }
 
-/// The Home row, under the title bar.
 pub(crate) fn home_row(home: bool, keys: Option<String>, t: &Tokens) -> El {
     ListRow::column().child(
         nav_row("sidebar.home", &attn_ui::icon::HOME, "Home", keys, home, t)
@@ -799,8 +780,6 @@ fn pill_drop_mark(pill: El, mark: Option<DesktopMark>, t: &Tokens) -> El {
     }
 }
 
-/// A row that goes somewhere rather than to an agent, with the keys that go there too:
-/// secondary until it is where the window is.
 fn nav_row(
     key: &str,
     glyph: impl Into<attn_ui::Glyph>,
@@ -928,9 +907,6 @@ fn line(
     )
 }
 
-/// A line as its desktop shows to a dragged tile: muted on the desktop the tile comes from,
-/// the heading outlined on the others, and every line of the one it lands on tinted behind
-/// one accent bar.
 fn drop_mark(line: El, mark: Option<DesktopMark>, heading: bool, t: &Tokens) -> El {
     match mark {
         None => line,
@@ -945,14 +921,10 @@ fn drop_mark(line: El, mark: Option<DesktopMark>, heading: bool, t: &Tokens) -> 
     }
 }
 
-/// Where a dragged tile drops to make a new desktop for it, shown only while a tile is
-/// dragged.
 fn new_desktop_drop(over: bool, t: &Tokens) -> El {
     system::drop_zone("sidebar.new_desktop", "New desktop", over, t)
 }
 
-/// How tall line `line` stands in the desktop sidebar, since a virtual list stacks its rows by
-/// their height.
 pub(super) fn line_height(line: &Line) -> f32 {
     match line {
         Line::Desktop(_) => GroupHead::height(),
@@ -960,8 +932,6 @@ pub(super) fn line_height(line: &Line) -> f32 {
     }
 }
 
-/// A desktop's heading: its slot chip when it has one, its name, and the keys that go to it,
-/// with its rename and close controls on hover.
 fn desktop_row(key: String, desktop: &DesktopHeader, keys: Option<String>, t: &Tokens) -> El {
     let id = desktop.id.clone();
     let dragged = desktop.id.clone();
@@ -1030,8 +1000,6 @@ const EDGE_LINE: f32 = 2.0;
 /// characters of body text, enough to tell agents apart.
 const NAME_MIN_W: f32 = 64.0;
 
-/// Three-tier title hierarchy: active or needs-you in bold primary, working in regular primary,
-/// and idle/settled quieted to secondary inside the current desktop or tertiary outside it.
 pub(crate) fn title_style(agent: &AgentRow, in_current: bool, t: &Tokens) -> (Type, rune::Color) {
     let needs_you = matches!(
         agent.state,
@@ -1048,7 +1016,6 @@ pub(crate) fn title_style(agent: &AgentRow, in_current: bool, t: &Tokens) -> (Ty
     }
 }
 
-/// An agent's row, its hover controls laid over its end.
 #[allow(clippy::too_many_arguments)]
 fn agent_row(
     state: &State,
@@ -1122,8 +1089,6 @@ fn agent_row(
     }
 }
 
-/// An agent's row takes the error tint while its machine is unreachable, and the accent's while
-/// the open delegation chain picks it.
 fn row_tint(agent: &AgentRow, shown: Shown, t: &Tokens) -> Option<rune::Color> {
     if shown.picked {
         Some(t.accent)
@@ -1132,8 +1097,6 @@ fn row_tint(agent: &AgentRow, shown: Shown, t: &Tokens) -> Option<rune::Color> {
     }
 }
 
-/// An agent's row outlined while the open delegation chain or pull requests are the ones its agent
-/// opened.
 fn outlined(row: El, shown: Shown, t: &Tokens) -> El {
     if shown.opened {
         row.border(1.0, t.accent)
@@ -1142,7 +1105,6 @@ fn outlined(row: El, shown: Shown, t: &Tokens) -> El {
     }
 }
 
-/// The line an agent's name sits on, led by the brand's flag when the agent has priority.
 pub(crate) fn flagged(row_key: &str, agent: &AgentRow, t: &Tokens) -> El {
     Inline::joined()
         .key(format!("{row_key}.identity"))
@@ -1178,7 +1140,6 @@ fn settle_button(row_key: &str, agent: &AgentRow) -> system::IconButton {
     )
 }
 
-/// The × button that closes a desktop, asking first when it holds tiles.
 fn close_desktop_button(row_key: &str, desktop: &DesktopHeader) -> system::IconButton {
     let id = desktop.id.clone();
     queue_view::control(
@@ -1198,8 +1159,6 @@ fn close_desktop_button(row_key: &str, desktop: &DesktopHeader) -> system::IconB
     )
 }
 
-/// The ••• button that opens an agent's actions menu under itself, for the tile its row shows
-/// or, with none, the agent's own tile.
 pub(crate) fn actions_button(
     row_key: &str,
     agent: &AgentRow,
@@ -1221,14 +1180,12 @@ pub(crate) fn actions_button(
     )
 }
 
-/// One auto-settle countdown's drain: full when first seen, empty at its deadline.
 pub(crate) struct Countdown {
     pub(crate) fires_at: String,
     pub(crate) drain: rune::Tween<[f32; 2]>,
 }
 
 impl Countdown {
-    /// The drain of a countdown that fires at `fires_at`, first seen at `now_ms`.
     pub(crate) fn seen(fires_at: String, now_ms: i64) -> Countdown {
         let left_ms = queue::epoch_ms(&fires_at).map_or(0, |at| (at - now_ms).max(0));
         Countdown {
@@ -1242,9 +1199,6 @@ impl Countdown {
     }
 }
 
-/// Keeps a drain for each countdown whose agent is off screen, started from the time left
-/// when it left the screen or began, so the bar empties at the deadline. True when one began
-/// or ended.
 pub(crate) fn follow_countdowns(state: &mut State, now_ms: i64) -> bool {
     let counting = |s: &&attn_protocol::Session| {
         matches!(model::Settling::of(s), model::Settling::Counting(_))
@@ -1277,8 +1231,6 @@ pub(crate) fn follow_countdowns(state: &mut State, now_ms: i64) -> bool {
     changed
 }
 
-/// The bar under a row whose agent's tile is off screen while its turn auto-settles: it
-/// drains to the deadline, or stands full while the countdown is held.
 pub(crate) fn settling_bar(
     state: &State,
     row_key: &str,
@@ -1332,8 +1284,6 @@ fn member_state(agent: &AgentRow) -> Option<MemberState> {
     }
 }
 
-/// The mark leading an agent's row: `own`, a crew member's own icon, in place of the harness
-/// logo or the state dot when it has one, except the struck dot of an unreachable machine.
 pub(crate) fn lead(
     state: &State,
     row_key: &str,
@@ -1380,8 +1330,6 @@ pub(crate) fn lead(
     marked(crate::harness::logo::of(state, &agent.agent).into())
 }
 
-/// The dot in each agent's colour of state at `size`, or the struck-through ring of an agent
-/// whose machine is unreachable, at the regular size whatever `size` is.
 pub(crate) fn state_mark(row_key: &str, agent: &AgentRow, size: DotSize, t: &Tokens) -> El {
     let ink = state_color(agent.state, t);
     let mark = rune::row()
@@ -1463,7 +1411,6 @@ fn tile_row(key: String, tile: &TileRow, in_current: bool, t: &Tokens) -> El {
         })
 }
 
-/// A row of a tab the browser tile stores: a press shows the tile with that tab.
 fn tab_row(key: String, tab: &TabRow, in_current: bool, t: &Tokens) -> El {
     let page = attn_client::TileKey {
         desktop: tab.desktop.clone(),
@@ -1530,7 +1477,6 @@ fn close_tile_button(row_key: &str, tile: &TileRow) -> system::IconButton {
     )
 }
 
-/// The browser row's button that loads its page again, as the tile header's does.
 fn reload_tile_button(row: &str, tile: &TileRow) -> system::IconButton {
     let page = attn_client::TileKey {
         desktop: tile.desktop.clone(),
@@ -1545,7 +1491,6 @@ fn reload_tile_button(row: &str, tile: &TileRow) -> system::IconButton {
     .on_press_tx(move |_: &mut State, _: &mut Tx| crate::browser::reload(&page))
 }
 
-/// The header of the tile showing `session` on the current desktop.
 fn tile_header_of(state: &State, session: &str) -> String {
     let pane = state
         .facts
@@ -1564,7 +1509,6 @@ pub(crate) fn open_tile(state: &mut State, desktop: &str, tile: &str, tx: &mut T
     crate::dispatch(state, action, tx);
 }
 
-/// Shows the agent where it is and gives its terminal the keyboard.
 pub(crate) fn open_agent(state: &mut State, session: &str, tx: &mut Tx) {
     let tiled = pane_of(state, session);
     if let Some((desktop, leaf)) = &tiled
@@ -1578,10 +1522,6 @@ pub(crate) fn open_agent(state: &mut State, session: &str, tx: &mut Tx) {
     }
 }
 
-/// Shows the agent where it is and leaves the keyboard where it was. A show the daemon refuses
-/// says why and, when no later show was asked for, undoes what the window did ahead of it: the
-/// window goes back home when it came from there, and the keyboard back to the agent on screen
-/// when it went to this one.
 pub(crate) fn show_agent(state: &mut State, session: &str, tx: &mut Tx) {
     let shown = pane_of(state, session);
     if let Some((desktop, leaf)) = &shown
@@ -1645,8 +1585,6 @@ pub(crate) fn show_agent(state: &mut State, session: &str, tx: &mut Tx) {
     );
 }
 
-/// What dragging a row at element path `path` in the sidebar picks up: its pane or tile, on the
-/// desktop it shows on.
 pub(crate) fn row_source_at(state: &State, path: &str) -> Option<crate::desktop::drag::Source> {
     let all = lines(state);
     let mut seen_sessions: std::collections::HashMap<&str, usize> =
@@ -1693,7 +1631,6 @@ pub(crate) fn row_source_at(state: &State, path: &str) -> Option<crate::desktop:
     })
 }
 
-/// Whether element path `path` runs through the element keyed `key`.
 fn path_holds(path: &str, key: &str) -> bool {
     let segment = rune::path_segment(key);
     path.split('/').any(|s| s == segment)
@@ -1725,8 +1662,6 @@ pub(super) fn pane_of(state: &State, session: &str) -> Option<(String, String)> 
     })
 }
 
-/// When an agent shows alone, the sidebar it hides lets go: its agent list closes, and the
-/// keyboard it held goes to the agent.
 pub(crate) fn give_way_to_an_agent_alone(state: &mut State, tx: &mut Tx) {
     if !crate::desktop::shows_an_agent_alone(state) {
         return;
@@ -1742,7 +1677,6 @@ pub(crate) fn give_way_to_an_agent_alone(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Gives the keyboard back to the agent on screen, or lets go of it at home.
 pub(crate) fn keyboard_to_screen(state: &mut State, tx: &mut Tx) {
     let pane = state
         .window
@@ -1763,8 +1697,6 @@ pub(crate) fn open_desktop(state: &mut State, desktop: &str, tx: &mut Tx) {
     crate::dispatch(state, action, tx);
 }
 
-/// How wide the line is that a panel left of the tile area draws against the tiles: none beside
-/// island tiles, which stand apart on the panel's own ground.
 pub(super) fn line_against_tiles(islands: bool) -> f32 {
     if islands { 0.0 } else { 1.0 }
 }

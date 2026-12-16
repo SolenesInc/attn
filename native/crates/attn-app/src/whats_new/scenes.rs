@@ -1,4 +1,3 @@
-//! The tour's illustrations: each idea drawn as the window looks once it has happened.
 #![allow(clippy::disallowed_methods)]
 
 use attn_ui::Tokens;
@@ -46,7 +45,6 @@ impl Scene {
         }
     }
 
-    /// The colors the scene is painted in: Catppuccin's for More colors, the window's for the rest.
     fn tokens(self, t: &Tokens) -> Tokens {
         match self {
             Scene::NewLook | Scene::Launcher => *t,
@@ -200,7 +198,6 @@ impl Paint<'_> {
     }
 }
 
-/// `scene` drawn in its colors.
 pub(super) fn scene(scene: Scene, window: &Tokens) -> El {
     let tokens = scene.tokens(window);
     let t = &tokens;

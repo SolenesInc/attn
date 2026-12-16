@@ -1,6 +1,3 @@
-//! The words of an ask that read as one line, such as its subject, a question's prompt and a
-//! choice's name and note: the inline markdown they hold, drawn on the words it marks.
-
 use std::ops::Range;
 
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
@@ -17,9 +14,6 @@ enum Mark {
     Link(String),
 }
 
-/// A line's words with its markup taken off, and what the markup marked in them. A line that
-/// reads as more than one paragraph of inline markdown, such as a heading or a list item,
-/// keeps its words as written.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Line {
     pub(crate) text: String,
@@ -27,7 +21,6 @@ pub(crate) struct Line {
 }
 
 impl Line {
-    /// `source` with its links, bare URLs and what `found` finds in its words marked as links.
     pub(crate) fn of(source: &str, found: impl Fn(&str) -> Vec<(Range<usize>, String)>) -> Line {
         let mut line = parsed(source).unwrap_or_else(|| Line {
             text: source.to_owned(),
@@ -40,12 +33,10 @@ impl Line {
         line
     }
 
-    /// `source`'s words as they read, its markup taken off.
     pub(crate) fn plain(source: &str) -> String {
         parsed(source).map_or_else(|| source.to_owned(), |line| line.text)
     }
 
-    /// `el`, which shows this line's words, with its marks drawn and its links pressable.
     pub(crate) fn drawn(&self, el: El, link: Color, code: Color) -> El {
         if self.marks.is_empty() {
             return el;
@@ -147,8 +138,6 @@ fn parsed(source: &str) -> Option<Line> {
     (paragraphs == 1).then_some(Line { text, marks })
 }
 
-/// The http and https URLs written bare in `text`, each ending before the punctuation that
-/// closes its sentence.
 fn bare_urls(text: &str) -> Vec<(Range<usize>, String)> {
     let mut found = Vec::new();
     let mut from = 0;

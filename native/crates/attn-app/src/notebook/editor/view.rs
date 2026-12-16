@@ -1,7 +1,3 @@
-//! How the editor draws: one row per line, built only near the viewport, each a `rich()` text
-//! laid out on its own; the caret, the selection and find's matches drawn over the rows; rules,
-//! images and the front matter card as rows of their own.
-
 use std::borrow::Cow;
 
 use attn_ui::blocks::Surface;
@@ -25,7 +21,6 @@ const CHANGE_MARK_W: f32 = 3.0;
 /// Minimum vertical space between a wide block's left edge and its change tick inside a card.
 const WIDE_MARK_OFFSET: f32 = 8.0;
 
-/// Rows not built yet are this tall until they are: one line of the note's text.
 fn estimated_row() -> f32 {
     Reading::Text.written().line_px()
 }
@@ -33,13 +28,9 @@ fn estimated_row() -> f32 {
 /// An image not read yet holds this much room.
 const IMAGE_ESTIMATE: f32 = 220.0;
 
-/// How the editor finds itself in the window's state from a handler.
 pub(crate) type Access = for<'a> fn(&'a mut State, &str) -> Option<&'a mut Editor>;
-/// How the editor finds itself in the window's state to build a row.
 pub(crate) type Read = for<'a> fn(&'a State, &str) -> Option<&'a Editor>;
 
-/// Active review-draft inputs supplied to [`view`]: document URI, pending draft, glowing mark ID,
-/// and an optional floating inline comment popover `(range, element)`.
 pub(crate) type ReviewInputs<'a> = (
     Option<&'a str>,
     Option<&'a crate::markdown::drafts::Draft>,
@@ -48,7 +39,6 @@ pub(crate) type ReviewInputs<'a> = (
     bool,
 );
 
-/// Clears active editor interaction state when a primary press lands outside its scroll pane.
 pub(crate) fn press_outside(state: &mut State, key: &str, access: Access, tx: &mut Tx) {
     let mine = tx.focused() == Some(key);
     if let Some(editor) = access(state, key)
@@ -74,10 +64,6 @@ pub(crate) fn press_outside(state: &mut State, key: &str, access: Access, tx: &m
     }
 }
 
-/// The editor keyed `key`, labelled `label` for assistive technology, its lines at the
-/// manuscript's measure centred across the page, hanging the caret's marks in the gutter when the
-/// page leaves one. Rows build only near the viewport, each keyed by its line's id so a row keeps
-/// its layout while lines come and go.
 pub(crate) fn view(
     editor: &Editor,
     (key, scroll_key): (&str, &str),
@@ -376,8 +362,6 @@ fn is_collapsed_code(
         && !super::range_has_line(match_lines, lines)
 }
 
-/// The row that draws line `line`: the first line of a collapsed block, which draws the lines
-/// after it, else the line's own.
 pub(super) fn drawing_row(editor: &Editor, line: usize) -> usize {
     match editor.kinds().get(line) {
         Some(LineKind::FrontMatter { card: true, .. }) if !editor.editing_front_matter() => editor
@@ -397,7 +381,6 @@ pub(super) fn drawing_row(editor: &Editor, line: usize) -> usize {
     }
 }
 
-/// A tick beside a row in the colour of an author whose edit in `lines` the row does not draw.
 fn hidden_mark_at(
     editor: &Editor,
     lines: std::ops::Range<usize>,
@@ -1353,7 +1336,6 @@ fn text_row(
     line
 }
 
-/// The ink a note's text is written in, matching Read mode's `document_style`.
 fn text_ink(t: &Tokens) -> Color {
     t.text_primary.alpha(0.9)
 }
@@ -1378,7 +1360,6 @@ fn alert_icon(alert: Alert) -> &'static rune::Icon {
     }
 }
 
-/// A code block's band: the editor's ground raised half a step.
 fn code_band(t: &Tokens) -> Color {
     t.bg_elevated.alpha(0.5)
 }
@@ -1402,19 +1383,14 @@ trait Press {
 }
 
 impl Press for El {
-    /// A press in row `i` places the caret where it lands; a drag extends the selection; two
-    /// presses select the word and three the line. ⌘ or Ctrl with a press follows a link.
     fn with_press(self, key: &str, i: usize, access: Access) -> El {
         self.with_press_from(key, i, access, [0.0, 0.0])
     }
 
-    /// [`Press::with_press`] on an element drawn at `origin` within row `i`.
     fn with_press_from(self, key: &str, i: usize, access: Access, [ox, oy]: [f32; 2]) -> El {
         bind_row_drag(self, key, i, access, Some([ox, oy]))
     }
 
-    /// [`Press::with_press`] reading `row_indent` and `row_vertical_pad` live on each pointer
-    /// event so toggling active indentation mid-drag keeps pointer hit-testing accurate.
     fn with_row_press(self, key: &str, i: usize, access: Access) -> El {
         bind_row_drag(self, key, i, access, None)
     }
@@ -1862,8 +1838,6 @@ fn mermaid_block(
     wide_wrap(width, inner, mark)
 }
 
-/// An image alone on its line: the picture, fitted to the card's width and opening larger in a
-/// lightbox on click (with a hover Edit button to reveal its source), or missing/loading/blocked.
 fn image_row(
     max_width: f32,
     (pictures, place): (&crate::markdown::Pictures, &crate::notebook::EditorPlace),
@@ -2017,8 +1991,6 @@ fn image_row(
     }
 }
 
-/// The front matter rendered with Read mode's `Facts` card: pressing it, or Return or Space on it,
-/// opens the YAML for editing.
 fn front_matter_card(
     editor: &Editor,
     (key, row_key): (&str, &str),

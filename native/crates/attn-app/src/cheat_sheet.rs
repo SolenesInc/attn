@@ -1,7 +1,3 @@
-//! The keyboard shortcuts sheet:
-//! paired actions share a row, a digit or arrow family shows its modifiers once, and some rows
-//! carry a note. The keys come from the user's keymap.
-
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, List};
 use attn_ui::keycap;
@@ -11,8 +7,6 @@ use rune::{El, KeyPlatform};
 use crate::Action;
 use crate::keymap::{Binding, Keymap};
 
-/// What a combo on a row presses: an action's own keys, an action's modifiers with a
-/// family of keys such as the digits, or keys no keymap binds, such as vim's.
 enum Keys {
     Of(Action),
     ModifiersOf(Action, &'static str),
@@ -321,7 +315,6 @@ fn label(keymap: &Keymap, action: &Action) -> String {
         .unwrap_or_default()
 }
 
-/// The keycaps a combo draws, or none when its action has no keys.
 fn keycaps(keymap: &Keymap, keys: &Keys) -> Option<Vec<String>> {
     match keys {
         Of(action) => Some(keymap.keycaps(keymap.binding(action)?)),
@@ -346,8 +339,6 @@ fn spoken(keymap: &Keymap, caps: &[String]) -> String {
     })
 }
 
-/// The sheet's sections in two columns: Desktops & Sessions, the longest, alone in the first,
-/// and every other section in the second. The vim keys show while `vim` is on.
 pub(crate) fn columns(keymap: &Keymap, vim: bool, t: &Tokens) -> [Vec<Block>; 2] {
     let sections: Vec<&Section> = SECTIONS.iter().chain(vim.then_some(&VIM)).collect();
     let (left, right) = sections.split_at(1);

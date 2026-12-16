@@ -1,7 +1,3 @@
-//! The editor that opens in place of a provider's row: its name, protocol, base URL, API key and
-//! headers. A secret the home stores shows as set and stays kept unless a new value is typed;
-//! once the name, protocol or base URL changes, the editor asks for every kept one again (D3).
-
 use std::collections::BTreeMap;
 
 use attn_ui::Tokens;
@@ -16,7 +12,6 @@ use crate::State;
 pub(super) const KEY: &str = "settings.brout.editor";
 
 pub(super) struct Editor {
-    /// The provider's name in the document; none for a new provider.
     pub(super) was: Option<String>,
     name: TextEdit,
     protocol: Option<&'static str>,
@@ -25,7 +20,6 @@ pub(super) struct Editor {
     headers: Vec<Header>,
     header_name: TextEdit,
     header_value: TextEdit,
-    /// Why Save sent nothing, and the part it is about.
     pub(super) unsent: Option<(Part, String)>,
 }
 
@@ -40,8 +34,6 @@ struct Header {
     value: Kept,
 }
 
-/// What changed of a provider whose secrets the home keeps: they then go nowhere until given
-/// again.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Moved {
     Name,
@@ -125,7 +117,6 @@ impl Editor {
         self.name.text.trim()
     }
 
-    /// Whether the editor is open on the provider `name` names, before or after its edit.
     pub(super) fn is_for(&self, name: &str) -> bool {
         self.was.as_deref() == Some(name) || self.name() == name
     }
@@ -134,8 +125,6 @@ impl Editor {
         self.protocol.or_else(|| built_in(self.name()))
     }
 
-    /// The protocol as the document says it: none for the one brout knows the name by, unless
-    /// the stored provider said it.
     fn protocol_sent(&self, stored: Option<&Provider>) -> String {
         let name = self.name();
         let Some(chosen) = self.chosen() else {
@@ -177,7 +166,6 @@ impl Editor {
             .filter(|(_, k)| k.stored)
     }
 
-    /// The first kept secret that must be given again, with why.
     fn asks_again(&self, stored: Option<&Provider>) -> Option<(Moved, Part)> {
         let moved = self.moved(stored)?;
         self.kept()
@@ -185,9 +173,6 @@ impl Editor {
             .map(|(part, _)| (moved, part))
     }
 
-    /// The provider's name and the provider to apply, taking every typed secret out of the
-    /// editor; or, sending nothing, the part to fix and why.
-    /// A part to fix comes with why, unless the editor already asks for it.
     pub(super) fn take(
         &mut self,
         doc: &Document,
@@ -282,8 +267,6 @@ fn add_header(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The editor's fields and its Cancel and Save, with `refused`, the daemon's refusal of the
-/// part it names, under that part.
 pub(super) fn blocks(
     state: &State,
     doc: &Document,

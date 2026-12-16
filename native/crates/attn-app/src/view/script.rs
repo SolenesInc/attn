@@ -1,7 +1,3 @@
-//! The script part: a tile script draws the whole tile through the tile host, and reaches attn
-//! through the view's doors as the other parts do. Its tile gets frames only while it shows, and
-//! the keyboard while it holds it, short of Escape and the chords that are attn's.
-
 use std::collections::{BTreeMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -22,8 +18,6 @@ use crate::machine::Machines;
 
 pub(crate) type Scripts = attn_tile::Scripts<State, TileKey>;
 
-/// The drawing thread's update time of the window's last frame, which the tiles that caused it
-/// are charged.
 #[derive(Clone, Default)]
 pub struct FrameCost(Arc<AtomicU64>);
 
@@ -37,7 +31,6 @@ impl FrameCost {
     }
 }
 
-/// The script part of `view`, when it has one it can run.
 pub(super) fn of(view: &ViewDocument) -> Option<&ViewPart> {
     (view.parts.iter()).find(|part| part.script.is_some() && part.problem.is_none())
 }
@@ -46,15 +39,12 @@ pub(super) fn draw(part: &ViewPart, doors: &Doors<'_>) -> Block {
     Block::custom(doors.room.key.clone(), tile(part, doors))
 }
 
-/// The version of what a view gives its script: it moves with the tile's content, the tile
-/// state that holds its answers, the theme and reduced motion.
 pub(super) fn given_version(content: u64, tiles: u64, dark: bool, reduced_motion: bool) -> u64 {
     let mut hasher = std::hash::DefaultHasher::new();
     (content, tiles, dark, reduced_motion).hash(&mut hasher);
     hasher.finish()
 }
 
-/// The tile its script draws, from the view's values, answers and commands.
 pub(super) fn tile(part: &ViewPart, doors: &Doors<'_>) -> El {
     let Some(script) = &part.script else {
         return rune::col();
@@ -102,10 +92,6 @@ pub(super) fn key(tile: &str) -> String {
     format!("tile.{tile}.script")
 }
 
-/// The scripted tile on screen that holds the keyboard, and whether the keyboard is inside it:
-/// it goes inside each time the tile gets the keyboard, comes out on Escape, and goes back on ↩.
-/// Focus is asked for once each time it is missing, so a tile with nothing to focus is not asked
-/// again every frame.
 #[derive(Default)]
 pub(crate) struct Keyboard {
     holder: Option<String>,
@@ -145,7 +131,6 @@ impl Keyboard {
     }
 }
 
-/// Takes the keyboard out of the scripted tile that holds it, as Escape does; whether it was inside.
 pub(super) fn step_out(state: &mut State) -> bool {
     let keyboard = &mut state.views.keyboard;
     if keyboard.holder.is_none() || !keyboard.inside {
@@ -155,7 +140,6 @@ pub(super) fn step_out(state: &mut State) -> bool {
     true
 }
 
-/// Puts the keyboard back inside the scripted tile `tile` after Escape left it.
 pub(super) fn enter(state: &mut State, tile: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key != Key::Enter || state.views.keyboard.holder.as_deref() != Some(tile) {
         return false;
@@ -165,9 +149,6 @@ pub(super) fn enter(state: &mut State, tile: &str, ev: &KeyEvent, tx: &mut Tx) -
     true
 }
 
-/// Text for the scripted tile that holds the keyboard while the keyboard is inside it: what an
-/// input method composed, or a paste. The first of its `ui.keys` with `onText` hears it.
-/// Whether one did.
 pub(crate) fn type_text(state: &mut State, text: &str, paste: bool, tx: &mut Tx) -> bool {
     let Some((tile, content)) = super::keys::held(state) else {
         return false;
@@ -189,9 +170,6 @@ const PASTE_LIMIT: usize = 20 * 1024 * 1024;
 /// How long a pasted image stays in its view's folder of pastes.
 const PASTE_KEPT: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
-/// An image pasted into the scripted tile that holds the keyboard while the keyboard is inside
-/// it: written as a PNG to its view's own folder of pastes, for the first of its `ui.keys` with
-/// `onPaste` to hear its path and size, or why it has none. Whether one heard it.
 pub(crate) fn paste_image(state: &mut State, image: &ClipboardImage, tx: &mut Tx) -> bool {
     let Some((tile, content)) = super::keys::held(state) else {
         return false;
@@ -222,8 +200,6 @@ pub(crate) fn paste_image(state: &mut State, image: &ClipboardImage, tx: &mut Tx
     keys.paste(state, pasted, tx)
 }
 
-/// Writes `png` to the folder of pastes of the view at `document`, after taking out the pastes
-/// older than a day. Where it is, or why it is not.
 fn written_paste(away: Option<&str>, document: &str, png: &[u8]) -> Result<PathBuf, String> {
     if let Some(machine) = away {
         return Err(format!(
@@ -246,7 +222,6 @@ fn written_paste(away: Option<&str>, document: &str, png: &[u8]) -> Result<PathB
     Ok(file)
 }
 
-/// The folder that keeps the images pasted into the view at `document`.
 fn pastes_folder(document: &str) -> PathBuf {
     let mut hasher = std::hash::DefaultHasher::new();
     document.hash(&mut hasher);
@@ -310,7 +285,6 @@ fn private_file(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::write(file, bytes)
 }
 
-/// The content of the scripted tile at `place`.
 pub(super) fn scripted<'s>(
     state: &'s State,
     place: &TileKey,
@@ -319,7 +293,6 @@ pub(super) fn scripted<'s>(
         .filter(|content| content.message.view.as_ref().and_then(of).is_some())
 }
 
-/// The scripted tiles whose bodies a person sees, the Asks panel's view among them.
 fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
     let in_asks = crate::asks::panel::shown_view(state)
         .map(|(place, ..)| place)
@@ -338,8 +311,6 @@ fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
         .collect()
 }
 
-/// Once a display frame: gives the scripted tiles on screen their turns, and carries out what
-/// their scripts asked of attn. Whether a tile changed.
 pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let shown = shown(state, tx);
     hand_keyboard(state, &shown, tx);
@@ -371,7 +342,6 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     follow.changed
 }
 
-/// A home the app connects to again hears the problem of every scripted tile that has one.
 pub(crate) fn reconnected(state: &mut State) {
     state.views.scripts.report_again();
 }
@@ -429,7 +399,6 @@ fn carry_out(state: &mut State, Asked { tile: place, ask }: Asked<TileKey>, tx: 
     }
 }
 
-/// The text a command a script runs is given: a string as it is, any other value as JSON.
 fn said(args: &Data) -> Option<String> {
     match args {
         Data::Nil => None,
@@ -438,7 +407,6 @@ fn said(args: &Data) -> Option<String> {
     }
 }
 
-/// A script's answer comes back to it as it gave it: the home keeps each as JSON text.
 pub(super) fn answered(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_owned()))
 }
@@ -460,7 +428,6 @@ fn value_of(data: &Data) -> Value {
     }
 }
 
-/// The view's values by name, as its script hears them.
 fn heard(view: &ViewDocument) -> BTreeMap<String, Data> {
     (values::Data::of(view).named().into_iter())
         .map(|(name, value)| (name, data(value)))

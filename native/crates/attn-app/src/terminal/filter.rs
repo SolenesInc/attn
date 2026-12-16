@@ -5,8 +5,6 @@ use rune::{TextEdit, Tx};
 use super::Terminals;
 use super::blocks::Part;
 
-/// One terminal's block filter: the block whose output it filters, what it looks for, and the
-/// output lines that hold it.
 #[derive(Default)]
 pub(crate) struct Filtering {
     pub(crate) query: TextEdit,
@@ -14,12 +12,9 @@ pub(crate) struct Filtering {
     pub(crate) case: bool,
     block: u64,
     lines: Vec<Filtered>,
-    /// How tall the bar stood when last laid out.
     pub(crate) height: Option<f32>,
 }
 
-/// An output line that holds the query: its place in the block's output, its text, and the
-/// byte ranges of each match.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Filtered {
     pub(crate) offset: u32,
@@ -28,12 +23,10 @@ pub(crate) struct Filtered {
 }
 
 impl Filtering {
-    /// The output lines that hold the query, or None while the query is empty.
     pub(crate) fn lines(&self) -> Option<&[Filtered]> {
         (!self.query.text.is_empty()).then_some(self.lines.as_slice())
     }
 
-    /// What the bar's count reads: how many lines hold the query.
     pub(crate) fn count(&self) -> String {
         match self.lines.len() {
             1 => "1 line".into(),
@@ -42,7 +35,6 @@ impl Filtering {
     }
 }
 
-/// One open filter as the view draws it, for the view to tell when one changed.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct ShownFilter {
     id: String,
@@ -58,7 +50,6 @@ pub(crate) struct ShownFilter {
 const RESULTS_SHARE: f32 = 0.4;
 
 impl Terminals {
-    /// Opens terminal `id`'s filter over block `block`'s output, empty, in place of its find bar.
     pub(crate) fn open_filter(&mut self, id: &str, block: u64, tx: &mut Tx) {
         if !self.panes.contains_key(id) {
             return;
@@ -83,12 +74,10 @@ impl Terminals {
         self.undrawn = true;
     }
 
-    /// Terminal `id`'s filter while it is open.
     pub(crate) fn filtering(&self, id: &str) -> Option<&Filtering> {
         self.filters.get(id).filter(|f| f.open)
     }
 
-    /// What the open filters show.
     pub(crate) fn filter_panels(&self) -> Vec<ShownFilter> {
         let mut panels: Vec<ShownFilter> = self
             .filters
@@ -108,7 +97,6 @@ impl Terminals {
         panels
     }
 
-    /// How tall terminal `id`'s filtered lines grow before they scroll, in points.
     pub(crate) fn filter_results_height(&self, id: &str) -> f32 {
         let height = self
             .panes
@@ -118,17 +106,14 @@ impl Terminals {
         height * RESULTS_SHARE
     }
 
-    /// The text the filter field of terminal `id` edits.
     pub(crate) fn filter_query(&mut self, id: &str) -> &mut TextEdit {
         &mut self.filters.entry(id.to_owned()).or_default().query
     }
 
-    /// The query changed: the block's output is filtered again.
     pub(crate) fn filter_edited(&mut self, id: &str) {
         self.filter_again(id);
     }
 
-    /// Match case turned on or off.
     pub(crate) fn toggle_filter_case(&mut self, id: &str) {
         if let Some(filtering) = self.filters.get_mut(id) {
             filtering.case = !filtering.case;
@@ -137,7 +122,6 @@ impl Terminals {
         self.filter_again(id);
     }
 
-    /// Closes terminal `id`'s filter and gives typing back to the terminal.
     pub(crate) fn close_filter(&mut self, id: &str, tx: &mut Tx) {
         if self.filters.remove(id).is_some_and(|f| f.open) {
             self.undrawn = true;
@@ -145,7 +129,6 @@ impl Terminals {
         }
     }
 
-    /// Scrolls terminal `id`'s view so the filtered output line `offset` is its top row.
     pub(crate) fn scroll_to_filtered(&mut self, id: &str, offset: u32) {
         let Some(block) = self.filtering(id).map(|f| f.block) else {
             return;
@@ -179,13 +162,10 @@ impl Terminals {
     }
 }
 
-/// The field key of terminal `id`'s filter.
 pub(crate) fn filter_field_key(id: &str) -> String {
     format!("terminal.{id}.filter.field")
 }
 
-/// The output lines that hold `query`, each with its matches: without Match case, letters match
-/// whatever their case.
 fn filter_lines(output: &str, query: &str, case: bool) -> Vec<Filtered> {
     if query.is_empty() {
         return Vec::new();
@@ -204,7 +184,6 @@ fn filter_lines(output: &str, query: &str, case: bool) -> Vec<Filtered> {
         .collect()
 }
 
-/// Each match of `query` in `line` as a byte range of `line`, matches not overlapping.
 fn matches_in(line: &str, query: &str, case: bool) -> Vec<Range<usize>> {
     let fold = |text: &str| -> Vec<(char, Range<usize>)> {
         text.char_indices()

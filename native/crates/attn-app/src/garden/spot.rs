@@ -4,8 +4,6 @@ use serde::Serialize;
 use crate::State;
 use crate::requests::Answer;
 
-/// What one part of one seed page is doing: the words being written for it, a move sent and
-/// not answered yet, or why its last move was refused.
 #[derive(Default)]
 pub(crate) struct Edit {
     writing: bool,
@@ -15,15 +13,12 @@ pub(crate) struct Edit {
     handover: Option<super::handover::Handover>,
 }
 
-/// The chord that sends a field's words: Return, where Shift+Return starts a new line, or
-/// ⌘Return in a field where Return starts one.
 #[derive(Clone, Copy)]
 pub(super) enum Sends {
     Return,
     CmdReturn,
 }
 
-/// A part of a seed page: its sheet, its seed and its own name on the page.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct Spot {
     at: String,
@@ -64,21 +59,18 @@ impl Spot {
         self.edit(state).is_some_and(|e| e.busy)
     }
 
-    /// The part's words, as its field types them.
     pub(super) fn words_mut<'a>(&self, state: &'a mut State) -> &'a mut TextEdit {
         let garden = &mut state.window.garden;
         garden.revision += 1;
         &mut garden.edits.entry(self.clone()).or_default().words
     }
 
-    /// The part's words as written, trimmed.
     pub(super) fn words(&self, state: &State) -> String {
         self.edit(state)
             .map_or("", |e| e.words.text.trim())
             .to_owned()
     }
 
-    /// The part's handover, as its fields type it.
     pub(super) fn handover_draft<'a>(
         &self,
         state: &'a mut State,
@@ -105,8 +97,6 @@ impl Spot {
             .and_then(|e| e.handover.as_mut())
     }
 
-    /// Opens the part's field holding `words`, unless its own move is under way. Other parts
-    /// keep their words and moves.
     pub(super) fn write(&self, state: &mut State, words: &str, tx: &mut Tx) {
         self.write_with(state, words, None, tx);
     }
@@ -137,8 +127,6 @@ impl Spot {
         tx.focus(self.field(), true);
     }
 
-    /// The chord that `sends` sends the words through `commit`; Escape puts them away and gives
-    /// the keyboard to `home`. Neither acts while the words sent last wait for their answer.
     pub(super) fn field_key(
         &self,
         state: &mut State,
@@ -176,20 +164,16 @@ impl Spot {
         garden.revision += 1;
     }
 
-    /// Puts the part's words away and gives the keyboard to `home`.
     pub(super) fn put_away(&self, state: &mut State, home: &str, tx: &mut Tx) {
         self.close(state, home, true, tx);
     }
 
-    /// Forgets the part's edit, keeping the keyboard where it is.
     pub(super) fn forget(&self, state: &mut State) {
         let garden = &mut state.window.garden;
         garden.edits.remove(self);
         garden.revision += 1;
     }
 
-    /// Puts away the words being written on seed `seed` of sheet `at`, as Escape in their field
-    /// does, and gives the keyboard to `home`. Says whether any were being written.
     pub(super) fn put_away_written(
         state: &mut State,
         (at, seed): (&str, &str),
@@ -215,7 +199,6 @@ impl Spot {
         tx.focus(home.to_owned(), ring);
     }
 
-    /// Whether an answer may move the keyboard: not while it is on another part being written.
     fn may_move_keyboard(&self, state: &State, tx: &Tx) -> bool {
         let Some(focused) = tx.focused() else {
             return true;
@@ -228,10 +211,6 @@ impl Spot {
             .any(|(spot, edit)| spot != self && edit.writing && focused.starts_with(&spot.key("")))
     }
 
-    /// Sends the part's move, unless its own last move is under way, and drops the refusals
-    /// other parts' moves left; their words and their moves under way stay. Once it is done, the
-    /// part's field closes and the keyboard goes to `home`, where a pressed control may no
-    /// longer show, unless the user is typing in another part; a refusal stays on the part.
     pub(super) fn send<M: Serialize>(
         &self,
         state: &mut State,
@@ -242,8 +221,6 @@ impl Spot {
         self.send_as(state, None, build, home, |_, _, _| {}, tx);
     }
 
-    /// As `send`, under request `id` when given, and running `after` with the answer first; an
-    /// `after` that puts the edit away keeps the keyboard where it put it.
     pub(super) fn send_as<M: Serialize>(
         &self,
         state: &mut State,
@@ -270,9 +247,6 @@ impl Spot {
         );
     }
 
-    /// Marks the part's move under way, unless its own last move is, and drops the refusals
-    /// other parts' moves left; their words and their moves under way stay. Says whether the
-    /// part was being written.
     pub(super) fn begin(&self, state: &mut State) -> Option<bool> {
         if self.busy(state) {
             return None;
@@ -289,8 +263,6 @@ impl Spot {
         Some(writing)
     }
 
-    /// Ends the move `begin` started: once it is done, the part's field closes and the keyboard
-    /// goes to `home`, unless the user is typing in another part; a refusal stays on the part.
     pub(super) fn finish(
         &self,
         state: &mut State,
@@ -316,10 +288,8 @@ impl Spot {
     }
 }
 
-/// What a part of a page shows of its edit.
 pub(super) struct Shown<'a> {
     pub(super) writing: bool,
-    /// The words being written, while they are.
     pub(super) words: Option<&'a TextEdit>,
     pub(super) handover: Option<&'a super::handover::Handover>,
     pub(super) busy: bool,

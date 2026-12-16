@@ -1,15 +1,3 @@
-//! The keys a view answers while its tile holds the keyboard: j and k move the highlight over
-//! the view's rows, foldable headings, questions, clips and `one-by-one` parts, and it rests
-//! on the first of them until the user moves it, so the keys below act at once; ↩ folds a
-//! heading, and keeps and goes on in a `one-by-one`, where s skips and ← and → step back and on.
-//! On a question, or in a `one-by-one` item that holds one, digits pick a choice and e writes the
-//! text; ↩ on a file question, or f in a `one-by-one` item, chooses its file, and ⌫ takes it back;
-//! ⌘↩ sends the view's answers; r starts the view's commands while they wait for the user.
-//! ↩ on a list's row runs its `press:` command, and a control's letter runs its command: on the
-//! highlighted row for a row's control, from anywhere for one in `:::controls`, and an entry's
-//! letter puts the keyboard in its line.
-//! Space plays or pauses the clip at the highlight, and Shift with ← or → moves it back or on.
-
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
@@ -27,32 +15,26 @@ use super::values::{Data, Scope, row_id};
 use super::{TileState, draw};
 use crate::State;
 
-/// A place the highlight can rest.
 #[derive(Clone)]
 enum Stop {
-    /// A list's heading: foldable, or offering `group-controls`, in the items around it.
     Fold {
         key: String,
         foldable: bool,
         list: Box<ViewPart>,
         trail: Vec<(Value, String)>,
     },
-    /// The heading of an item of a `foldable` each, by the key its fold is kept under.
     Item(String),
     Row(String),
-    /// A list's row: the list, and the items it is inside of, each with its row, then its own.
     ListRow {
         key: String,
         list: Box<ViewPart>,
         trail: Vec<(Value, String)>,
     },
-    /// A `one-by-one`: the rows of its items, and what each item shows.
     Steps {
         key: String,
         rows: Vec<String>,
         blocks: Vec<ViewPart>,
     },
-    /// A question outside a `one-by-one`, in the row it is in.
     Question {
         key: String,
         row: Option<String>,
@@ -74,7 +56,6 @@ impl Stop {
     }
 }
 
-/// Visits `parts` and every part inside them.
 pub(crate) fn each_part(parts: &[ViewPart], visit: &mut impl FnMut(&ViewPart)) {
     for part in parts {
         visit(part);
@@ -94,7 +75,6 @@ fn is_question(part: &ViewPart) -> bool {
         || part.question_file.is_some()
 }
 
-/// The markdown of `parts`' prose and pictures, with each item's values in place.
 pub(crate) fn each_text(parts: &[ViewPart], scope: &Scope<'_>, out: &mut impl FnMut(String)) {
     for part in parts {
         if let Some(prose) = &part.markdown {
@@ -119,9 +99,6 @@ pub(crate) fn each_text(parts: &[ViewPart], scope: &Scope<'_>, out: &mut impl Fn
     }
 }
 
-/// What the item of `each`, keyed `key`, whose values are `scope` and whose row is `row`, shows
-/// while the folds in `folded` are folded: the key of its fold, when its heading folds it, and
-/// its blocks, unless it is folded.
 fn item_shows<'a>(
     each: &'a ViewPartEach,
     key: &str,
@@ -141,9 +118,6 @@ fn item_shows<'a>(
     }
 }
 
-/// The clips `parts` draws under `prefix`, each by its key and the file it names: every shown
-/// item's in an `each`, with the items `folded` names folded, and in a `one-by-one` the item `at`
-/// gives for its key and its items' rows.
 pub(super) fn clips(
     parts: &[ViewPart],
     scope: &Scope<'_>,
@@ -197,8 +171,6 @@ pub(super) fn clips(
     }
 }
 
-/// The places the highlight can rest in `parts`, in order, as `parts` draws them under
-/// `prefix`.
 fn stops(
     parts: &[ViewPart],
     (scope, trail): (&Scope<'_>, &[(Value, String)]),
@@ -299,8 +271,6 @@ fn stops(
     }
 }
 
-/// The stops of `view` on the tile `tile`, and the one the highlight rests on: where the user
-/// moved it while it is still a stop, or else the first.
 fn resting_stop(view: &ViewDocument, tile: &str, state: &TileState) -> (Vec<Stop>, Option<usize>) {
     let data = Data::of(view);
     let mut found = Vec::new();
@@ -440,7 +410,6 @@ fn find_highlight(
     false
 }
 
-/// The key of the stop the highlight rests on in `view` on the tile `tile`.
 pub(super) fn resting_highlight(
     view: &ViewDocument,
     tile: &str,
@@ -464,7 +433,6 @@ pub(super) fn resting_highlight(
     }
 }
 
-/// The view tile holding the keyboard, with nothing over it: its tile and its content.
 pub(super) fn held(state: &State) -> Option<(String, &attn_client::TileContent)> {
     if state.views.confirming.is_some() {
         return None;
@@ -487,8 +455,6 @@ pub(super) fn held(state: &State) -> Option<(String, &attn_client::TileContent)>
     Some((holder.pane.clone(), content))
 }
 
-/// What a question part asks: its name, its choices' labels, whether it takes several, and
-/// whether it is written. A file question is not among them: ↩ or f chooses its file.
 fn asked(part: &ViewPart) -> Option<(&str, Vec<String>, bool, bool)> {
     let labels =
         |q: &attn_protocol::AskQuestion| q.choices.iter().map(|c| c.label.clone()).collect();
@@ -500,7 +466,6 @@ fn asked(part: &ViewPart) -> Option<(&str, Vec<String>, bool, bool)> {
     }
 }
 
-/// Whether the view asks anything, so it has answers to send.
 pub(crate) fn asks(parts: &[ViewPart]) -> bool {
     let mut any = false;
     each_part(parts, &mut |part| {
@@ -509,8 +474,6 @@ pub(crate) fn asks(parts: &[ViewPart]) -> bool {
     any
 }
 
-/// What the user did with the row `row` of a `one-by-one` of `blocks`: skipped, changed when
-/// they wrote over a question's `Value:`, or kept.
 pub(crate) fn verdict(
     blocks: &[ViewPart],
     answers: &Answers<'_>,
@@ -527,7 +490,6 @@ pub(crate) fn verdict(
     }
 }
 
-/// The keys a `one-by-one` of `blocks` answers.
 pub(crate) fn steps_hint(blocks: &[ViewPart]) -> String {
     let mut hint = String::from("↩ keep · s skip");
     if blocks.iter().any(|b| asked(b).is_some_and(|a| a.3)) {
@@ -543,8 +505,6 @@ pub(crate) fn steps_hint(blocks: &[ViewPart]) -> String {
     hint
 }
 
-/// The question of `blocks` the keys reach in a `one-by-one` item keyed `item`: the first
-/// written one for e, the first with choices for a digit, with its key.
 fn question_in<'a>(
     blocks: &'a [ViewPart],
     item: &str,
@@ -555,8 +515,6 @@ fn question_in<'a>(
         .map(|(i, b)| (format!("{item}.{i}"), b))
 }
 
-/// Picks the `digit`th choice of `question`, keyed `key`, in `row`; or, on a written one,
-/// puts the keyboard in its field.
 fn answer_with(
     state: &mut State,
     (place, row): (&TileKey, Option<String>),
@@ -594,15 +552,12 @@ fn answer_with(
     true
 }
 
-/// The item a `one-by-one` keyed `key`, whose items are `rows`, rests on.
 pub(super) fn steps_at(state: &State, place: &TileKey, key: &str, rows: &[String]) -> usize {
     let moved = state.views.of(place).steps.get(key).and_then(|s| s.at);
     let kept = answers::content_of(state, place).and_then(|c| c.message.answers.as_ref());
     resting(moved, rows, &Answers::of(place, kept, &state.views))
 }
 
-/// Where a `one-by-one` whose items are `rows` rests: where the user `moved` it, or else its
-/// first item they have not kept or skipped.
 pub(crate) fn resting(moved: Option<usize>, rows: &[String], answers: &Answers<'_>) -> usize {
     moved.unwrap_or_else(|| {
         rows.iter()
@@ -611,14 +566,11 @@ pub(crate) fn resting(moved: Option<usize>, rows: &[String], answers: &Answers<'
     })
 }
 
-/// What a key does to the clip at the highlight.
 enum Listen {
     Toggle,
     Seek(f64),
 }
 
-/// The clip at the highlight of the view `message` shows at `place`: the first drawn at or
-/// inside what the highlight is on, or else the view's first.
 fn clip_at(
     state: &State,
     place: &TileKey,
@@ -651,17 +603,12 @@ fn clip_at(
     super::clip(host, &message.path, file)
 }
 
-/// Who gives a view its key: the person at the keyboard, or an agent with `view press`, whose
-/// keys do what the person's would, short of starting the view's commands and of what takes the
-/// keyboard or opens a window.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Hands {
     Person,
     Agent,
 }
 
-/// A key the window heard while nothing has focus, which the view tile holding the keyboard
-/// takes.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;
@@ -681,7 +628,6 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     take(state, &place, ev, Hands::Person, tx)
 }
 
-/// The view tile at `place` takes `ev` from `hands`. Whether it did.
 pub(crate) fn take(
     state: &mut State,
     place: &TileKey,
@@ -986,8 +932,6 @@ pub(crate) fn take(
     }
 }
 
-/// Runs the command `pick` chooses from the commands of the part on `line`, in the rows of
-/// `trail`, as a press of its control would. Whether `pick` chose one that applies here.
 fn run_keyed(
     state: &mut State,
     place: &TileKey,
@@ -1030,8 +974,6 @@ fn run_keyed(
     true
 }
 
-/// The send key on a view tile holding the keyboard: sends its answers to the agent that opened
-/// it, when it asks something and an agent did.
 pub(crate) fn send_key(state: &mut State, tx: &mut Tx) -> bool {
     let Some((tile, content)) = held(state) else {
         return false;
@@ -1049,7 +991,6 @@ pub(crate) fn send_key(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// Whether an agent opened the view the tile at `place` shows, so its answers can go back.
 fn bound(state: &State, place: &TileKey) -> bool {
     state
         .facts
@@ -1071,8 +1012,6 @@ fn highlight(state: &mut State, place: &TileKey, found: &[Stop], to: usize, tx: 
     true
 }
 
-/// Folds or unfolds the list, or the item of a `foldable` each, keyed `list`, and puts the
-/// highlight on its heading.
 pub(super) fn toggle_fold(state: &mut State, place: &TileKey, list: &str) {
     let folded = state.views.of(place).folded.contains(list);
     fold(state, place, list, !folded);
@@ -1096,9 +1035,6 @@ enum Verdict {
     On,
 }
 
-/// Moves the `one-by-one` keyed `key`, whose items are `rows`, past its item with `verdict`:
-/// keeping or skipping it is an answer the home keeps. After the last item it shows what the
-/// user did with each.
 fn step(
     state: &mut State,
     place: &TileKey,

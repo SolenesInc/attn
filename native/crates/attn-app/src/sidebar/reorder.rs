@@ -9,15 +9,12 @@ use crate::{Action, State};
 /// Points the pointer travels before a press on a desktop becomes a drag.
 const THRESHOLD: f32 = 6.0;
 
-/// A desktop being dragged to a new place: the seam it would land at, counting the seam
-/// above each desktop and the one under the last line.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Reorder {
     pub desktop: String,
     pub seam: usize,
 }
 
-/// Where a seam shows on a line of the sidebar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Seam {
     Above,
@@ -31,13 +28,10 @@ struct Span<'a> {
     bottom: f32,
 }
 
-/// Whether a desktop sits in the vertical desktop stack (folded empty desktops sit in the strip
-/// at the foot of the list instead).
 pub(super) fn stacked(desktop: &super::model::DesktopHeader) -> bool {
     !desktop.empty || desktop.current
 }
 
-/// The line index of each vertically stacked desktop, in order.
 fn headers(lines: &[Line]) -> Vec<(usize, &str)> {
     lines
         .iter()
@@ -49,8 +43,6 @@ fn headers(lines: &[Line]) -> Vec<(usize, &str)> {
         .collect()
 }
 
-/// Vertical layout of each stacked desktop group in `lines`, matching `ListRow::group` and
-/// `ListRow::well`.
 fn spans(lines: &[Line]) -> Vec<Span<'_>> {
     let mut out = Vec::new();
     let mut y = 0.0;
@@ -95,7 +87,6 @@ fn spans(lines: &[Line]) -> Vec<Span<'_>> {
     out
 }
 
-/// The seam nearest `y` points down the list: one above each desktop, and one under the list.
 fn nearest(spans: &[Span<'_>], y: f32) -> usize {
     let end = spans.last().map_or(0.0, |s| s.bottom);
     spans
@@ -107,7 +98,6 @@ fn nearest(spans: &[Span<'_>], y: f32) -> usize {
         .map_or(0, |(seam, _)| seam)
 }
 
-/// The single line index and edge where the drag seam shows while a desktop is dragged.
 pub fn seam_target(state: &State, lines: &[Line]) -> Option<(usize, Seam)> {
     let seam = state.window.reorder.as_ref()?.seam;
     let headers = headers(lines);
@@ -124,8 +114,6 @@ pub fn seam_target(state: &State, lines: &[Line]) -> Option<(usize, Seam)> {
     }
 }
 
-/// The drag on desktop `desktop`'s row: past the threshold it follows the pointer from seam
-/// to seam, and the release moves the desktop there.
 pub(crate) fn drag(state: &mut State, desktop: &str, d: &rune::Drag, tx: &mut Tx) {
     let lines = super::lines(state);
     let layout = spans(&lines);

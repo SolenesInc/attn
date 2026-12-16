@@ -1,8 +1,3 @@
-//! Machines: each machine's health, vitals and agents as the home's `machines_read` answers
-//! them, shown in the Machines tile, the title bar's Machines button and Settings → Machines. The
-//! window asks only while the tile or the button is on screen, and keeps each machine's recent
-//! busy cores for its sparkline.
-
 mod processes;
 mod view;
 
@@ -21,8 +16,6 @@ use crate::requests::Refused;
 pub(crate) use processes::{FILTER, run};
 pub(crate) use view::Keys;
 
-/// What a Machines tile reads beyond the facts: the window's machines, and the harness marks
-/// its groups wear.
 #[derive(Clone, Copy)]
 pub(crate) struct TileReads<'a> {
     pub(crate) machines: &'a Machines,
@@ -48,30 +41,19 @@ const HISTORY: usize = 30;
 /// The tile's share of the row when it docks, as an editor tile docks.
 const TILE_SHARE: f64 = 0.4;
 
-/// What the window knows of the home's machines.
 #[derive(Default)]
 pub struct Machines {
-    /// Each machine as the last answer said, the home first.
     pub(crate) cards: Vec<Card>,
-    /// The machine whose row the tile unfolds; the worst while none is chosen.
     pub(crate) chosen: Option<String>,
-    /// Why the last ask got no reading.
     pub(crate) refused: Option<String>,
-    /// When the window last asked, on the runtime's clock.
     asked_at: Option<f64>,
-    /// The request id of the ask the home has not answered yet.
     asking: Option<String>,
-    /// The chosen machine's processes.
     pub(crate) table: processes::Table,
-    /// Counts each change to what the tile shows, which the tile area's memo reads.
     revision: u64,
-    /// Whether the pointer is over the Machines button, and whether it holds the keyboard: the
-    /// button's card shows while either is.
     pub(crate) hovered: bool,
     pub(crate) focused: bool,
 }
 
-/// One machine as the tile and the Machines button show it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Card {
     pub(crate) id: String,
@@ -83,17 +65,13 @@ pub(crate) struct Card {
     pub(crate) working: i64,
     pub(crate) vitals: Option<Vitals>,
     pub(crate) clones: Option<Clones>,
-    /// Busy cores in the answers the window took while a Machines tile showed, oldest first;
-    /// none where the machine had no vitals. The button's slower answers start it afresh.
     pub(crate) samples: VecDeque<Option<f32>>,
 }
 
-/// The machine's last clone scan since the home started.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Clones {
     pub(crate) count: i64,
     pub(crate) took_ms: i64,
-    /// Longer than the launcher waits for a machine's repositories.
     pub(crate) slow: bool,
 }
 
@@ -103,14 +81,11 @@ pub(crate) struct Vitals {
     pub(crate) cores: i64,
     pub(crate) memory_available: i64,
     pub(crate) memory: i64,
-    /// The fullest watched volume's free and total bytes.
     pub(crate) disk: Option<(i64, i64)>,
     pub(crate) os: String,
     pub(crate) arch: String,
 }
 
-/// The word the home derives for a machine. A word this app does not know shows as the home
-/// sent it, ranked as busy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Health {
     Ok,
@@ -152,7 +127,6 @@ impl Health {
 }
 
 impl Card {
-    /// What Settings → Machines says of the machine.
     fn face(&self) -> (&str, &str, &Health, Option<&str>, Option<&Clones>) {
         (
             &self.id,
@@ -200,16 +174,12 @@ pub(crate) fn enabled(facts: &Facts) -> bool {
     crate::setting::on(&facts.settings, SETTING)
 }
 
-/// The machines that are not ok, worst first, each worse health before the next and the tile's
-/// order within one.
 pub(crate) fn troubled(cards: &[Card]) -> Vec<&Card> {
     let mut troubled: Vec<&Card> = cards.iter().filter(|c| c.health != Health::Ok).collect();
     troubled.sort_by_key(|c| std::cmp::Reverse(c.health.rank()));
     troubled
 }
 
-/// The health of each machine the Machines button draws a bar for, in the tile's order: every
-/// machine up to [`BARS`], and past that the worst of them.
 pub(crate) fn bars(cards: &[Card]) -> Vec<&Health> {
     let mut kept: Vec<usize> = (0..cards.len()).collect();
     kept.sort_by_key(|&i| std::cmp::Reverse(cards[i].health.rank()));
@@ -218,13 +188,10 @@ pub(crate) fn bars(cards: &[Card]) -> Vec<&Health> {
     kept.into_iter().map(|i| &cards[i].health).collect()
 }
 
-/// What the Machines button and its card show of the machines.
 fn button_face(cards: &[Card]) -> Vec<(&str, &Health)> {
     cards.iter().map(|c| (c.name.as_str(), &c.health)).collect()
 }
 
-/// The card of the machine whose row the tile unfolds: the one the person chose, or else the
-/// worst, or else the home.
 pub(crate) fn chosen(machines: &Machines) -> Option<&Card> {
     machines
         .chosen
@@ -241,7 +208,6 @@ pub(crate) fn choose(state: &mut State, id: &str) {
     processes::follow(state);
 }
 
-/// What a Machines tile draws from, for the memo of the tiles around it.
 pub(crate) fn reads(state: &State) -> (u64, bool, [usize; 3], u64) {
     let facts = &state.facts;
     (
@@ -256,7 +222,6 @@ pub(crate) fn reads(state: &State) -> (u64, bool, [usize; 3], u64) {
     )
 }
 
-/// Gives the routing strip the keyboard, on the global routing's choice, while the tile shows it.
 fn take_route(state: &mut State, tx: &mut Tx) -> bool {
     let facts = &state.facts;
     if !enabled(facts) || !crate::routing::shown(facts) || !tile_on_screen(state) {
@@ -270,7 +235,6 @@ fn take_route(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// Sends new delegations to `routing`, as the strip's choice does.
 pub(crate) fn route(state: &mut State, routing: &str, tx: &mut Tx) {
     let value = routing.to_owned();
     state.act(
@@ -286,7 +250,6 @@ pub(crate) fn route(state: &mut State, routing: &str, tx: &mut Tx) {
     );
 }
 
-/// The Settings → Machines row `row` names: the home's own machine, or an outpost by id.
 pub(crate) fn card_of_row<'m>(machines: &'m Machines, row: &str, home: bool) -> Option<&'m Card> {
     machines
         .cards
@@ -294,7 +257,6 @@ pub(crate) fn card_of_row<'m>(machines: &'m Machines, row: &str, home: bool) -> 
         .find(|c| if home { c.reach == "here" } else { c.id == row })
 }
 
-/// Goes to the current desktop's Machines tile, docking one beside the tiles when it has none.
 pub(crate) fn open(state: &mut State, tx: &mut Tx) {
     if state.window.tile.is_some() {
         crate::desktop::to_main(state, Box::new(open));
@@ -372,17 +334,12 @@ fn cadence(state: &State, tx: &Tx) -> Option<f64> {
     state.window.tile.is_none().then_some(BUTTON_EVERY)
 }
 
-/// Asks for what the window shows when it is due: the process table while the tile shows, and
-/// every machine's reading.
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
     let every = cadence(state, tx);
     processes::poll(state, now, every.filter(|&every| every == TILE_EVERY), tx);
     read(state, now, every, tx);
 }
 
-/// Asks the home for every machine's reading when the rate on screen says one is due, and wakes
-/// the window for the next. Nothing is asked while an ask waits, so a slow home sets the pace; an
-/// ask the window stopped waiting for, off screen or across a reconnect, is forgotten.
 fn read(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
     let machines = &mut state.window.machines;
     if every != Some(TILE_EVERY) && machines.cards.iter().any(|card| !card.samples.is_empty()) {
@@ -416,18 +373,12 @@ fn read(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
     }
 }
 
-/// Whether `reply` answers a window's `machines_read` or process table, this window's or
-/// another's.
 pub(crate) fn reading(reply: &Reply) -> bool {
     reply.event == "machines_read_result"
         || (reply.event == "command_error" && reply.body["cmd"] == "machines_read")
         || processes::listing(reply)
 }
 
-/// Takes the home's answer to the window's ask. `None` for a reply that is not one; otherwise
-/// whether what the window shows changed: the cards while a Machines tile is on screen, each
-/// machine's health and why while Settings → Machines is, else the Machines button. An answer
-/// that changes nothing shown draws nothing.
 pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<bool> {
     if processes::listing(reply) {
         return processes::receive(state, reply);

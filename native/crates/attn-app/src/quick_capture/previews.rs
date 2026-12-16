@@ -1,7 +1,3 @@
-//! The pictures of the images the panel shows: each image file of the draft, read from the
-//! draft's folder, and each image a listed Recent message sent, read from the daemon a chunk at
-//! a time.
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -18,19 +14,15 @@ const LARGEST: f32 = 132.0 * crate::settings::LARGEST_TEXT_SCALE;
 #[derive(Default)]
 pub(crate) struct Previews {
     cache: Option<ImageCache>,
-    /// The draft's image files by where they are stored.
     drafted: HashMap<PathBuf, Picture>,
 }
 
-/// A sent image's picture, while it downloads, once it does, or why it could not.
 pub(crate) enum Sent {
     Loading,
     Downloaded(Picture),
     Failed(String),
 }
 
-/// An image as the panel's own frames have seen it: a decode another thread finished counts
-/// once the panel's poll sees it, so what the panel draws and says changes on its own thread.
 pub(crate) enum Picture {
     Decoding(Image),
     Ready(Image),
@@ -38,7 +30,6 @@ pub(crate) enum Picture {
 }
 
 impl Picture {
-    /// Whether the decode finished since the panel last looked.
     fn see(&mut self) -> bool {
         let Picture::Decoding(image) = self else {
             return false;
@@ -65,7 +56,6 @@ impl Previews {
 }
 
 impl Panel {
-    /// Whether a picture is still decoding, which will wake the panel when it is done.
     pub fn decoding(&self) -> bool {
         let sent = self.history.images.values().filter_map(|s| match s {
             Sent::Downloaded(picture) => Some(picture),
@@ -79,8 +69,6 @@ impl Panel {
     }
 }
 
-/// Reads each image file the draft holds while the panel shows, and forgets those it no longer
-/// holds or shows. Returns whether a picture finished decoding since the panel last looked.
 pub(super) fn follow(panel: &mut Panel) -> bool {
     let wanted: Vec<PathBuf> = panel
         .draft
@@ -109,7 +97,6 @@ pub(super) fn follow(panel: &mut Panel) -> bool {
         .fold(false, |seen, picture| picture.see() | seen)
 }
 
-/// Downloads each image the listed messages sent that the history does not hold yet.
 pub(super) fn fetch(panel: &mut Panel, tx: &mut Tx) {
     if panel.face != super::Face::Recent {
         return;
@@ -127,7 +114,6 @@ pub(super) fn fetch(panel: &mut Panel, tx: &mut Tx) {
     }
 }
 
-/// Downloads the sent image `key` names, of `media_type`, again after it failed.
 pub(crate) fn retry(panel: &mut Panel, key: (String, String), media_type: String, tx: &mut Tx) {
     panel.history.images.insert(key.clone(), Sent::Loading);
     download(panel, key, media_type, 0, Vec::new(), tx);

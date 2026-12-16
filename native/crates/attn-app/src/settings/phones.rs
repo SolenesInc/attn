@@ -1,7 +1,3 @@
-//! Settings → Phones: the home's link to Attn Cloud, and for each profile its paired phones,
-//! with Revoke, and a pairing code to pair one more. A code shown lasts while the page does:
-//! leaving the page cancels it.
-
 use std::collections::BTreeMap;
 
 use attn_client::{Connection, Slices};
@@ -24,13 +20,10 @@ const PAIRING_LIFETIME_MINUTES: u32 = 10;
 
 const HOLD_AT_COMPUTER: &str = "phone_hold_at_computer";
 
-/// Why the last pairing, cancel or revoke failed, by profile.
 #[derive(Default)]
 pub(crate) struct Phones {
     errors: BTreeMap<String, String>,
-    /// Each shown code's QR image, by the text it encodes, drawn once when the code arrives.
     images: BTreeMap<String, Pixels>,
-    /// Whether the page was in view at the last frame.
     in_view: bool,
 }
 
@@ -40,7 +33,6 @@ const QR_BORDER: i32 = 2;
 const QR_MODULE_PX: i32 = 16;
 const QR_SIZE: f32 = 176.0;
 
-/// `text` as a QR symbol at error correction M, dark modules on white.
 fn qr_image(text: &str) -> Option<Pixels> {
     let segments = QrSegment::make_segments(text);
     let qr = QrCode::encode_segments_advanced(
@@ -78,7 +70,6 @@ fn qr_image(text: &str) -> Option<Pixels> {
     Some(pixels)
 }
 
-/// Draws the QR image of each code the daemon now shows, and lets go of the rest.
 fn follow_images(state: &mut State) {
     let codes: Vec<String> = state
         .facts
@@ -106,8 +97,6 @@ fn read(state: &mut State) {
     let _ = state.daemon.send(&PhonesGetMessage::new());
 }
 
-/// Reads the phones when the page comes into view, starting without the errors it last
-/// showed.
 pub(super) fn arrive(state: &mut State) {
     if shown(state) {
         state.window.settings.phones.errors.clear();
@@ -115,7 +104,6 @@ pub(super) fn arrive(state: &mut State) {
     }
 }
 
-/// Reads the phones again when the connection comes back under the page.
 pub(super) fn follow(state: &mut State, changed: Slices) {
     if changed.intersects(Slices::PHONES) {
         follow_images(state);
@@ -128,8 +116,6 @@ pub(super) fn follow(state: &mut State, changed: Slices) {
     }
 }
 
-/// Cancels each pairing code shown once the page went out of view, however it went: closed,
-/// another page, or another layer in its place.
 pub(super) fn poll(state: &mut State, tx: &mut Tx) {
     let in_view = shown(state);
     let was = std::mem::replace(&mut state.window.settings.phones.in_view, in_view);
@@ -160,7 +146,6 @@ fn cancel_quietly(state: &mut State, profile_id: String, tx: &mut Tx) {
     );
 }
 
-/// When the next pairing code or displayed pause runs out, in wall-clock milliseconds.
 pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
     let phones = state.facts.phones.as_ref().as_ref()?;
     let codes = phones
@@ -229,7 +214,6 @@ fn cancel(state: &mut State, profile_id: &str, tx: &mut Tx) {
     );
 }
 
-/// Revokes a phone, once however often it is pressed before the daemon answers.
 fn revoke(state: &mut State, device_id: &str, profile_id: &str, tx: &mut Tx) {
     if state.requests.waits_for(|c| {
         c["cmd"] == "phone_pairing_revoke"

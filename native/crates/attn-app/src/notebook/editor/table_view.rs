@@ -1,6 +1,3 @@
-//! Inline WYSIWYG grid rows (virtualized per table line) and raw-markdown toggle bar for GFM
-//! tables inside the editor.
-
 use std::ops::Range;
 
 use attn_ui::Tokens;
@@ -30,7 +27,6 @@ pub(super) fn grid_button_key(editor_key: &str, block_id: u64) -> String {
     format!("{editor_key}.table.{block_id}.grid")
 }
 
-/// Floating `</> md` toggle pinned inside the top-right corner of a collapsed table block.
 pub(super) fn collapsed_raw_toggle(
     editor_key: &str,
     block_id: u64,
@@ -56,7 +52,6 @@ pub(super) fn collapsed_raw_toggle(
     table_raw_overlay(El::from(btn))
 }
 
-/// Top hairline bar drawn above an expanded raw-markdown table with a one-click return to Grid view.
 pub(super) fn raw_mode_bar(editor_key: &str, block_id: u64, access: Access, t: &Tokens) -> El {
     let key = editor_key.to_owned();
     let btn = Button::new("Grid")
@@ -86,8 +81,6 @@ pub(super) fn raw_mode_bar(editor_key: &str, block_id: u64, access: Access, t: &
     )
 }
 
-/// Header virtual row (`lines.start`) carrying the compact action bar, row 0, and (for a
-/// header-only table) the bottom ghost `+ Row` strip.
 pub(super) fn header_row(
     editor_key: &str,
     te: &TableEdit,
@@ -223,7 +216,6 @@ pub(super) fn header_row(
     table_grid_top(top)
 }
 
-/// Body virtual row `r` (`r >= 1`), memoized whenever the active cell sits on another row.
 pub(super) fn body_row(
     editor_key: &str,
     te: &TableEdit,
@@ -659,7 +651,6 @@ fn exit_grid(editor: &mut Editor, editor_key: &str, to: Pos, tx: &mut Tx) {
     tx.focus(editor_key.to_owned(), false);
 }
 
-/// Applies `lines`'s aligned grid model minimally back to `editor.doc`, preserving `block_id`.
 pub(super) fn write_back(
     editor: &mut Editor,
     lines: Range<usize>,

@@ -39,23 +39,18 @@ const ASKED_KEPT: usize = 20_000;
 const SEED_LOOKUP_LIMIT: usize = attn_protocol::go_values::MAX_GARDEN_LOOKUP_IDS as usize;
 const FIRST_SEED_REVISION: i64 = 1;
 
-/// What an id on screen names.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Subject {
     Seed(String),
     Session(String),
 }
 
-/// An id under the pointer or a click: what it names, and where its row starts and how large it
-/// is in the slot, as the bits of its x, y, width and height in points.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Mark {
     pub(crate) target: Subject,
     pub(crate) at: [u32; 4],
 }
 
-/// An id on screen: what it names, the role icon drawn over its prefix, and the screen rows it
-/// covers with each row's first column and the column after its last.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Found {
     target: Subject,
@@ -71,7 +66,6 @@ impl Found {
             .find(|&(r, start, end)| r == row && (start..end).contains(&col))
     }
 
-    /// Its icon with the row and columns it is drawn over, when its prefix and more fit on the row.
     fn icon_cells(&self) -> Option<(Sprite, u32, (u16, u16))> {
         let &(row, start, end) = self.rows.first()?;
         let after = start + SESSION.len() as u16;
@@ -127,20 +121,15 @@ fn role_sprite(session: &attn_protocol::Session) -> Option<Sprite> {
     Some(role_icon::Mark::of(Some(role)).sprite())
 }
 
-/// The seeds and sessions of the selected profile attn knows by their ids.
 #[derive(Clone, Default)]
 struct Index {
     seeds: HashSet<String>,
     resolved_seeds: HashSet<String>,
-    /// The newest seed ids the daemon named for slugs in this profile.
     resolved_slugs: HashMap<String, String>,
-    /// Each live session's role icon.
     live: HashMap<String, Option<Sprite>>,
     by_key: HashMap<u32, Vec<Keyed>>,
 }
 
-/// The ids on screen that name no live seed or session the app holds: the ones to ask the daemon
-/// about, and the ones it was asked.
 #[derive(Default)]
 struct Wondered {
     unresolved: HashSet<String>,
@@ -151,7 +140,6 @@ struct Wondered {
     asked_slugs: HashSet<String>,
 }
 
-/// What attn knew of ids at `revision`, as whatever marks them in text reads it.
 #[derive(Clone, Default)]
 pub(crate) struct Known {
     revision: u64,
@@ -186,8 +174,6 @@ impl Index {
         }
     }
 
-    /// The session `reference` names: the one live session it fits, or else, when it fits no
-    /// live one, the one closed session it fits.
     fn session(&self, reference: &str, fits: impl Fn(&str) -> bool) -> Option<Subject> {
         let known = self.by_key.get(&session_id::key_of(reference)?)?;
         let fitting = |live: bool| known.iter().filter(move |k| k.live == live);
@@ -200,7 +186,6 @@ impl Index {
         one.map(|k| Subject::Session(k.id.clone()))
     }
 
-    /// The role icon drawn over the prefix of `word`, which names `target`.
     fn icon(&self, word: &Word<'_>, target: &Subject) -> Option<Sprite> {
         match (word, target) {
             (Word::Short(_), Subject::Session(id)) => *self.live.get(id)?,
@@ -223,7 +208,6 @@ impl Index {
 }
 
 impl Known {
-    /// What `word` names. A seed or session id that names none the app holds is one to ask about.
     fn named(&self, word: &Word<'_>) -> Option<Subject> {
         let named = self.index.named(word);
         match (&named, word) {
@@ -252,7 +236,6 @@ impl Known {
         }
     }
 
-    /// The ids in `text` that attn knows, in its order.
     pub(crate) fn in_text(&self, text: &str) -> Vec<(Range<usize>, Subject)> {
         let bytes = text.as_bytes();
         let mut has_dash = false;
@@ -312,7 +295,6 @@ impl Known {
     }
 }
 
-/// What attn knows of the ids it marks, and what it asks the daemon about the rest.
 #[derive(Default)]
 pub(super) struct Ids {
     profile: String,
@@ -333,8 +315,6 @@ impl Ids {
         self.known.change().key_sessions(&self.closed);
     }
 
-    /// Takes in the live sessions of the selected profile and the ones that closed. Returns
-    /// whether that changed what is marked.
     fn follow(&mut self, facts: &Facts) -> bool {
         let switched = self.profile != facts.profiles.selected;
         if switched {
@@ -473,7 +453,6 @@ impl Ids {
 }
 
 impl Terminals {
-    /// Recheck visible seed references when the profile's seed membership changes.
     pub(crate) fn know_seeds(&mut self, pushed: &[Arc<Seed>], total: i64, full_push: u64) {
         let known: HashSet<String> = pushed.iter().map(|seed| seed.id.clone()).collect();
         let index = &self.ids.known.index;
@@ -524,7 +503,6 @@ impl Terminals {
         self.mark_again();
     }
 
-    /// The sessions attn knows changed: each terminal marks the ones it shows again.
     pub(crate) fn know_sessions(&mut self, facts: &Facts) {
         if self.ids.follow(facts) {
             self.mark_again();
@@ -566,7 +544,6 @@ impl Terminals {
         &self.ids.known
     }
 
-    /// The closed session `id`, as the ledger holds it.
     pub(crate) fn closed_session(&self, id: &str) -> Option<&SessionLedgerEntry> {
         let live = self.ids.known.index.live.contains_key(id);
         self.ids.closed.get(id).filter(|_| !live)
@@ -576,7 +553,6 @@ impl Terminals {
         self.panes.contains_key(runtime)
     }
 
-    /// Terminal `runtime` shows the card of `target`, so it brightens the ids that name it.
     pub(crate) fn preview(&mut self, card: Option<(&str, &Subject)>) {
         let previewing = self.ids.previewing.as_ref().map(|(r, t)| (r.as_str(), t));
         if previewing != card {
@@ -585,7 +561,6 @@ impl Terminals {
         }
     }
 
-    /// The id under the pointer resting on terminal `runtime`.
     pub(crate) fn mark_under_pointer(&mut self, runtime: &str) -> Option<Mark> {
         self.current(runtime)?;
         let cell = self.panes.get(runtime)?.view.hover.as_ref()?.cell;
@@ -596,14 +571,10 @@ impl Terminals {
         self.mark_under_pointer(runtime).is_some()
     }
 
-    /// A press at `at` in terminal `runtime` with ⌘ or Ctrl held lands on a link or an id, which
-    /// it opens instead of telling the program.
     pub(crate) fn presses_mark(&mut self, runtime: &str, at: (f32, f32)) -> bool {
         self.presses_link(runtime, at) || self.mark_at(runtime, at).is_some()
     }
 
-    /// The id at `at` in terminal `runtime` that no link covers, as a click with ⌘ or
-    /// Ctrl finds it.
     pub(crate) fn mark_at(&mut self, runtime: &str, at: (f32, f32)) -> Option<Mark> {
         if self.shows_link_at(runtime, at) {
             return None;
@@ -646,9 +617,6 @@ impl Terminals {
                 && !(wondered.unresolved_seeds.is_empty() && wondered.unresolved_slugs.is_empty()))
     }
 
-    /// Washes and underlines the ids on terminal `term`'s view that attn knows, brighter on the
-    /// ones that name what the open card shows. A live agent's role icon stands in place of its
-    /// id's prefix unless the cursor is on it.
     pub(super) fn id_overlays(
         id: &str,
         term: &mut Term,
@@ -705,9 +673,6 @@ impl Terminals {
     }
 }
 
-/// Asks the daemon, in one request at a time per kind, about the seed and session ids on screen
-/// that name none the app holds. What it does not know it is not asked again, and a request it
-/// never answered leaves its ids to be asked about once the text changes.
 pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
     let ask_sessions = {
         let ids = &state.terminals.ids;
@@ -802,7 +767,6 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Takes the first `limit` of `wanted` in order, leaving the rest for a later request.
 fn take_sorted(wanted: &mut HashSet<String>, limit: usize) -> Vec<String> {
     let mut all: Vec<String> = wanted.drain().collect();
     all.sort();
@@ -811,7 +775,6 @@ fn take_sorted(wanted: &mut HashSet<String>, limit: usize) -> Vec<String> {
     all
 }
 
-/// The known ids on the rows terminal `term` shows, found once per screen of text.
 fn marks<'a>(term: &'a mut Term, known: &Known) -> &'a [Found] {
     if term.view.ids.is_none() {
         term.view.ids = Some(find(term, known));
@@ -819,15 +782,12 @@ fn marks<'a>(term: &'a mut Term, known: &Known) -> &'a [Found] {
     term.view.ids.as_deref().unwrap_or_default()
 }
 
-/// A cell's first and last characters, none for an empty cell.
 type Ends = Option<(char, char)>;
 
 /// A cell holding more than one character: whether the first and the last belong to a word.
 const CLUSTER_STARTS_AS_WORD: u8 = 1;
 const CLUSTER_ENDS_AS_WORD: u8 = 2;
 
-/// A cell as the scan reads it: its character when it holds one ASCII character, and otherwise
-/// what it is to a word beside it.
 fn scanned(ends: Ends) -> u8 {
     let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
     match ends {
@@ -847,8 +807,6 @@ fn in_word(cell: u8, cluster: u8) -> bool {
     }
 }
 
-/// Reads the rows the view draws from the grid the renderer took, and the row past either
-/// edge of the view from the screen only when a line wraps across that edge.
 fn find(term: &mut Term, known: &Known) -> Vec<Found> {
     let grid = &term.grid;
     let vt = &mut term.vt;
@@ -924,8 +882,6 @@ fn screen_row(vt: &mut attn_term::Vt, row: u32) -> Vec<Ends> {
         .collect()
 }
 
-/// A word shaped like an id, or like a seed's slug: lowercase letters and digits in words
-/// joined by single dashes. A slug of one word is a plain word, so it is never marked.
 enum Word<'a> {
     Seed(&'a str),
     Short(&'a str),

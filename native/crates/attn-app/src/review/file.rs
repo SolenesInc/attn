@@ -1,7 +1,3 @@
-//! The file view: a whole file of the review's repository, now, with the change from base
-//! drawn in, the stop's lines marked and the agent's notes on their lines, read on the machine
-//! that holds the review.
-
 use std::rc::Rc;
 
 use attn_protocol::{ReviewFileMessage, ReviewFileResultMessage, ReviewNote, ReviewRow};
@@ -21,18 +17,14 @@ const NOTE_INDENT: f32 = 8.0;
 pub(super) const PAGE_ROWS: usize = 20;
 const ROW_HEIGHT: f32 = 20.0;
 
-/// What a file view opens: a file, the line to put the cursor on, and the lines of the stop it
-/// came from.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Target {
     pub(crate) path: String,
     pub(crate) line: Option<i64>,
     pub(crate) range: Option<(i64, i64)>,
-    /// A definition outside the review's repository, shown read-only.
     pub(crate) outside: bool,
 }
 
-/// A file open in the view, as the daemon last read it.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct OpenFile {
     pub(crate) id: u64,
@@ -42,12 +34,8 @@ pub(crate) struct OpenFile {
     pub(crate) error: Option<String>,
     pub(crate) problem: Option<String>,
     pub(crate) cursor: usize,
-    /// The other end of a selection that ends at the cursor.
     pub(crate) select_from: Option<usize>,
-    /// The latest read asked for it; an answer to an older one is dropped.
     pub(crate) asked: u64,
-    /// The line now an edit made in this view changed first, where its next read puts the
-    /// cursor.
     pub(crate) edited: Option<i64>,
 }
 
@@ -56,8 +44,6 @@ impl OpenFile {
         self.rows.as_ref()?.get(self.cursor)?.now
     }
 
-    /// Puts the cursor on row `row`, keeping the other end of the selection when `selecting`,
-    /// and shows it in the view keyed under `prefix`.
     pub(crate) fn put_cursor(&mut self, row: usize, selecting: bool, prefix: &str, tx: &mut Tx) {
         self.select_from = if selecting {
             Some(self.select_from.unwrap_or(self.cursor))
@@ -74,8 +60,6 @@ impl OpenFile {
     }
 }
 
-/// How far the file view's lines are scrolled sideways and how wide their viewport is, as the
-/// viewport last reported, for ⇧←/⇧→ to scroll from.
 pub(crate) struct Sideways(Live<[f32; 2]>);
 
 impl Default for Sideways {
@@ -94,7 +78,6 @@ impl Sideways {
     }
 }
 
-/// The row of `rows` at line `line` now, else the first after it, else the last.
 pub(crate) fn row_index_of(rows: &[ReviewRow], line: Option<i64>) -> usize {
     let Some(line) = line else { return 0 };
     rows.iter()
@@ -103,10 +86,6 @@ pub(crate) fn row_index_of(rows: &[ReviewRow], line: Option<i64>) -> usize {
         .unwrap_or(rows.len().saturating_sub(1))
 }
 
-/// The row of a file's new `rows` that the cursor stood on in `before`. A row that exists at
-/// head is found by its head line, one that exists at base by its base line, which an edit of
-/// the file never moves. An added row is found among the added rows after the nearest base row
-/// above it, by its text nearest where it stood in that run, else by its place in it.
 pub(crate) fn row_index_after_refresh(rows: &[ReviewRow], before: &OpenFile) -> usize {
     let Some(old) = before.rows.as_deref() else {
         return row_index_of(rows, before.target.line);
@@ -147,14 +126,12 @@ pub(crate) fn row_index_after_refresh(rows: &[ReviewRow], before: &OpenFile) -> 
     nearest.unwrap_or(start + expected)
 }
 
-/// The first row of each run of changed rows.
 pub(crate) fn change_starts(rows: &[ReviewRow]) -> Vec<usize> {
     (0..rows.len())
         .filter(|&i| rows[i].kind != " " && (i == 0 || rows[i - 1].kind == " "))
         .collect()
 }
 
-/// The lines agent notes point at, and whether any of them is the place to look.
 fn noted(notes: &[&ReviewNote], line: Option<i64>) -> Option<bool> {
     let line = line?;
     notes
@@ -164,8 +141,6 @@ fn noted(notes: &[&ReviewNote], line: Option<i64>) -> Option<bool> {
         .reduce(|a, b| a || b)
 }
 
-/// Which of `rows` stand inside `range`, lines now: a removed row stands inside when a line
-/// next to it does.
 fn rows_inside(rows: &[ReviewRow], (from, to): (i64, i64)) -> Vec<bool> {
     let inside = |line: Option<i64>| line.is_some_and(|l| l >= from && l <= to);
     let mut result: Vec<bool> = rows.iter().map(|r| inside(r.now)).collect();
@@ -188,7 +163,6 @@ fn rows_inside(rows: &[ReviewRow], (from, to): (i64, i64)) -> Vec<bool> {
     result
 }
 
-/// How many columns `text` takes, with tabs to the next multiple of 8.
 fn columns(text: &str) -> usize {
     text.chars()
         .fold(0, |at, c| if c == '\t' { at + 8 - at % 8 } else { at + 1 })
@@ -202,8 +176,6 @@ pub(super) fn row_key(prefix: &str, row: usize) -> String {
     format!("{prefix}.view.row.{row}")
 }
 
-/// Asks the daemon for file `path` of the review `document` on `host`, and runs `then` with
-/// the rows, the file's hash and a limit the rows hit, or why there are none.
 pub(super) fn read(
     state: &mut State,
     (host, document, path): (Option<String>, String, String),
@@ -230,8 +202,6 @@ pub(super) fn read(
     );
 }
 
-/// The file view of `file`, the top of the stack of `depth` files, in tile `tile` keyed under
-/// `prefix`, with the notes of every stop in its file.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn view(
     prefix: &str,

@@ -14,8 +14,6 @@ pub fn start(debug_dir: &Path) {
     }
 }
 
-/// Writes what the recorder holds to `perf.json` and stops it. The app's quit hook calls it,
-/// since AppKit ends the process on Quit without returning from the event loop.
 pub fn stop() {
     if let Some(recorder) = recording().take() {
         let _ = recorder.shutdown();

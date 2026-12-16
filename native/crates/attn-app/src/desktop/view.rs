@@ -25,17 +25,11 @@ pub(super) const DIVIDER_PX: f32 = 9.0;
 /// smallest window with the largest text, and the one the band's foot may cut.
 const ROWS_UNDER_NOTICES: f32 = 4.0;
 
-/// What an agent's header says about its turn settling on its own.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Settle {
-    /// Settles when its countdown runs out, the deadline named.
     Counting(String),
-    /// The countdown stands still until the host comes back.
     Held,
-    /// The person kept the next turn: it will not settle on its own.
     Kept,
-    /// Its machine is unreachable: the countdown stands still and cannot be kept until the
-    /// machine is back.
     Frozen,
 }
 
@@ -58,7 +52,6 @@ impl Settle {
     }
 }
 
-/// The tile area: the current desktop's screen of its row, each tile with its header.
 pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
     let facts = &state.facts;
     let desk = &state.window.desk;
@@ -276,8 +269,6 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
         .child(attn_ui::blocks::tile_area(tiles))
 }
 
-/// A tab for each document on `desktop` while one of them is shown alone and it holds more
-/// than one: a press shows that document alone.
 fn review_tabs(
     desktop: &Desktop,
     contents: &attn_client::TileContents,
@@ -324,8 +315,6 @@ fn review_tabs(
     Some(tabs.build(t))
 }
 
-/// What an agent header's second line shows, each piece at the level its tile's width leaves
-/// it, and the chips its first line fits beside the title.
 #[derive(Clone, Debug, PartialEq, Hash)]
 struct Subline {
     seed: Option<super::seed_chip::Chip>,
@@ -375,7 +364,6 @@ pub(crate) enum Room {
 }
 
 impl Room {
-    /// The room tile `leaf`'s header has at its last layout; medium before the tile is laid out.
     pub(crate) fn of(leaf: &str) -> Room {
         rune::memo::layout_with(&format!("tile.{leaf}"), |[_, _, w, _]| {
             if w <= 480.0 {
@@ -390,8 +378,6 @@ impl Room {
     }
 }
 
-/// Each agent pane's subline, fitted to its tile's width. A piece whose popover is open keeps
-/// its place, so the popover keeps its anchor.
 fn sublines(
     desktop: &Desktop,
     facts: &attn_client::Facts,
@@ -542,7 +528,6 @@ fn settles(desktop: &Desktop, facts: &attn_client::Facts) -> Vec<(String, Settle
         .collect()
 }
 
-/// The keys a tile names beside the buttons that do the same.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 struct HeaderKeys {
     keep: Option<String>,
@@ -576,8 +561,6 @@ fn with_key(label: &str, key: Option<&String>) -> String {
     }
 }
 
-/// `leaf` alone, filling a window of its own; its header starts `chrome_leading` points in,
-/// clear of the window's own controls.
 pub(super) fn lone(
     state: &State,
     desktop: &Desktop,
@@ -665,17 +648,12 @@ pub(super) fn lone(
     tile(leaf, &cx).w_full().h_full()
 }
 
-/// What every tile header on a screen reads: how each turn settles, the keys the header
-/// names, and each agent's second line.
 type HeaderReads<'a> = (
     &'a [(String, Settle)],
     &'a HeaderKeys,
     &'a [(String, Subline)],
 );
 
-/// What the window holds that a screen's tiles draw from.
-/// How the screen draws: the theme, the scale, the clock, the focus look, and whether the
-/// next turn follows and motion is reduced.
 type Drawing<'a> = (
     &'a Tokens,
     f32,
@@ -810,8 +788,6 @@ fn screen(
     }
 }
 
-/// The sessions whose terminal runs an older build than the daemon, unless the person
-/// dismissed the notice.
 fn stale_builds(sessions: &[Session], desk: &super::Desk) -> Vec<String> {
     sessions
         .iter()
@@ -852,26 +828,17 @@ struct TileCx<'a> {
     desktop: &'a Desktop,
     seeds: &'a crate::garden::TileReads<'a>,
     sessions: &'a [Session],
-    /// Each agent pane's second header line, by pane.
     sublines: &'a [(String, Subline)],
-    /// Replies a peek could not send, by terminal.
     unsent: &'a [(String, String)],
-    /// How each agent's turn settles, by leaf.
     settles: &'a [(String, Settle)],
     keys: &'a HeaderKeys,
-    /// The leaf this desktop shows alone.
     focused: Option<&'a str>,
     drains: &'a std::collections::HashMap<String, crate::sidebar::Countdown>,
-    /// Dividers drag only in the normal view.
     dividers: bool,
     dragging: Option<&'a str>,
-    /// Tiles that ring because they arrived on screen.
     rings: &'a [super::arrival::Ring],
-    /// Input the daemon refused, by terminal.
     refusals: &'a super::refusal::Refusals,
-    /// The tile nudging toward an edge, and how far it sits off its place.
     nudged: Option<&'a super::nudge::Shown>,
-    /// Where the open card of an id in a terminal hangs.
     mark_anchor: Option<super::header_pop::Anchor>,
     hints: Option<&'a crate::hints::Shown>,
     screen: super::tile_look::Screen,
@@ -881,39 +848,28 @@ struct TileCx<'a> {
     contents: &'a attn_client::TileContents,
     outposts: &'a [attn_protocol::OutpostInfo],
     pictures: &'a crate::markdown::Pictures,
-    /// What each view tile remembers: its highlight, folds and places.
     view_tiles: &'a crate::view::Tiles,
     notebook: &'a crate::notebook::Notebook,
     machines: crate::machines::TileReads<'a>,
-    /// The leaf this window acts on.
     acting: &'a str,
     facts: &'a attn_client::Facts,
     marks: (&'a crate::markdown::Drafts, &'a crate::markdown::Readings),
     browsers: &'a crate::browser::Browsers,
-    /// Sessions whose terminal runs an older build, with the notice still up.
     stale: &'a [String],
     launch_tiles: &'a crate::launch_tile::LaunchTiles,
     chats: &'a crate::chat::Tiles,
     chips: &'a [crate::chat::Chip],
-    /// Forks whose original no tile shows, with what each was forked from.
     forks: &'a [(String, String)],
-    /// Sessions whose conversation another terminal also has open, with where it is.
     shared: &'a [(String, String)],
     now_ms: i64,
     t: &'a Tokens,
     scale: f32,
-    /// Where the tile header starts, clear of the window's own controls.
     chrome_leading: f32,
-    /// Whether the user follows the next turn, which a view's follow switch shows.
     following: bool,
     reduced: bool,
-    /// The tiles folded to one line in an accordion stack.
     folded: &'a [String],
 }
 
-/// The screen's tiles and dividers as siblings pinned where `placed` lays them, so a tile that
-/// moves to another split stays the same element and springs to its new place. When the screen
-/// moves along its row from the one `was` shows, tiles leaving it and joining it slide with it.
 fn laid_out(
     rendered: &Node,
     placed: &super::layout::Placement,
@@ -962,8 +918,6 @@ fn pinned(child: El, [x, y, w, h]: [f32; 4]) -> El {
     child.pin(Some(x), Some(y), None, None).w(w).h(h)
 }
 
-/// The strip over the line between a split's two sides, which drags the split's ratio, or
-/// between screen columns their widths; a `live` one takes drags.
 fn divider(split: String, direction: Direction, live: bool) -> El {
     let key = format!("divider.{split}");
     let bar = rune::el();
@@ -993,8 +947,6 @@ fn divider(split: String, direction: Direction, live: bool) -> El {
         })
 }
 
-/// The name a leaf goes by in its header, on the shelf and to assistive tech: an agent by its
-/// session's name, a tile by what it holds.
 pub(crate) fn leaf_title(
     desktop: &Desktop,
     sessions: &[Session],
@@ -1032,7 +984,6 @@ pub(crate) fn leaf_title(
     }
 }
 
-/// What a screen reader calls a terminal: its title and its agent's state, "Shell · idle".
 fn terminal_name(title: &str, session: Option<&Session>) -> String {
     match session {
         Some(session) => format!(
@@ -1058,7 +1009,6 @@ pub(crate) fn pane_of<'a>(desktop: &'a Desktop, id: &str) -> Option<&'a Pane> {
     desktop.panes.iter().find(|p| p.pane_id == id)
 }
 
-/// The session behind leaf `id`: its pane's agent, or the agent its tile was opened for.
 pub(crate) fn session_of_leaf(desktop: &Desktop, id: &str) -> Option<String> {
     if let Some(pane) = pane_of(desktop, id).filter(|p| !p.session_id.is_empty()) {
         return Some(pane.session_id.clone());
@@ -1072,7 +1022,6 @@ pub(crate) fn session_of_leaf(desktop: &Desktop, id: &str) -> Option<String> {
     }
 }
 
-/// Tile `leaf` with its header.
 fn tile(leaf: &Leaf, cx: &TileCx) -> El {
     let t = cx.t;
     let desktop = cx.desktop;
@@ -1400,8 +1349,6 @@ fn holds_a_seed(desktop: &Desktop) -> bool {
         .any(|l| matches!(l.tile(), Some(("seed", _))))
 }
 
-/// A document tile's controls for its marks, once its document reads: a markdown file's, or a
-/// seed's.
 fn document_controls(leaf: &Leaf, cx: &TileCx) -> Option<El> {
     let LeafKind::Tile {
         kind,
@@ -1487,22 +1434,15 @@ fn document_controls(leaf: &Leaf, cx: &TileCx) -> Option<El> {
     )
 }
 
-/// Where the `index`th of a row's `len` entries paints among the others: over every entry
-/// after it, so an entry that moves toward the row's start covers the ones it passes, and over
-/// an entry still leaving the row, which keeps the order it had among more entries.
 pub(crate) fn paint_order_in_row(index: usize, len: usize) -> i16 {
     i16::MAX - (index + len) as i16
 }
 
-/// `el` and what it holds move on the row's spring: launched hard and passing their rest a
-/// little, by design.
 pub(super) fn moves_with_the_row(el: El) -> El {
     el.motion(Shelf::row_spring())
         .motion_intent(rune::MotionIntent::OVERSHOOT | rune::MotionIntent::IMPULSE)
 }
 
-/// How a tile joins and leaves the row: it grows in and shrinks out, fading, and a browser tile
-/// snaps.
 fn tile_transition(kind: &LeafKind) -> rune::Transition {
     use rune::{SpringPair, Transition};
     if !slides(kind) {
@@ -1520,12 +1460,10 @@ const TILE_EXIT: rune::Spring = rune::Spring::new(0.11, 0.0);
 /// never show at once: by then `TILE_EXIT` has faded the leaving tile to 0.8 %.
 const TILE_EXIT_FADED: f32 = 0.12;
 
-/// Whether a tile moves with the row: a browser tile's page snaps instead.
 fn slides(kind: &LeafKind) -> bool {
     !matches!(kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND)
 }
 
-/// The machine of the pane's session while the home cannot reach it.
 fn unreachable_host(cx: &TileCx, pane: &Pane) -> Option<String> {
     let session = cx.sessions.iter().find(|s| s.id == pane.session_id)?;
     crate::outpost::offline(session, cx.facts)
@@ -1533,8 +1471,6 @@ fn unreachable_host(cx: &TileCx, pane: &Pane) -> Option<String> {
         .flatten()
 }
 
-/// What a remote terminal's strip says of its machine, and the machine whose screen the tile
-/// has never shown.
 fn reach_strip(cx: &TileCx, pane: &Pane) -> (Option<String>, Option<String>) {
     let Some(session) = cx.sessions.iter().find(|s| s.id == pane.session_id) else {
         return (None, None);
@@ -1548,7 +1484,6 @@ fn reach_strip(cx: &TileCx, pane: &Pane) -> (Option<String>, Option<String>) {
     (notice, screen_on)
 }
 
-/// What the tiles' strips read of their machines' reach.
 fn reaches(
     state: &State,
     desktop: Option<&Desktop>,
@@ -1569,7 +1504,6 @@ fn reaches(
         .collect()
 }
 
-/// Each outpost's id and name, which a view that names outposts reads.
 fn outpost_names(outposts: &[attn_protocol::OutpostInfo]) -> Vec<(String, String)> {
     outposts
         .iter()
@@ -1577,8 +1511,6 @@ fn outpost_names(outposts: &[attn_protocol::OutpostInfo]) -> Vec<(String, String
         .collect()
 }
 
-/// What dragging the header of the current desktop's tile `leaf` picks up. An agent alone on
-/// its desktop has nowhere to go.
 pub(crate) fn header_source(state: &State, leaf: &str) -> Option<super::drag::Source> {
     let facts = &state.facts;
     let desktop = facts.current_desktop()?;
@@ -1598,8 +1530,6 @@ pub(crate) fn header_source(state: &State, leaf: &str) -> Option<super::drag::So
     })
 }
 
-/// A tile's header, which the tile area drags the tile by. An agent's header carries a second
-/// line under its name.
 fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) -> El {
     let t = cx.t;
     let key = format!("tile.{}", leaf.id);
@@ -1751,8 +1681,6 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
     look.header(header.build(), t)
 }
 
-/// The header of a tile folded in an accordion stack: one line of its mark, its title and its
-/// short id. An agent waiting on the user has its mark glow, so it is seen while folded.
 fn folded_header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) -> El {
     let t = cx.t;
     let key = format!("tile.{}", leaf.id);
@@ -1793,7 +1721,6 @@ fn folded_header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &T
     look.header(header.build(), t)
 }
 
-/// `mark` with a round halo of `ink` around it.
 fn glowing(mark: El, ink: rune::Color, t: &Tokens) -> El {
     let (reach, blur) = FOLDED_GLOW;
     let alpha = if t.dark { 0.6 } else { 0.35 };
@@ -1809,9 +1736,6 @@ fn glowing(mark: El, ink: rune::Color, t: &Tokens) -> El {
 /// and how far it blurs, in points.
 const FOLDED_GLOW: (f32, f32) = (3.0, 6.0);
 
-/// The agent header's second line: its seed, its delegation role, the machine it runs on, where
-/// its delegations go, its usage, where
-/// it came from, and its short id, which copies the whole id.
 fn subline(key: &str, leaf: &str, session: &str, sub: Option<&Subline>, t: &Tokens) -> Vec<El> {
     let short = short(session).into_owned();
     let id = session.to_owned();
@@ -1881,7 +1805,6 @@ fn subline(key: &str, leaf: &str, session: &str, sub: Option<&Subline>, t: &Toke
         .collect()
 }
 
-/// The header's pencil, which renames the agent's session.
 fn rename_button(key: &str, session: &Session, title: &str, t: &Tokens) -> El {
     let (id, under) = (session.id.clone(), format!("{key}.rename"));
     header_button(
@@ -1897,7 +1820,6 @@ fn rename_button(key: &str, session: &Session, title: &str, t: &Tokens) -> El {
     )
 }
 
-/// The header's button that shows this tile alone on its desktop.
 fn focus_button(key: &str, desktop: &str, leaf: &str, title: &str, cx: &TileCx) -> El {
     let (desktop, leaf) = (desktop.to_owned(), leaf.to_owned());
     header_button(
@@ -1910,8 +1832,6 @@ fn focus_button(key: &str, desktop: &str, leaf: &str, title: &str, cx: &TileCx) 
     )
 }
 
-/// The header's button that shows this document alone on its desktop: Focus in words, or its
-/// corners alone where the header has less room.
 fn focus_document_button(key: &str, desktop: &str, leaf: &str, cx: &TileCx) -> El {
     let room = Room::of(leaf);
     let (desktop, leaf) = (desktop.to_owned(), leaf.to_owned());
@@ -1942,7 +1862,6 @@ fn focus_document_button(key: &str, desktop: &str, leaf: &str, cx: &TileCx) -> E
     button.key(format!("{key}.focus")).label("Focus document")
 }
 
-/// The header's button that takes the document or browser tile off its desktop.
 fn close_tile_button(key: &str, desktop: &str, leaf: &str, t: &Tokens) -> El {
     let (desktop, leaf) = (desktop.to_owned(), leaf.to_owned());
     header_button(
@@ -1955,7 +1874,6 @@ fn close_tile_button(key: &str, desktop: &str, leaf: &str, t: &Tokens) -> El {
     )
 }
 
-/// The header's button that puts the tile shown alone back in its row.
 fn return_to_row(key: &str, desktop: &str, cx: &TileCx) -> El {
     let desktop = desktop.to_owned();
     header_button(
@@ -1968,8 +1886,6 @@ fn return_to_row(key: &str, desktop: &str, cx: &TileCx) -> El {
     )
 }
 
-/// Which header a button stands in, which sets its size: an agent's beside its name, a
-/// document's or a browser's at the header's end.
 #[derive(Clone, Copy)]
 enum Place {
     Agent,
@@ -1996,7 +1912,6 @@ fn header_button(
         .into()
 }
 
-/// The header's button that loads a browser tile's page again.
 fn reload_button(key: &str, page: attn_client::TileKey, t: &Tokens) -> El {
     header_button(
         format!("{key}.reload"),
@@ -2008,7 +1923,6 @@ fn reload_button(key: &str, page: attn_client::TileKey, t: &Tokens) -> El {
     )
 }
 
-/// The header's button that pops the tile out into its own window, or brings it back.
 fn pop_out_button(desktop: &str, leaf: &str, popped: bool, place: Place, cx: &TileCx) -> El {
     let (label, glyph) = if popped {
         ("Bring back tile", &attn_ui::icon::BRING_BACK)
@@ -2026,8 +1940,6 @@ fn pop_out_button(desktop: &str, leaf: &str, popped: bool, place: Place, cx: &Ti
     )
 }
 
-/// The header's mark of a turn that settles on its own, or that the person kept; pressing it
-/// keeps the turn, or undoes keeping it.
 fn settling_said(settle: &Settle) -> (&'static str, &'static str, &'static str, Settling) {
     match settle {
         Settle::Counting(_) => ("Keep this turn", "SETTLING…", "keep", Settling::Counting),
@@ -2052,7 +1964,6 @@ fn settling_said(settle: &Settle) -> (&'static str, &'static str, &'static str, 
     }
 }
 
-/// The widths of the settling chip in full and as its mark alone.
 fn settling_widths(settle: &Settle, keep_key: Option<&str>) -> Widths {
     let (_, said, verb, _) = settling_said(settle);
     let keys = keep_key
@@ -2093,8 +2004,6 @@ fn settling_chip(
         })
 }
 
-/// The hairline along the header's foot that drains to the countdown's deadline, or stands
-/// dimmed while the countdown is held.
 fn settling_track(
     leaf: &str,
     settle: &Settle,
@@ -2127,10 +2036,6 @@ fn settling_track(
     )
 }
 
-/// The input method's caret in the terminal holding the keyboard: the cell text goes to
-/// next, where the candidate window opens, showing what the input method composes so far.
-/// The caret moves with the terminal's cursor without painting the window again, until the
-/// input method composes: then the caret is an element at the cursor holding what it composes.
 fn ime_caret(terminals: &Terminals, runtime_id: &str, theme: &TerminalColors) -> Option<El> {
     let at = terminals.caret(runtime_id)?;
     let key = format!("terminal.{runtime_id}.caret");
@@ -2157,7 +2062,6 @@ fn ime_caret(terminals: &Terminals, runtime_id: &str, theme: &TerminalColors) ->
     )
 }
 
-/// The terminal an ask holds, drawn in the Asks panel, which no tile holds.
 pub(crate) fn ask_terminal(
     state: &State,
     (runtime, session): (&str, &str),
@@ -2171,7 +2075,6 @@ pub(crate) fn ask_terminal(
     embedded_terminal(&state.terminals, &colors, (runtime, session), held, scale)
 }
 
-/// A terminal drawn inside a page or a card in place of a pane, as `ask_terminal` is.
 pub(crate) fn embedded_terminal(
     terminals: &Terminals,
     colors: &TerminalColors,
@@ -2198,9 +2101,6 @@ pub(crate) fn embedded_terminal(
     )
 }
 
-/// Where a terminal draws: the renderer finds it by its mark, and its laid-out size is the
-/// size the terminal asks its PTY for. While it holds the keyboard it holds the input method's
-/// `caret`.
 fn terminal_slot(
     (runtime_id, session): (&str, &str),
     (title, held): (&str, bool),
@@ -2411,9 +2311,6 @@ fn terminal_slot(
     slot.child(screen).children(caret)
 }
 
-/// A press anywhere in `tile`, on its body or a control inside, closes the peek and makes it the
-/// desktop's active tile, holding the window's keyboard. A press on the header's own surface may
-/// start a drag, so only its click takes the tile.
 fn press_tile(state: &mut State, tile: &Holder, tx: &mut Tx) {
     super::peek::dismiss(state, tx);
     super::actions::activate_pressed(state, &tile.desktop, &tile.pane, tx);

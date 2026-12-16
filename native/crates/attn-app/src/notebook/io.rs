@@ -1,6 +1,3 @@
-//! What a notebook surface asks the daemon: the folders of its tree, the file it opens, the
-//! edits it saves, and the notes that link to the open one.
-
 use attn_protocol::{
     DesktopUpdateTileMessage, FsListMessage, FsListResultMessage, FsReadMessage,
     FsReadResultMessage, FsWriteMessage, FsWriteResultMessage, NotebookBacklinksMessage,
@@ -17,7 +14,6 @@ use crate::requests::Refused;
 
 pub(crate) const PREFERRED: [&str; 2] = ["knowledge/index.md", "index.md"];
 
-/// The `root` a request carries: none for the notebook, else the folder the surface reads.
 pub(crate) fn root(state: &State, surface: &Surface) -> Option<String> {
     let root = surface.root.as_deref()?;
     if surface.is_tile_doc() {
@@ -30,7 +26,6 @@ fn root_of(state: &State, id: &SurfaceId) -> Option<String> {
     state.notebook.surface(id).and_then(|s| root(state, s))
 }
 
-/// The folder a file the surface reads now comes from.
 fn home_of(state: &State, id: &SurfaceId) -> Home {
     if let Some(surface) = state.notebook.surface(id)
         && surface.is_tile_doc()
@@ -46,8 +41,6 @@ fn home_of(state: &State, id: &SurfaceId) -> Home {
     }
 }
 
-/// The `root` a request about a file from `home` carries: none while the notebook is still
-/// the folder the file came from, or for pinned tile files addressed by absolute path.
 fn home_root(state: &State, home: &Home) -> Option<String> {
     match home {
         Home::Folder(root) => Some(root.clone()),
@@ -58,7 +51,6 @@ fn home_root(state: &State, home: &Home) -> Option<String> {
     }
 }
 
-/// Lists `folder` of the surface's tree, keeping what it showed until the answer.
 pub(crate) fn list(state: &mut State, id: &SurfaceId, folder: &str, tx: &mut Tx) {
     let root = root_of(state, id);
     let Some(surface) = state.notebook.surface_mut(id) else {
@@ -109,8 +101,6 @@ pub(crate) enum Nav {
     History,
 }
 
-/// Opens `path` in the surface once its unsaved edit is saved; a save that conflicts or fails
-/// keeps the surface where it is.
 pub(crate) fn open(state: &mut State, id: &SurfaceId, path: String, tx: &mut Tx) {
     open_with(state, id, path, Nav::Visit, tx);
 }
@@ -122,9 +112,6 @@ pub(crate) fn open_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
     });
 }
 
-/// Runs `then` once the surface's edit is on disk, saving it first, and again when it changed
-/// while a save was in flight; runs nothing when a save conflicts or fails, which the surface
-/// then shows.
 pub(crate) fn leave_then(
     state: &mut State,
     id: &SurfaceId,
@@ -148,7 +135,6 @@ pub(crate) fn leave_then(
     }
 }
 
-/// Reads `path` into the surface: a file it cannot show opens without a read.
 pub(crate) fn read(state: &mut State, id: &SurfaceId, path: String, tx: &mut Tx) {
     read_with(state, id, path, Nav::Initial, tx);
 }
@@ -268,7 +254,6 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
     );
 }
 
-/// Reads the open file's current text and hash after leaving Collab, regardless of storage home.
 pub(crate) fn refresh_after_detach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     let Some((load, path, home)) = state.notebook.surface(id).and_then(|s| {
         let open = s.open()?;
@@ -322,8 +307,6 @@ pub(crate) fn refresh_after_detach(state: &mut State, id: &SurfaceId, tx: &mut T
     );
 }
 
-/// Reads the open file again after it changed on disk, unless the surface holds an edit; an
-/// unchanged hash changes nothing.
 pub(crate) fn follow_disk(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     let Some(surface) = state.notebook.surface(id) else {
         return;
@@ -398,7 +381,6 @@ pub(crate) fn follow_disk(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     );
 }
 
-/// Asks for the notes that link to `path`, dropping an answer for a file the surface left.
 pub(crate) fn backlinks(state: &mut State, id: &SurfaceId, path: String, tx: &mut Tx) {
     if state.notebook.surface(id).is_some_and(|s| s.pinned) {
         return;
@@ -428,7 +410,6 @@ pub(crate) fn backlinks(state: &mut State, id: &SurfaceId, path: String, tx: &mu
     );
 }
 
-/// Where an edit is: open on a surface, or waiting on the shelf.
 #[derive(Clone)]
 pub(crate) enum Place {
     Surface(SurfaceId),
@@ -444,7 +425,6 @@ fn open_at<'a>(state: &'a mut State, place: &Place) -> Option<&'a mut Open> {
     }
 }
 
-/// Where the edit whose save in flight is write `write_id` is now, wherever it moved since.
 fn writing(state: &State, write_id: u64) -> Option<Place> {
     let notebook = &state.notebook;
     let sends = |surface: &Surface| {
@@ -467,8 +447,6 @@ fn writing(state: &State, write_id: u64) -> Option<Place> {
     notebook.shelf.writing(write_id).map(Place::Shelf)
 }
 
-/// Saves the edit at `place` into the folder it was read from, against the version it read,
-/// or over `base` when the user chose to overwrite. A write still in flight is waited for.
 pub(crate) fn write(state: &mut State, place: Place, over: Option<Option<String>>, tx: &mut Tx) {
     let write_id = state.notebook.next_write();
     let Some(open) = open_at(state, &place) else {
@@ -603,9 +581,6 @@ fn finish_write(
     }
 }
 
-/// A save reached disk: what waited for the surface's edit goes on, saving again first when
-/// the edit changed meanwhile, and an edit that changed with nothing waiting saves itself
-/// again; an edit on the shelf saves again or leaves it.
 fn landed(state: &mut State, place: &Place, tx: &mut Tx) {
     match place {
         Place::Surface(id) => {
@@ -652,8 +627,6 @@ fn landed(state: &mut State, place: &Place, tx: &mut Tx) {
     }
 }
 
-/// A save conflicted or failed: a surface shows why and stays where it is; an edit on the shelf
-/// says so in the main window, and its tile shows why when it shows it.
 fn failed(state: &mut State, place: &Place, tx: &mut Tx) {
     match place {
         Place::Surface(id) => {
@@ -671,7 +644,6 @@ fn failed(state: &mut State, place: &Place, tx: &mut Tx) {
     }
 }
 
-/// Why the edit's last save did not reach disk, if it did not.
 pub(crate) fn save_notice(open: &Open) -> Option<String> {
     let path = &open.path;
     match (&open.save.conflict, &open.save.error) {
@@ -681,7 +653,6 @@ pub(crate) fn save_notice(open: &Open) -> Option<String> {
     }
 }
 
-/// Writes a tile's open file and root into its params, so the tile reopens it.
 pub(super) fn remember_path(state: &mut State, id: &SurfaceId, path: &str, tx: &mut Tx) {
     let SurfaceId::Tile(tile) = id else {
         return;
@@ -719,7 +690,6 @@ pub(crate) fn update_tile(state: &mut State, tile: &str, params: String, tx: &mu
     );
 }
 
-/// The desktop that holds notebook tile `tile`, and the tile's params.
 pub(crate) fn tile_params(state: &State, tile: &str) -> Option<(String, String)> {
     state.facts.desktops.iter().find_map(|desktop| {
         desktop
@@ -734,8 +704,6 @@ pub(crate) fn tile_params(state: &State, tile: &str) -> Option<(String, String)>
     })
 }
 
-/// A save's notice comes or goes over the surface's note: the note's view lands at once, and
-/// the caret stays where it shows, or its line while the note is not focused.
 fn notice_moves(state: &State, id: &SurfaceId, tx: &mut Tx) {
     let key = super::view::key(id, "editor");
     if let Some(editor) = super::editor_of(state, &key) {

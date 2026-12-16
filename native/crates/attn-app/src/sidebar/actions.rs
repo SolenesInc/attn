@@ -14,7 +14,6 @@ pub(crate) fn queue_flow(state: &State) -> bool {
     setting::on(&state.facts.settings, QUEUE_MODE)
 }
 
-/// Switches between queue flow and desktop flow, a daemon setting every profile shares.
 pub(crate) fn toggle_flow(state: &mut State, _: &mut Tx) {
     let value = if queue_flow(state) { "false" } else { "true" };
     let _ = state.daemon.send(&SetSettingMessage {
@@ -24,8 +23,6 @@ pub(crate) fn toggle_flow(state: &mut State, _: &mut Tx) {
     });
 }
 
-/// Shows the oldest document that arrived unseen on the current desktop, else opens the oldest
-/// turn of an agent that wants the user, as ⌘J and the "N waiting" head do.
 pub(crate) fn jump_to_waiting(state: &mut State, tx: &mut Tx) {
     if crate::desktop::show_unseen(state, tx) {
         return;
@@ -36,8 +33,6 @@ pub(crate) fn jump_to_waiting(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Gives the agent filter the keyboard, building its row first when a long queue keeps it out
-/// of the list's built rows.
 fn focus_filter(state: &mut State, tx: &mut Tx) {
     state.window.queue_cursor = None;
     state.window.agent_filter.focused = true;
@@ -55,8 +50,6 @@ pub(crate) fn toggle_agent_list(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The agent filter's keys: Down and Tab walk into the rows from the top, Up from the bottom,
-/// and Escape steps back one layer.
 pub(crate) fn filter_key(state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
         rune::Key::Down | rune::Key::Up | rune::Key::Tab if plain(ev) && !ev.mods.shift => {
@@ -68,10 +61,6 @@ pub(crate) fn filter_key(state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) ->
     }
 }
 
-/// The queue list's keys while it holds the keyboard: Down and Up walk the rows and wrap at
-/// both ends, Return opens the row reached, a letter or digit types into the open list's
-/// filter, and Escape stands an armed start down or else steps back one layer, the last of
-/// which hands the keyboard back to the agent on screen.
 pub(crate) fn list_key(state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == rune::Key::Escape && super::crew::disarm(state) {
         return true;
@@ -130,8 +119,6 @@ fn cursor_row(state: &State) -> Option<super::queue_view::AgentLine> {
     Some(rows.swap_remove(at))
 }
 
-/// Moves the cursor to the next or previous row, wrapping at both ends, starting from the top
-/// or the bottom when no row has it, and gives the list the keyboard with that row in view.
 fn walk(state: &mut State, down: bool, tx: &mut Tx) -> bool {
     let rows = super::queue_view::agent_rows(state);
     if rows.is_empty() {
@@ -159,8 +146,6 @@ fn walk(state: &mut State, down: bool, tx: &mut Tx) -> bool {
     true
 }
 
-/// The agent the settle, priority and snooze keys act on: the row the arrows reached while the
-/// queue list holds the keyboard, or else the agent on screen.
 struct Target {
     session: String,
     row: Option<String>,
@@ -182,7 +167,6 @@ fn target(state: &State, tx: &Tx) -> Option<Target> {
     }
 }
 
-/// ⌘↑ and ⌘↓ in queue flow: the previous or next agent of the queue, wrapping.
 pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) {
     let on_screen = state.window.on_screen(&state.facts);
     let next = queue::bands(&state.facts, state.window.now_ms)
@@ -211,9 +195,6 @@ pub(crate) fn wake(state: &State, session: &str) {
     });
 }
 
-/// The settle key: settles the turn of its target. On an agent with no turn to settle, queue
-/// flow moves on to the head of the agent's queue, then the head of the queue, or home when
-/// nothing is owed.
 pub(crate) fn settle_key(state: &mut State, tx: &mut Tx) {
     let Some(Target { session: id, .. }) = target(state, tx) else {
         return;
@@ -243,8 +224,6 @@ pub(crate) fn settle_key(state: &mut State, tx: &mut Tx) {
     open_or_go_home(state, to, tx);
 }
 
-/// Past the automations queue's last owed turn the user goes back to the queue: to its head, or
-/// home (`None`) when it owes none.
 fn back_to_the_queue(next_run: Option<String>, bands: &queue::Bands<'_>) -> Option<String> {
     next_run.or_else(|| bands.head().map(|head| head.id.clone()))
 }
@@ -256,8 +235,6 @@ fn open_or_go_home(state: &mut State, to: Option<String>, tx: &mut Tx) {
     }
 }
 
-/// The snooze key: the snooze menu for its target, under the focused row or in the middle of
-/// the window.
 pub(crate) fn snooze_key(state: &mut State, tx: &mut Tx) {
     let Some(Target { session: id, row }) = target(state, tx) else {
         return;
@@ -274,8 +251,6 @@ pub(crate) fn snooze_key(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The cancel-countdown key: stops every countdown on the desktop shown, or, with none
-/// running, keeps the next turn of the agent shown from settling on its own.
 pub(crate) fn cancel_countdown(state: &State) {
     let on_screen = match state.window.view {
         View::Desktop => crate::desktop::on_screen_sessions(state),
@@ -308,7 +283,6 @@ pub(crate) fn cancel_countdown(state: &State) {
     }
 }
 
-/// The priority key: puts its target ahead of the other turns, or back among them.
 pub(crate) fn priority_key(state: &mut State, tx: &Tx) {
     if let Some(target) = target(state, tx) {
         toggle_priority(state, &target.session);
@@ -383,11 +357,6 @@ impl CloseAdvance {
     }
 }
 
-/// After each change the daemon sends, in queue flow: when the turn of the agent on screen
-/// closed without the agent closing it, the window moves to the next turn of that agent's queue.
-/// Past the last turn of the automations queue it goes back to the queue's head, and past the
-/// queue's last turn home, to follow the next one to open; home following opens a turn of the
-/// queue as soon as one is owed.
 pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
     if !queue_flow(state) {
         state.window.queue_turns.clear();
@@ -427,7 +396,6 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Records where the queue took the user, with how long the turn it opened has waited.
 fn record_advance(state: &State, reason: &str, to: Option<&str>, now_ms: i64) {
     let Some(id) = to else {
         let props = [("reason", reason.into()), ("to", "dashboard".into())];

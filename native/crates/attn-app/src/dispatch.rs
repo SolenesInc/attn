@@ -7,18 +7,13 @@ use crate::palette::Face;
 use crate::picker::{self, Direction};
 use crate::shell::{Layer, Palette};
 
-/// What became of an action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {
     Ran,
-    /// The native app runs it, but not now: no asks sheet without asks.
     Unavailable,
-    /// The native app does not run it yet.
     Pending,
 }
 
-/// The one path every intent takes, from the native menu or the palette. Whether the native
-/// app ran it; one it does not run yet says so in a notice.
 pub fn dispatch(state: &mut State, action: Action, tx: &mut Tx) -> bool {
     match run(state, action.clone(), tx) {
         Outcome::Ran => true,
@@ -32,8 +27,6 @@ pub fn dispatch(state: &mut State, action: Action, tx: &mut Tx) -> bool {
     }
 }
 
-/// [`dispatch`] with no notice, for keys: a key whose action did not run goes on, as an
-/// unhandled key does.
 pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
     if let Some(ran) = crate::machines::run(state, &action, tx) {
         return if ran {

@@ -1,6 +1,3 @@
-//! What the Sessions list asks the daemon for, and how its rows read: the typed query, the date
-//! window, and the words a row shows.
-
 use attn_protocol::{SessionLedgerEntry, SessionLedgerFacets, SessionListMessage, SessionReopen};
 use rune::time::LocalTime;
 use serde::{Deserialize, Serialize};
@@ -67,7 +64,6 @@ impl Range {
     }
 }
 
-/// What the Sessions list shows, as the `sessions.filters` setting remembers it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Filters {
@@ -82,7 +78,6 @@ pub struct Filters {
 pub const FILTERS_SETTING: &str = "sessions.filters";
 
 impl Filters {
-    /// The filters the setting remembers, or the defaults when it holds anything else.
     pub fn remembered(setting: Option<&str>) -> Filters {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -122,8 +117,6 @@ impl Filters {
         serde_json::to_string(self).unwrap_or_default()
     }
 
-    /// The window the range covers at `now_ms`, half-open, as RFC 3339 instants, or why the
-    /// custom range names none.
     pub fn window(&self, now_ms: i64) -> Result<Window, String> {
         let midnight = |days_back: i64| iso(local_instant(local_day(now_ms) - days_back, 0));
         Ok(match self.range {
@@ -155,7 +148,6 @@ impl Filters {
         })
     }
 
-    /// The `session_list` request for one page of these filters over `window`.
     pub fn request(&self, window: &Window) -> SessionListMessage {
         let text = |s: &str| (!s.is_empty()).then(|| s.to_owned());
         SessionListMessage {
@@ -169,7 +161,6 @@ impl Filters {
         }
     }
 
-    /// Whether a row that closed belongs on a page of these filters over `window`.
     pub fn holds_close(
         &self,
         entry: &SessionLedgerEntry,
@@ -193,8 +184,6 @@ impl Filters {
             && window.until.as_deref().is_none_or(|until| at < until)
     }
 
-    /// The next midnight after `now_ms` when the range counts back from today, the moment its
-    /// window moves.
     pub fn next_move(&self, now_ms: i64) -> Option<i64> {
         matches!(
             self.range,
@@ -226,7 +215,6 @@ impl Window {
     }
 }
 
-/// A profile the query can name: a live one, or one only the ledger's history remembers.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ProfileChoice {
     pub profile_id: String,
@@ -234,7 +222,6 @@ pub struct ProfileChoice {
     pub deleted: bool,
 }
 
-/// The live profiles, then those only the facets name, then `chosen` when neither does.
 pub fn profile_choices(
     live: &[(String, String)],
     facets: Option<&SessionLedgerFacets>,
@@ -265,14 +252,11 @@ pub fn profile_choices(
     choices
 }
 
-/// The typed query: `repo:attn profile:name 7d from:… to:… dir:… words`. The daemon reads the
-/// filters; `dir:` and the words narrow the page it sent.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Parsed {
     pub filters: Filters,
     pub dir: String,
     pub words: Vec<String>,
-    /// Tokens that name a repository or profile nothing matches, so the user sees why.
     pub unresolved: Vec<String>,
 }
 
@@ -348,7 +332,6 @@ pub fn parse(
     parsed
 }
 
-/// The query that reads back as `filters`.
 pub fn format(filters: &Filters, live: &[(String, String)]) -> String {
     let mut tokens = Vec::new();
     if !filters.repository.is_empty() {
@@ -374,8 +357,6 @@ pub fn format(filters: &Filters, live: &[(String, String)]) -> String {
     tokens.join(" ")
 }
 
-/// The filters `parsed` asks for, keeping what `current` has for a repository or profile token
-/// the facets have not arrived to name yet.
 pub fn applied(current: &Filters, parsed: &Parsed, facets_known: bool) -> Filters {
     let pending = |prefix: &str| {
         !facets_known
@@ -405,8 +386,6 @@ pub fn applied(current: &Filters, parsed: &Parsed, facets_known: bool) -> Filter
     }
 }
 
-/// `text` with each `profile:` token that named a profile under `before` naming it as `after`
-/// does.
 pub fn rename_profile_tokens(
     text: &str,
     before: &[(String, String)],
@@ -470,14 +449,11 @@ pub fn base_name(path: &str) -> &str {
     trimmed.rsplit('/').next().unwrap_or(trimmed)
 }
 
-/// Whether every word is somewhere in `haystack`, case-blind.
 pub fn matches_words(haystack: &[&str], words: &[String]) -> bool {
     let joined = haystack.join(" ").to_lowercase();
     words.iter().all(|w| joined.contains(w.as_str()))
 }
 
-/// Whether `directory` is `dir` or inside it, `dir` typed as the row shows it (`~/…`) or
-/// pasted absolute.
 pub fn matches_dir(directory: &str, dir: &str) -> bool {
     let wanted = dir.trim_end_matches('/');
     wanted.is_empty()
@@ -498,7 +474,6 @@ pub fn remove_token(text: &str, token: &str) -> String {
         .join(" ")
 }
 
-/// Whether a query token shows as a chip: a filter or a range word.
 pub fn is_chip(token: &str) -> bool {
     token.contains(':') || Range::of_word(&token.to_lowercase()).is_some()
 }
@@ -533,7 +508,6 @@ const MONTHS: [&str; 12] = [
 ];
 const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/// How long ago `at_ms` was, in the fewest characters that still say when.
 pub fn relative_stamp(at_ms: i64, now_ms: i64) -> String {
     let seconds = (now_ms - at_ms + 500).div_euclid(1000);
     let today = local_day(now_ms);
@@ -553,7 +527,6 @@ pub fn relative_stamp(at_ms: i64, now_ms: i64) -> String {
     }
 }
 
-/// How long until `at_ms`, in the fewest characters that still say when.
 pub fn until_stamp(at_ms: i64, now_ms: i64) -> String {
     let seconds = (at_ms - now_ms + 500).div_euclid(1000);
     if seconds < 45 {
@@ -578,7 +551,6 @@ fn month_day(at_ms: i64) -> String {
     )
 }
 
-/// The instant whole: weekday, date and clock.
 pub fn full_stamp(at_ms: i64) -> String {
     format!(
         "{}, {} at {}",
@@ -588,8 +560,6 @@ pub fn full_stamp(at_ms: i64) -> String {
     )
 }
 
-/// `text` with session ids replaced by what `label` names them, a conversation id by "its
-/// conversation", and an id nothing names by "a session", so people read titles, never ids.
 pub fn name_ids(text: &str, label: impl Fn(&str) -> Option<String>) -> String {
     let mut out = String::new();
     let mut rest = text;
@@ -626,7 +596,6 @@ fn next_uuid(text: &str) -> Option<usize> {
     })
 }
 
-/// `text` with each absolute path shortened as a row shows paths.
 pub fn compact_paths(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
@@ -652,7 +621,6 @@ pub fn compact_paths(text: &str) -> String {
     out
 }
 
-/// When the row happened: its close, or its last sighting while live.
 pub fn instant(entry: &SessionLedgerEntry) -> &str {
     entry
         .closed_at
@@ -665,8 +633,6 @@ pub fn is_closed(entry: &SessionLedgerEntry) -> bool {
     entry.closed_at.as_deref().is_some_and(|c| !c.is_empty())
 }
 
-/// Who closed the row: "you" for the user, "itself" for a session that ended on its own, the
-/// closing session by `label`, or its id.
 pub fn closed_by(entry: &SessionLedgerEntry, label: impl Fn(&str) -> Option<String>) -> String {
     match entry.closed_by.as_deref().unwrap_or_default() {
         "user" => "you".into(),
@@ -684,7 +650,6 @@ pub fn action_label(action: &str) -> &str {
     }
 }
 
-/// What a refused reopen offers: its words and the actions it would take instead.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Verdict {
     pub summary: String,
@@ -722,7 +687,6 @@ impl Verdict {
         }
     }
 
-    /// The note a refused `action` leaves on its row.
     pub fn refusal(&self, action: &str) -> String {
         let refused = format!("{} was refused", action_label(action));
         match self.actions.first() {

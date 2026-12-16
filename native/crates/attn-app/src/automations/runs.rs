@@ -1,7 +1,3 @@
-//! The automations queue on the desktops, grouped by the automation whose run started each
-//! agent: the agents that need the user oldest first, then the ones still working, then the
-//! finished ones newest first. ⌘⇧J opens the oldest owed turn of the automations queue.
-
 use std::collections::{BTreeMap, HashMap};
 
 use attn_client::Facts;
@@ -16,9 +12,7 @@ const LIVE: [&str; 4] = ["launching", "working", "scheduled", "recoverable"];
 pub(crate) struct Group<'a> {
     pub(crate) id: i64,
     pub(crate) name: String,
-    /// The current runs and their delegates; a superseded singleton session is left out.
     pub(crate) runs: Vec<&'a Session>,
-    /// Every reachable agent owed an unsnoozed turn, including superseded runs.
     pub(crate) needing_you: Vec<&'a Session>,
 }
 
@@ -38,7 +32,6 @@ fn phase(run: &Session, facts: &Facts, now_ms: i64) -> u8 {
     }
 }
 
-/// The run an agent descends from down its dispatcher chain, when that run is still listed.
 fn started_by<'a>(
     session: &'a Session,
     by_id: &HashMap<&str, &'a Session>,
@@ -55,8 +48,6 @@ fn started_by<'a>(
     None
 }
 
-/// `agents` of the automations queue grouped by the automation that started them. An agent whose
-/// run is no longer listed sits in a group of its own kind.
 fn groups<'a>(
     agents: impl IntoIterator<Item = &'a Session>,
     facts: &Facts,
@@ -112,7 +103,6 @@ fn groups<'a>(
     groups
 }
 
-/// The automations queue of the selected profile, by automation.
 pub(crate) fn on_desktops(facts: &Facts, now_ms: i64) -> Vec<Group<'_>> {
     let bands = automation_bands(facts, now_ms);
     let agents = bands
@@ -128,12 +118,10 @@ pub(crate) fn turn_opened_order(at: Option<&str>) -> (bool, Option<&str>) {
     (at.is_none(), at)
 }
 
-/// The turn ⌘⇧J opens: the oldest owed turn of the automations queue on a reachable machine.
 pub(crate) fn oldest_owed(facts: &Facts, now_ms: i64) -> Option<&Session> {
     automation_bands(facts, now_ms).head()
 }
 
-/// ⌘⇧J: opens the oldest owed turn of the automations queue, as ⌘J does for the queue.
 pub(crate) fn open_oldest(state: &mut State, tx: &mut Tx) {
     let next = oldest_owed(&state.facts, state.wall_ms()).map(|s| s.id.clone());
     if let Some(id) = next {

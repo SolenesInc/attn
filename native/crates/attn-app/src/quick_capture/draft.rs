@@ -1,7 +1,3 @@
-//! The unsent capture of each profile, in `<data dir>/quick-capture-drafts/<profile>/`, where the
-//! Tauri app kept it too: the draft as `quick-capture-draft.json` and each attached file in
-//! `capture-draft-files/<id>.file`.
-
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -12,7 +8,6 @@ const DRAFTS: &str = "quick-capture-drafts";
 const DRAFT: &str = "quick-capture-draft.json";
 const FILES: &str = "capture-draft-files";
 
-/// The draft as the file holds it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Stored {
     pub id: String,
@@ -28,13 +23,10 @@ pub(crate) struct StoredFile {
     pub name: String,
 }
 
-/// Where one profile keeps its draft.
 #[derive(Clone, Debug)]
 pub(crate) struct Folder(PathBuf);
 
 impl Folder {
-    /// The draft folder of `profile` under `data_dir`, for a profile id the daemon minted:
-    /// `profile-` and a UUID.
     pub fn of(data_dir: &Path, profile: &str) -> Result<Folder, String> {
         let id = profile
             .strip_prefix("profile-")
@@ -45,12 +37,10 @@ impl Folder {
         Ok(Folder(data_dir.join(DRAFTS).join(profile)))
     }
 
-    /// Where an attached file's bytes are kept.
     pub fn file(&self, id: &str) -> PathBuf {
         self.0.join(FILES).join(format!("{id}.file"))
     }
 
-    /// The draft as last written.
     fn load(&self) -> Result<Option<Stored>, String> {
         let path = self.0.join(DRAFT);
         match fs::read(&path) {
@@ -62,8 +52,6 @@ impl Folder {
         }
     }
 
-    /// The draft as last written, for a panel taking it up. Files it does not name, left by a
-    /// write that ended early, are removed, apart from those of the files still `copying` in.
     pub fn read(&self, copying: &[String]) -> Result<Option<Stored>, String> {
         let stored = self.load()?;
         let kept: Vec<PathBuf> = stored
@@ -85,7 +73,6 @@ impl Folder {
         Ok(stored)
     }
 
-    /// Names a file whose bytes are in the folder in draft `id`, unless another draft replaced it.
     pub fn name(&self, id: &str, file: StoredFile) -> Result<(), String> {
         match self.load()? {
             Some(mut draft) if draft.id == id => {
@@ -96,8 +83,6 @@ impl Folder {
         }
     }
 
-    /// Replaces the draft, durably, then removes the files the earlier draft kept and this one
-    /// does not.
     pub fn write(&self, draft: &Stored) -> Result<(), String> {
         let previous = self
             .load()
@@ -120,7 +105,6 @@ impl Folder {
     }
 }
 
-/// Writes `bytes` beside `path` and renames them over it, syncing both the file and its folder.
 pub(crate) fn commit(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let parent = path.parent().ok_or("Cache path has no parent")?;
     fn io(p: &Path) -> impl Fn(std::io::Error) -> String + '_ {

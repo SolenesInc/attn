@@ -1,7 +1,3 @@
-//! A review's language servers, as the key line shows them, and their setup: s starts an agent
-//! on the review's machine that sets up a language with no working server, and x stops
-//! offering that in the repository.
-
 use attn_protocol::{
     CodeNavSetupMessage, CodeNavSetupResultMessage, ReviewBundle, ReviewNavigation, Session,
     SetSettingMessage,
@@ -14,9 +10,6 @@ use rune::{El, Tx};
 use super::nav::Note;
 use crate::State;
 
-/// What the key line needs to show the servers: the agents that may be setting one up, the
-/// settings that say whether setup is offered, the harnesses that may set one up, and the wall
-/// clock.
 #[derive(Clone, Copy)]
 pub(crate) struct Servers<'a> {
     pub(crate) sessions: &'a [Session],
@@ -31,7 +24,6 @@ fn has_no_server(n: &ReviewNavigation) -> bool {
     matches!(n.state.as_str(), "missing" | "failed")
 }
 
-/// The agent setting up `n`'s server, while it works on it.
 fn setting_up<'a>(n: &ReviewNavigation, sessions: &'a [Session]) -> Option<&'a Session> {
     let id = n.setup_session_id.as_deref().filter(|_| has_no_server(n))?;
     sessions
@@ -55,7 +47,6 @@ fn offered(bundle: &ReviewBundle, host: Option<&str>, servers: Servers) -> bool 
         != Some("off")
 }
 
-/// The first language with no working server and no setup running: the one s sets up.
 fn to_set_up<'a>(bundle: &'a ReviewBundle, sessions: &[Session]) -> Option<&'a ReviewNavigation> {
     if bundle.repository.is_empty() {
         return None;
@@ -79,8 +70,6 @@ fn seconds_since(started_at: &str, now_ms: i64) -> Option<i64> {
     Some((now_ms - began).max(0) / 1000)
 }
 
-/// What the servers show that the clock and other desktops' agents change: the seconds while
-/// one starts and the labels of the agents setting one up. The tiles redraw when it changes.
 pub(crate) fn reads(facts: &attn_client::Facts, desktop: &str, now_ms: i64) -> Vec<String> {
     facts
         .tile_contents
@@ -100,7 +89,6 @@ pub(crate) fn reads(facts: &attn_client::Facts, desktop: &str, now_ms: i64) -> V
         .collect()
 }
 
-/// The next wall-clock millisecond a starting server's seconds move, in any review on screen.
 pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
     state
         .facts
@@ -115,8 +103,6 @@ pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
         .min()
 }
 
-/// Each language's server as the review's navigation reports it, and the setup keys beside
-/// the one s would set up.
 pub(crate) fn states(
     tile: &str,
     bundle: &ReviewBundle,
@@ -241,9 +227,6 @@ fn say(state: &mut State, tile: &str, note: Note) {
     }
 }
 
-/// Starts an agent with the harness the user last picked that sets up the first language with
-/// no working server, or asks which harness when there is no last pick. False when no language
-/// needs one.
 pub(crate) fn start(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
     let Some((bundle, _, _)) = bundle_of(state, tile) else {
         return false;
@@ -265,7 +248,6 @@ pub(crate) fn start(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
     true
 }
 
-/// Starts an agent of harness `agent` that sets up the first language with no working server.
 pub(crate) fn set_up(state: &mut State, tile: &str, agent: String, tx: &mut Tx) {
     let Some((bundle, host, desktop)) = bundle_of(state, tile) else {
         return;
@@ -324,8 +306,6 @@ pub(crate) fn set_up(state: &mut State, tile: &str, agent: String, tx: &mut Tx) 
     );
 }
 
-/// Stops offering setup in the review's repository, or offers it again. False when every
-/// language has a working server.
 pub(crate) fn toggle_offer(state: &mut State, tile: &str, _: &mut Tx) -> bool {
     let Some((bundle, host, _)) = bundle_of(state, tile) else {
         return false;

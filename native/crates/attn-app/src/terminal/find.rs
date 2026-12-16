@@ -10,7 +10,6 @@ const MATCH_WASH: u8 = 71;
 /// The focused match's wash, 0.6 of the yellow.
 const FOCUSED_WASH: u8 = 153;
 
-/// One terminal's find bar: what it looks for, and the matches it found, oldest first.
 #[derive(Default)]
 pub(crate) struct Finding {
     pub(crate) query: TextEdit,
@@ -18,14 +17,11 @@ pub(crate) struct Finding {
     pub(crate) case: bool,
     matches: Vec<Found>,
     focused: Option<usize>,
-    /// The focused match's first cell, which keeps it as the history drops its oldest rows.
     focused_at: Option<Mark>,
-    /// How tall the bar stood when last laid out.
     pub(crate) height: Option<f32>,
 }
 
 impl Finding {
-    /// What the bar's count reads: the focused match and how many there are.
     pub(crate) fn count(&self) -> String {
         match self.focused {
             Some(at) if !self.matches.is_empty() => format!("{}/{}", at + 1, self.matches.len()),
@@ -34,8 +30,6 @@ impl Finding {
     }
 }
 
-/// One open find bar as the view draws it: its terminal, its query and caret, Match case and
-/// the count.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Shown {
     id: String,
@@ -46,17 +40,13 @@ pub(crate) struct Shown {
     count: String,
 }
 
-/// Which way stepping through the matches goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Toward {
-    /// Toward the oldest match, as Enter steps.
     Older,
-    /// Toward the newest, as Shift+Enter steps.
     Newer,
 }
 
 impl Terminals {
-    /// Opens terminal `id`'s find bar with its last query selected, and finds it again.
     pub(crate) fn open_find(&mut self, id: &str, tx: &mut Tx) {
         if !self.panes.contains_key(id) {
             return;
@@ -71,21 +61,16 @@ impl Terminals {
         self.find_again(id, true);
     }
 
-    /// The find bar of terminal `id` while it is open.
     pub(crate) fn finding(&self, id: &str) -> Option<&Finding> {
         self.finds.get(id).filter(|f| f.open)
     }
 
-    /// How tall terminal `id`'s open find or filter bar stood when last laid out, without the
-    /// filter's results under it.
     pub(crate) fn bars_height(&self, id: &str) -> Option<f32> {
         self.finding(id)
             .and_then(|f| f.height)
             .or_else(|| self.filtering(id).and_then(|f| f.height))
     }
 
-    /// Terminal `id`'s open find or filter bar was laid out `height` tall: true when that
-    /// changed it.
     pub(crate) fn bars_laid_out(&mut self, id: &str, height: f32) -> bool {
         let stood = if let Some(finding) = self.finds.get_mut(id).filter(|f| f.open) {
             &mut finding.height
@@ -97,7 +82,6 @@ impl Terminals {
         stood.replace(height) != Some(height)
     }
 
-    /// What the open find bars show, for the view to tell when one changed.
     pub(crate) fn find_bars(&self) -> Vec<Shown> {
         let mut bars: Vec<Shown> = self
             .finds
@@ -116,12 +100,10 @@ impl Terminals {
         bars
     }
 
-    /// The text the find field of terminal `id` edits.
     pub(crate) fn find_query(&mut self, id: &str) -> &mut TextEdit {
         &mut self.finds.entry(id.to_owned()).or_default().query
     }
 
-    /// The query changed: the newest match is focused and shown.
     pub(crate) fn find_edited(&mut self, id: &str) {
         if let Some(finding) = self.finds.get_mut(id) {
             finding.focused = None;
@@ -130,7 +112,6 @@ impl Terminals {
         self.find_again(id, true);
     }
 
-    /// Match case turned on or off.
     pub(crate) fn toggle_find_case(&mut self, id: &str) {
         if let Some(finding) = self.finds.get_mut(id) {
             finding.case = !finding.case;
@@ -140,7 +121,6 @@ impl Terminals {
         self.find_again(id, true);
     }
 
-    /// Focuses the next match `toward` older or newer output, wrapping around, and shows it.
     pub(crate) fn step_find(&mut self, id: &str, toward: Toward) {
         let (Some(finding), Some(term)) = (self.finds.get_mut(id), self.panes.get_mut(id)) else {
             return;
@@ -159,8 +139,6 @@ impl Terminals {
         self.undrawn = true;
     }
 
-    /// Closes terminal `id`'s find bar, keeping its query, and gives typing back to the
-    /// terminal.
     pub(crate) fn close_find(&mut self, id: &str, tx: &mut Tx) {
         if let Some(finding) = self.finds.get_mut(id) {
             finding.open = false;
@@ -175,8 +153,6 @@ impl Terminals {
         tx.blur();
     }
 
-    /// Output reached the terminals: each open find bar finds its query again, keeping its
-    /// focused match where it still is. True when a count the bar shows changed.
     pub(super) fn refind(&mut self) -> bool {
         let open: Vec<String> = self
             .finds
@@ -193,8 +169,6 @@ impl Terminals {
         changed
     }
 
-    /// Finds terminal `id`'s query again. With `show` the focused match scrolls into view;
-    /// otherwise the view stays where the user left it.
     fn find_again(&mut self, id: &str, show_focused: bool) {
         let (Some(finding), Some(term)) = (self.finds.get_mut(id), self.panes.get_mut(id)) else {
             return;
@@ -223,7 +197,6 @@ impl Terminals {
         self.undrawn = true;
     }
 
-    /// The washes over the matches the view shows, the focused one stronger.
     pub(super) fn find_overlays(
         term: &mut Term,
         finding: Option<&Finding>,
@@ -261,7 +234,6 @@ impl Terminals {
     }
 }
 
-/// Focuses match `at`, marking its first cell.
 fn focus(finding: &mut Finding, vt: &mut Vt, at: Option<usize>) {
     finding.focused = at;
     finding.focused_at = at
@@ -269,12 +241,10 @@ fn focus(finding: &mut Finding, vt: &mut Vt, at: Option<usize>) {
         .and_then(|m| vt.mark(m.start_row, m.start_col));
 }
 
-/// The field key of terminal `id`'s find bar.
 pub(crate) fn find_field_key(id: &str) -> String {
     format!("terminal.{id}.find.field")
 }
 
-/// Each row a match covers, with the columns it covers there.
 fn spans(m: Found, cols: u16) -> impl Iterator<Item = (u32, (u16, u16))> {
     (m.start_row..=m.end_row).map(move |row| {
         let from = if row == m.start_row { m.start_col } else { 0 };
@@ -287,7 +257,6 @@ fn spans(m: Found, cols: u16) -> impl Iterator<Item = (u32, (u16, u16))> {
     })
 }
 
-/// The text a match covers, its wrapped rows joined.
 fn text_of(vt: &mut Vt, m: Found) -> String {
     let cols = vt.size().0;
     spans(m, cols)
@@ -295,7 +264,6 @@ fn text_of(vt: &mut Vt, m: Found) -> String {
         .collect()
 }
 
-/// Scrolls the view so the match's first row shows, unless it already does.
 fn show(term: &mut Term, m: Found) {
     let rows = u32::from(term.vt.size().1);
     let top = term.vt.view_top();

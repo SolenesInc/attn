@@ -17,7 +17,6 @@ use crate::desktop::usage;
 use crate::sidebar::model::AgentState;
 use attn_ui::system::DotSize;
 
-/// The open row's verb menu, beside its More button, for the shell's layers.
 pub(crate) fn row_menu(state: &State, t: &Tokens) -> Vec<El> {
     match state.window.ledger.tab {
         Tab::Sessions => {
@@ -43,8 +42,6 @@ pub(crate) fn row_menu(state: &State, t: &Tokens) -> Vec<El> {
     }
 }
 
-/// A row's verb menu, opened beside its More button: each verb runs on the row `row`, from its
-/// item or from its digit, and `close` forgets the open menu.
 pub(super) fn verb_menu<V: Clone + 'static>(
     row: &str,
     title: &str,
@@ -88,7 +85,6 @@ pub(super) fn verb_menu<V: Clone + 'static>(
     layer
 }
 
-/// The verb a bare digit 1 to 9 names, counted from zero.
 fn digit_index(ev: &KeyEvent) -> Option<usize> {
     let m = ev.mods;
     if m.cmd || m.ctrl || m.alt {
@@ -179,7 +175,6 @@ fn tabs(state: &State, t: &Tokens) -> El {
         }))
 }
 
-/// One of a few choices shown as buttons, the chosen one raised and read as pressed.
 pub(super) fn chosen(key: String, said: &'static str, on: bool, size: Size, t: &Tokens) -> El {
     El::from(
         Button::new(said)
@@ -191,7 +186,6 @@ pub(super) fn chosen(key: String, said: &'static str, on: bool, size: Size, t: &
     .a11y_value(if on { "pressed" } else { "" })
 }
 
-/// The query field, its chips after it.
 pub(super) fn query_field(
     edit: &rune::TextEdit,
     placeholder: &str,
@@ -283,7 +277,6 @@ fn toolbar(state: &State, t: &Tokens) -> El {
     toolbar_line(vec![scopes, field], chips.collect(), t)
 }
 
-/// A list's toolbar: its controls, then the chips of its query.
 pub(super) fn toolbar_line(controls: Vec<El>, chips: Vec<El>, _t: &Tokens) -> El {
     Stack::tight()
         .w_full()
@@ -377,7 +370,6 @@ fn list_row(state: &State, r: &Row<'_>, selected: bool, t: &Tokens) -> (ListRow,
     (row, under)
 }
 
-/// A verb on a row: a quiet compact button.
 pub(super) fn row_verb(key: String, said: impl Into<attn_ui::system::Said>, t: &Tokens) -> El {
     Button::new(said)
         .size(Size::Compact)
@@ -387,8 +379,6 @@ pub(super) fn row_verb(key: String, said: impl Into<attn_ui::system::Said>, t: &
         .into()
 }
 
-/// A row's meta line, its parts apart by dots and its directory in monospace, each drawn as
-/// written.
 fn meta_line(parts: Vec<(String, bool)>) -> Said {
     Said::parts(parts.into_iter().enumerate().flat_map(|(i, (part, path))| {
         let gap = (i > 0).then(|| Part::Text("  ·  ".to_owned()));
@@ -462,7 +452,6 @@ fn name_ids(state: &State, words: &str) -> String {
     query::name_ids(words, |id| label_of(state, id))
 }
 
-/// Why a refused reopen of `entry` left it closed.
 pub(crate) fn refused(state: &State, entry: &SessionLedgerEntry) -> Option<String> {
     let ledger = &state.window.ledger;
     let Some(Note::Refused(said)) = ledger.note(entry) else {
@@ -653,14 +642,12 @@ fn inspector(state: &State, selected: Option<&Row<'_>>, t: &Tokens) -> El {
     shown.build(t)
 }
 
-/// The inspector while no row is chosen.
 pub(super) fn nothing_selected(hint: &str, t: &Tokens) -> El {
     Inspector::new("ledger.inspector", "Nothing selected")
         .push(aside(hint.to_owned(), t))
         .build(t)
 }
 
-/// What the chosen row is, under its name: its mark, then its words.
 pub(super) fn kicker_line(g: Glyph, said: &str, t: &Tokens) -> El {
     Inline::tight()
         .key("ledger.inspector.kicker")
@@ -668,15 +655,12 @@ pub(super) fn kicker_line(g: Glyph, said: &str, t: &Tokens) -> El {
         .child(words(said.to_owned(), Type::Small, t.text_tertiary).wrap())
 }
 
-/// A value with an aside after it in quieter text, as a date and its age.
 pub(super) fn value_with(said: &str, after: &str, t: &Tokens) -> El {
     Inline::loose()
         .child(value(said.to_owned(), t))
         .child(aside(after.to_owned(), t))
 }
 
-/// A link to something the chosen row names, such as its seed: its words in the link ink, on
-/// the line of the words around it.
 pub(super) fn link(
     key: &str,
     said: &str,
@@ -695,7 +679,6 @@ pub(super) fn link(
     .into()
 }
 
-/// A verb in the inspector, at its own width.
 pub(super) fn verb_button(
     key: &str,
     said: impl Into<attn_ui::system::Said>,
@@ -712,8 +695,6 @@ pub(super) fn verb_button(
     .self_start()
 }
 
-/// What a session spent: the header's badge, then the whole count beside a price; the whole
-/// count alone while the measurement is incomplete.
 fn usage_field(u: &attn_protocol::SessionUsage, t: &Tokens) -> Vec<El> {
     let tokens = format!("{} tokens", usage::grouped(u.total_tokens));
     if !usage::measured(u) {
@@ -880,12 +861,10 @@ fn session_counts(state: &State, rows: &[Row<'_>], t: &Tokens) -> Vec<El> {
         .collect()
 }
 
-/// Words of the status line.
 pub(super) fn status_text(said: String, ink: rune::Color) -> El {
     words(said, Type::Mono, ink).single_line()
 }
 
-/// A press in the status line.
 pub(super) fn status_link(key: &str, said: String, t: &Tokens) -> El {
     Button::new(said)
         .size(Size::Compact)
@@ -950,7 +929,6 @@ fn open_menu(state: &mut State, id: &str) {
     ledger.menu = Some(id.to_owned());
 }
 
-/// The keys of the open list, outside the query field.
 fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let m = ev.mods;
     if ev.key == Key::Escape {
@@ -1014,7 +992,6 @@ fn tab_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// Escape backs out one layer: the keys legend, then the list.
 fn escape(state: &mut State, tx: &mut Tx) {
     let backed_out = match state.window.ledger.tab {
         Tab::Conversations => conversations::back_out(state),
@@ -1032,7 +1009,6 @@ fn escape(state: &mut State, tx: &mut Tx) {
     super::close(state, tx);
 }
 
-/// The query field's own Escape: it clears the text, then hands the keyboard back to the rows.
 fn query_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key != Key::Escape {
         return false;
@@ -1047,7 +1023,6 @@ fn query_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// A button that shows its key beside its word.
 fn keyed(key: &str, said: &'static str, cap: &'static str, look: Look, t: &Tokens) -> El {
     El::from(
         Button::new(said)
@@ -1063,7 +1038,6 @@ fn keyed(key: &str, said: &'static str, cap: &'static str, look: Look, t: &Token
 /// The longest token that keeps its whole chip: a date bound such as `from:2026-09-01` is 15.
 const SHORT_TOKEN: usize = 16;
 
-/// A path the user copies with y or with the copy button beside it, marked once copied.
 pub(super) fn copy_path(
     key: &str,
     path: &str,

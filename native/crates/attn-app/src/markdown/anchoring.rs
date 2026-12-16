@@ -1,9 +1,3 @@
-//! Where a mark sits in a markdown document, as the daemon stores it: the deepest block that
-//! holds the passage, the passage as rendered with up to 32 characters on either side, and
-//! offsets into the block's rendered text, all in UTF-16 units.
-//! When the document changed, a mark finds its passage again by its words and what surrounds
-//! them, and is saved where it was found.
-
 use attn_protocol::MarkdownAnnotationAnchor;
 
 const CONTEXT: usize = 32;
@@ -11,7 +5,6 @@ const CONFIDENCE: f64 = 0.5;
 /// A near tie is two copies the context cannot tell apart; painting either would be a guess.
 const AMBIGUITY_MARGIN: f64 = 0.05;
 
-/// One block's rendered text: a top-level block, or a list item at any depth.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Block {
     pub(crate) id: String,
@@ -22,14 +15,12 @@ pub(crate) struct Block {
     pub(crate) start_in_parent: usize,
 }
 
-/// A document's blocks with the hash of the source they were read from.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Blocks {
     pub(crate) blocks: Vec<Block>,
     pub(crate) hash: String,
 }
 
-/// A passage found: block `block`, UTF-16 units `start..end` of its text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Found {
     pub(crate) block: usize,
@@ -39,15 +30,11 @@ pub(crate) struct Found {
 
 #[derive(Clone, Debug)]
 pub(crate) enum Resolved {
-    /// The anchor holds as saved.
     Exact(Found),
-    /// Found elsewhere: `anchor` is where, to save in place of the old one.
     Moved(Found, Box<MarkdownAnnotationAnchor>),
-    /// Not found, or found in places the context cannot choose between.
     Orphan,
 }
 
-/// The FNV-1a hash of `source`'s UTF-16 units, as 8 hex digits.
 pub(crate) fn content_hash(source: &str) -> String {
     let mut hash: u32 = 0x811c_9dc5;
     for unit in source.encode_utf16() {
@@ -60,9 +47,6 @@ pub(crate) fn content_hash(source: &str) -> String {
 }
 
 impl Blocks {
-    /// The anchor of units `start..end` of block `block`'s text, taken by the deepest block
-    /// inside it that holds them all. None when that range is empty, out of the text or only
-    /// whitespace.
     pub(crate) fn anchor(
         &self,
         block: usize,
@@ -92,7 +76,6 @@ impl Blocks {
         })
     }
 
-    /// Where `anchor`'s passage is in this document.
     pub(crate) fn resolve(&self, anchor: &MarkdownAnnotationAnchor) -> Resolved {
         let exact = units(&anchor.exact);
         if anchor.content_hash == self.hash
@@ -147,7 +130,6 @@ impl Blocks {
         self.owners(raw)
     }
 
-    /// Candidates where `exact` matches with each run of whitespace read as one space.
     fn spaced_candidates(&self, exact: &[u16]) -> Vec<Found> {
         let (needle, _) = collapsed(exact);
         if needle.iter().all(|&u| is_space(u)) {
@@ -172,7 +154,6 @@ impl Blocks {
         self.owners(raw)
     }
 
-    /// Each candidate moved to the deepest block that holds it, once.
     fn owners(&self, raw: impl Iterator<Item = Found>) -> Vec<Found> {
         let mut out: Vec<Found> = Vec::new();
         for found in raw {
@@ -187,7 +168,6 @@ impl Blocks {
         out
     }
 
-    /// Units `start..end` of block `block`, in the deepest block inside it that holds them.
     fn owner(&self, mut block: usize, mut start: usize, mut end: usize) -> Found {
         while let Some(child) = self.blocks.iter().position(|c| {
             c.parent == Some(block)
@@ -202,8 +182,6 @@ impl Blocks {
     }
 }
 
-/// The one candidate the context points to: the only one, or one that scores clearly above
-/// the rest. None for a near tie.
 fn pick(
     blocks: &[Block],
     candidates: Vec<Found>,
@@ -253,7 +231,6 @@ fn levenshtein(a: &[u16], b: &[u16]) -> usize {
     prev[b.len()]
 }
 
-/// Every start of `needle` in `haystack`, overlapping ones included.
 fn occurrences(haystack: &[u16], needle: &[u16]) -> Vec<usize> {
     if needle.is_empty() || needle.len() > haystack.len() {
         return Vec::new();
@@ -266,8 +243,6 @@ fn occurrences(haystack: &[u16], needle: &[u16]) -> Vec<usize> {
         .collect()
 }
 
-/// `text` with each run of whitespace one space, and where each of its units came from, with
-/// the end of `text` last.
 fn collapsed(text: &[u16]) -> (Vec<u16>, Vec<usize>) {
     let (mut out, mut map) = (
         Vec::with_capacity(text.len()),

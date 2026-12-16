@@ -1,7 +1,3 @@
-//! What the window knows of the account of each harness that runs in a chat, on each machine,
-//! from the daemon's last answers, and the setup running for each. The model picker and
-//! Settings → Chat draw each harness's setup from it.
-
 use std::collections::{HashMap, HashSet};
 
 use attn_protocol::{
@@ -15,8 +11,6 @@ use crate::State;
 use crate::held_shell::{self, Owner};
 use crate::requests::Answer;
 
-/// A harness's chat adapter on one machine, whose one account it signs in to: `host` is empty for
-/// the home.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Harness {
     pub(crate) host: String,
@@ -36,25 +30,14 @@ impl Harness {
 pub(crate) struct Accounts {
     listed: HashMap<Harness, ChatProvider>,
     listing: HashSet<Harness>,
-    /// The harnesses whose listing the daemon refused, with how many times their machine's
-    /// reach had changed when asked; asked again once it changes again.
     refused: HashMap<Harness, u64>,
-    /// The reach of each machine asked for its accounts, as last seen, with how many times it
-    /// changed since.
     reaches: HashMap<String, (Reach, u64)>,
     signing: HashMap<Harness, Signing>,
-    /// The harnesses whose running sign-in is a sign-out the person runs in a terminal.
     signing_out: HashSet<Harness>,
-    /// The sign-ins a model picker outside any chat started: they run until they end or the
-    /// person cancels them.
     kept: HashSet<Harness>,
     installs: HashMap<Harness, Install>,
-    /// The last end row that said each chat's harness signed it out, by session.
     signed_out: HashMap<String, String>,
-    /// What failed of each harness's last sign-out or remove, and why, until the next action on
-    /// it.
     failed: HashMap<Harness, String>,
-    /// Counts each change to what the setups show.
     pub(crate) revision: u64,
 }
 
@@ -66,25 +49,18 @@ enum Signing {
 }
 
 enum Install {
-    /// Running until its own answer ends it; `refused` says why the home refused the last
-    /// Cancel.
-    Running {
-        refused: Option<String>,
-    },
+    Running { refused: Option<String> },
     Failed(String),
 }
 
-/// The step a harness's setup stands at; none while the harness is ready or not listed yet.
 pub(crate) enum Card<'a> {
     SignedOut,
     Starting,
-    /// The sign-in runs `command` in a shell on the harness's machine.
     Shell {
         command: &'a [String],
     },
     Checking,
     Failed(&'a str),
-    /// The harness's program is not on the machine; `can_install` when attn can download it.
     NotInstalled {
         can_install: bool,
         message: Option<&'a str>,
@@ -96,19 +72,16 @@ pub(crate) enum Card<'a> {
 }
 
 impl Accounts {
-    /// The account `harness` answered last, once it answered.
     pub(crate) fn listed(&self, harness: &Harness) -> Option<&ChatProvider> {
         self.listed.get(harness)
     }
 
-    /// The harnesses whose sign-in runs its command in a shell now.
     pub(crate) fn in_shells(&self) -> impl Iterator<Item = &Harness> {
         (self.signing.iter())
             .filter(|(_, signing)| matches!(signing, Signing::Waiting(_)))
             .map(|(harness, _)| harness)
     }
 
-    /// The hashes of the marks of every harness listed.
     pub(crate) fn logos(&self) -> impl Iterator<Item = &str> {
         (self.listed.values()).filter_map(|p| p.logo.as_deref())
     }
@@ -143,13 +116,10 @@ impl Accounts {
         }
     }
 
-    /// What failed of the last sign-out or remove of `harness`, and why.
     pub(crate) fn failure(&self, harness: &Harness) -> Option<&str> {
         self.failed.get(harness).map(String::as_str)
     }
 
-    /// Whether the install of `harness` updates a program it runs, which its chats keep using
-    /// meanwhile, rather than fetching a missing one.
     pub(crate) fn updating(&self, harness: &Harness) -> bool {
         self.installs.contains_key(harness)
             && self
@@ -157,12 +127,10 @@ impl Accounts {
                 .is_some_and(|listed| listed.status != "not_installed")
     }
 
-    /// Whether the sign-in running for `harness` signs it out.
     pub(crate) fn signing_out(&self, harness: &Harness) -> bool {
         self.signing_out.contains(harness)
     }
 
-    /// What `harness` is called, as its account names it once answered.
     pub(crate) fn name<'a>(&'a self, harness: &'a Harness) -> &'a str {
         self.listed(harness)
             .map_or(harness.agent.as_str(), |listed| listed.name.as_str())
@@ -174,8 +142,6 @@ impl Accounts {
         self.kept.remove(harness);
     }
 
-    /// Takes `harness` as ready once its sign-in succeeded, until the listing read again says
-    /// how it stands.
     fn ready(&mut self, harness: &Harness, account: Option<String>) {
         if let Some(listed) = self.listed.get_mut(harness) {
             listed.status = "ready".into();
@@ -196,8 +162,6 @@ fn accounts(state: &mut State) -> &mut Accounts {
     &mut state.window.accounts
 }
 
-/// The harness of the chat of `session` on the chat's machine, once the chat says the model it
-/// runs on.
 pub(crate) fn of_chat(facts: &attn_client::Facts, session: &str) -> Option<Harness> {
     let chat = facts.chats.get(session)?;
     let named = chat.state()?.get("model")?.get("harness")?.as_str()?;
@@ -208,14 +172,11 @@ pub(crate) fn of_chat(facts: &attn_client::Facts, session: &str) -> Option<Harne
     })
 }
 
-/// Whether the chat of `session` waits on its harness's setup before it takes words.
 pub(crate) fn waits(state: &State, session: &str) -> bool {
     of_chat(&state.facts, session)
         .is_some_and(|harness| state.window.accounts.card(&harness).is_some())
 }
 
-/// The setup's next step for `harness`, as its main button or Return takes it: signing in, or
-/// downloading the harness's program.
 pub(crate) fn act(state: &mut State, harness: Harness, tx: &mut Tx) {
     match state.window.accounts.card(&harness) {
         Some(Card::SignedOut | Card::Failed(_)) => sign_in(state, harness, tx),
@@ -229,7 +190,6 @@ pub(crate) fn act(state: &mut State, harness: Harness, tx: &mut Tx) {
     }
 }
 
-/// Stops what the setup of `harness` runs: its sign-in and shell, or its download.
 pub(crate) fn stop(state: &mut State, harness: &Harness, tx: &mut Tx) {
     match state.window.accounts.card(harness) {
         Some(Card::Starting | Card::Shell { .. }) => cancel(state, harness, tx),
@@ -238,8 +198,6 @@ pub(crate) fn stop(state: &mut State, harness: &Harness, tx: &mut Tx) {
     }
 }
 
-/// Whether the app is connected, and how the outpost `host` names is reached: what a refused
-/// listing waits to change.
 pub(crate) type Reach = (bool, Option<String>);
 
 pub(crate) fn reach(facts: &attn_client::Facts, host: &str) -> Reach {
@@ -251,7 +209,6 @@ pub(crate) fn reach(facts: &attn_client::Facts, host: &str) -> Reach {
 }
 
 impl Accounts {
-    /// How many times the reach of `host` changed since this window first asked it.
     fn reach_changes(&mut self, facts: &attn_client::Facts, host: &str) -> u64 {
         let now = reach(facts, host);
         let (seen, changes) = (self.reaches.entry(host.to_owned())).or_insert((now.clone(), 0));
@@ -263,8 +220,6 @@ impl Accounts {
     }
 }
 
-/// Forgets the refused listings whose machine's reach changed since they were asked, even when
-/// it changed back, so they are asked again.
 pub(crate) fn forget_refusals(state: &mut State) {
     let facts = &state.facts;
     let accounts = &mut state.window.accounts;
@@ -280,7 +235,6 @@ pub(crate) fn forget_refusals(state: &mut State) {
     });
 }
 
-/// Asks `harness` for its account once at a time; `refresh` reads it again.
 pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
     if state.facts.connection != attn_client::Connection::Connected
         || !refresh && state.window.accounts.refused.contains_key(&harness)
@@ -339,9 +293,6 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
     );
 }
 
-/// Signs `harness` out on its machine, or starts the sign-out the person runs in its sign-in
-/// shell; the answer gives the account as it is after, or says why the home refused, which the
-/// harness's row then shows.
 pub(crate) fn sign_out(state: &mut State, harness: Harness, tx: &mut Tx) {
     let message = ChatSignOutMessage {
         request_id: state.next_request_id(),
@@ -359,8 +310,6 @@ pub(crate) fn sign_out(state: &mut State, harness: Harness, tx: &mut Tx) {
     );
 }
 
-/// Deletes the program of `harness` that attn downloaded onto its machine; the answer gives the
-/// account as it is after, or says why the home refused.
 pub(crate) fn remove(state: &mut State, harness: Harness, tx: &mut Tx) {
     let message = ChatRemoveMessage {
         request_id: state.next_request_id(),
@@ -378,9 +327,6 @@ pub(crate) fn remove(state: &mut State, harness: Harness, tx: &mut Tx) {
     );
 }
 
-/// Asks `message` of the home for `harness`, which answers with its account: a
-/// refusal says on the harness's row that `action` failed, and a sign-out to run in a terminal
-/// runs in the harness's sign-in shell.
 fn ask_account(
     state: &mut State,
     harness: Harness,
@@ -423,8 +369,6 @@ fn ask_account(
     );
 }
 
-/// The sign-in or sign-out of `harness` waits on `sign_in`'s command, which its sign-in shell
-/// runs.
 fn wait_in_shell(state: &mut State, harness: Harness, sign_in: ChatSignIn, tx: &mut Tx) {
     let command = (sign_in.command.as_ref()).map(|command| typed(command, sign_in.env.as_ref()));
     (accounts(state).signing).insert(harness.clone(), Signing::Waiting(sign_in));
@@ -436,8 +380,6 @@ fn wait_in_shell(state: &mut State, harness: Harness, sign_in: ChatSignIn, tx: &
     }
 }
 
-/// Downloads the program of `harness` onto its machine; the answer comes once the install
-/// ended, with the harness as it is after.
 pub(crate) fn install(state: &mut State, harness: Harness, tx: &mut Tx) {
     let message = ChatInstallMessage {
         request_id: state.next_request_id(),
@@ -484,8 +426,6 @@ pub(crate) fn install(state: &mut State, harness: Harness, tx: &mut Tx) {
     );
 }
 
-/// Asks the home to cancel the install of `harness`, which ends once the install answers; a
-/// refused cancel says why on the card.
 pub(crate) fn cancel_install(state: &mut State, harness: Harness, tx: &mut Tx) {
     let message = ChatInstallMessage {
         request_id: state.next_request_id(),
@@ -510,8 +450,6 @@ pub(crate) fn cancel_install(state: &mut State, harness: Harness, tx: &mut Tx) {
     );
 }
 
-/// Asks, once, the account of each chat's harness shown; asks again those whose chat a sign-out
-/// ended; ends the sign-in shells of accounts that read ready.
 pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
     forget_refusals(state);
     for session in shown {
@@ -551,10 +489,6 @@ pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
     end_unasked(state, tx);
 }
 
-/// A sign-in that neither a chat on the window's desktops nor the model picker's setup asks for
-/// any more, as when its tile closed, ends while Settings → Chat does not show it: a waiting
-/// flow holds the harness's sign-in server until it is cancelled. A sign-in a picker outside
-/// any chat started runs on.
 pub(crate) fn end_unasked(state: &mut State, tx: &mut Tx) {
     if state.facts.connection != attn_client::Connection::Connected
         || crate::settings::chat::open(state)
@@ -584,7 +518,6 @@ pub(crate) fn end_unasked(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The chat's last row, when it is an end row that says its harness signed the chat out.
 fn signed_out_row(state: &State, session: &str) -> Option<String> {
     let row = state.facts.chats.get(session)?.rows().next_back()?;
     let value = row.value();
@@ -606,7 +539,6 @@ fn follow_ready(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// Starts signing in to `harness`, or picks up the sign-in already running for it.
 pub(crate) fn sign_in(state: &mut State, harness: Harness, tx: &mut Tx) {
     accounts(state).end_sign_in(&harness);
     accounts(state).failed.remove(&harness);
@@ -631,7 +563,6 @@ pub(crate) fn sign_in(state: &mut State, harness: Harness, tx: &mut Tx) {
     );
 }
 
-/// What the sign-in of `harness` stands at, as the daemon answered.
 fn signed(state: &mut State, harness: Harness, answer: Answer, tx: &mut Tx) {
     if !state.window.accounts.signing.contains_key(&harness) {
         return;
@@ -712,8 +643,6 @@ fn open_shell(state: &mut State, harness: &Harness, command: String, tx: &mut Tx
     held_shell::open(state, harness.shell(), spawn, tx);
 }
 
-/// The line the sign-in shell types: the command with its environment, each word quoted for a
-/// POSIX shell.
 fn typed(command: &[String], env: Option<&std::collections::BTreeMap<String, String>>) -> String {
     let assignments = (env.into_iter().flatten())
         .map(|(name, value)| format!("{name}={}", crate::held_shell::quoted(value)));
@@ -721,7 +650,6 @@ fn typed(command: &[String], env: Option<&std::collections::BTreeMap<String, Str
     assignments.chain(words).collect::<Vec<_>>().join(" ")
 }
 
-/// How the app answers a sign-in that waits.
 enum Reply {
     Exited(bool),
     Cancel,
@@ -754,7 +682,6 @@ fn answer(state: &mut State, harness: &Harness, reply: Reply, tx: &mut Tx) {
     );
 }
 
-/// The sign-in shell of `harness` ran its command: its exit answers the sign-in.
 pub(crate) fn shell_exited(state: &mut State, harness: Harness, exit: Option<i32>, tx: &mut Tx) {
     let waiting = (accounts(state).signing.iter())
         .any(|(p, s)| *p == harness && matches!(s, Signing::Waiting(_)));
@@ -772,7 +699,6 @@ pub(crate) fn shell_exited(state: &mut State, harness: Harness, exit: Option<i32
     held_shell::close(state, |owner| *owner == harness.shell(), tx);
 }
 
-/// Cancels the sign-in of `harness` and ends its shell; the setup shows the harness as it was.
 pub(crate) fn cancel(state: &mut State, harness: &Harness, tx: &mut Tx) {
     answer(state, harness, Reply::Cancel, tx);
     accounts(state).end_sign_in(harness);

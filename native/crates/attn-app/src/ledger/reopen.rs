@@ -1,5 +1,3 @@
-//! Asking the daemon to reopen a closed session, and what it answers.
-
 use attn_protocol::{SessionReopenMessage, SessionReopenResultMessage};
 use rune::Tx;
 
@@ -7,19 +5,14 @@ use super::answer_error;
 use super::query::{self, Verdict};
 use crate::State;
 
-/// What came of asking to reopen a closed session.
 pub(crate) enum Reopened {
-    /// The session is on a desktop, where its agent can be opened.
     Shown(String),
-    /// It stays closed, with why and what the daemon would take instead.
     Refused {
         why: String,
         verdict: Option<Verdict>,
     },
 }
 
-/// Asks to reopen `session` with `action`, then gives `done` what came of it. A failed reopen of
-/// a session a desktop already holds says why in a notification and counts as shown.
 pub(crate) fn ask(
     state: &mut State,
     session: String,

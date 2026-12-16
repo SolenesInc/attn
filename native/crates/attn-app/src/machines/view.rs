@@ -1,6 +1,3 @@
-//! The Machines tile, the title bar's Machines button and its card, and the health tag Settings →
-//! Machines shows.
-
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Inline, List, Notice, Popover, Reader, Room, Stack};
 use attn_ui::system::{
@@ -40,7 +37,6 @@ fn tone(health: &Health) -> Tone {
     }
 }
 
-/// A machine's health as Settings → Machines tags its row.
 pub(crate) fn health_tag(key: String, card: &Card, t: &Tokens) -> El {
     El::from(tag(
         key,
@@ -55,9 +51,6 @@ pub(crate) fn health_tag(key: String, card: &Card, t: &Tokens) -> El {
 const BUTTON: &str = "titlebar.machines";
 const BUTTON_SLOT: &str = "titlebar.machines.slot";
 const CARD: &str = "titlebar.machines.card";
-/// The title bar's Machines button: a bar for each machine, a dim bar while it is ok and its
-/// health's ink while it is not, that opens the Machines tile. One dim bar before the first
-/// answer, and nothing while machine health is off.
 pub(crate) fn button(state: &State, t: &Tokens) -> Option<El> {
     if !super::enabled(&state.facts) {
         return None;
@@ -96,7 +89,6 @@ pub(crate) fn button(state: &State, t: &Tokens) -> Option<El> {
     Some(crate::shell::title_bar_slot(BUTTON_SLOT, button))
 }
 
-/// What the Machines button says: each machine that is not ok with its health, worst first.
 fn said(cards: &[Card]) -> String {
     let troubled = super::troubled(cards);
     if cards.is_empty() {
@@ -112,8 +104,6 @@ fn said(cards: &[Card]) -> String {
     format!("Machines: {}", named.join(", "))
 }
 
-/// The card under the Machines button while the pointer is over it or it holds the keyboard:
-/// each machine that is not ok with its health, worst first, or that all are ok.
 pub(crate) fn card(state: &State, t: &Tokens) -> Option<El> {
     if !card_open(state) {
         return None;
@@ -154,13 +144,11 @@ pub(crate) fn card(state: &State, t: &Tokens) -> Option<El> {
     )
 }
 
-/// Whether the Machines button's card shows, so the tiles under it know they are covered.
 pub(crate) fn card_open(state: &State) -> bool {
     let machines = &state.window.machines;
     (machines.hovered || machines.focused) && super::enabled(&state.facts)
 }
 
-/// The labels of the tile's chords, as the user's keymap binds them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct Keys {
     kill: String,
@@ -243,8 +231,6 @@ pub(crate) fn route_key(routing: &str) -> String {
     format!("{ROUTE}.{}", routing.to_lowercase())
 }
 
-/// Where new delegations go, one choice among here, auto, each machine and each group, and the
-/// agents that route theirs elsewhere.
 fn route(facts: &attn_client::Facts, keys: &Keys, t: &Tokens) -> Vec<Block> {
     let choices = crate::routing::choices(facts);
     let global = crate::routing::global(facts);
@@ -317,8 +303,6 @@ const MACHINE_METER: f32 = 44.0;
 const GAUGE_VALUE: f32 = 52.0;
 const AGENTS_COLUMN: f32 = 44.0;
 
-/// Each machine on a row that reads at a glance: its health, how busy its cores are, how much
-/// memory it has left, and its agents. The chosen machine's row unfolds the rest of its vitals.
 fn machine_list(machines: &Machines, chosen: Option<&str>, t: &Tokens) -> Block {
     let mut list = List::new("machines.cards", "Machines")
         .listbox()
@@ -413,7 +397,6 @@ fn machine_row(card: &Card, picked: bool, t: &Tokens) -> El {
         .build(t)
 }
 
-/// How busy a machine's cores are and how full its memory is, each a share of the whole.
 fn shares(vitals: &Vitals) -> (f64, f64) {
     let share = |part: f64, whole: f64| {
         if whole > 0.0 {
@@ -431,7 +414,6 @@ fn shares(vitals: &Vitals) -> (f64, f64) {
     )
 }
 
-/// A share as a short meter, then `said` in the meter's ink while it stands out.
 fn gauge(share: f64, ink: Color, said: String, t: &Tokens) -> El {
     let value = if ink == t.text_tertiary {
         t.text_secondary
@@ -447,8 +429,6 @@ fn gauge(share: f64, ink: Color, said: String, t: &Tokens) -> El {
         .child(number(said, GAUGE_VALUE, value))
 }
 
-/// What the chosen machine's row unfolds: why it is not ok, its recent CPU, its disk, its agents
-/// at work, how the home reaches it, and its system.
 fn vitals(card: &Card, t: &Tokens) -> El {
     let health = ink(&card.health, t);
     let mut said: Vec<El> = Vec::new();
@@ -519,7 +499,6 @@ const IDLE_CORES: f64 = 0.05;
 const HOT_CORES: f64 = 0.95;
 const HOT_MEMORY: i64 = 1_000_000_000;
 
-/// What the process table reads to name each group's agent.
 struct Owners<'a> {
     facts: &'a attn_client::Facts,
     logos: &'a crate::harness::logo::Logos,
@@ -535,9 +514,6 @@ impl Owners<'_> {
     }
 }
 
-/// The chosen machine's processes under its vitals: the filter and the sort, the columns, then
-/// each owner's group with its totals and its processes. The picked row unfolds what it holds
-/// that the row leaves out, and what acts on it.
 fn table(
     machines: &Machines,
     card: &Card,
@@ -655,7 +631,6 @@ fn table(
     blocks
 }
 
-/// A line of the table that is not a row, its words where the rows' words start.
 fn beside_rows(key: String, said: El, t: &Tokens) -> El {
     ListRow::new(key, String::new())
         .compact()
@@ -666,7 +641,6 @@ fn beside_rows(key: String, said: El, t: &Tokens) -> El {
         .build(t)
 }
 
-/// The table's column heads over the rows' numbers, the sorted one marked.
 fn columns(sort: Sort, t: &Tokens) -> El {
     let head = |said: &str, sorted: bool, width: f32| {
         let said = if sorted {
@@ -751,7 +725,6 @@ fn group_row(group: &Group, picked: bool, owners: &Owners<'_>, t: &Tokens) -> El
     row.build(t)
 }
 
-/// The name of the agent that delegated \`session\`, when one did.
 fn dispatcher(session: &Session, owners: &Owners<'_>) -> Option<String> {
     let id = session.dispatcher_session_id.as_deref()?;
     owners
@@ -818,8 +791,6 @@ fn process_row(process: &Process, picked: bool, mark: Option<&Mark_>, t: &Tokens
     .build(t)
 }
 
-/// What a picked process holds that its row leaves out: its whole command line, its pid, user and
-/// age, each one selectable, and Stop, which turns to Force kill once TERM went out.
 fn process_details(
     process: &Process,
     group: &Group,
@@ -894,8 +865,6 @@ fn process_details(
     )
 }
 
-/// What a picked agent's group holds about its agent: its harness and state, its role and who
-/// delegated it, its seed and folder.
 fn agent_details(id: &str, owners: &Owners<'_>, t: &Tokens) -> El {
     let key = format!("{}.details", Pick::Group(format!("session-{id}")).row_key());
     let Some(session) = owners.session(id) else {
@@ -963,7 +932,6 @@ fn agent_details(id: &str, owners: &Owners<'_>, t: &Tokens) -> El {
     )
 }
 
-/// `parts` on one wrapping line, a quiet dot between each two.
 fn dotted(parts: Vec<El>, t: &Tokens) -> El {
     let mut line = Inline::tight().w_full();
     let count = parts.len();
@@ -976,7 +944,6 @@ fn dotted(parts: Vec<El>, t: &Tokens) -> El {
     line
 }
 
-/// The room a picked row unfolds into, its words under the row's.
 fn details(key: String, shown: El, t: &Tokens) -> El {
     beside_rows(
         key,
@@ -999,7 +966,6 @@ fn go_to(name: &str, key: &str, t: &Tokens) -> El {
     )
 }
 
-/// What a signalled row says in place of its command: the machine's words when it refused.
 fn signalled(mark: &Mark_, name: &str, t: &Tokens) -> (String, Color) {
     match (&mark.refused, mark.sent) {
         (Some(why), _) => (why.clone(), t.error),
@@ -1032,7 +998,6 @@ fn memory_ink(value: Option<i64>, t: &Tokens) -> Color {
     }
 }
 
-/// Busy cores, or a dash where the machine could not read them.
 fn busy(value: Option<f64>) -> String {
     value.map_or_else(|| "—".to_owned(), |cores| format!("{cores:.1}"))
 }

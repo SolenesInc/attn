@@ -1,9 +1,3 @@
-//! The screenshot tour: a fixed set of the app's screens, each drawn offscreen on the GPU in
-//! dark and in light, one PNG each. `scripts/native-screenshot-tour` runs it.
-//!
-//!     screenshot_tour shoot OUT [SCHEME]   SCHEME sets the color_scheme setting
-//!     screenshot_tour compare BASE AFTER DIFF
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::LazyLock;
@@ -54,7 +48,6 @@ const PROFILE: &str = "work";
 const DESKTOP: &str = "work/desktop_1";
 const SIZE: (f32, f32) = (1440.0, 900.0);
 
-/// A run's window and data: the tour's own, or the worst case a person meets.
 #[derive(Clone, Copy)]
 struct Mode {
     window: (f32, f32),
@@ -81,8 +74,6 @@ fn window() -> (f32, f32) {
     mode().window
 }
 
-/// The scripted daemon every scene starts from, sending the run's text size and, in a long
-/// run, each name and error at the longest a person meets.
 fn scripted() -> Daemon {
     let run = mode();
     if run.text == 1.0 && !run.long {
@@ -108,9 +99,6 @@ const LONG_ERROR: &str = "the app server exited with status 1 before it answered
      request, after loading a configuration it could not read from \
      ~/.config/attn/outposts/build-and-release-platform-tokyo-region-primary.toml";
 
-/// Each name, label, title, machine and branch in `value` made long, each repository and
-/// worktree path given a long last folder, and each error and message made a long sentence, the
-/// same way every time so the app and the scene agree on what it sent.
 fn lengthen(value: &mut Value) {
     match value {
         Value::Object(fields) => {
@@ -149,8 +137,6 @@ fn lengthen(value: &mut Value) {
     }
 }
 
-/// Runs one scene. A tour run stops at a scene that fails; a worst-case run records it and
-/// goes on, so one scene that cannot run at that size hides no other.
 fn scene(name: &str, run: impl FnOnce()) {
     let run = std::panic::AssertUnwindSafe(run);
     if mode().window == SIZE && mode().text == 1.0 && !mode().long {
@@ -340,8 +326,6 @@ fn document_tile(id: &str, path: &str) -> Value {
     })
 }
 
-/// Desktop 1 holds terminal `a` beside `tile`; desktops 2 and up each hold one agent in another
-/// state, so the sidebar shows every state.
 fn initial(dark: bool, tile: Value, seeds: Vec<Seed>) -> InitialStateMessage {
     let sessions: Vec<Session> = STATES
         .iter()
@@ -416,8 +400,6 @@ fn deliver_to(
     world.settle();
 }
 
-/// Every SGR color on terminal `a`: the 16 ANSI colors as backgrounds and foregrounds, bold,
-/// and the default colors.
 fn print_colors(world: &mut World) {
     let mut text = String::from("\x1b[H\x1b[2J$ attn colors\r\n");
     for base in [40, 100] {
@@ -437,12 +419,10 @@ fn print_colors(world: &mut World) {
     write(world, &text);
 }
 
-/// `text` as terminal `a`'s first output.
 fn write(world: &mut World, text: &str) {
     write_to(world, "r-a", text);
 }
 
-/// `text` as terminal `runtime`'s first output.
 fn write_to(world: &mut World, runtime: &str, text: &str) {
     let id = runtime.as_bytes();
     let mut frame = vec![0x01, id.len() as u8];
@@ -483,7 +463,6 @@ fn press(world: &mut World, action: Action) {
     world.gesture(|app| app.key(chord));
 }
 
-/// Dispatches `action` as a handler would, for an action with no chord of its own.
 fn run(world: &mut World, action: Action) {
     world.gesture(|app| {
         app.update(|state, tx| {
@@ -639,7 +618,6 @@ fn review() -> ReviewBundle {
     }
 }
 
-/// The daemon reads `totals.rs` whole for the file view.
 fn serve_totals(daemon: &Daemon) {
     daemon.on("review_file", |r: &Request| {
         let rows = vec![
@@ -730,8 +708,6 @@ thread_local! {
     static SCENE: std::cell::RefCell<String> = std::cell::RefCell::default();
 }
 
-/// Whether this run draws the screen `name`: every screen, or those `--only` names. Until its
-/// picture is saved, a failure names this one.
 fn drawing(name: &str) -> bool {
     let chosen = ONLY.with_borrow_mut(|only| {
         let mut chosen = only.is_empty();
@@ -749,7 +725,6 @@ fn drawing(name: &str) -> bool {
     chosen
 }
 
-/// Whether `name` matches `pattern`, where each `*` stands for any run of characters.
 fn glob(pattern: &str, name: &str) -> bool {
     let mut parts = pattern.split('*');
     let Some(mut rest) = name.strip_prefix(parts.next().unwrap_or_default()) else {
@@ -807,11 +782,6 @@ fn snap(world: &mut World, name: &str, dark: bool) {
     }
 }
 
-/// Each screen's accessibility tree as assistive technology reads it, one keyed node a line:
-/// key, role, name, value, description, states, level, the actions it answers, such as
-/// scrolling, and the key of its nearest keyed ancestor and the role and name of its nearest
-/// named one, so a node that leaves its item or its region shows, in `a11y/NAME.tsv`, for
-/// diffing two tours beyond what `reach` holds.
 fn record_a11y(name: &str, tree: &str) {
     let tree: Value = serde_json::from_str(tree).unwrap_or_else(|e| panic!("{name}: {e}"));
     let mut lines = Vec::new();
@@ -864,8 +834,6 @@ fn record_a11y(name: &str, tree: &str) {
         .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
 }
 
-/// Whether the element at `at` is a text field or inside one. A field's text scrolls under its
-/// caret and a completion draws inside it, both on purpose.
 fn in_field(elements: &[rune::ElementInfo], mut at: usize) -> bool {
     loop {
         if matches!(elements[at].role, "textbox" | "searchbox") {
@@ -878,13 +846,6 @@ fn in_field(elements: &[rune::ElementInfo], mut at: usize) -> bool {
     }
 }
 
-/// Text a clip cuts across its line, or whose glyphs run past its own box: what it says and how
-/// many points of its ink the clip hides or its box does not hold. Text that truncates fits its
-/// box and is never cut, text scrolled partly out of view is cut only top or bottom, and text a
-/// clip hides whole, its padding showing at most, is not drawn, so it is not cut. Text under a modal
-/// is left out, as it is judged where it is in front, and so is text in a field. Text inside a view
-/// that scrolls sideways is wider on purpose, and is left out: a scroll view with room to scroll
-/// sideways, which `sideways` lists by key and box, as accessibility offers it scrolling left.
 fn cut_text(elements: &[rune::ElementInfo], sideways: &[(String, [f32; 4])]) -> Vec<(String, f32)> {
     let is_sideways = |e: &rune::ElementInfo| {
         let near = |a: [f32; 4], b: [f32; 4]| (0..4).all(|i| (a[i] - b[i]).abs() < 0.5);
@@ -927,7 +888,6 @@ fn cut_text(elements: &[rune::ElementInfo], sideways: &[(String, [f32; 4])]) -> 
         .collect()
 }
 
-/// The scroll views of an accessibility tree with room to scroll sideways, by key and box.
 fn sideways_views(tree: &Value) -> Vec<(String, [f32; 4])> {
     let mut found = Vec::new();
     let mut stack = vec![tree];
@@ -948,8 +908,6 @@ fn sideways_views(tree: &Value) -> Vec<(String, [f32; 4])> {
     found
 }
 
-/// Each screen's cut text, beside its pictures in `clips.tsv`: one line a cut, and a screen
-/// with none still listed with a count of 0.
 fn record_cuts(name: &str, dark: bool, cut: &[(String, f32)]) {
     use std::io::Write;
     let appearance = if dark { "dark" } else { "light" };
@@ -972,11 +930,6 @@ fn record_cuts(name: &str, dark: bool, cut: &[(String, f32)]) {
     }
 }
 
-/// Pairs of texts drawn over one another: two texts whose visible boxes cross with nothing
-/// between them. An element that holds the later text but not the earlier, and fills or blurs
-/// what is behind it across where they cross, as a sheet, a popover or a panel does, hides the
-/// earlier one, so that pair is not listed. Text in a field, and a link's or a highlight's box,
-/// which lies over its own text, pair with nothing.
 fn overprinted_text(elements: &[rune::ElementInfo]) -> Vec<(String, String)> {
     let holders = |mut at: usize| {
         let mut up = vec![at];
@@ -1031,8 +984,6 @@ fn overprinted_text(elements: &[rune::ElementInfo]) -> Vec<(String, String)> {
     pairs
 }
 
-/// Each screen's overprinted text, beside its pictures in `overlaps.tsv`, as `clips.tsv` lists
-/// cut text: one line a pair, and a screen with none still listed with a count of 0.
 fn record_overprints(name: &str, dark: bool, pairs: &[(String, String)]) {
     use std::io::Write;
     let appearance = if dark { "dark" } else { "light" };
@@ -1055,8 +1006,6 @@ fn record_overprints(name: &str, dark: bool, pairs: &[(String, String)]) {
     }
 }
 
-/// What tests and scripts find a screen by: each Tab stop in order, then every other keyed
-/// element, each with its role and accessible name.
 fn reach_of(elements: &[rune::ElementInfo]) -> String {
     let line = |e: &rune::ElementInfo| {
         format!(
@@ -1076,7 +1025,6 @@ fn reach_of(elements: &[rune::ElementInfo]) -> String {
     format!("# tab stops\n{stops}# keyed\n{}", keyed.concat())
 }
 
-/// Each screen's Tab stops and keyed elements, in `reach/NAME.tsv`, for diffing two tours.
 fn record_reach(name: &str, reach: &str) {
     let dir = OUT.with_borrow(|out| out.join("reach"));
     std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
@@ -1084,7 +1032,6 @@ fn record_reach(name: &str, reach: &str) {
     std::fs::write(&path, reach).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
 }
 
-/// Each screen's layout nodes and draw instances, beside its pictures in `cost.tsv`.
 fn record_cost(name: &str, dark: bool, nodes: usize, instances: usize) {
     use std::io::Write;
     let appearance = if dark { "dark" } else { "light" };
@@ -1098,7 +1045,6 @@ fn record_cost(name: &str, dark: bool, nodes: usize, instances: usize) {
         .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
 }
 
-/// Draws a window with no terminals: the Quick Capture panel's.
 struct Interface;
 
 impl<S: 'static> Compositor<S> for Interface {
@@ -1222,9 +1168,6 @@ fn sidebar_crew_and_empty(dark: bool) {
     snap(&mut world, "sidebar-crew-and-empty", dark);
 }
 
-/// The crew pills with members' own icons: a drawing and an emoji in session, where the icon
-/// takes the harness logo's place in the state mark, the crew sun's default beside them, and a
-/// named icon on a start between sessions.
 fn sidebar_crew_icons(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     let day = |id: &str, member: &str, chief: bool, state: &str| Session {
@@ -1405,10 +1348,6 @@ fn sidebar_automations(dark: bool) {
     snap(&mut world, "sidebar-automations", dark);
 }
 
-/// An agent's header while a document tile is active: lit in its text colour, with its one
-/// seed's state in a pill and its open ask's chip, beside the document's header and controls;
-/// the agent's terminal draws a rounded box beside a square one. Hovered, the document's Focus
-/// pill deepens its tint.
 fn tile_headers(dark: bool, hovered: bool) {
     let mut state = tended_agent(dark);
     if let Some(desktop) = state.desktops.iter_mut().flatten().next() {
@@ -1434,9 +1373,6 @@ fn tile_headers(dark: bool, hovered: bool) {
     snap(&mut world, name, dark);
 }
 
-/// Agent `a` with the attention supervisor's chip on its tile: the reason for a turn the
-/// supervisor opened, or, when `finished`, the finished chip and the notice offering Reopen for
-/// an agent the supervisor closed.
 fn supervisor_chip(dark: bool, finished: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), Vec::new());
     let (verdict, label, reason) = if finished {
@@ -1485,8 +1421,6 @@ fn supervisor_chip(dark: bool, finished: bool) {
     snap(&mut world, name, dark);
 }
 
-/// Terminal `a` beside a browser tile: its address in the header's title, Reload, and the page
-/// area, which says where no engine runs pages.
 fn browser_tile(dark: bool) {
     let tile = json!({
         "type": "tile",
@@ -1501,7 +1435,6 @@ fn browser_tile(dark: bool) {
 
 const GB: i64 = 1_000_000_000;
 
-/// A machine as the home's `machines_read` answers it, busy on `busy` of `cores` cores.
 fn reading(
     id: &str,
     name: &str,
@@ -1586,15 +1519,11 @@ fn machines_unreachable() -> Vec<MachineReading> {
     machines
 }
 
-/// The Machines tile beside agent `a`, or alone in a window narrower than the tour's, after a
-/// minute of answers whose busy cores wander, so each card's sparkline has its history.
 fn machines_tile(dark: bool, name: &str, machines: Vec<MachineReading>, width: f32) {
     let mut world = machines_world(dark, machines, width);
     snap(&mut world, name, dark);
 }
 
-/// The Machines tile with "rust" typed in its filter and the build's first rustc sent TERM, as
-/// the user stops a build.
 fn machines_processes(dark: bool) {
     let mut world = machines_world(dark, machines_typical(), window().0);
     world.gesture(|app| app.click(Target::key("machines.filter")));
@@ -1616,7 +1545,6 @@ fn machines_processes(dark: bool) {
     snap(&mut world, "machines-processes", dark);
 }
 
-/// The Machines tile with the first group picked: what attn knows of the agent that started it.
 fn machines_processes_agent(dark: bool) {
     let mut world = machines_world(dark, machines_typical(), window().0);
     world.gesture(|app| app.click(Target::key("machines.filter")));
@@ -1629,8 +1557,6 @@ fn machines_processes_agent(dark: bool) {
     snap(&mut world, "machines-processes-agent", dark);
 }
 
-/// What the tour's machine lists while a build runs: the build's compilers under the agent that
-/// started it, attn, and a process of another user the machine cannot read.
 fn machine_processes() -> Value {
     let process = |pid: i64, command: &str, cpu: f64, memory: i64| {
         json!({
@@ -1699,8 +1625,6 @@ fn machine_processes() -> Value {
     })
 }
 
-/// The Machines tile of a home with two outposts and delegation routing on: the routing strip
-/// on linux, a group, with one agent routing its delegations elsewhere.
 fn machines_routing(dark: bool) {
     let mut world = machines_world_with(dark, machines_typical(), window().0, |state| {
         if let Some(settings) = state.settings.as_mut() {
@@ -1814,8 +1738,6 @@ fn machines_of(names: &[(&str, &str)]) -> Vec<MachineReading> {
         .collect()
 }
 
-/// The title bar's Machines button over `machines`, beside the window's own controls where this
-/// platform draws them. With `card`, the button holds the keyboard and its card shows.
 fn machines_button(dark: bool, name: &str, machines: Vec<MachineReading>, card: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     if let Some(settings) = state.settings.as_mut() {
@@ -1848,7 +1770,6 @@ fn machines_button(dark: bool, name: &str, machines: Vec<MachineReading>, card: 
 const MACOS_WINDOW_CONTROLS: f32 = 74.0;
 const LINUX_CAPTION_BUTTONS: f32 = 115.0;
 
-/// Settings → Machines with each row's health and why, as the home answers them.
 fn settings_machines_health(dark: bool) {
     let mut world = settings_world(
         dark,
@@ -1880,7 +1801,6 @@ fn settings_machines_health(dark: bool) {
     snap(&mut world, "settings-machines-health", dark);
 }
 
-/// Agent `a` active beside a document tile, marked in each tile focus style.
 fn tile_focus(dark: bool) {
     for style in FocusStyle::ALL {
         let mut world = start(scripted().state(tended_agent(dark)));
@@ -1893,7 +1813,6 @@ fn tile_focus(dark: bool) {
 
 const BOXES: &str = "╭───────╮ ┌───────┐\r\n│ round │ │ box   │\r\n╰───────╯ └───────┘\r\n";
 
-/// Agent `a` tends a growing seed and has an open ask, beside a document tile.
 fn tended_agent(dark: bool) -> InitialStateMessage {
     let tended = Seed {
         claimed: true,
@@ -1916,9 +1835,6 @@ fn tended_agent(dark: bool) -> InitialStateMessage {
     state
 }
 
-/// The title bar's shelf on a desktop wider than the window, as the audit's desktop: the
-/// waiting reviewer active beside a shell and a document, and two agents off screen; `hovered`,
-/// with the pointer on its frame, which shows the width control.
 fn shelf(dark: bool, hovered: bool) {
     let mut world = shelf_world(dark);
     if hovered {
@@ -1939,8 +1855,6 @@ fn shelf(dark: bool, hovered: bool) {
     );
 }
 
-/// The audit's desktop: the waiting reviewer active beside a shell and a document, and two
-/// agents off screen.
 fn shelf_world(dark: bool) -> World {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     let named = |id: &str, label: &str, agent: &str, status: &str| Session {
@@ -1979,8 +1893,6 @@ fn shelf_world(dark: bool) -> World {
     world
 }
 
-/// The shelf of [`shelf`] with the pointer resting on an entry, whose peek opens; with no shelf,
-/// the title bar that left it no room.
 fn shelf_peek(dark: bool) {
     let mut world = shelf_world(dark);
     world.resize((window().0.min(900.0), 600.0));
@@ -1998,9 +1910,6 @@ fn shelf_peek(dark: bool) {
     snap(&mut world, "shelf-peek", dark);
 }
 
-/// The shelf of a row with two stacks, the second member of the second one in use between a
-/// terminal, an approval and a document, beside a document and before an agent off screen; and
-/// in a window too narrow for it, where the ends fold into counts.
 fn shelf_stack(dark: bool) {
     let role = |builtin: &str| {
         Some(attn_protocol::SessionDelegationRole {
@@ -2062,15 +1971,12 @@ fn shelf_stack(dark: bool) {
     snap(&mut world, "shelf-folded", dark);
 }
 
-/// The shelf of [`shelf`] and the label fewer tiles shows.
 fn shelf_width_label(dark: bool) {
     let mut world = shelf_world(dark);
     run(&mut world, Action::ShelfFewerTiles);
     snap(&mut world, "shelf-width-label", dark);
 }
 
-/// Gives the review the keyboard as a click on its key line does: on "? all keys", which ends
-/// the line's first row however the line fits, clear of the frame tabs.
 fn focus_review(world: &mut World) {
     let [x, y, w, _] = world
         .screen()
@@ -2088,12 +1994,10 @@ fn with_document(dark: bool) -> World {
     with_document_and(dark, |_| {})
 }
 
-/// [`with_document`], its daemon also answering what `answers` registers.
 fn with_document_and(dark: bool, answers: impl FnOnce(&Daemon)) -> World {
     garden_world_and(dark, seeds(), answers)
 }
 
-/// A log entry on a seed's page, written `kind` by an agent.
 fn log_note(id: &str, kind: &str, body: &str, at: &str) -> SeedNote {
     SeedNote {
         id: id.into(),
@@ -2108,18 +2012,14 @@ fn log_note(id: &str, kind: &str, body: &str, at: &str) -> SeedNote {
     }
 }
 
-/// The document tile's world with the garden holding `seeds`, whose pages the daemon reads with
-/// two entries on `s-one`'s log.
 fn garden_world(dark: bool, seeds: Vec<Seed>) -> World {
     garden_world_and(dark, seeds, |_| {})
 }
 
-/// [`garden_world`], its daemon also answering what `answers` registers.
 fn garden_world_and(dark: bool, seeds: Vec<Seed>, answers: impl FnOnce(&Daemon)) -> World {
     garden_world_beside(dark, document_tile("m", "/repo/plan.md"), seeds, answers)
 }
 
-/// [`garden_world_and`] with `tile` beside terminal `a` in place of the document.
 fn garden_world_beside(
     dark: bool,
     tile: Value,
@@ -2186,7 +2086,6 @@ fn garden_dock(dark: bool) {
     snap(&mut world, "garden-dock", dark);
 }
 
-/// A seed's page beside the columns that walked to it.
 fn garden_seed(dark: bool) {
     let mut world = with_document(dark);
     press(&mut world, Action::BoardOpen);
@@ -2224,7 +2123,6 @@ fn garden_dock_plot(dark: bool) {
     snap(&mut world, "garden-dock-plot", dark);
 }
 
-/// The garden as a board of lanes, expanded.
 fn garden_board(dark: bool) {
     let mut world = with_document(dark);
     press(&mut world, Action::BoardOpen);
@@ -2233,8 +2131,6 @@ fn garden_board(dark: bool) {
     snap(&mut world, "garden-board", dark);
 }
 
-/// The board inside a plot it drilled into, the trail back on its own line, Tab on the first
-/// of the view controls.
 fn garden_board_plot(dark: bool) {
     let mut world = with_document(dark);
     press(&mut world, Action::BoardOpen);
@@ -2476,7 +2372,6 @@ fn garden_v2_dock(dark: bool) {
     snap(&mut world, "garden-v2-dock", dark);
 }
 
-/// A seed whose agent runs on an outpost out of reach, Tab on its unavailable Resume.
 fn garden_seed_resume_unreachable(dark: bool) {
     let mut seeds = seeds();
     let one = seeds
@@ -2508,7 +2403,6 @@ fn garden_seed_resume_unreachable(dark: bool) {
     snap(&mut world, "garden-seed-resume-unreachable", dark);
 }
 
-/// The board with a card picked, its move menu open under it.
 fn garden_board_menu(dark: bool) {
     let mut world = with_document(dark);
     press(&mut world, Action::BoardOpen);
@@ -2518,7 +2412,6 @@ fn garden_board_menu(dark: bool) {
     snap(&mut world, "garden-board-menu", dark);
 }
 
-/// A search in the docked garden whose answers fill the list and run past it.
 fn garden_dock_search_full(dark: bool) {
     let many = (0..40)
         .map(|n| {
@@ -2537,7 +2430,6 @@ fn garden_dock_search_full(dark: bool) {
     snap(&mut world, "garden-dock-search-full", dark);
 }
 
-/// A search in the docked garden: its answers with what matched, then a filter being typed.
 fn garden_dock_search(dark: bool) {
     let mut world = with_document(dark);
     press(&mut world, Action::BoardOpen);
@@ -2548,9 +2440,6 @@ fn garden_dock_search(dark: bool) {
     snap(&mut world, "garden-dock-search-filter", dark);
 }
 
-/// Two plots named alike up to their region, each with a child "Verify the rollout" whose body
-/// answers "smoke", and a long passage and a CJK one beside them, so each answer shows which seed
-/// and plot it is.
 fn body_answers() -> Vec<Seed> {
     let check = |id: &str, state: &str| SeedCheck {
         id: id.into(),
@@ -2608,7 +2497,6 @@ fn body_answers() -> Vec<Seed> {
     ]
 }
 
-/// A search answered from seeds' bodies, docked or expanded.
 fn garden_search_body(dark: bool, expanded: bool) {
     let mut world = garden_world(dark, body_answers());
     press(&mut world, Action::BoardOpen);
@@ -2628,7 +2516,6 @@ fn garden_search_body(dark: bool, expanded: bool) {
     );
 }
 
-/// A seed's page as a tile beside the agent.
 fn garden_seed_tile(dark: bool) {
     let tile = json!({
         "type": "tile",
@@ -2648,7 +2535,6 @@ fn settings_page(dark: bool) {
     snap(&mut world, "settings", dark);
 }
 
-/// The Agents page: its switches, the default agent and the waiting-seeds choice.
 fn settings_agents(dark: bool) {
     let mut world = with_document(dark);
     press(&mut world, Action::UiOpenSettings);
@@ -2656,8 +2542,6 @@ fn settings_agents(dark: bool) {
     snap(&mut world, "settings-agents", dark);
 }
 
-/// Settings → Chat on a home with an outpost, studio, each harness in another account state:
-/// signed in, signed out, not installed and does not say; then Codex signing in in a terminal.
 fn settings_chat(dark: bool) {
     let account = |agent: &str, status: &str| attn_protocol::ChatProvider {
         id: agent.into(),
@@ -2799,8 +2683,6 @@ fn settings_chat(dark: bool) {
     snap(&mut world, "settings-chat-signing-in", dark);
 }
 
-/// The Agents page with Claude missing and Codex installed, the pointer resting on the dimmed
-/// Claude option until its tooltip says why it is unavailable.
 fn settings_agents_missing_hovered(dark: bool) {
     let mut world = settings_world(
         dark,
@@ -2848,7 +2730,6 @@ fn palette(dark: bool) {
     snap(&mut world, "palette", dark);
 }
 
-/// The command palette for a query nothing matches.
 fn palette_no_match(dark: bool) {
     let mut world = with_document(dark);
     press(&mut world, Action::UiCommandPalette);
@@ -2856,7 +2737,6 @@ fn palette_no_match(dark: bool) {
     snap(&mut world, "palette-no-match", dark);
 }
 
-/// The markdown opener over the window, its recent files and the agent's folder listed.
 fn opener(dark: bool) {
     let mut world = with_document_and(dark, |daemon| {
         daemon.on("recent_files", |r: &Request| {
@@ -2893,9 +2773,6 @@ fn opener(dark: bool) {
     snap(&mut world, "opener", dark);
 }
 
-/// The markdown opener with two outposts, ai-sandbox connected and field-lab lost: every
-/// machine's recent files, each tagged with its machine and its latest touch, or, when `scoped`,
-/// ai-sandbox's alone, its chip in the field.
 fn opener_outposts(dark: bool, scoped: bool) {
     let outpost = |id: &str, name: &str, state: &str, reach: &str| OutpostInfo {
         id: id.into(),
@@ -2973,7 +2850,6 @@ fn opener_outposts(dark: bool, scoped: bool) {
     snap(&mut world, name, dark);
 }
 
-/// The prompt for the agent on screen's context window cap, from the palette.
 fn context_cap(dark: bool) {
     let mut world = with_document(dark);
     press(&mut world, Action::UiCommandPalette);
@@ -2982,8 +2858,6 @@ fn context_cap(dark: bool) {
     snap(&mut world, "context-cap", dark);
 }
 
-/// A program asking to pair, with the longest real sender name, over the agent on screen; then
-/// with Allow refused, in the smallest window at the largest text.
 fn sender_pairing(dark: bool) {
     let refuse = |daemon: &Daemon| {
         daemon.on("sender_pair_decide", |_: &Request| {
@@ -3031,8 +2905,6 @@ fn sender_pairing(dark: bool) {
 const MESSAGE: &str = "The cache keeps every row it reads until the window closes.";
 const KNOWN_SEED: &str = "s-7k3f9m";
 
-/// Terminal `a` with every overlay its colors paint: a comment mark on the agent's message, a
-/// seed id the garden knows, a selected command block, and a find's matches.
 fn terminal_overlays(dark: bool) {
     let mut state = initial(
         dark,
@@ -3115,8 +2987,6 @@ fn terminal_overlays(dark: bool) {
     snap(&mut world, "terminal-annotation-comment", dark);
 }
 
-/// Terminal `a` whose conversation another terminal has open, running an older build than the
-/// daemon, on a machine being reconnected: both notices over its top and the strip under it.
 fn tile_notices(dark: bool) {
     let mut world = popover_world(
         dark,
@@ -3135,7 +3005,6 @@ fn tile_notices(dark: bool) {
     snap(&mut world, "tile-notices", dark);
 }
 
-/// The window with the document tile beside terminal `a`, connected.
 fn document_world(dark: bool, daemon: impl FnOnce(&Daemon)) -> World {
     let scripted = scripted().state(initial(
         dark,
@@ -3146,8 +3015,6 @@ fn document_world(dark: bool, daemon: impl FnOnce(&Daemon)) -> World {
     start(scripted)
 }
 
-/// The daemon stopped answering: the band under the title bar over the last facts, while the
-/// window retries.
 fn daemon_reconnecting(dark: bool) {
     let mut world = document_world(dark, |_| {});
     world.daemon.refuse_connections(true);
@@ -3156,7 +3023,6 @@ fn daemon_reconnecting(dark: bool) {
     snap(&mut world, "daemon-reconnecting", dark);
 }
 
-/// The daemon stopped, and starting it again failed: the band says why.
 fn daemon_start_failed(dark: bool) {
     let mut world = document_world(dark, |_| {});
     world.daemon.fail_starts(Some(
@@ -3168,8 +3034,6 @@ fn daemon_start_failed(dark: bool) {
     snap(&mut world, "daemon-start-failed", dark);
 }
 
-/// The daemon took the socket but never answered health, and starting it again failed: the band
-/// says why and how to restart it by hand, the longest reason it shows.
 fn daemon_unresponsive(dark: bool) -> World {
     let mut world = document_world(dark, |_| {});
     world.daemon.fail_starts(Some(
@@ -3182,8 +3046,6 @@ fn daemon_unresponsive(dark: bool) -> World {
     world
 }
 
-/// The unresponsive daemon's band with its Details open, at a window too small for the band to
-/// say it whole: the reason and both commands whole.
 fn daemon_unresponsive_details(dark: bool) {
     let mut world = daemon_unresponsive(dark);
     if world
@@ -3197,7 +3059,6 @@ fn daemon_unresponsive_details(dark: bool) {
     snap(&mut world, "daemon-unresponsive-details", dark);
 }
 
-/// A daemon on another protocol: the window says so and stops.
 fn daemon_refused(dark: bool) {
     let state = InitialStateMessage {
         protocol_version: Some("0ld".into()),
@@ -3207,7 +3068,6 @@ fn daemon_refused(dark: bool) {
     snap(&mut world, "daemon-refused", dark);
 }
 
-/// The daemon on the app's port cannot reach the home it passes the app to.
 fn home_unreachable(dark: bool) {
     let daemon = scripted();
     daemon.on("client_hello", |_| {
@@ -3220,8 +3080,6 @@ fn home_unreachable(dark: bool) {
     snap(&mut world, "home-unreachable", dark);
 }
 
-/// The app on a machine whose home refuses its newer build, with a shell of its own on the desk:
-/// the update band alone says so, offering Update, with no band repeating it in daemon ids.
 fn home_refused_build(dark: bool) {
     let home = scripted();
     home.on("client_hello", |_| {
@@ -3285,8 +3143,6 @@ fn home_refused_build(dark: bool) {
     snap(&mut world, "home-refused-build", dark);
 }
 
-/// The app on a machine whose home runs on oma: the terminal's tile names oma, and Open in
-/// editor says the folder is there instead of opening one here.
 fn remote_home_desktop(dark: bool) {
     let daemon = scripted().relaying_to("mac", "oma").state(initial(
         dark,
@@ -3311,8 +3167,6 @@ fn remote_home_desktop(dark: bool) {
     snap(&mut world, "remote-home-desktop", dark);
 }
 
-/// Browse beside the projects folder in Settings on a machine whose home runs on oma: the
-/// launcher lists oma's folders instead of the system's dialog opening this machine's.
 fn remote_home_folder_chooser(dark: bool) {
     let daemon = scripted().relaying_to("mac", "oma").state(initial(
         dark,
@@ -3356,7 +3210,6 @@ fn remote_home_folder_chooser(dark: bool) {
     snap(&mut world, "remote-home-folder-chooser", dark);
 }
 
-/// A command that failed: the notice at the window's foot, at its end.
 fn notice_failed(dark: bool) {
     let mut world = with_document_and(dark, |daemon| {
         daemon.on("desktop_create", |r: &Request| {
@@ -3377,7 +3230,6 @@ fn notice_failed(dark: bool) {
     snap(&mut world, "notice-failed", dark);
 }
 
-/// The first key of a sequence pressed: the keys it waits for at the window's foot.
 fn leader(dark: bool) {
     let palette = match Keymap::from_setting(None, attn_testkit::platform())
         .binding(&Action::UiCommandPalette)
@@ -3411,7 +3263,6 @@ fn leader(dark: bool) {
     snap(&mut world, "leader", dark);
 }
 
-/// An agent's callout pointing at the sidebar: the ring around it and the card beside it.
 fn callout(dark: bool) {
     let mut world = document_world(dark, |_| {});
     world.daemon.emit(CalloutShowRequestMessage {
@@ -3436,7 +3287,6 @@ fn callout(dark: bool) {
     snap(&mut world, "callout", dark);
 }
 
-/// Terminal `a`'s filter over a block's output, typed into, listing the lines that match.
 fn terminal_filter(dark: bool) {
     let mut world = plain(dark);
     let output: String = (1..=40)
@@ -3481,8 +3331,6 @@ fn drag(world: &mut World, mods: Option<rune::Mods>, from: (u16, u16), to: (u16,
     world.gesture(|app| app.hold(rune::Mods::default()));
 }
 
-/// Agent `a` popped out into a window of its own, with its seed, its ask and a box in its
-/// terminal.
 fn tile_window(dark: bool) {
     let mut state = tended_agent(dark);
     let mut popped = pane("a");
@@ -3512,9 +3360,6 @@ fn launch_step(kind: &str, label: &str, state: &str, started: &str, finished: &s
     }
 }
 
-/// A worktree start whose deps hook is at `hook`, with its error when it failed. The world's
-/// wall clock reads 09:00:00 when it starts, so a running step has run 4 s once the quiet
-/// second passes.
 fn worktree_launch(worktree: &str, hook: &str, error: Option<&str>) -> SessionLaunch {
     let (hook_started, hook_finished) = match hook {
         "running" => ("2026-11-12T08:59:57Z", ""),
@@ -3591,9 +3436,6 @@ npm ERR! A complete log of this run can be found in:
 npm ERR!     /home/me/.npm/_logs/2026-11-12T08_59_57_412Z-debug-0.log
 deps: the worktree's node_modules was left half installed";
 
-/// Desktop 1 with the launch tile of session s0 starting `launch`, alone or, when `beside`
-/// names a session, beside that session's terminal; `edit` adjusts the state first. A running
-/// launch is shot once its quiet second has passed.
 fn launch_tile(
     dark: bool,
     name: &str,
@@ -3630,7 +3472,6 @@ fn launch_tile(
     snap(&mut world, name, dark);
 }
 
-/// A shell the person opened in the failed start's worktree.
 fn worktree_shell() -> Session {
     Session {
         id: "s9".into(),
@@ -3707,8 +3548,6 @@ fn launch_tiles(dark: bool) {
     });
 }
 
-/// The launcher with Claude picked, the shop repository last started in its main checkout, and
-/// its two recents, shop first. Desktop 1 is empty when `empty`, else it holds terminal `a`.
 fn launcher_daemon(dark: bool, empty: bool) -> Daemon {
     launcher_serving(launcher_state(dark, empty))
 }
@@ -3809,8 +3648,6 @@ fn launcher_dialog(dark: bool) {
     snap(&mut world, "launcher-dialog", dark);
 }
 
-/// Six recents and Up from the first onto the last, which the list scrolls to when it is
-/// shorter than its rows.
 fn launcher_dialog_last(dark: bool) {
     let daemon = launcher_daemon(dark, false);
     daemon.on("get_recent_locations", |_: &Request| {
@@ -3840,8 +3677,6 @@ fn launcher_dialog_last(dark: bool) {
     snap(&mut world, "launcher-dialog-last", dark);
 }
 
-/// The shop's Where list with a branch typed, so the name it shows is not the random one: one
-/// that its `feature` worktree still matches.
 fn launcher_where(dark: bool) {
     let mut world = start(launcher_daemon(dark, false));
     press(&mut world, Action::SessionNew);
@@ -3855,8 +3690,6 @@ fn launcher_where(dark: bool) {
     snap(&mut world, "launcher-where", dark);
 }
 
-/// The launcher browsing the projects folder, with the rest of its first folder ghosted after
-/// what was typed.
 fn launcher_browse(dark: bool) {
     let mut world = start(launcher_daemon(dark, false));
     press(&mut world, Action::SessionNew);
@@ -3865,7 +3698,6 @@ fn launcher_browse(dark: bool) {
     snap(&mut world, "launcher-browse", dark);
 }
 
-/// The launcher after a click on the YOLO switch's caption, which turns it on.
 fn launcher_yolo_caption(dark: bool) {
     let mut world = start(launcher_daemon(dark, false));
     press(&mut world, Action::SessionNew);
@@ -3883,7 +3715,6 @@ fn launcher_yolo_caption(dark: bool) {
     snap(&mut world, "launcher-yolo-caption", dark);
 }
 
-/// The launcher on a recent on ai-sandbox, which lacks Claude, the harness chosen.
 fn launcher_missing_harness(dark: bool) {
     const SANDBOX: &str = "outpost-ai";
     let mut state = launcher_state(dark, false);
@@ -3946,8 +3777,6 @@ fn launcher_missing_harness(dark: bool) {
     snap(&mut world, "launcher-missing-harness", dark);
 }
 
-/// What the app shows for `name` the daemon sent: the name itself, or in a long run the name
-/// made long.
 fn shown(name: &str) -> String {
     if mode().long {
         format!("{name}-{LONG_NAME}")
@@ -3956,15 +3785,10 @@ fn shown(name: &str) -> String {
     }
 }
 
-/// The launcher with two outposts, ai-sandbox connected and field-lab lost, and recents on
-/// both and on this machine, in its dialog or, when `inline`, on an empty desktop. With `typed`,
-/// browsing that folder on ai-sandbox.
 fn launcher_outposts(dark: bool, inline: bool, typed: Option<&str>) {
     launcher_outposts_from(dark, inline, typed, false);
 }
 
-/// [`launcher_outposts`] in its dialog on a machine whose home runs on oma: the home's recents
-/// name oma where they would name This Mac.
 fn remote_home_launcher(dark: bool) {
     launcher_outposts_from(dark, false, None, true);
 }
@@ -4052,8 +3876,6 @@ fn launcher_outposts_from(dark: bool, inline: bool, typed: Option<&str>, relayin
     snap(&mut world, name, dark);
 }
 
-/// What the routed launcher shows: its rows, matches for typed text, a cold `owner/name`, a
-/// repository's places, or its tips.
 #[derive(Clone, Copy)]
 enum Routed {
     Rows,
@@ -4267,9 +4089,6 @@ fn profile_switcher(dark: bool) {
     snap(&mut world, "profile-switcher", dark);
 }
 
-/// What's new from the palette, `steps` steps in: the first, and the queue's, whose keys have
-/// alternatives. Each snap has a world of its own, as a world's second snap lacks the glyphs
-/// the first one uploaded.
 fn whats_new(dark: bool, steps: usize, name: &str) {
     let mut world = with_document(dark);
     run(&mut world, Action::OpenWhatsNew);
@@ -4377,13 +4196,10 @@ fn settings_analytics(dark: bool) {
 /// scene also has sharing refused, the review's worst case for Send.
 const LONG_CJK_VENT: &str = "`attn seed tend` が拒否されました。シードは二時間前に終了したセッションが保持しており、`attn seed park` には担当者のセッション ID が必要ですが、拒否メッセージにはその ID がどこにも書かれていません。社内プラットフォームの作業ツリー /Users/someone/プロジェクト/社内プラットフォーム/InternationalEngineeringObservability で docs/internal/garden.md と CLI のソースを読み、古い担当はセッションが閉じられたときにだけ外れることをやっと見つけました。次の担当者が同じ調査を繰り返さないように、拒否メッセージに担当者のセッションと、それを閉じる方法を書いてほしいです。";
 
-/// Which vent the populated Analytics page has chosen.
 #[derive(Clone, Copy, PartialEq)]
 enum Chosen {
     Usual,
-    /// The long vent in Japanese, with sharing refused.
     Japanese,
-    /// A tool vent past the length that folds, opened with Show all.
     Folded,
 }
 
@@ -4391,14 +4207,10 @@ fn settings_analytics_populated(dark: bool, smallest: bool) {
     analytics_populated(dark, smallest, Chosen::Usual);
 }
 
-/// The populated page at the regular size with a vent past the folding length opened with
-/// Show all.
 fn settings_analytics_show_all(dark: bool) {
     analytics_populated(dark, false, Chosen::Folded);
 }
 
-/// The populated page at the regular size with a long vent in Japanese chosen, its Send under
-/// the vent's text.
 fn settings_analytics_cjk(dark: bool) {
     analytics_populated(dark, false, Chosen::Japanese);
 }
@@ -4516,8 +4328,6 @@ fn analytics_populated(dark: bool, smallest: bool, chosen: Chosen) {
     }
 }
 
-/// A Settings page with its buttons, fields and switches: the settings `settings` set and the
-/// daemon answering as `answer` scripts it, reached through the settings search for `search`.
 fn settings_section(
     dark: bool,
     section: &str,
@@ -4529,8 +4339,6 @@ fn settings_section(
     snap(&mut world, &format!("settings-{section}"), dark);
 }
 
-/// Settings → Machines with studio chosen and its move checked, the move waiting for the home's
-/// agents, then the band of the move once it copies to studio.
 fn settings_machines_move(dark: bool) {
     let build = "0.13.0 (source git:home, protocol current)";
     let mut world = settings_world(
@@ -4605,8 +4413,6 @@ fn settings_machines_move(dark: bool) {
     snap(&mut world, "home-move-band", dark);
 }
 
-/// Settings → Machines removing laptop, a machine that dials the home and is out of reach, with
-/// one of its terminals open, so the remove waits on its confirm and its note.
 fn settings_machines_remove_dial_in(dark: bool) {
     let mut world = settings_world(
         dark,
@@ -4640,8 +4446,6 @@ fn settings_machines_remove_dial_in(dark: bool) {
     snap(&mut world, "settings-machines-remove-dial-in", dark);
 }
 
-/// The Settings dialog on `section`, its state changed by `change` and the daemon answering as
-/// `answer` scripts it.
 fn settings_world(
     dark: bool,
     section: &str,
@@ -4665,16 +4469,12 @@ fn settings_world(
     world
 }
 
-/// A Settings page scrolled to its end.
 fn settings_bottom(dark: bool, section: &str, search: &str) {
     let mut world = settings_world(dark, section, search, &[], |_| {}, |_| {});
     world.gesture(|app| app.update(|_, tx| tx.scroll_to_bottom_instant("settings.body")));
     snap(&mut world, &format!("settings-{section}-bottom"), dark);
 }
 
-/// Files and locations with a saved projects path, and Appearance at its top, its font sizes
-/// and its end, in
-/// the smallest window at 150% text, where the page keeps 163 points.
 fn settings_smallest(dark: bool) {
     let settings = [
         ("uiScale", "1.5"),
@@ -4701,7 +4501,6 @@ fn settings_smallest(dark: bool) {
     }
 }
 
-/// GitHub hosts with polling off, so the page shows why.
 fn settings_connectivity(dark: bool) {
     let mut world = settings_world(
         dark,
@@ -4717,7 +4516,6 @@ fn settings_connectivity(dark: bool) {
     snap(&mut world, "settings-connectivity", dark);
 }
 
-/// Models with one harness reporting a model attn gives no tier.
 fn settings_models(dark: bool) {
     settings_section(dark, "models", "models", &[], |daemon| {
         daemon.set_harnesses(vec![attn_testkit::built_in_harnesses().remove(0)]);
@@ -4740,8 +4538,6 @@ fn settings_models(dark: bool) {
     });
 }
 
-/// Models with chats on: Claude Code's terminal models, then its chat adapter's under their own
-/// heading, one of them given a tier of the user's.
 fn settings_models_chats(dark: bool) {
     let overrides = r#"[{"harness":"claude","kind":"chat","model":"haiku","tier":"standard"}]"#;
     let mut world = settings_world(
@@ -4802,7 +4598,6 @@ fn settings_models_chats(dark: bool) {
     snap(&mut world, "settings-models-chats", dark);
 }
 
-/// The daemon's answer to the report's request for its evidence, with nothing to report.
 fn snapshot_answer(daemon: &Daemon) {
     daemon.on("support_snapshot", |_: &Request| {
         json!({
@@ -4821,15 +4616,12 @@ fn snapshot_answer(daemon: &Daemon) {
     });
 }
 
-/// The diagnostic report's choices, its Save the primary action.
 fn diagnostic_report(dark: bool) {
     let mut world = with_document_and(dark, snapshot_answer);
     run(&mut world, Action::CreateDiagnosticReport);
     snap(&mut world, "diagnostic-report", dark);
 }
 
-/// A daemon listing one plugin whose provider fails, under a long name, and a folder that failed
-/// to load.
 fn failing_plugin(daemon: &Daemon) {
     daemon.on("list_plugins", |_| {
             message(attn_protocol::PluginsUpdatedMessage {
@@ -4853,8 +4645,6 @@ fn failing_plugin(daemon: &Daemon) {
         });
 }
 
-/// The Plugins page in the smallest window at the largest text, after the daemon refused a
-/// priority typed into the plugin's field.
 fn settings_plugin_priority_refused(dark: bool) {
     let mut world = settings_world(
         dark,
@@ -4901,8 +4691,6 @@ fn settings_plugin_priority_refused(dark: bool) {
     );
 }
 
-/// The diagnostic report in the smallest window at the largest text, after the person cancelled
-/// the save picker: why the save failed shows, though it lands below the pane list.
 fn diagnostic_report_save_failed(dark: bool) {
     let mut world = popover_world(
         dark,
@@ -4921,8 +4709,6 @@ fn diagnostic_report_save_failed(dark: bool) {
     snap(&mut world, "diagnostic-report-save-failed", dark);
 }
 
-/// Quick Capture open on an empty message, so Send is unavailable. It keeps drafts only for a
-/// profile whose id is a `profile-` uuid.
 fn quick_capture_world(dark: bool) -> World {
     const CAPTURE_PROFILE: &str = "profile-0b7f2a3c-1111-4222-8333-444455556666";
     let crew = crew()
@@ -4953,14 +4739,12 @@ fn quick_capture_empty(dark: bool) {
     snap_capture(&mut world, "quick-capture-empty", dark);
 }
 
-/// Quick Capture with a message typed, so Send is its primary action.
 fn quick_capture(dark: bool) {
     let mut world = quick_capture_world(dark);
     world.capture_gesture(|panel| panel.type_text("Ship the cache fix"));
     snap_capture(&mut world, "quick-capture", dark);
 }
 
-/// Quick Capture's mailbox list, with the chosen mailbox marked.
 fn quick_capture_mailboxes(dark: bool) {
     let mut world = quick_capture_world(dark);
     world.capture_gesture(|panel| panel.type_text("Ship the cache fix"));
@@ -4968,7 +4752,6 @@ fn quick_capture_mailboxes(dark: bool) {
     snap_capture(&mut world, "quick-capture-mailboxes", dark);
 }
 
-/// The fullscreen notebook with a note open from its tree.
 fn notebook_open(dark: bool) -> World {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     if let Some(settings) = state.settings.as_mut() {
@@ -5009,9 +4792,6 @@ fn notebook_file(dark: bool) {
 /// that is missing, and an HTML comment.
 const NOTE: &str = "---\ntype: note\n---\n# Notebook\n\nThis folder is the journal attn writes on your behalf, and the knowledge it keeps.\n\n- `journal/` holds one `log.md` per day.\n- `knowledge/` holds a note per area, each with a `type`.\n\nLink to [an area note](knowledge/area.md) — not wikilinks.\n\n<!-- okf_version: 0.1 -->\n";
 
-/// A daemon serving a notebook of three folders and `index.md`, which links to a note that is
-/// missing, on a desktop that holds `tile` beside an agent, or the editor tile `n` alone.
-/// The daemon's answer to an editor opening the live document `req` names, holding `text`.
 fn live_snapshot(req: &Request, text: &str) -> Value {
     let doc = format!("doc:{}", req["path"].as_str().unwrap_or(""));
     json!({ "event": "live_doc_snapshot", "success": true, "doc": doc, "path": req["path"],
@@ -5076,25 +4856,21 @@ fn notebook_tile() -> Value {
     json!({ "type": "tile", "tile_id": "n", "tile_kind": "notebook", "tile_params": "" })
 }
 
-/// An editor tile with nothing open in it, finding a note.
 fn notebook_tile_empty(dark: bool) {
     let mut world = start(notebook_daemon(dark, None));
     snap(&mut world, "notebook-tile-empty", dark);
 }
 
-/// An editor tile with `index.md` open, as a tile left on a note opens again.
 fn notebook_tile_open(dark: bool) -> World {
     let mut world = start(notebook_daemon(dark, Some(notebook_tile_on("index.md"))));
     world.settle();
     world
 }
 
-/// Editor tile `n` on the notebook's note `path`.
 fn notebook_tile_on(path: &str) -> Value {
     json!({ "type": "tile", "tile_id": "n", "tile_kind": "notebook", "tile_params": path })
 }
 
-/// Types `query` into the open finder and opens the note it highlights.
 fn pick_in_finder(world: &mut World, query: &str) {
     click(world, Target::key("notebook.finder.field"));
     world.gesture(|app| app.type_text(query));
@@ -5108,14 +4884,12 @@ fn notebook_tile_note(dark: bool) {
     snap(&mut world, "notebook-tile-note", dark);
 }
 
-/// The editor tile's finder over its open note.
 fn notebook_tile_finder(dark: bool) {
     let mut world = notebook_tile_open(dark);
     run(&mut world, Action::FileOpen);
     snap(&mut world, "notebook-tile-finder", dark);
 }
 
-/// The editor tile's find bar over its open note, with a query that matches.
 fn notebook_tile_find(dark: bool) {
     let mut world = notebook_tile_open(dark);
     click(&mut world, Target::key("notebook.tile.n.editor"));
@@ -5126,7 +4900,6 @@ fn notebook_tile_find(dark: bool) {
     snap(&mut world, "notebook-tile-find", dark);
 }
 
-/// The fullscreen notebook with `index.md` open.
 fn notebook_note(dark: bool) {
     let mut world = start(notebook_daemon(
         dark,
@@ -5181,8 +4954,6 @@ func next(waiting []Session) Session {
 An agent works, ends its turn and waits for you; you prompt it, and the queue takes you to the next waiting agent until none are left.
 ";
 
-/// The notebook's daemon with `MANUSCRIPT` as `design/queue-mode.md` among a folder of design
-/// notes, and editor tile `n` alone on the desktop unless `tile` stands there.
 fn manuscript_daemon(dark: bool, tile: Option<Value>) -> Daemon {
     let daemon = notebook_daemon(dark, tile);
     daemon
@@ -5218,8 +4989,6 @@ fn manuscript_daemon(dark: bool, tile: Option<Value>) -> Daemon {
     daemon
 }
 
-/// The fullscreen notebook with `design/queue-mode.md` open from the finder, the files pane
-/// hidden.
 fn manuscript_open(dark: bool) -> World {
     let mut world = start(manuscript_daemon(
         dark,
@@ -5234,8 +5003,6 @@ fn manuscript_open(dark: bool) -> World {
     world
 }
 
-/// Surface `surface`'s row for line `line` of `MANUSCRIPT`, as the note opened fresh numbers
-/// them.
 fn manuscript_line(surface: &str, line: usize) -> Target {
     Target::key(format!("{surface}.editor.line.{line}"))
 }
@@ -5247,10 +5014,6 @@ fn manuscript_line_of(starts: &str) -> usize {
         .expect("the note has the line")
 }
 
-/// The Notebook's writing surface on a real note: the caret on a heading with its marks hung in
-/// the gutter, then in the code block and the quote, then the files pane shown by its action with
-/// the keyboard on the note's first heading, and a heading reached from there by arrows and
-/// Return.
 fn notebook_manuscript(dark: bool) {
     let mut world = manuscript_open(dark);
     let line = |starts| manuscript_line("notebook", manuscript_line_of(starts));
@@ -5270,8 +5033,6 @@ fn notebook_manuscript(dark: bool) {
     snap(&mut world, "notebook-manuscript-outline", dark);
 }
 
-/// The writing surface in an editor tile too narrow for the measure: the measure shrinks and
-/// the caret's heading shows its marks in the line.
 fn notebook_manuscript_narrow(dark: bool) {
     let daemon = manuscript_daemon(dark, Some(notebook_tile_on("design/queue-mode.md")));
     let mut world = World::start_sized(daemon, (900.0, 760.0));
@@ -5282,7 +5043,6 @@ fn notebook_manuscript_narrow(dark: bool) {
     snap(&mut world, "notebook-manuscript-narrow", dark);
 }
 
-/// A long note: a title, then sixty sections of a heading and a paragraph.
 fn long_note() -> String {
     let sections: String = (1..=60)
         .map(|i| format!("## Step {i}\n\nWhat step {i} changes, and why it comes here.\n\n"))
@@ -5297,9 +5057,6 @@ enum Failure {
     LongWriteError,
 }
 
-/// `index.md`, a long note, in the fullscreen notebook or editor tile `n` alone, scrolled far
-/// down and typed into there, after the save of that edit found the file changed on disk or could
-/// not write it, with a short error or one naming a long nested path.
 fn notebook_failed_save(dark: bool, tile: bool, failure: Failure) {
     let on = match tile {
         true => notebook_tile_on("index.md"),
@@ -5372,15 +5129,12 @@ fn notebook_failed_save(dark: bool, tile: bool, failure: Failure) {
     snap(&mut world, name, dark);
 }
 
-/// The notebook's finder over the open note.
 fn notebook_finder(dark: bool) {
     let mut world = notebook_open(dark);
     run(&mut world, Action::FileOpen);
     snap(&mut world, "notebook-finder", dark);
 }
 
-/// Delegation with no roles yet and Attn's Builder to add: its Add Attn roles and + Custom
-/// role, and the same in the smallest window at 150% text.
 fn settings_delegation(dark: bool) {
     let mut world = empty_delegation_world(dark, &[]);
     snap(&mut world, "settings-delegation", dark);
@@ -5459,8 +5213,6 @@ fn delegation_role(
     }
 }
 
-/// A delegation table as people keep one: a maintained Builder with two alternatives, a role
-/// that still needs a model, one turned off, and the fallback.
 fn delegation_roles() -> Vec<DelegationRole> {
     let builder = DelegationRole {
         builtin: Some("builder".into()),
@@ -5509,8 +5261,6 @@ fn delegation_roles() -> Vec<DelegationRole> {
     vec![builder, orchestrator, reviewer]
 }
 
-/// Settings on Delegation, its table read as `preferences` say, or refused with `failure`,
-/// then `then` done to it, shot as `name`.
 fn delegation_scene(
     dark: bool,
     name: &str,
@@ -5591,9 +5341,6 @@ fn open_builder(world: &mut World) {
     world.gesture(|app| app.click(Target::key("settings.delegation.role.builder")));
 }
 
-/// Delegation's table in each state a person meets it in: rows at rest, a row open, an
-/// alternative open, the narrowest window, the smallest window with the largest text and the
-/// open row focused, the table switched off, and a load that failed.
 fn settings_delegation_table(dark: bool) {
     delegation_scene(dark, "settings-delegation-roles", true, None, &[], |_| {});
     delegation_scene(
@@ -5668,7 +5415,6 @@ fn settings_delegation_table(dark: bool) {
     );
 }
 
-/// Phones on, with the profile's Pair a phone.
 fn settings_phones(dark: bool) {
     settings_section(
         dark,
@@ -5689,7 +5435,6 @@ fn settings_phones(dark: bool) {
     );
 }
 
-/// Phones on, with the profile's agents narrowed to the Chief and crew and Builders.
 fn settings_phones_rules(dark: bool) {
     let mut world = settings_world(
         dark,
@@ -5716,7 +5461,6 @@ fn settings_phones_rules(dark: bool) {
     snap(&mut world, "settings-phones-rules", dark);
 }
 
-/// A release app with a newer release out, and its Update to 0.14.0.
 fn settings_updates(dark: bool) {
     settings_section(
         dark,
@@ -5732,9 +5476,6 @@ fn settings_updates(dark: bool) {
     );
 }
 
-/// Settings → Decision: with nothing set up, with two providers after Test all and one entry
-/// failing, with the editor open on a provider whose secrets are set, and with the daemon's
-/// refusal under the base URL; and the line under the attention supervisor in Experimental.
 fn settings_brout(dark: bool) {
     const TWO: &str = r#"{"routing":["typesafe/jev-latest","gateway/gpt-6-luna"],"providers":{"typesafe":{"api_key":true},"gateway":{"protocol":"openai","base_url":"https://gateway.example.com/openai","headers":{"x-api-key":true}}}}"#;
     let answer = |daemon: &Daemon| {
@@ -5855,8 +5596,6 @@ fn refusing(daemon: &Daemon) {
     });
 }
 
-/// `setting`'s field on a Settings page, typed into and refused, in the window as it is and in
-/// the smallest window at 150% text.
 fn settings_refused(dark: bool, section: &str, search: &str, setting: &str, typed: &str) {
     for smallest in [false, true] {
         let scale: &[(&str, &str)] = if smallest { &[("uiScale", "1.5")] } else { &[] };
@@ -5883,9 +5622,6 @@ fn settings_refused(dark: bool, section: &str, search: &str, setting: &str, type
     }
 }
 
-/// The model price overrides on the Agents page, opened: a saved override for the longest real
-/// model id with one rate refused, a saved override that no longer parses, and the new override's
-/// form holding a model that already has one, each brought into view; then the billed-as list open.
 fn settings_pricing(dark: bool) {
     const LONG_MODEL: &str =
         "anthropic.claude-opus-5-5-20261101-v1:0-with-extended-thinking-eu-north-1";
@@ -5926,8 +5662,6 @@ fn settings_pricing(dark: bool) {
     snap(&mut world, "settings-agents-pricing-billed-as", dark);
 }
 
-/// Paired senders and Phones with the person's Remove and Revoke refused, each refusal under
-/// the row it was pressed on: the longest real sender and phone names and a daemon's sentence.
 fn settings_refused_rows(dark: bool) {
     let mut world = settings_world(
         dark,
@@ -6016,9 +5750,6 @@ fn settings_refused_rows(dark: bool) {
     snap(&mut world, "settings-phones-refused", dark);
 }
 
-/// Claude's route picker on the Agents page: as it opens on its discovered models, the longest
-/// real model id among them; with a search that matches nothing; and with an exact model id typed;
-/// the first and the last again in the smallest window at the largest text.
 fn settings_route_picker(dark: bool) {
     const LONG_MODEL: &str =
         "anthropic.claude-opus-5-5-20261101-v1:0-with-extended-thinking-eu-north-1";
@@ -6091,8 +5822,6 @@ fn settings_route_picker(dark: bool) {
     }
 }
 
-/// Every route chip's model picker: its chip, the picker as it opens, a source's models, a
-/// model's efforts, a search, and a typed model id.
 fn route_picker_callers(dark: bool) {
     let settings = |section: &'static str, search: &'static str| {
         move || settings_world(dark, section, search, &[], |_| {}, delegation_answers)
@@ -6208,9 +5937,6 @@ fn route_picker_callers(dark: bool) {
     );
 }
 
-/// Background agents' picker on a home whose OpenCode is signed in to Claude and signed out of
-/// ChatGPT, with Codex missing: None chosen, Claude's models on OpenCode, and ChatGPT's sign-in in
-/// place of its models.
 fn background_provider_picker(dark: bool) {
     for (state, downs) in [("none", 0), ("ready", 1), ("setup", 2)] {
         let name = format!("picker-activity-provider-{state}");
@@ -6305,7 +6031,6 @@ fn background_provider_picker(dark: bool) {
     }
 }
 
-/// Unfolds `agent`'s group on the Agents page, where its default-model chip sits.
 fn open_agent_group(world: &mut World, agent: &str) {
     let toggle = format!("settings.agent.{agent}.toggle");
     if !world
@@ -6394,8 +6119,6 @@ fn picker_models(daemon: &Daemon) {
     });
 }
 
-/// The structural states of the Settings pages that have them: a refused field, a list with
-/// its rows, a list with none, a refused action, and each long page's end.
 fn settings_page_states(dark: bool) {
     settings_refused(
         dark,
@@ -6495,10 +6218,6 @@ fn settings_page_states(dark: bool) {
     snap(&mut world, "settings-connectivity-empty", dark);
 }
 
-/// The empty and failed states of the Settings pages no other scene shows: Paired senders with
-/// none, the Event bus with nothing on it and with its read failed, the Task runner with its
-/// read failed, Models and Background agents with the harness list's read failed, a refused
-/// plugin install, a refused outpost, and Analytics' records read failed.
 fn settings_missing_states(dark: bool) {
     let mut world = settings_world(
         dark,
@@ -6667,8 +6386,6 @@ fn settings_missing_states(dark: bool) {
     snap(&mut world, "settings-analytics-records-failed", dark);
 }
 
-/// A Settings page in the smallest window at the largest text, its state changed by `change` and
-/// the daemon answering as `answer` scripts it.
 fn settings_smallest_page(
     dark: bool,
     section: &str,
@@ -6690,8 +6407,6 @@ fn settings_smallest_page(
     );
 }
 
-/// The pages whose structure moved onto blocks before their lists, each at the smallest size
-/// with the longest real content it meets.
 fn settings_smallest_pages(dark: bool) {
     settings_smallest_page(
         dark,
@@ -6933,7 +6648,6 @@ fn settings_smallest_pages(dark: bool) {
     );
 }
 
-/// The event bus with one live consumer, its Disable, and the footer's Refresh.
 fn settings_event_bus(dark: bool) {
     settings_section(dark, "eventBus", "event bus", &[], |daemon| {
         daemon.on("bus_status_get", |r: &Request| {
@@ -6944,8 +6658,6 @@ fn settings_event_bus(dark: bool) {
     });
 }
 
-/// A bus with the longest real content: health findings, a loud producer, quiet classes, long
-/// names and filters, and consumers that are disabled, lagging, pinning, stalled and not running.
 fn crowded_bus(request_id: String) -> BusStatusResultMessage {
     let producer =
         |name: &str, events: i64, share: f64, surging: bool| attn_protocol::BusProducerStatus {
@@ -7018,7 +6730,6 @@ fn crowded_bus(request_id: String) -> BusStatusResultMessage {
     }
 }
 
-/// The ledger with nothing in it: its header's Close and its status bar's keys.
 fn ledger(dark: bool) {
     let daemon = scripted().state(initial(dark, document_tile("m", "/repo/plan.md"), vec![]));
     daemon.on("session_list", |r: &Request| {
@@ -7034,8 +6745,6 @@ fn ledger(dark: bool) {
     snap(&mut world, "ledger", dark);
 }
 
-/// The ledger with a working, a waiting, an idle and a closed agent, the waiting one selected:
-/// its inspector names the seed it tends, its usage, its conversation and Focus.
 fn ledger_seeded(dark: bool) {
     let mut world = ledger_seeded_world(dark, false);
     snap(&mut world, "ledger-seeded", dark);
@@ -7046,13 +6755,11 @@ fn ledger_seeded(dark: bool) {
     snap(&mut world, "ledger-keys", dark);
 }
 
-/// The seeded ledger in the smallest window at 150% text, with the longest session name.
 fn ledger_smallest(dark: bool) {
     let mut world = ledger_seeded_world(dark, true);
     snap(&mut world, "ledger-smallest", dark);
 }
 
-/// The ledger when the daemon could not list the sessions.
 fn ledger_failed(dark: bool) {
     let daemon = scripted().state(initial(dark, document_tile("m", "/repo/plan.md"), vec![]));
     daemon.on("session_list", |r: &Request| {
@@ -7145,7 +6852,6 @@ fn ledger_seeded_world(dark: bool, smallest: bool) -> World {
     world
 }
 
-/// The ledger's Worktrees list with no worktrees: its scopes, its filter and its refresh.
 fn ledger_worktrees(dark: bool) {
     let daemon = scripted().state(initial(dark, document_tile("m", "/repo/plan.md"), vec![]));
     daemon.on("session_list", |r: &Request| {
@@ -7170,9 +6876,6 @@ fn ledger_worktrees(dark: bool) {
     snap(&mut world, "ledger-worktrees", dark);
 }
 
-/// The Chief's setup, opened from its row while it has no harness yet: Claude Code and Codex
-/// to choose from, Claude Code's models with the deep one recommended, its efforts and the
-/// Notebook folder.
 fn chief_setup(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     state.crew = Some(vec![CrewMember {
@@ -7229,7 +6932,6 @@ fn chief_setup(dark: bool) {
     snap(&mut world, "chief-setup", dark);
 }
 
-/// An ask's file, web link and commands labelled while the label chord is held.
 fn asks_labels(dark: bool) {
     let seeds = vec![seed("s-7k3f9m", "Colors in one place", "growing", None)];
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), seeds);
@@ -7281,7 +6983,6 @@ fn asks_labels(dark: bool) {
     snap(&mut world, "asks-labels", dark);
 }
 
-/// The asks sheet showing one ask from the waiting agent, with its footer's keys and Send.
 fn asks(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     state.asks = Some(vec![Ask {
@@ -7312,8 +7013,6 @@ fn asks(dark: bool) {
     snap(&mut world, "asks", dark);
 }
 
-/// The asks sheet on an ask that offers commands at the top level, in a numbered list's item and
-/// in a block quote, each with Run and the place it runs in.
 fn asks_commands(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     state.asks = Some(vec![Ask {
@@ -7347,8 +7046,6 @@ fn asks_commands(dark: bool) {
     snap(&mut world, "asks-commands", dark);
 }
 
-/// The asks sheet reopened on a written draft after the window shrank to the smallest at the
-/// largest text: the answer that takes the keyboard shows with its ring.
 fn asks_reopened(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     if let Some(settings) = state.settings.as_mut() {
@@ -7390,7 +7087,6 @@ fn asks_reopened(dark: bool) {
     snap(&mut world, "asks-reopened", dark);
 }
 
-/// The asks sheet with nothing open, under the asks setting.
 fn asks_empty(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     state
@@ -7402,8 +7098,6 @@ fn asks_empty(dark: bool) {
     snap(&mut world, "asks-empty", dark);
 }
 
-/// The title bar's asks button while `count` asks wait and the sheet is closed: the accent pill
-/// with its count.
 fn asks_waiting(dark: bool, count: usize, name: &str) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     state.asks = Some(
@@ -7418,8 +7112,6 @@ fn asks_waiting(dark: bool, count: usize, name: &str) {
     snap(&mut world, name, dark);
 }
 
-/// The asks sheet on an ask with a question of choices: its context, a recommended choice
-/// with a description, Other and the note.
 fn asks_choices(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     state.asks = Some(vec![cache_ask("s1")]);
@@ -7428,9 +7120,6 @@ fn asks_choices(dark: bool) {
     snap(&mut world, "asks-choices", dark);
 }
 
-/// The asks sheet listing every section: an agent waiting on the person, a snoozed agent's ask
-/// and an ask replied to in the last day, each section's divider beside its rows, in a window
-/// wide enough to set the list beside the ask, or so narrow it lists them over it.
 fn asks_sections(dark: bool, stacked: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     let sessions = state.sessions.get_or_insert_default();
@@ -7476,8 +7165,6 @@ fn asks_sections(dark: bool, stacked: bool) {
     snap(&mut world, name, dark);
 }
 
-/// The asks rail grouped by agent: one agent with two open asks under its byline, another with
-/// one, a snoozed agent, and a replied ask under its asker.
 fn asks_grouped(dark: bool, stacked: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     let sessions = state.sessions.get_or_insert_default();
@@ -7529,7 +7216,6 @@ fn asks_grouped(dark: bool, stacked: bool) {
     snap(&mut world, name, dark);
 }
 
-/// The ask of a one-choice question, its choices described and one recommended, from `session`.
 fn cache_ask(session: &str) -> Ask {
     let choice = |label: &str, description: &str| AskChoice {
         label: label.into(),
@@ -7571,8 +7257,6 @@ fn cache_ask(session: &str) -> Ask {
     }
 }
 
-/// The preview of agent `a`'s two open asks, a choice and a written answer, under the pointer
-/// resting on its tile's ask chip, which counts the second.
 fn asks_preview(dark: bool) {
     let mut state = tended_agent(dark);
     state.asks = Some(vec![
@@ -7607,8 +7291,6 @@ fn asks_preview(dark: bool) {
     snap(&mut world, "asks-preview", dark);
 }
 
-/// The panel's tabs under the title bar's shelf: a shell that runs a command, shown, then a seed
-/// and markdown files; with `many`, more files than the strip holds, folded at both ends.
 fn asks_panel_tabs(dark: bool, many: bool) {
     let mut state = initial(
         dark,
@@ -7711,8 +7393,6 @@ fn asks_panel_tabs(dark: bool, many: bool) {
     );
 }
 
-/// The panel as a column of Asks, holding two shells, one on an outpost with a long folder, a
-/// seed and a file: shown on the shell that runs a command, on the file and on the seed.
 fn asks_panel_column(dark: bool) {
     let mut state = initial(
         dark,
@@ -7828,7 +7508,6 @@ fn notebook(dark: bool) {
     snap(&mut world, "notebook", dark);
 }
 
-/// The fullscreen notebook over a folder of two folders and a note, one folder opened.
 fn notebook_tree(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     if let Some(settings) = state.settings.as_mut() {
@@ -7865,7 +7544,6 @@ fn notebook_tree(dark: bool) {
     snap(&mut world, "notebook-tree", dark);
 }
 
-/// The review's file view, opened from the brief's stop: its back bar and its keys.
 fn review_file(dark: bool) {
     let mut world = review_alone(dark);
     tap(&mut world, Key::Right);
@@ -7879,13 +7557,10 @@ fn review_keys(dark: bool) {
     snap(&mut world, "review-keys", dark);
 }
 
-/// The review shown alone on its desktop, bound to agent a's session, beside a second open
-/// document: its tabs over the tile, its header and its brief.
 fn review_alone(dark: bool) -> World {
     review_alone_with(dark, review())
 }
 
-/// [`review_alone`] showing `bundle`.
 fn review_alone_with(dark: bool, bundle: ReviewBundle) -> World {
     let mut world = review_beside_agent_with(dark, bundle);
     click(&mut world, Target::key("tile.m.focus"));
@@ -7893,8 +7568,6 @@ fn review_alone_with(dark: bool, bundle: ReviewBundle) -> World {
     world
 }
 
-/// The review alone, its Go code with no language server to read it, and the keys that set
-/// one up beside that.
 fn review_server_missing(dark: bool) {
     let mut bundle = review();
     bundle.navigation = vec![attn_protocol::ReviewNavigation {
@@ -7907,12 +7580,10 @@ fn review_server_missing(dark: bool) {
     snap(&mut world, "review-server-missing", dark);
 }
 
-/// The review in its tile beside the agent it reviews for, as a desktop first shows it.
 fn review_beside_agent(dark: bool) -> World {
     review_beside_agent_with(dark, review())
 }
 
-/// [`review_beside_agent`] showing `bundle`.
 fn review_beside_agent_with(dark: bool, bundle: ReviewBundle) -> World {
     let mut bound = document_tile("m", "/repo/review.md");
     bound["tile_session_id"] = json!("s0");
@@ -7929,8 +7600,6 @@ fn review_beside_agent_with(dark: bool, bundle: ReviewBundle) -> World {
     world
 }
 
-/// The review popped out into a window 400 points wide, with a sequence diagram whose arrow
-/// points to a stop, so its key line offers all three frames.
 fn review_popped_narrow(dark: bool) {
     let fence = REVIEW.lines().count() as i64 + 2;
     let document = format!(
@@ -8001,7 +7670,6 @@ fn review_send_sheet(dark: bool) {
 const LONG_PATH: &str =
     "crates/build-and-release-platform-本番の権限を移行する作業ツリー/src/totals.rs";
 
-/// The review's search for `query`, the daemon answering `answer`.
 fn review_search_for(dark: bool, query: &str, answer: Value) -> World {
     let mut world = review_alone(dark);
     world
@@ -8013,8 +7681,6 @@ fn review_search_for(dark: bool, query: &str, answer: Value) -> World {
     world
 }
 
-/// What a query finds: files by name and lines by text, the longest path and line, and the
-/// limit the daemon says it reached.
 fn review_search_found(dark: bool) {
     let mut world = review_search_for(
         dark,
@@ -8051,8 +7717,6 @@ fn review_search_failed(dark: bool) {
     snap(&mut world, "review-search-failed", dark);
 }
 
-/// The review alone with its cursor on `let total = sum_to(10);`, whose names are labeled
-/// a, s and d, the daemon answering code navigation with `answer`.
 fn review_on_sum_to<R: attn_testkit::IntoReplies>(
     dark: bool,
     answer: impl Fn(&Request) -> R + Send + 'static,
@@ -8071,7 +7735,6 @@ fn nav_place(path: &str, line: i64, text: &str) -> Value {
         "end_line": line, "end_character": 10, "text": text})
 }
 
-/// The uses of `sum_to` listed, one outside the repository and one of a long path.
 fn review_nav_uses(dark: bool) {
     let mut world = review_on_sum_to(dark, |_: &Request| {
         let mut places = vec![
@@ -8107,14 +7770,12 @@ fn review_nav_type(dark: bool) {
     snap(&mut world, "review-nav-type", dark);
 }
 
-/// The note line while the names on the line are labeled.
 fn review_nav_picking(dark: bool) {
     let mut world = review_on_sum_to(dark, |_: &Request| json!({}));
     world.gesture(|app| app.type_text("gd"));
     snap(&mut world, "review-nav-picking", dark);
 }
 
-/// The note line saying why a question got no answer.
 fn review_nav_failed(dark: bool) {
     let mut world = review_on_sum_to(dark, |_: &Request| {
         json!({"event": "code_nav_result", "success": false,
@@ -8125,7 +7786,6 @@ fn review_nav_failed(dark: bool) {
     snap(&mut world, "review-nav-failed", dark);
 }
 
-/// The note line offering an answer that arrived after the cursor moved on.
 fn review_nav_offer(dark: bool) {
     let mut world = review_on_sum_to(dark, |_: &Request| ());
     world.gesture(|app| app.type_text("gd"));
@@ -8142,8 +7802,6 @@ fn review_nav_offer(dark: bool) {
     snap(&mut world, "review-nav-offer", dark);
 }
 
-/// The review's file view with the edit box open on `let total = sum_to(10);`, the daemon
-/// answering the save with `answer`.
 fn review_editing(dark: bool, answer: Value) -> World {
     let mut world = review_alone(dark);
     world
@@ -8278,7 +7936,6 @@ fn review_map_bundle() -> ReviewBundle {
     }
 }
 
-/// The review's Map: its sequence diagram beside the story, the cursor on an arrow.
 fn review_diagram(dark: bool) {
     let mut world = review_beside_agent(dark);
     deliver(
@@ -8293,14 +7950,12 @@ fn review_diagram(dark: bool) {
     snap(&mut world, "review-diagram", dark);
 }
 
-/// A note being written on the review's first block, the review alone.
 fn review_composer(dark: bool) {
     let mut world = review_alone(dark);
     write_review_note(&mut world);
     snap(&mut world, "review-composer", dark);
 }
 
-/// A note being written on the review's first block, the review in its tile beside the agent.
 fn review_composer_beside(dark: bool) {
     let mut world = review_beside_agent(dark);
     focus_review(&mut world);
@@ -8314,7 +7969,6 @@ fn write_review_note(world: &mut World) {
     world.gesture(|app| app.type_text("Name the case this misses."));
 }
 
-/// The send of the review, the review in its tile beside the agent.
 fn review_send_beside(dark: bool) {
     let mut world = review_beside_agent(dark);
     focus_review(&mut world);
@@ -8327,8 +7981,6 @@ fn launcher_empty_desktop(dark: bool) {
     snap(&mut world, "launcher-empty-desktop", dark);
 }
 
-/// A new scheduled automation's form, with nothing defined yet and the daemon previewing
-/// every schedule it is asked about.
 fn automation_form(dark: bool) -> World {
     let daemon = scripted().state(initial(dark, document_tile("m", "/repo/plan.md"), vec![]));
     daemon
@@ -8357,13 +8009,11 @@ fn automation_form(dark: bool) -> World {
     world
 }
 
-/// A new scheduled automation's form at its top: its name, prompt and repository fields.
 fn automation_new(dark: bool) {
     let mut world = automation_form(dark);
     snap(&mut world, "automation-new", dark);
 }
 
-/// The hour picker opened from the keyboard on its hour, with Up on the one before.
 fn automation_hour(dark: bool) {
     let mut world = automation_form(dark);
     click(
@@ -8376,7 +8026,6 @@ fn automation_hour(dark: bool) {
     snap(&mut world, "automation-hour", dark);
 }
 
-/// The zones that match what is typed, with Down on the first.
 fn automation_time_zones(dark: bool) {
     let mut world = automation_form(dark);
     click(&mut world, Target::key("automations.form.time-zone"));
@@ -8388,8 +8037,6 @@ fn automation_time_zones(dark: bool) {
     snap(&mut world, "automation-time-zones", dark);
 }
 
-/// Two automations, a manual one and a scheduled one on a desktop of its own, the scheduled
-/// one with a run that failed and one delivered to its agent.
 fn automations_daemon(dark: bool, definitions: Vec<AutomationDefinitionSummary>) -> Daemon {
     let daemon = scripted().state(initial(dark, document_tile("m", "/repo/plan.md"), vec![]));
     daemon
@@ -8510,33 +8157,28 @@ fn automations_open(dark: bool, definitions: Vec<AutomationDefinitionSummary>) -
     world
 }
 
-/// The drawer with no automations defined.
 fn automations_empty(dark: bool) {
     let mut world = automations_open(dark, Vec::new());
     snap(&mut world, "automations-empty", dark);
 }
 
-/// The drawer listing a manual and a scheduled automation.
 fn automations_listed(dark: bool) {
     let mut world = automations_open(dark, automations());
     snap(&mut world, "automations-listed", dark);
 }
 
-/// The scheduled automation selected, with its runs under the list.
 fn automations_selected(dark: bool) {
     let mut world = automations_open(dark, automations());
     click(&mut world, Target::key("automations.select.2"));
     snap(&mut world, "automations-selected", dark);
 }
 
-/// The scheduled automation's form, read from the daemon.
 fn automation_edit(dark: bool) {
     let mut world = automations_open(dark, automations());
     click(&mut world, Target::key("automations.edit.2"));
     snap(&mut world, "automation-edit", dark);
 }
 
-/// A new automation's form on a pull request trigger.
 fn automation_github(dark: bool) {
     let mut world = automations_open(dark, Vec::new());
     for key in ["automations.new", "automations.form.trigger-github"] {
@@ -8545,7 +8187,6 @@ fn automation_github(dark: bool) {
     snap(&mut world, "automation-github", dark);
 }
 
-/// A new manual automation's form with Advanced open.
 fn automation_advanced(dark: bool) {
     let mut world = automations_open(dark, Vec::new());
     for key in ["automations.new", "automations.form.advanced"] {
@@ -8554,8 +8195,6 @@ fn automation_advanced(dark: bool) {
     snap(&mut world, "automation-advanced", dark);
 }
 
-/// Automations in trouble: one that works in a pull request's worktree, asked to run with no
-/// pull request given, and one whose guard and last run failed, with a fix offered.
 fn troubled_automations() -> Vec<AutomationDefinitionSummary> {
     vec![
         AutomationDefinitionSummary {
@@ -8594,7 +8233,6 @@ fn troubled_automations() -> Vec<AutomationDefinitionSummary> {
     ]
 }
 
-/// The drawer's rows in trouble, with Run now's pull request prompt refused for want of a URL.
 fn automations_troubled(world: &mut World, name: &str, dark: bool) {
     for key in ["automations.run-now.1", "automations.pr-run.1"] {
         click(world, Target::key(key));
@@ -8607,8 +8245,6 @@ fn automations_trouble(dark: bool) {
     automations_troubled(&mut world, "automations-trouble", dark);
 }
 
-/// The smallest window at 150% text, where a drawer keeps 420 of 533 points: the rows in
-/// trouble, then a new scheduled automation's form.
 fn automations_smallest(dark: bool) {
     let mut daemon = automations_daemon(dark, troubled_automations());
     daemon = daemon.state({
@@ -8628,7 +8264,6 @@ fn automations_smallest(dark: bool) {
     snap(&mut world, "automation-smallest", dark);
 }
 
-/// The drawer when the daemon could not list the automations.
 fn automations_failed(dark: bool) {
     let daemon = automations_daemon(dark, Vec::new());
     daemon.on("automation_definitions_get", |_: &Request| {
@@ -8643,7 +8278,6 @@ fn automations_failed(dark: bool) {
     snap(&mut world, "automations-failed", dark);
 }
 
-/// An automation's form when the daemon could not read it, with Retry.
 fn automation_load_failed(dark: bool) {
     let daemon = automations_daemon(dark, automations());
     daemon.on("automation_definition_get", |_: &Request| {
@@ -8659,7 +8293,6 @@ fn automation_load_failed(dark: bool) {
     snap(&mut world, "automation-load-failed", dark);
 }
 
-/// The Chief before its setup, and a member between sessions.
 fn crew() -> Vec<CrewMember> {
     let member = |id: &str, name: &str, chief: bool| CrewMember {
         id: id.into(),
@@ -8684,14 +8317,12 @@ fn with_crew(dark: bool) -> World {
     world
 }
 
-/// Home, with the crew in the sidebar.
 fn home(dark: bool) {
     let mut world = with_crew(dark);
     press(&mut world, Action::SessionGoToDashboard);
     snap(&mut world, "home", dark);
 }
 
-/// Home with no agents and GitHub polling off: both cards empty, the reason wrapping in its own.
 fn home_empty(dark: bool) {
     let state = InitialStateMessage {
         sessions: Some(vec![]),
@@ -8708,7 +8339,6 @@ fn home_empty(dark: bool) {
     snap(&mut world, "home-empty", dark);
 }
 
-/// When a time stands `minutes` before the tour's clock, as the daemon writes it.
 fn minutes_ago(minutes: i64) -> String {
     let at = attn_testkit::WALL_START_MS / 1000 - minutes * 60;
     let (days, secs) = (at.div_euclid(86_400), at.rem_euclid(86_400));
@@ -8729,9 +8359,6 @@ fn minutes_ago(minutes: i64) -> String {
     )
 }
 
-/// Home at its fullest: an ask, an agent whose machine is unreachable, a fresh and a stale
-/// activity line, the Chief, the snoozed group open with Unsnooze, and pull requests with every
-/// mark, one repository folded away.
 fn home_full_state(dark: bool) -> InitialStateMessage {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     state.crew = Some(crew());
@@ -8858,8 +8485,6 @@ fn home_full(dark: bool) {
     snap(&mut world, "home-full-host-hover", dark);
 }
 
-/// Home on the first launch of a release whose tour the user already met: the notice that
-/// offers it again, over the crew's Home.
 fn home_desktop(dark: bool) {
     let mut state = home_full_state(dark);
     let view = |name: &str| {
@@ -8911,8 +8536,6 @@ const WORKING_AGENT: &str = "\x1b[1m●\x1b[0m Reading native/crates/attn-app/sr
 
 const ASKING_AGENT: &str = "\x1b[1m●\x1b[0m Three tests changed; all pass on Linux.\r\n\r\n  Land the hairline look now?\r\n\r\n  \x1b[36m> 1. Yes, land it\x1b[0m\r\n    2. Show me another\r\n";
 
-/// Island tiles beside the sidebar: two agents and a document, with an agent active and then
-/// the document.
 fn desktop_islands(dark: bool) {
     for (active, name) in [("a", "desktop-islands"), ("m", "desktop-islands-document")] {
         let mut state = tended_agent(dark);
@@ -8967,8 +8590,6 @@ fn home_whats_new(dark: bool) {
     snap(&mut world, "home-whats-new", dark);
 }
 
-/// Manage crew with the Chief and scout, open on `member` at `tab`: a daemon that lists Claude
-/// Code and Codex, and holds an empty charter and no handoffs.
 fn manage_crew(dark: bool, member: &str, tab: &str, name: &str) {
     let mut world = crew_page(dark);
     click(&mut world, Target::key(format!("crew.roster.{member}")));
@@ -8976,12 +8597,10 @@ fn manage_crew(dark: bool, member: &str, tab: &str, name: &str) {
     snap(&mut world, name, dark);
 }
 
-/// Manage crew open, over a daemon that also lists the desktops a member can launch on.
 fn crew_page(dark: bool) -> World {
     crew_page_with(dark, false)
 }
 
-/// Manage crew in the smallest window at 150% text, then renaming a member there.
 fn crew_smallest(dark: bool) {
     let mut world = crew_page_with(dark, true);
     snap(&mut world, "crew-smallest", dark);
@@ -9051,7 +8670,6 @@ fn crew_page_with(dark: bool, smallest: bool) -> World {
     world
 }
 
-/// Naming the new desktop the Chief launches on, from its Desktop list.
 fn desktop_naming(dark: bool) {
     let mut world = crew_page(dark);
     click(&mut world, Target::key("crew.tab.launch"));
@@ -9070,7 +8688,6 @@ fn desktop_naming(dark: bool) {
     snap(&mut world, "desktop-naming", dark);
 }
 
-/// The palette offering to set up the Chief.
 fn palette_chief(dark: bool) {
     let mut world = with_crew(dark);
     press(&mut world, Action::UiCommandPalette);
@@ -9100,26 +8717,21 @@ fn queue_flow(dark: bool) -> World {
     world
 }
 
-/// The queue flow's Home with the crew.
 fn queue_home(dark: bool) {
     let mut world = queue_flow(dark);
     snap(&mut world, "queue-home", dark);
 }
 
-/// The queue flow's agent list, opened.
 fn queue_agent_list(dark: bool) {
     let mut world = queue_flow(dark);
     click(&mut world, Target::key("queue.agents-toggle"));
     snap(&mut world, "queue-agent-list", dark);
 }
 
-/// The queue flow with turns owed, as the audit seeded it: two agents waiting, the first with
-/// an open ask, the first three desktops on shortcut slots, and the crew.
 fn queue_seeded(dark: bool, home: bool, sidebar_hidden: bool, slots: usize) -> World {
     queue_seeded_and(dark, home, sidebar_hidden, slots, |_| {})
 }
 
-/// [`queue_seeded`], its daemon also answering what `answers` registers.
 fn queue_seeded_and(
     dark: bool,
     home: bool,
@@ -9176,14 +8788,11 @@ fn queue_seeded_and(
     world
 }
 
-/// The seeded queue at Home: the waiting card, the ask on a row, the desktop strip.
 fn queue_seeded_home(dark: bool) {
     let mut world = queue_seeded(dark, true, false, 3);
     snap(&mut world, "queue-seeded-home", dark);
 }
 
-/// The queue sidebar with the Chief between sessions and two automation runs that stopped
-/// with a question, their group closed, or open with the pointer on a run and its settle button.
 fn queue_runs(dark: bool, open: bool, name: &str) {
     if !drawing(name) {
         return;
@@ -9223,14 +8832,11 @@ fn queue_runs(dark: bool, open: bool, name: &str) {
     snap(&mut world, name, dark);
 }
 
-/// The seeded queue with the asking agent's desktop open: its row in view, its desktop current.
 fn queue_seeded_agent(dark: bool) {
     let mut world = queue_seeded(dark, false, false, 3);
     snap(&mut world, "queue-seeded-agent", dark);
 }
 
-/// The queue bar's runs peek over an automation whose name is longer than its row. A bar too
-/// crowded for the runs chip leaves it out, and then shows no peek.
 fn queue_bar_runs_peek(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     if let Some(settings) = state.settings.as_mut() {
@@ -9258,13 +8864,11 @@ fn queue_bar_runs_peek(dark: bool) {
     snap(&mut world, "queue-bar-runs-peek", dark);
 }
 
-/// The seeded queue with the sidebar collapsed: the queue bar in the title bar.
 fn queue_bar(dark: bool) {
     let mut world = queue_seeded(dark, false, true, 3);
     snap(&mut world, "queue-bar", dark);
 }
 
-/// The queue bar with the pointer on its waiting pill: the agents under it in its peek.
 fn queue_bar_peek(dark: bool) {
     let mut world = queue_seeded(dark, false, true, 3);
     world.gesture(|app| {
@@ -9281,9 +8885,6 @@ fn queue_bar_peek(dark: bool) {
     snap(&mut world, "queue-bar-peek", dark);
 }
 
-/// The seeded queue with an unread critical notification whose title runs long and an unread
-/// warning: the bell's dot, and the critical strip in the queue bar with the sidebar collapsed or
-/// above the sidebar's rows.
 fn title_bar_critical(dark: bool, sidebar_hidden: bool) {
     let feed = vec![
         Notification {
@@ -9335,8 +8936,6 @@ fn title_bar_critical(dark: bool, sidebar_hidden: bool) {
     snap(&mut world, name, dark);
 }
 
-/// The queue bar in the narrowest window, too narrow for a chip per desktop: the window's
-/// desktop's chip and the rest gathered into the extras chip.
 fn queue_bar_crowded(dark: bool) {
     let mut world = queue_seeded(dark, false, true, 11);
     world.resize((800.0, window().1));
@@ -9350,9 +8949,6 @@ fn queue_bar_crowded(dark: bool) {
     snap(&mut world, "queue-bar-crowded", dark);
 }
 
-/// The sidebar's rows in the smallest window at 150% text with the longest real titles, a
-/// worktree's folder and a CJK title, in desktop flow and in queue flow: at rest, with the
-/// pointer on the first agent's row, and with the keyboard on it.
 fn chrome_smallest(dark: bool) {
     for queue in [false, true] {
         let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
@@ -9393,7 +8989,6 @@ fn chrome_smallest(dark: bool) {
     }
 }
 
-/// The desktop flow with the sidebar collapsed to its rail.
 fn rail(dark: bool) {
     let mut world =
         start(scripted().state(initial(dark, document_tile("m", "/repo/plan.md"), vec![])));
@@ -9401,7 +8996,6 @@ fn rail(dark: bool) {
     snap(&mut world, "rail", dark);
 }
 
-/// The working agent tends two seeds of a plot: its header's chip, then the list it pins.
 fn session_seeds(dark: bool) {
     let tended = |seed: Seed| Seed {
         claimed: true,
@@ -9426,8 +9020,6 @@ fn session_seeds(dark: bool) {
     snap(&mut world, "session-seeds", dark);
 }
 
-/// A word of the document selected, with the annotation toolbar over it.
-/// The tour's world with desktop 1 holding document tile `m` alone, at `path`.
 fn document_alone(dark: bool, path: &str) -> World {
     let mut state = initial(dark, document_tile("m", path), vec![]);
     if let Some(first) = state.desktops.as_mut().and_then(|d| d.first_mut()) {
@@ -9444,13 +9036,10 @@ fn markdown_reader(dark: bool) {
     snap(&mut world, "markdown-reader", dark);
 }
 
-/// An OpenCode chat beside agent `a`, the chat's tile active, its rows those `load` sends; its work
-/// row's calls answer `calls` when it unfolds.
 fn chat_beside(dark: bool, load: Value, calls: Value) -> World {
     chat_beside_answering(dark, load, calls, |_| {})
 }
 
-/// As `chat_beside`, with `answering` setting what the daemon answers before the app connects.
 fn chat_beside_answering(
     dark: bool,
     load: Value,
@@ -9556,7 +9145,6 @@ fn chat_tile(dark: bool) {
     snap(&mut world, "chat-tile", dark);
 }
 
-/// The official marks chat providers carry, served by the hash each provider names.
 fn serve_marks(daemon: &Daemon) {
     daemon.on("harness_logo", |r: &Request| {
         let (view, body) = match r["hash"].as_str().unwrap_or_default() {
@@ -9585,8 +9173,6 @@ fn serve_marks(daemon: &Daemon) {
     });
 }
 
-/// A chat's model picker over its composer: the chip, the picker as it opens on the model the
-/// chat runs, another model, its efforts, a search across providers, and a provider to sign in.
 fn chat_model_picker(dark: bool) {
     let states = ["closed", "open", "models", "effort", "search", "setup"];
     for state in states {
@@ -9696,8 +9282,6 @@ fn chat_model_picker(dark: bool) {
     }
 }
 
-/// A chat whose provider signed it out: its model chip asks to sign in, and the words wait in
-/// the composer.
 fn chat_tile_signed_out(dark: bool) {
     let rows = json!([
         {"_tag": "user", "id": "u1", "entry": 1, "text": "The parser drops the last token of a file with no trailing newline. Can you fix it?"},
@@ -9729,9 +9313,6 @@ fn chat_tile_signed_out(dark: bool) {
     snap(&mut world, "chat-tile-signed-out", dark);
 }
 
-/// The model picker's setup of a chat's provider, one picture per step: signed out, not
-/// installed, downloading, signing in in a terminal, checking the account once its command
-/// exits, and done, on the provider's models.
 fn chat_setup(dark: bool) {
     let steps = [
         "sign-in",
@@ -9774,7 +9355,6 @@ fn chat_setup(dark: bool) {
     }
 }
 
-/// A home that offers OpenCode, whose chats' pickers list its providers.
 fn offer_opencode(daemon: &Daemon) {
     let mut list = attn_testkit::built_in_harnesses();
     list.push(attn_protocol::Harness {
@@ -9796,8 +9376,6 @@ fn offer_opencode(daemon: &Daemon) {
     daemon.set_harnesses(list);
 }
 
-/// What the home answers in `chat_setup`'s `step`: OpenCode, whose provider Claude is signed out
-/// or not installed, and the sign-in or download that step shows.
 fn setup_answers(daemon: &Daemon, step: &'static str) {
     offer_opencode(daemon);
     serve_marks(daemon);
@@ -9882,8 +9460,6 @@ fn setup_answers(daemon: &Daemon, step: &'static str) {
     });
 }
 
-/// The home starts the sign-in's shell, bound to Claude's sign-in, and the shell runs
-/// `claude auth login` and then prints `after`.
 fn sign_in_shell(world: &mut World, after: &str) {
     world.daemon.emit(attn_protocol::SessionRegisteredMessage {
         session: Session {
@@ -9986,8 +9562,6 @@ A short document that exercises every block the reader draws.
 Colors move into one module, and every view reads them from there.
 ";
 
-/// The release notes beside agent `a`, the tile active and bound to the agent, over a daemon that keeps the
-/// document's marks as it is asked to.
 fn annotated_document(dark: bool) -> World {
     let mut tile = document_tile("m", "/repo/release.md");
     tile["tile_session_id"] = json!("s0");
@@ -10026,8 +9600,6 @@ fn annotated_document(dark: bool) -> World {
     world
 }
 
-/// The release notes, their tile active, with their first paragraph's words "short document
-/// that exercises every block" selected and let go, so the annotation toolbar shows over them.
 fn annotation_selected(dark: bool) -> World {
     let mut world = annotated_document(dark);
     world.gesture(|app| {
@@ -10083,7 +9655,6 @@ fn annotation_notes(dark: bool) {
     snap(&mut world, "annotation-notes-list", dark);
 }
 
-/// The menu of the Send of a document with one note: where else the notes can go.
 fn annotation_send_menu(dark: bool) {
     let mut world = annotation_saved(dark);
     world.gesture(|app| app.click(Target::key("tile.m.document.send.menu")));
@@ -10095,8 +9666,6 @@ fn request_id(r: &Request) -> String {
     r["request_id"].as_str().unwrap_or_default().into()
 }
 
-/// The tour's daemon with `edit` made to its first state and `serve` adding to what it answers,
-/// which always includes the palette's history.
 fn popover_daemon(
     dark: bool,
     edit: impl FnOnce(&mut InitialStateMessage),
@@ -10125,7 +9694,6 @@ fn popover_daemon(
     daemon
 }
 
-/// The tour's window on desktop 1 over [`popover_daemon`].
 fn popover_world(
     dark: bool,
     edit: impl FnOnce(&mut InitialStateMessage),
@@ -10144,7 +9712,6 @@ fn first_session(state: &mut InitialStateMessage) -> &mut Session {
     &mut state.sessions.as_mut().expect("the tour's sessions")[0]
 }
 
-/// The queue with two owed turns; the times the menu offers count from the world's fixed clock.
 fn snooze_menu(dark: bool) {
     let daemon = popover_daemon(
         dark,
@@ -10190,7 +9757,6 @@ fn model_usage(purpose: &str, counts: SessionUsageModel) -> SessionUsageModel {
     }
 }
 
-/// The agent's usage with a guardian beside it and a part that has no price.
 fn usage() -> SessionUsage {
     SessionUsage {
         total_tokens: 186_197,
@@ -10228,15 +9794,12 @@ fn usage() -> SessionUsage {
     }
 }
 
-/// The delegation chain pinned beside the sidebar by the Builder's role on its row.
 fn session_chain_row(dark: bool) {
     let mut world = plain(dark);
     click(&mut world, Target::key("sidebar.session.s2.chain"));
     snap(&mut world, "session-chain-row", dark);
 }
 
-/// The delegation chain the pointer shows beside the sidebar, its dispatcher picked under the
-/// pointer.
 fn session_chain_hover(dark: bool) {
     let mut world = plain(dark);
     for key in [
@@ -10251,8 +9814,6 @@ fn session_chain_hover(dark: bool) {
     snap(&mut world, "session-chain-hover", dark);
 }
 
-/// Terminal `a`'s agent was started by an automation run on a pull request and opened two of
-/// its own, the newest with a title longer than the popover; its details pinned open.
 fn session_pr_details(dark: bool) {
     let pull_request = |number: i64, state: &str, title: &str| SessionPullRequest {
         repository: "github.com/victorarias/attn".into(),
@@ -10295,8 +9856,6 @@ fn session_pr_details(dark: bool) {
     snap(&mut world, "session-pr-details", dark);
 }
 
-/// Terminal `a`'s agent orchestrates a chain three deep, its delegates named after their
-/// worktrees; the role in its header pins the chain open.
 fn session_chain_tile(dark: bool) {
     let mut world = popover_world(
         dark,
@@ -10318,8 +9877,6 @@ fn session_chain_tile(dark: bool) {
     snap(&mut world, "session-chain-tile", dark);
 }
 
-/// Terminal `a`'s agent orchestrates through a sync planner that closed while its two Builders
-/// still work: the planner keeps its place as a quiet closed row between them.
 fn session_chain_closed(dark: bool) {
     let mut world = popover_world(
         dark,
@@ -10363,7 +9920,6 @@ fn session_chain_closed(dark: bool) {
     snap(&mut world, "session-chain-closed", dark);
 }
 
-/// Terminal `a`'s agent is alone in its chain, pinned open by the role in its header.
 fn session_chain_lone(dark: bool) {
     let mut world = popover_world(
         dark,
@@ -10381,10 +9937,6 @@ fn session_chain_lone(dark: bool) {
     snap(&mut world, "session-chain-lone", dark);
 }
 
-/// A chain of nine agents four levels deep pinned beside the sidebar: delegates named after their
-/// dispatcher's worktree, every badge, a role with no icon whose name runs past any width, an
-/// agent on an outpost, and a closed waiting delegate whose resume is blocked. The picked agent
-/// waits for the user with a seed, a pull request and an ask.
 fn session_chain_wide(dark: bool) {
     let mut world = popover_world(
         dark,
@@ -10512,9 +10064,6 @@ fn session_chain_wide(dark: bool) {
     snap(&mut world, "session-chain-wide", dark);
 }
 
-/// Nine pull requests across three repositories on two hosts, pinned open: the picked one
-/// watched for Codex while GitHub rate-limits the watch and Codex's review settles, one blocked
-/// three ways, a draft with no title, and a title past two lines in two scripts.
 fn session_pr_wide(dark: bool) {
     let pr = |repository: &str, number: i64, state: &str, created: &str, title: Option<&str>| {
         SessionPullRequest {
@@ -10645,7 +10194,6 @@ fn session_usage(dark: bool) {
     snap(&mut world, "session-usage", dark);
 }
 
-/// Terminal `a`'s agent tends one seed, whose latest note the popover reads.
 fn session_seed_context(dark: bool) {
     let tended = Seed {
         status: "growing".into(),
@@ -10697,8 +10245,6 @@ fn session_seed_context(dark: bool) {
     snap(&mut world, "session-seed-context", dark);
 }
 
-/// A seed id the garden knows in agent a's terminal, the pointer resting on it, so its card
-/// opens over the terminal.
 fn terminal_seed_card(dark: bool) {
     let known = Seed {
         body: "Every view reads its colors from **one module** in attn-ui, so a theme \
@@ -10730,7 +10276,6 @@ fn terminal_seed_card(dark: bool) {
 const LIVE_AGENT: &str = "3f9a2c4e-8b1d-4c6e-9a7f-2d5e8c1b4a6f";
 const CLOSED_AGENT: &str = "c5e81f07-4a36-4f8f-b2d9-7701aa5c9e3d";
 
-/// Agent a's terminal naming agent `s1` by a real id and a closed agent by its short one.
 fn naming_agents(dark: bool) -> World {
     let mapped = Seed {
         last_execution_id: Some(CLOSED_AGENT.into()),
@@ -10781,8 +10326,6 @@ fn naming_agents(dark: bool) -> World {
     world
 }
 
-/// A live agent's id in agent a's terminal with the pointer resting on it, so its card opens
-/// there.
 fn terminal_agent_card(dark: bool) {
     let mut world = naming_agents(dark);
     let at = cell(&world, 4, 0);
@@ -10791,8 +10334,6 @@ fn terminal_agent_card(dark: bool) {
     snap(&mut world, "terminal-agent-card", dark);
 }
 
-/// Agent a's terminal naming agents whose role has an icon, only a letter or that have none, and
-/// the other forms of id, beside a commit hash.
 fn terminal_role_icons(dark: bool) {
     const REVIEWER: &str = "24a1ae04-5d2c-4f7e-8b19-aa01bb02cc03";
     const GARDENER: &str = "ded1de86-3c4a-4b5e-9f60-718293a4b5c6";
@@ -10931,7 +10472,6 @@ fn terminal_labels(dark: bool) {
     snap(&mut world, "terminal-labels-name", dark);
 }
 
-/// A closed agent's id with its card pinned, then the same card after its resume was refused.
 fn terminal_closed_card(dark: bool) {
     let mut world = naming_agents(dark);
     world.daemon.on("session_reopen", |r: &Request| {
@@ -10955,8 +10495,6 @@ fn terminal_closed_card(dark: bool) {
     snap(&mut world, "terminal-closed-card-refused", dark);
 }
 
-/// A critical failure with its evidence and actions, a warning and a read notice; then the
-/// failure opened.
 fn notifications_listed(dark: bool) {
     let notification = |id: &str, severity: &str, title: &str| attn_protocol::Notification {
         id: id.into(),
@@ -11019,7 +10557,6 @@ fn notifications_listed(dark: bool) {
     snap(&mut world, "notifications-open", dark);
 }
 
-/// The panel when the daemon could not list the notifications.
 fn notifications_failed(dark: bool) {
     let mut world = popover_world(
         dark,
@@ -11058,7 +10595,6 @@ fn notifications_empty(dark: bool) {
     snap(&mut world, "notifications-empty", dark);
 }
 
-/// Home's merge button on a pull request of the user's that is ready, asking first.
 fn merge_confirmation(dark: bool) {
     let mut world = popover_world(
         dark,
@@ -11084,8 +10620,6 @@ fn merge_confirmation(dark: bool) {
     snap(&mut world, "merge-confirmation", dark);
 }
 
-/// Home's pull requests while GitHub rate-limits the daemon and a refresh failed: the user's
-/// own, a person's and a bot's review requests, and a repository on two GitHub hosts.
 fn home_pull_requests(dark: bool) {
     let pr =
         |id: &str, number: i64, role: &str, author: &str, repo: &str, host: &str, title: &str| PR {
@@ -11178,7 +10712,6 @@ fn home_pull_requests(dark: bool) {
     snap(&mut world, "home-pull-requests-selected", dark);
 }
 
-/// Restarting shared Codex while two agents hold it, from the update band.
 fn shared_codex_restart(dark: bool) {
     let mut world = popover_world(
         dark,
@@ -11206,9 +10739,6 @@ fn shared_codex_restart(dark: bool) {
     snap(&mut world, "shared-codex-restart", dark);
 }
 
-/// The finders, the switcher and Quick Capture in their other states: a file search that
-/// matches nothing, the switcher naming and deleting a profile, and Quick
-/// Capture's recent messages.
 fn floating_states(dark: bool) {
     let mut world = with_document(dark);
     press(&mut world, Action::FileOpen);
@@ -11233,8 +10763,6 @@ fn floating_states(dark: bool) {
 /// The smallest window at the largest text, where a dialog keeps 501 points.
 const SMALLEST_TEXT: &str = "1.5";
 
-/// The dialogs at their worst: the smallest window at 150% text, with the longest names and
-/// refusals they meet.
 fn dialogs_smallest(dark: bool) {
     let long =
         "pending_approval agent in worktree attn--ds-dialogs-palette-with-a-long-branch-name";
@@ -11290,7 +10818,6 @@ fn dialogs_smallest(dark: bool) {
 const HOME_BUILD: &str = "0.14.0 (source git:home, protocol current)";
 const OLD_BUILD: &str = "0.13.0 (source git:old, protocol old)";
 
-/// An outpost on `build`, at `phase` of an update that says `outcome` when it ends.
 fn outpost(id: &str, build: &str, phase: Option<&str>, outcome: Option<&str>) -> OutpostInfo {
     OutpostInfo {
         id: id.into(),
@@ -11309,7 +10836,6 @@ fn outpost(id: &str, build: &str, phase: Option<&str>, outcome: Option<&str>) ->
     }
 }
 
-/// The outpost updates band over the window, with `outposts` listed.
 fn outposts_banner(dark: bool, name: &str, outposts: Vec<OutpostInfo>) {
     let mut world = popover_world(
         dark,
@@ -11363,7 +10889,6 @@ fn update_outpost(id: &str, state: &str, detail: Option<&str>) -> UpdateOutpostP
     }
 }
 
-/// The update run band over the window, following a run at `phase` that says `outcome`.
 fn update_banner(
     dark: bool,
     name: &str,
@@ -11421,7 +10946,6 @@ fn update_banners(dark: bool) {
     );
 }
 
-/// The smallest window, 800 x 600, at the largest text size, 150%.
 fn at_the_smallest_window(state: &mut InitialStateMessage) {
     state
         .settings
@@ -11431,7 +10955,6 @@ fn at_the_smallest_window(state: &mut InitialStateMessage) {
 
 const NO_SPACE: &str = "cat: write error: No space left on device";
 
-/// A run that could not stage `hosts`, worded as the daemon words it.
 fn could_not_stage(hosts: &[&str]) -> UpdateRun {
     let each: Vec<String> = hosts.iter().map(|h| format!("{h}: {NO_SPACE}")).collect();
     UpdateRun {
@@ -11457,7 +10980,6 @@ fn could_not_stage(hosts: &[&str]) -> UpdateRun {
     }
 }
 
-/// Presses `key` when the window shows it, as a revision without that control leaves it out.
 fn press_if_shown(world: &mut World, key: &str) {
     if world.screen().find(Target::key(key)).is_some() {
         click(world, Target::key(key));
@@ -11481,7 +11003,6 @@ fn smallest_update_banner(dark: bool, name: &str, hosts: &[&str], open: bool) {
     snap(&mut world, name, dark);
 }
 
-/// An open run at the smallest window, its outposts as `outposts` says.
 fn smallest_open_run(dark: bool, name: &str, phase: &str, outposts: Vec<UpdateOutpostProgress>) {
     let run = UpdateRun {
         id: "u1".into(),
@@ -11501,7 +11022,6 @@ fn smallest_open_run(dark: bool, name: &str, phase: &str, outposts: Vec<UpdateOu
     snap(&mut world, name, dark);
 }
 
-/// `count` outposts that each failed for a reason of its own.
 fn distinct_errors(count: usize) -> Vec<UpdateOutpostProgress> {
     (1..=count)
         .map(|n| UpdateOutpostProgress {
@@ -11516,8 +11036,6 @@ fn distinct_errors(count: usize) -> Vec<UpdateOutpostProgress> {
         .collect()
 }
 
-/// The shared Codex restart waiting on `count` sessions still starting, each named by a long
-/// worktree, at the smallest window; with `open`, its details too.
 fn smallest_codex_wait(dark: bool, name: &str, count: usize, open: bool) {
     let mut world = start(popover_daemon(
         dark,
@@ -11724,7 +11242,6 @@ fn codex(restart: &str) -> SharedCodexState {
     }
 }
 
-/// The shared Codex band over the window, with Codex at `codex`, after `then` drives it.
 fn codex_banner(
     dark: bool,
     name: &str,
@@ -11836,9 +11353,6 @@ fn codex_banners(dark: bool) {
     );
 }
 
-/// The overview over a row of terminal `a`, the document, a stack of an agent over a seed, a
-/// browser and an agent that waits, between a desktop above and an empty one below; then with the
-/// empty desktop previewed.
 fn overview(dark: bool) {
     let tile = |kind: &str, id: &str, params: &str| json!({"type": "tile", "tile_id": id, "tile_kind": kind, "tile_params": params});
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), seeds());
@@ -12367,7 +11881,6 @@ fn pngs(dir: &std::path::Path) -> Vec<String> {
     names
 }
 
-/// Each pixel that differs in red over a faded copy of the baseline.
 fn marked(base: &Image, after: &Image) -> (usize, Image) {
     let mut differ = 0;
     let rgb = base
@@ -12443,8 +11956,6 @@ fn compare(base: PathBuf, after: PathBuf, diff: PathBuf) -> bool {
     changed.is_empty() && added.is_empty()
 }
 
-/// The findings `list` holds in AFTER that it does not hold in BASE: each text `clips.tsv` lists
-/// as cut, without the points it loses, and each pair `overlaps.tsv` lists as overprinted.
 fn added_findings(base: &std::path::Path, after: &std::path::Path, list: &str) -> Vec<String> {
     let findings = |dir: &std::path::Path| -> std::collections::BTreeSet<String> {
         let lines = std::fs::read_to_string(dir.join(list)).unwrap_or_default();
@@ -12465,7 +11976,6 @@ fn added_findings(base: &std::path::Path, after: &std::path::Path, list: &str) -
         .collect()
 }
 
-/// The number of pixels that differ, with an image of them in DIFF, or how the size changed.
 fn compare_screen(
     name: &str,
     base: &std::path::Path,
@@ -12549,10 +12059,6 @@ fn usage_error() -> std::process::ExitCode {
     std::process::ExitCode::from(2)
 }
 
-/// Clicks `target` where a person would: scrolled into view when the window shows it only in
-/// part, and pointed at before the press, so a control that shows on hover is there. Its middle
-/// must then show the target itself or what it holds; a target still hidden or covered fails the
-/// scene instead of clicking what lies there.
 fn click(world: &mut World, target: Target) {
     let key = world
         .screen()
@@ -12595,8 +12101,6 @@ fn click(world: &mut World, target: Target) {
     });
 }
 
-/// Shows the notebook's file tree where its width has folded it away, as a person presses the
-/// fold handle, so a scene can pick from the tree at any window size.
 fn unfold_tree(world: &mut World, notebook: &str) {
     if world
         .screen()

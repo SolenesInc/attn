@@ -1,6 +1,3 @@
-//! The ids attn knows in the words the window reads as markdown: each a link that opens what it
-//! names, shows its card while the pointer rests on it, and takes a label while hints show.
-
 use std::ops::Range;
 
 use rune::{El, ShownLink, Tx};
@@ -26,13 +23,11 @@ pub(crate) fn subject(href: &str) -> Option<Subject> {
     seed().or_else(session)
 }
 
-/// The links of the ids `known` names in a run of prose, as `Markdown::text_links` takes them.
 pub(crate) fn links(known: &Known, run: &str) -> Vec<(Range<usize>, String)> {
     let found = known.in_text(run).into_iter();
     found.map(|(at, target)| (at, href(&target))).collect()
 }
 
-/// The readings link the ids attn knows now.
 pub(crate) fn follow(state: &mut State) {
     let known = state.terminals.known_ids();
     if state.readings.ids != *known {
@@ -41,14 +36,12 @@ pub(crate) fn follow(state: &mut State) {
     }
 }
 
-/// Where the ids are in the words the pointer is over.
 #[derive(Default)]
 pub(crate) struct Pointed {
     inside: bool,
     links: Vec<ShownLink>,
 }
 
-/// Which ids of a reading show a card while the pointer rests on them.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Cards {
     All,
@@ -61,7 +54,6 @@ impl Cards {
     }
 }
 
-/// `reading`, whose ids show their `cards` while the pointer rests on them.
 pub(crate) fn pointed(reading: El, cards: Cards) -> El {
     reading
         .on_pointer_move_local(move |state: &mut State, p, tx: &mut Tx| {
@@ -87,7 +79,6 @@ pub(crate) fn pointed(reading: El, cards: Cards) -> El {
         })
 }
 
-/// Returns whether that changed what the window draws.
 fn point(state: &mut State, at: Option<[f32; 2]>, cards: Cards, tx: &mut Tx) -> bool {
     let links = state.window.words.links.iter();
     let mark = at.and_then(|at| {
@@ -113,7 +104,6 @@ fn mark(target: Subject, line: [f32; 4]) -> Mark {
     }
 }
 
-/// Opens `target` from a press on its link, where the card of an agent that closed hangs.
 pub(crate) fn open(state: &mut State, target: Subject, tx: &mut Tx) {
     if !state.terminals.knows(&target) {
         tx.live_only();
@@ -130,14 +120,11 @@ pub(crate) fn open(state: &mut State, target: Subject, tx: &mut Tx) {
     });
 }
 
-/// Whether something in the window follows where the ids in its words are.
 pub(crate) fn followed(state: &State) -> bool {
     let window = &state.window;
     window.words.inside || window.hints.on() || header_pop::hovers_words(state)
 }
 
-/// Takes in where the last frame showed the ids in the window's words. Returns whether that
-/// changed what the window draws.
 pub(crate) fn drawn(state: &mut State, links: Vec<ShownLink>) -> bool {
     let shown = |mark: &Mark| {
         let at = mark.at.map(f32::from_bits);

@@ -1,6 +1,3 @@
-//! Document Find: a find bar over a rendered document, which washes every match of its query
-//! and brings the current one to the middle of the view.
-
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -14,10 +11,8 @@ use crate::State;
 /// The find field's width.
 const FIELD_W: f32 = 160.0;
 
-/// The document a find bar searches, read when a key steps through its matches.
 pub(crate) type Source = Rc<dyn for<'a> Fn(&'a State) -> Option<&'a str>>;
 
-/// One document's find bar, by the scroll view the document reads in.
 #[derive(Default)]
 pub(crate) struct Finding {
     pub(crate) query: TextEdit,
@@ -26,12 +21,10 @@ pub(crate) struct Finding {
 }
 
 impl Finding {
-    /// Where each match of the query sits in `source`, in document order.
     pub(crate) fn matches(&self, source: &str) -> Vec<Vec<Range<usize>>> {
         Markdown::find(source, &self.query.text, Case::Insensitive)
     }
 
-    /// The current match among `count`, kept inside them as the document changes.
     fn current(&self, count: usize) -> Option<usize> {
         (count > 0).then(|| self.current.min(count - 1))
     }
@@ -45,12 +38,10 @@ fn match_key(view: &str, at: usize) -> String {
     format!("{view}.find.match.{at}")
 }
 
-/// The open find bar of the document `view` scrolls.
 pub(crate) fn finding<'r>(readings: &'r super::Readings, view: &str) -> Option<&'r Finding> {
     readings.finds.get(view).filter(|f| f.open)
 }
 
-/// Opens the find bar of the document `view` scrolls, its last query selected.
 pub(crate) fn open(state: &mut State, view: &str, tx: &mut Tx) {
     let finding = state.readings.finds.entry(view.to_owned()).or_default();
     finding.open = true;
@@ -61,8 +52,6 @@ pub(crate) fn open(state: &mut State, view: &str, tx: &mut Tx) {
     tx.focus(field_key(view), false);
 }
 
-/// Closes the find bar of the document `view` scrolls, and its washes with it: true when one
-/// was open.
 pub(crate) fn close(state: &mut State, view: &str, tx: &mut Tx) -> bool {
     let Some(finding) = state.readings.finds.get_mut(view).filter(|f| f.open) else {
         return false;
@@ -74,8 +63,6 @@ pub(crate) fn close(state: &mut State, view: &str, tx: &mut Tx) -> bool {
     true
 }
 
-/// Gives the keyboard back to the document `view` scrolls: to the garden's part that reads it,
-/// or to nothing, so the tile holding the keyboard takes the keys again.
 fn hand_back(view: &str, tx: &mut Tx) {
     match crate::garden::home_of(view) {
         Some(home) => tx.focus(home, false),
@@ -83,8 +70,6 @@ fn hand_back(view: &str, tx: &mut Tx) {
     }
 }
 
-/// Steps to the next match in the document `source` reads, or the previous one, wrapping at
-/// the ends, and brings it to the middle of the view.
 pub(crate) fn step(state: &mut State, view: &str, source: &Source, forward: bool, tx: &mut Tx) {
     select(
         state,
@@ -140,8 +125,6 @@ fn enclosing_folds(source: &str, at: usize) -> Vec<usize> {
     offsets
 }
 
-/// What the find bar of the document `view` scrolls washes over `source`: every match, the
-/// current one stronger.
 pub(crate) fn highlights(
     finding: Option<&Finding>,
     source: &str,
@@ -166,10 +149,6 @@ pub(crate) fn highlights(
         .collect()
 }
 
-/// The find bar floating over the top right corner of the document `view` scrolls, with
-/// `count` matches in it: the field, the count, and the buttons that step through the matches
-/// or close it. Enter steps to the next match and Shift+Enter to the previous one, handing the
-/// keyboard back to the document, and Escape closes the bar.
 pub(crate) fn bar(view: &str, finding: &Finding, count: usize, source: Source, t: &Tokens) -> El {
     let (edit, edited, keyed) = (view.to_owned(), view.to_owned(), view.to_owned());
     let typed = source.clone();

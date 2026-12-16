@@ -19,7 +19,6 @@ fn set(key: &str, on: bool) -> Action {
     }
 }
 
-/// A command the palette offers: its id is the key the daemon keeps its history under.
 pub(crate) struct Command {
     id: String,
     title: String,
@@ -66,7 +65,6 @@ impl Command {
     }
 }
 
-/// Whether the agent of `leaf` has a delegate with a pane on `desktop`.
 fn has_delegate_on(
     facts: &attn_client::Facts,
     desktop: &attn_protocol::Desktop,
@@ -82,8 +80,6 @@ fn has_delegate_on(
         .any(|delegate| desktop.panes.iter().any(|p| p.session_id == delegate.id))
 }
 
-/// The commands the palette offers now, in the order they are declared: the ones the native
-/// app runs and that apply to what the window shows.
 pub(crate) fn catalog(state: &State) -> Vec<Command> {
     let facts = &state.facts;
     let on_screen = state
@@ -1174,7 +1170,6 @@ fn stake_command(
     .pin()
 }
 
-/// What the notice over a fork's terminal offers, for the keyboard.
 fn fork_offer_commands(fork: &str) -> [Command; 2] {
     [
         Command::new(
@@ -1207,7 +1202,6 @@ fn fork_offer_commands(fork: &str) -> [Command; 2] {
     ]
 }
 
-/// Pops the active tile out into a window of its own, or brings it back.
 fn tile_window_command(state: &State) -> Option<Command> {
     let (desktop, leaf) = state.window.acting(&state.facts)?;
     let popped = crate::desktop::is_popped(state, &desktop.id, &leaf);
@@ -1267,7 +1261,6 @@ fn context_cap_command(session: &attn_protocol::Session, name: &str) -> Command 
     .pin()
 }
 
-/// `n` with its thousands grouped by commas, as `toLocaleString` writes it in English.
 fn grouped(n: i64) -> String {
     let digits = n.to_string();
     let mut out = String::new();
@@ -1280,7 +1273,6 @@ fn grouped(n: i64) -> String {
     out
 }
 
-/// What the Chief's phase lets the user do with it.
 fn chief_commands(state: &State) -> Vec<Command> {
     use crate::chief::Phase;
     let Some(chief) = crate::chief::view(state) else {
@@ -1320,8 +1312,6 @@ fn chief_commands(state: &State) -> Vec<Command> {
     commands
 }
 
-/// The commands that match every term of `query`, best first: a stronger match on the title,
-/// then pinned, then more used, then more recently used, then as declared.
 pub(crate) fn ranked(state: &State, query: &str, history: &[CommandUsage]) -> Vec<Row> {
     let terms: Vec<String> = query
         .to_lowercase()
@@ -1370,7 +1360,6 @@ pub(crate) fn ranked(state: &State, query: &str, history: &[CommandUsage]) -> Ve
         .collect()
 }
 
-/// The icon of command `id`.
 fn icon_of(id: &str) -> Option<Icon> {
     let desktops = ["desktop-", "move-with-delegates-"];
     if desktops.iter().any(|p| id.starts_with(p)) {

@@ -1,5 +1,3 @@
-//! The settings dialog: its pages, its search and the autosave that keeps each change.
-
 mod agents;
 mod analytics;
 pub(crate) mod appearance;
@@ -50,8 +48,6 @@ pub(crate) use sections::Section;
 pub(crate) use updates::updatable;
 pub(crate) use view::dialog;
 
-/// A route chip outside the dialog, such as a crew member's launch settings, with its parts
-/// labelled.
 pub(crate) fn route_chip(
     state: &State,
     t: &attn_ui::Tokens,
@@ -61,8 +57,6 @@ pub(crate) fn route_chip(
     route::field_chip(state, t, target, label)
 }
 
-/// The models `harness` offers in a session of `kind` on `host`, once discovered; the empty
-/// host is the home.
 pub(crate) fn discovered_models<'a>(
     state: &'a State,
     host: &str,
@@ -75,7 +69,6 @@ pub(crate) fn discovered_models<'a>(
         .map_or(&[], |c| c.models.as_slice())
 }
 
-/// The model picker a route chip outside the dialog opened.
 pub(crate) fn route_overlay(
     state: &State,
     t: &attn_ui::Tokens,
@@ -85,8 +78,6 @@ pub(crate) fn route_overlay(
     route::overlay(state, t, scale, layers);
 }
 
-/// Opens the model picker over the window for `target`, or closes it when it is open on it;
-/// closing it gives the keyboard to `opener`.
 pub(crate) fn open_route_picker(
     state: &mut State,
     target: RouteTarget,
@@ -96,8 +87,6 @@ pub(crate) fn open_route_picker(
     route::toggle(state, target, opener, tx);
 }
 
-/// Opens the picker of `target` on `harness`; closing it gives the keyboard to `opener`, else
-/// to what holds it now.
 pub(crate) fn open_route_picker_on(
     state: &mut State,
     target: RouteTarget,
@@ -108,8 +97,6 @@ pub(crate) fn open_route_picker_on(
     route::open(state, target, (Some(harness), opener), tx);
 }
 
-/// Opens the model picker over the window for `target` on its effort column, or closes it when
-/// already open on `target`; closing it gives the keyboard to `opener`.
 pub(crate) fn open_route_picker_effort(
     state: &mut State,
     target: RouteTarget,
@@ -125,7 +112,6 @@ pub(crate) fn close_route_picker(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// While the crew panel shows: discovers the models of its route chip and open picker.
 pub(crate) fn crew_poll(state: &mut State, tx: &mut Tx) -> bool {
     let wanted = crate::crew::selected(state)
         .map(|m| m.id.clone())
@@ -142,12 +128,10 @@ pub(crate) fn crew_poll(state: &mut State, tx: &mut Tx) -> bool {
     route::discover_wanted(state, false, wanted.into_iter().collect(), tx)
 }
 
-/// While the Chief's setup shows: discovers the models of `wanted`.
 pub(crate) fn chief_poll(state: &mut State, wanted: Option<(String, bool)>, tx: &mut Tx) -> bool {
     route::discover_wanted(state, false, wanted.into_iter().collect(), tx)
 }
 
-/// Asks `harness` for its models again.
 pub(crate) fn rediscover_models(state: &mut State, harness: &str, tx: &mut Tx) {
     catalogs::discover(state, false, harness, true, tx);
 }
@@ -164,7 +148,6 @@ const TEXT_FIELDS: &[(&str, bool)] = &[
     (hygiene::AUTO_SETTLE_COUNTDOWN, true),
 ];
 
-/// The dialog's page, search and edits. They outlast the dialog closing while the app runs.
 #[derive(Default)]
 pub(crate) struct Dialog {
     pub(crate) section: Section,
@@ -189,10 +172,7 @@ pub(crate) struct Dialog {
     brout: brout::Brout,
     chat: chat::Chat,
     pub(crate) route_picker: Option<route::Picker>,
-    /// Whether what the page lists changed since it was last brought up to date: the
-    /// settings, plugins, harnesses or connection, or the page itself.
     stale: bool,
-    /// What waits for the fields to land: the dialog closing, or another page.
     after_flush: Option<Leave>,
 }
 
@@ -205,18 +185,14 @@ enum Leave {
 /// The page's scrolling body.
 pub(crate) const BODY: &str = "settings.body";
 
-/// The key of the input that edits `setting`; the Field around it is `{key}.field`.
 pub(crate) fn field_key(setting: &str) -> String {
     format!("settings.setting.{setting}")
 }
 
-/// The key of the field that edits `part` of the setting `setting`, for a setting several fields
-/// edit together.
 pub(crate) fn part_field_key(setting: &str, part: &str) -> String {
     format!("settings.setting.{setting}#{part}")
 }
 
-/// The fields the page shows besides the dialog's own, each with how it reads and saves.
 fn page_fields(state: &State) -> Vec<(String, autosave::Codec)> {
     match state.window.settings.section {
         Section::Agents => agents::fields(state),
@@ -227,7 +203,6 @@ fn page_fields(state: &State) -> Vec<(String, autosave::Codec)> {
     }
 }
 
-/// Follows the fields the page shows, before it first draws them; whether one is new.
 fn ensure_page_fields(state: &mut State) -> bool {
     let mut added = false;
     for (key, codec) in page_fields(state) {
@@ -238,8 +213,6 @@ fn ensure_page_fields(state: &mut State) -> bool {
     added
 }
 
-/// Brings the page up to what it lists: its fields, the drafts its own fields show, the
-/// harnesses and the model catalogs. Runs once each time one of them changed.
 fn refresh(state: &mut State, tx: &mut Tx) -> bool {
     if !state
         .window
@@ -257,7 +230,6 @@ fn refresh(state: &mut State, tx: &mut Tx) -> bool {
     shown | harnesses::ensure(state, tx) | discover(state, tx)
 }
 
-/// Discovers the models of the harnesses chips outside the dialog show.
 pub(crate) fn discover_routes(state: &mut State, targets: &[RouteTarget], tx: &mut Tx) -> bool {
     let wanted: Vec<(String, bool, String, &'static str)> = targets
         .iter()
@@ -270,7 +242,6 @@ pub(crate) fn discover_routes(state: &mut State, targets: &[RouteTarget], tx: &m
     asked | route::discover_wanted(state, false, Vec::new(), tx)
 }
 
-/// Has the page brought up to date before the next frame.
 fn invalidate(state: &mut State) {
     state.window.settings.stale = true;
 }
@@ -279,7 +250,6 @@ pub(crate) fn is_open(state: &State) -> bool {
     state.window.layer == Some(Layer::Settings)
 }
 
-/// ⌘, opens the dialog, and closes it when it is open.
 pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     if is_open(state) {
         close(state, tx);
@@ -311,7 +281,6 @@ pub(crate) fn open(state: &mut State, section: Section, tx: &mut Tx) {
     arrive(state, tx);
 }
 
-/// Records the page just shown, and reads what it lists from the daemon.
 fn arrive(state: &mut State, tx: &mut Tx) {
     let section = state.window.settings.section.id();
     crate::app_actions::record(state, "settings_section", &[("section", section.into())]);
@@ -326,7 +295,6 @@ fn arrive(state: &mut State, tx: &mut Tx) {
     costs::arrive(state, tx);
 }
 
-/// Closes the dialog once every field has landed; a refused field keeps it open, showing why.
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     leave(state, Leave::Close, tx);
 }
@@ -345,8 +313,6 @@ fn leave(state: &mut State, to: Leave, tx: &mut Tx) {
     flushed(state, tx);
 }
 
-/// Goes where the dialog was asked to once the fields it flushed have landed, unless one was
-/// refused: then it stays where it is, and the refusal shows.
 pub(crate) fn flushed(state: &mut State, tx: &mut Tx) {
     let dialog = &state.window.settings;
     if dialog.autosave.saving() {
@@ -396,13 +362,10 @@ fn go_to(state: &mut State, to: Leave, tx: &mut Tx) {
     }
 }
 
-/// Forgets the unmutes the lost connection may have dropped, so their rows show again.
 pub(crate) fn disconnected(state: &mut State) {
     hygiene::forget(state);
 }
 
-/// Takes the daemon's settings into the fields the user has not changed, and reads the tasks
-/// again when they changed under the Task runner page.
 pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: &mut Tx) {
     let listed = Slices::SETTINGS
         | Slices::HARNESSES
@@ -424,9 +387,6 @@ pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: 
     phones::follow(state, changed);
 }
 
-/// Before each frame: reads the event bus when its refresh is due, forgets unmutes the daemon
-/// has taken, cancels pairing codes the Phones page left, and lets Saved marks go; whether one
-/// went.
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     hygiene::poll(state);
     phones::poll(state, tx);
@@ -441,7 +401,6 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     state.window.settings.autosave.expire(now) | plugin_marks_went | shown
 }
 
-/// Discovers the models the page's route fields and the open picker show.
 fn discover(state: &mut State, tx: &mut Tx) -> bool {
     if state.window.settings.section == Section::Chat {
         return discover_routes(state, &[chat::target()], tx);
@@ -458,7 +417,6 @@ fn discover(state: &mut State, tx: &mut Tx) -> bool {
     route::discover_wanted(state, machine, wanted, tx)
 }
 
-/// Runs the settings actions a key or the palette can ask for.
 pub(crate) fn dispatch(state: &mut State, action: &Action, tx: &mut Tx) -> bool {
     match action {
         Action::UiOpenSettings => toggle(state, tx),
@@ -470,8 +428,6 @@ pub(crate) fn dispatch(state: &mut State, action: &Action, tx: &mut Tx) -> bool 
     true
 }
 
-/// The dialog as the automation `state` reports it: whether it is open, its page and its
-/// search.
 pub(crate) fn automation_state(state: &State) -> serde_json::Value {
     let dialog = &state.window.settings;
     serde_json::json!({
@@ -483,8 +439,6 @@ pub(crate) fn automation_state(state: &State) -> serde_json::Value {
     })
 }
 
-/// The kit the settings pages build their rune-kit controls with: primary actions in `primary`,
-/// where the rest of the app paints them in `brand`.
 pub(in crate::settings) fn kit(t: &attn_ui::Tokens) -> &'static rune_kit::Kit {
     attn_ui::kit(&attn_ui::Tokens {
         brand: t.primary,

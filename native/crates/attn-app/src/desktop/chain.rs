@@ -20,8 +20,6 @@ use super::role_icon::Mark;
 use crate::State;
 use crate::sidebar::model::{AgentState, display_name, harness_label};
 
-/// The header's way into the delegation chain: the session's role, or a plain mark when it
-/// has none.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Trigger {
     text: String,
@@ -37,7 +35,6 @@ fn dispatched_by_party(session: &Session) -> bool {
         .is_some_and(|d| d.r#ref.starts_with("member:") || d.r#ref.starts_with("session:"))
 }
 
-/// The waiting seeds whose tender is a closed session.
 fn waiting(facts: &Facts) -> impl Iterator<Item = (&Seed, &WaitTender)> {
     facts
         .garden
@@ -49,8 +46,6 @@ fn waiting(facts: &Facts) -> impl Iterator<Item = (&Seed, &WaitTender)> {
         })
 }
 
-/// The closed sessions the daemon names above a live agent or a waiting one, where they hold
-/// its chain together.
 fn closed_above(facts: &Facts) -> impl Iterator<Item = &ClosedDispatcher> {
     let above_live = facts
         .sessions
@@ -61,8 +56,6 @@ fn closed_above(facts: &Facts) -> impl Iterator<Item = &ClosedDispatcher> {
     above_live.chain(above_dormant)
 }
 
-/// Every agent a chain can show: the live sessions, the closed tenders of waiting seeds, and
-/// the closed sessions above either.
 fn links(facts: &Facts) -> Vec<Link<'_>> {
     let mut seen: HashSet<&str> = facts.sessions.iter().map(|s| s.id.as_str()).collect();
     let dormant: Vec<Link<'_>> = waiting(facts)
@@ -82,7 +75,6 @@ fn links(facts: &Facts) -> Vec<Link<'_>> {
         .collect()
 }
 
-/// The closed session `id`, as the ledger holds it or as a chain above a live agent names it.
 pub(crate) fn closed_entry<'a>(id: &str, state: &'a State) -> Option<&'a SessionLedgerEntry> {
     if state.facts.sessions.iter().any(|s| s.id == id) {
         return None;
@@ -94,8 +86,6 @@ pub(crate) fn closed_entry<'a>(id: &str, state: &'a State) -> Option<&'a Session
     })
 }
 
-/// Whether `session` sits in a delegation chain: it has a role, a dispatcher or delegates,
-/// live or waiting.
 pub(crate) fn shown(session: &Session, facts: &Facts) -> bool {
     let dispatches = |dispatcher: Option<&str>| dispatcher == Some(session.id.as_str());
     session.delegation_role.is_some()
@@ -139,8 +129,6 @@ fn earlier_dispatcher_name(dispatcher: Option<&ActorView>) -> String {
     }
 }
 
-/// The chain `id` sits in, from its first dispatcher on screen down through every delegate in
-/// order, each with its depth, and the name of a dispatcher above them that attn cannot show.
 pub(crate) fn tree<'a>(id: &str, facts: &'a Facts) -> (Vec<(Link<'a>, usize)>, Option<String>) {
     let all = links(facts);
     let Some(current) = all.iter().copied().find(|l| l.id() == id) else {
@@ -186,8 +174,6 @@ pub(crate) fn tree<'a>(id: &str, facts: &'a Facts) -> (Vec<(Link<'a>, usize)>, O
     (rows, earlier)
 }
 
-/// What the card of `session` shows: the chain it sits in while it is live, and the agent alone
-/// once it closed.
 fn shown_rows<'a>(session: &str, state: &'a State) -> (Vec<(Link<'a>, usize)>, Option<String>) {
     let live = state.facts.sessions.iter().any(|s| s.id == session);
     match state.terminals.closed_session(session).filter(|_| !live) {
@@ -196,7 +182,6 @@ fn shown_rows<'a>(session: &str, state: &'a State) -> (Vec<(Link<'a>, usize)>, O
     }
 }
 
-/// Where the chain of `session` starts its pick: on `session` itself.
 pub(crate) fn current_row(session: &str, facts: &Facts) -> usize {
     tree(session, facts)
         .0
@@ -205,7 +190,6 @@ pub(crate) fn current_row(session: &str, facts: &Facts) -> usize {
         .unwrap_or(0)
 }
 
-/// The live agent on row `i` of the chain of `session`.
 pub(crate) fn agent_at(session: &str, i: usize, facts: &Facts) -> Option<String> {
     let (rows, _) = tree(session, facts);
     match rows.get(i.min(rows.len().checked_sub(1)?))?.0 {
@@ -214,7 +198,6 @@ pub(crate) fn agent_at(session: &str, i: usize, facts: &Facts) -> Option<String>
     }
 }
 
-/// The role's ink: the accent while it leads its chain.
 fn ink(trigger: &Trigger, t: &Tokens) -> Color {
     if trigger.leads {
         t.accent
@@ -223,7 +206,6 @@ fn ink(trigger: &Trigger, t: &Tokens) -> Color {
     }
 }
 
-/// The role at `level` in `ink`, its name keyed `name_key`.
 fn face(trigger: &Trigger, name_key: String, level: Level, ink: Color) -> HeaderPiece {
     let piece = HeaderPiece::new().mark(trigger.mark.glyph(), ink);
     if level == Level::Full {
@@ -233,8 +215,6 @@ fn face(trigger: &Trigger, name_key: String, level: Level, ink: Color) -> Header
     }
 }
 
-/// The role in the header of `leaf`, which shows the delegation chain on hover and pins it on a
-/// press.
 pub(super) fn piece(leaf: &str, session: &str, trigger: &Trigger, level: Level, t: &Tokens) -> El {
     let pressed = (leaf.to_owned(), session.to_owned());
     let anchor = header_pop::anchor(leaf, What::Chain);
@@ -247,7 +227,6 @@ pub(super) fn piece(leaf: &str, session: &str, trigger: &Trigger, level: Level, 
     header_pop::hovers(role, leaf, session, What::Chain)
 }
 
-/// The role's width with its name, and as its mark alone.
 pub(super) fn widths(trigger: &Trigger) -> Widths {
     let at = |level| face(trigger, String::new(), level, Color::TRANSPARENT).button_width();
     Widths {
@@ -257,8 +236,6 @@ pub(super) fn widths(trigger: &Trigger) -> Widths {
     }
 }
 
-/// The sidebar row keyed `key` of an agent in a delegation chain, in either flow: its role chip
-/// a kept control at the row's end, which pins the chain beside the sidebar.
 pub(crate) fn on_row(
     row: attn_ui::system::ListRow,
     key: &str,
@@ -282,8 +259,6 @@ fn chip(row: &str, session: &str, trigger: &Trigger, t: &Tokens) -> El {
         })
 }
 
-/// A sidebar row of an agent in a delegation chain, which shows the chain while the pointer
-/// rests on it.
 pub(crate) fn row_hovers(row_el: El, row: &str, session: &str) -> El {
     header_pop::hovers_on(
         row_el,
@@ -297,11 +272,9 @@ pub(crate) fn row_hovers(row_el: El, row: &str, session: &str) -> El {
 /// whole beside a "waiting for you" badge and its role.
 const CHAIN_W: f32 = 400.0;
 
-/// One agent as the chain shows it: its row in the tree and, while picked, the card's top.
 struct Agent<'a> {
     card: Card<'a>,
     depth: usize,
-    /// The name less the start it shares with its dispatcher's, as "-terms".
     folded: Option<String>,
     lines: TreeLines,
 }
@@ -314,15 +287,11 @@ impl Agent<'_> {
     }
 }
 
-/// `name` less the start it shares with its dispatcher's name, "-terms" for
-/// "attn--glossary-sweep-terms" under "attn--glossary-sweep": a delegate's worktree is named after
-/// its dispatcher's, so the end is what tells delegates apart.
 fn folded(name: &str, dispatcher: &str) -> Option<String> {
     let rest = name.strip_prefix(dispatcher)?;
     (rest.chars().count() > 1 && rest.starts_with(['-', '_', '/'])).then(|| rest.to_owned())
 }
 
-/// The lines of the row at `i` of a tree listed in order at these depths.
 fn lines_of(depths: &[usize], i: usize) -> TreeLines {
     let depth = depths[i];
     let later = &depths[i + 1..];
@@ -360,12 +329,10 @@ fn agents<'a>(rows: &[(Link<'a>, usize)], facts: &'a Facts, now_ms: i64) -> Vec<
         .collect()
 }
 
-/// The row of the dispatcher of the row at `i`: the nearest row above it one level up.
 fn dispatcher_row(depths: &[usize], i: usize) -> Option<usize> {
     (0..i).rev().find(|up| depths[*up] < depths[i])
 }
 
-/// The row of the first delegate of the row at `i`: the row under it, one level down.
 fn first_delegate_row(depths: &[usize], i: usize) -> Option<usize> {
     depths
         .get(i + 1)
@@ -373,9 +340,6 @@ fn first_delegate_row(depths: &[usize], i: usize) -> Option<usize> {
         .map(|_| i + 1)
 }
 
-/// The open delegation chain, under its role, or beside the sidebar for a sidebar row: who the
-/// picked agent is, what it does and where that leads, over the chain's agents as a tree, each with
-/// its state, what it needs from the user and its role.
 pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     let (rows, earlier) = shown_rows(&pop.session, state);
     let now_ms = state.window.now_ms;
@@ -488,13 +452,10 @@ fn details_key(pop: &Pop) -> String {
     format!("{}.picked", pop.surface())
 }
 
-/// Keeps the picked agent of the open chain in view.
 pub(crate) fn reveal(pop: &Pop, picked: usize, tx: &mut Tx) {
     tx.scroll_into_view_in(body_key(pop), row_key(pop, picked));
 }
 
-/// The role's mark on a row, and the room of one where the agent has no role, so what stands
-/// beside it lines up.
 pub(crate) fn role_slot(role: Option<&attn_protocol::SessionDelegationRole>, t: &Tokens) -> El {
     match role {
         Some(role) => glyph(
@@ -506,7 +467,6 @@ pub(crate) fn role_slot(role: Option<&attn_protocol::SessionDelegationRole>, t: 
     }
 }
 
-/// An agent's name on its row, the picked one's bold, a closed one's quiet, cut in the middle.
 fn row_name(key: &str, agent: &Agent<'_>, picked: bool, t: &Tokens) -> El {
     let (kind, ink) = match (picked, agent.card.link) {
         (true, _) => (Type::Name, t.text_primary),
@@ -630,9 +590,6 @@ fn agent_row(
         })
 }
 
-/// The picked agent: who it is, what it is doing, and a button for each of its seed, its pull
-/// request and its oldest open ask. Each part keeps the room the chain's agents need at most, so
-/// the tree under it holds still while the pick moves.
 fn details(pop: &Pop, agents: &[Agent<'_>], picked: usize, state: &State, t: &Tokens) -> El {
     let key = details_key(pop);
     let facts = &state.facts;
@@ -691,7 +648,6 @@ fn details(pop: &Pop, agents: &[Agent<'_>], picked: usize, state: &State, t: &To
         }))
 }
 
-/// The live agent whose delegations a chain row can say the routing of.
 fn delegates<'a>(agent: &Agent<'a>) -> Option<&'a Session> {
     match agent.card.link {
         Link::Live(session) if session.agent != "shell" => Some(session),
@@ -699,7 +655,6 @@ fn delegates<'a>(agent: &Agent<'a>) -> Option<&'a Session> {
     }
 }
 
-/// Where an agent's delegations go, and where that was set: on it, above it, or for the home.
 fn routing_line(session: &Session, facts: &Facts, t: &Tokens) -> El {
     let (routing, source) = crate::routing::effective(session, facts);
     let source = source.said();
@@ -716,15 +671,12 @@ fn routing_line(session: &Session, facts: &Facts, t: &Tokens) -> El {
         .child(words(source, Type::Small, t.text_tertiary).single_line())
 }
 
-/// What a key reaches from one row of the chain.
 struct Target {
     depth: usize,
     opens: Option<Pick>,
     goes: Vec<Go>,
 }
 
-/// What Enter does on an agent's row: opens the agent, opens the seed of a waiting one, or
-/// resumes a closed one.
 fn opens(link: Link<'_>, state: &State) -> Option<Pick> {
     match link {
         Link::Live(session) => Some(Pick::Agent(session.id.clone())),

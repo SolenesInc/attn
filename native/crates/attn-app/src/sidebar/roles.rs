@@ -3,7 +3,6 @@ use attn_protocol::Session;
 const FOLDED_PREF: &str = "sidebar.folded_roles";
 const CHOSEN_PREF: &str = "sidebar.role_filter";
 
-/// The sections the agent list sorts agents into, in the order it shows them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
     Crew,
@@ -71,8 +70,6 @@ impl Section {
     }
 }
 
-/// A set of sections kept across restarts in one of the app's own preferences, as their keys
-/// joined by commas.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Sections(u8);
 
@@ -119,7 +116,6 @@ impl Sections {
     }
 }
 
-/// The sections the user folded.
 pub fn folded() -> Sections {
     Sections::read(FOLDED_PREF)
 }
@@ -128,8 +124,6 @@ pub fn toggle_folded(section: Section) {
     folded().toggled(section).keep(FOLDED_PREF);
 }
 
-/// The sections the user narrowed the whole queue sidebar to; empty shows every agent. The
-/// preference once held a single key, which reads as a set of one.
 pub fn chosen() -> Sections {
     Sections::read(CHOSEN_PREF)
 }

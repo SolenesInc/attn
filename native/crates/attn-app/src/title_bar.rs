@@ -5,8 +5,6 @@ use rune::{Color, El, Tx};
 use crate::State;
 use crate::sidebar::actions;
 
-/// The title bar's tools on the left: New agent, Commands, the flow switch, the sidebar toggle
-/// and the notifications bell.
 pub(crate) fn title_tools(state: &State, t: &Tokens) -> Vec<El> {
     let queue = actions::queue_flow(state);
     let flow = if queue {
@@ -71,8 +69,6 @@ pub(crate) fn title_tools(state: &State, t: &Tokens) -> Vec<El> {
     ]
 }
 
-/// The title bar's panel buttons on the right: Machines, the garden, the notebook, the ledger,
-/// automations and asks.
 pub(crate) fn title_panels(state: &State, t: &Tokens) -> Vec<El> {
     let garden_open = crate::garden::mode(state) != crate::garden::Mode::Closed;
     let automations_open = crate::automations::is_open(state);
@@ -151,7 +147,6 @@ fn keys_of(state: &State, action: &crate::Action) -> String {
         .unwrap_or_default()
 }
 
-/// A title bar tool's icon: quiet at rest, full strength while what it opens is `open`.
 pub(crate) fn tool_ink(open: bool, t: &Tokens) -> Color {
     if open {
         t.text_primary
@@ -160,7 +155,6 @@ pub(crate) fn tool_ink(open: bool, t: &Tokens) -> Color {
     }
 }
 
-/// A title bar button for a panel, checked while the panel is `open`.
 pub(crate) fn opens(button: El, open: bool) -> El {
     button.checked(open)
 }

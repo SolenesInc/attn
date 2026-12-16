@@ -1,6 +1,3 @@
-//! The roles table as the page reads and changes it: each role as its maintained template
-//! shows it, the edits the page makes, and the maintained roles it adopts.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use attn_protocol::{DelegationChoice, DelegationPreferences, DelegationRole, DelegationSelection};
@@ -52,7 +49,6 @@ pub(super) fn live_roles(preferences: &DelegationPreferences) -> usize {
         .count()
 }
 
-/// A maintained role as the daemon expands it for its built-in kind; a custom role as it is.
 pub(super) fn view<'a>(
     expanded: &'a [DelegationRole],
     role: &'a DelegationRole,
@@ -96,7 +92,6 @@ pub(super) fn missing_templates<'a>(
         .collect()
 }
 
-/// Whether a custom row looks like one of the maintained roles `names` gives.
 pub(super) fn adoption_conflicts(preferences: &DelegationPreferences, names: &[String]) -> bool {
     names.iter().any(|name| {
         let name = name.to_lowercase();
@@ -114,8 +109,6 @@ pub(super) fn fresh_adoption(templates: &[&DelegationRole]) -> BTreeMap<String, 
         .collect()
 }
 
-/// The table with `templates` added, each beside the custom rows or in place of the one
-/// `adoption` names, which keeps that row's id, model choices and on/off state.
 pub(super) fn adopted(
     preferences: &DelegationPreferences,
     templates: &[&DelegationRole],
@@ -201,7 +194,6 @@ pub(super) fn role<'a>(
     preferences.roles.iter().find(|r| r.id == id)
 }
 
-/// A custom role named New role, and its id.
 pub(super) fn added_role(preferences: &DelegationPreferences) -> (DelegationPreferences, String) {
     let id = new_id("role");
     let mut next = preferences.clone();
@@ -220,8 +212,6 @@ pub(super) fn added_role(preferences: &DelegationPreferences) -> (DelegationPref
     (next, id)
 }
 
-/// A custom copy of a maintained role after it: its guidance as the daemon shows it, with the
-/// row's model choices and on/off state; and the copy's id.
 pub(super) fn copied(
     preferences: &DelegationPreferences,
     expanded: &[DelegationRole],
@@ -281,7 +271,6 @@ pub(super) fn removed_alternative(
     with_role(preferences, role, |r| r.choices.retain(|c| c.id != choice))
 }
 
-/// An alternative on the role's default model, and its id.
 pub(super) fn added_alternative(
     preferences: &DelegationPreferences,
     role: &str,
@@ -309,7 +298,6 @@ pub(super) fn harnesses_routed(preferences: &DelegationPreferences) -> Vec<Strin
         .collect()
 }
 
-/// Which route of the table a model chip edits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Slot {
     Fallback,
@@ -388,7 +376,6 @@ pub(super) fn route(selection: &DelegationSelection) -> Route {
     }
 }
 
-/// A text the page edits in place.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Field {
     Name(String),
@@ -431,7 +418,6 @@ impl Field {
         }
     }
 
-    /// The table with `text` kept, unless it changes nothing or the field refuses it.
     pub(super) fn commit(
         &self,
         preferences: &DelegationPreferences,

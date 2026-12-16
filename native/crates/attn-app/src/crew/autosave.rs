@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 
-/// Where an edit stands against what the daemon acknowledged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Phase {
     Loading,
@@ -11,26 +10,20 @@ pub(crate) enum Phase {
     Conflict,
 }
 
-/// How a kind of edit compares a draft with what the daemon holds.
 pub(crate) trait Spec {
     type Draft: Clone;
     type Ack: Clone;
     fn equal(draft: &Self::Draft, ack: &Self::Ack) -> bool;
     fn settled(ack: &Self::Ack) -> Self::Draft;
-    /// Whether `candidate` is older than `current`, so it is ignored.
     fn stale(_candidate: &Self::Ack, _current: &Self::Ack) -> bool {
         false
     }
 }
 
-/// What a write came back with.
 pub(crate) enum Sent<A> {
     Ack(A),
-    /// The daemon holds another version; it is the user's choice which wins.
     Conflict(A),
-    /// The daemon refused the write, with what it holds when it said.
     Refused(String, Option<A>),
-    /// The write never reached the daemon, or its answer never came back.
     Lost(String),
 }
 
@@ -40,16 +33,13 @@ pub(crate) struct Edit<S: Spec> {
     pub(crate) conflict: Option<S::Ack>,
     pub(crate) phase: Phase,
     pub(crate) error: Option<String>,
-    /// A write went out whose outcome is unknown: the daemon may or may not hold it.
     uncertain: bool,
     generation: u64,
-    /// Rises with each version the daemon acknowledges, so a read can tell one landed.
     acks: u64,
     retry_on_reconnect: bool,
     active: bool,
 }
 
-/// One edit per member, each written to the daemon one write at a time.
 pub(crate) struct Edits<S: Spec> {
     entries: BTreeMap<String, Edit<S>>,
 }
@@ -62,7 +52,6 @@ impl<S: Spec> Default for Edits<S> {
     }
 }
 
-/// A write to send: the draft, against the version it was made on.
 pub(crate) struct Write<S: Spec> {
     pub(crate) draft: S::Draft,
     pub(crate) acknowledged: S::Ack,
@@ -84,7 +73,6 @@ impl<S: Spec> Edits<S> {
         entry.retry_on_reconnect = false;
     }
 
-    /// Starts reading `member`, unless what it holds is already acknowledged.
     pub(crate) fn loading(&mut self, member: &str, draft: S::Draft) {
         let entry = self.entries.entry(member.to_owned()).or_insert(Edit {
             draft,
@@ -104,7 +92,6 @@ impl<S: Spec> Edits<S> {
         }
     }
 
-    /// A read that failed before anything was acknowledged.
     pub(crate) fn fail(&mut self, member: &str, error: String) {
         if let Some(entry) = self.entries.get_mut(member)
             && entry.acknowledged.is_none()
@@ -114,7 +101,6 @@ impl<S: Spec> Edits<S> {
         }
     }
 
-    /// The edit's version, so a read that answers after a write or an edit can tell.
     pub(crate) fn fence(&self, member: &str) -> Option<(u64, u64)> {
         self.entries
             .get(member)
@@ -122,13 +108,10 @@ impl<S: Spec> Edits<S> {
             .map(|e| (e.generation, e.acks))
     }
 
-    /// Whether `fence` still names the edit as it is: nothing was written or typed since.
     pub(crate) fn current(&self, member: &str, fence: Option<(u64, u64)>) -> bool {
         fence.is_some() && self.fence(member) == fence
     }
 
-    /// Takes what the daemon holds: an edit with nothing of its own shows it, one with its own
-    /// change keeps the change against it.
     pub(crate) fn adopt(&mut self, member: &str, ack: S::Ack) {
         let Some(entry) = self.entries.get_mut(member) else {
             self.entries.insert(
@@ -176,7 +159,6 @@ impl<S: Spec> Edits<S> {
         }
     }
 
-    /// The user's new draft; whether it needs a write now.
     pub(crate) fn update(&mut self, member: &str, draft: S::Draft) -> bool {
         let Some(entry) = self.entries.get_mut(member) else {
             return false;
@@ -200,8 +182,6 @@ impl<S: Spec> Edits<S> {
         !entry.active && dirty
     }
 
-    /// The next write for `member`, when one is due and none is out; settles an edit that
-    /// came back to what the daemon holds.
     pub(crate) fn start(&mut self, member: &str) -> Option<Write<S>> {
         let entry = self.entries.get_mut(member)?;
         if entry.active || entry.conflict.is_some() {
@@ -222,12 +202,10 @@ impl<S: Spec> Edits<S> {
         })
     }
 
-    /// Whether a write is out for `member`.
     pub(crate) fn writing(&self, member: &str) -> bool {
         self.entries.get(member).is_some_and(|e| e.active)
     }
 
-    /// Takes a write's outcome; whether another write should follow.
     pub(crate) fn finish(&mut self, member: &str, generation: u64, sent: Sent<S::Ack>) -> bool {
         let Some(entry) = self.entries.get_mut(member) else {
             return false;
@@ -276,7 +254,6 @@ impl<S: Spec> Edits<S> {
         true
     }
 
-    /// Takes the file's version over the user's edit.
     pub(crate) fn use_external(&mut self, member: &str) {
         if let Some(entry) = self.entries.get_mut(member)
             && let Some(external) = entry.conflict.take()
@@ -286,7 +263,6 @@ impl<S: Spec> Edits<S> {
         }
     }
 
-    /// Keeps the user's edit over the file's version; whether a write is due.
     pub(crate) fn keep_mine(&mut self, member: &str) -> bool {
         let Some(entry) = self.entries.get_mut(member) else {
             return false;
@@ -301,7 +277,6 @@ impl<S: Spec> Edits<S> {
         true
     }
 
-    /// The members whose write was lost with the connection, to write again on reconnect.
     pub(crate) fn lost_to_the_connection(&self) -> Vec<String> {
         self.entries
             .iter()
@@ -311,7 +286,6 @@ impl<S: Spec> Edits<S> {
     }
 }
 
-/// What a lost answer says, by why it was lost.
 pub(crate) fn lost(answer: &crate::requests::Answer) -> Option<String> {
     match answer {
         crate::requests::Answer::NotSent => Some("not connected to the daemon".into()),

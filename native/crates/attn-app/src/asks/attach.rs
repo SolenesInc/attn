@@ -1,6 +1,3 @@
-//! Files an answer carries on its note and its file questions. Each one uploads to the daemon as soon as it is added,
-//! owned by its ask, so a send names files the daemon already holds.
-
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -21,8 +18,6 @@ const CHUNK: u64 = 524_288;
 /// The side of a pasted image's tile in the tray.
 pub(crate) const TILE: (f32, f32) = (84.0, 58.0);
 
-/// Where a file's bytes come from: a file on disk, read a chunk at a time, a pasted image, or the
-/// daemon, which holds a file a saved draft brought back.
 enum Source {
     Path(PathBuf),
     Png(Arc<[u8]>),
@@ -41,15 +36,12 @@ pub(crate) struct File {
     pub name: String,
     pub size: u64,
     pub picture: Option<Image>,
-    /// Where it is attached: a file question, or the note.
     pub stop: Stop,
     source: Source,
     upload: Upload,
 }
 
 impl File {
-    /// A file of a draft the daemon kept. One whose upload had not finished cannot finish now,
-    /// since its bytes stayed on this side.
     pub(crate) fn restored(held: &AskDraftFile, stop: Stop) -> File {
         File {
             id: held.attachment.id.clone(),
@@ -77,10 +69,6 @@ impl File {
     }
 }
 
-/// A paste at a stop: copied files attach, else an image, as a screenshot pastes; plain text is
-/// left to the field it was pasted in.
-/// Where a paste lands: a field, which types the clipboard's text before an image beside it,
-/// or the sheet, where nothing types.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Into {
     Field,
@@ -117,13 +105,11 @@ pub(crate) fn paste(
     false
 }
 
-/// Files dropped on the sheet attach at a stop of the ask it shows.
 pub(crate) fn dropped(state: &mut State, ask: &str, to: &Stop, paths: &[PathBuf], tx: &mut Tx) {
     let files = paths.iter().map(|p| on_disk(p)).collect();
     add(state, ask, to, files, tx);
 }
 
-/// Asks which file to attach at a stop of the ask.
 pub(crate) fn pick(ask: &str, to: Stop, tx: &mut Tx) {
     let ask = ask.to_owned();
     let options = FileDialogOptions {
@@ -141,7 +127,6 @@ fn on_disk(path: &Path) -> (String, Source) {
     (file_name(path), Source::Path(path.to_owned()))
 }
 
-/// The name a file at `path` attaches as.
 pub(crate) fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(
         || "Dropped file".to_owned(),
@@ -149,7 +134,6 @@ pub(crate) fn file_name(path: &Path) -> String {
     )
 }
 
-/// The size of the file at `path`, or why `name` cannot be attached from there.
 pub(crate) fn file_size(path: &Path, name: &str) -> Result<u64, String> {
     match std::fs::metadata(path) {
         Ok(meta) if meta.is_file() => Ok(meta.len()),
@@ -189,7 +173,6 @@ fn add(state: &mut State, ask: &str, to: &Stop, files: Vec<(String, Source)>, tx
     }
 }
 
-/// Takes a file off the answer, and has the daemon forget it once no chunk of it is in flight.
 pub(crate) fn remove(state: &mut State, ask: &str, id: &str, tx: &mut Tx) {
     let Some(draft) = state.window.asks.drafts.get_mut(ask) else {
         return;
@@ -220,33 +203,26 @@ fn discard(state: &mut State, ask: String, id: String, tx: &mut Tx) {
     );
 }
 
-/// Reads at most a chunk of a file's bytes, from an offset.
 pub(crate) type ReadChunk = Box<dyn Fn(&State, u64) -> Result<Vec<u8>, String>>;
 
-/// Hears how an upload ended.
 pub(crate) type Ended = Box<dyn Fn(&mut State, Uploaded, &mut Tx)>;
 
-/// A file going up to the daemon a chunk at a time, and what its owner does around it.
 pub(crate) struct Chunked {
     pub(crate) owner: AttachmentOwner,
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) size: u64,
-    /// Whether the owner still wants the file; the upload stops once it does not.
     pub(crate) wanted: Box<dyn Fn(&State) -> bool>,
     pub(crate) read: ReadChunk,
     pub(crate) ended: Ended,
 }
 
-/// How an upload ended.
 pub(crate) enum Uploaded {
     Done,
     Failed(String),
-    /// The owner no longer wanted the file, so the daemon should forget it.
     Unwanted,
 }
 
-/// Sends the chunk of `file` that starts at `offset`, and each chunk after it.
 pub(crate) fn upload(state: &mut State, file: Rc<Chunked>, offset: u64, tx: &mut Tx) {
     if !(file.wanted)(state) {
         return (file.ended)(state, Uploaded::Unwanted, tx);
@@ -293,7 +269,6 @@ pub(crate) fn upload(state: &mut State, file: Rc<Chunked>, offset: u64, tx: &mut
     );
 }
 
-/// Uploads file `id` of `ask`'s answer, owned by the ask.
 fn put(state: &mut State, ask: String, id: String, tx: &mut Tx) {
     let Some(file) = held(state, &ask, &id) else {
         return discard(state, ask, id, tx);
@@ -351,7 +326,6 @@ pub(crate) fn read_chunk(path: &Path, offset: u64) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// File `id` of `ask`'s answer, while the ask's draft holds it.
 fn held<'a>(state: &'a State, ask: &str, id: &str) -> Option<&'a File> {
     state
         .window

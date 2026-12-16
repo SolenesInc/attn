@@ -66,13 +66,10 @@ static PARSED: LazyLock<Catalog> = LazyLock::new(|| {
     catalog
 });
 
-/// Go's `strings.TrimSpace`: Unicode white space, which takes in NEL and leaves the BOM.
 fn trim(text: &str) -> &str {
     text.trim_matches(char::is_whitespace)
 }
 
-/// The prompt `recipient` sends on `event`, filled from `values`. A prompt or input the
-/// catalog does not know is a mistake in the caller, named in the error.
 pub fn render(recipient: &str, event: &str, values: &[(&str, &str)]) -> Result<String, String> {
     let catalog = &*PARSED;
     let body = catalog
@@ -186,7 +183,6 @@ fn fill(catalog: &Catalog, node: &Node, values: &HashMap<&str, &str>) -> Result<
     }
 }
 
-/// `source` with each `{{name}}` replaced by its binding.
 fn substitute(source: &str, bindings: &HashMap<&str, String>) -> Result<String, String> {
     let mut out = String::with_capacity(source.len());
     let mut rest = source;

@@ -1,6 +1,3 @@
-//! The Worktrees list: every worktree the daemon tracks, what its sweep decided, and the way to
-//! keep, delete or visit one; and the worktrees already removed.
-
 mod view;
 
 use std::collections::HashMap;
@@ -53,16 +50,12 @@ pub struct Worktrees {
     registry: Option<Registry>,
     sweep_log: Vec<WorktreeSweepEntry>,
     error: Option<String>,
-    /// Rise with every read, so an answer to an earlier one is dropped.
     pub(super) epoch: u64,
     pub(super) log_epoch: u64,
-    /// The last of `Facts::worktrees` the list took in.
     seen: u64,
     pub selected: Option<String>,
     pub menu: Option<String>,
-    /// The unfinished changes each refused delete would save, which a delete with its token saves.
     unsaved: HashMap<String, WorktreeUnsavedPreview>,
-    /// What discarding each saved worktree would lose, which a discard with its token discards.
     losses: HashMap<String, WorktreeSavedLoss>,
     notes: HashMap<String, Note>,
     refresh: Option<Refresh>,
@@ -75,7 +68,6 @@ struct Registry {
     saved: Vec<SavedWorktree>,
 }
 
-/// The last cleanup preview asked of the daemon.
 pub(crate) enum Preview {
     Reading {
         request_id: String,
@@ -85,7 +77,6 @@ pub(crate) enum Preview {
     Failed(String),
 }
 
-/// A row of Active: a worktree on disk, or one saved in its repository's Git.
 #[derive(Clone, Copy)]
 pub(crate) enum Row<'a> {
     Live(&'a Worktree),
@@ -114,13 +105,11 @@ impl Row<'_> {
     }
 }
 
-/// The last background refresh asked of the daemon.
 pub(crate) enum Refresh {
     Asked(i64),
     Refused(String),
 }
 
-/// A worktree's actions, first the one Enter runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verb {
     Keep(bool),
@@ -170,7 +159,6 @@ impl Worktrees {
         self.preview.as_ref()
     }
 
-    /// What the last preview decided for the worktree at `path`.
     pub(crate) fn decision(&self, path: &str) -> Option<&WorktreeRemovalDecision> {
         match &self.preview {
             Some(Preview::Read(read)) => read.decisions.iter().find(|d| d.path == path),
@@ -211,7 +199,6 @@ impl Worktrees {
     }
 }
 
-/// A live session working in a worktree.
 pub(crate) struct LiveSession {
     pub id: String,
     pub name: String,
@@ -235,7 +222,6 @@ pub(crate) fn refreshing(state: &State, path: &str) -> bool {
     state.facts.git_running.values().any(|p| p == path)
 }
 
-/// A row's verbs: a worktree's, or what the profile may do with a saved one.
 pub(crate) fn row_verbs(state: &State, row: Row) -> Vec<Verb> {
     match row {
         Row::Live(w) => verbs(state, w),
@@ -325,8 +311,6 @@ impl Parsed {
     }
 }
 
-/// The worktrees the typed query leaves, by repository, then path, each repository's saved
-/// worktrees after the rest.
 pub(crate) fn active_rows(state: &State) -> Vec<Row<'_>> {
     let ledger = &state.window.ledger.worktrees;
     let parsed = parse(&ledger.query.text);
@@ -372,7 +356,6 @@ pub(crate) fn active_rows(state: &State) -> Vec<Row<'_>> {
     rows
 }
 
-/// The removals the typed query leaves, by repository, then newest first.
 pub(crate) fn removed_rows(state: &State) -> Vec<&WorktreeSweepEntry> {
     let ledger = &state.window.ledger.worktrees;
     let parsed = parse(&ledger.query.text);
@@ -396,7 +379,6 @@ pub(crate) fn removed_rows(state: &State) -> Vec<&WorktreeSweepEntry> {
     rows
 }
 
-/// The keys of the shown rows, in list order: worktree paths, or removal ids.
 fn row_keys(state: &State) -> Vec<String> {
     match state.window.ledger.worktrees.scope {
         Scope::Active => active_rows(state).iter().map(Row::key).collect(),
@@ -404,7 +386,6 @@ fn row_keys(state: &State) -> Vec<String> {
     }
 }
 
-/// The row the inspector reads and the keys act on: the one chosen, or the first.
 pub(crate) fn selected_key(state: &State) -> Option<String> {
     let keys = row_keys(state);
     let chosen = state.window.ledger.worktrees.selected.as_ref();
@@ -414,7 +395,6 @@ pub(crate) fn selected_key(state: &State) -> Option<String> {
         .or_else(|| keys.into_iter().next())
 }
 
-/// Shows the list afresh, on `path` when a session asked to see its worktree.
 pub(crate) fn enter(state: &mut State, path: Option<String>, tx: &mut Tx) {
     let ledger = &mut state.window.ledger.worktrees;
     *ledger = ledger.reset(path);
@@ -422,9 +402,6 @@ pub(crate) fn enter(state: &mut State, path: Option<String>, tx: &mut Tx) {
 }
 
 impl Worktrees {
-    /// The list as it shows afresh: the rows last read, a preview still reading and the rows
-    /// still waiting on the daemon stay until they answer; the selection, query, scope and the
-    /// other notes start over.
     pub(super) fn reset(&mut self, selected: Option<String>) -> Worktrees {
         let mut notes = std::mem::take(&mut self.notes);
         notes.retain(|_, note| matches!(note, Note::Busy(_)));
@@ -443,7 +420,6 @@ impl Worktrees {
     }
 }
 
-/// Reads the registry, and the removals while Removed shows.
 pub(crate) fn read(state: &mut State, tx: &mut Tx) {
     let ledger = &mut state.window.ledger.worktrees;
     ledger.epoch += 1;
@@ -516,8 +492,6 @@ fn read_sweep_log(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// Takes in the worktrees the daemon pushed since the list last looked, or reads the list again
-/// when it missed some.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let pushes = state.facts.worktrees.clone();
     let ledger = &mut state.window.ledger.worktrees;
@@ -595,7 +569,6 @@ pub(crate) fn select(state: &mut State, key: &str) {
     ledger.selected = Some(key.to_owned());
 }
 
-/// Moves the selection `by` rows, stopping at either end.
 pub(crate) fn step(state: &mut State, by: isize) {
     let keys = row_keys(state);
     if keys.is_empty() {
@@ -619,7 +592,6 @@ fn worktree(state: &State, path: &str) -> Option<Worktree> {
         .cloned()
 }
 
-/// Runs the row's verb at `index`, its first for Enter.
 pub(crate) fn run_nth(state: &mut State, key: &str, index: usize, tx: &mut Tx) {
     let verb = active_rows(state)
         .into_iter()
@@ -706,9 +678,6 @@ fn keep_worktree(state: &mut State, worktree: Worktree, keep: bool, tx: &mut Tx)
     );
 }
 
-/// Deletes the worktree, saving the unfinished changes `save_changes` approved; the daemon's
-/// sweep push drops the row once it is gone. A refusal over unfinished changes keeps what saving
-/// them would write, for the person to read before they save.
 fn delete(state: &mut State, key: String, path: String, save_changes: Option<String>, tx: &mut Tx) {
     let notes = &mut state.window.ledger.worktrees.notes;
     notes.insert(key.clone(), Note::Busy("deleting…".into()));
@@ -749,8 +718,6 @@ fn delete(state: &mut State, key: String, path: String, save_changes: Option<Str
     );
 }
 
-/// Puts a saved worktree back, then reads the list again: the restored worktree, or the saved
-/// one's new failure.
 fn restore(state: &mut State, key: String, path: String, tx: &mut Tx) {
     let notes = &mut state.window.ledger.worktrees.notes;
     notes.insert(key.clone(), Note::Busy("restoring…".into()));
@@ -787,8 +754,6 @@ fn restore(state: &mut State, key: String, path: String, tx: &mut Tx) {
     );
 }
 
-/// Discards what attn saved of a worktree, only for the loss `confirm` approved. A refusal keeps
-/// what discarding would lose, for the person to read before they discard for good.
 fn discard(state: &mut State, key: String, path: String, confirm: Option<String>, tx: &mut Tx) {
     let notes = &mut state.window.ledger.worktrees.notes;
     notes.insert(key.clone(), Note::Busy("discarding…".into()));
@@ -832,8 +797,6 @@ fn discard(state: &mut State, key: String, path: String, confirm: Option<String>
     );
 }
 
-/// Asks the daemon which worktrees a cleanup would remove now, following its progress while it
-/// reads their files.
 pub(crate) fn preview(state: &mut State, tx: &mut Tx) {
     if matches!(
         state.window.ledger.worktrees.preview,
@@ -872,7 +835,6 @@ pub(crate) fn preview(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// Takes in a running preview's progress. Returns whether `reply` was preview progress.
 pub(crate) fn progressed(state: &mut State, reply: &Reply) -> bool {
     if reply.event != "worktree_removal_preview_progress" {
         return false;
@@ -894,7 +856,6 @@ pub(crate) fn progressed(state: &mut State, reply: &Reply) -> bool {
     true
 }
 
-/// Asks the daemon to refresh every worktree in the background.
 pub(crate) fn refresh(state: &mut State, tx: &mut Tx) {
     state.ask(
         |request_id| WorktreeRefreshMessage {

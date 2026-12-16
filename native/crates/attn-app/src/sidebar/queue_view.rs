@@ -20,7 +20,6 @@ pub(crate) const FILTER_FIELD: &str = "queue.filter.field";
 pub(crate) const LIST: &str = "sidebar.queue";
 const RUNS: &str = "queue.runs";
 
-/// Where an agent's row sits in the queue sidebar, which sets the buttons it carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Band {
     Turn,
@@ -40,12 +39,10 @@ impl Band {
     }
 }
 
-/// One agent as a queue row shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct QueueAgent {
     pub band: Band,
     pub agent: AgentRow,
-    /// The desktop's slot, or `·` for a desktop without one.
     pub slot: String,
     pub desktop_title: String,
     pub age: String,
@@ -61,20 +58,16 @@ impl QueueAgent {
     }
 }
 
-/// A queue row's key and the agent it shows.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct AgentLine {
     pub key: String,
     pub session: String,
 }
 
-/// The flat Automations section in the queue sidebar: the automations queue across desktops,
-/// split into active rows shown by default and finished off-screen runs folded behind a toggle.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct QueueAutomations {
     pub active: Vec<QueueAgent>,
     pub finished: Vec<QueueAgent>,
-    /// Agents of the automations queue currently needing the user, including superseded runs.
     pub needing: usize,
 }
 
@@ -84,8 +77,6 @@ impl QueueAutomations {
     }
 }
 
-/// The automations queue of the selected profile, flattened into active and finished lists
-/// matching desktop flow's Automations section.
 pub(crate) fn automations(state: &State) -> QueueAutomations {
     let on_screen = crate::desktop::on_screen_sessions(state);
     queue_automations(state, &on_screen, state.window.now_ms)
@@ -153,7 +144,6 @@ fn queue_automations(state: &State, on_screen: &[String], now_ms: i64) -> QueueA
     }
 }
 
-/// The agents of one role section in the open agent list: working agents first, then snoozed.
 struct RoleGroup {
     section: Section,
     folded: bool,
@@ -166,8 +156,6 @@ impl RoleGroup {
     }
 }
 
-/// The role chips at the top of the sidebar: how many agents each role holds, and the roles the
-/// whole sidebar is narrowed to.
 struct RoleChips {
     total: usize,
     roles: Vec<(Section, usize)>,
@@ -328,23 +316,18 @@ fn section_agent_lines(sections: &QueueSections, finished_open: bool) -> Vec<Age
         .collect()
 }
 
-/// The agent rows of the queue sidebar, top to bottom, as the keyboard walks them.
 pub(crate) fn agent_rows(state: &State) -> Vec<AgentLine> {
     let bands = queue::bands(&state.facts, state.window.now_ms);
     let data = sections(state, &bands);
     section_agent_lines(&data, state.window.automations_finished_open)
 }
 
-/// Where the row the arrows reached is now: the same row, or, once its agent moved to another
-/// band, that agent's first row.
 pub(crate) fn reached(rows: &[AgentLine], cursor: &AgentLine) -> Option<usize> {
     rows.iter()
         .position(|row| row == cursor)
         .or_else(|| rows.iter().position(|row| row.session == cursor.session))
 }
 
-/// The slot badge a queue row carries for its desktop: its number among the slotted
-/// desktops, or `·` for a desktop without a shortcut.
 fn slot_of(state: &State, desktop: Option<&str>) -> String {
     let Some(desktop) = desktop else {
         return String::new();
@@ -674,8 +657,6 @@ pub(super) fn crew_rule(key: String, t: &Tokens) -> El {
         .build(t)
 }
 
-/// The row of role chips at the top of the sidebar: pressing one adds its role to the roles
-/// everything below is narrowed to, or drops it when it is already one, and All shows every agent.
 fn role_chips(chips: &RoleChips, t: &Tokens) -> El {
     let all = role_chip(
         "queue.chip.all",
@@ -733,7 +714,6 @@ fn role_chip(
         .on_press_tx(move |_: &mut State, _: &mut Tx| roles::choose(pressed))
 }
 
-/// The mark a section's chip draws: the role icon its rows carry in the delegation chain.
 fn chip_glyph(section: Section) -> attn_ui::Glyph {
     let role = |icon| Mark::Icon(icon).glyph();
     match section {
@@ -747,8 +727,6 @@ fn chip_glyph(section: Section) -> attn_ui::Glyph {
     }
 }
 
-/// The heading of a role section in the open agent list: its name and how many agents it holds,
-/// which folds and unfolds the section when pressed.
 fn role_head(group: &RoleGroup, t: &Tokens) -> El {
     let label = format!("{} {}", group.section.label(), group.agents.len());
     let section = group.section;
@@ -766,7 +744,6 @@ fn keys_of(state: &State, action: &Action) -> Option<String> {
         .map(|binding| state.keymap.label(binding))
 }
 
-/// What a section rule does, with its key when it has one.
 fn says(does: &str, keys: Option<&String>) -> String {
     match keys {
         Some(keys) => format!("{does} ({keys})"),
@@ -774,7 +751,6 @@ fn says(does: &str, keys: Option<&String>) -> String {
     }
 }
 
-/// What the queue owes, as the head and the collapsed bar say it: "2 waiting · 1 unreachable".
 pub(crate) fn owed_label((waiting, unreachable): (usize, usize)) -> Option<String> {
     let parts: Vec<String> = [(waiting, "waiting"), (unreachable, "unreachable")]
         .into_iter()
@@ -816,8 +792,6 @@ fn waiting_head(
         })
 }
 
-/// What the queue owes: the number of waiting turns in bold warning, the words in primary, and
-/// an unreachable count in tertiary.
 fn owed_words((waiting, unreachable): (usize, usize), t: &Tokens) -> El {
     if waiting == 0 && unreachable == 0 {
         return words("Nothing owed", Type::Body, t.text_tertiary);
@@ -878,8 +852,6 @@ fn agents_toggle(
         .on_press_tx(|state: &mut State, tx: &mut Tx| super::actions::toggle_agent_list(state, tx))
 }
 
-/// The Automations section heading in queue flow: matches desktop flow's header with an inline
-/// waiting pill (`⌘⇧J`) and `all` action to open the Automations drawer.
 fn runs_head(key: String, needing: usize, keys: Option<String>, t: &Tokens) -> El {
     let mut head = GroupHead::new(key, "Automations")
         .heading()
@@ -903,7 +875,6 @@ fn runs_head(key: String, needing: usize, keys: Option<String>, t: &Tokens) -> E
         .help("Runs of automations that stay out of the queue, and the agents they delegate to")
 }
 
-/// The field that narrows the agent list as it is typed into.
 fn filter(state: &State, key: String, t: &Tokens) -> El {
     let input = TextInput::new(&state.window.agent_filter)
         .key(FILTER_FIELD)
@@ -1005,8 +976,6 @@ fn queue_row(
     }
 }
 
-/// A queue row's lead with its desktop's slot tucked under its lower right corner: it takes no
-/// room in the row.
 fn badged_lead(
     state: &State,
     key: &str,
@@ -1031,7 +1000,6 @@ fn badged_lead(
 /// How far the desktop's slot hangs past its lead's corner.
 const SLOT_OVERHANG: f32 = 4.0;
 
-/// The buttons a queue row shows while it is hovered or holds focus.
 fn row_controls(key: &str, a: &QueueAgent) -> Vec<system::IconButton> {
     let id = &a.agent.id;
     let name = &a.agent.name;

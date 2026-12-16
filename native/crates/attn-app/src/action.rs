@@ -1,6 +1,5 @@
 use crate::desktop::layout::Toward;
 
-/// What the cheat sheet groups an action under.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Category {
     Sessions,
@@ -22,7 +21,6 @@ impl Category {
     }
 }
 
-/// One step of resizing the active tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Resize {
     Taller,
@@ -31,136 +29,73 @@ pub enum Resize {
     Narrower,
 }
 
-/// Where the active tile goes between the columns of its row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Stacking {
-    /// To the bottom of the column on its left.
     IntoLeft,
-    /// To the bottom of the column on its right.
     IntoRight,
-    /// Out of its stack, into its own column on the right.
     Out,
 }
 
 macro_rules! actions {
     ($($variant:ident = $id:literal, $category:ident, $label:literal;)*) => {
-        /// Everything a person can ask the app to do by key, menu or palette. A unit variant is
-        /// one the keymap can bind: its id is the shortcut id the daemon's `keybindings_config`
-        /// setting keys rebinds by. A variant with data names what
-        /// it acts on, as a palette row does, and no key binds it.
         #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
         pub enum Action {
             $($variant,)*
-            /// Go to an agent: its desktop and its tile.
             OpenAgent { session: String },
-            /// Start a session for a crew member between sessions.
             StartCrewMember { member: String },
-            /// Go to a tile that is not an agent, on its desktop.
             OpenTile { desktop: String, tile: String },
             GoToDesktop { desktop: String },
-            /// Move the active tile and its delegates to a desktop.
             MoveWithDelegates { desktop: String },
-            /// Trade the active tile's place with its neighbour in its stack: Arrange mode's
-            /// arrows hold its keys.
             MoveInStack { down: bool },
-            /// Resize the active tile one step: Arrange mode's shifted arrows hold its keys.
             ResizeTile { step: Resize },
-            /// Stack the active tile into a column beside it, or take it out of its stack: Arrange
-            /// mode's left and right arrows hold its keys.
             Restack { to: Stacking },
-            /// Turn the accordion on or off for the active tile's stack: A in Arrange mode is
-            /// its key.
             AccordionStack {},
-            /// Choose a desktop to move a tile to, in the palette.
             MoveToDesktop { desktop: String, leaf: String },
             SwitchToProfile { profile: String },
-            /// Rename an agent, in the rename popover over its tile.
             RenameSession { session: String },
-            /// Pin the usage breakdown in an agent's tile header.
             ShowSessionUsage { session: String },
-            /// Pin the delegation chain in an agent's tile header.
             ShowDelegationChain { session: String },
-            /// Choose where an agent's delegations go, in the palette.
             RouteDelegations { session: String },
-            /// Pin the pull requests in an agent's tile header.
             ShowPullRequests { session: String },
             /// Ask for the token budget an agent compacts at.
             CapContextWindow { session: String },
-            /// Pin the seeds an agent tends, and the one it reports to, in its tile header.
             ShowSessionSeeds { session: String },
-            /// Open the seed an agent reports to in a tile beside it, or focus that tile.
             OpenStake { session: String, seed: String },
-            /// Restart an agent in its pane.
             ReloadSession { session: String },
-            /// Open the original a fork came from in the column after the fork.
             OpenForkOriginal { session: String },
-            /// End a fork's offer to open its original, in every window.
             DismissForkOffer { session: String },
-            /// Open an agent's folder in the user's editor.
             OpenInEditor { session: String },
-            /// End an agent's snooze.
             WakeSession { session: String },
-            /// Resume an agent the attention supervisor closed, from the notice that says so.
             ResumeSession { session: String },
-            /// Show the typing a Notebook note could not take, from the notice that says so.
             ShowUnkeptTyping { slot: u64 },
-            /// Store a daemon setting.
             SetSetting { key: String, value: String },
-            /// Mark the active tile among several in this style from now on.
             SetTileFocus { style: crate::desktop::FocusStyle },
-            /// Set the tiles of every desktop but Home in this look from now on.
             SetTileLook { look: crate::desktop::TileLook },
-            /// Forget every column width dragged on a desktop.
             ClearDraggedWidths { desktop: String },
-            /// Let a desktop follow the home's narrowest tile width again.
             UseDefaultTileWidth { desktop: String },
-            /// Show one of attn's views in a tile on the current desktop.
             ShowView { view: crate::home::BuiltInView },
-            /// Order a profile's desktops by number, then by name.
             SortDesktops { profile: String },
-            /// Put a profile's Home desktop back as it starts: at the top, holding attn's views.
             PutHomeBack { profile: String },
-            /// Put a profile's desktops in this order, as Undo after a sort does.
             SetDesktopOrder { profile: String, desktops: Vec<String> },
-            /// Close a desktop, asking first when it holds tiles.
             CloseDesktop { desktop: String },
-            /// Open the asks sheet on an ask, or on the ask it shows.
             ShowAsks { ask: Option<String> },
-            /// Open the ledger on its Worktrees list.
             OpenWorktrees,
-            /// Open Manage crew.
             OpenCrew,
-            /// Open the Chief's setup: its harness, model and effort.
             OpenChiefSetup,
-            /// Start the Chief's session.
             StartChief,
-            /// Ask the Chief's session to close.
             AskChiefToClose,
-            /// Open the notifications panel, or close it.
             ToggleNotifications,
-            /// Open the editor that rebinds shortcuts.
             OpenShortcutEditor,
-            /// Open Quick Capture over the app in front.
             OpenQuickCapture,
-            /// Ask the daemon to update attn.
             StartUpdate,
-            /// Install the newer Codex in a terminal tile.
             InstallCodexUpdate { machine: Option<String> },
-            /// Try starting the installed Codex again after it failed.
             RetrySharedCodex,
-            /// Ask before restarting the shared Codex without waiting for idle agents.
             ConfirmSharedCodexRestart,
-            /// Ask before reloading the Codex tiles on an older Codex.
             ConfirmReloadCodexTiles,
-            /// Open the automations drawer, or close it.
             ToggleAutomations,
-            /// Make a desktop and switch to it.
             CreateDesktop,
-            /// Replay the tour of what this release brings.
             OpenWhatsNew,
-            /// Show the launcher's tips again and open the launcher.
             OpenLauncherTips,
-            /// Save a report for tracing a stuck terminal.
             CreateDiagnosticReport,
             SetChatDetail { session: String, preset: crate::chat::DetailPreset },
         }
@@ -306,7 +241,6 @@ macro_rules! actions {
                 }
             }
 
-            /// The bindable action with this id.
             pub fn from_id(id: &str) -> Option<Action> {
                 match id {
                     $($id => Some(Action::$variant),)*
@@ -424,8 +358,6 @@ actions! {
 }
 
 impl Action {
-    /// Settings, Keyboard shortcuts and Quit can be rebound but never unbound: they are the
-    /// way back to every other binding.
     pub fn is_protected(&self) -> bool {
         matches!(
             self,
@@ -433,9 +365,6 @@ impl Action {
         )
     }
 
-    /// Whether an overlay that captures navigation holds the action's keys. The palettes, Settings,
-    /// Keyboard shortcuts, font size, the sessions list, Quit, the sidebar's width and every
-    /// pane, markdown and annotation key go on acting.
     pub fn yields_to_overlays(&self) -> bool {
         match self.category() {
             Category::Sessions | Category::Review => {
@@ -462,8 +391,6 @@ impl Action {
         }
     }
 
-    /// Whether a two-key sequence may run the action. One that acts only in a text field takes
-    /// chords alone, because a field never starts a sequence.
     pub fn takes_sequences(&self) -> bool {
         !matches!(
             self,
@@ -481,7 +408,6 @@ impl Action {
         }
     }
 
-    /// Whether the action only acts on a terminal, so its keys do nothing without one open.
     pub fn requires_terminal(&self) -> bool {
         matches!(
             self,
@@ -500,7 +426,6 @@ impl Action {
         )
     }
 
-    /// The action that switches to the desktop on `slot`, for the slots a key reaches.
     pub fn desktop_select(slot: i64) -> Option<Action> {
         Action::from_id(&format!("desktop.select{slot}")).filter(|_| (1..=9).contains(&slot))
     }

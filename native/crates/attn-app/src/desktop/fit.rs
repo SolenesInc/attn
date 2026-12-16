@@ -68,8 +68,6 @@ pub(super) const SUBLINE_RANK: &[(Piece, Level)] = &[
     (Piece::Seed, Level::Hidden),
 ];
 
-/// A header line's pieces at their widths, the room they have, the widths it always spends,
-/// the order it gives up room in, and the pieces it never hides.
 pub(super) struct Row<'a> {
     pub available: f32,
     pub gap: f32,
@@ -79,7 +77,6 @@ pub(super) struct Row<'a> {
     pub keep: &'a [Piece],
 }
 
-/// Each piece's level: everything in full, then the rank's steps in order until the row fits.
 pub(super) fn fit(row: &Row) -> Vec<(Piece, Level)> {
     let mut levels: Vec<(Piece, Level)> =
         row.pieces.iter().map(|(p, _)| (*p, Level::Full)).collect();
@@ -113,7 +110,6 @@ pub(super) fn fit(row: &Row) -> Vec<(Piece, Level)> {
     levels
 }
 
-/// A host's short mark: the first letter of each dash-separated word, then its trailing digits.
 pub(super) fn host_mark(host: &str) -> String {
     let digits_at = host.trim_end_matches(|c: char| c.is_ascii_digit()).len();
     let (name, digits) = host.split_at(digits_at);

@@ -107,8 +107,6 @@ pub use shell::{Drawer, Holder, Layer, View, Window};
 pub use terminal::{TerminalInbox, Terminals};
 pub use view::FrameCost;
 
-/// The color scheme the `color_scheme` setting names, under the `color_overrides` setting's
-/// colors. Each thread keeps the last one until either setting changes.
 pub(crate) fn color_scheme(
     settings: &std::collections::BTreeMap<String, String>,
 ) -> std::rc::Rc<attn_ui::colors::ColorScheme> {
@@ -131,8 +129,6 @@ pub(crate) fn color_scheme(
     })
 }
 
-/// The colors a window draws in: the color scheme's, in the appearance the `theme` setting and
-/// the system choose.
 pub(crate) fn colors(
     settings: &std::collections::BTreeMap<String, String>,
     system_dark: bool,
@@ -141,11 +137,8 @@ pub(crate) fn colors(
     *color_scheme(settings).colors(appearance.is_dark(system_dark))
 }
 
-/// A change for a window's state, made on the link's thread and run on the UI thread.
 pub type Update = Box<dyn FnOnce(&mut State, &mut Tx) + Send>;
 
-/// An `Update` that says whether it changed what the view reads, as Rune's `update_if` takes:
-/// on false the window draws nothing for it.
 pub type UpdateIf = Box<dyn FnOnce(&mut State, &mut Tx) -> bool + Send>;
 
 #[derive(Default)]
@@ -162,26 +155,19 @@ pub struct State {
     pub opener: opener::Opener,
     pub notebook: notebook::Notebook,
     pub(crate) browser: browser::Browsers,
-    /// The Quick Capture panel's window, on a platform that has one.
     capture: Option<Arc<dyn quick_capture::Window>>,
     capture_shortcut: quick_capture::shortcut::Global,
     daemon: Commands,
     requests: requests::Requests,
     wall: WallClock,
-    /// The next turn age, staleness or Sessions list window change: its wall time, and the
-    /// runtime time the window wakes for it.
     age_wake: Option<AgeWake>,
-    /// Gives the menu bar's items the keys of each new keymap.
     menus: Option<Menus>,
-    /// The instance the window's link serves, `default` for production.
     instance: String,
-    /// The window is off screen: minimized, hidden, or covered whole.
     hidden: bool,
     frame_cost: view::FrameCost,
     pub(crate) audio: audio::Audio,
 }
 
-/// Sets the menu bar's items for a keymap.
 pub type Menus = Arc<dyn Fn(&Keymap) + Send + Sync>;
 
 impl State {
@@ -199,8 +185,6 @@ impl State {
         self.audio.set_system_probe(system);
     }
 
-    /// Writes the terminals' input incidents and input samples into `debug_dir`, the app's
-    /// debug folder, where `attn debug incidents` and `attn debug input` read them.
     pub fn log_input_to(&mut self, debug_dir: &std::path::Path) {
         self.terminals.latency.log_to(debug_dir);
         self.terminals.trace.lock().unwrap().log_to(debug_dir);
@@ -210,7 +194,6 @@ impl State {
         self.logos.cache_in(dir);
     }
 
-    /// Charges the scripted tiles the update time of each frame `cost` records.
     pub fn measure_frames(&mut self, cost: view::FrameCost) {
         self.frame_cost = cost;
     }
@@ -219,8 +202,6 @@ impl State {
         self.wall.now_ms()
     }
 
-    /// Reads the wall clock into the window and wakes it when the next turn age, activity
-    /// staleness, Sessions list window or view's age would change.
     fn tick(&mut self, tx: &mut Tx) {
         self.window.now_ms = self.wall_ms();
         let now_ms = self.window.now_ms;
@@ -250,8 +231,6 @@ struct AgeWake {
 }
 
 impl AgeWake {
-    /// Asks the window to wake when the wall clock reaches `at_ms`. A wake that comes early,
-    /// as when the wall clock is set back, arms again for the time left.
     fn arm(at_ms: i64, now_ms: i64, tx: &mut Tx) -> AgeWake {
         let due = tx.clock() + (at_ms - now_ms).max(0) as f64 / 1000.0;
         tx.wake_at(due);
@@ -264,11 +243,6 @@ const READS: Slices = Slices::ALL;
 /// Device pixels per point the app decodes pictures for: a Mac's Retina screen.
 pub const PICTURE_SCALE: f32 = 2.0;
 
-/// Hands the window every change to a slice it reads, through `deliver`: `AppHandle::update`
-/// in the app, the world's inbox in a wire test. The window sends its commands on `daemon` and
-/// takes what the link hears about terminals from `terminals`; the answers to its requests come
-/// through `deliver` too, from the sink [`reply_sink`] makes. Before the home answers, the window
-/// shows this machine's terminals of the profile `last_profile` keeps.
 pub fn bind(
     store: &Store,
     (daemon, machine): (Commands, Commands),
@@ -408,7 +382,6 @@ pub fn bind(
     })
 }
 
-/// Keeps the terminals this window draws attached, with the keyboard's terminal focused.
 pub(crate) fn follow_terminals(state: &mut State, tx: &mut Tx) {
     let keyboard = asks::panel::keys_terminal(state)
         .or_else(|| held_shell::keys_terminal(state))
@@ -422,11 +395,6 @@ pub(crate) fn follow_terminals(state: &mut State, tx: &mut Tx) {
     desktop::follow_overview(state);
 }
 
-/// Connects a window to the daemon: the link starts from what `config` makes of the terminal
-/// and reply sinks, the terminal sink calling `wake` for each terminal event, and the replies and
-/// the store's changes reach the state through `deliver`. `changed` beats once each change the
-/// link hears is in the state, a terminal's output once the window took it, so a request waiting
-/// for the screen wakes for it even in a covered window, which draws no frame.
 pub fn connect(
     store: &Store,
     last_profile: LastProfile,
@@ -479,8 +447,6 @@ pub fn connect(
     (links, window)
 }
 
-/// The app's links: to the daemon on its port, and, while that daemon relays the app to a home
-/// elsewhere, to the same daemon for the terminals that run on this machine.
 pub struct Links {
     pub home: Link,
     pub machine: Link,
@@ -608,14 +574,10 @@ fn build_app(init: fn() -> State) -> rune::App<State> {
     .on_input(presence::input)
 }
 
-/// The app as every window runs it, and as `App::headless_runtime` runs it in tests.
 pub fn app() -> rune::App<State> {
     build_app(State::default)
 }
 
-/// The app of a window that shows one popped-out tile, `size` points large;
-/// `desktop::Setup` makes a bound window of it a tile window. Closing it hides it, keeping its
-/// state for the next tile.
 pub fn tile_window_app(size: (f32, f32)) -> rune::App<State> {
     rune::App::new(AppSpec {
         on_key: Some(keys::on_key),
@@ -637,14 +599,12 @@ pub fn tile_window_app(size: (f32, f32)) -> rune::App<State> {
 }
 
 impl State {
-    /// Lets this main window open tile windows through `opener`; `main` hands it their changes.
     pub fn open_tile_windows(&mut self, opener: Arc<dyn desktop::Opener>, main: desktop::Deliver) {
         self.window.desk.windows.opener = Some(opener);
         self.window.desk.windows.main = Some(main);
         desktop::follow_windows(self);
     }
 
-    /// Keeps the menu bar's key equivalents on the keys the keymap gives their actions.
     pub fn follow_menus(&mut self, menus: Menus) {
         menus(&self.keymap);
         self.menus = Some(menus);
@@ -658,8 +618,6 @@ fn quit(state: &mut State, tx: &mut Tx) {
     frame_recorder::stop();
 }
 
-/// The person closed the main window. On macOS it hides while a tile window shows, and comes
-/// back when the app is reopened or the last tile window goes; otherwise the app quits.
 fn main_closed(state: &mut State, tx: &mut Tx) {
     let windows = &mut state.window.desk.windows;
     if rune::KeyPlatform::current() == rune::KeyPlatform::Mac && windows.shows_a_window() {
@@ -669,16 +627,12 @@ fn main_closed(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The app was reopened (its Dock icon clicked, or opened again): the main window comes
-/// forward, whether or not a tile window shows.
 fn main_reopened(state: &mut State, _: bool, _: &mut Tx) -> bool {
     state.window.desk.windows.main_hidden = false;
     frame::open_main();
     true
 }
 
-/// The app with its window, reopened where it last closed in the prefs `bundle_id` names, and
-/// the items it adds to the macOS menu bar.
 pub fn native_app(bundle_id: &str) -> rune::App<State> {
     let app = build_app(State::native)
         .compositor(screen::Screens::default())
@@ -693,9 +647,6 @@ pub fn native_app(bundle_id: &str) -> rune::App<State> {
         .fold(app, |app, item| app.menu_item(item))
 }
 
-/// The items attn adds to the macOS menu bar, each running an action, with the keys `keymap`
-/// binds Stop Countdown to: AppKit takes ⌘. before any view, so its item is how its keys
-/// arrive, and the window still hears them first.
 pub fn menu_items(keymap: &Keymap) -> Vec<MenuItem<State>> {
     let stop = MenuItem::new("Stop Countdown", |state, tx| {
         dispatch(state, Action::SessionCancelCountdown, tx);

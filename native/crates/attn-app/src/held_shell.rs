@@ -1,7 +1,3 @@
-//! A shell embedded in a page in place of a pane. Its owner names what holds the shell's
-//! terminal, the home binds the terminal to that owner, and the page draws the held terminal
-//! where the owner shows it. The owner's element takes the keyboard while it has focus.
-
 use std::collections::{HashMap, HashSet};
 
 use attn_protocol::{
@@ -16,17 +12,13 @@ use crate::requests::Answer;
 const MOVE_CHECK: &str = "settings.machines.fix.terminal";
 const SIGN_IN: &str = "chat.sign_in.terminal";
 
-/// What holds an embedded shell's terminal in place of a pane.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Owner {
-    /// The failed check named `check` of a home move to `machine`.
     MoveCheck { machine: String, check: String },
-    /// The sign-in of the chat harness `agent` on `host`, empty for the home.
     SignIn { host: String, agent: String },
 }
 
 impl Owner {
-    /// The owner of the shell `binding` holds, when an owner holds one.
     fn of(facts: &attn_client::Facts, binding: &TerminalBinding) -> Option<Owner> {
         let session = (facts.sessions.iter()).find(|s| s.id == binding.session_id)?;
         if let Some(sign_in) = &binding.chat_sign_in {
@@ -40,12 +32,10 @@ impl Owner {
         Some(Owner::MoveCheck { machine, check })
     }
 
-    /// Whether an owner holds the shell of `binding`, before the window knows its session.
     fn holds(binding: &TerminalBinding) -> bool {
         binding.move_check.is_some() || binding.chat_sign_in.is_some()
     }
 
-    /// The key of the element that holds the keyboard for the owner's shell.
     pub(crate) fn terminal_key(&self) -> String {
         match self {
             Owner::MoveCheck { check, .. } => format!("{MOVE_CHECK}.{check}"),
@@ -69,27 +59,17 @@ impl Owner {
     }
 }
 
-/// Whether the focused element is an embedded shell's.
 pub(crate) fn focused(key: Option<&str>) -> bool {
     key.is_some_and(|key| key.starts_with(MOVE_CHECK) || key.starts_with(SIGN_IN))
 }
 
 #[derive(Default)]
 pub(crate) struct Shells {
-    /// The owner whose shell has focus, and so the keyboard: its focus sets it, its blur clears
-    /// it.
     keys: Option<Owner>,
-    /// By owner, the shells this window asked for that the home holds no binding of yet, and
-    /// those the home refused since the owner last forgot its refusals.
     starting: HashMap<Owner, Spawn>,
-    /// The shells closed from this window, until the home holds no binding of them and none of
-    /// them still starts.
     closed: HashSet<String>,
-    /// The shells closed from this window before the home bound them, which end once it does.
     closed_starting: HashSet<String>,
-    /// The last finished command of each embedded terminal that this window heard.
     heard: HashMap<String, u64>,
-    /// The embedded terminals drawn at the last poll.
     drawing: Vec<String>,
 }
 
@@ -98,7 +78,6 @@ enum Spawn {
     Refused(String),
 }
 
-/// What an owner's shell shows now.
 pub(crate) enum Shown<'f> {
     Held(&'f TerminalBinding),
     Starting,
@@ -110,7 +89,6 @@ fn shells(state: &mut State) -> &mut Shells {
     &mut state.window.shells
 }
 
-/// The shell that `owner` holds.
 pub(crate) fn held<'f>(state: &'f State, owner: &Owner) -> Option<&'f TerminalBinding> {
     held_in(&state.facts, &state.window.shells, owner)
 }
@@ -125,7 +103,6 @@ fn held_in<'f>(
     })
 }
 
-/// What `owner`'s shell shows now.
 pub(crate) fn shown<'f>(
     facts: &'f attn_client::Facts,
     shells: &'f Shells,
@@ -141,7 +118,6 @@ pub(crate) fn shown<'f>(
     }
 }
 
-/// The shells the window shows now, by their owners' pages.
 fn on_screen(state: &State) -> Vec<&TerminalBinding> {
     (crate::settings::machines::fix::owners_shown(state).into_iter())
         .chain(crate::setup::shells_shown(state))
@@ -149,8 +125,6 @@ fn on_screen(state: &State) -> Vec<&TerminalBinding> {
         .collect()
 }
 
-/// The shells the window keeps attached: those it shows, and every sign-in shell whose sign-in
-/// runs, whose exit the window must hear while no setup draws it.
 fn attached(state: &State) -> Vec<&TerminalBinding> {
     (crate::settings::machines::fix::owners_shown(state).into_iter())
         .chain(crate::setup::shells_running(state))
@@ -175,7 +149,6 @@ pub(crate) fn drawn_terminals<'f>(
         .collect()
 }
 
-/// The embedded terminal that holds the keyboard, while its owner's page shows it.
 pub(crate) fn keys_terminal(state: &State) -> Option<String> {
     let keys = state.window.shells.keys.as_ref()?;
     (on_screen(state).into_iter())
@@ -183,18 +156,15 @@ pub(crate) fn keys_terminal(state: &State) -> Option<String> {
         .map(|b| b.terminal_id.clone())
 }
 
-/// Whether an embedded shell holds the keyboard, or will once it starts.
 pub(crate) fn holds(state: &State) -> bool {
     state.window.shells.keys.is_some()
 }
 
 impl Shells {
-    /// Whether `owner`'s shell holds the keyboard, or will once it starts.
     pub(crate) fn holds_keys(&self, owner: &Owner) -> bool {
         self.keys.as_ref() == Some(owner)
     }
 
-    /// The owner whose shell holds the keyboard, or will once it starts.
     pub(crate) fn holding(&self) -> Option<&Owner> {
         self.keys.as_ref()
     }
@@ -210,15 +180,12 @@ pub(crate) fn quoted(word: &str) -> String {
     }
 }
 
-/// A paste types into the embedded shell that holds the keyboard.
 pub(crate) fn paste(state: &mut State, content: &rune::ClipboardContent, tx: &mut Tx) {
     if focused(tx.focused()) {
         crate::keys::on_paste(state, content, tx);
     }
 }
 
-/// Opens a shell for `owner` from `spawn`, placed as the owner's, and focuses it; or focuses
-/// the one it holds.
 pub(crate) fn open(state: &mut State, owner: Owner, spawn: SpawnSessionMessage, tx: &mut Tx) {
     if held(state, &owner).is_some() {
         return tx.focus(owner.terminal_key(), false);
@@ -249,7 +216,6 @@ pub(crate) fn open(state: &mut State, owner: Owner, spawn: SpawnSessionMessage, 
     );
 }
 
-/// Forgets the refusals of the owners `which` names.
 pub(crate) fn forget_refusals(state: &mut State, which: impl Fn(&Owner) -> bool) {
     (shells(state).starting)
         .retain(|owner, spawn| !(which(owner) && matches!(spawn, Spawn::Refused(_))));
@@ -277,8 +243,6 @@ fn end(state: &mut State, session: String, tx: &mut Tx) {
     }
 }
 
-/// Ends a shell whose spawn the home has not bound yet, once it does: the home knows no such
-/// session to end before that.
 fn close_spawn(state: &mut State, spawn: Spawn) {
     if let Spawn::Starting(session) = spawn {
         let shells = shells(state);
@@ -287,7 +251,6 @@ fn close_spawn(state: &mut State, spawn: Spawn) {
     }
 }
 
-/// Ends the shell of each owner `which` names, held or starting.
 pub(crate) fn close(state: &mut State, which: impl Fn(&Owner) -> bool, tx: &mut Tx) {
     let held: Vec<String> = (state.facts.held_terminals.iter())
         .filter(|b| !state.window.shells.closed.contains(&b.session_id))
@@ -307,9 +270,6 @@ pub(crate) fn close(state: &mut State, which: impl Fn(&Owner) -> bool, tx: &mut 
     }
 }
 
-/// Keeps the embedded terminals the window shows attached, forgets what the home's bindings
-/// settled, and tells each owner whose shell's command finished how it exited; whether anything
-/// changed.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     let bound: Vec<(String, String)> = (state.facts.held_terminals.iter())
         .filter(|b| Owner::holds(b))
@@ -374,7 +334,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     changed
 }
 
-/// The owner's page takes the keyboard back from its shell.
 pub(crate) fn hand_back(state: &mut State, tx: &mut Tx) -> bool {
     let Some(owner) = state.window.shells.keys.clone() else {
         return false;
@@ -388,12 +347,10 @@ pub(crate) fn hand_back(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// How the last command the shell ran exited: none while nothing ran, a code once one did.
 pub(crate) fn last_exit(state: &State, binding: &TerminalBinding) -> Option<Option<i32>> {
     (state.terminals.last_exit(&binding.terminal_id)).map(|(_, exit)| exit)
 }
 
-/// The held terminal of `binding`, drawn for `owner`.
 pub(crate) fn terminal(
     state: &State,
     owner: &Owner,
@@ -410,9 +367,6 @@ pub(crate) fn terminal(
     )
 }
 
-/// The element that holds the keyboard for `owner`'s shell while it has focus, however focus
-/// got there: every key the owner does not take back goes to the shell, and a press in it
-/// focuses it.
 pub(crate) fn holding_keys(shown: El, owner: &Owner) -> El {
     let key = owner.terminal_key();
     let (pressed, focused, blurred) = (key.clone(), owner.clone(), owner.clone());

@@ -14,8 +14,6 @@ use super::view::quiet;
 use crate::State;
 use crate::requests::Refused;
 
-/// How a linked document reads in its row: what it is, the part a person recognizes, where it
-/// sits, and the file or page it opens.
 struct Presented {
     kind: String,
     primary: String,
@@ -97,7 +95,6 @@ fn present(reference: &SeedLinkedDocument) -> Presented {
     }
 }
 
-/// A GitHub pull request or issue link as its kind, number and repository.
 fn pull_request(url: &str) -> Option<(&'static str, String, String)> {
     let rest = url
         .strip_prefix("https://")
@@ -128,9 +125,6 @@ fn bytes(size: i64) -> String {
 }
 
 impl Sheet<'_> {
-    /// The files the seed keeps, with Open for a document or image, Reveal and Move out, then
-    /// what it links to: files, with Move and Copy into the seed and Remove link, notebook
-    /// documents, and pages, which open in the browser.
     pub(super) fn files(&self, document: Option<&SeedDocument>) -> Option<Block> {
         let document = document?;
         if document.files.is_empty() && document.references.is_empty() {
@@ -313,15 +307,12 @@ impl Sheet<'_> {
     }
 }
 
-/// How the system shows a file the seed keeps: opened in its app, or selected in the file
-/// manager.
 #[derive(Clone, Copy)]
 pub(super) enum Show {
     Open,
     Reveal,
 }
 
-/// Asks the daemon where the seed keeps `target`, and has the system show it.
 fn open_kept(spot: &Spot, state: &mut State, target: &str, how: Show, tx: &mut Tx) {
     let (seed_id, relative_target) = (spot.seed().to_owned(), target.to_owned());
     let host = crate::machine::Machines::of(&state.facts).app_host();
@@ -349,15 +340,12 @@ fn open_kept(spot: &Spot, state: &mut State, target: &str, how: Show, tx: &mut T
     );
 }
 
-/// Where a check's evidence opens.
 pub(super) enum Opens {
     Kept { target: String, how: Show },
     Page(String),
     Markdown(String),
 }
 
-/// Where `evidence` opens: its link, or the kept file or linked document of `document` it
-/// names; nothing when it names neither.
 pub(super) fn opens(
     evidence: &SeedCheckEvidence,
     document: Option<&SeedDocument>,
@@ -386,7 +374,6 @@ pub(super) fn opens(
     }
 }
 
-/// The part of a linked document a person recognizes, as evidence names it.
 fn label_of(reference: &SeedLinkedDocument) -> &str {
     [
         &reference.path,
@@ -401,7 +388,6 @@ fn label_of(reference: &SeedLinkedDocument) -> &str {
     .unwrap_or(&reference.kind)
 }
 
-/// Opens a check's evidence of seed `seed`, saying why when it cannot.
 pub(super) fn open_evidence(state: &mut State, seed: &str, opens: &Opens, tx: &mut Tx) {
     match opens {
         Opens::Kept { target, how } => {
@@ -434,7 +420,6 @@ pub(super) fn open_evidence(state: &mut State, seed: &str, opens: &Opens, tx: &m
     }
 }
 
-/// Asks where the seed's file is on the machine `host`, the app's own copy when it is set.
 fn target_of(
     seed_id: String,
     relative_target: String,
@@ -468,7 +453,6 @@ fn show(state: &mut State, path: &str, host: Option<&str>, how: Show, tx: &mut T
     }
 }
 
-/// Asks where to put the seed's file `filename`, then moves it there out of the seed.
 fn move_out(spot: &Spot, filename: &str, tx: &mut Tx) {
     let options = FileDialogOptions {
         title: "Move file out of this seed".into(),
@@ -505,8 +489,6 @@ fn move_out(spot: &Spot, filename: &str, tx: &mut Tx) {
     });
 }
 
-/// Moves or copies the linked file into the seed, in place of the link; a link without an
-/// absolute path first asks which file it means.
 fn bring_in(
     spot: &Spot,
     state: &mut State,

@@ -1,7 +1,3 @@
-//! The system-wide shortcut that opens Quick Capture: bound from the daemon's `capture.shortcut`
-//! setting, and before that from the binding cached in `capture-shortcut.json`, both written
-//! as the Tauri app wrote them (`Control+Alt+Super+Space`), so a choice made there carries over.
-
 use std::path::{Path, PathBuf};
 
 use attn_protocol::SetSettingMessage;
@@ -15,20 +11,15 @@ const CACHE: &str = "capture-shortcut.json";
 const NEEDS_MODIFIER: &str =
     "Use Command, Control or Option with another key for a system-wide shortcut.";
 
-/// The shortcut as the person chose it and as the system holds it.
 #[derive(Default)]
 pub(crate) struct Global {
     pub data_dir: PathBuf,
-    /// The binding the system holds, as stored.
     pub active: Option<String>,
     pub error: Option<String>,
-    /// The binding the daemon's setting last named, once the app connected.
     pub named: Option<Option<String>>,
-    /// The panel's app runs, so the system can bind a shortcut to it.
     pub running: bool,
 }
 
-/// A stored binding as Rune registers it, refusing one that would take a key from typing.
 pub(crate) fn parse(binding: &str) -> Result<Shortcut, String> {
     let shortcut: Shortcut = binding.parse().map_err(|e: ShortcutError| e.to_string())?;
     shortcut
@@ -37,7 +28,6 @@ pub(crate) fn parse(binding: &str) -> Result<Shortcut, String> {
     Ok(shortcut)
 }
 
-/// `shortcut` as the Tauri app stores it: ⌘, ⌃, ⌥ and ⇧ by name, then the key by its code.
 pub fn stored(shortcut: &Shortcut) -> String {
     let display = shortcut.to_string();
     let mut parts: Vec<String> = Vec::new();
@@ -88,8 +78,6 @@ fn code(key: &str) -> String {
 }
 
 impl Global {
-    /// The binding cached by the last app that bound one, or the one this kind of app starts
-    /// with: `DEFAULT` in production, none on a named instance.
     fn cached(&self, production: bool) -> Option<String> {
         std::fs::read(self.data_dir.join(CACHE))
             .ok()
@@ -104,8 +92,6 @@ impl Global {
 }
 
 impl State {
-    /// Gives this window the Quick Capture panel's window, whose cached shortcut lives in
-    /// `data_dir`.
     pub fn use_quick_capture(
         &mut self,
         window: std::sync::Arc<dyn super::Window>,
@@ -118,15 +104,12 @@ impl State {
         };
     }
 
-    /// The Quick Capture panel's app runs: bind its shortcut.
     pub fn quick_capture_runs(&mut self) {
         self.capture_shortcut.running = true;
         follow(self);
     }
 }
 
-/// Binds the shortcut the daemon's setting names once connected, the cached one while the
-/// setting is unset, and none when it is empty.
 pub(crate) fn follow(state: &mut State) {
     let Some(window) = state.capture.clone() else {
         return;
@@ -153,8 +136,6 @@ pub(crate) fn follow(state: &mut State) {
     }
 }
 
-/// Registers `next` with the system in place of `previous`, keeping `previous` when `next`
-/// cannot be had.
 fn bind(
     window: &dyn super::Window,
     previous: Option<&str>,
@@ -170,8 +151,6 @@ fn bind(
     })
 }
 
-/// The person chose `next` in the shortcut editor: the system takes it first, then the
-/// daemon's setting records it, and a setting that cannot be sent puts the previous one back.
 pub(crate) fn choose(state: &mut State, next: Option<String>) -> Result<(), String> {
     let Some(window) = state.capture.clone() else {
         return Ok(());

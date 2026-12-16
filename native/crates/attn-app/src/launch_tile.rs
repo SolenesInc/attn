@@ -1,7 +1,3 @@
-//! The tile of a session whose launch has not started its terminal yet: quiet at first, then the
-//! launch's steps on a card, and a failed step's error under it with Retry, Change…, Open terminal
-//! and Close, until the terminal replaces it.
-
 use std::collections::HashMap;
 
 use attn_client::Facts;
@@ -23,13 +19,10 @@ const QUIET_S: f64 = 1.0;
 /// How often a running step's time moves on.
 const TICK_MS: i64 = 1000;
 
-/// What this window has drawn of the launch tiles, by session.
 #[derive(Default)]
 pub(crate) struct LaunchTiles {
     tiles: HashMap<String, Tile>,
-    /// The wall clock the running steps' times are counted to.
     now_ms: i64,
-    /// Counts the changes to what the tiles show.
     revision: u64,
 }
 
@@ -39,8 +32,6 @@ struct Tile {
 }
 
 impl LaunchTiles {
-    /// The window drew the tile of `session` at `now`; one whose launch `failed` lists its steps
-    /// from then on, through a Retry.
     fn drawn(&mut self, session: &str, failed: bool, now: f64, tx: &mut Tx) {
         if self.tiles.contains_key(session) {
             return;
@@ -66,7 +57,6 @@ impl LaunchTiles {
     }
 }
 
-/// What the launch tiles of `desktop` show of their launches, for the tile area's memo.
 pub(crate) fn reads(facts: &Facts, desktop: &attn_protocol::Desktop) -> Vec<String> {
     desktop
         .panes
@@ -76,7 +66,6 @@ pub(crate) fn reads(facts: &Facts, desktop: &attn_protocol::Desktop) -> Vec<Stri
         .collect()
 }
 
-/// The launch of `session`, while it has not started the session's terminal.
 pub(crate) fn launch_of<'f>(facts: &'f Facts, session: &str) -> Option<&'f SessionLaunch> {
     facts
         .sessions
@@ -93,8 +82,6 @@ fn running(launch: &SessionLaunch) -> bool {
     launch.steps.iter().any(|s| s.state == "running")
 }
 
-/// Shows the steps of the tiles quiet for long enough, and moves the running steps' times on
-/// once a second while any shows. Whether the tiles changed.
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     if state.window.desk.launch_tiles.tiles.is_empty() {
         return false;
@@ -139,8 +126,6 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     changed
 }
 
-/// The tile of `session`, whose launch is `launch`: quiet until the window has shown it for
-/// `QUIET_S`, unless a step failed, then the steps.
 pub(crate) fn tile(
     session: &Session,
     launch: &SessionLaunch,
@@ -196,7 +181,6 @@ pub(crate) fn tile(
     root.child(card.build(t))
 }
 
-/// The name of the harness `launch` starts, as the catalog or its terminal step gives it.
 fn harness_name(session: &Session, launch: &SessionLaunch, facts: &Facts) -> String {
     crate::harness::catalog::by_id(&facts.harnesses, &session.agent)
         .map(|h| h.name.clone())
@@ -211,7 +195,6 @@ fn harness_name(session: &Session, launch: &SessionLaunch, facts: &Facts) -> Str
         .unwrap_or_else(|| session.agent.clone())
 }
 
-/// What Close does to the worktree the failed launch made: removes it, unless a terminal runs in it.
 fn made_worktree(session: &Session, launch: &SessionLaunch, facts: &Facts) -> Option<Prose> {
     let made = launch.made_worktree.as_deref()?;
     let inside = format!("{}/", made.trim_end_matches('/'));
@@ -262,7 +245,6 @@ fn steps(session: &Session, launch: &SessionLaunch, facts: &Facts, now_ms: i64) 
     list
 }
 
-/// How long a step that ended took: under a second in milliseconds, under ten to a tenth.
 fn took(step: &LaunchStep) -> Option<String> {
     let started = crate::calendar::ms_of_rfc3339(step.started_at.as_deref()?)?;
     let finished = crate::calendar::ms_of_rfc3339(step.finished_at.as_deref()?)?;
@@ -274,7 +256,6 @@ fn took(step: &LaunchStep) -> Option<String> {
     })
 }
 
-/// How long a running step has run, in whole seconds, by the clock the tiles count to.
 fn running_for(step: &LaunchStep, now_ms: i64) -> Option<String> {
     let started = crate::calendar::ms_of_rfc3339(step.started_at.as_deref()?)?;
     let seconds = ((now_ms - started).max(0) / 1000) as f64;
@@ -288,7 +269,6 @@ fn error_of(step: &LaunchStep) -> String {
         .unwrap_or_else(|| format!("{} failed", step.label))
 }
 
-/// What a failed launch offers, in order: Retry, Change…, Open terminal and Close.
 fn actions(session: &str, t: &Tokens) -> [El; 4] {
     let (retried, changed, closed) = (session.to_owned(), session.to_owned(), session.to_owned());
     let opened = session.to_owned();
@@ -322,8 +302,6 @@ fn actions(session: &str, t: &Tokens) -> [El; 4] {
     [retry.into(), change.into(), terminal.into(), close.into()]
 }
 
-/// Opens a shell beside the failed launch of `session`, where the session is: the folder it asked
-/// for, or the worktree it moved into, to look into why it failed.
 fn open_terminal(state: &mut State, session: &str, tx: &mut Tx) {
     let Some(failed) = state.facts.sessions.iter().find(|s| s.id == session) else {
         return;
@@ -358,14 +336,10 @@ fn open_terminal(state: &mut State, session: &str, tx: &mut Tx) {
     );
 }
 
-/// Runs the failed launch of `session` again from its failed step. The tile shows how that run
-/// goes, so only a request that never left says anything.
 fn retry(state: &mut State, session: &str, tx: &mut Tx) {
     retry_with(state, session, None, tx);
 }
 
-/// Runs the failed launch of `session` again from its failed step, with `choices` in place of the
-/// ones it started with when given. A failure the tile shows says nothing more; any other says why.
 pub(crate) fn retry_with(
     state: &mut State,
     session: &str,
@@ -395,7 +369,6 @@ pub(crate) fn retry_with(
     );
 }
 
-/// Closes `session`, whose launch failed: the daemon removes it with its launch.
 pub(crate) fn close(state: &mut State, session: &str, tx: &mut Tx) {
     let sent = state.daemon.send(&UnregisterMessage {
         id: session.into(),
@@ -411,8 +384,6 @@ pub(crate) fn close(state: &mut State, session: &str, tx: &mut Tx) {
     crate::sidebar::actions::closing(state, session, tx);
 }
 
-/// Enter retries, C changes, T opens a terminal beside and Escape closes the failed launch whose
-/// tile holds the keyboard.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo {
         return false;
@@ -432,7 +403,6 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The session whose failed launch's tile holds the keyboard, while its tiles are in front.
 fn held_failure(state: &State) -> Option<String> {
     if !state.window.tiles_in_front() {
         return None;

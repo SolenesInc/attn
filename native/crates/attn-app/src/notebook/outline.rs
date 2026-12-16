@@ -1,6 +1,3 @@
-//! A note's outline: ATX headings outside fenced
-//! code, each with the byte where it starts, so the editor can scroll to it.
-
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Heading {
     pub(crate) level: usize,
@@ -41,8 +38,6 @@ fn fence_char(line: &str) -> Option<char> {
     (rest.chars().take_while(|&x| x == c).count() >= 3).then_some(c)
 }
 
-/// `## Title ##` as `(2, "Title")`: up to three spaces, one to six `#`, whitespace, then the
-/// text; a closing run of `#` goes only when whitespace separates it from the text.
 fn atx(line: &str) -> Option<(usize, &str)> {
     let indent = line.len() - line.trim_start_matches(' ').len();
     if indent > 3 {

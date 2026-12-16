@@ -1,7 +1,3 @@
-//! The live document's text and attribution, the same as the daemon's internal/livedoc: the app
-//! applies the daemon's ops in rev order with these and must reach the daemon's exact spans. An
-//! editor's [`Client`] keeps that confirmed copy beside the typing the daemon has not confirmed.
-
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,8 +23,6 @@ pub(crate) struct Op {
     pub(crate) splices: Vec<Splice>,
 }
 
-/// `a` rewritten to apply after `b`, and `b` to apply after `a`, when both were made against
-/// the same text; at one place `a`'s insert goes first when `a_first`.
 pub(crate) fn transform_both(
     a: &[Splice],
     b: &[Splice],
@@ -40,9 +34,6 @@ pub(crate) fn transform_both(
     transform_lists(deletes_and_inserts(a), deletes_and_inserts(b), a_first)
 }
 
-/// Where byte `at` of a text is once `splices` applied to it, in order: inside removed text it
-/// goes to where the text was, and text inserted right at it lands after it unless that text
-/// replaces text that ended at it.
 pub(crate) fn map_offset(mut at: usize, splices: &[Splice]) -> usize {
     let mut follows_removed = false;
     for s in splices {
@@ -56,7 +47,6 @@ pub(crate) fn map_offset(mut at: usize, splices: &[Splice]) -> usize {
     at
 }
 
-/// `text` with `splices` applied in order, or nothing when one does not fit.
 fn applied(text: &str, splices: &[Splice]) -> Option<String> {
     let mut out = text.to_owned();
     for s in splices {
@@ -69,12 +59,10 @@ fn applied(text: &str, splices: &[Splice]) -> Option<String> {
     Some(out)
 }
 
-/// The splices that turn `a` into `b`, each at offsets in the text the splice before it left.
 fn diff(a: &str, b: &str) -> Vec<Splice> {
     in_turn(changes(a, b))
 }
 
-/// `changes`, each at its offset in one text, as splices that apply one after another.
 fn in_turn(changes: Vec<Splice>) -> Vec<Splice> {
     let mut shift = 0isize;
     changes
@@ -87,9 +75,6 @@ fn in_turn(changes: Vec<Splice>) -> Vec<Splice> {
         .collect()
 }
 
-/// The stretches of `a` that `b` replaces, in order and apart, each at its offset in `a`: whole
-/// lines first, then words inside the lines that differ, cut as the daemon's reconcile cuts an
-/// outside write (internal/livedoc/diff.go).
 pub(crate) fn changes(a: &str, b: &str) -> Vec<Splice> {
     let mut out = Vec::new();
     for lines in changed(a, b, &line_bounds(a), &line_bounds(b)) {
@@ -110,9 +95,6 @@ struct Hunk {
     b: std::ops::Range<usize>,
 }
 
-/// The byte ranges where `a` and `b` differ, in order, given each text cut into tokens: token i
-/// of `a` is `a[ab[i]..ab[i + 1]]`. Unlike the daemon's reconcile, which joins two ranges close
-/// together into one for attribution, each stays apart, so the user's edit between them survives.
 fn changed(a: &str, b: &str, ab: &[usize], bb: &[usize]) -> Vec<Hunk> {
     let (a_changed, b_changed) = changed_tokens(&tokens(a, ab), &tokens(b, bb));
     let mut out = Vec::new();
@@ -152,7 +134,6 @@ fn line_bounds(text: &str) -> Vec<usize> {
     bounds
 }
 
-/// Cuts `text` into runs of letters and digits, runs of spaces, and single other characters.
 fn word_bounds(text: &str) -> Vec<usize> {
     let class = |c: char| {
         if c.is_alphanumeric() || c == '_' {
@@ -184,8 +165,6 @@ fn word_bounds(text: &str) -> Vec<usize> {
 /// steps gave the same splices (internal/livedoc/diff.go).
 const DIFF_STEPS: usize = 1_000_000;
 
-/// Which tokens of `a` and of `b` are not part of a longest common subsequence, by Myers' O(ND)
-/// algorithm in linear space, step for step as the daemon's internal/textdiff.
 fn changed_tokens(a: &[&str], b: &[&str]) -> (Vec<bool>, Vec<bool>) {
     let mut ids = std::collections::HashMap::new();
     let mut intern = |tokens: &[&str]| -> Vec<usize> {
@@ -244,8 +223,6 @@ impl Differ {
         self.b_changed[b_lo..b_hi].fill(true);
     }
 
-    /// A point on an optimal edit path, found by running the search from both ends until the
-    /// two meet.
     fn bisect(
         &mut self,
         a_lo: usize,
@@ -551,7 +528,6 @@ pub(crate) struct Span {
     pub(crate) edit: String,
 }
 
-/// A zero-width mark where an edit removed text. Marks at one offset keep their order.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub(crate) struct Tombstone {
     pub(crate) at: usize,
@@ -584,8 +560,6 @@ pub(crate) enum SuggestionMode {
     InsertAfter,
 }
 
-/// Proposed text for `start..end`, which held `asked` when it was asked for; `edit` names the
-/// edit it becomes on accept, written by `author`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub(crate) struct Suggestion {
     pub(crate) id: String,
@@ -609,7 +583,6 @@ pub(crate) struct Suggestion {
     pub(crate) mode: SuggestionMode,
 }
 
-/// Where `range` of a text stands after editing `at..at + del` to `ins` bytes.
 pub(crate) fn range_through_edit(
     range: std::ops::Range<usize>,
     at: usize,
@@ -639,8 +612,6 @@ pub(crate) fn range_through_edit(
     start..end.max(start)
 }
 
-/// Where `range` of a text stands after splice `s`: text put in at its start goes before it,
-/// and text put in inside it or removed from it moves its end.
 pub(crate) fn range_through(range: std::ops::Range<usize>, s: &Splice) -> std::ops::Range<usize> {
     range_through_edit(range, s.at, s.del, s.ins.len())
 }
@@ -792,8 +763,6 @@ impl Document {
         }
     }
 
-    /// Applies the op's splices in order, each at offsets in the text the splice before it left.
-    /// Changes nothing when any splice does not fit.
     pub(crate) fn apply(&mut self, op: &Op, by: &Edit) -> Result<(), String> {
         if !by.by_user() {
             if by.id.is_empty() {
@@ -836,7 +805,6 @@ impl Document {
         Ok(())
     }
 
-    /// Adds `s`, or replaces the suggestion with its id. Its range must fit the text.
     pub(crate) fn suggest(&mut self, s: Suggestion) -> Result<(), String> {
         if s.id.is_empty() || s.edit.is_empty() {
             return Err("a suggestion needs an id and an edit".to_owned());
@@ -862,7 +830,6 @@ impl Document {
         Ok(())
     }
 
-    /// Drops the suggestion `id`, if there is one.
     pub(crate) fn dismiss(&mut self, id: &str) {
         self.suggestions.retain(|s| s.id != id);
     }
@@ -956,9 +923,6 @@ impl Document {
         }
     }
 
-    /// Takes an unreviewed edit out wherever it is, inside removed text too: its text goes and its
-    /// removed text comes back with its authors. Answers the splices that changed the text, in
-    /// order.
     pub(crate) fn revert(&mut self, id: &str) -> Result<Vec<Splice>, String> {
         match self.edits.get(id) {
             None => return Err(format!("no edit {id}")),
@@ -973,7 +937,6 @@ impl Document {
         Ok(splices)
     }
 
-    /// Marks an edit reviewed and forgets the text it removed; its spans stay.
     pub(crate) fn review(&mut self, id: &str) -> Result<(), String> {
         let Some(e) = self.edits.get_mut(id) else {
             return Err(format!("no edit {id}"));
@@ -1246,7 +1209,6 @@ impl Fragment {
     }
 }
 
-/// One sequenced change of `live_doc_ops`, which every client applies in rev order.
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct Entry {
     pub(crate) rev: usize,
@@ -1293,7 +1255,6 @@ pub(crate) enum EntryKind {
     Collab,
 }
 
-/// The document as the daemon holds it at `rev`, sent to the client that opened it.
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct Snapshot {
     pub(crate) doc: String,
@@ -1303,9 +1264,6 @@ pub(crate) struct Snapshot {
     pub(crate) document: Document,
 }
 
-/// An editor's side of a live document: the daemon's text and attribution as far as it has
-/// confirmed them, the one op in flight, and the typing not sent yet. The editor's text is
-/// always the confirmed text with the op in flight and then the typing applied.
 #[derive(Clone, Debug)]
 pub(crate) struct Client {
     pub(crate) doc: String,
@@ -1330,9 +1288,6 @@ impl Client {
         }
     }
 
-    /// Attaches an already-open Solo buffer (`local`, edited from `base`) to `snapshot`, preserving
-    /// any concurrent typing as pending ops and returning the remote splices to bring the editor in
-    /// sync without discarding undo history.
     pub(crate) fn attached(base: &str, local: &str, snapshot: Snapshot) -> (Client, Vec<Splice>) {
         let mut client = Client {
             doc: String::new(),
@@ -1353,12 +1308,10 @@ impl Client {
         (client, theirs)
     }
 
-    /// Takes the user's splices, made after everything before them.
     pub(crate) fn typed(&mut self, splices: Vec<Splice>) {
         self.typing.extend(splices);
     }
 
-    /// The op to send now: the typing, once no op is in flight, made against `rev`.
     pub(crate) fn next_op(&mut self) -> Option<Op> {
         if self.flight.is_some() || self.typing.is_empty() {
             return None;
@@ -1374,15 +1327,12 @@ impl Client {
         Some(op)
     }
 
-    /// The editor's text: the confirmed text with the op in flight and then the typing applied.
     pub(crate) fn text(&self) -> String {
         let confirmed = &self.confirmed.fragment.text;
         let mine: Vec<Splice> = self.pending().cloned().collect();
         applied(confirmed, &mine).unwrap_or_else(|| confirmed.clone())
     }
 
-    /// The user's changes the daemon has not confirmed, in order: the op in flight, then the
-    /// typing not sent yet.
     pub(crate) fn pending(&self) -> impl Iterator<Item = &Splice> + Clone {
         self.flight
             .iter()
@@ -1390,8 +1340,6 @@ impl Client {
             .chain(self.typing.iter())
     }
 
-    /// The document's suggestions where they stand in the editor's text: carried over the
-    /// user's changes the daemon has not confirmed.
     pub(crate) fn suggestions(&self) -> Vec<Suggestion> {
         self.confirmed
             .suggestions
@@ -1400,7 +1348,6 @@ impl Client {
             .collect()
     }
 
-    /// The document's threads anchored in the editor's text across unconfirmed local edits.
     pub(crate) fn threads(&self) -> Vec<Thread> {
         if self.confirmed.threads.is_empty() {
             return Vec::new();
@@ -1428,14 +1375,10 @@ impl Client {
             .collect()
     }
 
-    /// Whether the daemon holds all the user typed.
     pub(crate) fn settled(&self) -> bool {
         self.flight.is_none() && self.typing.is_empty()
     }
 
-    /// Applies the next entry to the confirmed copy and answers the splices that bring the
-    /// editor's text along, or why the copy no longer follows the daemon's, which a reopen
-    /// mends. An entry already applied changes nothing.
     pub(crate) fn receive(&mut self, entry: &Entry) -> Result<Vec<Splice>, String> {
         if entry.rev <= self.rev {
             return Ok(Vec::new());
@@ -1521,11 +1464,6 @@ impl Client {
         Ok(theirs)
     }
 
-    /// Takes `snapshot`, the document opened again after a reconnect or a refusal, and answers
-    /// the splices that bring the editor's text to it while keeping what the user typed (D23).
-    /// The op in flight landed when the snapshot's changes from the confirmed text hold the op's
-    /// changes exactly: then only the typing after it moves over the rest. Otherwise the op and
-    /// the typing move over all of them and the op goes again.
     pub(crate) fn reopened(&mut self, snapshot: Snapshot) -> Vec<Splice> {
         let confirmed = std::mem::take(&mut self.confirmed.fragment.text);
         let flight = self.flight.take().map(|f| f.splices).unwrap_or_default();
@@ -1549,8 +1487,6 @@ impl Client {
     }
 }
 
-/// Whether each of `some` changes `text` as one of `all` does, wherever the two diffs placed
-/// it: inserting " new" after a space and "new " before it are the same change.
 fn holds(text: &str, all: &[Splice], some: &[Splice]) -> bool {
     some.iter()
         .all(|s| all.iter().any(|a| same_change(text, s, a)))
@@ -1624,8 +1560,6 @@ mod tests {
         after: Document,
     }
 
-    /// Applying the diff of any two texts to the first gives the second, and edits to different
-    /// words of one line come out apart, as the daemon's reconcile cuts them.
     #[test]
     fn the_diff_turns_one_text_into_the_other_word_by_word_inside_changed_lines() {
         for (a, b, want) in [

@@ -1,6 +1,3 @@
-//! What a tile shows when the daemon refuses input sent to its terminal: a flash, and the keys
-//! its offline strip counts.
-
 use std::collections::HashMap;
 
 use attn_ui::Tokens;
@@ -30,14 +27,10 @@ impl Refusal {
     }
 }
 
-/// Each terminal's refused input, by runtime id, until its flash ends and a typed key goes
-/// through.
 #[derive(Default)]
 pub(crate) struct Refusals(HashMap<String, Refusal>);
 
 impl Refusals {
-    /// Typed input reached the daemon for `terminal`: the keys it refused before are no longer
-    /// the last word.
     pub(crate) fn sent(&mut self, terminal: &str) {
         if let Some(refusal) = self.0.get_mut(terminal) {
             refusal.keys_not_sent = 0;
@@ -59,7 +52,6 @@ impl Refusals {
         changed
     }
 
-    /// What the tiles show of the refusals, for the tile area's memo.
     pub(crate) fn keys(&self) -> Vec<(String, u32, Option<u64>)> {
         let mut keys: Vec<_> = self
             .0
@@ -76,8 +68,6 @@ impl Refusals {
         keys
     }
 
-    /// The flash over `terminal`'s slot while it plays, keyed by when it ends so a refusal
-    /// during a flash plays it again from the start.
     pub(crate) fn flash(&self, terminal: &str, t: &Tokens) -> Option<El> {
         let until = self.0.get(terminal)?.flashing_until?;
         Some(
@@ -92,9 +82,6 @@ impl Refusals {
         )
     }
 
-    /// The strip under `terminal` that says what its machine is up to, that the screen is on
-    /// that machine, and how many keys the daemon refused, while any of them has something
-    /// to say.
     pub(crate) fn strip(
         &self,
         terminal: &str,
@@ -133,8 +120,6 @@ impl Refusals {
     }
 }
 
-/// A key typed for `terminal` that never left, since its machine is not streaming: its tile
-/// flashes, and no key counts as possibly sent.
 pub(crate) fn flash(state: &mut State, terminal: &str, tx: &mut Tx) {
     refuse(state, terminal, 0, tx);
 }
@@ -153,8 +138,6 @@ fn refuse(state: &mut State, terminal: &str, keys: u32, tx: &mut Tx) {
     tx.wake_at(until);
 }
 
-/// A `command_error` for input or a resize sent to a terminal this window shows: its tile
-/// flashes, and refused keys count under it. Whether the reply was one.
 pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx) -> bool {
     if reply.event != "command_error" {
         return false;

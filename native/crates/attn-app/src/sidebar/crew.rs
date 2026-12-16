@@ -1,6 +1,3 @@
-//! Crew members between sessions as sidebar rows: a start that asks for a second click before
-//! it wakes the member, and the member's menu.
-
 use attn_protocol::CrewMember;
 use attn_ui::Tokens;
 use attn_ui::system::{self, IconSize, ListRow, PillLook, Type, words};
@@ -38,7 +35,6 @@ struct Menu {
     under: String,
 }
 
-/// The sidebar's crew rows: the one start armed, and the member menu open.
 #[derive(Default)]
 pub(crate) struct Rows {
     arm: Option<Arm>,
@@ -46,7 +42,6 @@ pub(crate) struct Rows {
 }
 
 impl Rows {
-    /// The member whose start is armed or breaking, and which.
     pub(crate) fn armed(&self) -> Option<(String, Phase)> {
         self.arm.as_ref().map(|arm| (arm.member.clone(), arm.phase))
     }
@@ -56,15 +51,12 @@ impl Rows {
     }
 }
 
-/// A member between sessions, as its row shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Resting {
     pub(crate) member: String,
     pub(crate) name: String,
     pub(crate) phase: Option<Phase>,
-    /// The Chief, whose start takes one click.
     pub(crate) chief: bool,
-    /// The mark the member was given, which its start button draws in place of the crew sun.
     pub(crate) icon: MemberIcon,
 }
 
@@ -84,18 +76,14 @@ fn idle_lead(state: &State, harness: Option<&str>, t: &Tokens) -> El {
     }
 }
 
-/// A crew member running in a live session, shown as a compact pill in desktop flow.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct ActivePill {
     pub(crate) key: String,
     pub(crate) closing: bool,
     pub(crate) agent: AgentRow,
-    /// The mark the member was given, drawn in place of its harness's; none while it has the
-    /// default.
     pub(crate) icon: Option<MemberIcon>,
 }
 
-/// One entry in the desktop sidebar's compact crew pill bar.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum DesktopEntry {
     ChiefSetup(crate::chief::View),
@@ -130,8 +118,6 @@ fn resting_of(member: &CrewMember, is_chief: bool, armed: Option<(&str, Phase)>)
     }
 }
 
-/// The selected profile's crew members in pill-bar order: Chief first, then the roster by key,
-/// then any live crew session whose member left the roster.
 pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
     let facts = &state.facts;
     let profile = &facts.profiles.selected;
@@ -271,7 +257,6 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
     entries
 }
 
-/// The compact wrapping crew pill bar for desktop flow.
 pub(crate) fn pill_bar(state: &State, entries: &[DesktopEntry], logos: bool, t: &Tokens) -> El {
     ListRow::pill_strip(CLASSIC_ROW)
         .role("list")
@@ -515,8 +500,6 @@ fn resting_pill_view(state: &State, m: &Resting, t: &Tokens) -> El {
     pill
 }
 
-/// A press on `member`'s start: the first arms it, the second wakes the member, and one
-/// during the flare does nothing.
 pub(crate) fn trigger(state: &mut State, row_key: &str, member: &str, tx: &mut Tx) {
     let now = tx.clock();
     let one_click = crate::chief::member(state).is_some_and(|c| c.id == member);
@@ -554,7 +537,6 @@ pub(crate) fn trigger(state: &mut State, row_key: &str, member: &str, tx: &mut T
     }
 }
 
-/// Stands an armed start down; whether one was armed.
 pub(crate) fn disarm(state: &mut State) -> bool {
     let armed = state
         .window
@@ -568,8 +550,6 @@ pub(crate) fn disarm(state: &mut State) -> bool {
     armed
 }
 
-/// Ends an arm or a flare whose time ran out, and an arm whose focus went to another row;
-/// whether one ended.
 pub(crate) fn poll(state: &mut State, now: f64, row_prefixes: &[String], tx: &Tx) -> bool {
     let Some(arm) = &state.window.crew_rows.arm else {
         return false;
@@ -590,7 +570,6 @@ pub(crate) fn poll(state: &mut State, now: f64, row_prefixes: &[String], tx: &Tx
     false
 }
 
-/// The key of the crew pill prefix before a member's key.
 pub(crate) fn row_prefixes() -> [String; 1] {
     [format!("{CLASSIC_ROW}.")]
 }
@@ -609,13 +588,11 @@ fn open_menu(state: &mut State, member: &str, under: &str, tx: &mut Tx) {
     );
 }
 
-/// Opens Manage crew on `member`.
 pub(crate) fn details(state: &mut State, member: &str, opener: Option<String>, tx: &mut Tx) {
     crate::crew::open(state, Some(member.to_owned()), tx);
     state.window.crew.opener = opener;
 }
 
-/// Opens Manage crew on `member`'s charter.
 pub(crate) fn charter(state: &mut State, member: &str, opener: Option<String>, tx: &mut Tx) {
     crate::crew::open_on(
         state,
@@ -626,7 +603,6 @@ pub(crate) fn charter(state: &mut State, member: &str, opener: Option<String>, t
     state.window.crew.opener = opener;
 }
 
-/// The member menu, over the window.
 pub(crate) fn menu_view(state: &State, t: &Tokens) -> Vec<El> {
     let Some(menu) = &state.window.crew_rows.menu else {
         return Vec::new();

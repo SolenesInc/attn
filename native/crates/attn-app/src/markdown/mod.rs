@@ -1,5 +1,3 @@
-//! A markdown tile's body: the document the daemon reads from disk, rendered.
-
 mod anchoring;
 pub(crate) mod anchors;
 pub(crate) mod annotating;
@@ -46,13 +44,10 @@ pub(crate) const COPY_INSET: f32 = 8.0;
 /// The widest paragraphs, lists, quotes and headings run; tables, code, diagrams and front
 /// matter take the card.
 pub(crate) const PROSE_MEASURE: f32 = attn_ui::blocks::DOCUMENT;
-/// The reader's card around `reading`, `padding` inside its border.
 pub(crate) fn card(padding: f32, reading: El, t: &Tokens) -> El {
     Surface::document(reading, padding, t)
 }
 
-/// The card's padding and the text column inside it, in a document view `area` points across,
-/// for a card at most `widest` points wide.
 pub(crate) fn card_fit(area: Option<u32>, widest: f32) -> (f32, Option<f32>) {
     let Some(area) = area else {
         return (document_inset(0.0), None);
@@ -63,8 +58,6 @@ pub(crate) fn card_fit(area: Option<u32>, widest: f32) -> (f32, Option<f32>) {
     (padding, Some(text.max(0.0)))
 }
 
-/// The body of the document tile `tile`, opened for `session`, from what the daemon last sent
-/// for it. `machines` names the machine a document is on.
 pub(crate) fn body(
     (tile, held): (&str, bool),
     title: &str,
@@ -222,9 +215,6 @@ pub(crate) fn body(
     scroll(card(reading).children(marking)).children(bar)
 }
 
-/// The document `content` holds, read `width` points across as its tile reads it, with no marks and
-/// none of its tile's tools. `view` names it apart from its tile. None when there is nothing to
-/// read, and for a view, which only its tile draws.
 pub(crate) fn still(
     view: String,
     width: f32,
@@ -279,21 +269,14 @@ pub(crate) fn still(
     Some(Surface::gutter(page).child(card(padding, reading, t)))
 }
 
-/// Washes over a document's rendered text: each over its ranges of the source.
 pub(crate) type Highlights = Vec<(Vec<std::ops::Range<usize>>, rune_kit::Highlight)>;
 
-/// The marks a reader paints over its document, and, in a tile, where its selections go.
-/// Reading a part of the document ([`links::Document::part`]), the reader paints marks by
-/// where they sit in it.
 pub(crate) struct Marking {
-    /// The tile a selection in the reader opens the toolbar of, and the document its marks are
-    /// on: none for a reader that only washes `highlights`, as a find bar does.
     by: Option<(String, String)>,
     highlights: Highlights,
 }
 
 impl Marking {
-    /// The washes of `highlights` alone, on a reader nothing is marked in.
     pub(crate) fn washes(highlights: Highlights) -> Self {
         Marking {
             by: None,
@@ -302,8 +285,6 @@ impl Marking {
     }
 }
 
-/// The marks `highlights` paints on the document, as a reader of its bytes `part` alone
-/// paints them.
 fn within(
     highlights: &[(Vec<std::ops::Range<usize>>, rune_kit::Highlight)],
     part: &std::ops::Range<usize>,
@@ -321,10 +302,6 @@ fn within(
         .collect()
 }
 
-/// The reader of seed `seed`'s body in tile `tile`, with the marks `drafts` hold on it and the
-/// washes of its find bar's matches, `found`, where people mark it as they mark a file: the
-/// reader, keyed so its marks' toolbar and comment box find their passage, then those, placed
-/// over it.
 pub(crate) fn seed_reader(
     (drafts, readings): (&Drafts, &Readings),
     tile: &str,
@@ -355,13 +332,6 @@ pub(crate) fn seed_reader(
     (reading, marking)
 }
 
-/// `source` drawn in `style` as a document at `document.path` reads: its links go where the reader sends them,
-/// its headings are keyed by their slugs for `#fragment` links, and its local images show the
-/// ready `pictures` by the paths they resolve to, opening larger on a press. Its `<details>`
-/// blocks open as their tags say, or as `folds` says people left them, by their order in the
-/// document, and a press on a summary opens or closes its block. With `marking`, it paints
-/// marks, a press on one picks it, and a selection let go opens the toolbar; a reader of a part
-/// of the document sits in a column of its own, which whoever lays out the parts may key.
 pub(crate) fn reader(
     source: &str,
     document: Document,
@@ -441,9 +411,6 @@ pub(crate) fn reader(
     )
 }
 
-/// `markdown` read as a document at `document.path`: its links go where the reader sends them
-/// and read as text where it does not follow them, and its local images show the ready
-/// `pictures` by the paths they resolve to, opening larger on a press.
 pub(crate) fn linked(
     markdown: Markdown,
     document: Document,
@@ -476,9 +443,6 @@ pub(crate) fn linked(
         })
 }
 
-/// `markdown`'s local images, read as a document at `document.path`, showing the ready
-/// `pictures` by the paths they resolve to and opening larger on a press, and saying what an
-/// image with no picture is waiting on.
 pub(crate) fn pictured(
     markdown: Markdown,
     document: &Document,
@@ -505,10 +469,6 @@ pub(crate) fn pictured(
         })
 }
 
-/// `markdown`'s Mermaid diagrams as a document frames them: one too wide to read fitted
-/// scrolls at its natural size and offers to focus it, one drawn in part says what it leaves
-/// out, and one that cannot draw shows its source under a note. `bars` names the reading's
-/// scroll boxes apart from every other reading's in the window.
 pub(crate) fn diagrams(markdown: Markdown, bars: String, t: &Tokens) -> Markdown {
     let t = *t;
     markdown
@@ -516,8 +476,6 @@ pub(crate) fn diagrams(markdown: Markdown, bars: String, t: &Tokens) -> Markdown
         .diagram_source_frame(move |source, _| not_drawn(source, &t))
 }
 
-/// Which of `source`'s `<details>` blocks the one whose tag starts at a source byte is, counted
-/// from 0, so a block keeps its open state when the text above it changes.
 fn details_order(source: &str) -> Rc<dyn Fn(usize) -> usize> {
     let starts: Vec<usize> = source
         .to_ascii_lowercase()
@@ -527,13 +485,10 @@ fn details_order(source: &str) -> Rc<dyn Fn(usize) -> usize> {
     Rc::new(move |at| starts.partition_point(|&start| start < at))
 }
 
-/// How the reader draws a document.
 pub(crate) fn look(t: &Tokens) -> MarkdownStyle {
     attn_ui::system::document_style(t)
 }
 
-/// What an image with no picture to show says: for a document's local file, missing when its
-/// read `failed` and loading until then; blocked for anything else.
 fn missing(image: &MissingImageFrame<'_>, failed: Option<bool>, t: &Tokens) -> El {
     let named = if image.alt.is_empty() {
         image.src.rsplit('/').next().unwrap_or(image.src)
@@ -556,9 +511,6 @@ fn missing(image: &MissingImageFrame<'_>, failed: Option<bool>, t: &Tokens) -> E
         .wrap()
 }
 
-/// What names the scroll bars of a reading in `view`, of the document's `part` when it reads
-/// one, apart from every other reading's in the window. Scroll bars are found by path, so
-/// the name leaves out the path's `/`.
 fn scroll_bars_id(view: &str, part: Option<usize>) -> String {
     let view = view.replace('/', ".");
     match part {
@@ -567,8 +519,6 @@ fn scroll_bars_id(view: &str, part: Option<usize>) -> String {
     }
 }
 
-/// The anchor of source bytes `range` of markdown `source`, as the reader anchors a selection of
-/// the words they draw. None when they draw no words.
 pub(crate) fn anchor_in(
     source: &str,
     range: std::ops::Range<usize>,
@@ -607,7 +557,6 @@ pub(crate) fn place_marks(
     painted
 }
 
-/// A comment saying `said` on the passage `anchor` holds.
 pub(crate) fn comment(
     anchor: attn_protocol::MarkdownAnnotationAnchor,
     said: String,
@@ -616,7 +565,6 @@ pub(crate) fn comment(
     marks::new_mark(anchor, marks::Saying::Comment(said), now_ms)
 }
 
-/// `source` as the reader reads it, which a mark's passage is found in.
 fn read_as(source: &str) -> Markdown {
     Markdown::new(source.to_owned())
         .selectable(true)
@@ -625,8 +573,6 @@ fn read_as(source: &str) -> Markdown {
         .scroll_wide(true)
 }
 
-/// A code block's card with a button that copies its code, shown while the pointer is over the
-/// card, and saying "Copied!" a while after a copy.
 pub(crate) fn with_copy(
     card: El,
     frame: &CodeFrame<'_>,
@@ -661,7 +607,6 @@ pub(crate) fn with_copy(
     col().w_full().hover_group().child(card).child(button)
 }
 
-/// A diagram that cannot draw, shown as its source under a note that says so.
 fn not_drawn(source: El, t: &Tokens) -> El {
     Stack::tight()
         .w_full()
@@ -676,9 +621,6 @@ const LEAST_FIT: f32 = 0.8;
 /// The tallest a large diagram's scroll box grows.
 const LARGE_HEIGHT: f32 = 410.0;
 
-/// A diagram framed: a `diagram` bar over its card, and a diagram too
-/// wide to read fitted shows at its natural size in a box that scrolls, its bar saying so and
-/// offering to focus it, which opens it over the window to zoom and pan.
 fn framed(card: El, frame: &rune_kit::DiagramFrame<'_>, bars: &str, t: &Tokens) -> El {
     let large = frame
         .layout
@@ -729,7 +671,6 @@ fn framed(card: El, frame: &rune_kit::DiagramFrame<'_>, bars: &str, t: &Tokens) 
     Stack::tight().w_full().child(bar).child(scrolled)
 }
 
-/// A drawn diagram, with what it leaves out because it cannot read it said under it.
 fn leaves_out(card: El, frame: &rune_kit::DiagramFrame<'_>, t: &Tokens) -> El {
     let skipped = if frame.open {
         Vec::new()
@@ -754,8 +695,6 @@ fn leaves_out(card: El, frame: &rune_kit::DiagramFrame<'_>, t: &Tokens) -> El {
         )
 }
 
-/// What the tile body says in place of a document, where the document's first line would
-/// start: an italic quiet note, or its error in a softened red.
 fn message(t: &Tokens, message: &str, error: bool) -> El {
     let said = if error {
         set_in(text(message), Reading::Text).color(attn_ui::colors::mix_srgb(
@@ -811,9 +750,6 @@ pub(crate) fn host_from_params(params: &str) -> Option<String> {
         .map(std::borrow::Cow::into_owned)
 }
 
-/// Returns `(path, host)` when `content` holds a plain markdown document (not a review bundle or
-/// view). When `keep_error` is true, an existing error keeps the editor alive so unsaved edits
-/// survive a disconnect or transient read failure.
 pub(crate) fn plain_markdown_tile(
     params: &str,
     content: Option<&attn_client::TileContent>,

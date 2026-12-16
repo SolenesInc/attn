@@ -1,8 +1,3 @@
-//! The band under the title bar that offers to bring outposts to the home's build, follows
-//! each update's step, and says how it ended. A success closes on its own after a countdown
-//! that holds while the pointer is over the band. Dismissing the band keeps it closed, across
-//! launches, until the home's build changes or a new update starts.
-
 use attn_client::Connection;
 use attn_protocol::OutpostInfo;
 use attn_ui::Tokens;
@@ -19,19 +14,14 @@ const CLOSED_PREF: &str = "attn.outpost_updates.dismissed_home_build";
 
 #[derive(Default)]
 pub(crate) struct Banner {
-    /// What was dismissed: the home's build, or a success by the build and the outposts it
-    /// updated. `None` until this window reads the last launch's dismissal.
     closed: Option<Option<String>>,
     closing: Closing,
 }
 
-/// What the band would show, before a dismissal hides it.
 struct Updates<'a> {
     different: Vec<&'a OutpostInfo>,
     updated: Vec<&'a OutpostInfo>,
-    /// Every update ended well and no outpost differs.
     done: bool,
-    /// What a dismissal of this band remembers.
     key: String,
 }
 
@@ -94,7 +84,6 @@ fn set_closed(state: &mut State, closed: Option<String>) {
     state.window.outpost_updates.closed = Some(closed);
 }
 
-/// The updates the band shows, unless they are dismissed or there is nothing to say.
 fn shown(state: &State) -> Option<Updates<'_>> {
     let updates = updates(state)?;
     let closed = closed(state);
@@ -105,8 +94,6 @@ fn shown(state: &State) -> Option<Updates<'_>> {
     (!dismissed && (updates.done || updates.pending())).then_some(updates)
 }
 
-/// A new update brings back a band whose success was dismissed, and a shown success counts
-/// down.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let pending = updates(state).is_some_and(|u| u.pending());
     let home = state.facts.home_build.clone();
@@ -189,16 +176,12 @@ fn headline(updates: &Updates) -> String {
     format!("Updated {}.", crate::outpost::names(&updated))
 }
 
-/// What one note says of the outposts it names: the step they are at, or why they failed
-/// with the whole failure behind Details.
 #[derive(PartialEq)]
 struct Said {
     gist: Option<String>,
     whole: String,
 }
 
-/// One note per step the unfinished updates are at, naming every outpost at it, keyed by
-/// the first of them.
 fn notes(updates: &Updates) -> Vec<(String, Said)> {
     let mut groups: Vec<(Said, Vec<&OutpostInfo>)> = Vec::new();
     let unfinished = updates
@@ -252,7 +235,6 @@ pub(crate) fn banner(state: &State, t: &Tokens, cx: &Cx<State>) -> Option<El> {
     Some(banner.build(t, cx))
 }
 
-/// The message the banner shows: its headline.
 pub(crate) fn identity(state: &State) -> Option<String> {
     shown(state).map(|updates| headline(&updates))
 }

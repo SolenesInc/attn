@@ -25,7 +25,6 @@ pub(crate) use view::view;
 const FIELD: &str = "palette.field";
 const COMMANDS: char = '>';
 
-/// What the search palette lists: the agents, or, behind a leading `>`, the commands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Face {
     Agents,
@@ -40,10 +39,6 @@ fn face(query: &str) -> Face {
     }
 }
 
-/// The palette's search: its query, the row the keyboard is on, the command history it
-/// ranks commands by, read once each time it opens, the agent it is choosing a snooze for,
-/// the tile it is choosing a destination desktop for, and the popped-out tile whose window
-/// opened it.
 #[derive(Default)]
 pub struct Search {
     pub(crate) query: TextEdit,
@@ -64,31 +59,23 @@ enum History {
     Ready(Vec<CommandUsage>),
 }
 
-/// The agent the palette is choosing a snooze for, the moment its times were read, and the
-/// query the agents face goes back to.
 struct Snoozing {
     session: String,
     opened_ms: i64,
     query: TextEdit,
 }
 
-/// The tile the palette is choosing a destination desktop for, and the command query to go back
-/// to on Escape when opened from the command palette.
 struct Moving {
     desktop: String,
     leaf: String,
     from_commands: Option<TextEdit>,
 }
 
-/// The agent the palette is choosing a delegation routing for, and the command query to go back to
-/// on Escape.
 struct Routing {
     session: String,
     from_commands: TextEdit,
 }
 
-/// A row the palette lists, how it looks, and what picking it does; a row nothing picks
-/// parts the others.
 pub(crate) struct Row {
     pub(crate) key: String,
     pub(crate) label: String,
@@ -102,7 +89,6 @@ impl Row {
     }
 }
 
-/// The kind of thing a command acts on, which its row's icon shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Icon {
     Context,
@@ -157,7 +143,6 @@ impl Icon {
     }
 }
 
-/// Where an agent row's agent stands with the user.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Status {
     Unreachable,
@@ -203,14 +188,11 @@ pub(crate) enum Look {
         word: &'static str,
         slot: String,
     },
-    /// A crew member between sessions, with the desktop it starts on when it names one, or
-    /// the Chief before its setup.
     Member {
         chief: bool,
         unconfigured: bool,
         desk: Option<String>,
     },
-    /// One of a few choices; `chosen` marks the one in force, where the choices have one.
     Choice {
         detail: String,
         chosen: Option<bool>,
@@ -226,7 +208,6 @@ enum Pick {
     Route(Option<String>),
 }
 
-/// What the palette shows now.
 pub(crate) enum Mode {
     Agents,
     Commands,
@@ -235,8 +216,6 @@ pub(crate) enum Mode {
     Route { name: String },
 }
 
-/// The palette's rows for what it shows, with its count, and whether the commands' history is
-/// still loading.
 pub(crate) struct Listing {
     pub(crate) mode: Mode,
     pub(crate) rows: Vec<Row>,
@@ -257,9 +236,6 @@ fn blocked_by_modal(state: &State) -> bool {
     )
 }
 
-/// Opens the search palette on `wanted`, or, while it is open, closes it when it already shows
-/// `wanted` and otherwise turns it to `wanted`, keeping what the user typed. Choosing a
-/// snooze or destination desktop, either face's keys leave the choices for that face.
 pub(crate) fn open(state: &mut State, wanted: Face, tx: &mut Tx) {
     if blocked_by_modal(state) {
         return;
@@ -323,7 +299,6 @@ pub(crate) fn open(state: &mut State, wanted: Face, tx: &mut Tx) {
     tx.focus(FIELD, false);
 }
 
-/// Opens the palette directly on the desktop picker for `leaf` on `desktop`.
 pub(crate) fn open_move_to_desktop(state: &mut State, desktop: String, leaf: String, tx: &mut Tx) {
     choose_destination(
         state,
@@ -358,7 +333,6 @@ fn choose_destination(state: &mut State, moving: Moving, tx: &mut Tx) {
     tx.focus(FIELD, false);
 }
 
-/// Turns the open palette to the routings `session`'s delegations can follow.
 fn choose_routing(state: &mut State, session: String, tx: &mut Tx) {
     if !is_open(state) || routed_agent_of(state, &session).is_none() {
         return;
@@ -376,7 +350,6 @@ fn choose_routing(state: &mut State, session: String, tx: &mut Tx) {
     tx.focus(FIELD, false);
 }
 
-/// Agent `id`, while its delegations can be routed from here.
 fn routed_agent_of<'a>(state: &'a State, id: &str) -> Option<&'a Session> {
     session(state, id).filter(|s| crate::routing::shown(&state.facts) && s.agent != "shell")
 }
@@ -386,8 +359,6 @@ fn routed_agent(state: &State) -> Option<&Session> {
     routed_agent_of(state, &routing.session)
 }
 
-/// The routings an agent's delegations can follow, its own one marked, then Clear, which says
-/// what it follows without its own.
 fn route_rows(state: &State, agent: &Session, query: &str) -> Vec<Row> {
     let facts = &state.facts;
     let own = agent
@@ -438,7 +409,6 @@ fn route_rows(state: &State, agent: &Session, query: &str) -> Vec<Row> {
     rows
 }
 
-/// Routes `session`'s delegations, and its delegates', to `routing`, or clears its own.
 fn route(state: &mut State, session: String, routing: Option<String>, tx: &mut Tx) {
     state.act(
         move |request_id| SetSessionRoutingMessage {
@@ -523,13 +493,11 @@ fn allowed(state: &State, session: &Session) -> QueueActions {
     queue::actions(&state.facts, session, state.window.now_ms)
 }
 
-/// The agent being snoozed, while the queue still lets the user snooze it.
 fn snoozed_agent(state: &State) -> Option<&Session> {
     let snoozing = state.window.search.snoozing.as_ref()?;
     session(state, &snoozing.session).filter(|s| allowed(state, s).snooze)
 }
 
-/// The display name of `leaf` on `desktop`, while the desktop still holds it.
 fn leaf_label(state: &State, desktop: &str, leaf: &str) -> Option<String> {
     let desk = state.facts.desktops.iter().find(|d| d.id == desktop)?;
     let tree = desk.tree()?;
@@ -600,7 +568,6 @@ fn move_rows(state: &State, source_desktop: &str, query: &str) -> Vec<Row> {
     rows
 }
 
-/// What the palette lists for its query.
 pub(crate) fn listing(state: &State) -> Listing {
     let search = &state.window.search;
     if let (Some(snoozing), Some(agent)) = (&search.snoozing, snoozed_agent(state)) {
@@ -689,8 +656,6 @@ pub(crate) fn listing(state: &State) -> Listing {
     }
 }
 
-/// The row the keyboard is on: the one it was moved to while it is listed, else the first
-/// that can be picked.
 pub(crate) fn highlighted(search: &Search, rows: &[Row]) -> Option<usize> {
     search
         .highlight
@@ -699,8 +664,6 @@ pub(crate) fn highlighted(search: &Search, rows: &[Row]) -> Option<usize> {
         .or_else(|| rows.iter().position(Row::selectable))
 }
 
-/// An edit searches again from the top; typing while choosing a snooze searches the agents
-/// for what was typed.
 pub(crate) fn edited(state: &mut State, tx: &mut Tx) {
     let search = &mut state.window.search;
     search.snoozing = None;
@@ -708,8 +671,6 @@ pub(crate) fn edited(state: &mut State, tx: &mut Tx) {
     attn_ui::finder::reveal(tx, view::LIST, None);
 }
 
-/// Settle, priority and snooze while the palette is open: they act on the highlighted agent of
-/// the agents face and on nothing elsewhere in the palette. Whether the palette took `action`.
 pub(crate) fn queue_action(state: &mut State, action: &Action, tx: &mut Tx) -> bool {
     if !is_open(state)
         || !matches!(
@@ -729,8 +690,6 @@ pub(crate) fn queue_action(state: &mut State, action: &Action, tx: &mut Tx) -> b
     true
 }
 
-/// Arrows move the highlight over the rows that can be picked, without wrapping; Enter picks
-/// the highlighted row; choosing a snooze, Escape goes back to the agents.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let listing = listing(state);
     let at = highlighted(&state.window.search, &listing.rows);
@@ -812,7 +771,6 @@ fn act_on(state: &mut State, action: Action, agent: &str, tx: &mut Tx) {
     }
 }
 
-/// Back to the agents with the query they had and the snoozed agent highlighted.
 fn leave_snooze(state: &mut State) {
     let search = &mut state.window.search;
     if let Some(snoozing) = search.snoozing.take() {
@@ -821,7 +779,6 @@ fn leave_snooze(state: &mut State) {
     }
 }
 
-/// Back to the commands face when Move to desktop was opened from it, or closes the palette.
 fn leave_move(state: &mut State) {
     let Some(moving) = state.window.search.moving.take() else {
         return;
@@ -834,7 +791,6 @@ fn leave_move(state: &mut State) {
     }
 }
 
-/// Back to the commands face, on the routing command.
 fn leave_route(state: &mut State) {
     if let Some(routing) = state.window.search.routing.take() {
         state.window.search.query = routing.from_commands;
@@ -842,7 +798,6 @@ fn leave_route(state: &mut State) {
     }
 }
 
-/// Drops the snooze, move-to-desktop or routing choices once their target is gone.
 pub(crate) fn follow(state: &mut State) {
     if state.window.search.routing.is_some() && routed_agent(state).is_none() {
         leave_route(state);
@@ -861,8 +816,6 @@ pub(crate) fn follow(state: &mut State) {
     }
 }
 
-/// The pointer moved over `key`'s row: the highlight follows it, but not a row that slid under
-/// a pointer that stayed still.
 pub(crate) fn pointed(state: &mut State, key: &str, at: (f32, f32)) {
     let search = &mut state.window.search;
     if search.pointer == Some(at) {
@@ -878,9 +831,6 @@ pub(crate) fn pick_key(state: &mut State, key: &str, tx: &mut Tx) {
     }
 }
 
-/// A picked command counts toward the history of the profile it was picked in; then the
-/// palette closes and the row's action runs. A snooze choice snoozes the agent and goes back
-/// to the agents.
 fn pick(state: &mut State, row: Row, tx: &mut Tx) {
     let action = match row.pick {
         None => return,
@@ -978,8 +928,6 @@ fn record(state: &mut State, command: String, tx: &mut Tx) {
 /// The most agent rows the queue bar's peek lists.
 const PEEK_ROWS: usize = 16;
 
-/// The agents face with no query as the queue bar's peek lists it: no automations queue, at most
-/// `PEEK_ROWS` rows besides the dividers, and how many more there are.
 pub(crate) fn peek_rows(state: &State) -> (Vec<Row>, usize) {
     let run = |row: &Row| {
         row.key.strip_prefix("agent:").is_some_and(|id| {
@@ -1014,7 +962,6 @@ pub(crate) fn peek_rows(state: &State) -> (Vec<Row>, usize) {
 
 pub(crate) use agents::run_rows;
 
-/// Opens what the peek's row `key` names.
 pub(crate) fn open_peeked(state: &mut State, key: &str, tx: &mut Tx) {
     let picked = peek_rows(state)
         .0
@@ -1027,7 +974,6 @@ pub(crate) fn open_peeked(state: &mut State, key: &str, tx: &mut Tx) {
     }
 }
 
-/// The keys bound to `action`, as the user reads them.
 pub(crate) fn label_of(state: &State, action: &Action) -> Option<String> {
     state.keymap.binding(action).map(|b| state.keymap.label(b))
 }
@@ -1039,7 +985,6 @@ fn keycaps_of(state: &State, action: &Action) -> Option<Vec<String>> {
         .map(|b| state.keymap.keycaps(b))
 }
 
-/// The palette's badge: the keys that open what it shows.
 pub(crate) fn badge(state: &State, mode: &Mode) -> Option<String> {
     let action = match mode {
         Mode::Commands => Action::UiCommandPalette,
@@ -1049,7 +994,6 @@ pub(crate) fn badge(state: &State, mode: &Mode) -> Option<String> {
     label_of(state, &action)
 }
 
-/// The footer's hint for a queue action: its keys, or why it has none here.
 pub(crate) fn action_hint(state: &State, action: &Action, word: &str) -> Hint {
     match state.keymap.binding(action) {
         Some(binding @ Binding::Chord(_)) => {
@@ -1061,7 +1005,6 @@ pub(crate) fn action_hint(state: &State, action: &Action, word: &str) -> Hint {
     }
 }
 
-/// What the queue lets the user do to the agent on `row`.
 pub(crate) fn row_actions(state: &State, row: Option<&Row>) -> QueueActions {
     match row.map(|r| &r.look) {
         Some(Look::Agent { agent, .. }) => session(state, &agent.id)
@@ -1071,8 +1014,6 @@ pub(crate) fn row_actions(state: &State, row: Option<&Row>) -> QueueActions {
     }
 }
 
-/// The next wall-clock moment an agent row of the open palette reads differently: a turn age
-/// changes, or a snooze ends.
 pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
     if !is_open(state) {
         return None;

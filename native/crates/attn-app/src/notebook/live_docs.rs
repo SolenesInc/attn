@@ -1,8 +1,3 @@
-//! The window's live documents. Each Notebook note an editor shows is its own client of the
-//! daemon's live document: its typing goes out as ops, one in flight, everyone's entries come back
-//! in rev order, a lost connection or a refusal reopens it, and once no editor shows it and the
-//! daemon holds all that was typed, it closes.
-
 use std::collections::BTreeMap;
 use std::ops::Range;
 
@@ -36,17 +31,12 @@ struct Slot {
     path: String,
     target_path: String,
     target_host: Option<String>,
-    /// The Notebook folder when the note was opened from the Notebook; `None` for other locations.
     notebook: Option<String>,
     client: Client,
     link: Link,
-    /// The daemon refused this slot's op since it last confirmed one.
     refused: bool,
-    /// Refinements the user asked for whose suggestion the daemon has not sent yet.
     asking: Vec<Asking>,
-    /// Draft comment threads waiting for pending local typing ops to settle before sending.
     opening: Vec<PendingThread>,
-    /// Surface awaiting a disk hash refresh once detached unsettled ops finish draining.
     refresh_surface: Option<(SurfaceId, u64)>,
     asked: u64,
 }
@@ -59,9 +49,6 @@ struct PendingThread {
     restore: super::collab::OpenRestore,
 }
 
-/// A refinement the user asked for, shown as a pending suggestion where it stands in the
-/// editor's text until the daemon's own arrives. It goes out once the daemon holds all the user
-/// typed, so its range is in the daemon's text.
 struct Asking {
     shown: Suggestion,
     sent: bool,
@@ -70,18 +57,9 @@ struct Asking {
 #[derive(Clone, PartialEq, Eq)]
 enum Link {
     Joined,
-    /// The daemon no longer counts this client: its connection ended, or the app closed it after
-    /// a refusal or an entry it could not follow.
     Lost,
     Reopening,
-    /// The daemon cannot take this slot's typing, for `why`: it refused it twice in a row,
-    /// refused to open the note again, or the window's Notebook is now another folder. Nothing
-    /// more is sent. The slot stays, holding the text, until the user has `seen` it in an editor
-    /// that says why and leaves that editor.
-    Stopped {
-        why: String,
-        seen: bool,
-    },
+    Stopped { why: String, seen: bool },
 }
 
 impl LiveDocs {
@@ -92,12 +70,10 @@ impl LiveDocs {
             .map(|(key, _)| *key)
     }
 
-    /// Whether the daemon holds all that slot `key` typed; true for a slot that is gone.
     pub(crate) fn settled(&self, key: u64) -> bool {
         self.slots.get(&key).is_none_or(|s| s.client.settled())
     }
 
-    /// The stopped slot of target `(target_path, target_host)` whose text the user has not seen yet.
     fn unseen(&self, target_path: &str, target_host: &Option<String>) -> Option<u64> {
         self.slots
             .iter()
@@ -120,12 +96,10 @@ fn format_slot_label(slot: &Slot) -> String {
     }
 }
 
-/// Cancels any in-flight `live_doc_open` attachment for surface `id`.
 pub(crate) fn cancel_attach(state: &mut State, id: &SurfaceId) {
     state.notebook.live.attaching.remove(id);
 }
 
-/// Returns whether surface `id`'s live document (if any) has no unconfirmed local ops.
 pub(crate) fn is_settled_on(state: &State, id: &SurfaceId) -> bool {
     state
         .notebook
@@ -135,8 +109,6 @@ pub(crate) fn is_settled_on(state: &State, id: &SurfaceId) -> bool {
         .is_none_or(|key| state.notebook.live.settled(key))
 }
 
-/// Queues a draft comment thread on surface `id`'s live document so its offsets shift across any
-/// local or remote splices and wait until the slot is joined and settled before sending.
 pub(crate) fn queue_thread(
     state: &mut State,
     id: &SurfaceId,
@@ -273,15 +245,12 @@ fn unkept(path: &str, why: &str) -> String {
     format!("Could not keep your edit of {path}: {why}")
 }
 
-/// Returns `(doc_id, client_id)` when surface `id` is currently attached to a joined live doc.
 pub(crate) fn active_ids(state: &State, id: &SurfaceId) -> Option<(String, String)> {
     let key = state.notebook.surface(id)?.open()?.live?;
     let slot = state.notebook.live.slots.get(&key)?;
     (slot.link == Link::Joined).then(|| (slot.client.doc.clone(), slot.client.id.clone()))
 }
 
-/// Attaches an already-open markdown surface (Notebook, local folder, or outpost) to the daemon's
-/// live document for an active Collab session.
 pub(crate) fn attach(
     state: &mut State,
     id: &SurfaceId,
@@ -472,8 +441,6 @@ fn schedule_attach_after_save(
     );
 }
 
-/// Detaches surface `id` back to Solo disk-backed editing once Collab ends. Any in-flight op drains
-/// through `follow` before closing the daemon client slot and refreshing the disk hash.
 pub(crate) fn detach(state: &mut State, id: &SurfaceId, flushed_hash: Option<String>, tx: &mut Tx) {
     cancel_attach(state, id);
     super::collab::on_detached(state, id);
@@ -531,8 +498,6 @@ fn close(state: &mut State, doc: &str, client: &str) {
     });
 }
 
-/// Takes what the user changed in the surface's editor since last asked: a live note keeps it
-/// to send; any other file saves whole, so its changes need no record.
 pub(crate) fn flush(state: &mut State, id: &SurfaceId) {
     let notebook = &mut state.notebook;
     let surface = match id {
@@ -568,7 +533,6 @@ pub(crate) fn flush(state: &mut State, id: &SurfaceId) {
     }
 }
 
-/// Carries the authorship of slot §key§'s document onto the editor that shows it.
 fn attribute(state: &mut State, key: u64) {
     let Some(id) = shown(state).get(&key).cloned() else {
         return;
@@ -593,13 +557,11 @@ fn attribute(state: &mut State, key: u64) {
     }
 }
 
-/// The slot of the note the editor keyed §editor§ shows, when it is live.
 fn slot_of_editor(state: &State, editor: &str) -> Option<u64> {
     let id = super::surface_of_editor(editor)?;
     state.notebook.surface(&id)?.open()?.live
 }
 
-/// Asks the daemon to mark §edits§ of the note the editor keyed §editor§ shows reviewed.
 pub(crate) fn review(state: &mut State, editor: &str, edits: Vec<String>) {
     if let Some(key) = slot_of_editor(state, editor) {
         send_review(state, key, edits);
@@ -618,7 +580,6 @@ fn send_review(state: &mut State, key: u64, edits: Vec<String>) {
     });
 }
 
-/// Asks the daemon to take back edit §edit§ of the note the editor keyed §editor§ shows.
 pub(crate) fn revert(state: &mut State, editor: &str, edit: &str) {
     let Some(slot) =
         slot_of_editor(state, editor).and_then(|key| state.notebook.live.slots.get(&key))
@@ -634,8 +595,6 @@ pub(crate) fn revert(state: &mut State, editor: &str, edit: &str) {
 }
 
 impl Slot {
-    /// Moves the refinements not answered yet over `splices`, changes to the editor's text. One
-    /// not sent yet asks for its passage as it is when it goes, so it stays pending.
     fn carry_asking(&mut self, splices: &[Splice]) {
         for asking in &mut self.asking {
             let was = asking.shown.state;
@@ -656,8 +615,6 @@ impl Slot {
         }
     }
 
-    /// The suggestions the editor shows, where they stand in its text: the daemon's, then the
-    /// refinements it has not answered yet.
     fn suggestions(&self) -> Vec<Suggestion> {
         let mut all = self.client.suggestions();
         all.extend(self.asking.iter().map(|a| a.shown.clone()));
@@ -665,7 +622,6 @@ impl Slot {
     }
 }
 
-/// Carries slot `key`'s suggestions, threads, and collab metadata onto the editor that shows it.
 fn sync_margin(state: &mut State, key: u64) {
     let Some(id) = shown(state).get(&key).cloned() else {
         return;
@@ -693,9 +649,6 @@ fn sync_margin(state: &mut State, key: u64) {
     }
 }
 
-/// Asks for `how` of `range`, bytes of the editor's text, in the note the editor keyed `editor`
-/// shows, with `ask` the user's words for a typed ask. A pending suggestion shows at once; the
-/// daemon starts the refinement once it holds all the user typed. Answers the suggestion's id.
 pub(crate) fn refine(
     state: &mut State,
     editor: &str,
@@ -742,8 +695,6 @@ pub(crate) fn refine(
     Some(id)
 }
 
-/// Sends slot `key`'s refinements not sent yet, once the daemon holds all the user typed: their
-/// ranges are then in the daemon's text at the slot's rev.
 fn send_asking(state: &mut State, key: u64) {
     let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
         return;
@@ -782,8 +733,6 @@ fn send_asking(state: &mut State, key: u64) {
     }
 }
 
-/// Accepts, drops or retries suggestion `id` of the note the editor keyed `editor` shows. A
-/// refinement the daemon has not answered yet can only be dropped.
 pub(crate) fn act(state: &mut State, editor: &str, id: &str, act: Act) {
     let Some(key) = slot_of_editor(state, editor) else {
         return;
@@ -818,8 +767,6 @@ pub(crate) fn act(state: &mut State, editor: &str, id: &str, act: Act) {
     sync_margin(state, key);
 }
 
-/// The daemon refused to refine, or to accept, drop or retry, suggestion `id` of slot `key`:
-/// the window says why, and a refinement it never took goes.
 fn suggestion_refused(state: &mut State, key: u64, id: &str, error: &str, tx: &mut Tx) {
     let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
         return;
@@ -845,7 +792,6 @@ fn surface_ids(state: &State) -> Vec<SurfaceId> {
         .collect()
 }
 
-/// The live document each surface shows, by its slot.
 fn shown(state: &State) -> BTreeMap<u64, SurfaceId> {
     surface_ids(state)
         .into_iter()
@@ -856,8 +802,6 @@ fn shown(state: &State) -> BTreeMap<u64, SurfaceId> {
         .collect()
 }
 
-/// The live document each surface's editor shows and edits now, by its slot: not the editor a
-/// surface still shows while it loads another file.
 fn editing(state: &State) -> BTreeMap<u64, SurfaceId> {
     surface_ids(state)
         .into_iter()
@@ -870,8 +814,6 @@ fn editing(state: &State) -> BTreeMap<u64, SurfaceId> {
         .collect()
 }
 
-/// Sends what each editor typed, reopens what the daemon lost, and closes what no editor shows
-/// once the daemon holds it all.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     for id in surface_ids(state) {
         flush(state, &id);
@@ -976,7 +918,6 @@ fn wire_op(op: super::live::Op) -> LiveDocOp {
     }
 }
 
-/// The connection ended: the daemon dropped every client it carried.
 pub(crate) fn disconnected(state: &mut State) {
     for slot in state.notebook.live.slots.values_mut() {
         if !matches!(slot.link, Link::Stopped { .. }) {
@@ -985,8 +926,6 @@ pub(crate) fn disconnected(state: &mut State) {
     }
 }
 
-/// Opens the document again for slot `key` and moves the editor to the daemon's text, keeping
-/// what the user typed.
 fn reopen(state: &mut State, key: u64, tx: &mut Tx) {
     let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
         return;
@@ -1054,7 +993,6 @@ fn reopen(state: &mut State, key: u64, tx: &mut Tx) {
     );
 }
 
-/// Applies another writer's splices to the editor that shows slot `key`, if one does.
 fn apply_remote(state: &mut State, key: u64, splices: &[Splice], tx: &mut Tx) {
     if splices.is_empty() {
         return;
@@ -1093,8 +1031,6 @@ struct Addressed {
     suggestion: String,
 }
 
-/// Takes a live document's own message for a client of this window: entries to apply, a refusal
-/// that reopens it, or the new path of a renamed file. False for anything else.
 pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx) -> bool {
     if reply.request_id != attn_client::LIVE_DOC_ID {
         return false;
@@ -1163,7 +1099,6 @@ pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx
     true
 }
 
-/// Closes slot `key`'s client, which the daemon still counts, so that it opens again.
 fn lose(state: &mut State, key: u64) {
     let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
         return;
@@ -1173,8 +1108,6 @@ fn lose(state: &mut State, key: u64) {
     close(state, &doc, &client);
 }
 
-/// The daemon refused slot `key`'s op. Once, it opens again and sends what the daemon lacks;
-/// twice in a row, the typing cannot be kept, so it stops and the editor says why.
 fn refused(state: &mut State, key: u64, error: &str, tx: &mut Tx) {
     let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
         return;
@@ -1188,9 +1121,6 @@ fn refused(state: &mut State, key: u64, error: &str, tx: &mut Tx) {
     stop(state, key, error, tx);
 }
 
-/// Slot `key`'s typing cannot reach its note: nothing more is sent. The editor that shows it
-/// keeps the text and says why; with no editor showing it, the slot is held where the user can
-/// reach it.
 fn stop(state: &mut State, key: u64, why: &str, tx: &mut Tx) {
     let editor = editing(state).get(&key).cloned();
     let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
@@ -1216,9 +1146,6 @@ fn stop(state: &mut State, key: u64, why: &str, tx: &mut Tx) {
     }
 }
 
-/// Keeps stopped slot `key`, which no editor shows, where the user can reach it: the window
-/// says so and offers to show it. A tile window draws no notices, so it hands the text to the
-/// main window, which holds it instead.
 fn hold(state: &mut State, key: u64, tx: &mut Tx) {
     if state.window.tile.is_none() {
         return tell(state, key, tx);
@@ -1278,8 +1205,6 @@ fn hold(state: &mut State, key: u64, tx: &mut Tx) {
     );
 }
 
-/// Tells the window that stopped slot `key`'s note could not take its typing, offering to show
-/// it.
 fn tell(state: &mut State, key: u64, tx: &mut Tx) {
     let Some(slot) = state.notebook.live.slots.get(&key) else {
         return;
@@ -1298,8 +1223,6 @@ fn tell(state: &mut State, key: u64, tx: &mut Tx) {
     );
 }
 
-/// Shows stopped slot `key` on the fullscreen Notebook: an editor holding its text that says why
-/// its note could not take it.
 pub(crate) fn show_unkept(state: &mut State, key: u64, tx: &mut Tx) {
     let Some(slot) = state.notebook.live.slots.get(&key) else {
         return;
@@ -1321,7 +1244,6 @@ pub(crate) fn show_unkept(state: &mut State, key: u64, tx: &mut Tx) {
     });
 }
 
-/// The note's file moved to `path`: the document, its rev and the editor stay.
 fn renamed(state: &mut State, key: u64, path: String, tx: &mut Tx) {
     let updated = if let Some(slot) = state.notebook.live.slots.get_mut(&key) {
         match &mut slot.home {

@@ -41,7 +41,6 @@ fn short_commit(commit: &str) -> &str {
     commit.get(..7).unwrap_or(commit)
 }
 
-/// The words a piece of evidence shows: its seed file, or its link without the scheme.
 fn evidence_label(evidence: &attn_protocol::SeedCheckEvidence) -> String {
     if let Some(file) = &evidence.file {
         return file.clone();
@@ -62,9 +61,6 @@ fn evidence_label(evidence: &attn_protocol::SeedCheckEvidence) -> String {
 }
 
 impl Sheet<'_> {
-    /// The seed's checks, as the daemon's reading of the seed the garden holds has them, each
-    /// with the moves that judge it, then the checks it shares with every child, then the
-    /// removed ones while shown.
     pub(super) fn checks(&self, here: &Seed, document: Option<&SeedDocument>) -> Option<Block> {
         let here = document
             .map(|d| &d.seed)
@@ -381,7 +377,6 @@ fn toggle_fold(state: &mut State, key: &str) {
     garden.revision += 1;
 }
 
-/// Sends `verb` for the check at `spot`, whose keyboard home is its box.
 fn judge(spot: &Spot, state: &mut State, verb: &'static str, summary: Option<String>, tx: &mut Tx) {
     let (seed_id, check_id) = (spot.seed().to_owned(), check_of(spot));
     spot.send(
@@ -416,10 +411,6 @@ fn reject(spot: &Spot, state: &mut State, reason: String, tx: &mut Tx) {
 }
 
 impl Sheet<'_> {
-    /// A report's evidence as controls, each opening where the Files section opens it: a
-    /// kept document opens and another kept file shows in the file manager, a link opens in the
-    /// browser and a linked file in a markdown tile. Evidence that names nothing the seed holds
-    /// stays words in the report.
     fn evidence(
         &self,
         here: &Seed,

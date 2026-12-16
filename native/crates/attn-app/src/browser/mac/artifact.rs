@@ -1,11 +1,3 @@
-//! Artifacts in the Asks panel's page: a configuration of their own whose scheme handler loads
-//! `attn-artifact://<id>/` from the app's daemon, whose storage lives in memory for the app's
-//! run, and whose page stays on its artifact. A pick layer runs in a content world of its own,
-//! which the artifact's script cannot reach: it does only what the app last told it, which it
-//! asks for each time a document loads, and while armed it shields the page from the person's
-//! clicks and reports the element under each. In the page's own world `window.attn.answer` hands
-//! the app an answer the artifact proposes, which the app checks against the ask and only shows.
-
 use std::cell::{Cell, RefCell};
 
 use block2::{DynBlock, RcBlock};
@@ -58,12 +50,10 @@ thread_local! {
 
 type Reply = RcBlock<dyn Fn(*mut AnyObject, *mut NSString)>;
 
-/// Artifacts load from the daemon at `daemon`, the app's own.
 pub(super) fn use_daemon(daemon: String) {
     let _ = DAEMON.set(daemon);
 }
 
-/// The configuration every artifact page shares, with the handlers it holds.
 struct Kept {
     config: Retained<WKWebViewConfiguration>,
     _bytes: Retained<ArtifactBytes>,
@@ -71,8 +61,6 @@ struct Kept {
     _answers: Retained<ArtifactAnswers>,
 }
 
-/// The configuration of every artifact page, made once a run, so the pages share one store in
-/// memory: loading a newer version keeps an artifact's storage, and nothing reaches the disk.
 pub(super) fn config(mtm: MainThreadMarker) -> Retained<WKWebViewConfiguration> {
     CONFIG.with_borrow_mut(|slot| {
         let kept = slot.get_or_insert_with(|| {
@@ -133,7 +121,6 @@ fn pick_world(mtm: MainThreadMarker) -> Retained<WKContentWorld> {
     unsafe { WKContentWorld::worldWithName(&NSString::from_str(PICK_WORLD), mtm) }
 }
 
-/// Tells the pick layer of the artifact page `web` what to do.
 pub(super) fn pick(web: &WKWebView, layer: PickLayer, mtm: MainThreadMarker) {
     let call = match layer {
         PickLayer::Off => "window.__attnPick?.set('off')",
@@ -152,7 +139,6 @@ pub(super) fn pick(web: &WKWebView, layer: PickLayer, mtm: MainThreadMarker) {
     }
 }
 
-/// What the pick layer says, as JSON: that it loaded, or the element a click picked.
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 enum Said {
@@ -220,7 +206,6 @@ impl ArtifactPicks {
     }
 }
 
-/// What `window.attn.answer` hands the app, as JSON.
 #[derive(serde::Deserialize)]
 struct Answered {
     question: String,
@@ -289,7 +274,6 @@ impl ArtifactAnswers {
     }
 }
 
-/// Settles the `window.attn.answer` call the app heard as `n`.
 pub(super) fn reply(n: u64, outcome: Result<(), String>) {
     if let Some(reply) = REPLIES.with_borrow_mut(|replies| replies.remove(&n)) {
         settle(&reply, outcome);
@@ -306,7 +290,6 @@ fn settle(reply: &Reply, outcome: Result<(), String>) {
     }
 }
 
-/// The app asks the page to load `url`, which the page may then go to.
 pub(super) fn asked(url: &str) {
     if let Some(page) = artifact::page(url) {
         ASKED.with_borrow_mut(|asked| *asked = Some(page.id));
@@ -323,9 +306,6 @@ fn text_of(url: Option<Retained<objc2_foundation::NSURL>>) -> Option<String> {
         .map(|url| url.to_string())
 }
 
-/// Where an artifact page may go, `None` for any other page: in its main frame within its own
-/// artifact or the one the app asked for; a link the person pressed to the web opens in the
-/// default browser; nothing else.
 pub(super) fn decide(
     web: &WKWebView,
     action: &WKNavigationAction,
@@ -389,7 +369,6 @@ impl ArtifactBytes {
     }
 }
 
-/// What the daemon answered: its status, headers by lower-case name, and body.
 struct Answer {
     status: i16,
     headers: Vec<(String, String)>,
@@ -404,8 +383,6 @@ impl Answer {
     }
 }
 
-/// Asks the daemon for what the task loads on a thread of its own, and answers the task on the
-/// main thread, where WebKit takes its answers.
 fn start(page: Option<PageId>, task: &ProtocolObject<dyn WKURLSchemeTask>) {
     let request = unsafe { task.request() };
     let url = text_of(request.URL()).unwrap_or_default();
@@ -427,7 +404,6 @@ fn start(page: Option<PageId>, task: &ProtocolObject<dyn WKURLSchemeTask>) {
     }
 }
 
-/// Asks the daemon at `daemon` for the artifact address `url`, by the artifact's own origin.
 fn fetch(daemon: Option<&str>, url: &str) -> Result<Answer, String> {
     let page = artifact::page(url).ok_or("not an artifact's address")?;
     let daemon = daemon.ok_or("the app has no daemon")?;
@@ -474,8 +450,6 @@ fn fetch(daemon: Option<&str>, url: &str) -> Result<Answer, String> {
     })
 }
 
-/// Answers load `n` of `url` unless WebKit stopped it: the artifact as the daemon served it,
-/// with the version a page load pins, or a page that says why there is none.
 fn finish(n: u64, page: Option<&PageId>, url: &str, main: bool, answer: Result<Answer, String>) {
     let Some(task) = TASKS.with_borrow_mut(|tasks| tasks.remove(&n)) else {
         return;
@@ -524,7 +498,6 @@ fn finish(n: u64, page: Option<&PageId>, url: &str, main: bool, answer: Result<A
     }
 }
 
-/// The page that says why the daemon served no artifact.
 fn refusal(answer: &Answer) -> Answer {
     let daemon_said = String::from_utf8_lossy(&answer.body).trim().to_owned();
     match answer.status {

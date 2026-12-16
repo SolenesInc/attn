@@ -14,8 +14,6 @@ const SNIFFED_BYTES: usize = 8 * 1024;
 const EDITOR_ELSE_VISUAL_ELSE_NOTHING: &str =
     r#"sh -c 'exec ${EDITOR:-${VISUAL:?EDITOR (or VISUAL) is not set}} "$@"' sh"#;
 
-/// A shell command line the app ran to open a folder in the user's editor, and the folder it
-/// ran in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EditorLaunch {
     pub command: String,
@@ -26,17 +24,14 @@ thread_local! {
     static RECORDED: RefCell<Option<Vec<EditorLaunch>>> = const { RefCell::new(None) };
 }
 
-/// Keeps the editors this thread would start instead of starting them, as a test run does.
 pub fn record_editor_launches() {
     RECORDED.set(Some(Vec::new()));
 }
 
-/// The editors this thread kept since the last call.
 pub fn take_editor_launches() -> Vec<EditorLaunch> {
     RECORDED.with_borrow_mut(|r| r.as_mut().map(std::mem::take).unwrap_or_default())
 }
 
-/// Why "Open in editor" has nothing to open for `session`, when it has nothing.
 pub(crate) fn unavailable(session: Option<&attn_protocol::Session>) -> Option<&'static str> {
     match session {
         None => Some("No active session"),
@@ -45,7 +40,6 @@ pub(crate) fn unavailable(session: Option<&attn_protocol::Session>) -> Option<&'
     }
 }
 
-/// Opens the folder of agent `session` in the user's editor, or tells the user why not.
 pub(crate) fn open_session(state: &mut State, session: &str, tx: &mut Tx) {
     let session = state.facts.sessions.iter().find(|s| s.id == session);
     if let Some(reason) = unavailable(session) {
@@ -82,8 +76,6 @@ pub(crate) fn runs_in_terminal(state: &State) -> bool {
     )
 }
 
-/// Whether a clicked path is one a terminal editor shows: a regular file that starts as UTF-8
-/// text, with a name that is safe to type into any shell.
 pub(crate) fn edits_as_text(path: &str) -> bool {
     if path.contains(|c: char| c.is_control() || c == '\\')
         || !Path::new(path).metadata().is_ok_and(|m| m.is_file())
@@ -105,9 +97,6 @@ fn names_a_program(editor: &str) -> bool {
         .any(|word| !word.starts_with('$') || word.contains('/'))
 }
 
-/// Starts a terminal in `cwd` that runs the editor on `target`: the setting when it names a
-/// program, else the shell's own `$EDITOR`, else its `$VISUAL`. It goes beside the pane
-/// `beside` names, by desktop and pane, or on the current desktop.
 pub(crate) fn open_in_terminal(
     state: &mut State,
     target: &str,
@@ -145,8 +134,6 @@ pub(crate) fn open_in_terminal(
     );
 }
 
-/// Runs `editor` on folder `cwd` through the login shell: the setting,
-/// else `$EDITOR`, else `$VISUAL`.
 fn launch(editor: Option<&str>, cwd: String) -> Result<(), String> {
     let editor = editor
         .map(str::trim)

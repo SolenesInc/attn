@@ -1,7 +1,3 @@
-//! A member's launch settings as the panel edits them: the harness, model, effort and launch
-//! desktop its next session starts with, each change written at once against the revision the
-//! daemon last acknowledged.
-
 use attn_protocol::{CrewMember, CrewSetMessage, CrewSetResultMessage, LaunchDesktopSetting};
 use rune::Tx;
 
@@ -10,7 +6,6 @@ use super::member_ref;
 use crate::State;
 use crate::settings::{Route, RouteHarness, Rules};
 
-/// The launch fields the user changed, each over what the daemon holds.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Pending {
     pub(crate) agent: Option<String>,
@@ -19,7 +14,6 @@ pub(crate) struct Pending {
     pub(crate) launch_desktop: Option<LaunchDesktopSetting>,
 }
 
-/// The launch fields as a write carries them.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Selection {
     pub(crate) agent: String,
@@ -50,14 +44,12 @@ fn json(value: &impl serde::Serialize) -> serde_json::Value {
     serde_json::to_value(value).unwrap_or_default()
 }
 
-/// The `⌘` number a desktop id ends in, as `…/desktop_3` does.
 fn desktop_slot(id: Option<&str>) -> u32 {
     id.and_then(|id| id.rsplit_once("/desktop_"))
         .and_then(|(_, n)| n.parse().ok())
         .unwrap_or(0)
 }
 
-/// The label the daemon gives a new desktop choice once it is saved.
 fn saved_label(wanted: &LaunchDesktopSetting) -> String {
     let name = wanted.desktop_name.clone().unwrap_or_default();
     match desktop_slot(wanted.desktop_id.as_deref()) {
@@ -66,8 +58,6 @@ fn saved_label(wanted: &LaunchDesktopSetting) -> String {
     }
 }
 
-/// The user's changes over what `member` holds: a new desktop choice the daemon saved under
-/// its own label reads as the saved one.
 pub(crate) fn merge(pending: &Pending, member: &CrewMember) -> Selection {
     let mut selection = Selection::of(member);
     if let Some(agent) = &pending.agent {
@@ -124,7 +114,6 @@ impl Spec for Launch {
 
 pub(crate) type LaunchEdits = Edits<Launch>;
 
-/// What the launch card shows of a member's edit.
 pub(crate) struct Shown {
     pub(crate) acknowledged: CrewMember,
     pub(crate) draft: Selection,
@@ -145,7 +134,6 @@ pub(crate) fn shown(state: &State, member: &str) -> Option<Shown> {
     })
 }
 
-/// Takes the roster: each member of the selected profile is followed, its pushes adopted.
 pub(crate) fn follow(state: &mut State) {
     let crew = state.facts.crew.clone();
     for member in crew.iter() {
@@ -153,7 +141,6 @@ pub(crate) fn follow(state: &mut State) {
     }
 }
 
-/// The user chose where `member`'s next session starts.
 pub(crate) fn choose_desktop(
     state: &mut State,
     member: &str,
@@ -167,7 +154,6 @@ pub(crate) fn choose_desktop(
     update(state, member, change, tx);
 }
 
-/// The user's change to `member`'s launch fields, written at once.
 pub(crate) fn update(state: &mut State, member: &str, change: Pending, tx: &mut Tx) {
     let Some(edit) = state.window.crew.launches.get(member) else {
         return;
@@ -189,7 +175,6 @@ pub(crate) fn update(state: &mut State, member: &str, change: Pending, tx: &mut 
     pump(state, member, tx);
 }
 
-/// Writes `member`'s edit when one is due, then each edit made while it was out.
 pub(crate) fn pump(state: &mut State, member: &str, tx: &mut Tx) {
     let Some(write) = state.window.crew.launches.start(member) else {
         return;
@@ -248,13 +233,10 @@ pub(crate) fn pump(state: &mut State, member: &str, tx: &mut Tx) {
     );
 }
 
-/// The harness the member's saved agent names, none for a Chief before setup.
 pub(crate) fn harness(shown: &Shown) -> String {
     shown.draft.agent.clone()
 }
 
-/// What the member runs without a pin of its own: its harness, and on it the
-/// launch default for a part the member pins, else the part it resolves to now.
 fn inherited(state: &State, shown: &Shown) -> Option<Route> {
     let harness = harness(shown);
     if harness.is_empty() {
@@ -288,7 +270,6 @@ fn inherited(state: &State, shown: &Shown) -> Option<Route> {
     ))
 }
 
-/// The route chip's value and rules for `member`.
 pub(crate) fn route(state: &State, member: &str) -> Option<(Route, Rules)> {
     let shown = shown(state, member)?;
     let rules = Rules {
@@ -304,7 +285,6 @@ pub(crate) fn route(state: &State, member: &str) -> Option<(Route, Rules)> {
     Some((value, rules))
 }
 
-/// The route the user picked in the chip, as one write.
 pub(crate) fn write_route(state: &mut State, member: &str, route: Route, tx: &mut Tx) {
     let Some(shown) = shown(state, member) else {
         return;
@@ -344,14 +324,12 @@ pub(crate) fn write_route(state: &mut State, member: &str, route: Route, tx: &mu
     }
 }
 
-/// Writes again each edit the lost connection took.
 pub(crate) fn reconnected(state: &mut State, tx: &mut Tx) {
     for member in state.window.crew.launches.lost_to_the_connection() {
         pump(state, &member, tx);
     }
 }
 
-/// What the save status says.
 pub(crate) fn status(shown: &Shown) -> &'static str {
     if shown.error.is_some() {
         "Not saved"

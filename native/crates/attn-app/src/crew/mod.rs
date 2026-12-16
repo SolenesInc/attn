@@ -1,6 +1,3 @@
-//! Manage crew: the profile's members, and for each its launch settings, charter, letters and
-//! seeds, with Start, Close and Apply for its session.
-
 pub(crate) mod autosave;
 pub(crate) mod charter;
 pub(crate) mod handoffs;
@@ -53,8 +50,6 @@ impl Tab {
     }
 }
 
-/// Where the user is in the panel: what a fresh open forgets, and what a seed opened from the
-/// panel brings back.
 #[derive(Clone, Default)]
 pub(crate) struct Place {
     pub(crate) member: Option<String>,
@@ -64,7 +59,6 @@ pub(crate) struct Place {
     pub(crate) seed_query: TextEdit,
 }
 
-/// Where a navigation goes once the charter it leaves has landed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Nav {
     Member(String),
@@ -80,7 +74,6 @@ pub(crate) struct Rename {
     pub(crate) error: Option<String>,
 }
 
-/// The emoji the user is typing for a member's icon, and why the daemon refused the last one.
 #[derive(Default)]
 pub(crate) struct IconEdit {
     pub(crate) member: String,
@@ -94,7 +87,6 @@ pub(crate) struct Applied {
     pub(crate) failed: bool,
 }
 
-/// The seed tile a seed opened from the panel became, and the place to go back to.
 pub(crate) struct Back {
     pub(crate) desktop: String,
     pub(crate) tile: String,
@@ -115,14 +107,10 @@ pub(crate) struct Panel {
     pub(crate) handoffs: handoffs::Histories,
     pub(crate) planted: seeds::PlantedPages,
     pub(crate) back: Option<Back>,
-    /// The control that opened the panel from a menu, which takes the focus back on close.
     pub(crate) opener: Option<String>,
-    /// How wide the page was laid out last, which decides whether the roster stands beside
-    /// the member's details or above them.
     pub(crate) width: Option<f32>,
 }
 
-/// Addresses a member by its permanent key; a bare word would be read as a name.
 pub(crate) fn member_ref(key: &str) -> String {
     format!("member:{key}")
 }
@@ -131,7 +119,6 @@ pub(crate) fn is_open(state: &State) -> bool {
     state.window.layer == Some(Layer::Crew)
 }
 
-/// The members of the selected profile the panel lists.
 pub(crate) fn members(state: &State) -> Vec<&CrewMember> {
     let profile = &state.facts.profiles.selected;
     state
@@ -142,7 +129,6 @@ pub(crate) fn members(state: &State) -> Vec<&CrewMember> {
         .collect()
 }
 
-/// The member the panel shows: the one chosen, or the first.
 pub(crate) fn selected(state: &State) -> Option<&CrewMember> {
     let members = members(state);
     let chosen = state.window.crew.place.member.as_deref();
@@ -153,12 +139,10 @@ pub(crate) fn selected(state: &State) -> Option<&CrewMember> {
         .copied()
 }
 
-/// Opens the panel afresh, on the launch settings of `member` or the first member.
 pub(crate) fn open(state: &mut State, member: Option<String>, tx: &mut Tx) {
     open_on(state, member, Tab::Launch, tx);
 }
 
-/// Opens the panel afresh on `tab` of `member`.
 pub(crate) fn open_on(state: &mut State, member: Option<String>, tab: Tab, tx: &mut Tx) {
     state.window.crew.place = Place {
         member,
@@ -179,7 +163,6 @@ fn show(state: &mut State, tx: &mut Tx) {
     entered(state, tx);
 }
 
-/// Reads what the shown tab needs.
 fn entered(state: &mut State, tx: &mut Tx) {
     let Some(member) = selected(state).map(|m| m.id.clone()) else {
         return;
@@ -194,7 +177,6 @@ fn entered(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Goes where the user asked, once a charter being edited has landed.
 pub(crate) fn navigate(state: &mut State, nav: Nav, tx: &mut Tx) {
     let member = selected(state).map(|m| m.id.clone());
     if state.window.crew.place.tab == Tab::Charter
@@ -209,8 +191,6 @@ pub(crate) fn navigate(state: &mut State, nav: Nav, tx: &mut Tx) {
     go(state, nav, tx);
 }
 
-/// A charter save landed: a navigation waiting for it goes on when it saved, and stays put
-/// when it did not, showing why.
 pub(crate) fn settled(state: &mut State, tx: &mut Tx) {
     let Some(member) = selected(state).map(|m| m.id.clone()) else {
         return;
@@ -268,7 +248,6 @@ fn close_now(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Starts a session for `member` and shows it.
 pub(crate) fn start(state: &mut State, member: &str, tx: &mut Tx) {
     let name = crate::asks::crew_display_name(member);
     let command_member = member_ref(member);
@@ -309,7 +288,6 @@ pub(crate) fn start(state: &mut State, member: &str, tx: &mut Tx) {
     );
 }
 
-/// Asks `member`'s session to file its letter and close.
 pub(crate) fn ask_to_close(state: &mut State, member: &str, tx: &mut Tx) {
     let command_member = member_ref(member);
     state.act(
@@ -324,7 +302,6 @@ pub(crate) fn ask_to_close(state: &mut State, member: &str, tx: &mut Tx) {
     );
 }
 
-/// Puts `member`'s saved settings into its running session, and says what happened.
 pub(crate) fn apply(state: &mut State, member: &str, tx: &mut Tx) {
     let panel = &mut state.window.crew;
     panel.applying = Some(member.to_owned());
@@ -446,13 +423,11 @@ pub(crate) fn submit_rename(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// A member's new mark: an emoji or a built-in icon's name, empty for the crew sun, or an SVG.
 pub(crate) enum NewIcon {
     Named(String),
     Drawing(String),
 }
 
-/// Lets the user choose an SVG file to draw as `member`'s mark.
 pub(crate) fn choose_svg(_: &mut State, member: &str, tx: &mut Tx) {
     let member = member.to_owned();
     let options = FileDialogOptions {
@@ -494,7 +469,6 @@ fn read_drawing(path: &std::path::Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(cannot)
 }
 
-/// Gives `member` the mark `icon`.
 pub(crate) fn set_icon(state: &mut State, member: &str, icon: NewIcon, tx: &mut Tx) {
     let edit = &mut state.window.crew.icon;
     if edit.member != member {
@@ -534,8 +508,6 @@ pub(crate) fn set_icon(state: &mut State, member: &str, icon: NewIcon, tx: &mut 
     );
 }
 
-/// Opens `seed` as a tile: beside the member's session while it has one, standalone when not.
-/// The panel closes, and the tile offers the way back to where the user was.
 fn open_seed(state: &mut State, seed: &str, tx: &mut Tx) {
     let session = selected(state).and_then(|m| m.binding_session.clone());
     let standalone = session.is_none().then_some(true);
@@ -571,7 +543,6 @@ fn open_seed(state: &mut State, seed: &str, tx: &mut Tx) {
     );
 }
 
-/// Goes back from the seed tile to the panel, where the user was when they opened it.
 pub(crate) fn go_back(state: &mut State, tx: &mut Tx) {
     let Some(back) = state.window.crew.back.take() else {
         return;
@@ -580,7 +551,6 @@ pub(crate) fn go_back(state: &mut State, tx: &mut Tx) {
     show(state, tx);
 }
 
-/// The tile the way back to Crew shows on.
 pub(crate) fn back_tile(state: &State) -> Option<(&str, &str)> {
     state
         .window
@@ -590,8 +560,6 @@ pub(crate) fn back_tile(state: &State) -> Option<(&str, &str)> {
         .map(|b| (b.desktop.as_str(), b.tile.as_str()))
 }
 
-/// Takes the roster and the desktops: edits adopt the members' new versions, and the way back
-/// goes once its tile, having arrived, leaves.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     launch::follow(state);
     seeds::sync(state, tx);
@@ -610,7 +578,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The connection came back: edits it lost write again, and charters and letters read again.
 pub(crate) fn reconnected(state: &mut State, tx: &mut Tx) {
     launch::reconnected(state, tx);
     charter::reconnected(state, tx);

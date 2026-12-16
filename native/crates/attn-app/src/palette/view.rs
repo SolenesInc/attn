@@ -13,8 +13,6 @@ use super::{Look, Mode, Row, Status};
 use crate::desktop::chain::role_slot;
 use crate::{Action, State};
 
-/// The search palette over the window: its field, the rows its query lists with the
-/// highlighted one marked, and the keys that work here.
 pub(crate) fn view(state: &State, t: &Tokens) -> El {
     let search = &state.window.search;
     let listing = super::listing(state);
@@ -163,8 +161,6 @@ pub(super) fn row_key(r: &Row) -> String {
     format!("palette.row.{}", r.key)
 }
 
-/// Where a row is drawn: in the palette, with its crew details and, on the highlighted row,
-/// a primary name; or in the queue bar's peek, without them.
 #[derive(Clone, Copy)]
 pub(crate) enum Place {
     Palette { highlighted: bool },
@@ -178,7 +174,6 @@ const LONGEST_AGE: &str = "12d";
 const MEMBER_UNSET: (&str, &str) = ("not set up", "set up");
 const MEMBER_RESTING: (&str, &str) = ("between sessions", "start");
 
-/// The state column: as wide as the widest word it shows as a tag.
 fn state_w() -> f32 {
     [
         Status::Unreachable,
@@ -196,7 +191,6 @@ fn state_w() -> f32 {
     .fold(0.0, f32::max)
 }
 
-/// The age column: as wide as the longest age or a crew member's action, in `Mono`.
 fn age_w() -> f32 {
     [LONGEST_AGE, MEMBER_UNSET.1, MEMBER_RESTING.1]
         .map(|said| width_of(said, Type::Mono))
@@ -206,8 +200,6 @@ fn age_w() -> f32 {
 /// The kind column of a tile: "NOTE", the longest kind, in `Tag` with its insets.
 const KIND_W: f32 = 56.0;
 
-/// A row as the palette and the queue bar's peek draw it, keyed `key`, its trailing columns at
-/// fixed widths so they line up row to row.
 pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
     if let Look::Divider = r.look {
         return Stack::tight()
@@ -387,8 +379,6 @@ fn state(row_key: &str, word: &'static str, tone: Tone, t: &Tokens) -> El {
     tag(format!("{row_key}.status"), word, tone, t).into()
 }
 
-/// An agent row's dot: filled warm while the agent waits for the user, green while it works or
-/// is the chief, a ring while it sleeps or its outpost is out of reach.
 fn status_dot(row_key: &str, status: Status, t: &Tokens) -> El {
     let (ink, shape) = match status {
         Status::Waiting | Status::Approval => (t.warning, DotShape::Filled),
@@ -400,7 +390,6 @@ fn status_dot(row_key: &str, status: Status, t: &Tokens) -> El {
     state_mark(row_key, status.word(), ink, shape)
 }
 
-/// A row's state as a dot, keyed `{row_key}.state` and read as `said`.
 fn state_mark(row_key: &str, said: &str, ink: rune::Color, shape: DotShape) -> El {
     Stack::tight()
         .key(format!("{row_key}.state"))
@@ -428,7 +417,6 @@ fn role_mark(row_key: &str, role: Option<&SessionDelegationRole>, t: &Tokens) ->
     }
 }
 
-/// How a state's tag reads.
 fn status_tone(status: Status) -> Tone {
     match status {
         Status::Waiting => Tone::Warn,

@@ -15,26 +15,20 @@ use super::{Term, Terminals};
 /// shows at once.
 const CACHE_BYTES: usize = 64 * 1024 * 1024;
 
-/// A terminal, an image id in it, and that image's generation.
 type Key = (String, u32, u64);
 
 enum Entry {
     Present(Arc<Picture>),
-    /// The daemon could not give the image: evicted, deleted, or never sent.
     Failed,
 }
 
-/// The images the terminals' placements show, pulled from the daemon on a miss and kept,
-/// least recently drawn first, up to `CACHE_BYTES` of images no placement shows.
 #[derive(Default)]
 pub(super) struct Images {
     entries: HashMap<Key, Entry>,
     order: VecDeque<Key>,
     bytes: usize,
-    /// The generation asked for, per terminal and image id: the daemon answers by image id.
     asked: HashMap<(String, u32), u64>,
     next_picture: u64,
-    /// The placed images alone are past `CACHE_BYTES`.
     over: bool,
 }
 
@@ -48,9 +42,6 @@ impl Images {
         self.entries.insert(key, entry);
     }
 
-    /// Lets the least recently drawn images no placement shows go until the rest fit
-    /// `CACHE_BYTES`, and says once, as they first stop fitting, when the placed ones alone
-    /// do not.
     fn trim(&mut self, placed: &HashSet<Key>) -> Option<String> {
         let unplaced: Vec<Key> = self
             .order
@@ -92,13 +83,10 @@ impl Images {
         }
     }
 
-    /// Forgets the images terminal `id` asked for and was not answered, as it attaches: an ask
-    /// made on a connection that dropped is never answered.
     pub(super) fn unanswered(&mut self, id: &str) {
         self.asked.retain(|(terminal, _), _| terminal != id);
     }
 
-    /// Drops what terminal `id` kept, as its pane goes.
     pub(super) fn forget(&mut self, id: &str) {
         let keys: Vec<Key> = self
             .entries
@@ -114,7 +102,6 @@ impl Images {
 }
 
 impl Terminals {
-    /// The daemon described terminal `id`'s whole set of placements at `seq`.
     pub(super) fn placements_described(
         &mut self,
         id: &str,
@@ -133,14 +120,11 @@ impl Terminals {
         }
     }
 
-    /// A restored screen carries the placements on it as the whole truth.
     pub(super) fn seed_placements(term: &mut Term, placements: &[KittyPlacement]) {
         let history = term.vt.history();
         term.placements.seed(&described(placements), history);
     }
 
-    /// Asks the daemon for each image terminal `id`'s placements show that is neither kept nor
-    /// asked for already.
     pub(super) fn ask_images(&mut self, id: &str) {
         let Some(term) = self.panes.get(id) else {
             return;
@@ -163,7 +147,6 @@ impl Terminals {
         }
     }
 
-    /// The daemon sent an image's pixels.
     pub(super) fn image_arrived(
         &mut self,
         id: &str,
@@ -189,7 +172,6 @@ impl Terminals {
         self.undrawn = true;
     }
 
-    /// The daemon answered an image request without pixels: it could not give the image.
     pub(super) fn image_refused(&mut self, result: &KittyImageResultMessage) {
         if result.success {
             return;
@@ -221,9 +203,6 @@ impl Terminals {
         }
     }
 
-    /// The images terminal `id` draws, its view's top row at screen row `top`, in `cell`-sized
-    /// cells of device pixels: each placement whose pixels are kept, and the strip of a virtual
-    /// placement each run of placeholder cells in view shows.
     pub(super) fn kitty_images(
         images: &mut Images,
         id: &str,

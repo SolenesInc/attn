@@ -14,9 +14,6 @@ use crate::State;
 use crate::action::Action;
 use crate::sidebar::model::{AgentState, display_name, harness_label};
 
-/// An agent a card shows: a live session, a closed one that tends a waiting seed and
-/// resumes when its wait ends, or a closed one as the ledger holds it, with its place in a
-/// chain when it closed above agents still at work.
 #[derive(Clone, Copy)]
 pub(crate) enum Link<'a> {
     Live(&'a Session),
@@ -58,7 +55,6 @@ impl<'a> Link<'a> {
     }
 }
 
-/// One agent as its card shows it.
 pub(super) struct Card<'a> {
     pub(super) link: Link<'a>,
     pub(super) name: String,
@@ -78,7 +74,6 @@ impl<'a> Card<'a> {
     }
 }
 
-/// Why an agent waits on the user, most pressing first.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Needs {
     Approval,
@@ -137,7 +132,6 @@ pub(super) fn role_ink(role: &attn_protocol::SessionDelegationRole, t: &Tokens) 
     }
 }
 
-/// How long ago `iso` was, as "3m", once a minute has passed.
 pub(super) fn held(iso: &str, now_ms: i64) -> Option<String> {
     let at = crate::sidebar::queue::epoch_ms(iso)?;
     match (now_ms - at).max(0) / 1000 {
@@ -148,7 +142,6 @@ pub(super) fn held(iso: &str, now_ms: i64) -> Option<String> {
     }
 }
 
-/// What the picked agent's details lead to, each by its letter.
 #[derive(Clone)]
 pub(super) enum Go {
     Resume { session: String, action: String },
@@ -169,15 +162,12 @@ impl Go {
         }
     }
 
-    /// The letter that follows this way out, unless vim keys take it to move, while `vim`.
     pub(super) fn typed(&self, vim: bool) -> Option<&'static str> {
         let letter = self.letter();
         (!(vim && crate::vim::moves_by(letter))).then_some(letter)
     }
 }
 
-/// Where the letters and the details of the agent `link` lead: its seed, its pull request and its
-/// oldest open ask, or how a closed one resumes, its ledger row and its seed.
 pub(super) fn goes(link: Link<'_>, state: &State) -> Vec<Go> {
     let facts = &state.facts;
     match link {
@@ -214,7 +204,6 @@ pub(super) fn goes(link: Link<'_>, state: &State) -> Vec<Go> {
     }
 }
 
-/// The seed a closed session tends, or waits on, or last tended.
 fn seed_of_closed<'a>(facts: &'a Facts, session: &str) -> Option<&'a Seed> {
     let tends = |seed: &Seed| {
         let tender = seed.tender.as_ref().and_then(|t| t.session_id.as_deref());
@@ -242,7 +231,6 @@ fn find_seed<'a>(facts: &'a Facts, id: &str) -> Option<&'a Seed> {
         .find(|s| s.id == id)
 }
 
-/// How a closed agent's card says the ledger's reopen `action`.
 pub(super) fn resume_said(action: &str) -> &str {
     match action {
         "reopen" => "Resume",
@@ -250,8 +238,6 @@ pub(super) fn resume_said(action: &str) -> &str {
     }
 }
 
-/// One way out of the picked agent's details: a button with its mark, and the letter `typed`
-/// that follows it, if any.
 pub(super) fn go_button(
     key: String,
     go: &Go,
@@ -345,8 +331,6 @@ pub(super) fn go_button(
     .label(label)
 }
 
-/// Who an agent is: its face, its whole name, its role, harness and outpost, and its state with
-/// how long it has been in it. `key` names the parts of the one shown.
 pub(super) fn who(key: Option<&str>, card: &Card<'_>, state: &State, t: &Tokens) -> El {
     let facts = &state.facts;
     let now_ms = state.window.now_ms;
@@ -473,7 +457,6 @@ fn about_line(said: String, t: &Tokens) -> El {
         .shrink()
 }
 
-/// What an agent is doing now, or where a closed one worked and why it cannot resume.
 pub(super) fn doing(card: &Card<'_>, state: &State, t: &Tokens) -> Option<El> {
     let now_ms = state.window.now_ms;
     let (said, ink) = match card.link {
@@ -499,9 +482,6 @@ pub(super) fn doing(card: &Card<'_>, state: &State, t: &Tokens) -> Option<El> {
     Some(words(said, Type::Body, ink).wrap().max_lines(2))
 }
 
-/// Opens what `go` leads to and closes the chain: a seed in a tile beside `beside`'s, a pull
-/// request on GitHub, an ask in the asks sheet, a closed agent in the ledger. A closed agent that
-/// resumes keeps its card until it opens, so a refusal shows there.
 pub(super) fn follow(state: &mut State, go: &Go, beside: Option<&str>, tx: &mut Tx) {
     match go {
         Go::Resume { session, action } => {
@@ -545,7 +525,6 @@ pub(super) fn select(state: &mut State, session: &str, tx: &mut Tx) {
     crate::dispatch(state, Action::OpenAgent { session }, tx);
 }
 
-/// How attn names a closed agent that waits.
 pub(crate) fn dormant_name(tender: &WaitTender, harnesses: &[attn_protocol::Harness]) -> String {
     if tender.label.is_empty() {
         harness_label(harnesses, &tender.agent)

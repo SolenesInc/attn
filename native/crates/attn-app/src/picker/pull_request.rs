@@ -5,8 +5,6 @@ use rune::Tx;
 use super::{Direction, PROJECTS, Spawn, spawn};
 use crate::State;
 
-/// Where a pull request's agent starts: a worktree of the pull request's branch in the user's
-/// clone of its repository, under the projects directory.
 struct Checkout {
     pr: String,
     host: String,
@@ -23,10 +21,6 @@ impl Checkout {
     }
 }
 
-/// Starts `agent` in a worktree of `pr`'s branch, in the user's clone under the projects
-/// directory, on the current desktop. The app fetches the branch name when it is not known yet.
-/// One spawn clones or fetches the repository and checks the branch out as the session's
-/// launch, which its tile shows.
 pub(crate) fn open_in_worktree(state: &mut State, pr: &PR, agent: String, tx: &mut Tx) {
     let Some(projects) = state
         .facts
@@ -89,8 +83,6 @@ fn fetch_branch(state: &mut State, checkout: Checkout, tx: &mut Tx) {
     );
 }
 
-/// Opens the branch in a new worktree. With the repository resolver on, the home finds or clones
-/// the repository where it routes it, and the launch fetches the branch.
 fn launch(state: &mut State, checkout: Checkout, branch: String, tx: &mut Tx) {
     let routed = crate::launcher::routed::enabled(state);
     let (path, clone_url, repository) = if routed {

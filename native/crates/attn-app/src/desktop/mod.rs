@@ -1,6 +1,3 @@
-//! Desktops and their tiles: the row the daemon arranges, which part of it this window shows,
-//! and what the window does to it.
-
 mod accordion;
 mod actions;
 pub(crate) mod agent_card;
@@ -82,64 +79,38 @@ pub(crate) use windows::{
 
 use layout::{DEFAULT_NARROWEST_COLS, FirstColumn, Measures, Node, RowInput, RowPlan, View};
 
-/// How this window shows each desktop's row. The daemon owns the row, the active tile and
-/// the current desktop; this is what one window adds: where its screen sits along each row,
-/// how its active tile shows, and the order it used tiles in.
 #[derive(Default)]
 pub struct Desk {
-    /// The chats this window's tiles show: what each lists, has open and has the keyboard on.
     pub(crate) chats: crate::chat::Tiles,
-    /// The launch tiles this window drew, and when.
     pub(crate) launch_tiles: crate::launch_tile::LaunchTiles,
-    /// Sessions whose older-terminal notice the person dismissed, for the rest of the run.
     pub(crate) stale_build_dismissed: std::collections::HashSet<String>,
-    /// The tile area in points and a terminal cell's width, as the last layout reported it.
     pub(crate) reported_area: Option<Area>,
     pub(crate) rows: HashMap<String, RowState>,
-    /// Tiles this window showed, oldest first, for ⌘[ and ⌘].
     pub(crate) history: History,
-    /// The desktop shown before the current one, where the current desktop's digit goes.
     pub(crate) previous_desktop: Option<String>,
     shown: Option<(String, String)>,
-    /// The title bar's room for the shelf, in points.
     pub(crate) shelf_px: Option<f32>,
     pub(crate) window_w: Option<f32>,
     pub(crate) width_control: shelf::WidthControlHover,
     pub(crate) width_label: Option<shelf::WidthLabel>,
-    /// The row the tile area last laid out, which its next layout slides from.
     pub(crate) shown_row: Option<row_slide::ShownRow>,
-    /// A column divider being dragged.
     pub(crate) column_drag: Option<divider::ColumnDrag>,
-    /// A split divider being dragged.
     pub(crate) ratio_drag: Option<divider::RatioDrag>,
-    /// Where each divider on screen is in the window, and which way it splits, by split id.
     pub(crate) dividers: HashMap<String, ([f32; 4], layout::Direction)>,
-    /// Split ratios this window shows ahead of the daemon, by split id.
     pub(crate) ratios: HashMap<String, divider::RatioOverride>,
-    /// Entries that flash for a moment: a tile that arrived or went off screen.
     pub(crate) flashes: Vec<shelf::Flash>,
-    /// A show this window asked for that has not landed on screen yet.
     pub(crate) awaited: Option<arrival::Awaited>,
-    /// Tiles that ring for a moment because they arrived on screen.
     pub(crate) rings: Vec<arrival::Ring>,
     pub(crate) refusals: refusal::Refusals,
-    /// A tile or shelf column being dragged.
     pub(crate) drag: Option<drag::LeafDrag>,
-    /// Where shelf entries, counts and the shelf are in the window, by element key, for drops.
     pub(crate) rects: HashMap<String, [f32; 4]>,
     pub(crate) peeks: peek::Peeks,
     pub(crate) hold: Option<overview::Hold>,
-    /// The desktop Arrange mode arranges, which counts only while `Layer::Arrange` is the
-    /// window's layer.
     pub(crate) arranging: Option<String>,
-    /// The tile nudging toward an edge, for a move with nowhere to go.
     pub(crate) nudge: Option<nudge::Nudge>,
     pub(crate) header_pop: header_pop::HeaderPop,
-    /// The drain under each tile header whose agent's turn counts down to settling, by session.
     pub(crate) settling: HashMap<String, crate::sidebar::Countdown>,
     pub(crate) windows: windows::Pool,
-    /// The session a split here spawned, whose tile takes the keyboard when the daemon places
-    /// it.
     pub(crate) split: Option<String>,
 }
 
@@ -168,30 +139,20 @@ impl Area {
 pub(crate) struct RowState {
     pub first_column: Option<FirstColumn>,
     pub view: View,
-    /// Leaves sent to the shelf while they would have fit.
     pub held: Vec<String>,
-    /// Leaves in the order this window last used them, newest first.
     pub focus_order: Vec<String>,
-    /// Columns, by first leaf, whose dragged width this window asked the daemon to forget.
     pub pending_widths: Vec<(String, u32)>,
-    /// A column brought beside the active tile that the daemon has not yet moved.
     pub drop: Option<shelf::PendingDrop>,
     pub settled: Option<shelf::Settled>,
-    /// A tile an entry took the place of, held off screen until the moves land.
     pub swap: Option<drag::Swap>,
-    /// Documents that arrived off screen, not yet seen.
     pub unseen: Vec<String>,
-    /// Where the screen goes back to when a document that arrived leaves the row, by leaf.
     pub returns: Vec<(String, shelf::Return)>,
-    /// Whether this window has shown the desktop, so its screen is one someone saw.
     pub shown: bool,
 }
 
-/// A walk back and forward through the tiles a window showed, as a browser's history.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct History {
     pub entries: Vec<Visit>,
-    /// The entry the window shows; entries after it are forward.
     pub at: usize,
 }
 
@@ -205,8 +166,6 @@ pub(crate) struct Visit {
 }
 
 impl History {
-    /// Records that the window shows `visit`, dropping the forward entries when it differs
-    /// from the entry it shows.
     pub fn visit(&mut self, visit: Visit) {
         if self.entries.get(self.at) == Some(&visit) {
             return;
@@ -222,12 +181,10 @@ impl History {
     }
 }
 
-/// Whether `session`'s tile header shows its usage.
 pub(crate) fn shows_usage(session: &attn_protocol::Session) -> bool {
     usage::shown(session).is_some()
 }
 
-/// Whether `session`'s tile header shows its pull requests.
 pub(crate) fn shows_pull_requests(session: &attn_protocol::Session) -> bool {
     provenance::pull_request(session).is_some()
 }
@@ -236,7 +193,6 @@ pub(crate) fn shows_chain(session: &attn_protocol::Session, facts: &attn_client:
     chain::shown(session, facts)
 }
 
-/// The open tile header popover.
 pub(crate) fn header_popover(state: &State, t: &attn_ui::Tokens) -> Option<rune::El> {
     let pop = state.window.desk.header_pop.open.as_ref()?;
     match pop.what {
@@ -249,15 +205,10 @@ pub(crate) fn header_popover(state: &State, t: &attn_ui::Tokens) -> Option<rune:
     }
 }
 
-/// Whether the card of an id in a terminal is open.
 pub(crate) fn shows_mark_card(state: &State) -> bool {
     state.window.desk.header_pop.marking().is_some()
 }
 
-/// Lets the moments the desktops keep lapse when their time is up: entries' flashes, tiles' rings
-/// and refusal flashes, the rest a
-/// drag takes on a sidebar desktop before the window switches to it, the delays of the peek,
-/// the held walk chord and the header popover, and the peek's reads. Returns whether anything changed.
 pub(crate) fn expire(state: &mut State, tx: &mut Tx) -> bool {
     let now = tx.clock();
     let popped = header_pop::expire(state, now);
@@ -278,9 +229,6 @@ pub(crate) fn expire(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 impl Desk {
-    /// The tile area. A view gets where this commit's layout puts the tiles, so what it builds
-    /// from the area lands in the frame of whatever moved them; a handler gets where the last
-    /// layout put them.
     pub(crate) fn area(&self) -> Option<Area> {
         let reported = self.reported_area?;
         let laid_out = rune::memo::layout(view::TILES).map(|r| Area::at(r, reported.px_per_col));
@@ -295,8 +243,6 @@ impl Desk {
         self.rows.get(desktop)
     }
 
-    /// The tile the person acts on with the active tile's keys: the one `desktop` shows alone,
-    /// or else its active tile.
     pub(crate) fn acting_leaf(&self, desktop: &Desktop) -> String {
         match self.row(&desktop.id).view {
             View::Focused(leaf) => leaf,
@@ -304,8 +250,6 @@ impl Desk {
         }
     }
 
-    /// The person picked `leaf` on `desktop`: a tile shown alone there gives way to it.
-    /// Whether one did.
     pub(crate) fn pick(&mut self, desktop: &str, leaf: &str) -> bool {
         let row = self.row_mut(desktop);
         let gives_way = matches!(&row.view, View::Focused(focused) if focused != leaf);
@@ -315,8 +259,6 @@ impl Desk {
         gives_way
     }
 
-    /// Where the tile area lays out `rendered`, the screen `desktop` shows, from the area's top
-    /// left corner: each split at the ratio this window shows, and each accordion stack folded.
     pub(crate) fn placement(&self, desktop: &str, rendered: &Node) -> layout::Placement {
         let (w, h) = self.area().map_or((0.0, 0.0), |a| (a.w, a.h));
         let mut placed = layout::place(rendered, (w, h), view::DIVIDER_PX, &|split| {
@@ -327,25 +269,19 @@ impl Desk {
         placed
     }
 
-    /// The tiles of `rendered`, the screen `desktop` shows, folded in an accordion stack.
     pub(crate) fn folded(&self, desktop: &str, rendered: &Node) -> Vec<String> {
         accordion::folded(rendered, &self.row(desktop).focus_order)
     }
 
-    /// The share `split` gives its first child in this window: a ratio it shows ahead of the
-    /// daemon, else the daemon's.
     pub(crate) fn shown_ratio(&self, split: &layout::Split) -> f32 {
         self.ratios.get(&split.id).map_or(split.ratio, |o| o.ratio)
     }
 
-    /// The split whose divider a drag holds.
     pub(crate) fn held_split(&self) -> Option<&str> {
         let column = self.column_drag.as_ref().map(|d| d.split.as_str());
         column.or(self.ratio_drag.as_ref().map(|d| d.split.as_str()))
     }
 
-    /// The divider a drag holds after the screen stops showing it, where it was last drawn
-    /// from the area's top left corner, so it stays under the hand until the release.
     pub(crate) fn held_divider(
         &self,
         placed: &layout::Placement,
@@ -363,8 +299,6 @@ impl Desk {
         self.rows.entry(desktop.to_owned()).or_default()
     }
 
-    /// Keeps the window's record of each desktop in step with the daemon's: the active tile
-    /// heads the focus order, and tiles that went drop out of it.
     pub(crate) fn follow(&mut self, facts: &Facts) {
         self.rows
             .retain(|id, _| facts.desktops.iter().any(|d| &d.id == id));
@@ -397,14 +331,10 @@ impl Desk {
         }
     }
 
-    /// The desktop the window showed when the facts last named one.
     pub(crate) fn shown_desktop(&self) -> Option<&str> {
         self.shown.as_ref().map(|(_, desktop)| desktop.as_str())
     }
 
-    /// The current desktop the window last saw becomes the previous desktop when the profile
-    /// moves to another one, and stops showing a tile alone; a previous desktop that went, or
-    /// that is current again, is gone.
     fn follow_current(&mut self, facts: &Facts) {
         let profile = facts.profiles.selected.clone();
         let current = facts.current_desktop().map(|d| d.id.clone());
@@ -430,8 +360,6 @@ impl Desk {
         }
     }
 
-    /// The narrowest tile width `desktop` asks for, in terminal columns: its own, or else the
-    /// home's setting.
     pub(crate) fn narrowest_cols(facts: &Facts, desktop: &Desktop) -> u32 {
         desktop
             .narrowest_cols
@@ -456,7 +384,6 @@ impl Desk {
         ))
     }
 
-    /// What this window's screen shows of `desktop`'s row; None for an empty desktop.
     pub(crate) fn plan(&self, facts: &Facts, desktop: &Desktop) -> Option<(Node, RowPlan)> {
         let tree = desktop.tree()?.main()?;
         let row = self.row(&desktop.id);
@@ -477,8 +404,6 @@ impl Desk {
     }
 }
 
-/// Keeps a drain for each agent on screen whose turn counts down to settling. True when one
-/// began or ended.
 pub(crate) fn follow_settling(state: &mut State, now_ms: i64) -> bool {
     let settling = &state.window.desk.settling;
     let any = state.facts.sessions.iter().any(|s| {
@@ -511,12 +436,10 @@ pub(crate) fn follow_settling(state: &mut State, now_ms: i64) -> bool {
     changed
 }
 
-/// A desktop with no tiles of any kind, neither agents nor documents: the launcher's place.
 pub(crate) fn holds_nothing(desktop: &Desktop) -> bool {
     desktop.panes.is_empty() && leaf_ids(desktop).is_empty()
 }
 
-/// `desktop` lays out tiles, and in the island look.
 fn lays_out_islands(
     desktop: &Desktop,
     settings: &std::collections::BTreeMap<String, String>,
@@ -525,9 +448,6 @@ fn lays_out_islands(
         && desktop.leaves().iter().any(|leaf| leaf.window.is_none())
 }
 
-/// The window shows island tiles beside the sidebar: a desktop that lays them out, with nothing
-/// holding the window in its place. The panels around the tiles then draw no line against them,
-/// as the tiles stand apart on the panels' own ground.
 pub(crate) fn shows_islands(state: &State) -> bool {
     state.window.view == crate::shell::View::Desktop
         && !crate::shell::holds_the_window(state)
@@ -541,7 +461,6 @@ pub(crate) fn leaf_ids(desktop: &Desktop) -> Vec<String> {
     desktop.leaves().into_iter().map(|l| l.id.clone()).collect()
 }
 
-/// The session tile `tile` on `desktop` is bound to.
 pub(crate) fn tile_session(desktop: &Desktop, tile: &str) -> Option<String> {
     desktop
         .leaves()
@@ -553,8 +472,6 @@ pub(crate) fn tile_session(desktop: &Desktop, tile: &str) -> Option<String> {
         })
 }
 
-/// The desktop this window draws tiles of, with the tiles it draws: a tile window's one leaf on
-/// its own desktop while it is out, else the current desktop's tiles on screen.
 pub(crate) fn drawn_leaves(state: &crate::State) -> Option<(&Desktop, Vec<String>)> {
     let desktop = drawn_desktop(state)?;
     let leaves = match &state.window.tile {
@@ -567,8 +484,6 @@ pub(crate) fn drawn_leaves(state: &crate::State) -> Option<(&Desktop, Vec<String
     Some((desktop, leaves))
 }
 
-/// The tiles whose bodies a person sees in this window: `drawn_leaves` while the window is on
-/// screen and no surface holds it, but those folded to their header in an accordion stack.
 pub(crate) fn bodies_on_screen<'s>(
     state: &'s crate::State,
     tx: &Tx,
@@ -589,7 +504,6 @@ pub(crate) fn bodies_on_screen<'s>(
     Some((desktop, leaves))
 }
 
-/// The desktop this window draws tiles of: a tile window's own desktop, else the current one.
 pub(crate) fn drawn_desktop(state: &crate::State) -> Option<&Desktop> {
     match &state.window.tile {
         Some(tile) => state.facts.desktops.iter().find(|d| d.id == tile.desktop),
@@ -597,8 +511,6 @@ pub(crate) fn drawn_desktop(state: &crate::State) -> Option<&Desktop> {
     }
 }
 
-/// The panes whose terminals this window keeps: a tile window's own pane while it is out,
-/// else the current desktop's panes that are not out in windows of their own.
 pub(crate) fn terminal_panes<'f>(
     facts: &'f Facts,
     window: &crate::Window,
@@ -629,8 +541,6 @@ pub(crate) fn terminal_panes<'f>(
     }
 }
 
-/// The terminals this window keeps, from the panes it keeps, and the terminal the keyboard went
-/// ahead to, which holds what is typed until its tile draws it.
 pub(crate) fn drawn_terminals<'f>(
     facts: &'f Facts,
     window: &crate::Window,
@@ -646,23 +556,17 @@ pub(crate) fn drawn_terminals<'f>(
         .collect()
 }
 
-/// The terminal `pane` holds, started or still starting: none for a pane that holds no terminal,
-/// or whose session's launch failed. A starting terminal holds what is typed until it runs.
 pub(crate) fn kept_terminal<'f>(facts: &Facts, pane: &'f attn_client::Pane) -> Option<&'f str> {
     let failed = crate::launch_tile::launch_of(facts, &pane.session_id)
         .is_some_and(|launch| crate::launch_tile::failed(launch).is_some());
     pane.terminal().filter(|_| !failed)
 }
 
-/// The terminal `pane` shows once it runs: none for a pane that holds no terminal, or whose
-/// session's launch has not started it yet.
 pub(crate) fn started_terminal<'f>(facts: &Facts, pane: &'f attn_client::Pane) -> Option<&'f str> {
     let launching = crate::launch_tile::launch_of(facts, &pane.session_id).is_some();
     pane.terminal().filter(|_| !launching)
 }
 
-/// Every terminal a desktop keeps, started or still starting, or an ask or a move check holds,
-/// drawn in this window or not.
 pub(crate) fn kept_terminals(facts: &Facts) -> impl Iterator<Item = &str> {
     let held = facts.held_terminals.iter().map(|b| b.terminal_id.as_str());
     facts
@@ -673,7 +577,6 @@ pub(crate) fn kept_terminals(facts: &Facts) -> impl Iterator<Item = &str> {
         .chain(held)
 }
 
-/// Every terminal a desktop, an ask or a move check holds, drawn in this window or not.
 pub(crate) fn held_terminals(facts: &Facts) -> impl Iterator<Item = crate::terminal::Drawn<'_>> {
     let held = facts.held_terminals.iter().map(|b| crate::terminal::Drawn {
         runtime: &b.terminal_id,
@@ -696,8 +599,6 @@ fn drawn<'f>(pane: &'f attn_client::Pane, runtime: &'f str) -> Option<crate::ter
     })
 }
 
-/// The tiles this window shows: none at home, else the current desktop's columns on screen,
-/// or its one focused tile.
 pub(crate) fn on_screen_leaves(state: &crate::State) -> Vec<String> {
     if state.window.view == crate::shell::View::Home {
         return Vec::new();
@@ -777,7 +678,6 @@ pub(crate) fn shown_panes<'f>(
         .collect()
 }
 
-/// The agents whose tiles this window shows.
 pub(crate) fn on_screen_sessions(state: &crate::State) -> Vec<String> {
     let Some(desktop) = state.facts.current_desktop() else {
         return Vec::new();
@@ -791,7 +691,6 @@ pub(crate) fn on_screen_sessions(state: &crate::State) -> Vec<String> {
         .collect()
 }
 
-/// The key of the tile of agent `session`, while the window shows it.
 pub(crate) fn on_screen_tile(state: &State, session: &str) -> Option<String> {
     let desktop = state.facts.current_desktop()?;
     let leaves = on_screen_leaves(state);
@@ -806,7 +705,6 @@ fn request_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
-/// The tile the current desktop shows alone.
 pub(crate) fn shown_alone(state: &State) -> Option<String> {
     let desktop = state.facts.current_desktop()?;
     match &state.window.desk.row(&desktop.id).view {
@@ -815,8 +713,6 @@ pub(crate) fn shown_alone(state: &State) -> Option<String> {
     }
 }
 
-/// Whether the window shows an agent alone, which hides the sidebar; a document shown alone
-/// keeps it.
 pub(crate) fn shows_an_agent_alone(state: &State) -> bool {
     let Some((desktop, leaf)) = state.facts.current_desktop().zip(shown_alone(state)) else {
         return false;
@@ -828,8 +724,6 @@ pub(crate) fn shows_an_agent_alone(state: &State) -> bool {
             .any(|p| p.pane_id == leaf && !p.session_id.is_empty())
 }
 
-/// Whether `next` changes the tiles of the desktop the window shows, which then move: on the
-/// same desktop, with no tile shown alone and no divider dragged.
 pub(crate) fn moves_tiles(state: &State, next: &Facts) -> bool {
     let (Some(was), Some(is)) = (state.facts.current_desktop(), next.current_desktop()) else {
         return false;

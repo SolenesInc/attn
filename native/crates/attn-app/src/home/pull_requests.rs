@@ -1,6 +1,3 @@
-//! Home's Pull Requests card: the user's own pull requests,
-//! then the review requests by repository, each with Approve, Merge and Mute.
-
 use std::collections::{HashMap, HashSet};
 
 use attn_client::{Facts, REFRESH_PRS_ID, pr_action_id};
@@ -34,7 +31,6 @@ impl Act {
         }
     }
 
-    /// The glyph and name of its button while it is in `phase`.
     fn shown(self, phase: Option<Phase>) -> (&'static str, &'static str) {
         match (self, phase) {
             (Act::Approve, None) => (glyph::CHECK, "Approve"),
@@ -47,7 +43,6 @@ impl Act {
     }
 }
 
-/// Who a pull request wants the user as, which its row opens with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Reviewer,
@@ -68,7 +63,6 @@ impl Role {
         }
     }
 
-    /// Drawn from the system's emoji font.
     pub fn emoji(self) -> &'static str {
         match self {
             Role::Reviewer => "👀",
@@ -86,7 +80,6 @@ impl Role {
     }
 }
 
-/// Where the last refresh the user asked for stands.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 enum Refresh {
     #[default]
@@ -98,35 +91,25 @@ enum Refresh {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Phase {
     Busy,
-    /// Done, showing its check until the clock reads this.
     Done(f64),
 }
 
 struct Merging {
     pr: String,
     number: i64,
-    /// The Merge button that asked, to take the keyboard back.
     button: String,
 }
 
 #[derive(Default)]
 pub(crate) struct PullRequests {
     acts: HashMap<(Act, String), Phase>,
-    /// The pull request whose merge waits for the user's yes.
     merging: Option<Merging>,
-    /// Pull requests the user muted, hidden until the daemon reports them muted or gone: Mute
-    /// toggles, so a second press on a row still shown would unmute it.
     muting: HashSet<String>,
-    /// Pull requests merged here, gone from the lists once their check has shown, until the
-    /// daemon stops reporting them.
     merged: HashSet<String>,
-    /// The repositories whose review requests home's card folds away.
     folded_repos: HashSet<String>,
     refresh: Refresh,
 }
 
-/// The pull requests nobody muted, not the pull request, its repository or its author, and not
-/// merged here.
 fn active<'a>(facts: &'a Facts, tracked: &PullRequests) -> Vec<&'a PR> {
     let pulls = &facts.pull_requests;
     pulls
@@ -148,8 +131,6 @@ fn needs_the_user(pr: &PR) -> bool {
     !pr.approved_by_me || pr.has_new_changes
 }
 
-/// Asks the daemon to poll GitHub for the pull requests now, unless a poll the user asked for
-/// still runs; the refresh button says why a poll failed.
 pub(crate) fn refresh(state: &mut State, tx: &mut Tx) {
     if state.window.pull_requests.refresh == Refresh::Running {
         return;
@@ -222,8 +203,6 @@ fn act(state: &mut State, act: Act, pr: &str, tx: &mut Tx) {
     }
 }
 
-/// Lets a done action's check lapse when its time is up, a merged pull request with it, and
-/// forgets a mute the daemon has taken and a merge the daemon no longer reports.
 pub(crate) fn poll(state: &mut State, now: f64) -> bool {
     let tracked = &mut state.window.pull_requests;
     let before = tracked.acts.len();
@@ -268,7 +247,6 @@ fn confirm_merge(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Closes the merge confirmation and hands the keyboard back to the button that opened it.
 fn end_merge(state: &mut State, tx: &mut Tx) -> Option<String> {
     let Merging { pr, button, .. } = state.window.pull_requests.merging.take()?;
     tx.focus(button, true);
@@ -300,7 +278,6 @@ fn section(key: &str, title: &str, count: usize, parts: Vec<El>, t: &Tokens) -> 
     )
 }
 
-/// A pull request by its repository's name and number: "attn #20".
 fn named(pr: &PR) -> String {
     format!("{} #{}", repo_name(&pr.repo), pr.number)
 }
@@ -311,8 +288,6 @@ fn repo_name(repo: &str) -> &str {
 
 struct Heading {
     said: String,
-    /// The pull request's GitHub host, shown when its repository's pull requests span more
-    /// than one.
     host: Option<String>,
 }
 
@@ -489,8 +464,6 @@ fn pr_row(state: &State, pr: &PR, yours: bool, key: String, heading: Heading, t:
 
 const CHOOSE_HARNESS: &str = "Choose the harness for a new worktree session";
 
-/// Starts the harness the user last picked in a new worktree of `pr`'s branch, or asks which
-/// harness when there is no last pick.
 fn new_worktree_session(state: &mut State, pr: &PR, key: &str, tx: &mut Tx) {
     match crate::harness_menu::last_pick(&state.facts.settings, &state.facts.harnesses) {
         Some(agent) => crate::picker::pull_request::open_in_worktree(state, pr, agent, tx),
@@ -498,8 +471,6 @@ fn new_worktree_session(state: &mut State, pr: &PR, key: &str, tx: &mut Tx) {
     }
 }
 
-/// Asks which harness to start in a new worktree of `pr`'s branch, beside the row's new-session
-/// button.
 fn choose_harness(state: &mut State, pr: &PR, key: &str, tx: &mut Tx) {
     ask_harness(state, pr, format!("{key}.new"), tx);
 }
@@ -513,8 +484,6 @@ fn ask_harness(state: &mut State, pr: &PR, beside: String, tx: &mut Tx) {
     );
 }
 
-/// Starts a session in a new worktree of the pull request `id`'s branch, asking which harness
-/// beside the control `beside` when `choose` or when the user never picked one.
 pub(crate) fn start_session(state: &mut State, id: &str, beside: &str, choose: bool, tx: &mut Tx) {
     let Some(pr) = (state.facts.pull_requests.prs.iter())
         .find(|pr| pr.id == id)
@@ -529,14 +498,11 @@ pub(crate) fn start_session(state: &mut State, id: &str, beside: &str, choose: b
     }
 }
 
-/// Opens the pull request `id` at `url`, which clears its new changes.
 pub(crate) fn open(state: &mut State, id: &str, url: &str, tx: &mut Tx) {
     visit(state, id);
     open_url(state, url, tx);
 }
 
-/// What changed on a pull request at a glance: new commits or comments since the user's last
-/// visit, the user's approval, and how its CI went.
 fn marks(pr: &PR, key: &str, t: &Tokens) -> Vec<El> {
     let mut marks = Vec::new();
     if pr.has_new_changes {
@@ -602,7 +568,6 @@ fn marks(pr: &PR, key: &str, t: &Tokens) -> Vec<El> {
     marks
 }
 
-/// Tells the daemon the user looked at the pull request, which clears its new changes.
 fn visit(state: &mut State, pr: &str) {
     let _ = state.daemon.send(&PRVisitedMessage {
         id: pr.to_owned(),
@@ -631,7 +596,6 @@ fn fold_repo(state: &mut State, repo: &str) {
     }
 }
 
-/// What the pull requests card reads, as one number that changes when the card may.
 pub(crate) fn reads(state: &State) -> u64 {
     let tracked = &state.window.pull_requests;
     let mut acts: Vec<(Act, String, Option<u64>)> = tracked
@@ -666,8 +630,6 @@ pub(crate) fn reads(state: &State) -> u64 {
     std::hash::Hasher::finish(&hasher)
 }
 
-/// Home's Pull Requests card: the user's own pull requests, then the review requests by
-/// repository, each repository folding away or muted from its header.
 pub(crate) fn home_card(state: &State, t: &Tokens) -> El {
     memo("home.prs", (reads(state), *t), || pr_card(state, t))
 }
@@ -758,8 +720,6 @@ fn pr_card(state: &State, t: &Tokens) -> El {
     card.build(t)
 }
 
-/// The card's refresh button: dots while the poll the user asked for runs, an error mark whose
-/// help says why it failed.
 fn refresh_button(refresh: &Refresh, idle_help: String, t: &Tokens) -> El {
     let (glyph, ink, help) = match refresh {
         Refresh::Idle => (&icon::REFRESH, t.text_dimmed, idle_help),
@@ -785,8 +745,6 @@ fn refresh_button(refresh: &Refresh, idle_help: String, t: &Tokens) -> El {
     .into()
 }
 
-/// The notice above Home's cards while GitHub holds the daemon's polls back, counting down to
-/// when they resume.
 pub(crate) fn rate_limit_notice(state: &State, t: &Tokens) -> Option<Block> {
     let left_ms = rate_limit_left_ms(&state.facts, state.window.now_ms)?;
     let (minutes, seconds) = (left_ms / 60_000, left_ms % 60_000 / 1000);
@@ -806,7 +764,6 @@ pub(crate) fn rate_limit_left_ms(facts: &Facts, now_ms: i64) -> Option<i64> {
     (left > 0).then_some(left)
 }
 
-/// The next moment the rate limit's countdown shows another second, or ends.
 pub(crate) fn next_change(facts: &Facts, now_ms: i64) -> Option<i64> {
     let left = rate_limit_left_ms(facts, now_ms)?;
     Some(now_ms + left % 1000 + 1)
@@ -886,7 +843,6 @@ fn open_url(state: &mut State, url: &str, tx: &mut Tx) {
     }
 }
 
-/// The yes the user gives before a merge, over the window.
 impl PullRequests {
     pub(crate) fn is_merging(&self) -> bool {
         self.merging.is_some()

@@ -7,26 +7,22 @@ use attn_ui::colors::TerminalColors;
 
 use super::{Terminals, base64_decode, clamp, themed};
 
-/// What the daemon made of a terminal's screen for this window to draw small.
 pub(super) enum Snapshot {
     Asked,
     Shown(Box<Grid>),
     Refused,
 }
 
-/// The mark a terminal's miniature carries, apart from its tile's.
 pub(crate) fn miniature_mark(runtime_id: &str) -> u32 {
     super::mark(&format!("miniature.{runtime_id}"))
 }
 
 impl Terminals {
-    /// Forgets the snapshots the daemon answered with, so the next `ask_snapshots` asks anew.
     pub(crate) fn forget_snapshots(&mut self) {
         self.snapshots
             .retain(|_, snapshot| matches!(snapshot, Snapshot::Asked));
     }
 
-    /// Forgets the snapshots of the terminals that went.
     pub(crate) fn follow_snapshots(&mut self, facts: &Facts) {
         if self.snapshots.is_empty() {
             return;
@@ -35,8 +31,6 @@ impl Terminals {
             .retain(|id, _| crate::desktop::held_terminals(facts).any(|held| held.runtime == id));
     }
 
-    /// Asks the daemon each of `ids` runs on for its screen, for each this window does not
-    /// draw live.
     pub(crate) fn ask_snapshots<'a>(&mut self, ids: impl Iterator<Item = &'a str>, facts: &Facts) {
         for id in ids.filter(|id| !id.is_empty()) {
             let route = self.links.to(super::rides_runtime(facts, id));
@@ -64,12 +58,10 @@ impl Terminals {
             .map_or(Snapshot::Refused, |grid| Snapshot::Shown(Box::new(grid)));
     }
 
-    /// Whether the window has a picture of terminal `id` to draw small.
     pub(crate) fn pictured(&self, id: &str) -> bool {
         self.picture(id).is_some()
     }
 
-    /// The picture of each of `ids` that has one, by the mark of its miniature.
     pub(crate) fn miniatures<'a>(
         &'a self,
         ids: &'a [String],
@@ -97,7 +89,6 @@ impl Terminals {
     }
 }
 
-/// The screen the daemon's replay draws; None when it has none to draw.
 fn replayed(result: &GetScreenSnapshotResultMessage, theme: &TerminalColors) -> Option<Grid> {
     let replay = result
         .screen_snapshot

@@ -8,9 +8,6 @@ use crate::sidebar::model::{self, AgentRow, Line, TileRow};
 use crate::sidebar::queue::{self, Bands};
 use crate::{Action, State};
 
-/// What the agents face lists for `query`, in its standing order: the chief and the crew,
-/// then the turns, the other agents with the automation runs, the snoozed agents, and the
-/// tiles. A query only drops rows; a divider parts the crew from the rest when both show.
 pub(crate) fn rows(state: &State, query: &str) -> Vec<Row> {
     let facts = &state.facts;
     let now_ms = state.window.now_ms;
@@ -100,8 +97,6 @@ pub(crate) fn rows(state: &State, query: &str) -> Vec<Row> {
     rows
 }
 
-/// The chief's session, or the Chief between sessions, then each crew member by key: its
-/// sessions, or the member between sessions.
 fn anchored(state: &State, bands: &Bands<'_>, list: &mut List<'_>) {
     let chief = crate::chief::view(state);
     if let Some(row) = &bands.chief {
@@ -146,9 +141,6 @@ fn anchored(state: &State, bands: &Bands<'_>, list: &mut List<'_>) {
     }
 }
 
-/// The automation runs as the queue bar's runs peek lists them:
-/// each automation's name and counts, then its current runs and their delegates, the one ⌘⇧J
-/// opens tagged with its keys.
 pub(crate) fn run_rows(state: &State) -> Vec<Row> {
     let groups = crate::automations::runs::on_desktops(&state.facts, state.window.now_ms);
     let next = crate::automations::runs::oldest_owed(&state.facts, state.window.now_ms)
@@ -271,8 +263,6 @@ impl List<'_> {
         });
     }
 
-    /// A member between sessions, which a pick starts; `chief` says whether the Chief still
-    /// needs its setup, and `desk` names the desktop a crew member starts on.
     fn member(&mut self, member: &str, name: &str, chief: Option<bool>, desk: Option<String>) {
         let words = if chief.is_some() { "chief" } else { "" };
         if !self.matches(&[member, name, words]) {
@@ -345,7 +335,6 @@ fn status(session: &Session, snoozed: bool, offline: bool) -> Status {
     }
 }
 
-/// The keys of a desktop's slot, or `·` for a desktop without one.
 fn slot(state: &State, shortcut_slot: Option<i64>) -> String {
     shortcut_slot
         .and_then(Action::desktop_select)

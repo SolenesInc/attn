@@ -1,8 +1,3 @@
-//! Delegation routing as every surface shows it: where an agent's delegations go (here, auto, a
-//! machine or a group of machines), the choices there are, and where a routing was set. It shows
-//! only while the feature and the repository resolver it needs are on, on a home with more than
-//! one machine.
-
 use attn_client::Facts;
 use attn_protocol::Session;
 
@@ -19,8 +14,6 @@ pub(crate) fn shown(facts: &Facts) -> bool {
         && !facts.outposts.is_empty()
 }
 
-/// One routing a person can choose: what the daemon is sent, the name it shows, and what it
-/// sends delegations to.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Choice {
     pub(crate) routing: String,
@@ -42,8 +35,6 @@ fn home_name(facts: &Facts) -> String {
         .unwrap_or_else(|| HOME.to_owned())
 }
 
-/// Every group of the home's machines, each named as first written, with its machines' names
-/// in the order the choices list them.
 fn groups(facts: &Facts) -> Vec<(String, Vec<String>)> {
     let machines = std::iter::once((home_name(facts), &facts.home_groups)).chain(
         facts
@@ -67,7 +58,6 @@ fn groups(facts: &Facts) -> Vec<(String, Vec<String>)> {
     groups
 }
 
-/// The routings to choose from: here, auto, the home's machine, each outpost, then each group.
 pub(crate) fn choices(facts: &Facts) -> Vec<Choice> {
     let mut choices = vec![
         Choice {
@@ -106,12 +96,10 @@ pub(crate) fn choices(facts: &Facts) -> Vec<Choice> {
     choices
 }
 
-/// The choice `routing` names, by its name or a machine's id.
 pub(crate) fn choice_of<'a>(choices: &'a [Choice], routing: &str) -> Option<&'a Choice> {
     choices.iter().find(|c| c.names(routing))
 }
 
-/// `routing` as the choices name it: a machine by its name rather than its id.
 pub(crate) fn named(facts: &Facts, routing: &str) -> String {
     choice_of(&choices(facts), routing).map_or_else(|| routing.to_owned(), |c| c.routing.clone())
 }
@@ -120,7 +108,6 @@ pub(crate) fn same(a: &str, b: &str) -> bool {
     a.trim().eq_ignore_ascii_case(b.trim())
 }
 
-/// Where new delegations go when neither a call nor its chain names a routing.
 pub(crate) fn global(facts: &Facts) -> String {
     facts
         .settings
@@ -131,7 +118,6 @@ pub(crate) fn global(facts: &Facts) -> String {
         .to_owned()
 }
 
-/// Where a routing an agent follows was set.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Source {
     Own,
@@ -149,7 +135,6 @@ impl Source {
     }
 }
 
-/// The routing `session`'s delegations follow, named as the choices name it, and where it was set.
 pub(crate) fn effective(session: &Session, facts: &Facts) -> (String, Source) {
     match &session.delegates_to {
         Some(to) if to.set_on == session.id => (named(facts, &to.routing), Source::Own),
@@ -161,7 +146,6 @@ pub(crate) fn effective(session: &Session, facts: &Facts) -> (String, Source) {
     }
 }
 
-/// The routing `session` would follow without its own: the one set above it, or the global one.
 pub(crate) fn without_own(session: &Session, facts: &Facts) -> (String, Source) {
     let own = session
         .delegates_to
@@ -186,7 +170,6 @@ fn display_name(session: &Session, facts: &Facts) -> String {
     crate::sidebar::display_name(session, &facts.harnesses)
 }
 
-/// The name of agent `id`, live or closed above `session`.
 fn agent_name(id: &str, session: &Session, facts: &Facts) -> String {
     if let Some(live) = facts.sessions.iter().find(|s| s.id == id) {
         return display_name(live, facts);
@@ -201,8 +184,6 @@ fn agent_name(id: &str, session: &Session, facts: &Facts) -> String {
         .unwrap_or_else(|| "an agent above it".to_owned())
 }
 
-/// The live agents that set a routing of their own other than the global one, each by its name
-/// with the routing it set.
 pub(crate) fn elsewhere(facts: &Facts) -> Vec<(String, String)> {
     let global = global(facts);
     let mut routed: Vec<(String, String)> = facts

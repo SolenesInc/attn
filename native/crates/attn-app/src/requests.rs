@@ -8,7 +8,6 @@ use crate::State;
 
 pub(crate) type Then<S = State> = Box<dyn FnOnce(&mut S, Answer, &mut Tx)>;
 
-/// The daemon's reply to a request, or why there is none.
 pub(crate) enum Answer {
     Reply(Reply),
     NotSent,
@@ -16,7 +15,6 @@ pub(crate) enum Answer {
 }
 
 impl Answer {
-    /// The reply as the protocol type its event names; nothing when the request went unanswered.
     pub(crate) fn parse<T: serde::de::DeserializeOwned>(&self) -> Option<T> {
         match self {
             Answer::Reply(reply) => reply.parse(),
@@ -24,8 +22,6 @@ impl Answer {
         }
     }
 
-    /// The reply when the daemon did what the request asked, or why it did not: the `error` of a
-    /// reply whose `success` is false, a send that never left, or a connection that ended first.
     pub(crate) fn outcome(self) -> Result<Reply, String> {
         match self {
             Answer::Reply(reply) if reply.body["success"] == true => Ok(reply),
@@ -39,9 +35,6 @@ impl Answer {
     }
 }
 
-/// How the window names a refused command in its notice: `Prefixed("Could not close that tile")`
-/// shows "Could not close that tile: <reason>", `Bare` the reason alone, and `Quiet` nothing, for
-/// a command whose refusal is not worth showing.
 #[derive(Clone, Copy)]
 pub(crate) enum Refused {
     Prefixed(&'static str),
@@ -59,11 +52,6 @@ impl Refused {
     }
 }
 
-/// The link's reply sink for a window that `deliver` hands updates: each reply joins the window's
-/// inbox in the update queue, behind the facts the link heard before it, so what waits for the
-/// reply sees those facts. A machines reading is taken at once, by this window or the tile window
-/// that asked, and draws only when it changed what that window shows, so the readings asked for
-/// every few seconds draw nothing while they repeat.
 pub fn reply_sink(deliver: impl Fn(crate::UpdateIf) + Send + Sync + 'static) -> ReplySink {
     Box::new(move |reply| {
         deliver(Box::new(move |state, tx| {
@@ -80,8 +68,6 @@ pub fn reply_sink(deliver: impl Fn(crate::UpdateIf) + Send + Sync + 'static) -> 
     })
 }
 
-/// A window's requests that wait for the daemon's answer, by request id: the main and tile
-/// windows', or Quick Capture's, whose state is `S`.
 pub struct Requests<S = State> {
     pub(crate) inbox: Vec<Reply>,
     waiting: HashMap<String, Waiting<S>>,
@@ -98,8 +84,6 @@ impl<S> Default for Requests<S> {
     }
 }
 
-/// A request waiting for its answer, with the command it sent, so a `command_error` that names
-/// only the command answers the oldest one.
 struct Waiting<S> {
     command: serde_json::Value,
     sent: u64,
@@ -108,7 +92,6 @@ struct Waiting<S> {
 }
 
 impl<S> Requests<S> {
-    /// Waits for the answer to `command`, sent under `id` on link `on`.
     pub(crate) fn wait(
         &mut self,
         id: String,
@@ -126,10 +109,6 @@ impl<S> Requests<S> {
         self.waiting.insert(id, waiting);
     }
 
-    /// What waits for `reply`: the request it names, or for a `command_error`, the oldest
-    /// request with its command. A terminal's refusal of input or a resize, a `command_error`
-    /// that names the terminal, answers none: the daemon answers a probed input with its probe
-    /// result after the refusal.
     pub(crate) fn answered_by(&mut self, reply: &Reply) -> Option<Then<S>> {
         if reply.event == "command_error" && reply.body["terminal_id"].is_string() {
             return None;
@@ -142,7 +121,6 @@ impl<S> Requests<S> {
         id.and_then(|id| self.waiting.remove(&id)).map(|w| w.then)
     }
 
-    /// Every request still waiting on link `on`, which that link, ended, will never answer.
     pub(crate) fn unanswerable(&mut self, on: attn_client::Reach) -> Vec<Then<S>> {
         let ids: Vec<String> = self
             .waiting
@@ -158,9 +136,6 @@ impl<S> Requests<S> {
 }
 
 impl State {
-    /// Sends the command `build` makes with a fresh request id, and runs `then` on the window
-    /// with the reply that names it. A request the link cannot send is answered with nothing
-    /// at once, and one the connection drops when the connection ends.
     pub(crate) fn ask<M: Serialize>(
         &mut self,
         build: impl FnOnce(String) -> M,
@@ -172,8 +147,6 @@ impl State {
         self.ask_as(id, &command, then, tx);
     }
 
-    /// As `ask`, for a command the daemon on the app's port runs itself: it is sent also while
-    /// that daemon cannot reach its home and answers the app alone.
     pub(crate) fn ask_here<M: Serialize>(
         &mut self,
         build: impl FnOnce(String) -> M,
@@ -190,14 +163,10 @@ impl State {
         }
     }
 
-    /// An id no other request has carried, from any window or run of the app, since the daemon
-    /// keeps the ids it has answered.
     pub(crate) fn next_request_id(&self) -> String {
         format!("native-{}", uuid::Uuid::new_v4())
     }
 
-    /// Sends `command`, whose answer names `id`, and runs `then` with that answer: whether it
-    /// left for the daemon.
     pub(crate) fn ask_as(
         &mut self,
         id: String,
@@ -208,8 +177,6 @@ impl State {
         self.ask_on(attn_client::Reach::Home, id, command, then, tx)
     }
 
-    /// As `ask_as`, on link `on`: this machine's own daemon answers for the terminals that run
-    /// here.
     pub(crate) fn ask_on(
         &mut self,
         on: attn_client::Reach,
@@ -239,9 +206,6 @@ impl State {
         }
     }
 
-    /// Sends the command `build` makes and runs `done` with the daemon's reply when it did what
-    /// was asked. A refusal, a failed send or an unanswered request shows in the window's notice,
-    /// worded as `refused` says.
     pub(crate) fn act<M: Serialize>(
         &mut self,
         build: impl FnOnce(String) -> M,
@@ -254,7 +218,6 @@ impl State {
         self.act_as(id, &command, refused, done, tx);
     }
 
-    /// As `act`, for a command whose answer names `id`.
     pub(crate) fn act_as(
         &mut self,
         id: String,
@@ -266,7 +229,6 @@ impl State {
         self.act_on(attn_client::Reach::Home, id, command, refused, done, tx);
     }
 
-    /// As `act_as`, on link `on`.
     pub(crate) fn act_on(
         &mut self,
         on: attn_client::Reach,
@@ -294,16 +256,11 @@ impl State {
 }
 
 impl<S> Requests<S> {
-    /// Whether a request whose command `asks` is true of still waits for its answer.
     pub(crate) fn waits_for(&self, asks: impl Fn(&serde_json::Value) -> bool) -> bool {
         self.waiting.values().any(|w| asks(&w.command))
     }
 }
 
-/// Runs the answer of each reply that came in. A `command_error` answers the oldest request
-/// waiting with its command, and shows in the window's notice when none waits. The main window
-/// hands the replies it has no use for to its tile windows, whose requests the daemon answers on
-/// the main window's link. Returns whether any reply was answered or shown.
 pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
     let replies = std::mem::take(&mut state.requests.inbox);
     let mut answered = false;
@@ -362,8 +319,6 @@ fn oldest_waiting<S>(requests: &Requests<S>, cmd: &str) -> Option<String> {
         .map(|(id, _)| id.clone())
 }
 
-/// What the window says about a `command_error` no request waits for; nothing for a command
-/// whose refusal is only logged.
 fn unasked_refusal(reply: &Reply) -> Option<String> {
     if reply.event != "command_error" {
         return None;
@@ -385,15 +340,12 @@ fn unasked_refusal(reply: &Reply) -> Option<String> {
     }
 }
 
-/// A connection that ends takes its requests' replies with it: each request is answered with
-/// nothing.
 pub(crate) fn forget(state: &mut State, on: attn_client::Reach, tx: &mut Tx) {
     for then in state.requests.unanswerable(on) {
         then(state, Answer::Dropped, tx);
     }
 }
 
-/// Replies the main window handed this tile window, answered on its next frame.
 pub(crate) fn receive(state: &mut State, replies: Vec<Reply>) {
     state.requests.inbox.extend(replies);
 }

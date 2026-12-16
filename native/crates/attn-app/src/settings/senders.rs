@@ -1,6 +1,3 @@
-//! Settings → Paired senders: the programs paired to send as this profile, each with when it
-//! paired and last sent, and Remove.
-
 use attn_protocol::{PairedSender, SenderUnpairMessage, SendersGetMessage};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, List, Notice, Prose, Section, Status};
@@ -11,7 +8,6 @@ use super::autosave::Cause;
 use crate::State;
 use crate::sidebar::queue::epoch_ms;
 
-/// Why the last Remove failed.
 #[derive(Default)]
 pub(crate) struct Senders {
     error: Option<String>,
@@ -25,8 +21,6 @@ fn read(state: &mut State) {
     let _ = state.daemon.send(&SendersGetMessage::new());
 }
 
-/// Reads the senders when the page comes into view, starting without the error it last
-/// showed.
 pub(super) fn arrive(state: &mut State) {
     if shown(state) {
         state.window.settings.senders.error = None;
@@ -34,7 +28,6 @@ pub(super) fn arrive(state: &mut State) {
     }
 }
 
-/// Unpairs a sender, once however often it is pressed before the daemon answers.
 fn remove(state: &mut State, id: &str, tx: &mut Tx) {
     state.window.settings.senders.error = None;
     if state

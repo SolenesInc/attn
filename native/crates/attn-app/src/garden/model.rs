@@ -3,8 +3,6 @@ use std::sync::Arc;
 
 use attn_protocol::{Seed, SeedCheck, SeedCheckTally, SeedWaitView, Session};
 
-/// The garden's seeds by id, with each plot's children, each seed's inbound relations and how
-/// many open seeds block it. A plot whose crown the push left out leaves its children as roots.
 #[derive(Default)]
 pub(crate) struct Index {
     pub(crate) by_id: HashMap<String, Arc<Seed>>,
@@ -152,8 +150,6 @@ impl Index {
         rows
     }
 
-    /// The trail from the root to `id` through each seed's plot, as far up as the garden
-    /// holds; a cycle stops it.
     pub(crate) fn path_to(&self, id: &str) -> Vec<String> {
         let mut path = Vec::new();
         let mut seen = HashSet::new();
@@ -172,7 +168,6 @@ impl Index {
     }
 }
 
-/// The word a row shows beside its title for where the seed stands, and its tone.
 pub(crate) fn signal(seed: &Seed, blockers: usize) -> Option<(String, &'static str)> {
     if blockers > 0 {
         return Some((format!("blocked by {blockers}"), "blocked"));
@@ -205,7 +200,6 @@ pub(crate) fn progress_words(seed: &Seed) -> String {
     parts.join(" · ")
 }
 
-/// The sessions' names by id, as a seed's tender and log name a session.
 pub(crate) type SessionNames = HashMap<String, String>;
 
 pub(crate) fn session_names(
@@ -223,7 +217,6 @@ pub(crate) fn session_names(
         .collect()
 }
 
-/// Who `reference` names: a live session by its current name, else the name the daemon gave.
 pub(crate) fn who_name(reference: &str, name: &str, names: &SessionNames) -> String {
     let live = reference
         .strip_prefix("session:")
@@ -246,7 +239,6 @@ pub(crate) fn tender_of(seed: &Seed, names: &SessionNames) -> String {
         .unwrap_or_default()
 }
 
-/// The seed's checks by state, or its plot's: none when it has no check.
 pub(crate) fn check_tally(seed: &Seed) -> Option<SeedCheckTally> {
     if let Some(progress) = &seed.plot_progress {
         return progress.checks.clone();
@@ -254,7 +246,6 @@ pub(crate) fn check_tally(seed: &Seed) -> Option<SeedCheckTally> {
     tally_of(seed.checks.iter().flatten())
 }
 
-/// The checks that are not removed, by state: none when every check is removed.
 pub(crate) fn tally_of<'a>(
     checks: impl IntoIterator<Item = &'a SeedCheck>,
 ) -> Option<SeedCheckTally> {
@@ -304,7 +295,6 @@ pub(crate) fn tally_words(tally: &SeedCheckTally) -> String {
     parts.join(" · ")
 }
 
-/// `owner/repo#n` and `#n` from a pull request id `host:owner/repo#n`.
 pub(crate) fn pull_request_ref(id: &str) -> (String, String) {
     let pull_request = id.split_once(':').map_or(id, |(_, rest)| rest).to_owned();
     let number = pull_request
@@ -313,9 +303,6 @@ pub(crate) fn pull_request_ref(id: &str) -> (String, String) {
     (pull_request, number)
 }
 
-/// What a seed's open wait waits on, as its marker shows it: the note, each watched pull
-/// request by its number and the word for where it stands, each seed whose closing ends it,
-/// when its deadline comes, why the agent cannot resume, and why a wake could not reach it now.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Wait {
     pub(crate) note: String,
@@ -326,8 +313,6 @@ pub(crate) struct Wait {
     pub(crate) at_risk: String,
 }
 
-/// A pull request a waiting seed watches: its number, the word for where it stands, and its
-/// name with the repository.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct WatchedPullRequest {
     pub(crate) number: String,
@@ -335,7 +320,6 @@ pub(crate) struct WatchedPullRequest {
     pub(crate) title: String,
 }
 
-/// The seed's wait while it is open; an ended wait is not a waiting seed.
 pub(crate) fn open_wait(seed: &Seed) -> Option<&SeedWaitView> {
     seed.wait.as_ref().filter(|wait| wait.ended.is_none())
 }
@@ -379,7 +363,6 @@ pub(crate) fn wait_of(seed: &Seed, now_ms: i64) -> Option<Wait> {
 }
 
 impl Wait {
-    /// The marker's one word, and whether the agent cannot resume or a wake could not reach it.
     pub(crate) fn word(&self) -> &'static str {
         if !self.resume_blocked.is_empty() {
             "waiting · resume blocked"
@@ -390,7 +373,6 @@ impl Wait {
         }
     }
 
-    /// Whether the wait needs the user: its resume is blocked or its wake is at risk.
     pub(crate) fn troubled(&self) -> bool {
         !self.resume_blocked.is_empty() || !self.at_risk.is_empty()
     }
@@ -404,15 +386,12 @@ impl Wait {
             .then(|| format!("resume blocked: {}", self.resume_blocked))
     }
 
-    /// What keeps the wake from the agent: a blocked resume, or else a wake at risk.
     pub(crate) fn trouble_words(&self) -> Option<String> {
         self.blocked_words().or_else(|| {
             (!self.at_risk.is_empty()).then(|| format!("wake at risk: {}", self.at_risk))
         })
     }
 
-    /// What the seed waits on in a few words: a blocked resume, the pull requests and seeds
-    /// whose closing ends it, the note's first line, or else its deadline.
     pub(crate) fn waits(&self) -> String {
         if !self.resume_blocked.is_empty() {
             return "resume blocked".into();
@@ -433,7 +412,6 @@ impl Wait {
         self.deadline_words().unwrap_or_default()
     }
 
-    /// Everything the marker stands for, one line each, for its tooltip.
     pub(crate) fn details(&self) -> String {
         (!self.note.is_empty())
             .then(|| self.note.clone())
@@ -447,7 +425,6 @@ impl Wait {
     }
 }
 
-/// What an armed seed waits on: the whole sentence, and the word a row has room for.
 pub(crate) fn harvest_when(seed: &Seed) -> Option<(String, String)> {
     let id = seed.harvest_when.as_ref()?.pull_request.trim();
     if id.is_empty() {
@@ -460,12 +437,10 @@ pub(crate) fn harvest_when(seed: &Seed) -> Option<(String, String)> {
     ))
 }
 
-/// How long ago `iso` was, as a row says it.
 pub(crate) fn ago(iso: &str, now_ms: i64) -> String {
     crate::sidebar::queue::epoch_ms(iso).map_or_else(String::new, |at| ago_ms(at, now_ms))
 }
 
-/// How long ago the instant `at`, in milliseconds since 1970, was, as a row says it.
 pub(crate) fn ago_ms(at: i64, now_ms: i64) -> String {
     let seconds = ((now_ms - at) as f64 / 1000.0).round() as i64;
     if seconds < 60 {
@@ -479,7 +454,6 @@ pub(crate) fn ago_ms(at: i64, now_ms: i64) -> String {
     }
 }
 
-/// How long ago `iso` was, as a compact row or card says it: now, 5m, 3h, 2d.
 pub(crate) fn short_age(iso: &str, now_ms: i64) -> String {
     let Some(at) = crate::sidebar::queue::epoch_ms(iso) else {
         return String::new();
@@ -496,7 +470,6 @@ pub(crate) fn short_age(iso: &str, now_ms: i64) -> String {
     }
 }
 
-/// Whether the profile `profile` has a Chief to send seeds to.
 pub(crate) fn has_chief(sessions: &[Session], profile: &str) -> bool {
     sessions
         .iter()

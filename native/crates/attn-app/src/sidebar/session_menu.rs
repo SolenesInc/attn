@@ -15,7 +15,6 @@ use crate::sidebar::queue::epoch_ms;
 pub const MENU: &str = "session.menu";
 const HOUR_MS: i64 = 60 * 60 * 1_000;
 
-/// An open actions menu: whose, and the button it opened under.
 pub struct Menu {
     pub session: String,
     pub name: String,
@@ -65,7 +64,6 @@ pub(crate) fn open(
     });
 }
 
-/// Closes the menu once its agent is gone.
 pub(crate) fn follow(state: &mut State) {
     let gone = state
         .window
@@ -77,7 +75,6 @@ pub(crate) fn follow(state: &mut State) {
     }
 }
 
-/// The Chief whose slot shows `session`.
 fn chief_session(state: &State, session: &str) -> Option<crate::chief::View> {
     crate::chief::view(state).filter(|c| {
         c.session.as_deref() == Some(session) || member_of(state, session) == Some(c.key.clone())
@@ -158,8 +155,6 @@ pub(crate) fn reload_session(state: &mut State, session: &str, tx: &mut Tx) {
     );
 }
 
-/// Ends the agent's session: a crew member is
-/// protected and only says so, and the queue moves on from an agent on screen.
 fn close(state: &mut State, tx: &mut Tx) {
     let Some(session) = target(state) else {
         return;

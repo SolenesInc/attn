@@ -1,5 +1,3 @@
-//! The seeds an ask names by id or slug, which the sheet turns into links that open them.
-
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -12,16 +10,12 @@ use crate::markdown::ids;
 use crate::requests::Answer;
 use crate::terminal::{Known, Subject};
 
-/// What the daemon says the shown ask names, as of the garden it was asked under; none when
-/// the question never reached the daemon, so the next follow asks again.
 pub(crate) struct Mentions {
     ask: String,
     garden: Option<Arc<Garden>>,
     names: Vec<AskSeedMention>,
 }
 
-/// Asks the daemon which seeds `shown` names when the sheet moves to it or the garden changes,
-/// keeping the links it shows until the answer arrives.
 pub(crate) fn follow(state: &mut State, shown: Option<&str>, tx: &mut Tx) {
     let Some(ask) = shown else {
         return;
@@ -81,7 +75,6 @@ fn asked_under(mentions: &Mentions, garden: &Arc<Garden>) -> bool {
         .is_some_and(|g| Arc::ptr_eq(g, garden))
 }
 
-/// The seeds the sheet links in `ask`.
 pub(crate) fn of<'a>(state: &'a State, ask: &str) -> &'a [AskSeedMention] {
     state
         .window
@@ -92,9 +85,6 @@ pub(crate) fn of<'a>(state: &'a State, ask: &str) -> &'a [AskSeedMention] {
         .map_or(&[], |m| m.names.as_slice())
 }
 
-/// The links in a run of an ask's prose, as `Markdown::text_links` takes them, to the seeds of
-/// `names` and the sessions of `ids`: the run's text outside code and links, so a seed named
-/// inside a URL leaves the URL one link.
 pub(crate) fn links(
     run: &str,
     names: &[AskSeedMention],
@@ -118,8 +108,6 @@ pub(crate) fn links(
     hrefs.collect()
 }
 
-/// Where `text` names a seed: a name the daemon resolved, standing on its own, the longest
-/// name first where two start at the same place.
 pub(crate) fn found<'a>(text: &str, names: &'a [AskSeedMention]) -> Vec<(Range<usize>, &'a str)> {
     let mut longest: Vec<&AskSeedMention> = names.iter().filter(|m| !m.text.is_empty()).collect();
     longest.sort_by_key(|m| std::cmp::Reverse(m.text.len()));

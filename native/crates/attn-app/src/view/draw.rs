@@ -1,5 +1,3 @@
-//! Each part's draw function. A draw function reads its part and its doors, and nothing else.
-
 use attn_protocol::{ViewCommandCall, ViewPart, ViewPartEach, ViewProblem, ViewTemplatePiece};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
@@ -18,7 +16,6 @@ use super::commands::{Commands, Phase};
 use super::values::Scope;
 use super::{Doors, not_yet, parts};
 
-/// The problem a part has, in its place.
 pub(crate) fn problem(key: &str, problem: &ViewProblem, t: &Tokens) -> Block {
     Notice::error(
         format!("{key}.problem"),
@@ -34,7 +31,6 @@ pub(crate) fn notice(key: &str, said: &str, t: &Tokens) -> Block {
     Notice::warn(format!("{key}.notice"), said.to_owned()).build(t)
 }
 
-/// A heading the view wrote: its level, one for `#`, and its words.
 #[derive(Clone)]
 pub(crate) struct Heading {
     pub(crate) level: usize,
@@ -49,23 +45,18 @@ fn heading(line: &str) -> Option<Heading> {
     })
 }
 
-/// `text` without its last line, and that line's heading, when the last line is a heading.
 pub(crate) fn last_heading(text: &str) -> Option<(String, Heading)> {
     let trimmed = text.trim_end();
     let (above, last) = trimmed.rsplit_once('\n').unwrap_or(("", trimmed));
     heading(last).map(|heading| (above.to_owned(), heading))
 }
 
-/// An item of a `foldable` each that opens with a heading: the heading, the key the item's fold
-/// is kept under, and the item's blocks with the heading taken out of its first prose.
 pub(crate) struct Folding {
     pub(crate) heading: Heading,
     pub(crate) key: String,
     pub(crate) blocks: Vec<ViewPart>,
 }
 
-/// The fold of the item of `each`, keyed `each_key`, whose values are `scope` and whose row is
-/// `row`: keyed by its row, so it stays with the item when the items change order.
 pub(crate) fn folding(
     each: &ViewPartEach,
     each_key: &str,
@@ -104,8 +95,6 @@ pub(crate) fn folding(
     })
 }
 
-/// The head `heading` draws as above what it heads: a section's up to level two, a group's
-/// below that.
 fn head(key: &str, heading: &Heading, t: &Tokens) -> GroupHead {
     let head = GroupHead::new(key.to_owned(), heading.words.clone());
     match heading.level {
@@ -114,7 +103,6 @@ fn head(key: &str, heading: &Heading, t: &Tokens) -> GroupHead {
     }
 }
 
-/// Markdown `text`, read as the view's document reads it.
 pub(crate) fn prose(text: &str, doors: &Doors<'_>) -> Block {
     Block::custom(doors.room.key.clone(), reading(text, doors))
 }
@@ -122,8 +110,6 @@ pub(crate) fn prose(text: &str, doors: &Doors<'_>) -> Block {
 /// The side of a picture drawn as a heading's mark, as Home draws attn's logo.
 const MARK_SIDE: f32 = 64.0;
 
-/// The picture `file` as the mark of the heading that opens `text`, beside it and what
-/// follows it.
 pub(crate) fn marked(label: &str, file: &str, text: &str, doors: &Doors<'_>) -> Block {
     let room = &doors.room;
     let shown =
@@ -180,7 +166,6 @@ pub(crate) fn markdown(part: &ViewPart, doors: &Doors<'_>) -> Block {
     prose(&text, doors)
 }
 
-/// Whether `file` is a sound, which a view plays rather than shows.
 pub(super) fn sounds(file: &str) -> bool {
     let ext = file.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     matches!(
@@ -197,7 +182,6 @@ fn picture(label: &[ViewTemplatePiece], file: &[ViewTemplatePiece], doors: &Door
     prose(&format!("![{label}]({file})"), doors)
 }
 
-/// A clip's player, which plays it from its file, wherever the view's file is.
 fn audio(label: String, file: &str, doors: &Doors<'_>) -> Block {
     let room = &doors.room;
     let label = match label.trim() {
@@ -238,7 +222,6 @@ pub(crate) fn tasks(part: &ViewPart, doors: &Doors<'_>) -> Block {
     prose(&lines.join("\n"), doors)
 }
 
-/// A question's text field: its key under the question's.
 pub(crate) fn field_key(question: &str) -> String {
     format!("{question}.text")
 }
@@ -343,8 +326,6 @@ fn written(
     area_box(area, FieldState::Ready, t).into()
 }
 
-/// A question-file's button, which chooses the file, and the file the home keeps or the one
-/// still uploading.
 fn chosen_file(name: &str, doors: &Doors<'_>) -> El {
     let (key, t) = (&doors.room.key, doors.room.t);
     let kept = doors.answers.files(name);
@@ -399,7 +380,6 @@ fn chosen_file(name: &str, doors: &Doors<'_>) -> El {
         .children(remove)
 }
 
-/// Escape leaves a view's text field, which keeps what was written.
 fn leave_field(_: &mut crate::State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key != Key::Escape {
         return false;
@@ -408,8 +388,6 @@ fn leave_field(_: &mut crate::State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// Escape leaves a question-text field keeping what was written, and ⌘↩ / Ctrl+↩ sends the
-/// view's answers.
 fn question_field_key(state: &mut crate::State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
         Key::Escape => {
@@ -421,7 +399,6 @@ fn question_field_key(state: &mut crate::State, ev: &KeyEvent, tx: &mut Tx) -> b
     }
 }
 
-/// Send, at the end of a view that asks something, and what the last send did.
 pub(crate) fn sending(key: &str, send_key: Option<&str>, doors: &Doors<'_>) -> Block {
     let t = doors.room.t;
     let sent = doors.answers.sent();
@@ -481,7 +458,6 @@ pub(crate) fn compare(part: &ViewPart, doors: &Doors<'_>) -> Block {
     Block::custom(format!("{}.slot", doors.room.key), pair)
 }
 
-/// Where a part's values come from. A source that is not ready says why in the part's place.
 pub(crate) fn data(part: &ViewPart, doors: &Doors<'_>) -> Block {
     let Some(data) = &part.data else {
         return Block::custom(doors.room.key.clone(), col());
@@ -509,7 +485,6 @@ pub(crate) fn data(part: &ViewPart, doors: &Doors<'_>) -> Block {
 
 const CHECK_MARK: &str = "✓";
 
-/// The tone a state's word reads in.
 fn tone_of(word: &str) -> Tone {
     match word.to_ascii_lowercase().as_str() {
         CHECK_MARK | "ok" | "success" | "passed" | "pass" | "green" | "done" | "merged"
@@ -536,7 +511,6 @@ fn mark(word: &str, t: &Tokens) -> El {
     row().child(shown).role("status").label(word.to_owned())
 }
 
-/// What a row's aside shows: its words, each state word as its mark.
 fn aside(said: &str, t: &Tokens) -> El {
     let mut pieces = Vec::new();
     let mut plain: Vec<&str> = Vec::new();
@@ -597,8 +571,6 @@ fn control_key(key: &str, call: &ViewCommandCall) -> String {
     }
 }
 
-/// A command a part offers, drawn as a button that shows how its last run here stands, and
-/// stays off until its command can run.
 fn control(
     key: &str,
     call: &ViewCommandCall,
@@ -651,8 +623,6 @@ fn control(
     El::from(button).key(key)
 }
 
-/// One of attn's commands whose control draws as a glyph, drawn as an icon button that shows
-/// how its last run here stands; none for a command drawn in words.
 fn icon_control(
     key: &str,
     call: &ViewCommandCall,
@@ -708,7 +678,6 @@ fn controls_of<'a>(
         .map(move |call| control(key, call, (commands, scope), t))
 }
 
-/// `text` in words, its `code` spans set in Mono.
 fn with_code(text: &str, t: &Tokens) -> El {
     let pieces = (text.split('`').enumerate())
         .filter(|(_, piece)| !piece.trim().is_empty())
@@ -722,7 +691,6 @@ fn with_code(text: &str, t: &Tokens) -> El {
         .a11y_value(text.replace('`', ""))
 }
 
-/// What a row's lead shows: an agent's state or a state's mark for a word, the words otherwise.
 fn lead(said: &str, t: &Tokens) -> El {
     let agent = crate::sidebar::model::AgentState::parse(said);
     if agent.wire() == said {
@@ -868,7 +836,6 @@ pub(crate) fn list(part: &ViewPart, doors: &Doors<'_>) -> Block {
     Block::custom(format!("{key}.slot"), shown)
 }
 
-/// The notice of a part whose items come from a file that could not be read.
 fn items_failed(items: &attn_protocol::ViewItems, doors: &Doors<'_>) -> Option<Block> {
     let file = items.file.as_ref()?;
     match doors.values.source("file", file)? {
@@ -936,7 +903,6 @@ pub(crate) fn chart(part: &ViewPart, doors: &Doors<'_>) -> Block {
     Block::custom(format!("{key}.slot"), shown.el(doors.room.t))
 }
 
-/// The doors of the `n`th of a container's items, `item`, with its answers in its row.
 fn item_doors<'a>(item: &'a Value, n: usize, doors: &Doors<'a>) -> Doors<'a> {
     let mut inner = doors.inner(n, doors.values.within(item), None);
     inner.answers = inner.answers.within(super::values::row_id(item, n));
@@ -944,7 +910,6 @@ fn item_doors<'a>(item: &'a Value, n: usize, doors: &Doors<'a>) -> Doors<'a> {
     inner
 }
 
-/// `blocks` drawn once for `item`, as the `n`th of a container's items, its answers in its row.
 fn item(blocks: &[ViewPart], item: &Value, n: usize, doors: &Doors<'_>) -> El {
     let inner = item_doors(item, n, doors);
     Reader::new()
@@ -953,7 +918,6 @@ fn item(blocks: &[ViewPart], item: &Value, n: usize, doors: &Doors<'_>) -> El {
         .key(inner.room.key.clone())
 }
 
-/// The `n`th item of `each`, `value`: under its heading, which folds it, when it has one.
 fn each_item(each: &ViewPartEach, value: &Value, n: usize, doors: &Doors<'_>) -> El {
     let row = super::values::row_id(value, n);
     let inner = item_doors(value, n, doors);
@@ -1073,7 +1037,6 @@ pub(crate) fn one_by_one(part: &ViewPart, doors: &Doors<'_>) -> Block {
     Block::custom(format!("{key}.slot"), card)
 }
 
-/// A line to type into; ↩ runs its command with the text, and the line says how the run went.
 pub(crate) fn entry(part: &ViewPart, doors: &Doors<'_>) -> Block {
     let (key, t) = (&doors.room.key, doors.room.t);
     let Some(entry) = &part.entry else {

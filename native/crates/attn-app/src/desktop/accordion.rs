@@ -1,6 +1,3 @@
-//! The accordion stack: every tile of a stack but the one used last folds to its header's one
-//! line, and the open tile takes the rest of the stack's height.
-
 use attn_client::layout::{self, Column, Direction, Node, Placement};
 use attn_protocol::DesktopSetAccordionMessage;
 use attn_ui::blocks::TileHeader;
@@ -9,13 +6,10 @@ use rune::Tx;
 use crate::State;
 use crate::requests::Refused;
 
-/// Where a folded tile lies: its header's one line, inside the gap around an island tile.
 fn folded_place() -> f32 {
     TileHeader::folded_height() + super::tile_look::ISLAND_GAP
 }
 
-/// The tiles of `rendered` that fold: in each accordion stack, every tile but the one used last
-/// by `focus_order`.
 pub(super) fn folded(rendered: &Node, focus_order: &[String]) -> Vec<String> {
     layout::read_row(rendered)
         .iter()
@@ -27,8 +21,6 @@ pub(super) fn folded(rendered: &Node, focus_order: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Lays each accordion stack of `rendered` out with its `folded` tiles one line tall where they
-/// stand and its open tile in the rest of its height, with no dividers between them.
 pub(super) fn fold(placed: &mut Placement, rendered: &Node, folded: &[String]) {
     for column in layout::read_row(rendered).iter().filter(|c| folds(c)) {
         let rects: Vec<[f32; 4]> = column
@@ -75,8 +67,6 @@ fn stacked(node: &Node) -> bool {
     }
 }
 
-/// Turns the accordion on or off for the active tile's stack; a tile alone in its column says
-/// it is not in a stack.
 pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     if super::shown_alone(state).is_some() {
         return;
@@ -99,7 +89,6 @@ pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     set(state, &desktop_id, &leaf, !stack.accordion, tx);
 }
 
-/// Turns the accordion of `leaf`'s stack on `desktop` on or off.
 pub(super) fn set(state: &mut State, desktop: &str, leaf: &str, on: bool, tx: &mut Tx) {
     let (desktop_id, leaf_id) = (desktop.to_owned(), leaf.to_owned());
     state.act(

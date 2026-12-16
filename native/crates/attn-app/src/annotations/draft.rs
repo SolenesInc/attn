@@ -1,7 +1,3 @@
-//! An agent terminal's draft of annotations as the daemon keeps it: fetched when the terminal
-//! is drawn and on every connection, saved whole at the next generation after each change, and
-//! read again when the daemon holds a newer one.
-
 use attn_client::Connection;
 use attn_protocol::{
     SessionAnnotationsClearMessage, SessionAnnotationsClearResultMessage,
@@ -23,7 +19,6 @@ const NOTE_PAUSE: f64 = 0.4;
 /// How long the panel says the marks went before it closes.
 const SENT_SECONDS: f64 = 2.2;
 
-/// Fetches what each drawn agent terminal is missing: its session's messages, or its draft.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     if state.facts.connection != Connection::Connected {
         return;
@@ -121,8 +116,6 @@ fn fetch_draft(state: &mut State, id: &str, session: &str, tx: &mut Tx) {
     );
 }
 
-/// Saves terminal `id`'s whole draft at the next generation. A daemon that holds a newer one
-/// answers that this one is stale, and the newer one replaces it here.
 pub(crate) fn persist(state: &mut State, id: &str, tx: &mut Tx) {
     let Some(marking) = state.terminals.marking_mut(id) else {
         return;
@@ -151,13 +144,10 @@ pub(crate) fn persist(state: &mut State, id: &str, tx: &mut Tx) {
     );
 }
 
-/// The comment box of terminal `id`'s popup.
 pub(crate) fn comment_field_key(id: &str) -> String {
     format!("terminal.{id}.annotation.field")
 }
 
-/// Whether terminal `id`'s popup is writing a comment, which takes the keyboard back to its
-/// box instead of opening another mark.
 fn holds_writing(state: &mut State, id: &str, tx: &mut Tx) -> bool {
     let writing = state
         .terminals
@@ -182,8 +172,6 @@ fn open_popup(state: &mut State, id: &str, popup: Popup, tx: &mut Tx) {
     }
 }
 
-/// A ⌥-drag in terminal `id` let go at `at` over an agent's message: it is marked, and the
-/// popup opens to label it.
 pub(crate) fn anchored(state: &mut State, id: &str, anchor: &Anchor, at: (f32, f32), tx: &mut Tx) {
     if holds_writing(state, id, tx) {
         return;
@@ -199,7 +187,6 @@ pub(crate) fn anchored(state: &mut State, id: &str, anchor: &Anchor, at: (f32, f
     open_popup(state, id, Popup::new(mark, at, false, ""), tx);
 }
 
-/// A ⌥-click at `at` landed on mark `mark`: its popup opens, writing when it has a comment.
 pub(crate) fn opened(state: &mut State, id: &str, mark: &str, at: (f32, f32), tx: &mut Tx) {
     if holds_writing(state, id, tx) {
         return;
@@ -221,7 +208,6 @@ pub(crate) fn opened(state: &mut State, id: &str, mark: &str, at: (f32, f32), tx
     );
 }
 
-/// A ⌥-drag let go at `at` without marking anything: a notice there says why, for a while.
 pub(crate) fn missed(state: &mut State, id: &str, miss: Miss, at: (f32, f32), tx: &mut Tx) {
     let until = tx.clock() + NOTICE_SECONDS;
     let Some(marking) = state.terminals.marking_mut(id) else {
@@ -241,12 +227,10 @@ pub(crate) fn missed(state: &mut State, id: &str, miss: Miss, at: (f32, f32), tx
     tx.wake_at(until);
 }
 
-/// Takes down each notice whose time is up: true when one went.
 pub(crate) fn expire(state: &mut State, now: f64) -> bool {
     state.terminals.expire_notices(now)
 }
 
-/// Closes terminal `id`'s popup, giving the keyboard back to the terminal.
 fn close(state: &mut State, id: &str, tx: &mut Tx) {
     if let Some(marking) = state.terminals.marking_mut(id) {
         marking.popup = None;
@@ -254,7 +238,6 @@ fn close(state: &mut State, id: &str, tx: &mut Tx) {
     tx.blur();
 }
 
-/// Dismisses terminal `id`'s popup: a mark left without a label or a comment goes with it.
 pub(crate) fn dismiss(state: &mut State, id: &str, tx: &mut Tx) {
     let Some(marking) = state.terminals.marking_mut(id) else {
         return;
@@ -279,8 +262,6 @@ pub(crate) fn dismiss(state: &mut State, id: &str, tx: &mut Tx) {
     close(state, id, tx);
 }
 
-/// A press on a terminal outside the popups dismisses each popup that is not writing, or first
-/// closes its open label list.
 pub(crate) fn pressed_anywhere(state: &mut State, tx: &mut Tx) {
     for id in state.terminals.popups() {
         let Some(popup) = state
@@ -299,8 +280,6 @@ pub(crate) fn pressed_anywhere(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Escape with nothing focused: an open label list closes, or else the keyboard terminal's
-/// popup is dismissed. True when it took the key.
 pub(crate) fn escape(state: &mut State, tx: &mut Tx) -> bool {
     let Some(id) = state.window.keyboard_terminal(&state.facts) else {
         return false;
@@ -321,8 +300,6 @@ pub(crate) fn escape(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// Picks label `label` for the popup's mark, or takes it off when it was the mark's label. A
-/// mark left with nothing goes; one without a comment is done and the popup closes.
 pub(crate) fn pick_label(state: &mut State, id: &str, label: &str, tx: &mut Tx) {
     let Some(marking) = state.terminals.marking_mut(id) else {
         return;
@@ -351,7 +328,6 @@ pub(crate) fn pick_label(state: &mut State, id: &str, label: &str, tx: &mut Tx) 
     }
 }
 
-/// The popup starts writing a comment on its mark.
 pub(crate) fn write(state: &mut State, id: &str, tx: &mut Tx) {
     if let Some(popup) = state
         .terminals
@@ -363,7 +339,6 @@ pub(crate) fn write(state: &mut State, id: &str, tx: &mut Tx) {
     }
 }
 
-/// Keeps the comment written in the popup; a mark left with nothing goes.
 pub(crate) fn save_comment(state: &mut State, id: &str, tx: &mut Tx) {
     let Some(marking) = state.terminals.marking_mut(id) else {
         return;
@@ -382,7 +357,6 @@ pub(crate) fn save_comment(state: &mut State, id: &str, tx: &mut Tx) {
     close(state, id, tx);
 }
 
-/// Takes mark `mark` off terminal `id`, closing its popup.
 pub(crate) fn remove(state: &mut State, id: &str, mark: &str, tx: &mut Tx) {
     let Some(marking) = state.terminals.marking_mut(id) else {
         return;
@@ -395,7 +369,6 @@ pub(crate) fn remove(state: &mut State, id: &str, mark: &str, tx: &mut Tx) {
     persist(state, id, tx);
 }
 
-/// Terminal `id`'s popup was laid out at `size`: true when that moves it.
 pub(crate) fn measured(state: &mut State, id: &str, size: (f32, f32)) -> bool {
     let Some(popup) = state
         .terminals
@@ -407,7 +380,6 @@ pub(crate) fn measured(state: &mut State, id: &str, size: (f32, f32)) -> bool {
     popup.size.replace(size) != Some(size)
 }
 
-/// Terminal `id`'s panel was laid out at `size`: true when that moves it.
 pub(crate) fn panel_measured(state: &mut State, id: &str, size: (f32, f32)) -> bool {
     let Some(marking) = state.terminals.marking_mut(id) else {
         return false;
@@ -415,8 +387,6 @@ pub(crate) fn panel_measured(state: &mut State, id: &str, size: (f32, f32)) -> b
     marking.panel_size.replace(size) != Some(size)
 }
 
-/// A digit with the label list open picks the label it numbers, 0 the tenth. True when it took
-/// the key.
 pub(crate) fn digit(state: &mut State, digit: u32, tx: &mut Tx) -> bool {
     let Some(id) = state.window.keyboard_terminal(&state.facts) else {
         return false;
@@ -440,7 +410,6 @@ pub(crate) fn digit(state: &mut State, digit: u32, tx: &mut Tx) -> bool {
     true
 }
 
-/// Opens or closes the list of every other label.
 pub(crate) fn toggle_picker(state: &mut State, id: &str) {
     if let Some(popup) = state
         .terminals
@@ -451,7 +420,6 @@ pub(crate) fn toggle_picker(state: &mut State, id: &str) {
     }
 }
 
-/// The pointer came over a control that does `hint`, or left it.
 pub(crate) fn hint(state: &mut State, id: &str, hint: Option<&str>) {
     if let Some(popup) = state
         .terminals
@@ -484,7 +452,6 @@ impl Popup {
     }
 }
 
-/// The note or a comment changed: the draft is saved once typing pauses.
 pub(crate) fn edited(state: &mut State, id: &str, tx: &mut Tx) {
     let due = tx.clock() + NOTE_PAUSE;
     if let Some(marking) = state.terminals.marking_mut(id) {
@@ -493,8 +460,6 @@ pub(crate) fn edited(state: &mut State, id: &str, tx: &mut Tx) {
     }
 }
 
-/// The popup's comment changed: its mark takes the text as typed, so leaving the terminal or
-/// a refused send keeps it.
 pub(crate) fn comment_edited(state: &mut State, id: &str, tx: &mut Tx) {
     let Some(marking) = state.terminals.marking_mut(id) else {
         return;
@@ -509,7 +474,6 @@ pub(crate) fn comment_edited(state: &mut State, id: &str, tx: &mut Tx) {
     edited(state, id, tx);
 }
 
-/// Saves terminal `id`'s draft now when an edit to it is waiting to be saved.
 pub(crate) fn flush(state: &mut State, id: &str, tx: &mut Tx) {
     let waiting = state
         .terminals
@@ -520,8 +484,6 @@ pub(crate) fn flush(state: &mut State, id: &str, tx: &mut Tx) {
     }
 }
 
-/// Saves each note whose typing paused, and closes each panel whose sent marks have shown long
-/// enough. True when either happened.
 pub(crate) fn due(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let (notes, sent) = state.terminals.annotations_due(now);
     for id in &notes {
@@ -530,7 +492,6 @@ pub(crate) fn due(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     !notes.is_empty() || sent
 }
 
-/// The send key: the marks of the terminal that holds the keyboard go to its session.
 pub(crate) fn send_key(state: &mut State, tx: &mut Tx) {
     let Some(id) = state.window.keyboard_terminal(&state.facts) else {
         return;
@@ -544,8 +505,6 @@ pub(crate) fn send_key(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Sends terminal `id`'s marks and note to its session as one message, keeping a comment the
-/// popup is writing. Marks made or changed while it is in flight stay.
 pub(crate) fn send(state: &mut State, id: &str, tx: &mut Tx) {
     let sending_now = state
         .terminals
@@ -615,8 +574,6 @@ pub(crate) fn send(state: &mut State, id: &str, tx: &mut Tx) {
     );
 }
 
-/// The daemon answered a send of `sending` and `note`: what went is taken off, and the panel
-/// says how it went.
 fn sent(
     state: &mut State,
     id: &str,
@@ -692,7 +649,6 @@ fn sent(
     );
 }
 
-/// The ids of `current` marks that went in `sent` and have not changed since.
 fn delivered_unchanged(current: &[Annotation], sent: &[Annotation]) -> Vec<String> {
     current
         .iter()
@@ -704,8 +660,6 @@ fn delivered_unchanged(current: &[Annotation], sent: &[Annotation]) -> Vec<Strin
         .collect()
 }
 
-/// The terminal that sent `sending` no longer shows its session: the session's stored draft
-/// loses what went, read and saved in the background.
 fn keep_unsent(state: &mut State, session: &str, sending: &[Annotation], note: &str, tx: &mut Tx) {
     let (sending, note) = (sending.to_vec(), note.to_owned());
     let (session, session_id) = (session.to_owned(), session.to_owned());
@@ -754,7 +708,6 @@ fn keep_unsent(state: &mut State, session: &str, sending: &[Annotation], note: &
     );
 }
 
-/// The panel's card for mark `mark` was pressed: its popup opens, writing.
 pub(crate) fn open_card(state: &mut State, id: &str, mark: &str, at: (f32, f32), tx: &mut Tx) {
     if holds_writing(state, id, tx) {
         return;
@@ -775,7 +728,6 @@ pub(crate) fn open_card(state: &mut State, id: &str, mark: &str, at: (f32, f32),
     );
 }
 
-/// Takes mark `mark` off from the panel, leaving the keyboard where it is.
 pub(crate) fn remove_card(state: &mut State, id: &str, mark: &str, tx: &mut Tx) {
     let Some(marking) = state.terminals.marking_mut(id) else {
         return;

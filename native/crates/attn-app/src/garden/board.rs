@@ -29,7 +29,6 @@ const DRAG_THRESHOLD: f32 = 5.0;
 const CARRY_OFFSET: f32 = 16.0;
 const CARRY_WIDTH: f32 = 320.0;
 
-/// A board column, the lifecycle state its seeds share.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Column {
     Ready,
@@ -69,7 +68,6 @@ impl Column {
     }
 }
 
-/// A move between lifecycle states the board offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Verb {
     Park,
@@ -103,7 +101,6 @@ impl Verb {
         }
     }
 
-    /// What the compose line asks the user to write down.
     pub(super) fn prompt(self) -> &'static str {
         match self {
             Verb::Harvest => "what got done",
@@ -117,7 +114,6 @@ impl Verb {
         self == Verb::Harvest
     }
 
-    /// Harvest and wither store the words on the seed as its reason; the other moves refuse one.
     pub(super) fn reason_on_seed(self) -> bool {
         matches!(self, Verb::Harvest | Verb::Wither)
     }
@@ -152,7 +148,6 @@ pub(crate) fn legal_verbs(status: &str, target: Column) -> Vec<Verb> {
         .collect()
 }
 
-/// The verbs a card offers on its own; the menu and the drag read the same table.
 pub(crate) fn verbs_for(status: &str) -> Vec<Verb> {
     [
         Column::Growing,
@@ -165,7 +160,6 @@ pub(crate) fn verbs_for(status: &str) -> Vec<Verb> {
     .collect()
 }
 
-/// The board's own walk and what it is in the middle of. The list keeps its own walk.
 #[derive(Default)]
 pub(crate) struct Board {
     trail: Vec<String>,
@@ -252,8 +246,6 @@ struct Drag {
     zone: Option<Verb>,
 }
 
-/// The seeds of the place the board stands in: the cards each column shows, and the closed seeds
-/// with nothing open below them, which fold away.
 struct Place {
     index: Rc<model::Index>,
     trail: Vec<String>,
@@ -605,7 +597,6 @@ fn cancel_compose(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Sends the composed move.
 fn commit(state: &mut State, tx: &mut Tx) {
     let names = model::session_names(&state.facts.sessions, &state.facts.harnesses);
     let walk = board(state);
@@ -641,9 +632,6 @@ fn commit(state: &mut State, tx: &mut Tx) {
 
 type Done = Box<dyn FnOnce(&mut State, Result<(), String>, &mut Tx)>;
 
-/// Moves `seed` by `verb`, taking it from another tender when `force`. Harvest and wither keep
-/// `said` on the seed as its reason and a park keeps it as its comment; a replant writes it on
-/// the log first, as a note. `done` hears how the move went.
 pub(super) fn send_move(
     state: &mut State,
     seed: &Seed,
@@ -712,8 +700,6 @@ fn moved(state: &mut State, id: &str, outcome: Result<(), String>, tx: &mut Tx) 
     tx.focus(card_key(id), true);
 }
 
-/// Escape on the board puts away the innermost thing it is doing: the compose line, then the
-/// menu, then a drag. With none, the garden closes.
 fn escape(state: &mut State, tx: &mut Tx) -> bool {
     let walk = board(state);
     if walk.compose.is_some() {
@@ -730,8 +716,6 @@ fn escape(state: &mut State, tx: &mut Tx) -> bool {
     crate::shell::escape_drawers(state, tx)
 }
 
-/// The board's keys: the arrows walk the cards down a column and across the columns, → on a
-/// plot opens it, ← climbs out from the first column, and Return opens the card's menu.
 fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == Key::Escape {
         return escape(state, tx);
@@ -839,7 +823,6 @@ fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-/// Lets go of a selection or an open menu whose seed a garden push took away.
 fn forget_removed(state: &mut State) {
     let walk = &state.window.garden.board_walk;
     let selected = walk
@@ -897,8 +880,6 @@ fn menu_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The drag on a card: past the threshold it carries the card, a column it hovers offers the
-/// moves that card may make there, and letting go on one composes it.
 fn drag(state: &mut State, id: &str, d: &rune::Drag, tx: &mut Tx) {
     let at = d.window_point();
     match d.phase {
@@ -956,7 +937,6 @@ fn drag(state: &mut State, id: &str, d: &rune::Drag, tx: &mut Tx) {
     }
 }
 
-/// The column and the move zone an element path sits in.
 fn under(path: Option<&str>) -> (Option<Column>, Option<Verb>) {
     let Some(path) = path else {
         return (None, None);
@@ -1341,7 +1321,6 @@ fn card(
     )
 }
 
-/// What a card shows, beside its seed: a card whose look and seed did not change is reused.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct CardLook {
     seed: usize,
@@ -1638,7 +1617,6 @@ fn compose_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-/// The card the hand carries while a drag is armed.
 fn carry(walk: &Board, t: &Tokens) -> Option<El> {
     let held = walk.drag.as_ref().filter(|d| d.armed)?;
     Some(

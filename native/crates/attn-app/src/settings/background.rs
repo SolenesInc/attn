@@ -1,6 +1,3 @@
-//! Settings → Background agents: the agent that writes session activity lines and the context
-//! cap of headless runs.
-
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Field, Notice, Prose, Section, SettingRow};
 use attn_ui::system::{Beside, FieldState, arrows, number_box, switch};
@@ -22,16 +19,13 @@ const DEFAULT_CONTEXT_WINDOW_CAP: u64 = 128_000;
 const INTERVAL_MIN_SECONDS: i64 = 30;
 const INTERVAL_MAX_SECONDS: i64 = 3600;
 
-/// The two refresh fields, which save together as one setting.
 #[derive(Default)]
 pub(crate) struct Background {
     watching: TextEdit,
     present: TextEdit,
-    /// The intervals draft the two fields show.
     mirrored: Option<String>,
 }
 
-/// A route as the activity setting keeps it, and as its draft holds it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Config {
     #[serde(default)]
@@ -48,7 +42,6 @@ fn parse_activity(raw: Option<&str>) -> Config {
         .unwrap_or_default()
 }
 
-/// A route as the daemon stores it.
 #[derive(Serialize)]
 struct Stored<'a> {
     agent: &'a str,
@@ -155,7 +148,6 @@ const CONTEXT_CAP_CODEC: Codec = Codec {
     serialize: |_, draft| Ok(draft.trim().to_owned()),
 };
 
-/// The page's fields, with how each reads and saves.
 pub(super) fn fields() -> Vec<(String, Codec)> {
     vec![
         (ACTIVITY_CONFIG.into(), ACTIVITY_CODEC),
@@ -164,7 +156,6 @@ pub(super) fn fields() -> Vec<(String, Codec)> {
     ]
 }
 
-/// Shows the intervals draft in the two refresh fields when it changed under them.
 pub(super) fn follow(state: &mut State) -> bool {
     let draft = state
         .window
@@ -252,7 +243,6 @@ fn target(id: &str) -> Target {
     }
 }
 
-/// The harnesses the page's route fields show, whose models it discovers.
 pub(super) fn wanted(state: &State) -> Vec<(String, bool)> {
     route::wanted(state, &target(ACTIVITY_ROUTE))
         .into_iter()
@@ -412,7 +402,6 @@ fn compaction(state: &State, t: &Tokens) -> Block {
         .build(t)
 }
 
-/// `128000` as `128,000`.
 pub(super) fn thousands(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::new();

@@ -26,7 +26,6 @@ const PROJECTS: &str = "projects_directory";
 pub(crate) const NO_DESKTOP: &str =
     "No desktop is open yet; choose a profile before starting an agent.";
 
-/// Where a new pane goes beside the one it starts from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Direction {
     #[default]
@@ -43,7 +42,6 @@ impl Direction {
     }
 }
 
-/// The picker over the app (⌘N) or the one an empty desktop shows in place of tiles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Which {
     Dialog,
@@ -59,21 +57,15 @@ impl Which {
     }
 }
 
-/// The harnesses a launcher offers for the machine it would start on.
 pub(crate) struct Offer {
     pub(crate) agents: Agents,
-    /// The name of the machine a start would go to, and the harnesses it lacks.
     pub(crate) missing: Option<(String, std::collections::BTreeSet<String>)>,
-    /// A start would go to an outpost, so this machine's checks do not apply.
     pub(crate) outpost: bool,
 }
 
-/// The harness a launcher starts and whether it starts it in YOLO mode, as the user left them.
 pub(crate) struct Choice {
-    /// The agent the user picked, or the saved one; [`Choice::agent`] is what launches.
     wanted: String,
     pub(crate) yolo: bool,
-    /// A start found no harness chosen, so the toggle asks for one.
     pub(crate) asked: bool,
 }
 
@@ -92,17 +84,14 @@ impl Choice {
         }
     }
 
-    /// The agent a launch starts: the wanted one while this machine has it, else none.
     pub(crate) fn agent(&self, state: &State) -> String {
         self.agent_among(&Agents::from_catalog(&state.facts.harnesses))
     }
 
-    /// The agent a launch starts among the harnesses `agents` offers.
     pub(crate) fn agent_among(&self, agents: &Agents) -> String {
         agents.resolve(&self.wanted)
     }
 
-    /// Whether a launch of `agent` starts in YOLO mode: chosen, and the agent supports it.
     pub(crate) fn yolo_for(&self, state: &State, agent: &str) -> bool {
         self.yolo
             && crate::harness::catalog::options(&state.facts.harnesses, agent)
@@ -110,27 +99,20 @@ impl Choice {
     }
 }
 
-/// What the new-session launchers share, and remember between openings.
 #[derive(Default)]
 pub struct Launching {
     pub(crate) dialog: Option<Box<Launcher>>,
-    /// The launcher of an empty desktop, kept while that desktop stays empty so a pick the
-    /// user left behind still starts there.
     pub(crate) inline: Option<Box<Launcher>>,
     pub(crate) starting: Option<Starting>,
-    /// The empty desktop on screen, whose launcher shows.
     shown_on: Option<String>,
     pub(crate) home: String,
     pub(crate) recents: Vec<RecentLocation>,
-    /// Failed launches a start from Change… closes once its session is placed, by that session.
     replacing: std::collections::BTreeMap<String, String>,
     openings: u64,
-    /// The folder the Note kind last wrote in, as Tab left it.
     pub(crate) note_folder: Option<String>,
 }
 
 impl Launching {
-    /// Which launchers are kept, and where: what `follow` changes.
     fn kept(&self) -> (Option<u64>, Option<String>, Option<String>) {
         (
             self.inline.as_ref().map(|l| l.opening),
@@ -139,7 +121,6 @@ impl Launching {
         )
     }
 
-    /// The launcher on screen: the one of the empty desktop shown.
     pub(crate) fn shown_inline(&self) -> Option<&Launcher> {
         self.inline
             .as_deref()
@@ -171,18 +152,14 @@ impl Launching {
     }
 }
 
-/// An empty desktop's start, until its tile arrives.
 pub(crate) struct Starting {
     pub(crate) desktop: String,
 }
 
-/// A fresh name for a new worktree, one none of `taken` has.
 pub(crate) fn worktree_name(taken: &[String]) -> String {
     names::worktree_name(taken, &mut names::SystemDraw)
 }
 
-/// ⌘N, ⌘⇧N, ⌘T and New agent: the empty desktop's launcher takes it when one shows and no
-/// harness was named, else the dialog opens.
 pub(crate) fn new_session(
     state: &mut State,
     direction: Direction,
@@ -201,8 +178,6 @@ pub(crate) fn new_session(
     open_dialog(state, direction, agent, tx);
 }
 
-/// The new-note key, and ⌘N inside the Notebook: the launcher on the Note kind, the empty
-/// desktop's when one shows, else the dialog.
 pub(crate) fn new_note(state: &mut State, tx: &mut Tx) {
     let which = match state.window.launching.shown_inline() {
         Some(launcher) if state.window.layer.is_none() => {
@@ -217,7 +192,6 @@ pub(crate) fn new_note(state: &mut State, tx: &mut Tx) {
     crate::launcher::note::enter(state, which, tx);
 }
 
-/// Opens the new agent dialog with `path` in its field, for the user to choose the harness.
 pub(crate) fn new_session_at(state: &mut State, path: &str, tx: &mut Tx) {
     open_dialog(state, Direction::Vertical, None, tx);
     crate::launcher::set_query(state, Which::Dialog, path.to_owned(), tx);
@@ -228,7 +202,6 @@ fn open_dialog(state: &mut State, direction: Direction, agent: Option<&str>, tx:
     show_launcher(state, launcher, tx);
 }
 
-/// Shows `launcher` as the dialog, as ⌘N shows a new one.
 pub(crate) fn show_launcher(state: &mut State, launcher: Launcher, tx: &mut Tx) {
     let key = launcher.field_key();
     state.window.launching.openings = launcher.opening;
@@ -238,14 +211,11 @@ pub(crate) fn show_launcher(state: &mut State, launcher: Launcher, tx: &mut Tx) 
     opened(state, Which::Dialog, tx);
 }
 
-/// Asks what a newly opened launcher shows.
 fn opened(state: &mut State, which: Which, tx: &mut Tx) {
     show_agent(state, which, tx);
     crate::launcher::opened(state, which, tx);
 }
 
-/// Asks again what the open pickers show, after the connection that would have answered them
-/// ended.
 pub(crate) fn reconnected(state: &mut State, tx: &mut Tx) {
     for which in [Which::Dialog, Which::Inline] {
         if state.window.launching.launcher(which).is_some() {
@@ -258,8 +228,6 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     close_with(state, None, tx);
 }
 
-/// Closes the dialog. A folder chooser gives back what it covered and answers what asked it
-/// with `folder`.
 pub(crate) fn close_with(state: &mut State, folder: Option<String>, tx: &mut Tx) {
     let chooser = state
         .window
@@ -280,13 +248,10 @@ pub(crate) fn close_with(state: &mut State, folder: Option<String>, tx: &mut Tx)
     }
 }
 
-/// Gives the empty desktop's launcher the keyboard back once nothing covers it and no open
-/// drawer has it.
 pub(crate) fn refocus_inline(state: &State, tx: &mut Tx) {
     refocus_inline_window(&state.window, tx);
 }
 
-/// Whether `focused` is where the empty desktop's launcher puts the keyboard on its own.
 pub(crate) fn rests_on_inline(state: &State, focused: &str) -> bool {
     state
         .window
@@ -304,7 +269,6 @@ pub(crate) fn refocus_inline_window(window: &crate::shell::Window, tx: &mut Tx) 
     }
 }
 
-/// ⌥T, ⌥Q and ⌥1 to ⌥9, by key position, wherever the keyboard is in the picker.
 pub(crate) fn agent_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !ev.mods.alt || ev.mods.cmd || ev.mods.ctrl {
         return false;
@@ -352,7 +316,6 @@ pub(crate) fn agent_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut
     (1..=9).any(|n| pressed(&format!("alt+{n}")))
 }
 
-/// Show the chosen harness in the controls' band, which scrolls where the window is short.
 fn show_agent(state: &State, which: Which, tx: &mut Tx) {
     if let Some(picker) = state.window.launching.launcher(which) {
         let w = which.key();
@@ -363,8 +326,6 @@ fn show_agent(state: &State, which: Which, tx: &mut Tx) {
     }
 }
 
-/// Show the harness a key chose and tell a screen reader, since the keyboard stays in the path
-/// field.
 fn say_agent(state: &State, which: Which, tx: &mut Tx) {
     show_agent(state, which, tx);
     if let Some(picker) = state.window.launching.launcher(which) {
@@ -376,8 +337,6 @@ fn say_agent(state: &State, which: Which, tx: &mut Tx) {
     }
 }
 
-/// Tell a screen reader what ⌥Q left the YOLO switch at, since the keyboard stays in the path
-/// field.
 fn say_yolo(state: &State, which: Which, tx: &mut Tx) {
     let Some(picker) = state.window.launching.launcher(which) else {
         return;
@@ -395,7 +354,6 @@ fn say_yolo(state: &State, which: Which, tx: &mut Tx) {
     tx.announce(words, LiveRegion::Polite);
 }
 
-/// The agents ⌥1 to ⌥9 pick, in list order, once the catalog arrives.
 pub(crate) fn numbered(agents: &Agents, loaded: bool) -> Vec<String> {
     if !loaded {
         return Vec::new();
@@ -410,7 +368,6 @@ pub(crate) fn numbered(agents: &Agents, loaded: bool) -> Vec<String> {
 /// The harness toggle's segment for the Note kind.
 pub(crate) const NOTE: &str = "note";
 
-/// A press on a segment of the harness toggle: a harness, or the Note kind.
 pub(crate) fn pick_segment(state: &mut State, which: Which, segment: &str, tx: &mut Tx) {
     match segment {
         NOTE => crate::launcher::note::enter(state, which, tx),
@@ -468,7 +425,6 @@ pub(crate) fn set_setting(state: &State, key: &str, value: &str) {
     });
 }
 
-/// Where a pick lands: its desktop, the pane it goes beside, the session it was started from.
 struct Target {
     desktop: String,
     anchor: Option<String>,
@@ -497,8 +453,6 @@ fn target(state: &State, desktop: Option<&str>, anchor: Option<&str>) -> Option<
     })
 }
 
-/// A launcher whose start shows on its tile: the dialog closes; the inline launcher's desktop
-/// stays blank until the tile arrives.
 pub(crate) fn leave_for_tile(state: &mut State, which: Which, tx: &mut Tx) {
     match which {
         Which::Dialog => close(state, tx),
@@ -517,16 +471,10 @@ pub(crate) struct Spawn {
     pub(crate) desktop: Option<String>,
     pub(crate) anchor: Option<String>,
     pub(crate) direction: Direction,
-    /// The name the caller chose for the session; the daemon names a session given none.
     pub(crate) label: Option<String>,
-    /// The outpost the session runs on; this machine when left out.
     pub(crate) host: Option<String>,
-    /// The worktree the launch makes, or checks out, and starts the session in.
     pub(crate) worktree: Option<LaunchWorktree>,
-    /// The repository a start names in place of a path, host/owner/name: the launch finds or
-    /// clones it on the machine.
     pub(crate) repository: Option<String>,
-    /// What a terminal types at its first prompt and submits.
     pub(crate) command: Option<String>,
 }
 
@@ -545,10 +493,6 @@ pub(crate) fn spawn(state: &mut State, spawn: Spawn, tx: &mut Tx) {
     );
 }
 
-/// Starts a session as [`spawn`] does, in the profile shown now, and tells `then` whether the
-/// session it names started or why not. A launch that failed with its session kept counts as
-/// started, because its tile shows the failure. Returns that session once its spawn has left for
-/// the daemon; a spawn that never left has already told `then` why.
 pub(crate) fn spawn_then(
     state: &mut State,
     spawn: Spawn,
@@ -637,7 +581,6 @@ pub(crate) fn spawn_then(
     sent.then_some(id)
 }
 
-/// Whether `session` has a pane, where its tile shows how its launch goes.
 pub(crate) fn placed(state: &State, session: &str) -> bool {
     state
         .facts
@@ -646,12 +589,10 @@ pub(crate) fn placed(state: &State, session: &str) -> bool {
         .any(|d| d.panes.iter().any(|p| p.session_id == session))
 }
 
-/// Closes the session whose failed launch `by` replaces once `by` has a pane beside it.
 pub(crate) fn replace(state: &mut State, by: String, failed: String) {
     state.window.launching.replacing.insert(by, failed);
 }
 
-/// Closes the failed launches whose replacements have their panes.
 fn close_replaced(state: &mut State, tx: &mut Tx) {
     let ready: Vec<String> = state
         .window
@@ -666,8 +607,6 @@ fn close_replaced(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The start of `by` placed it or ended: a placed one closes the failed launch it replaces, and
-/// a refused one leaves that launch as it was.
 fn settle_replacement(state: &mut State, by: &str, placed: bool, tx: &mut Tx) {
     let Some(failed) = state.window.launching.replacing.remove(by) else {
         return;
@@ -697,10 +636,6 @@ fn session_id() -> String {
     )
 }
 
-/// Keeps a launcher for the empty desktop on screen, and for one the user left while it stays
-/// empty; it takes the keyboard when its desktop comes on screen, nothing covers it and no open
-/// drawer has it.
-/// Returns whether the launchers changed.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     close_replaced(state, tx);
     let facts = &state.facts;
@@ -755,7 +690,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     state.window.launching.kept() != before
 }
 
-/// A start with no harness chosen: the toggle asks for one, and a screen reader hears it.
 pub(crate) fn ask_for_harness(state: &mut State, which: Which, tx: &mut Tx) {
     if let Some(picker) = state.window.launching.launcher_mut(which) {
         picker.choice.asked = true;

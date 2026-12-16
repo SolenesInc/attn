@@ -1,6 +1,3 @@
-//! A member's charter as the panel edits it: read when its tab opens, saved after a pause in
-//! typing and at once when the user leaves it, against the version it was read at.
-
 use std::collections::BTreeMap;
 
 use attn_protocol::{
@@ -31,7 +28,6 @@ impl Spec for Charter {
     }
 }
 
-/// The charters the panel has read, the field each is typed into, and when each is due.
 #[derive(Default)]
 pub(crate) struct Charters {
     pub(crate) edits: Edits<Charter>,
@@ -44,7 +40,6 @@ impl Charters {
         self.fields.entry(member.to_owned()).or_default()
     }
 
-    /// Shows the edit's draft in its field, unless the field already holds it.
     fn show_draft(&mut self, member: &str) {
         let Some(edit) = self.edits.get(member) else {
             return;
@@ -56,7 +51,6 @@ impl Charters {
     }
 }
 
-/// Whether leaving the tab must wait for the charter to land first.
 pub(crate) fn unsettled(state: &State, member: &str) -> bool {
     state
         .window
@@ -70,7 +64,6 @@ pub(crate) fn unsettled(state: &State, member: &str) -> bool {
         })
 }
 
-/// What the status beside the editor says.
 pub(crate) fn status(phase: Phase) -> &'static str {
     match phase {
         Phase::Dirty => "Waiting to save",
@@ -81,7 +74,6 @@ pub(crate) fn status(phase: Phase) -> &'static str {
     }
 }
 
-/// Reads `member`'s charter from the daemon.
 pub(crate) fn load(state: &mut State, member: &str, tx: &mut Tx) {
     let charters = &mut state.window.crew.charters;
     charters.edits.loading(member, String::new());
@@ -134,7 +126,6 @@ pub(crate) fn load(state: &mut State, member: &str, tx: &mut Tx) {
     );
 }
 
-/// The user typed into `member`'s charter: it saves once typing rests.
 pub(crate) fn edited(state: &mut State, member: &str, tx: &mut Tx) {
     let charters = &mut state.window.crew.charters;
     let text = charters.field_mut(member).text.clone();
@@ -149,13 +140,11 @@ pub(crate) fn edited(state: &mut State, member: &str, tx: &mut Tx) {
     }
 }
 
-/// Saves `member`'s charter now.
 pub(crate) fn flush(state: &mut State, member: &str, tx: &mut Tx) {
     state.window.crew.charters.due.remove(member);
     pump(state, member, tx);
 }
 
-/// Saves each charter whose pause has run out; whether one did.
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let due: Vec<String> = state
         .window
@@ -221,22 +210,18 @@ fn pump(state: &mut State, member: &str, tx: &mut Tx) {
     );
 }
 
-/// Takes the file's version over the user's edit.
 pub(crate) fn use_file(state: &mut State, member: &str) {
     let charters = &mut state.window.crew.charters;
     charters.edits.use_external(member);
     charters.show_draft(member);
 }
 
-/// Keeps the user's edit over the file's version, and saves it.
 pub(crate) fn keep_mine(state: &mut State, member: &str, tx: &mut Tx) {
     if state.window.crew.charters.edits.keep_mine(member) {
         pump(state, member, tx);
     }
 }
 
-/// Writes again each charter the lost connection took; the shown one is read again as the
-/// panel enters its tab once more.
 pub(crate) fn reconnected(state: &mut State, tx: &mut Tx) {
     for member in state.window.crew.charters.edits.lost_to_the_connection() {
         pump(state, &member, tx);

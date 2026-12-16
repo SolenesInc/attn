@@ -58,9 +58,6 @@ const FIRST_SIZE: (u16, u16) = (80, 24);
 /// sampled well inside the daemon's five-second quiet window.
 const POINTER_ACTIVITY_INTERVAL: f64 = 0.25;
 
-/// What the link hears about terminals, waiting for a window's next frame. The windows of one
-/// link share it: each terminal's events go to the window that last attached it, the main
-/// window's when none has, and what concerns no one terminal goes to every window.
 #[derive(Clone)]
 pub struct TerminalInbox {
     own: Arc<Queue>,
@@ -101,7 +98,6 @@ impl Queue {
 }
 
 impl TerminalInbox {
-    /// An inbox that beats `taken` each time the window has applied what it took.
     pub fn beating(taken: Pulse) -> TerminalInbox {
         TerminalInbox {
             taken,
@@ -109,15 +105,11 @@ impl TerminalInbox {
         }
     }
 
-    /// The link's terminal sink: queues each event for the window it belongs to and calls
-    /// that window's wake, `wake` for this main window, so the window takes it.
     pub fn sink(&self, wake: impl Fn() + Send + Sync + 'static) -> TerminalSink {
         *self.main.wake.lock().unwrap() = Some(Arc::new(wake));
         self.sink_from(Reach::Home)
     }
 
-    /// The sink of the link to this machine's own daemon, which wakes the windows as `sink`'s
-    /// does.
     pub fn machine_sink(&self) -> TerminalSink {
         self.sink_from(Reach::Machine)
     }
@@ -143,7 +135,6 @@ impl TerminalInbox {
         })
     }
 
-    /// Another window's share of this link's terminal events, woken by `wake`.
     pub fn for_window(&self, wake: impl Fn() + Send + Sync + 'static) -> TerminalInbox {
         TerminalInbox {
             own: Arc::new(Queue {
@@ -156,13 +147,10 @@ impl TerminalInbox {
         }
     }
 
-    /// Whether the window has taken everything the link handed it.
     pub fn is_empty(&self) -> bool {
         self.own.events.lock().unwrap().is_empty()
     }
 
-    /// Whether this is the main window's inbox, which speaks for the link: the daemon's
-    /// terminal colors are one per connection.
     fn is_main(&self) -> bool {
         Arc::ptr_eq(&self.own, &self.main)
     }
@@ -171,14 +159,11 @@ impl TerminalInbox {
         std::mem::take(&mut *self.own.events.lock().unwrap())
     }
 
-    /// This window attaches terminal `id`: its events come here from now on.
     fn claim(&self, id: &str) {
         let own = self.own.clone();
         self.owners.lock().unwrap().insert(id.to_owned(), own);
     }
 
-    /// This window lets go of terminal `id`: true when it held the attach, which is then its
-    /// to end. A terminal another window attached since stays with that window.
     fn release(&self, id: &str) -> bool {
         let mut owners = self.owners.lock().unwrap();
         let owned = owners
@@ -191,7 +176,6 @@ impl TerminalInbox {
     }
 }
 
-/// The terminal an event is about, by runtime id; none for what concerns a session.
 fn terminal_of(event: &TerminalEvent) -> Option<&str> {
     match event {
         TerminalEvent::Frame(Frame::PtyOutput { terminal, .. })
@@ -208,23 +192,16 @@ fn terminal_of(event: &TerminalEvent) -> Option<&str> {
     }
 }
 
-/// What became of what the person typed for a terminal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Typed {
-    /// Sent, or held until the terminal attaches.
     Taken,
-    /// Refused here, since the terminal's machine is not streaming.
     Refused,
     Nowhere,
 }
 
-/// What the person typed for each terminal that has not attached yet, by runtime id, shared by
-/// the app's windows: it waits for the terminal wherever its tile shows next, and goes once the
-/// terminal takes it, its start fails or its machine stops streaming.
 #[derive(Clone, Default)]
 pub(crate) struct HeldInput(Arc<Mutex<HashMap<String, Keys>>>);
 
-/// What the person typed for one terminal, each write with its trace.
 type Keys = Vec<(Vec<u8>, TraceId)>;
 
 impl HeldInput {
@@ -239,8 +216,6 @@ impl HeldInput {
         self.0.lock().unwrap().remove(id).unwrap_or_default()
     }
 
-    /// Lets go of what was held for each terminal the home's state no longer keeps, such as one
-    /// whose start failed: a window that has no home's state yet knows of none.
     fn follow(&self, facts: &Facts) {
         let mut held = self.0.lock().unwrap();
         if !held.is_empty() && facts.connection == Connection::Connected {
@@ -249,13 +224,10 @@ impl HeldInput {
     }
 }
 
-/// The terminals the window draws, each attached to its PTY while its tile is drawn.
 #[derive(Default)]
 pub struct Terminals {
     pub(crate) inbox: TerminalInbox,
     panes: HashMap<String, Term>,
-    /// The screen each hidden terminal last showed, without its images, by runtime id: a tile
-    /// shown again draws it until its attach brings the current one.
     hidden_screens: HashMap<String, Grid>,
     snapshots: HashMap<String, snapshots::Snapshot>,
     pub(crate) links: Links,
@@ -264,55 +236,35 @@ pub struct Terminals {
     focused: Option<String>,
     metrics: Option<Metrics>,
     theme: TerminalColors,
-    /// A screen changed since the renderer last took the grids.
     undrawn: bool,
-    /// What an input method is composing, and for which terminal, until it commits.
     preedit: Option<(String, String)>,
-    /// The terminal whose slot shows the pointing hand over a link, with ⌘ or Ctrl held.
     pointing: Option<String>,
-    /// Each terminal's find bar, by runtime id, kept with its query once closed.
     finds: HashMap<String, Finding>,
     images: kitty::Images,
     filters: HashMap<String, Filtering>,
-    /// What a comment or note box edits once its popup or panel has closed.
     unshown_comment: rune::TextEdit,
-    /// What the terminals have to tell the person, until the window shows it.
     said: Option<String>,
     ids: ids::Ids,
     pub(crate) latency: latency::InputLatency,
-    /// The app's input trace, which the main window hands its tile windows.
     pub(crate) trace: Arc<Mutex<InputTrace>>,
-    /// The app's held input, which the main window hands its tile windows.
     pub(crate) held: HeldInput,
-    /// What a screen reader last heard of the terminal holding the keys, while one listens.
     heard: Option<spoken::Heard>,
-    /// Another window is in front of this one.
     in_background: bool,
 }
 
 struct Term {
     vt: Vt,
-    /// The screen as the renderer last took it.
     grid: Grid,
-    /// The grid is the screen the terminal showed before its tile hid, held until the attach
-    /// answers.
     holding_hidden_screen: bool,
     stream: Stream,
     phase: Phase,
-    /// The link the terminal attaches on, and hears its stream from.
     via: Reach,
     agent: bool,
     place: links::Place,
-    /// The daemon still has the session's process to bring back, so an attach revives it.
     recoverable: bool,
-    /// The highest sequence this terminal has drawn, kept across attaches: an attach without a
-    /// snapshot continues from it.
     watermark: Option<u32>,
     tile: Option<Tile>,
-    /// The slot the terminal draws in, in points, and the scale it draws at.
     slot: Option<((f32, f32), f32)>,
-    /// The cell text goes to next, in points from the slot's top-left, kept where output and
-    /// layout leave it so the input method's caret follows without a view run.
     caret: Live<[f32; 4]>,
     sent_size: Option<(u16, u16)>,
     sent_at: f64,
@@ -320,29 +272,19 @@ struct Term {
     pointer: Pointer,
     view: selection::View,
     blocks: blocks::TermBlocks,
-    /// A command started or ended since the window last drained.
     command_changed: bool,
     placements: attn_term::kitty::Placements,
-    /// How far back the view was scrolled when the window last drew it.
     scrolled_back: u32,
-    /// When the program began the synchronized update the window waits out before drawing.
     synchronizing_since: Option<f64>,
-    /// An agent terminal's annotations, once its session is known.
     marking: Option<annotating::Marking>,
-    /// Its machine has streamed to this tile since the tile was drawn, so its screen is one
-    /// the tile has shown.
     reached: bool,
-    /// What the user typed into the terminal since a screen reader last looked.
     typed: Vec<spoken::Typing>,
 }
 
 #[derive(Debug)]
 struct Pointer {
-    /// The button whose press the program heard, owed its release.
     reported: Option<u8>,
-    /// The cell of the last report, where a release off the grid lands.
     cell: Option<(u16, u16)>,
-    /// Where the pointer last moved to, so a release at the same point is no motion.
     at: Option<(f32, f32)>,
     wheel: WheelRows,
     active_at: f64,
@@ -360,7 +302,6 @@ impl Default for Pointer {
     }
 }
 
-/// Which links have their daemon's state.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Up {
     home: bool,
@@ -376,8 +317,6 @@ impl Up {
     }
 }
 
-/// The link a terminal of the session on `host` rides: this machine's own, for a session
-/// that runs here, but the home's to revive one, which starts it again.
 fn rides(facts: &Facts, host: Option<&str>, recoverable: bool) -> Reach {
     if facts.machine.runs(host) && !recoverable {
         Reach::Machine
@@ -386,8 +325,6 @@ fn rides(facts: &Facts, host: Option<&str>, recoverable: bool) -> Reach {
     }
 }
 
-/// A terminal a view draws: its runtime, the session it belongs to, and the kind of what
-/// holds it.
 #[derive(Clone, Copy)]
 pub(crate) struct Drawn<'f> {
     pub(crate) runtime: &'f str,
@@ -395,7 +332,6 @@ pub(crate) struct Drawn<'f> {
     pub(crate) kind: &'f str,
 }
 
-/// The link terminal `runtime` rides, by its session in the facts.
 pub(crate) fn rides_runtime(facts: &Facts, runtime: &str) -> Reach {
     let session = crate::desktop::held_terminals(facts)
         .find(|drawn| drawn.runtime == runtime)
@@ -409,14 +345,10 @@ pub(crate) fn rides_runtime(facts: &Facts, runtime: &str) -> Reach {
     )
 }
 
-/// The daemon still has the session's process to bring back, so an attach revives it.
 fn recoverable(session: &attn_protocol::Session) -> bool {
     session.terminal_exit.is_none() && session.state == "recoverable"
 }
 
-/// The links a terminal can ride: the home's, on the app's port, and this machine's own daemon's,
-/// which the terminals that run here ride while the daemon on the app's port relays the app to its
-/// home.
 #[derive(Default)]
 pub(crate) struct Links {
     pub(crate) home: Commands,
@@ -425,8 +357,6 @@ pub(crate) struct Links {
 }
 
 impl Links {
-    /// Where a command for a terminal that rides `via` goes: every terminal command goes through
-    /// here, so it reaches the link the terminal rides, and only while that link has its state.
     pub(crate) fn to(&self, via: Reach) -> Route {
         Route {
             link: match via {
@@ -442,7 +372,6 @@ impl Links {
     }
 }
 
-/// One link, which refuses a command while it does not have its daemon's state.
 pub(crate) struct Route {
     link: Commands,
     up: bool,
@@ -465,29 +394,19 @@ struct Tile {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Phase {
-    /// Drawn, waiting for its tile's size or the connection.
     Waiting,
     Attaching(Attaching),
-    /// Asked again at `at`, after the daemon refused for a reason that passes.
-    Retrying {
-        at: f64,
-        attaching: Attaching,
-    },
+    Retrying { at: f64, attaching: Attaching },
     Live,
-    /// Its machine is unreachable or still connecting: the screen stays as it was left, typing
-    /// is refused and nothing streams until the machine is back.
     Away,
-    /// The process ended, or the attach failed: the screen stays as it was left.
     Stopped,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Attaching {
     policy: Policy,
-    /// The size the app gave the PTY before attaching, when the policy lets it.
     requested: Option<(u16, u16)>,
     started: f64,
-    /// The tile changed size while the attach was in flight.
     relaid: bool,
 }
 
@@ -524,7 +443,6 @@ impl Term {
     }
 }
 
-/// A window's root hears its window come to the front or go.
 pub(crate) fn window_focused(state: &mut crate::State, focused: bool, _: &mut Tx) {
     state.terminals.window_in_front(focused);
     if focused {
@@ -532,18 +450,15 @@ pub(crate) fn window_focused(state: &mut crate::State, focused: bool, _: &mut Tx
     }
 }
 
-/// The key of the element a terminal draws in.
 pub(crate) fn slot_key(runtime_id: &str) -> String {
     format!("terminal.{runtime_id}")
 }
 
-/// The mark a terminal's slot carries, so the renderer finds the terminal it draws.
 pub fn mark(runtime_id: &str) -> u32 {
     BuildHasherDefault::<DefaultHasher>::default().hash_one(runtime_id) as u32
 }
 
 impl Terminals {
-    /// Keeps the terminals of `drawn`, attached once drawn, and lets go of the rest.
     pub(crate) fn follow(
         &mut self,
         facts: &Facts,
@@ -681,8 +596,6 @@ impl Terminals {
         self.focus(keyboard);
     }
 
-    /// Streams start over on a new connection, from the start when the daemon itself is new.
-    /// Following the facts keeps a connection's change in order with the state it brought.
     fn follow_connection(&mut self, facts: &Facts) {
         let up = Up {
             home: facts.connection == Connection::Connected,
@@ -730,9 +643,6 @@ impl Terminals {
         self.focused = None;
     }
 
-    /// Tells the daemon which terminal has the keyboard when that changes, and claims that
-    /// terminal's PTY for this window's tile: the daemon sizes a PTY for the client that last
-    /// asked.
     pub(crate) fn focus(&mut self, keyboard: Option<String>) {
         if keyboard == self.focused {
             return;
@@ -763,7 +673,6 @@ impl Terminals {
         }
     }
 
-    /// The window came to the front: claims the PTY of the terminal with its keyboard again.
     pub(crate) fn window_activated(&mut self) {
         let keyboard = self.focused.take();
         self.focus(keyboard);
@@ -773,8 +682,6 @@ impl Terminals {
         *self.metrics.get_or_insert_with(|| Metrics::of(FONT_SIZE))
     }
 
-    /// A terminal's tile was laid out `w`×`h` points at `scale`: the grid that fits is the size
-    /// the app asks the daemon for.
     pub(crate) fn laid_out(&mut self, id: &str, (w, h): (f32, f32), scale: f32, tx: &mut Tx) {
         let metrics = self.metrics();
         let Some(term) = self.panes.get_mut(id) else {
@@ -818,8 +725,6 @@ impl Terminals {
         }
     }
 
-    /// Re-fits terminals `ids` when the display scale changes without moving their view-point
-    /// rects, such as dragging a window between a 1x and 2x monitor.
     pub(crate) fn set_scale(&mut self, scale: f32, ids: &[String]) {
         let metrics = self.metrics();
         for id in ids {
@@ -890,7 +795,6 @@ impl Terminals {
         }
     }
 
-    /// The machine is not streaming: whatever was typed for it is dropped, never replayed.
     fn go_away(held: &HeldInput, id: &str, term: &mut Term) {
         term.phase = Phase::Away;
         held.take(id);
@@ -898,19 +802,15 @@ impl Terminals {
         term.resize_due = None;
     }
 
-    /// Whether terminal `id` waits for its machine, and whether the tile has shown its screen.
     pub(crate) fn away(&self, id: &str) -> Option<bool> {
         let term = self.panes.get(id)?;
         (term.phase == Phase::Away).then_some(term.reached)
     }
 
-    /// What the terminals have to tell the person, once.
     pub(crate) fn take_said(&mut self) -> Option<String> {
         self.said.take()
     }
 
-    /// Holds the screen while the program draws a synchronized update, and ends one that
-    /// outlasts `SYNCHRONIZED_UPDATE_LIMIT`. True when the held screen is to be drawn now.
     fn follow_synchronized_update(term: &mut Term, now: f64, tx: &mut Tx) -> bool {
         match (term.vt.synchronizing(), term.synchronizing_since) {
             (true, None) => {
@@ -932,10 +832,6 @@ impl Terminals {
         }
     }
 
-    /// Takes what the link heard since the last frame, `typing` being the terminal keys type
-    /// into. Output changes nothing in the view beyond an open find bar's count and whether a
-    /// command runs: true when that count changed, a command started or ended, or a snapshot
-    /// arrived.
     pub(crate) fn drain(&mut self, typing: Option<&str>, tx: &mut Tx) -> bool {
         let events = self.inbox.take();
         let heard = !events.is_empty();
@@ -982,9 +878,6 @@ impl Terminals {
         recounted | pictured | commands_changed
     }
 
-    /// Whether the window takes `event`, which came from link `from`: a terminal's stream comes
-    /// only from the link it attached on, and what concerns its session only from the home,
-    /// which owns sessions.
     fn hears(&self, from: Reach, event: &TerminalEvent) -> bool {
         if matches!(
             event,
@@ -1090,7 +983,6 @@ impl Terminals {
         }
     }
 
-    /// The daemon replaced the terminal's stream: start the screen over from a new attach.
     fn restart(&mut self, id: &str, policy: Option<Policy>, now: f64, daemon: &Route) {
         let Some(term) = self.panes.get_mut(id).filter(|t| t.phase != Phase::Away) else {
             return;
@@ -1274,13 +1166,10 @@ impl Terminals {
         }
     }
 
-    /// Drops the input typed for `id` while it attaches; whether there was any.
     pub(crate) fn discard_held(&mut self, id: &str) -> bool {
         !self.held.take(id).is_empty()
     }
 
-    /// Sends what the user typed or pasted to the terminal, held while it attaches, and traces
-    /// what became of it.
     pub(crate) fn input(&mut self, id: &str, data: &[u8], trace: &TraceId, now: f64) -> Typed {
         let Some(term) = self.panes.get_mut(id) else {
             self.trace
@@ -1323,7 +1212,6 @@ impl Terminals {
         self.links.up(Reach::Home)
     }
 
-    /// The link terminal `id` attaches on.
     pub(crate) fn rides(&self, id: &str) -> Reach {
         self.panes.get(id).map_or(Reach::Home, |t| t.via)
     }
@@ -1342,8 +1230,6 @@ impl Terminals {
         Some(self.panes.get_mut(id)?.vt.encode_paste(text))
     }
 
-    /// The pointer moved to `at` over a terminal's slot, in its points, with a button `held`
-    /// on this terminal or anywhere else.
     pub(crate) fn pointer_moved(
         &mut self,
         id: &str,
@@ -1392,14 +1278,10 @@ impl Terminals {
         pointing
     }
 
-    /// The pointer left terminal `id`'s slot: nothing there is hovered any more.
     pub(crate) fn pointer_left(&mut self, id: &str) -> bool {
         self.hover(id, None, false)
     }
 
-    /// `button` went down at `at` on a terminal's slot. A program that tracks the mouse hears
-    /// it, unless Alt holds a primary or middle press for the terminal's own selection: true
-    /// when the program heard it.
     pub(crate) fn pointer_pressed(
         &mut self,
         id: &str,
@@ -1434,8 +1316,6 @@ impl Terminals {
         true
     }
 
-    /// The button held on a terminal came up at `at`, wherever that is, or was cancelled with
-    /// no point.
     pub(crate) fn pointer_released(&mut self, id: &str, at: Option<(f32, f32)>, mods: u8) {
         let metrics = self.metrics();
         let Some(term) = self.panes.get_mut(id) else {
@@ -1445,9 +1325,6 @@ impl Terminals {
         release(id, term, cell, mods, &self.links.to(term.via));
     }
 
-    /// The wheel turned `dy` points over `at`: true when the terminal took it, reporting it to
-    /// a program that tracks the mouse, as arrow keys on the alternate screen, or else
-    /// scrolling the view through the history.
     pub(crate) fn wheel(&mut self, id: &str, dy: f32, at: (f32, f32)) -> bool {
         let metrics = self.metrics();
         let Some(term) = self.panes.get_mut(id) else {
@@ -1479,7 +1356,6 @@ impl Terminals {
         true
     }
 
-    /// The text on a terminal's screen, row by row with trailing blanks trimmed.
     pub fn screen_text(&mut self, id: &str) -> Option<Vec<String>> {
         let term = self.panes.get_mut(id)?;
         let mut grid = Grid::default();
@@ -1487,22 +1363,18 @@ impl Terminals {
         Some(grid.text_lines())
     }
 
-    /// An input method's composition for terminal `id` so far.
     pub(crate) fn compose(&mut self, id: &str, text: &str) {
         self.preedit = Some((id.to_owned(), text.to_owned()));
     }
 
-    /// The input method committed or dropped its composition, wherever the keyboard is now.
     pub(crate) fn end_composition(&mut self) {
         self.preedit = None;
     }
 
-    /// Terminal `id`'s columns and rows, once it has a screen.
     pub(crate) fn size(&mut self, id: &str) -> Option<(u16, u16)> {
         self.panes.get_mut(id).map(|term| term.vt.size())
     }
 
-    /// What an input method is composing for terminal `id`.
     pub(crate) fn preedit(&self, id: &str) -> Option<&str> {
         self.preedit
             .as_ref()
@@ -1510,13 +1382,10 @@ impl Terminals {
             .map(|(_, text)| text.as_str())
     }
 
-    /// The cell text goes to next in terminal `id`, as x, y, width and height in points from
-    /// its slot's top-left: the top-left itself until the terminal is laid out.
     pub(crate) fn caret(&self, id: &str) -> Option<&Live<[f32; 4]>> {
         Some(&self.panes.get(id)?.caret)
     }
 
-    /// The font size and line height a cell of terminal `id` draws at now.
     pub(crate) fn cell_font(&self, id: &str) -> Option<(f32, f32)> {
         let metrics = self.metrics?;
         let term = self.panes.get(id)?;
@@ -1527,24 +1396,20 @@ impl Terminals {
         Some((FONT_SIZE * h / cell_h, h))
     }
 
-    /// How tall a terminal's row stands at rest, in points, whatever grid a resize still waits on.
     pub(crate) fn row_height(&self) -> Option<f32> {
         self.metrics.map(|metrics| metrics.cell_h)
     }
 
-    /// Whether this window shows terminal `id`.
     pub(crate) fn shows(&self, id: &str) -> bool {
         self.panes.contains_key(id)
     }
 
-    /// Whether terminal `id` has its screen from the daemon, so its output can be read.
     pub(crate) fn has_output(&self, id: &str) -> bool {
         self.panes
             .get(id)
             .is_some_and(|term| matches!(term.phase, Phase::Live | Phase::Stopped))
     }
 
-    /// Terminal `id`'s history and screen as text, one line per row.
     pub(crate) fn text(&mut self, id: &str) -> Option<String> {
         if !self.has_output(id) {
             return None;
@@ -1558,8 +1423,6 @@ impl Terminals {
         Some(lines.join("\n"))
     }
 
-    /// What a screen reader reads of terminal `id`: its screen as the window last drew it, with
-    /// the caret at the cursor.
     pub(crate) fn reader_text(&self, id: &str) -> Option<rune::DrawnText> {
         let (text, cursor) = self.panes.get(id)?.grid.text_and_cursor();
         Some(rune::DrawnText {
@@ -1570,13 +1433,10 @@ impl Terminals {
         })
     }
 
-    /// The text of a terminal's screen as the window last drew it, row by row.
     pub fn drawn_text(&self, id: &str) -> Option<Vec<String>> {
         Some(self.panes.get(id)?.grid.text_lines())
     }
 
-    /// The colors every terminal draws with until its program sets its own, which the daemon
-    /// also answers color queries with.
     pub(crate) fn set_theme(&mut self, theme: TerminalColors) {
         if theme == self.theme {
             return;
@@ -1591,7 +1451,6 @@ impl Terminals {
         }
     }
 
-    /// Each drawn terminal's screen brought up to date, by the mark of the slot it draws in.
     pub(crate) fn grids(&mut self) -> impl Iterator<Item = (u32, &Grid)> {
         self.undrawn = false;
         self.refresh_hovers();
@@ -1606,8 +1465,6 @@ impl Terminals {
         })
     }
 
-    /// Brings terminal `id`'s grid, images, overlays and scroll position up to what its screen
-    /// holds now.
     fn bring_up_to_date(
         images: &mut kitty::Images,
         finds: &HashMap<String, find::Finding>,
@@ -1632,14 +1489,10 @@ impl Terminals {
         term.scrolled_back = term.vt.scrolled_back();
     }
 
-    /// Whether the terminal's grid takes what its screen holds, rather than keeping what it
-    /// showed while the program draws a synchronized update or the screen is hidden.
     fn grid_follows_screen(term: &Term) -> bool {
         term.synchronizing_since.is_none() && !term.holding_hidden_screen
     }
 
-    /// A frame drew this window's terminals: the echoes are drawn of each terminal whose grid
-    /// took its screen.
     pub(crate) fn echoes_drawn(&self) {
         self.trace.lock().unwrap().drawn(|id| {
             self.panes
@@ -1648,7 +1501,6 @@ impl Terminals {
         });
     }
 
-    /// Terminal `id` brought up to what its screen holds now, whether or not a frame drew it.
     fn current(&mut self, id: &str) -> Option<&Term> {
         let metrics = self.metrics();
         let term = self.panes.get_mut(id)?;
@@ -1665,7 +1517,6 @@ impl Terminals {
         Some(term)
     }
 
-    /// The laid-out terminals fitted for a display scale other than `scale`.
     pub(crate) fn fitted_for_other_scale(&self, scale: f32) -> impl Iterator<Item = &str> {
         self.panes
             .iter()
@@ -1673,32 +1524,25 @@ impl Terminals {
             .map(|(id, _)| id.as_str())
     }
 
-    /// Whether a screen changed since the renderer last took the grids.
     pub(crate) fn undrawn(&self) -> bool {
         self.undrawn
     }
 
-    /// The size the terminal's own screen has, which follows the daemon's PTY.
     pub fn screen_size(&mut self, id: &str) -> Option<(u16, u16)> {
         Some(self.panes.get_mut(id)?.vt.size())
     }
 }
 
-/// Asks for the next frame from a poll a timer ran: a resting window draws for that poll only
-/// when it asks.
 fn draw_even_when_resting(tx: &mut Tx) {
     tx.wake_after(std::time::Duration::ZERO);
 }
 
-/// Puts on the clipboard what the program's clipboard writes asked for, without a gesture.
 fn copy_writes(term: &mut Term, tx: &mut Tx) {
     for text in term.vt.take_clipboard_writes() {
         tx.copy(text);
     }
 }
 
-/// Sends the replies the terminal wrote to the program's queries, less those the daemon
-/// answers itself.
 fn answer(id: &str, term: &mut Term, daemon: &Route) {
     let replies = responses::without_daemon_owned(&term.vt.take_responses());
     if !replies.is_empty() {
@@ -1718,8 +1562,6 @@ fn cell_at(term: &mut Term, metrics: &Metrics, at: (f32, f32)) -> Option<(u16, u
     metrics.cell_at(term.vt.size(), slot, scale, at)
 }
 
-/// Sends the release a program is owed for the press it heard, at `cell` or where it last
-/// heard the pointer.
 fn release(id: &str, term: &mut Term, cell: Option<(u16, u16)>, mods: u8, daemon: &Route) {
     let Some(button) = term.pointer.reported.take() else {
         return;
@@ -1735,7 +1577,6 @@ fn release(id: &str, term: &mut Term, cell: Option<(u16, u16)>, mods: u8, daemon
     send_input(id, report.as_bytes(), "pointer", None, daemon);
 }
 
-/// Whether the write left for the daemon.
 fn send_input(
     id: &str,
     data: &[u8],
@@ -1754,8 +1595,6 @@ fn send_input(
         .is_ok()
 }
 
-/// Appends `line` to the debug log at `path`, starting it over with a marker once it would
-/// pass its cap.
 pub(crate) fn append_capped(path: &std::path::Path, line: &str, at_ms: i64) -> std::io::Result<()> {
     use std::io::Write;
     const LOG_CAP_BYTES: u64 = 8 * 1024 * 1024;
@@ -1793,8 +1632,6 @@ fn send_attach(id: &str, term: &mut Term, attaching: Attaching, daemon: &Route) 
     term.phase = Phase::Attaching(attaching);
 }
 
-/// Whether a resize tells the daemon the tile's pixel size. The resize that only reconciles a
-/// PTY the daemon attached at another size leaves it out.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Pixels {
     Sent,
@@ -1822,9 +1659,6 @@ fn send_resize(id: &str, term: &mut Term, now: f64, pixels: Pixels, daemon: &Rou
     });
 }
 
-/// An agent's tile laid out too small to be a size the agent should draw for, while the
-/// terminal's grid is healthy and fits the tile. A grid already
-/// that small is followed as it grows; one that overflows the tile is always refit.
 fn mid_layout(
     size: (u16, u16),
     grid: (u16, u16),
@@ -1842,7 +1676,6 @@ fn mid_layout(
     !overflows && !(unusable(grid) && !shrinks)
 }
 
-/// A refusal the daemon gives while the terminal's worker restarts.
 fn passes(error: &str) -> bool {
     let error = error.to_lowercase();
     if error.contains("websocket not connected") || error.contains("daemon is recovering") {
@@ -1873,8 +1706,6 @@ fn save_leaving_note(marking: Option<&annotating::Marking>, daemon: &Route) {
     }
 }
 
-/// What the terminal says when its process ends: the daemon ends sessions with SIGHUP, SIGINT
-/// or SIGTERM, which are not crashes.
 fn exit_notice(code: i64, signal: Option<&str>) -> String {
     let signal = signal.map(str::trim).filter(|s| !s.is_empty());
     let signal = match signal {

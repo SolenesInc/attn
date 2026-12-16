@@ -1,6 +1,3 @@
-//! brout's document as the home keeps it in `brout.config`: the providers and the routing list,
-//! with `true` in place of each secret that is set.
-
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -50,7 +47,6 @@ pub(super) struct Provider {
     untouched: Map<String, Value>,
 }
 
-/// A key or a header value: `true` keeps the one the home stores, a string replaces it.
 #[derive(Clone)]
 pub(super) enum Secret {
     Kept,
@@ -88,7 +84,6 @@ impl<'de> Deserialize<'de> for Secret {
 }
 
 impl Document {
-    /// The document the home's settings hold; none yet is the empty one.
     pub(super) fn of(settings: &BTreeMap<String, String>) -> Document {
         settings
             .get(CONFIG)
@@ -109,7 +104,6 @@ impl Document {
         self.routing.is_empty() && self.providers.is_empty()
     }
 
-    /// The routing entries that name `provider`.
     pub(super) fn routed_to(&self, provider: &str) -> Vec<String> {
         self.routing
             .iter()
@@ -118,7 +112,6 @@ impl Document {
             .collect()
     }
 
-    /// The document without `provider` and the routing entries that name it.
     pub(super) fn without(&self, provider: &str) -> Document {
         let mut doc = self.clone();
         doc.providers.remove(provider);
@@ -126,8 +119,6 @@ impl Document {
         doc
     }
 
-    /// The document with `provider` in place of the one named `was`, and the routing entries
-    /// that named `was` naming it.
     pub(super) fn with(&self, was: Option<&str>, name: &str, provider: Provider) -> Document {
         let mut doc = self.clone();
         if let Some(was) = was.filter(|was| *was != name) {
@@ -159,14 +150,12 @@ fn provider_of(entry: &str) -> &str {
 }
 
 impl Provider {
-    /// The protocol it speaks: its own, or the one brout knows it by.
     pub(super) fn speaks(&self, name: &str) -> Option<&str> {
         Some(self.protocol.as_str())
             .filter(|p| !p.is_empty())
             .or_else(|| built_in(name))
     }
 
-    /// The provider with these parts, keeping what the page does not edit.
     pub(super) fn edited(
         stored: Option<&Provider>,
         protocol: String,
@@ -184,8 +173,6 @@ impl Provider {
     }
 }
 
-/// Where a refusal's field points, spelled as brout's `config.toml` does: `routing[1]`,
-/// `providers.gateway.base_url`, `providers.gateway.headers."x-team-token"`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Place {
     Route(usize),

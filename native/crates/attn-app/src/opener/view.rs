@@ -10,8 +10,6 @@ use crate::launcher::{age, age_column, machine_tag, quiet};
 
 const LABEL: &str = "Open a markdown file";
 
-/// The opener over the window: its field, with the machine it lists as a chip, and the rows its
-/// query lists, the highlighted one marked.
 pub(crate) fn view(state: &State, t: &Tokens) -> El {
     let (rows, empty) = super::rows(state);
     let at = super::highlighted(&state.opener, &rows);

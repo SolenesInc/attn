@@ -1,5 +1,3 @@
-//! What the attention supervisor did about an agent, as the chip in its tile's headline says it.
-
 use attn_protocol::Session;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Verdict, VerdictChip};

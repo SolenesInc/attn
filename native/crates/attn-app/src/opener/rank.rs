@@ -1,9 +1,3 @@
-//! Which files the opener lists for a query, best first: recent files and the root's index in one
-//! list, each file once, scored as a subsequence of its path or name with a bonus for files opened
-//! before.
-
-/// A file the opener can list: by its absolute path, labelled relative to the root when it
-/// is under it, on outpost `host` when it has one.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct File {
     pub(crate) path: String,
@@ -13,8 +7,6 @@ pub(crate) struct File {
     pub(crate) host: Option<String>,
 }
 
-/// A recently touched file: its absolute path, when, whether an agent's edit was its latest
-/// touch, and the outpost that holds it.
 pub(crate) struct Recent {
     pub(crate) path: String,
     pub(crate) at: String,
@@ -27,7 +19,6 @@ pub(crate) struct Recent {
 const RECENT_BONUS: f64 = 1.4;
 const LIMIT: usize = 50;
 
-/// The recents, then the index's files under `root` that are not among them.
 pub(crate) fn merged(recents: &[Recent], root: Option<&str>, index: &[String]) -> Vec<File> {
     let prefix = root.map(|r| {
         if r.ends_with('/') {
@@ -76,7 +67,6 @@ pub(crate) fn merged(recents: &[Recent], root: Option<&str>, index: &[String]) -
     files
 }
 
-/// The files `query` matches, best first; the recents alone for an empty query.
 pub(crate) fn ranked(files: &[File], query: &str) -> Vec<File> {
     if query.trim().is_empty() {
         return files
@@ -122,8 +112,6 @@ pub(crate) fn score(path: &str, query: &str) -> f64 {
     whole.max(base * 1.5)
 }
 
-/// How well `query`'s characters appear in order in `text`: one point each, more for runs and
-/// for a match at a word's start; 0 when they do not all appear.
 fn subsequence(text: &str, query: &str) -> f64 {
     let text: Vec<char> = text.chars().collect();
     let mut score = 0.0;

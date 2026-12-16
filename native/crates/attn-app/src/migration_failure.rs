@@ -1,6 +1,3 @@
-//! The screen the app opens on when the daemon cannot start because a data migration failed:
-//! the marker's facts, to hand to an agent outside attn, and a way to copy them.
-
 use attn_client::MigrationMarker;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Head, Inline, Page, Stack};
@@ -22,8 +19,6 @@ const KNOWN_FACTS: [(&str, &str); 10] = [
     ("failed_at", "Failed at"),
 ];
 
-/// The marker's facts, known ones first in a fixed order, then any others, then the marker's
-/// path. A marker that cannot be read or parsed shows as it is rather than hiding.
 fn facts(marker: &MigrationMarker) -> Vec<(String, String)> {
     let mut facts = match &marker.contents {
         Err(why) => vec![("Marker could not be read".to_owned(), why.clone())],

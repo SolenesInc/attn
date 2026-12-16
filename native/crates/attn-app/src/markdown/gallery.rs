@@ -1,9 +1,3 @@
-//! The gallery: every picture of one ask over the window, one at a time or two together, with
-//! one zoom, one pan and one clock for both, and its clips played, paused, slowed and stepped a
-//! frame at a time. A clip's frames reach the screen through its `Pixels` and its frame number
-//! through a `LiveText`, so playing never builds the view again, and nothing wakes while
-//! nothing plays.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -51,7 +45,6 @@ impl Clip {
         format!("frame {} of {}", self.frame + 1, self.reel.frames())
     }
 
-    /// Shows the frame at `clock`; true when it changed.
     fn follow(&mut self, clock: f64) -> bool {
         let frame = self.reel.frame_at(clock);
         if frame == self.frame {
@@ -119,15 +112,11 @@ pub(crate) struct Gallery {
     grab: Option<[f32; 2]>,
     playing: bool,
     speed: usize,
-    /// Seconds into the play, the same for every clip shown.
     clock: f64,
-    /// The poll the clock last moved at, while playing.
     last: Option<f64>,
-    /// How many pictures were ready when the view was last built.
     ready: usize,
 }
 
-/// Where the panes go in a window of `window` points: their left edges, top and size.
 fn panes(window: [f32; 2], count: usize) -> (Vec<f32>, f32, [f32; 2]) {
     let n = count as f32;
     let width = ((window[0] - 2.0 * SIDE - GAP * (n - 1.0)) / n).max(1.0);
@@ -138,7 +127,6 @@ fn panes(window: [f32; 2], count: usize) -> (Vec<f32>, f32, [f32; 2]) {
     (lefts, TOP, [width, height])
 }
 
-/// How far a picture of `natural` pixels shrinks to fit a pane of `pane` points.
 fn fit(natural: [f32; 2], pane: [f32; 2]) -> f32 {
     ((pane[0] - 2.0 * PAD).max(1.0) / natural[0].max(1.0))
         .min((pane[1] - 2.0 * PAD).max(1.0) / natural[1].max(1.0))
@@ -158,7 +146,6 @@ impl Gallery {
         panes(window, self.shown().len()).2
     }
 
-    /// The zoom's bounds: the first shown picture fitted in its pane.
     fn bounds(&self, window: [f32; 2]) -> Option<ZoomBounds> {
         let pane = self.pane(window);
         let fitted: Vec<([f32; 2], f32)> = (self.shown().into_iter())
@@ -180,8 +167,6 @@ impl Gallery {
         Some(fit(natural, self.pane(window)) * self.view.scale)
     }
 
-    /// Moves the view to `to`, held inside the bounds; true when the zoom changed, which the
-    /// view must be built again for (a pan alone moves the pictures' live offset).
     fn look(&mut self, to: ZoomView, window: [f32; 2]) -> bool {
         let to = match self.bounds(window) {
             Some(bounds) => math::clamp_view(to, &bounds),
@@ -209,14 +194,12 @@ impl Gallery {
         self.look(to, window)
     }
 
-    /// The clip whose frames a step counts: the first shown.
     fn leading_clip(&self) -> Option<&Clip> {
         self.shown()
             .into_iter()
             .find_map(|i| self.pictures[i].clip())
     }
 
-    /// Shows each shown clip's frame at the clock; true when one changed.
     fn follow_clock(&mut self) -> bool {
         let clock = self.clock;
         let mut changed = false;
@@ -270,7 +253,6 @@ impl Gallery {
         self.follow_clock();
     }
 
-    /// The gallery's keys; `Some(true)` asks to close it.
     fn key(&mut self, event: &KeyEvent, window: [f32; 2]) -> Option<bool> {
         let mods = event.mods;
         let typing = !mods.cmd && !mods.ctrl && !mods.logo;
@@ -402,8 +384,6 @@ impl Gallery {
     }
 }
 
-/// Opens the pictures of ask `ask` over the window on the one at `path`; false when the ask
-/// does not show that picture.
 pub(super) fn open(state: &mut State, ask: &str, path: &str, tx: &mut Tx) -> bool {
     let Some(shown) = state.facts.asks.iter().find(|a| a.id == ask) else {
         return false;
@@ -480,7 +460,6 @@ fn arrived(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
     }
 }
 
-/// Plays the shown clips. True when the view must be built again: a picture became ready.
 pub(super) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let window = state.pictures.window;
     let Some(gallery) = state.pictures.gallery.as_mut() else {
@@ -523,7 +502,6 @@ fn close(state: &mut State) {
     state.pictures.gallery = None;
 }
 
-/// The gallery over the window, when it is open.
 pub(super) fn view(state: &State, window_controls: f32, t: &Tokens) -> Option<El> {
     let gallery = state.pictures.gallery.as_ref()?;
     let window = state.pictures.window;

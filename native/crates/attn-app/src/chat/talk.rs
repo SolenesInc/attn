@@ -1,6 +1,3 @@
-//! What the person says to a chat from its tile: words from the composer, which the tile sends
-//! again under their request until the daemon answers them; stop and continue; and the model and
-//! effort the chat asks next.
 use attn_client::{Chat, RowKind};
 use attn_protocol::{
     ChatContinueMessage, ChatModelMessage, ChatResultMessage, ChatSendMessage, ChatStopMessage,
@@ -66,7 +63,6 @@ pub(super) struct Talk {
     unanswered: Vec<Said>,
     stops: Vec<String>,
     pub(super) writing: bool,
-    /// The model picker opened on the provider's setup as the new chat opened, once.
     set_up_on_open: bool,
     stop_pending: bool,
     stop_guard_until_ms: Option<i64>,
@@ -104,7 +100,6 @@ pub(super) fn idle(chat: &Chat) -> bool {
     status(chat) == Some("idle")
 }
 
-/// Whether the chat's last run ended with no answer, so it can run again from there.
 fn ended_unanswered(chat: &Chat) -> bool {
     idle(chat)
         && chat
@@ -170,9 +165,6 @@ fn all_history(chat: Option<&Chat>, talk: &Talk) -> Vec<String> {
     entries
 }
 
-/// Sends what the composer holds to the chat of `session`: the chat takes it as its next
-/// message, or into the run that works. While the chat's provider needs setup, the model picker
-/// opens on it and the words wait in the composer.
 pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
     if set_up(state, session, tx) {
         return;
@@ -358,8 +350,6 @@ fn give_back(draft: &mut TextEdit, words: impl IntoIterator<Item = String>) {
     draft.replace_text(words.collect::<Vec<_>>().join("\n\n"));
 }
 
-/// Opens the model picker of the chat of `session` on its harness's setup, while the harness's
-/// account needs it; whether it does.
 fn set_up(state: &mut State, session: &str, tx: &mut Tx) -> bool {
     if !crate::accounts::waits(state, session) {
         return false;
@@ -377,8 +367,6 @@ fn set_up(state: &mut State, session: &str, tx: &mut Tx) -> bool {
     true
 }
 
-/// Opens the model picker on the harness's setup as a new chat whose account is not ready opens
-/// in front of the person.
 pub(super) fn set_up_new_chat(state: &mut State, session: &str, tx: &mut Tx) {
     let new = (state.facts.chats.get(session)).is_some_and(|chat| {
         (chat.rows()).all(|row| row.kind() == Some(attn_client::chat::RowKind::Notice))
@@ -446,8 +434,6 @@ pub(super) fn follow_clock(state: &mut State, now_ms: i64) -> bool {
     any
 }
 
-/// Sends again, under their own requests, the words that left while the app could not reach the
-/// daemon or whose answer a lost connection took.
 pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     let now_ms = state.wall_ms();
     state.window.now_ms = now_ms;
@@ -510,8 +496,6 @@ fn stash_snippet(text: &str) -> String {
     }
 }
 
-/// What the person writes with, under a chat's rows: stash, queued messages, the composer and
-/// what it can do now.
 pub(super) fn dock(
     (pane, session): (&str, &str),
     chat: &Chat,
@@ -884,7 +868,6 @@ fn chord_label(spec: &str) -> String {
     chord(spec).label_on(rune::KeyPlatform::current())
 }
 
-/// The chat's chords, from its composer or while it holds the keyboard.
 pub(super) fn chords(
     state: &mut State,
     pane: &str,
@@ -1331,13 +1314,10 @@ fn footer(pane: &str, session: &str, chat: &Chat, chip: Option<&ChipWords>, t: &
 
 const TARGET: &str = "chat.";
 
-/// The chat whose model a route picker's target `id` picks.
 pub(crate) fn session_of_target(id: &str) -> Option<&str> {
     id.strip_prefix(TARGET)
 }
 
-/// The model and effort chip of the chat of `session`: what it asks now, and the picker that
-/// switches it for its next step.
 pub(super) fn model_target(session: &str) -> RouteTarget {
     RouteTarget {
         id: format!("{TARGET}{session}"),
@@ -1405,8 +1385,6 @@ fn running_model(state: &State, session: &str) -> Option<String> {
     )
 }
 
-/// The chat's machine and the harness its model pick names: the session's, or the one a switch
-/// waits to apply when the running reply ends.
 fn machine_and_picked_harness(state: &State, session: &str) -> Option<(String, String)> {
     let (host, agent) = machine_and_agent(state, session)?;
     let picked = (state.facts.chats.get(session))

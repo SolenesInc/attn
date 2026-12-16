@@ -11,8 +11,6 @@ use crate::{Action, State, dispatch};
 /// `capture.shortcut=Control+Alt+KeyB`, or turns it off when nothing does.
 const CAPTURE_SHORTCUT: &str = "capture.shortcut=";
 
-/// What attn adds to the automation protocol: ready once connected, its actions by shortcut
-/// id, and the slices of the store and the window a test reads.
 pub struct AppHooks;
 
 impl Hooks<State> for AppHooks {
@@ -77,8 +75,6 @@ impl Hooks<State> for AppHooks {
     }
 }
 
-/// The build stamp the install wrote beside the executable, which the scenario runner
-/// compares with the checkout.
 fn build_identity() -> Result<Value, String> {
     let exe = std::env::current_exe().map_err(|e| format!("locate this executable: {e}"))?;
     let dir = exe.parent().unwrap_or(Path::new("."));
@@ -99,8 +95,6 @@ fn build_identity() -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|e| format!("parse {}: {e}", path.display()))
 }
 
-/// On for named instances; `ATTN_AUTOMATION=1` forces it on
-/// and `0` off.
 pub fn enabled(instance: &str) -> bool {
     match std::env::var("ATTN_AUTOMATION").as_deref() {
         Ok("1") => true,
@@ -109,12 +103,10 @@ pub fn enabled(instance: &str) -> bool {
     }
 }
 
-/// Where the Quick Capture panel's automation server writes its manifest, beside the app's.
 pub fn capture_manifest_path(bundle_id: &str) -> Option<PathBuf> {
     manifest_path(bundle_id).map(|main| main.with_file_name("ui-automation-capture.json"))
 }
 
-/// Where the app's automation server writes its manifest for this bundle id.
 pub fn manifest_path(bundle_id: &str) -> Option<PathBuf> {
     crate::instance::debug_dir(bundle_id).map(|dir| dir.join("ui-automation.json"))
 }

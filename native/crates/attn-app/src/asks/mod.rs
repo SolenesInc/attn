@@ -32,45 +32,29 @@ pub(crate) const SHEET: &str = "asks.sheet";
 const CREW_DAEMON_ID: &str = "attn";
 const TENDER_RESUME: &str = "garden.tender_resume";
 
-/// The closed agent that tends an ask's waiting seed, and what an answer does for it.
 pub(crate) struct Waiting<'a> {
     pub tender: &'a WaitTender,
     pub answer: String,
     pub resumes: bool,
 }
 
-/// The sheet's own state: which ask it shows, what the person has written in each, and the
-/// send in flight.
 #[derive(Default)]
 pub struct Asks {
-    /// The ask the sheet shows, kept while it is closed; the first of its list while none is
-    /// picked or the one picked is gone.
     pub(crate) selected: Option<String>,
     pub(crate) show_replied: bool,
-    /// The footer lists the sheet's keys, which it otherwise leaves behind its Keys button.
     pub(crate) keys_shown: bool,
-    /// The ask whose "Follows …" line is unfolded to show the earlier answer.
     pub(crate) follows_open: Option<String>,
     pub(crate) drafts: HashMap<String, Draft>,
-    /// The follow-ups being written to replied asks, each kept while its ask stays listed.
     pub(crate) follow_ups: HashMap<String, FollowUp>,
     pub(crate) sending: Option<Sending>,
-    /// Files are dragged over the sheet.
     pub(crate) dropping: bool,
-    /// Files are dragged over the drop zone of the file question with this key.
     pub(crate) dropping_on: Option<String>,
-    /// Why the daemon refused the answer to an ask, shown under that ask.
     pub(crate) error: Option<(String, String)>,
-    /// The ask, and whether it was replied, that the keyboard last moved into.
     focused_on: Option<(String, bool)>,
-    /// The keyboard moves into the sheet at the next follow, whatever it shows.
     take_keyboard: bool,
     mentions: Option<mentions::Mentions>,
-    /// The first text of the selection in the ask, by its key path, once no press is still making
-    /// the selection: the Quote button floats over it.
     pub(crate) quotable: Option<String>,
     pub(crate) motion: motion::Motion,
-    /// The panel beside each ask, with the seeds and files opened from it.
     pub(crate) panels: panel::Panels,
 }
 
@@ -80,8 +64,6 @@ pub(crate) struct FollowUp {
     submission: Option<AskFollowUpMessage>,
 }
 
-/// An answer or follow-up that left for the daemon and has no reply yet: the ask, the request
-/// that carries it, and when Send comes back without one, set at the first poll after it left.
 pub(crate) struct Sending {
     ask: String,
     request: String,
@@ -97,8 +79,6 @@ const UNANSWERED_SECONDS: f64 = 10.0;
 const UNANSWERED: &str =
     "The daemon has not answered yet and may still take this. Send again to retry.";
 
-/// Brings Send back once the daemon has left the send in flight unanswered past
-/// `UNANSWERED_SECONDS`, and says so under its ask. True when it gave up.
 pub(crate) fn give_up_unanswered(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let Some(sending) = &mut state.window.asks.sending else {
         return false;
@@ -114,7 +94,6 @@ pub(crate) fn give_up_unanswered(state: &mut State, now: f64, tx: &mut Tx) -> bo
     true
 }
 
-/// Starts a send of `ask` and gives the id of the request to carry it.
 fn start_sending(state: &mut State, ask: &str) -> String {
     let request = state.next_request_id();
     state.window.asks.sending = Some(Sending {
@@ -126,7 +105,6 @@ fn start_sending(state: &mut State, ask: &str) -> String {
     request
 }
 
-/// Ends the send that `request` carried, unless Send already came back without its reply.
 fn end_send(state: &mut State, request: &str) {
     let current = state
         .window
@@ -139,7 +117,6 @@ fn end_send(state: &mut State, request: &str) {
     }
 }
 
-/// The daemon took what was sent to `ask`: a message that it had not answered goes.
 fn took(state: &mut State, ask: &str) {
     if state
         .window
@@ -156,25 +133,16 @@ fn took(state: &mut State, ask: &str) {
 pub(crate) struct Draft {
     pub answers: BTreeMap<String, Answer>,
     pub note: TextEdit,
-    /// The person opened the note or put the keyboard in it, so it shows though it holds nothing.
     pub note_opened: bool,
-    /// The stop ⇥, the number keys and clicks last made active; the ask's first unanswered
-    /// choice question until then.
     pub active: Option<Stop>,
     pub files: Vec<attach::File>,
-    /// Send was pressed while a file still uploaded: the answer goes once every file is up, to
-    /// the Chief when the press was Send to Chief.
     pub sends_after_upload: Option<ToChief>,
     generation: i64,
     saved: saving::Held,
-    /// Why the daemon refused a save, until it takes one: a pending save or a missing reply
-    /// leaves it.
     refusal: Option<String>,
-    /// What was written, and when it is saved unless it changes before then.
     pending: Option<(serde_json::Value, f64)>,
 }
 
-/// Where ⇥ stops in an open ask, in order: each question, then the note.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Stop {
     Question(String),
@@ -187,8 +155,6 @@ pub(crate) enum AnswerSource<'a> {
     Reply(&'a [AskAnswer]),
 }
 
-/// Every question in `ask` whose `when` conditions hold in document order under `source`.
-/// An unanswered or inactive target makes both `eq` and `neq` false, cascading hide automatically.
 pub(crate) fn active_questions<'a>(ask: &'a Ask, source: AnswerSource<'_>) -> HashSet<&'a str> {
     let mut active = HashSet::new();
     for question in questions(ask) {
@@ -372,9 +338,6 @@ pub(crate) fn stops(ask: &Ask, draft: Option<&Draft>) -> Vec<Stop> {
         .collect()
 }
 
-/// The stop the number keys act on in `ask`: the one last made active (while still visible), else
-/// its first visible choice question with no pick, else its first visible choice question, else
-/// its first stop.
 pub(crate) fn active(state: &State, ask: &Ask) -> Stop {
     let draft = state.window.asks.drafts.get(&ask.id);
     let visible_stops = stops(ask, draft);
@@ -399,8 +362,6 @@ pub(crate) fn active(state: &State, ask: &Ask) -> Stop {
         )
 }
 
-/// Files dropped on the sheet, outside a file question's drop zone, attach where
-/// attach_target says.
 pub(crate) fn drop_on_sheet(state: &mut State, paths: &[std::path::PathBuf], tx: &mut Tx) {
     if let Some(ask) = shown_open(state) {
         let to = attach_target(state, &ask);
@@ -408,8 +369,6 @@ pub(crate) fn drop_on_sheet(state: &mut State, paths: &[std::path::PathBuf], tx:
     }
 }
 
-/// A file pasted into a field of an open ask attaches where attach_target says, and so does an
-/// image unless the clipboard also holds text, which the field types.
 pub(crate) fn paste_into_field(
     state: &mut State,
     content: &rune::ClipboardContent,
@@ -418,7 +377,6 @@ pub(crate) fn paste_into_field(
     paste(state, content, attach::Into::Field, tx)
 }
 
-/// A file or image pasted while no field holds the keyboard attaches where attach_target says.
 pub(crate) fn paste_on_sheet(state: &mut State, content: &rune::ClipboardContent, tx: &mut Tx) {
     if tx.focused() == Some(panel::TERMINAL) {
         crate::keys::on_paste(state, content, tx);
@@ -440,8 +398,6 @@ fn paste(
     attach::paste(state, &ask.id, &to, content, into, tx)
 }
 
-/// Where a paste outside a field or a drop on the sheet attaches in the ask: the active stop
-/// when it is a file question, else the note.
 pub(crate) fn attach_target(state: &State, ask: &Ask) -> Stop {
     match active(state, ask) {
         Stop::Question(key)
@@ -453,14 +409,12 @@ pub(crate) fn attach_target(state: &State, ask: &Ask) -> Stop {
     }
 }
 
-/// A choice question has a pick, or another answer written in its Other field.
 fn chosen(draft: Option<&Draft>, question: &AskQuestion) -> bool {
     draft
         .and_then(|d| d.answers.get(&question.key))
         .is_some_and(|a| !a.picked.is_empty() || !a.other.text.trim().is_empty())
 }
 
-/// The stop whose control is keyed `focused`.
 fn stop_of(state: &State, ask: &Ask, focused: &str) -> Option<Stop> {
     let draft = state.window.asks.drafts.get(&ask.id);
     stops(ask, draft)
@@ -468,8 +422,6 @@ fn stop_of(state: &State, ask: &Ask, focused: &str) -> Option<Stop> {
         .find(|stop| controls(state, ask, stop).iter().any(|c| c == focused))
 }
 
-/// The control a stop puts the keyboard in: a written or numeric question's field, a choice
-/// question's chosen or first choice, the note.
 fn input_of(state: &State, ask: &Ask, stop: &Stop) -> String {
     let Stop::Question(key) = stop else {
         return note_input(state, ask);
@@ -502,10 +454,6 @@ fn input_of(state: &State, ask: &Ask, stop: &Stop) -> String {
     }
 }
 
-/// Every control of a stop, in the order the sheet shows them, which ↓ and ↑ walk: a choice
-/// question's choices, its condition once it has a pick, and Other; a written question's field
-/// and Use the suggestion while the field is empty; a file question's files' Remove and Attach
-/// file; the note, its files' Remove and Attach file.
 fn controls(state: &State, ask: &Ask, stop: &Stop) -> Vec<String> {
     let draft = state.window.asks.drafts.get(&ask.id);
     let removes = draft
@@ -554,9 +502,6 @@ fn controls(state: &State, ask: &Ask, stop: &Stop) -> Vec<String> {
         .collect()
 }
 
-/// The controls ⇥ visits in a stop: its input, then the controls after a choice question's
-/// choices. Other is left to ↓ and the number keys, but for while the condition's field stands
-/// before it, where ↓ stays in the field.
 fn tab_controls(state: &State, ask: &Ask, stop: &Stop) -> Vec<String> {
     let input = input_of(state, ask, stop);
     let all = controls(state, ask, stop);
@@ -576,7 +521,6 @@ fn tab_controls(state: &State, ask: &Ask, stop: &Stop) -> Vec<String> {
     std::iter::once(input).chain(after_choices).collect()
 }
 
-/// Makes `stop` of the ask shown active and puts the keyboard in its control.
 fn enter(state: &mut State, ask: &Ask, stop: Stop, tx: &mut Tx) {
     let input = input_of(state, ask, &stop);
     focus_in(state, ask, stop, input, tx);
@@ -590,7 +534,6 @@ fn focus_in(state: &mut State, ask: &Ask, stop: Stop, control: String, tx: &mut 
     tx.focus(control, tx.by_keys() || tx.focus_visible());
 }
 
-/// Makes `stop` of `ask` active, as a click inside it does.
 pub(crate) fn activate(state: &mut State, ask: &str, stop: Stop) {
     state.draft(ask).active = Some(stop);
 }
@@ -603,9 +546,6 @@ fn shown_open(state: &State) -> Option<Ask> {
     state.facts.asks.iter().find(|a| a.id == id).cloned()
 }
 
-/// ⇥ and ⇧⇥: moves the active stop of the ask shown `by` one, from the stop the keyboard is in.
-/// Past the first or last stop, and from any other control of the sheet, the key goes on to
-/// move focus through the sheet's controls as Tab does.
 pub(crate) fn tab(state: &mut State, by: isize, tx: &mut Tx) -> bool {
     let Some(ask) = shown_open(state) else {
         return false;
@@ -644,7 +584,6 @@ pub(crate) fn tab(state: &mut State, by: isize, tx: &mut Tx) -> bool {
     true
 }
 
-/// The item `by` one from `at` in `items`, if there is one.
 fn step_in<T: Clone>(items: &[T], at: usize, by: isize) -> Option<T> {
     let to = at as isize + by;
     usize::try_from(to)
@@ -653,8 +592,6 @@ fn step_in<T: Clone>(items: &[T], at: usize, by: isize) -> Option<T> {
         .cloned()
 }
 
-/// ↓ and ↑: moves the keyboard `by` one through the controls of the stop it is in, stopping at
-/// either end. A pick takes Space, as in a group of radio buttons or checkboxes.
 pub(crate) fn arrow(state: &mut State, by: isize, tx: &mut Tx) -> bool {
     let Some(ask) = shown_open(state) else {
         return false;
@@ -673,8 +610,6 @@ pub(crate) fn arrow(state: &mut State, by: isize, tx: &mut Tx) -> bool {
     true
 }
 
-/// A number key `n`: picks choice `n` of the active question; the number after its last choice
-/// puts the keyboard in its Other field.
 pub(crate) fn number(state: &mut State, n: usize, tx: &mut Tx) -> bool {
     let Some(ask) = shown_open(state) else {
         return false;
@@ -702,8 +637,6 @@ pub(crate) fn number(state: &mut State, n: usize, tx: &mut Tx) -> bool {
     true
 }
 
-/// Picks `label` in a question of `ask`. A pick in a one-choice question moves the active
-/// question, and the keyboard, on to the next choice question with no pick.
 pub(crate) fn pick(
     state: &mut State,
     ask: &str,
@@ -736,9 +669,6 @@ pub(crate) fn pick(
     }
 }
 
-/// The note of `ask` shows its field: the person opened it or put the keyboard in it, it holds
-/// words or files, or the ask asks no question, so the note is its whole answer. Otherwise it
-/// shows Add a note.
 pub(crate) fn note_open(state: &State, ask: &Ask) -> bool {
     let draft = state.window.asks.drafts.get(&ask.id);
     questions(ask).next().is_none()
@@ -755,14 +685,11 @@ fn note_input(state: &State, ask: &Ask) -> String {
     }
 }
 
-/// A press in the note of `ask`: the note becomes the active stop and stays open, so clearing
-/// its words keeps the keyboard in it.
 pub(crate) fn press_note(state: &mut State, ask: &str) {
     state.draft(ask).note_opened = true;
     activate(state, ask, Stop::Note);
 }
 
-/// Opens the note of the ask shown and puts the keyboard in it.
 pub(crate) fn open_note(state: &mut State, tx: &mut Tx) -> bool {
     let Some(ask) = shown_open(state) else {
         return false;
@@ -772,8 +699,6 @@ pub(crate) fn open_note(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// Appends the text selected in the ask shown to its note as `> ` lines, and puts the
-/// keyboard at the note's end.
 pub(crate) fn quote(state: &mut State, tx: &mut Tx) -> bool {
     let Some(ask) = shown_open(state) else {
         return false;
@@ -803,7 +728,6 @@ pub(crate) fn quote(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// `edit` holding `text` instead, at the height its grip was dragged to.
 pub(crate) fn rewritten(edit: &TextEdit, text: String) -> TextEdit {
     let mut rewritten = TextEdit::new(text);
     rewritten.set_dragged_height(edit.dragged_height());
@@ -815,16 +739,11 @@ pub(crate) struct Answer {
     pub picked: Vec<String>,
     pub other: TextEdit,
     pub text: TextEdit,
-    /// The condition on the pick, once "Add a condition" opened its field.
     pub condition: Option<TextEdit>,
-    /// What the artifact's page did with the answer.
     pub from_page: proposals::FromPage,
 }
 
 impl Answer {
-    /// Replaces the picks. The condition qualified the picks it was written for: in a one-choice
-    /// question it goes with a different pick, in a multi-choice one it qualifies the set and
-    /// stays while any pick remains.
     fn replace_picks(&mut self, kind: Kind, picked: Vec<String>) {
         let still_qualifies = match kind {
             Kind::Any => !picked.is_empty(),
@@ -846,7 +765,6 @@ pub(crate) enum Kind {
     Text,
     File,
     Number,
-    /// A kind a newer daemon asks that this app cannot answer.
     Unknown,
 }
 
@@ -867,9 +785,6 @@ impl Kind {
     }
 }
 
-/// Who holds an ask for grouping in the asks rail, mirroring the daemon's addressee chain:
-/// a live session, a crew member between sessions, a closed tender waiting on a seed, an
-/// untended seed, or a closed non-seed session.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Owner {
     Live(String),
@@ -891,9 +806,6 @@ impl Owner {
     }
 }
 
-/// One row of the sheet's list: the ask, the agent that holds it or the closed waiting agent
-/// that its answer resumes, who owns the ask for rail grouping, how the sheet names that agent,
-/// and whether its answer goes to the Chief because no agent would take it.
 pub(crate) struct Item<'a> {
     pub ask: &'a Ask,
     pub holder: Option<&'a Session>,
@@ -905,8 +817,6 @@ pub(crate) struct Item<'a> {
     pub snoozed_until: Option<&'a str>,
 }
 
-/// The open asks, grouped by current holder with waiting agents first, then a snoozed agent's
-/// asks grouped the same way; and, newest first, the asks answered in the last day.
 pub(crate) struct Lists<'a> {
     pub live: Vec<Item<'a>>,
     pub snoozed: Vec<Item<'a>>,
@@ -984,7 +894,6 @@ impl<'a> Lists<'a> {
         }
     }
 
-    /// What the sheet lists: the open asks, then the replied ones when they show.
     pub(crate) fn shown(self, replied: bool) -> Vec<Item<'a>> {
         let mut items = self.live;
         items.extend(self.snoozed);
@@ -1044,9 +953,6 @@ fn owner_of(
     Owner::ClosedSession(ask.session_id.clone())
 }
 
-/// The agent an ask waits on: whoever the garden says tends its seed, its crew member's
-/// session, or the session that asked. A seed the garden does not hold is tended by the
-/// session that names it as its stake.
 pub(crate) fn holder<'a>(ask: &Ask, facts: &'a Facts) -> Option<&'a Session> {
     facts.sessions.iter().find(|s| belongs_to(ask, s, facts))
 }
@@ -1075,8 +981,6 @@ fn stranded(ask: &Ask) -> bool {
     ask.stranded == Some(true)
 }
 
-/// What the sheet says in place of a stranded ask's asker: that no agent takes its answer, or,
-/// once the answer reached its agent, a follow-up.
 pub(crate) fn stranded_line(ask: &Ask) -> Option<&'static str> {
     stranded(ask).then_some(match ask.reply {
         None => "No agent will get this answer",
@@ -1087,13 +991,10 @@ pub(crate) fn stranded_line(ask: &Ask) -> Option<&'static str> {
 #[derive(Clone, Copy)]
 pub(crate) struct ToChief(bool);
 
-/// A stranded ask's answer goes to the selected profile's Chief, when it has one.
 fn to_chief(ask: &Ask, facts: &Facts) -> bool {
     stranded(ask) && crate::chief::of(facts).is_some()
 }
 
-/// The closed agent that tends the ask's waiting seed, and whether an answer resumes it: a
-/// blocked resume and the `garden.tender_resume` setting can leave the answer waiting.
 fn waiting_tender<'a>(ask: &Ask, facts: &'a Facts) -> Option<Waiting<'a>> {
     let seed = ask.seed_id.as_ref()?;
     let wait = crate::garden::model::open_wait(
@@ -1161,8 +1062,6 @@ fn next_tender_of(seed: &str, ask: &Ask) -> String {
     format!("the next tender of {}", title.unwrap_or(seed))
 }
 
-/// Says where a follow-up the daemon took went: to the Chief, to the session holding the ask, to
-/// the waiting tender it resumes, or, with none of them, who it waits for.
 fn follow_up_notice(ask: &Ask, chief: bool, holder: Option<&str>, facts: &Facts) -> String {
     if chief {
         return "Follow-up sent to Chief".into();
@@ -1209,22 +1108,18 @@ pub(crate) fn questions(ask: &Ask) -> impl Iterator<Item = &AskQuestion> {
     ask.parts.iter().filter_map(|p| p.question.as_ref())
 }
 
-/// The choice the agent goes with when no answer comes in time, and when.
 pub(crate) fn default_of(ask: &Ask) -> Option<&AskDefault> {
     questions(ask).find_map(|q| q.default.as_ref())
 }
 
-/// Asks show while the setting is on or while any ask exists.
 pub(crate) fn available(facts: &Facts) -> bool {
     !facts.asks.is_empty() || crate::setting::on(&facts.settings, SETTING)
 }
 
-/// The open asks the sheet counts: every one but a snoozed agent's.
 pub(crate) fn open_count(facts: &Facts, now_ms: i64) -> usize {
     Lists::of(facts, now_ms).live.len()
 }
 
-/// What an agent's tile header shows of its open asks: the oldest, and how many more.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Chip {
     pub ask: String,
@@ -1242,7 +1137,6 @@ pub(crate) fn chip_of(facts: &Facts, session: &Session) -> Option<Chip> {
     })
 }
 
-/// An agent's open asks, oldest first.
 pub(crate) fn of_session<'a>(facts: &'a Facts, session: &Session) -> Vec<&'a Ask> {
     let mut asks: Vec<&Ask> = facts
         .asks
@@ -1254,8 +1148,6 @@ pub(crate) fn of_session<'a>(facts: &'a Facts, session: &Session) -> Vec<&'a Ask
 }
 
 impl Draft {
-    /// The answers as the daemon takes them: each active question with a pick, another choice,
-    /// written/numeric text, or attached files, in the ask's order.
     pub(crate) fn answers(&self, ask: &Ask) -> Vec<AskAnswer> {
         let active = active_questions(ask, AnswerSource::Draft(Some(self)));
         questions(ask)
@@ -1296,12 +1188,10 @@ impl Draft {
             .collect()
     }
 
-    /// The files attached at a stop: a file question, or the note.
     pub(crate) fn files_on<'a>(&'a self, stop: &'a Stop) -> impl Iterator<Item = &'a attach::File> {
         self.files.iter().filter(move |f| f.stop == *stop)
     }
 
-    /// The files on the note and on currently active file questions.
     pub(crate) fn active_files<'a>(&'a self, ask: &'a Ask) -> Vec<&'a attach::File> {
         let active = active_questions(ask, AnswerSource::Draft(Some(self)));
         self.files
@@ -1334,8 +1224,6 @@ impl Draft {
     }
 }
 
-/// The active questions that recommend an answer, simulated in document order starting from
-/// `draft` so choosing an earlier recommended option reveals and fills conditional follow-ups.
 pub(crate) fn recommended_plan(ask: &Ask, draft: Option<&Draft>) -> Vec<(String, Kind, String)> {
     let mut simulated: HashMap<String, (Vec<String>, bool)> = draft
         .map(|d| {
@@ -1383,9 +1271,6 @@ pub(crate) fn recommended_plan(ask: &Ask, draft: Option<&Draft>) -> Vec<(String,
     plan
 }
 
-/// When what the asks show by the clock next changes: a snoozed asker waking, which returns its
-/// asks to the counts, and, while the sheet shows them, the ages its rows and its replied
-/// footer read.
 pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
     let lists = Lists::of(&state.facts, now_ms);
     let wakes: Vec<i64> = lists
@@ -1410,7 +1295,6 @@ fn amended_ats(ask: &Ask) -> impl Iterator<Item = &str> {
     ask.parts.iter().filter_map(|p| p.amended_at.as_deref())
 }
 
-/// When an ask's age counts from: its answer once replied, else its opening.
 pub(crate) fn age_from(ask: &Ask) -> &str {
     ask.reply
         .as_ref()
@@ -1422,8 +1306,6 @@ impl State {
         Lists::of(&self.facts, self.window.now_ms).shown(self.window.asks.show_replied)
     }
 
-    /// The ask the sheet shows: the one picked, or the first open ask it lists. A replied ask
-    /// shows only when picked.
     pub(crate) fn shown_ask(&self) -> Option<(String, bool)> {
         let items = self.asks_items();
         let picked = self.window.asks.selected.as_deref();
@@ -1454,9 +1336,6 @@ pub(crate) fn is_open(state: &State) -> bool {
     state.window.layer == Some(Layer::Asks)
 }
 
-/// Opens or closes the sheet. Opening it shows the ask of the agent on screen when that agent
-/// holds one, else the ask it last showed, else the first, and takes the keyboard there;
-/// closing it hands the keyboard back to the agent.
 pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     if is_open(state) {
         close(state, tx);
@@ -1465,8 +1344,6 @@ pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The open ask of the agent on screen: the one the sheet last showed when it is that agent's,
-/// else the agent's oldest.
 fn on_screen_ask(state: &State) -> Option<String> {
     let on_screen = state.window.on_screen(&state.facts)?;
     let session = state.facts.sessions.iter().find(|s| s.id == on_screen)?;
@@ -1478,9 +1355,6 @@ fn on_screen_ask(state: &State) -> Option<String> {
         .map(|a| a.id.clone())
 }
 
-/// Opens the sheet on `ask`, or on the ask of the agent on screen when that agent holds one,
-/// or where it was, over whatever layer is open, and takes the keyboard into it even when it
-/// already shows that ask.
 pub(crate) fn show(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
     let ask = ask.map(str::to_owned).or_else(|| on_screen_ask(state));
     state.window.layer = Some(Layer::Asks);
@@ -1492,7 +1366,6 @@ pub(crate) fn show(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
     follow(state, tx);
 }
 
-/// Closes the sheet, keeping the ask it shows for when it opens again.
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     panel::let_keys_go(state);
     if is_open(state) {
@@ -1504,9 +1377,6 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     crate::picker::refocus_inline(state, tx);
 }
 
-/// Keeps the sheet on the ask it shows as the lists change, moves on from an ask it showed
-/// open once that ask is replied to, forgets what was written for
-/// asks that closed, and moves the keyboard into an ask newly shown.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let open: Vec<String> = state
         .facts
@@ -1584,7 +1454,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Moves to the next or previous ask the sheet lists.
 pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) {
     let items = state.asks_items();
     let at = state
@@ -1621,7 +1490,6 @@ fn choose(state: &mut State, ask: &str, question: &str, kind: Kind, label: &str)
     answer.changed_by_person();
 }
 
-/// A one-choice question's written answer replaces its pick.
 pub(crate) fn other_edited(state: &mut State, ask: &str, question: &str, kind: Kind) {
     state.draft(ask).sends_after_upload = None;
     let answer = state.answer(ask, question);
@@ -1631,7 +1499,6 @@ pub(crate) fn other_edited(state: &mut State, ask: &str, question: &str, kind: K
     answer.changed_by_person();
 }
 
-/// Opens the field for a condition on the question's pick and moves the keyboard into it.
 pub(crate) fn add_condition(state: &mut State, ask: &str, question: &str, tx: &mut Tx) {
     state
         .answer(ask, question)
@@ -1642,8 +1509,6 @@ pub(crate) fn add_condition(state: &mut State, ask: &str, question: &str, tx: &m
     tx.focus(view::condition_key(question), ring);
 }
 
-/// A view in the ask's panel answered `name`: the question of that name shows the answer, written
-/// in as a draft that goes only when the person sends the ask.
 pub(crate) fn proposed(state: &mut State, ask: &str, name: &str, value: &serde_json::Value) {
     let Some(found) = state.facts.asks.iter().find(|a| a.id == ask).cloned() else {
         return;
@@ -1682,7 +1547,6 @@ pub(crate) fn proposed(state: &mut State, ask: &str, name: &str, value: &serde_j
     }
 }
 
-/// Picks every active recommended answer in document order, when several recommend one.
 pub(crate) fn accept_recommended(state: &mut State, ask: &str) {
     let Some(found) = state.facts.asks.iter().find(|a| a.id == ask).cloned() else {
         return;
@@ -1710,9 +1574,6 @@ pub(crate) fn accept_recommended(state: &mut State, ask: &str) {
     }
 }
 
-/// Sends the answers and note written for the ask shown, or the follow-up written to it once
-/// replied. Once the daemon takes an answer the sheet moves to the ask after it in its section,
-/// or before it, or stays to show the reply; a refusal keeps what was written and says why.
 pub(crate) fn send(state: &mut State, tx: &mut Tx) {
     match state.shown_ask() {
         Some((id, false)) => {
@@ -1794,8 +1655,6 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
     );
 }
 
-/// A file of `ask`'s answer finished uploading, failed or was removed: a send that waited on
-/// its active files goes once none is uploading, and stops when one failed.
 fn uploaded(state: &mut State, ask_id: &str, tx: &mut Tx) {
     let Some(ask) = state.facts.asks.iter().find(|a| a.id == ask_id).cloned() else {
         return;
@@ -1822,7 +1681,6 @@ fn uploaded(state: &mut State, ask_id: &str, tx: &mut Tx) {
     }
 }
 
-/// Opens the follow-up field of the replied ask shown and takes the keyboard into it.
 pub(crate) fn follow_up(state: &mut State, tx: &mut Tx) {
     let Some((id, true)) = state.shown_ask() else {
         return;
@@ -1842,10 +1700,6 @@ pub(crate) fn follow_up_edit<'a>(state: &'a mut State, ask: &str) -> &'a mut Tex
         .edit
 }
 
-/// Sends what was written to follow up on a replied ask to whoever holds it now. Once the
-/// daemon takes it a notice says who it went to, or who it waits for when no session holds the
-/// ask, and the field closes unless the person wrote more in it meanwhile; a refusal keeps it
-/// and says why.
 fn send_follow_up(state: &mut State, id: String, tx: &mut Tx) {
     if state.window.asks.sending.is_some() {
         return;
@@ -1918,13 +1772,11 @@ fn send_follow_up(state: &mut State, id: String, tx: &mut Tx) {
     );
 }
 
-/// Closes the sheet and opens the agent that holds the ask shown.
 pub(crate) fn open_agent(state: &mut State, session: &str, tx: &mut Tx) {
     close(state, tx);
     crate::sidebar::open_agent(state, session, tx);
 }
 
-/// Snoozes or wakes the agent that holds the ask shown.
 pub(crate) fn toggle_snooze(state: &mut State, tx: &mut Tx) {
     let Some((id, _)) = state.shown_ask() else {
         return;
@@ -1953,8 +1805,6 @@ pub(crate) fn toggle_snooze(state: &mut State, tx: &mut Tx) {
     crate::sidebar::snooze::open(state, &holder.id, name, Some(view::SNOOZE.into()), tx);
 }
 
-/// Puts the shown ask on the clipboard as the markdown its agent wrote, its subject first and
-/// its id and asker last.
 pub(crate) fn copy(state: &mut State, tx: &mut Tx) {
     let Some((id, _)) = state.shown_ask() else {
         return;
@@ -2039,9 +1889,6 @@ fn question_block(index: usize, question: &AskQuestion, opened_at: &str) -> Stri
     lines.join("\n")
 }
 
-/// A wait as the agent wrote it after `Default: <choice> after`: whole hours, minutes and
-/// seconds, such as 2h, 1h30m or 45s. The due time drops the fraction of a second the ask
-/// opened at, so the wait rounds to the nearest second.
 fn duration(waited_ms: i64) -> String {
     let seconds = (waited_ms + 500) / 1000;
     let (h, m, s) = (seconds / 3600, seconds / 60 % 60, seconds % 60);

@@ -1,10 +1,7 @@
-//! The mark a ledger row leads with, which says what state the thing it stands for is in.
-
 use attn_ui::Tokens;
 use attn_ui::system::{DotShape, DotSize, dot};
 use rune::{Color, Cycle, El};
 
-/// What a row's mark says.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Glyph {
     Live(Color),

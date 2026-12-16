@@ -16,8 +16,6 @@ use super::model::{self, Index, Relation, SessionNames};
 use super::v2;
 use crate::State;
 
-/// Where a seed's page shows: the keys its parts take, the scroll its body reads in, and where
-/// pressing another seed goes.
 pub(super) struct Sheet<'a> {
     pub(super) prefix: String,
     pub(super) view: String,
@@ -31,10 +29,8 @@ pub(super) struct Sheet<'a> {
     pub(super) chief: bool,
     pub(super) readings: &'a crate::markdown::Readings,
     pub(super) pictures: &'a crate::markdown::Pictures,
-    /// The marks people make on the seed's body, in a tile that takes them.
     pub(super) drafts: Option<&'a crate::markdown::Drafts>,
     pub(super) now_ms: i64,
-    /// The harnesses the daemon pushed, which a handover chooses among.
     pub(super) harnesses: &'a [attn_protocol::Harness],
     pub(super) t: &'a Tokens,
 }
@@ -42,11 +38,7 @@ pub(super) struct Sheet<'a> {
 #[derive(Clone)]
 pub(super) enum Go {
     Garden,
-    Tile {
-        desktop: String,
-        tile: String,
-    },
-    /// The panel beside the question in the full-screen Asks.
+    Tile { desktop: String, tile: String },
     Panel,
 }
 
@@ -85,15 +77,12 @@ impl Go {
 /// at besides the plan's headings.
 const SECTIONS: [&str; 6] = ["plot", "authorization", "checks", "related", "files", "log"];
 
-/// The keys of the section headings on a seed page whose parts are keyed under `prefix`.
 pub(super) fn section_headings(prefix: &str) -> Vec<String> {
     (SECTIONS.iter())
         .map(|part| format!("{prefix}.{part}.heading"))
         .collect()
 }
 
-/// The key a seed page whose parts are keyed under `prefix` reads seed `id`'s plan under, with
-/// nothing to mark in it, its headings keyed by their slugs.
 pub(super) fn plan_key(prefix: &str, id: &str) -> String {
     format!("{prefix}.plan.{id}")
 }
@@ -103,12 +92,10 @@ impl Sheet<'_> {
         format!("{}.{part}", self.prefix)
     }
 
-    /// What a part of the page says when it has nothing to show.
     pub(super) fn note(&self, part: &str, words: impl Into<Said>) -> Block {
         Prose::empty(self.key(part), words).build(self.t)
     }
 
-    /// A short note that goes with something above it, such as why a seed cannot resume.
     pub(super) fn small_note(&self, part: &str, said: impl Into<String>) -> El {
         let said = said.into();
         words(said, Type::Small, self.t.text_tertiary)
@@ -121,8 +108,6 @@ impl Sheet<'_> {
         Section::new(self.key(part), title.to_owned()).region(title)
     }
 
-    /// The seed's title beside `aside`, over its state, who tends it, its checks, its age and
-    /// id, then `notes`.
     pub(super) fn head(&self, here: &Seed, aside: Vec<El>, notes: Vec<El>) -> Head {
         let t = self.t;
         let mut facts = Byline::new().wrap();
@@ -203,8 +188,6 @@ impl Sheet<'_> {
         aside.into_iter().fold(head, Head::aside)
     }
 
-    /// Why the seed closed, and how far its plot has drained: what the head says after its
-    /// facts.
     pub(super) fn head_after(
         &self,
         here: &Seed,
@@ -271,7 +254,6 @@ impl Sheet<'_> {
         after
     }
 
-    /// The seed's check tally, which goes to its checks when it has checks of its own.
     fn tally(&self, here: &Seed, tally: &SeedCheckTally) -> El {
         let (said_words, sentence) = (model::tally_words(tally), model::tally_sentence(tally));
         let own = here.checks.as_ref().is_some_and(|c| !c.is_empty())
@@ -291,7 +273,6 @@ impl Sheet<'_> {
         .label(format!("Checks: {sentence}"))
     }
 
-    /// What the seed harvests on, a link to its pull request when the daemon knows where it is.
     fn harvest_when(&self, here: &Seed, sentence: String) -> El {
         let url = here
             .harvest_when
@@ -317,12 +298,10 @@ impl Sheet<'_> {
             .label(sentence)
     }
 
-    /// The home's machine, which holds a seed's words, when it is not this app's.
     fn home_away(&self) -> Option<crate::markdown::Away> {
         crate::markdown::Away::of(&crate::machine::Machines::of(self.facts), None)
     }
 
-    /// A log entry's words, read as markdown as the plan is.
     fn log_body(&self, id: &str, body: &str) -> El {
         let view = format!("{}/log.{id}", self.view);
         let kept = self.readings.kept(&view);
@@ -357,7 +336,6 @@ impl Sheet<'_> {
         )
     }
 
-    /// The seed's body, read where the sheet scrolls.
     pub(super) fn plan(&self, here: &Seed) -> Block {
         if here.body.trim().is_empty() {
             return self.note("body.empty", "No body — the title is the whole seed.");
@@ -460,12 +438,10 @@ impl Sheet<'_> {
         .wide()
     }
 
-    /// The seeds `rows` name, each a button that goes to it beside its state, under `title`.
     pub(super) fn seeds(&self, part: &str, title: &str, rows: Vec<Relation>) -> Option<Block> {
         self.seeds_saying(part, title, rows, |seed| Some(seed.status.clone()))
     }
 
-    /// The seeds `rows` name, each a button that goes to it beside what `says` of it.
     pub(super) fn seeds_saying(
         &self,
         part: &str,
@@ -574,7 +550,6 @@ impl Sheet<'_> {
 /// longest, in `Small`.
 const RELATION_LABEL: f32 = 96.0;
 
-/// How far a plot has drained: done, growing, parked and withered children and the rest.
 fn progress_meter(here: &Seed, t: &Tokens) -> Option<El> {
     let p = here.plot_progress.as_ref().filter(|p| p.total > 0)?;
     let rest = (p.total - p.done - p.growing - p.parked - p.withered).max(0);
@@ -587,12 +562,10 @@ fn progress_meter(here: &Seed, t: &Tokens) -> Option<El> {
     ]))
 }
 
-/// What a seed's page says about it in passing.
 pub(super) fn said(said: impl Into<Said>, t: &Tokens) -> El {
     words(said, Type::Small, t.text_tertiary)
 }
 
-/// A field for words that its grip drags taller.
 pub(super) fn words_field(
     written: &TextEdit,
     key: String,
@@ -613,8 +586,6 @@ pub(super) fn words_field(
     area_box(area, FieldState::Ready, t).into()
 }
 
-/// `body` with each single newline outside a code fence made a hard break, so the lines a log
-/// entry was written in stay lines.
 fn line_breaks(body: &str) -> String {
     let mut fence: Option<&str> = None;
     let lines: Vec<&str> = body.lines().collect();

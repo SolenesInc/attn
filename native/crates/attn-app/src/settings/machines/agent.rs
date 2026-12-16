@@ -1,6 +1,3 @@
-//! Fix with an agent: hands the home's fix list to a new agent or a crew member as one seed, and shows that agent's
-//! work beside the list: who is on it and its pulse, and each open ask on the row whose path it names.
-
 use std::sync::Arc;
 
 use attn_protocol::{Ask, CrewMember, HomeFixMessage, HomePath, PartyView, Seed};
@@ -16,11 +13,9 @@ const MENU: &str = "settings.machines.fix.agents";
 
 #[derive(Default)]
 pub(crate) struct Fixer {
-    /// The key of the trigger the open menu hangs from.
     open: Option<String>,
 }
 
-/// The selected profile's fix seed while it is open, as the garden last told it.
 pub(super) fn seed(state: &State) -> Option<&Arc<Seed>> {
     let id = state
         .facts
@@ -37,8 +32,6 @@ pub(super) fn seed(state: &State) -> Option<&Arc<Seed>> {
         .find(|seed| seed.id == id && !crate::garden::model::is_closed(seed))
 }
 
-/// Who works on the fix seed while its claim holds: a crew member, or a session that is still open. A seed whose agent's
-/// session closed is up for another hand-off.
 fn holder<'a>(state: &State, seed: &'a Seed) -> Option<&'a PartyView> {
     let tender = seed.tender.as_ref()?;
     let holds = tender.r#ref.starts_with("member:")
@@ -49,7 +42,6 @@ fn holder<'a>(state: &State, seed: &'a Seed) -> Option<&'a PartyView> {
     holds.then_some(tender)
 }
 
-/// The open asks the fix seed's agent put to the user.
 fn asks<'a>(state: &'a State, seed: &str) -> impl Iterator<Item = &'a Ask> {
     state
         .facts
@@ -58,18 +50,15 @@ fn asks<'a>(state: &'a State, seed: &str) -> impl Iterator<Item = &'a Ask> {
         .filter(move |ask| ask.seed_id.as_deref() == Some(seed) && ask.reply.is_none())
 }
 
-/// The open ask of the fix seed's agent that names `path`, which shows on its row.
 pub(super) fn ask_on<'a>(state: &'a State, path: &HomePath) -> Option<&'a Ask> {
     let seed = seed(state)?;
     asks(state, &seed.id).find(|ask| names(ask, &path.path))
 }
 
-/// Whether the ask concerns `path`: the fix seed tells its agent to put the path in the ask's subject.
 fn names(ask: &Ask, path: &str) -> bool {
     ask.subject.contains(path)
 }
 
-/// An ask's line on a row: who asked, and what.
 pub(super) fn asked(key: &str, tender: &str, ask: &Ask, t: &Tokens) -> El {
     words(
         format!("{tender} asked you: {}", ask.subject),
@@ -80,7 +69,6 @@ pub(super) fn asked(key: &str, tender: &str, ask: &Ask, t: &Tokens) -> El {
     .wrap()
 }
 
-/// Answer on a row or on the agent's line: the Asks sheet on that ask.
 pub(super) fn answer(key: String, ask: &Ask, t: &Tokens) -> El {
     let id = ask.id.clone();
     Button::new("Answer")
@@ -91,15 +79,12 @@ pub(super) fn answer(key: String, ask: &Ask, t: &Tokens) -> El {
         .into()
 }
 
-/// Who works on the fix seed, for its line and its asks.
 pub(super) fn tender(seed: &Seed) -> String {
     seed.tender
         .as_ref()
         .map_or_else(|| "Nobody".to_owned(), |tender| tender.name.clone())
 }
 
-/// The agent's line over the list while a tended fix seed is open: who fixes the paths, the seed, the agent's pulse,
-/// the asks no row names, and Open to go to the agent.
 pub(super) fn line(state: &State, key: &str, rows: &[HomePath], t: &Tokens) -> Option<El> {
     let seed = seed(state)?;
     let tender = holder(state, seed)?;
@@ -164,8 +149,6 @@ pub(super) fn line(state: &State, key: &str, rows: &[HomePath], t: &Tokens) -> O
     )
 }
 
-/// Fix with an agent, under the list: opens the menu of agents to hand the list to. It shows while no one works on
-/// the fix seed.
 pub(super) fn trigger(state: &State, key: &str, disabled: bool, t: &Tokens) -> Option<El> {
     if seed(state).is_some_and(|seed| holder(state, seed).is_some()) {
         return None;
@@ -187,7 +170,6 @@ pub(super) fn trigger(state: &State, key: &str, disabled: bool, t: &Tokens) -> O
     )
 }
 
-/// The crew members of the selected profile who could take the list.
 fn members(state: &State) -> impl Iterator<Item = &CrewMember> {
     let profile = &state.facts.profiles.selected;
     state
@@ -197,7 +179,6 @@ fn members(state: &State) -> impl Iterator<Item = &CrewMember> {
         .filter(move |m| &m.profile_id == profile && !m.retired)
 }
 
-/// Why a member can't take the list: it is closed and its own home or launch folder is on it.
 fn cant_start(member: &CrewMember, paths: &[HomePath]) -> bool {
     member.binding_session.is_none()
         && paths.iter().any(|p| {
@@ -205,7 +186,6 @@ fn cant_start(member: &CrewMember, paths: &[HomePath]) -> bool {
         })
 }
 
-/// The menu of agents, over the settings dialog while it is open: a new agent on the home, then each crew member.
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let Some(anchor) = &state.window.settings.machines.fixer.open else {
         return;
@@ -249,7 +229,6 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     menu.build(attn_ui::kit(t), layers);
 }
 
-/// Asks the home to hand the list to `member`, or to a new agent; the list names the seed once the home pushes it.
 fn hand_off(state: &mut State, member: Option<String>, tx: &mut Tx) {
     super::panel(state).fixer.open = None;
     state.ask(

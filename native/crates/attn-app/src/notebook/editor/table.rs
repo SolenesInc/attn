@@ -1,15 +1,10 @@
-//! Detects, parses, mutates, and serializes GFM pipe tables for both collapsed markdown display
-//! and the inline WYSIWYG grid editor.
-
 use std::fmt::Write as _;
 use std::ops::Range;
 
 use rune::TextEdit;
 
-/// Column alignment encoded in a GFM table's delimiter row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Align {
-    /// A delimiter cell with no colon, which a renderer draws unaligned.
     None,
     Left,
     Center,
@@ -73,7 +68,6 @@ impl Align {
     }
 }
 
-/// Parsed GFM pipe table stored as column alignments plus unescaped cells (`rows[0]` is the header).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TableModel {
     pub(crate) align: Vec<Align>,
@@ -81,9 +75,6 @@ pub(crate) struct TableModel {
 }
 
 impl TableModel {
-    /// Parses an unindented GFM table whose rows do not exceed the header's column count.
-    /// Returns `None` for indented or excess-column rows so editing falls back to raw markdown
-    /// without dropping content or indentation.
     pub(crate) fn parse(lines: &[String]) -> Option<Self> {
         if lines.iter().any(|l| l.starts_with([' ', '\t'])) {
             return None;
@@ -185,7 +176,6 @@ impl TableModel {
     }
 }
 
-/// Active inline grid editing state for the table anchored at `block_id`.
 #[derive(Clone, Debug)]
 pub(crate) struct TableEdit {
     pub(crate) block_id: u64,
@@ -266,8 +256,6 @@ impl TableEdit {
         self.col_rev = self.col_rev.wrapping_add(1);
     }
 
-    /// True when `other` represents the same table content (comparing the active cell trimmed to
-    /// match markdown serialization) so unrelated remote edits leave typing state undisturbed.
     pub(crate) fn matches_model(&self, other: &TableModel) -> bool {
         if self.model.align != other.align || self.model.rows.len() != other.rows.len() {
             return false;
@@ -303,7 +291,6 @@ fn unescape_cell(raw: &str) -> String {
     raw.replace(r"\|", "|")
 }
 
-/// Flattens line breaks, trims outer whitespace, and escapes pipe separators for a GFM table cell.
 pub(crate) fn escape_cell(value: &str) -> String {
     let trimmed = value.trim();
     let mut out = String::with_capacity(trimmed.len());
@@ -381,7 +368,6 @@ pub(crate) fn cell_key(editor_key: &str, block_id: u64, row: usize, col: usize) 
     format!("{editor_key}.table.{block_id}.cell.{row}.{col}")
 }
 
-/// Byte spans of each trimmed cell within `line`, following pulldown-cmark's pipe splitting.
 pub(crate) fn cell_spans(line: &str) -> Vec<Range<usize>> {
     let leading = line.len() - line.trim_start().len();
     let trimmed_end = line.trim_end().len();
@@ -419,7 +405,6 @@ fn trim_span(line: &str, range: Range<usize>) -> Range<usize> {
     start..end
 }
 
-/// Maps a UTF-8 byte range in cell `col`'s unescaped text back to its byte range inside `line`.
 pub(crate) fn cell_selection_in_line(
     line: &str,
     col: usize,
@@ -457,8 +442,6 @@ pub(crate) fn cell_selection_in_line(
     (start < end).then_some(start..end)
 }
 
-/// The cells of a table line: its text between pipes, trimmed, the outer pipes optional. A
-/// pipe right after a backslash is text in its cell, as pulldown-cmark reads it.
 fn cells(line: &str) -> Vec<String> {
     cell_spans(line)
         .into_iter()
@@ -480,8 +463,6 @@ fn parse_delimiters(line: &str) -> Option<Vec<String>> {
         .then_some(parsed)
 }
 
-/// The line range of the table starting at line `at`: a line with a pipe, then a delimiter row
-/// with as many cells, then every following line with a pipe.
 pub(crate) fn table_at(lines: &[String], at: usize) -> Option<Range<usize>> {
     let head = lines.get(at).filter(|l| l.contains('|'))?;
     let header_len = cells(head).len();

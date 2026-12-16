@@ -7,7 +7,6 @@ pub const DEFAULT: f32 = 240.0;
 pub const MAX: f32 = 600.0;
 pub const STEP: f32 = 40.0;
 
-/// The width the setting asks for, before the window limits it.
 pub fn stored(setting: Option<&str>) -> f32 {
     setting
         .and_then(|s| s.trim().parse::<f32>().ok())
@@ -15,17 +14,14 @@ pub fn stored(setting: Option<&str>) -> f32 {
         .unwrap_or(DEFAULT)
 }
 
-/// The widest the sidebar goes in a window `window` points wide: tiles keep their minimum.
 pub fn widest(window: f32) -> f32 {
     MAX.min(window - TILE_MIN_WIDTH)
 }
 
-/// The width the sidebar shows at: the asked width within its limits.
 pub fn shown(px: f32, window: f32) -> f32 {
     px.round().min(widest(window)).max(MIN)
 }
 
-/// What the width label says while the width changes.
 pub fn label(px: f32, window: f32) -> String {
     if px <= MIN {
         format!("{px}px is the narrowest")
@@ -41,11 +37,9 @@ pub fn label(px: f32, window: f32) -> String {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     To(f32),
-    /// The sidebar is at its limit that way; the message names it.
     Limit(String),
 }
 
-/// One width step wider or narrower from `current`, or the limit that stops it.
 pub fn step(current: f32, wider: bool, window: f32) -> Step {
     let shown = shown(current, window);
     let widest = widest(window);
@@ -122,8 +116,6 @@ mod tests {
 /// How long the width label stays after a step.
 const LABEL_SECONDS: f64 = 1.5;
 
-/// The window's part in the sidebar's width: the window's own width, a width being dragged
-/// or sent and not yet back from the daemon, and how long the width label shows.
 #[derive(Default)]
 pub struct Width {
     pub window: f32,
@@ -144,7 +136,6 @@ pub(crate) fn of(state: &crate::State) -> f32 {
     })
 }
 
-/// Once the daemon holds the width this window sent, the window stops showing its own.
 pub(crate) fn follow(state: &mut crate::State) {
     let px = stored(state.facts.settings.get(SETTING).map(String::as_str));
     let w = &mut state.window.width;
@@ -161,7 +152,6 @@ fn send(state: &crate::State, px: f32) {
     });
 }
 
-/// Back to the default width, as a double-click on the edge does.
 fn reset(state: &mut crate::State) {
     let _ = state.daemon.send(&attn_protocol::SetSettingMessage {
         key: SETTING.into(),
@@ -171,7 +161,6 @@ fn reset(state: &mut crate::State) {
     state.window.width.draft = Some(DEFAULT);
 }
 
-/// The width keys: one step wider or narrower, or a notice naming the limit.
 pub(crate) fn step_by_key(state: &mut crate::State, wider: bool, tx: &mut rune::Tx) {
     if state.window.sidebar_hidden {
         state.window.notify(
@@ -199,9 +188,6 @@ const GRIP: f32 = 6.0;
 /// How far the width label sits in from the content's top left corner while the edge moves.
 const LABEL_OFFSET: f32 = 8.0;
 
-/// The edge the sidebar is dragged wider or narrower by: the width follows the pointer
-/// within the limits, Escape puts it back, the release sends it, and a double-click goes back
-/// to the default.
 pub(crate) fn handle(t: &attn_ui::Tokens) -> rune::El {
     rune::el()
         .key("sidebar.resize")
@@ -242,7 +228,6 @@ pub(crate) fn handle(t: &attn_ui::Tokens) -> rune::El {
         )
 }
 
-/// The width beside the edge while it is dragged and for a moment after a step.
 pub(crate) fn label_view(state: &crate::State, t: &attn_ui::Tokens) -> Option<rune::El> {
     let w = &state.window.width;
     (w.dragging || w.label_until.is_some()).then(|| {

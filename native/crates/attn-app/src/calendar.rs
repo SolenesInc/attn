@@ -1,11 +1,7 @@
-//! Instants on the user's calendar and clock, in the user's time zone, with the hours the
-//! system writes them in.
-
 use std::cell::Cell;
 
 use rune::time::LocalTime;
 
-/// Whether the system writes the hours of the day from 1 to 12 with AM or PM, or from 0 to 23.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum HourCycle {
     Twelve,
@@ -16,7 +12,6 @@ thread_local! {
     static HOUR_CYCLE: Cell<Option<HourCycle>> = const { Cell::new(None) };
 }
 
-/// Writes clock times in `cycle` on this thread, in place of the system's choice.
 pub fn use_hour_cycle(cycle: HourCycle) {
     HOUR_CYCLE.set(Some(cycle));
 }
@@ -57,7 +52,6 @@ fn system_hour_cycle() -> HourCycle {
     cycle_of_time_format(&format)
 }
 
-/// The hours a C library time format writes: "%r", "%I", "%l" and "%p" are the 12-hour ones.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 fn cycle_of_time_format(format: &str) -> HourCycle {
     match ["%r", "%I", "%l", "%p"].iter().any(|d| format.contains(d)) {
@@ -66,8 +60,6 @@ fn cycle_of_time_format(format: &str) -> HourCycle {
     }
 }
 
-/// `local`'s hour and minute, and its second when `seconds`, as `cycle` writes them:
-/// "6:05 PM" or "18:05".
 fn clock_in(local: &LocalTime, cycle: HourCycle, seconds: bool) -> String {
     let second = match seconds {
         true => format!(":{:02}", local.second),
@@ -88,18 +80,14 @@ fn clock_in(local: &LocalTime, cycle: HourCycle, seconds: bool) -> String {
 
 pub(crate) const DAY_S: i64 = 86_400;
 
-/// Days since 1970-01-01 on the user's calendar at `ms`.
 pub(crate) fn local_day(ms: i64) -> i64 {
     (ms.div_euclid(1000) + i64::from(LocalTime::at(ms).offset)).div_euclid(DAY_S)
 }
 
-/// 0 for Sunday: 1970-01-01 was a Thursday.
 pub(crate) fn weekday(day: i64) -> i64 {
     (day + 4).rem_euclid(7)
 }
 
-/// The instant the user's clock reads `seconds` past midnight on calendar day `day`, across a
-/// daylight saving change too.
 pub(crate) fn local_instant(day: i64, seconds: i64) -> i64 {
     let local_s = day * DAY_S + seconds;
     let guess = local_s * 1000;
@@ -107,7 +95,6 @@ pub(crate) fn local_instant(day: i64, seconds: i64) -> i64 {
     (local_s - i64::from(LocalTime::at(first).offset)) * 1000
 }
 
-/// The calendar day a `YYYY-MM-DD` date names, when it names one.
 pub(crate) fn day_of_date(date: &str) -> Option<i64> {
     let b = date.trim().as_bytes();
     let digits = |r: std::ops::Range<usize>| {
@@ -146,13 +133,10 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// `ms`'s hour and minute on the user's clock: "6:05 PM" or "18:05".
 pub(crate) fn clock(ms: i64) -> String {
     clock_in(&LocalTime::at(ms), hour_cycle(), false)
 }
 
-/// [`clock`] with its hour in two digits: "06:05 PM" or
-/// "18:05".
 pub(crate) fn clock_two_digit(ms: i64) -> String {
     let clock = clock(ms);
     match clock.find(':') {
@@ -161,14 +145,10 @@ pub(crate) fn clock_two_digit(ms: i64) -> String {
     }
 }
 
-/// `ms` on the user's clock with seconds: "6:00:00 PM" or
-/// "18:00:00".
 pub(crate) fn time_of_day(ms: i64) -> String {
     clock_in(&LocalTime::at(ms), hour_cycle(), true)
 }
 
-/// `ms` on the user's calendar and clock:
-/// "10/18/2026, 6:00:00 PM", or "10/18/2026, 18:00:00" on a 24-hour clock.
 pub(crate) fn date_time(ms: i64) -> String {
     let local = LocalTime::at(ms);
     format!(
@@ -180,7 +160,6 @@ pub(crate) fn date_time(ms: i64) -> String {
     )
 }
 
-/// `ms` as an ISO 8601 instant: UTC to the millisecond.
 pub(crate) fn iso(ms: i64) -> String {
     let t = LocalTime::at_offset(ms, 0);
     format!(
@@ -195,7 +174,6 @@ pub(crate) fn iso(ms: i64) -> String {
     )
 }
 
-/// `ms` as a file name stamps it: UTC to the second, "20261114-050112Z".
 pub(crate) fn file_stamp(ms: i64) -> String {
     let t = LocalTime::at_offset(ms, 0);
     format!(
@@ -204,8 +182,6 @@ pub(crate) fn file_stamp(ms: i64) -> String {
     )
 }
 
-/// Seconds since the Unix epoch of `YYYY-MM-DDTHH:MM:SS` with an optional fraction and a `Z`
-/// or `±HH:MM` offset.
 pub(crate) fn seconds_of_rfc3339(time: &str) -> Option<f64> {
     let (date, rest) = time.split_once('T')?;
     let mut date = date.split('-').map(|p| p.parse::<i64>().ok());
@@ -235,7 +211,6 @@ pub(crate) fn seconds_of_rfc3339(time: &str) -> Option<f64> {
     Some((days * 86_400 + h * 3600 + min * 60 - offset_seconds) as f64 + sec)
 }
 
-/// Milliseconds since the Unix epoch of an RFC 3339 time.
 pub(crate) fn ms_of_rfc3339(time: &str) -> Option<i64> {
     seconds_of_rfc3339(time).map(|s| (s * 1000.0).round() as i64)
 }

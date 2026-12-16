@@ -1,7 +1,3 @@
-//! Arrange mode: one chord hands the keys to the active tile's place on the desktop. The active
-//! tile shows a dashed outline, the others dim, and a hint bar lists the keys, until Esc,
-//! Return, the chord again, a click on a terminal, another desktop or another window ends it.
-
 use attn_protocol::DesktopMoveInStackMessage;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Foot, Inline, at_foot};
@@ -26,8 +22,6 @@ const HINTS: &[(&[&str], &str)] = &[
     (&["esc"], "done"),
 ];
 
-/// Whether Arrange mode is on in this window: its layer is the window's, over the desktop it
-/// started on, which the window still shows.
 pub(crate) fn open(state: &State) -> bool {
     let window = &state.window;
     let arranged = window.desk.arranging.as_deref();
@@ -39,7 +33,6 @@ pub(crate) fn open(state: &State) -> bool {
         && super::shown_alone(state).is_none()
 }
 
-/// Turns Arrange mode on over the current desktop's tiles, or off.
 pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     if open(state) {
         end(&mut state.window);
@@ -61,7 +54,6 @@ pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     tx.blur();
 }
 
-/// Turns Arrange mode off; whether it was on.
 pub(crate) fn end(window: &mut Window) -> bool {
     let was = window.layer == Some(Layer::Arrange);
     if was {
@@ -71,16 +63,12 @@ pub(crate) fn end(window: &mut Window) -> bool {
     was
 }
 
-/// Ends Arrange mode once the window no longer shows the desktop it arranges.
 pub(crate) fn follow(state: &mut State) {
     if !open(state) {
         end(&mut state.window);
     }
 }
 
-/// A key while Arrange mode is on: Esc and Return end it, 0 equalizes the active tile's stack,
-/// and every other plain key does nothing, never reaching the terminal. Chords go on to the
-/// keymap, so the walk keys choose another tile and the chord ends the mode.
 pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !open(state) || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo {
         return false;
@@ -104,8 +92,6 @@ pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// Trades the active tile's place with the tile above it in its stack, or below it when
-/// `down`, keeping every height; at the stack's end, or alone in its column, it nudges.
 pub(crate) fn move_in_stack(state: &mut State, down: bool, tx: &mut Tx) {
     if super::shown_alone(state).is_some() {
         return;
@@ -145,9 +131,6 @@ pub(crate) fn move_in_stack(state: &mut State, down: bool, tx: &mut Tx) {
     );
 }
 
-/// ← and → in the mode: a stacked tile steps out into its own column on that side, and a tile
-/// alone in its column joins the bottom of the column beside it, so repeated presses walk the
-/// tile across the row.
 fn stack_key(state: &mut State, right: bool, tx: &mut Tx) {
     let Some(r) = shelf::active_row(state) else {
         return;
@@ -159,7 +142,6 @@ fn stack_key(state: &mut State, right: bool, tx: &mut Tx) {
     }
 }
 
-/// Moves the active tile between the columns of its row as `to` says.
 pub(crate) fn restack(state: &mut State, to: Stacking, tx: &mut Tx) {
     let Some(r) = shelf::active_row(state) else {
         return;
@@ -174,8 +156,6 @@ pub(crate) fn restack(state: &mut State, to: Stacking, tx: &mut Tx) {
     }
 }
 
-/// Puts the active tile at the bottom of the column on its left, or right; at the row's end it
-/// nudges.
 fn join_beside(state: &mut State, r: &ActiveRow, right: bool, tx: &mut Tx) {
     let beside = if right {
         r.at.checked_add(1)
@@ -212,7 +192,6 @@ fn join_beside(state: &mut State, r: &ActiveRow, right: bool, tx: &mut Tx) {
     );
 }
 
-/// Takes the active tile out of its stack into its own column on its left, or right.
 fn step_out(state: &mut State, r: &ActiveRow, right: bool, tx: &mut Tx) {
     let Some(stays) = r.row[r.at].leaf_ids.iter().find(|l| **l != r.active) else {
         return;
@@ -235,7 +214,6 @@ fn step_out(state: &mut State, r: &ActiveRow, right: bool, tx: &mut Tx) {
     );
 }
 
-/// The bar at the window's foot that names the mode and lists its keys, while it is on.
 pub(crate) fn hint_bar(state: &State, t: &Tokens) -> Option<El> {
     open(state).then(|| {
         let hints: Vec<(Vec<&str>, &str)> = HINTS

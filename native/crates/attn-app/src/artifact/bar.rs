@@ -1,6 +1,3 @@
-//! The strip under an artifact's page: the version it shows, the later one its agent published,
-//! and the button that turns comment mode on.
-
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Inline};
 use attn_ui::system::{Button, Look, Size};
@@ -12,8 +9,6 @@ use crate::browser::PageId;
 
 const LOAD_VERSION: &str = "asks.panel.artifact.load";
 
-/// What the artifact view of `page` says under the page: that its agent withdrew it, or the
-/// version it shows beside the button that loads the later one the agent published.
 pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
     let shown = super::shown(state, page)?;
     let key_of = |action: &crate::action::Action| {

@@ -1,4 +1,3 @@
-/// The last segment of a path, `/` for the root.
 pub(crate) fn basename(path: &str) -> &str {
     let trimmed = path.trim_end_matches('/');
     if trimmed.is_empty() {
@@ -7,7 +6,6 @@ pub(crate) fn basename(path: &str) -> &str {
     trimmed.rsplit('/').next().unwrap_or(trimmed)
 }
 
-/// `path` with the home folder written as `~`.
 pub(crate) fn display(path: &str, home: &str) -> String {
     if !home.is_empty() {
         if path == home {
@@ -20,7 +18,6 @@ pub(crate) fn display(path: &str, home: &str) -> String {
     path.into()
 }
 
-/// `path` with a leading `~` written as the home folder.
 pub(crate) fn expand(path: &str, home: &str) -> String {
     if home.is_empty() || !path.starts_with('~') {
         return path.into();
@@ -32,8 +29,6 @@ pub(crate) fn expand(path: &str, home: &str) -> String {
     }
 }
 
-/// What the picker asks the daemon to inspect for a typed path: trimmed, expanded and without
-/// trailing slashes, except for the root and the home folder themselves.
 pub(crate) fn normalize(path: &str, home: &str) -> String {
     let expanded = expand(path.trim(), home);
     if expanded == "/" || expanded == home {

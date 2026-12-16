@@ -1,7 +1,3 @@
-//! Reading a seed's page with the keys, in a seed tile and in the garden. The garden splits its
-//! keys between the list and the reader: in columns the reader takes them once it has focus,
-//! and in the dock once the walk stands on a seed and no search is open.
-
 use std::rc::Rc;
 
 use attn_ui::Tokens;
@@ -21,13 +17,10 @@ pub(crate) const VIEWPORT: &str = "garden.viewport";
 /// The surface the vim keys walk the garden's rows on.
 const LIST: &str = "garden.list";
 
-/// The scroll view the seed tile `leaf` reads in.
 pub(crate) fn tile_view(leaf: &str) -> String {
     format!("seed-tile.{leaf}.viewport")
 }
 
-/// What takes the keyboard back from the find bar over the garden's view `view`: the reader in
-/// columns, the garden in the dock; none for a view outside the garden.
 pub(crate) fn home_of(view: &str) -> Option<&'static str> {
     match view {
         READER => Some(READER),
@@ -36,12 +29,10 @@ pub(crate) fn home_of(view: &str) -> Option<&'static str> {
     }
 }
 
-/// Whether `view` is a scroll view the garden reads seeds in.
 pub(crate) fn reads_in(view: &str) -> bool {
     view == READER || view == VIEWPORT
 }
 
-/// Seed `id`'s body, as its find bar reads it.
 fn source(id: &str) -> find::Source {
     let id = id.to_owned();
     Rc::new(move |state: &State| {
@@ -49,7 +40,6 @@ fn source(id: &str) -> find::Source {
     })
 }
 
-/// The seed tile `leaf` showing seed `id`, as the keys read it.
 pub(crate) fn tile_doc(leaf: &str, id: &str) -> Doc {
     Doc {
         view: tile_view(leaf),
@@ -59,7 +49,6 @@ pub(crate) fn tile_doc(leaf: &str, id: &str) -> Doc {
     }
 }
 
-/// The seed the garden's walk stands on, as its reader reads it.
 fn garden_doc(state: &State, wide: bool) -> Option<Doc> {
     let here = super::living_trail(state).pop()?;
     let view = if wide { READER } else { VIEWPORT };
@@ -71,8 +60,6 @@ fn garden_doc(state: &State, wide: bool) -> Option<Doc> {
     })
 }
 
-/// The find bar over the page of seed `id`, whose body is `body`, that `view` scrolls, while
-/// it is open.
 pub(super) fn find_bar(
     readings: &crate::markdown::Readings,
     view: &str,
@@ -93,8 +80,6 @@ pub(super) fn finds(ev: &KeyEvent) -> bool {
     accel && matches!(&ev.key, Key::Command(c) if c.eq_ignore_ascii_case(&'f'))
 }
 
-/// A key while focus is inside the garden and outside its fields, which its reader or, with
-/// vim keys on, its list takes.
 pub(super) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let wide = view::columns(state);
     let doc = garden_doc(state, wide);
@@ -109,8 +94,6 @@ pub(super) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-/// A key the reader takes: ⌘F finds in the seed, the vim keys read it, and Escape closes the
-/// find bar first; in columns, Escape and `h` then hand the keyboard back to the seed's row.
 fn read_key(state: &mut State, doc: &Doc, wide: bool, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if finds(ev) {
         find::open(state, &doc.view, tx);
@@ -140,10 +123,6 @@ fn read_key(state: &mut State, doc: &Doc, wide: bool, ev: &KeyEvent, tx: &mut Tx
     true
 }
 
-/// A key the list takes with vim keys on: `j`, `k`, `gg` and `G` walk its rows, `/` goes to
-/// the search, and in columns `l` or Return on the open seed's row, or with no row focused,
-/// hands the keyboard to the reader, `l` on another row opens it, and Ctrl-d and Ctrl-u
-/// scroll the reader, `reader`.
 fn list_key(state: &mut State, reader: Option<Doc>, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !vim::enabled(&state.facts.settings) {
         return false;

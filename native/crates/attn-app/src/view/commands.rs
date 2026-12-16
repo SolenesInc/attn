@@ -1,7 +1,3 @@
-//! A view's commands as its parts offer them: which run, how each control's last run stands,
-//! the letter each control answers, and the call out that runs one, after the user says yes
-//! when the command asks first.
-
 use std::collections::HashMap;
 
 use attn_client::TileKey;
@@ -18,8 +14,6 @@ use rune::{El, TextEdit, Tx};
 use super::values::Scope;
 use crate::State;
 
-/// The commands door of a part: the view's own commands, whether the user started each, how
-/// the runs of its controls stand, and the part and rows the controls are in.
 #[derive(Clone)]
 pub(crate) struct Commands<'a> {
     place: &'a TileKey,
@@ -32,12 +26,8 @@ pub(crate) struct Commands<'a> {
     following: bool,
 }
 
-/// What a key does to the view's commands, once the state it read is let go.
 pub(crate) type Keyed = Box<dyn Fn(&mut State, &mut Tx)>;
 
-/// The commands the keys reach in `parts`, in order: those of the view's own `:::entry` lines, of
-/// `:::controls` and of the headings and rows of each list, inside `::::each` too. A
-/// `::::one-by-one` item's rows are never highlighted, so its controls take no letter.
 fn keyed_calls(parts: &[ViewPart], outermost: bool, out: &mut Vec<ViewCommandCall>) {
     for part in parts {
         if outermost {
@@ -68,9 +58,6 @@ fn keyed_calls(parts: &[ViewPart], outermost: bool, out: &mut Vec<ViewCommandCal
 /// The keys a view's tile already answers, which no control's letter takes.
 const TILE_KEYS: &str = "jkresfx";
 
-/// The letter of each command the view's controls run, in the order the view first offers it:
-/// the first letter of its name that the tile does not already answer and no command before
-/// it took. A command whose name has no such letter has none.
 fn letters(view: &ViewDocument) -> Vec<(String, char)> {
     let mut calls = Vec::new();
     keyed_calls(&view.parts, true, &mut calls);
@@ -109,7 +96,6 @@ fn letters(view: &ViewDocument) -> Vec<(String, char)> {
     letters
 }
 
-/// How a control stands: why it cannot run, or its last run.
 pub(crate) enum Phase<'a> {
     Unavailable(String),
     Ready,
@@ -118,7 +104,6 @@ pub(crate) enum Phase<'a> {
     Failed(&'a str),
 }
 
-/// A command the user asked to run that asks first: the question, and the run a yes sends.
 pub(crate) struct Confirming {
     pub(super) place: TileKey,
     run: ViewRunMessage,
@@ -147,20 +132,16 @@ impl<'a> Commands<'a> {
         }
     }
 
-    /// Whether a switch `call` turns is on.
     pub(crate) fn on(&self, call: &ViewCommandCall) -> Option<bool> {
         attn_command(&call.command)
             .is_some_and(|c| c.switch)
             .then_some(self.following)
     }
 
-    /// Whether the row shows `call` without the pointer over it.
     pub(crate) fn always(&self, call: &ViewCommandCall) -> bool {
         attn_command(&call.command).is_some_and(|c| c.always)
     }
 
-    /// Whether `call` is offered where `scope` stands: a view's own command always is, one
-    /// of attn's where the values around it list it in their `commands`.
     pub(crate) fn applies(&self, call: &ViewCommandCall, scope: &Scope<'_>) -> bool {
         attn_command(&call.command).is_none_or(|_| {
             scope
@@ -170,14 +151,12 @@ impl<'a> Commands<'a> {
         })
     }
 
-    /// The letter that runs `command` from a control.
     pub(crate) fn letter(&self, command: &str) -> Option<char> {
         (self.letters.iter())
             .find(|(name, _)| name == command)
             .map(|(_, letter)| *letter)
     }
 
-    /// Which of `calls` the letter `typed` runs.
     pub(crate) fn lettered<'c>(
         &self,
         calls: &'c [ViewCommandCall],
@@ -194,7 +173,6 @@ impl<'a> Commands<'a> {
         })
     }
 
-    /// The commands of the part on `line`.
     pub(crate) fn at(&self, line: i64) -> Self {
         Commands {
             part: line,
@@ -202,19 +180,16 @@ impl<'a> Commands<'a> {
         }
     }
 
-    /// The commands inside the row `row`.
     pub(crate) fn within(&self, row: String) -> Self {
         let mut inner = self.clone();
         inner.rows.push(row);
         inner
     }
 
-    /// The text being typed into the entry keyed `key`.
     pub(crate) fn typed(&self, key: &str) -> Option<&'a TextEdit> {
         self.typed?.get(key)
     }
 
-    /// The names of the commands the view defines.
     pub(crate) fn own_names(&self) -> Vec<String> {
         (self.view.parts.iter())
             .filter_map(|part| part.commands.as_ref())
@@ -234,8 +209,6 @@ impl<'a> Commands<'a> {
         (self.view.commands.iter()).any(|c| c.line == own.written && c.state == "started")
     }
 
-    /// Why `command` cannot run here now, or nothing when it can. A store's command runs once
-    /// the view's own store holds its items; a view's own command once the user started it.
     fn unavailable(&self, command: &str) -> Option<String> {
         if VIEW_STORE_COMMANDS.contains(&command) {
             let store =
@@ -261,7 +234,6 @@ impl<'a> Commands<'a> {
         }
     }
 
-    /// Whether `call` can run here now.
     pub(crate) fn runs(&self, call: &ViewCommandCall, scope: &Scope<'_>) -> bool {
         match attn_command(&call.command) {
             Some(_) => self.applies(call, scope),
@@ -269,7 +241,6 @@ impl<'a> Commands<'a> {
         }
     }
 
-    /// How the control for `call` stands here.
     pub(crate) fn phase(&self, call: &ViewCommandCall) -> Phase<'a> {
         match attn_command(&call.command) {
             Some(attn) if attn.runs == Runs::InApp => return Phase::Ready,
@@ -282,7 +253,6 @@ impl<'a> Commands<'a> {
         self.last_run(call)
     }
 
-    /// How the last run of `call` from here went.
     fn last_run(&self, call: &ViewCommandCall) -> Phase<'a> {
         let rows = (!self.rows.is_empty()).then_some(&self.rows);
         let last = (self.ran.iter()).find(|r| {
@@ -299,9 +269,6 @@ impl<'a> Commands<'a> {
         }
     }
 
-    /// What a key that names `call` does here: runs it as a press would, says why it cannot
-    /// run, or nothing while it runs. Returns `None` when `call` does not apply here so the key
-    /// is not swallowed.
     pub(crate) fn keyed(
         &self,
         call: &ViewCommandCall,
@@ -328,10 +295,6 @@ impl<'a> Commands<'a> {
         })
     }
 
-    /// Runs `call` from here, with `text` when the user typed it, once the user says yes if
-    /// the command asks first. `scope` fills the question. `from` is the control pressed,
-    /// which the keyboard returns to after the question, and for an entry the field whose text
-    /// goes once the home takes the run.
     pub(crate) fn press(
         &self,
         call: &ViewCommandCall,
@@ -385,10 +348,8 @@ impl<'a> Commands<'a> {
     }
 }
 
-/// What pressing a control does, with the text the user typed when it is an entry's.
 pub(crate) type Pressed = Box<dyn Fn(&mut State, Option<String>, &mut Tx)>;
 
-/// `template` with each `{field}` the values around it hold in its place.
 pub(crate) fn filled(template: &str, scope: &Scope<'_>) -> String {
     let mut out = String::new();
     let mut rest = template;
@@ -410,7 +371,6 @@ pub(crate) fn filled(template: &str, scope: &Scope<'_>) -> String {
     out
 }
 
-/// The glyph the catalog names `name`.
 pub(crate) fn glyph(name: &str) -> Option<attn_ui::Glyph> {
     use attn_ui::glyph;
     Some(
@@ -432,8 +392,6 @@ pub(crate) fn glyph(name: &str) -> Option<attn_ui::Glyph> {
     )
 }
 
-/// One of attn's commands the app runs, on the row whose values `scope` holds, from the
-/// control keyed `from`.
 fn in_app(command: &'static AttnCommand, scope: &Scope<'_>, from: Option<&str>) -> Pressed {
     let field = |name: &str| {
         scope
@@ -488,7 +446,6 @@ fn in_app(command: &'static AttnCommand, scope: &Scope<'_>, from: Option<&str>) 
     })
 }
 
-/// A command's name as a control says it: `rerun-job` is Rerun job.
 pub(crate) fn named(command: &str) -> String {
     if let Some(label) = attn_command(command).and_then(|c| c.label) {
         return label.to_owned();
@@ -502,8 +459,6 @@ pub(crate) fn named(command: &str) -> String {
         .collect()
 }
 
-/// Sends `run` for the tile at `place` to the home, which keeps how it goes on the tile. Once
-/// the home takes a run with typed text, the entry `from` clears if it still holds that text.
 fn send(
     state: &mut State,
     place: &TileKey,
@@ -546,7 +501,6 @@ fn send(
     );
 }
 
-/// Closes the question and gives the keyboard back to the control that asked it.
 fn end_confirming(state: &mut State, tx: &mut Tx) -> Option<Confirming> {
     let confirming = state.views.confirming.take()?;
     state.views.revision += 1;
@@ -569,7 +523,6 @@ fn cancel(state: &mut State, tx: &mut Tx) {
     end_confirming(state, tx);
 }
 
-/// The question a command that asks first puts over the window, while it waits for the user.
 pub(crate) fn confirmation(state: &State, t: &Tokens) -> Vec<El> {
     let Some(Confirming { question, yes, .. }) = &state.views.confirming else {
         return Vec::new();

@@ -11,7 +11,6 @@ use super::model::{self, Index, Relation};
 use super::sheet::{Go, Sheet};
 use crate::State;
 
-/// What a seed tile reads besides its seed's document.
 pub(crate) struct Reads<'a> {
     pub(crate) garden: &'a Garden,
     pub(crate) seeds: &'a [Arc<Seed>],
@@ -24,7 +23,6 @@ pub(crate) struct Reads<'a> {
     pub(crate) harnesses: &'a [attn_protocol::Harness],
     pub(crate) chief: bool,
     pub(crate) zoom: f32,
-    /// The seed tile, by desktop and tile, that offers the way back to Manage crew.
     pub(crate) crew_back: Option<(&'a str, &'a str)>,
 }
 
@@ -47,8 +45,6 @@ impl<'a> Reads<'a> {
     }
 }
 
-/// The seed a tile holds, as the garden's page shows it: the garden's copy when the daemon's
-/// document has not come yet, and a way to the garden when the garden holds the seed.
 pub(crate) fn body(
     desktop: &str,
     leaf: &str,
@@ -64,7 +60,6 @@ pub(crate) fn body(
     page(go, id, reads, drafts, t)
 }
 
-/// Seed `id` as the panel beside an ask shows it, where a seed it links to opens another tab.
 pub(crate) fn panel_body(id: &str, reads: &Reads, t: &Tokens) -> El {
     page(Go::Panel, id, reads, None, t)
 }
@@ -212,8 +207,6 @@ fn page(
     super::zoomed(zoom, super::view::scroll(&view, page, t).children(bar))
 }
 
-/// Escape in a seed tile that holds the keyboard climbs to its seed's plot; false when the
-/// keyboard is elsewhere or the seed stands in no plot.
 pub(crate) fn climb(state: &mut State, tx: &mut Tx) -> bool {
     let Some(holder) = state.window.keyboard.clone() else {
         return false;

@@ -1,6 +1,3 @@
-//! Files attached to the draft: copied into the draft's folder off the UI thread, then uploaded
-//! to the daemon in chunks before the draft is sent, so a send names files the daemon holds.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -16,7 +13,6 @@ use super::{Busy, Draft, Message, Panel, Window, attachment_result, result};
 /// The bytes one upload request carries.
 const CHUNK: u64 = 524_288;
 
-/// Where an attached file's bytes come from.
 pub(crate) enum Source {
     Path(PathBuf),
     Png(Arc<[u8]>),
@@ -24,9 +20,7 @@ pub(crate) enum Source {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Phase {
-    /// Being copied into the draft's folder.
     Copying,
-    /// In the draft's folder.
     Stored {
         size: u64,
         media_type: String,
@@ -34,15 +28,11 @@ pub(crate) enum Phase {
     },
 }
 
-/// A file being copied into the folder of the draft it was attached to, whichever profile the
-/// panel shows when the copy ends. The draft on disk names the file only once its bytes are
-/// there.
 pub(super) struct Copy {
     profile: String,
     draft: String,
     id: String,
     name: String,
-    /// Why the copy failed while another profile's draft was showing, for the draft's return.
     failed: Option<String>,
 }
 
@@ -90,8 +80,6 @@ impl Attachment {
     }
 }
 
-/// The draft's files as the disk names them, then those still copying into it. A copy that
-/// failed while another profile's draft showed says so now.
 pub(super) fn restored(
     panel: &mut Panel,
     folder: &Folder,
@@ -135,7 +123,6 @@ pub(super) fn restored(
     kept
 }
 
-/// The ids of the files still copying into `profile`'s draft folder.
 pub(super) fn copying_into(panel: &Panel, profile: &str) -> Vec<String> {
     panel
         .copies
@@ -145,8 +132,6 @@ pub(super) fn copying_into(panel: &Panel, profile: &str) -> Vec<String> {
         .collect()
 }
 
-/// Attaches `files` to the draft: each shows at once and becomes ready once its bytes are in
-/// the draft's folder.
 pub(crate) fn add(panel: &mut Panel, files: Vec<(String, Source)>, tx: &mut Tx) {
     if !panel.draft.restored {
         panel.error =
@@ -208,8 +193,6 @@ fn copy_off_thread(
     });
 }
 
-/// A copy ended. When another profile's draft shows, the draft the file was attached to names
-/// it on disk now, and a failure waits for that draft's return.
 fn arrived(panel: &mut Panel, profile: &str, id: &str, copied: Result<Phase, String>, tx: &mut Tx) {
     let Some(copy) = panel
         .copies
@@ -254,8 +237,6 @@ fn arrived(panel: &mut Panel, profile: &str, id: &str, copied: Result<Phase, Str
     }
 }
 
-/// Removes a file from the draft: the draft without it is saved first, then the daemon forgets
-/// its bytes.
 pub(crate) fn remove(panel: &mut Panel, id: &str, tx: &mut Tx) {
     if !panel.editable() {
         return;
@@ -275,8 +256,6 @@ pub(crate) fn remove(panel: &mut Panel, id: &str, tx: &mut Tx) {
     }
 }
 
-/// Has the daemon forget a file the person removed, once no upload of it is in flight, and
-/// frees the draft when it answers.
 fn discard_removed(panel: &mut Panel, id: String, tx: &mut Tx) {
     discard_one(
         panel,
@@ -296,7 +275,6 @@ fn removed(panel: &Panel, id: &str) -> bool {
     !panel.draft.files.iter().any(|f| f.id == id)
 }
 
-/// Has the daemon forget every file of a draft that was discarded.
 pub(super) fn forget(panel: &mut Panel, discarded: &Draft, tx: &mut Tx) {
     for file in &discarded.files {
         discard_one(
@@ -332,19 +310,15 @@ fn discard_one(
     );
 }
 
-/// Whether the daemon holds every file of the draft.
 pub(super) fn staged(panel: &Panel) -> bool {
     panel.draft.files.iter().all(|f| f.upload == Upload::Done)
 }
 
-/// Uploads the draft's files the daemon does not hold yet, then runs `then`.
 pub(super) fn stage_then(panel: &mut Panel, tx: &mut Tx, then: fn(&mut Panel, &mut Tx)) {
     panel.after_staging = Some(then);
     upload(panel, tx);
 }
 
-/// Starts uploading the draft's files while the draft sits idle and connected, so a send
-/// later waits on less.
 pub(super) fn stage(panel: &mut Panel, tx: &mut Tx) {
     if panel.editable()
         && panel.connected()
@@ -416,7 +390,6 @@ fn upload(panel: &mut Panel, tx: &mut Tx) {
     );
 }
 
-/// Sends the chunk of file `id` that starts at `offset`.
 fn put(panel: &mut Panel, id: String, offset: u64, tx: &mut Tx) {
     let Some(file) = panel.draft.files.iter().find(|f| f.id == id) else {
         return discard_removed(panel, id, tx);
@@ -513,8 +486,6 @@ fn fail(panel: &mut Panel, why: String) {
     panel.error = Some(format!("File upload: {why}"));
 }
 
-/// Forgets which uploads ran: a new connection may hold none of them, so the next stage asks
-/// the daemon again.
 pub(super) fn disconnected(panel: &mut Panel) {
     for file in &mut panel.draft.files {
         if file.upload == Upload::Running {
@@ -523,7 +494,6 @@ pub(super) fn disconnected(panel: &mut Panel) {
     }
 }
 
-/// The type of a file, from its first bytes or else its name.
 fn media_type(path: &Path, name: &str) -> String {
     use std::io::Read;
     let mut head = [0u8; 12];

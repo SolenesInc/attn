@@ -1,6 +1,3 @@
-//! Code navigation in a review: the definition, uses and type of a name on a line of code,
-//! answered by a language server on the machine that holds the review.
-
 use attn_protocol::{CodeNavLocation, CodeNavMessage, CodeNavResultMessage};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Inline, Popover, raised_place};
@@ -76,18 +73,14 @@ impl Kind {
     }
 }
 
-/// A name on a line, where the language server counts it, and the label that picks it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Labeled {
     pub(crate) name: String,
-    /// Byte offset in the line.
     pub(crate) byte: usize,
-    /// UTF-16 offset in the line, as the language server counts.
     pub(crate) character: usize,
     pub(crate) label: String,
 }
 
-/// The names on `text`: a letter or `_`, then letters, digits or `_`.
 pub(crate) fn names_on(text: &str) -> Vec<(String, usize, usize)> {
     let mut out = Vec::new();
     let mut utf16 = 0;
@@ -117,7 +110,6 @@ pub(crate) fn names_on(text: &str) -> Vec<(String, usize, usize)> {
 
 const LETTERS: &[u8] = b"asdfghjklqwertyuiopzxcvbnm";
 
-/// One letter a name while the line has no more names than letters, then two.
 pub(crate) fn label_names(names: Vec<(String, usize, usize)>) -> Vec<Labeled> {
     let one = names.len() <= LETTERS.len();
     names
@@ -143,17 +135,14 @@ pub(crate) fn label_names(names: Vec<(String, usize, usize)>) -> Vec<Labeled> {
         .collect()
 }
 
-/// A line the reader can ask about: a row of code at head, in a stop or a file view.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Line {
     pub(crate) path: String,
     pub(crate) line: i64,
     pub(crate) text: String,
-    /// The element the row draws as, which carries the labels and the asked mark.
     pub(crate) row: String,
 }
 
-/// An answer with places to go: a list, or a type.
 #[derive(Clone, Debug)]
 pub(crate) struct Answer {
     pub(crate) kind: Kind,
@@ -161,12 +150,10 @@ pub(crate) struct Answer {
     pub(crate) locations: Vec<CodeNavLocation>,
     pub(crate) text: Option<String>,
     pub(crate) cursor: usize,
-    /// How many places a page key moves: as many as the list last showed whole.
     pub(crate) page: usize,
 }
 
 impl Answer {
-    /// The one line a late answer is offered as, and what Enter does with it.
     fn offer(&self) -> (String, &'static str) {
         let first = self.locations.first();
         if self.kind == Kind::Type {
@@ -187,7 +174,6 @@ impl Answer {
     }
 }
 
-/// What the reader says above its keys about a question.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Note {
     Asking(String),
@@ -195,22 +181,16 @@ pub(crate) enum Note {
     Alert(String),
 }
 
-/// The navigation of one review tile: a question being picked, asked, its answer listed or
-/// offered, and what the note line says.
 #[derive(Default)]
 pub(crate) struct Nav {
     pub(crate) picking: Option<(Kind, Line, Vec<Labeled>, String)>,
-    /// The question on its way: its number, the row asked about, and when and from where.
     pub(crate) asking: Option<(u64, String, f64, String)>,
     pub(crate) asked: u64,
     pub(crate) panel: Option<Answer>,
-    /// An answer offered in the note line, and until when.
     pub(crate) offer: Option<(Answer, f64)>,
     pub(crate) note: Option<Note>,
 }
 
-/// Starts a question of `kind` on `line`: the names on it get labels to pick by, or the only
-/// one is asked about at once.
 pub(crate) fn start(
     nav: &mut Nav,
     kind: Kind,
@@ -239,8 +219,6 @@ pub(crate) fn start(
     }
 }
 
-/// A key while labels show: a letter narrows them and asks once one is whole; any other key
-/// drops them. Escape is left to the caller.
 pub(crate) fn pick(nav: &mut Nav, typed: &str) -> Option<(Kind, Line, Labeled)> {
     let (kind, line, names, so_far) = nav.picking.take()?;
     let typed = format!("{so_far}{typed}");
@@ -258,9 +236,6 @@ pub(crate) fn pick(nav: &mut Nav, typed: &str) -> Option<(Kind, Line, Labeled)> 
     None
 }
 
-/// Asks tile `tile`'s language server about `name` on `line`. An answer in time follows a
-/// lone definition or lists the places; one that comes late, after the cursor moved or while a
-/// box is open, is offered instead. `place` names where the cursor stands, to tell.
 pub(crate) fn ask(
     state: &mut State,
     tile: &str,
@@ -391,9 +366,6 @@ fn place_key(i: usize) -> String {
     format!("review.nav.place.{i}")
 }
 
-/// Keys while a list of places shows: j/k, Ctrl-d/Ctrl-u, gg/G and their arrow and page key
-/// aliases pick and bring the pick into view, and Enter says to open the pick. Escape is left to
-/// the caller.
 pub(super) fn panel_key(
     tile: &str,
     panel: &mut Answer,
@@ -418,8 +390,6 @@ pub(super) fn panel_key(
     false
 }
 
-/// The note line above the keys: labels being picked, a question on its way, why one got no
-/// answer, or an answer offered.
 pub(crate) fn note_line(tile: &str, nav: &Nav, t: &Tokens) -> Option<El> {
     if let Some((kind, ..)) = &nav.picking {
         return Some(
@@ -482,12 +452,10 @@ thread_local! {
     static PLACES_BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// How many places of answers' lists this thread has built.
 pub fn places_built() -> usize {
     PLACES_BUILT.with(std::cell::Cell::get)
 }
 
-/// Place `i` of a list, `l`, which a press opens.
 fn place_row(tile: &str, l: &CodeNavLocation, i: usize, picked: bool, t: &Tokens) -> El {
     PLACES_BUILT.with(|n| n.set(n.get() + 1));
     let outside = if l.outside { " outside" } else { "" };
@@ -538,7 +506,6 @@ fn place_row(tile: &str, l: &CodeNavLocation, i: usize, picked: bool, t: &Tokens
         })
 }
 
-/// The list of places an answer gives, or the type it reads.
 pub(crate) fn panel_view(tile: &str, answer: &Answer, t: &Tokens) -> El {
     let title = answer.kind.title(&answer.name);
     let count = (answer.kind != Kind::Type).then(|| {
@@ -630,9 +597,6 @@ pub(crate) fn panel_view(tile: &str, answer: &Answer, t: &Tokens) -> El {
 
 const PANEL: &str = "review.nav.panel";
 
-/// As tall as the list of places in tile `tile` may stand: [`LIST_HEIGHT`], or less where the
-/// panel, bounded above the key line, leaves less room under the list's top and over the room
-/// the panel keeps under its body.
 fn list_height(tile: &str) -> f32 {
     let bottom = |key: &str| rune::memo::layout_with(key, |[_, y, _, h]| y + h);
     let foot = bottom(PANEL)

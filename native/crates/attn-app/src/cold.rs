@@ -1,9 +1,3 @@
-//! The window before the home has ever answered, on a machine whose daemon relays the app to a
-//! home elsewhere: this machine's own terminals of the profile the home last scoped this app to,
-//! live in one row, which the app derives from its link to this machine's daemon. The row is no
-//! desktop: the app keeps no layout for it and sends nothing the home owns while it shows, and
-//! the home's desktops replace it once the home answers. With no profile known, it shows none.
-
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -15,8 +9,6 @@ pub(crate) const ROW: &str = "";
 
 const LAST_PROFILE: &str = "last-profile.json";
 
-/// The profile the home last scoped this app to, kept in `last-profile.json` in the app's data
-/// folder, so a launch before the home answers shows that profile's terminals and no other's.
 #[derive(Clone, Default)]
 pub struct LastProfile(Option<Arc<Mutex<Kept>>>);
 
@@ -26,7 +18,6 @@ struct Kept {
 }
 
 impl LastProfile {
-    /// The profile kept in `data_dir`, as an earlier run left it.
     pub fn in_dir(data_dir: &Path) -> LastProfile {
         let path = data_dir.join(LAST_PROFILE);
         let id = std::fs::read(&path)
@@ -36,7 +27,6 @@ impl LastProfile {
         LastProfile(Some(Arc::new(Mutex::new(Kept { path, id }))))
     }
 
-    /// Keeps the profile the home scoped this app to in `facts`, and returns the one kept.
     fn follow(&self, facts: &Facts) -> Option<String> {
         let mut kept = self.0.as_ref()?.lock().unwrap();
         let selected = &facts.profiles.selected;
@@ -56,12 +46,10 @@ impl LastProfile {
     }
 }
 
-/// Whether the window shows this machine's row.
 pub(crate) fn shows(facts: &Facts) -> bool {
     awaits_home(facts) && facts.desktops.len() == 1 && facts.desktops[0].id == ROW
 }
 
-/// The home is unreachable and has not answered yet, and this machine's own daemon has.
 fn awaits_home(facts: &Facts) -> bool {
     matches!(
         facts.connection,
@@ -71,9 +59,6 @@ fn awaits_home(facts: &Facts) -> bool {
         && facts.machine.connected
 }
 
-/// What the window reads: the facts, and while the home has not answered, this machine's
-/// sessions of the profile `last` keeps in place of the home's, with the row as the one desktop,
-/// when one of them has a terminal.
 pub(crate) fn view(mut facts: Facts, last: &LastProfile) -> Facts {
     let profile = last.follow(&facts);
     let Some(profile) = profile.filter(|_| awaits_home(&facts)) else {
@@ -139,7 +124,6 @@ pub(crate) fn view(mut facts: Facts, last: &LastProfile) -> Facts {
     facts
 }
 
-/// What the sidebar says it waits for while it shows this machine's row.
 pub(crate) fn waiting(facts: &Facts) -> Option<String> {
     if !shows(facts) {
         return None;
@@ -151,7 +135,6 @@ pub(crate) fn waiting(facts: &Facts) -> Option<String> {
     Some(format!("Waiting for {home}: desktops, queue, garden"))
 }
 
-/// The tree of `panes` side by side, as the daemon writes a row.
 fn row<'a>(panes: impl DoubleEndedIterator<Item = &'a str>) -> String {
     let mut columns = panes
         .rev()

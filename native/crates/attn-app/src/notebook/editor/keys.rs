@@ -1,7 +1,3 @@
-//! What a key does in the editor: typing, Return that continues a list, motion by character,
-//! word, visual line and document, selection, the clipboard, undo, and the formatting keys
-//! ⌘B, ⌘I and ⌘E.
-
 use rune::{Key, KeyEvent, Tx};
 
 use super::{Along, Editor, Kind, Pos, Word};
@@ -9,7 +5,6 @@ use super::{Along, Editor, Kind, Pos, Word};
 /// Visual lines stepped by PageUp/PageDown (~384 px at 24 px body line height, ~half a split tile).
 const PAGE_LINES: isize = 16;
 
-/// Runs `ev` in the editor at time `now`; false when the editor leaves the key to the app.
 pub(crate) fn on_key(
     editor: &mut Editor,
     ev: &KeyEvent,
@@ -194,16 +189,11 @@ pub(crate) fn on_key(
     true
 }
 
-/// Moves the caret a word left or right.
 fn move_word(editor: &mut Editor, word: Word, extend: bool) {
     let to = word_edge(editor, word);
     editor.move_to(to, extend);
 }
 
-/// Where a `word` move from the caret ends; when its row holds no further word that way, the
-/// line break is the word, so it lies on the neighbouring line, as CodeMirror moves by group:
-/// left and back from the line's start to the line before, right and forward from its end to the
-/// line after, whichever way the line runs, so a word move never turns back between lines.
 fn word_edge(editor: &Editor, word: Word) -> Pos {
     let c = editor.doc.caret;
     let to = editor.word_from_caret(word);
@@ -220,14 +210,11 @@ fn word_edge(editor: &Editor, word: Word) -> Pos {
     }
 }
 
-/// Removes the selection, or the word before or after the caret as one undo step.
 fn delete_word(editor: &mut Editor, word: Word, now: f64) {
     let to = word_edge(editor, word);
     editor.doc.delete_to(to, Kind::Other, now);
 }
 
-/// Pastes `text` over the selection, opening a selected collapsed composite block instead of
-/// splicing raw bytes into hidden source.
 pub(crate) fn paste(editor: &mut Editor, text: &str, now: f64) {
     if editor.enter_selected_block(false) {
         return;
@@ -239,8 +226,6 @@ pub(crate) fn paste(editor: &mut Editor, text: &str, now: f64) {
     editor.adopt_editing_block();
 }
 
-/// Return: in a list item it starts the next item, and on an empty item it ends the list, as
-/// CodeMirror's markdown keymap does; elsewhere a plain line break.
 fn newline(editor: &mut Editor, now: f64) {
     let c = editor.doc.caret;
     let line = editor.doc.line(c.line).to_owned();
@@ -257,8 +242,6 @@ fn newline(editor: &mut Editor, now: f64) {
     editor.doc.replace(&format!("\n{next}"), Kind::Other, now);
 }
 
-/// The marker that opens a list line, with the marker its next item takes: `- `, `- [ ] `,
-/// `3. ` (then `4. `), with the line's indent.
 fn list_marker(line: &str) -> Option<(String, String)> {
     let indent = &line[..line.len() - line.trim_start().len()];
     let rest = &line[indent.len()..];
@@ -289,8 +272,6 @@ fn list_marker(line: &str) -> Option<(String, String)> {
     Some((format!("{indent}{mark}"), format!("{indent}{next_mark}")))
 }
 
-/// ⌘B, ⌘I or ⌘E: unwraps `mark` around the selection or the word under the caret when it is
-/// there, else wraps the selection, the word, or puts an empty pair with the caret inside.
 fn toggle(editor: &mut Editor, mark: &str, now: f64) {
     let had = editor.doc.has_selection();
     let caret = editor.doc.caret;

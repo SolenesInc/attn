@@ -1,7 +1,3 @@
-//! A review document's tile body: the change an agent presents, read by keyboard. The daemon
-//! sends a markdown tile a review bundle only for a review document, so a tile with a bundle
-//! is a review and one without is plain markdown.
-
 mod blocks;
 mod diagram;
 mod document;
@@ -54,100 +50,65 @@ const FILE_VIEW_SHARE: f32 = 0.64;
 /// The Map's diagram column takes this share of the tile's width when it sits beside the step.
 const DIAGRAM_SHARE: f32 = 0.44;
 
-/// Where the cursor stands, named so it stays on the same thing when the document or the
-/// change moves around it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Spot {
-    /// A block of prose, by its text and how many blocks with that text come before it.
-    Block { text: u64, nth: usize },
-    /// The change's facts under the title.
+    Block {
+        text: u64,
+        nth: usize,
+    },
     Facts,
-    /// A changed file listed under the facts.
     File(String),
-    /// A row of a stop, by its file and its lines at base and now.
     Row {
         path: String,
         old: Option<i64>,
         now: Option<i64>,
     },
-    /// An entry of the Not shown list, by its path.
     NotShown(String),
-    /// An arrow of a drawn diagram that shows a stop: by its side, its diagram's place among
-    /// that side's diagrams, the stop, what it says, and how many like it come before it.
     Arrow(String),
 }
 
-/// One place the cursor can stand, with the element that draws it.
 pub(crate) struct Place {
     pub(crate) spot: Spot,
     pub(crate) key: String,
     pub(crate) part: usize,
-    /// The stop whose row this is.
     pub(crate) stop: Option<usize>,
-    /// The stop this arrow shows.
     pub(crate) arrow: Option<usize>,
-    /// The first and last of its stop's rows this place covers: a row itself, a block of a
-    /// document stop its lines.
     pub(crate) rows: (usize, usize),
 }
 
-/// What people did in one review tile.
 #[derive(Default)]
 pub(crate) struct Review {
-    /// The frame picked with 1, 2 or 3; the document's own until then.
     frame: Option<Frame>,
     side: Side,
     map: MapPlace,
     cursor: Option<Spot>,
-    /// The cursor's place among the places when it was last set, for when its spot leaves.
     at: usize,
     files_shown: bool,
     help: bool,
-    /// The files opened from the review, the last on top.
     files: Vec<file::OpenFile>,
-    /// Whether the file view fills the tile.
     filled: bool,
     next_file: u64,
-    /// The rows `e` widened each stop to, by its path and first line at head.
     expansions: HashMap<(String, i64), Expansion>,
-    /// The content revision the open files and expansions were last read for.
     seen: u64,
-    /// The stop the Walkthrough's stage shows, by its path, its first line at head and its
-    /// place among the stops, which keeps it when the document changes.
     stage: Option<(String, i64, usize)>,
-    /// The other end of rows selected in a stop, which ends at the cursor.
     select_from: Option<Spot>,
-    /// The send sheet, open with the verdict picked and where the review goes.
     sending: Option<(marks::Verdict, Option<crate::markdown::drafts::To>)>,
-    /// Code navigation: a question being picked, asked, listed or offered.
     nav: nav::Nav,
-    /// The verdict picked in the send sheet, kept until the review goes.
     verdict: Option<marks::Verdict>,
-    /// How wide the key line laid out, in whole points, once it has.
     keys_room: Option<u32>,
-    /// Counts the reads the tile asks for, so an answer to an older read of a file or a stop
-    /// never lands over a newer one.
     asked: u64,
-    /// The latest read asked for each widened stop.
     widening: HashMap<(String, i64), u64>,
-    /// The file and line now an edit made in the document changed first: the cursor stands on
-    /// that added line once the document shows it, until the cursor moves.
     edited: Option<(String, i64)>,
-    /// The files the running warm-up still means to color, and its round: a warm-up whose
-    /// round has passed stops.
     warming: (u64, Vec<(String, String)>),
     sideways: file::Sideways,
 }
 
-/// A stop's rows widened by `extra` lines on each side, from its whole file, and the stop as
-/// it was when they were read.
 pub(crate) struct Expansion {
     rows: Rc<[ReviewRow]>,
     extra: usize,
     stop: String,
 }
 
-/// A stop as an expansion remembers it, to tell whether the stop changed since.
 fn stop_seen(stop: &attn_protocol::ReviewStop) -> String {
     serde_json::to_string(stop).unwrap_or_default()
 }
@@ -155,29 +116,20 @@ fn stop_seen(stop: &attn_protocol::ReviewStop) -> String {
 /// Lines of files the reader keeps colors for, past which it forgets the oldest.
 const COLORED_LINES: usize = 25_000;
 
-/// Each review tile's reading, by tile.
 #[derive(Default)]
 pub struct Reviews {
     tiles: HashMap<String, Review>,
-    /// Each file's colors, by its path and the hash of its content, oldest first.
     colors: Vec<((String, String), Rc<stop::Colors>)>,
-    /// Files too long to color, by path and hash, which are not read again to color them.
     oversize: Vec<(String, String)>,
-    /// The search open over a review tile.
     search: Option<search::Search>,
-    /// The note or question being written in a review tile.
     composer: Option<marks::Composer>,
-    /// The text of the composer's box and of the search's box. They outlive their boxes, so
-    /// an edit that lands after a box closed opens nothing.
     composer_text: rune::TextEdit,
     search_query: rune::TextEdit,
-    /// The edit being written in a review tile, and its box's text.
     editing: Option<edits::Open>,
     edit_text: rune::TextEdit,
 }
 
 impl Reviews {
-    /// Tile `tile`'s key line laid out `width` points across.
     pub(crate) fn keys_measured(&mut self, tile: &str, width: f32, tx: &mut Tx) -> bool {
         let width = Some(width.round() as u32);
         let review = self.tiles.entry(tile.to_owned()).or_default();
@@ -189,7 +141,6 @@ impl Reviews {
         true
     }
 
-    /// Each widened stop, by its tile, path and first line, with the lines it was widened by.
     pub(crate) fn widenings(&self) -> Vec<(&str, &str, i64, usize)> {
         let mut all: Vec<_> = self
             .tiles
@@ -209,7 +160,6 @@ impl Reviews {
         self.tiles.get_mut(tile).map(|r| &mut r.nav)
     }
 
-    /// Whether a box over a review takes the keys: an edit, a note, the search or the send.
     fn boxed(&self) -> bool {
         self.editing.is_some()
             || self.composer.is_some()
@@ -224,8 +174,6 @@ impl Reviews {
             .map(|(_, c)| c.clone())
     }
 
-    /// Keeps the colors of `path` at `hash` from its `rows`, forgetting the oldest past
-    /// `COLORED_LINES`; a file longer than that is noted as too long and not colored.
     fn keep_colors(&mut self, path: &str, hash: &str, rows: &[ReviewRow]) {
         let key = (path.to_owned(), hash.to_owned());
         if hash.is_empty() || self.colors(path, hash).is_some() || self.oversize.contains(&key) {
@@ -245,29 +193,22 @@ impl Reviews {
         }
     }
 
-    /// Whether the reader has colors for `path` at `hash`, or knows it is too long for them.
     fn colored(&self, path: &str, hash: &str) -> bool {
         self.colors(path, hash).is_some()
             || self.oversize.iter().any(|(p, h)| p == path && h == hash)
     }
 }
 
-/// The review `bundle` presents in `source`, laid out for reading in its frame.
 pub(crate) struct Reading<'a> {
     source: &'a str,
     bundle: &'a ReviewBundle,
     frame: Frame,
     side: Side,
     parts: Vec<Part>,
-    /// The parts the frame shows in its document: all of them in the Brief, the step that holds
-    /// the current arrow's stop in the Map.
     shown: Range<usize>,
-    /// The Map's current arrow, among the arrows its diagrams tie to stops.
     map: Option<(usize, usize)>,
     places: Vec<Place>,
-    /// The rows `e` widened each stop to, by the stop's index.
     widened: Vec<Option<Rc<[ReviewRow]>>>,
-    /// In the Walkthrough, the stop the stage shows and the line its cursor stands on.
     stage: Option<(usize, Option<i64>)>,
 }
 
@@ -324,14 +265,12 @@ impl<'a> Reading<'a> {
         reading
     }
 
-    /// The rows stop `stop` shows: its own, or the ones `e` widened it to.
     fn rows_of(&self, stop: usize) -> &[ReviewRow] {
         self.widened[stop]
             .as_deref()
             .unwrap_or(&self.bundle.stops[stop].rows)
     }
 
-    /// Whether part `at` shows in the frame's document.
     fn shows(&self, at: usize) -> bool {
         self.shown.contains(&at)
             && match (&self.parts[at], self.frame) {
@@ -482,15 +421,12 @@ impl<'a> Reading<'a> {
             .or(Some(review.at.min(last)))
     }
 
-    /// In the Map, the first row of the current arrow's stop.
     fn map_start(&self) -> Option<usize> {
         let (index, _) = self.map?;
         let stop = frames::map_stops(self.bundle, self.side).get(index)?.stop;
         self.places.iter().position(|p| p.stop == Some(stop))
     }
 
-    /// The stop and line the cursor stands on: a row's, an arrow's stop, or the next stop after
-    /// prose.
     fn place(&self, cursor: Option<usize>) -> Option<(usize, Option<i64>)> {
         if self.frame == Frame::Walkthrough {
             return self.stage;
@@ -514,8 +450,6 @@ impl<'a> Reading<'a> {
     }
 }
 
-/// The stop a Walkthrough's stage named `key` shows now: the one at the same path and first
-/// line, else the one at its place, else the last; the first when it named none.
 fn stage_stop(bundle: &ReviewBundle, key: Option<&(String, i64, usize)>) -> Option<usize> {
     let last = bundle.stops.len().checked_sub(1)?;
     let Some((path, from, index)) = key else {
@@ -528,8 +462,6 @@ fn stage_stop(bundle: &ReviewBundle, key: Option<&(String, i64, usize)>) -> Opti
         .or(Some((*index).min(last)))
 }
 
-/// Where the Walkthrough opens a stop's file: the place to look, else its first change, else
-/// its first line.
 fn stage_line(stop: &attn_protocol::ReviewStop) -> Option<i64> {
     let look = stop.notes.iter().find(|n| n.look && n.now_from > 0);
     if let Some(look) = look {
@@ -545,8 +477,6 @@ fn stage_line(stop: &attn_protocol::ReviewStop) -> Option<i64> {
         .or((stop.now_from > 0).then_some(stop.now_from))
 }
 
-/// The parts of the step that holds stop `stop`: from the `#` or `##` heading above it to the
-/// next one. With no stop, none.
 fn step(parts: &[Part], stop: Option<usize>) -> Range<usize> {
     let Some(at) = parts
         .iter()
@@ -565,7 +495,6 @@ fn prefix(tile: &str) -> String {
     format!("tile.{tile}.review")
 }
 
-/// The key of review tile `tile`'s card, which its marks' toolbar and comment box sit over.
 pub(crate) fn card_key(tile: &str) -> String {
     format!("{}.card", prefix(tile))
 }
@@ -588,11 +517,6 @@ fn hash(text: &str) -> u64 {
     h.finish()
 }
 
-/// The body of review tile `tile`: the document `source` with the review `bundle` drawn in
-/// it, read in the scroll view keyed `view` and named `title`, and the keys under it. `read`
-/// renders the block of the document's markdown at those source bytes and draws it again when
-/// `read_version` moves, `revision` moves when the content does, and `marking` sits over the
-/// card.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn body(
     (tile, view, title, padding, held): (&str, &str, &str, f32, bool),
@@ -1035,8 +959,6 @@ pub(crate) fn body(
         }))
 }
 
-/// How wide a prose part of kind `block` runs, centered in the card: the review's measure for
-/// text blocks; a code block, table or anything else takes the card.
 fn prose_width(block: document::Prose) -> f32 {
     match block {
         document::Prose::Other => f32::INFINITY,
@@ -1044,9 +966,6 @@ fn prose_width(block: document::Prose) -> f32 {
     }
 }
 
-/// `panel` floating over the reader as a review sheet: centered across,
-/// `down` of the reader's height from its top, `share` of its width and at most `width` points.
-/// A panel that can shrink stops as far above the reader's foot.
 fn floating(panel: El, down: f32, width: f32, share: f32) -> El {
     col()
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -1056,7 +975,6 @@ fn floating(panel: El, down: f32, width: f32, share: f32) -> El {
         .child(rune::el().h_frac(down))
 }
 
-/// The Before and After switch over a diagram, keyed `key`, with `b` or a press on a side.
 fn side_switch(key: &str, tile: &str, side: Side, t: &Tokens) -> El {
     let tab = |s: Side, name: &str| {
         let on = s == side;
@@ -1081,9 +999,6 @@ fn side_switch(key: &str, tile: &str, side: Side, t: &Tokens) -> El {
         .child(words("b", Type::Small, t.text_tertiary))
 }
 
-/// The Map: the diagrams with the arrow it stands on, the Not shown list under them and a line
-/// naming the arrow, beside the document narrowed to the step that explains the arrow, or above
-/// it when the tile is too narrow for both.
 fn map(tile: &str, reading: &Reading, document: El, revision: u64, t: &Tokens) -> El {
     let prefix = &prefix(tile);
     let bundle = reading.bundle;
@@ -1197,9 +1112,6 @@ fn participant(flow: &ReviewFlow, id: &str) -> String {
     label[..end].trim().to_owned()
 }
 
-/// The send key on a review tile that holds the keyboard: the send sheet opens with the
-/// verdict picked before, else request changes when the draft carries anything and approve
-/// when it does not. False when no review tile holds the keyboard.
 pub(crate) fn open_send(state: &mut State, tx: &mut Tx) -> bool {
     let Some((tile, _)) = held(state) else {
         return false;
@@ -1207,8 +1119,6 @@ pub(crate) fn open_send(state: &mut State, tx: &mut Tx) -> bool {
     open_sheet(state, &tile, tx)
 }
 
-/// The send of tile `tile`, from the send key or its header's Send: on a review tile the send
-/// sheet opens, as `open_send` says. False when the tile shows no review.
 pub(crate) fn open_sheet(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
     let reviewing = state
         .facts
@@ -1247,7 +1157,6 @@ pub(crate) fn open_sheet(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
     true
 }
 
-/// Review tile `tile`'s review went: its send sheet closes and its verdict is forgotten.
 pub(crate) fn sent(state: &mut State, tile: &str) {
     if let Some(review) = state.readings.reviews.tiles.get_mut(tile) {
         review.sending = None;
@@ -1256,7 +1165,6 @@ pub(crate) fn sent(state: &mut State, tile: &str) {
     state.readings.revision += 1;
 }
 
-/// The review tile that holds the keyboard, with what the daemon last sent it.
 fn held(
     state: &State,
 ) -> Option<(
@@ -1273,8 +1181,6 @@ fn held(
     Some((holder.pane.clone(), content.message.clone()))
 }
 
-/// A key that moves the cursor or the view, or starts a selection, read from its vim key or
-/// the arrow or page key that stands for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Motion {
     Down,
@@ -1329,16 +1235,10 @@ impl Motion {
     }
 }
 
-/// Whether `ev` moves with ⇧ held to select, as ⇧↑ and ⇧↓ do.
 fn shift_selects(ev: &KeyEvent) -> bool {
     ev.mods.shift && matches!(ev.key, Key::Up | Key::Down)
 }
 
-/// The review's keys while its tile holds the keyboard and nothing else has focus. They are
-/// vim keys whatever `vim_mode_enabled` says, with the arrow keys as aliases: j/k move by block
-/// and row, h/l by stop or, in the Map, by arrow, `1` to `3` switch frames, `b` switches the
-/// diagrams' side, Enter shows the changed files from the facts, `?` shows the keys and Escape
-/// closes them.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() {
         return false;
@@ -1577,8 +1477,6 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The place `motion` puts the cursor on in the document, from place `cursor`; None for a
-/// motion that does not go by line.
 fn line_motion(reading: &Reading, cursor: Option<usize>, motion: Motion) -> Option<usize> {
     let last = reading.places.len().saturating_sub(1);
     Some(match motion {
@@ -1592,8 +1490,6 @@ fn line_motion(reading: &Reading, cursor: Option<usize>, motion: Motion) -> Opti
     })
 }
 
-/// The place half a file view's page of rows on from place `at`, each place counting the rows
-/// it covers, so a page of prose blocks moves about as far down the screen as a page of code.
 fn half_page(reading: &Reading, at: usize, forward: bool) -> usize {
     let mut rows_left = file::PAGE_ROWS / 2;
     let mut i = at;
@@ -1609,7 +1505,6 @@ fn half_page(reading: &Reading, at: usize, forward: bool) -> usize {
 }
 
 impl Review {
-    /// Drops the selection in the document and in the file on top, as a saved mark ends it.
     fn end_selection(&mut self) {
         self.select_from = None;
         if let Some(open) = self.files.last_mut() {
@@ -1618,8 +1513,6 @@ impl Review {
     }
 }
 
-/// What Enter, or `z` with `fill`, does on place `at`: the facts show or hide the changed
-/// files, a Not shown folder is searched, and a place with a file opens it.
 fn open_place(review: &mut Review, reading: &Reading, at: usize, fill: bool) -> Option<Move> {
     match &reading.places[at].spot {
         Spot::Facts if !fill => {
@@ -1633,7 +1526,6 @@ fn open_place(review: &mut Review, reading: &Reading, at: usize, fill: bool) -> 
     }
 }
 
-/// Switches to `frame`, when the review offers it and does not show it already.
 fn to_frame(
     review: &mut Review,
     reading: &Reading,
@@ -1649,7 +1541,6 @@ fn to_frame(
     })
 }
 
-/// Makes move `to` in review tile `tile`, whose `parts` were read in `reading` before the move.
 fn apply(
     state: &mut State,
     tile: &str,
@@ -1787,8 +1678,6 @@ fn apply(
     state.readings.revision += 1;
 }
 
-/// A press on a control inside review tile `tile`, which the press took: `act` runs with what
-/// the daemon last sent the tile.
 fn pressed(
     tile: &str,
     act: impl Fn(&mut State, &str, &std::sync::Arc<attn_protocol::DesktopTileContentMessage>, &mut Tx)
@@ -1803,14 +1692,10 @@ fn pressed(
     }
 }
 
-/// `el`, place `key` of review tile `tile`, where a press puts the cursor, then acts as Enter
-/// does on the facts, a changed file and a Not shown entry.
 pub(crate) fn place_press(el: El, tile: &str, key: String) -> El {
     el.on_press_tx(press_place(tile, key, false))
 }
 
-/// `el`, a stop's file button in review tile `tile`, where a press puts the cursor on place
-/// `key` of the stop and opens the file there, as Enter does.
 pub(crate) fn file_press(el: El, tile: &str, key: String) -> El {
     el.on_press_tx(press_place(tile, key, true))
 }
@@ -1845,8 +1730,6 @@ fn press_place(tile: &str, key: String, opens: bool) -> impl Fn(&mut State, &mut
     })
 }
 
-/// `el`, frame `frame`'s tab in review tile `tile`, where a press switches to the frame as its
-/// key does.
 pub(crate) fn frame_press(el: El, tile: &str, frame: Frame) -> El {
     el.on_press_tx(pressed(tile, move |state, tile, message, tx| {
         let Some(bundle) = message.review.as_ref() else {
@@ -1865,8 +1748,6 @@ pub(crate) fn frame_press(el: El, tile: &str, frame: Frame) -> El {
     }))
 }
 
-/// `el`, row `row` of open file `id` in review tile `tile`, where a press puts the file's
-/// cursor.
 pub(crate) fn file_row_press(el: El, tile: &str, id: u64, row: usize) -> El {
     el.on_press_tx(pressed(tile, move |state, tile, _, tx| {
         let Some(review) = state.readings.reviews.tiles.get_mut(tile) else {
@@ -1880,8 +1761,6 @@ pub(crate) fn file_row_press(el: El, tile: &str, id: u64, row: usize) -> El {
     }))
 }
 
-/// `el`, verdict `verdict` in review tile `tile`'s send sheet, where a press picks it as its
-/// key does.
 pub(crate) fn verdict_press(el: El, tile: &str, verdict: marks::Verdict) -> El {
     el.on_press_tx(pressed(tile, move |state, tile, _, _| {
         if let Some(review) = state.readings.reviews.tiles.get_mut(tile) {
@@ -1891,7 +1770,6 @@ pub(crate) fn verdict_press(el: El, tile: &str, verdict: marks::Verdict) -> El {
     }))
 }
 
-/// `el`, the send sheet's Send in review tile `tile`, where a press sends as Enter does.
 pub(crate) fn send_press(el: El, tile: &str) -> El {
     el.on_press_tx(pressed(tile, move |state, tile, message, tx| {
         let sending = state
@@ -1907,8 +1785,6 @@ pub(crate) fn send_press(el: El, tile: &str) -> El {
     }))
 }
 
-/// Sends review tile `tile`'s review with `verdict` to `to`, when the tile has somewhere to
-/// send it.
 fn send_review(
     state: &mut State,
     tile: &str,
@@ -1924,7 +1800,6 @@ fn send_review(
     marks::send(state, (tile, &uri), to, verdict, moved, tx);
 }
 
-/// Picks `verdict` in the send sheet, when it shows.
 fn pick_verdict(review: &mut Review, verdict: marks::Verdict) {
     if let Some((picked, _)) = review.sending.as_mut() {
         *picked = verdict;
@@ -1932,8 +1807,6 @@ fn pick_verdict(review: &mut Review, verdict: marks::Verdict) {
     }
 }
 
-/// `el`, a control of review tile `tile`'s file view, where a press goes back as ⌃o does, or
-/// closes the file view as Escape does. On the Walkthrough's `stage`, back stops at the stage.
 pub(crate) fn file_view_press(el: El, tile: &str, stage: bool, close: bool) -> El {
     el.on_press_tx(pressed(tile, move |state, tile, _, _| {
         let Some(review) = state.readings.reviews.tiles.get_mut(tile) else {
@@ -1948,8 +1821,6 @@ pub(crate) fn file_view_press(el: El, tile: &str, stage: bool, close: bool) -> E
     }))
 }
 
-/// ⌃o: back to the file opened before, or out of the file view from the first; on the
-/// Walkthrough's `stage`, never past the stage itself.
 fn go_back(review: &mut Review, stage: bool) -> bool {
     if stage && review.files.len() <= 1 {
         return false;
@@ -1963,8 +1834,6 @@ fn go_back(review: &mut Review, stage: bool) -> bool {
     true
 }
 
-/// Puts the cursor where `review`'s reading now places it, after the frame, the side or, when
-/// `arrow`, the Map's arrow changed.
 fn show_moved(
     review: &mut Review,
     tile: &str,
@@ -1989,7 +1858,6 @@ fn show_moved(
     }
 }
 
-/// Shows `side` in review tile `tile` as `b` does, when it is the other side.
 fn pick_side(state: &mut State, tile: &str, side: Side, tx: &mut Tx) {
     let Some(message) = state
         .facts
@@ -2021,33 +1889,20 @@ fn pick_side(state: &mut State, tile: &str, side: Side, tx: &mut Tx) {
 }
 
 enum Move {
-    /// The cursor goes to this place, extending the selection when true.
     Line(usize, bool),
     Stop(Option<usize>),
-    /// The Map moved to another arrow: the cursor goes to its stop.
     Arrow,
-    /// The frame or the side changed: the cursor stays where the new reading puts it.
     Shown,
-    /// Open this file in the view, filling the tile when true.
     Open(file::Target, bool),
-    /// Show this many lines on each side of this stop.
     Expand(usize, usize),
-    /// Put this stop's file on the Walkthrough's stage, at this line or where it opens.
     Stage(usize, Option<i64>),
-    /// Open the search with this in its box.
     Search(String),
-    /// Write a note or a question on what the cursor stands on.
     Mark(marks::Kind),
-    /// Edit what the cursor stands on.
     Edit,
-    /// Undo the newest edit on the cursor's line.
     Undo,
-    /// Open this document of the repository in the editor tile.
     Editor(String),
 }
 
-/// The document of the stop the cursor stands in, when the editor tile can open it: a review on
-/// this machine.
 fn editable_document(
     message: &attn_protocol::DesktopTileContentMessage,
     reading: &Reading,
@@ -2061,8 +1916,6 @@ fn editable_document(
     blocks::is_document(path).then(|| path.clone())
 }
 
-/// Opens document `path` of tile `tile`'s review in the editor tile, rooted at the repository,
-/// when the review is on this machine.
 pub(crate) fn open_in_editor(state: &mut State, tile: &str, path: String, tx: &mut Tx) {
     let Some(content) = state
         .facts
@@ -2085,12 +1938,10 @@ pub(crate) fn open_in_editor(state: &mut State, tile: &str, path: String, tx: &m
     crate::notebook::open_tile_at(state, params, tx);
 }
 
-/// Whether the file view shows a file outside the repository, which takes no marks or edits.
 fn reads_outside(review: &Review) -> bool {
     review.files.last().is_some_and(|f| f.target.outside)
 }
 
-/// Where file `path` of `bundle`'s repository is; empty when the review names no repository.
 fn in_repository(bundle: &ReviewBundle, path: &str) -> String {
     if bundle.repository.is_empty() {
         return String::new();
@@ -2098,8 +1949,6 @@ fn in_repository(bundle: &ReviewBundle, path: &str) -> String {
     format!("{}/{path}", bundle.repository.trim_end_matches('/'))
 }
 
-/// The markdown files review tile `tile`'s stops show, each by where it is, with the text of
-/// the rows the stop shows.
 pub(crate) fn documents(
     reviews: &Reviews,
     tile: &str,
@@ -2124,7 +1973,6 @@ pub(crate) fn documents(
         .collect()
 }
 
-/// The key of the arrow the Map stands on, in the Map's diagrams.
 fn map_arrow_key(tile: &str, reading: &Reading) -> Option<String> {
     let (index, _) = reading.map?;
     let list = frames::map_stops(reading.bundle, reading.side);
@@ -2141,8 +1989,6 @@ fn map_arrow_key(tile: &str, reading: &Reading) -> Option<String> {
     ))
 }
 
-/// Puts the lead-in of the stop `place` stands in at the top of the document, then shows the
-/// cursor.
 fn show_lead_in(tile: &str, reading: &Reading, place: &Place, tx: &mut Tx) {
     let lead = lead_in(reading, place.part);
     if let Some(last) = reading.places.last() {
@@ -2152,7 +1998,6 @@ fn show_lead_in(tile: &str, reading: &Reading, place: &Place, tx: &mut Tx) {
     tx.scroll_into_view(place.key.clone());
 }
 
-/// Switches to `frame`, keeping the stop and line the cursor stands on.
 fn switch_frame(
     review: &mut Review,
     reading: &Reading,
@@ -2194,8 +2039,6 @@ fn switch_frame(
     None
 }
 
-/// Switches the diagrams to the other side: the Map to the arrow of the same stop there, the
-/// Brief's cursor to an arrow of the same stop in the other side's diagram.
 fn switch_side(review: &mut Review, reading: &Reading, cursor: Option<usize>) {
     let bundle = reading.bundle;
     let next = review.side.other();
@@ -2235,7 +2078,6 @@ fn switch_side(review: &mut Review, reading: &Reading, cursor: Option<usize>) {
     }
 }
 
-/// The spot of the row at line `line` among the rows stop `stop` shows, else of its first row.
 fn stop_spot(reading: &Reading, stop: usize, line: Option<i64>) -> Option<Spot> {
     let rows = reading.rows_of(stop);
     let row = line
@@ -2244,7 +2086,6 @@ fn stop_spot(reading: &Reading, stop: usize, line: Option<i64>) -> Option<Spot> 
     Some(row_spot(&reading.bundle.stops[stop].path, row))
 }
 
-/// The first place of the next stop after the cursor, or of the one before it.
 fn next_stop(reading: &Reading, cursor: Option<usize>, forward: bool) -> Option<usize> {
     let places = &reading.places;
     let here = cursor.and_then(|i| places[i].stop);
@@ -2266,9 +2107,6 @@ fn next_stop(reading: &Reading, cursor: Option<usize>, forward: bool) -> Option<
     }
 }
 
-/// The part that introduces the stop at part `at`: the step's heading for a step's first
-/// stop, the prose since the previous stop for a later one, the stop itself when nothing
-/// stands between.
 fn lead_in(reading: &Reading, at: usize) -> usize {
     let mut start = at;
     for i in (0..at).rev() {
@@ -2284,7 +2122,6 @@ fn lead_in(reading: &Reading, at: usize) -> usize {
     start
 }
 
-/// The review bundle tile `tile` of the current desktop shows.
 fn bundle_of<'a>(state: &'a State, tile: &str) -> Option<&'a ReviewBundle> {
     state
         .facts
@@ -2298,7 +2135,6 @@ fn bundle_of<'a>(state: &'a State, tile: &str) -> Option<&'a ReviewBundle> {
         .as_ref()
 }
 
-/// Opens what a search found on top of tile `tile`'s files.
 fn open_found(
     state: &mut State,
     tile: &str,
@@ -2310,8 +2146,6 @@ fn open_found(
     state.readings.revision += 1;
 }
 
-/// The rows of stop `stop` selected in the document: from the selection's other end to the
-/// cursor, both in that stop, as indices of its rows. The cursor's row alone with no selection.
 fn selected_rows(
     reading: &Reading,
     review: &Review,
@@ -2322,7 +2156,6 @@ fn selected_rows(
     Some((stop, reading.places[a].rows.0, reading.places[b].rows.1))
 }
 
-/// The first and last places of the selection in the cursor's stop, which ends at the cursor.
 fn selected_places(reading: &Reading, review: &Review, cursor: usize) -> Option<(usize, usize)> {
     let stop = reading.places[cursor].stop?;
     let from = review
@@ -2341,8 +2174,6 @@ fn selected_places(reading: &Reading, review: &Review, cursor: usize) -> Option<
     Some((from.min(cursor), from.max(cursor)))
 }
 
-/// The anchor of a mark on what the cursor stands on: the rows selected in the file view or
-/// the stage, else the rows selected in a stop, else the cursor's row.
 fn mark_target(
     state: &State,
     tile: &str,
@@ -2387,8 +2218,6 @@ fn mark_target(
     marks::anchor(&s.path, &rows[from..=to], &rows[to + 1..], s.heading_line)
 }
 
-/// The anchor of the whole prose block that starts at byte `start` of the document `source`
-/// shown in tile `tile`, as a selection of all its text makes it.
 fn prose_anchor(
     state: &State,
     tile: &str,
@@ -2406,8 +2235,6 @@ fn prose_anchor(
     blocks.anchor(block, 0, blocks.blocks[block].text.len())
 }
 
-/// Where each of `draft`'s file marks shows: under a line of its file, or moved; a mark no
-/// shown rows cover is left out.
 fn placements<'m>(
     review: &Review,
     bundle: &ReviewBundle,
@@ -2459,17 +2286,12 @@ fn placements<'m>(
         .collect()
 }
 
-/// Where `i` edits: a file, the line now the cursor stands on with the lines now selected, and
-/// the document line the edit is listed at.
 struct EditAt {
     path: String,
-    /// The line now, the lines now selected, and whether they are a document's block.
     at: (i64, Option<(i64, i64)>, bool),
     doc_line: i64,
 }
 
-/// What `i` edits: the file, the line now the cursor stands on with the lines now selected, and
-/// the document line the edit is listed at; or why the cursor's place takes no edit.
 fn edit_target(
     state: &State,
     tile: &str,
@@ -2530,7 +2352,6 @@ fn edit_target(
     })
 }
 
-/// The newest of tile `tile`'s edits whose text holds the line now the cursor stands on.
 fn edit_under(
     state: &State,
     tile: &str,
@@ -2567,7 +2388,6 @@ fn edit_under(
         .pop()
 }
 
-/// The ids of tile `tile`'s marks whose lines changed since they were written.
 fn moved_marks(
     state: &State,
     tile: &str,
@@ -2588,7 +2408,6 @@ fn moved_marks(
         .collect()
 }
 
-/// The address of the annotation draft of the document `message` shows.
 fn drafts_uri(message: &attn_protocol::DesktopTileContentMessage) -> String {
     crate::markdown::drafts::Source::File {
         path: message.path.clone(),
@@ -2597,8 +2416,6 @@ fn drafts_uri(message: &attn_protocol::DesktopTileContentMessage) -> String {
     .uri()
 }
 
-/// Reads file `path` of tile `tile`'s review again into every view of it, after the reader
-/// wrote it.
 fn reread(
     state: &mut State,
     tile: &str,
@@ -2628,9 +2445,6 @@ fn reread(
     state.readings.revision += 1;
 }
 
-/// After an edit of file `path` in review tile `tile` that changed it first at line now `line`:
-/// the file view the edit was made in, or the document when no file view shows, puts its
-/// cursor on that line once it shows it.
 fn land_edit(state: &mut State, tile: &str, path: &str, line: i64) {
     let Some(review) = state.readings.reviews.tiles.get_mut(tile) else {
         return;
@@ -2642,20 +2456,12 @@ fn land_edit(state: &mut State, tile: &str, path: &str, line: i64) {
     }
 }
 
-/// Where a read puts the file view's cursor.
 #[derive(Clone, Copy)]
 enum Land {
-    /// On this line now, or the first after it.
     Line(Option<i64>),
-    /// On the row it stood on before the read.
     Refresh,
 }
 
-/// What the daemon needs to read a review's files: the machine and the document.
-/// The keys of code navigation, before the review's own: while labels show, a letter picks and
-/// any other key drops them; while a list of places shows, it takes the keys; Enter takes an
-/// offered answer and Escape drops it; Escape drops a question on its way; `gd`, `gr` and `K`
-/// ask about a name on the cursor's line. None when navigation leaves the key alone.
 fn nav_of<'a>(state: &'a mut State, tile: &str) -> Option<&'a mut nav::Nav> {
     state.readings.revision += 1;
     state.readings.reviews.nav_mut(tile)
@@ -2774,8 +2580,6 @@ fn nav_key(
     Some(true)
 }
 
-/// The line of code the cursor stands on, to ask about: a row of the file view or the stage, or
-/// of a stop; or why there is none.
 fn nav_line(review: &Review, reading: &Reading, tile: &str) -> Result<nav::Line, &'static str> {
     const REMOVED: &str = "This line was removed; ask about the code as it is now.";
     const NOT_CODE: &str = "Put the cursor on a line of code to ask about it.";
@@ -2819,7 +2623,6 @@ fn nav_line(review: &Review, reading: &Reading, tile: &str) -> Result<nav::Line,
     })
 }
 
-/// Where tile `tile`'s cursor stands, to tell whether it moved while a question was on its way.
 fn place_of(state: &State, tile: &str) -> Option<String> {
     let review = state.readings.reviews.tiles.get(tile)?;
     let file = review
@@ -2835,7 +2638,6 @@ fn place_of(state: &State, tile: &str) -> Option<String> {
     ))
 }
 
-/// What the daemon needs to read tile `tile`'s review.
 fn source_of_tile(state: &State, tile: &str) -> Option<(Option<String>, String)> {
     let content = state
         .facts
@@ -2847,8 +2649,6 @@ fn source_of_tile(state: &State, tile: &str) -> Option<(Option<String>, String)>
     Some(source_of(&content.message))
 }
 
-/// Opens where an answer points: a file of the review's repository at its line, or a file
-/// outside it read-only.
 fn follow_location(
     state: &mut State,
     tile: &str,
@@ -2878,7 +2678,6 @@ fn source_of(message: &attn_protocol::DesktopTileContentMessage) -> (Option<Stri
     )
 }
 
-/// Opens `target` in tile `tile`'s file view, on top of the files open there.
 fn open_file(
     state: &mut State,
     tile: &str,
@@ -2908,7 +2707,6 @@ fn open_file(
     load(state, tile, source, (id, path), Land::Line(line), tx);
 }
 
-/// Reads file `path` into open file `id` of tile `tile`, putting the cursor where `land` says.
 fn load(
     state: &mut State,
     tile: &str,
@@ -2974,9 +2772,6 @@ fn load(
     );
 }
 
-/// Puts stop `stop`'s file on tile `tile`'s Walkthrough stage, with its cursor on `line`, or
-/// where the Walkthrough opens the stop, and the stop's lines marked. The files opened over
-/// the stage go. The stage keeps the rows it shows while it reads the same file again.
 fn show_stage(
     state: &mut State,
     tile: &str,
@@ -3027,7 +2822,6 @@ fn show_stage(
     load(state, tile, source, (id, s.path.clone()), land, tx);
 }
 
-/// `shown`, a stop's rows, widened by `lines` on each side from `file`, the whole file.
 fn widen(shown: &[ReviewRow], file: &[ReviewRow], lines: usize) -> Option<Rc<[ReviewRow]>> {
     let at = |r: &ReviewRow| file.iter().position(|f| f.old == r.old && f.now == r.now);
     let first = at(shown.first()?)?;
@@ -3035,7 +2829,6 @@ fn widen(shown: &[ReviewRow], file: &[ReviewRow], lines: usize) -> Option<Rc<[Re
     Some(file[first.saturating_sub(lines)..(last + lines + 1).min(file.len())].into())
 }
 
-/// Shows `extra` lines on each side of stop `stop` of tile `tile`, read from its file now.
 fn expand(
     state: &mut State,
     tile: &str,
@@ -3094,9 +2887,6 @@ fn expand(
 /// The lines `e` shows around a stop.
 const MORE_LINES: usize = 10;
 
-/// Keeps each shown review current: when its content changed, the open files are read again
-/// with the cursor on its row, and the widened stops that changed are widened again; a stop's
-/// file that has no colors yet is read once to color it, one file at a time.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     let now = tx.clock();
     let mut expired = false;
@@ -3206,9 +2996,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     expired
 }
 
-/// Reads the stops' files the reader has no colors for, one after another, to color them.
-/// A file a widened stop is reading again is colored by that read. A warm-up already running
-/// for those files goes on; one for other files gives way.
 fn warm(
     state: &mut State,
     tile: &str,
@@ -3300,8 +3087,6 @@ fn warm_next(
     );
 }
 
-/// The file a place opens: a stop's row at its line with the stop's lines marked, an arrow's
-/// stop, a changed file or a Not shown file.
 fn target_of(reading: &Reading, at: usize) -> Option<file::Target> {
     let place = &reading.places[at];
     let stop_target = |stop: usize, line: Option<i64>| {
@@ -3329,10 +3114,6 @@ fn target_of(reading: &Reading, at: usize) -> Option<file::Target> {
     }
 }
 
-/// The file view's keys: j/k by row, Ctrl-d/Ctrl-u by half a page, gg/G to the ends, h/l by
-/// change, H/L sideways by half the view, V to select from the cursor, `z` fills the tile and
-/// Escape drops the selection, then closes. The arrow and page keys work as their aliases, ⇧↑/⇧↓
-/// selecting.
 fn file_key(
     review: &mut Review,
     prefix: &str,
@@ -3404,7 +3185,6 @@ fn file_key(
     true
 }
 
-/// Escape with nothing selected: the file view closes.
 fn close_files(review: &mut Review) {
     review.files.clear();
     review.filled = false;

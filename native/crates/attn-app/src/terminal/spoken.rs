@@ -10,29 +10,19 @@ use super::{Term, Terminals};
 /// (`ls`, `git status`, `git log`, `date` in `zsh -i` and `zsh -f`).
 const QUIET_SECONDS: f64 = 0.3;
 
-/// The screen a screen reader last heard of the terminal that holds the keys.
 pub(super) struct Heard {
     terminal: String,
     watermark: Option<u32>,
     screen: Screen,
     due: Option<f64>,
-    /// What changes by `due` is output, not a screen an attach brought back.
     speaks: bool,
 }
 
-/// A run of keys the user typed at one place, for a screen reader to tell its echo from
-/// output.
 pub(super) struct Typing {
-    /// The cell the cursor was on when the run began, which moves with its text.
     at: Option<Mark>,
-    /// The line's text up to that cell.
     before: String,
-    /// What the keys leave after it, with Backspace applied.
     text: String,
-    /// A key changed the line some other way: an arrow, Tab, Ctrl+C, or Backspace past the
-    /// run's start.
     edited: bool,
-    /// Enter ended the run.
     entered: bool,
 }
 
@@ -53,8 +43,6 @@ impl Typing {
         }
     }
 
-    /// The line on `screen` this run's keys went to, when what it shows there is their echo:
-    /// the text the line had before them, then what they typed.
     fn echo_on(&self, screen: &Screen) -> Option<RangeInclusive<usize>> {
         let row = screen.view_row(self.at.as_ref()?.row()?)?;
         let line = screen.line_at(row)?;
@@ -64,22 +52,14 @@ impl Typing {
     }
 }
 
-/// A terminal's screen as a screen reader hears it.
 struct Screen {
     cols: usize,
-    /// The screen row the view shows at its top.
     top: u32,
     rows: Vec<String>,
-    /// Each row continues the one above it, which wrapped into it.
     continues: Vec<bool>,
-    /// The screen row of the cursor.
     cursor: u32,
-    /// A mark on the cursor's cell, which moves with the text as output scrolls it.
     anchor: Option<Mark>,
-    /// The view's rows that hold the shell's prompts and command lines, or None in a terminal
-    /// whose shell does not mark them.
     shell: Option<Vec<bool>>,
-    /// What the user typed into the terminal since the screen before.
     typed: Vec<Typing>,
 }
 
@@ -110,13 +90,11 @@ impl Screen {
         screen
     }
 
-    /// The view row of screen row `row`, while the view shows it.
     fn view_row(&self, row: u32) -> Option<usize> {
         let row = usize::try_from(row.checked_sub(self.top)?).ok()?;
         (row < self.rows.len()).then_some(row)
     }
 
-    /// The view rows of the line on view row `row`, with the rows it wrapped across.
     fn line_at(&self, row: usize) -> Option<RangeInclusive<usize>> {
         if row >= self.rows.len() {
             return None;
@@ -133,7 +111,6 @@ impl Screen {
         self.line_at(self.view_row(self.cursor)?)
     }
 
-    /// The text of the line on view rows `line`, its wrapped rows joined.
     fn line_text(&self, line: RangeInclusive<usize>) -> String {
         let last = *line.end();
         line.map(|row| match row == last {
@@ -143,10 +120,6 @@ impl Screen {
         .collect()
     }
 
-    /// The view's rows that hold a prompt and the command typed at it, from the shell's marks:
-    /// a command's rows end where its output starts, and the command being typed ends with the
-    /// cursor's line. The marks are the primary screen's, so a program on the alternate screen
-    /// has none.
     fn shell_rows(&self, term: &mut Term) -> Option<Vec<bool>> {
         let blocks = &term.blocks;
         if blocks.pending().is_none() && blocks.blocks().is_empty() {
@@ -185,9 +158,6 @@ impl Screen {
 }
 
 impl Terminals {
-    /// Once output to the terminal holding the keys pauses, has a screen reader say the rows it
-    /// changed, leaving out the shell's prompt and command line and what the user typed, which
-    /// the reader echoes itself.
     pub(super) fn speak_quiet_output(&mut self, typing: Option<&str>, tx: &mut Tx) {
         let holder = typing.filter(|_| tx.assistive_technology() && !self.in_background);
         let Some((id, term)) = holder.and_then(|id| self.panes.get_mut(id).map(|t| (id, t))) else {
@@ -229,7 +199,6 @@ impl Terminals {
         }
     }
 
-    /// The user typed `data` into terminal `id`, which a screen reader tells from output.
     pub(super) fn heard_typed(&mut self, id: &str, data: &[u8]) {
         if !self.heard.as_ref().is_some_and(|h| h.terminal == id) {
             return;
@@ -275,10 +244,6 @@ impl Terminals {
         }
     }
 
-    /// An attach brought back terminal `id`'s screen, which a screen reader does not hear. When
-    /// the attach `resumes`, restoring a snapshot or continuing the stream the window drew, the
-    /// output after it is spoken; otherwise the screen comes back as the output that follows it,
-    /// kept quiet until it pauses.
     pub(super) fn restored(&mut self, id: &str, resumes: bool, tx: &mut Tx) {
         let Some(heard) = self.heard.as_mut().filter(|h| h.terminal == id) else {
             return;
@@ -298,8 +263,6 @@ impl Terminals {
         }
     }
 
-    /// The window came to the front or went behind another. A screen reader hears only the
-    /// window in front, and nothing still pending of one that went behind.
     pub(super) fn window_in_front(&mut self, in_front: bool) {
         self.in_background = !in_front;
         if !in_front {
@@ -308,10 +271,6 @@ impl Terminals {
     }
 }
 
-/// The rows of `after` that `before` did not show, following the cursor's text however far
-/// output scrolled it. Blank rows are left out, and so are the echo of what the user typed and
-/// the shell's prompts and command lines; without shell marks, so are the lines the cursor was
-/// and is on.
 fn new_rows<'a>(before: &Screen, after: &'a Screen) -> Vec<&'a str> {
     let moved = before
         .anchor

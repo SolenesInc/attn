@@ -205,7 +205,6 @@ fn row_meta(state: &State, w: &Worktree) -> Vec<String> {
     meta
 }
 
-/// What the last preview's cleanup would do to a worktree.
 fn cleanup_words(decision: &attn_protocol::WorktreeRemovalDecision) -> String {
     let freed = decision
         .reclaimable_bytes
@@ -247,7 +246,6 @@ fn note_line(key: &str, note: Option<&Note>, t: &Tokens) -> Option<El> {
     }
 }
 
-/// A worktree's mark.
 fn glyph(state: &State, w: &Worktree) -> Glyph {
     if refreshing(state, &w.path) {
         Glyph::Refreshing
@@ -686,7 +684,6 @@ fn until_or_due(at: i64, now: i64) -> String {
     }
 }
 
-/// The inspector's buttons for `verbs`, on the row `key`; none answers while the row is busy.
 fn action_buttons(key: &str, verbs: Vec<Verb>, note: Option<&Note>, t: &Tokens) -> El {
     let busy = matches!(note, Some(Note::Busy(_)));
     Inline::tight().children(verbs.into_iter().enumerate().map(|(at, verb)| {
@@ -716,7 +713,6 @@ fn action_buttons(key: &str, verbs: Vec<Verb>, note: Option<&Note>, t: &Tokens) 
     }))
 }
 
-/// The unfinished changes a delete would save, and what saving them costs.
 fn unsaved_lines(unsaved: &WorktreeUnsavedPreview, t: &Tokens) -> El {
     let count = unsaved.files.len() as i64 + unsaved.omitted;
     let these = if count == 1 {
@@ -749,7 +745,6 @@ fn unsaved_lines(unsaved: &WorktreeUnsavedPreview, t: &Tokens) -> El {
     .key("ledger.inspector.unsaved")
 }
 
-/// What discarding a save loses for good.
 fn loss_lines(loss: &WorktreeSavedLoss, t: &Tokens) -> El {
     let commits = loss.commits.len() as i64 + loss.commits_omitted;
     let files = loss.files.len() as i64 + loss.files_omitted;
@@ -959,8 +954,6 @@ fn open_menu(state: &mut State, path: &str) {
     ledger.menu = Some(path.to_owned());
 }
 
-/// The Worktrees list's own keys, outside the query field. Escape and the keys every list
-/// shares stay with the ledger.
 pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let chosen = super::selected_key(state);
     let ledger = &state.window.ledger.worktrees;
@@ -1012,8 +1005,6 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// Puts away the selected row's unsaved changes or loss, and with them Save changes and delete or
-/// Discard for good.
 pub(crate) fn back_out(state: &mut State) -> bool {
     let Some(key) = super::selected_key(state) else {
         return false;

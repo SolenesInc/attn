@@ -14,7 +14,6 @@ use gif::{ColorOutput, DecodeOptions, Decoder, DisposalMethod};
 /// c2-app-measurements.md, section 3).
 const HELD: usize = 48 << 20;
 
-/// How a frame leaves the canvas for the frame after it.
 #[derive(Clone)]
 struct Leaving {
     dispose: DisposalMethod,
@@ -30,11 +29,9 @@ struct Kept {
 pub(crate) struct Reel {
     bytes: Arc<[u8]>,
     size: [u32; 2],
-    /// Seconds from the start of a play to the end of each frame.
     ends: Vec<f64>,
     stride: usize,
     decoder: Decoder<Cursor<Arc<[u8]>>>,
-    /// The frames the decoder has read the headers of.
     read: usize,
     canvas: Vec<u8>,
     shown: Option<usize>,
@@ -59,12 +56,10 @@ fn seconds(delay_cs: u16) -> f64 {
 }
 
 impl Reel {
-    /// The GIF in `bytes`, or `None` when they hold no GIF of two frames or more.
     pub(crate) fn open(bytes: Arc<[u8]>) -> Option<Reel> {
         Reel::holding(bytes, HELD)
     }
 
-    /// As `open`, its kept canvases within `held` bytes.
     fn holding(bytes: Arc<[u8]>, held: usize) -> Option<Reel> {
         if !bytes.starts_with(b"GIF8") {
             return None;
@@ -115,7 +110,6 @@ impl Reel {
         self.ends[self.ends.len() - 1]
     }
 
-    /// The frame showing `time` seconds into a play that loops.
     pub(crate) fn frame_at(&self, time: f64) -> usize {
         let within = time.rem_euclid(self.duration());
         self.ends
@@ -123,19 +117,15 @@ impl Reel {
             .min(self.frames() - 1)
     }
 
-    /// When `frame` starts, in seconds from the start of a play.
     pub(crate) fn starts(&self, frame: usize) -> f64 {
         frame.checked_sub(1).map_or(0.0, |before| self.ends[before])
     }
 
-    /// Seconds from `time` to the next frame's start.
     pub(crate) fn until_next(&self, time: f64) -> f64 {
         let within = time.rem_euclid(self.duration());
         self.ends[self.frame_at(time)] - within
     }
 
-    /// The canvas, straight-alpha RGBA, showing `frame`: decoded on from the frame shown when
-    /// that is on the way, else from the nearest kept canvas before it.
     pub(crate) fn show(&mut self, frame: usize) -> &[u8] {
         let frame = frame.min(self.frames() - 1);
         let nearest = (0..=frame / self.stride)

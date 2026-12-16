@@ -8,7 +8,6 @@ use serde_json::Value;
 /// Desktops 1 to 9 have their own shortcut slot; the rest number on from 10.
 const SHORTCUT_SLOTS: i64 = 9;
 
-/// What an agent is doing, as the daemon names it on the wire.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AgentState {
     Launching,
@@ -48,7 +47,6 @@ impl AgentState {
         }
     }
 
-    /// How it reads after the harness's name: "Claude · waiting input".
     pub fn spoken(self) -> &'static str {
         match self {
             AgentState::WaitingInput => "waiting input",
@@ -58,7 +56,6 @@ impl AgentState {
     }
 }
 
-/// One agent as its row shows it. A row is built again only when this changes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AgentRow {
     pub id: String,
@@ -70,27 +67,21 @@ pub struct AgentRow {
     pub owed: bool,
     pub selected: bool,
     pub settling: Settling,
-    /// The agent's open asks.
     pub asks: usize,
     pub pr: Option<crate::desktop::provenance::Badge>,
     pub chief: bool,
     pub unknown_because: Option<&'static str>,
     pub run: Option<crate::desktop::provenance::Run>,
     pub settle_run: bool,
-    /// Its machine is unreachable.
     pub offline: bool,
-    /// Its way into the delegation chain it sits in.
     pub chain: Option<Box<crate::desktop::chain::Trigger>>,
 }
 
-/// The daemon's auto-settle countdown, as a row whose tile is not on screen shows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Settling {
     #[default]
     Off,
-    /// Settles at this instant.
     Counting(String),
-    /// Stopped with no deadline until the host comes back.
     Held,
 }
 
@@ -130,19 +121,16 @@ impl AgentRow {
         }
     }
 
-    /// The row with the agent's open asks counted.
     pub fn asking(mut self, facts: &Facts, session: &Session) -> AgentRow {
         self.asks = crate::asks::of_session(facts, session).len();
         self
     }
 
-    /// The row with its way into the delegation chain it sits in.
     pub fn chained(mut self, session: &Session, facts: &Facts) -> AgentRow {
         self.chain = crate::desktop::chain::trigger(session, facts).map(Box::new);
         self
     }
 
-    /// The row of an agent whose tile is not on screen, which shows its countdown.
     pub fn off_screen(mut self, session: &Session) -> AgentRow {
         self.settling = match Settling::of(session) {
             Settling::Counting(_) if self.offline => Settling::Held,
@@ -151,8 +139,6 @@ impl AgentRow {
         self
     }
 
-    /// What the state mark says to a screen reader: "Claude · working", or "offline" while
-    /// its machine is unreachable.
     pub fn lead(&self) -> String {
         if self.offline {
             return "offline".into();
@@ -187,13 +173,10 @@ fn unknown_reason(reason: Option<&str>) -> Option<&'static str> {
 pub struct DesktopHeader {
     pub id: String,
     pub title: String,
-    /// The desktop's shortcut slot (1–9), when it has one.
     pub slot: Option<i64>,
     pub current: bool,
     pub empty: bool,
-    /// The desktop has a name of its own; the heading shows only its number otherwise.
     pub named: bool,
-    /// The profile's Home desktop, which keeps its place and its name.
     pub home: bool,
 }
 
@@ -203,14 +186,11 @@ pub struct TileRow {
     pub id: String,
     pub kind: String,
     pub title: String,
-    /// The tile holds the focus of the desktop in view.
     pub selected: bool,
-    /// The tile shows a view: one of attn's, or one the profile keeps.
     pub view: bool,
 }
 
 impl TileRow {
-    /// The word the row shows after the title.
     pub fn word(&self) -> &'static str {
         if self.view {
             return "VIEW";
@@ -225,7 +205,6 @@ impl TileRow {
         }
     }
 
-    /// The icon the row leads with.
     pub fn icon(&self) -> &'static rune::Icon {
         if self.view {
             return &attn_ui::icon::BOARD;
@@ -234,7 +213,6 @@ impl TileRow {
     }
 }
 
-/// The icon of a tile of `kind`, such as a document.
 pub fn tile_icon(kind: &str) -> &'static rune::Icon {
     match kind {
         "seed" => &attn_ui::icon::GARDEN,
@@ -245,7 +223,6 @@ pub fn tile_icon(kind: &str) -> &'static rune::Icon {
     }
 }
 
-/// The site of web address `url`, or the address itself when it names none.
 fn web_site(url: &str) -> String {
     url.split_once("://")
         .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or(rest))
@@ -254,7 +231,6 @@ fn web_site(url: &str) -> String {
         .to_owned()
 }
 
-/// The rows of the tabs `leaf` stores, while it is a browser tile with more than one.
 fn tab_lines(desktop: &str, leaf: &crate::desktop::layout::Leaf) -> impl Iterator<Item = Line> {
     let (tabs, shown) = match &leaf.kind {
         crate::desktop::layout::LeafKind::Tile {
@@ -281,10 +257,6 @@ fn tab_lines(desktop: &str, leaf: &crate::desktop::layout::Leaf) -> impl Iterato
     })
 }
 
-/// A tile's name from what its layout leaf holds and, for a document, what the daemon sent of
-/// it (or `draft_title` from an open Edit-mode markdown editor when the daemon skipped
-/// `desktop_tile_content`): the document's heading or first line, else the file's name. A browser
-/// goes by its host and a seed by its title when the garden holds it, else by its id.
 pub(crate) fn tile_title_with_draft(
     kind: &str,
     params: &str,
@@ -338,8 +310,6 @@ pub(crate) fn tile_title_with_draft(
     }
 }
 
-/// What a review document's tab names it: a scripted view's title, else its file's name, or
-/// for a seed its id.
 pub fn document_tab(
     kind: &str,
     params: &str,
@@ -371,7 +341,6 @@ fn basename(path: &str) -> String {
         .to_owned()
 }
 
-/// The title a scripted view begins with, the one heading a view with a script may hold.
 fn scripted_title(content: &attn_protocol::DesktopTileContentMessage) -> Option<String> {
     let scripted = (content.view.as_ref())
         .is_some_and(|view| view.parts.iter().any(|part| part.script.is_some()));
@@ -402,8 +371,6 @@ fn path_in(params: &str) -> String {
 /// The longest a document's title runs before it ends in an ellipsis.
 const MAX_DOCUMENT_TITLE: usize = 80;
 
-/// A document's first heading or line of text, past a closed front matter block and any
-/// rules, with its heading marker and inline markdown taken off.
 fn document_title(markdown: &str) -> Option<String> {
     let markdown = markdown.strip_prefix('\u{feff}').unwrap_or(markdown);
     document_title_lines(markdown.split('\n'))
@@ -413,8 +380,6 @@ fn document_title(markdown: &str) -> Option<String> {
 /// `notebook::editor::markdown::FRONT_MATTER_SCAN`).
 const FRONT_MATTER_SCAN: usize = 4096;
 
-/// Streaming variant of `document_title` so Edit-mode tiles read their heading without copying
-/// the full document buffer.
 pub(crate) fn document_title_lines<'a>(lines: impl Iterator<Item = &'a str>) -> Option<String> {
     let mut iter = lines.peekable();
     let first = (*iter.peek()?)
@@ -482,7 +447,6 @@ fn is_thematic_rule(raw: &str) -> bool {
     count >= 3
 }
 
-/// `line` without a leading `#` to `######` marker and a closing run of `#` set off by space.
 fn heading_text(line: &str) -> &str {
     let hashes = line.chars().take_while(|&c| c == '#').count();
     let marked = (1..=6).contains(&hashes) && line[hashes..].starts_with(char::is_whitespace);
@@ -499,8 +463,6 @@ fn heading_text(line: &str) -> &str {
     }
 }
 
-/// `text` with links and images reduced to their text, emphasis, code and strike marks
-/// dropped, and runs of whitespace made one space.
 fn plain_inline(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
@@ -526,21 +488,16 @@ fn plain_inline(text: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// A tab a browser tile stores, on a row of its own under the tile's.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TabRow {
     pub desktop: String,
     pub tile: String,
     pub id: String,
-    /// Where the tab stands in the tile's stored tabs.
     pub index: usize,
-    /// The tab's page title, else its site.
     pub title: String,
-    /// The tile shows this tab.
     pub shown: bool,
 }
 
-/// One line of the desktop sidebar, in the order it shows.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Line {
     Desktop(DesktopHeader),
@@ -554,7 +511,6 @@ pub enum Line {
 }
 
 impl Line {
-    /// The desktop the line shows or belongs to.
     pub fn desktop(&self) -> &str {
         match self {
             Line::Desktop(d) => &d.id,
@@ -588,15 +544,12 @@ pub fn harness_label(harnesses: &[Harness], agent: &str) -> String {
     crate::harness::catalog::name(harnesses, agent)
 }
 
-/// The selected profile's desktops in their order, the order the daemon's `order_key` gives.
 pub fn ordered_desktops(desktops: &[Desktop]) -> Vec<&Desktop> {
     let mut ordered: Vec<&Desktop> = desktops.iter().collect();
     ordered.sort_by(|a, b| a.order_key.cmp(&b.order_key));
     ordered
 }
 
-/// The order "Sort desktops" gives: numbered desktops by number, then named ones by name, case
-/// aside and numbers by value, then unnamed ones in the order they had.
 pub fn sorted_desktop_ids(desktops: &[Desktop]) -> Vec<String> {
     let slot = |d: &Desktop| d.shortcut_slot.filter(|s| *s > 0);
     let mut sorted = ordered_desktops(desktops);
@@ -615,8 +568,6 @@ pub fn sorted_desktop_ids(desktops: &[Desktop]) -> Vec<String> {
     sorted.into_iter().map(|d| d.id.clone()).collect()
 }
 
-/// Compares names as a person reads them: letters without case, and each run of digits by
-/// its value, so "review 2" comes before "Review 10".
 fn natural(a: &str, b: &str) -> std::cmp::Ordering {
     fn runs(s: &str) -> Vec<(bool, String)> {
         let mut runs: Vec<(bool, String)> = Vec::new();
@@ -640,7 +591,6 @@ fn natural(a: &str, b: &str) -> std::cmp::Ordering {
     runs(a).iter().map(key).cmp(runs(b).iter().map(key))
 }
 
-/// A desktop's number: its shortcut slot, or after the nine slots in order for the rest.
 pub fn desktop_number(desktop: &Desktop, desktops: &[Desktop]) -> i64 {
     if let Some(slot) = desktop.shortcut_slot.filter(|slot| *slot > 0) {
         return slot;
@@ -664,7 +614,6 @@ pub fn desktop_title(desktop: &Desktop, desktops: &[Desktop]) -> String {
     }
 }
 
-/// One live automation run row in the desktop sidebar's unified Automations section.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AutomationRunLine {
     pub desktop: String,
@@ -672,18 +621,13 @@ pub struct AutomationRunLine {
     pub row: Box<AgentRow>,
 }
 
-/// The desktop sidebar's unified Automations section: live automation runs from unslotted
-/// automation-only desktops, split into active rows shown by default and finished off-screen runs
-/// folded behind a disclosure toggle.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct AutomationSection {
     pub active: Vec<AutomationRunLine>,
     pub finished: Vec<AutomationRunLine>,
-    /// Runs in this section that currently need the user (owed a turn and not snoozed).
     pub needing: usize,
 }
 
-/// The unslotted launch desktop ids of non-retired crew members in the selected profile.
 pub(crate) fn crew_launch_desktops(facts: &Facts) -> HashSet<&str> {
     let selected = &facts.profiles.selected;
     facts
@@ -700,7 +644,6 @@ pub(crate) fn crew_launch_desktops(facts: &Facts) -> HashSet<&str> {
         .collect()
 }
 
-/// Whether `desktop` is an empty unslotted ephemeral launch desktop awaiting its reap grace.
 pub(crate) fn is_empty_ephemeral_desktop(desktop: &Desktop) -> bool {
     desktop.ephemeral == Some(true)
         && desktop.shortcut_slot.unwrap_or(0) <= 0
@@ -708,7 +651,6 @@ pub(crate) fn is_empty_ephemeral_desktop(desktop: &Desktop) -> bool {
         && desktop.leaves().into_iter().all(|l| l.tile().is_none())
 }
 
-/// Whether `desktop` is an empty unslotted desktop reserved as a crew member's launch desktop.
 pub(crate) fn is_empty_crew_launch_desktop(
     desktop: &Desktop,
     crew_launch_desktops: &HashSet<&str>,
@@ -719,9 +661,6 @@ pub(crate) fn is_empty_crew_launch_desktop(
         && crew_launch_desktops.contains(desktop.id.as_str())
 }
 
-/// Whether `desktop` is an unslotted desktop holding agents of the automations queue and nothing
-/// else but the shells split from them. An agent outside the automations queue or a non-pane tile
-/// promotes the desktop into Desktops.
 pub(crate) fn is_automation_desktop(desktop: &Desktop, by_id: &HashMap<&str, &Session>) -> bool {
     if desktop.shortcut_slot.unwrap_or(0) > 0 || desktop.panes.is_empty() {
         return false;
@@ -739,10 +678,6 @@ pub(crate) fn is_automation_desktop(desktop: &Desktop, by_id: &HashMap<&str, &Se
         })
 }
 
-/// What the desktop sidebar lists: each desktop, then its agents and tiles in layout order,
-/// then any agent of it the layout does not hold. An agent not in `on_screen` shows its
-/// countdown. Unslotted automation-only desktops are omitted here and shown in
-/// [`desktop_automations`].
 pub fn desktop_lines(
     facts: &Facts,
     garden: Option<&crate::garden::Garden>,
@@ -926,8 +861,6 @@ fn agent_line(
     }
 }
 
-/// Live automation runs on unslotted automation-only desktops, split into active rows (needing
-/// the user, actively working, or currently on screen) and finished off-screen runs.
 pub fn desktop_automations(
     facts: &Facts,
     home: bool,
@@ -1037,7 +970,6 @@ pub const SESSION_EMOJIS: [&str; 70] = [
     "🗻", "🏝️", "🏔️", "🛶", "🚲", "🛼",
 ];
 
-/// The emoji a launching agent leads with, picked by FNV-1a over the id's UTF-16 units.
 pub fn session_emoji(id: &str) -> &'static str {
     if id.is_empty() {
         return SESSION_EMOJIS[0];

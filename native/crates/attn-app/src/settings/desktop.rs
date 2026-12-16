@@ -1,7 +1,3 @@
-//! Settings → Files and locations: the editor, the projects directory, the worktree sweep, the
-//! Notebook folder, what becomes of an agent's edit to a note, and what attn does with a file an
-//! agent sends.
-
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Prose, Section, SettingRow};
 use attn_ui::system::{Button, Tone, tag};
@@ -160,8 +156,6 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     ]
 }
 
-/// Whether the projects directory field holds a path the daemon does not have yet, and
-/// whether sent files open.
 pub(super) fn pills(state: &State, t: &Tokens) -> Vec<El> {
     let saved = state
         .facts

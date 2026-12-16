@@ -8,8 +8,6 @@ use crate::State;
 /// How long a field's Saved mark shows once its value lands.
 const SAVED_MARK_SECONDS: f64 = 1.6;
 
-/// How a field reads its draft from the daemon's settings, and the value a draft saves as, or
-/// why it can't be saved.
 #[derive(Clone, Copy)]
 pub(crate) struct Codec {
     pub(crate) actual: fn(&BTreeMap<String, String>, &str) -> String,
@@ -32,9 +30,6 @@ pub(crate) const TRIMMED: Codec = Codec {
     serialize: |_, draft| Ok(draft.trim().to_owned()),
 };
 
-/// The dialog's settings as the user edits them, each saved to the daemon as soon as it is
-/// committed. A field keeps what the user typed while the daemon's value moves underneath it,
-/// and keeps a refused value with its reason until the user changes or retries it.
 #[derive(Default)]
 pub(crate) struct Autosave {
     fields: BTreeMap<String, Field>,
@@ -42,26 +37,16 @@ pub(crate) struct Autosave {
 
 pub(crate) struct Field {
     pub(crate) draft: TextEdit,
-    /// The value the daemon holds, as far as this field knows.
     saved: String,
-    /// The daemon's value as last heard.
     actual: String,
-    /// The value last sent, kept after its answer so leaving the field does not resend a
-    /// refused value it still holds.
     attempting: Option<String>,
     pending: bool,
-    /// The draft changed while a write was out: write it again when that one lands, for what
-    /// caused the change.
     requested: Option<Cause>,
     pub(crate) error: Option<String>,
-    /// What the daemon said about the last write it accepted, such as skill folders it could not clean.
     pub(crate) notice: Option<String>,
     confirmed: bool,
-    /// The field's Saved mark shows until this time.
     saved_mark: Option<f64>,
     codec: Codec,
-    /// The machine and setting of a field that edits a setting of one outpost, read from that
-    /// machine rather than from the daemon's settings.
     on: Option<(String, String)>,
 }
 
@@ -103,8 +88,6 @@ impl Autosave {
         &mut self.fields.entry(key.to_owned()).or_default().draft
     }
 
-    /// Starts following `key`, seeded with the daemon's value. A field it already follows
-    /// keeps its state.
     pub(crate) fn ensure(&mut self, key: &str, settings: &BTreeMap<String, String>, codec: Codec) {
         self.fields.entry(key.to_owned()).or_insert_with(|| {
             let actual = (codec.actual)(settings, key);
@@ -118,8 +101,6 @@ impl Autosave {
         });
     }
 
-    /// Starts following the setting `key` of the outpost `machine`, seeded with `settings`, what
-    /// that machine answered; the field is named by [`on_machine`].
     pub(crate) fn ensure_on(
         &mut self,
         machine: &str,
@@ -142,13 +123,10 @@ impl Autosave {
             });
     }
 
-    /// Takes the daemon's values: a field the user has not changed shows the new value; a
-    /// field with a change of its own keeps it.
     pub(crate) fn sync(&mut self, settings: &BTreeMap<String, String>) {
         self.sync_where(settings, |on| on.is_none());
     }
 
-    /// Takes the values the outpost `machine` answered, as [`Autosave::sync`] takes the daemon's.
     pub(crate) fn sync_on(&mut self, machine: &str, settings: &BTreeMap<String, String>) {
         self.sync_where(settings, |on| on.is_some_and(|(m, _)| m == machine));
     }
@@ -184,7 +162,6 @@ impl Autosave {
             .any(|f| f.pending || f.draft.text != f.saved || f.error.is_some())
     }
 
-    /// Whether `key`'s save is out.
     pub(crate) fn sending(&self, key: &str) -> bool {
         self.fields.get(key).is_some_and(|f| f.pending)
     }
@@ -193,14 +170,12 @@ impl Autosave {
         self.fields.values().any(|f| f.pending)
     }
 
-    /// The refusals, by setting, in key order.
     pub(crate) fn refusals(&self) -> impl Iterator<Item = (&str, &str)> {
         self.fields
             .iter()
             .filter_map(|(key, f)| f.error.as_deref().map(|e| (key.as_str(), e)))
     }
 
-    /// Every write landed and nothing is changed or refused, and at least one write landed.
     pub(crate) fn saved(&self) -> bool {
         !self.saving()
             && self.fields.values().all(|f| f.error.is_none())
@@ -216,7 +191,6 @@ impl Autosave {
         self.fields.keys().cloned().collect()
     }
 
-    /// Lets each Saved mark go once its time is up; whether one went.
     pub(crate) fn expire(&mut self, now: f64) -> bool {
         let mut went = false;
         for field in self.fields.values_mut() {
@@ -229,7 +203,6 @@ impl Autosave {
     }
 }
 
-/// The field that edits the setting `key` of the outpost `machine`.
 pub(crate) fn on_machine(machine: &str, key: &str) -> String {
     format!("{machine}.{key}")
 }
@@ -238,7 +211,6 @@ fn autosave(state: &mut State) -> &mut Autosave {
     &mut state.window.settings.autosave
 }
 
-/// Sets `key` to `value` and saves it: a switch or a choice the user clicked.
 pub(crate) fn apply(state: &mut State, key: &str, value: &str, tx: &mut Tx) {
     let settings = crate::machine::settings(&state.facts).into_owned();
     let fields = autosave(state);
@@ -249,8 +221,6 @@ pub(crate) fn apply(state: &mut State, key: &str, value: &str, tx: &mut Tx) {
     commit(state, key, tx);
 }
 
-/// What caused a save: the person acting, with the control to show beside a refusal and how
-/// many inputs they had given by then (`Tx::inputs`), or leaving a field for somewhere else.
 #[derive(Clone)]
 pub(crate) enum Cause {
     At {
@@ -261,7 +231,6 @@ pub(crate) enum Cause {
 }
 
 impl Cause {
-    /// The person acting in `control`.
     pub(crate) fn at(control: impl Into<String>, tx: &Tx) -> Cause {
         Cause::At {
             control: Some(control.into()),
@@ -269,7 +238,6 @@ impl Cause {
         }
     }
 
-    /// The person acting where the focus is.
     pub(crate) fn here(tx: &Tx) -> Cause {
         Cause::At {
             control: tx.focused().map(str::to_owned),
@@ -277,9 +245,6 @@ impl Cause {
         }
     }
 
-    /// Lands the refusal keyed `refusal` at once. When the person has done nothing since they
-    /// acted, it shows them the refusal and the control they acted in; when they have, or
-    /// caused it by leaving a field, the control they are in now stays where it shows.
     pub(crate) fn show(&self, refusal: String, tx: &mut Tx) {
         match self {
             Cause::At { control, inputs } if *inputs == tx.inputs() => {
@@ -293,7 +258,6 @@ impl Cause {
     }
 }
 
-/// Saves what the field holds, when it differs from what the daemon has.
 pub(crate) fn commit(state: &mut State, key: &str, tx: &mut Tx) {
     send(state, key, Cause::here(tx), tx);
 }
@@ -357,7 +321,6 @@ fn send(state: &mut State, key: &str, cause: Cause, tx: &mut Tx) {
     );
 }
 
-/// Commits a text field the focus left, unless it still holds the value the daemon refused.
 pub(crate) fn commit_on_leave(state: &mut State, key: &str, tx: &mut Tx) {
     let Some(field) = autosave(state).fields.get(key) else {
         return;
@@ -415,7 +378,6 @@ fn landed(
     super::flushed(state, tx);
 }
 
-/// Commits every field: before the dialog closes or changes page.
 pub(crate) fn flush(state: &mut State, tx: &mut Tx) {
     for key in autosave(state).keys() {
         commit(state, &key, tx);

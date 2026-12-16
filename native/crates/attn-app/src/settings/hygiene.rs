@@ -1,6 +1,3 @@
-//! Settings → Attention queue: auto-settle and its two windows, which agents join the queue,
-//! and the repositories and authors muted out of it.
-
 use std::collections::BTreeSet;
 
 use attn_protocol::{MuteAuthorMessage, MuteRepoMessage};
@@ -24,9 +21,6 @@ const QUIET_NOTIFICATIONS: &str = "queue_quiet_notifications";
 const HIDDEN_SESSIONS: &str = "queue_show_hidden_sessions";
 const CREW: &str = "queue_crew_enabled";
 
-/// Unmutes the live connection took, hidden until the daemon reports them unmuted or gone, the
-/// connection drops, or the dialog opens again: the daemon's mute commands toggle, so a second
-/// press on a row still shown would mute it again.
 #[derive(Default)]
 pub(super) struct Hygiene {
     unmuting_repos: BTreeSet<String>,
@@ -364,7 +358,6 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     blocks
 }
 
-/// Whether auto-settle is on, and how many repositories and authors are muted.
 pub(super) fn pills(state: &State, t: &Tokens) -> Vec<El> {
     let on = setting::on(&state.facts.settings, AUTO_SETTLE);
     let (settle, tone) = if on {

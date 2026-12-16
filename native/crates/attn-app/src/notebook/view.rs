@@ -1,7 +1,3 @@
-//! How a notebook surface looks: the note on a manuscript page under a bar with its path and
-//! over a status line, and a files pane, hidden until asked for, with the folder's files, the
-//! note's headings and the notes that link to it.
-
 use attn_ui::Tokens;
 use attn_ui::blocks::{
     Block, Disclosure, Inline, Inspector, List, Notice, Sheet, Stack, Surface as UiSurface,
@@ -19,7 +15,6 @@ use super::model::{Backlinks, Doc, Draft, Listing, Open, Surface, SurfaceId};
 use super::outline::outline;
 use crate::State;
 
-/// The files pane's and the outline's ground: the app's background at 58% over what is behind.
 fn pane_fill(t: &Tokens) -> Color {
     t.bg_app.alpha(0.58)
 }
@@ -31,8 +26,6 @@ pub(super) fn key(id: &SurfaceId, part: &str) -> String {
     }
 }
 
-/// The fullscreen notebook, over the whole window: the page alone, with the chief's pulse and
-/// Close on its bar.
 pub(crate) fn fullscreen(state: &State, t: &Tokens) -> El {
     let id = SurfaceId::Fullscreen;
     let pulse = chief(state).map(|active| {
@@ -86,7 +79,6 @@ pub(crate) fn fullscreen(state: &State, t: &Tokens) -> El {
     crate::shell::under_title_bar("notebook", page, t)
 }
 
-/// Whether the selected profile's chief is working; `None` when the profile has none.
 fn chief(state: &State) -> Option<bool> {
     let profile = &state.facts.profiles.selected;
     state
@@ -97,7 +89,6 @@ fn chief(state: &State) -> Option<bool> {
         .map(|s| s.state == "working")
 }
 
-/// A notebook tile's body; `keys` are those its bar and its empty page name.
 pub(crate) fn tile_body(
     notebook: &super::Notebook,
     (drafts, readings): (&crate::markdown::Drafts, &crate::markdown::Readings),
@@ -133,8 +124,6 @@ pub(crate) fn tile_body(
     }
 }
 
-/// What a surface's bar holds beside the note's path: the keys its buttons name, and the
-/// fullscreen notebook's own controls.
 struct Bar<'a> {
     keys: super::Keys,
     now_ms: i64,
@@ -206,7 +195,6 @@ fn surface_view(
         )
 }
 
-/// The button at the bar's start that shows the files pane and hides it again.
 fn files_button(id: &SurfaceId, open: bool, keys: Option<&str>, t: &Tokens) -> El {
     let label = if open {
         "Hide file tree"
@@ -234,8 +222,6 @@ fn files_button(id: &SurfaceId, open: bool, keys: Option<&str>, t: &Tokens) -> E
     El::from(button).expanded(open)
 }
 
-/// The files pane: the folder's files, the open note's headings under "On this page", and the
-/// notes that link to it.
 fn files_pane(id: &SurfaceId, surface: &Surface, t: &Tokens) -> El {
     let mut pane = Inspector::side(key(id, "files"), "Notebook files")
         .before()
@@ -356,8 +342,6 @@ fn toggle_folder(state: &mut State, id: &SurfaceId, path: &str, tx: &mut Tx) {
     }
 }
 
-/// The note on its page: the bar with its path, the editor at the manuscript's measure, and
-/// the status line under it; or what stands in the page's place while nothing is open.
 fn document(
     notebook: &super::Notebook,
     id: &SurfaceId,
@@ -451,8 +435,6 @@ fn history_button(
         .into()
 }
 
-/// The bar's path: the files button, history buttons, then the folder the surface reads, the
-/// note's folders and the note, quiet but for the note.
 fn path_bar(
     id: &SurfaceId,
     surface: &Surface,
@@ -496,7 +478,6 @@ fn path_bar(
     path
 }
 
-/// The button on the bar that finds a note of the surface's folder by name.
 fn search_button(id: &SurfaceId, find: Option<String>, t: &Tokens) -> El {
     let label = match find {
         Some(keys) => format!("Find a note ({keys})"),
@@ -515,7 +496,6 @@ fn search_button(id: &SurfaceId, find: Option<String>, t: &Tokens) -> El {
     El::from(button)
 }
 
-/// What names the surface's folder: the profile's notebook, or the folder it reads.
 fn root_name(surface: &Surface) -> String {
     match surface.root.as_deref() {
         None => "Notebook".to_owned(),
@@ -523,14 +503,11 @@ fn root_name(surface: &Surface) -> String {
     }
 }
 
-/// A note's name: its file's, without `.md`.
 fn note_title(path: &str) -> String {
     let name = basename(path);
     name.strip_suffix(".md").unwrap_or(name).to_owned()
 }
 
-/// A document pane with nothing to edit: the notebook's mark, a title and what to do, centred
-/// in the pane.
 fn state_view(title: &str, t: &Tokens) -> El {
     Stack::tight()
         .w_full()
@@ -593,8 +570,6 @@ fn message(said: &str, t: &Tokens) -> El {
         .child(words(said.to_owned(), Type::Body, t.text_tertiary))
 }
 
-/// The open file on the manuscript sheet: find's bar over it, what went wrong saving it, the
-/// editor, and the status line with who else wrote in it, its words and whether it is saved.
 fn page(
     sheet: Sheet,
     notebook: &super::Notebook,
@@ -754,7 +729,6 @@ fn page(
     ))
 }
 
-/// What the save status line says, if anything.
 fn status(open: &Open) -> Option<&'static str> {
     if open.save.error.is_some() {
         None
@@ -837,9 +811,6 @@ fn draft_of<'a>(state: &'a mut State, id: &SurfaceId) -> &'a mut rune::TextEdit 
     open.expect("the draft field shows only while its file is open as one")
 }
 
-/// The open note's headings, each moving the caret to its heading, by keyboard too: arrows
-/// walk them and Return picks one. A dot marks a section holding an edit to review, in its
-/// author's colour, or else a suggestion.
 fn on_this_page(id: &SurfaceId, surface: &Surface, open: &Open, t: &Tokens) -> Block {
     let headings = outline(&open.draft.text());
     let count = headings.len();
@@ -901,7 +872,6 @@ fn on_this_page(id: &SurfaceId, surface: &Surface, open: &Open, t: &Tokens) -> B
     )
 }
 
-/// The notes that link to the open note.
 fn backlinks(id: &SurfaceId, surface: &Surface, t: &Tokens) -> Block {
     let (rows, empty) = match &surface.backlinks {
         Backlinks::Loading => (Vec::new(), "Finding backlinks…"),
@@ -949,7 +919,6 @@ enum Part {
     Backlinks,
 }
 
-/// A part of the files pane that opens and closes, with how many it lists.
 fn pane_part(
     id: &SurfaceId,
     part: Part,

@@ -1,6 +1,3 @@
-//! The Conversations list: attn's own copies of Claude conversations, with the way to keep one
-//! forever, let it go, or forget it now.
-
 mod view;
 
 use std::collections::HashMap;
@@ -24,11 +21,9 @@ pub struct Kept {
     pub query: TextEdit,
     result: Option<KeptConversationListResult>,
     error: Option<String>,
-    /// Rises with every read, so an answer to an earlier one is dropped.
     pub(super) epoch: u64,
     pub selected: Option<String>,
     pub menu: Option<String>,
-    /// The row whose Forget waits for the person to confirm it.
     pub confirming: Option<String>,
     notes: HashMap<String, Note>,
 }
@@ -55,7 +50,6 @@ impl Verb {
 }
 
 impl Kept {
-    /// Leaving the list drops a Forget that waited for its confirmation.
     pub(super) fn leave(&mut self) {
         self.confirming = None;
         self.menu = None;
@@ -140,7 +134,6 @@ pub(crate) fn letter_label(letter: &KeptConversationCrewLetter) -> String {
     )
 }
 
-/// How long attn keeps the copy, and what holds it.
 pub(crate) fn retention(row: &KeptConversationRow) -> String {
     let kept = row.kept.as_ref();
     if let Some(at) = kept.and_then(|k| k.deleted_at.as_deref()) {
@@ -185,7 +178,6 @@ pub(crate) fn retention(row: &KeptConversationRow) -> String {
         .unwrap_or_else(|| "Waiting for the next keep pass".into())
 }
 
-/// The rows the deleted toggle and the typed words leave.
 pub(crate) fn rows(state: &State) -> Vec<&KeptConversationRow> {
     let kept = &state.window.ledger.conversations;
     let words: Vec<String> = kept
@@ -218,7 +210,6 @@ pub(crate) fn rows(state: &State) -> Vec<&KeptConversationRow> {
         .collect()
 }
 
-/// The row the inspector reads and the keys act on: the one chosen, or the first.
 pub(crate) fn selected<'a>(
     state: &State,
     rows: &[&'a KeptConversationRow],
@@ -230,7 +221,6 @@ pub(crate) fn selected<'a>(
         .copied()
 }
 
-/// Reads the list for the deleted toggle shown, replacing it when the daemon answers.
 pub(crate) fn read(state: &mut State, tx: &mut Tx) {
     let kept = &mut state.window.ledger.conversations;
     kept.epoch += 1;
@@ -305,7 +295,6 @@ pub(crate) fn select(state: &mut State, key: &str) {
     kept.selected = Some(key.to_owned());
 }
 
-/// Moves the selection `by` rows, stopping at either end.
 pub(crate) fn step(state: &mut State, by: isize) {
     let keys: Vec<String> = rows(state).iter().map(|r| key(r)).collect();
     if keys.is_empty() {
@@ -323,7 +312,6 @@ pub(crate) fn step(state: &mut State, by: isize) {
     select(state, &keys[next]);
 }
 
-/// Runs the row's verb at `index`, its first for Enter.
 pub(crate) fn run_nth(state: &mut State, key: &str, index: usize, tx: &mut Tx) {
     let confirming = state.window.ledger.conversations.confirming.as_deref() == Some(key);
     let verb = rows(state)

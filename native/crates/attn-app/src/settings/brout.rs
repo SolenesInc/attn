@@ -1,8 +1,3 @@
-//! Settings → Decision: brout's document at the home, its routing list with each entry's last
-//! test, its providers with an editor, where the home keeps their secrets, and whether this
-//! machine serves brout's API. Every change applies the whole document with `brout_apply`; the
-//! app holds a typed secret only until that apply is sent.
-
 mod document;
 mod editor;
 
@@ -34,12 +29,9 @@ const REFUSAL: &str = "settings.brout.refusal";
 pub(crate) struct Brout {
     editor: Option<Editor>,
     route: TextEdit,
-    /// The provider whose Remove waits for a second press, which also removes its routing
-    /// entries.
     removing: Option<String>,
     applying: bool,
     refused: Option<Refused>,
-    /// The host fields the last import left out.
     ignored: Vec<String>,
     tests: BTreeMap<String, Test>,
 }
@@ -49,8 +41,6 @@ struct Refused {
     why: String,
 }
 
-/// Where a refusal shows: under a routing entry, under the field that adds one, under a part of
-/// the provider the editor is open on or under its row, or at the head of the page.
 #[derive(PartialEq)]
 enum Spot {
     Route(String),
@@ -69,7 +59,6 @@ enum Test {
     Refused(String),
 }
 
-/// What a successful apply finishes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum After {
     Editor,
@@ -88,8 +77,6 @@ fn document(state: &State) -> Document {
     Document::of(&crate::machine::settings(&state.facts))
 }
 
-/// Lets go of what was typed and never applied, a secret above all, and of what the page last
-/// said about a change.
 pub(super) fn forget(state: &mut State) {
     let page = page_state(state);
     page.editor = None;
@@ -422,7 +409,6 @@ fn import(_: &mut State, tx: &mut Tx) {
     });
 }
 
-/// The address programs on this machine reach brout's API at.
 fn listen(settings: &BTreeMap<String, String>) -> String {
     settings
         .get(STATE)
@@ -431,7 +417,6 @@ fn listen(settings: &BTreeMap<String, String>) -> String {
         .unwrap_or_else(|| DEFAULT_LISTEN.to_owned())
 }
 
-/// The page's description: what it holds, and where programs reach its models.
 pub(super) fn lead(state: &State) -> String {
     let settings = crate::machine::settings(&state.facts);
     format!(
@@ -440,8 +425,6 @@ pub(super) fn lead(state: &State) -> String {
     )
 }
 
-/// The line under the attention supervisor's switch in Experimental: which model it decides
-/// with.
 pub(super) fn decides_with(state: &State, t: &Tokens) -> Vec<Block> {
     let doc = document(state);
     let with = match doc.routing.first() {
@@ -582,7 +565,6 @@ fn routing(state: &State, doc: &Document, t: &Tokens) -> Block {
     section.push(add).build(t)
 }
 
-/// Which of a provider's secrets the home keeps, by name, never by value.
 fn secrets_set(provider: &document::Provider) -> String {
     let names: Vec<&str> = provider
         .api_key

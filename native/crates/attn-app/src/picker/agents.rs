@@ -7,8 +7,6 @@ pub(crate) use crate::harness::catalog::{Availability, TERMINAL};
 /// The launcher's Chat entry: a chat on the new chat default, which names no harness.
 pub(crate) const CHAT: &str = "chat";
 
-/// What the launcher offers this machine: Terminal always, the harnesses that run in a terminal
-/// in the daemon's catalog order, and Chat when any harness runs in a chat.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Agents {
     availability: BTreeMap<String, Availability>,
@@ -42,14 +40,10 @@ impl Agents {
         }
     }
 
-    /// Whether `agent` is an entry of the launcher that names no harness of its own a machine
-    /// installs: Terminal or Chat.
     pub(crate) fn everywhere(agent: &str) -> bool {
         agent == TERMINAL || agent == CHAT
     }
 
-    /// These agents with the harnesses another machine has installed offered too, except
-    /// those this machine is still checking for.
     pub(crate) fn with_installed(mut self, installed: impl IntoIterator<Item = String>) -> Agents {
         for agent in installed {
             let id = crate::harness::catalog::normalize(&agent);
@@ -63,12 +57,10 @@ impl Agents {
         self
     }
 
-    /// Every harness these agents know of, Terminal among them.
     pub(crate) fn ids(&self) -> impl Iterator<Item = &String> {
         self.availability.keys()
     }
 
-    /// The harnesses that are there or still being checked for.
     pub(crate) fn installed(&self) -> BTreeSet<String> {
         self.availability
             .keys()
@@ -88,8 +80,6 @@ impl Agents {
         self.of(agent) != Availability::Unavailable
     }
 
-    /// The agents the picker lists: Terminal, then the harness catalog in the daemon's order,
-    /// then any outpost-only harnesses by name. Before the catalog arrives, only Terminal.
     pub(crate) fn listed(&self, loaded: bool) -> Vec<String> {
         let mut listed = vec![TERMINAL.to_owned()];
         if !loaded {
@@ -111,7 +101,6 @@ impl Agents {
         listed
     }
 
-    /// The agent the picker starts on: `preferred` while it is there, else none.
     pub(crate) fn resolve(&self, preferred: &str) -> String {
         let preferred = crate::harness::catalog::normalize(preferred);
         if self.selectable(&preferred) {
@@ -122,7 +111,6 @@ impl Agents {
     }
 }
 
-/// What the harness toggle says once a start found no harness chosen, with the keys that choose one.
 pub(crate) fn choose_one() -> String {
     let keys = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
         "⌥1–⌥9"
@@ -140,7 +128,6 @@ pub(crate) fn named(harnesses: &[Harness], agent: &str) -> String {
     }
 }
 
-/// What the YOLO switch says for `agent`, a harness without the mode.
 pub(crate) fn no_yolo(harnesses: &[Harness], agent: &str) -> String {
     format!(
         "{} does not support yolo mode",
@@ -148,7 +135,6 @@ pub(crate) fn no_yolo(harnesses: &[Harness], agent: &str) -> String {
     )
 }
 
-/// Whether the user last left YOLO on.
 pub(crate) fn saved_yolo(settings: &BTreeMap<String, String>) -> bool {
     ["new_session_yolo_local", "new_session_yolo"]
         .iter()

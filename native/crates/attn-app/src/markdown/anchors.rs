@@ -1,5 +1,3 @@
-//! Heading anchors: each heading's GitHub-style slug, so a `#fragment` link finds its heading.
-
 use std::collections::HashMap;
 
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
@@ -11,9 +9,6 @@ pub(crate) const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_GFM)
     .union(Options::ENABLE_YAML_STYLE_METADATA_BLOCKS);
 
-/// `(source offset, slug)` for each top-level heading of `source`, the offset at the start of
-/// its first line, as `Markdown::block_keys` takes them. Slugs count every heading, nested ones
-/// too, so the second `## Setup` is `setup-1` wherever the first one sits.
 pub(crate) fn heading_keys(source: &str) -> Vec<(usize, String)> {
     let mut slugs = Slugger::default();
     let mut keys = Vec::new();
@@ -55,8 +50,6 @@ pub(crate) fn heading_keys(source: &str) -> Vec<(usize, String)> {
     keys
 }
 
-/// A heading's slug: lowercase, wiki links and markdown links as their labels, emphasis and
-/// code markers gone, each run of other characters than letters and digits one `-`.
 pub(crate) fn slug(text: &str) -> String {
     let text = labels(&text.to_lowercase());
     let mut slug = String::new();
@@ -75,7 +68,6 @@ pub(crate) fn slug(text: &str) -> String {
     slug
 }
 
-/// `text` with `[[target]]` as `target` and `[label](url)` as `label`.
 fn labels(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
@@ -106,8 +98,6 @@ fn labels(text: &str) -> String {
     out
 }
 
-/// One document's slugs: the first heading keeps its slug, later ones with the same slug add
-/// `-1`, `-2`, …; a heading with no letters or digits has none.
 #[derive(Default)]
 struct Slugger(HashMap<String, usize>);
 

@@ -1,6 +1,3 @@
-//! The overview: the current desktop's whole row drawn small over the tile area, with a strip per
-//! other desktop, to walk with a highlight of its own and land on a tile.
-
 use std::collections::HashSet;
 
 use attn_client::Desktop;
@@ -17,17 +14,11 @@ pub(crate) const LAYER: &str = "overview";
 pub(crate) const HOLD_OPENS_OVERVIEW: &str = "hold_opens_overview_enabled";
 const HOLD_OPENS_AFTER: f64 = 0.2;
 
-/// The open overview. It counts only while `Layer::Overview` is the window's layer, and the next
-/// opening replaces it.
 #[derive(Clone, Debug)]
 pub struct Overview {
-    /// Where the window was when the overview opened.
     from: Spot,
-    /// The highlight, which no tile, row or history follows until it lands.
     at: Spot,
-    /// The leaves the highlight used last, newest first, after the window's own order.
     order: Vec<String>,
-    /// The shown row's leaves by column as they last stood, to find a closed tile's neighbour.
     seen: Vec<Vec<String>>,
     mode: Mode,
 }
@@ -49,7 +40,6 @@ pub(crate) struct Hold {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Spot {
     pub desktop: String,
-    /// None on an empty desktop.
     pub leaf: Option<String>,
 }
 
@@ -66,7 +56,6 @@ impl Overview {
     }
 }
 
-/// The overview, while its layer is the window's.
 pub(crate) fn open(state: &State) -> Option<&Overview> {
     (state.window.layer == Some(Layer::Overview))
         .then_some(state.window.overview.as_ref())
@@ -100,8 +89,6 @@ pub(super) fn desktop_of<'s>(state: &'s State, id: &str) -> Option<&'s Desktop> 
     state.facts.desktops.iter().find(|d| d.id == id)
 }
 
-/// Every column of `desktop`'s row in the order its entries show them, and which of them are on
-/// screen.
 pub(super) fn row_of(state: &State, desktop: &Desktop) -> (Vec<Column>, std::ops::Range<usize>) {
     let Some((_, plan)) = state.window.desk.plan(&state.facts, desktop) else {
         return (Vec::new(), 0..0);
@@ -122,7 +109,6 @@ fn leaves_of(state: &State, desktop: &str) -> Vec<Vec<String>> {
     })
 }
 
-/// Where the highlight starts on `desktop`: the tile its keys act on, else its row's first.
 fn spot_on(state: &State, desktop: &str) -> Spot {
     let columns = leaves_of(state, desktop);
     let acting = desktop_of(state, desktop).map(|d| state.window.desk.acting_leaf(d));
@@ -135,7 +121,6 @@ fn spot_on(state: &State, desktop: &str) -> Spot {
     }
 }
 
-/// Opens the overview on the current desktop, or closes it.
 pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     if open(state).is_some() {
         dismiss(state, tx);
@@ -144,7 +129,6 @@ pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Opens the overview on the current desktop.
 pub(crate) fn show(state: &mut State, tx: &mut Tx) {
     if open(state).is_some() {
         return;
@@ -266,7 +250,6 @@ pub(super) fn dismiss(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Closes the overview and leaves the window as it was.
 fn close(state: &mut State, tx: &mut Tx) {
     if state.window.close_overview() {
         tx.blur();
@@ -287,9 +270,6 @@ fn ask_snapshots(state: &mut State, desktop: &str) {
         .ask_snapshots(runtimes.iter().map(String::as_str), &state.facts);
 }
 
-/// Moves the highlight as `layout::step` moves the active tile, over the plain columns. Past the
-/// end of a column a kept overview previews the desktop above or below and a held one stays; past
-/// an end of the row both stay.
 pub(super) fn step(state: &mut State, toward: Toward, tx: &mut Tx) -> Option<String> {
     let overview = open(state)?;
     let desktop = desktop_of(state, &overview.at.desktop)?;
@@ -334,7 +314,6 @@ fn highlight(state: &mut State, leaf: &str) {
     }
 }
 
-/// Shows `desktop`'s row in the overview.
 pub(super) fn preview(state: &mut State, desktop: &str, tx: &mut Tx) {
     let at = spot_on(state, desktop);
     let used = state.window.desk.row(desktop).focus_order;
@@ -353,7 +332,6 @@ pub(super) fn preview(state: &mut State, desktop: &str, tx: &mut Tx) {
     ask_snapshots(state, desktop);
 }
 
-/// Closes the overview and shows `spot`'s tile as a click on it does, or its empty desktop.
 pub(super) fn land(state: &mut State, spot: Spot, tx: &mut Tx) {
     close(state, tx);
     match spot.leaf {
@@ -365,14 +343,12 @@ pub(super) fn land(state: &mut State, spot: Spot, tx: &mut Tx) {
     }
 }
 
-/// The tile the user came from, when the shown desktop can take it.
 fn sendable(overview: &Overview) -> Option<&str> {
     (overview.from.desktop != overview.at.desktop)
         .then_some(overview.from.leaf.as_deref())
         .flatten()
 }
 
-/// Sends the tile the user came from to the desktop the overview shows.
 fn send(state: &mut State, tx: &mut Tx) {
     let Some(overview) = open(state) else {
         return;
@@ -398,7 +374,6 @@ fn send(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// Makes a desktop and switches to it once the daemon made it.
 pub(crate) fn create(state: &mut State, tx: &mut Tx) {
     let profile = state.facts.profiles.selected.clone();
     if profile.is_empty() {
@@ -434,9 +409,6 @@ pub(crate) fn held_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     cancels
 }
 
-/// A key the open overview takes: the arrows walk, Return lands, Shift-Return sends the tile the
-/// user came from to the shown desktop, a digit goes to its desktop and Escape closes. Escape on
-/// Linux reaches a held overview too, with its chord down.
 pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if held_key(state, ev, tx) {
         return true;
@@ -482,7 +454,6 @@ pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// Keeps the open overview in step with the daemon's desktops, and lets go of a closed one.
 pub(crate) fn follow(state: &mut State) {
     if open(state).is_none() {
         state.window.overview = None;
@@ -527,8 +498,6 @@ pub(crate) fn follow(state: &mut State) {
     state.window.overview = Some(overview);
 }
 
-/// The leaf of row `now` nearest where `gone` stood in row `seen`: the next in its column, else
-/// the one used last of the nearest column, the one after before the one before.
 fn neighbour(
     seen: &[Vec<String>],
     now: &[Vec<String>],

@@ -1,6 +1,3 @@
-//! The strip under a chat that says how it stands: working and for how long, whether it is live,
-//! what it holds queued, and its model and spend.
-
 use attn_client::{Chat, Connection, Facts, Live, RowKind};
 use attn_ui::Tokens;
 use attn_ui::blocks::{chat_state, chat_state_aside, chat_state_part};
@@ -89,12 +86,10 @@ pub(super) fn build(
     chat_state(key("state"), said, aside, t)
 }
 
-/// Whether the chat says which model it runs on.
 pub(super) fn names_a_model(chat: &Chat) -> bool {
     chat.state().and_then(model_id).is_some()
 }
 
-/// The model as the chat names it, for a strip whose chip can't name it yet.
 fn model_id(state: &Value) -> Option<String> {
     let model = state.get("model")?;
     let harness = model.get("harness").and_then(Value::as_str)?;

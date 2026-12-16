@@ -4,16 +4,12 @@ use rune::Tx;
 use crate::State;
 use crate::picker::{self, Direction, Spawn};
 
-/// An agent a `spawn` link asks for: the one already working in `cwd` in this profile, or a
-/// new one there named `label`, on the harness the user last picked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Link {
     cwd: String,
     label: Option<String>,
 }
 
-/// Takes a link the system opened with the app, `<scheme>://spawn?cwd=<dir>&label=<name>`:
-/// links wait for the current desktop, and anything else is dropped.
 pub fn open_link(state: &mut State, url: &str, tx: &mut Tx) {
     let Some(link) = parse(url) else {
         eprintln!("attn-app: dropped a link it does not handle: {url}");
@@ -23,8 +19,6 @@ pub fn open_link(state: &mut State, url: &str, tx: &mut Tx) {
     settle(state, tx);
 }
 
-/// Follows the links that waited, once the current desktop (and for a new session, the harness
-/// catalog) is here.
 pub(crate) fn settle(state: &mut State, tx: &mut Tx) {
     if state.window.links.is_empty() || state.facts.current_desktop().is_none() {
         return;

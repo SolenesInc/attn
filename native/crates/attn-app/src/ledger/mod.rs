@@ -1,8 +1,3 @@
-//! The ledger: every session, live and closed, with the way back to each, and no closed shells.
-//! The Sessions list
-//! reads the daemon's ledger a page at a time, keeps the page current as sessions close, and
-//! reopens a closed session under its own id.
-
 mod mark;
 pub(crate) mod query;
 pub(crate) mod reopen;
@@ -40,7 +35,6 @@ pub const PAGE: i64 = 50;
 pub(crate) const LIST: &str = "ledger.list";
 pub(crate) const QUERY: &str = "ledger.query.field";
 
-/// The ledger's lists, in the order `[` and `]` walk them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
     #[default]
@@ -66,43 +60,29 @@ pub struct Ledger {
     pub tab: Tab,
     pub conversations: conversations::Kept,
     pub worktrees: worktrees::Worktrees,
-    /// What the page shows; the scope and the daemon's filters the query resolved to.
     pub filters: Filters,
     pub query: TextEdit,
-    /// The profiles by id and name as the query last named them, so a rename follows.
     named_with: Vec<(String, String)>,
-    /// A profile the query chose, kept among the choices when a later page leaves it out.
     chosen_profile: Option<ProfileChoice>,
     read: Read,
-    /// The closed session the ledger was opened on, which the page holds even when it is older
-    /// than the daemon's page.
     sought: Option<SessionLedgerEntry>,
-    /// The window the page was read over, which its older pages and the closes it takes in
-    /// keep, or none when the filters name no window.
     window: Option<Window>,
     omitted: i64,
     next_before: Option<String>,
     loading: bool,
     loading_more: bool,
-    /// Rises with every read, so an answer to an earlier one is dropped.
     epoch: u64,
-    /// The last close of `Facts::closes` the page took in.
     seen_closes: u64,
-    /// What a page read reprices: the settings that price usage.
     priced_with: String,
     pub selected: Option<String>,
-    /// The row whose verb menu is open.
     pub menu: Option<String>,
     attempts: HashMap<String, Attempt>,
-    /// A conversation pin asked of a row, until the daemon answers.
     keep_notes: HashMap<String, Note>,
-    /// The last `Facts::kept_conversations` the shown list took in.
     seen_kept: u64,
     pub legend: bool,
     pub copied: Option<String>,
 }
 
-/// One read of the ledger: the rows of the filters it answered, or why it failed.
 #[derive(Default)]
 struct Read {
     filters: Option<Filters>,
@@ -111,7 +91,6 @@ struct Read {
     error: Option<String>,
 }
 
-/// The last reopen asked of a row, while that row stays closed at the same moment.
 struct Attempt {
     closed_at: String,
     note: Option<Note>,
@@ -124,7 +103,6 @@ pub enum Note {
     Refused(String),
 }
 
-/// A row's actions, first the one Enter runs.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Verb {
     Focus,
@@ -155,14 +133,12 @@ fn shows_sessions(state: &State) -> bool {
     is_open(state) && state.window.ledger.tab == Tab::Sessions
 }
 
-/// The next midnight the shown Sessions list's window moves.
 pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
     shows_sessions(state)
         .then(|| state.window.ledger.filters.next_move(now_ms))
         .flatten()
 }
 
-/// Reads the Sessions list again from its first page once its window moved past the page's.
 pub(crate) fn follow_clock(state: &mut State, tx: &mut Tx) {
     let ledger = &state.window.ledger;
     if shows_sessions(state) && ledger.filters.window(state.wall_ms()).ok() != ledger.window {
@@ -178,13 +154,10 @@ pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Opens the ledger on the list it was last left on, as the title bar's Open Ledger does.
 pub(crate) fn open_last(state: &mut State, tx: &mut Tx) {
     open(state, state.window.ledger.tab, tx);
 }
 
-/// Opens the ledger on `tab`, the Sessions list on the filters it was last left with, and reads
-/// what `tab` shows.
 pub(crate) fn open(state: &mut State, tab: Tab, tx: &mut Tx) {
     let filters = Filters::remembered(
         state
@@ -196,8 +169,6 @@ pub(crate) fn open(state: &mut State, tab: Tab, tx: &mut Tx) {
     open_on(state, tab, filters, None, tx);
 }
 
-/// Opens the Sessions list on the closed session `entry`, its query narrowed to it, leaving the
-/// filters the list was last left with as they are for the next time it opens.
 pub(crate) fn open_session(state: &mut State, entry: SessionLedgerEntry, tx: &mut Tx) {
     if state.window.tile.is_some() {
         let update = move |state: &mut State, tx: &mut Tx| open_session(state, entry, tx);
@@ -254,7 +225,6 @@ fn open_on(
     read_tab(state, tx);
 }
 
-/// Shows `tab` and reads it, with the keyboard on its rows.
 pub(crate) fn show_tab(state: &mut State, tab: Tab, tx: &mut Tx) {
     leave_for(state, tab, tx);
     match tab {
@@ -272,13 +242,11 @@ fn leave_for(state: &mut State, tab: Tab, tx: &mut Tx) {
     tx.focus(LIST, false);
 }
 
-/// Shows the Worktrees list on the worktree a session ran in.
 fn show_worktree(state: &mut State, path: String, tx: &mut Tx) {
     leave_for(state, Tab::Worktrees, tx);
     worktrees::enter(state, Some(path), tx);
 }
 
-/// Shows the Sessions list narrowed to the sessions that ran in `path`.
 fn show_sessions_in(state: &mut State, path: &str, tx: &mut Tx) {
     show_tab(state, Tab::Sessions, tx);
     let ledger = &mut state.window.ledger;
@@ -287,7 +255,6 @@ fn show_sessions_in(state: &mut State, path: &str, tx: &mut Tx) {
     query_edited(state, tx);
 }
 
-/// Moves `by` lists along, wrapping at either end.
 pub(crate) fn step_tab(state: &mut State, by: isize, tx: &mut Tx) {
     let at = Tab::ALL
         .iter()
@@ -314,8 +281,6 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     crate::picker::refocus_inline(state, tx);
 }
 
-/// Takes in what changed in the daemon's facts while the list is open: a close lands on the
-/// page in place, a reconnect, a profile rename or a price change reads the page again.
 pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
     if !is_open(state) {
         return;
@@ -363,7 +328,6 @@ pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
     keep_selection(state);
 }
 
-/// Drops every read in flight, so no answer lands on a list that moved on.
 fn forget_reads(ledger: &mut Ledger) {
     ledger.epoch += 1;
     ledger.conversations.epoch += 1;
@@ -406,7 +370,6 @@ fn pricing(state: &State) -> String {
         .collect()
 }
 
-/// Reads the first page of the filters shown, replacing the page when it answers.
 fn read(state: &mut State, tx: &mut Tx) {
     let now_ms = state.wall_ms();
     let ledger = &mut state.window.ledger;
@@ -489,7 +452,6 @@ fn answer_error(answer: &Answer, fallback: &str) -> String {
     }
 }
 
-/// Reads the page after the last one and adds its rows.
 pub(crate) fn load_more(state: &mut State, tx: &mut Tx) {
     let ledger = &mut state.window.ledger;
     let Some(before) = ledger.next_before.clone() else {
@@ -541,8 +503,6 @@ pub(crate) fn load_more(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// The typed query changed: the page narrows at once, and the daemon reads the filters it
-/// names when they changed.
 pub(crate) fn query_edited(state: &mut State, tx: &mut Tx) {
     let ledger = &state.window.ledger;
     let facets = ledger.read_facets();
@@ -587,7 +547,6 @@ fn set_filters(state: &mut State, filters: Filters, tx: &mut Tx) {
 }
 
 impl Ledger {
-    /// The rows of the filters shown, or none while a read of other filters is pending.
     pub(crate) fn entries(&self) -> &[SessionLedgerEntry] {
         match &self.read.filters {
             Some(f) if *f == self.filters => &self.read.entries,
@@ -645,7 +604,6 @@ impl Ledger {
         );
     }
 
-    /// Why the page shows no rows.
     pub(crate) fn empty_message(&self, now_ms: i64) -> String {
         if let Err(why) = self.filters.window(now_ms) {
             return why;
@@ -685,7 +643,6 @@ impl Ledger {
     }
 }
 
-/// A row as the list shows it.
 pub(crate) struct Row<'a> {
     pub entry: &'a SessionLedgerEntry,
     pub title: String,
@@ -693,7 +650,6 @@ pub(crate) struct Row<'a> {
     pub verbs: Vec<Verb>,
 }
 
-/// The page's rows the typed `dir:` and words leave, newest first.
 pub(crate) fn rows(state: &State) -> Vec<Row<'_>> {
     let ledger = &state.window.ledger;
     let parsed = query::parse(&ledger.query.text, None, &[], "");
@@ -761,7 +717,6 @@ fn row<'a>(state: &State, entry: &'a SessionLedgerEntry) -> Row<'a> {
     }
 }
 
-/// How the ledger names a session: its crew member, or its own label.
 pub(crate) fn title(facts: &attn_client::Facts, entry: &SessionLedgerEntry) -> String {
     let shell_name = facts
         .sessions
@@ -788,7 +743,6 @@ pub(crate) fn title(facts: &attn_client::Facts, entry: &SessionLedgerEntry) -> S
     }
 }
 
-/// Whether attn keeps copies of this entry's conversations at the home.
 pub(crate) fn keeps_conversation(
     harnesses: &[attn_protocol::Harness],
     entry: &SessionLedgerEntry,
@@ -798,7 +752,6 @@ pub(crate) fn keeps_conversation(
             .is_some_and(|o| o.keeps_conversations)
 }
 
-/// The row the inspector reads and the keys act on: the one chosen, or the first.
 pub(crate) fn selected<'a>(state: &State, rows: &'a [Row<'a>]) -> Option<&'a Row<'a>> {
     let chosen = state.window.ledger.selected.as_deref();
     rows.iter()
@@ -825,7 +778,6 @@ pub(crate) fn select(state: &mut State, id: &str) {
     ledger.selected = Some(id.to_owned());
 }
 
-/// Moves the selection `by` rows, stopping at either end.
 pub(crate) fn step(state: &mut State, by: isize) {
     let ids: Vec<String> = rows(state).iter().map(|r| r.entry.id.clone()).collect();
     if ids.is_empty() {
@@ -844,7 +796,6 @@ pub(crate) fn step(state: &mut State, by: isize) {
     ledger.menu = None;
 }
 
-/// Runs a row's verb.
 pub(crate) fn run(state: &mut State, id: &str, verb: Verb, tx: &mut Tx) {
     let Some(entry) = state
         .window
@@ -881,7 +832,6 @@ pub(crate) fn run(state: &mut State, id: &str, verb: Verb, tx: &mut Tx) {
     }
 }
 
-/// Leaves the ledger for a seed's tile.
 pub(crate) fn open_seed(state: &mut State, id: String, tx: &mut Tx) {
     close(state, tx);
     crate::garden::open_tile(state, &id, tx);
@@ -912,7 +862,6 @@ fn keep_conversation(state: &mut State, id: String, keep: bool, tx: &mut Tx) {
     );
 }
 
-/// Runs the row's verb at `index`, its first for Enter.
 pub(crate) fn run_nth(state: &mut State, id: &str, index: usize, tx: &mut Tx) {
     let verb = rows(state)
         .iter()
@@ -927,15 +876,12 @@ pub(crate) fn resuming(state: &State, entry: &SessionLedgerEntry) -> bool {
     matches!(state.window.ledger.note(entry), Some(Note::Busy(_)))
 }
 
-/// Resumes the closed session `entry` from its card, unless a reopen of it is under way.
 pub(crate) fn resume(state: &mut State, entry: SessionLedgerEntry, action: String, tx: &mut Tx) {
     if !resuming(state, &entry) {
         reopen(state, entry, action, tx);
     }
 }
 
-/// Resumes the closed session `session` onto a desktop and opens it, also when this app never
-/// heard of the close, as after a restart.
 pub(crate) fn resume_session(state: &mut State, session: &str, tx: &mut Tx) {
     let entry = state
         .facts
@@ -999,7 +945,6 @@ fn reopen(state: &mut State, entry: SessionLedgerEntry, action: String, tx: &mut
     );
 }
 
-/// Copies `text` and says so in the status line.
 pub(crate) fn copy(state: &mut State, text: String, tx: &mut Tx) {
     tx.copy(text.clone());
     state.window.ledger.copied = Some(text);

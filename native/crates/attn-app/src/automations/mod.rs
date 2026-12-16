@@ -1,7 +1,3 @@
-//! The automations drawer: each definition with what triggers it, its switch, Run now and Edit,
-//! what went wrong with its latest run or guard check, and the runs of the one selected, each
-//! opening its session. The form in `form` creates and edits a definition in the drawer's place.
-
 mod drawer;
 pub(crate) mod form;
 pub(crate) mod runs;
@@ -29,36 +25,23 @@ const RUN_ANSWER_SECONDS: f64 = 30.0;
 pub(crate) const STILL_IN_FLIGHT: &str = "Run request is still in flight — it will appear in run history; clicking again retries the same run.";
 const MANUAL: &str = "manual:";
 
-/// What the drawer holds while the window lives, open or not. Everything but the form belongs
-/// to `profile`, and goes when the window shows another.
 #[derive(Default)]
 pub struct Automations {
     profile: String,
-    /// The identity of the drawer's time on `profile`: a reply asked for in another one
-    /// changes nothing.
     tenure: u64,
-    /// The last identity handed out, to a tenure, a Run now or a form's opening or read.
     issued: u64,
     pub(crate) definitions: Vec<AutomationDefinitionSummary>,
-    /// The daemon answered a list since the drawer opened.
     pub(crate) loaded: bool,
     pub(crate) error: Option<String>,
-    /// Wall-clock milliseconds when the latest list arrived, which guard checks are aged from:
-    /// they read again when the list does, not as time passes.
     pub(crate) listed_ms: i64,
-    /// The `automations_changed` count the drawer last listed at.
     seen_changes: u64,
     pub(crate) selected: Option<i64>,
-    /// Runs by definition, newest first; a definition with no entry has not been read yet.
     pub(crate) runs: HashMap<i64, Vec<AutomationRunSummary>>,
     pub(crate) runs_error: Option<String>,
     pub(crate) toggling: HashSet<i64>,
     pub(crate) toggle_errors: HashMap<i64, String>,
-    /// The Run now waiting for the daemon, by definition.
     pub(crate) running: HashMap<i64, Running>,
     pub(crate) run_errors: HashMap<i64, String>,
-    /// The request id of each definition's manual run not yet known delivered or failed. The
-    /// daemon keeps it as the run's dedup key, so a retry of the same click must reuse it.
     pub(crate) run_keys: HashMap<i64, String>,
     pub(crate) pull_request: Option<PullRequestPrompt>,
     pub(crate) form: Option<form::Form>,
@@ -76,7 +59,6 @@ pub(crate) struct Running {
     until: f64,
 }
 
-/// Run now's question for an automation that works in a pull request's worktree.
 pub(crate) struct PullRequestPrompt {
     pub(crate) definition: i64,
     pub(crate) url: TextEdit,
@@ -116,9 +98,6 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     tx.blur();
 }
 
-/// Lists the definitions again, and the selected one's runs, when the daemon says they changed
-/// or the window shows another profile while the drawer is open; the open form keeps what is
-/// typed in it.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let switched = hold_selected_profile(state);
     let changes = state.facts.automations_changed;
@@ -132,8 +111,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Starts the drawer over on the profile the window shows, when it held another. Returns whether
-/// it did.
 fn hold_selected_profile(state: &mut State) -> bool {
     let selected = &state.facts.profiles.selected;
     let automations = &mut state.window.automations;
@@ -151,8 +128,6 @@ fn hold_selected_profile(state: &mut State) -> bool {
     true
 }
 
-/// Sends a request of the drawer's, whose answer `then` takes only while the drawer is still on
-/// the profile it was sent for.
 fn ask_in_tenure(
     state: &mut State,
     id: String,
@@ -173,8 +148,6 @@ fn ask_in_tenure(
     );
 }
 
-/// The list goes out under a `request_id` that carries its command, so the daemon's log names
-/// what asked.
 fn list(state: &mut State, tx: &mut Tx) {
     let id = format!("automation_definitions_get:{}", state.next_request_id());
     let message = AutomationDefinitionsGetMessage {
@@ -241,8 +214,6 @@ fn read_runs(state: &mut State, definition: i64, tx: &mut Tx) {
     );
 }
 
-/// Forgets a manual run's key once history shows that run delivered or failed; with no key,
-/// takes the newest manual run history shows pending, so a click after a relaunch retries it.
 fn reconcile_run_key(
     automations: &mut Automations,
     definition: i64,
@@ -321,8 +292,6 @@ pub(crate) fn set_enabled(state: &mut State, definition: i64, enabled: bool, tx:
     );
 }
 
-/// Run now: an automation that works in a pull request's worktree asks for the pull request
-/// first; any other starts at once.
 pub(crate) fn run_now(state: &mut State, definition: i64, tx: &mut Tx) {
     let worktree =
         state.window.automations.definitions.iter().any(|d| {
@@ -410,7 +379,6 @@ fn run(state: &mut State, definition: i64, pr_url: Option<String>, tx: &mut Tx) 
     );
 }
 
-/// Opens the harness the failed run names at the folder it names, so the user can trust it.
 pub(crate) fn fix(state: &mut State, fix: AutomationRunFix, tx: &mut Tx) {
     crate::picker::spawn(
         state,
@@ -431,7 +399,6 @@ pub(crate) fn fix(state: &mut State, fix: AutomationRunFix, tx: &mut Tx) {
     );
 }
 
-/// Shows the session a run started, as a click on its row in the sidebar does.
 pub(crate) fn open_run(state: &mut State, session: &str, tx: &mut Tx) {
     if state.facts.sessions.iter().any(|s| s.id == session) {
         crate::sidebar::open_agent(state, session, tx);
@@ -448,8 +415,6 @@ pub(crate) fn edit(state: &mut State, definition: i64, tx: &mut Tx) {
     form::open(state, Some(definition), tx);
 }
 
-/// Says a Run now is still in flight once the daemon has kept it waiting too long; a click
-/// after that retries the same run.
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let automations = &mut state.window.automations;
     let late: Vec<i64> = automations
@@ -483,8 +448,6 @@ pub(crate) fn trigger_label(definition: &AutomationDefinitionSummary) -> String 
     }
 }
 
-/// The slice the automation server reads as `automations`: whether the drawer shows, its
-/// definitions and the selected one's runs, and the form's state when it shows.
 pub(crate) fn automation_state(state: &State) -> serde_json::Value {
     let automations = &state.window.automations;
     serde_json::json!({

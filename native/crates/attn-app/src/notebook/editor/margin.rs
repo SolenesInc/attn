@@ -1,10 +1,3 @@
-//! Margin and cursor-anchored overlays for a markdown note: persistent suggestion and attribution
-//! cards (in the right margin on wide pages, right-aligned below their passage when narrow), plus
-//! transient floating overlays anchored beside the active selection or caret (inline comment
-//! popover, Refine typed-ask popover, unified selection pill, and mark inspection card). A
-//! suggestion's card holds the keyboard when focused; while it does, its word diff shows in the
-//! text, Tab accepts it, and Esc drops it.
-
 use std::collections::BTreeMap;
 use std::ops::Range;
 
@@ -37,7 +30,6 @@ const STACK_GAP: f32 = 8.0;
 /// How tall a card stands before it has been laid out: a head, two lines and its actions.
 const CARD_ESTIMATE: f32 = 120.0;
 
-/// What a refinement asks the model to do with the passage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Refinement {
     Tighten,
@@ -83,7 +75,6 @@ impl Refinement {
         }
     }
 
-    /// A diagram goes after the passage; everything else replaces it.
     pub(crate) fn mode(self) -> SuggestionMode {
         match self {
             Refinement::Diagram => SuggestionMode::InsertAfter,
@@ -92,13 +83,10 @@ impl Refinement {
     }
 }
 
-/// What the user does with a suggestion.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Act {
-    /// Puts alternative `n` in the text.
     Accept(usize),
     Dismiss,
-    /// Asks again for the passage as it is now, with new words for a typed ask.
     Retry(Option<String>),
 }
 
@@ -118,34 +106,22 @@ pub(crate) enum SelectionMenu {
     Labels,
 }
 
-/// The margin of a live note's editor.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Margin {
-    /// The note is live: suggestions route through the daemon's live document.
     pub(crate) live: bool,
-    /// The note's suggestions where they stand in the editor's text, in text order.
     pub(crate) suggestions: Vec<Suggestion>,
-    /// Daemon-owned anchored two-way discussion threads while Collab is active.
     pub(crate) threads: Vec<Thread>,
-    /// Pre-indexed active anchored thread column highlights per line: `(byte cols, is_agent)`.
     pub(crate) thread_lines: BTreeMap<usize, Vec<(Range<usize>, bool)>>,
-    /// Active collaboration session metadata mirrored from the live document.
     pub(crate) collab: Option<Collab>,
-    /// The alternative each card shows, by suggestion; the first when it has none here.
     picked: BTreeMap<String, usize>,
-    /// Active non-live suggestion request generation tokens, keyed by suggestion id.
     local_runs: BTreeMap<String, u64>,
-    /// Live byte span of an open inline comment popover on this editor, shifted across edits.
     pub(crate) comment_range: Option<Range<usize>>,
-    /// The suggestion whose card holds the keyboard.
     pub(crate) focused: Option<String>,
     pub(crate) menu: Option<SelectionMenu>,
     pub(crate) control_focused: bool,
-    /// Words being written for a typed ask.
     pub(crate) asking: Option<Asking>,
 }
 
-/// A typed ask being written: of the selection, or the new ask of suggestion `of`.
 #[derive(Clone, Debug)]
 pub(crate) struct Asking {
     of: Option<String>,
@@ -154,7 +130,6 @@ pub(crate) struct Asking {
 }
 
 impl Margin {
-    /// Mirrors the live document's suggestions, threads, and collab metadata.
     pub(crate) fn follow_live(
         &mut self,
         mut suggestions: Vec<Suggestion>,
@@ -228,8 +203,6 @@ impl Margin {
         false
     }
 
-    /// Moves the passage of a typed ask over `splices`, changes to the editor's text, so the
-    /// ask goes for the words it was opened on.
     pub(crate) fn carry(&mut self, splices: &[Splice]) {
         if let Some(asking) = self.asking.as_mut() {
             asking.range = splices
@@ -243,8 +216,6 @@ impl Margin {
             || (!self.live && (!self.suggestions.is_empty() || self.asking.is_some()))
     }
 
-    /// Shifts ephemeral non-live suggestions, any open ask prompt, and any open comment popover
-    /// anchor across edits, snapping clamped fallback offsets to UTF-8 boundaries on overflow.
     pub(crate) fn carry_edits(
         &mut self,
         edits: Option<&[(usize, usize, usize)]>,
@@ -293,13 +264,11 @@ impl Margin {
         }
     }
 
-    /// The focused suggestion, while its card holds the keyboard.
     pub(crate) fn focused(&self) -> Option<&Suggestion> {
         let id = self.focused.as_deref()?;
         self.suggestions.iter().find(|s| s.id == id)
     }
 
-    /// The alternative the focused card shows, when it can go in the text as it stands.
     pub(crate) fn previewed(&self) -> Option<(&Suggestion, &str)> {
         let s = self.focused()?;
         let alternative = s.alternatives.get(self.picked(s))?;
@@ -308,16 +277,12 @@ impl Margin {
     }
 }
 
-/// One word change of the alternative the focused card shows, where the editor's text stands:
-/// the words it removes, `from..to`, and the words it puts in after them.
 struct WordChange {
     from: Pos,
     to: Pos,
     put: String,
 }
 
-/// The word changes of the alternative the focused card shows, when its passage reaches line
-/// `line`.
 fn previewed_on(editor: &Editor, line: usize) -> Vec<WordChange> {
     let Some((s, alternative)) = editor.margin.previewed() else {
         return Vec::new();
@@ -337,8 +302,6 @@ fn previewed_on(editor: &Editor, line: usize) -> Vec<WordChange> {
         .collect()
 }
 
-/// Puts the words the focused card's alternative adds into line `line` as `shown` draws it,
-/// after the words they replace, a line break drawn as ↵.
 pub(crate) fn put_added(editor: &Editor, line: usize, shown: &mut Shown) {
     for c in previewed_on(editor, line) {
         if c.to.line == line && !c.put.is_empty() {
@@ -349,7 +312,6 @@ pub(crate) fn put_added(editor: &Editor, line: usize, shown: &mut Shown) {
     }
 }
 
-/// Where line `line`, drawn as `shown`, holds words the focused card's alternative removes.
 pub(crate) fn removed(editor: &Editor, line: usize, shown: &Shown) -> Vec<Range<usize>> {
     previewed_on(editor, line)
         .into_iter()
@@ -367,7 +329,6 @@ pub(crate) fn removed(editor: &Editor, line: usize, shown: &Shown) -> Vec<Range<
         .collect()
 }
 
-/// The key of suggestion `id`'s card in the editor keyed `editor`.
 pub(crate) fn card_key(editor: &str, id: &str) -> String {
     format!("{editor}.suggestion.{id}")
 }
@@ -380,8 +341,6 @@ fn ask_key(editor: &str) -> String {
     format!("{editor}.refine.ask")
 }
 
-/// Whether element `focused` stands in the margin of the editor keyed `editor`: a card, a part
-/// of one, or the selection's chip. Their keys are theirs, never the note's.
 pub(crate) fn holds(editor: &str, focused: &str) -> bool {
     let in_editor = focused.strip_prefix(editor).is_some_and(|rest| {
         [
@@ -407,12 +366,10 @@ pub(crate) fn holds(editor: &str, focused: &str) -> bool {
     in_editor || in_surface
 }
 
-/// Whether the editor's page leaves room for the margin beside the text.
 fn beside(editor: &Editor) -> bool {
     editor.gutter >= CARD_W + CARD_GAP
 }
 
-/// One card the margin shows: where it is anchored, and whether it holds the keyboard.
 struct Placed {
     key: String,
     anchor: usize,
@@ -421,7 +378,6 @@ struct Placed {
     el: El,
 }
 
-/// The line a passage of `range` ends on.
 fn last_line(editor: &Editor, range: &Range<usize>) -> usize {
     let end = editor.doc.pos(range.end);
     match end.col {
@@ -461,7 +417,6 @@ fn persistent_cards(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<
     placed
 }
 
-/// The non-empty, non-whitespace selection in bytes of the editor's text.
 pub(crate) fn selected_range(editor: &Editor) -> Option<Range<usize>> {
     if let Some(cell_range) = editor.table_cell_selection() {
         return Some(cell_range);
@@ -484,9 +439,6 @@ pub(crate) fn selected_range(editor: &Editor) -> Option<Range<usize>> {
     (!range.is_empty()).then_some(range)
 }
 
-/// The tops of cards of `heights` anchored at `anchors`, in order: each at its anchor unless
-/// the card above reaches it, then just under that card. The focused card stays at its anchor
-/// and pushes the cards above it up.
 fn stack(anchors: &[f32], heights: &[f32], focused: Option<usize>) -> Vec<f32> {
     let mut tops: Vec<f32> = Vec::with_capacity(anchors.len());
     for (i, &anchor) in anchors.iter().enumerate() {
@@ -507,8 +459,6 @@ fn stack(anchors: &[f32], heights: &[f32], focused: Option<usize>) -> Vec<f32> {
     tops
 }
 
-/// Persistent suggestion and attribution cards rendered outside virtual-row flow: in the right
-/// margin on wide pages, and right-aligned below their passage on narrow pages.
 pub(crate) fn column(editor: &Editor, key: &str, now_ms: i64, t: &Tokens) -> Vec<El> {
     let placed = persistent_cards(editor, key, now_ms, t);
     if placed.is_empty() {
@@ -600,9 +550,6 @@ fn anchor_box(editor: &Editor, key: &str, range: &Range<usize>) -> (f32, f32, f3
     (x, y_top, line_h)
 }
 
-/// Active transient overlay anchored beside the cursor or selection, out of document flow:
-/// comment popover, Refine typed-ask popover, unified selection pill (after pointer release), or
-/// caret-inside-mark inspection card.
 pub(crate) fn floating(
     editor: &Editor,
     key: &str,
@@ -837,7 +784,6 @@ fn toggle_label_picker(state: &mut State, key: &str, tx: &mut Tx) {
     }
 }
 
-/// The keys that open the refinements menu, as their keycaps say them.
 fn refine_keys() -> &'static str {
     match rune::KeyPlatform::current() {
         rune::KeyPlatform::Mac => "⌘K",
@@ -845,13 +791,10 @@ fn refine_keys() -> &'static str {
     }
 }
 
-/// Whether `ev` opens the refinements menu.
 pub(crate) fn is_refine_key(ev: &KeyEvent) -> bool {
     matches!(ev.key, Key::Command('k')) && !ev.mods.shift && !ev.mods.alt
 }
 
-/// Opens the refinements menu over the selection of the editor keyed `key`. False when nothing
-/// is selected.
 pub(crate) fn open_menu(state: &mut State, key: &str, tx: &mut Tx) -> bool {
     let Some(editor) = crate::notebook::editor_of_mut(state, key) else {
         return false;
@@ -874,8 +817,6 @@ fn close_menu(state: &mut State, key: &str, tx: &mut Tx) {
     crate::notebook::back_to_the_note(state, key, tx);
 }
 
-/// Refines the selection of the editor keyed `key` by `how`: its card shows at once, the
-/// caret goes to the selection's end and the keyboard back to the text, where typing goes on.
 fn run(state: &mut State, key: &str, how: Refinement, ask: String, tx: &mut Tx) {
     let Some(editor) = crate::notebook::editor_of_mut(state, key) else {
         return;
@@ -1191,8 +1132,6 @@ fn local_act(state: &mut State, key: &str, id: &str, what: Act, tx: &mut Tx) {
     }
 }
 
-/// Starts a typed ask of the selection of the editor keyed `key`, or new words for suggestion
-/// `of`, and puts the keyboard in its field.
 fn start_ask(state: &mut State, key: &str, of: Option<String>, tx: &mut Tx) {
     let Some(editor) = crate::notebook::editor_of_mut(state, key) else {
         return;
@@ -1225,7 +1164,6 @@ fn start_ask(state: &mut State, key: &str, of: Option<String>, tx: &mut Tx) {
     tx.focus_when_shown(ask_key(key), false);
 }
 
-/// The menu of refinements under the selection's chip of each editor that has it open.
 pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
     let notebook = &state.notebook;
     let surfaces = notebook
@@ -1315,8 +1253,6 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
     layer
 }
 
-/// A diagram's alternative as the note will draw it: its mermaid fence through the markdown
-/// renderer.
 fn drawn(source: &str, card: &str, t: &Tokens) -> El {
     let read = crate::markdown::diagrams(
         rune_kit::Markdown::new(source.to_owned()),
@@ -1331,7 +1267,6 @@ fn drawn(source: &str, card: &str, t: &Tokens) -> El {
     read.style(style).build(attn_ui::kit(t))
 }
 
-/// What suggestion `s` asked for, as its card names it.
 fn asked_for(s: &Suggestion) -> String {
     if s.author.kind != AuthorKind::Refine {
         return super::attribution::author_name(&s.author);
@@ -1575,7 +1510,6 @@ fn card_key_pressed(state: &mut State, key: &str, id: &str, ev: &KeyEvent, tx: &
     true
 }
 
-/// Shows the alternative `by` away from the one suggestion `id`'s card shows, round.
 fn pick(state: &mut State, key: &str, id: &str, by: isize) {
     let Some(editor) = crate::notebook::editor_of_mut(state, key) else {
         return;
@@ -1594,8 +1528,6 @@ fn pick(state: &mut State, key: &str, id: &str, by: isize) {
     state.notebook.revision += 1;
 }
 
-/// Does `what` with suggestion `id` of the editor keyed `key`. Accepting or dropping gives the
-/// keyboard back to the text.
 fn act(state: &mut State, key: &str, id: &str, what: Act, tx: &mut Tx) {
     let leaves = matches!(what, Act::Accept(_) | Act::Dismiss);
     let mut is_live = false;
@@ -1619,8 +1551,6 @@ fn act(state: &mut State, key: &str, id: &str, what: Act, tx: &mut Tx) {
     }
 }
 
-/// The field a typed ask is written in: of the selection when `of` is none, else the new
-/// words for suggestion `of`.
 fn ask_card(key: &str, of: Option<&str>, asking: &Asking, t: &Tokens) -> El {
     let (edit_key, keys_key, of) = (key.to_owned(), key.to_owned(), of.map(str::to_owned));
     let field = TextInput::new(&asking.words)

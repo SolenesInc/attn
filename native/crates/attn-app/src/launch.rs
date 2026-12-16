@@ -12,9 +12,6 @@ pub struct Launch {
     pub host_token: String,
 }
 
-/// Everything the app needs before its first window: the baked instance, its lock and the two
-/// credentials its hello carries. The link starts the daemon. None when the instance's app
-/// already runs and took this launch's links. Call from `main` before any thread starts.
 pub fn prepare() -> Result<Option<Launch>, String> {
     let instance = Instance::baked()?;
     if !rune::single_instance(&instance.bundle_id) {
@@ -46,8 +43,6 @@ fn import_tauri_settings(instance: &Instance) {
 }
 
 impl Launch {
-    /// `terminals` takes what the link hears about terminals, and `replies` the answers to
-    /// requests, on the link's thread.
     pub fn link_config(
         &self,
         terminals: TerminalSink,

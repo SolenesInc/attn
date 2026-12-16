@@ -35,11 +35,6 @@ impl Sheet<'_> {
         Spot::new(&self.prefix, &here.id, "chief")
     }
 
-    /// Resume, Handover and Send to Chief, while the seed is open and the daemon's reading of it is the
-    /// seed the garden holds: Resume when the seed's agent can come back, naming the outpost it
-    /// runs on, Handover when its last agent left a continuation, and Send to Chief while the
-    /// profile has a Chief; neither of the last two while a note to the next agent or the Chief
-    /// is being written.
     pub(super) fn continuation(
         &self,
         held: Option<&Seed>,
@@ -102,8 +97,6 @@ impl Sheet<'_> {
         actions
     }
 
-    /// What became of the conversation attn keeps for the seed's agent, and why Resume is not
-    /// offered, while the daemon's reading answers the garden as last pushed.
     pub(super) fn continuation_notes(
         &self,
         held: &Seed,
@@ -131,7 +124,6 @@ impl Sheet<'_> {
         kept.into_iter().chain(reason).collect()
     }
 
-    /// The note to the Chief being written, under the seed's head.
     pub(super) fn chief_form(&self, document: Option<&SeedDocument>) -> Option<Block> {
         let seed = &document?.seed;
         let spot = self.chief_spot(seed);
@@ -221,7 +213,6 @@ fn send_to_chief(spot: &Spot, state: &mut State, expected_rev: i64, words: Strin
     );
 }
 
-/// Asks the daemon to bring the seed's agent back, and goes to the session it answers with.
 pub(super) fn resume(state: &mut State, id: &str, tx: &mut Tx) {
     let seed_id = id.to_owned();
     state.act(

@@ -1,7 +1,3 @@
-//! A chat harness's setup: what its account on a machine needs before its models run, and the
-//! next step, drawn from what the window knows of the account. The model picker shows it in place
-//! of its models; Settings → Chat shows it under the harness's row while it runs.
-
 use attn_client::Facts;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Setup, setup_terminal};
@@ -12,15 +8,12 @@ use crate::State;
 use crate::accounts::{self, Card, Harness};
 use crate::held_shell::{self, Owner, Shown};
 
-/// Where a setup stands: its key, and whether it draws the sign-in shell, which has one key
-/// wherever it is drawn.
 pub(crate) struct Place<'a> {
     pub(crate) key: &'a str,
     pub(crate) draws_shell: bool,
     pub(crate) scale: f32,
 }
 
-/// The setup of `harness`'s account while it is not ready.
 pub(crate) fn view(state: &State, place: &Place, harness: &Harness, t: &Tokens) -> Option<El> {
     let known = &state.window.accounts;
     let card = known.card(harness)?;
@@ -137,8 +130,6 @@ pub(crate) fn view(state: &State, place: &Place, harness: &Harness, t: &Tokens) 
     Some(pane.build(t))
 }
 
-/// Where a setup's words name the harness's machine: the home's as a sentence names it, or the
-/// outpost by name.
 fn machine(harness: &Harness, facts: &Facts) -> String {
     if harness.host.is_empty() {
         crate::machine::Machines::of(facts).home_place()
@@ -177,23 +168,18 @@ fn shell(state: &State, owner: &Owner, key: &str, scale: f32, t: &Tokens) -> El 
     held_shell::holding_keys(screen, owner)
 }
 
-/// The sign-in shells whose sign-in runs, drawn or not: the window keeps each attached, so its
-/// command's exit answers the sign-in while the picker is closed.
 pub(crate) fn shells_running(state: &State) -> Vec<Owner> {
     (state.window.accounts.in_shells())
         .map(Harness::shell)
         .collect()
 }
 
-/// The setups shown now, with the chat harness each draws: the model picker's by its key, then
-/// Settings → Chat's by the key of the Cancel that stops each.
 fn shown(state: &State) -> Vec<(String, Harness)> {
     (crate::settings::route::setup_shown(state).into_iter())
         .chain(crate::settings::chat::setups_shown(state))
         .collect()
 }
 
-/// The sign-in shells the setups shown draw.
 pub(crate) fn shells_shown(state: &State) -> Vec<Owner> {
     let mut owners: Vec<Owner> = (shown(state).into_iter())
         .filter(|(_, harness)| {
@@ -208,7 +194,6 @@ pub(crate) fn shells_shown(state: &State) -> Vec<Owner> {
     owners
 }
 
-/// The Settings chord hands the keyboard back from the sign-in shell to the setup that draws it.
 pub(crate) fn hand_back(state: &mut State, owner: &Owner, tx: &mut Tx) {
     if crate::settings::route::take_back_from_shell(state, owner, tx) {
         return;

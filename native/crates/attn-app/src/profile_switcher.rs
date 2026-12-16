@@ -1,7 +1,3 @@
-//! The profile switcher under the title bar's profile pill: the live profiles, most recently
-//! used first, to switch to, name, rename or delete. The daemon refuses a name another live
-//! profile holds and a profile that is not empty; the switcher shows its refusal in place.
-
 use attn_protocol::{
     Profile, ProfileActionResultMessage, ProfileCreateMessage, ProfileDeleteMessage,
     ProfileRenameMessage, ProfileSelectMessage,
@@ -25,9 +21,6 @@ const PILL_SLOT: &str = "titlebar.profile.slot";
 const NAME_FIELD: &str = "profile-switcher.name";
 const CHOOSE: &str = "profile-switcher.choose.";
 
-/// The switcher's highlighted profile, the chord still held from the key that opened it, what
-/// it is doing and what the daemon last refused. They start over each time it opens. A tile
-/// window keeps only the held chord, for the list it cycles in the main window.
 #[derive(Default)]
 pub(crate) struct Switcher {
     highlighted: Option<String>,
@@ -41,7 +34,6 @@ pub(crate) struct Switcher {
 enum Mode {
     #[default]
     List,
-    /// Naming a new profile (`profile` none) or renaming one.
     Name {
         profile: Option<String>,
         draft: Box<TextEdit>,
@@ -55,8 +47,6 @@ fn is_open(state: &State) -> bool {
     state.window.layer == Some(Layer::ProfileSwitcher)
 }
 
-/// The modifiers the key that ran this change holds down, which keep a cycle going until
-/// they are let go.
 fn held_chord(tx: &Tx) -> Option<Mods> {
     let chord = tx.mods();
     (tx.by_keys() && chord != Mods::default()).then_some(chord)
@@ -66,9 +56,6 @@ pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     cycle(state, held_chord(tx), tx);
 }
 
-/// The chord pressed in a tile window cycles the list in the main window. While it stays held
-/// the tile keeps the keyboard, since its release arrives only where it was pressed; the main
-/// window comes forward once the cycle switches, or at once for a press that holds nothing.
 pub(crate) fn cycle_from_tile(state: &mut State, tx: &Tx) {
     let held = held_chord(tx);
     state.window.profile_switcher.held = held;
@@ -83,7 +70,6 @@ pub(crate) fn cycle_from_tile(state: &mut State, tx: &Tx) {
     );
 }
 
-/// Escape while a tile window holds the chord cancels the cycle in the main window.
 pub(crate) fn cancel_from_tile(state: &mut State, ev: &KeyEvent) -> bool {
     if ev.key != Key::Escape || state.window.tile.is_none() {
         return false;
@@ -101,9 +87,6 @@ pub(crate) fn cancel_from_tile(state: &mut State, ev: &KeyEvent) -> bool {
     )
 }
 
-/// Opens the switcher on the current profile, or closes it. A `held` chord opens it on the
-/// next profile instead and keeps it while the chord stays held: each press moves to the next,
-/// and letting go switches to the highlighted one.
 fn cycle(state: &mut State, held: Option<Mods>, tx: &mut Tx) {
     if is_open(state) {
         if held.is_some() && state.window.profile_switcher.held.is_some() {
@@ -125,8 +108,6 @@ fn cycle(state: &mut State, held: Option<Mods>, tx: &mut Tx) {
     tx.focus(MENU, false);
 }
 
-/// Letting go of the chord that opened the list switches to the highlighted profile. In a tile
-/// window the release goes to the main window, which comes forward once it switches.
 pub(crate) fn on_modifiers(state: &mut State, mods: Mods, tx: &mut Tx) -> bool {
     let held = state.window.profile_switcher.held;
     if held.is_none_or(|chord| crate::keys::covers(mods, chord)) {
@@ -158,7 +139,6 @@ fn close(state: &mut State, tx: &mut Tx) {
     crate::picker::refocus_inline(state, tx);
 }
 
-/// Escape backs out of naming or deleting, and closes the list; a press outside closes it.
 fn dismiss(state: &mut State, tx: &mut Tx) {
     if tx.by_keys() && !matches!(state.window.profile_switcher.mode, Mode::List) {
         back_to_list(state, tx);
@@ -182,7 +162,6 @@ fn enter(state: &mut State, mode: Mode, tx: &mut Tx) {
     tx.focus(if naming { NAME_FIELD } else { MENU }, false);
 }
 
-/// The live profiles, most recently used first.
 fn ordered(state: &State) -> Vec<&Profile> {
     let mut profiles: Vec<&Profile> = state.facts.profiles.all.iter().collect();
     profiles.sort_by(|a, b| {
@@ -192,7 +171,6 @@ fn ordered(state: &State) -> Vec<&Profile> {
     profiles
 }
 
-/// The highlighted profile, or the first one once the highlighted one is gone.
 fn highlighted(state: &State) -> Option<&Profile> {
     let profiles = ordered(state);
     let wanted = state.window.profile_switcher.highlighted.as_deref();
@@ -224,7 +202,6 @@ fn step(state: &mut State, by: i64) {
     state.window.profile_switcher.highlighted = Some(id);
 }
 
-/// Shows `profile` in the window. Choosing the profile it shows changes nothing.
 pub(crate) fn select(state: &mut State, profile: &str, tx: &mut Tx) {
     if profile == state.facts.profiles.selected {
         return;
@@ -289,7 +266,6 @@ fn start_delete(state: &mut State, profile: &str, tx: &mut Tx) {
     enter(state, mode, tx);
 }
 
-/// What the daemon said when it did not do what was asked.
 fn refused(state: &mut State, answer: Answer) -> Option<ProfileActionResultMessage> {
     let switcher = &mut state.window.profile_switcher;
     switcher.busy = false;
@@ -322,7 +298,6 @@ fn submit_name(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Creates the profile, then switches to it and closes.
 fn create(state: &mut State, name: String, tx: &mut Tx) {
     running(state);
     state.ask(
@@ -416,10 +391,6 @@ fn revision_of(state: &State, profile: &str) -> Option<i64> {
         .map(|p| p.revision)
 }
 
-/// ↑ and ↓ move, Return on the list switches to the highlighted profile, N names a new
-/// profile, R renames, ⌫ asks to delete, and Return while asking deletes. Return on a row Tab
-/// reached switches to that row's profile. Escape while the chord is still held closes the list
-/// without switching.
 fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == Key::Escape && state.window.profile_switcher.held.is_some() {
         close(state, tx);
@@ -459,7 +430,6 @@ fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The pill that names the profile the window shows and opens the switcher.
 pub(crate) fn pill(state: &State, short: bool, t: &Tokens) -> El {
     let facts = &state.facts;
     let name = name_of(state, &facts.profiles.selected).unwrap_or_else(|| "Profile".into());
@@ -501,7 +471,6 @@ pub(crate) fn pill(state: &State, short: bool, t: &Tokens) -> El {
 /// The pill's widest: a profile's name truncates past it, leaving the title bar its room.
 const PILL_MAX_W: f32 = 140.0;
 
-/// The switcher under the pill, while it is open.
 pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     if !is_open(state) {
         return None;

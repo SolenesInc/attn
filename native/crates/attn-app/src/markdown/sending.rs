@@ -1,7 +1,3 @@
-//! A document tile's header controls for its marks: a note on the whole document, the review
-//! notes, and sending them: a file's to the session the tile is bound to or to another session
-//! on its desktop, a seed's to the session tending it or as a note on the seed.
-
 use attn_client::Desktop;
 use attn_protocol::{DesktopUpdateTileMessage, MarkdownAnnotation, Session};
 use attn_ui::Tokens;
@@ -35,7 +31,6 @@ fn same_profile(desktop: &Desktop, session: &Session) -> bool {
     desktop.profile_id.is_empty() || session.profile_id == desktop.profile_id
 }
 
-/// The live sessions in `desktop`'s profile: those on `desktop` in pane order, then the rest.
 fn profile_sessions<'a>(desktop: &Desktop, sessions: &'a [Session]) -> Vec<&'a Session> {
     let mut seen = std::collections::HashSet::with_capacity(desktop.panes.len());
     let mut out: Vec<&'a Session> = desktop
@@ -52,8 +47,6 @@ fn profile_sessions<'a>(desktop: &Desktop, sessions: &'a [Session]) -> Vec<&'a S
     out
 }
 
-/// Where tile `tile` sends: the session picked here until the desktop says it is bound to it,
-/// else the session it is bound to, while that session is live in the desktop's profile.
 fn destination<'a>(
     readings: &super::Readings,
     desktop: &Desktop,
@@ -68,17 +61,12 @@ fn destination<'a>(
         .find(|s| s.id == id && same_profile(desktop, s))
 }
 
-/// Whose marks a document tile holds, and where they go.
 pub(crate) enum Kind {
-    /// A markdown file's, sent to the session the tile is bound to; a review's goes through
-    /// its send sheet.
     File { bound: Option<String>, review: bool },
-    /// A seed's, sent to the session tending it, or as a note on the seed when none does.
     Seed { id: String, tender: Option<String> },
 }
 
 impl Kind {
-    /// Seed `seed`'s, going to its tender while it is claimed.
     pub(crate) fn seed(seed: &attn_protocol::Seed) -> Kind {
         Kind::Seed {
             id: seed.id.clone(),
@@ -109,8 +97,6 @@ fn name_at_most(room: Room) -> f32 {
     }
 }
 
-/// The header controls of document tile `tile` on `desktop` for its marks of document `uri`,
-/// going where `kind` says; `send_key` names the send key.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn controls(
     (drafts, readings): (&super::Drafts, &super::Readings),
@@ -318,19 +304,16 @@ pub(crate) fn controls(
     Inline::joined().key(key(tile, "controls")).children(parts)
 }
 
-/// Words of a header control in `ink`, as long as they run.
 fn words_in(said: impl Into<Said>, ink: rune::Color) -> El {
     attn_ui::system::words(said, Type::Control, ink).truncate()
 }
 
-/// A document tile: the desktop it is on, its document, and where its marks go.
 struct Tiled<'a> {
     desktop: &'a Desktop,
     uri: String,
     kind: Kind,
 }
 
-/// Document tile `tile`, a markdown file's or a seed's, where a desktop shows it.
 fn tile_of<'a>(state: &'a State, tile: &str) -> Option<Tiled<'a>> {
     if let Some((at, content)) = state
         .facts
@@ -396,7 +379,6 @@ fn tile_of<'a>(state: &'a State, tile: &str) -> Option<Tiled<'a>> {
     })
 }
 
-/// Where tile `tile`'s marks go, as its header says, with its draft's address.
 pub(crate) fn destination_of(state: &State, tile: &str) -> Option<(String, Option<To>)> {
     let tiled = tile_of(state, tile)?;
     let to = match &tiled.kind {
@@ -417,7 +399,6 @@ pub(crate) fn destination_of(state: &State, tile: &str) -> Option<(String, Optio
     Some((tiled.uri, to))
 }
 
-/// Sends tile `tile`'s marks to where its header says; a review tile opens its send sheet.
 pub(crate) fn send(state: &mut State, tile: &str, tx: &mut Tx) {
     if crate::review::open_sheet(state, tile, tx) {
         return;
@@ -446,7 +427,6 @@ pub(crate) fn send(state: &mut State, tile: &str, tx: &mut Tx) {
     }
 }
 
-/// Leaves seed tile `tile`'s marks as a note on its seed.
 fn note_on_seed(state: &mut State, tile: &str, tx: &mut Tx) {
     close_menu(state, tile);
     let Some(Tiled {
@@ -475,7 +455,6 @@ fn deliver(state: &mut State, tile: &str, uri: &str, to: To, tx: &mut Tx) {
     );
 }
 
-/// Whether tile `tile`'s send is on its way.
 pub(crate) fn busy(state: &State, tile: &str) -> bool {
     state
         .readings
@@ -484,8 +463,6 @@ pub(crate) fn busy(state: &State, tile: &str) -> bool {
         .is_some_and(|r| r.sent == Some(Sent::Sending))
 }
 
-/// Sends document `uri`'s draft from tile `tile` with what `review` adds, showing how it went
-/// in the tile's header and telling `done`.
 pub(crate) fn deliver_review(
     state: &mut State,
     tile: &str,
@@ -521,8 +498,6 @@ pub(crate) fn deliver_review(
     );
 }
 
-/// The send key: the marks of the document tile that holds the keyboard go. True when one
-/// did.
 pub(crate) fn send_key(state: &mut State, tx: &mut Tx) -> bool {
     let Some(tile) = state.window.keyboard.as_ref().map(|h| h.pane.clone()) else {
         return false;
@@ -540,7 +515,6 @@ fn set_sent(state: &mut State, tile: &str, sent: Option<Sent>) {
     state.readings.revision += 1;
 }
 
-/// Lets "Sent ✓" go when its time is up. True when one went.
 pub(crate) fn expire(state: &mut State, now: f64) -> bool {
     let caught_up: Vec<String> = state
         .readings
@@ -586,8 +560,6 @@ fn close_menu(state: &mut State, tile: &str) {
     state.readings.revision += 1;
 }
 
-/// Binds tile `tile` to session `session`: sends go there at once, and back to where they went
-/// when the desktop refuses.
 fn retarget(state: &mut State, tile: &str, session: &str, tx: &mut Tx) {
     let Some(tiled) = tile_of(state, tile) else {
         return;
@@ -619,8 +591,6 @@ fn retarget(state: &mut State, tile: &str, session: &str, tx: &mut Tx) {
     );
 }
 
-/// The desktop's session list under tile `tile`'s send button, and the review notes over its
-/// document, when open.
 pub(crate) fn layers(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     let mut out = Vec::new();
     for (tile, reading) in &state.readings.tiles {
@@ -669,8 +639,6 @@ pub(crate) fn layers(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     out
 }
 
-/// The desktop's sessions to send tile `tile`'s marks to, beside its header controls, with
-/// `current` checked.
 fn menu(
     tile: &str,
     sessions: Vec<&Session>,
@@ -695,7 +663,6 @@ fn menu(
     destinations(tile, "Send annotations to session", items, t)
 }
 
-/// A seed tile's other destination beside its header controls: a note on the seed.
 fn seed_menu(tile: &str, t: &Tokens) -> Vec<El> {
     let pressed = tile.to_owned();
     let note = MenuItem::new("Note on seed")
@@ -735,7 +702,6 @@ fn open_notes(state: &mut State, tile: &str, tx: &mut Tx) {
     }
 }
 
-/// Escape with the review notes open closes them. True when it took the key.
 pub(crate) fn escape(state: &mut State) -> bool {
     let open = state
         .readings
@@ -925,7 +891,6 @@ fn card(tile: &str, mark: &MarkdownAnnotation, orphan: bool, selected: bool, t: 
         })
 }
 
-/// Takes marks `ids` off tile `tile`'s document.
 fn remove(state: &mut State, tile: &str, ids: &[String], tx: &mut Tx) {
     let Some(Tiled { uri, .. }) = tile_of(state, tile) else {
         return;

@@ -22,8 +22,6 @@ const SEARCH_ROWS: u32 = 2000;
 /// The rows searched either side of where a message was last found, at the least.
 const LOCAL_MARGIN: u32 = 60;
 
-/// One mark on an agent's message: the markdown between UTF-16 offsets `start` and `end`, the
-/// label picked for it, and the comment written on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Annotation {
     pub(crate) id: String,
@@ -36,8 +34,6 @@ pub(crate) struct Annotation {
 }
 
 impl Annotation {
-    /// A stored mark, its label read from an older draft's emoji when it names no label; none
-    /// when it names no mark or message.
     fn stored(wire: &SessionAnnotation) -> Option<Annotation> {
         if wire.id.is_empty() || wire.message_key.is_empty() {
             return None;
@@ -78,27 +74,20 @@ impl Annotation {
     }
 }
 
-/// What the daemon could say about the session's transcript, which a drag that marks nothing
-/// explains.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Transcript {
     Discovering,
     Ready,
     Unavailable(Option<String>),
-    /// The daemon could not read it at all.
     Unreadable(String),
 }
 
-/// Why a ⌥-drag marked nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Miss {
-    /// The session has no message to mark.
     NoMessages,
-    /// The drag covered none of the agent's messages.
     OutsideMessages,
 }
 
-/// A drag that resolved to an agent's message: where in its markdown, and what it says there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Anchor {
     pub(crate) message_key: String,
@@ -107,41 +96,30 @@ pub(crate) struct Anchor {
     pub(crate) quote: String,
 }
 
-/// The popup over a mark: its labels, and the comment box once the user writes.
 pub(crate) struct Popup {
     pub(crate) mark: String,
-    /// Where the pointer let go, in points from the terminal slot's top-left.
     pub(crate) at: (f32, f32),
     pub(crate) writing: bool,
     pub(crate) comment: TextEdit,
-    /// The mark's comment when the popup opened, which a dismiss puts back.
     pub(crate) before: String,
-    /// The list of every other label is open.
     pub(crate) picking: bool,
-    /// What the control under the pointer does.
     pub(crate) hint: Option<String>,
-    /// The popup's size as last laid out, which places it.
     pub(crate) size: Option<(f32, f32)>,
-    /// Where the user moved the popup to, which it keeps until it closes.
     pub(crate) moved: Option<(f32, f32)>,
 }
 
-/// How the last send of the marks went, shown in the panel.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Outcome {
     Sending,
-    /// `count` went to the session; `kept` were made or changed meanwhile and stayed.
     Sent {
         count: usize,
         kept: usize,
         until: f64,
     },
-    /// The session waits on an approval, which the sending Enter would answer.
     Skipped,
     Failed(String),
 }
 
-/// Why the last ⌥-drag marked nothing, shown where it let go until `until`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Notice {
     pub(crate) text: String,
@@ -149,8 +127,6 @@ pub(crate) struct Notice {
     pub(crate) until: f64,
 }
 
-/// One terminal's marks as its slot shows them.
-/// A point or size by its bits, which hash.
 type Bits = (u32, u32);
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -175,8 +151,6 @@ pub(crate) struct Shown {
     moved: Option<Bits>,
 }
 
-/// Where a message was last looked for: found on rows `first..=last`, or missed in the newest
-/// `SEARCH_ROWS`, after which only rows that output can have changed are searched.
 #[derive(Clone, Copy)]
 enum Seen {
     At(u32, u32),
@@ -191,45 +165,31 @@ struct Cached {
     total: u32,
 }
 
-/// An agent terminal's annotations: the session's messages the marks sit on, the draft of
-/// marks and note the daemon keeps for it, and where each message was found on the rows.
 pub(crate) struct Marking {
     pub(crate) session: String,
     messages: Vec<SessionMessage>,
     pub(crate) transcript: Transcript,
     pub(crate) marks: Vec<Annotation>,
     pub(crate) note: TextEdit,
-    /// The draft's generation as this window last wrote or read it; a save carries the next.
     pub(crate) generation: i64,
-    /// The messages, or the draft, need fetching from the daemon.
     pub(crate) wants_messages: bool,
     pub(crate) wants_draft: bool,
-    /// The newest messages request, whose answer alone counts.
     pub(crate) messages_asked: u64,
     aligned: HashMap<String, Cached>,
-    /// Where each message was last found, kept across output to search near it first.
     spans: HashMap<String, (Seen, u16, u64)>,
     writes: u64,
     geometry: u64,
-    /// The mark ⌥ holds the pointer over.
     pub(crate) hovered: Option<String>,
     pub(crate) popup: Option<Popup>,
     pub(crate) notice: Option<Notice>,
     pub(crate) outcome: Option<Outcome>,
-    /// When the note or a comment, edited since the last save, is saved: once typing pauses.
     pub(crate) save_due: Option<f64>,
-    /// Where the user dragged the panel to, in points from the slot's top-left.
     pub(crate) panel_at: Option<(f32, f32)>,
-    /// The panel's size as last laid out.
     pub(crate) panel_size: Option<(f32, f32)>,
-    /// A drag moving the panel or the popup: where the box started, and where the pointer
-    /// pressed, in window points.
     pub(crate) grab: Option<((f32, f32), [f32; 2])>,
 }
 
 impl Marking {
-    /// The save of an edit still waiting for typing to pause, as the marking goes: no answer
-    /// can reach a marking that is gone.
     pub(crate) fn leaving(&self) -> Option<SessionAnnotationsSaveMessage> {
         self.save_due?;
         Some(SessionAnnotationsSaveMessage {
@@ -267,8 +227,6 @@ impl Marking {
         }
     }
 
-    /// The marks, the note and what is open over them: the `annotations` of the automation
-    /// server's `terminal-view` slice.
     pub(crate) fn state(&self) -> serde_json::Value {
         let marks: Vec<serde_json::Value> = self
             .marks
@@ -310,8 +268,6 @@ impl Marking {
         })
     }
 
-    /// Takes the session's messages, keeping only those with a key and text. True when they
-    /// changed.
     pub(crate) fn set_messages(&mut self, messages: Vec<SessionMessage>) -> bool {
         let messages: Vec<SessionMessage> = messages
             .into_iter()
@@ -335,15 +291,12 @@ impl Marking {
         !self.messages.is_empty()
     }
 
-    /// Replaces the draft with the one the daemon keeps.
     pub(crate) fn hydrate(&mut self, marks: &[SessionAnnotation], note: &str, generation: i64) {
         self.marks = marks.iter().filter_map(Annotation::stored).collect();
         self.note = TextEdit::new(note);
         self.generation = generation;
     }
 
-    /// Marks the markdown of message `key` between `start` and `end`, unlabelled; none when
-    /// the message is gone or the span is not in it.
     pub(crate) fn add(&mut self, anchor: &Anchor) -> Option<&Annotation> {
         let markdown = &self
             .messages
@@ -377,23 +330,19 @@ impl Marking {
         self.marks.len() != before
     }
 
-    /// Output moved the rows: every message is found again before it is drawn.
     pub(crate) fn wrote(&mut self) {
         self.writes += 1;
     }
 
-    /// The rows reflowed: where a message was found before says nothing about where it is.
     pub(crate) fn reflowed(&mut self) {
         self.geometry += 1;
     }
 
-    /// The screen was replaced: nothing found on the old one holds.
     pub(crate) fn forget_rows(&mut self) {
         self.aligned.clear();
         self.spans.clear();
     }
 
-    /// Where message `key` is on the rows now, found again only when the rows changed since.
     fn alignment(&mut self, key: &str, vt: &mut Vt) -> Option<&Alignment> {
         let markdown = &self.messages.iter().find(|m| m.key == key)?.markdown;
         let cols = vt.size().0;
@@ -430,7 +379,6 @@ impl Marking {
         self.aligned.get(key).map(|c| &c.alignment)
     }
 
-    /// Each mark the rows still show as it was quoted, with the cells it covers.
     pub(crate) fn project(&mut self, vt: &mut Vt) -> Vec<(String, Vec<RowRange>)> {
         if self.marks.is_empty() || self.messages.is_empty() {
             return Vec::new();
@@ -452,7 +400,6 @@ impl Marking {
         washes
     }
 
-    /// The mark drawn over cell (`row`, `col`), the last one when marks overlap.
     pub(crate) fn mark_at(&mut self, vt: &mut Vt, row: u32, col: u16) -> Option<String> {
         self.project(vt)
             .into_iter()
@@ -464,7 +411,6 @@ impl Marking {
             .map(|(id, _)| id)
     }
 
-    /// The newest message the selection covers, as whole words that the rows still show.
     pub(crate) fn anchor(&mut self, vt: &mut Vt, selection: Selection) -> Option<Anchor> {
         let s = selection.ordered();
         let keys: Vec<String> = self.messages.iter().rev().map(|m| m.key.clone()).collect();
@@ -496,10 +442,6 @@ impl Marking {
     }
 }
 
-/// Finds `markdown` near where it was `seen` last, or else in the newest `SEARCH_ROWS`: a find
-/// near the old place that misses or touches its window's edge searches the newest rows instead.
-/// A message the newest rows missed is looked for again only where output can have drawn it
-/// since: the screen and, above it, the rows the message would take.
 fn find(markdown: &str, vt: &mut Vt, seen: Option<Seen>, total: u32) -> Alignment {
     let newest = (total.saturating_sub(SEARCH_ROWS), total);
     let (base, end) = match seen {
@@ -529,7 +471,6 @@ fn find(markdown: &str, vt: &mut Vt, seen: Option<Seen>, total: u32) -> Alignmen
     alignment
 }
 
-/// The most rows `markdown` can take at `cols` columns: each line, wrapped.
 fn rows_tall(markdown: &str, cols: u16) -> u32 {
     let cols = usize::from(cols.max(1));
     let rows: usize = markdown
@@ -544,15 +485,12 @@ fn align_rows(markdown: &str, vt: &mut Vt, base: u32, end: u32) -> Alignment {
     Alignment::of(markdown, &rows, base)
 }
 
-/// The text the cells of `rows` show now.
 fn painted(vt: &mut Vt, rows: &[RowRange]) -> Vec<String> {
     rows.iter()
         .map(|r| vt.row_text(r.row, r.cols.0..r.cols.1))
         .collect()
 }
 
-/// `text` between UTF-16 offsets `start` and `end`; none when they fall outside it, inside a
-/// character, or out of order.
 fn utf16_slice(text: &str, start: usize, end: usize) -> Option<&str> {
     if start >= end {
         return None;
@@ -573,8 +511,6 @@ fn utf16_slice(text: &str, start: usize, end: usize) -> Option<&str> {
 }
 
 impl Terminals {
-    /// What lies over terminal `term`'s view for its marks: a wash and an underline on each
-    /// cell a mark covers, brighter on the mark ⌥ points at.
     pub(super) fn annotation_overlays(term: &mut Term, theme: &TerminalColors) -> Vec<Overlay> {
         let Some(marking) = term.marking.as_mut() else {
             return Vec::new();
@@ -608,14 +544,11 @@ impl Terminals {
         overlays
     }
 
-    /// The mark at screen cell (`col`, `row`) of terminal `term`'s view.
     pub(super) fn mark_under(term: &mut Term, (col, row): (u16, u16)) -> Option<String> {
         let row = term.vt.view_top() + u32::from(row);
         term.marking.as_mut()?.mark_at(&mut term.vt, row, col)
     }
 
-    /// The pointer moved to `at` over terminal `id` with ⌥ held, or else moved or left: the
-    /// mark ⌥ points at brightens. True when that changed what is drawn.
     pub(crate) fn hover_mark(&mut self, id: &str, at: Option<(f32, f32)>) -> bool {
         let metrics = self.metrics();
         let Some(term) = self.panes.get_mut(id) else {
@@ -635,7 +568,6 @@ impl Terminals {
         true
     }
 
-    /// Whether ⌥ points at a mark in terminal `id`, which shows the pointing hand.
     pub(crate) fn pointing_mark(&self, id: &str) -> bool {
         self.panes
             .get(id)
@@ -652,7 +584,6 @@ impl Terminals {
         self.panes.get_mut(id)?.marking.as_mut()
     }
 
-    /// The agent terminals whose session's messages or draft need fetching, by runtime id.
     pub(crate) fn markings_wanting(&self) -> Vec<(String, String, bool, bool)> {
         self.panes
             .iter()
@@ -670,7 +601,6 @@ impl Terminals {
             .collect()
     }
 
-    /// The session's messages changed: each terminal showing it fetches them again.
     pub(super) fn messages_changed(&mut self, session: &str) {
         for term in self.panes.values_mut() {
             if let Some(marking) = term.marking.as_mut().filter(|m| m.session == session) {
@@ -679,7 +609,6 @@ impl Terminals {
         }
     }
 
-    /// The text terminal `id`'s comment box edits.
     pub(crate) fn popup_comment(&mut self, id: &str) -> &mut TextEdit {
         match self
             .panes
@@ -692,12 +621,10 @@ impl Terminals {
         }
     }
 
-    /// The slot's size of terminal `id`, in points.
     pub(crate) fn slot_size(&self, id: &str) -> Option<(f32, f32)> {
         self.panes.get(id)?.slot.map(|(size, _)| size)
     }
 
-    /// What each terminal's marks put over its slot, for the view to tell when it changed.
     pub(crate) fn annotation_layers(&self) -> Vec<Shown> {
         let bits = |(x, y): (f32, f32)| (x.to_bits(), y.to_bits());
         let mut shown: Vec<Shown> = self
@@ -746,7 +673,6 @@ impl Terminals {
         shown
     }
 
-    /// The terminals with a popup open.
     pub(crate) fn popups(&self) -> Vec<String> {
         self.panes
             .iter()
@@ -755,8 +681,6 @@ impl Terminals {
             .collect()
     }
 
-    /// The terminals whose edits wait to be saved by `now`, and whether a panel's sent marks
-    /// stopped showing.
     pub(crate) fn annotations_due(&mut self, now: f64) -> (Vec<String>, bool) {
         let mut notes = Vec::new();
         let mut sent = false;
@@ -778,7 +702,6 @@ impl Terminals {
         (notes, sent)
     }
 
-    /// The text terminal `id`'s note edits.
     pub(crate) fn note(&mut self, id: &str) -> &mut TextEdit {
         match self.panes.get_mut(id).and_then(|t| t.marking.as_mut()) {
             Some(marking) => &mut marking.note,
@@ -786,7 +709,6 @@ impl Terminals {
         }
     }
 
-    /// Takes down each notice whose time is up: true when one went.
     pub(crate) fn expire_notices(&mut self, now: f64) -> bool {
         let mut gone = false;
         for marking in self.panes.values_mut().filter_map(|t| t.marking.as_mut()) {
@@ -798,8 +720,6 @@ impl Terminals {
         gone
     }
 
-    /// A new connection: every draft and message list is fetched again, as either may have
-    /// moved while the window was away.
     pub(super) fn refetch_markings(&mut self) {
         for marking in self.panes.values_mut().filter_map(|t| t.marking.as_mut()) {
             marking.wants_messages = true;

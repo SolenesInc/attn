@@ -15,7 +15,6 @@ use crate::action::Action;
 use crate::requests::Refused;
 use crate::sidebar::model;
 
-/// Runs a desktop or tile action; false when `action` is not one.
 pub(crate) fn run(state: &mut State, action: &Action, tx: &mut Tx) -> bool {
     use Action::*;
     match action {
@@ -117,7 +116,6 @@ pub(crate) fn run(state: &mut State, action: &Action, tx: &mut Tx) -> bool {
     true
 }
 
-/// Shows the agent that dispatched the agent on screen.
 fn show_dispatcher(state: &mut State, tx: &mut Tx) {
     let facts = &state.facts;
     let Some(shown) = state.window.on_screen(facts) else {
@@ -135,7 +133,6 @@ fn show_dispatcher(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Gives the keyboard back to the active tile of the desktop on screen.
 fn focus_active(state: &mut State, tx: &mut Tx) {
     if state.window.view != crate::shell::View::Desktop {
         return;
@@ -148,7 +145,6 @@ fn focus_active(state: &mut State, tx: &mut Tx) {
     give_keyboard(state, &desktop, &leaf, tx);
 }
 
-/// Puts the profile's desktops in "Sort desktops" order, offering to put back the order they had.
 fn sort(state: &mut State, profile: &str, tx: &mut Tx) {
     let desktops: Vec<Desktop> = state
         .facts
@@ -213,7 +209,6 @@ fn set_order(
     );
 }
 
-/// Opens the find bar of the tile holding the keyboard: a terminal's, or a document's.
 pub(crate) fn find(state: &mut State, tx: &mut Tx) -> bool {
     let Some(id) = state.window.keyboard_terminal(&state.facts) else {
         return crate::markdown::open_find(state, tx);
@@ -222,7 +217,6 @@ pub(crate) fn find(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// The actions that take the window to a desktop or a tile, which leave home.
 fn goes_to_a_desktop(action: &Action) -> bool {
     use Action::*;
     matches!(
@@ -266,7 +260,6 @@ fn profile(state: &State) -> Option<String> {
     (!selected.is_empty()).then(|| selected.clone())
 }
 
-/// The id the daemon gives the desktop on a shortcut slot.
 fn slot_desktop_id(profile: &str, slot: u32) -> String {
     format!("{profile}/desktop_{slot}")
 }
@@ -310,7 +303,6 @@ fn set_current(state: &mut State, desktop: &str, refused: Refused, tx: &mut Tx) 
     );
 }
 
-/// The daemon refused to go to `going`, which the keyboard may have gone ahead to.
 fn refused_switch(state: &mut State, going: &str, refused: Refused, reason: String, tx: &mut Tx) {
     let text = if take_back_ahead(state, going, tx) {
         Some(lost_while_switching(&reason))
@@ -322,8 +314,6 @@ fn refused_switch(state: &mut State, going: &str, refused: Refused, reason: Stri
     }
 }
 
-/// Gives the keyboard, gone ahead to `going`, back to the shown desktop's active tile, dropping
-/// what was typed for it; whether anything was dropped.
 pub(crate) fn take_back_ahead(state: &mut State, going: &str, tx: &mut Tx) -> bool {
     let ahead = state.window.keyboard_ahead(&state.facts)
         && state
@@ -338,14 +328,10 @@ pub(crate) fn take_back_ahead(state: &mut State, going: &str, tx: &mut Tx) -> bo
     move_keyboard(state, &desktop, &leaf, tx)
 }
 
-/// What the window says when the daemon refused a switch the keyboard went ahead for, and what
-/// was typed for it is dropped.
 pub(crate) fn lost_while_switching(reason: &str) -> String {
     format!("Input typed while switching could not be delivered: {reason}")
 }
 
-/// Goes to the desktop on `slot`, creating it when missing. The current desktop's own digit
-/// goes back to the desktop shown before it.
 fn select_slot(state: &mut State, slot: u32, tx: &mut Tx) {
     let Some(profile_id) = profile(state) else {
         return;
@@ -383,8 +369,6 @@ fn select_slot(state: &mut State, slot: u32, tx: &mut Tx) {
     set_current(state, &to, Refused::Bare, tx);
 }
 
-/// Moves the active tile to the desktop on `slot`, creating it when missing, and shows it
-/// there when `follow`.
 fn send_to_slot(state: &mut State, slot: u32, follow: bool, tx: &mut Tx) {
     let Some(profile_id) = profile(state) else {
         return;
@@ -421,8 +405,6 @@ fn ordered_desktops(state: &State) -> Vec<&Desktop> {
     desktops
 }
 
-/// Moves `leaf` from `source` to `target`, or to a new desktop when `target` is none, and
-/// switches to the destination desktop with the keyboard on the moved tile.
 pub(crate) fn move_to_desktop(
     state: &mut State,
     source: &str,
@@ -493,7 +475,6 @@ pub(super) fn finish_move_to_desktop(
     }
 }
 
-/// Moves the active tile and its delegates to `desktop`, without following them.
 fn move_with_delegates(state: &mut State, desktop: &str, tx: &mut Tx) {
     let Some((source, leaf)) = state.window.acting(&state.facts) else {
         return;
@@ -518,7 +499,6 @@ fn move_with_delegates(state: &mut State, desktop: &str, tx: &mut Tx) {
     );
 }
 
-/// Steps to the next or previous desktop in the profile's order, round the end.
 fn step_desktop(state: &mut State, step: i32, tx: &mut Tx) {
     let desktops = ordered_desktops(state);
     let Some(current) = state.facts.current_desktop() else {
@@ -532,8 +512,6 @@ fn step_desktop(state: &mut State, step: i32, tx: &mut Tx) {
     set_current(state, &to, Refused::Bare, tx);
 }
 
-/// Shows the oldest document that arrived unseen on the current desktop. Returns whether
-/// there was one.
 pub(crate) fn show_unseen(state: &mut State, tx: &mut Tx) -> bool {
     let Some(desktop) = state.facts.current_desktop().map(|d| d.id.clone()) else {
         return false;
@@ -547,19 +525,15 @@ pub(crate) fn show_unseen(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// Shows `leaf` on `desktop` as the active tile, as the person picked it, and gives it the
-/// keyboard. The tile rings when it lands.
 pub(crate) fn show_leaf(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) {
     show_leaf_as(state, desktop, leaf, true, tx);
 }
 
-/// As `show_leaf`, ringing the tile when it lands only if `announced`.
 fn show_leaf_as(state: &mut State, desktop: &str, leaf: &str, announced: bool, tx: &mut Tx) {
     give_keyboard(state, desktop, leaf, tx);
     show_leaf_only(state, desktop, leaf, announced, tx);
 }
 
-/// Shows the leaf, and puts the keyboard in it when `keyboard`.
 pub(crate) fn reveal_leaf(
     state: &mut State,
     desktop: &str,
@@ -612,13 +586,10 @@ fn show_leaf_only(state: &mut State, desktop: &str, leaf: &str, announced: bool,
     );
 }
 
-/// A tile the window took: it holds the keyboard and becomes the active tile of the current
-/// desktop.
 pub(crate) fn activate(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) {
     activate_as(state, desktop, leaf, true, tx);
 }
 
-/// As `activate`, for a tile that just started: a session the app created does not ring.
 pub(crate) fn activate_started(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) {
     activate_as(state, desktop, leaf, false, tx);
 }
@@ -630,8 +601,6 @@ fn activate_as(state: &mut State, desktop: &str, leaf: &str, announced: bool, tx
     }
 }
 
-/// As `activate`, for a press anywhere in the tile, heard as the tile's `on_press_within`: a
-/// text field in the tile the press focused keeps the focus, and a control elsewhere loses it.
 pub(crate) fn activate_pressed(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) {
     if !tx.focus_within(&format!("tile.{leaf}")) {
         tx.blur();
@@ -643,8 +612,6 @@ pub(crate) fn activate_pressed(state: &mut State, desktop: &str, leaf: &str, tx:
     }
 }
 
-/// Makes `leaf` on `desktop` the active tile and `desktop` the current one here, sending
-/// nothing, while the home is away to send it to. A tile window holds its one tile already.
 pub(crate) fn show_here(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) -> bool {
     if state.facts.connection == attn_client::Connection::Connected {
         return false;
@@ -665,9 +632,6 @@ pub(crate) fn show_here(state: &mut State, desktop: &str, leaf: &str, tx: &mut T
     true
 }
 
-/// Shows the tiles made active while the home was away over the facts, each on its desktop,
-/// with the desktop last gone to the current one, until the home answers, and then gives the
-/// keyboard back to the home's active tile.
 pub(crate) fn keep_away_active(state: &mut State) {
     if state.window.tile.is_some() {
         return;
@@ -731,8 +695,6 @@ fn is_active(state: &State, desktop: &str, leaf: &str) -> bool {
         .is_some_and(|d| d.id == desktop && d.active_pane_id == leaf)
 }
 
-/// The window's keys go to `leaf`, and off the control that had the focus. What was typed for
-/// a desktop the keyboard went ahead to and now leaves is dropped, and the window says so.
 pub(crate) fn give_keyboard(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) {
     if move_keyboard(state, desktop, leaf, tx) {
         let text = lost_while_switching("the keyboard moved on before its desktop showed");
@@ -750,8 +712,6 @@ fn move_keyboard(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) -> b
     lost
 }
 
-/// Drops what was typed for `ahead`, the terminal the keyboard went ahead to, once the keyboard
-/// left it before its desktop showed; whether anything was.
 pub(crate) fn drop_left_behind(state: &mut State, ahead: Option<String>) -> bool {
     ahead.is_some_and(|terminal| {
         state.window.keyboard_terminal(&state.facts).as_deref() != Some(terminal.as_str())
@@ -765,8 +725,6 @@ fn hold_keyboard(state: &mut State, desktop: &str, leaf: &str) {
     state.terminals.focus(keyboard);
 }
 
-/// Moves the active tile to `tile_toward`, and returns that tile. Past the edge it leaves the pane,
-/// as `leave_pane` says, and returns None. Over an open overview it moves the highlight instead.
 pub(crate) fn focus_toward(state: &mut State, toward: Toward, tx: &mut Tx) -> Option<String> {
     if super::overview::open(state).is_some() {
         return super::overview::step(state, toward, tx);
@@ -784,7 +742,6 @@ pub(crate) fn focus_toward(state: &mut State, toward: Toward, tx: &mut Tx) -> Op
     next
 }
 
-/// The tile `layout::step` sends the active tile to along the current desktop's row.
 pub(super) fn tile_toward(state: &State, toward: Toward) -> Option<String> {
     let desktop = state.facts.current_desktop()?;
     let desk = &state.window.desk;
@@ -818,8 +775,6 @@ pub(super) fn tile_toward(state: &State, toward: Toward) -> Option<String> {
     layout::step(&row, &active, toward, &row_state.focus_order)
 }
 
-/// Past the last tile, left and right step desktops. In queue flow up and down step the queue,
-/// a vertical list; in desktop flow they step desktops too.
 fn leave_pane(state: &mut State, toward: Toward, edge: i32, tx: &mut Tx) {
     let vertical = matches!(toward, Toward::Up | Toward::Down);
     if vertical && crate::sidebar::queue_flow(state) {
@@ -829,7 +784,6 @@ fn leave_pane(state: &mut State, toward: Toward, edge: i32, tx: &mut Tx) {
     }
 }
 
-/// Opens a shell beside or below the active terminal tile, in its session's folder.
 fn split(state: &mut State, direction: Direction, tx: &mut Tx) {
     let Some((desktop, leaf)) = state.window.acting(&state.facts) else {
         return;
@@ -838,7 +792,6 @@ fn split(state: &mut State, direction: Direction, tx: &mut Tx) {
     split_at(state, &desktop, &leaf, direction, tx);
 }
 
-/// Opens a shell beside the terminal `leaf` on `desktop`, in its directory.
 pub(super) fn split_at(
     state: &mut State,
     desktop: &str,
@@ -920,8 +873,6 @@ pub(super) fn split_at(
     state.window.desk.split = Some(id);
 }
 
-/// The person asked to see `leaf` alone: it takes the keyboard and becomes the active tile,
-/// shown alone, with zoom off. Showing a tile alone and returning it land at once.
 pub(super) fn focus_leaf(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) {
     activate(state, desktop, leaf, tx);
     state.window.desk.row_mut(desktop).view = View::Focused(leaf.to_owned());
@@ -930,14 +881,11 @@ pub(super) fn focus_leaf(state: &mut State, desktop: &str, leaf: &str, tx: &mut 
     tx.instant();
 }
 
-/// The tile `desktop` shows alone goes back to its row.
 pub(super) fn return_to_row(state: &mut State, desktop: &str, tx: &mut Tx) {
     state.window.desk.row_mut(desktop).view = View::Normal;
     tx.instant();
 }
 
-/// Zoom gives the active tile most of the room and follows the active tile; focus shows the
-/// active tile alone. Each turns the other off.
 fn toggle_view(state: &mut State, focus: bool, tx: &mut Tx) {
     let Some((desktop, active)) = state.window.acting(&state.facts) else {
         return;
@@ -956,8 +904,6 @@ fn toggle_view(state: &mut State, focus: bool, tx: &mut Tx) {
     }
 }
 
-/// Escape ends a drag, or takes the current desktop out of focus mode, before anything else hears
-/// it; false when there is none of those to end.
 pub(crate) fn escape(state: &mut State, tx: &mut Tx) -> bool {
     if super::peek::close(state, tx) {
         return true;
@@ -977,8 +923,6 @@ pub(crate) fn escape(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// Closes the active tile, or the one shown alone: a document or browser tile leaves the
-/// desktop, a terminal tile ends its terminal, and on an empty desktop the desktop closes.
 fn close(state: &mut State, tx: &mut Tx) {
     if !state.window.tiles_in_front() {
         return;
@@ -1056,7 +1000,6 @@ fn close(state: &mut State, tx: &mut Tx) {
 
 const CLOSE_REFUSED: &str = "Could not close that tile";
 
-/// The document or browser tile `leaf` leaves `desktop`.
 pub(crate) fn remove_tile(state: &mut State, desktop_id: String, leaf_id: String, tx: &mut Tx) {
     state.act(
         |request_id| DesktopRemoveLeafMessage {
@@ -1071,8 +1014,6 @@ pub(crate) fn remove_tile(state: &mut State, desktop_id: String, leaf_id: String
     );
 }
 
-/// Walks back or forward through the tiles this window showed, skipping ones that are gone,
-/// and following a tile to the desktop it moved to.
 fn walk_history(state: &mut State, step: i32, tx: &mut Tx) {
     let facts = &state.facts;
     let history = &mut state.window.desk.history;
@@ -1100,8 +1041,6 @@ fn walk_history(state: &mut State, step: i32, tx: &mut Tx) {
     show_leaf(state, &desktop, &leaf, tx);
 }
 
-/// Keeps a visit whose tile is still on its desktop, follows one that moved to one other
-/// desktop, and drops the rest.
 fn follow_visit(facts: &Facts, visit: &mut Visit) -> bool {
     let holds = |d: &&Desktop| leaf_ids(d).contains(&visit.leaf);
     if facts

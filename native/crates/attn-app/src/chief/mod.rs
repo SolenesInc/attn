@@ -1,7 +1,3 @@
-//! The Chief's slot at the top of the crew: the phase its member is in, the setup that picks
-//! its harness, model and effort, and Start and Ask to close with the request each has on its
-//! way.
-
 pub(crate) mod setup;
 
 use attn_protocol::{
@@ -32,8 +28,6 @@ enum Pending {
     Closing,
 }
 
-/// What the window holds of the Chief: the request on its way, the setup's last refusal,
-/// whether the user opened or dismissed the setup, and the setup's draft while it shows.
 #[derive(Default)]
 pub(crate) struct Chief {
     pending: Option<(String, Pending)>,
@@ -44,7 +38,6 @@ pub(crate) struct Chief {
     seen: Option<(String, Phase)>,
 }
 
-/// The Chief as its slot shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct View {
     pub(crate) key: String,
@@ -55,7 +48,6 @@ pub(crate) struct View {
     pub(crate) session: Option<String>,
 }
 
-/// The selected profile's Chief.
 pub(crate) fn member(state: &State) -> Option<&CrewMember> {
     of(&state.facts)
 }
@@ -121,8 +113,6 @@ fn settle(state: &mut State, key: &str) {
     }
 }
 
-/// Whether the setup would show: the user opened it, or the Chief still needs one and the user
-/// has not dismissed it.
 fn setup_wanted(state: &State) -> Option<(String, bool)> {
     let member = member(state)?;
     let chief = &state.window.chief;
@@ -137,14 +127,12 @@ fn setup_wanted(state: &State) -> Option<(String, bool)> {
     wanted.then(|| (member.id.clone(), by_user))
 }
 
-/// Whether the setup shows over the slot.
 pub(crate) fn setup_shows(state: &State) -> bool {
     setup_wanted(state).is_some_and(|(key, by_user)| {
         by_user || state.window.chief.automatic.as_deref() == Some(key.as_str())
     })
 }
 
-/// The setup's refusal for the Chief shown now.
 pub(crate) fn setup_error(state: &State) -> Option<&str> {
     let member = member(state)?;
     state
@@ -156,7 +144,6 @@ pub(crate) fn setup_error(state: &State) -> Option<&str> {
         .map(|(_, e)| e.as_str())
 }
 
-/// Opens the setup over the slot.
 pub(crate) fn edit(state: &mut State, tx: &mut Tx) {
     let Some(key) = member(state).map(|m| m.id.clone()) else {
         return;
@@ -168,7 +155,6 @@ pub(crate) fn edit(state: &mut State, tx: &mut Tx) {
     setup::poll(state, tx);
 }
 
-/// Opens the setup from somewhere the sidebar may be hidden: the palettes.
 pub(crate) fn open_setup(state: &mut State, tx: &mut Tx) {
     if state.window.sidebar_hidden {
         crate::dispatch(state, Action::SessionToggleSidebar, tx);
@@ -176,8 +162,6 @@ pub(crate) fn open_setup(state: &mut State, tx: &mut Tx) {
     edit(state, tx);
 }
 
-/// Closes the setup; `return_focus` gives the keys back to where the setup took them from: the
-/// slot when the user opened it, and the window when it opened on its own.
 pub(crate) fn dismiss(state: &mut State, return_focus: bool, tx: &mut Tx) {
     let Some((key, by_user)) = setup_wanted(state) else {
         return;
@@ -194,7 +178,6 @@ pub(crate) fn dismiss(state: &mut State, return_focus: bool, tx: &mut Tx) {
     }
 }
 
-/// Puts the focus on the Chief's crew pill, or on its Start control between sessions.
 fn focus_row(state: &mut State, tx: &mut Tx) {
     let Some(row) = row_key(state) else { return };
     let Some(view) = view(state) else { return };
@@ -208,7 +191,6 @@ fn focus_row(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The key of the slot's pill as it is drawn now.
 pub(crate) fn row_key(state: &State) -> Option<String> {
     let view = view(state)?;
     Some(match (&view.phase, &view.session) {
@@ -224,7 +206,6 @@ pub(crate) fn row_key(state: &State) -> Option<String> {
 /// The slot's row while its Chief has no session to open.
 pub(crate) const SLOT: &str = "chief-slot";
 
-/// Starts the Chief's session.
 pub(crate) fn start(state: &mut State, tx: &mut Tx) {
     let Some(member) = member(state) else { return };
     if !configured(member) || pending(state, &member.id).is_some() {
@@ -277,7 +258,6 @@ fn refusal(answer: &Answer, failed: &str) -> String {
     }
 }
 
-/// Asks the Chief's session to file its letter and close.
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     let Some(member) = member(state) else { return };
     if member.binding_session.as_deref().is_none_or(str::is_empty)
@@ -306,8 +286,6 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// Saves the route the setup shows, and on a first setup starts the Chief once it is saved.
-/// `return_focus` puts the focus back on the slot after a save that closes the setup.
 pub(crate) fn set_up(
     state: &mut State,
     route: Route,
@@ -385,9 +363,6 @@ pub(crate) fn set_up(
     );
 }
 
-/// Before each frame: opens the first setup on its own only while nothing else needs the user,
-/// keeps the setup's draft and its model discovery going while it shows, and hands the focus
-/// back to the slot once its row is drawn; whether anything changed.
 pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
     let mut changed = false;
     let seen = view(state).map(|v| (v.key, v.phase));

@@ -1,6 +1,3 @@
-//! What's new: a short tour of the release's ideas, one step at a time, shown on the first
-//! launch of a release, replayable from the command palette and from Home's banner.
-
 use attn_ui::blocks::{Actions, Block, DialogSize, Inline, Notice, Stack};
 use attn_ui::keycap;
 use attn_ui::system::{Button, IconSize, Look, Size, Type, icon_button, pager, words};
@@ -21,8 +18,6 @@ pub const SEEN_PREF: &str = "attn.whats_new.last_seen";
 /// The release whose Home banner the user dismissed.
 pub const BANNER_PREF: &str = "attn.whats_new.banner_dismissed";
 
-/// App settings that live in memory, for someone who already met this release's tour,
-/// dismissed its Home banner and put the launcher's tips away.
 pub fn seen_prefs() -> rune::prefs::Prefs {
     let mut prefs = rune::prefs::Prefs::memory();
     for key in [SEEN_PREF, BANNER_PREF] {
@@ -39,7 +34,6 @@ pub fn seen_prefs() -> rune::prefs::Prefs {
 const DIALOG: &str = "whats-new";
 const PRIMARY: &str = "whats-new.primary";
 
-/// What the tour remembers between frames.
 #[derive(Default)]
 pub(crate) struct Tour {
     pub(crate) step: usize,
@@ -55,29 +49,23 @@ struct Step {
     offer: Offer,
 }
 
-/// What a step lets you try on the spot.
 enum Offer {
     Scheme(Scheme),
-    /// Opens the launcher with its tips showing.
     Launcher,
 }
 
-/// A color scheme a step lets you try on the spot, and the way back to attn's own.
 struct Scheme {
     id: &'static str,
     offer: &'static str,
     back: &'static str,
 }
 
-/// The keys of one entry: as a screen reader says them, and as keycaps, one group per
-/// alternative.
 #[derive(Clone)]
 pub(super) struct Combos {
     pub said: String,
     pub caps: Vec<Vec<String>>,
 }
 
-/// The tour's steps, with keys as the user's bindings draw them.
 fn steps(keymap: &Keymap) -> Vec<Step> {
     let combos = |action: &Action| {
         keymap.binding(action).map(|b| Combos {
@@ -128,8 +116,6 @@ fn step_count(state: &State) -> usize {
     steps(&state.keymap).len()
 }
 
-/// Opens the tour on the first launch of a release, once per window's life, once the window
-/// reaches the daemon. A tile window never greets.
 pub(crate) fn greet(state: &mut State, tx: &mut Tx) -> bool {
     let tour = &mut state.window.whats_new;
     if tour.greeted
@@ -147,14 +133,12 @@ pub(crate) fn greet(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// Opens the tour on its first step.
 pub(crate) fn open(state: &mut State, tx: &mut Tx) {
     state.window.whats_new.step = 0;
     state.window.layer = Some(Layer::WhatsNew);
     tx.focus(PRIMARY, false);
 }
 
-/// Closes the tour and remembers this release as seen.
 pub(crate) fn dismiss(state: &mut State, tx: &mut Tx) {
     if state.window.layer == Some(Layer::WhatsNew) {
         state.window.layer = None;
@@ -207,12 +191,10 @@ fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The right arrow steps forward and stops on the last step; only Got it closes the tour.
 fn advance_only(state: &mut State, tx: &mut Tx) {
     go(state, state.window.whats_new.step as isize + 1, tx);
 }
 
-/// Home's banner offering the tour again, until the user dismisses it for this release.
 pub(crate) fn banner(state: &State, t: &Tokens) -> Option<Block> {
     if state.window.whats_new.banner_dismissed {
         return None;
@@ -250,7 +232,6 @@ pub(crate) fn banner(state: &State, t: &Tokens) -> Option<Block> {
     )
 }
 
-/// The tour's dialog, while it is open.
 pub(crate) fn dialog(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     if state.window.layer != Some(Layer::WhatsNew) {
         return;
@@ -375,7 +356,6 @@ pub(crate) fn dialog(state: &State, t: &Tokens, layers: &mut Vec<El>) {
         .build(t, layers);
 }
 
-/// The scheme button's words: the step's scheme to put on, or, while it is on, attn's own back.
 fn scheme_label(state: &State, scheme: &Scheme) -> &'static str {
     if crate::color_scheme(&state.facts.settings).id == scheme.id {
         scheme.back

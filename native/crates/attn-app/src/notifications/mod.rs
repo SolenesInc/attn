@@ -1,6 +1,3 @@
-//! The notifications panel: the selected profile's feed, opened from the title bar's bell, the
-//! sidebar's critical strip or the palette, and each notification's actions.
-
 mod view;
 
 use std::collections::BTreeSet;
@@ -19,11 +16,9 @@ pub(crate) use view::{critical_strip, panel, title_button};
 
 #[derive(Default)]
 pub(crate) struct Panel {
-    /// The feed as last read; `None` until a read for this profile answers.
     list: Option<Vec<Notification>>,
     error: Option<String>,
     epoch: u64,
-    /// The feed changes the shown list has taken in.
     seen: u64,
     profile: String,
     expanded: Option<String>,
@@ -69,7 +64,6 @@ pub(crate) enum Severity {
 }
 
 impl Severity {
-    /// A severity this app does not know shows as info.
     fn of(n: &Notification) -> Severity {
         match n.severity.as_str() {
             "critical" => Severity::Critical,
@@ -119,8 +113,6 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     crate::picker::refocus_inline(state, tx);
 }
 
-/// Seeds the counts on each connect, reads the open feed again when it changed, and forgets
-/// another profile's feed.
 pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
     let connected = state.facts.connection == attn_client::Connection::Connected;
     if connected && !was_connected {
@@ -185,7 +177,6 @@ fn failure(answer: Answer) -> String {
     }
 }
 
-/// Opens a notification's detail, or closes it, and marks it read.
 pub(crate) fn toggle_row(state: &mut State, id: &str, tx: &mut Tx) {
     let panel = &mut state.window.notifications;
     if panel.expanded.as_deref() == Some(id) {

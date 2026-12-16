@@ -1,7 +1,3 @@
-//! Find in the note: ⌘F opens a bar over the editor, every match shows, and Return, ⌘G and
-//! their Shift forms move the selection to the next or previous one, as CodeMirror's search
-//! panel does.
-
 use attn_ui::Tokens;
 use attn_ui::blocks::Inline;
 use attn_ui::system::{SEARCH_FLOOR, Type, search_field, words};
@@ -25,7 +21,6 @@ impl Editor {
             .filter(|q| !q.is_empty())
     }
 
-    /// Every match of the query, start and end, in document order, ignoring case.
     pub(crate) fn matches(&self) -> Vec<(Pos, Pos)> {
         let Some(query) = self.query() else {
             return Vec::new();
@@ -42,7 +37,6 @@ impl Editor {
             .collect()
     }
 
-    /// Selects the next match after the selection, or the one before it, wrapping around.
     pub(crate) fn find_next(&mut self, back: bool) -> Option<usize> {
         let matches = self.matches();
         if matches.is_empty() {
@@ -66,8 +60,6 @@ impl Editor {
     }
 }
 
-/// The byte ranges of `text` that match `query` ignoring case, each spanning whole characters
-/// of `text` however lowercasing changes their length.
 pub(crate) fn find_in(text: &str, query: &str) -> Vec<std::ops::Range<usize>> {
     let needle: String = query.chars().flat_map(fold).collect();
     if needle.is_empty() {
@@ -89,7 +81,6 @@ pub(crate) fn find_in(text: &str, query: &str) -> Vec<std::ops::Range<usize>> {
         .collect()
 }
 
-/// `c` as find compares it: lowercased, with final sigma as sigma.
 fn fold(c: char) -> impl Iterator<Item = char> {
     c.to_lowercase().map(|l| if l == 'ς' { 'σ' } else { l })
 }
@@ -98,7 +89,6 @@ fn field_key(key: &str) -> String {
     format!("{key}.find")
 }
 
-/// Opens the bar, seeded with the selection, and puts the keyboard in it.
 pub(crate) fn open(editor: &mut Editor, key: &str, tx: &mut Tx) {
     let seed = Some(editor.doc.selected_text()).filter(|s| !s.is_empty() && !s.contains('\n'));
     let query = match (&editor.find, seed) {
@@ -113,8 +103,6 @@ pub(crate) fn open(editor: &mut Editor, key: &str, tx: &mut Tx) {
     tx.focus(field_key(key), false);
 }
 
-/// Opens the bar from unfocused reading mode so closing it (and Enter with vim keys on) hands the
-/// keyboard back to reading instead of placing a live editing caret.
 pub(crate) fn open_for_reader(editor: &mut Editor, key: &str, tx: &mut Tx) {
     open(editor, key, tx);
     if let Some(find) = editor.find.as_mut() {
@@ -122,7 +110,6 @@ pub(crate) fn open_for_reader(editor: &mut Editor, key: &str, tx: &mut Tx) {
     }
 }
 
-/// The find bar over the editor keyed `key`, while it is open.
 pub(crate) fn bar(
     editor: &Editor,
     key: &str,

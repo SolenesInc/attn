@@ -1,5 +1,3 @@
-//! The seeds a member tends (from the live open push) or planted (paged from the daemon).
-
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -297,7 +295,6 @@ fn fetch(state: &mut State, page: Page, tx: &mut Tx) {
     );
 }
 
-/// The seeds `member` tends: by its key, or by its session's claims.
 pub(crate) fn tended<'a>(seeds: &'a [Arc<Seed>], member: &CrewMember) -> Vec<&'a Seed> {
     let reference = member_ref(&member.id);
     let session = member.binding_session.as_deref().unwrap_or_default();
@@ -324,13 +321,11 @@ pub(crate) fn by_id(live: &[Arc<Seed>], extra: &[Arc<Seed>]) -> HashMap<String, 
     map
 }
 
-/// The plot a seed is part of, when either the live garden or the loaded page holds it.
 pub(crate) fn plot<'a>(seed: &Seed, map: &'a HashMap<String, Arc<Seed>>) -> Option<&'a Seed> {
     let parent = seed.edges.iter().find(|e| e.kind == "part-of")?;
     map.get(&parent.to).map(Arc::as_ref)
 }
 
-/// A plot's progress as `done/total`, or nothing for a seed that is no plot.
 pub(crate) fn progress(seed: Option<&Seed>) -> String {
     match seed.and_then(|s| s.plot_progress.as_ref()) {
         Some(p) if p.total > 0 => format!("{}/{}", p.done, p.total),
@@ -338,7 +333,6 @@ pub(crate) fn progress(seed: Option<&Seed>) -> String {
     }
 }
 
-/// What the tab says when the filter shows no seed.
 pub(crate) fn empty(name: &str, filter: SeedFilter) -> String {
     match filter {
         SeedFilter::Tending => format!("{name} isn't tending a seed."),
@@ -346,7 +340,6 @@ pub(crate) fn empty(name: &str, filter: SeedFilter) -> String {
     }
 }
 
-/// Whether a seed's title or id holds `query`, ignoring case.
 pub(crate) fn matches(seed: &Seed, query: &str) -> bool {
     let needle = query.trim().to_lowercase();
     needle.is_empty()

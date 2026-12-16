@@ -1,10 +1,3 @@
-//! Answers an artifact proposes for the ask it was opened from, with `window.attn.answer`: the
-//! app checks each against the ask and only shows it, as the artifact and the version the calling
-//! document loaded proposed it. A proposal fills a question the person has not touched, or one
-//! still holding the page's earlier proposal; otherwise it waits beside the person's own answer,
-//! while its page is on screen, for them to take, and taking it keeps their answer to restore.
-//! Nothing is sent until the person sends.
-
 use attn_protocol::{Ask, AskAnswerArtifact, AskQuestion};
 use rune::TextEdit;
 
@@ -16,7 +9,6 @@ pub(crate) const NOT_FROM_AN_ASK: &str = "this page was not opened from an ask";
 
 const NOT_SHOWN: &str = "this page is no longer shown";
 
-/// What an artifact proposed for a question, and the artifact and version that proposed it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Proposal {
     pub(crate) answer: Proposed,
@@ -32,7 +24,6 @@ impl Proposal {
         }
     }
 
-    /// The proposal as the person reads it.
     pub(crate) fn said(&self) -> String {
         match &self.answer {
             Proposed::Choice(label) => label.clone(),
@@ -41,20 +32,14 @@ impl Proposal {
     }
 }
 
-/// What the artifact's page did with a question's answer.
 #[derive(Default)]
 pub(crate) struct FromPage {
-    /// The proposal the answer took, filled or taken, until the person changes it.
     took: Option<Proposal>,
-    /// The page's proposal waiting beside the person's own answer.
     waiting: Option<Proposal>,
-    /// The person's own answer that taking a proposal replaced.
     mine: Option<Mine>,
-    /// The person changed or cleared the answer: the page's proposals no longer fill it.
     theirs: bool,
 }
 
-/// The person's own answer, as they left it.
 pub(crate) struct Mine {
     picked: Vec<String>,
     condition: Option<String>,
@@ -63,7 +48,6 @@ pub(crate) struct Mine {
 }
 
 impl Mine {
-    /// The answer as the person reads it.
     pub(crate) fn said(&self) -> String {
         let written = [self.condition.as_ref(), Some(&self.other), Some(&self.text)]
             .into_iter()
@@ -95,27 +79,20 @@ impl Answer {
             && self.text.text.trim().is_empty()
     }
 
-    /// The proposal the answer holds as the artifact proposed it.
     pub(crate) fn taken(&self) -> Option<&Proposal> {
         (self.from_page.took.as_ref()).filter(|p| self.holds(&p.answer))
     }
 
-    /// The page's proposal waiting beside the person's answer, while `on_screen`, the artifact
-    /// and version the ask's panel shows, is the page that proposed it and the person's answer
-    /// differs from it.
     pub(crate) fn waiting(&self, on_screen: Option<(&str, u32)>) -> Option<&Proposal> {
         (self.from_page.waiting.as_ref()).filter(|p| {
             on_screen == Some((p.artifact.as_str(), p.version)) && !self.holds(&p.answer)
         })
     }
 
-    /// The person's own answer the proposal the answer holds replaced, for them to restore.
     pub(crate) fn replaced(&self) -> Option<&Mine> {
         self.taken().and(self.from_page.mine.as_ref())
     }
 
-    /// The person changed the answer: once it no longer holds the page's proposal, the answer is
-    /// theirs and the proposal waits beside it again.
     pub(crate) fn changed_by_person(&mut self) {
         if self.taken().is_some() {
             return;
@@ -156,9 +133,6 @@ impl Answer {
     }
 }
 
-/// The document at `url` in the panel's page proposed an answer to the ask it was opened from:
-/// shown when it is the artifact on screen and the question takes it, else refused with why, for
-/// the artifact's own script to read.
 pub(crate) fn proposed(state: &mut State, url: &str, asked: Asked) -> Result<(), String> {
     let page = crate::artifact::page(url).ok_or(NOT_FROM_AN_ASK)?;
     let (ask_id, version) = super::panel::loaded(state, &page).ok_or(NOT_SHOWN)?;
@@ -240,7 +214,6 @@ fn listed<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
         .join(", ")
 }
 
-/// The artifact and version the panel of `ask` shows while the ask is on screen.
 pub(crate) fn on_screen(state: &State, ask: &str) -> Option<(String, u32)> {
     let (shown, artifact, version) = super::panel::shown_artifact_of_ask(state)?;
     (shown == ask).then_some((artifact, version?))
@@ -253,8 +226,6 @@ fn kind_of(state: &State, ask: &str, key: &str) -> Option<Kind> {
         .map(Kind::of)
 }
 
-/// The person takes the proposal waiting for a question in place of their own answer, which
-/// they may restore.
 pub(crate) fn take(state: &mut State, ask: &str, key: &str) {
     let (Some(kind), Some(on_screen)) = (kind_of(state, ask, key), on_screen(state, ask)) else {
         return;
@@ -268,8 +239,6 @@ pub(crate) fn take(state: &mut State, ask: &str, key: &str) {
     answer.from_page.mine = mine;
 }
 
-/// The person restores their own answer the proposal they took replaced; the proposal waits
-/// beside it again.
 pub(crate) fn restore(state: &mut State, ask: &str, key: &str) {
     let Some(kind) = kind_of(state, ask, key) else {
         return;
@@ -287,7 +256,6 @@ pub(crate) fn restore(state: &mut State, ask: &str, key: &str) {
     answer.from_page.theirs = true;
 }
 
-/// Whether an answer of `ask` holds a proposal of the artifact's page.
 pub(crate) fn holds_any(state: &State, ask: &str) -> bool {
     (state.window.asks.drafts.get(ask))
         .is_some_and(|draft| draft.answers.values().any(|a| a.taken().is_some()))

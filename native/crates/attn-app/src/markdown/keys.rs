@@ -1,7 +1,3 @@
-//! The keys a document reads by: Escape closes its find bar, and with vim keys on, the vim
-//! reading commands move through it. A document tile reads by them while it holds the keyboard,
-//! and the garden's seed page while the garden's reader has it.
-
 use std::rc::Rc;
 
 use attn_ui::system::Reading;
@@ -11,14 +7,10 @@ use super::find;
 use crate::State;
 use crate::vim::{self, Command, Step};
 
-/// A document read with the keys: the scroll view it reads in, its source as its find bar
-/// searches it, and where its headings sit.
 pub(crate) struct Doc {
     pub(crate) view: String,
     pub(crate) source: find::Source,
-    /// The keyed element its source's headings sit in, each keyed by its slug.
     pub(crate) headings_in: String,
-    /// The keys of the headings around its source, which `]]` and `[[` stop at too.
     pub(crate) sections: Vec<String>,
 }
 
@@ -31,8 +23,6 @@ impl Doc {
     }
 }
 
-/// The document tile holding the keyboard, on screen with nothing over it: a markdown tile
-/// showing a file, not a review or a view, or a seed tile.
 fn held(state: &State) -> Option<Doc> {
     if !state.window.tiles_in_front() {
         return None;
@@ -50,8 +40,6 @@ fn held(state: &State) -> Option<Doc> {
     }
 }
 
-/// Forgets the find bars of document tiles that closed, and what the views they showed
-/// remembered.
 pub(crate) fn follow(state: &mut State) {
     let selected = &state.facts.profiles.selected;
     let markdown: std::collections::HashSet<attn_client::TileKey> = (state.facts.desktops.iter())
@@ -76,12 +64,10 @@ pub(crate) fn follow(state: &mut State) {
     (state.readings.finds).retain(|view, _| shown.contains(view) || crate::garden::reads_in(view));
 }
 
-/// The scroll view tile `tile`'s document reads in.
 pub(crate) fn view(tile: &str) -> String {
     format!("tile.{tile}.document")
 }
 
-/// The document tile `tile` shows, as its find bar reads it.
 pub(crate) fn source(tile: &str) -> find::Source {
     let tile = tile.to_owned();
     Rc::new(move |state: &State| {
@@ -91,7 +77,6 @@ pub(crate) fn source(tile: &str) -> find::Source {
     })
 }
 
-/// Whether the tile holding the keyboard is a markdown tile currently shown in the editor.
 fn held_editor_tile(state: &State) -> Option<String> {
     if !state.window.tiles_in_front() {
         return None;
@@ -113,7 +98,6 @@ fn held_editor_tile(state: &State) -> Option<String> {
     }
 }
 
-/// Opens the find bar of the document tile holding the keyboard: false when none does.
 pub(crate) fn open_find(state: &mut State, tx: &mut Tx) -> bool {
     if let Some(tile) = held_editor_tile(state) {
         return crate::notebook::open_tile_find(state, &tile, tx);
@@ -125,8 +109,6 @@ pub(crate) fn open_find(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// A key the window heard while nothing has focus, which the document tile holding the
-/// keyboard takes.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() {
         return false;
@@ -203,7 +185,6 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-/// What the vim keys make of `ev` on `doc`: nothing while they are off.
 pub(crate) fn step(state: &mut State, doc: &Doc, ev: &KeyEvent, tx: &mut Tx) -> Step {
     if !vim::enabled(&state.facts.settings) {
         return Step::None;
@@ -211,8 +192,6 @@ pub(crate) fn step(state: &mut State, doc: &Doc, ev: &KeyEvent, tx: &mut Tx) -> 
     vim::step(&mut state.window.vim_prefix, &doc.view, ev, tx)
 }
 
-/// Carries out `command` on `doc`: false for a command a document has no meaning for, which
-/// goes on as a plain key.
 pub(crate) fn read(state: &mut State, doc: &Doc, command: Command, tx: &mut Tx) -> bool {
     let view = doc.view.as_str();
     match command {

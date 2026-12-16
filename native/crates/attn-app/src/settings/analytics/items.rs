@@ -1,5 +1,3 @@
-//! What the Analytics page lists, and how it words times, builds and destinations.
-
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -28,7 +26,6 @@ pub(super) const VIEWS: [(&str, &str); 7] = [
 pub(super) const VENTS: usize = 0;
 pub(super) const ALL: usize = 1;
 
-/// One stored record, with the fields the list shows read out of it.
 pub(super) struct Stored {
     pub(super) id: i64,
     pub(super) raw: String,
@@ -58,12 +55,8 @@ impl Stored {
 }
 
 pub(super) enum Item<'a> {
-    Vent {
-        vent: &'a Vent,
-        done: bool,
-    },
+    Vent { vent: &'a Vent, done: bool },
     Record(&'a Stored),
-    /// Records of one name in the same second, folded into one row.
     Burst(&'a [Stored]),
 }
 
@@ -85,7 +78,6 @@ pub(super) fn is_done(vent: &Vent) -> bool {
     vent.dismissed_at.is_some() || vent.withdrawn_at.is_some() || vent.planted_seed_id.is_some()
 }
 
-/// The new vents in the daemon's order, then the done ones, most recently done first.
 pub(super) fn vent_items<'a>(vents: &'a [Vent], seeds: &[Arc<Seed>]) -> Vec<Item<'a>> {
     let done_at = |vent: &Vent| {
         let planted = vent
@@ -111,7 +103,6 @@ pub(super) fn vent_items<'a>(vents: &'a [Vent], seeds: &[Arc<Seed>]) -> Vec<Item
         .collect()
 }
 
-/// The records newest first, with each same-second run of one name folded unless it is open.
 pub(super) fn record_items<'a>(records: &'a [Stored], open: &HashSet<String>) -> Vec<Item<'a>> {
     let same_second = |a: &Stored, b: &Stored| {
         a.name == b.name && a.at.get(..19).unwrap_or(&a.at) == b.at.get(..19).unwrap_or(&b.at)
@@ -134,7 +125,6 @@ pub(super) fn record_items<'a>(records: &'a [Stored], open: &HashSet<String>) ->
     items
 }
 
-/// Where a vent is: kept here, waiting to go, or sent; and whether x can move it.
 pub(super) struct Destination {
     pub(super) label: &'static str,
     pub(super) note: &'static str,
@@ -189,7 +179,6 @@ const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-/// "14:02:11" on the user's clock.
 pub(super) fn clock_time(at: &str) -> String {
     let Some(ms) = epoch_ms(at) else {
         return String::new();
@@ -198,7 +187,6 @@ pub(super) fn clock_time(at: &str) -> String {
     format!("{:02}:{:02}:{:02}", local.hour, local.minute, local.second)
 }
 
-/// "Sat, Oct 24, 14:02:11" on the user's calendar and clock.
 pub(super) fn when(at: &str) -> String {
     let Some(ms) = epoch_ms(at) else {
         return at.to_owned();
@@ -209,7 +197,6 @@ pub(super) fn when(at: &str) -> String {
     format!("{weekday}, {month} {}, {}", local.day, clock_time(at))
 }
 
-/// How old `at` is in its largest whole unit: "now", "12m", "3h", "2d".
 pub(super) fn age(at: &str, now_ms: i64) -> String {
     let Some(ms) = epoch_ms(at) else {
         return String::new();
@@ -223,7 +210,6 @@ pub(super) fn age(at: &str, now_ms: i64) -> String {
     }
 }
 
-/// `age` in words: "just now", "12 min ago", "3 h ago", "2 days ago".
 pub(crate) fn long_ago(at: &str, now_ms: i64) -> String {
     let short = age(at, now_ms);
     if short == "now" || short.is_empty() {
@@ -237,7 +223,6 @@ pub(crate) fn long_ago(at: &str, now_ms: i64) -> String {
     }
 }
 
-/// "Source a3f9e1c, uncommitted changes" or "Stable 0.42.1".
 pub(super) fn build_label(build: &AnalyticsBuild) -> String {
     let mut chars = build.channel.chars();
     let channel = match chars.next() {
@@ -257,7 +242,6 @@ pub(super) fn build_label(build: &AnalyticsBuild) -> String {
     format!("{channel} {version}{dirty}")
 }
 
-/// The model an agent ran, and the one asked for when they differ.
 pub(super) fn model_label(reported: Option<&str>, requested: Option<&str>) -> String {
     match (reported, requested) {
         (reported, None) => reported.unwrap_or_default().to_owned(),
@@ -267,7 +251,6 @@ pub(super) fn model_label(reported: Option<&str>, requested: Option<&str>) -> St
     }
 }
 
-/// "asks_enabled" as "Asks".
 pub(super) fn setting_name(key: &str) -> String {
     let bare = key
         .strip_suffix(".enabled")
@@ -281,7 +264,6 @@ pub(super) fn setting_name(key: &str) -> String {
     }
 }
 
-/// "Last sent 14:00:12 · 12 waiting", or "Nothing sent yet · 0 waiting".
 pub(super) fn sharing_line(status: &GetAnalyticsStatusResultMessage) -> String {
     let sent = match status.last_sent_at.as_deref() {
         Some(at) => format!("Last sent {}", clock_time(at)),

@@ -1,6 +1,3 @@
-//! The versions an artifact's agent publishes while a page shows it, heard from the app's own
-//! daemon on one `/events` stream per artifact.
-
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Shutdown, TcpStream};
@@ -8,21 +5,15 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use crate::State;
 
-/// What the app's daemon said of each artifact a page of the window shows.
 #[derive(Default)]
 pub(crate) struct Feeds {
     wake: Option<rune::Waker>,
     heard: Option<(Sender<Said>, Receiver<Said>)>,
     by_id: HashMap<String, Feed>,
-    /// Counts the streams opened, which names each.
     opened: u64,
-    /// Counts the times the app's daemon link came back.
     links: u64,
 }
 
-/// One artifact's name, its latest version, whether its agent withdrew it and whether someone
-/// receives comments on it, with the stream that tells, or none once that stream ended and waits
-/// for the daemon link to come back.
 pub(crate) struct Feed {
     pub(crate) name: Option<String>,
     pub(crate) latest: Option<u32>,
@@ -31,8 +22,6 @@ pub(crate) struct Feed {
     held: Option<Held>,
 }
 
-/// An open stream: its name, the daemon link it opened under, and its socket, shut on drop so
-/// its thread's read ends.
 struct Held {
     at: u64,
     link: u64,
@@ -51,8 +40,6 @@ struct Said {
     event: Event,
 }
 
-/// What a stream says: the artifact's name, whether someone receives comments, a version is the
-/// latest, the artifact was withdrawn, or the stream ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Event {
     Name(String),
@@ -63,7 +50,6 @@ enum Event {
 }
 
 impl Feeds {
-    /// Streams' threads call `wake` when they hear something.
     pub(crate) fn start(&mut self, wake: rune::Waker) {
         self.wake = Some(wake);
         self.heard = Some(channel());
@@ -73,14 +59,12 @@ impl Feeds {
         self.by_id.get(id)
     }
 
-    /// The daemon link is back: each stream that ended under the link before opens again.
     pub(crate) fn reconnected(&mut self) {
         self.links += 1;
         self.by_id
             .retain(|_, feed| feed.held.is_some() || feed.withdrawn);
     }
 
-    /// Takes what the streams said; true when it changed a feed.
     fn take_heard(&mut self) -> bool {
         let Feeds {
             heard: Some((_, heard)),
@@ -120,8 +104,6 @@ impl Feeds {
         changed
     }
 
-    /// Holds a feed for each artifact in `wanted` and none other, opening streams from the
-    /// daemon at `daemon`.
     fn keep(&mut self, wanted: HashSet<String>, daemon: Option<&str>) {
         self.by_id.retain(|id, _| wanted.contains(id));
         for id in wanted {
@@ -139,8 +121,6 @@ impl Feeds {
         }
     }
 
-    /// Opens artifact `id`'s `/events` stream on the daemon at `daemon`, read on a thread of
-    /// its own that blocks on the socket while the stream is quiet.
     fn subscribe(&mut self, id: &str, daemon: Option<&str>) -> Option<Held> {
         let wake = self.wake.clone()?;
         let heard = self.heard.as_ref()?.0.clone();
@@ -179,8 +159,6 @@ impl Feeds {
     }
 }
 
-/// Reads one `/events` response, telling `heard` each version, until it ends; gives how it
-/// ended.
 fn listen(socket: TcpStream, mut heard: impl FnMut(Event)) -> Event {
     let mut lines = BufReader::new(socket).lines().map_while(Result::ok);
     let status = lines.next().and_then(|line| {
@@ -206,7 +184,6 @@ fn listen(socket: TcpStream, mut heard: impl FnMut(Event)) -> Event {
     Event::Ended
 }
 
-/// The server-sent events of an artifact's stream, read a line at a time.
 #[derive(Default)]
 struct Events {
     event: String,
@@ -214,7 +191,6 @@ struct Events {
 }
 
 impl Events {
-    /// Takes one line; the blank line that ends an event gives what it said.
     fn line(&mut self, line: &str) -> Option<Event> {
         if line.is_empty() {
             let event = std::mem::take(&mut self.event);
@@ -236,8 +212,6 @@ impl Events {
     }
 }
 
-/// Holds a stream for each artifact a page of the window shows while artifacts are on, and takes
-/// what the streams said; true when that changed what a page shows.
 pub(crate) fn poll(state: &mut State) -> bool {
     let feeds = &mut state.window.artifacts.feeds;
     let panels = &state.window.asks.panels;

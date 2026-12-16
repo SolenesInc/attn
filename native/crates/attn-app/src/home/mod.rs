@@ -26,8 +26,6 @@ const LOGO_SIDE: f32 = 64.0;
 /// with nothing in it.
 pub(crate) const CARD_LEAST: (f32, f32) = (300.0, 200.0);
 
-/// One of attn's own views, which Home draws and a tile can show on any desktop: a markdown
-/// tile whose params are `{"view": name}`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BuiltInView {
     Attn,
@@ -62,7 +60,6 @@ impl BuiltInView {
         serde_json::json!({ "view": self.name() }).to_string()
     }
 
-    /// The view a markdown tile's params name, when they name one.
     pub fn named_by(params: &str) -> Option<BuiltInView> {
         let named: serde_json::Value = serde_json::from_str(params).ok()?;
         let name = named.get("view")?.as_str()?;
@@ -71,7 +68,6 @@ impl BuiltInView {
             .find(|view| view.name() == name)
     }
 
-    /// The view a tile of `kind` with `params` shows, when it shows one.
     pub(crate) fn shown_by(kind: &str, params: Option<&str>) -> Option<BuiltInView> {
         (kind == "markdown")
             .then_some(params)
@@ -79,13 +75,11 @@ impl BuiltInView {
             .and_then(BuiltInView::named_by)
     }
 
-    /// The view a desktop's leaf shows, when it shows one.
     pub(crate) fn shown_in(leaf: &attn_client::layout::Leaf) -> Option<BuiltInView> {
         let (kind, params) = leaf.tile()?;
         BuiltInView::shown_by(kind, Some(params))
     }
 
-    /// The id of the tile that shows this view on a desktop.
     pub(crate) fn tile_id(self) -> String {
         format!("tile-view-{}", self.name())
     }
@@ -125,8 +119,6 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
         .build(t)
 }
 
-/// Shows `view` on the current desktop: the tile that already shows it there, or a new one
-/// docked beside the active tile.
 pub(crate) fn show_tile(state: &mut State, view: BuiltInView, tx: &mut Tx) {
     let Some(desktop) = state.facts.current_desktop() else {
         return;
@@ -160,8 +152,6 @@ pub(crate) fn show_tile(state: &mut State, view: BuiltInView, tx: &mut Tx) {
     );
 }
 
-/// Goes Home: to the Home desktop while the daemon lists one, else to the home screen. Following
-/// opens the next turn once one opens.
 pub(crate) fn go(state: &mut State, following: bool, tx: &mut Tx) {
     let Some(home) = state.facts.home_desktop().map(|d| d.id.clone()) else {
         if following {
@@ -175,7 +165,6 @@ pub(crate) fn go(state: &mut State, following: bool, tx: &mut Tx) {
     state.window.leave_for_home(following);
 }
 
-/// Whether the window shows Home: the home screen, or the Home desktop.
 pub(crate) fn shown(state: &State) -> bool {
     match state.window.view {
         crate::shell::View::Home => true,
@@ -183,13 +172,10 @@ pub(crate) fn shown(state: &State) -> bool {
     }
 }
 
-/// Whether `desktop` shows the Sessions view, whose "All settled" offers to follow the next
-/// turn from there as from Home.
 pub(crate) fn shows_sessions(desktop: Option<&attn_client::Desktop>) -> bool {
     desktop.is_some_and(|desktop| shown_on(desktop).any(|(_, view)| view == BuiltInView::Sessions))
 }
 
-/// Each tile on `desktop` that shows a view, with the view.
 pub(crate) fn shown_on(
     desktop: &attn_client::Desktop,
 ) -> impl Iterator<Item = (String, BuiltInView)> + '_ {
@@ -219,7 +205,6 @@ fn sessions_reads<'a>(state: &'a State, home: &'a model::Home) -> impl Hash + 'a
     )
 }
 
-/// Sessions' notice that nothing is owed, above its card, and the card.
 fn sessions(board: Board, state: &State, t: &Tokens) -> Board {
     let (facts, window) = (&state.facts, &state.window);
     let home = model::home(facts, window.now_ms);
@@ -364,7 +349,6 @@ fn sessions_card(home: &Home, asks: &[AskItem<'_>], snoozed_open: bool, t: &Toke
     card.build(t)
 }
 
-/// What a group's head says after its name: a count, and what the count leaves out.
 fn said_after(key: &str, count: Option<usize>, apart: Option<String>, t: &Tokens) -> Vec<El> {
     let said = |key: String, said: String| {
         words(said.clone(), Type::Mono, t.text_tertiary)
@@ -378,7 +362,6 @@ fn said_after(key: &str, count: Option<usize>, apart: Option<String>, t: &Tokens
         .collect()
 }
 
-/// A group of rows under its heading, its count and what that count leaves out.
 fn group(
     key: &str,
     label: &str,

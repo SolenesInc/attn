@@ -64,9 +64,6 @@ impl Choice {
         }
     }
 
-    /// When the choice ends, pressed at `now_ms`, in the user's time zone: a day choice ends at
-    /// the wake hour on the calendar day, across a daylight saving change too, and always after
-    /// `now_ms`.
     pub fn until(self, now_ms: i64) -> i64 {
         let plus = |hours: i64| now_ms + hours * HOUR_MS;
         match self {
@@ -81,8 +78,6 @@ impl Choice {
         }
     }
 
-    /// The time the choice resolves to, beside its label: the clock for an hour choice, the
-    /// weekday and clock for a day choice.
     pub fn detail(self, now_ms: i64) -> String {
         let at = self.until(now_ms);
         let clock = clock(at);
@@ -97,12 +92,10 @@ impl Choice {
 
 const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/// The instant the user's clock reads the wake hour on calendar day `day`.
 fn wake_hour_on(day: i64) -> i64 {
     local_instant(day, WAKE_HOUR * 3600)
 }
 
-/// The wake hour on the next `target` weekday strictly after `now_ms`.
 fn next_weekday(now_ms: i64, target: i64) -> i64 {
     let today = local_day(now_ms);
     let ahead = (target - weekday(today)).rem_euclid(7);
@@ -114,20 +107,15 @@ fn next_weekday(now_ms: i64, target: i64) -> i64 {
     }
 }
 
-/// An open snooze menu: whose, where it opened, and the moment its times were read, so the
-/// time it shows is the time it sends.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Menu {
     pub session: String,
     pub name: String,
-    /// The key of what it opened under; none opens it a third of the way down its agent's
-    /// tile, centred across it, or of the window when no tile shows the agent.
     pub under: Option<String>,
     pub wait: bool,
     pub opened_ms: i64,
 }
 
-/// Opens the menu with its first choice focused.
 pub(crate) fn open(
     state: &mut State,
     session: &str,
@@ -146,7 +134,6 @@ pub(crate) fn open(
     });
 }
 
-/// Closes the menu once its agent is gone, or its machine is unreachable.
 pub(crate) fn follow(state: &mut State) {
     let gone = state.window.snooze.as_ref().is_some_and(|menu| {
         !state
@@ -175,7 +162,6 @@ fn choose(state: &mut State, choice: Choice) {
     }
 }
 
-/// Snoozes the agent's turn until `choice` ends, counted from `opened_ms`.
 pub(crate) fn snooze_turn(state: &State, session: &str, choice: Choice, opened_ms: i64) {
     let _ = state.daemon.send(&SnoozeTurnMessage {
         session_id: session.into(),

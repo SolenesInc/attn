@@ -11,18 +11,14 @@ pub const QUEUE_MODE: &str = "queue_mode_enabled";
 pub const QUEUE_CREW: &str = "queue_crew_enabled";
 pub const QUEUE_SHOW_HIDDEN: &str = "queue_show_hidden_sessions";
 
-/// One agent in the queue, and the desktop it sits on (none for a hidden session).
 #[derive(Clone, Debug)]
 pub struct QueueRow<'a> {
     pub session: &'a Session,
     pub desktop: Option<&'a str>,
     pub desktop_title: String,
-    /// Its machine is unreachable: the row stays, but no count, step or action takes it.
     pub offline: bool,
 }
 
-/// One queue's standing order: the queue's or the automations queue's. Every member of the
-/// queue lands in one band; shells land in none.
 #[derive(Clone, Debug, Default)]
 pub struct Bands<'a> {
     pub chief: Option<QueueRow<'a>>,
@@ -32,7 +28,6 @@ pub struct Bands<'a> {
     pub snoozed: Vec<QueueRow<'a>>,
 }
 
-/// An RFC 3339 instant as milliseconds since 1970, or None when it does not parse.
 pub fn epoch_ms(instant: &str) -> Option<i64> {
     let (date, rest) = instant.split_once('T')?;
     let mut d = date.splitn(3, '-').map(|p| p.parse::<i64>().ok());
@@ -65,7 +60,6 @@ pub fn is_snoozed(until: Option<&str>, now_ms: i64) -> bool {
     until.and_then(epoch_ms).is_some_and(|at| at > now_ms)
 }
 
-/// How long a turn has been owed, in the coarsest unit that still reads as an age.
 pub fn turn_age(opened_at: Option<&str>, now_ms: i64) -> String {
     let Some(opened) = opened_at.and_then(epoch_ms) else {
         return String::new();
@@ -86,8 +80,6 @@ pub fn turn_age(opened_at: Option<&str>, now_ms: i64) -> String {
     format!("{}d", round(hours, 24))
 }
 
-/// When `turn_age` next reads differently, so the window wakes then and not before. An age
-/// only grows, so the first instant that reads differently is found by halving.
 pub fn next_age_change(opened_at: Option<&str>, now_ms: i64) -> Option<i64> {
     opened_at.and_then(epoch_ms)?;
     let reads = turn_age(opened_at, now_ms);
@@ -127,23 +119,16 @@ pub fn compare_wake_order(a: &Session, b: &Session) -> Ordering {
         .then_with(|| a.id.cmp(&b.id))
 }
 
-/// Whether the daemon put the agent in the automations queue: a run of an automation that stays
-/// out of the queue, or an agent delegated from one.
 pub fn in_automations_queue(session: &Session) -> bool {
     session.automations_queue == Some(true)
 }
 
-/// Whether an agent takes part in the queue at all: never a command terminal or an agent of the
-/// automations queue, and a crew member only when the crew queues.
 pub fn participates(session: &Session, crew_in_queue: bool) -> bool {
     session.command_terminal != Some(true)
         && !in_automations_queue(session)
         && (session.crew_member.as_deref().unwrap_or("").is_empty() || crew_in_queue)
 }
 
-/// The agents that want the user, in place order: in
-/// queue flow the queue's owed turns, in desktop flow every agent waiting for input or approval,
-/// crew included. The automations queue and an unreachable outpost's agents want no one here.
 pub fn wanting(facts: &Facts) -> Vec<&Session> {
     let queue_flow = setting::on(&facts.settings, QUEUE_MODE);
     let crew_in_queue = setting::on(&facts.settings, QUEUE_CREW);
@@ -163,8 +148,6 @@ pub fn wanting(facts: &Facts) -> Vec<&Session> {
         .collect()
 }
 
-/// The turn ⌘J opens: the oldest of the agents that want the user, other than `except`, as
-/// `oldestWantedTurn`.
 pub fn oldest_wanted<'a>(facts: &'a Facts, except: Option<&str>) -> Option<&'a Session> {
     wanting(facts)
         .into_iter()
@@ -172,7 +155,6 @@ pub fn oldest_wanted<'a>(facts: &'a Facts, except: Option<&str>) -> Option<&'a S
         .min_by(|a, b| compare_turn_order(a, b))
 }
 
-/// What the queue lets the user do to an agent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct QueueActions {
     pub settle: bool,
@@ -195,7 +177,6 @@ pub fn actions(facts: &Facts, session: &Session, now_ms: i64) -> QueueActions {
     }
 }
 
-/// An agent the supervisor marked finished, whose settle closes it.
 fn marked_finished(session: &Session) -> bool {
     session
         .attention
@@ -203,8 +184,6 @@ fn marked_finished(session: &Session) -> bool {
         .is_some_and(|attention| attention.verdict == "finished")
 }
 
-/// The selected profile's agents by place: each desktop in order with the sessions on it, then,
-/// when the queue shows hidden sessions, the hidden ones on no desktop.
 pub struct Places<'a> {
     pub places: Vec<(Option<&'a str>, String, Vec<&'a Session>)>,
     pub desktop_of: HashMap<&'a str, &'a str>,
@@ -252,7 +231,6 @@ impl<'a> Places<'a> {
         Places { places, desktop_of }
     }
 
-    /// Every agent but the shells, in place order: the sessions the home screen lists.
     pub fn agents(&self) -> impl Iterator<Item = &'a Session> + '_ {
         self.places
             .iter()
@@ -261,12 +239,10 @@ impl<'a> Places<'a> {
     }
 }
 
-/// The queue the selected profile's sessions make at `now_ms`, in band order.
 pub fn bands(facts: &Facts, now_ms: i64) -> Bands<'_> {
     bands_of(facts, now_ms, false)
 }
 
-/// The automations queue the selected profile's sessions make at `now_ms`, in band order.
 pub fn automation_bands(facts: &Facts, now_ms: i64) -> Bands<'_> {
     bands_of(facts, now_ms, true)
 }
@@ -329,7 +305,6 @@ fn bands_of(facts: &Facts, now_ms: i64, automations_queue: bool) -> Bands<'_> {
 }
 
 impl<'a> Bands<'a> {
-    /// The turn at the head of the queue, on a machine the home reaches.
     pub fn head(&self) -> Option<&'a Session> {
         self.turns
             .iter()
@@ -337,14 +312,11 @@ impl<'a> Bands<'a> {
             .map(|row| row.session)
     }
 
-    /// The owed turns the user can take, and those on unreachable machines.
     pub fn owed(&self) -> (usize, usize) {
         let unreachable = self.turns.iter().filter(|row| row.offline).count();
         (self.turns.len() - unreachable, unreachable)
     }
 
-    /// The agent `step` rows from `from` in the order the sidebar lists the queue:
-    /// waiting, working, snoozed. An agent off the queue steps onto its first or last row.
     pub fn step(&self, from: Option<&str>, step: isize) -> Option<&Session> {
         let order: Vec<&Session> = self
             .turns
@@ -366,8 +338,6 @@ impl<'a> Bands<'a> {
         Some(order[next as usize])
     }
 
-    /// Where the user lands when the turn of the agent on screen closed without them asking:
-    /// `Some(None)` is home, `None` is stay put.
     pub fn advance_after_turn_closed(
         &self,
         previous_turns: &[String],
@@ -388,8 +358,6 @@ impl<'a> Bands<'a> {
         Some(self.next_turn_after(previous_turns, id))
     }
 
-    /// The turn the user moves on to from `id`: a priority head, else the next turn still owed
-    /// after `id` in `previous_turns`, else the head. `None` when no other turn is owed.
     pub fn next_turn_after(&self, previous_turns: &[String], id: &str) -> Option<String> {
         if let Some(head) = self
             .head()
@@ -415,7 +383,6 @@ impl<'a> Bands<'a> {
             .or_else(|| self.head().filter(|h| h.id != id).map(|h| h.id.clone()))
     }
 
-    /// The ids of the owed turns, in queue order.
     pub fn turn_ids(&self) -> Vec<String> {
         self.turns.iter().map(|r| r.session.id.clone()).collect()
     }
@@ -423,8 +390,6 @@ impl<'a> Bands<'a> {
 
 const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/// When a snooze ends, as the queue row shows it on a 24-hour clock to stay narrow: "14:30"
-/// today, "tmrw 9:00", or "Sat 9:00", in the user's time zone.
 pub fn wake_time_short(until: Option<&str>, now_ms: i64) -> String {
     wake_time(until, now_ms, "tmrw", |at| {
         let local = rune::time::LocalTime::at(at);
@@ -432,8 +397,6 @@ pub fn wake_time_short(until: Option<&str>, now_ms: i64) -> String {
     })
 }
 
-/// When a snooze ends, as the home screen shows it on the user's clock: "2:30 PM" today,
-/// "tomorrow 9:00 AM", or "Sat 9:00 AM", in the user's time zone.
 pub fn wake_time_long(until: Option<&str>, now_ms: i64) -> String {
     wake_time(until, now_ms, "tomorrow", crate::calendar::clock)
 }

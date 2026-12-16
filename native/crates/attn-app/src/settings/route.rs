@@ -1,7 +1,3 @@
-//! A harness route, the harness, model and effort an agent runs on, as a chip that opens the
-//! model picker: sources, their models and the model's efforts in three columns, with a search
-//! across every source.
-
 use attn_protocol::HarnessModel;
 use attn_ui::Frame;
 use attn_ui::Tokens;
@@ -36,7 +32,6 @@ impl Route {
     }
 }
 
-/// A harness as a route offers it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RouteHarness {
     pub(crate) id: String,
@@ -51,8 +46,6 @@ pub(crate) struct RouteHarness {
 }
 
 impl RouteHarness {
-    /// `h` as it runs in a session of `kind`; without an adapter for it, it is unavailable and
-    /// takes no pins.
     pub(crate) fn through(h: &attn_protocol::Harness, kind: &str) -> RouteHarness {
         let adapter = crate::harness::catalog::adapter(h, kind);
         let options = adapter.map(|a| &a.options);
@@ -69,7 +62,6 @@ impl RouteHarness {
         }
     }
 
-    /// The kind of session the route runs in, whose adapter lists its models.
     pub(crate) fn kind(&self) -> &'static str {
         if self.chat {
             crate::harness::catalog::CHAT_KIND
@@ -78,7 +70,6 @@ impl RouteHarness {
         }
     }
 
-    /// With the model and effort attn launches this harness's terminal on when a route names none.
     pub(crate) fn launching(self, state: &State) -> RouteHarness {
         if self.chat {
             return self;
@@ -102,36 +93,22 @@ impl From<&attn_protocol::Harness> for RouteHarness {
     }
 }
 
-/// What a route may hold, as the surface that edits it decides.
 #[derive(Clone, Default)]
 pub(crate) struct Rules {
-    /// The machine whose models the route picks from; empty is the home.
     pub(crate) host: String,
-    /// The route is a setting every profile shares, so it picks from the machine's own models,
-    /// as its save checks them, not the selected profile's.
     pub(crate) machine: bool,
     pub(crate) harnesses: Vec<RouteHarness>,
     pub(crate) allow_none: bool,
     pub(crate) fixed_harness: bool,
     pub(crate) require_available: bool,
-    /// The tier the work needs: the route without a model runs the harness's default for it.
     pub(crate) tier: Option<&'static str>,
-    /// What the route without a harness is called, when not "None".
     pub(crate) none_label: Option<&'static str>,
-    /// What the route without a harness runs, whose models it may still pin; its model and
-    /// effort are what the route without them runs on that harness.
     pub(crate) inherited: Option<Route>,
-    /// The route runs one-shot calls, so a model that cannot answer one is refused.
     pub(crate) one_shot: bool,
-    /// The route always runs a model, as a running chat's does: the picker offers no harness
-    /// default, its effort column keeps a Default row, and a model pick keeps the effort.
     pub(crate) model_required: bool,
-    /// The providers a one-shot route offers in place of its harnesses, each with the harness
-    /// that runs it.
     pub(crate) served: Vec<Served>,
 }
 
-/// A provider a one-shot route runs on, and the harness that runs its calls.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Served {
     pub(crate) id: String,
@@ -150,8 +127,6 @@ impl Rules {
     }
 }
 
-/// A tier the user gave a model of one adapter, kept in the `model_tier_overrides` setting. A
-/// terminal's override is stored with no kind, as releases before chats stored every override.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct TierOverride {
     pub(crate) harness: String,
@@ -190,7 +165,6 @@ fn tier_rank(tier: &str) -> Option<usize> {
         .position(|t| *t == tier)
 }
 
-/// A model's tier and where it comes from, as the tier mark shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TierInfo {
     pub(crate) tier: Option<String>,
@@ -198,7 +172,6 @@ pub(crate) struct TierInfo {
 }
 
 impl TierInfo {
-    /// "· deep", or "· no tier", or nothing; a row in a list leaves out its tier.
     pub(crate) fn mark(info: Option<&TierInfo>, in_row: bool) -> String {
         match info {
             None => String::new(),
@@ -219,15 +192,12 @@ pub(crate) enum EffortMode {
     Pending,
 }
 
-/// One row of the model list.
 #[derive(Clone, Debug)]
 pub(crate) struct ModelOption {
     pub(crate) model: Option<HarnessModel>,
     pub(crate) label: String,
 }
 
-/// A route as its surfaces read it: what it runs, how its parts are named, and what the picker
-/// offers for it.
 pub(crate) struct View<'a> {
     pub(crate) value: Route,
     pub(crate) rules: &'a Rules,
@@ -446,8 +416,6 @@ fn display_name(m: &HarnessModel) -> String {
 }
 
 impl View<'_> {
-    /// The models the harness offers: its aliases, then each tier from the one the work needs,
-    /// with a stored model the catalog lacks in its tier's place.
     pub(crate) fn options(&self) -> Vec<ModelOption> {
         if !self.can_pin_model {
             return Vec::new();
@@ -508,8 +476,6 @@ impl View<'_> {
         ordered
     }
 
-    /// The route with `model` picked, or the harness's default without one, keeping the effort
-    /// where the new model takes it.
     pub(crate) fn with_model(&self, model: Option<&HarnessModel>) -> Route {
         let id = model.map_or_else(String::new, |m| m.id.clone());
         let effort_pin = self.harness.is_none_or(|h| h.effort_pin);
@@ -532,7 +498,6 @@ impl View<'_> {
         }
     }
 
-    /// The effort the chip shows, when it shows one.
     fn effort_shown(&self) -> Option<String> {
         let shows = self.effort_mode != EffortMode::Hidden
             && (self.effort_mode != EffortMode::Unsupported || !self.value.effort.is_empty());
@@ -546,8 +511,6 @@ impl View<'_> {
     }
 }
 
-/// Where a chip's route lives: `read` gives its value and rules, and `write` keeps a new one.
-/// `id` tells the page which route of its own it is.
 #[derive(Clone)]
 pub(crate) struct Target {
     pub(crate) id: String,
@@ -561,7 +524,6 @@ impl Target {
     }
 }
 
-/// Where a route's harness and model come from, as the picker's first column lists them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Source {
     None,
@@ -593,7 +555,6 @@ impl Source {
     }
 }
 
-/// What a provider needs before its models run.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Setup {
     SignIn,
@@ -611,7 +572,6 @@ impl Setup {
 
 struct SourceRow {
     source: Source,
-    /// The source lists no models to pick, so picking it writes the harness alone.
     alone: bool,
     name: String,
     mark: Option<rune::IconSource>,
@@ -621,8 +581,6 @@ struct SourceRow {
     note: Option<&'static str>,
 }
 
-/// The rows of the picker's first column for `rules`: None, then each harness, under Terminal and
-/// Chat when a session target lists both. A chat harness's row carries its account's setup.
 fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
     let mut rows = Vec::new();
     if rules.allow_none {
@@ -700,7 +658,6 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
     rows
 }
 
-/// What a provider's setup asks for at its step, when it needs one.
 fn setup_of(card: Option<Card>) -> Option<Setup> {
     match card? {
         Card::NotInstalled { .. } | Card::Installing { .. } | Card::InstallFailed(_) => {
@@ -710,8 +667,6 @@ fn setup_of(card: Option<Card>) -> Option<Setup> {
     }
 }
 
-/// The rows of a one-shot route's providers, and the row of the provider the stored route runs
-/// on, unavailable, when none serves it now.
 fn served_rows(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
     let mut rows: Vec<SourceRow> = (rules.served.iter())
         .map(|s| {
@@ -777,8 +732,6 @@ fn served_rows(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
     rows
 }
 
-/// The provider a one-shot route runs on: the one its harness answers through, or, for a chat
-/// harness, the one its model belongs to.
 fn stored_provider(state: &State, rules: &Rules, value: &Route) -> Option<Served> {
     let entry = crate::harness::catalog::by_id(&state.facts.harnesses, &value.harness)?;
     if let Some(p) = &entry.provider {
@@ -822,8 +775,6 @@ fn harness_at(rules: &Rules, harness: &str) -> Harness {
     }
 }
 
-/// The source the stored route runs from: its harness, or for a one-shot route the provider its
-/// model runs on.
 fn stored_source(state: &State, rules: &Rules, value: &Route, rows: &[SourceRow]) -> Source {
     let harness = if !value.harness.is_empty() || rules.allow_none {
         value.harness.clone()
@@ -848,12 +799,9 @@ fn stored_source(state: &State, rules: &Rules, value: &Route, rows: &[SourceRow]
     Source::Harness(harness)
 }
 
-/// A row of the models column: what picking it writes, and the efforts it offers.
 #[derive(Clone)]
 struct ModelRow {
     id: String,
-    /// The model picking the row writes: its own, or for a default the model it stands for when
-    /// the route pins one.
     model: String,
     label: String,
     hint: String,
@@ -861,20 +809,15 @@ struct ModelRow {
     enabled: bool,
     efforts: Vec<String>,
     default_effort: String,
-    /// The harness picks the model and says nothing of its efforts, so any effort stands.
     free_effort: bool,
-    /// The model the route runs when it names none.
     runs_by_default: bool,
 }
 
-/// What the picker shows for one source: its rows, and what its harness says about them.
 struct Shown<'a> {
     view: View<'a>,
     rows: Vec<ModelRow>,
 }
 
-/// The rows of `source`'s models; a stored model the catalog lacks shows under `stored`, the
-/// source the route runs from.
 fn shown<'a>(
     state: &'a State,
     rules: &'a Rules,
@@ -994,8 +937,6 @@ fn shown<'a>(
     Shown { view, rows }
 }
 
-/// The efforts a model row offers, as the third column lists them: its levels, and a stored effort
-/// the model no longer lists.
 fn efforts(row: &ModelRow, stored: &Route) -> Vec<String> {
     let keeps_stored = row.chosen && !stored.effort.is_empty();
     let mut out = row.efforts.clone();
@@ -1005,8 +946,6 @@ fn efforts(row: &ModelRow, stored: &Route) -> Vec<String> {
     out
 }
 
-/// The route picking `row` from `source` writes: the model's default effort, except that the
-/// stored model, or any model of a chat, keeps the route's effort when it offers it.
 fn pick_of(source: &Source, row: &ModelRow, stored: &Route, rules: &Rules) -> Route {
     let keeps = stored.harness == source.harness()
         && (rules.model_required || row.model == stored.model)
@@ -1022,8 +961,6 @@ fn pick_of(source: &Source, row: &ModelRow, stored: &Route, rules: &Rules) -> Ro
     }
 }
 
-/// The route picking `effort` under `row` writes: the model as the route stores it when the row
-/// is the one chosen, so an effort alone pins no model.
 fn effort_pick(
     source: &Source,
     row: &ModelRow,
@@ -1047,15 +984,12 @@ fn effort_pick(
     }
 }
 
-/// A model id typed into the search for a terminal harness: the route it writes, and whether the
-/// harness's catalog refuses it.
 #[derive(Clone)]
 struct Typed {
     route: Route,
     refused: bool,
 }
 
-/// A model found by the search: the source it comes from and its row there.
 struct Found {
     source: Source,
     source_name: String,
@@ -1063,8 +997,6 @@ struct Found {
     row: ModelRow,
 }
 
-/// The column the keyboard moves in: the setup stands in place of the models and efforts of a
-/// provider that needs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Column {
     Sources,
@@ -1073,30 +1005,18 @@ enum Column {
     Setup,
 }
 
-/// The open picker: the target it edits, and where the keyboard stands in it.
 pub(crate) struct Picker {
     target: Target,
-    /// The layer the picker opened over; it closes when that layer goes.
     layer: Option<crate::Layer>,
-    /// What had the keyboard when the picker opened, which takes it back when it closes.
     opener: Option<String>,
     query: TextEdit,
     column: Column,
-    /// The highlighted source; none is the stored route's.
     source: Option<Source>,
-    /// The highlighted model row by id; none is the chosen one, else the first.
     model: Option<String>,
-    /// The highlighted effort; none is the stored one when the model offers it.
     effort: Option<String>,
-    /// The highlighted search result.
     found: usize,
-    /// The picker fits on neither side of its chip, so it stands over the window for the rest
-    /// of this open.
     over_chip: bool,
-    /// The picker has just moved over the window, a new surface whose search takes the
-    /// keyboard back before the next frame.
     moved: bool,
-    /// Where the picker last put the keyboard: its search, or the setup's field or shell.
     keys_in: String,
 }
 
@@ -1112,13 +1032,11 @@ fn picker_mut(state: &mut State) -> Option<&mut Picker> {
     state.window.settings.route_picker.as_mut()
 }
 
-/// Everything the open picker shows, read from the state.
 struct Open<'a> {
     p: &'a Picker,
     value: Route,
     rules: &'a Rules,
     sources: Vec<SourceRow>,
-    /// The source the stored route runs from.
     stored: Source,
     source: Source,
     shown: Shown<'a>,
@@ -1152,9 +1070,6 @@ impl Open<'_> {
         self.found.len() + usize::from(self.typed.is_some())
     }
 
-    /// The column the keyboard stands in: the one it moved to, or the nearest one left of it
-    /// that shows rows, since a source without models and a model without efforts show fewer
-    /// columns.
     fn column(&self) -> Column {
         if self.setup().is_some() {
             return match self.p.column {
@@ -1170,14 +1085,11 @@ impl Open<'_> {
         }
     }
 
-    /// The chat harness whose account's setup the pane shows.
     fn setting_up(&self) -> Option<Harness> {
         (self.setup().is_some() && !self.searching())
             .then(|| harness_at(self.rules, self.source.harness()))
     }
 
-    /// Where the keyboard belongs: in the setup's shell while the setup has it, else in the
-    /// search.
     fn keys_in(&self, state: &State) -> String {
         let provider = self.setting_up().filter(|_| self.column() == Column::Setup);
         match provider
@@ -1195,7 +1107,6 @@ impl Open<'_> {
         self.model.map(|i| &self.shown.rows[i])
     }
 
-    /// The key of the row the keyboard stands on.
     fn active(&self) -> Option<String> {
         if self.searching() {
             return (self.results() > 0).then(|| found_key(self.p.found));
@@ -1290,8 +1201,6 @@ fn read<'a>(state: &'a State, p: &'a Picker, rules: &'a Rules, value: Route) -> 
     }
 }
 
-/// The models of every ready source that `query` names, and the route a typed model id writes
-/// when none does and the highlighted source is a terminal harness that takes one.
 fn search(
     state: &State,
     rules: &Rules,
@@ -1356,13 +1265,10 @@ fn with_open<R>(state: &State, f: impl FnOnce(&Open) -> R) -> Option<R> {
     Some(f(&open))
 }
 
-/// A route chip inside a row: the source, model and effort it runs, opening the picker.
 pub(crate) fn chip(state: &State, t: &Tokens, target: Target, label: &str) -> Option<Control> {
     trigger(state, t, target, label, false).map(|(chip, _)| chip)
 }
 
-/// A route chip in a form, with the tier it recommends when the model is above it. It
-/// discovers its harness's models as it shows.
 pub(crate) fn field_chip(state: &State, t: &Tokens, target: Target, label: &str) -> El {
     let Some((chip, recommended)) = trigger(state, t, target, label, true) else {
         return row();
@@ -1373,7 +1279,6 @@ pub(crate) fn field_chip(state: &State, t: &Tokens, target: Target, label: &str)
         .children(recommended)
 }
 
-/// What a chip reads: the source's mark, and the rest of its line.
 pub(crate) struct ChipWords {
     mark: Option<rune::IconSource>,
     said: ChipSaid,
@@ -1385,8 +1290,6 @@ impl ChipWords {
     }
 }
 
-/// Everything a chip draws but its mark: the source's name, the model, and the effort when it
-/// shows one.
 #[derive(Clone, PartialEq, Hash)]
 pub(crate) struct ChipSaid {
     name: String,
@@ -1412,7 +1315,6 @@ impl ChipSaid {
         said
     }
 
-    /// The model and its effort, as the chip says them after the source's name.
     pub(crate) fn model_and_effort(&self) -> Option<String> {
         let model = self.model.as_ref()?;
         Some(match &self.effort {
@@ -1422,7 +1324,6 @@ impl ChipSaid {
     }
 }
 
-/// The words of the chip of `target`, for a chip drawn without the whole state.
 pub(crate) fn chip_words_of(state: &State, target: &Target) -> Option<ChipWords> {
     let (value, rules) = (target.read)(state, &target.id)?;
     Some(chip_words(state, &value, &rules, &target.id))
@@ -1491,7 +1392,6 @@ fn trigger(
     Some((trigger, recommended))
 }
 
-/// A compact quiet chip drawn from words read before, as a chat's composer draws its own.
 pub(crate) fn compact_chip(said: &ChipWords, target: Target, label: &str, t: &Tokens) -> Control {
     Trigger::new(target.chip_key(), label, chip_content(said, t))
         .look(TriggerLook::Quiet)
@@ -1513,8 +1413,6 @@ fn pressed(target: Target) -> impl Fn(&mut State, &mut Tx) + 'static {
     }
 }
 
-/// A chip's line: `mark Name › model · effort`, or `mark Name · Sign in` in accent for a
-/// provider that needs setup.
 fn chip_content(chip: &ChipWords, t: &Tokens) -> El {
     let said = &chip.said;
     let mut line = Inline::tight().min_w(0.0).items_center();
@@ -1555,8 +1453,6 @@ fn chip_content(chip: &ChipWords, t: &Tokens) -> El {
     line.a11y_hidden()
 }
 
-/// What a route runs: a pill of the harness, the model with
-/// its tier, and the effort when it has one.
 pub(crate) fn badge(state: &State, t: &Tokens, value: &Route) -> El {
     let rules = Rules {
         harnesses: state
@@ -1608,9 +1504,6 @@ pub(crate) fn badge(state: &State, t: &Tokens, value: &Route) -> El {
     )
 }
 
-/// The harnesses whose models the page's chips and the open picker want discovered, and the
-/// providers of their chat harnesses, which the chips name.
-/// `machine` reads the machine's own catalogs, for a page of settings every profile shares.
 pub(crate) fn discover_wanted(
     state: &mut State,
     machine: bool,
@@ -1656,7 +1549,6 @@ pub(crate) fn discover_wanted(
     asked
 }
 
-/// The machine and harness whose models a field chip of `target` discovers.
 pub(crate) fn wanted_at(
     state: &State,
     target: &Target,
@@ -1669,7 +1561,6 @@ pub(crate) fn wanted_at(
     Some((rules.host, rules.machine, h.id.clone(), h.kind()))
 }
 
-/// The harnesses a field chip of `target` discovers.
 pub(crate) fn wanted(state: &State, target: &Target) -> Option<(String, bool)> {
     let (value, rules) = (target.read)(state, &target.id)?;
     let h = rules.harnesses.iter().find(|h| h.id == value.harness)?;
@@ -1684,8 +1575,6 @@ pub(super) fn toggle(state: &mut State, target: Target, opener: String, tx: &mut
     open(state, target, (None, Some(opener)), tx);
 }
 
-/// Opens the picker of `target`, on the harness `harness` when given; closing it gives the
-/// keyboard to `opener`, else to what holds it now.
 pub(super) fn open(
     state: &mut State,
     target: Target,
@@ -1731,9 +1620,6 @@ pub(super) fn open(
     super::invalidate(state);
 }
 
-/// Asks each harness the open picker lists for its models again, so the row checked as its
-/// default follows a change made outside attn, and each chat harness for its account once. The
-/// catalog on hand shows until the answer lands.
 fn refresh_catalogs(state: &mut State, tx: &mut Tx) {
     let Some((_, rules)) = picker(state).and_then(|p| (p.target.read)(state, &p.target.id)) else {
         return;
@@ -1770,12 +1656,10 @@ pub(super) fn open_effort(state: &mut State, target: Target, opener: String, tx:
     }
 }
 
-/// Closes the picker; the keyboard goes back to what opened it.
 pub(crate) fn close(state: &mut State, _: &mut Tx) {
     state.window.settings.route_picker = None;
 }
 
-/// Closes a picker whose layer another has replaced.
 pub(super) fn follow_layer(state: &mut State, tx: &mut Tx) {
     if picker(state).is_some_and(|p| p.layer != state.window.layer) {
         close(state, tx);
@@ -1792,8 +1676,6 @@ fn write(state: &mut State, route: Route, tx: &mut Tx) {
     }
 }
 
-/// Takes the setup of `source`'s account into the pane and its next step: signing in, or
-/// downloading its program.
 fn set_up(state: &mut State, source: &Source, tx: &mut Tx) {
     let Some(p) = picker_mut(state) else { return };
     p.source = Some(source.clone());
@@ -1805,7 +1687,6 @@ fn set_up(state: &mut State, source: &Source, tx: &mut Tx) {
     crate::accounts::act(state, harness_at(&rules, source.harness()), tx);
 }
 
-/// Leaves the setup for the sources, stopping what it runs.
 fn leave_setup(state: &mut State, tx: &mut Tx) {
     if let Some(provider) = with_open(state, |o| o.setting_up()).flatten() {
         crate::accounts::stop(state, &provider, tx);
@@ -1815,7 +1696,6 @@ fn leave_setup(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// What Return does where the keyboard stands.
 enum Act {
     Write(Route),
     Enter(Source),
@@ -1890,7 +1770,6 @@ fn enter(state: &mut State, source: Source) {
     }
 }
 
-/// Moves the highlight to `source`, from any column.
 fn browse(state: &mut State, source: Source) {
     if let Some(p) = picker_mut(state) {
         p.source = Some(source);
@@ -1899,9 +1778,6 @@ fn browse(state: &mut State, source: Source) {
     }
 }
 
-/// The search's keys: arrows move in and between the columns, Return picks or acts, Command
-/// with Up or Down changes the source from any column, and Escape clears the search, then
-/// closes.
 fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
     let Some((step, column)) = with_open(state, |o| (keyed(o, key), o.column())) else {
         return false;
@@ -2044,7 +1920,6 @@ const EFFORTS_WIDTH: f32 = 148.0;
 /// The columns' height, as the prototype draws it: eight rows before a column scrolls.
 const COLUMNS_TALL: f32 = 302.0;
 
-/// The picker over the page, when one is open.
 pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El>) {
     let Some(p) = picker(state) else { return };
     let Some((value, rules)) = (p.target.read)(state, &p.target.id) else {
@@ -2130,9 +2005,6 @@ fn stand_over_chip_unless_whole(state: &mut State, whole: bool) {
     }
 }
 
-/// Puts the keyboard back in the search of a picker that has just moved over the window, and
-/// where the setup wants it once that changes: in its shell or field while the setup holds it,
-/// back in the search once the setup is done.
 pub(super) fn follow_move(state: &mut State, tx: &mut Tx) {
     if let Some(p) = picker(state)
         && (p.target.read)(state, &p.target.id).is_none()
@@ -2198,8 +2070,6 @@ fn columns(state: &State, o: &Open, scale: f32, t: &Tokens) -> El {
     line
 }
 
-/// Under the models of a chat harness that never says whether it is signed in, its sign-in, which
-/// shows its setup in their place while it runs.
 fn unconfirmed_sign_in(state: &State, o: &Open, t: &Tokens) -> Option<El> {
     let Source::Harness(id) = &o.source else {
         return None;
@@ -2257,8 +2127,6 @@ fn heading(label: &str, t: &Tokens) -> El {
     )
 }
 
-/// One option of a column: on the keyboard's cursor where it stands, lit where its column's
-/// highlight rests, and checked when it is the stored value.
 fn option(key: String, name: &str, here: bool, lit: bool, chosen: bool, t: &Tokens) -> ListRow {
     let row = ListRow::new(key, name.to_owned())
         .role("option")
@@ -2469,8 +2337,6 @@ fn found_rows(o: &Open, t: &Tokens) -> Vec<El> {
     rows
 }
 
-/// The setup of `provider` in place of its models and efforts, and for a route that can fall back
-/// to its harness's default, the button that writes the default instead.
 fn setup_pane(state: &State, o: &Open, provider: &Harness, scale: f32, t: &Tokens) -> El {
     let place = crate::setup::Place {
         key: SETUP,
@@ -2505,14 +2371,12 @@ fn setup_pane(state: &State, o: &Open, provider: &Harness, scale: f32, t: &Token
         )
 }
 
-/// The setup shown in the open picker's pane, by its key, with its chat harness.
 pub(crate) fn setup_shown(state: &State) -> Option<(String, Harness)> {
     with_open(state, |o| o.setting_up())
         .flatten()
         .map(|provider| (SETUP.to_owned(), provider))
 }
 
-/// The chat harness whose setup the picker shows while it picks a route other than a chat's.
 pub(crate) fn setup_outside_chat(state: &State) -> Option<Harness> {
     let p = picker(state)?;
     if crate::chat::session_of_target(&p.target.id).is_some() {
@@ -2521,8 +2385,6 @@ pub(crate) fn setup_outside_chat(state: &State) -> Option<Harness> {
     with_open(state, |o| o.setting_up()).flatten()
 }
 
-/// The Settings chord takes the keyboard back from the shell of `owner` to the picker's
-/// sources, while the picker's setup draws it.
 pub(crate) fn take_back_from_shell(state: &mut State, owner: &Owner, tx: &mut Tx) -> bool {
     let shows = setup_shown(state).is_some_and(|(_, provider)| provider.shell() == *owner);
     if let Some(p) = picker_mut(state).filter(|_| shows) {
@@ -2533,8 +2395,6 @@ pub(crate) fn take_back_from_shell(state: &mut State, owner: &Owner, tx: &mut Tx
     shows
 }
 
-/// A key in the setup's sign-in shell: the picker keeps Left, which leaves the setup, Escape,
-/// and Command with Up or Down; every other key is the shell's.
 pub(crate) fn shell_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(keys) = state.window.shells.holding().cloned() else {
         return false;

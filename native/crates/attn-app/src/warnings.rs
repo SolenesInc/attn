@@ -1,7 +1,3 @@
-//! The daemon's warnings about its own start, such as terminals it could not recover: the
-//! handshake brings them, the window shows them in a banner until dismissed, and the daemon
-//! forgets them at once, so the next connection does not bring them again.
-
 use std::sync::Arc;
 
 use attn_protocol::{ClearWarningsMessage, DaemonWarning};
@@ -11,14 +7,11 @@ use rune::{Cx, El, Tx};
 
 use crate::State;
 
-/// The warnings the window shows: those the last handshake brought, until dismissed.
 #[derive(Clone, Default)]
 pub(crate) struct Warnings {
     shown: Arc<Vec<DaemonWarning>>,
 }
 
-/// A handshake completed: the main window shows what it brought and tells the daemon they were
-/// seen. A tile window shows no banner, so it acknowledges nothing.
 pub(crate) fn connected(state: &mut State) {
     if state.window.tile.is_some() {
         return;
@@ -34,7 +27,6 @@ pub(crate) fn banner(state: &State, t: &Tokens, cx: &Cx<State>) -> Option<El> {
     Some(banner.build(t, cx))
 }
 
-/// The message the banner shows: the warnings the last handshake brought.
 pub(crate) fn identity(state: &State) -> Option<String> {
     let warnings = &state.window.warnings.shown;
     (!warnings.is_empty()).then(|| format!("{:p}", Arc::as_ptr(warnings)))
@@ -89,8 +81,6 @@ enum Piece<'a> {
     Link(&'a str),
 }
 
-/// A warning's words and the bare web addresses among them, in order. An address ends at a
-/// space, and punctuation that closes a sentence after it stays with the words.
 fn pieces(text: &str) -> Vec<Piece<'_>> {
     let mut pieces = Vec::new();
     let mut rest = text;
@@ -119,7 +109,6 @@ fn words<'a>(pieces: &mut Vec<Piece<'a>>, said: &'a str) {
     }
 }
 
-/// An address as the banner shows it: its host, with `/…` when it goes deeper.
 fn shown(url: &str) -> String {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     match rest.split_once('/') {

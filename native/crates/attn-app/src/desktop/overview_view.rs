@@ -1,6 +1,3 @@
-//! The overview as it draws: the row in miniature, the strips around it and a line per tile that
-//! needs the user and has a question.
-
 use attn_client::Desktop;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Miniature, Overview as Block, ShelfMember};
@@ -10,20 +7,16 @@ use super::layout::{self, Column, Leaf, LeafKind, Node, Rows};
 use super::overview::{self, Overview, Spot};
 use crate::State;
 
-/// Where the overview puts the shown row, in points from the layer's top left corner.
 struct Arrangement {
     columns: Vec<Column>,
     on_screen: std::ops::Range<usize>,
-    /// The points a column is drawn from.
     slot: (f32, f32),
     rows: Rows,
-    /// The row's room.
     area: [f32; 4],
     above: List,
     below: List,
 }
 
-/// Where a list beside the row stands, `shown` points of its `height` tall.
 #[derive(Clone, Copy)]
 struct List {
     y: f32,
@@ -52,14 +45,11 @@ fn strips<'s>(
     (above, below)
 }
 
-/// How much of two lists of these heights shows in `room`: each its half, and what the other
-/// leaves of its own.
 fn shares(above: f32, below: f32, room: f32) -> (f32, f32) {
     let above = above.min((room / 2.0).max(room - below));
     (above, below.min(room - above))
 }
 
-/// The gap a block of `height` takes with the room before the next one; none when empty.
 fn with_gap(height: f32) -> f32 {
     if height > 0.0 {
         height + Block::GAP
@@ -146,7 +136,6 @@ fn asking(state: &State, desktop: &Desktop) -> Vec<Asking> {
         .collect()
 }
 
-/// The terminals the open overview shows and the scale it draws them at.
 pub(crate) fn miniatures(state: &State) -> Option<(Vec<String>, f32)> {
     let overview = overview::open(state)?;
     let desktop = overview::desktop_of(state, &overview.at().desktop)?;
@@ -306,8 +295,6 @@ fn row(
     (columns, bars)
 }
 
-/// What a miniature shows under its label: a terminal's screen, the document or seed of the
-/// current desktop, or a card.
 fn picture(
     state: &State,
     desktop: &Desktop,

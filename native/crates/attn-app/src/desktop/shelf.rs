@@ -1,7 +1,3 @@
-//! The shelf: an entry per column of a desktop's row, in the title bar, with a frame behind the
-//! columns on screen and a count for the ones folded away at either end. The row is the current
-//! desktop's, or while the overview is open, that of the desktop it shows.
-
 use attn_client::Desktop;
 use attn_protocol::{
     DesktopMoveLeafMessage, DesktopSetNarrowestColsMessage, DesktopSetWantedColsMessage,
@@ -45,7 +41,6 @@ const FLASH_FADE: &[rune::Beat] = &[
         .easing(rune::Easing::EASE_OUT),
 ];
 
-/// An entry flashing for a moment because its tile arrived on the shelf or went off screen.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Flash {
     pub desktop: String,
@@ -53,30 +48,22 @@ pub(crate) struct Flash {
     pub until: f64,
 }
 
-/// Where a desktop's screen started before a document arrived, and the column it started at
-/// once the document showed: while the screen has not moved since, the document leaving the
-/// row puts the screen back.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Return {
     first_column: layout::FirstColumn,
     shown_at: String,
 }
 
-/// The width label fewer and more tiles show for a moment.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct WidthLabel {
     pub cleared: usize,
     pub until: f64,
 }
 
-/// One column of the row as its entry shows it.
 struct Entry {
-    /// The column's first leaf, which names the entry.
     key: String,
-    /// The leaf the entry goes to: the one this window used last.
     go: String,
     label: String,
-    /// A tile in the column just arrived on the shelf: when its flash ends, as `f64` bits.
     arrival: Option<u64>,
     leaves: Vec<String>,
 }
@@ -146,7 +133,6 @@ pub(super) fn member(
     }
 }
 
-/// A tile's name on the shelf, as its header gives it.
 pub(crate) fn title(
     desktop: &Desktop,
     facts: &attn_client::Facts,
@@ -232,26 +218,18 @@ fn entry(
     (entry, ShelfEntry::new(members, shown, place, asking))
 }
 
-/// A desktop's shelf as this window lays it out: an entry per column of its row, and the entries
-/// the title bar has no room for in the counts.
 pub(crate) struct Shelf {
     pub desktop: String,
-    /// The overview shows this desktop over the current one.
     previewed: bool,
     row: ShelfRow<Entry>,
 }
 
-/// A place on the shelf a tile can be dropped beside: an entry by either half, or a count for its
-/// end of the row.
 pub(crate) struct Anchor {
     pub element: String,
     pub column: String,
     pub edge: Option<Edge>,
 }
 
-/// The desktop of the shelf with its row's plan, when the shelf shows: it has more than one tile,
-/// the window shows the desktop, and the active tile is not in focus mode. An open overview's
-/// shelf is of the desktop the overview shows.
 fn shelved(state: &State) -> Option<(&Desktop, Node, layout::RowPlan)> {
     if state.window.view != crate::shell::View::Desktop {
         return None;
@@ -273,8 +251,6 @@ fn shelved(state: &State) -> Option<(&Desktop, Node, layout::RowPlan)> {
     (tiles > 1).then_some((desktop, tree, plan))
 }
 
-/// The shelf's desktop and how many columns stand before its screen, on it and after it while the
-/// shelf shows: what changes the room the shelf takes in the title bar.
 pub(crate) fn columns(state: &State) -> Option<(String, [usize; 3])> {
     let (desktop, _, p) = shelved(state)?;
     let columns = [p.before.len(), p.screen.len(), p.after.len()];
@@ -282,8 +258,6 @@ pub(crate) fn columns(state: &State) -> Option<(String, [usize; 3])> {
 }
 
 impl Shelf {
-    /// The shelf of the current desktop, or of the one an open overview shows. None when that
-    /// desktop has one tile, the window shows Home, or the active tile is in focus mode.
     pub(crate) fn of(state: &State) -> Option<Shelf> {
         let (desktop, tree, plan) = shelved(state)?;
         let facts = &state.facts;
@@ -328,14 +302,12 @@ impl Shelf {
         })
     }
 
-    /// Whether `leaf` is off screen, by its entry or in a count.
     pub(crate) fn holds(&self, leaf: &str) -> bool {
         (self.row.before.iter())
             .chain(&self.row.after)
             .any(|c| c.of.leaves.iter().any(|l| l == leaf))
     }
 
-    /// What dragging the entry of `column` picks up.
     pub(crate) fn entry_source(&self, column: &str) -> Option<Source> {
         let entry = (self.row.before.iter())
             .chain(&self.row.after)
@@ -348,7 +320,6 @@ impl Shelf {
         })
     }
 
-    /// Where a dragged tile can land on the shelf, in the order the shelf shows them.
     pub(crate) fn anchors(&self) -> Vec<Anchor> {
         let entry = |e: &Laid| Anchor {
             element: entry_key(&e.of.key),
@@ -442,9 +413,6 @@ fn view(state: &State, shelf: Option<Shelf>, t: &Tokens) -> Option<El> {
     )
 }
 
-/// The pointer moved over the shelf: moving onto its frame with no button held shows the width
-/// control, which a frame that comes under a still pointer, or a release where the pointer
-/// stopped, does not; moving off the frame hides it.
 fn pointer_moved(state: &mut State, p: rune::PointerEvent, tx: &mut Tx) {
     let at = (p.window_x, p.window_y);
     let over_frame = state
@@ -463,7 +431,6 @@ fn pointer_moved(state: &mut State, p: rune::PointerEvent, tx: &mut Tx) {
     hover.frame = frame;
 }
 
-/// The shelf's row, which runs its entries' drags.
 fn owner() -> El {
     super::view::moves_with_the_row(blocks::Shelf::row("shelf")).on_drag(
         |state: &mut State, d: &mut Drag, tx: &mut Tx| {
@@ -472,7 +439,6 @@ fn owner() -> El {
     )
 }
 
-/// Whether a drag `owner` runs is in flight, so `owner` stays on screen with nothing in it.
 fn holding(state: &State, owner: Owner) -> bool {
     state
         .window
@@ -482,7 +448,6 @@ fn holding(state: &State, owner: Owner) -> bool {
         .is_some_and(|d| d.owner == owner)
 }
 
-/// Keeps where a shelf element is in the window, for drops.
 fn record(state: &mut State, key: &str, rect: [f32; 4], tx: &mut Tx) {
     let rects = &mut state.window.desk.rects;
     if rects.get(key) == Some(&rect) {
@@ -492,8 +457,6 @@ fn record(state: &mut State, key: &str, rect: [f32; 4], tx: &mut Tx) {
     rects.insert(key.to_owned(), rect);
 }
 
-/// The title bar's middle, which the shelf sits in and measures for its entries. It keeps room
-/// for the entries on screen and the counts, so what follows it moves aside.
 pub(crate) fn slot(state: &State, t: &Tokens) -> El {
     let shelf = Shelf::of(state);
     row()
@@ -536,7 +499,6 @@ fn drawn(entry: &Laid, t: &Tokens) -> El {
         .children(flash)
 }
 
-/// The entry of a column on screen, which shows its tile.
 fn on_screen(entry: &Laid, desktop: &str, t: &Tokens) -> El {
     let (desktop, leaf) = (desktop.to_owned(), entry.of.go.clone());
     drawn(entry, t).on_press_tx(move |state: &mut State, tx: &mut Tx| {
@@ -544,13 +506,10 @@ fn on_screen(entry: &Laid, desktop: &str, t: &Tokens) -> El {
     })
 }
 
-/// The current entry, which opens the overview and closes an open one.
 fn current(entry: &Laid, t: &Tokens) -> El {
     drawn(entry, t).on_press_tx(super::overview::toggle)
 }
 
-/// The entry of a column off screen. The pointer resting on it peeks at the tile it goes to, or
-/// at the one whose dot it rests on, unless its desktop is previewed.
 fn off_screen(entry: &Laid, desktop: &str, previewed: bool, drop: Option<Edge>, t: &Tokens) -> El {
     let recorded = entry_key(&entry.of.key);
     let drawn = drawn(entry, t).on_layout_tx(move |state: &mut State, rect, tx: &mut Tx| {
@@ -567,8 +526,6 @@ fn off_screen(entry: &Laid, desktop: &str, previewed: bool, drop: Option<Edge>, 
     drop_bar(drawn, drop, t)
 }
 
-/// `el` peeking at `entry`'s column while the pointer rests on it: at the tile `pointed` finds under
-/// the pointer, else at the one the entry goes to.
 fn peeks(
     el: El,
     entry: &Laid,
@@ -595,15 +552,12 @@ fn peeks(
     })
 }
 
-/// The accent ring an entry shows while its tile's arrival flashes, held and then fading; keyed
-/// by when the flash ends, so a new flash plays from the start.
 fn flash_ring(entry_key: &str, until: u64, t: &Tokens) -> El {
     blocks::Shelf::flash(format!("{entry_key}.flash.{until}"), t)
         .transition(rune::Transition::none())
         .sequence(rune::Sequence::new(FLASH_FADE))
 }
 
-/// The accent bar on the side of an entry or count a dragged tile would land on.
 fn drop_bar(el: El, drop: Option<Edge>, t: &Tokens) -> El {
     match drop {
         None => el,
@@ -612,7 +566,6 @@ fn drop_bar(el: El, drop: Option<Edge>, t: &Tokens) -> El {
     }
 }
 
-/// A count, which opens the overview.
 fn count(count: &ShelfCount, drop: Option<Edge>, t: &Tokens) -> El {
     let side = count.side;
     let key = count_key(side);
@@ -626,9 +579,6 @@ fn count(count: &ShelfCount, drop: Option<Edge>, t: &Tokens) -> El {
     drop_bar(count, drop, t)
 }
 
-/// Where the pointer moved to, with no button held, that shows the width control: over the
-/// shelf's frame, where a frame that comes under a still pointer does not count, or over the
-/// control.
 #[derive(Default)]
 pub(crate) struct WidthControlHover {
     pub(crate) frame: bool,
@@ -636,9 +586,6 @@ pub(crate) struct WidthControlHover {
     pointer: Option<(f32, f32)>,
 }
 
-/// The width control: under the shelf's frame while the pointer is over the frame or over it,
-/// drawn over the tiles so the entries never move. Under a frame that leads the shelf it starts
-/// at the frame's left edge.
 pub(crate) fn width_control_layer(state: &State, t: &Tokens) -> Option<El> {
     let hover = &state.window.desk.width_control;
     if !(hover.frame || hover.control) {
@@ -680,7 +627,6 @@ pub(crate) fn width_control_layer(state: &State, t: &Tokens) -> Option<El> {
     )
 }
 
-/// `content` on a small card raised over the tiles, keyed `key`.
 fn raised(key: &str, content: El, t: &Tokens) -> El {
     attn_ui::Frame::menu(t).draw(Card::new(key).push(content).build(t))
 }
@@ -720,8 +666,6 @@ fn width_control(shown: usize, cols: u32, t: &Tokens) -> El {
         ))
 }
 
-/// The label fewer and more tiles show: how many tiles fit, how wide each is at least, and
-/// the counts the steps reach.
 pub(crate) fn width_label(state: &State, t: &Tokens) -> Option<El> {
     let desk = &state.window.desk;
     let label = desk.width_label.as_ref()?;
@@ -778,9 +722,6 @@ pub(crate) fn width_label(state: &State, t: &Tokens) -> Option<El> {
     )
 }
 
-/// Moves `leaf` beside `anchor` on `target`, leaving out what the daemon takes as given: no
-/// share, a single leaf rather than its column, and the moved leaf becoming active. A refusal
-/// is named as the failure to do `what`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn send_move(
     state: &mut State,
@@ -807,7 +748,6 @@ pub(crate) fn send_move(
     );
 }
 
-/// [`send_move`], running `then` once the daemon answers, told whether it made the move.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn send_move_then(
     state: &mut State,
@@ -844,8 +784,6 @@ pub(crate) fn send_move_then(
     );
 }
 
-/// The daemon refused to move `leaf`: the row shows what it showed before, and the keyboard
-/// goes back to the active tile when it went ahead to `leaf`, which never arrived.
 fn refused_move(
     state: &mut State,
     desktop: &str,
@@ -875,8 +813,6 @@ fn refused_move(
     state.window.notify(text, tx);
 }
 
-/// Gives the keyboard back to `desktop`'s active tile when `leaf` holds it without being
-/// active, dropping what was typed for `leaf`'s terminal; whether anything was dropped.
 fn take_back_keyboard(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) -> bool {
     let holds = state
         .window
@@ -923,7 +859,6 @@ fn move_leaf(
     );
 }
 
-/// Forgets every width dragged on `desktop`, or says there is none.
 pub(crate) fn clear_dragged_widths(state: &mut State, desktop: &str, tx: &mut Tx) {
     let leaves: Vec<String> = state
         .facts
@@ -979,7 +914,6 @@ pub(crate) fn clear_widths(state: &mut State, desktop: &str, leaves: &[String], 
         .extend(leaves.iter().map(|leaf| (leaf.clone(), 0)));
 }
 
-/// Carries the active tile's column one place along the row.
 pub(crate) fn carry(state: &mut State, step: i32, tx: &mut Tx) {
     let Some(r) = active_row(state) else {
         return;
@@ -1012,8 +946,6 @@ pub(crate) fn carry(state: &mut State, step: i32, tx: &mut Tx) {
     );
 }
 
-/// The current desktop's row as the moves between its columns see it: every column but those
-/// held on the shelf, and the one the active tile is in.
 pub(crate) struct ActiveRow {
     pub desktop: String,
     pub active: String,
@@ -1042,8 +974,6 @@ pub(crate) fn active_row(state: &State) -> Option<ActiveRow> {
     })
 }
 
-/// Keeps the screen starting at the active tile's column when that column, first on screen,
-/// will begin with `first`.
 pub(crate) fn follow_screen_start(state: &mut State, r: &ActiveRow, first: &str) {
     let row = state.window.desk.row_mut(&r.desktop);
     if let Some(start) = &mut row.first_column
@@ -1053,7 +983,6 @@ pub(crate) fn follow_screen_start(state: &mut State, r: &ActiveRow, first: &str)
     }
 }
 
-/// Sends the active tile off screen to the shelf, showing the tile that takes its place.
 pub(crate) fn send_to_shelf(state: &mut State, tx: &mut Tx) {
     let facts = &state.facts;
     let desk = &state.window.desk;
@@ -1125,8 +1054,6 @@ pub(crate) fn send_to_shelf(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Fewer, wider tiles or more, narrower ones: the next narrowest width that changes how many
-/// tiles fit, forgetting dragged widths when only they keep more off screen.
 pub(crate) fn step_width(state: &mut State, fewer: bool, tx: &mut Tx) {
     if super::shown_alone(state).is_some() {
         return;
@@ -1158,7 +1085,6 @@ pub(crate) fn step_width(state: &mut State, fewer: bool, tx: &mut Tx) {
     show_width_label(state, clear.len(), tx);
 }
 
-/// The desktop follows the home's narrowest width again.
 pub(crate) fn use_default_width(state: &mut State, desktop: &str, tx: &mut Tx) {
     set_narrowest_cols(state, desktop, 0, tx);
     show_width_label(state, 0, tx);
@@ -1190,9 +1116,6 @@ fn show_width_label(state: &mut State, cleared: usize, tx: &mut Tx) {
     tx.wake_at(until);
 }
 
-/// After the daemon's row changes: a brought column that landed sets where the screen starts
-/// so its anchor keeps its place, forgetting dragged widths that keep the two apart, and
-/// every other row keeps the start its screen settled on.
 pub(crate) fn settle(state: &mut State, tx: &mut Tx) {
     let ids: Vec<String> = state.facts.desktops.iter().map(|d| d.id.clone()).collect();
     for id in ids {
@@ -1378,7 +1301,6 @@ fn set_return(
     ));
 }
 
-/// Flashes the entries of `leaves` on desktop `desktop` for a moment.
 fn flash_leaves(state: &mut State, desktop: &str, leaves: Vec<String>, tx: &mut Tx) {
     if leaves.is_empty() {
         return;
@@ -1394,10 +1316,6 @@ fn flash_leaves(state: &mut State, desktop: &str, leaves: Vec<String>, tx: &mut 
     tx.wake_at(until);
 }
 
-/// What a row's screen start settles on: it settles again only when the active tile, the
-/// order of the row's leaves or a tile's show requests change, so a width or window change
-/// leaves it where it was. `screen` is the leaves the screen showed then, empty on a desktop
-/// this window never showed.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Settled {
     active: String,
@@ -1413,7 +1331,6 @@ impl Settled {
             && self.show_requests == other.show_requests
     }
 
-    /// The leaves new to the row in `now`, and the tiles off `screen` asked to show again.
     fn arrivals(&self, now: &Settled, screen: &[Column]) -> Vec<String> {
         let asked = |at: usize, leaf: &str| {
             let before = self
@@ -1432,8 +1349,6 @@ impl Settled {
     }
 }
 
-/// A column brought beside the active tile, and the row and active tile as they were when the
-/// window asked for it: once either changes without the column landing, the bring is over.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct PendingDrop {
     pub drop: ShelfDrop,
@@ -1445,8 +1360,6 @@ fn dropped_beside(row: &[Column], active: &str, drop: &ShelfDrop) -> bool {
     active == drop.leaf && beside(row, drop)
 }
 
-/// The moved leaf sits in the column on the drop's side of its anchor, alone there unless it
-/// brought its whole column.
 pub(crate) fn beside(row: &[Column], drop: &ShelfDrop) -> bool {
     let Some(at) = layout::column_index(row, &drop.anchor) else {
         return false;
@@ -1459,7 +1372,6 @@ pub(crate) fn beside(row: &[Column], drop: &ShelfDrop) -> bool {
 }
 
 impl Desk {
-    /// The input the row's layout reads for `desktop`, once the tile area is laid out.
     pub(crate) fn row_input<'a>(
         &self,
         facts: &attn_client::Facts,

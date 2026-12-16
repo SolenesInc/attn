@@ -1,7 +1,3 @@
-//! Marking a document a tile shows: a selection let go over the document brings a toolbar that
-//! strikes the passage, labels it or opens a box to comment on it; marks paint over their
-//! passages, and a press on one picks it.
-
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
@@ -32,44 +28,32 @@ const EDGE: f32 = 16.0;
 /// How long a mark brought into view glows.
 const FOCUS_SECONDS: f64 = 2.0;
 
-/// A passage selected and let go, which the toolbar acts on.
 #[derive(Clone, Debug)]
 pub(crate) struct Pending {
     anchor: MarkdownAnnotationAnchor,
     source: Vec<Range<usize>>,
 }
 
-/// The box a comment, or a note on the whole document, is written in.
 pub(crate) struct Composer {
-    /// The passage it comments on; none for a note on the whole document.
     pub(crate) about: Option<Pending>,
     pub(crate) text: TextEdit,
 }
 
-/// What one document tile shows of its marks beyond the marks themselves.
 #[derive(Default)]
 pub(crate) struct Reading {
     pub(crate) uri: String,
     pub(crate) pending: Option<Pending>,
     pub(crate) picking: bool,
     pub(crate) composer: Option<Composer>,
-    /// The mark last pressed.
     pub(crate) selected: Option<String>,
-    /// A mark brought into view, glowing until then.
     pub(crate) focus: Option<(String, f64)>,
-    /// The session picked in the header, until the desktop binds the tile to it.
     pub(crate) picked: Option<String>,
     pub(crate) sent: Option<super::drafts::Sent>,
-    /// The header's session list, or the review notes, is open.
     pub(crate) menu: bool,
     pub(crate) notes: bool,
-    /// "Clear all" waits for its confirmation until then.
     pub(crate) clearing: Option<f64>,
 }
 
-/// What people did to a document: the `<details>` blocks they opened or closed, by the source
-/// byte each block's tag starts at, and the code block that says it was just copied. The whole points
-/// its view last laid out across, once it has, and the ids attn knows.
 #[derive(Clone, Default, PartialEq, Hash)]
 pub(crate) struct Kept {
     pub(crate) folds: BTreeMap<usize, bool>,
@@ -78,8 +62,6 @@ pub(crate) struct Kept {
     pub(crate) ids: crate::terminal::Known,
 }
 
-/// Whose pictures a reading shows: those of document tile `Tile`'s documents, of the asks
-/// panel's document, of a seed's body, or of an ask's parts.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Shows {
     Tile(String),
@@ -91,33 +73,21 @@ pub(crate) enum Shows {
 /// How long a copied code block says "Copied!".
 const COPIED_SECONDS: f64 = 2.0;
 
-/// Each document tile's reading, by tile, and the comments written and not yet saved, by the
-/// passage they are about.
 #[derive(Default)]
 pub struct Readings {
     pub(crate) tiles: HashMap<String, Reading>,
     unsaved: HashMap<String, String>,
-    /// What a comment box that closed under an edit edits.
     closed: TextEdit,
-    /// Which `<details>` blocks people opened or closed, by the scroll view their document
-    /// reads in and the source byte each block's tag starts at.
     folds: HashMap<String, BTreeMap<usize, bool>>,
-    /// The code block last copied, by the scroll view its document reads in and its place among
-    /// the fences, until it stops saying so.
     copied: Option<(String, usize, f64)>,
-    /// Each review tile's reading.
     pub(crate) reviews: crate::review::Reviews,
-    /// Each document's find bar, by the scroll view the document reads in.
     pub(crate) finds: HashMap<String, super::find::Finding>,
     widths: HashMap<String, (u32, Shows)>,
-    /// The ids every reading links.
     pub(crate) ids: crate::terminal::Known,
-    /// Moves with every change, so views that show them build again.
     pub(crate) revision: u64,
 }
 
 impl Readings {
-    /// What people did to the document `view` scrolls.
     pub(crate) fn kept(&self, view: &str) -> Kept {
         Kept {
             folds: self.folds.get(view).cloned().unwrap_or_default(),
@@ -127,12 +97,10 @@ impl Readings {
         }
     }
 
-    /// Persisted `<details>` open/closed states for `view`, borrowed without cloning.
     pub(crate) fn folds(&self, view: &str) -> Option<&BTreeMap<usize, bool>> {
         self.folds.get(view)
     }
 
-    /// The code block of the document `view` scrolls that says it was just copied.
     pub(crate) fn copied_in(&self, view: &str) -> Option<usize> {
         self.copied
             .as_ref()
@@ -140,12 +108,10 @@ impl Readings {
             .map(|(_, index, _)| *index)
     }
 
-    /// The points the reading `view` names last laid out across, once it has.
     pub(crate) fn width(&self, view: &str) -> Option<u32> {
         self.widths.get(view).map(|(width, _)| *width)
     }
 
-    /// The widest a reading that shows `shows` lays out, in points, once one has.
     pub(crate) fn widest(&self, shows: &Shows) -> Option<f32> {
         (self.widths.values())
             .filter(|(_, of)| of == shows)
@@ -154,8 +120,6 @@ impl Readings {
             .map(|w| w as f32)
     }
 
-    /// The document `view` scrolls, which shows the pictures of `shows`, laid out `width`
-    /// points across.
     pub(crate) fn measured(&mut self, view: &str, shows: &Shows, width: f32, tx: &mut Tx) {
         let width = width.round() as u32;
         if self
@@ -170,7 +134,6 @@ impl Readings {
         self.revision += 1;
     }
 
-    /// Code block `index` of the document `view` scrolls was copied: it says so a while.
     pub(crate) fn copied(&mut self, view: &str, index: usize, tx: &mut Tx) {
         let until = tx.clock() + COPIED_SECONDS;
         tx.wake_at(until);
@@ -192,8 +155,6 @@ impl Readings {
     }
 }
 
-/// The tile on screen whose toolbar or comment box is open. A box stays with its tile while
-/// the tile is off screen, and shows again with it.
 fn open(state: &State) -> Option<String> {
     let mut open = state
         .readings
@@ -207,12 +168,10 @@ fn open(state: &State) -> Option<String> {
         .map(|(tile, _)| tile.clone())
 }
 
-/// The reader's key in tile `tile`, under which every piece of a selection in it sits.
 pub(crate) fn root_key(tile: &str) -> String {
     format!("tile.{tile}.document.md")
 }
 
-/// The key of the reader in tile `tile` of the document's part from source byte `start` on.
 pub(crate) fn part_key(tile: &str, start: usize) -> String {
     format!("{}.{start}", root_key(tile))
 }
@@ -243,8 +202,6 @@ pub(crate) fn mark_wash(glowing: bool, deletion: bool, t: &Tokens) -> rune::Colo
     }
 }
 
-/// What tile `tile` paints over its document: each placed mark, the passage the toolbar acts
-/// on, and the glow of a mark brought into view. Marks press by their keys.
 pub(crate) fn highlights(
     state_marks: Option<&super::drafts::Draft>,
     reading: Option<&Reading>,
@@ -285,9 +242,6 @@ pub(crate) fn highlights(
     out
 }
 
-/// A selection in tile `tile`'s document changed: let go over a passage, the toolbar opens on
-/// it; gone, the toolbar closes. With `part`, the reader draws only the document's source from
-/// byte `part.0` on, which is `part.1`.
 pub(crate) fn selection_changed(
     state: &mut State,
     tile: &str,
@@ -328,7 +282,6 @@ pub(crate) fn selection_changed(
     tx.wake_at(tx.clock());
 }
 
-/// A mark in tile `tile` was pressed: it is the one picked.
 pub(crate) fn mark_pressed(state: &mut State, tile: &str, key_pressed: &str) {
     let prefix = mark_key(tile, "");
     let Some(id) = key_pressed.strip_prefix(&prefix) else {
@@ -339,7 +292,6 @@ pub(crate) fn mark_pressed(state: &mut State, tile: &str, key_pressed: &str) {
     state.readings.revision += 1;
 }
 
-/// Closes tile `tile`'s toolbar, letting go of the selection.
 fn close_toolbar(state: &mut State, tile: &str, tx: &mut Tx) {
     if let Some(reading) = state.readings.get_mut(tile) {
         reading.pending = None;
@@ -348,7 +300,6 @@ fn close_toolbar(state: &mut State, tile: &str, tx: &mut Tx) {
     tx.clear_text_selection();
 }
 
-/// Marks the toolbar's passage in tile `tile` as saying `saying`, and closes the toolbar.
 fn mark(state: &mut State, tile: &str, saying: Saying, tx: &mut Tx) {
     let Some(reading) = state.readings.tiles.get(tile) else {
         return;
@@ -381,8 +332,6 @@ fn label(state: &mut State, tile: &str, label: &'static str, tx: &mut Tx) {
     mark(state, tile, Saying::Label(label), tx);
 }
 
-/// Opens the comment box in tile `tile`: on the toolbar's passage, or on the whole document
-/// when there is none, holding what was written there before and then `typed`.
 pub(crate) fn compose(state: &mut State, tile: &str, overall: bool, typed: &str, tx: &mut Tx) {
     let Some(reading) = state.readings.tiles.get_mut(tile) else {
         return;
@@ -406,15 +355,12 @@ pub(crate) fn compose(state: &mut State, tile: &str, overall: bool, typed: &str,
     tx.focus(key(tile, "composer.field"), false);
 }
 
-/// Opens tile `tile`'s comment box on the whole document.
 pub(crate) fn compose_overall(state: &mut State, tile: &str, uri: &str, tx: &mut Tx) {
     let reading = state.readings.tiles.entry(tile.to_owned()).or_default();
     reading.uri = uri.to_owned();
     compose(state, tile, true, "", tx);
 }
 
-/// Closes tile `tile`'s comment box, keeping what it holds for the next time it opens on the
-/// same passage.
 fn close_if_empty(state: &mut State, tile: &str, tx: &mut Tx) {
     let empty = state
         .readings
@@ -447,7 +393,6 @@ pub(crate) fn close_composer(state: &mut State, tile: &str, tx: &mut Tx) {
     tx.clear_text_selection();
 }
 
-/// Keeps the comment written in tile `tile`'s box as a mark.
 fn save_comment(state: &mut State, tile: &str, tx: &mut Tx) {
     let Some(reading) = state.readings.tiles.get_mut(tile) else {
         return;
@@ -468,9 +413,6 @@ fn save_comment(state: &mut State, tile: &str, tx: &mut Tx) {
     tx.blur();
 }
 
-/// A key while a toolbar or a comment box is open and no field holds the keyboard: Escape
-/// closes it, ⌥ and a digit picks the label the list numbers, a digit picks one while the
-/// list is open, and a character starts a comment with it. True when it took the key.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(tile) = open(state) else {
         return false;
@@ -533,7 +475,6 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The comment box of an overall note, over the window under the header's button.
 pub(crate) fn layers(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     let Some(tile) = open(state) else {
         return Vec::new();
@@ -551,9 +492,6 @@ pub(crate) fn layers(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     vec![composer_box(&tile, composer, around, window, seen, t)]
 }
 
-/// The toolbar, or the comment box on a passage, of tile `tile`, placed beside their passage in
-/// the card that holds the element keyed `frame` `inset` points in, so they scroll with it, and
-/// kept inside the part of the tile the element keyed `seen` shows.
 pub(crate) fn in_document(
     readings: &Readings,
     tile: &str,
@@ -601,8 +539,6 @@ pub(crate) fn in_document(
     vec![toolbar(tile, reading.picking, seen[1] - top, t).absolute(left, top)]
 }
 
-/// The toolbar over a selection in `tile`, standing at most `room` tall: the label list under
-/// its strip scrolls past that.
 fn toolbar(tile: &str, picking: bool, room: f32, t: &Tokens) -> El {
     let on = |f: fn(&mut State, &str, &mut Tx)| {
         let tile = tile.to_owned();
@@ -822,7 +758,6 @@ fn composer_box(
         .absolute(left, top)
 }
 
-/// The text tile `tile`'s comment box edits; a box that closed edits nothing that stays.
 fn composer_text<'a>(state: &'a mut State, tile: &str) -> &'a mut TextEdit {
     let readings = &mut state.readings;
     readings.revision += 1;
@@ -839,7 +774,6 @@ fn composer_text<'a>(state: &'a mut State, tile: &str) -> &'a mut TextEdit {
     }
 }
 
-/// Lets each glow whose time is up go. True when one went.
 pub(crate) fn expire(state: &mut State, now: f64) -> bool {
     let mut went = false;
     if state
@@ -867,7 +801,6 @@ pub(crate) fn expire(state: &mut State, now: f64) -> bool {
     went
 }
 
-/// Brings mark `mark` of tile `tile` into view, glowing a while.
 pub(crate) fn focus(state: &mut State, tile: &str, mark: &str, tx: &mut Tx) {
     let until = tx.clock() + FOCUS_SECONDS;
     let reading = state.readings.tiles.entry(tile.to_owned()).or_default();

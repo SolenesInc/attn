@@ -1,7 +1,3 @@
-//! Browser tiles' pages on macOS: a `WKWebView` per tile, a subview of the content view of the
-//! window that shows the tile, clipped to the part of its tile the window shows. AppKit routes the page's input to it
-//! directly; the window takes back only the keys attn binds.
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -78,7 +74,6 @@ fn content_view(window: &rune::WindowHandle) -> Option<Retained<NSView>> {
         .and_then(|view| unsafe { Retained::retain(view.cast::<NSView>()) })
 }
 
-/// Lets pages show in the tile window `key`, whose native window now exists.
 pub fn adopt_tile_window(key: &str, window: &rune::WindowHandle) {
     if let Some(content) = content_view(window) {
         TILE_WINDOWS.with_borrow_mut(|windows| windows.insert(key.to_owned(), content));
@@ -86,10 +81,6 @@ pub fn adopt_tile_window(key: &str, window: &rune::WindowHandle) {
     }
 }
 
-/// Runs browser tiles' pages in `window`'s content view. `wake` brings the window to a frame,
-/// where it takes what the pages said. A parked automation window keeps its pages drawing.
-/// `cookie_jar` keeps the pages' session cookies from one launch to the next. Artifacts load from
-/// `daemon`, the address of the app's own daemon.
 pub fn install(
     window: &rune::WindowHandle,
     wake: impl Fn() + 'static,
@@ -145,9 +136,6 @@ struct Shown {
     artifact: bool,
 }
 
-/// A page's tabs in order, and the one it shows. A tab gets its own web view in the page's clip
-/// when it is first shown, and keeps it hidden behind the shown tab after; until then it is an
-/// address and a title, and costs no web content process.
 struct TabViews {
     tabs: Vec<TabView>,
     shown: usize,
@@ -222,7 +210,6 @@ fn tell_tabs(page: &PageId, tabs: &TabViews) {
     });
 }
 
-/// Tells the window where the page is now that `tab` shows in it.
 fn tell_location(page: &PageId, tab: &TabView) {
     let url = tab.live_url();
     if super::is_tracked_url(&url) {
@@ -234,8 +221,6 @@ fn tell_location(page: &PageId, tab: &TabView) {
 }
 
 impl WebKitHost {
-    /// Gives the keyboard back to the window `web` is in when `web` holds it, so the window's
-    /// keys reach attn and not the window's own close.
     fn focus_window_from(&self, web: &WKWebView) {
         let Some(window) = web.window() else {
             return;
@@ -251,7 +236,6 @@ impl WebKitHost {
         }
     }
 
-    /// The content view of the window `at` names: the main window's, or a tile window's.
     fn content_of(&self, at: &Placement) -> Option<Retained<NSView>> {
         match &at.window {
             None => Some(self.content.clone()),
@@ -319,8 +303,6 @@ impl WebKitHost {
             .and_then(|shown| shown.tabs.borrow().shown())
     }
 
-    /// The web view of the page's tab at `index`, made in the frame of the shown tab and
-    /// loading the tab's address when the tab has none yet.
     fn loaded(&self, shown: &Shown, index: usize) -> Option<Retained<PageView>> {
         let (acting_id, url, frame) = {
             let tabs = shown.tabs.borrow();
@@ -351,8 +333,6 @@ impl WebKitHost {
         Some(web)
     }
 
-    /// A new web view for a tab of the page `dialogs` answers for, in `clip`, told to its
-    /// watchers.
     fn tab_view(
         &self,
         tab: u64,
@@ -402,7 +382,6 @@ impl WebKitHost {
         web
     }
 
-    /// Frees a tab's web view, so its web content process ends.
     fn free_tab(&self, web: &PageView, location: &LocationWatch, artifact: bool) {
         AWAITING_COOKIES.with_borrow_mut(|waiting| {
             if let Some(loads) = waiting.as_mut() {
@@ -424,7 +403,6 @@ impl WebKitHost {
         web.removeFromSuperview();
     }
 
-    /// Shows `to` in place of `from`, with the keyboard when `from` held it.
     fn swap_shown(&self, from: &PageView, to: &PageView) {
         let focused = from.holds_first_responder();
         to.setFrame(from.frame());
@@ -831,7 +809,6 @@ fn next_zoom(current: f64, toward: Zoom) -> f64 {
     step.unwrap_or(current)
 }
 
-/// Runs `action` in the agent's script world on the page, with `done` given its JSON answer.
 fn run_page_action(
     web: &WKWebView,
     world: &WKContentWorld,
@@ -888,7 +865,6 @@ fn page_answer(value: *mut AnyObject, error: *mut NSError) -> Result<String, Str
     Ok(envelope.get("value").unwrap_or(&Value::Null).to_string())
 }
 
-/// A PNG of the page, or of `rect` in it, base64-encoded.
 fn snapshot(web: &WKWebView, rect: Option<Value>, id: String) {
     let mtm = MainThreadMarker::from(web);
     let config = rect.map(|rect| {
@@ -930,7 +906,6 @@ fn png(image: &NSImage) -> Result<String, String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(data.to_vec()))
 }
 
-/// A PDF of the page on the agent's paper, base64-encoded.
 fn print_page(web: &WKWebView, params: &Map<String, Value>, id: String) {
     let number = |group: &str, key: &str, fallback: f64| {
         params
@@ -988,7 +963,6 @@ fn print_page(web: &WKWebView, params: &Map<String, Value>, id: String) {
     unsafe { web.evaluateJavaScript_completionHandler(&NSString::from_str(&style), Some(&styled)) };
 }
 
-/// The cookie actions, on the cookies the page's address would send.
 fn cookies(web: &WKWebView, action: &str, params: &Map<String, Value>, id: String) {
     let Some(url) = (unsafe { web.URL() }).and_then(|url| url.absoluteString()) else {
         return reply(id, Err("read browser URL: the page has no address".into()));
@@ -1118,7 +1092,6 @@ fn add_cookie(
     Ok(())
 }
 
-/// The cookie `source` describes, in the shape `cookie_value` reads cookies out as.
 fn http_cookie(source: &Map<String, Value>) -> Option<Retained<NSHTTPCookie>> {
     let text = |key: &str| source.get(key).and_then(Value::as_str);
     let name = text("name").filter(|n| !n.is_empty())?;
@@ -1184,15 +1157,12 @@ fn cookie_value(cookie: &NSHTTPCookie) -> Value {
     })
 }
 
-/// `cookie` as the jar keeps it: the agent's shape, with the domain as set, so a cookie for a
-/// domain and its subdomains stays one when restored.
 fn stored_cookie(cookie: &NSHTTPCookie) -> Value {
     let mut stored = cookie_value(cookie);
     stored["domain"] = Value::from(cookie.domain().to_string());
     stored
 }
 
-/// The host, path and whether the scheme is https, of an absolute URL.
 fn url_parts(url: &str) -> (String, String, bool) {
     let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
@@ -1262,7 +1232,6 @@ fn note_resigning(page: Retained<PageView>) {
     unsafe { NSRunLoop::mainRunLoop().performBlock(&clear) };
 }
 
-/// The key a page heard, as the window's keymap reads keys.
 fn key_event(event: &NSEvent) -> Option<KeyEvent> {
     let flags = event.modifierFlags();
     let command = flags.contains(NSEventModifierFlags::Command);
@@ -1447,9 +1416,6 @@ impl PageView {
         in_self && in_clip
     }
 
-    /// Runs `edit` on the page, as AppKit's Edit menu would for a web view with the keyboard:
-    /// undo and redo through the undo manager the page records its edits in, the others as
-    /// the page's own commands.
     fn edit(&self, edit: super::PageEdit) {
         use super::PageEdit;
         let command = match edit {
@@ -1533,7 +1499,6 @@ define_class!(
     }
 );
 
-/// The page whose tabs a watch hears from.
 struct Watched {
     page: PageId,
     tabs: Rc<RefCell<TabViews>>,
@@ -1735,8 +1700,6 @@ define_class!(
     }
 );
 
-/// The installed Safari's version, to follow WebKit's own user agent, which names no browser, so
-/// sites that admit only known browsers take the page for Safari.
 fn safari_user_agent() -> Option<Retained<NSString>> {
     let safari = NSBundle::bundleWithPath(ns_string!("/Applications/Safari.app"))?;
     let version = safari
@@ -1752,8 +1715,6 @@ fn safari_user_agent() -> Option<Retained<NSString>> {
 /// buttons.
 const MIDDLE_BUTTON: isize = 1 << 2;
 
-/// What the window hears when a web link pressed in `page` opens somewhere other than in place:
-/// in a new tab or in the default browser, by the keys held and the button pressed.
 fn pressed_elsewhere(page: &PageId, action: &WKNavigationAction) -> Option<Heard> {
     if unsafe { action.navigationType() } != WKNavigationType::LinkActivated {
         return None;
@@ -1788,8 +1749,6 @@ fn tab_id_of(web: &WKWebView) -> u64 {
         .map_or(0, |view| view.ivars().tab)
 }
 
-/// An agent's action ended in `alert`, which waits for the agent, and the window wakes to tell
-/// it; with no action running the person answers it.
 fn answer_or_show(mtm: MainThreadMarker, page: &PageId, tab: u64, alert: Alert) {
     match super::page_alert_in_tab(page, tab, alert) {
         None => wake(),
@@ -1804,7 +1763,6 @@ impl PageDialogs {
     }
 }
 
-/// Shows the person a dialog no agent is answering, and closes it with what they chose.
 fn show(mtm: MainThreadMarker, alert: Alert) {
     let panel = NSAlert::new(mtm);
     panel.setMessageText(&NSString::from_str(&alert.message));

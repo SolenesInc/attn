@@ -1,6 +1,3 @@
-//! The Desktop select of an item that launches an agent, a crew member or an automation: the
-//! desktop it starts on, a new desktop it names, or an empty ⌘ slot it takes.
-
 use std::collections::BTreeMap;
 
 use attn_client::Desktop;
@@ -17,13 +14,10 @@ use crate::State;
 
 const SLOTS: std::ops::RangeInclusive<i64> = 1..=9;
 
-/// What the item does with a choice: `(state, item_id, setting, tx)`.
 pub(crate) type Change = fn(&mut State, &str, LaunchDesktopSetting, &mut Tx);
 
-/// One Desktop select, as its owner describes it each frame.
 #[derive(Clone)]
 pub(crate) struct Field {
-    /// The owner's key; the select is keyed `<key>.desktop`.
     pub(crate) key: String,
     pub(crate) kind: LaunchDesktopKind,
     pub(crate) item_id: String,
@@ -47,8 +41,6 @@ struct Naming {
     name: TextEdit,
 }
 
-/// The selects' shared state: the one open, the desktops each last read, and the name being
-/// typed for a new desktop.
 #[derive(Default)]
 pub(crate) struct Picker {
     open: Option<(Field, Option<crate::Layer>)>,
@@ -70,7 +62,6 @@ enum Choice {
     Desktop(String),
 }
 
-/// How a choice the daemon has not answered yet reads: as the desktop it asks for.
 pub(crate) fn choice_label(setting: &LaunchDesktopSetting) -> String {
     match &setting.label {
         Some(label) if !label.is_empty() => label.clone(),
@@ -228,8 +219,6 @@ fn toggle(state: &mut State, field: &Field) {
     state.window.launch_desktop.reading = Some(field.clone());
 }
 
-/// Reads the desktops a select offers as it opens, and lets go of a select or a name whose
-/// layer has gone; whether it asked.
 pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
     let layer = state.window.layer;
     let picker = &mut state.window.launch_desktop;
@@ -308,9 +297,6 @@ fn cancel_name(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The select as its owner lays it out, with why the desktops could not be read.
-/// The desktop choice as a field that opens its list, keyed as the list's anchor, and why the
-/// desktops could not be read.
 pub(crate) fn trigger(state: &State, t: &Tokens, field: &Field) -> (El, Option<String>) {
     let options = options(state, field);
     let current = selected(field.value.as_ref());
@@ -341,7 +327,6 @@ pub(crate) fn trigger(state: &State, t: &Tokens, field: &Field) -> (El, Option<S
     (El::from(trigger).role("combobox"), error)
 }
 
-/// The open select's list and the new desktop's name, over the owner's layer.
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let picker = &state.window.launch_desktop;
     if let Some((field, _)) = picker.open.as_ref().filter(|(f, _)| is_open(state, f)) {

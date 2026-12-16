@@ -1,6 +1,3 @@
-//! The harness menu: the harnesses the daemon offers, to start something with when the user
-//! has no last pick or wants another. Choosing one makes it the last pick and starts with it.
-
 use attn_protocol::{Harness, PR};
 use attn_ui::Tokens;
 use rune::{El, Key, KeyEvent, Tx};
@@ -11,19 +8,16 @@ use crate::harness::catalog::offered;
 
 const MENU: &str = "harness-menu";
 
-/// What the chosen harness starts.
 pub(crate) enum Start {
     CodeNavSetup { tile: String },
     Worktree(Box<PR>),
 }
 
-/// An open menu: what it starts, and the key of what it opened beside.
 pub(crate) struct Open {
     start: Start,
     under: String,
 }
 
-/// The harness the user last picked, while the daemon offers it.
 pub(crate) fn last_pick(
     settings: &std::collections::BTreeMap<String, String>,
     harnesses: &[Harness],
@@ -39,7 +33,6 @@ fn item_key(agent: &str) -> String {
     format!("{MENU}.{agent}")
 }
 
-/// Opens the menu beside `under` with the last pick, or else the first harness, focused.
 pub(crate) fn open(state: &mut State, start: Start, under: String, tx: &mut Tx) {
     let facts = &state.facts;
     let focused = last_pick(&facts.settings, &facts.harnesses)
@@ -65,7 +58,6 @@ fn choose(state: &mut State, agent: &str, tx: &mut Tx) {
     }
 }
 
-/// 1 to 9 choose the harness at that place in the menu.
 fn digit(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;

@@ -8,7 +8,6 @@ use rune_kit::Placement;
 use super::header_pop::{self, Pop, What};
 use crate::State;
 
-/// What the header says of a session's usage: its badge, and how it reads aloud.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Badge {
     pub(crate) text: String,
@@ -96,8 +95,6 @@ pub(crate) fn grouped(n: i64) -> String {
     if n < 0 { format!("-{out}") } else { out }
 }
 
-/// The usage badge in the header of `leaf`, which previews the breakdown on hover and pins it
-/// on a press, lit while its breakdown is open.
 pub(crate) fn piece(leaf: &str, session: &str, badge: &Badge, open: bool, t: &Tokens) -> El {
     let pressed = (leaf.to_owned(), session.to_owned());
     let ink = if open {
@@ -120,7 +117,6 @@ pub(crate) fn piece(leaf: &str, session: &str, badge: &Badge, open: bool, t: &To
     header_pop::hovers(badge, leaf, session, What::Usage)
 }
 
-/// The badge's width.
 pub(super) fn width(badge: &Badge) -> super::fit::Widths {
     super::fit::Widths {
         full: HeaderPiece::new()
@@ -135,7 +131,6 @@ pub(super) fn width(badge: &Badge) -> super::fit::Widths {
 /// count of seven digits, keep one line each.
 const BREAKDOWN_W: f32 = 390.0;
 
-/// The breakdown of the open usage popover, under its badge.
 pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     let session = state.facts.sessions.iter().find(|s| s.id == pop.session)?;
     let usage = shown(session)?;
@@ -193,7 +188,6 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     ))
 }
 
-/// One model's card: its name and total over its counts in two columns.
 fn model(key: &str, model: &SessionUsageModel, t: &Tokens) -> Block {
     let name = if model.purpose == "guardian" {
         format!("Guardian · {}", model.model)

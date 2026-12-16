@@ -1,16 +1,3 @@
-//! Session cookies outlive the app, as they did in the Tauri app: WebKit keeps persistent
-//! cookies in the data store itself and drops session cookies when the app quits, so the jar
-//! keeps the session cookies. The jar is the Tauri app's file, in its format, so the first
-//! launch on a home the Tauri app used restores what that app kept.
-//!
-//! The jar is written when a page finishes loading or changes its address, when a page's script
-//! or one of its requests changes a cookie, and after the agent changes cookies. The cookie
-//! store's change notifications cannot drive it: for a data store opened by identifier, WebKit
-//! sends only the first of them. A page's script is heard only where the page has `cookieStore`,
-//! which WebKit gives secure pages: on a plain `http` page the jar hears of a script's change at
-//! the page's next request, load or address change. The app's quit saves the jar once more and
-//! waits for it, so a change heard in the pause between saves still reaches the next launch.
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -41,9 +28,6 @@ const PAUSE_BETWEEN_SAVES_SECONDS: f64 = 1.0;
 /// quits of the session-cookies scenario in the macOS VM.
 const LONGEST_QUIT_SAVE_SECONDS: f64 = 1.0;
 
-/// Tells the keeper each time a page's cookies may have changed: a response arrived, which can
-/// set or delete any cookie, httpOnly ones included, or a script changed one. A site that signs
-/// out in place does one of these without loading a page.
 fn cookie_signals_js() -> String {
     format!(
         r#"(() => {{
@@ -58,10 +42,6 @@ thread_local! {
     static KEEPER: RefCell<Option<Retained<JarKeeper>>> = const { RefCell::new(None) };
 }
 
-/// Puts the jar's session cookies into `store`, then runs `restored`. From then on the jar
-/// follows the store's session cookies, told of changes by a script `pages` run in `world`. A
-/// cookie the store already holds under the same name, domain and path is newer than the jar's,
-/// so it stays.
 pub(super) fn restore_then_keep(
     store: Retained<WKHTTPCookieStore>,
     jar: PathBuf,
@@ -153,7 +133,6 @@ impl CookieKey {
     }
 }
 
-/// Saves the jar each time `web` finishes loading a page.
 pub(super) fn watch(web: &WKWebView) {
     KEEPER.with_borrow(|keeper| {
         if let Some(keeper) = keeper {
@@ -177,9 +156,6 @@ pub(super) fn unwatch(web: &WKWebView) {
     });
 }
 
-/// Saves the jar after a change no page script reports: the agent's cookie commands, or a page
-/// changing its address, as a script on a plain `http` page that signs out and changes the
-/// route does.
 pub(super) fn changed() {
     let keeper = KEEPER.with_borrow(Clone::clone);
     if let Some(keeper) = keeper {
@@ -187,9 +163,6 @@ pub(super) fn changed() {
     }
 }
 
-/// Saves the jar and waits until it is written, as the app quits: a change heard in the pause
-/// between saves, or while a save reads the store, would otherwise end with the process, and the
-/// next launch would bring back a cookie the site deleted.
 pub(super) fn save_before_quit() {
     let keeper = KEEPER.with_borrow(Clone::clone);
     if let Some(keeper) = keeper {
@@ -197,8 +170,6 @@ pub(super) fn save_before_quit() {
     }
 }
 
-/// The jar's session cookies. A jar that is missing or unreadable holds none: the cookies it
-/// lost are sign-ins the person redoes, and the next save writes it anew.
 fn read_session_cookies(jar: &Path) -> Vec<Map<String, Value>> {
     let entries = match std::fs::read(jar) {
         Ok(data) => {
@@ -295,8 +266,6 @@ impl JarKeeper {
         unsafe { msg_send![super(this), init] }
     }
 
-    /// Writes the store's session cookies to the jar when they differ from what it last wrote.
-    /// Saves asked for while one reads the store run once, a pause after it.
     fn save(&self) {
         let keeping = self.ivars();
         if !keeping.restored.get() {
@@ -326,11 +295,6 @@ impl JarKeeper {
         unsafe { keeping.store.getAllCookies(&handler) };
     }
 
-    /// Reads the store and writes the jar before returning. The store answers on the main run
-    /// loop, so it runs until the answer is written, or for at most
-    /// `LONGEST_QUIT_SAVE_SECONDS` when the store never answers. It runs in the modal panel mode,
-    /// as a modal would: WebKit's answers arrive in every common mode, and winit queues its own
-    /// work for the default mode, where it would run the app's handler again inside this one.
     fn save_and_wait(&self) {
         if !self.ivars().restored.get() {
             return;
@@ -357,7 +321,6 @@ impl JarKeeper {
         }
     }
 
-    /// Writes `all`'s session cookies to the jar when they differ from what it last wrote.
     fn write(&self, all: &NSArray<NSHTTPCookie>) {
         let session: Vec<Value> = all
             .iter()

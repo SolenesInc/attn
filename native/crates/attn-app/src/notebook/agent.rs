@@ -1,8 +1,3 @@
-//! The agent a note talks to. Every editor names one in its status line, `→ <name>`: the session
-//! an editor tile is bound to, or for the fullscreen notebook the session the window shows, until
-//! the user picks another of the profile's live sessions. A comment on a selection goes to it as
-//! one message, through the markdown tile's annotation send.
-
 use attn_protocol::{DesktopUpdateTileMessage, MarkdownAnnotationAnchor, Session};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Card, Inline, Standing};
@@ -28,23 +23,17 @@ const CHIP_MAX_W: f32 = 200.0;
 /// How much of the passage the comment bar quotes.
 const QUOTE_CHARS: usize = 48;
 
-/// An editor's agent as the user left it.
 #[derive(Default)]
 pub(crate) struct Agent {
-    /// The session picked here, until the tile's binding names it.
     picked: Option<String>,
-    /// Owning `(profile_id, desktop_id)` for tile agents so deterministic tile IDs never leak
-    /// retained comment drafts across profiles or sibling desktops.
     pub(crate) owner: Option<(String, String)>,
     menu: bool,
     notes: bool,
-    /// Send found no agent: the batch goes once one is picked.
     waiting_send: bool,
     pub(crate) comment: Option<Comment>,
     pub(crate) sent: Option<Sent>,
 }
 
-/// A comment being written on a passage.
 #[derive(Clone)]
 pub(crate) struct Comment {
     pub(crate) range: std::ops::Range<usize>,
@@ -57,7 +46,6 @@ pub(super) fn of_selected_profile<'a>(facts: &'a Facts, session: &'a Session) ->
     facts.profiles.selected.is_empty() || session.profile_id == facts.profiles.selected
 }
 
-/// Restores an inline comment popover when queuing a Collab thread fails before sequencing.
 pub(crate) fn restore_comment(state: &mut State, id: &SurfaceId, comment: Comment) {
     if state.notebook.surface(id).is_none()
         || state
@@ -82,12 +70,10 @@ pub(crate) fn restore_comment(state: &mut State, id: &SurfaceId, comment: Commen
     state.notebook.revision += 1;
 }
 
-/// The session editor surface `id` talks to.
 pub(crate) fn of<'a>(state: &'a State, id: &SurfaceId) -> Option<&'a Session> {
     session_of(&state.facts, &state.notebook, id, placed(state, id))
 }
 
-/// The session surface `id` talks to: the one picked here, else the one its place names.
 fn session_of<'a>(
     facts: &'a Facts,
     notebook: &Notebook,
@@ -108,7 +94,6 @@ pub(crate) fn open_file_uri(facts: &Facts, notebook: &Notebook, id: &SurfaceId) 
     Some(Source::File { path, host }.uri())
 }
 
-/// What the status line of surface `id` shows of its agent, whose place names `placed`.
 pub(crate) fn shown(
     facts: &Facts,
     notebook: &Notebook,
@@ -141,7 +126,6 @@ pub(crate) fn shown(
     }
 }
 
-/// What the status line of editor tile `tile`, bound to `bound`, shows of its agent.
 pub(crate) fn shown_in_tile(
     facts: &Facts,
     notebook: &Notebook,
@@ -158,7 +142,6 @@ pub(crate) fn shown_in_tile(
     )
 }
 
-/// What the fullscreen notebook's status line shows of its agent.
 pub(crate) fn shown_fullscreen(state: &State) -> Shown {
     let id = SurfaceId::Fullscreen;
     shown(
@@ -170,7 +153,6 @@ pub(crate) fn shown_fullscreen(state: &State) -> Shown {
     )
 }
 
-/// An editor's agent as its status line shows it.
 #[derive(Clone, Default)]
 pub(crate) struct Shown {
     pub(crate) uri: Option<String>,
@@ -180,8 +162,6 @@ pub(crate) struct Shown {
     pub(crate) draft_count: usize,
 }
 
-/// The session the place of surface `id` names: a tile's binding, or the session the window
-/// shows behind the fullscreen notebook.
 fn placed(state: &State, id: &SurfaceId) -> Option<String> {
     match id {
         SurfaceId::Tile(tile) => bound(state, tile),
@@ -197,7 +177,6 @@ fn bound(state: &State, tile: &str) -> Option<String> {
         .find_map(|d| crate::desktop::tile_session(d, tile))
 }
 
-/// Forgets a pick the tile's binding now names, and a "Sent" whose time is up. True when one went.
 pub(crate) fn follow(state: &mut State, now: f64) -> bool {
     let bindings: Vec<(SurfaceId, Option<String>)> = state
         .notebook
@@ -227,7 +206,6 @@ pub(crate) fn follow(state: &mut State, now: f64) -> bool {
     changed
 }
 
-/// The chip in the status line of surface `id`, naming its agent and sending its queued draft.
 pub(crate) fn chip(
     id: &SurfaceId,
     shown: &Shown,
@@ -329,7 +307,6 @@ pub(crate) fn is_send_key(state: &State, ev: &KeyEvent, tx: &Tx) -> bool {
     )
 }
 
-/// Sends the annotation draft of the active notebook surface, if one holds the keyboard.
 pub(crate) fn send_active(state: &mut State, tx: &mut Tx) -> bool {
     let Some(id) = keyed(state, tx) else {
         return false;
@@ -364,8 +341,6 @@ pub(crate) fn send_active(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// The notebook surface a key acts on: the one holding the keyboard, else the one the window
-/// acts on.
 fn keyed(state: &State, tx: &Tx) -> Option<SurfaceId> {
     let focused = tx.focused().and_then(|f| f.strip_prefix("notebook."));
     let in_focus = focused.map(|rest| match rest.strip_prefix("tile.") {
@@ -377,7 +352,6 @@ fn keyed(state: &State, tx: &Tx) -> Option<SurfaceId> {
         .or_else(|| finder::active_surface(state))
 }
 
-/// The key that lists the sessions: the list of the notebook the keys act on opens.
 pub(crate) fn choose(state: &mut State, tx: &mut Tx) -> bool {
     let Some(id) =
         keyed(state, tx).filter(|id| state.notebook.surface(id).is_some_and(|s| !s.pinned))
@@ -469,8 +443,6 @@ fn close_menu(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     }
 }
 
-/// Makes `session` the agent of surface `id`: a tile is bound to it, and a batch waiting for an
-/// agent goes.
 fn pick(state: &mut State, id: &SurfaceId, session: &str, tx: &mut Tx) {
     let agent = state.notebook.agents.entry(id.clone()).or_default();
     agent.picked = Some(session.to_owned());
@@ -514,7 +486,6 @@ fn pick(state: &mut State, id: &SurfaceId, session: &str, tx: &mut Tx) {
     }
 }
 
-/// The comment key: the comment bar opens on the selection of the notebook the keys act on.
 pub(crate) fn comment(state: &mut State, tx: &mut Tx) -> bool {
     let Some(id) = keyed(state, tx) else {
         return false;
@@ -522,8 +493,6 @@ pub(crate) fn comment(state: &mut State, tx: &mut Tx) -> bool {
     start(state, &id, tx)
 }
 
-/// Opens the comment bar of surface `id` on its note's selection. False when nothing is
-/// selected.
 pub(crate) fn start(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
     let Some(Draft::Note(editor)) = state
         .notebook
@@ -687,13 +656,10 @@ fn persist_mark(
     );
 }
 
-/// Forgets the agent state of surface `id`, which is leaving.
 pub(crate) fn forget(state: &mut State, id: &SurfaceId, _tx: &mut Tx) {
     state.notebook.agents.remove(id);
 }
 
-/// Closes transient menus on surface `id` when switching away to another desktop while keeping any
-/// in-progress comment draft intact, recording its owning `(profile_id, desktop_id)`.
 pub(crate) fn hide_popovers(state: &mut State, id: &SurfaceId, owner: Option<(String, String)>) {
     if let Some(agent) = state.notebook.agents.get_mut(id) {
         agent.menu = false;
@@ -705,7 +671,6 @@ pub(crate) fn hide_popovers(state: &mut State, id: &SurfaceId, owner: Option<(St
     }
 }
 
-/// The passage as the bar quotes it: on one line, cut at about `QUOTE_CHARS`.
 pub(super) fn quoted(passage: &str) -> String {
     let flat = passage.split_whitespace().collect::<Vec<_>>().join(" ");
     match flat.char_indices().nth(QUOTE_CHARS) {
@@ -714,13 +679,11 @@ pub(super) fn quoted(passage: &str) -> String {
     }
 }
 
-/// The file source surface `id`'s note lives at (local or on an outpost).
 fn file_of(state: &State, open: &Open) -> Option<Source> {
     let (path, host) = super::doc_target_of(&state.facts, open)?;
     Some(Source::File { path, host })
 }
 
-/// Saves the comment of surface `id` into the note's batch annotation draft without sending.
 fn save_comment(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     let file = state
         .notebook
@@ -787,7 +750,6 @@ fn save_comment(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     back_to_the_note(state, &view::key(id, "editor"), tx);
 }
 
-/// Sends surface `id`'s queued annotation draft to its agent; with none, opens the session menu.
 pub(crate) fn send_draft(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     let Some(uri) = open_file_uri(&state.facts, &state.notebook, id) else {
         return;
@@ -853,7 +815,6 @@ fn cancel(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     back_to_the_note(state, &view::key(id, "editor"), tx);
 }
 
-/// The inline floating comment popover of surface `id`, anchored directly beside its passage.
 pub(crate) fn popover(id: &SurfaceId, comment: &Comment, name: Option<&str>, t: &Tokens) -> El {
     let (edited, keyed, card_keyed, saved, cancelled, outside) = (
         id.clone(),
@@ -963,7 +924,6 @@ fn bar_key(state: &mut State, id: &SurfaceId, ev: &KeyEvent, tx: &mut Tx) -> boo
     true
 }
 
-/// The sessions list of each editor that has it open, for the window's layers.
 pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
     let mut layer = Vec::new();
     for (id, agent) in &state.notebook.agents {

@@ -1,7 +1,3 @@
-//! An agent's `view shot` and `view press` of a view tile this window shows: a picture of the
-//! tile, one pixel a point, and keys, pointer moves, presses and drags given to it without the
-//! keyboard or the pointer, so the person keeps both.
-
 use attn_client::{Reply, TileKey};
 use attn_protocol::{ViewTilePoint, ViewTileRequestMessage, ViewTileResultMessage};
 use base64::Engine as _;
@@ -10,8 +6,6 @@ use rune::{Key, KeyEvent, Mods, Pixels, Tx};
 use super::keys::{self, Hands};
 use crate::State;
 
-/// Answers a `view_tile_request` for a tile this window holds; false for any other reply, which
-/// the main window hands on to its tile windows.
 pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> bool {
     if reply.event != "view_tile_request" {
         return false;
@@ -30,8 +24,6 @@ pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> bool {
     true
 }
 
-/// Whether this window draws the leaf at `place`: a tile window its own, the main window every
-/// leaf that is not out in a window of its own.
 fn holds(state: &State, place: &TileKey) -> bool {
     match &state.window.tile {
         Some(own) => own.desktop == place.desktop && own.leaf == place.tile,
@@ -69,8 +61,6 @@ fn view_key(tile: &str) -> String {
     format!("tile.{tile}.view")
 }
 
-/// Pictures the tile at rest: motion still running, such as a row's fill fading to its new
-/// selection after a press, lands first, so the picture shows where the tile is going.
 fn shoot(id: String, place: &TileKey, tx: &mut Tx) {
     tx.settle();
     tx.capture_subtree(
@@ -104,8 +94,6 @@ fn picture(pixels: &Pixels, scale: f32) -> Result<ViewTileResultMessage, String>
     })
 }
 
-/// The picture at one pixel a point, so a point read off it is the point `view press` takes:
-/// each pixel the alpha-weighted mean of the device pixels it covers.
 fn in_points(width: u32, height: u32, rgba: &[u8], scale: f32) -> (u32, u32, Vec<u8>) {
     if scale <= 1.0 || width == 0 || height == 0 {
         return (width, height, rgba.to_vec());
@@ -197,9 +185,6 @@ fn press(
     });
 }
 
-/// Answers a pointer press once the frame that gives it to the tile has run: `Tx::press_in` and
-/// its kin queue the input for the next frame, so an answer sent at once lets the agent's next
-/// shot reach the window in that frame and picture the press before it lands.
 fn answer_once_given(id: String, tile: String, tx: &mut Tx) {
     tx.read_layout(tile, move |state: &mut State, _, _| {
         answer(
@@ -213,15 +198,12 @@ fn answer_once_given(id: String, tile: String, tx: &mut Tx) {
     });
 }
 
-/// What an agent's press does with the tile's pointer, in points from the tile's top left.
 enum Pointer {
     Hover(ViewTilePoint),
     Press(ViewTilePoint),
     Drag(ViewTilePoint, ViewTilePoint),
 }
 
-/// Gives the key named `name` to the tile at `place`: to its script's `ui.keys`, else to the
-/// view's own keys. Whether either took it.
 fn give_key(state: &mut State, place: &TileKey, name: &str, tx: &mut Tx) -> bool {
     let Some(ev) = key_event(name) else {
         return false;
@@ -231,7 +213,6 @@ fn give_key(state: &mut State, place: &TileKey, name: &str, tx: &mut Tx) -> bool
         || keys::take(state, place, &ev, Hands::Agent, tx)
 }
 
-/// The key the daemon names `name`, as `ui.keys` names keys, with an optional `Shift+`.
 fn key_event(name: &str) -> Option<KeyEvent> {
     let (shift, name) = match name.strip_prefix("Shift+") {
         Some(rest) => (true, rest),

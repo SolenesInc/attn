@@ -1,7 +1,3 @@
-//! The launcher's Note kind: the field names a note. Enter creates it in the chosen Notebook
-//! folder, or opens the note of that name, in the live editor beside the session the launcher
-//! opened from. Tab moves to the next folder, and the launcher remembers the last one.
-
 use attn_client::layout::LeafKind;
 use attn_protocol::{FsIndexMessage, FsIndexResultMessage, FsWriteMessage, FsWriteResultMessage};
 use rune::{Key, KeyEvent, Tx};
@@ -17,10 +13,8 @@ const MATCHES: usize = 8;
 
 pub(crate) struct Note {
     pub(crate) folder: String,
-    /// The Notebook's markdown files, root-relative; `None` until the daemon indexed them.
     files: Option<Vec<String>>,
     highlight: usize,
-    /// A new note is being written; Enter waits for it.
     writing: bool,
 }
 
@@ -31,7 +25,6 @@ pub(crate) enum NoteRow {
 }
 
 impl Note {
-    /// The Note kind in the folder the user last chose, in this window or before.
     fn remembered(chosen: Option<String>) -> Note {
         Note {
             folder: chosen
@@ -44,8 +37,6 @@ impl Note {
         }
     }
 
-    /// The notes named `query` in any folder, else the new note it names in this one, then the
-    /// Notebook's notes whose paths match it.
     pub(crate) fn rows(&self, query: &str) -> Vec<NoteRow> {
         let title = query.trim();
         if title.is_empty() {
@@ -86,8 +77,6 @@ impl Note {
         (!rows.is_empty()).then(|| self.highlight.min(rows.len() - 1))
     }
 
-    /// The folders Tab moves through: the inbox, the Notebook's folders that hold notes, and
-    /// the folder the launcher remembered.
     pub(crate) fn folders(&self) -> Vec<String> {
         let mut folders: Vec<String> = self
             .files
@@ -102,7 +91,6 @@ impl Note {
     }
 }
 
-/// A note's file name for `title`: its letters and digits, lowercased, joined by dashes.
 pub(crate) fn slug(title: &str) -> String {
     let mut slug = String::new();
     for c in title.chars().flat_map(char::to_lowercase) {
@@ -124,7 +112,6 @@ fn note_mut(state: &mut State, which: Which) -> Option<&mut Note> {
     state.window.launching.launcher_mut(which)?.note.as_mut()
 }
 
-/// Turns the launcher to the Note kind, and asks for the Notebook's notes.
 pub(crate) fn enter(state: &mut State, which: Which, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher_mut(which) else {
         return;
@@ -164,8 +151,6 @@ pub(crate) fn enter(state: &mut State, which: Which, tx: &mut Tx) {
     );
 }
 
-/// The keys the Note kind takes: ↑↓ move, Enter opens or creates, Tab and ⇧Tab change the
-/// folder. `None` leaves the key to the launcher.
 pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx) -> Option<bool> {
     let launcher = state.window.launching.launcher(which)?;
     let note = launcher.note.as_ref()?;
@@ -211,7 +196,6 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
     }
 }
 
-/// The field changed: the highlight goes back to the first row.
 pub(crate) fn edited(state: &mut State, which: Which) -> bool {
     let Some(note) = note_mut(state, which) else {
         return false;
@@ -220,7 +204,6 @@ pub(crate) fn edited(state: &mut State, which: Which) -> bool {
     true
 }
 
-/// Opens `row`'s note, writing a new one first.
 pub(crate) fn pick(state: &mut State, which: Which, row: NoteRow, tx: &mut Tx) {
     let Some(note) = note_mut(state, which).filter(|n| !n.writing) else {
         return;
@@ -262,8 +245,6 @@ pub(crate) fn pick(state: &mut State, which: Which, row: NoteRow, tx: &mut Tx) {
     );
 }
 
-/// The agent the user was on in `desktop`: the active tile's session, or the session an active
-/// tile is bound to.
 fn agent_beside(desktop: &attn_client::Desktop) -> Option<String> {
     let active = desktop.active_pane_id.as_str();
     match desktop
@@ -282,8 +263,6 @@ fn agent_beside(desktop: &attn_client::Desktop) -> Option<String> {
     }
 }
 
-/// Opens the Notebook's note `path` in a live editor beside the session the launcher opened
-/// from, bound to it, and puts the launcher away.
 fn open(state: &mut State, which: Which, path: String, caret: Option<usize>, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;

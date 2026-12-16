@@ -1,6 +1,3 @@
-//! Settings → Updates: how this attn was installed, the build it runs, the release the daemon
-//! last found, and Update attn for an install the daemon can update.
-
 use std::collections::BTreeMap;
 
 use attn_protocol::{StartUpdateMessage, UpdateRun};
@@ -14,13 +11,11 @@ use crate::update_run;
 
 const UPDATABLE_KINDS: &[&str] = &["release_app", "release_binary", "source", "named_instance"];
 
-/// Why the last Update attn did not start.
 #[derive(Default)]
 pub(crate) struct Updates {
     error: Option<String>,
 }
 
-/// Forgets the last refusal when the page comes into view.
 pub(super) fn arrive(state: &mut State) {
     if super::is_open(state) && state.window.settings.section == super::Section::Updates {
         state.window.settings.updates.error = None;
@@ -57,7 +52,6 @@ fn availability(settings: &BTreeMap<String, String>) -> String {
     }
 }
 
-/// Whether the daemon can update this install of attn in place.
 pub(crate) fn updatable(settings: &BTreeMap<String, String>) -> bool {
     settings
         .get("update_install_kind")
@@ -82,9 +76,6 @@ fn start(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// The rows of a run that updates a home: each machine with its build or why it is not on the
-/// run's, naming as this machine the row of `viewer`, the machine this app runs on, and, once the
-/// run ended, each row's own way to catch up.
 fn machines(run: &UpdateRun, viewer: &str, t: &Tokens) -> Vec<Block> {
     if update_run::home_says(run).is_none() {
         return Vec::new();

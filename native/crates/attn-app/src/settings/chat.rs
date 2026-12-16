@@ -1,7 +1,3 @@
-//! Settings → Chat: what new chats start on; each machine's harnesses that run in a chat, with
-//! their account and Sign in, Download, Update, Remove and Sign out, and a harness's setup under
-//! its row while it signs in or downloads; and the program each harness runs in a chat.
-
 use std::collections::{BTreeMap, HashMap};
 
 use attn_protocol::{GetSettingsMessage, SettingsReadResultMessage};
@@ -22,7 +18,6 @@ const HARNESS: &str = "new_chat_harness";
 const MODEL: &str = "new_chat_model";
 const EFFORT: &str = "new_chat_effort";
 
-/// What each outpost answered when the page read its settings, by outpost, while the page shows.
 #[derive(Default)]
 pub(super) struct Chat {
     reads: HashMap<String, Read>,
@@ -34,17 +29,14 @@ enum Read {
     Refused { why: String, under: accounts::Reach },
 }
 
-/// Forgets what the outposts answered, so the page reads them again when it next shows.
 pub(super) fn forget(state: &mut State) {
     state.window.settings.chat.reads.clear();
 }
 
-/// Whether Settings shows the Chat section now.
 pub(crate) fn open(state: &State) -> bool {
     super::is_open(state) && state.window.settings.section == super::Section::Chat
 }
 
-/// The harnesses the home offers in a chat, in catalog order.
 fn chat_harnesses(state: &State) -> impl Iterator<Item = &attn_protocol::Harness> {
     (state.facts.harnesses.iter()).filter(|h| h.chat.as_ref().is_some_and(|a| a.offered))
 }
@@ -53,7 +45,6 @@ fn executable_key(harness: &str) -> String {
     format!("{harness}_{CHAT_KIND}_executable")
 }
 
-/// The page's fields, with how each reads and saves.
 pub(super) fn fields(state: &State) -> Vec<(String, Codec)> {
     [
         (HARNESS.to_owned(), TRIMMED),
@@ -65,7 +56,6 @@ pub(super) fn fields(state: &State) -> Vec<(String, Codec)> {
     .collect()
 }
 
-/// The route new chats start on, picked from the harnesses that run in a chat.
 pub(crate) fn target() -> Target {
     Target {
         id: "new-chat".to_owned(),
@@ -74,8 +64,6 @@ pub(crate) fn target() -> Target {
     }
 }
 
-/// What new chats start on: the stored harness, else the first that runs in a chat, as the daemon
-/// takes it.
 fn read_route(state: &State, _: &str) -> Option<(Route, Rules)> {
     let drafts = &state.window.settings.autosave;
     let harnesses: Vec<RouteHarness> = chat_harnesses(state)
@@ -106,15 +94,12 @@ fn write_route(state: &mut State, _: &str, route: Route, tx: &mut Tx) {
     }
 }
 
-/// The outposts the home reaches now.
 fn outposts(state: &State) -> impl Iterator<Item = &str> {
     (state.facts.outposts.iter())
         .filter(|outpost| outpost.reach == "reachable")
         .map(|outpost| outpost.id.as_str())
 }
 
-/// The harnesses that run in a chat on each machine the home reaches: the home's first, then each
-/// reachable outpost's.
 fn harnesses(state: &State) -> Vec<Harness> {
     let machines = std::iter::once(String::new()).chain(outposts(state).map(str::to_owned));
     let chats: Vec<&str> = chat_harnesses(state).map(|h| h.id.as_str()).collect();
@@ -128,8 +113,6 @@ fn harnesses(state: &State) -> Vec<Harness> {
         .collect()
 }
 
-/// Asks, once, each harness on each machine for its account, and each outpost for its settings,
-/// while the page shows them.
 pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     if !open(state) {
         return;
@@ -157,7 +140,6 @@ pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Reads the settings of `outpost`, whose chat programs the page edits once they answer.
 fn read_settings(state: &mut State, outpost: String, tx: &mut Tx) {
     let reads = &mut state.window.settings.chat.reads;
     reads.insert(outpost.clone(), Read::Reading);
@@ -211,7 +193,6 @@ fn read_settings(state: &mut State, outpost: String, tx: &mut Tx) {
     );
 }
 
-/// The harnesses whose account answered, which the page draws a row for.
 fn answered(state: &State) -> Vec<Harness> {
     (harnesses(state).into_iter())
         .filter(|harness| state.window.accounts.listed(harness).is_some())
@@ -227,7 +208,6 @@ fn row_key(harness: &Harness) -> String {
     format!("settings.chat.{host}.{}", harness.agent)
 }
 
-/// Whether the row of `harness` draws its setup: while a sign-in or an install runs or failed.
 fn draws_setup(state: &State, harness: &Harness) -> bool {
     !matches!(
         state.window.accounts.card(harness),
@@ -235,7 +215,6 @@ fn draws_setup(state: &State, harness: &Harness) -> bool {
     )
 }
 
-/// The setups the page shows now, by the key of the Cancel that stops each.
 pub(crate) fn setups_shown(state: &State) -> Vec<(String, Harness)> {
     if !open(state) {
         return Vec::new();
@@ -256,7 +235,6 @@ fn stop(state: &mut State, harness: Harness, tx: &mut Tx) {
 /// pane shows the same setup, so a sign-in shell holds a 24-row terminal.
 const SETUP_TALL: f32 = 302.0;
 
-/// What the row of `harness` says of its account, and the actions it offers.
 fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'static str, Run)>) {
     let accounts = &state.window.accounts;
     let listed = accounts.listed(harness);
@@ -427,7 +405,6 @@ fn new_chats(state: &State, t: &Tokens) -> Block {
         .build(t)
 }
 
-/// A section per machine whose harnesses answered, with a row per harness.
 fn machines(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
     let machines = crate::machine::Machines::of(&state.facts);
     let mut sections: Vec<(String, Vec<Harness>)> = Vec::new();
@@ -458,8 +435,6 @@ fn machines(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
         .collect()
 }
 
-/// A section per machine with the program each harness runs in a chat there: the home's, then
-/// each reachable outpost's once it answered.
 fn advanced(state: &State, t: &Tokens) -> Vec<Block> {
     let machines = crate::machine::Machines::of(&state.facts);
     let programs = |section: Section, field: &dyn Fn(&str) -> String| {

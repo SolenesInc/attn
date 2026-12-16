@@ -1,7 +1,3 @@
-//! A document's passages as the reader draws them and as marks anchor them: its blocks (each
-//! top-level block, and each list item at any depth) made of the texts the reader draws, so a
-//! selection becomes an anchor and an anchor becomes the source bytes to highlight.
-
 use std::ops::Range;
 
 use attn_protocol::MarkdownAnnotationAnchor;
@@ -11,14 +7,10 @@ use rune_kit::{Kit, Markdown};
 
 use super::anchoring::{Block, Blocks, Found, content_hash};
 
-/// Where one drawn text sits in its block's text, and how its bytes line up with the block's
-/// UTF-16 units.
 #[derive(Debug)]
 struct Placed {
     block: usize,
     start: usize,
-    /// `(byte in the drawn text, unit from its start)` at each character written in the source
-    /// (not the padding and marks the reader draws around inline code), then the end.
     units: Vec<(usize, usize)>,
 }
 
@@ -30,7 +22,6 @@ pub(crate) struct Passages {
 }
 
 impl Passages {
-    /// `source` read as `markdown` draws it with `kit`'s style.
     pub(crate) fn read(source: &str, markdown: &Markdown, kit: &Kit) -> Passages {
         let drawn = markdown.drawn(kit);
         let lines = Lines::of(source);
@@ -125,12 +116,6 @@ impl Passages {
         }
     }
 
-    /// The anchor of `selection`, whose pieces' paths run through `root`, the reader's key: the
-    /// block the selection starts in owns it, an end past that block stops at its end, and
-    /// whitespace at either edge is left out.
-    ///
-    /// With `part`, the reader draws only the document's source from byte `part.0` on, which
-    /// is `part.1`, and the selection's pieces are found where the whole document draws them.
     pub(crate) fn anchor(
         &self,
         selection: &TextSelection,
@@ -176,7 +161,6 @@ impl Passages {
         self.anchor_pieces(&pieces)
     }
 
-    /// The anchor of source bytes `range`, as a selection of the text they draw would make it.
     pub(crate) fn anchor_of_source(&self, range: Range<usize>) -> Option<MarkdownAnnotationAnchor> {
         let mut pieces: Vec<(&Placed, Range<usize>)> = Vec::new();
         for (t, placed) in self.drawn.texts().iter().zip(&self.placed) {
@@ -197,8 +181,6 @@ impl Passages {
         self.anchor_pieces(&pieces)
     }
 
-    /// The anchor of drawn `pieces`, in order: the block the first starts in owns it, an end
-    /// past that block stops at its end, and whitespace at either edge is left out.
     fn anchor_pieces(
         &self,
         pieces: &[(&Placed, Range<usize>)],
@@ -226,7 +208,6 @@ impl Passages {
         self.blocks.anchor(owner, start, end)
     }
 
-    /// The source bytes the passage `found` draws from, in order.
     pub(crate) fn source(&self, found: Found) -> Vec<Range<usize>> {
         let mut out = Vec::new();
         for (t, placed) in self.drawn.texts().iter().zip(&self.placed) {
@@ -245,7 +226,6 @@ impl Passages {
         out
     }
 
-    /// Where block `block`'s text starts in block `ancestor`'s, when `ancestor` holds it.
     fn offset_in(&self, mut block: usize, ancestor: usize) -> Option<usize> {
         let mut offset = 0;
         while block != ancestor {
@@ -258,7 +238,6 @@ impl Passages {
 }
 
 impl Placed {
-    /// The unit from this text's start at byte `byte`.
     fn unit(&self, byte: usize) -> usize {
         self.units
             .iter()
@@ -266,7 +245,6 @@ impl Placed {
             .map_or(0, |u| u.1)
     }
 
-    /// The byte of this text at unit `unit` from its start.
     fn byte(&self, unit: usize) -> usize {
         self.units
             .iter()
@@ -275,7 +253,6 @@ impl Placed {
     }
 }
 
-/// Registers each list item inside `parsed`, at any depth, in document order.
 fn items(
     parsed: &Parsed,
     at: &[DrawnStep],
@@ -325,7 +302,6 @@ fn items(
     }
 }
 
-/// The blocks from the outermost down to `block`.
 fn chain(blocks: &[Block], block: usize) -> Vec<usize> {
     let mut chain = vec![block];
     while let Some(parent) = blocks[*chain.last().expect("never empty")].parent {
@@ -335,8 +311,6 @@ fn chain(blocks: &[Block], block: usize) -> Vec<usize> {
     chain
 }
 
-/// The anchor's name for the element a top-level block renders as; none for front matter,
-/// which draws outside the document.
 fn kind(parsed: &Parsed) -> Option<&'static str> {
     Some(match parsed {
         Parsed::FrontMatter(_) => return None,
@@ -351,7 +325,6 @@ fn kind(parsed: &Parsed) -> Option<&'static str> {
     })
 }
 
-/// The 1-based line of each source byte.
 struct Lines(Vec<usize>);
 
 impl Lines {

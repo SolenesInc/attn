@@ -1,6 +1,3 @@
-//! Model pricing overrides: which model Codex auto-review is billed as, the saved price of each
-//! model the built-in table misses, and the form that adds one.
-
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Disclosure, Field, Inline, List, Notice, Prose, Section};
 use attn_ui::system::{
@@ -40,8 +37,6 @@ pub(crate) struct Pricing {
     new: New,
 }
 
-/// A saved override's rate fields, the draft they last showed, and the rate typed in last, which
-/// shows why the override was refused.
 #[derive(Default)]
 struct Card {
     rates: [TextEdit; 5],
@@ -53,7 +48,6 @@ struct Card {
 struct New {
     model: TextEdit,
     rates: [TextEdit; 5],
-    /// The override sent and the value it was sent with, until it lands.
     adding: Option<(String, String)>,
 }
 
@@ -87,7 +81,6 @@ fn card_from(typed: &[String]) -> Option<Rates> {
     (typed.len() == 5).then_some(card)
 }
 
-/// The override as the daemon stores it, its numbers written as JavaScript writes them.
 fn stored(card: &Rates) -> String {
     let fields: Vec<String> = RATES
         .iter()
@@ -127,7 +120,6 @@ const PRICE_CODEC: Codec = Codec {
     },
 };
 
-/// The saved overrides, by model id.
 fn overrides(state: &State) -> Vec<(String, String)> {
     state
         .facts
@@ -158,8 +150,6 @@ pub(super) fn fields(state: &State) -> Vec<(String, Codec)> {
     fields
 }
 
-/// Shows each override's draft in its rate fields when it changed under them, and clears the
-/// new override's form once the override landed.
 pub(super) fn follow(state: &mut State) -> bool {
     let mut changed = false;
     for (model, _) in overrides(state) {
@@ -207,7 +197,6 @@ fn typed(new: &New) -> Vec<String> {
     new.rates.iter().map(|r| r.text.clone()).collect()
 }
 
-/// Adds the override the form holds once its model id and every rate are filled.
 fn add(state: &mut State, tx: &mut Tx) {
     let new = &state.window.settings.agents.pricing.new;
     let model = new.model.text.trim().to_owned();
@@ -232,8 +221,6 @@ fn add(state: &mut State, tx: &mut Tx) {
     autosave::commit(state, &key, tx);
 }
 
-/// One rate's field, `input` named for its rate under `label` and saving as its form does, with
-/// why its override was refused under it.
 fn rate_field(key: String, label: &str, input: TextInput, refusal: Option<El>, t: &Tokens) -> El {
     let named = input.label(format!("{label} · USD/MTok")).placeholder("0");
     Field::new(key, label.to_owned())
@@ -242,7 +229,6 @@ fn rate_field(key: String, label: &str, input: TextInput, refusal: Option<El>, t
         .el(t)
 }
 
-/// The five rates of one price, side by side, onto further lines when the room runs out.
 fn rates(key: String, fields: impl Iterator<Item = El>) -> Block {
     Block::custom(key, Inline::fields().children(fields))
 }
@@ -401,7 +387,6 @@ fn toggle_billed_as(state: &mut State) {
 
 const BILLED_AS_LABEL: &str = "Codex auto-review billed as";
 
-/// The field that opens the billed-as list, keyed as the list's anchor.
 fn billed_as_field(state: &State, t: &Tokens) -> Block {
     let selected = billed_as(state);
     let shown = billed_as_shown(&selected, &billed_as_options(&selected)).unwrap_or(selected);
@@ -420,7 +405,6 @@ fn billed_as_field(state: &State, t: &Tokens) -> Block {
         .build(t)
 }
 
-/// The billed-as list over the page, while it is open.
 pub(super) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let pricing = &state.window.settings.agents.pricing;
     if pricing.open && pricing.billed_as_open {

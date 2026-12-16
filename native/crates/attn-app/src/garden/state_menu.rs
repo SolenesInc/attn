@@ -11,7 +11,6 @@ use super::sheet::{Sheet, said, words_field};
 use super::spot::{Sends, Spot};
 use crate::State;
 
-/// The seed page whose state menu is open: its sheet and its seed.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Open {
     at: String,
@@ -27,7 +26,6 @@ fn spot(at: &str, seed: &str, verb: Verb) -> Spot {
 }
 
 impl Sheet<'_> {
-    /// The seed's state, which opens the moves it can make from there.
     pub(super) fn state_trigger(&self, here: &Seed) -> El {
         let t = self.t;
         let shows = Inline::loose()
@@ -54,8 +52,6 @@ impl Sheet<'_> {
             .help("Change the state")
     }
 
-    /// The words the chosen move asks for, under the seed's facts, while they are written, and
-    /// why the daemon refused the move.
     pub(super) fn state_composer(&self, here: &Seed) -> Option<El> {
         let t = self.t;
         let (verb, spot, shown) = board::VERBS.into_iter().find_map(|verb| {
@@ -184,7 +180,6 @@ fn commit(
     );
 }
 
-/// The open state menu, anchored under the state it changes, for the shell's layers.
 pub(super) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let Some(open) = state.window.garden.state_menu.clone() else {
         return;
@@ -226,7 +221,6 @@ pub(super) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     menu.build(attn_ui::kit(t), layers);
 }
 
-/// Whether a state menu is open over the window.
 pub(crate) fn is_open(state: &State) -> bool {
     state.window.garden.state_menu.is_some()
 }

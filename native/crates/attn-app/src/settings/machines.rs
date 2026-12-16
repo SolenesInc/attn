@@ -1,8 +1,3 @@
-//! Settings → Machines: every machine of the home, this one and the home's own included, each
-//! with its state and one status line. The chosen row holds what can be done with it: move the
-//! home there, update it, re-pair or remove it, and its details. A machine is added by its ssh
-//! destination, and named by it unless a name is given.
-
 use attn_client::{Connection, Reply, Slices};
 use attn_protocol::{
     AddOutpostMessage, ConnectOutpostInTerminalMessage, HomeMove, HomeMoveAgent, HomeMoveMessage,
@@ -49,32 +44,22 @@ const RESOLVER: &str = "repository_resolver_enabled";
 pub(crate) struct Machines {
     name: TextEdit,
     destination: TextEdit,
-    /// The name and destination of the machine last added, until a list holds it.
     submitted: Option<(String, String)>,
-    /// The row that holds the page's actions.
     chosen: Option<String>,
-    /// The row whose details show.
     details: Option<String>,
-    /// The machine whose Remove asks to confirm closing its terminals.
     removing: Option<String>,
     terminal_error: Option<String>,
-    /// Why the daemon refused the last machine command. It outlasts the page.
     command_error: Option<String>,
     moving: Option<Move>,
-    /// Monotonic token for `check_move` requests, so stale replies never clobber a newer check or an active move.
     check_seq: u64,
-    /// This machine's latest move, as its daemon last told it.
     last_move: Option<HomeMove>,
-    /// How the last move from this window ended, until its band is dismissed.
     told: Option<Told>,
-    /// Why the last Roll back or Stop waiting from the band failed.
     band_error: Option<String>,
     fixer: agent::Fixer,
     projects: Option<RowEdit>,
     groups: Option<RowEdit>,
 }
 
-/// A machine's projects folder or groups while they are changed in place.
 struct RowEdit {
     row: String,
     edit: TextEdit,
@@ -82,30 +67,22 @@ struct RowEdit {
     error: Option<String>,
 }
 
-/// A move of the home to one machine, from its checks until it ends.
 struct Move {
     id: String,
     name: String,
     step: MoveStep,
-    /// The id the daemon gave this move once it began, so only its own record says how it ended.
     move_id: Option<String>,
-    /// Whether this window waits on the daemon for the move's answer, after it lost the move command's own.
     waited: bool,
-    /// The bytes the copy has sent and their total, while the copy runs.
     copied: Option<(i64, i64)>,
-    /// The home's agents the move wraps up before its first step, as the daemon last said, while it waits for them.
     waiting: Vec<HomeMoveAgent>,
 }
 
 enum MoveStep {
     Checking(u64),
     Checked(HomeMove),
-    /// The checks run again, and the last ones show meanwhile.
     Rechecking(HomeMove, u64),
-    /// How many of the move's steps have begun.
     Moving(usize),
     Failed(String),
-    /// The move began, and ended without committing, for this reason.
     Stopped(String),
 }
 
@@ -119,7 +96,6 @@ enum Told {
 const DAEMON_STEPS: [&str; 4] = ["fence", "copy", "build", "commit"];
 const STEPS: usize = 6;
 
-/// A step's label, with the copy's bytes while it runs.
 fn step_text(step: usize, name: &str, copied: Option<(i64, i64)>) -> String {
     match copied {
         Some((sent, total)) if step == 2 => format!(
@@ -147,7 +123,6 @@ fn panel(state: &mut State) -> &mut Machines {
     &mut state.window.settings.machines
 }
 
-/// Starts the page afresh when it comes into view.
 pub(super) fn arrive(state: &mut State) {
     if super::is_open(state) && state.window.settings.section == super::Section::Machines {
         let machines = panel(state);
@@ -158,15 +133,12 @@ pub(super) fn arrive(state: &mut State) {
     }
 }
 
-/// Asks the home for its paths that don't exist on its machine; the answer, and each change after it, comes as a
-/// fact.
 fn read_home_paths(state: &mut State) {
     if connected(state) {
         let _ = state.daemon.send(&HomePathsMessage::new());
     }
 }
 
-/// The home's paths that don't exist on its machine, as it last listed them.
 fn home_paths(state: &State) -> &[HomePath] {
     state
         .facts
@@ -176,9 +148,6 @@ fn home_paths(state: &State) -> &[HomePath] {
         .map_or(&[], |listed| listed.paths.as_slice())
 }
 
-/// Reads this machine's move and the home's paths again whenever the connection changes, reads the
-/// paths again when a profile switch drops them, and clears the typed destination once a list
-/// holds the machine just added, unless the person typed another since.
 pub(super) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: &mut Tx) {
     let paths_dropped = changed.intersects(Slices::HOME_PATHS) && state.facts.home_paths.is_none();
     if changed.intersects(Slices::CONNECTION) {
@@ -219,7 +188,6 @@ pub(super) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: 
     machines.submitted = None;
 }
 
-/// Takes a `command_error` for a machine command no request waits for; whether it was one.
 pub(crate) fn refused(state: &mut State, reply: &Reply) -> bool {
     let cmd = reply.body["cmd"].as_str().unwrap_or_default();
     if reply.event != "command_error" || !COMMANDS.contains(&cmd) {
@@ -234,7 +202,6 @@ pub(crate) fn refused(state: &mut State, reply: &Reply) -> bool {
     true
 }
 
-/// Takes a step the daemon began of the move this window runs; whether the reply was one.
 pub(crate) fn progressed(state: &mut State, reply: &Reply) -> bool {
     if reply.event != "home_move_progress" {
         return false;
@@ -264,7 +231,6 @@ pub(crate) fn progressed(state: &mut State, reply: &Reply) -> bool {
     true
 }
 
-/// Why the daemon refused the last machine command, or that it could not be sent.
 pub(crate) fn command_error(state: &State) -> Option<&str> {
     state.window.settings.machines.command_error.as_deref()
 }
@@ -273,7 +239,6 @@ fn connected(state: &State) -> bool {
     state.facts.connection == Connection::Connected
 }
 
-/// Sends a machine command, whose refusal comes back as a `command_error`; whether it left.
 fn send(state: &mut State, command: &impl serde::Serialize) -> bool {
     let sent = state.daemon.send(command).is_ok();
     panel(state).command_error = (!sent).then(|| NOT_CONNECTED.to_owned());
@@ -362,8 +327,6 @@ fn remove(state: &mut State, id: &str) {
     panel(state).removing = None;
 }
 
-/// Opens a terminal that connects to the outpost, then shows it in place of the dialog; a
-/// refusal stays in the dialog.
 fn connect_in_terminal(state: &mut State, id: &str, tx: &mut Tx) {
     panel(state).terminal_error = None;
     let id = id.to_owned();
@@ -405,7 +368,6 @@ fn moving_to<'a>(state: &'a mut State, id: &str) -> Option<&'a mut Move> {
     panel(state).moving.as_mut().filter(|m| m.id == id)
 }
 
-/// The machine a move goes to and the checks it shows, while they show.
 fn checked_move(state: &State) -> Option<(&str, &[attn_protocol::HomeMoveCheck])> {
     let moving = state.window.settings.machines.moving.as_ref()?;
     match &moving.step {
@@ -416,7 +378,6 @@ fn checked_move(state: &State) -> Option<(&str, &[attn_protocol::HomeMoveCheck])
     }
 }
 
-/// The id and name of the machine whose checks show.
 fn checked_machine(state: &State) -> Option<(String, String)> {
     let moving = state.window.settings.machines.moving.as_ref()?;
     checked_move(state).map(|_| (moving.id.clone(), moving.name.clone()))
@@ -505,9 +466,6 @@ fn start_move(state: &mut State, id: &str, begun: usize, tx: &mut Tx) {
     );
 }
 
-/// Follows the move to the machine id from the move command's answer: a committed move goes on to start the home
-/// there, and any other answer stops it, and reads the latest move, which holds a move that stopped while it
-/// committed.
 fn hear_move(state: &mut State, id: &str, answer: &Answer, tx: &mut Tx) {
     let Some(moving) = moving_to(state, id) else {
         return;
@@ -543,8 +501,6 @@ const STOPPED_BEFORE_COMMIT: &str = "it stopped before it committed, so the home
 /// The step of a move cancelled while it wrapped up the home's agents.
 const CANCELLED: &str = "cancelled";
 
-/// Ends the move this window runs once this window has the home again: its own record on this machine says how
-/// it ended, a committing one shows as held, and a move with no record of its own stopped before it committed.
 fn settle_move(state: &mut State, latest: &HomeMove) {
     let back = connected(state);
     let machines = panel(state);
@@ -586,8 +542,6 @@ fn settle_move(state: &mut State, latest: &HomeMove) {
     });
 }
 
-/// Counts the steps after the commit from this window's connection: its daemon restarts while the home starts on
-/// the other machine, then dials it.
 fn follow_connection(state: &mut State) {
     let after = match state.facts.connection {
         Connection::Connecting | Connection::Reconnecting { .. } => 5,
@@ -630,8 +584,6 @@ fn read_last_move(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// Asks the daemon for the answer of the move this window runs, once that move ends, for a window that lost the
-/// move command's own answer when it reconnected. One such request waits at a time.
 fn await_move(state: &mut State, tx: &mut Tx) {
     let Some(moving) = panel(state)
         .moving
@@ -659,8 +611,6 @@ fn await_move(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// The machine this one moved the home to, while that move can still be rolled back: the
-/// new home has not taken over, as this machine has not bridged to it.
 pub(crate) fn undoable_move(state: &State) -> Option<&str> {
     let latest = state.window.settings.machines.last_move.as_ref()?;
     let undoable = latest.side.as_deref() == Some("from")
@@ -705,16 +655,12 @@ pub(crate) fn roll_back(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// The machine a move from this one is committing to while this home holds it: the home
-/// restarted before the move finished, and waits to finish it or roll it back.
 fn held_move(state: &State) -> Option<&str> {
     let latest = state.window.settings.machines.last_move.as_ref()?;
     let held = latest.side.as_deref() == Some("from") && latest.step == "committing";
     held.then_some(latest.to.as_deref()).flatten()
 }
 
-/// The machine a move from this one went to, while this home rolled the move back and waits
-/// for that machine to be its outpost again.
 fn waiting_move(state: &State) -> Option<&str> {
     let latest = state.window.settings.machines.last_move.as_ref()?;
     let waiting = latest.side.as_deref() == Some("from")
@@ -723,7 +669,6 @@ fn waiting_move(state: &State) -> Option<&str> {
     waiting.then_some(latest.to.as_deref()).flatten()
 }
 
-/// Why the last try of the move this window runs failed, or the last Roll back or Stop waiting from the band.
 fn move_failure(state: &State) -> Option<&str> {
     let machines = &state.window.settings.machines;
     match &machines.moving {
@@ -736,7 +681,6 @@ fn move_failure(state: &State) -> Option<&str> {
     }
 }
 
-/// The move this window ran that stopped without committing, with why.
 fn stopped_move(state: &State) -> Option<(&str, &str)> {
     match &state.window.settings.machines.moving {
         Some(Move {
@@ -748,12 +692,10 @@ fn stopped_move(state: &State) -> Option<(&str, &str)> {
     }
 }
 
-/// Why the last Roll back from this window failed.
 pub(crate) fn rollback_failure(state: &State) -> Option<&str> {
     state.window.settings.machines.band_error.as_deref()
 }
 
-/// Why the held move did not finish: a failure this window saw, or the error its record names.
 fn held_failure(state: &State) -> Option<&str> {
     move_failure(state).or_else(|| {
         state
@@ -779,7 +721,6 @@ fn moving_step(state: &State) -> Option<(&Move, usize)> {
     }
 }
 
-/// Runs the held move again, which finishes its commit.
 fn retry_move(state: &mut State, tx: &mut Tx) {
     let Some(name) = held_move(state).map(str::to_owned) else {
         return;
@@ -812,13 +753,11 @@ fn retry_move(state: &mut State, tx: &mut Tx) {
     start_move(state, &id, 4, tx);
 }
 
-/// Fix paths on the band: the home's row in Settings → Machines, which lists them.
 fn fix_paths(state: &mut State, tx: &mut Tx) {
     super::open(state, super::Section::Machines, tx);
     panel(state).chosen = Some(HOME_ROW.to_owned());
 }
 
-/// Chooses a folder on the home's machine for the path, and saves it through the path's record.
 fn choose_path_folder(state: &mut State, path: &HomePath, tx: &mut Tx) {
     let purpose = crate::folders::FolderFor::HomePath {
         record: path.record.clone(),
@@ -828,7 +767,6 @@ fn choose_path_folder(state: &mut State, path: &HomePath, tx: &mut Tx) {
     crate::folders::choose(state, purpose, None, tx);
 }
 
-/// Saves the folder chosen for a home path; the fix list drops the row once the home pushes it again.
 pub(crate) fn path_chosen(
     state: &mut State,
     (record, id, field): (String, String, String),
@@ -854,13 +792,11 @@ pub(crate) fn path_chosen(
     );
 }
 
-/// The band of the move this window runs: its step while it runs, and how it ended.
 pub(crate) fn banner(state: &State, t: &Tokens, cx: &Cx<State>) -> Option<El> {
     let banner = said(state)?.details(crate::shell::opens_details(crate::shell::Band::HomeMove));
     Some(banner.build(t, cx))
 }
 
-/// The message the band shows.
 pub(crate) fn identity(state: &State) -> Option<String> {
     if let Some(to) = failed_move(state) {
         return Some(format!("failed:{to}:{}", move_failure(state).unwrap_or("")));
@@ -891,9 +827,6 @@ pub(crate) fn identity(state: &State) -> Option<String> {
     }
 }
 
-/// The machine a move from this one went to while its home did not start there: this machine
-/// lost the home it handed over, and has not reached it since. A move this window runs is still
-/// starting the home until the dial fails.
 fn failed_move(state: &State) -> Option<&str> {
     let to = undoable_move(state)?;
     let away = crate::connection::lost_home(state)?;
@@ -1011,7 +944,6 @@ pub(crate) fn said(state: &State) -> Option<Banner> {
     })
 }
 
-/// A machine as the page lists it.
 struct Row<'a> {
     id: String,
     name: String,
@@ -1020,7 +952,6 @@ struct Row<'a> {
     outpost: Option<&'a OutpostInfo>,
 }
 
-/// The machines of the home: the home's machine first, then this machine, then the others.
 fn rows(state: &State) -> Vec<Row<'_>> {
     let here = state.facts.machine.id.as_str();
     let mut rows = vec![match &state.facts.machine.home {
@@ -1083,8 +1014,6 @@ fn choose(state: &mut State, step: isize) {
     panel(state).chosen = ids.get(next).cloned();
 }
 
-/// The keys of the list: the arrows choose a row, M makes it the home, U updates it, D shows
-/// its details, P changes its projects folder and G its groups.
 fn list_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(id) = chosen(state) else {
         return false;
@@ -1137,7 +1066,6 @@ fn toggle_details(state: &mut State, id: &str) {
     };
 }
 
-/// The name a move to the machine `id` says, when the home can move there now.
 fn can_make_home(state: &State, id: &str) -> Option<String> {
     let outpost = state.facts.outposts.iter().find(|o| o.id == id)?;
     let ready = connected(state)
@@ -1146,8 +1074,6 @@ fn can_make_home(state: &State, id: &str) -> Option<String> {
     ready.then(|| machine_name(state, outpost))
 }
 
-/// What the row of the machine a move goes to shows under it: the checks, the paths that
-/// change, the steps while it runs, and what can be done next.
 fn move_blocks(state: &State, row: &Row, scale: f32, t: &Tokens) -> Option<(Vec<Block>, Vec<El>)> {
     let moving = state
         .window
@@ -1226,12 +1152,10 @@ fn move_blocks(state: &State, row: &Row, scale: f32, t: &Tokens) -> Option<(Vec<
     })
 }
 
-/// Whether the move waits on the home's agents before its first step.
 fn wrapping_up(moving: &Move) -> bool {
     matches!(moving.step, MoveStep::Moving(0)) && !moving.waiting.is_empty()
 }
 
-/// Whether the move still waits for the agent: a crew member that has not closed, or a run that has not ended.
 fn waits_for(agent: &HomeMoveAgent) -> bool {
     matches!(
         agent.state.as_str(),
@@ -1251,7 +1175,6 @@ fn waiting_text(waiting: usize) -> String {
     }
 }
 
-/// How long a run has worked, as its row says it.
 fn running_for(agent: &HomeMoveAgent, now_ms: i64) -> String {
     match agent
         .since
@@ -1263,7 +1186,6 @@ fn running_for(agent: &HomeMoveAgent, now_ms: i64) -> String {
     }
 }
 
-/// The agents a checked move wraps up before it moves, and what it does with each.
 fn moving_agents(state: &State, key: &str, checked: &HomeMove, to: &str, t: &Tokens) -> Vec<Block> {
     let Some(agents) = checked.agents.as_ref().filter(|a| !a.is_empty()) else {
         return Vec::new();
@@ -1293,7 +1215,6 @@ fn moving_agents(state: &State, key: &str, checked: &HomeMove, to: &str, t: &Tok
     ]
 }
 
-/// What a checked move does with the agent.
 fn checked_agent_text(agent: &HomeMoveAgent, to: &str, now_ms: i64) -> String {
     const CLOSES: &str = "In session. It writes its letter and closes";
     match agent.kind.as_str() {
@@ -1306,7 +1227,6 @@ fn checked_agent_text(agent: &HomeMoveAgent, to: &str, now_ms: i64) -> String {
     }
 }
 
-/// The move while it waits for the home's agents: each agent, how it stands, and how to reach it.
 fn wrap_up(state: &State, key: &str, moving: &Move, t: &Tokens) -> Vec<Block> {
     let waiting = still_waiting(moving);
     let said = format!("Moving home to {} · {}", moving.name, waiting_text(waiting));
@@ -1383,7 +1303,6 @@ fn wrap_up_row(key: &str, agent: &HomeMoveAgent, now_ms: i64, t: &Tokens) -> El 
         .build(t)
 }
 
-/// Ends an automation run's session as closing it anywhere else does; the move then goes on without it.
 fn stop_run(state: &mut State, session: &str) {
     send(
         state,
@@ -1428,7 +1347,6 @@ fn paths_dont_work(count: usize, on: &str) -> String {
     }
 }
 
-/// What a home path is to its record, as a row names it: the record, then the field.
 fn path_label(path: &HomePath) -> String {
     let field = match (path.record.as_str(), path.field.as_str()) {
         ("crew", "home_dir") => "home folder",
@@ -1441,7 +1359,6 @@ fn path_label(path: &HomePath) -> String {
     format!("{} · {field}", path.name)
 }
 
-/// A home path's row: what it is, where it points, the repository it was a clone of, and what breaks.
 fn path_row(key: String, path: &HomePath, asked: Option<El>, end: Vec<El>, t: &Tokens) -> El {
     let label = path_label(path);
     let place = Inline::tight()
@@ -1478,8 +1395,6 @@ fn path_row(key: String, path: &HomePath, asked: Option<El>, end: Vec<El>, t: &T
         .children(end)
 }
 
-/// The move's check of the home's paths on the machine it goes to: the ones that follow to its copy of the Notebook,
-/// the ones it has as they are, and the ones that won't work there.
 fn paths_on(key: &str, name: &str, paths: &[HomePath], t: &Tokens) -> Block {
     let group = |state: &'static str| paths.iter().filter(move |p| p.state == state);
     let summary = |state: &'static str, said: String| {
@@ -1547,7 +1462,6 @@ fn paths_on(key: &str, name: &str, paths: &[HomePath], t: &Tokens) -> Block {
     )
 }
 
-/// The home's paths that don't work on its machine, under its row, each with a way to choose another folder.
 fn fix_list(state: &State, key: &str, t: &Tokens) -> Option<Block> {
     let paths = home_paths(state);
     if paths.is_empty() {
@@ -1680,8 +1594,6 @@ fn checks(
     )
 }
 
-/// The machine's name as this window says it: this Mac (or this machine) for the machine the
-/// window runs on.
 fn machine_name(state: &State, outpost: &OutpostInfo) -> String {
     if outpost.id == state.facts.machine.id {
         crate::machine::this_machine().to_owned()
@@ -1690,7 +1602,6 @@ fn machine_name(state: &State, outpost: &OutpostInfo) -> String {
     }
 }
 
-/// The machine that runs the home, as this window names it.
 fn home_name(state: &State) -> String {
     match &state.facts.machine.home {
         Some(home) => home.clone(),
@@ -1750,7 +1661,6 @@ pub(crate) fn bytes_text(bytes: i64) -> String {
     }
 }
 
-/// What an outpost's Notebook is doing, and what it kept aside, as lines under its row.
 fn notebook(key: &str, notebook: &OutpostNotebook, t: &Tokens) -> Block {
     let said = notebook_text(notebook);
     let line = |key: String, said: String, alert: bool| {
@@ -1806,8 +1716,6 @@ fn action(
         .into()
 }
 
-/// The state a row's tag says: the outpost's own, or for the home and this machine, whether
-/// this window has the home.
 fn row_state(state: &State, row: &Row) -> String {
     let moving = state
         .window
@@ -1830,7 +1738,6 @@ fn row_state(state: &State, row: &Row) -> String {
     .to_owned()
 }
 
-/// The one line a row says after its tags.
 fn status_line(state: &State, row: &Row) -> Option<String> {
     let moving = state.window.settings.machines.moving.as_ref();
     if let Some(moving) = moving.filter(|m| m.id == row.id) {
@@ -1861,7 +1768,6 @@ fn status_line(state: &State, row: &Row) -> Option<String> {
         .or_else(|| outpost.build.as_deref().and_then(version))
 }
 
-/// What a row's details hold: everything the row does not say.
 fn details(state: &State, row: &Row, t: &Tokens) -> Vec<Block> {
     let mut under: Vec<Block> = projects(state, row, t).into_iter().collect();
     under.extend(groups(state, row, t));
@@ -1947,7 +1853,6 @@ fn projects_shown(state: &State) -> bool {
     crate::setting::on(&state.facts.settings, RESOLVER)
 }
 
-/// The machine's own projects folder as the home knows it; none while it is unset there.
 fn projects_folder(state: &State, row: &Row) -> Option<String> {
     match row.outpost {
         Some(outpost) => outpost.projects_directory.clone(),
@@ -1956,8 +1861,6 @@ fn projects_folder(state: &State, row: &Row) -> Option<String> {
     .filter(|folder| !folder.trim().is_empty() && folder != DEFAULT_PROJECTS)
 }
 
-/// Whether the machine's projects folder can change now: a Checked machine setting is checked
-/// on its machine, so that machine must be connected.
 fn projects_editable(state: &State, row: &Row) -> bool {
     projects_shown(state)
         && connected(state)
@@ -1978,12 +1881,10 @@ fn begin_projects(state: &mut State, id: &str, tx: &mut Tx) -> bool {
     true
 }
 
-/// Where a row's in-place change is kept: its projects folder's, or its groups'.
 type Slot = fn(&mut Machines) -> &mut Option<RowEdit>;
 const PROJECTS_SLOT: Slot = |machines| &mut machines.projects;
 const GROUPS_SLOT: Slot = |machines| &mut machines.groups;
 
-/// Opens row `id`'s field for `slot`, holding `value` selected, and closes any other.
 fn begin_edit(state: &mut State, id: &str, slot: Slot, value: String, part: &str, tx: &mut Tx) {
     let mut edit = TextEdit::new(value.clone());
     edit.set_selection(0, value.len());
@@ -2006,7 +1907,6 @@ fn cancel_edit(state: &mut State, slot: Slot, tx: &mut Tx) {
     }
 }
 
-/// The edit in `slot` begins saving, unless it already is: its row and what it holds.
 fn start_saving(state: &mut State, slot: Slot) -> Option<(String, String)> {
     let edit = slot(panel(state)).as_mut().filter(|e| !e.saving)?;
     edit.saving = true;
@@ -2014,7 +1914,6 @@ fn start_saving(state: &mut State, slot: Slot) -> Option<(String, String)> {
     Some((edit.row.clone(), edit.edit.text.trim().to_owned()))
 }
 
-/// Closes the field in `slot` once its change is saved, or keeps it with why it was refused.
 fn saved(state: &mut State, slot: Slot, answer: Answer, tx: &mut Tx) {
     match answer.outcome() {
         Ok(_) => cancel_edit(state, slot, tx),
@@ -2027,8 +1926,6 @@ fn saved(state: &mut State, slot: Slot, answer: Answer, tx: &mut Tx) {
     }
 }
 
-/// Saves the draft on the machine its row names: the home's own row as the home's, any other
-/// through the home to that machine.
 fn submit_projects(state: &mut State, tx: &mut Tx) {
     let Some((row, value)) = start_saving(state, PROJECTS_SLOT) else {
         return;
@@ -2047,7 +1944,6 @@ fn submit_projects(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// The field that changes what `slot` holds for its row, with why the last change was refused.
 fn edit_field(
     key: &str,
     part: &str,
@@ -2092,8 +1988,6 @@ fn edit_field(
         .build(t)
 }
 
-/// The machine's projects folder, while the repository resolver is on: the field that changes
-/// it, or its value with how to change it.
 fn projects(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
     if !projects_shown(state) {
         return None;
@@ -2175,8 +2069,6 @@ fn projects(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
     )
 }
 
-/// The machine's last clone scan: how many it listed and how long it took, marked when the
-/// launcher would not have waited for it.
 fn clones(state: &State, row: &Row, t: &Tokens) -> Option<El> {
     let key = row_key(&row.id);
     let card = crate::machines::card_of_row(&state.window.machines, &row.id, row.home)?;
@@ -2217,7 +2109,6 @@ fn groups_shown(state: &State) -> bool {
     crate::routing::shown(&state.facts)
 }
 
-/// The groups the person put the machine in, for delegation routing.
 fn groups_of<'a>(state: &'a State, row: &Row<'a>) -> &'a [String] {
     match row.outpost {
         Some(outpost) => outpost.groups.as_deref().unwrap_or_default(),
@@ -2254,7 +2145,6 @@ fn begin_groups(state: &mut State, id: &str, tx: &mut Tx) -> bool {
     true
 }
 
-/// Replaces the machine's groups with the comma-separated draft; an empty draft clears them.
 fn submit_groups(state: &mut State, tx: &mut Tx) {
     let Some((machine, draft)) = start_saving(state, GROUPS_SLOT) else {
         return;
@@ -2277,8 +2167,6 @@ fn submit_groups(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// The machine's groups, while delegation routing shows: the field that changes them, or the
-/// groups with how to change them.
 fn groups(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
     if !groups_shown(state) {
         return None;
@@ -2331,7 +2219,6 @@ fn groups(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
     )
 }
 
-/// The buttons of the chosen row.
 fn actions(state: &State, row: &Row, t: &Tokens) -> Vec<El> {
     let page = &state.window.settings.machines;
     let online = connected(state);
@@ -2449,7 +2336,6 @@ fn actions(state: &State, row: &Row, t: &Tokens) -> Vec<El> {
     actions
 }
 
-/// The machine's health and why, as the home last answered, while machine health is on.
 fn health(state: &State, row: &Row, key: &str, t: &Tokens) -> Vec<El> {
     if !crate::machines::enabled(&state.facts) {
         return Vec::new();
@@ -2478,7 +2364,6 @@ fn health(state: &State, row: &Row, key: &str, t: &Tokens) -> Vec<El> {
     .collect()
 }
 
-/// A machine's row, and what is under it while it is chosen or a move goes to it.
 fn machine_row(
     state: &State,
     row: &Row,

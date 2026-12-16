@@ -27,11 +27,6 @@ const PANEL_INSET: f32 = 20.0;
 const NUDGE: f32 = 10.0;
 const NUDGE_FAR: f32 = 40.0;
 
-/// What terminal `id`'s marks put over its slot: the panel listing them, the notice of a drag
-/// that marked nothing, and the popup over a mark. `slot` is the slot's size in points and
-/// `room` where in it the popup may open; `send_key` names the send key while this terminal
-/// holds the keyboard; `unreachable` names the session's machine while the marks cannot reach
-/// it.
 pub(super) fn layers(
     id: &str,
     marking: &Marking,
@@ -50,14 +45,12 @@ pub(super) fn layers(
     panel.into_iter().chain(notice).chain(popup).collect()
 }
 
-/// Which box over the terminal a drag moves.
 #[derive(Clone, Copy)]
 enum Moves {
     Panel,
     Popup,
 }
 
-/// Where the moved box's top-left is in the slot now, and its size.
 fn box_at(state: &State, id: &str, moves: Moves) -> Option<((f32, f32), (f32, f32))> {
     let marking = state.terminals.marking(id)?;
     let slot = state.terminals.slot_size(id)?;
@@ -78,7 +71,6 @@ fn box_at(state: &State, id: &str, moves: Moves) -> Option<((f32, f32), (f32, f3
     }
 }
 
-/// `at` for a box of `size`, kept `MARGIN` inside the slot when it fits there.
 fn clamped(at: (f32, f32), size: (f32, f32), slot: (f32, f32)) -> (f32, f32) {
     let clamp = |v: f32, low: f32, high: f32| v.min(high.max(low)).max(low);
     (
@@ -106,7 +98,6 @@ fn set_box(state: &mut State, id: &str, moves: Moves, at: (f32, f32)) {
     }
 }
 
-/// A drag on the panel's head or the popup's handle moves that box, inside the slot.
 fn drag_box(state: &mut State, id: &str, moves: Moves, d: &Drag, tx: &mut Tx) {
     let pointer = d.window_point();
     match d.phase {
@@ -135,7 +126,6 @@ fn drag_box(state: &mut State, id: &str, moves: Moves, d: &Drag, tx: &mut Tx) {
     }
 }
 
-/// The arrow keys move the popup by its handle, farther with Shift held.
 fn nudge_popup(state: &mut State, id: &str, ev: &KeyEvent) -> bool {
     let far = if ev.mods.shift { NUDGE_FAR } else { NUDGE };
     let (dx, dy) = match ev.key {
@@ -152,9 +142,6 @@ fn nudge_popup(state: &mut State, id: &str, ev: &KeyEvent) -> bool {
     true
 }
 
-/// Where over a terminal a popup may open: anywhere, or below the find or filter bar standing
-/// over the terminal's top, which reaches this far down. A filter's results under its bar give
-/// way to the popup, so a popup keeps room for its labels.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Room {
     Anywhere,
@@ -184,8 +171,6 @@ fn popup_at(popup: &Popup, size: (f32, f32), slot: (f32, f32), room: Room) -> (f
     }
 }
 
-/// Where a box of `size` opens for a point `at` in a slot of `slot`: centred above it, or else
-/// below it, or else beside it, kept inside the slot.
 fn place_in(at: (f32, f32), size: (f32, f32), slot: (f32, f32), room: Room) -> (f32, f32) {
     let clamp = |v: f32, low: f32, high: f32| v.min(high.max(low)).max(low);
     let left = clamp(at.0 - size.0 / 2.0, MARGIN, slot.0 - size.0 - MARGIN);
@@ -356,8 +341,6 @@ fn popup(
         .absolute(left, top)
 }
 
-/// One of the popup's buttons, keyed `terminal.{id}.annotation.{part}`, which says what it does
-/// in the popup's hint while the pointer rests on it.
 fn chip(
     id: &str,
     part: &str,
@@ -379,7 +362,6 @@ fn chip(
     })
 }
 
-/// The list of every label the popup does not show, numbered for the digit keys.
 fn picker(id: &str, t: &Tokens) -> El {
     let id = id.to_owned();
     label_list(
@@ -391,8 +373,6 @@ fn picker(id: &str, t: &Tokens) -> El {
     )
 }
 
-/// The labels a mark's quick row does not show, in their groups and numbered for the digit
-/// keys, as `{key}.picker` with each label `{key}.pick.{id}`; `on_pick` hears the one pressed.
 pub(crate) fn label_list(
     key: &str,
     on_pick: impl Fn(&mut State, &'static str, &mut Tx) + Clone + 'static,
@@ -510,7 +490,6 @@ fn compose(id: &str, popup: &Popup, mark: &crate::terminal::Annotation, t: &Toke
         .child(actions)
 }
 
-/// Escape dismisses the popup and ⌘Enter, or Ctrl+Enter, keeps the comment.
 fn on_comment_key(state: &mut State, id: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
         Key::Escape => draft::dismiss(state, id, tx),
@@ -520,8 +499,6 @@ fn on_comment_key(state: &mut State, id: &str, ev: &KeyEvent, tx: &mut Tx) -> bo
     true
 }
 
-/// The panel over the terminal's bottom right corner: each mark as a card that opens it, the
-/// note sent with them, and Send all while the session's machine can take them.
 fn panel(
     id: &str,
     marking: &Marking,
@@ -705,8 +682,6 @@ fn card(id: &str, mark: &Annotation, t: &Tokens) -> El {
         .build(t)
 }
 
-/// Where a card press opens its popup in the slot: over the panel's left edge, where the card
-/// is.
 fn card_point(state: &State, id: &str, d: &Drag) -> (f32, f32) {
     let panel = box_at(state, id, Moves::Panel).map(|(at, _)| at);
     match panel {

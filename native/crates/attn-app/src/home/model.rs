@@ -32,14 +32,11 @@ const STILL_RUNNING: [(AgentState, &str); 4] = [
     (AgentState::Recoverable, "recoverable"),
 ];
 
-/// The home screen's Sessions card and the banner above it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Home {
-    /// In queue flow with nothing owed: what is still running, for the All settled banner.
     pub all_settled: Option<String>,
     pub empty: bool,
     pub turns: Vec<HomeAgent>,
-    /// The Settled heading over the state groups, in queue flow.
     pub settled_heading: bool,
     pub groups: Vec<Group>,
     pub snoozed: Vec<HomeAgent>,
@@ -52,7 +49,6 @@ pub struct Group {
     pub rows: Vec<HomeAgent>,
 }
 
-/// One agent as a home row shows it. A row is built again only when this changes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct HomeAgent {
     pub agent: AgentRow,
@@ -65,14 +61,9 @@ pub struct HomeAgent {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Activity {
     pub line: String,
-    /// When a line generated before a gap in the generator's refreshes was generated: such a
-    /// line shows dimmed, as of that time.
     pub stale_since: Option<String>,
 }
 
-/// The Sessions card: in queue flow, the owed turns
-/// oldest first and the rest by state under Settled; otherwise every agent by state. Snoozed
-/// agents sit apart in either.
 pub fn home(facts: &Facts, now_ms: i64) -> Home {
     let places = Places::of(facts);
     let sessions: Vec<&Session> = places.agents().collect();
@@ -180,7 +171,6 @@ pub fn home(facts: &Facts, now_ms: i64) -> Home {
     }
 }
 
-/// The next moment an activity line the home screen shows turns stale.
 pub fn next_change(facts: &Facts, now_ms: i64) -> Option<i64> {
     let stale_ms = activity_stale_ms(facts);
     Places::of(facts)
@@ -209,7 +199,6 @@ fn activity_at(session: &Session) -> Option<i64> {
     session.activity_at.as_deref().and_then(queue::epoch_ms)
 }
 
-/// Three times the longer of the activity generator's intervals.
 fn activity_stale_ms(facts: &Facts) -> i64 {
     let stored: Option<serde_json::Value> = facts
         .settings

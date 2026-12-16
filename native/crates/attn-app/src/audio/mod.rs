@@ -1,6 +1,3 @@
-//! Focus-gated desktop audio channels: detects attention transitions inside the facts callback
-//! with zero timers, zero repaints, and zero idle CPU.
-
 mod native;
 mod packs;
 
@@ -44,7 +41,6 @@ const ASK_SLICES: Slices = Slices::ASKS
     .union(Slices::GARDEN)
     .union(Slices::PROFILES);
 
-/// Semantic audio channels in strict priority order (lowest discriminant wins).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Channel {
     Approval = 1,

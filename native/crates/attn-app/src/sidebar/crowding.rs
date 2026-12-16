@@ -8,26 +8,16 @@ use rune::Tx;
 
 use crate::State;
 
-/// What the title bar has given up, each step on top of those before it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum GivenUp {
     #[default]
     Nothing,
-    /// The waiting pill's crumbs leave; it keeps its dot, its count and its caret.
     Crumbs,
-    /// The critical notification leaves the bar; the bell keeps its dot.
     Strip,
-    /// Every desktop but the window's gathers into the extras chip, and the runs chip leaves.
     Desktops,
-    /// The profile pill keeps only its name's first letters and its caret.
     ProfileName,
-    /// The window's chip and the extras leave; the desktop keys and the overview still reach
-    /// every desktop, from the palette too.
     Chips,
-    /// The shelf leaves; moving focus left and right still walks to the columns it held, and the
-    /// palette still runs its tile commands.
     Shelf,
-    /// The waiting pill says only its number, beside its dot.
     PillWord,
 }
 
@@ -47,7 +37,6 @@ pub(super) struct DesktopWidths {
     pub(super) gathered: f32,
 }
 
-/// What the title bar holds that changes the room its parts need, and which steps free any.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Contents {
     desktop: Option<String>,
@@ -95,8 +84,6 @@ impl Contents {
 
 #[derive(Clone, Debug, PartialEq)]
 struct Crowding {
-    /// Each step taken, with the title bar's width at which what it showed before that step
-    /// fits. The bar's width is the measure, not the middle's, as a step can widen the middle.
     taken: Vec<(GivenUp, f32)>,
     contents: Contents,
 }
@@ -105,7 +92,6 @@ struct Crowding {
 pub(crate) struct Room {
     bar_w: Option<f32>,
     middle: Option<[f32; 4]>,
-    /// Where the content ended, and what the bar held and had given up then.
     content_right: Option<(f32, Contents, GivenUp)>,
     widths: Widths,
     crowding: Option<Crowding>,
@@ -113,7 +99,6 @@ pub(crate) struct Room {
     unsettled: bool,
 }
 
-/// The last step the title bar has taken.
 pub(super) fn given_up(state: &State, held: &Contents) -> GivenUp {
     let room = &state.window.queue_bar_room;
     match &room.crowding {
@@ -125,7 +110,6 @@ pub(super) fn given_up(state: &State, held: &Contents) -> GivenUp {
     }
 }
 
-/// How wide the title bar is laid out. It is heard before its middle.
 pub(crate) fn bar_laid_out(state: &mut State, [_, _, w, _]: [f32; 4]) {
     state.window.queue_bar_room.bar_w = Some(w);
 }
@@ -220,7 +204,6 @@ fn measure(state: &mut State) {
     }
 }
 
-/// The title bar's parts that a step gives up, as wide as they were last laid out.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Widths {
     trail: f32,
@@ -232,10 +215,8 @@ pub(crate) struct Widths {
     shelf: f32,
 }
 
-/// A part of the title bar whose width a step frees.
 #[derive(Clone, Copy)]
 pub(crate) enum Part {
-    /// What follows the waiting pill's count: its crumbs, if any, and its caret.
     Trail,
     Caret,
     Strip,
@@ -273,8 +254,6 @@ impl Widths {
     }
 }
 
-/// `content` heard as `part` of the title bar, its width kept for the steps that give it up.
-/// The middle's parts are heard before its end, in the same layout.
 pub(crate) fn part(content: rune::El, part: Part) -> rune::El {
     content.on_measure(move |state: &mut State, [_, _, w, _]: [f32; 4]| {
         let widths = &mut state.window.queue_bar_room.widths;

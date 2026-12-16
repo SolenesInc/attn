@@ -1,7 +1,3 @@
-//! Callouts: an agent's `attn callout show` points at a part of the window with a card beside
-//! it and a ring around it, one step or a tour of several. The window answers each request with
-//! the anchors it shows, and refuses a callout one of whose fixed anchors it does not show.
-
 use attn_client::Reply;
 use attn_protocol::{
     CalloutAnchorsRequestMessage, CalloutResultMessage, CalloutShowRequestMessage, CalloutStep,
@@ -36,10 +32,7 @@ pub(crate) struct Callout {
     from: String,
     steps: Vec<CalloutStep>,
     index: usize,
-    /// Another layer covers the window: a tour waits under it, and a one-step callout ends.
     hidden: bool,
-    /// The window keeps the keys, until the card is pressed: the callout came while something
-    /// held them, or a press elsewhere took them back.
     released: bool,
 }
 
@@ -57,7 +50,6 @@ impl Callout {
     }
 }
 
-/// The element keys a fixed anchor may show as, in the order the window prefers them.
 fn fixed_keys(state: &State, anchor: &str) -> Vec<String> {
     let home = state
         .facts
@@ -124,7 +116,6 @@ fn shows(info: &Option<ElementInfo>) -> bool {
         .is_some_and(|e| !e.inert && e.opacity > 0.0 && e.visible[2] > 0.0 && e.visible[3] > 0.0)
 }
 
-/// Answers a `callout_show_request` or `callout_anchors_request`; false for any other reply.
 pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> bool {
     match reply.event.as_str() {
         "callout_anchors_request" => {
@@ -164,7 +155,6 @@ fn showing(state: &State, profile: &str) -> bool {
     profile == state.facts.profiles.selected
 }
 
-/// Reads which fixed anchors the last frame showed, then runs `then` with them.
 fn on_screen(
     state: &State,
     tx: &mut Tx,
@@ -229,8 +219,6 @@ fn answer_show(state: &mut State, request: CalloutShowRequestMessage, tx: &mut T
     });
 }
 
-/// The keys go to a control of the window other than the card, or to a tile in front. A browser
-/// page is hidden while a callout shows, so it holds none.
 fn keys_held_elsewhere(state: &State, tx: &Tx) -> bool {
     match tx.focused() {
         Some(focused) => focused != CARD,
@@ -259,13 +247,10 @@ fn show(state: &mut State, request: CalloutShowRequestMessage, tx: &mut Tx) {
     }
 }
 
-/// Another layer holds the window, so a callout would sit under it.
 fn covered(state: &State) -> bool {
     state.window.layer.is_some()
 }
 
-/// Brings the step's agent or desktop row into the sidebar's built rows: the queue's agent list
-/// opens when the agent is not in the queue, and the list scrolls to the row.
 fn reveal(state: &mut State, tx: &mut Tx) {
     let Some(callout) = &state.window.callout else {
         return;
@@ -342,8 +327,6 @@ fn end(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// A press elsewhere ends a one-step callout; a tour stays and gives the keys back to the
-/// window. The press then acts where it was aimed.
 fn pressed_outside(state: &mut State, tx: &mut Tx) {
     let Some(callout) = &mut state.window.callout else {
         return;
@@ -356,7 +339,6 @@ fn pressed_outside(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The card has the keyboard again: shown, stepped or pressed.
 fn take_keys(state: &mut State, tx: &mut Tx) {
     if let Some(callout) = &mut state.window.callout {
         callout.released = false;
@@ -364,8 +346,6 @@ fn take_keys(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Session Details' key gives a showing callout the keyboard, and gives the window the keys back
-/// when the callout has it. False when no callout shows.
 pub(crate) fn toggle_keyboard(state: &mut State, tx: &mut Tx) -> bool {
     let Some(callout) = state.window.callout.as_mut().filter(|c| !c.hidden) else {
         return false;
@@ -392,8 +372,6 @@ fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// Follows what moved since the last frame: another layer opening or closing over the
-/// window, and the window switching to another profile.
 pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
     let covered = covered(state);
     let selected = state.facts.profiles.selected.clone();
@@ -414,12 +392,10 @@ pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// Whether a callout card is drawn over the window right now.
 pub(crate) fn is_shown(state: &State) -> bool {
     state.window.callout.as_ref().is_some_and(|c| !c.hidden)
 }
 
-/// The ring around the step's target and the card beside it, over everything else.
 pub(crate) fn layers(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     let Some(callout) = state.window.callout.as_ref().filter(|c| !c.hidden) else {
         return vec![];

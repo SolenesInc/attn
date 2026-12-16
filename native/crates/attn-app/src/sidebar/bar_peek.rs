@@ -1,7 +1,3 @@
-//! The queue bar's peeks: hovering the waiting
-//! pill lists the agents under it, hovering the runs chip lists the automation runs, and a row
-//! opens its agent or tile.
-
 use attn_ui::system::{ListRow, Type};
 use attn_ui::{Frame, Tokens};
 use rune::{Align, El, Side, Tx, col};
@@ -17,7 +13,6 @@ const WIDTH: f32 = 600.0;
 /// pointer crosses it without closing the peek.
 const GAP: f32 = 6.0;
 
-/// What a peek lists, by the queue bar's control it hangs from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Anchor {
     Waiting,
@@ -40,8 +35,6 @@ impl Anchor {
     }
 }
 
-/// The anchor the pointer last came to, and whether it is over that anchor or over the peek;
-/// the peek shows while it is over either.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Hover {
     at: Option<Anchor>,
@@ -62,7 +55,6 @@ pub(crate) fn anchor_hovered(state: &mut State, anchor: Anchor, inside: bool) {
     }
 }
 
-/// The anchor was pressed, or left the bar: the peek closes until the pointer comes back.
 pub(crate) fn dismiss(state: &mut State) {
     state.window.bar_peek = Hover::default();
 }

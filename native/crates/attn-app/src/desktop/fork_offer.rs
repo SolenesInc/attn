@@ -10,8 +10,6 @@ use rune::Tx;
 use crate::State;
 use crate::requests::Refused;
 
-/// The forks whose original no tile in the profile shows, each with what its notice says it
-/// was forked from.
 pub(super) fn offers(
     sessions: &[Session],
     desktops: &[Desktop],
@@ -34,7 +32,6 @@ pub(super) fn offers(
         .collect()
 }
 
-/// The original `fork` offers to open, while no tile in the profile shows it.
 pub(crate) fn offered<'a>(fork: &'a Session, desktops: &[Desktop]) -> Option<&'a str> {
     let original = fork.fork_offer.as_deref().filter(|id| !id.is_empty())?;
     let shown = desktops
@@ -43,8 +40,6 @@ pub(crate) fn offered<'a>(fork: &'a Session, desktops: &[Desktop]) -> Option<&'a
     (!shown).then_some(original)
 }
 
-/// The notice over the top of a fork's terminal: Open original beside this, and a dismiss that
-/// ends the offer in every window.
 pub(super) fn notice(fork: &str, named: &str, t: &Tokens) -> Block {
     let (opened, dismissed) = (fork.to_owned(), fork.to_owned());
     let open_original = Button::new("Open original beside this")
@@ -73,8 +68,6 @@ pub(super) fn notice(fork: &str, named: &str, t: &Tokens) -> Block {
     .build(t)
 }
 
-/// Asks the daemon to open the fork's original in the column after the fork, and gives that
-/// tile the keyboard unless the person moved it meanwhile.
 pub(crate) fn open(state: &mut State, fork: &str, tx: &mut Tx) {
     if state.window.tile.is_some() {
         let fork = fork.to_owned();
@@ -116,7 +109,6 @@ pub(crate) fn open(state: &mut State, fork: &str, tx: &mut Tx) {
     );
 }
 
-/// Ends the fork's offer for every window.
 pub(crate) fn dismiss(state: &State, fork: &str) {
     let _ = state.daemon.send(&ForkOfferDismissMessage {
         session_id: fork.to_owned(),

@@ -1,6 +1,3 @@
-//! What the panel's automation server reads of it and does to it: the `capture` slice and
-//! `dismiss`.
-
 use attn_automation::Hooks;
 use rune::Tx;
 use serde_json::{Value, json};

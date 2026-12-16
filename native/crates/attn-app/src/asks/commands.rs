@@ -1,6 +1,3 @@
-//! The commands an ask offers: each of its shell-language code blocks, wherever it sits in the
-//! markdown, with the machine and folder it runs in.
-
 use attn_protocol::Ask;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
@@ -10,9 +7,6 @@ const SHELLS: &[&str] = attn_protocol::go_values::ASK_SHELLS;
 /// a fence's first word, up to a space or a comma, in any case.
 const DIFFS: [&str; 2] = ["diff", "patch"];
 
-/// A command and where it runs: `host` is the machine, absent for the home's own, and `cwd`
-/// the folder. `block` is its code block's place among its part's code blocks, as the reader
-/// counts them for `CodeFrame::index`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Command {
     pub(crate) text: String,
@@ -21,9 +15,6 @@ pub(crate) struct Command {
     pub(crate) block: usize,
 }
 
-/// The commands `source`, a part of `ask`, offers, in reading order. A command whose block
-/// names an address runs where the ask's reference to that address resolved; any other runs at
-/// the ask's default place.
 pub(crate) fn of_part(ask: &Ask, source: &str) -> Vec<Command> {
     if !source.contains("```") && !source.contains("~~~") {
         return Vec::new();
@@ -77,7 +68,6 @@ pub(crate) fn of_part(ask: &Ask, source: &str) -> Vec<Command> {
     commands
 }
 
-/// The machine and folder a block that names `address` runs in.
 fn place(ask: &Ask, address: Option<&str>) -> (Option<String>, String) {
     let addressed = address.and_then(|address| {
         ask.references
@@ -95,7 +85,6 @@ fn place(ask: &Ask, address: Option<&str>) -> (Option<String>, String) {
     (host.filter(|h| !h.is_empty()), cwd)
 }
 
-/// Every command `ask` offers, in reading order.
 pub(crate) fn of(ask: &Ask) -> Vec<Command> {
     ask.parts
         .iter()

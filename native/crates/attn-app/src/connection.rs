@@ -14,8 +14,6 @@ pub(crate) fn connecting(t: &Tokens) -> El {
         .role("status")
 }
 
-/// Whether the window shows the desk: while connected, and while the daemon or the home is
-/// away after the window had the home's state, which it keeps showing.
 pub(crate) fn shows_desk(facts: &Facts) -> bool {
     match facts.connection {
         Connection::Connected | Connection::Reconnecting { .. } => true,
@@ -31,7 +29,6 @@ pub(crate) fn banner(state: &State, t: &Tokens, cx: &Cx<State>) -> Option<El> {
     Some(banner.build(t, cx))
 }
 
-/// The message the banner shows: why the daemon is not answering.
 pub(crate) fn identity(state: &State) -> Option<String> {
     if let Some(away) = lost_home(state) {
         if update_explains(state, away) {
@@ -56,8 +53,6 @@ fn start_failed(state: &State) -> Option<Option<&str>> {
     }
 }
 
-/// Whether the home refused this machine's build while the update band says so in the user's
-/// words and offers the fix, so this band would only repeat it with the daemons' ids.
 fn update_explains(state: &State, away: &HomeUnreachable) -> bool {
     refused_for_build(away) && crate::update_run::shows_home_update(state)
 }
@@ -156,8 +151,6 @@ fn explain(refusal: &Refusal) -> (&'static str, String) {
     }
 }
 
-/// Whether the app has the home's live state, so the home's popped-out tiles and title bar
-/// controls show.
 pub(crate) fn shows_desktops(connection: &Connection) -> bool {
     matches!(
         connection,
@@ -165,9 +158,6 @@ pub(crate) fn shows_desktops(connection: &Connection) -> bool {
     )
 }
 
-/// What the app shows while the daemon on its port cannot reach the home it passes the app to:
-/// the home, why, and a way to dial it now. The link connects again by itself once the dial
-/// changes.
 pub(crate) fn home_unreachable(
     t: &Tokens,
     away: &HomeUnreachable,
@@ -265,15 +255,12 @@ pub(crate) fn home_unreachable(
     screen
 }
 
-/// What a rollback of the move to `to` does, for a machine that has not reached `to` since.
 pub(crate) fn rollback_said(to: &str) -> String {
     format!(
         "The home moved to {to}, and this machine has not reached it since. Roll back makes this machine the home again; {to} sets aside what it did as the home."
     )
 }
 
-/// Asks the daemon on the app's port to dial its home now; it closes the connection once it
-/// has, and the link connects again.
 pub(crate) fn retry_home(state: &mut State) {
     let _ = state.daemon.send(&RetryHomeMessage::new());
 }

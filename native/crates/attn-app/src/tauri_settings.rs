@@ -29,9 +29,6 @@ pub enum Import {
     Imported(usize),
 }
 
-/// Copies the Tauri app's settings under `web_data` (`~/Library/WebKit/<bundle id>`) into
-/// `prefs`, each as the string `localStorage` held, unless an earlier launch did. A failed
-/// import leaves prefs unmarked, so the next launch tries again.
 pub fn import(web_data: &Path, prefs: &mut Prefs) -> Result<Import, String> {
     if prefs.contains(IMPORTED) {
         return Ok(Import::AlreadyDone);

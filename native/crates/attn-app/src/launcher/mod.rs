@@ -1,8 +1,3 @@
-//! The new-session launcher: one screen that searches recent projects, browses folders once the text starts with `~` or
-//! `/`, and offers a repository's destinations (the Where list) before it starts an agent or a
-//! terminal. With outposts attached, every recent, folder and start belongs to a machine, and
-//! `<machine>:` in front of the text aims it at one.
-
 mod address;
 pub(crate) mod note;
 pub(crate) mod routed;
@@ -45,72 +40,43 @@ const STARTING_TICK: f64 = 1.0;
 
 pub(crate) struct Launcher {
     pub(crate) which: Which,
-    /// Set while the launcher chooses a folder on the home's machine instead of starting.
     pub(crate) choosing: Option<Chooser>,
     pub(crate) opening: u64,
-    /// The desktop a start lands on: the inline launcher's own, or the one the dialog opened on.
     pub(crate) desktop: Option<String>,
     anchor: Option<String>,
     direction: Direction,
     pub(crate) choice: Choice,
-    /// Set while the launcher names a note instead of a folder to start in.
     pub(crate) note: Option<note::Note>,
     pub(crate) query: TextEdit,
-    /// Whether this opening's recents have arrived; until then no row is highlighted.
     fresh: bool,
-    /// The highlighted row, by what it is, so rows arriving, leaving or reordering keep it.
-    /// While searching, a list with rows always has one.
     highlight: Option<RowId>,
-    /// Where the list and its highlighted row were last drawn.
     pub(crate) drawn: Drawn,
-    /// Where the highlighted row sat, and the room its list had, when the user last could see
-    /// it whole.
     kept: Option<(usize, [f32; 4])>,
-    /// Folders the daemon listed, by machine and normalized path.
     listings: BTreeMap<String, Listing>,
-    /// Paths an aimed search asked its machine about, by machine and path.
     inspections: BTreeMap<String, Inspection>,
-    /// How many listings and inspections have arrived, which orders rows by arrival.
     arrivals: u64,
-    /// Each outpost's home folder, as it last reported it.
     homes: BTreeMap<String, String>,
-    /// The harnesses each outpost asked this opening has installed, once it said.
     catalogs: BTreeMap<String, Option<BTreeSet<String>>>,
-    /// The repository whose destinations show, once Tab opened them.
     pub(crate) place: Option<Where>,
-    /// The home's repositories, while the launcher is routed.
     repositories: Reading,
-    /// The repositories read sent last; a reply to an earlier one is stale.
     repositories_asked: u64,
-    /// The repository whose places show, once → opened them; Where opens over it.
     pub(crate) places: Option<Places>,
     pub(crate) problem: Option<Problem>,
-    /// A start is on its way; the launcher takes no input until it answers.
     pub(crate) busy: bool,
     pub(crate) starting: Option<Starting>,
-    /// Bumped by every change that makes answers to earlier requests stale.
     generation: u64,
-    /// The worktree name offered for each repository, by machine, kept for this opening.
     names: BTreeMap<String, String>,
-    /// The session whose failed launch this opening changes: a start closes it.
     replaces: Option<String>,
-    /// Wall-clock milliseconds when the launcher last counted how long it waits.
     pub(crate) now_ms: i64,
-    /// Enter pressed before the rows it would start arrived: the text it was pressed on, and
-    /// whether it asked for a terminal.
     enter_waits: Option<(String, bool)>,
 }
 
-/// A repository's destinations: a new worktree from its default or current branch, its main
-/// checkout, and its other worktrees.
 pub(crate) struct Where {
     pub(crate) repo: String,
     pub(crate) host: Option<String>,
     pub(crate) info: Option<RepoInfo>,
-    /// The name typed for a new worktree, which also filters the existing ones.
     pub(crate) branch: TextEdit,
     highlight: Option<WhereRow>,
-    /// The branch a new worktree starts from, as the failed launch being changed asked.
     from: Option<String>,
 }
 
@@ -137,7 +103,6 @@ pub(crate) enum Showing {
     Where,
 }
 
-/// Why the launcher could not do what was asked, and what made it so.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Problem {
     pub(crate) message: String,
@@ -153,7 +118,6 @@ impl From<String> for Problem {
     }
 }
 
-/// A start under way, on which machine and since when.
 pub(crate) struct Starting {
     pub(crate) host: Option<String>,
     pub(crate) at_ms: i64,
@@ -169,7 +133,6 @@ pub(crate) enum Listing {
         at_ms: i64,
         order: u64,
     },
-    /// The machine has no such folder.
     Missing,
     Failed(String),
 }
@@ -187,11 +150,8 @@ pub(crate) enum Inspection {
 pub(crate) enum Kind {
     Recent,
     Folder,
-    /// An outpost whose name the text starts, to browse.
     Machine,
-    /// The browsed folder on another machine, where the target lacks it.
     Elsewhere,
-    /// A repository, once across every machine: Enter starts it where the home routes it.
     Repository,
 }
 
@@ -203,11 +163,9 @@ pub(crate) struct Row {
     pub(crate) host: Option<String>,
     pub(crate) repo_root: Option<String>,
     pub(crate) last_seen: Option<String>,
-    /// The repository a repository row names, host/owner/name.
     pub(crate) identity: Option<String>,
 }
 
-/// Where a list and its highlighted row were last drawn, in window points.
 pub(crate) struct Drawn {
     pub(crate) list: rune::Live<[f32; 4]>,
     pub(crate) row: rune::Live<[f32; 4]>,
@@ -228,8 +186,6 @@ impl Drawn {
     }
 }
 
-/// What a location row is, wherever it sits: the same row keeps it as rows arrive, leave or
-/// reorder.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RowId {
     kind: Kind,
@@ -247,7 +203,6 @@ impl Row {
     }
 }
 
-/// A browsed path's folder and the start of the name typed in it.
 pub(crate) fn split_browse(path: &str) -> (String, String) {
     match path.rfind('/') {
         None => ("~".into(), path.get(1..).unwrap_or_default().into()),
@@ -256,7 +211,6 @@ pub(crate) fn split_browse(path: &str) -> (String, String) {
     }
 }
 
-/// The folders whose name holds `fragment`, those starting with it first.
 fn matching_folders<'a>(entries: &'a [DirectoryEntry], fragment: &str) -> Vec<&'a DirectoryEntry> {
     let needle = fragment.to_lowercase();
     let (starts, rest): (Vec<_>, Vec<_>) = entries
@@ -266,7 +220,6 @@ fn matching_folders<'a>(entries: &'a [DirectoryEntry], fragment: &str) -> Vec<&'
     starts.into_iter().chain(rest).collect()
 }
 
-/// The outposts a launcher offers.
 pub(crate) fn outposts(state: &State) -> &[OutpostInfo] {
     &state.facts.outposts
 }
@@ -275,7 +228,6 @@ pub(crate) fn outpost<'a>(outposts: &'a [OutpostInfo], host: &str) -> Option<&'a
     outposts.iter().find(|o| o.id == host)
 }
 
-/// The outposts a launcher offers, and the app's machine its home is named from.
 pub(crate) fn offered<'a>(state: &'a State, outposts: &'a [OutpostInfo]) -> Machines<'a> {
     Machines {
         outposts,
@@ -307,7 +259,6 @@ pub(crate) fn reachable(outposts: &[OutpostInfo], host: Option<&str>) -> bool {
     host.is_none_or(|host| outpost(outposts, host).is_some_and(|o| o.reach == "reachable"))
 }
 
-/// Why an outpost cannot take a start now.
 fn unreachable_reason(outpost: Option<&OutpostInfo>, now_ms: i64) -> String {
     let Some(outpost) = outpost else {
         return format!(
@@ -337,15 +288,11 @@ fn host_of(r: &RecentLocation) -> Option<String> {
     r.host.clone().filter(|h| !h.is_empty())
 }
 
-/// A launcher choosing a folder: what for, and the layer and control it covers, given back
-/// when it closes.
 pub(crate) struct Chooser {
     pub(crate) purpose: FolderFor,
     pub(crate) back: (Option<crate::shell::Layer>, Option<String>),
 }
 
-/// Opens the dialog to choose a folder on the home's machine for `purpose`, browsing `start`
-/// or the home folder.
 pub(crate) fn choose_folder(
     state: &mut State,
     purpose: FolderFor,
@@ -363,9 +310,6 @@ pub(crate) fn choose_folder(
     set_query(state, Which::Dialog, start, tx);
 }
 
-/// Change… on the failed launch of `session`: opens the launcher beside its tile, filled from what
-/// the launch asked: its machine, folder and agent, and for a new worktree its name and starting
-/// branch in the repository's Where list. A start from there closes the failed session.
 pub(crate) fn change(state: &mut State, session: &str, tx: &mut Tx) {
     let Some(failed) = state.facts.sessions.iter().find(|s| s.id == session) else {
         return;
@@ -417,7 +361,6 @@ pub(crate) fn change(state: &mut State, session: &str, tx: &mut Tx) {
     }
 }
 
-/// Closes the chooser and gives `row`'s folder to what asked for it.
 fn choose(state: &mut State, which: Which, row: Option<Row>, tx: &mut Tx) {
     if state
         .window
@@ -489,8 +432,6 @@ impl Launcher {
         format!("{}.path.field", self.which.key())
     }
 
-    /// The list under the field: Where while choosing one, the places of a repository →
-    /// opened, else the locations.
     pub(crate) fn showing(&self) -> Showing {
         match (&self.place, &self.places) {
             (Some(_), _) => Showing::Where,
@@ -508,7 +449,6 @@ impl Launcher {
         }
     }
 
-    /// The text field that shows: the new worktree's name, the places' filter, or the query.
     pub(crate) fn field(&self) -> &TextEdit {
         match (&self.place, &self.places) {
             (Some(place), _) => &place.branch,
@@ -521,7 +461,6 @@ impl Launcher {
         parse(&self.query.text, &offered(state, outposts(state)))
     }
 
-    /// The home folder of `host`, or of this machine: empty until it said.
     pub(crate) fn home(&self, state: &State, host: Option<&str>) -> String {
         match host {
             None => state.window.launching.home.clone(),
@@ -533,8 +472,6 @@ impl Launcher {
         paths::display(path, &self.home(state, host))
     }
 
-    /// The keys `dir` on `host` is listed under: with the machine's home, and as asked before
-    /// the machine said its home.
     fn listing_keys(&self, state: &State, host: Option<&str>, dir: &str) -> [String; 2] {
         let home = self.home(state, host);
         [
@@ -550,7 +487,6 @@ impl Launcher {
             .or_else(|| self.listings.get(&asked))
     }
 
-    /// Whether `host` listed `path` as a repository, when it listed its folder at all.
     pub(crate) fn known_repo(&self, state: &State, host: Option<&str>, path: &str) -> Option<bool> {
         let target = paths::normalize(path, &self.home(state, host));
         let parent = match target.rfind('/') {
@@ -566,8 +502,6 @@ impl Launcher {
         }
     }
 
-    /// A recent's path written relative to its own machine's home, as another machine is
-    /// asked about it.
     fn asked_path(&self, state: &State, item: &RecentLocation) -> String {
         let home = self.home(state, item.host.as_deref());
         if home.is_empty() {
@@ -577,8 +511,6 @@ impl Launcher {
         }
     }
 
-    /// Forgets what `host` was asked and has not answered, so it is asked again once it is
-    /// reachable.
     fn forget_unanswered(&mut self, host: &str) {
         let on_host = key_on(Some(host), "");
         self.catalogs
@@ -592,8 +524,6 @@ impl Launcher {
         });
     }
 
-    /// What a chooser offers: the typed folder on the home's machine, once it is listed, then
-    /// the folders in it that match.
     fn folders(&self, state: &State) -> Vec<Row> {
         let Address::Browse { path, machine, .. } = self.address(state) else {
             return Vec::new();
@@ -630,7 +560,6 @@ impl Launcher {
             .collect()
     }
 
-    /// The harnesses on offer: this machine's, and those any outpost has installed.
     pub(crate) fn agents(&self, state: &State) -> Agents {
         Agents::from_catalog(&state.facts.harnesses)
             .with_installed(self.catalogs.values().flatten().flatten().cloned())
@@ -640,7 +569,6 @@ impl Launcher {
         self.choice.agent_among(&self.agents(state))
     }
 
-    /// What `host` has installed, once any outpost said: for this machine, what it has.
     fn installed_on(&self, state: &State, host: Option<&str>) -> Option<BTreeSet<String>> {
         match host {
             Some(host) => self.catalogs.get(host).cloned().flatten(),
@@ -652,7 +580,6 @@ impl Launcher {
         }
     }
 
-    /// The machine a start would go to now.
     pub(crate) fn target(&self, state: &State) -> Option<String> {
         if let Some(place) = &self.place {
             return place.host.clone();
@@ -673,7 +600,6 @@ impl Launcher {
         }
     }
 
-    /// Whether the start would name no machine, leaving the home to pick one that has the harness.
     fn routes(&self, state: &State) -> bool {
         if self.place.is_some() {
             return false;
@@ -697,7 +623,6 @@ impl Launcher {
             )
     }
 
-    /// The harness controls for the machine a start would go to.
     pub(crate) fn offer(&self, state: &State) -> Offer {
         let agents = self.agents(state);
         let target = self.target(state);
@@ -722,7 +647,6 @@ impl Launcher {
         }
     }
 
-    /// Why a start of `agent` on `host` cannot go now, if it cannot.
     fn refusal(&self, state: &State, host: Option<&str>, agent: &str) -> Option<Problem> {
         let outposts = outposts(state);
         let name = machine_name(&offered(state, outposts), host);
@@ -751,9 +675,6 @@ impl Launcher {
         })
     }
 
-    /// The rows the text asks for: recents and machines while searching, recents aimed at a
-    /// machine and those it confirmed it has, or the recents and folders of a browsed path
-    /// with the machines that have it when the target does not.
     pub(crate) fn rows(&self, state: &State) -> Vec<Row> {
         if self.choosing.is_some() {
             return self.folders(state);
@@ -947,8 +868,6 @@ impl Launcher {
         }
     }
 
-    /// The key of the highlighted row, the one Enter picks, which the field names as its
-    /// active row for assistive technology.
     pub(crate) fn active_row_key(&self, state: &State, rows: Option<&[Row]>) -> Option<String> {
         let at = match (self.showing(), rows) {
             (Showing::Locations, Some(rows)) => self.selected(rows),
@@ -958,7 +877,6 @@ impl Launcher {
         at.map(|i| self.row_key(i))
     }
 
-    /// Where the highlighted row of the list that shows sits now.
     fn highlighted_at(&self, state: &State) -> Option<usize> {
         match (&self.place, &self.places) {
             (Some(place), _) => place.highlighted_at(),
@@ -967,19 +885,15 @@ impl Launcher {
         }
     }
 
-    /// The key of row `i` of the list that shows.
     fn row_key(&self, i: usize) -> String {
         format!("{}.row.{i}", self.list_key().replace(".locations", ""))
     }
 
-    /// Where the highlighted row sits among `rows`.
     pub(crate) fn selected(&self, rows: &[Row]) -> Option<usize> {
         let highlight = self.highlight.as_ref()?;
         rows.iter().position(|r| r.id() == *highlight)
     }
 
-    /// The row a fresh look at the locations highlights: while searching, the top one once
-    /// this opening's recents arrived; while browsing, none until the user moves to one.
     fn first_row(&self, state: &State) -> Option<usize> {
         self.first_row_in(state, &self.rows(state))
     }
@@ -1001,7 +915,6 @@ impl Launcher {
         }
     }
 
-    /// The name a new worktree gets: the typed one, else the one offered.
     pub(crate) fn worktree_name(&self) -> String {
         let Some(place) = &self.place else {
             return String::new();
@@ -1016,13 +929,11 @@ impl Launcher {
         }
     }
 
-    /// The outpost a start is waiting on, while it has stopped answering.
     pub(crate) fn stalled<'a>(&self, state: &'a State) -> Option<&'a OutpostInfo> {
         let host = self.starting.as_ref()?.host.as_deref()?;
         outpost(outposts(state), host).filter(|o| self.busy && o.state == "stalled")
     }
 
-    /// Whether the launcher waits on a reachable outpost for the browsed folder.
     pub(crate) fn asking(&self, state: &State) -> bool {
         let Address::Browse { path, machine, .. } = self.address(state) else {
             return false;
@@ -1069,7 +980,6 @@ impl Where {
         rows
     }
 
-    /// The highlighted destination, while it is among the rows.
     pub(crate) fn highlighted(&self) -> Option<WhereRow> {
         let highlight = self.highlight.as_ref()?;
         self.rows().into_iter().find(|r| r == highlight)
@@ -1080,9 +990,6 @@ impl Where {
         self.rows().iter().position(|r| r == highlight)
     }
 
-    /// The row a fresh look at the list lands on: the worktree named exactly as typed, else a
-    /// new one, from the branch a changed launch started from; with nothing typed, where the
-    /// repository's last start went. None until the repository's worktrees are known.
     fn aimed(&self, memory: Memory) -> Option<usize> {
         self.info.as_ref()?;
         let rows = self.rows();
@@ -1106,7 +1013,6 @@ impl Where {
     }
 }
 
-/// Where the repository's last start on `host` went: its main checkout unless it said.
 pub(crate) fn memory(state: &State, repo: &str, host: Option<&str>) -> Memory {
     remembered(state, repo, host).unwrap_or(Memory::MainRepo)
 }
@@ -1127,7 +1033,6 @@ fn this_ref(state: &State, which: Which, opening: u64) -> Option<&Launcher> {
         .filter(|l| l.opening == opening)
 }
 
-/// The launcher the answer to request `generation` is for, while nothing made it stale.
 fn current(
     state: &mut State,
     which: Which,
@@ -1157,8 +1062,6 @@ fn learn_home(
     }
 }
 
-/// Asks for the recents, on every machine while outposts are attached, then for what the
-/// launcher wants from each machine.
 pub(crate) fn opened(state: &mut State, which: Which, tx: &mut Tx) {
     let home_only = outposts(state).is_empty().then_some(true);
     let Some(launcher) = state.window.launching.launcher(which) else {
@@ -1203,7 +1106,6 @@ pub(crate) fn opened(state: &mut State, which: Which, tx: &mut Tx) {
     );
 }
 
-/// Asks `host` for the harnesses it has installed, once per opening.
 fn request_catalog(state: &mut State, which: Which, opening: u64, host: String, tx: &mut Tx) {
     let Some(launcher) = this(state, which, opening) else {
         return;
@@ -1238,8 +1140,6 @@ fn request_catalog(state: &mut State, which: Which, opening: u64, host: String, 
     );
 }
 
-/// Asks `host` to list `dir`, once per opening. A folder it cannot list is inspected, to tell
-/// one it does not have from one it could not read.
 fn request_listing(
     state: &mut State,
     which: Which,
@@ -1323,7 +1223,6 @@ fn request_listing(
     );
 }
 
-/// Settles a listing that failed: missing when the machine says the folder is not there.
 #[allow(clippy::too_many_arguments)]
 fn tell_missing(
     state: &mut State,
@@ -1362,7 +1261,6 @@ fn tell_missing(
     );
 }
 
-/// Asks `host` whether it has `path`, once per opening.
 fn request_inspection(
     state: &mut State,
     which: Which,
@@ -1426,12 +1324,6 @@ fn shown_launcher(state: &State, which: Which) -> Option<&Launcher> {
     }
 }
 
-/// Once a frame, before it draws, for each open launcher: a highlighted row that left gives the
-/// highlight to the first row left; a location list that shows rows with none highlighted
-/// highlights the first, as a fresh look; and a highlighted row the user could see whole stays
-/// whole when the rows or the list's room change under it, or when `answered` says a reply
-/// arrived this frame, which may change them as this frame draws. A scroll by the user changes
-/// neither, so the list stays where they put it. True when a highlight moved.
 pub(crate) fn follow_highlight(state: &mut State, answered: bool, tx: &mut Tx) -> bool {
     let mut moved = false;
     for which in [Which::Dialog, Which::Inline] {
@@ -1484,13 +1376,6 @@ fn follow_highlight_of(state: &mut State, which: Which, answered: bool, tx: &mut
     false
 }
 
-/// Asks each machine for what the launcher wants from it that this opening has not asked
-/// yet, or that an outpost left unanswered before it became unreachable, so an outpost that
-/// becomes reachable while the launcher is open is asked too: each reachable outpost's
-/// harnesses and, once the recents arrived, its home folder and the folders its recents sit
-/// in; then what the text needs: the browsed folder on its machine, the same folder on the
-/// other machines when the target lacks it, and whether the machine an aimed search targets
-/// has the other machines' matching recents.
 fn fetch_wanted(state: &mut State, which: Which, tx: &mut Tx) {
     let outposts = outposts(state).to_vec();
     let Some(launcher) = state.window.launching.launcher_mut(which) else {
@@ -1592,16 +1477,12 @@ fn fetch_wanted(state: &mut State, which: Which, tx: &mut Tx) {
     }
 }
 
-/// Asks again what the open launchers want once the daemon's facts changed, such as an
-/// outpost that became reachable.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     for which in [Which::Dialog, Which::Inline] {
         fetch_wanted(state, which, tx);
     }
 }
 
-/// Counts how long the launchers wait on an outpost, and wakes again while they do. Returns
-/// whether any counted.
 pub(crate) fn tick(state: &mut State, tx: &mut Tx) -> bool {
     let now_ms = state.wall_ms();
     let clock = tx.clock();
@@ -1628,8 +1509,6 @@ pub(crate) fn tick(state: &mut State, tx: &mut Tx) -> bool {
     counted
 }
 
-/// The text field the launcher shows: the path, or the new worktree's name while the Where
-/// list shows.
 pub(crate) fn field_mut(state: &mut State, which: Which) -> &mut TextEdit {
     let launcher = state
         .window
@@ -1643,7 +1522,6 @@ pub(crate) fn field_mut(state: &mut State, which: Which) -> &mut TextEdit {
     }
 }
 
-/// The user typed into the field.
 pub(crate) fn edited(state: &mut State, which: Which, tx: &mut Tx) {
     if note::edited(state, which) {
         return;
@@ -1674,8 +1552,6 @@ pub(crate) fn edited(state: &mut State, which: Which, tx: &mut Tx) {
     select(state, which, aimed, tx);
 }
 
-/// The path changed: earlier answers go stale, the highlight goes back to the top, and what
-/// the new text needs is asked for.
 fn query_changed(state: &mut State, which: Which, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher_mut(which) else {
         return;
@@ -1686,8 +1562,6 @@ fn query_changed(state: &mut State, which: Which, tx: &mut Tx) {
     fetch_wanted(state, which, tx);
 }
 
-/// `text` in place of what the field held, with the caret at its end. The field keeps the
-/// keyboard: Rune moves focus with the edit's `focused` flag.
 fn replaced(edit: &TextEdit, text: String) -> TextEdit {
     let mut new = TextEdit::new(text);
     new.anchor = new.text.len();
@@ -1704,8 +1578,6 @@ pub(crate) fn set_query(state: &mut State, which: Which, text: String, tx: &mut 
     query_changed(state, which, tx);
 }
 
-/// Keys the launcher hears while it, or its field, has focus, after the keymap's shortcuts.
-/// Returns whether it took the key.
 pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return false;
@@ -1830,15 +1702,12 @@ fn caret_at_end(edit: &TextEdit) -> bool {
     edit.anchor == edit.focus && edit.focus == edit.text.len()
 }
 
-/// The chords a places list acts on, read before the key's handler takes the window.
 struct PlaceChords {
     terminal: bool,
     pin: bool,
     default: bool,
 }
 
-/// Keys while a repository's places show: move, start the highlighted place, → into a clone's
-/// worktrees, ← or Escape back to the repositories, and the pin and default clone chords.
 fn places_key(
     state: &mut State,
     which: Which,
@@ -1886,7 +1755,6 @@ fn places_key(
     true
 }
 
-/// Opens the places of `row`'s repository, filtered by nothing yet.
 fn open_places(state: &mut State, which: Which, row: Row, tx: &mut Tx) {
     let Some(identity) = row.identity else {
         return;
@@ -1911,8 +1779,6 @@ fn open_places(state: &mut State, which: Which, row: Row, tx: &mut Tx) {
     select(state, which, Some(0), tx);
 }
 
-/// Enter on a place: Auto starts where the home routes the repository, a clone starts in that
-/// clone, and clone here starts on that machine, which clones it first.
 fn start_place(state: &mut State, which: Which, row: PlaceRow, terminal: bool, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
@@ -1955,7 +1821,6 @@ fn start_place(state: &mut State, which: Which, row: PlaceRow, terminal: bool, t
     }
 }
 
-/// Whether the launcher's tips show above its field.
 pub(crate) fn tips_shown() -> bool {
     crate::frame::pref_string(TIPS_PREF).as_deref() != Some(TIPS_DISMISSED)
 }
@@ -1964,8 +1829,6 @@ fn keep_tips(shown: bool) {
     crate::frame::set_pref_string(TIPS_PREF, if shown { "" } else { TIPS_DISMISSED });
 }
 
-/// `?` shows or hides the tips while the field it would type into is empty, so a `?` typed
-/// into a path or a name reaches the field.
 fn toggles_tips(launcher: Option<&Launcher>, key: &Key) -> bool {
     let Some(launcher) = launcher else {
         return false;
@@ -1975,12 +1838,10 @@ fn toggles_tips(launcher: Option<&Launcher>, key: &Key) -> bool {
         && launcher.field().text.is_empty()
 }
 
-/// Got it or ×: the tips stay away, across restarts, until `?` or the palette brings them back.
 pub(crate) fn dismiss_tips(_: &mut State) {
     keep_tips(false);
 }
 
-/// The palette's Launcher tips: the tips show again, in the launcher ⌘N opens or focuses.
 pub(crate) fn show_tips(state: &mut State, tx: &mut Tx) {
     keep_tips(true);
     if state.window.launching.launcher(Which::Dialog).is_none() {
@@ -1988,9 +1849,6 @@ pub(crate) fn show_tips(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Escape: a start under way stays, unless its outpost stopped answering, when it finishes in
-/// the background; then the Where list goes, then the typed text,
-/// and last the dialog. The inline launcher never goes.
 fn step_back(state: &mut State, which: Which, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
@@ -2026,7 +1884,6 @@ fn step_back(state: &mut State, which: Which, tx: &mut Tx) {
     }
 }
 
-/// Puts the launcher away while its start keeps going; the start says so if it fails.
 fn background(state: &mut State, which: Which, tx: &mut Tx) {
     match which {
         Which::Dialog => close(state, tx),
@@ -2034,12 +1891,10 @@ fn background(state: &mut State, which: Which, tx: &mut Tx) {
     }
 }
 
-/// Escape that reaches the dialog itself, as from its field.
 pub(crate) fn escape(state: &mut State, tx: &mut Tx) {
     step_back(state, Which::Dialog, tx);
 }
 
-/// A press on the dialog's backdrop: the dialog closes unless a start is under way.
 pub(crate) fn dismiss(state: &mut State, tx: &mut Tx) {
     if state
         .window
@@ -2051,8 +1906,6 @@ pub(crate) fn dismiss(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Tab: a repository's Where list for an agent; otherwise the highlighted row, or the first
-/// folder, completes into the field.
 fn tab(state: &mut State, which: Which, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
@@ -2134,7 +1987,6 @@ fn tab(state: &mut State, which: Which, tx: &mut Tx) {
     complete_first(state, which, row, tx);
 }
 
-/// Puts `row`, or else the first folder listed, into the field as an address to browse.
 fn complete_first(state: &mut State, which: Which, row: Option<Row>, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
@@ -2151,7 +2003,6 @@ fn complete_first(state: &mut State, which: Which, row: Option<Row>, tx: &mut Tx
     }
 }
 
-/// What Tab writes for `row`: its folder, as an address on its machine.
 pub(crate) fn completion(launcher: &Launcher, state: &State, row: &Row) -> String {
     let machine = machine_of(&offered(state, outposts(state)), row.host.as_deref());
     let path = match row.kind {
@@ -2167,8 +2018,6 @@ fn open_where(state: &mut State, which: Which, repo: String, host: Option<String
     open_where_for(state, which, repo, host, String::new(), None, tx);
 }
 
-/// Opens the Where list of `repo` with `branch` typed as the new worktree's name, aimed at a
-/// new worktree from `from` when no worktree has that name.
 fn open_where_for(
     state: &mut State,
     which: Which,
@@ -2246,7 +2095,6 @@ fn open_where_for(
     );
 }
 
-/// What one start needs once it is under way, whether or not the launcher is still there.
 #[derive(Clone)]
 struct Start {
     which: Which,
@@ -2278,7 +2126,6 @@ impl Start {
     }
 }
 
-/// Highlights the first row of the locations, as a fresh look at them does.
 fn select_first(state: &mut State, which: Which, tx: &mut Tx) {
     let first = state
         .window
@@ -2288,8 +2135,6 @@ fn select_first(state: &mut State, which: Which, tx: &mut Tx) {
     select(state, which, first, tx);
 }
 
-/// Highlights the row now at `at` in the list that shows, or none. The one way the highlight
-/// moves: it keeps the row itself, not its place, and the list scrolls to it.
 fn select(state: &mut State, which: Which, at: Option<usize>, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
@@ -2315,8 +2160,6 @@ fn select(state: &mut State, which: Which, at: Option<usize>, tx: &mut Tx) {
     reveal(state, which, tx);
 }
 
-/// Scrolls the list to the highlighted row, so it shows whole, or to its top with its heading
-/// when the top row or none is highlighted, as the launcher opened.
 fn reveal(state: &mut State, which: Which, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
@@ -2328,10 +2171,6 @@ fn reveal(state: &mut State, which: Which, tx: &mut Tx) {
     attn_ui::finder::reveal(tx, launcher.list_key(), row);
 }
 
-/// Starts the picked row, the typed path, or the picked destination: an agent, or a terminal
-/// when `terminal`, on the row's machine. A repository without a picked destination starts
-/// where its last start on that machine went. A machine row, or a folder found on another
-/// machine, completes into the field instead.
 fn launch(
     state: &mut State,
     which: Which,
@@ -2426,8 +2265,6 @@ fn launch(
     );
 }
 
-/// The start the open launcher makes on `host`, once it has a harness and `host` can run it. A start
-/// that `routed` leaves the machine to the home, which picks one that has the harness.
 fn prepare_start(
     state: &mut State,
     which: Which,
@@ -2467,8 +2304,6 @@ fn prepare_start(
     })
 }
 
-/// Starts what an Enter pressed before the rows arrived asked for, once they have, unless the
-/// text changed since.
 pub(crate) fn enter_when_rows_arrive(state: &mut State, which: Which, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
@@ -2495,8 +2330,6 @@ pub(crate) fn enter_when_rows_arrive(state: &mut State, which: Which, tx: &mut T
     }
 }
 
-/// The launcher takes no input while its start is on its way, and counts a stalled outpost's
-/// silence.
 fn under_way(state: &mut State, which: Which, host: Option<String>, tx: &mut Tx) {
     let at_ms = state.wall_ms();
     let launcher = state.window.launching.launcher_mut(which).expect("open");
@@ -2515,8 +2348,6 @@ fn under_way(state: &mut State, which: Which, host: Option<String>, tx: &mut Tx)
     }
 }
 
-/// Starts a session in `identity`: on `host`, or where the home routes it when none is named. The
-/// launch's repository step finds the clone there, or clones it.
 fn launch_repository(
     state: &mut State,
     which: Which,
@@ -2555,8 +2386,6 @@ fn launch_repository(
     begin(state, start, spawn, None, tx);
 }
 
-/// Starts at the picked destination of `repo`, or where its last start went. A change of a
-/// failed launch starts where it points instead.
 fn to_destination(
     state: &mut State,
     start: Start,
@@ -2630,8 +2459,6 @@ fn to_destination(
     }
 }
 
-/// Starts `spawn`. The launcher goes at once and the session's tile shows how its start goes.
-/// Once the session started, writes where the repository's start on its machine went.
 fn begin(
     state: &mut State,
     start: Start,
@@ -2678,10 +2505,6 @@ fn begin(
     }
 }
 
-/// The harness the failed launch of `session` goes on with when `spawn` starts the same kind of
-/// session where it started: in the worktree it made, or in the same folder and worktree it asked
-/// for. Change… then goes on with that launch instead of starting another. A pick of Chat goes on
-/// with the chat's own harness.
 fn continues(state: &State, session: &str, spawn: &Spawn) -> Option<String> {
     let failed = state.facts.sessions.iter().find(|s| s.id == session)?;
     let launch = failed.launch.as_ref()?;
@@ -2712,8 +2535,6 @@ fn continues(state: &State, session: &str, spawn: &Spawn) -> Option<String> {
     })
 }
 
-/// A start that did not get through: the launcher stays as it was, saying why. A start the
-/// launcher no longer shows says why in a notice, unless its tile shows the failure.
 fn failed(state: &mut State, start: &Start, id: Option<&str>, error: String, tx: &mut Tx) {
     let machine = machine_name(&offered(state, outposts(state)), start.host.as_deref());
     let tiled = id.is_some_and(|id| crate::picker::placed(state, id));
@@ -2732,7 +2553,6 @@ fn failed(state: &mut State, start: &Start, id: Option<&str>, error: String, tx:
     }
 }
 
-/// Deletes a worktree on the repository's machine; attn saves it first, so restore puts it back.
 fn delete_worktree(state: &mut State, which: Which, path: String, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher_mut(which) else {
         return;
@@ -2781,7 +2601,6 @@ fn delete_worktree(state: &mut State, which: Which, path: String, tx: &mut Tx) {
     );
 }
 
-/// A press on a row of the locations: highlights it and starts it.
 pub(crate) fn pick(state: &mut State, which: Which, index: usize, row: Row, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher_mut(which) else {
         return;
@@ -2793,7 +2612,6 @@ pub(crate) fn pick(state: &mut State, which: Which, index: usize, row: Row, tx: 
     launch(state, which, Some(row), false, None, tx);
 }
 
-/// A press on a place: highlights it and starts there.
 pub(crate) fn pick_place(
     state: &mut State,
     which: Which,
@@ -2811,7 +2629,6 @@ pub(crate) fn pick_place(
     start_place(state, which, row, false, tx);
 }
 
-/// A press on a row of the Where list: highlights it and starts there.
 pub(crate) fn pick_destination(
     state: &mut State,
     which: Which,

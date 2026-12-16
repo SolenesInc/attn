@@ -13,7 +13,6 @@ pub(super) fn file_name(created_at_ms: i64) -> String {
     )
 }
 
-/// Where reports go without asking: the platform's Downloads, or the one in the home folder.
 pub(super) fn downloads(folders: &Folders) -> Option<PathBuf> {
     folders
         .downloads
@@ -21,8 +20,6 @@ pub(super) fn downloads(folders: &Folders) -> Option<PathBuf> {
         .or_else(|| folders.home.as_ref().map(|home| home.join("Downloads")))
 }
 
-/// Writes `contents` to a new file in `folder` named `name`, or `name` with `-2`, `-3` and on
-/// before `.json` when that name is taken. It never replaces a file.
 pub(super) fn write_new(folder: &Path, name: &str, contents: &str) -> io::Result<PathBuf> {
     let stem = name.strip_suffix(".json").unwrap_or(name);
     for suffix in 1..=FREE_NAME_TRIES {

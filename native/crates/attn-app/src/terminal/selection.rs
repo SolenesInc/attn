@@ -6,34 +6,24 @@ use attn_ui::colors::TerminalColors;
 use super::annotating::Miss;
 use super::{Term, Terminals};
 
-/// What the user selected in one terminal and what the pointer hovers.
 #[derive(Default)]
 pub(super) struct View {
     selection: Option<Selection>,
-    /// The selection's first row, which keeps it on its text as the history drops old rows.
     mark: Option<Mark>,
-    /// The text the last finished selection copied, which ⌘C copies again.
     pub(super) selected: Option<String>,
-    /// The selection the program's own scrolling carries along, kept by its text.
     anchor: Option<Anchor>,
     pub(super) selecting: Option<Selecting>,
-    /// The command block the user clicked, which copying takes when no text is selected.
     pub(super) block: Option<u64>,
-    /// The cell under the pointer and the link over it, until output or a scroll moves the
-    /// text under it.
     pub(super) hover: Option<super::links::Hover>,
-    /// The ids attn knows on the rows the view shows, until the text moves.
     pub(super) ids: Option<Vec<super::ids::Found>>,
 }
 
 impl View {
-    /// Selects `selection`, marking its first row so it stays on its text.
     fn select(&mut self, selection: Option<Selection>, vt: &mut Vt) {
         self.mark = selection.and_then(|s| vt.mark(s.start.row, 0));
         self.selection = selection;
     }
 
-    /// Selects a block's command, whose text is the command line the shell sent.
     pub(super) fn select_command(
         &mut self,
         selection: Selection,
@@ -44,8 +34,6 @@ impl View {
         self.selected = command;
     }
 
-    /// The selection on the rows its text is on now. It goes once its first row left the
-    /// history.
     fn selection(&mut self) -> Option<Selection> {
         let selection = self.selection?;
         let Some(row) = self
@@ -70,34 +58,23 @@ impl View {
     }
 }
 
-/// What letting go of a selecting button did.
 pub(crate) enum Release {
     Nothing,
-    /// The press selected no text: a click, which opens a link under it with ⌘ or Ctrl held.
     Click,
     Copied(String),
-    /// A ⌥-click on a mark, which opens it.
     Opened(String),
-    /// A ⌥-drag over an agent's message, which marks it.
     Anchored(super::annotating::Anchor),
-    /// A ⌥-drag that covered none of the agent's messages, which copies what it selected.
     Missed(super::annotating::Miss, Option<String>),
 }
 
 pub(super) struct Selecting {
     from: (f32, f32),
     dragged: bool,
-    /// ⌥ held the press on an agent terminal: a drag marks what it covers.
     annotating: bool,
-    /// The mark a ⌥-press landed on, which a click opens.
     on_mark: Option<String>,
 }
 
 impl Terminals {
-    /// The primary button went down at `at` on terminal `id`'s slot, the `clicks`th press of a
-    /// run, and no program heard it. A second press selects the word and a third the row, which
-    /// the clipboard then holds; any other starts a selection, which marks text when `alt` held
-    /// it on an agent terminal.
     pub(crate) fn select_press(
         &mut self,
         id: &str,
@@ -144,8 +121,6 @@ impl Terminals {
         term.view.selected.clone()
     }
 
-    /// The pointer moved to `at` while a selection is being dragged in terminal `id`. It
-    /// selects once the pointer has moved half a cell from the press.
     pub(crate) fn select_drag(&mut self, id: &str, at: (f32, f32)) {
         let metrics = self.metrics();
         let Some(term) = self.panes.get_mut(id) else {
@@ -173,9 +148,6 @@ impl Terminals {
         }
     }
 
-    /// The button that started a selection in terminal `id` came up, or was cancelled. A press
-    /// that never moved was a click, which clears the selection; a drag leaves it, and the
-    /// clipboard holds its text.
     pub(crate) fn select_release(&mut self, id: &str) -> Release {
         let Some(term) = self.panes.get_mut(id) else {
             return Release::Nothing;
@@ -213,9 +185,6 @@ impl Terminals {
         }
     }
 
-    /// Where the cursor and what lies over terminal `id`'s view as its screen holds them now,
-    /// the cursor's cell in points from the terminal's top-left, how far the view is scrolled
-    /// back, and what ⌘C copies: the automation server's `terminal-view` slice.
     pub fn view_state(&mut self, id: &str) -> Option<serde_json::Value> {
         let term = self.current(id)?;
         let overlays: Vec<serde_json::Value> = term
@@ -263,8 +232,6 @@ impl Terminals {
         }))
     }
 
-    /// What ⌘C copies from terminal `id`: the text of its last selection, or else the whole
-    /// selected block.
     pub(crate) fn copy_text(&mut self, id: &str) -> Option<String> {
         if let Some(text) = self.panes.get(id)?.view.selected.clone() {
             return Some(text);
@@ -273,7 +240,6 @@ impl Terminals {
         self.block_text(id, block, super::blocks::Part::Whole)
     }
 
-    /// What ⇧⌘C copies from terminal `id` while text is selected: the selection as Markdown.
     pub(crate) fn copy_markdown(&mut self, id: &str) -> Option<String> {
         let term = self.panes.get_mut(id)?;
         let selection = term.view.selection()?;
@@ -288,7 +254,6 @@ impl Terminals {
         Some(styled_markdown(&lines)).filter(|text| !text.is_empty())
     }
 
-    /// A click ended at `at` in terminal `id` with nothing selected: it selects the block there.
     pub(crate) fn click(&mut self, id: &str, at: (f32, f32)) {
         let metrics = self.metrics();
         let Some(term) = self.panes.get_mut(id) else {
@@ -303,7 +268,6 @@ impl Terminals {
         self.undrawn |= before != term.view.block || term.view.selection.is_some();
     }
 
-    /// Scrolls terminal `id`'s view by `lines`, positive toward the screen: true when it moved.
     pub(super) fn scroll_view(term: &mut Term, lines: i32) -> bool {
         let back = term.vt.scrolled_back();
         let history = term.vt.history();
@@ -319,8 +283,6 @@ impl Terminals {
         true
     }
 
-    /// The wheel is about to scroll the program's own screen: a selection on it follows its
-    /// text from now on.
     pub(super) fn anchor_selection(term: &mut Term) {
         if term.view.anchor.is_some() {
             return;
@@ -340,8 +302,6 @@ impl Terminals {
         });
     }
 
-    /// Output moved the text: the hover reads it again, the shell's command steps make
-    /// blocks, and a selection that follows its text finds it again on the screen.
     pub(super) fn wrote(term: &mut Term) {
         if let Some(marking) = term.marking.as_mut() {
             marking.wrote();
@@ -360,8 +320,6 @@ impl Terminals {
         term.view.select(found, &mut term.vt);
     }
 
-    /// The screen was replaced: what the user selected on the old one goes with it, and so
-    /// do its blocks.
     pub(super) fn forget_screen(term: &mut Term) {
         term.view = View::default();
         term.blocks = Default::default();
@@ -371,7 +329,6 @@ impl Terminals {
         }
     }
 
-    /// What lies over terminal `id`'s view: its selection, and the hovered link's underline.
     pub(super) fn overlays(
         term: &mut Term,
         theme: &TerminalColors,
@@ -415,7 +372,6 @@ pub(super) fn selection_cell(
     metrics.cell_in(term.vt.size(), slot, scale, at)
 }
 
-/// A selection's text as the terminal copies it: each row's cells, cleaned.
 fn text_of(term: &mut Term, selection: Selection) -> String {
     let cols = term.vt.size().0;
     let lines: Vec<String> = selection

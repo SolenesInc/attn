@@ -1,7 +1,3 @@
-//! A review document as the reader lays it out: its top-level blocks in order, with the lines
-//! the review draws itself (each stop's heading and the notes under it, the Not shown list)
-//! taken out, and the change's facts after the title.
-
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -10,20 +6,13 @@ use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Part {
-    /// One top-level block of the document's markdown, by its source bytes, with what kind of
-    /// block it is.
     Prose { source: Range<usize>, block: Prose },
-    /// The change's facts and its changed files.
     Summary,
-    /// The bundle's stop at this index, in place of its heading and note items.
     Stop(usize),
-    /// The bundle's Not shown entries, in place of their list.
     NotShown,
-    /// The bundle's drawn sequence diagram at this index of its flows, in place of its fence.
     Diagram(usize),
 }
 
-/// The kinds of markdown block that space themselves apart differently in the document.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Prose {
     Heading(u8),
@@ -34,7 +23,6 @@ pub(crate) enum Prose {
 }
 
 impl Part {
-    /// A `#` or `##` heading, which opens a step of the review.
     pub(crate) fn opens_step(&self) -> bool {
         matches!(
             self,
@@ -45,8 +33,6 @@ impl Part {
         )
     }
 
-    /// The space this part wants above and below it, in margins of a 14 point rem; two neighbours'
-    /// margins collapse into the larger.
     pub(crate) fn margins(&self) -> (f32, f32) {
         match self {
             Part::Prose { block, .. } => match block {
@@ -79,7 +65,6 @@ enum Kind {
     Other,
 }
 
-/// `source`'s parts, in reading order.
 pub(crate) fn parts(source: &str, bundle: &ReviewBundle) -> Vec<Part> {
     let stop_at = |line: i64| bundle.stops.iter().position(|s| s.heading_line == line);
     let note_lines: HashSet<i64> = bundle
@@ -125,7 +110,6 @@ pub(crate) fn parts(source: &str, bundle: &ReviewBundle) -> Vec<Part> {
     parts
 }
 
-/// `source`'s top-level blocks, past its frontmatter.
 fn blocks(source: &str) -> Vec<Block> {
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_STRIKETHROUGH

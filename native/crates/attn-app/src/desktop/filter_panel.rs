@@ -9,9 +9,6 @@ use crate::terminal::{Filtered, Filtering, filter_field_key};
 /// The filter field's width.
 const FIELD_W: f32 = 200.0;
 
-/// Terminal `id`'s block filter floating over its top right corner: the field, Match case, the
-/// count and Close, and below them the output lines that hold the query,
-/// each a press away from its row.
 pub(super) fn panel(id: &str, filtering: &Filtering, results_height: f32, t: &Tokens) -> El {
     let (edit, edited, keyed) = (id.to_owned(), id.to_owned(), id.to_owned());
     let field = TextInput::new(&filtering.query)

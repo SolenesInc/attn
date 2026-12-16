@@ -13,7 +13,6 @@ const NOT_COLLECTED: [&str; 3] = [
     "diagnostics.ui",
 ];
 
-/// A terminal pane the report can carry the output of.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Pane {
@@ -27,7 +26,6 @@ pub(crate) struct Pane {
     pub(crate) available: bool,
 }
 
-/// What the window looked like when the user asked for the report.
 pub(crate) struct Capture {
     pub(crate) origin: Value,
     pub(crate) affected_pane: Option<String>,
@@ -35,11 +33,9 @@ pub(crate) struct Capture {
     pub(crate) sessions: Vec<Value>,
     pub(crate) desktops: Vec<Value>,
     pub(crate) settings: BTreeMap<String, String>,
-    /// The app's input trace, from every window, when the user asked.
     pub(crate) input: Value,
 }
 
-/// The output of a ticked pane at the moment the user saves.
 pub(crate) enum Output {
     Text(String),
     Gone,
@@ -65,7 +61,6 @@ impl Omission {
         }
     }
 
-    /// The entries a bounded `snapshot` let go of, if any.
     fn overwritten(section: &str, snapshot: &Value) -> Option<Omission> {
         let total = snapshot["total"].as_u64()?;
         let kept = snapshot["events"].as_array()?.len() as u64;
@@ -85,7 +80,6 @@ pub(crate) fn chosen_settings(settings: &BTreeMap<String, String>) -> BTreeMap<S
         .collect()
 }
 
-/// `path` with the user's home folder written as `~`.
 pub(crate) fn shortened(path: &str) -> String {
     for prefix in ["/Users/", "/home/"] {
         if let Some(rest) = path.strip_prefix(prefix) {
@@ -98,9 +92,6 @@ pub(crate) fn shortened(path: &str) -> String {
     path.to_owned()
 }
 
-/// The report, as `attn.support-report.v1` writes it. `daemon` is the daemon's answer to
-/// `support_snapshot`, when it came in time. `output` is each ticked pane's output now, and
-/// `historical` the input samples logged until now.
 pub(crate) fn build(
     capture: &Capture,
     selected: &[String],
@@ -321,8 +312,6 @@ fn dirty_paths(encoded: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// A pane's output as plain text: line endings as `\n`, control characters gone, and only
-/// its last [`PANE_CONTENT_BYTE_LIMIT`] bytes kept.
 struct PlainText {
     text: String,
     chars: usize,

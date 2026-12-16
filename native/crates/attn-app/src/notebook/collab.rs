@@ -1,8 +1,3 @@
-//! Explicit per-document collaboration mode: header presence toggle, invite popover, daemon
-//! `doc_collab_*` / `doc_thread_act` wiring, and the steady right margin rail holding both
-//! suggestions and two-way anchored threads. Treats Notebook, local folder, and outpost files
-//! identically through `(path, host)` resolved by `doc_wire_target`.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
@@ -38,18 +33,14 @@ const POLICIES: [(&str, &str); 3] = [
     ("apply_all", "Apply all"),
 ];
 
-/// Draft state restored when queuing a new Collab thread fails before the daemon sequences it.
 pub(crate) enum OpenRestore {
     None,
     Overall(String),
     Comment(Box<super::agent::Comment>),
 }
 
-/// Per-surface transient Collab popover and reply-draft editor state.
 #[derive(Default)]
 pub(crate) struct CollabUi {
-    /// Owning `(profile_id, desktop_id)` for tile surfaces so deterministic tile IDs never leak
-    /// transient popover selections or drafts across profiles or sibling desktops.
     pub(crate) owner: Option<(String, String)>,
     menu_open: bool,
     selected: BTreeSet<String>,
@@ -172,8 +163,6 @@ fn live_session_ids(state: &State) -> BTreeSet<String> {
         .collect()
 }
 
-/// Checks whether `id`'s open markdown document already has an active Collab session and joins
-/// its live document if so.
 pub(crate) fn probe(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     let Some(surface) = state.notebook.surface(id) else {
         return;
@@ -217,7 +206,6 @@ pub(crate) fn probe(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     );
 }
 
-/// Applies a daemon `doc_collab_changed` broadcast to every matching open editor surface.
 pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx) -> bool {
     if reply.request_id != attn_client::LIVE_DOC_ID || reply.event != "doc_collab_changed" {
         return false;
@@ -284,8 +272,6 @@ fn collaborator_summary(collab: &Collab) -> String {
     }
 }
 
-/// Compact header control (`+ Collab` in Solo mode, active collaborator pill in Collab mode,
-/// plus a narrow-width rail toggle when the rail does not stay pinned open).
 pub(crate) fn button(notebook: &super::Notebook, id: &SurfaceId, t: &Tokens) -> El {
     let surface = notebook.surface(id);
     let active = surface.and_then(active_collab);
@@ -344,7 +330,6 @@ pub(crate) fn button(notebook: &super::Notebook, id: &SurfaceId, t: &Tokens) -> 
     Inline::joined().child(main).children(narrow_toggle)
 }
 
-/// Header control wrapper for pinned markdown tiles inside `desktop/view.rs`.
 pub(crate) fn button_for_tile(notebook: &super::Notebook, tile: &str, t: &Tokens) -> Option<El> {
     let id = SurfaceId::Tile(tile.to_owned());
     let surface = notebook.surface(&id)?;
@@ -392,7 +377,6 @@ fn toggle_menu(state: &mut State, id: &SurfaceId, was_open: bool, tx: &mut Tx) {
     state.notebook.revision += 1;
 }
 
-/// Anchored Collab setup popovers for whichever notebook surfaces currently have theirs open.
 pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
     if !state.notebook.collab.values().any(|ui| ui.menu_open) {
         return Vec::new();
@@ -763,7 +747,6 @@ pub(super) fn restore_open(
     }
 }
 
-/// Opens a new draft anchored (or overall when `quote` is empty) comment thread in Collab mode.
 pub(crate) fn open_thread(
     state: &mut State,
     id: &SurfaceId,
@@ -867,7 +850,6 @@ fn resolve_thread(
     );
 }
 
-/// Flushes queued draft comments and thread replies to every invited collaborator in one batch.
 pub(crate) fn publish_drafts(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     if state
         .notebook
@@ -1112,7 +1094,6 @@ fn thread_card(
     card.build(t).role("group")
 }
 
-/// Steady independently scrollable right margin rail shown beside the document card during Collab.
 pub(crate) fn rail(
     id: &SurfaceId,
     surface: &Surface,

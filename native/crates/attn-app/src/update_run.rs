@@ -1,8 +1,3 @@
-//! The band under the title bar that follows an update run: its phase and each outpost's step,
-//! with outposts at the same step named together, while it runs, then its outcome, with Retry and Update without the outposts that failed. A
-//! run that ends well closes on its own after a countdown that holds while the pointer is over
-//! the band; any other ended run stays until dismissed.
-
 use attn_protocol::{StartUpdateMessage, UpdateOutpostMessage, UpdateOutpostProgress, UpdateRun};
 use attn_ui::Tokens;
 use attn_ui::blocks::{self, BannerTone};
@@ -17,7 +12,6 @@ use attn_client::Connection;
 const CLOSED_PREF: &str = "update_run.closed";
 #[derive(Default)]
 pub(crate) struct Banner {
-    /// The run dismissed in this window; before one is, the run dismissed at the last launch.
     closed: Option<String>,
     closing: Closing,
 }
@@ -50,8 +44,6 @@ fn version(build: &str) -> &str {
     build.split(" (").next().unwrap_or(build)
 }
 
-/// What a row offers: Update starts the home's update, UpdateOutpost updates that outpost, Open is the page to
-/// open, and Copy is a command the user runs.
 #[derive(Clone)]
 pub(crate) enum RowAction {
     Update,
@@ -77,7 +69,6 @@ impl RowAction {
     }
 }
 
-/// The words for a run this machine keeps for its home: its head, one note and one action.
 pub(crate) struct HomeSays {
     pub(crate) tone: BannerTone,
     pub(crate) head: String,
@@ -85,9 +76,6 @@ pub(crate) struct HomeSays {
     pub(crate) action: Option<RowAction>,
 }
 
-/// What a run this app machine keeps for its home, or the home's run of the build it pushed,
-/// says. None for any other run, such as this machine's own update from its source, whose
-/// phases tell more while it builds.
 pub(crate) fn home_says(run: &UpdateRun) -> Option<HomeSays> {
     if !matches!(run.install_kind.as_str(), "home" | "fleet") {
         return None;
@@ -191,9 +179,6 @@ pub(crate) fn home_says(run: &UpdateRun) -> Option<HomeSays> {
     })
 }
 
-/// The run the app shows. While the home is away, that is this machine's own run while it goes
-/// or after it failed. Otherwise it is the later of the home's run and this machine's own update
-/// from its source, which brings the home along; its update of the home gives way to the home's.
 pub(crate) fn current(state: &State) -> Option<&UpdateRun> {
     let own = state.facts.machine.update_run.as_deref();
     let home = state.facts.update_run.as_ref().as_ref();
@@ -207,7 +192,6 @@ pub(crate) fn current(state: &State) -> Option<&UpdateRun> {
     }
 }
 
-/// Whether the daemon that keeps the shown run answers now.
 fn reachable(state: &State) -> bool {
     match state.facts.connection {
         Connection::HomeUnreachable(_) => state.facts.machine.connected,
@@ -215,8 +199,6 @@ fn reachable(state: &State) -> bool {
     }
 }
 
-/// Runs `action`: Update starts the update on the daemon that keeps the shown run, Copy puts the
-/// command on the clipboard.
 pub(crate) fn run_action(action: &RowAction, state: &mut State, tx: &mut Tx) {
     match action {
         RowAction::Update if matches!(state.facts.connection, Connection::HomeUnreachable(_)) => {
@@ -282,7 +264,6 @@ fn phase_text(phase: &str) -> &str {
     }
 }
 
-/// The words for the step `outpost` is at in a run.
 pub(crate) fn outpost_step(outpost: &UpdateOutpostProgress) -> &str {
     match outpost.state.as_str() {
         "staging" => match outpost.detail.as_deref() {
@@ -300,7 +281,6 @@ pub(crate) fn outpost_step(outpost: &UpdateOutpostProgress) -> &str {
     }
 }
 
-/// One note per step, naming every outpost at it, keyed by the first of them.
 fn outpost_notes(outposts: &[UpdateOutpostProgress]) -> Vec<(&str, String)> {
     let mut groups: Vec<(&str, Vec<&UpdateOutpostProgress>)> = Vec::new();
     for outpost in outposts {
@@ -322,8 +302,6 @@ fn outpost_notes(outposts: &[UpdateOutpostProgress]) -> Vec<(&str, String)> {
         .collect()
 }
 
-/// The run the band shows: the daemon's last, unless this window or the last launch
-/// dismissed it.
 fn shown(state: &State) -> Option<&UpdateRun> {
     let run = current(state)?;
     let closed = match &state.window.update_run.closed {
@@ -333,12 +311,10 @@ fn shown(state: &State) -> Option<&UpdateRun> {
     (closed.as_deref() != Some(run.id.as_str())).then_some(run)
 }
 
-/// Whether the band shows this machine's update of its home.
 pub(crate) fn shows_home_update(state: &State) -> bool {
     shown(state).and_then(home_says).is_some()
 }
 
-/// Counts down while the shown run has ended well.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let due = shown(state)
         .filter(|run| closes_by_itself(run))
@@ -346,7 +322,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     state.window.update_run.closing.follow(due, tx);
 }
 
-/// Moves the countdown on, and closes the band when it runs out.
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     match state.window.update_run.closing.poll(now, tx) {
         Tick::Same => false,
@@ -372,8 +347,6 @@ fn close(state: &mut State) {
     banner.closed = Some(id);
 }
 
-/// Asks the daemon to update attn, leaving out `without` outposts; a refusal shows as a
-/// notice.
 pub(crate) fn start(state: &mut State, without: Option<Vec<String>>, tx: &mut Tx) {
     state.act(
         |request_id| StartUpdateMessage {
@@ -404,7 +377,6 @@ pub(crate) fn banner(state: &State, t: &Tokens, cx: &Cx<State>) -> Option<El> {
     Some(banner.build(t, cx))
 }
 
-/// The message the banner shows: its run and the run's phase.
 pub(crate) fn identity(state: &State) -> Option<String> {
     shown(state).map(|run| format!("{}:{}", run.id, run.phase))
 }

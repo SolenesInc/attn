@@ -1,7 +1,3 @@
-//! The panel beside the question in the full-screen Asks: the seeds, markdown files and, on
-//! macOS, web pages and artifacts an ask names, read without leaving the ask, and the terminals
-//! its commands open, each in a tab.
-
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
@@ -25,50 +21,28 @@ use crate::artifact::Shown;
 use crate::browser::PageId;
 use crate::markdown::links;
 
-/// What a panel tab shows.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Reference {
     Seed(String),
-    /// A markdown file on the machine `host` names, absent for the home's.
-    Markdown {
-        host: Option<String>,
-        path: String,
-    },
-    /// An http or https page, shown in the panel's own web page.
+    Markdown { host: Option<String>, path: String },
     Web(String),
-    /// An artifact, by its id, shown in the panel's own web page. One tab holds each artifact,
-    /// whatever state it shows.
     Artifact(String),
-    /// A shell the ask holds, by its session.
     Terminal(String),
-    /// A view file on the machine `host` names, drawn as a tile draws it, its questions left
-    /// to the ask.
-    View {
-        host: Option<String>,
-        path: String,
-    },
+    View { host: Option<String>, path: String },
 }
 
-/// One ask's panel: its tabs in the order they opened, and the one it shows.
 #[derive(Default)]
 pub(crate) struct Panel {
     pub(crate) tabs: Vec<Reference>,
     pub(crate) shown: usize,
-    /// The terminal it shows holds the keyboard, until the Asks chord hands it back.
     pub(crate) keys: bool,
-    /// The shell each of the ask's commands opened, by the command's place among them.
     commands: HashMap<usize, String>,
-    /// What each artifact tab shows of its artifact, by artifact.
     artifacts: HashMap<String, Shown>,
-    /// The version each artifact the person opened last showed, kept after its tab closes.
     seen: HashMap<String, u32>,
-    /// The tabs, an artifact or a view, that hold the whole sheet, the question folded into a
-    /// strip.
     wide: HashSet<Reference>,
 }
 
 impl Reference {
-    /// The tab as the wide set keeps it.
     fn widens(&self) -> Option<Reference> {
         match self {
             Reference::Artifact(_) | Reference::View { .. } => Some(self.clone()),
@@ -80,47 +54,37 @@ impl Reference {
     }
 }
 
-/// A shell spawned into an ask that no binding shows yet.
 enum Spawn {
-    /// Not asked for yet: its pane has not been laid out, so it has no size to start at.
     Unsized(Opening),
     Starting,
     Refused(String),
 }
 
-/// The command a shell not asked for yet will run.
 struct Opening {
     ask: String,
     n: usize,
     text: String,
 }
 
-/// A markdown file's text as its machine last answered.
 pub(crate) enum Read {
     Reading,
     Text { text: String, revision: u64 },
     Failed(String),
 }
 
-/// Every ask's panel, and the markdown their tabs read.
 #[derive(Default)]
 pub(crate) struct Panels {
     by_ask: HashMap<String, Panel>,
     reads: HashMap<(Option<String>, String), Read>,
     answers: u64,
     spawns: HashMap<String, Spawn>,
-    /// The shells closed or moved out of their ask's panel, until no ask holds them.
     let_go: HashSet<String>,
-    /// Shells whose tab closed while still starting, to unregister once their binding arrives.
     closing: HashSet<String>,
     drawing: Option<String>,
-    /// How wide the tab strip stands, which its tabs fit.
     strip_px: Option<f32>,
-    /// The view the home holds as the panel's, and where; a home the app connects to holds none.
     told_view: Option<(TileKey, Option<String>, String)>,
 }
 
-/// What `Panels::keep` asks the caller to follow up on.
 pub(super) struct Keep {
     pub(super) left_terminal: bool,
     pub(super) unregister: Vec<String>,
@@ -131,8 +95,6 @@ impl Panels {
         self.by_ask.get(ask).filter(|p| !p.tabs.is_empty())
     }
 
-    /// Forgets the panels of asks no longer listed, and what no tab reads any more, and keeps a
-    /// tab for each shell a listed ask holds, so a restarted app shows them again.
     pub(super) fn keep(
         &mut self,
         listed: &[String],
@@ -245,14 +207,12 @@ impl Panels {
         self.reads.retain(|file, _| read.contains(file));
     }
 
-    /// Whether any panel has an artifact tab.
     pub(crate) fn has_artifacts(&self) -> bool {
         (self.by_ask.values())
             .flat_map(|p| p.tabs.iter())
             .any(|tab| matches!(tab, Reference::Artifact(_)))
     }
 
-    /// The artifacts the panels' tabs show.
     pub(crate) fn artifacts(&self) -> HashSet<String> {
         (self.by_ask.values())
             .flat_map(|p| p.tabs.iter())
@@ -265,7 +225,6 @@ impl Panels {
 }
 
 impl Panel {
-    /// Drops what the panel kept for artifact and view tabs it no longer has.
     fn forget_closed_artifacts(&mut self) {
         let tabs = &self.tabs;
         let open = |id: &String| {
@@ -288,7 +247,6 @@ pub(crate) fn shown_ask(state: &State) -> Option<String> {
         .flatten()
 }
 
-/// The seed the panel of the ask on screen shows, which the garden then reads.
 pub(crate) fn shown_seed(state: &State) -> Option<String> {
     let panels = &state.window.asks.panels;
     match panels.of(&shown_ask(state)?)?.shown()? {
@@ -301,13 +259,10 @@ pub(crate) fn shown_seed(state: &State) -> Option<String> {
     }
 }
 
-/// Whether a web page opens in the panel: while Asks is open, where the app runs pages.
 pub(crate) fn shows_web(state: &State) -> bool {
     shown_ask(state).is_some() && crate::browser::hosts_pages()
 }
 
-/// Whether the panel of the ask on screen has a web or artifact tab, which keeps the panel's
-/// page.
 pub(crate) fn has_web(state: &State) -> bool {
     let Some(ask) = shown_ask(state) else {
         return false;
@@ -320,8 +275,6 @@ pub(crate) fn has_web(state: &State) -> bool {
     })
 }
 
-/// The address the panel's page loads for the web or artifact tab the panel of the ask on
-/// screen shows.
 pub(crate) fn shown_web(state: &State) -> Option<String> {
     let panel = state.window.asks.panels.of(&shown_ask(state)?)?;
     match panel.shown()? {
@@ -334,7 +287,6 @@ pub(crate) fn shown_web(state: &State) -> Option<String> {
     }
 }
 
-/// What the panel of the ask on screen shows of the artifact it shows.
 pub(crate) fn shown_artifact(state: &State) -> Option<&Shown> {
     let panel = state.window.asks.panels.of(&shown_ask(state)?)?;
     let Some(Reference::Artifact(id)) = panel.shown() else {
@@ -352,26 +304,21 @@ pub(crate) fn shown_artifact_mut(state: &mut State) -> Option<&mut Shown> {
     panel.artifacts.get_mut(id)
 }
 
-/// What the panel of `ask` shows of artifact `id`, while it has the artifact's tab.
 pub(crate) fn artifact_of<'a>(state: &'a mut State, ask: &str, id: &str) -> Option<&'a mut Shown> {
     (state.window.asks.panels.by_ask.get_mut(ask)?)
         .artifacts
         .get_mut(id)
 }
 
-/// The ask on screen, the artifact its panel shows and the version the artifact's page shows.
 pub(super) fn shown_artifact_of_ask(state: &State) -> Option<(String, String, Option<u32>)> {
     let shown = shown_artifact(state)?;
     Some((shown_ask(state)?, shown.id.clone(), shown.pinned))
 }
 
-/// Whether the panel of the ask on screen shows an artifact.
 pub(crate) fn shows_artifact(state: &State) -> bool {
     shown_artifact(state).is_some()
 }
 
-/// Where the panel of `ask` draws the view at `path` on `host`: a place on no desktop, one
-/// for each ask and file.
 fn view_place(ask: &str, host: Option<&str>, path: &str) -> TileKey {
     let mut hasher = std::hash::DefaultHasher::new();
     (host, path).hash(&mut hasher);
@@ -381,7 +328,6 @@ fn view_place(ask: &str, host: Option<&str>, path: &str) -> TileKey {
     }
 }
 
-/// The view the panel of the ask on screen shows: its place, machine and path.
 pub(crate) fn shown_view(state: &State) -> Option<(TileKey, Option<String>, String)> {
     let ask = shown_ask(state)?;
     let Reference::View { host, path } = state.window.asks.panels.of(&ask)?.shown()? else {
@@ -394,7 +340,6 @@ pub(crate) fn shown_view(state: &State) -> Option<(TileKey, Option<String>, Stri
     ))
 }
 
-/// The places the view tabs of every panel draw at, whose tile state the window keeps.
 pub(crate) fn view_places(state: &State) -> Vec<TileKey> {
     (state.window.asks.panels.by_ask.iter())
         .flat_map(|(ask, panel)| panel.tabs.iter().map(move |tab| (ask, tab)))
@@ -405,7 +350,6 @@ pub(crate) fn view_places(state: &State) -> Vec<TileKey> {
         .collect()
 }
 
-/// The ask whose panel draws a view at `place`.
 pub(crate) fn ask_at(state: &State, place: &TileKey) -> Option<String> {
     (state.window.asks.panels.by_ask.iter()).find_map(|(ask, panel)| {
         let draws = |tab: &Reference| {
@@ -415,8 +359,6 @@ pub(crate) fn ask_at(state: &State, place: &TileKey) -> Option<String> {
     })
 }
 
-/// Tells the home which view the panel shows, once that changes or the app connects again, so
-/// the home delivers it as it delivers a tile's.
 pub(crate) fn follow_view(state: &mut State, tx: &mut Tx) {
     if keys_view(state).is_some() && tx.focused().is_none() {
         tx.focus(VIEW_KEYS, false);
@@ -441,12 +383,10 @@ pub(crate) fn follow_view(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// A home the app connects to again holds no view for the panel until it is told one.
 pub(crate) fn reconnected(state: &mut State) {
     state.window.asks.panels.told_view = None;
 }
 
-/// The view the panel of the ask on screen shows while it holds the keyboard.
 pub(crate) fn keys_view(state: &State) -> Option<TileKey> {
     if crate::shell::covered(state).asks {
         return None;
@@ -457,7 +397,6 @@ pub(crate) fn keys_view(state: &State) -> Option<TileKey> {
         .then(|| shown_view(state).map(|(place, ..)| place))?
 }
 
-/// Gives the keyboard to the view the panel shows; false when it shows none.
 pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
     let Some(ask) = shown_ask(state) else {
         return false;
@@ -475,7 +414,6 @@ pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// The panel's page showed version `version` of artifact `id`, which the ask's answer names.
 pub(crate) fn saw(state: &mut State, id: String, version: u32) {
     let Some(ask) = shown_ask(state) else {
         return;
@@ -485,7 +423,6 @@ pub(crate) fn saw(state: &mut State, id: String, version: u32) {
     }
 }
 
-/// Each artifact the person opened in the panel of `ask`, at the version it last showed, by id.
 pub(super) fn seen_artifacts(state: &State, ask: &str) -> Vec<AskAnswerArtifact> {
     let Some(panel) = state.window.asks.panels.by_ask.get(ask) else {
         return Vec::new();
@@ -500,15 +437,11 @@ pub(super) fn seen_artifacts(state: &State, ask: &str) -> Vec<AskAnswerArtifact>
     seen
 }
 
-/// The ask on screen while its panel shows the artifact of `page`, a document's address, with
-/// the version that document loaded.
 pub(super) fn loaded(state: &State, page: &crate::artifact::Page) -> Option<(String, Option<u32>)> {
     let shown = shown_artifact(state).filter(|shown| shown.id == page.id)?;
     Some((shown_ask(state)?, page.version.or(shown.at_latest)))
 }
 
-/// Whether the artifact or view tab on screen holds the whole sheet: the tab wide, the question
-/// a strip.
 pub(crate) fn wide(state: &State) -> bool {
     let Some(panel) = shown_ask(state).and_then(|ask| state.window.asks.panels.of(&ask)) else {
         return false;
@@ -516,8 +449,6 @@ pub(crate) fn wide(state: &State) -> bool {
     (panel.shown().and_then(Reference::widens)).is_some_and(|tab| panel.wide.contains(&tab))
 }
 
-/// Gives the artifact or view on screen the whole sheet, or gives the question its column back;
-/// whether the tab holds the sheet now.
 pub(crate) fn toggle_wide(state: &mut State) -> bool {
     let Some(ask) = shown_ask(state) else {
         return false;
@@ -534,7 +465,6 @@ pub(crate) fn toggle_wide(state: &mut State) -> bool {
     wide(state)
 }
 
-/// The markdown the panel of the ask on screen shows: its machine, path and text.
 pub(crate) fn shown_markdown(state: &State) -> Option<(Option<String>, String, String)> {
     let panels = &state.window.asks.panels;
     let Reference::Markdown { host, path } = panels.of(&shown_ask(state)?)?.shown()? else {
@@ -546,8 +476,6 @@ pub(crate) fn shown_markdown(state: &State) -> Option<(Option<String>, String, S
     }
 }
 
-/// Opens artifact `id` in state `at` in the panel of the ask on screen, in the tab that already
-/// holds it, which keeps the version it shows.
 pub(crate) fn open_artifact(state: &mut State, id: String, at: Option<String>, tx: &mut Tx) {
     open(state, Reference::Artifact(id.clone()), tx);
     let Some(ask) = shown_ask(state) else {
@@ -563,8 +491,6 @@ pub(crate) fn open_artifact(state: &mut State, id: String, at: Option<String>, t
     }
 }
 
-/// Shows `reference` in the panel of the ask on screen, in its tab when one already holds it,
-/// reading a markdown file again from its machine.
 pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
     let Some(ask) = shown_ask(state) else {
         return;
@@ -605,16 +531,12 @@ pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
     }
 }
 
-/// The terminal that runs shell `session`, by the binding its ask holds it with.
 fn runtime_of<'f>(facts: &'f Facts, session: &str) -> Option<&'f str> {
     (facts.held_terminals.iter())
         .find(|b| b.session_id == session)
         .map(|b| b.terminal_id.as_str())
 }
 
-/// Runs command `n` of ask `ask_id` in a terminal the ask holds, which the home opens on the
-/// machine and in the folder the command names, and gives that terminal the keyboard. A command
-/// it already opened shows its terminal again and runs nothing.
 pub(crate) fn open_command(state: &mut State, ask_id: &str, n: usize, tx: &mut Tx) {
     let Some(ask) = state.facts.asks.iter().find(|a| a.id == ask_id) else {
         return;
@@ -657,8 +579,6 @@ pub(crate) fn open_command(state: &mut State, ask_id: &str, n: usize, tx: &mut T
     panels.spawns.insert(session, Spawn::Unsized(opening));
 }
 
-/// Asks the home for the shell of a command whose pane was just laid out `w`×`h` points, at the
-/// grid that fits it, so the home types the command into a shell as wide as the panel shows it.
 fn start_sized(state: &mut State, session: &str, (w, h): (f32, f32), scale: f32, tx: &mut Tx) {
     let spawns = &mut state.window.asks.panels.spawns;
     if w <= 0.0 || h <= 0.0 || !matches!(spawns.get(session), Some(Spawn::Unsized(_))) {
@@ -708,8 +628,6 @@ fn start_sized(state: &mut State, session: &str, (w, h): (f32, f32), scale: f32,
     );
 }
 
-/// Puts the shell the home says still holds command n in place of the one the panel asked for,
-/// since the home ran nothing.
 fn show_open_shell(
     state: &mut State,
     ask_id: &str,
@@ -739,7 +657,6 @@ fn show_open_shell(
     crate::follow_terminals(state, tx);
 }
 
-/// The terminal the panel of the ask on screen shows while it holds the keyboard.
 pub(crate) fn keys_terminal(state: &State) -> Option<String> {
     if crate::shell::covered(state).asks {
         return None;
@@ -751,7 +668,6 @@ pub(crate) fn keys_terminal(state: &State) -> Option<String> {
     runtime_of(&state.facts, session).map(str::to_owned)
 }
 
-/// Gives the keyboard to the terminal the panel shows, as a press in it does.
 fn take_keys(state: &mut State, tx: &mut Tx) {
     let Some(ask) = shown_ask(state) else {
         return;
@@ -763,7 +679,6 @@ fn take_keys(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The person moved the keyboard into the question, so the panel's terminal no longer holds it.
 pub(crate) fn let_keys_go(state: &mut State) -> bool {
     let Some(ask) = shown_ask(state) else {
         return false;
@@ -774,7 +689,6 @@ pub(crate) fn let_keys_go(state: &mut State) -> bool {
     false
 }
 
-/// The panel's terminal gives the keyboard back to the question; false when it did not hold it.
 pub(crate) fn hand_back(state: &mut State, tx: &mut Tx) -> bool {
     let Some(ask) = shown_ask(state) else {
         return false;
@@ -791,8 +705,6 @@ pub(crate) fn hand_back(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// Attaches the shells of the ask Asks now shows and lets go of the ones it showed before,
-/// once the shown ask changes or Asks opens or closes.
 pub(crate) fn follow_drawn(state: &mut State, tx: &mut Tx) -> bool {
     let shown = shown_ask(state);
     if state.window.asks.panels.drawing != shown {
@@ -803,7 +715,6 @@ pub(crate) fn follow_drawn(state: &mut State, tx: &mut Tx) -> bool {
     false
 }
 
-/// The terminals the ask on screen holds, which the window keeps attached while Asks shows it.
 pub(crate) fn drawn_terminals<'f>(
     state: &State,
     facts: &'f Facts,
@@ -821,15 +732,12 @@ pub(crate) fn drawn_terminals<'f>(
         .collect()
 }
 
-/// Whether a command still runs in a terminal `ask` holds, which sending the answer stops.
 pub(crate) fn runs_command(state: &State, ask: &str) -> bool {
     (state.facts.held_terminals.iter())
         .filter(|b| b.ask_id.as_deref() == Some(ask))
         .any(|b| state.terminals.runs_command(&b.terminal_id))
 }
 
-/// Lets go of the shell the panel of the ask on screen shows, so its tab goes at once: the
-/// ask's binding to it ends once the daemon closes it or a tile takes it.
 fn let_go_shown(state: &mut State) -> Option<(String, Option<Spawn>)> {
     let ask = shown_ask(state)?;
     let panels = &mut state.window.asks.panels;
@@ -848,8 +756,6 @@ fn let_go_shown(state: &mut State) -> Option<(String, Option<Spawn>)> {
     Some((session, spawn))
 }
 
-/// Moves the shell the panel shows to a tile beside the asking agent's, or on the current
-/// desktop, where it outlives the ask.
 pub(crate) fn move_to_desktop(state: &mut State, tx: &mut Tx) {
     let Some((session, _)) = let_go_shown(state) else {
         return;
@@ -874,7 +780,6 @@ pub(crate) fn move_to_desktop(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// Opens seed `id` in the panel, as a link to it in the panel's own pages does.
 pub(crate) fn open_seed(state: &mut State, id: &str, tx: &mut Tx) {
     open(state, Reference::Seed(id.to_owned()), tx);
 }
@@ -920,7 +825,6 @@ fn read(state: &mut State, host: Option<String>, path: String, tx: &mut Tx) {
     );
 }
 
-/// Moves the panel of the ask on screen `by` tabs, around its ends; false when it has none.
 pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
     let Some(ask) = shown_ask(state) else {
         return false;
@@ -958,8 +862,6 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
     true
 }
 
-/// Closes the tab the panel of the ask on screen shows, showing the one after it, and ends the
-/// shell a terminal tab shows; false when it has none.
 pub(crate) fn close_tab(state: &mut State, tx: &mut Tx) -> bool {
     if let Some((session, spawn)) = let_go_shown(state) {
         let starting = matches!(spawn, Some(Spawn::Starting));
@@ -1024,9 +926,6 @@ fn count_key(side: CountSide) -> &'static str {
     }
 }
 
-/// The panel's tabs drawn as the desktop's shelf draws its entries: the tab shown as the current
-/// entry in the frame, the others beside it, and those the strip has no room for folded into a
-/// count at their end.
 fn strip(state: &State, panel: &Panel, machines: &crate::machine::Machines, t: &Tokens) -> El {
     let mut entries: Vec<(usize, ShelfEntry)> = (panel.tabs.iter().enumerate())
         .map(|(at, tab)| {
@@ -1108,7 +1007,6 @@ fn icon_of(tab: &Reference) -> &'static rune::Icon {
     }
 }
 
-/// A terminal tab works while a command runs in its shell; other tabs have no state.
 fn state_of(state: &State, tab: &Reference) -> Option<MemberState> {
     let Reference::Terminal(session) = tab else {
         return None;
@@ -1117,7 +1015,6 @@ fn state_of(state: &State, tab: &Reference) -> Option<MemberState> {
     (state.terminals.runs_command(runtime)).then_some(MemberState::Working)
 }
 
-/// The panel of `ask`, or none while it has no tab open.
 pub(crate) fn view(
     state: &State,
     ask: &str,
@@ -1308,8 +1205,6 @@ pub(crate) fn view(
     )
 }
 
-/// The question folded into one line over the artifact that holds the whole sheet, with the key
-/// that unfolds it.
 fn question_strip(state: &State, ask: &str, t: &Tokens) -> El {
     let subject = (state.facts.asks.iter())
         .find(|a| a.id == ask)
@@ -1345,7 +1240,6 @@ pub(crate) const QUESTION_STRIP: &str = "asks.panel.question";
 
 pub(crate) const QUESTION_STRIP_PROPOSED: &str = "asks.panel.question.proposed";
 
-/// Where the shell `session` runs: its machine and folder.
 fn place(state: &State, machines: &crate::machine::Machines, session: &str) -> String {
     (state.facts.sessions.iter())
         .find(|s| s.id == session)
@@ -1359,8 +1253,6 @@ fn place(state: &State, machines: &crate::machine::Machines, session: &str) -> S
         .unwrap_or_default()
 }
 
-/// The element that holds the keyboard for the panel's terminal. The Asks sheet keeps focus
-/// inside itself, so the shell takes the keyboard by being focused, from its first frame on.
 fn holding_keys(shown: El) -> El {
     col()
         .key(TERMINAL)
@@ -1377,8 +1269,6 @@ fn holding_keys(shown: El) -> El {
 
 pub(crate) const TERMINAL: &str = "asks.panel.terminal";
 
-/// The element that holds the keyboard for the panel's view. Asks takes its own chords first;
-/// every other key goes to the view, and none on to the sheet behind it.
 fn holding_view_keys(shown: El) -> El {
     col()
         .key(VIEW_KEYS)

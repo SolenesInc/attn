@@ -1,7 +1,3 @@
-//! Comments on the artifact a page shows: the person picks an element in the artifact,
-//! writes what they want of it in attn's own box, never in the artifact, and sends the comments
-//! gathered so far to the agent that receives them as one message.
-
 use attn_protocol::{
     ArtifactBox, ArtifactComment, ArtifactCommentMessage, ArtifactCommentResultMessage,
     ArtifactWindow,
@@ -15,10 +11,6 @@ use rune_kit::TextArea;
 use crate::State;
 use crate::browser::{PageId, Pick, PickLayer};
 
-/// One artifact view's comments: those gathered for the next send, while comment mode is on the
-/// element picked for the one being written with the version it was picked on and its words, and
-/// how many the last send delivered until comment mode comes on again. It alone decides what the
-/// artifact's pick layer does.
 #[derive(Default)]
 pub(crate) struct Comments {
     on: bool,
@@ -30,7 +22,6 @@ pub(crate) struct Comments {
     sent: Option<usize>,
 }
 
-/// A gathered comment: the element, the version it was picked on, and the person's words.
 struct Comment {
     pick: Pick,
     version: u32,
@@ -56,7 +47,6 @@ fn comments_mut<'a>(state: &'a mut State, page: &PageId) -> Option<&'a mut Comme
     super::shown_mut(state, page).map(|shown| &mut shown.comments)
 }
 
-/// The words of the comment being written on the artifact `page` shows.
 fn words_mut<'a>(state: &'a mut State, page: &PageId) -> &'a mut rune::TextEdit {
     if comments(state, page).is_none() {
         return &mut state.window.artifacts.unshown_words;
@@ -64,18 +54,15 @@ fn words_mut<'a>(state: &'a mut State, page: &PageId) -> &'a mut rune::TextEdit 
     &mut comments_mut(state, page).expect("shown").words
 }
 
-/// Tells the pick layer of the artifact `page` shows what its comments say it does.
 fn sync(state: &State, page: &PageId) {
     let layer = comments(state, page).map_or(PickLayer::Off, Comments::layer);
     crate::browser::pick_in(page, layer);
 }
 
-/// The pick layer of the artifact `page` shows loaded in a new document: it hears what to do.
 pub(crate) fn layer_loaded(state: &State, page: &PageId) {
     sync(state, page);
 }
 
-/// Gives the keyboard back to what holds `page`.
 fn back_to_holder(page: &PageId, tx: &mut Tx) {
     match page {
         PageId::Asks => tx.focus(crate::asks::SHEET, false),
@@ -83,7 +70,6 @@ fn back_to_holder(page: &PageId, tx: &mut Tx) {
     }
 }
 
-/// `page` gives up the keyboard to attn's own box.
 fn page_lets_go(state: &mut State, page: &PageId) {
     match page {
         PageId::Asks => crate::browser::asks_page_lets_go(state),
@@ -99,8 +85,6 @@ pub(crate) const DONE: &str = "asks.panel.artifact.comment.done";
 pub(crate) const SENT: &str = "asks.panel.artifact.comment.sent";
 const QUOTE_CHARS: usize = 60;
 
-/// Whether the artifact `page` shows offers comment mode: the page shows a version and the
-/// daemon says someone receives comments on it.
 pub(crate) fn offered(state: &State, page: &PageId) -> bool {
     let Some(shown) = super::shown(state, page) else {
         return false;
@@ -109,13 +93,10 @@ pub(crate) fn offered(state: &State, page: &PageId) -> bool {
     shown.pinned.is_some() && feed.is_some_and(|feed| feed.receiver && !feed.withdrawn)
 }
 
-/// Whether comment mode is on for the artifact `page` shows.
 pub(crate) fn on(state: &State, page: &PageId) -> bool {
     comments(state, page).is_some_and(|c| c.on)
 }
 
-/// Turns comment mode on, arming a pick in the artifact, or off; false when the artifact `page`
-/// shows offers none.
 pub(crate) fn toggle(state: &mut State, page: &PageId, tx: &mut Tx) -> bool {
     if on(state, page) {
         leave(state, page, tx);
@@ -135,7 +116,6 @@ pub(crate) fn toggle(state: &mut State, page: &PageId, tx: &mut Tx) -> bool {
     true
 }
 
-/// Leaves comment mode, dropping the comment being written and keeping those gathered.
 pub(crate) fn leave(state: &mut State, page: &PageId, tx: &mut Tx) {
     let Some(comments) = comments_mut(state, page) else {
         return;
@@ -146,10 +126,6 @@ pub(crate) fn leave(state: &mut State, page: &PageId, tx: &mut Tx) {
     back_to_holder(page, tx);
 }
 
-/// The person picked an element in the artifact `page` shows: taken only while the comments arm
-/// the layer, on the version the page shows, it opens attn's box for their words, or moves the
-/// comment being written there with its words, and takes the keyboard from the page. A pick
-/// they do not want tells the layer again what to do.
 pub(crate) fn picked(state: &mut State, page: &PageId, pick: Pick, tx: &mut Tx) -> bool {
     let wanted = super::shown_mut(state, page)
         .and_then(|shown| shown.pinned.map(|version| (&mut shown.comments, version)))
@@ -167,14 +143,11 @@ pub(crate) fn picked(state: &mut State, page: &PageId, pick: Pick, tx: &mut Tx) 
     true
 }
 
-/// Whether the comment being written has words, so Add and Send take it.
 fn written(state: &State, page: &PageId) -> bool {
     comments(state, page)
         .is_some_and(|c| c.on && c.picked.is_some() && !c.words.text.trim().is_empty())
 }
 
-/// Moves the comment being written to those gathered; false when it has no words, which keeps
-/// it.
 fn gather(state: &mut State, page: &PageId) -> bool {
     if !written(state, page) {
         return false;
@@ -194,8 +167,6 @@ fn gather(state: &mut State, page: &PageId) -> bool {
     true
 }
 
-/// Gathers the comment being written and arms the layer for the next; false when it has no
-/// words, which keeps the comment being written.
 fn add(state: &mut State, page: &PageId) -> bool {
     let added = gather(state, page);
     if added {
@@ -212,8 +183,6 @@ fn remove(state: &mut State, page: &PageId, n: usize) {
     }
 }
 
-/// Sends the gathered comments, with the one being written once it has words, to the agent that
-/// receives them, as one message.
 pub(crate) fn send(state: &mut State, page: &PageId, tx: &mut Tx) {
     let (Some(holder), Some(id)) = (
         super::holder(state, page),
@@ -297,8 +266,6 @@ pub(crate) fn send(state: &mut State, page: &PageId, tx: &mut Tx) {
     );
 }
 
-/// The keys of attn's box for the words: Enter gathers the comment once it has words,
-/// Shift-Enter starts a new line, Escape leaves comment mode.
 fn words_key(state: &mut State, page: &PageId, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
         Key::Enter if !ev.mods.shift && !(ev.mods.cmd || ev.mods.ctrl) => {
@@ -315,7 +282,6 @@ fn words_key(state: &mut State, page: &PageId, ev: &KeyEvent, tx: &mut Tx) -> bo
     }
 }
 
-/// The element a comment is on, as the person reads it.
 fn quote(pick: &Pick) -> String {
     let text = pick.text.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.is_empty() {
@@ -329,8 +295,6 @@ fn quote(pick: &Pick) -> String {
     }
 }
 
-/// The comments under the artifact `page` shows: those gathered, with what removes each, and in
-/// comment mode what to pick or attn's box for the words on the element picked.
 pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
     let comments = comments(state, page)?;
     if !comments.on
@@ -492,7 +456,6 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
     Some(Block::custom("asks.panel.artifact.comments.block", body))
 }
 
-/// The key that turns comment mode on and off, as the keymap shows it.
 pub(crate) fn key_label(state: &State) -> Option<String> {
     (state.keymap)
         .binding(&crate::action::Action::NotebookComment)

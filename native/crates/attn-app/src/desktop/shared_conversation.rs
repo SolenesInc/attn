@@ -3,8 +3,6 @@ use attn_protocol::Session;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Notice};
 
-/// Where each session whose conversation another terminal also has open says it is open, from
-/// the desktop that shows the session.
 pub(super) fn notices(
     sessions: &[Session],
     desktops: &[Desktop],
@@ -49,8 +47,6 @@ fn where_open(peer: &str, sessions: &[Session], desktops: &[Desktop], viewing: &
     }
 }
 
-/// What says over the top of a session's terminal that another terminal has its conversation
-/// open.
 pub(super) fn notice(session: &str, lead: &str, t: &Tokens) -> Block {
     Notice::warn(
         format!("session.{session}.shared-conversation"),

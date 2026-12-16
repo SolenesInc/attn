@@ -10,8 +10,6 @@ use super::view::quiet;
 use crate::State;
 
 impl Sheet<'_> {
-    /// What the user lets agents do on this seed beyond the project's guidance, who set it and
-    /// whether its tender has been told, with the controls that set, change and clear it.
     pub(super) fn authorization(&self, here: &Seed) -> Block {
         let t = self.t;
         let spot = Spot::new(&self.prefix, &here.id, "authorization");
@@ -117,7 +115,6 @@ impl Sheet<'_> {
         section.build(t)
     }
 
-    /// Who set the authorization or cleared it, when, and whether its tender has it yet.
     fn said(&self, authorization: &SeedAuthorization) -> String {
         let by = if authorization.set_by.r#ref == "user" {
             "you".to_owned()
@@ -169,7 +166,6 @@ fn commit(spot: &Spot, state: &mut State, words: String, had: bool, tx: &mut Tx)
     authorize(spot, state, Some(words), tx);
 }
 
-/// Sets the seed's authorization to `words`, or clears it.
 fn authorize(spot: &Spot, state: &mut State, words: Option<String>, tx: &mut Tx) {
     let seed_id = spot.seed().to_owned();
     let clear = words.is_none().then_some(true);

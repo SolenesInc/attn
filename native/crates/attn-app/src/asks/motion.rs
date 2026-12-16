@@ -1,6 +1,3 @@
-//! The title bar asks button calling for attention: once when a live open ask arrives, and
-//! again every few minutes while live asks wait with the sheet closed, as the person chose.
-
 use std::collections::{BTreeMap, HashSet};
 
 use attn_ui::system::attention::PopBloom;
@@ -43,8 +40,6 @@ pub(crate) fn remind_every(settings: &BTreeMap<String, String>) -> f64 {
 
 #[derive(Default)]
 pub(crate) struct Motion {
-    /// The profile and its live open asks as last seen on a connection; none before the
-    /// connection's first facts, which only seed it.
     seen: Option<(String, HashSet<String>)>,
     sheet_open: bool,
     pub(crate) pulse: Option<Pulse>,
@@ -65,8 +60,6 @@ struct Reminder {
     every: f64,
 }
 
-/// Follows the live open asks, the sheet and the settings: plays an arrival for a live ask
-/// that was not live before, and keeps one reminder armed while live asks wait unseen.
 pub(crate) fn sync(state: &mut State, tx: &mut Tx) {
     let connected = state.facts.connection == attn_client::Connection::Connected;
     let sheet_open = super::is_open(state);
@@ -114,8 +107,6 @@ pub(crate) fn sync(state: &mut State, tx: &mut Tx) {
     };
 }
 
-/// Lets a played pulse go, plays a reminder that is due, and follows the sheet opening or
-/// closing however it did. Whether what the button draws changed.
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     if super::is_open(state) != state.window.asks.motion.sheet_open {
         sync(state, tx);

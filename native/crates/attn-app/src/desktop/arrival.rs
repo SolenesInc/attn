@@ -1,6 +1,3 @@
-//! The ring a tile shows for a moment when it arrives on screen: the tile a show the person
-//! asked for lands on, or a tile that joins the shown desktop while no show is on its way.
-
 use attn_client::Facts;
 use attn_ui::Tokens;
 use rune::{Beat, Easing, El, Sequence, Tx, el};
@@ -20,18 +17,12 @@ const FADE: &[Beat] = &[
         .easing(Easing::EASE_OUT),
 ];
 
-/// What a show this window asked for brings on screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Shown {
     Session(String),
     Leaf { desktop: String, leaf: String },
 }
 
-/// A show this window asked for that has not landed on screen yet. An `announced` one rings
-/// its tile when it lands; a quiet one for a session that just started only keeps its tile
-/// from ringing as it joins, and is done once the session has a tile. One that takes the
-/// `keyboard` gives it to the tile it lands on. A session the person `started` comes forward
-/// when its tile arrives on the desktop shown, before its launch ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Awaited {
     shown: Shown,
@@ -40,7 +31,6 @@ pub(crate) struct Awaited {
     started: bool,
 }
 
-/// A tile ringing until `until`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Ring {
     desktop: String,
@@ -48,13 +38,11 @@ pub(crate) struct Ring {
     until: f64,
 }
 
-/// The tiles the window shows, to tell the ones that join it.
 pub(crate) struct OnScreen {
     desktop: String,
     leaves: Vec<String>,
 }
 
-/// Waits for `shown` to land, ringing its tile then if `announced`.
 pub(crate) fn expect(state: &mut State, shown: Shown, announced: bool, tx: &mut Tx) {
     state.window.desk.awaited = Some(Awaited {
         shown,
@@ -65,8 +53,6 @@ pub(crate) fn expect(state: &mut State, shown: Shown, announced: bool, tx: &mut 
     land(state, tx);
 }
 
-/// Waits for the tile of `session`, which the person just started, and brings it forward when
-/// it arrives on the desktop shown.
 pub(crate) fn expect_started(state: &mut State, session: String, tx: &mut Tx) {
     state.window.desk.awaited = Some(Awaited {
         shown: Shown::Session(session),
@@ -77,14 +63,12 @@ pub(crate) fn expect_started(state: &mut State, session: String, tx: &mut Tx) {
     land(state, tx);
 }
 
-/// Gives the keyboard to the tile the awaited show lands on.
 pub(crate) fn hand_keyboard(state: &mut State) {
     if let Some(awaited) = state.window.desk.awaited.as_mut() {
         awaited.keyboard = true;
     }
 }
 
-/// Stops waiting for `shown`, which the daemon refused or put out of sight.
 pub(crate) fn forget(state: &mut State, shown: &Shown) {
     let awaited = &mut state.window.desk.awaited;
     if awaited.as_ref().is_some_and(|a| a.shown == *shown) {
@@ -92,7 +76,6 @@ pub(crate) fn forget(state: &mut State, shown: &Shown) {
     }
 }
 
-/// The tiles the window shows before `facts` change.
 pub(crate) fn on_screen(state: &State) -> Option<OnScreen> {
     if state.window.view != View::Desktop {
         return None;
@@ -104,8 +87,6 @@ pub(crate) fn on_screen(state: &State) -> Option<OnScreen> {
     })
 }
 
-/// Follows new facts: rings the tile an awaited show lands on and the tiles that joined the
-/// desktop the window kept showing, and lets go of the rings of a desktop out of sight.
 pub(crate) fn follow(state: &mut State, before: Option<OnScreen>, tx: &mut Tx) {
     let now = on_screen(state);
     let desk = &mut state.window.desk;
@@ -124,7 +105,6 @@ pub(crate) fn follow(state: &mut State, before: Option<OnScreen>, tx: &mut Tx) {
     land(state, tx);
 }
 
-/// Lets rings whose time is up go. Whether any did.
 pub(crate) fn expire(state: &mut State, now: f64) -> bool {
     let rings = &mut state.window.desk.rings;
     let before = rings.len();
@@ -206,7 +186,6 @@ fn leaves(facts: &Facts, desktop: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// What the drawn rings depend on, for the tile area's memo.
 pub(crate) fn keys(rings: &[Ring]) -> Vec<(String, u64)> {
     rings
         .iter()
@@ -214,8 +193,6 @@ pub(crate) fn keys(rings: &[Ring]) -> Vec<(String, u64)> {
         .collect()
 }
 
-/// The ring over tile `leaf` while it rings, keyed by when it started so a ring that starts
-/// again plays from the start.
 pub(crate) fn overlay(rings: &[Ring], leaf: &str, t: &Tokens) -> Option<El> {
     let ring = rings.iter().find(|r| r.leaf == leaf)?;
     Some(

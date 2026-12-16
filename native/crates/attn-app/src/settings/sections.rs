@@ -2,8 +2,6 @@ use std::collections::BTreeMap;
 
 use attn_protocol::go_values::FEATURES;
 
-/// A page of the settings dialog. Its id is what the automation `state` reports and drive-attn
-/// names.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) enum Section {
     General,
@@ -35,10 +33,7 @@ pub(crate) struct Item {
     pub(crate) label: &'static str,
     pub(crate) description: &'static str,
     keywords: &'static str,
-    /// The setting that turns the page's feature on: the page head carries its switch, and the
-    /// page is dimmed while it is off.
     pub(crate) feature: Option<&'static str>,
-    /// The feature the page belongs to: the page is left out of the navigation while it is off.
     shown_while: Option<&'static str>,
 }
 
@@ -284,7 +279,6 @@ impl Section {
 }
 
 impl Item {
-    /// Whether the page is in the navigation with these settings.
     pub(crate) fn shown(&self, settings: &BTreeMap<String, String>) -> bool {
         self.shown_while
             .is_none_or(|key| crate::setting::on(settings, key))
@@ -329,8 +323,6 @@ impl Item {
     }
 }
 
-/// The nav groups the search leaves, each with the shown items whose words hold the whole
-/// query.
 pub(crate) fn filtered(
     search: &str,
     harnesses: &[attn_protocol::Harness],

@@ -1,6 +1,3 @@
-//! The notice that names the commands a view would run and waits for the user's key, and the
-//! key that starts them.
-
 use attn_protocol::{ViewDocument, ViewRunCommand, ViewStartMessage};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Notice};
@@ -8,17 +5,14 @@ use attn_ui::system::{Button, Part, Said, Size};
 
 use crate::State;
 
-/// Whether the view has a command the user has not started, or that changed since they did.
 pub(crate) fn waits(view: &ViewDocument) -> bool {
     view.commands.iter().any(|c| c.state != "started")
 }
 
-/// Whether a command stopped, so the values the view shows are its last ones.
 pub(crate) fn stopped(view: &ViewDocument) -> bool {
     view.sources.iter().any(|s| s.state == "out_of_date")
 }
 
-/// Starts the commands of the view the tile `tile` on `desktop` shows, as the tile shows them.
 pub(crate) fn start(state: &mut State, desktop: &str, tile: &str) {
     let _ = state.daemon.send(&ViewStartMessage {
         desktop_id: desktop.to_owned(),
@@ -35,8 +29,6 @@ fn how_often(command: &ViewRunCommand) -> String {
     }
 }
 
-/// The notice over a view whose commands wait for the user: each command, how often it runs,
-/// what changed in one that stopped, and the machine they run on.
 pub(crate) fn notice(
     view: &ViewDocument,
     (desktop, tile): (&str, &str),

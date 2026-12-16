@@ -1,7 +1,3 @@
-//! The form that creates or edits an automation in the drawer's place. A field's rule is
-//! checked when the field loses the keyboard, again on each edit once it has failed, and every
-//! rule when Save is pressed.
-
 pub(crate) mod model;
 mod view;
 
@@ -35,21 +31,16 @@ pub(crate) enum Load {
     Failed(String),
 }
 
-/// The schedule preview the daemon gave for the cron and zone it was asked about.
 #[derive(Default)]
 pub(crate) struct Preview {
     asked: Option<(String, String)>,
     pub(crate) times: Vec<String>,
     pub(crate) error: Option<String>,
-    /// The daemon refused the schedule, so Save waits for one it accepts; a preview that could
-    /// not be asked does not hold Save.
     pub(crate) refused: bool,
-    /// Wall-clock milliseconds when the times arrived, which "in 3h" counts from.
     pub(crate) at_ms: i64,
 }
 
 pub(crate) struct Form {
-    /// The definition being edited; `None` for a new one until it saves.
     pub(crate) id: Option<i64>,
     pub(crate) load: Load,
     pub(crate) revision: i64,
@@ -88,30 +79,24 @@ pub(crate) struct Form {
     pub(crate) advanced: bool,
     pub(crate) definition_shown: bool,
     pub(crate) copied: bool,
-    /// The user chose the Cron tab, which shows even for a schedule the controls can write.
     pub(crate) cron_tab: bool,
-    /// The custom cron a friendly tab replaced, for Undo.
     pub(crate) replaced: Option<String>,
     pub(crate) preview: Preview,
     pub(crate) open_select: Option<String>,
     pub(crate) zone_suggestions: ZoneSuggestions,
     focused: Option<String>,
-    /// The field the form put the keyboard in as it opened, until the person types or moves
-    /// on: leaving it untouched is not a visit, so its rule stays quiet.
     placed: Option<String>,
-    /// This opening of the form: a save or delete answered after it closed changes nothing.
     opening: u64,
-    /// The read the form waits for: only its answer fills the form.
     reading: u64,
 }
 
-/// The zones listed under the time zone field while the user types in it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum ZoneSuggestions {
     #[default]
     Hidden,
-    /// `active`: the row the arrow keys highlight, by its place among the matches.
-    Shown { active: Option<usize> },
+    Shown {
+        active: Option<usize>,
+    },
 }
 
 pub(crate) fn field_key(field: Field) -> String {
@@ -148,8 +133,6 @@ fn field_of_key(key: &str) -> Option<fn(&Field) -> bool> {
     Some(check)
 }
 
-/// The zone the user's clock keeps, by its canonical IANA name: the one `TZ` names, else the one
-/// /etc/localtime links to, else UTC.
 fn local_zone() -> String {
     let named = std::env::var("TZ").ok().map(|tz| {
         let tz = tz.strip_prefix(':').unwrap_or(&tz);
@@ -178,8 +161,6 @@ fn canonical_zone(name: &str) -> Option<&'static str> {
         .map(|(zone, _)| zone.as_str())
 }
 
-/// Every IANA zone by its canonical name, UTC first, with each name that finds it in lower case:
-/// its own and the old ones linking to it.
 fn zones() -> &'static [(String, Vec<String>)] {
     static ZONES: OnceLock<Vec<(String, Vec<String>)>> = OnceLock::new();
     ZONES.get_or_init(|| {
@@ -202,8 +183,6 @@ fn zones() -> &'static [(String, Vec<String>)] {
     })
 }
 
-/// The zones that a name holding `typed`, ignoring case, finds, by their canonical name, as a
-/// datalist matches; none until something is typed.
 pub(crate) fn zones_matching(typed: &str) -> Vec<&'static str> {
     let typed = typed.trim().to_lowercase();
     if typed.is_empty() {
@@ -281,7 +260,6 @@ impl Form {
         form
     }
 
-    /// Puts `values` in every field and forgets what was checked.
     fn reset(&mut self, values: Values) {
         self.join_queue = values.join_queue;
         self.trigger = values.trigger;
@@ -343,7 +321,6 @@ impl Form {
         }
     }
 
-    /// Checks the rules of the fields `which` names, keeping the other fields' errors.
     pub(crate) fn check(&mut self, which: impl Fn(&Field) -> bool) {
         let all = model::validate(&self.values());
         self.errors.retain(|f, _| !which(f));
@@ -351,7 +328,6 @@ impl Form {
             .extend(all.into_iter().filter(|(f, _)| which(f)));
     }
 
-    /// Checks again the fields `which` names that failed, as an edit to one does.
     pub(crate) fn edited(&mut self, which: impl Fn(&Field) -> bool) {
         self.placed = None;
         if self.errors.keys().any(&which) {
@@ -363,7 +339,6 @@ impl Form {
         if self.id.is_some() { "edit" } else { "create" }
     }
 
-    /// The schedule tab that shows: Cron when chosen or when the controls cannot write the cron.
     pub(crate) fn schedule(&self) -> (Tab, Option<Friendly>) {
         let friendly = schedule::friendly(&self.cron.text);
         let tab = match &friendly {
@@ -426,19 +401,16 @@ pub(crate) fn form_mut(state: &mut State) -> Option<&mut Form> {
     state.window.automations.form.as_mut()
 }
 
-/// The form, while it is still the opening that asked.
 fn opened_as(state: &mut State, opening: u64) -> Option<&mut Form> {
     form_mut(state).filter(|f| f.opening == opening)
 }
 
-/// The launch options `agent` takes, or none when the catalog does not list it.
 fn takes(harnesses: &[attn_protocol::Harness], agent: &str) -> attn_protocol::HarnessOptions {
     crate::harness::catalog::options(harnesses, agent)
         .cloned()
         .unwrap_or_default()
 }
 
-/// Opens the form for a new automation, or for `definition` and reads it.
 pub(crate) fn open(state: &mut State, definition: Option<i64>, tx: &mut Tx) {
     let profile = state.facts.profiles.selected.clone();
     let opening = state.window.automations.issue();
@@ -450,7 +422,6 @@ pub(crate) fn open(state: &mut State, definition: Option<i64>, tx: &mut Tx) {
     }
 }
 
-/// Puts the keyboard in Name as the form opens.
 fn place_keyboard(state: &mut State, tx: &mut Tx) {
     if let Some(f) = form_mut(state) {
         f.placed = Some(field_key(Field::Name));
@@ -458,7 +429,6 @@ fn place_keyboard(state: &mut State, tx: &mut Tx) {
     tx.focus(field_key(Field::Name), false);
 }
 
-/// Reads the definition into the form: on open, and on Reload after a refused save.
 fn read(state: &mut State, id: i64, reload: bool, tx: &mut Tx) {
     let automations = &mut state.window.automations;
     let reading = automations.issue();
@@ -521,8 +491,6 @@ pub(crate) fn reload(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Back to the list, dropping what was typed.
-/// The Desktop select's choice, which goes to the daemon with the definition when it saves.
 pub(crate) fn choose_desktop(
     state: &mut State,
     _item_id: &str,
@@ -541,7 +509,6 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Save: every rule first, then the definition goes to the daemon and the list shows again.
 pub(crate) fn save(state: &mut State, tx: &mut Tx) {
     let Some(f) = form_mut(state) else { return };
     if f.load != Load::Ready || f.save_blocked() {
@@ -602,7 +569,6 @@ pub(crate) fn save(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// Delete: the first press arms it, the second deletes and shows the list.
 pub(crate) fn delete(state: &mut State, tx: &mut Tx) {
     let Some(f) = form_mut(state) else { return };
     let Some(id) = f.id else { return };
@@ -687,8 +653,6 @@ pub(crate) fn choose_trigger(state: &mut State, trigger: Trigger) {
     f.check(|field| failed.contains(field));
 }
 
-/// Picks a schedule tab; a friendly one replaces a cron its controls cannot write, which Undo
-/// brings back.
 pub(crate) fn choose_tab(state: &mut State, tab: Tab) {
     let Some(f) = form_mut(state) else { return };
     if tab == Tab::Cron {
@@ -719,7 +683,6 @@ pub(crate) fn undo_replace(state: &mut State) {
     }
 }
 
-/// Adds a typed repository to the include or exclude list, in its canonical form.
 pub(crate) fn add_repository(state: &mut State, exclude: bool) {
     let Some(f) = form_mut(state) else { return };
     let (list, draft) = if exclude {
@@ -768,7 +731,6 @@ pub(crate) fn remove_override(state: &mut State, index: usize) {
     f.edited(|_| false);
 }
 
-/// Puts the folder chosen for the automation's directory in its field and checks it.
 pub(crate) fn directory_chosen(state: &mut State, folder: String) {
     if let Some(f) = form_mut(state) {
         f.directory = TextEdit::new(folder);
@@ -776,9 +738,6 @@ pub(crate) fn directory_chosen(state: &mut State, folder: String) {
     }
 }
 
-/// What follows the form as the window runs: a field checks its rule once the keyboard leaves
-/// it, the keyboard moving to another control disarms Delete, the schedule's preview follows its cron
-/// and zone, and the model chip's harness is discovered.
 pub(crate) fn follow_focus(state: &mut State, tx: &mut Tx) -> bool {
     let Some(f) = form_mut(state) else {
         return false;
@@ -811,7 +770,6 @@ pub(crate) fn follow_focus(state: &mut State, tx: &mut Tx) -> bool {
     changed | crate::settings::discover_routes(state, &[view::route_target()], tx)
 }
 
-/// Asks for the schedule's preview when its cron or zone differs from the one last asked about.
 pub(crate) fn follow_preview(state: &mut State, tx: &mut Tx) -> bool {
     let Some(f) = form_mut(state) else {
         return false;

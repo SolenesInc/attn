@@ -1,7 +1,3 @@
-//! The editor that rebinds shortcuts: each action's keys recorded from the keyboard, as one
-//! combination or a leader and a second key, a reset to the default, an unbind, and Restore
-//! Defaults. Every change goes to the daemon's `keybindings_config` setting.
-
 use std::collections::BTreeMap;
 
 use attn_protocol::SetSettingMessage;
@@ -24,20 +20,14 @@ use crate::sidebar::dock;
 
 const THEN_RECORDER: &str = "shortcut-editor.then";
 const FILTER: &str = "shortcut-editor.filter";
-/// The editor's recordings, its filter and a reassignment waiting for the user's answer. They
-/// start over each time the editor opens.
 #[derive(Default)]
 pub(crate) struct Editor {
     filter: TextEdit,
     recorders: BTreeMap<Action, ShortcutRecorderState>,
     recording: Option<(Action, Mode)>,
-    /// Records the key that follows a chord's leader.
     then: ShortcutRecorderState,
-    /// Records Quick Capture's system-wide shortcut.
     capture: ShortcutRecorderState,
     pending: Option<Pending>,
-    /// The setting as last written, until the daemon's value is it, so a change made before
-    /// the last one comes back builds on it.
     written: Option<String>,
 }
 
@@ -48,7 +38,6 @@ enum Mode {
     Then { leader: Shortcut },
 }
 
-/// Keys other actions hold, waiting for Reassign or Cancel.
 #[derive(Clone, Debug)]
 struct Pending {
     action: Action,
@@ -80,8 +69,6 @@ fn close(state: &mut State) {
     state.window.layer = None;
 }
 
-/// The setting the editor shows and changes: what it last wrote, until the daemon's value
-/// moves on from what it was then.
 pub(crate) fn setting(state: &State) -> Option<&str> {
     match &state.window.shortcut_editor.written {
         Some(written) => Some(written),
@@ -97,8 +84,6 @@ fn keymap(state: &State) -> Keymap {
     Keymap::from_setting(setting(state), KeyPlatform::current())
 }
 
-/// Lets the daemon's value take over once it moved, and forgets recorders showing keys that
-/// are no longer the action's.
 pub(crate) fn follow(state: &mut State) {
     let actual = state.facts.settings.get(keymap::SETTING).cloned();
     let editor = &mut state.window.shortcut_editor;
@@ -116,7 +101,6 @@ pub(crate) fn follow(state: &mut State) {
         });
 }
 
-/// The keys the recorder of `action` shows: the binding, or a sequence's leader.
 fn shown_shortcut(keymap: &Keymap, action: &Action) -> Option<Shortcut> {
     let chord = match keymap.binding(action)? {
         Binding::Chord(chord) => chord,
@@ -125,8 +109,6 @@ fn shown_shortcut(keymap: &Keymap, action: &Action) -> Option<Shortcut> {
     Shortcut::parse_on(&chord.to_string(), keymap.platform()).ok()
 }
 
-/// The recorder of `action`. Reached while it does not record, a chord whose capture ended
-/// without its keys is over, so the next capture records a combination.
 fn recorder_of<'a>(state: &'a mut State, action: &Action) -> &'a mut ShortcutRecorderState {
     let shown = shown_shortcut(&keymap(state), action);
     let editor = &mut state.window.shortcut_editor;
@@ -164,8 +146,6 @@ fn mode_of(state: &State, action: &Action) -> Mode {
     }
 }
 
-/// The recorder of `action` heard keys: a combination to bind, a chord's leader to follow, or
-/// Backspace to unbind.
 fn recorded(
     state: &mut State,
     action: &Action,
@@ -203,7 +183,6 @@ fn recorded(
     }
 }
 
-/// The key after a chord's leader: the chord to bind.
 fn recorded_then(
     state: &mut State,
     shortcut: Option<&Shortcut>,
@@ -223,9 +202,6 @@ fn recorded_then(
     Ok(())
 }
 
-/// `shortcut` as `keybindings_config` stores it, refused when the keymap would read it back
-/// with other modifiers than the ones pressed: Control on macOS and Super elsewhere are not
-/// shortcut modifiers there.
 fn storable(shortcut: &Shortcut) -> Result<Value, ShortcutError> {
     let platform = KeyPlatform::current();
     let stored = stored_combo(shortcut);
@@ -244,7 +220,6 @@ fn storable(shortcut: &Shortcut) -> Result<Value, ShortcutError> {
     Err(ShortcutError::Backend(said.into()))
 }
 
-/// The modifier keys held for `shortcut`, as a chord on any key.
 fn pressed_modifiers(shortcut: &Shortcut) -> Chord {
     let mods = shortcut.modifiers();
     [
@@ -260,8 +235,6 @@ fn pressed_modifiers(shortcut: &Shortcut) -> Chord {
     })
 }
 
-/// Binds `action` to `stored`, or back to its default for `None`, unless another action holds
-/// those keys: a required one refuses them, any other asks first.
 fn apply(
     state: &mut State,
     action: &Action,
@@ -298,8 +271,6 @@ fn apply(
     Ok(())
 }
 
-/// What `keybindings_config` keeps for `action` bound to `binding`: nothing when that is its
-/// default combination, so the default follows later versions. A sequence is never a default.
 fn override_value(
     keymap: &Keymap,
     action: &Action,
@@ -365,8 +336,6 @@ fn restore_defaults(state: &mut State, tx: &mut Tx) {
     write(state, Value::Object(config).to_string(), tx);
 }
 
-/// The setting with each change applied: a value to keep for an action, or `None` to drop its
-/// rebind. Everything else in the setting, such as the dock, stays.
 fn write_overrides(state: &mut State, changes: Vec<(Action, Option<Value>)>, tx: &mut Tx) {
     let mut config = config_of(setting(state));
     let overrides = config
@@ -385,7 +354,6 @@ fn write_overrides(state: &mut State, changes: Vec<(Action, Option<Value>)>, tx:
     write(state, Value::Object(config).to_string(), tx);
 }
 
-/// The setting with its dock replaced by `dock`, keeping the rebinds.
 pub(crate) fn write_dock(state: &mut State, dock: Value, tx: &mut Tx) {
     let mut config = config_of(setting(state));
     config.insert("dock".into(), dock);
@@ -427,8 +395,6 @@ fn write(state: &mut State, value: String, tx: &mut Tx) {
     );
 }
 
-/// A recorded combination as `keybindings_config` stores it: the key it types under the
-/// accelerator, with its physical key as `code` where the typed key depends on the layout.
 fn stored_combo(shortcut: &Shortcut) -> Value {
     let mac = KeyPlatform::current() == KeyPlatform::Mac;
     let mods = shortcut.modifiers();
@@ -467,7 +433,6 @@ enum DomKey {
     Named(&'static str),
 }
 
-/// A physical key's name as `KeyboardEvent.key` has it on a US layout.
 fn dom_key(name: &str) -> Option<DomKey> {
     let mut chars = name.chars();
     if let (Some(c), None) = (chars.next(), chars.next()) {
@@ -521,7 +486,6 @@ fn keys_key(action: &Action) -> String {
     format!("shortcut-editor.keys.{}", action.id())
 }
 
-/// A combination without ⌘ or ⌥ (Ctrl or Alt elsewhere) types in a terminal.
 fn types_in_terminals(binding: &Binding, platform: KeyPlatform) -> bool {
     let first = match binding {
         Binding::Chord(chord) => chord,
@@ -543,7 +507,6 @@ const CATEGORIES: [Category; 5] = [
     Category::App,
 ];
 
-/// The editor over the window, while it is open.
 pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     if !is_open(state) {
         return;
@@ -632,13 +595,11 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
         .build(t, layers);
 }
 
-/// A small button with words, for a row's or a section's controls.
 fn small(words: &'static str, look: Look, t: &Tokens) -> Button {
     let _ = t;
     Button::new(words).look(look).size(Size::Compact)
 }
 
-/// The Dock section: the dock's shortcuts in order, each moved up or down or taken out.
 fn dock_section(state: &State, keymap: &Keymap, t: &Tokens) -> Block {
     let pinned = dock::pinned(state);
     let hint = format!(
@@ -794,7 +755,6 @@ fn reassign_prompt(keymap: &Keymap, pending: &Pending, t: &Tokens) -> El {
         )
 }
 
-/// “A”, “B” and “C”.
 fn quoted_list(actions: &[Action]) -> String {
     let quoted: Vec<String> = actions
         .iter()
@@ -806,7 +766,6 @@ fn quoted_list(actions: &[Action]) -> String {
     }
 }
 
-/// The keys of a shortcut, as a button that starts recording when pressed.
 fn keys_button(keymap: &Keymap, action: &Action, t: &Tokens) -> El {
     let caps = shown_shortcut(keymap, action)
         .map(|shortcut| shortcut.keycaps())
@@ -837,8 +796,6 @@ fn keys_button(keymap: &Keymap, action: &Action, t: &Tokens) -> El {
     recorder_place(key, button)
 }
 
-/// `face` where a `ShortcutRecorder` keyed `key` puts its control, so focus stays on the
-/// control as it turns from the recorder to `face` and back.
 fn recorder_place(key: String, face: El) -> El {
     Stack::tight().key(format!("{key}-field")).child(face)
 }
@@ -1013,8 +970,6 @@ fn message(error: &ShortcutError, shortcut: Option<&Shortcut>) -> String {
 
 const CAPTURE_RECORDER: &str = "shortcut-editor.capture.keys";
 
-/// Quick Capture's system-wide shortcut: the one chosen, changed by recording, reset to the
-/// default or turned off, with what the system holds now.
 fn capture_section(state: &State, t: &Tokens, k: &Kit) -> Block {
     let global = &state.capture_shortcut;
     let recorder = &state.window.shortcut_editor.capture;
@@ -1118,7 +1073,6 @@ fn active_shortcut(state: &State) -> Option<Shortcut> {
         .and_then(|b| crate::quick_capture::shortcut::parse(b).ok())
 }
 
-/// The recorder of the Quick Capture shortcut, showing the active one while it does not record.
 fn capture_recorder(state: &mut State) -> &mut ShortcutRecorderState {
     let active = active_shortcut(state);
     let recorder = &mut state.window.shortcut_editor.capture;

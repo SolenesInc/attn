@@ -1,7 +1,3 @@
-//! Reviewing what others wrote in a live note (D5, D16): the next-review key moves to the next
-//! edit or suggestion that waits and hands its card the keyboard; the card marks it reviewed, reverts it, or
-//! opens the session that made it; holding Alt tints every author's text.
-
 use rune::{KeyEvent, KeyPlatform, Mods, Tx};
 
 use super::editor::Pos;
@@ -13,7 +9,6 @@ use crate::State;
 use crate::action::Action;
 use crate::keymap::Binding;
 
-/// The key held to tint every author's text, as its keycap says it.
 pub(crate) fn xray_key() -> &'static str {
     match KeyPlatform::current() {
         KeyPlatform::Mac => "⌥",
@@ -21,7 +16,6 @@ pub(crate) fn xray_key() -> &'static str {
     }
 }
 
-/// Whether `ev` is the next-review key.
 pub(crate) fn is_next_key(state: &State, ev: &KeyEvent, tx: &Tx) -> bool {
     matches!(
         state.keymap.binding(&Action::NotebookNextReview),
@@ -29,7 +23,6 @@ pub(crate) fn is_next_key(state: &State, ev: &KeyEvent, tx: &Tx) -> bool {
     )
 }
 
-/// Moves the notebook the keys act on to its next edit waiting for review.
 pub(crate) fn next(state: &mut State, tx: &mut Tx) -> bool {
     let Some(id) = finder::active_surface(state) else {
         return false;
@@ -37,17 +30,12 @@ pub(crate) fn next(state: &mut State, tx: &mut Tx) -> bool {
     next_in(state, &view::key(&id, "editor"), tx)
 }
 
-/// Where the next-review key stops: an edit waiting for review, or a suggestion's card.
 #[derive(Clone, PartialEq)]
 enum Stop {
     Edit(String),
     Suggestion(String),
 }
 
-/// Moves the editor keyed `key` to the stop after the current one, or else to the first at or
-/// after the caret, round to the first, and gives its card the keyboard. The current stop is the
-/// card holding the keyboard, or the edit whose card Esc closed while the caret stays there.
-/// False when nothing waits.
 pub(crate) fn next_in(state: &mut State, key: &str, tx: &mut Tx) -> bool {
     let Some(editor) = editor_of_mut(state, key) else {
         return false;
@@ -106,22 +94,16 @@ pub(crate) fn next_in(state: &mut State, key: &str, tx: &mut Tx) -> bool {
     true
 }
 
-/// Marks edit `edit` of the note the editor keyed `key` shows reviewed, and gives the keyboard
-/// back to the text.
 pub(crate) fn mark_reviewed(state: &mut State, key: &str, edit: &str, tx: &mut Tx) {
     live_docs::review(state, key, vec![edit.to_owned()]);
     back_to_text(state, key, tx);
 }
 
-/// Takes back edit `edit` of the note the editor keyed `key` shows, and gives the keyboard back
-/// to the text.
 pub(crate) fn revert(state: &mut State, key: &str, edit: &str, tx: &mut Tx) {
     live_docs::revert(state, key, edit);
     back_to_text(state, key, tx);
 }
 
-/// Closes the card of edit `edit` and gives the keyboard back to the text; the card stays closed
-/// while the caret stays where it is.
 pub(crate) fn close_card(state: &mut State, key: &str, edit: &str, tx: &mut Tx) {
     if let Some(editor) = editor_of_mut(state, key) {
         editor.attribution.dismissed = Some((edit.to_owned(), editor.doc.caret));
@@ -129,7 +111,6 @@ pub(crate) fn close_card(state: &mut State, key: &str, edit: &str, tx: &mut Tx) 
     back_to_text(state, key, tx);
 }
 
-/// Leaves the card of the editor keyed `key` for the text, its caret where the card's edit is.
 pub(crate) fn back_to_text(state: &mut State, key: &str, tx: &mut Tx) {
     if let Some(editor) = editor_of_mut(state, key) {
         editor.attribution.chosen = None;
@@ -137,7 +118,6 @@ pub(crate) fn back_to_text(state: &mut State, key: &str, tx: &mut Tx) {
     back_to_the_note(state, key, tx);
 }
 
-/// Shows the agent session `session`, which made an edit, and gives it the keyboard.
 pub(crate) fn open_session(state: &mut State, session: &str, tx: &mut Tx) {
     if state.window.tile.is_some() {
         let session = session.to_owned();
@@ -152,8 +132,6 @@ pub(crate) fn open_session(state: &mut State, session: &str, tx: &mut Tx) {
     crate::sidebar::open_agent(state, session, tx);
 }
 
-/// Alt alone held tints every author's text in each note that has any; true when a note's look
-/// changed.
 pub(crate) fn on_modifiers(state: &mut State, mods: Mods) -> bool {
     let xray = mods.alt && !(mods.cmd || mods.ctrl || mods.shift || mods.logo);
     let notebook = &mut state.notebook;

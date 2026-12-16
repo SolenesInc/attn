@@ -63,13 +63,10 @@ pub(crate) struct Shown {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Pane {
     place: Place,
-    /// The box of the window words show in; a terminal's slot holds its own.
     clip: Option<[u32; 4]>,
     spots: Vec<Spot>,
 }
 
-/// What a label opens: an id's card, or a link or a command of the ask Asks shows, as a click
-/// on it opens it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Target {
     Id(Subject),
@@ -77,7 +74,6 @@ enum Target {
     Command { ask: String, n: usize },
 }
 
-/// A target where the window shows it: the bits of its x, y, width and height in points.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Spot {
     target: Target,
@@ -100,7 +96,6 @@ impl Spot {
     }
 }
 
-/// A box of the window that words show in, and the targets they show.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Reading {
     clip: [u32; 4],
@@ -244,8 +239,6 @@ pub(crate) fn follow(state: &mut State) -> bool {
     }
 }
 
-/// The links the last frame showed that labels may take, and the elements of the ask Asks shows,
-/// while labels show.
 pub(crate) fn shown(rt: &Runtime<State>) -> Option<(Vec<ShownLink>, Vec<Option<ElementInfo>>)> {
     if !rt.state.window.hints.on() {
         return None;
@@ -266,7 +259,6 @@ pub(crate) fn shown(rt: &Runtime<State>) -> Option<(Vec<ShownLink>, Vec<Option<E
     ))
 }
 
-/// The links labels read: every link while Asks shows an ask, else the ids' alone.
 fn links_read(elements: &[String]) -> &'static str {
     match elements.is_empty() {
         true => ids::HREF,
@@ -274,8 +266,6 @@ fn links_read(elements: &[String]) -> &'static str {
     }
 }
 
-/// Labels what the window's words and the ask Asks shows show now. Returns whether that changed
-/// what it draws.
 pub(crate) fn words_drawn(
     state: &mut State,
     links: &[ShownLink],
@@ -288,7 +278,6 @@ pub(crate) fn words_drawn(
     held.readings != readings && label_again(state, readings)
 }
 
-/// The ask Asks shows.
 fn asked(state: &State) -> Option<&Ask> {
     if !crate::asks::is_open(state) {
         return None;
@@ -297,8 +286,6 @@ fn asked(state: &State) -> Option<&Ask> {
     state.facts.asks.iter().find(|ask| ask.id == id)
 }
 
-/// The keys of the elements labels read while Asks shows an ask: its question, then the button
-/// of each of its commands.
 fn elements(state: &State) -> Vec<String> {
     let Some(ask) = asked(state) else {
         return Vec::new();
@@ -336,8 +323,6 @@ fn readings(state: &State, links: &[ShownLink], elements: &[Option<ElementInfo>]
     boxes.iter().map(reading).collect()
 }
 
-/// The links the question of the ask Asks shows follows and the buttons of its commands, each
-/// with the box it shows in.
 fn in_question(
     state: &State,
     links: &[ShownLink],
@@ -508,8 +493,6 @@ fn keys_of(target: usize, keys: usize) -> String {
     (0..keys).rev().map(|p| char::from(letter(p))).collect()
 }
 
-/// The terminals on screen, and the boxes of words that hold ids: the terminal that has the
-/// keyboard first, or the words when none has it.
 fn panes(state: &mut State, readings: &[Reading]) -> Vec<Pane> {
     let words = readings.iter().map(|reading| Pane {
         place: Place::words(state),
@@ -699,7 +682,6 @@ pub(crate) fn layer(
     Some(labelled.absolute(0.0, 0.0).w_full().h_full())
 }
 
-/// The labels over each box of the window that words show in.
 pub(crate) fn words_layers(state: &State, t: &Tokens) -> Vec<El> {
     let Some(shown) = state.window.hints.shown() else {
         return Vec::new();
@@ -715,7 +697,6 @@ pub(crate) fn words_layers(state: &State, t: &Tokens) -> Vec<El> {
 }
 
 impl Shown {
-    /// The labels of pane `at`, whose marks are placed from `origin`, over it at `size`.
     fn labelled(
         &self,
         at: usize,

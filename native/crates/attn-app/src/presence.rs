@@ -1,13 +1,8 @@
-//! Tells the daemon what the person sees of the main window, and that they gave the app an
-//! input; the link reports it as the daemon's `set_client_presence` asks.
-
 use attn_client::{Connection, Sight};
 use rune::Tx;
 
 use crate::State;
 
-/// Says what the main window shows, once the daemon has greeted it; the link reports it when it
-/// changed or is news to this connection.
 pub(crate) fn follow(state: &State) {
     if state.window.tile.is_some() || state.facts.connection != Connection::Connected {
         return;

@@ -1,5 +1,3 @@
-//! A member's letters, newest first, read when the Handoffs tab opens, one letter at a time.
-
 use std::collections::BTreeMap;
 
 use attn_protocol::{
@@ -37,7 +35,6 @@ pub(crate) struct History {
 }
 
 impl History {
-    /// The letter the reader shows: the one the user picked, or the newest.
     pub(crate) fn shown(&self) -> Option<&CrewHandoffSummary> {
         self.handoffs
             .iter()
@@ -62,8 +59,6 @@ fn failed(answer: &Answer, fallback: &str, error: Option<String>) -> String {
     }
 }
 
-/// Reads `member`'s letters, showing the ones read before until they arrive; `reread_letter`
-/// also reads the shown letter again.
 pub(crate) fn load(state: &mut State, member: &str, reread_letter: bool, tx: &mut Tx) {
     let histories = &mut state.window.crew.handoffs;
     let existing = histories.by_member.remove(member);
@@ -139,7 +134,6 @@ pub(crate) fn load(state: &mut State, member: &str, reread_letter: bool, tx: &mu
     );
 }
 
-/// Reads one letter of `member`'s.
 pub(crate) fn load_letter(state: &mut State, member: &str, filename: &str, tx: &mut Tx) {
     let histories = &mut state.window.crew.handoffs;
     histories.requests += 1;
@@ -194,7 +188,6 @@ pub(crate) fn load_letter(state: &mut State, member: &str, filename: &str, tx: &
     );
 }
 
-/// Shows another of `member`'s letters.
 pub(crate) fn select(state: &mut State, member: &str, filename: &str, tx: &mut Tx) {
     let Some(history) = state.window.crew.handoffs.by_member.get_mut(member) else {
         return;

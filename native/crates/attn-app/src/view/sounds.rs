@@ -1,8 +1,3 @@
-//! The clips the shown views play. A clip is read through the daemon (`tile_asset_read`), as a
-//! view's pictures are, so a clip on an outpost plays as one on this machine does. Rune's player
-//! opens a file, so the clip's sound is written to this app's own temporary folder, and goes
-//! when no view draws the clip any more.
-
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
@@ -29,7 +24,6 @@ const NO_PLAYER: Option<&str> = if cfg!(target_os = "linux") {
     None
 };
 
-/// A clip a view draws: its file, on this machine or on outpost `host`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Clip {
     pub(crate) host: Option<String>,
@@ -42,16 +36,12 @@ enum Load {
     Failed(String),
 }
 
-/// A clip's sound, written where its player opens it. The file goes with the player.
 struct Sound {
     player: Player,
     file: PathBuf,
-    /// How the clip stood when the views last drew it.
     drawn: Drawn,
 }
 
-/// What a clip's player shows: whether it plays, the second it is in, its length once known, and
-/// whether it failed.
 type Drawn = (bool, u64, Option<u64>, bool);
 
 impl Sound {
@@ -73,15 +63,11 @@ impl Drop for Sound {
     }
 }
 
-/// The window's clips.
 #[derive(Default)]
 pub(crate) struct Sounds {
     loads: HashMap<Clip, Load>,
     wake: Option<rune::Waker>,
-    /// What the clips were last followed for: the tile contents, the view tiles and the desktop.
     followed: Option<u64>,
-    /// Each shown view's tile, by the revision of its content and a hash of its document, as the
-    /// clips were last read for it.
     documents: HashMap<TileKey, (u64, u64)>,
 }
 
@@ -89,12 +75,10 @@ pub(crate) struct Sounds {
 static WRITTEN: AtomicU64 = AtomicU64::new(0);
 
 impl Sounds {
-    /// Wakes the window when a clip loads, ends or fails.
     pub(crate) fn start(&mut self, wake: rune::Waker) {
         self.wake = Some(wake);
     }
 
-    /// How `clip` stands: whether it plays, how far it has played, and its length once known.
     pub(crate) fn of(&self, clip: &Clip) -> (Playing, f64, Option<f64>) {
         if let Some(why) = NO_PLAYER {
             return (Playing::Unplayable(why.to_owned()), 0.0, None);
@@ -127,7 +111,6 @@ impl Sounds {
     }
 }
 
-/// Plays `clip` and pauses every other, or pauses it while it plays.
 pub(crate) fn toggle(state: &mut State, clip: &Clip) {
     let sounds = &state.views.sounds;
     let Some(player) = sounds.player(clip) else {
@@ -146,7 +129,6 @@ pub(crate) fn toggle(state: &mut State, clip: &Clip) {
     state.views.revision += 1;
 }
 
-/// Moves `clip` `by` seconds on, or back when `by` is below zero, within the clip.
 pub(crate) fn seek(state: &mut State, clip: &Clip, by: f64) {
     let Some(player) = state.views.sounds.player(clip) else {
         return;
@@ -156,9 +138,6 @@ pub(crate) fn seek(state: &mut State, clip: &Clip, by: f64) {
     state.views.revision += 1;
 }
 
-/// Reads each clip the shown views draw that the window has not read, and forgets the clips no
-/// view draws any more. While a clip plays, wakes the window when it plays into its next second.
-/// Returns whether a clip changed how it draws.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     let drawn_desktop = crate::desktop::drawn_desktop(state);
     let row_state = drawn_desktop
@@ -278,7 +257,6 @@ fn arrived(state: &mut State, clip: Clip, bytes: Result<Vec<u8>, String>) {
     state.views.revision += 1;
 }
 
-/// Writes `bytes`, the sound of `clip`, where its player opens it, named for the clip's own kind.
 fn written(sounds: &Sounds, clip: &Clip, bytes: &[u8]) -> Result<PathBuf, String> {
     let folder = sounds.folder();
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
@@ -298,8 +276,6 @@ fn hashed(value: &impl Hash) -> u64 {
     hasher.finish()
 }
 
-/// A hash of what a view tile shows: the document, its machine and its text. Its clips are read
-/// again when it changes.
 pub(super) fn document(path: &str, host: Option<&str>, content: &str) -> u64 {
     hashed(&(path, host, content))
 }

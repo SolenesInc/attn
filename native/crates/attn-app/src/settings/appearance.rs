@@ -36,13 +36,10 @@ fn stored_scale(settings: &BTreeMap<String, String>, key: &str) -> Option<f32> {
         .filter(|s| (MIN_SCALE..=MAX_SCALE).contains(s))
 }
 
-/// The app's text size: the daemon's `uiScale` where it lies in the range the app uses, else
-/// 1. The view zooms by it.
 pub(crate) fn text_scale(settings: &BTreeMap<String, String>) -> f32 {
     stored_scale(settings, UI_SCALE).unwrap_or(1.0)
 }
 
-/// The garden's text size: its own `gardenScale`, or the app's while it has none.
 pub(crate) fn garden_scale(settings: &BTreeMap<String, String>) -> f32 {
     stored_scale(settings, GARDEN_SCALE).unwrap_or_else(|| text_scale(settings))
 }
@@ -63,20 +60,16 @@ fn store(state: &State, key: &str, value: String) {
     });
 }
 
-/// Saves `id` as the `color_scheme` setting; an empty id goes back to attn's own scheme.
 pub(crate) fn choose_color_scheme(state: &State, id: &str) {
     store(state, COLOR_SCHEME, id.to_owned());
 }
 
-/// ⌘=, ⌘- and ⌘0: a tenth larger or smaller, within 70% to 150%, or back to 100%.
 pub(super) fn step_ui_scale(state: &mut State, action: &Action, _: &mut Tx) {
     if let Some(message) = ui_scale_step(&state.facts.settings, action) {
         let _ = state.daemon.send(&message);
     }
 }
 
-/// The setting `action` writes to make the app's text a step larger or smaller, or back to
-/// its size, when that changes it.
 pub(crate) fn ui_scale_step(
     settings: &BTreeMap<String, String>,
     action: &Action,
@@ -94,7 +87,6 @@ pub(crate) fn ui_scale_step(
     })
 }
 
-/// As JavaScript's `Number#toString` writes the scale, so both apps store the same text.
 fn format_scale(scale: f32) -> String {
     let rounded = tenths(scale);
     if rounded.fract() == 0.0 {
@@ -129,7 +121,6 @@ fn scheme_colors(t: &Tokens) -> [rune::Color; 7] {
     ]
 }
 
-/// The color schemes, each marked with a few of its colors in the current appearance.
 fn color_schemes(state: &State, t: &Tokens) -> Block {
     let chosen = crate::color_scheme(&state.facts.settings).id;
     let n = SCHEMES.len();
@@ -146,7 +137,6 @@ fn color_schemes(state: &State, t: &Tokens) -> Block {
         .build()
 }
 
-/// While the `color_overrides` setting names a color: a row that says so, with Reset.
 fn custom_colors(state: &State, t: &Tokens) -> Option<Block> {
     let overrides = state
         .facts
@@ -170,7 +160,6 @@ fn custom_colors(state: &State, t: &Tokens) -> Option<Block> {
     })
 }
 
-/// A size between its step buttons, then the button that puts it back when `reset` is set.
 fn scale_control(
     key: &str,
     what: &str,
@@ -332,7 +321,6 @@ fn choose_tile_look(state: &mut State, name: &'static str, tx: &mut Tx) {
     }
 }
 
-/// While views are on: the look of every desktop's tiles but Home's, which are always islands.
 fn tile_look(state: &State, t: &Tokens) -> Option<Block> {
     crate::setting::on(&state.facts.settings, "views_enabled").then(|| {
         SettingRow::new(

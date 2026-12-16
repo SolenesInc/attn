@@ -1,7 +1,3 @@
-//! How long since the person's last keyboard or pointer input to any app on this computer, and
-//! whether its screen is locked, as the system counts them. macOS reads both with no permission;
-//! X11 reads the idle time through the screen saver extension and has no lock to read.
-
 use attn_client::{SystemPresence, SystemProbe};
 
 pub(crate) fn probe() -> SystemProbe {

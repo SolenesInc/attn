@@ -22,43 +22,38 @@ pub(crate) fn enabled(state: &State) -> bool {
     crate::setting::on(&state.facts.settings, RESOLVER)
 }
 
-/// What the home said of its repositories this opening.
 pub(crate) enum Reading {
-    /// The launcher is today's: the feature was off when it opened, or it chooses a folder.
     Off,
     Asking,
-    /// What the home listed, and the machines it named as still listing their clones, whose
-    /// repositories arrive with a second read that waits for them.
     Read {
         repositories: Vec<Repository>,
         listing: Vec<String>,
     },
-    /// The home could not list them; the launcher lists recents as it does with the feature off.
     Failed,
 }
 
-/// A machine a repository can start on, by the id the home names it with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Spot {
     pub(crate) id: String,
-    /// The outpost it is, or none for the home's machine.
     pub(crate) host: Option<String>,
     pub(crate) name: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum PlaceRow {
-    /// Where the home routes the start.
     Auto,
     Clone {
         spot: Spot,
         path: String,
         branch: String,
     },
-    /// A machine without the repository: a start there clones it first.
-    CloneHere { spot: Spot },
-    /// A machine whose clones the home could not list.
-    Away { spot: Spot, why: String },
+    CloneHere {
+        spot: Spot,
+    },
+    Away {
+        spot: Spot,
+        why: String,
+    },
 }
 
 impl PlaceRow {
@@ -72,14 +67,10 @@ impl PlaceRow {
     }
 }
 
-/// A repository's places, once → opened them.
 pub(crate) struct Places {
     pub(crate) identity: String,
-    /// The name its row showed.
     pub(crate) name: String,
-    /// The machine a `<machine>:` prefix aimed the text at, which alone is listed.
     pub(crate) machine: Option<Machine>,
-    /// What filters the places by machine, folder or branch.
     pub(crate) filter: TextEdit,
     pub(crate) highlight: Option<PlaceRow>,
 }
@@ -107,7 +98,6 @@ impl Launcher {
         }
     }
 
-    /// The machines still listing their clones: one line for the list, with a spinner.
     pub(crate) fn still_listing(&self) -> Option<String> {
         let listing = self.listing_clones();
         (!listing.is_empty()).then(|| {
@@ -131,7 +121,6 @@ impl Launcher {
         self.repositories().iter().find(|r| r.identity == identity)
     }
 
-    /// The places of the repository → opened, as the rows its list shows.
     pub(crate) fn place_rows(&self, state: &State) -> Vec<PlaceRow> {
         let Some(places) = &self.places else {
             return Vec::new();
@@ -224,12 +213,10 @@ impl Launcher {
         self.place_rows(state).into_iter().nth(at)
     }
 
-    /// The machine the repository → opened is pinned to.
     pub(crate) fn pinned_to(&self, identity: &str) -> Option<&str> {
         self.repository(identity)?.pinned_to.as_deref()
     }
 
-    /// The default clone of `identity` on the machine `id` names.
     pub(crate) fn default_clone(&self, identity: &str, id: &str) -> Option<&str> {
         self.repository(identity)?
             .places
@@ -239,7 +226,6 @@ impl Launcher {
             .as_deref()
     }
 
-    /// Who is not listed because their machine did not answer: one note for the list.
     pub(crate) fn unanswered(&self) -> Option<String> {
         let first = self.repositories().first()?;
         let listing = self.listing_clones();
@@ -257,7 +243,6 @@ impl Launcher {
         })
     }
 
-    /// The home's machine, by the id its places name it with.
     pub(crate) fn home_spot(&self, state: &State) -> Spot {
         let outposts = outposts(state);
         self.repositories()
@@ -272,8 +257,6 @@ impl Launcher {
             })
     }
 
-    /// What the host a start names, as the wire names it: an outpost's id, the home's machine's id when the start
-    /// names it, or none for a start the home routes.
     pub(crate) fn wire_host(&self, state: &State, machine: Option<&Machine>) -> Option<String> {
         let machine = machine?;
         Some(match &machine.host {
@@ -303,7 +286,6 @@ fn last_seen(recents: &[RecentLocation], host: &Option<String>, path: &str) -> S
         .unwrap_or_default()
 }
 
-/// `identity` as the user names it: `owner/name` on github.com, else in full.
 pub(crate) fn short(identity: &str) -> String {
     identity
         .strip_prefix("github.com/")
@@ -318,8 +300,6 @@ fn named_part(part: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
-/// The identity text names when it is shaped as one: `host/owner/name`, or `owner/name`, which means
-/// the one repository of that owner and name the machines hold, else that owner and name on github.com.
 fn identity_for(text: &str, known: &[Repository]) -> Option<String> {
     let lower = text.trim().to_lowercase();
     let parts: Vec<&str> = lower.split('/').collect();
@@ -344,9 +324,6 @@ fn identity_for(text: &str, known: &[Repository]) -> Option<String> {
     }
 }
 
-/// The repository typed text may offer to clone: one that is exactly a known repository, or that
-/// no known repository starts with, so a name typed on the way to a known one offers nothing
-/// (F14).
 fn offerable(text: &str, known: &[Repository]) -> Option<String> {
     let identity = identity_for(text, known)?;
     let needle = text.trim().to_lowercase();
@@ -359,9 +336,6 @@ fn offerable(text: &str, known: &[Repository]) -> Option<String> {
     (!on_the_way).then_some(identity)
 }
 
-/// What a repository's row is called: the folder of the clone named by the text, else of the clone
-/// a start opens on the machine it is pinned to or, unpinned, on the first machine that has one,
-/// else the repository's name.
 fn shown_name(repository: &Repository, needle: &str) -> String {
     if !needle.is_empty()
         && !repository.name.to_lowercase().contains(needle)
@@ -400,9 +374,6 @@ fn matches(repository: &Repository, needle: &str) -> bool {
         })
 }
 
-/// The rows a search lists: each repository once, ranked by how its name meets the text, then
-/// the folders outside Git that hold it, once across all machines; a `<machine>:` prefix keeps the
-/// folders of that machine.
 pub(crate) fn rows(
     launcher: &Launcher,
     state: &State,
@@ -536,14 +507,12 @@ fn folder_row(r: &RecentLocation) -> Row {
     }
 }
 
-/// Whether the repository has no clone on any machine the home listed.
 pub(crate) fn cold(launcher: &Launcher, identity: &str) -> bool {
     launcher
         .repository(identity)
         .is_none_or(|r| r.places.iter().all(|p| p.checkouts.is_empty()))
 }
 
-/// Whether `machine` lacks the repository, as far as the home listed it.
 pub(crate) fn lacks(
     launcher: &Launcher,
     identity: &str,
@@ -559,9 +528,6 @@ pub(crate) fn lacks(
     })
 }
 
-/// Asks the home for its repositories, as the launcher opens and after a pin or default clone
-/// changed (D25): neither the app nor the home keeps them between opens. When the home names
-/// machines still listing their clones, asks once more, waiting for them.
 pub(crate) fn read(state: &mut State, which: Which, opening: u64, tx: &mut Tx) {
     ask(state, which, opening, false, tx);
 }
@@ -620,8 +586,6 @@ fn ask(state: &mut State, which: Which, opening: u64, wait: bool, tx: &mut Tx) {
 }
 
 impl Launcher {
-    /// The row a highlighted folder hands the highlight to once a repository the home listed
-    /// holds it: the same place in the list, now a repository.
     fn successor(&self, highlight: RowId, outposts: &[attn_protocol::OutpostInfo]) -> RowId {
         if highlight.kind != Kind::Recent {
             return highlight;
@@ -643,8 +607,6 @@ impl Launcher {
     }
 }
 
-/// The chords that pin and set a default clone: ⌘P and ⌘D on macOS, their Ctrl+Shift pairings
-/// elsewhere, as keymap.rs pairs its own.
 pub(crate) fn pin_chord() -> &'static str {
     if KeyPlatform::current() == KeyPlatform::Mac {
         "mod+p"
@@ -661,7 +623,6 @@ pub(crate) fn default_chord() -> &'static str {
     }
 }
 
-/// ⌘P on a machine's place: pins the repository there, or unpins it when it is pinned there.
 pub(crate) fn toggle_pin(state: &mut State, which: Which, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
@@ -689,7 +650,6 @@ pub(crate) fn toggle_pin(state: &mut State, which: Which, tx: &mut Tx) {
     );
 }
 
-/// ⌘D on a clone: makes it the repository's default on its machine, or clears it when it is.
 pub(crate) fn toggle_default(state: &mut State, which: Which, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;

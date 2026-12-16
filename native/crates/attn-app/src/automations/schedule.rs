@@ -93,7 +93,6 @@ impl Friendly {
         }
     }
 
-    /// The schedule the controls of `tab` start from, keeping what `current` already says.
     pub(crate) fn for_tab(tab: Tab, current: Option<&Friendly>) -> Friendly {
         let days = match current {
             Some(Friendly::Every { days, .. } | Friendly::Days { days, .. }) => days.clone(),
@@ -238,7 +237,6 @@ fn read(fields: &[&str]) -> Option<Friendly> {
     })
 }
 
-/// The schedule `cron` is, when the controls would write it back exactly.
 pub(crate) fn friendly(cron: &str) -> Option<Friendly> {
     let trimmed = cron.trim();
     let fields: Vec<&str> = trimmed.split_whitespace().collect();

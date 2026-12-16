@@ -1,6 +1,3 @@
-//! "Create diagnostic report": one file in the user's Downloads with what it takes to trace a
-//! stuck terminal, and the output of the panes the user ticks.
-
 mod input;
 mod report;
 mod save;
@@ -25,8 +22,6 @@ const DIALOG: &str = "diagnostic-report";
 const SAVE: &str = "diagnostic-report.save";
 const SNAPSHOT_DEADLINE_S: f64 = 3.0;
 
-/// The open dialog: what the window showed when the user asked, the panes they ticked, and
-/// the daemon's evidence as it arrives.
 pub(crate) struct Draft {
     capture: Capture,
     selected: BTreeSet<String>,
@@ -101,8 +96,6 @@ fn took_snapshot(state: &mut State, answer: Answer, tx: &mut Tx) {
     }
 }
 
-/// Gives up on the daemon's evidence once its deadline passes, and writes a report the user
-/// is waiting on without it.
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let Some(draft) = &mut state.window.diagnostic_report else {
         return false;

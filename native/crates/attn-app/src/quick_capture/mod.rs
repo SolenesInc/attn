@@ -1,8 +1,3 @@
-//! Quick Capture: a panel that opens over whatever app is in front, where the person writes a
-//! message, attaches files and sends it to the chief or a crew member of the profile the app
-//! shows. The panel is a window of its own, with its own state, bound to the process's store;
-//! the main window opens it and hands it the daemon's answers to its requests.
-
 mod attach;
 pub mod automation;
 pub(crate) mod draft;
@@ -39,43 +34,25 @@ pub const SIZE: (f32, f32) = (560.0, 390.0);
 /// The setting that stores the global shortcut; empty turns it off.
 pub const SHORTCUT_SETTING: &str = "capture.shortcut";
 
-/// A change for the panel's state, made off its thread and run on it.
 pub type Update = Box<dyn FnOnce(&mut Panel, &mut Tx) + Send>;
 
-/// The window the panel shows in: the platform's floating panel in the app, a recorded window
-/// in a wire test.
 pub trait Window: Send + Sync {
-    /// Brings the panel over the app in front, with the keyboard, leaving that app in front.
     fn show(&self);
-    /// Hides the panel and, when it holds the keyboard, gives the keyboard back to the app that
-    /// had it. Once the person has moved to another window, that window keeps it.
     fn hide(&self, holding_keys: bool) -> HandBack;
-    /// Gives the shown panel the keyboard again, leaving the app in front where it is.
     fn take_keys(&self);
-    /// Runs `update` on the panel's state.
     fn update(&self, update: Update);
-    /// Has the system open the panel on `shortcut` from any app, in place of the shortcut it
-    /// held, or on none. A shortcut the system refuses leaves the previous one held.
     fn bind(&self, shortcut: Option<&rune::Shortcut>) -> Result<(), String>;
 }
 
-/// What a hide did with the keyboard: whether the app that had it before the panel got it back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HandBack {
-    /// The panel came up over no other app.
     NoOrigin,
-    /// The person had moved to another attn window, which keeps the keyboard.
     KeptByAttn,
-    /// attn was hidden when the panel came up, so attn hid again.
     HidAttn,
-    /// attn was not in front, so the app in front keeps the keyboard.
     AttnNotInFront,
-    /// The panel asked macOS to make that app active again; `accepted` is false when macOS
-    /// refused or the app had quit.
     Returned { accepted: bool },
 }
 
-/// Which of its two faces the panel shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Face {
     #[default]
@@ -83,29 +60,22 @@ pub(crate) enum Face {
     Recent,
 }
 
-/// What the panel waits on the daemon for, during which the draft cannot change.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Busy {
     #[default]
     Idle,
-    /// Sending the draft, or removing a file from it.
     Saving,
-    /// Asking whether a send whose answer was lost was saved.
     Checking,
 }
 
-/// The draft being written, for the profile it belongs to.
 #[derive(Default)]
 pub(crate) struct Draft {
     pub profile: String,
     pub id: String,
     pub text: TextEdit,
-    /// The mailbox chosen, or `CHIEF` for the roster's first.
     pub mailbox: String,
     pub files: Vec<Attachment>,
-    /// The draft was handed to the daemon and no answer said whether the daemon kept it.
     pub uncertain: bool,
-    /// The draft on disk has been read; until then nothing may change it.
     pub restored: bool,
 }
 
@@ -139,7 +109,6 @@ impl Draft {
     }
 }
 
-/// One entry of the roster the panel sends to.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Mailbox {
     pub id: String,
@@ -147,8 +116,6 @@ pub(crate) struct Mailbox {
     pub in_session: bool,
 }
 
-/// A save that waits for the person to pause: one second after the last edit, and no later
-/// than five seconds after the first edit it holds.
 #[derive(Clone, Copy, Debug)]
 struct Due {
     first: f64,
@@ -166,26 +133,18 @@ pub struct Panel {
     pub(crate) face: Face,
     pub(crate) draft: Draft,
     pub(crate) busy: Busy,
-    /// The mailbox the last send was saved for, until the draft changes.
     pub(crate) saved_for: Option<String>,
     pub(crate) error: Option<String>,
-    /// The roster entry the open mailbox list highlights.
     pub(crate) picking: Option<usize>,
     pub(crate) history: History,
     save: Option<Due>,
-    /// Files being copied into a draft's folder, of any profile.
     copies: Vec<attach::Copy>,
-    /// What runs once the daemon holds every file of the draft: the send that waits on them.
     after_staging: Option<fn(&mut Panel, &mut Tx)>,
-    /// A file is dragged over the panel.
     pub(crate) dropping: bool,
-    /// The panel's window holds the keyboard.
     pub(crate) key_window: bool,
-    /// What the last hide did with the keyboard.
     pub(crate) hand_back: Option<HandBack>,
     pub(crate) previews: previews::Previews,
     wall: crate::WallClock,
-    /// The user's calendar day when the panel last drew.
     pub(crate) today: i64,
     leader: Option<crate::shell::Leader>,
 }
@@ -196,9 +155,6 @@ const READS: Slices = Slices::CONNECTION
     .union(Slices::SETTINGS)
     .union(Slices::CAPTURE_READS);
 
-/// Binds the panel to the store: it sends on `daemon`, keeps drafts under `data_dir`, hides
-/// through `window`, reads the time of day from `wall`, and hears
-/// every change to what it reads through `deliver`.
 pub fn bind(
     store: &Store,
     daemon: Commands,
@@ -226,7 +182,6 @@ pub fn bind(
     })
 }
 
-/// The panel as its window runs it, and as a wire test runs it.
 pub fn app() -> rune::App<Panel> {
     rune::App::new(AppSpec {
         on_key: Some(on_key),
@@ -238,8 +193,6 @@ pub fn app() -> rune::App<Panel> {
     })
 }
 
-/// Opens the panel: the window comes over the app in front, then the panel greets the person
-/// with the message field.
 pub(crate) fn open(state: &State) {
     if let Some(window) = &state.capture {
         window.show();
@@ -247,7 +200,6 @@ pub(crate) fn open(state: &State) {
     }
 }
 
-/// Hands the panel the replies no window of the main app claimed.
 pub(crate) fn hand(state: &State, replies: &[Reply]) {
     if let (Some(window), false) = (&state.capture, replies.is_empty()) {
         let replies = replies.to_vec();
@@ -259,13 +211,10 @@ pub(crate) fn hand(state: &State, replies: &[Reply]) {
 }
 
 impl Panel {
-    /// Whether files are still being copied into the draft's folder, off the UI thread.
     pub fn copying(&self) -> bool {
         self.copies.iter().any(attach::Copy::running)
     }
 
-    /// Puts `next` in the draft's place and returns the draft it replaced. The message field
-    /// keeps its model, which holds whether it has the keyboard.
     fn replace_draft(&mut self, mut next: Draft) -> Draft {
         let mut field = std::mem::take(&mut self.draft.text);
         let replaced = TextEdit::new(field.text.clone());
@@ -280,7 +229,6 @@ impl Panel {
         self.facts.connection == Connection::Connected && !self.facts.profiles.selected.is_empty()
     }
 
-    /// The selected profile's chief first, then its other members.
     pub(crate) fn roster(&self) -> Vec<Mailbox> {
         let profile = &self.facts.profiles.selected;
         let mut members: Vec<_> = self
@@ -300,7 +248,6 @@ impl Panel {
             .collect()
     }
 
-    /// The mailbox the draft goes to: the one chosen, or the roster's first for `CHIEF`.
     pub(crate) fn mailbox(&self) -> String {
         if self.draft.mailbox == CHIEF {
             self.roster()
@@ -325,7 +272,6 @@ impl Panel {
             })
     }
 
-    /// Whether the draft can change now: read from disk, not being sent or checked.
     pub(crate) fn editable(&self) -> bool {
         self.draft.restored && !self.draft.uncertain && self.busy == Busy::Idle
     }
@@ -337,7 +283,6 @@ impl Panel {
             && (!self.draft.text.text.trim().is_empty() || !self.draft.files.is_empty())
     }
 
-    /// Sends `command`, whose answer names `id`, and runs `then` with that answer on the panel.
     fn ask(
         &mut self,
         command: impl FnOnce(String) -> Message,
@@ -367,7 +312,6 @@ impl Panel {
         Folder::of(&self.data_dir, &self.draft.profile)
     }
 
-    /// Holds a save of the draft until the person pauses.
     pub(crate) fn edited(&mut self, tx: &mut Tx) {
         self.saved_for = None;
         let now = tx.clock();
@@ -377,13 +321,11 @@ impl Panel {
         tx.wake_at(at);
     }
 
-    /// Writes the draft now, whether or not a save waits.
     fn write(&mut self) -> Result<(), String> {
         self.save = None;
         self.folder()?.write(&self.draft.stored())
     }
 
-    /// Writes a save that waits, now.
     pub(crate) fn flush(&mut self) {
         if self.save.is_some()
             && let Err(why) = self.write()
@@ -407,8 +349,6 @@ impl Panel {
     }
 }
 
-/// The commands the panel sends, each answered by a `quick_capture_result` or, for files, an
-/// `attachment_result`.
 #[derive(Serialize)]
 #[serde(untagged)]
 enum Message {
@@ -434,7 +374,6 @@ impl Message {
     }
 }
 
-/// The result an answer carries when the daemon did what was asked, or why it did not.
 pub(crate) fn result(answer: Answer) -> Result<attn_protocol::QuickCaptureResult, Failure> {
     let reply = replied(answer)?;
     match reply.parse::<QuickCaptureResultMessage>() {
@@ -443,7 +382,6 @@ pub(crate) fn result(answer: Answer) -> Result<attn_protocol::QuickCaptureResult
     }
 }
 
-/// The result a file request's answer carries, or why the daemon refused it.
 pub(crate) fn attachment_result(
     answer: Answer,
 ) -> Result<attn_protocol::AttachmentResult, Failure> {
@@ -488,14 +426,9 @@ fn unreadable(reply: &Reply) -> Failure {
     }
 }
 
-/// Why a request did not do what it asked.
 pub(crate) enum Failure {
-    /// The connection ended before the answer, or the request never left.
     Lost,
-    Refused {
-        code: String,
-        error: String,
-    },
+    Refused { code: String, error: String },
 }
 
 impl Failure {
@@ -507,7 +440,6 @@ impl Failure {
     }
 }
 
-/// Follows the facts: the selected profile's draft, and a send to check once connected.
 fn follow(panel: &mut Panel, tx: &mut Tx) {
     let profile = panel.facts.profiles.selected.clone();
     if !profile.is_empty() && profile != panel.draft.profile {
@@ -525,9 +457,6 @@ fn follow(panel: &mut Panel, tx: &mut Tx) {
     history::follow(panel, tx);
 }
 
-/// Reads `profile`'s draft from disk, or starts a fresh one. What the previous profile asked
-/// the daemon is forgotten: its draft waits on disk, and a send whose answer it misses is
-/// resolved by id when the person returns to it.
 fn restore(panel: &mut Panel, profile: &str, tx: &mut Tx) {
     drop(panel.requests.unanswerable(attn_client::Reach::Home));
     panel.busy = Busy::Idle;
@@ -558,7 +487,6 @@ fn restore(panel: &mut Panel, profile: &str, tx: &mut Tx) {
     let _ = tx;
 }
 
-/// The window came over the app in front.
 fn opened(panel: &mut Panel, tx: &mut Tx) {
     panel.shown = true;
     panel.face = Face::Compose;
@@ -574,8 +502,6 @@ fn hidden(panel: &mut Panel) {
     history::forget(panel);
 }
 
-/// Sends the draft, or, when an earlier send's answer was lost, first asks whether the daemon
-/// kept it.
 pub(crate) fn send(panel: &mut Panel, tx: &mut Tx) {
     if !panel.can_send() {
         return;
@@ -604,7 +530,6 @@ pub(crate) fn send(panel: &mut Panel, tx: &mut Tx) {
     }
 }
 
-/// Stages the draft's files, marks the draft uncertain on disk, then hands it to the daemon.
 fn submit(panel: &mut Panel, tx: &mut Tx) {
     panel.draft.uncertain = false;
     if let Err(why) = panel.write() {
@@ -671,7 +596,6 @@ fn get(capture: String, request_id: String) -> Message {
     })
 }
 
-/// The record a `quick_capture_get` found, or none when the daemon never kept the capture.
 fn found(answer: Answer) -> Result<Option<QuickCaptureRecord>, Failure> {
     match result(answer) {
         Ok(result) => Ok(result.record),
@@ -680,8 +604,6 @@ fn found(answer: Answer) -> Result<Option<QuickCaptureRecord>, Failure> {
     }
 }
 
-/// While a send's answer is unknown and the panel is connected, asks whether the daemon kept
-/// it: a kept send clears the draft, and one never kept is the person's to send again.
 fn check(panel: &mut Panel, tx: &mut Tx) {
     if !(panel.draft.restored
         && panel.draft.uncertain
@@ -714,8 +636,6 @@ fn check(panel: &mut Panel, tx: &mut Tx) {
     );
 }
 
-/// The daemon kept the capture: a fresh draft takes its place, and the panel hides when the
-/// person sent it.
 fn accept(panel: &mut Panel, record: QuickCaptureRecord, hide: bool, tx: &mut Tx) {
     let profile = panel.draft.profile.clone();
     panel.replace_draft(Draft::fresh(&profile));
@@ -731,7 +651,6 @@ fn accept(panel: &mut Panel, record: QuickCaptureRecord, hide: bool, tx: &mut Tx
     }
 }
 
-/// Starts a new draft in place of this one, and has the daemon forget the files it held.
 pub(crate) fn discard(panel: &mut Panel, tx: &mut Tx) {
     if panel.busy != Busy::Idle {
         return;
@@ -768,7 +687,6 @@ pub(crate) fn pick(panel: &mut Panel, mailbox: String, tx: &mut Tx) {
     tx.focus(view::MESSAGE, false);
 }
 
-/// Opens or closes the mailbox list, which the message field steers, so the field takes focus.
 pub(crate) fn toggle_picker(panel: &mut Panel, tx: &mut Tx) {
     if !panel.editable() {
         return;
@@ -790,8 +708,6 @@ pub(crate) fn toggle_picker(panel: &mut Panel, tx: &mut Tx) {
     };
 }
 
-/// The open mailbox list's keys, which it takes wherever the panel's keyboard focus sits, ahead
-/// of the panel's default button.
 pub(crate) fn on_picker_key(panel: &mut Panel, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let mods = ev.mods;
     if let (Some(at), false) = (panel.picking, mods.cmd || mods.ctrl || mods.alt) {
@@ -841,8 +757,6 @@ fn on_key(panel: &mut Panel, ev: &KeyEvent, tx: &mut Tx) -> bool {
     false
 }
 
-/// The app's text size keys, which size the panel with the app, read by the app's keymap: a
-/// sequence's leader waits for its second key, and a text field never starts one.
 fn text_size(panel: &mut Panel, ev: &KeyEvent, tx: &mut Tx) -> bool {
     use crate::keymap::{self, Focus, Keymap, Press};
     use crate::keys::{follow_leader, start_leader};
@@ -887,7 +801,6 @@ fn sizes_text(action: &crate::action::Action) -> bool {
     )
 }
 
-/// Whether `action` sized the text.
 fn size_text(panel: &Panel, action: &crate::action::Action) -> bool {
     if !sizes_text(action) {
         return false;
@@ -899,8 +812,6 @@ fn size_text(panel: &Panel, action: &crate::action::Action) -> bool {
     true
 }
 
-/// ⌘W hides the panel; ⌘1 to ⌘4 pick the roster's first four mailboxes and ⌘K opens the list, before a field's own
-/// keys do.
 fn shortcut(panel: &mut Panel, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let only_cmd = ev.mods.cmd && !ev.mods.alt && !ev.mods.shift;
     if let Key::Command(typed) = ev.key
@@ -925,8 +836,6 @@ fn shortcut(panel: &mut Panel, ev: &KeyEvent, tx: &mut Tx) -> bool {
     false
 }
 
-/// The message field's keys: the panel's own first, then Enter sends and Shift+Enter breaks
-/// the line.
 pub(crate) fn on_message_key(panel: &mut Panel, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if on_key(panel, ev, tx) {
         return true;
@@ -938,7 +847,6 @@ pub(crate) fn on_message_key(panel: &mut Panel, ev: &KeyEvent, tx: &mut Tx) -> b
     false
 }
 
-/// Runs what waited on each reply the panel was handed.
 fn answer(panel: &mut Panel, tx: &mut Tx) -> bool {
     let mut changed = false;
     for reply in std::mem::take(&mut panel.requests.inbox) {

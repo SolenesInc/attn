@@ -1,6 +1,3 @@
-//! The review's own chrome around the document: the change's facts under the title, the Not
-//! shown list, the key line under the tile and the sheet of every key.
-
 use std::collections::HashSet;
 
 use attn_protocol::{ReviewBundle, ReviewFile};
@@ -24,7 +21,6 @@ fn plural(count: usize, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
 }
 
-/// The changed lines the stops show, each counted once however many stops show it.
 fn shown_changed_lines(bundle: &ReviewBundle) -> usize {
     bundle
         .stops
@@ -39,8 +35,6 @@ fn shown_changed_lines(bundle: &ReviewBundle) -> usize {
         .len()
 }
 
-/// The change's facts: base and head, the files, the lines added and removed and how many of
-/// them the stops show, which Enter opens into the list of changed files.
 pub(super) fn summary(
     tile: &str,
     bundle: &ReviewBundle,
@@ -179,8 +173,6 @@ fn file_row(prefix: &str, i: usize, file: &ReviewFile, t: &Tokens) -> El {
 /// A file's status column: as wide as "renamed" and "modified" are in `Small`.
 const STATUS: f32 = 72.0;
 
-/// The files the review leaves out, each with why, keyed `key`; places of the document of
-/// review tile `tile` when it names one.
 pub(super) fn not_shown(
     (tile, key): (Option<&str>, &str),
     bundle: &ReviewBundle,
@@ -209,8 +201,6 @@ pub(super) fn not_shown(
         }))
 }
 
-/// The keys for what the review shows in `frame`, under the tile, after the frames it offers.
-/// The send key as the default keymap binds it on this platform.
 pub(super) fn send_label() -> String {
     let keymap = crate::Keymap::from_setting(None, rune::KeyPlatform::current());
     keymap
@@ -219,8 +209,6 @@ pub(super) fn send_label() -> String {
         .unwrap_or_default()
 }
 
-/// The keys for what the review shows in `frame` with a file open or not, with the marking keys
-/// after the moves when the file open takes marks.
 fn keys_for(
     frame: Frame,
     file_open: bool,
@@ -446,7 +434,6 @@ const ALL_KEYS: &[(&str, &str)] = &[
     ),
 ];
 
-/// Every key the review takes, with what it does.
 pub(super) fn sheet(prefix: &str, read_only: bool, t: &Tokens) -> El {
     let rows = ALL_KEYS.iter().map(|(keys, what)| {
         let keys = if *keys == "send" {
@@ -499,12 +486,10 @@ pub(super) fn sheet(prefix: &str, read_only: bool, t: &Tokens) -> El {
         .box_shadow(attn_ui::frame::shadow(t, 18.0, 40.0, 0.32))
 }
 
-/// The part of the keys sheet that scrolls under its title.
 pub(super) fn sheet_body(prefix: &str) -> String {
     format!("{prefix}.sheet.page")
 }
 
-/// Whether `motion` scrolls the open keys sheet.
 pub(super) fn scrolls_sheet(motion: Motion) -> bool {
     matches!(
         motion,
@@ -517,8 +502,6 @@ pub(super) fn scrolls_sheet(motion: Motion) -> bool {
     )
 }
 
-/// Ctrl-d and Ctrl-u scroll the open keys sheet by half a page, Page Up and Page Down by a page,
-/// and gg, G, Home and End take it to its ends.
 pub(super) fn scroll_sheet(prefix: &str, motion: Motion, tx: &mut Tx) {
     let body = sheet_body(prefix);
     match motion {

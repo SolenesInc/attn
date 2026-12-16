@@ -1,6 +1,3 @@
-//! The chat tile: the rows of a chat as the app holds them, read by keyboard. A chat pane on a
-//! shown desktop keeps its chat's courier open; the tile lists the chat's rows, and the rows a
-//! work row stands for while it is open, in one list it reads by index.
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -192,7 +189,6 @@ struct Tile {
     generation: u64,
     open: HashSet<String>,
     closed: HashSet<String>,
-    /// The key of the item the keyboard is on.
     on: Option<String>,
     detail: DetailPreset,
     user_tall: HashSet<String>,
@@ -208,8 +204,6 @@ struct Tile {
     revisions: u64,
 }
 
-/// A row as the tile lists it: one of the chat's, or one an open work row stands for, keyed
-/// `chat.<session>.<row>`, or `chat.<session>.<work row>/<row>` for one a work row stands for.
 #[derive(Clone)]
 struct Item {
     key: String,
@@ -688,8 +682,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     state.tick(tx);
 }
 
-/// Opens the model picker on the provider's setup when the chat that holds the keyboard is new
-/// and its provider is not ready, as its rows or its provider's listing arrive.
 pub(crate) fn set_up_new(state: &mut State, tx: &mut Tx) {
     if let Some((session, _)) = held(state) {
         talk::set_up_new_chat(state, &session, tx);
@@ -977,11 +969,8 @@ pub(crate) fn body(
         .child(talk::dock((pane, session), chat, talk, tiles, chip, t))
 }
 
-/// A chat's model chip and the session it belongs to.
 pub(crate) type Chip = (String, ChipWords);
 
-/// The words of the model chip of each chat a tile shows, read with the whole state for the
-/// tiles that draw without it.
 pub(crate) fn chips(state: &State) -> Vec<Chip> {
     (state.window.desk.chats.tiles.keys())
         .filter_map(|session| {
@@ -1045,8 +1034,6 @@ pub(super) fn toggle_user_fold(state: &mut State, session: &str, key: &str) {
     chats.revision += 1;
 }
 
-/// The chat whose tile holds the keyboard, on screen with nothing over it: its session and
-/// pane.
 pub(crate) fn held(state: &State) -> Option<(String, String)> {
     if !state.window.tiles_in_front() {
         return None;
@@ -1291,10 +1278,6 @@ fn read_of(
     }
 }
 
-/// A key the window heard while nothing has focus, which the chat holding the keyboard reads
-/// by: Up and Down move along its rows, Enter or Space opens the row, Home and End go to the first
-/// row and the newest, Page Up and Page Down page, Escape lets go of the row, and the chat's chords
-/// act as from its composer.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() {
         return false;

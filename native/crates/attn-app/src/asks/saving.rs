@@ -1,7 +1,3 @@
-//! What the person has written for an open ask and not sent, as the daemon keeps it: saved whole
-//! at the next generation once editing pauses, and read back from the ask for an ask this window
-//! holds no draft for, as at start.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use attn_client::Connection;
@@ -16,9 +12,6 @@ use crate::State;
 /// clear an ordinary gap between keystrokes, 100 to 250 ms.
 pub(crate) const PAUSE: f64 = 0.4;
 
-/// What the daemon holds of a draft as far as this window knows: what it was last sent, which a
-/// refused save leaves waiting for the next edit, or nothing known once a save never reached it,
-/// which the next poll saves again.
 #[derive(Debug, PartialEq)]
 pub(super) enum Held {
     Sent(Value),
@@ -37,7 +30,6 @@ impl Default for Held {
     }
 }
 
-/// Seeds a draft from each open ask the daemon holds one for and this window does not.
 pub(super) fn restore(state: &mut State) {
     for ask in state.facts.asks.iter().filter(|a| a.reply.is_none()) {
         let Some(stored) = &ask.draft else {
@@ -93,9 +85,6 @@ fn restored_answers(answers: &[AskAnswer]) -> BTreeMap<String, Answer> {
         .collect()
 }
 
-/// Saves each draft whose writing has paused for `PAUSE` since it last changed, and wakes the
-/// window when the next one is due. While the daemon is away nothing is due: the connection
-/// coming back runs the poll again.
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
     if state.facts.connection != Connection::Connected {
         return;
@@ -130,11 +119,6 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
     }
 }
 
-/// Saves the draft for ask `id` at the next generation. A daemon that took a later generation
-/// from elsewhere refuses it; this window's draft is the one being written, so it saves again past
-/// that generation. A save the daemon never answered leaves what it holds unknown, and one it
-/// refused leaves the reason for the sheet to show until a save is taken, unless the ask left
-/// meanwhile; the next edit saves again.
 fn save(state: &mut State, id: &str, tx: &mut Tx) {
     let Some(draft) = state.window.asks.drafts.get_mut(id) else {
         return;
@@ -184,13 +168,10 @@ fn save(state: &mut State, id: &str, tx: &mut Tx) {
 }
 
 impl Draft {
-    /// Why the daemon refused a save, until it takes one.
     pub(super) fn refusal(&self) -> Option<&str> {
         self.refusal.as_deref()
     }
 
-    /// The draft as the daemon keeps it: every answer with something written, the note and the
-    /// note's files, as written.
     pub(super) fn kept(&self) -> AskDraft {
         AskDraft {
             generation: self.generation,
@@ -200,7 +181,6 @@ impl Draft {
         }
     }
 
-    /// Each question with something written or a file attached, in key order.
     fn kept_answers(&self) -> Vec<AskAnswer> {
         let attached = self.files.iter().filter_map(|f| match &f.stop {
             Stop::Question(key) => Some(key),
@@ -232,7 +212,6 @@ impl Draft {
         (!ids.is_empty()).then_some(ids)
     }
 
-    /// What `kept` holds apart from its generation, and nothing for a draft with nothing written.
     fn form(&self) -> Value {
         let kept = AskDraft {
             generation: 0,

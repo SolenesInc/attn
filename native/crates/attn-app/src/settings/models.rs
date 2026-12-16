@@ -1,7 +1,3 @@
-//! Settings → Models: the tier each adapter's models run at, as attn ships it or as the user
-//! sets it, and the overrides for models no harness reports any more. A harness that runs in a
-//! terminal and in a chat lists each adapter's models under its own heading.
-
 use attn_protocol::{Harness, HarnessModel};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Facts, Inline, List, Notice, Prose, Section, Status};
@@ -28,12 +24,10 @@ const OVERRIDES_CODEC: Codec = Codec {
     serialize: |_, draft| Ok(stored(&tier_overrides(Some(draft)))),
 };
 
-/// The page's field, with how it reads and saves.
 pub(super) fn fields() -> Vec<(String, Codec)> {
     vec![(TIER_OVERRIDES.into(), OVERRIDES_CODEC)]
 }
 
-/// One adapter of a harness, whose models the page lists under their own heading.
 struct Adapter<'a> {
     harness: &'a Harness,
     kind: &'static str,
@@ -65,7 +59,6 @@ impl Adapter<'_> {
     }
 }
 
-/// The offered adapters of every listed harness, a harness's terminal before its chat.
 fn adapters(listed: &[Harness]) -> Vec<Adapter<'_>> {
     (listed.iter())
         .flat_map(|harness| {
@@ -83,8 +76,6 @@ fn adapters(listed: &[Harness]) -> Vec<Adapter<'_>> {
         .collect()
 }
 
-/// Discovers the catalog of every offered adapter of every listed harness, which the page
-/// shows. Whether it asked.
 pub(super) fn discover(state: &mut State, tx: &mut Tx) -> bool {
     let wanted: Vec<(String, &'static str)> = (adapters(&harnesses::listed(state)).into_iter())
         .filter(|a| a.discovery)
@@ -103,8 +94,6 @@ fn same(entry: &TierOverride, kind: &str, model: &HarnessModel) -> bool {
     entry.harness == model.harness && entry.kind == kind && entry.model == model.id
 }
 
-/// Gives `model` of the `kind` adapter the tier `tier`, or attn's shipped tier when there is
-/// none or it is the same.
 fn set_tier(state: &mut State, kind: &str, model: &HarnessModel, tier: Option<&str>, tx: &mut Tx) {
     let mut next: Vec<TierOverride> = entries(state)
         .into_iter()
@@ -223,9 +212,6 @@ fn model_row(adapter: &Adapter, model: &HarnessModel, entries: &[TierOverride], 
         .build(t)
 }
 
-/// A model's line in its harness's list: no card, a
-/// hairline under it.
-/// A still, wrapping row of a models list, its name keyed `{key}.name`.
 fn item(key: &str, name: &str, t: &Tokens) -> ListRow {
     ListRow::new(key.to_owned(), name.to_owned())
         .still()
@@ -454,7 +440,6 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     out
 }
 
-/// A quiet model action, which outside Delegation draws as any other action.
 fn quiet(
     key: String,
     label: &str,

@@ -3,7 +3,6 @@ use serde_json::Value;
 
 use crate::State;
 
-/// Records one use of the app on the `app` stream while usage analytics is on.
 pub(crate) fn record(state: &State, name: &str, props: &[(&str, Value)]) {
     if !crate::setting::on(&state.facts.settings, "analytics.enabled") {
         return;

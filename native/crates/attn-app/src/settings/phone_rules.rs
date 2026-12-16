@@ -1,6 +1,3 @@
-//! Which agents of the profile shown notify its phones: all, none or chosen roles, and whether
-//! asks notify from any agent.
-
 use std::collections::BTreeMap;
 
 use attn_ui::Tokens;

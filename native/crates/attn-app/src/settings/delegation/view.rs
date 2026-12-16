@@ -1,6 +1,3 @@
-//! The Delegation page: the roles table with its model chips, the role and alternative editors,
-//! the fallback, adoption of the maintained roles, undo, and the switch in the page head.
-
 use std::collections::BTreeMap;
 
 use attn_protocol::{DelegationChoice, DelegationPreferences, DelegationRole};
@@ -147,7 +144,6 @@ fn lead_text(enabled: bool) -> &'static str {
     }
 }
 
-/// The Delegation switch in the page head, once the table is read.
 pub(in crate::settings) fn pill(state: &State, t: &Tokens) -> Option<El> {
     if state.window.settings.section != Page::Delegation {
         return None;
@@ -170,8 +166,6 @@ pub(in crate::settings) fn pill(state: &State, t: &Tokens) -> Option<El> {
     )))
 }
 
-/// The harnesses a choice picks from, each by the adapter of the kind of session the choice
-/// launches, whose models it lists.
 fn harness_rules(state: &State, kind: Option<&str>) -> Rules {
     let chat = crate::harness::catalog::CHAT_KIND;
     Rules {
@@ -208,7 +202,6 @@ fn write_route(state: &mut State, id: &str, route: Route, tx: &mut Tx) {
     }
 }
 
-/// The table's columns, and the one a row's model goes in.
 fn columns() -> (TableColumns, Column) {
     let mut columns = TableColumns::new("Role");
     let runs_on = columns.fixed("Runs on", RUNS_ON);
@@ -246,7 +239,6 @@ fn model_chip(state: &State, slot: Slot, label: &str, t: &Tokens) -> Option<Cont
     )
 }
 
-/// The page while the table is read, and after.
 pub(in crate::settings) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     let d = page_state(state);
     let Some(preferences) = &d.preferences else {
@@ -492,8 +484,6 @@ fn role_actions(role: &DelegationRole, view: &DelegationRole, key: &str, t: &Tok
         )
 }
 
-/// A text the table keeps: it shows the table's text until the first edit, and saves the draft
-/// when the focus leaves it, or on Enter in a single line.
 fn text_field(
     state: &State,
     field: table::Field,
@@ -818,7 +808,6 @@ fn add_role(state: &mut State, tx: &mut Tx) {
     expand(state, id);
 }
 
-/// Adds the maintained roles the table lacks, asking first where one looks like a custom row.
 fn adopt(state: &mut State, tx: &mut Tx) {
     let Some(preferences) = page_state(state).preferences.clone() else {
         return;
@@ -939,7 +928,6 @@ fn foot(preferences: &DelegationPreferences, t: &Tokens) -> Block {
 
 const ADD_AS_NEW: &str = "Add as a new role";
 
-/// Each choice of the adoption line for `template`: what it shows and where it sends the role.
 fn adoption_choices(
     preferences: &DelegationPreferences,
     adoption: &BTreeMap<String, String>,
@@ -1040,7 +1028,6 @@ fn adoption_panel(
         .build(t)
 }
 
-/// The open adoption choice's list, over the page.
 pub(in crate::settings) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     if state.window.settings.section != Page::Delegation {
         return;

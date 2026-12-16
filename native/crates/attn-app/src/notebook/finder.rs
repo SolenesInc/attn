@@ -1,6 +1,3 @@
-//! The note finder: ⌘P inside the notebook or a folder editor tile lists recently opened or
-//! edited notes first, then fuzzy-searches that surface's folder by name.
-
 use std::collections::HashMap;
 
 use attn_protocol::{
@@ -31,12 +28,8 @@ pub(crate) struct Touch {
 pub(crate) struct Finder {
     pub(crate) surface: SurfaceId,
     pub(crate) query: TextEdit,
-    /// The folder's files, root-relative; `None` until the daemon indexed it.
     pub(crate) files: Option<Vec<String>>,
-    /// Recently touched files under this root, newest first.
     pub(crate) recents: Vec<(String, Touch)>,
-    /// The note currently shown in the surface, placed after other recents on empty query so
-    /// ⌘P → Enter jumps straight back to the previous note.
     pub(crate) current: Option<String>,
     pub(crate) highlighted: usize,
 }
@@ -101,7 +94,6 @@ fn merge_recents(
         .collect()
 }
 
-/// Opens the finder for the surface, indexing its folder and fetching recent file activity.
 pub(crate) fn open(state: &mut State, id: SurfaceId, tx: &mut Tx) {
     let root = state.notebook.surface(&id).and_then(|s| io::root(state, s));
     let base_root = resolved_root(state, &id);
@@ -204,8 +196,6 @@ pub(crate) fn open(state: &mut State, id: SurfaceId, tx: &mut Tx) {
     }
 }
 
-/// The finder open over editor tile `tile`, if there is one, takes the keyboard the tile was
-/// given.
 pub(crate) fn take_keyboard(state: &State, tile: &str, tx: &mut Tx) {
     let over = |f: &Finder| matches!(&f.surface, SurfaceId::Tile(t) if t == tile);
     if state.notebook.finder.as_ref().is_some_and(over) {
@@ -326,8 +316,6 @@ fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The finder over surface `id`, while it is open there, over the notebook or the tile it
-/// finds in.
 pub(crate) fn view(
     notebook: &super::Notebook,
     id: &SurfaceId,
@@ -436,8 +424,6 @@ fn option(path: &str, touch: Option<&Touch>, highlighted: bool, now_ms: i64, t: 
         .on_press_tx(move |state: &mut State, tx: &mut Tx| pick(state, picked.clone(), tx))
 }
 
-/// The browsable notebook surface ⌘P, ⌘\, and note history act on (excludes pinned single-file
-/// markdown tiles in Edit mode).
 pub(crate) fn target(state: &State) -> Option<SurfaceId> {
     let id = active_surface(state)?;
     state
@@ -447,8 +433,6 @@ pub(crate) fn target(state: &State) -> Option<SurfaceId> {
         .then_some(id)
 }
 
-/// Any editor surface the keys act on: fullscreen notebook, folder editor tile, or a markdown
-/// tile currently in Edit mode.
 pub(crate) fn active_surface(state: &State) -> Option<SurfaceId> {
     if state.window.layer == Some(crate::shell::Layer::Notebook) {
         return Some(SurfaceId::Fullscreen);

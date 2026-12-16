@@ -1,6 +1,3 @@
-//! The count a band runs down before it closes on its own, held while the pointer rests on
-//! the band.
-
 use rune::Tx;
 
 const CLOSE_AFTER_SECONDS: f64 = 5.0;
@@ -8,12 +5,9 @@ const CLOSE_AFTER_SECONDS: f64 = 5.0;
 #[derive(Default)]
 pub(crate) struct Closing {
     countdown: Option<Countdown>,
-    /// Whether the pointer rests on the band, which holds a countdown that starts under it.
     pointed: bool,
 }
 
-/// The seconds left before the band showing `what` closes. `since` is the clock reading the
-/// count last resumed at, and is `None` while the pointer holds it.
 struct Countdown {
     what: String,
     left: f64,
@@ -33,7 +27,6 @@ impl Countdown {
     }
 }
 
-/// What a poll of the count found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tick {
     Same,
@@ -42,8 +35,6 @@ pub(crate) enum Tick {
 }
 
 impl Closing {
-    /// Counts down for `due`, the band that should close on its own, from where it is when
-    /// it is the one already counting; with nothing due, stops counting.
     pub(crate) fn follow(&mut self, due: Option<String>, tx: &mut Tx) {
         match due {
             Some(what) if self.countdown.as_ref().is_some_and(|c| c.what == what) => {}
@@ -79,7 +70,6 @@ impl Closing {
         if changed { Tick::Changed } else { Tick::Same }
     }
 
-    /// The pointer came onto the band or left it.
     pub(crate) fn hold(&mut self, inside: bool, tx: &mut Tx) {
         self.pointed = inside;
         let Some(countdown) = &mut self.countdown else {
@@ -100,13 +90,11 @@ impl Closing {
         }
     }
 
-    /// The band closed: nothing counts, and the pointer no longer rests on it.
     pub(crate) fn stop(&mut self) {
         self.countdown = None;
         self.pointed = false;
     }
 
-    /// The whole seconds left before the band showing `what` closes, while it counts.
     pub(crate) fn seconds(&self, what: &str) -> Option<u32> {
         self.countdown
             .as_ref()

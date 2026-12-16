@@ -26,71 +26,43 @@ pub(crate) const TRAFFIC_LIGHTS: (f32, f32) = (14.0, 13.0);
 /// macOS's traffic lights' 74 point edge, the first control starts at 86 at every text size.
 const TITLE_BAR_GAP_PAST_CONTROLS: f32 = 12.0;
 
-/// What the window shows in place of the home's choices while the home is away.
 #[derive(Clone, Default)]
 pub(crate) struct Away {
     pub(crate) current: String,
-    /// The active tile of each desktop the person made one active on, by desktop id.
     pub(crate) active: std::collections::BTreeMap<String, String>,
 }
 
-/// What one window shows and where its keyboard is. Desktops, the active tile and the current
-/// desktop are the daemon's; this is the window's own.
 #[derive(Default)]
 pub struct Window {
     pub view: View,
-    /// The last close of `Facts::closes` the notice of the supervisor's closes took in.
     pub(crate) told_closes: u64,
     pub sidebar_hidden: bool,
-    /// The open drawers, oldest first: they lie side by side over the content, the oldest at the
-    /// window's edge, and Escape closes the newest.
     pub drawers: Vec<Drawer>,
     pub layer: Option<Layer>,
-    /// The open overview, which counts only while `Layer::Overview` is the layer.
     pub overview: Option<crate::desktop::Overview>,
-    /// How large the area beside the sidebar last laid out, in points.
     pub(crate) main_size: (f32, f32),
     pub(crate) callout: Option<crate::callouts::Callout>,
     pub(crate) whats_new: crate::whats_new::Tour,
     pub(crate) diagnostic_report: Option<crate::diagnostic_report::Draft>,
     pub notice: Option<Notice>,
     pub(crate) leader: Option<Leader>,
-    /// The first key of a vim sequence, waiting for its second.
     pub(crate) vim_prefix: Option<crate::vim::Pending>,
-    /// The tile that takes keys while nothing else in the window has focus. It is apart from
-    /// the active tile: another window, or the daemon, can change the active tile without
-    /// taking this window's keyboard.
     pub keyboard: Option<Holder>,
     pub(crate) desk: crate::desktop::Desk,
     pub(crate) hints: crate::hints::Hints,
     pub(crate) words: crate::markdown::ids::Pointed,
     pub(crate) search: crate::palette::Search,
     pub agent_list_open: bool,
-    /// The sidebar's Automations section shows finished off-screen runs too.
     pub(crate) automations_finished_open: bool,
     pub(crate) agent_filter: rune::TextEdit,
-    /// The queue row the arrows reached, by key: the settle, priority and snooze keys act on
-    /// it while the queue list holds the keyboard.
     pub(crate) queue_cursor: Option<crate::sidebar::AgentLine>,
-    /// Wall-clock milliseconds as of the last change the window shows by time: turn ages and
-    /// snooze deadlines read it, so it moves only when one of them would read differently.
     pub now_ms: i64,
-    /// The queue's turns as of the last change, oldest first: where the next turn is found
-    /// when the one on screen closes.
     pub(crate) queue_turns: Vec<String>,
-    /// The automations queue's turns as of the last change, as `queue_turns` holds the queue's.
     pub(crate) automation_turns: Vec<String>,
-    /// Home follows the next turn to open, as it does after the last turn closed.
     pub follow_next_turn: bool,
-    /// The tiles the person made active while the home was away, and the desktop they last went
-    /// to; the home's win again once it answers.
     pub(crate) away: Option<Away>,
-    /// How many agents the window has asked the daemon to show, so only the latest refused show
-    /// undoes what the window did ahead of it.
     pub(crate) shows_asked: u64,
-    /// The home screen lists its snoozed agents, not only their count.
     pub home_snoozed_open: bool,
-    /// The drain of each running auto-settle countdown whose agent is off screen, by agent.
     pub(crate) countdowns: std::collections::HashMap<String, crate::sidebar::Countdown>,
     pub(crate) snooze: Option<crate::sidebar::snooze::Menu>,
     pub(crate) harness_menu: Option<crate::harness_menu::Open>,
@@ -98,7 +70,6 @@ pub struct Window {
     pub(crate) queue_bar_room: crate::sidebar::crowding::Room,
     pub(crate) launching: crate::picker::Launching,
     pub(crate) closing_desktop: Option<crate::desktop::Closing>,
-    /// Links opened before the current desktop arrived, in the order they came.
     pub(crate) links: Vec<crate::deep_link::Link>,
     pub(crate) width: crate::sidebar::width::Width,
     pub(crate) reorder: Option<crate::sidebar::reorder::Reorder>,
@@ -106,9 +77,7 @@ pub struct Window {
     pub(crate) rename: Option<crate::sidebar::rename::Rename>,
     pub(crate) context_cap: Option<crate::context_cap::ContextCap>,
     pub(crate) sender_pairing: crate::sender_pairing::SenderPairing,
-    /// The popped-out leaf this window shows, when it is a tile window.
     pub(crate) tile: Option<crate::desktop::TileWindow>,
-    /// The popped-out tile whose window handed this window the action it is running.
     pub(crate) forwarded: Option<Holder>,
     pub(crate) garden: crate::garden::Garden,
     pub(crate) asks: crate::asks::Asks,
@@ -131,11 +100,9 @@ pub struct Window {
     pub(crate) launch_desktop: crate::launch_desktop::Picker,
     pub(crate) shortcut_editor: crate::shortcut_editor::Editor,
     pub(crate) profile_switcher: crate::profile_switcher::Switcher,
-    /// The migration failure screen's details went to the clipboard.
     pub(crate) migration_details_copied: bool,
 }
 
-/// What the window's main area shows: home, or the current desktop's tiles.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum View {
     #[default]
@@ -150,8 +117,6 @@ pub enum Drawer {
 }
 
 impl Drawer {
-    /// How wide the drawer lies in a window `window` points wide: its share of the window,
-    /// clamped between its least and greatest width.
     pub(crate) fn width(self, window: f32) -> f32 {
         let (min, share, max) = match self {
             Drawer::Automations => (420.0, 0.42, 640.0),
@@ -164,44 +129,25 @@ impl Drawer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Layer {
     Palette(Palette),
-    /// The New Session dialog; `Window::launching` holds it.
     NewSession,
     Settings,
     Shortcuts,
-    /// The editor that rebinds shortcuts; `Window::shortcut_editor` holds it.
     ShortcutEditor,
-    /// The desktop overview.
     Overview,
-    /// Arrange mode over the current desktop's tiles; `Desk::arranging` holds which.
     Arrange,
-    /// The ledger of sessions; `Window::ledger` holds it.
     Ledger,
-    /// The notifications panel; `Window::notifications` holds it.
     Notifications,
-    /// The profile switcher under the title bar's pill; `Window::profile_switcher` holds it.
     ProfileSwitcher,
-    /// The confirmation before closing a desktop that holds tiles; `Window::closing_desktop`
-    /// holds it.
     CloseDesktop,
-    /// The tour of what this release brings; `Window::whats_new` holds it.
     WhatsNew,
-    /// The dialog that saves a diagnostic report; `Window::diagnostic_report` holds it.
     DiagnosticReport,
-    /// The notebook over the whole window; `Notebook::fullscreen` holds it.
     Notebook,
-    /// Manage crew; `Window::crew` holds it.
     Crew,
-    /// The asks sheet; `Window::asks` holds it.
     Asks,
-    /// The confirm before restarting the shared Codex now or reloading its old tiles;
-    /// `Window::shared_codex` holds it.
     SharedCodex,
-    /// A banner's details: everything it says, whole, for as long as the banner says the
-    /// message whose identity it holds.
     BannerDetails(Band, u64),
 }
 
-/// The banners over the window's work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Band {
     HomeMove,
@@ -226,7 +172,6 @@ pub(crate) fn close_details(state: &mut State) {
     }
 }
 
-/// The message a band's banner shows, by its identity.
 fn message(state: &State, band: Band) -> Option<u64> {
     use std::hash::{Hash, Hasher};
     let identity = match band {
@@ -242,8 +187,6 @@ fn message(state: &State, band: Band) -> Option<u64> {
     Some(hasher.finish())
 }
 
-/// Closes a banner's details once its banner says another message or none, so a new message
-/// starts closed.
 pub(crate) fn follow_details(state: &mut State) -> bool {
     let Some(Layer::BannerDetails(band, shown)) = state.window.layer else {
         return false;
@@ -277,11 +220,6 @@ fn banner_details(state: &State, band: Band, shown: u64, t: &Tokens, layers: &mu
 }
 
 impl Layer {
-    /// Whether the layer keeps `action`'s keys from acting while it is open. A layer keeps its own
-    /// keys: the agents key toggles the palette and its turn keys act on its highlighted agent; the
-    /// keys that open the markdown opener, the overview and the profile switcher close them; the
-    /// notebook's file key finds a note. The overview also keeps every tile's keys but the walk's,
-    /// which move its highlight.
     pub(crate) fn holds(self, action: &Action) -> bool {
         let captures_navigation = matches!(
             self,
@@ -330,7 +268,6 @@ impl Layer {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Palette {
-    /// Agents, or commands behind a leading `>`.
     Search,
     Files,
 }
@@ -346,12 +283,10 @@ pub struct Notice {
     pub text: String,
     until: f64,
     seconds: f64,
-    /// The pointer rests on it, which keeps it until the pointer leaves.
     held: bool,
     offer: Option<Offer>,
 }
 
-/// What a notice offers to do about what it says, as Undo after a sort, and whether it did.
 #[derive(Clone, Debug)]
 struct Offer {
     label: &'static str,
@@ -368,8 +303,6 @@ pub(crate) struct Leader {
 
 const PALETTE_FIELD: &str = "palette.field";
 
-/// Escape closes the garden when it holds the window, else the newest drawer, whatever has
-/// focus.
 pub(crate) fn escape_drawers(state: &mut State, tx: &mut Tx) -> bool {
     if crate::garden::mode(state) == crate::garden::Mode::Full {
         crate::garden::close(state);
@@ -390,13 +323,11 @@ impl Window {
         self.leave_for_home(false);
     }
 
-    /// Home after the last turn closed, ready to open the next one that opens.
     pub(crate) fn go_home_following(&mut self) {
         self.view = View::Home;
         self.leave_for_home(true);
     }
 
-    /// Lets go of what the window showed, for Home; following waits there for the next turn.
     pub(crate) fn leave_for_home(&mut self, following: bool) {
         crate::desktop::arrange::end(self);
         self.desk.header_pop = Default::default();
@@ -404,7 +335,6 @@ impl Window {
         self.desk.awaited = None;
     }
 
-    /// Closes the open overview; whether there was one.
     pub(crate) fn close_overview(&mut self) -> bool {
         let open = self.layer == Some(Layer::Overview);
         if open {
@@ -414,8 +344,6 @@ impl Window {
         open
     }
 
-    /// Shows the current desktop, which closes the overview. Coming from another view lands at
-    /// once.
     pub(crate) fn show_desktop(&mut self, tx: &mut Tx) {
         if self.close_overview() {
             tx.blur();
@@ -426,22 +354,15 @@ impl Window {
         self.view = View::Desktop;
     }
 
-    /// The window's tiles show with nothing over them, so keys may act on them and type into
-    /// them: a tile window's tile, or the current desktop outside home and any layer.
     pub(crate) fn tiles_in_front(&self) -> bool {
         self.tile.is_some() || (self.view == View::Desktop && self.layer.is_none())
     }
 
-    /// The terminal that keys type into: the keyboard holder's, while its tiles are in front,
-    /// which holds them while its launch starts it.
     pub(crate) fn typing_terminal(&self, facts: &Facts) -> Option<String> {
         let pane = self.tiles_in_front().then(|| self.keyboard_pane(facts))??;
         crate::desktop::kept_terminal(facts, pane).map(str::to_owned)
     }
 
-    /// The desktop and the tile this window's keys, commands and finders act on: a tile
-    /// window's own tile, else the popped-out tile it acts for, else the current desktop's
-    /// acting leaf.
     pub(crate) fn acting<'f>(&self, facts: &'f Facts) -> Option<(&'f Desktop, String)> {
         if let Some(tile) = &self.tile {
             let desktop = facts.desktops.iter().find(|d| d.id == tile.desktop)?;
@@ -456,7 +377,6 @@ impl Window {
         (!leaf.is_empty()).then_some((desktop, leaf))
     }
 
-    /// The agent the window shows: the agent of the tile it acts on.
     pub(crate) fn on_screen(&self, facts: &Facts) -> Option<String> {
         if self.view != View::Desktop && self.acting_for().is_none() {
             return None;
@@ -470,8 +390,6 @@ impl Window {
             .filter(|id| !id.is_empty())
     }
 
-    /// The popped-out tile this main window acts for: the one whose window handed it the
-    /// running action, or the one whose window opened the palette that is open.
     pub(crate) fn acting_for(&self) -> Option<&Holder> {
         let palette = (self.layer == Some(Layer::Palette(Palette::Search)))
             .then_some(self.search.tile.as_ref())
@@ -483,7 +401,6 @@ impl Window {
         self.drawers.contains(&drawer)
     }
 
-    /// Whether an open drawer has the keyboard.
     pub(crate) fn drawer_has_keyboard(&self, tx: &Tx) -> bool {
         self.drawers.iter().any(|drawer| match drawer {
             Drawer::Garden => crate::garden::has_keyboard(tx),
@@ -522,7 +439,6 @@ impl Window {
         self.show_notice(text, None, NOTICE_SECONDS, tx);
     }
 
-    /// A notice whose button runs `action`, once.
     pub(crate) fn notify_offering(
         &mut self,
         text: String,
@@ -533,7 +449,6 @@ impl Window {
         self.notify_offering_for(text, label, action, NOTICE_SECONDS, tx);
     }
 
-    /// [`Window::notify_offering`] that stays `seconds`.
     pub(crate) fn notify_offering_for(
         &mut self,
         text: String,
@@ -562,9 +477,6 @@ impl Window {
         tx.wake_at(until);
     }
 
-    /// Keeps the keyboard on a tile of the current desktop, or of the desktop it went ahead to
-    /// while the shown desktop stays. It moves with the current desktop and when its tile goes,
-    /// to that desktop's active tile, and stays put when only the active tile changes.
     pub(crate) fn follow(&mut self, facts: &Facts) {
         let was = self.desk.shown_desktop().map(str::to_owned);
         self.desk.follow(facts);
@@ -614,8 +526,6 @@ impl Window {
         });
     }
 
-    /// Whether the keyboard went ahead to a desktop that is not current yet. A tile window's
-    /// keyboard stays on its tile.
     pub(crate) fn keyboard_ahead(&self, facts: &Facts) -> bool {
         self.tile.is_none()
             && self
@@ -624,14 +534,12 @@ impl Window {
                 .is_some_and(|h| facts.current_desktop().is_some_and(|d| d.id != h.desktop))
     }
 
-    /// The terminal the keyboard went ahead to, while its desktop is not current yet.
     pub(crate) fn ahead_terminal(&self, facts: &Facts) -> Option<String> {
         self.keyboard_ahead(facts)
             .then(|| self.keyboard_terminal(facts))
             .flatten()
     }
 
-    /// The terminal the keyboard holder shows, by its runtime id.
     pub(crate) fn keyboard_terminal(&self, facts: &Facts) -> Option<String> {
         crate::desktop::started_terminal(facts, self.keyboard_pane(facts)?).map(str::to_owned)
     }
@@ -643,7 +551,6 @@ impl Window {
     }
 }
 
-/// Lets a notice, a sequence's leader and the desktops' moments lapse when their time is up.
 pub(crate) fn expire(state: &mut State, _: f64, tx: &mut Tx) -> bool {
     let switched = crate::desktop::expire(state, tx);
     let now = tx.clock();
@@ -772,8 +679,6 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
 /// never reach it closed: their worst real case at the smallest window leaves 237.
 const WORK_AREA_FLOOR: f32 = 125.0;
 
-/// The band the window drags by, over which the window's own controls sit; what it holds
-/// comes with the queue bar and the title bar controls.
 fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
     let connected = connection::shows_desktops(&state.facts.connection);
     let controls = cx.chrome_insets();
@@ -850,8 +755,6 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
         }))
 }
 
-/// Whether something holds the window so that the title bar's controls fade: every layer but the
-/// notifications panel, the overview and Arrange mode, and the garden over the whole window.
 fn title_bar_covered(state: &State) -> bool {
     !matches!(
         state.window.layer,
@@ -861,8 +764,6 @@ fn title_bar_covered(state: &State) -> bool {
 
 const COVERED_OPACITY: f32 = 0.45;
 
-/// Whether a surface holds the window in place of the desktop, so no tile shows: Manage crew,
-/// the garden over the whole window, and the layers set under the title bar.
 pub(crate) fn holds_the_window(state: &State) -> bool {
     crate::crew::is_open(state)
         || crate::garden::mode(state) == crate::garden::Mode::Full
@@ -872,7 +773,6 @@ pub(crate) fn holds_the_window(state: &State) -> bool {
         )
 }
 
-/// The name of a non-production instance, so its window never passes for production's.
 fn instance_marker(state: &State, t: &Tokens) -> Option<El> {
     let name = state.instance.as_str();
     (name != "default" && !name.is_empty()).then(|| {
@@ -891,8 +791,6 @@ fn instance_marker(state: &State, t: &Tokens) -> Option<El> {
 /// `Mono`, so a long name never pushes the title bar's tools aside.
 const INSTANCE_MARKER_MAX_W: f32 = 96.0;
 
-/// `control` in a slot keyed `key` as tall as the title bar, for a popover that hangs a set gap
-/// under the title bar.
 pub(crate) fn title_bar_slot(key: &str, control: El) -> El {
     col()
         .key(key)
@@ -901,9 +799,6 @@ pub(crate) fn title_bar_slot(key: &str, control: El) -> El {
         .child(control)
 }
 
-/// A surface that holds the window under the title bar, as the ledger, the notebook and the
-/// garden do: the app background over everything below the title bar, and `panel` set in from
-/// its edges.
 pub(crate) fn under_title_bar(key: &str, panel: El, t: &Tokens) -> El {
     attn_ui::blocks::Surface::under_bar(panel, t).key(key).pin(
         Some(0.0),
@@ -941,8 +836,6 @@ fn shell(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> El {
         .children(main_area(state, t, (scale, reduced)))
 }
 
-/// What shows beside the sidebar: Manage crew while it is open, else home or the desktop with
-/// its open drawers.
 fn main_area(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<El> {
     if crate::crew::is_open(state) {
         return vec![crate::crew::page(state, t)];
@@ -968,8 +861,6 @@ fn main_area(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<El
     std::iter::once(main).chain(dock(state, t)).collect()
 }
 
-/// The open drawers over the content, below the title bar, nothing behind them moving: the
-/// oldest against the window's right edge and each newer one to its left.
 fn dock(state: &State, t: &Tokens) -> Vec<El> {
     let mut right = 0.0;
     docked(state)
@@ -987,8 +878,6 @@ fn dock(state: &State, t: &Tokens) -> Vec<El> {
         .collect()
 }
 
-/// The drawers the dock lays out, oldest first, each with its width: all the open ones but
-/// a garden that holds the window.
 fn docked(state: &State) -> impl Iterator<Item = (Drawer, f32)> + '_ {
     let window = &state.window;
     window
@@ -1001,13 +890,10 @@ fn docked(state: &State) -> impl Iterator<Item = (Drawer, f32)> + '_ {
         .map(|d| (d, d.width(window.width.window)))
 }
 
-/// How much of the window's right side the open drawers cover.
 pub(crate) fn dock_width(state: &State) -> f32 {
     docked(state).map(|(_, width)| width).sum()
 }
 
-/// The surface every drawer has: the panel color under a
-/// faint sheen, a rule on its left, and a shadow cast over the content.
 fn drawn_as_dock_panel(content: El, t: &Tokens) -> El {
     content
         .fill(t.bg_panel)
@@ -1054,10 +940,6 @@ fn layers(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<El> {
     layers
 }
 
-/// What the window draws over its tiles, under which a page hides: a dialog, the palette, a
-/// menu, a popover, a callout or a drag covers a browser tile's page, and any of them but the
-/// open Asks sheet itself covers the Asks panel's page. A notice and a sequence's hint sit at the
-/// window's foot and leave both showing.
 pub(crate) struct Covered {
     pub(crate) tiles: bool,
     pub(crate) asks: bool,
@@ -1176,12 +1058,10 @@ fn over_tiles(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<E
     layers
 }
 
-/// The main window gained or lost OS focus, delivered immediately even while covered.
 pub(crate) fn app_focused(state: &mut State, focused: bool, _: &mut Tx) {
     state.audio.set_main_focus(focused);
 }
 
-/// The window came to the front or went: a window left behind ends Arrange mode.
 fn window_focused(state: &mut State, focused: bool, tx: &mut Tx) {
     crate::terminal::window_focused(state, focused, tx);
     if !focused {
@@ -1189,7 +1069,6 @@ fn window_focused(state: &mut State, focused: bool, tx: &mut Tx) {
     }
 }
 
-/// Closes what reads words over the tiles, so what an id in them opens shows.
 pub(crate) fn uncover_tiles(state: &mut State, tx: &mut Tx) {
     if crate::asks::is_open(state) {
         crate::asks::close(state, tx);
@@ -1230,7 +1109,6 @@ fn shortcuts(state: &State, t: &Tokens, layers: &mut Vec<El>) {
         .build(t, layers);
 }
 
-/// A notice that only tells: a card at the window's bottom right.
 fn told(notice: &Notice, t: &Tokens) -> El {
     let said = words(notice.text.clone(), Type::Body, t.text_primary)
         .key("notice.text")
@@ -1248,8 +1126,6 @@ fn told(notice: &Notice, t: &Tokens) -> El {
     .inert()
 }
 
-/// A notice with its offer: one button that runs the offer
-/// and then says it is done. The pointer resting on it keeps it.
 fn offering(notice: &Notice, offer: &Offer, t: &Tokens) -> El {
     let said = if offer.done { "✓ Done" } else { offer.label };
     let face = notice.text.clone();
@@ -1285,7 +1161,6 @@ fn toast_glyph(glyph: &str, ink: rune::Color, t: &Tokens) -> El {
     attn_ui::system::chip_edge(words(glyph.to_owned(), Type::Tag, ink), t).a11y_hidden()
 }
 
-/// The toast card.
 fn toast_card(glyph: El, body: El, t: &Tokens) -> El {
     Frame::panel(t)
         .draw_holding(Inline::joined().w_full().child(glyph).child(body))

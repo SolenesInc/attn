@@ -54,12 +54,10 @@ const NOUNS: [&str; 44] = [
     "yak",
 ];
 
-/// Random draws in [0, 1), as the worktree name generator consumes them.
 pub(crate) trait Draw {
     fn draw(&mut self) -> f64;
 }
 
-/// The process's own randomness, seeded by the standard library.
 pub(crate) struct SystemDraw;
 
 impl Draw for SystemDraw {
@@ -76,8 +74,6 @@ fn pick<'a>(words: &[&'a str], random: &mut impl Draw) -> &'a str {
     words[(random.draw() * words.len() as f64) as usize % words.len()]
 }
 
-/// A git-safe `adjective-noun` branch name that is not in `taken`: fifty draws, then the
-/// last draw with the first free numeric suffix.
 pub(crate) fn worktree_name(taken: &[String], random: &mut impl Draw) -> String {
     let free = |name: &str| !taken.iter().any(|t| t == name);
     for _ in 0..50 {

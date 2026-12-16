@@ -1,6 +1,3 @@
-//! Settings → Skills: what attn writes into the harnesses' skill folders. attn-workflow, with
-//! its own install, holds the Attn Stack, which needs it: the a-* skills the user types by name.
-
 use attn_protocol::go_values::ATTN_STACK;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Inline, Refusal, SettingRow, Table, TableColumns, TableRow};
@@ -20,7 +17,6 @@ fn on(state: &State) -> bool {
     setting::on(&state.facts.settings, KEY)
 }
 
-/// Whether the Attn Stack's switch waits for attn-workflow. Turning it off stays open.
 fn locked(state: &State) -> bool {
     delegation::workflow_skill_installed(state) == Some(false) && !on(state)
 }
@@ -38,7 +34,6 @@ fn toggle(state: &mut State, tx: &mut Tx) {
     autosave::apply(state, KEY, next, tx);
 }
 
-/// The skill folders the last switch-off could not clean, as the daemon named them.
 fn left_behind(state: &State, t: &Tokens) -> Option<El> {
     let notice = state
         .window
@@ -50,7 +45,6 @@ fn left_behind(state: &State, t: &Tokens) -> Option<El> {
     Some(small(notice, t).key(format!("settings.notice.{KEY}")))
 }
 
-/// The page: the attn-workflow card, with the Attn Stack's card inside it.
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     let installing = delegation::busy(state);
     let refusal = delegation::refusal(state);

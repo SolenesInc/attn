@@ -14,7 +14,6 @@ use super::view::{plain, quiet};
 use crate::State;
 use crate::requests::Answer;
 
-/// Where and with what a handover starts the seed's next agent, as the user is writing it.
 #[derive(Default)]
 pub(crate) struct Handover {
     request: Option<String>,
@@ -68,8 +67,6 @@ impl Checkout {
 }
 
 impl Handover {
-    /// The draft the seed's last agent suggests: the branch it worked on recreated in its
-    /// repository, or its folder reused, under the agent it ran.
     pub(super) fn suggested(continuation: Option<&SeedContinuation>) -> Handover {
         let Some(c) = continuation else {
             return Handover::default();
@@ -108,7 +105,6 @@ impl Handover {
     }
 }
 
-/// Starts the handover of seed `id` on the garden's page, drafted from `continuation`.
 pub(super) fn start(
     state: &mut State,
     id: &str,
@@ -128,7 +124,6 @@ fn spot(sheet: &Sheet, seed: &Seed) -> Spot {
 }
 
 impl Sheet<'_> {
-    /// Whether a note to the next agent or to the Chief is being written for `seed`.
     pub(super) fn composing(&self, seed: &Seed) -> bool {
         self.garden.shown(&spot(self, seed)).writing
             || self
@@ -137,7 +132,6 @@ impl Sheet<'_> {
                 .writing
     }
 
-    /// Handover, for an open seed whose last agent left a continuation.
     pub(super) fn handover_button(&self, seed: &Seed) -> Option<El> {
         let continuation = seed.continuation.clone()?;
         let spot = spot(self, seed);
@@ -154,7 +148,6 @@ impl Sheet<'_> {
         )
     }
 
-    /// The handover being written, under the seed's head.
     pub(super) fn handover_form(&self, document: Option<&SeedDocument>) -> Option<Block> {
         let seed = &document?.seed;
         let spot = spot(self, seed);
@@ -284,7 +277,6 @@ impl Sheet<'_> {
     }
 }
 
-/// The handover form's text fields, each sending the handover on its chord.
 struct Field<'a> {
     spot: &'a Spot,
     t: &'a Tokens,
@@ -344,7 +336,6 @@ fn keyed(spot: &Spot, state: &mut State, ev: &KeyEvent, sends: Sends, tx: &mut T
     )
 }
 
-/// The session the user works in, which the new agent is handed over from.
 pub(super) fn source_session(state: &State) -> Option<String> {
     let holder = state.window.keyboard.as_ref()?;
     let desktop = state
@@ -424,8 +415,6 @@ fn hand_over(spot: &Spot, state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// Goes to the agent a handover started. A refusal takes a new request for the next try; a
-/// handover the daemon never answered keeps its request, so it can tell a retry from another.
 fn settled(spot: &Spot, state: &mut State, answer: &Answer, tx: &mut Tx) {
     match answer {
         Answer::Reply(reply) if reply.body["success"] == true => {

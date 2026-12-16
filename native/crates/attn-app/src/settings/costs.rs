@@ -1,7 +1,3 @@
-//! Settings → Costs: what attn's own model calls cost over the last day, week or month, one row
-//! for each task, and apart from them the runs the attention supervisor's notices started. Read
-//! when the page shows and when its stretch changes.
-
 use attn_protocol::{
     ModelCosts, ModelCostsMessage, ModelCostsResultEvent, NoticeRunCost, TaskCost,
 };
@@ -26,7 +22,6 @@ pub(crate) struct Costs {
     days: i64,
     costs: Option<ModelCosts>,
     error: Option<String>,
-    /// Rises with each read, so only the newest read's answer lands.
     epoch: u64,
 }
 
@@ -45,7 +40,6 @@ fn shown(state: &State) -> bool {
     super::is_open(state) && state.window.settings.section == super::Section::Costs
 }
 
-/// Reads the costs when the page has just come into view.
 pub(super) fn arrive(state: &mut State, tx: &mut Tx) {
     if shown(state) {
         read(state, tx);
@@ -93,7 +87,6 @@ fn choose(state: &mut State, days: i64, tx: &mut Tx) {
     }
 }
 
-/// The stretch the page sums, beside its heading.
 pub(super) fn stretch(state: &State, t: &Tokens) -> El {
     let days = state.window.settings.costs.days;
     El::from(

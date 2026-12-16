@@ -1,5 +1,3 @@
-//! Where each repository's last start went, so the launcher offers it first next time.
-
 use attn_protocol::SetSettingMessage;
 
 use crate::State;
@@ -8,7 +6,6 @@ fn memory_key(root: &str, host: Option<&str>) -> String {
     format!("new_session_destination_{}_{root}", host.unwrap_or("local"))
 }
 
-/// Where a repository's last start went: its main checkout or a new worktree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Memory {
     MainRepo,
@@ -32,7 +29,6 @@ pub(crate) fn remembered(state: &State, root: &str, host: Option<&str>) -> Optio
     }
 }
 
-/// Writes where the user started in this repository, when that changed.
 pub(crate) fn remember(state: &State, root: &str, host: Option<&str>, memory: Memory) {
     if remembered(state, root, host) == Some(memory) {
         return;

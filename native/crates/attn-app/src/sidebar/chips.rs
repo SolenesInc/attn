@@ -15,41 +15,27 @@ use super::crowding::{Contents, DesktopWidths, GivenUp, Part};
 use crate::desktop::DesktopMark;
 use crate::shell::View;
 
-/// A desktop's chip: its number or slot, marked when it shows and when a turn waits on it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Chip {
     pub desktop: String,
-    /// The desktop's shortcut slot, which the queue's chips go by.
     pub slot: Option<i64>,
-    /// The desktop's number, which the rail goes by.
     pub number: i64,
     pub title: String,
-    /// The desktop shows in the window.
     pub current: bool,
-    /// The desktop the window shows or last showed, at Home too.
     pub selected: bool,
-    /// Nothing on the desktop, neither agents nor documents.
     pub empty: bool,
-    /// The keys that select the desktop.
     pub keys: Option<String>,
-    /// The turns waiting on agents of this desktop.
     pub waiting: usize,
-    /// An agent of this desktop has an open ask.
     pub asks: bool,
 }
 
-/// The desktops without a shortcut slot, as one chip.
 pub struct Extras {
     pub count: usize,
     pub waiting: usize,
-    /// The window's desktop is one of them.
     pub selected: bool,
-    /// They include slotted desktops a crowded bar has no room for.
     pub crowded: bool,
 }
 
-/// A chip for every desktop, in the sidebar's order. `waiting_on` names a desktop once for
-/// each turn waiting on it.
 pub fn chips<'a>(state: &'a State, waiting_on: impl IntoIterator<Item = &'a str>) -> Vec<Chip> {
     let facts = &state.facts;
     let selected = facts.current_desktop().map(|d| d.id.clone());
@@ -87,9 +73,6 @@ pub fn chips<'a>(state: &'a State, waiting_on: impl IntoIterator<Item = &'a str>
         .collect()
 }
 
-/// The chips of user desktops that belong in compact strips and bars, omitting unslotted
-/// automation-only desktops, non-current empty ephemeral launch desktops, and non-current empty
-/// crew launch desktops.
 fn visible_user_chips<'a>(
     state: &'a State,
     waiting_on: impl IntoIterator<Item = &'a str>,
@@ -123,9 +106,6 @@ fn visible_user_chips<'a>(
         .collect()
 }
 
-/// The chips of the desktops that have a shortcut slot, in slot order, and the desktops
-/// that have none, as the queue's chips show them. A crowded bar slots only the selected
-/// desktop.
 fn slotted(chips: &[Chip], crowded: bool) -> (Vec<&Chip>, Extras) {
     let (mut slotted, rest): (Vec<&Chip>, Vec<&Chip>) = chips
         .iter()
@@ -140,14 +120,12 @@ fn slotted(chips: &[Chip], crowded: bool) -> (Vec<&Chip>, Extras) {
     (slotted, extras)
 }
 
-/// Where a queue chip sits, which sets its look: the queue sidebar's strip or the queue bar.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Look {
     Strip,
     Bar,
 }
 
-/// How desktop `desktop`'s chip shows a dragged tile, where chips take one.
 fn drop_on(state: &State, desktop: &str) -> Option<DesktopMark> {
     state.window.desk.drag.as_ref()?.desktop_mark(desktop)
 }
@@ -171,8 +149,6 @@ fn chip_value(current: bool, empty: bool) -> &'static str {
     }
 }
 
-/// A slotted desktop's chip in the queue's strip or bar: its slot, framed, with the turns
-/// waiting on it hung off its top right corner so the chip keeps its size.
 pub(crate) fn chip(
     prefix: &str,
     chip: &Chip,
@@ -221,8 +197,6 @@ fn waiting_words(waiting: usize, look: Look) -> String {
     }
 }
 
-/// The turns waiting on a chip's desktops, over its top right corner: a dot on the strip, their
-/// number on the bar.
 fn waiting_mark(chip: &str, waiting: usize, look: Look, t: &Tokens) -> Option<El> {
     (waiting > 0).then(|| match look {
         Look::Strip => waiting_dot(t),
@@ -267,8 +241,6 @@ fn extras_chip(key: &str, extras: Extras, look: Look, t: &Tokens) -> Option<El> 
     })
 }
 
-/// A slotted desktop's chip on the queue sidebar's strip: its slot in a number chip, with a
-/// dot over its corner while turns wait on it.
 fn strip_chip(chip: &Chip, drop: Option<DesktopMark>, t: &Tokens) -> El {
     let desktop = chip.desktop.clone();
     let (named, label) = said(chip, Look::Strip);
@@ -289,7 +261,6 @@ fn strip_chip(chip: &Chip, drop: Option<DesktopMark>, t: &Tokens) -> El {
     dropped(button, drop, t)
 }
 
-/// The strip's chip for the desktops without a slot, as their count.
 fn strip_extras(extras: Extras, t: &Tokens) -> Option<El> {
     let Extras {
         count,
@@ -324,7 +295,6 @@ fn strip_extras(extras: Extras, t: &Tokens) -> Option<El> {
     })
 }
 
-/// A dot over a desktop chip's corner while an agent on it wants the user.
 fn waiting_dot(t: &Tokens) -> El {
     system::ringed_dot(t.warning, t.bg_panel).pin(
         None,
@@ -337,8 +307,6 @@ fn waiting_dot(t: &Tokens) -> El {
 /// How far a desktop chip's waiting dot hangs past its corner: half the dot.
 const DOT_OVERHANG: f32 = system::RINGED_DOT / 2.0;
 
-/// The queue sidebar's foot: a chip per slotted desktop, the extra user desktops as one tonal
-/// count, and the window's desktop name beside the Overview action and its keys.
 pub(crate) fn desktop_strip(state: &State, bands: &Bands<'_>, t: &Tokens) -> El {
     let current = state
         .facts
@@ -391,8 +359,6 @@ fn turns_on<'a>(bands: &Bands<'a>) -> Vec<&'a str> {
         .collect()
 }
 
-/// The desktops of the agents the rail marks waiting, one entry per agent: those ⌘J goes to and
-/// the automations queue's owed turns, which ⌘⇧J goes to.
 fn waiting_on(state: &State) -> Vec<&str> {
     let facts = &state.facts;
     let automations = super::queue::automation_bands(facts, state.window.now_ms);
@@ -425,9 +391,6 @@ fn waiting_on(state: &State) -> Vec<&str> {
 /// sidebar to 0.7 %.
 const SIDEBAR_EXIT_FADED: f32 = 0.27;
 
-/// The desktop sidebar collapsed: Home, a divider, a chip for each user desktop by its number,
-/// and a single compact Automations chip when unslotted automation-only desktops hold live runs.
-/// The title bar's toggle brings the sidebar back.
 pub(crate) fn rail(state: &State, t: &Tokens) -> El {
     let facts = &state.facts;
     let by_id: HashMap<&str, &attn_protocol::Session> =
@@ -564,7 +527,6 @@ fn rail_automations_chip(
     )
 }
 
-/// A desktop on the rail: its number chip, with a dot while an agent on it wants the user.
 fn rail_chip(chip: &Chip, t: &Tokens) -> El {
     let desktop = chip.desktop.clone();
     let (named, label) = said(chip, Look::Strip);
@@ -583,9 +545,6 @@ fn rail_chip(chip: &Chip, t: &Tokens) -> El {
     .on_press_tx(move |state: &mut State, tx: &mut Tx| open_desktop(state, &desktop, tx))
 }
 
-/// Queue flow with the sidebar collapsed: the title bar's middle as the queue bar, with the
-/// waiting pill, the critical notification, the tile shelf, the runs chip and the desktop chips.
-/// The pill holds a dot, the count, then the agents whose turns wait.
 pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens) -> (El, GivenUp) {
     let owed = bands.owed();
     let crumbs: Vec<String> = bands
@@ -711,7 +670,6 @@ pub(super) fn queue_bar(state: &State, bands: &Bands<'_>, shelf: El, t: &Tokens)
     (super::crowding::filled(bar, held, given_up), given_up)
 }
 
-/// The queue bar's desktop chips.
 fn desktops(state: &State, chips: Vec<&Chip>, extras: Extras, t: &Tokens) -> El {
     Inline::joined()
         .key("queue-bar.desktops")
@@ -742,8 +700,6 @@ fn desktops_width(chips: &[&Chip], extras: &Extras) -> f32 {
     total + BADGE_OVERHANG + Inline::joined_gap() * gaps as f32
 }
 
-/// The queue bar's count of the automations queue and of those in it that need the user;
-/// pressing it opens the oldest owed turn, as ⌘⇧J does.
 fn runs_chip(state: &State, t: &Tokens) -> Option<El> {
     let groups = crate::automations::runs::on_desktops(&state.facts, state.window.now_ms);
     let runs: usize = groups.iter().map(|g| g.runs.len()).sum();

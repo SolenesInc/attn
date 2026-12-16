@@ -1,7 +1,3 @@
-//! The sidebar's dock: chips that remind the person of the keys they chose to keep in view, from
-//! the `dock` of the shortcuts setting.
-//! The PRs chip also opens its drawer.
-
 use attn_ui::Tokens;
 use attn_ui::blocks::Inline;
 use attn_ui::system::{self, GroupHead, IconSize, ListRow, Type, words};
@@ -66,7 +62,6 @@ fn current_id(id: &str) -> String {
     }
 }
 
-/// The terse words a chip shows for `action`, or its label.
 fn chip_label(action: &Action) -> &'static str {
     match action {
         Action::SessionNewTerminal => "terminal",
@@ -92,7 +87,6 @@ fn needs_an_agent(action: &Action) -> bool {
     )
 }
 
-/// The actions the dock lists, in order and once each: the ones pinned, or the default.
 pub(crate) fn pinned(state: &State) -> Vec<Action> {
     let mut pinned: Vec<Action> = Vec::new();
     for action in stored(state)
@@ -107,7 +101,6 @@ pub(crate) fn pinned(state: &State) -> Vec<Action> {
     pinned
 }
 
-/// Pins `action` at the dock's end, or takes it out.
 pub(crate) fn pin(state: &mut State, action: &Action, on: bool, tx: &mut Tx) {
     let mut pinned = pinned(state);
     if pinned.contains(action) == on {
@@ -120,7 +113,6 @@ pub(crate) fn pin(state: &mut State, action: &Action, on: bool, tx: &mut Tx) {
     write_items(state, &pinned, tx);
 }
 
-/// Moves `action` one place toward the dock's start, or toward its end when `later`.
 pub(crate) fn shift(state: &mut State, action: &Action, later: bool, tx: &mut Tx) {
     let mut pinned = pinned(state);
     let Some(from) = pinned.iter().position(|a| a == action) else {
@@ -143,7 +135,6 @@ fn write_items(state: &mut State, pinned: &[Action], tx: &mut Tx) {
     crate::shortcut_editor::write_dock(state, dock, tx);
 }
 
-/// The dock a fresh setting has, as Restore Defaults writes it.
 pub(crate) fn default_dock() -> Value {
     json!({"collapsed": false, "items": DEFAULT_ITEMS})
 }

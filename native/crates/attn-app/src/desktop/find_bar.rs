@@ -9,8 +9,6 @@ use crate::terminal::{Finding, Toward, find_field_key};
 /// The find field's width.
 const FIELD_W: f32 = 160.0;
 
-/// Terminal `id`'s find bar floating over its top right corner: the field, Match case, the
-/// count, and the keys to step through the matches or close it.
 pub(super) fn bar(id: &str, finding: &Finding, t: &Tokens) -> El {
     let (edit, edited, keyed) = (id.to_owned(), id.to_owned(), id.to_owned());
     let field = TextInput::new(&finding.query)
@@ -70,7 +68,6 @@ pub(super) fn bar(id: &str, finding: &Finding, t: &Tokens) -> El {
     )])
 }
 
-/// Escape closes the bar; Enter steps to the older match and Shift+Enter to the newer.
 fn on_key(state: &mut State, id: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
         Key::Escape => state.terminals.close_find(id, tx),
@@ -107,8 +104,6 @@ fn find_button(
     )
 }
 
-/// A glyph button on a terminal's find bar or filter panel, set in when `on`, that hands the
-/// keyboard back to the bar's `field` while the bar stays open.
 pub(super) fn button(
     key: String,
     glyph: &'static str,

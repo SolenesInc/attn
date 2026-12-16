@@ -28,7 +28,6 @@ fn keycaps(spec: &str) -> Vec<String> {
         .keycaps_on(KeyPlatform::current())
 }
 
-/// `spec` as this platform writes the chord: `⌥Q` on a Mac, `Alt+Q` elsewhere.
 fn combo(spec: &str) -> String {
     let joint = if KeyPlatform::current() == KeyPlatform::Mac {
         ""
@@ -38,8 +37,6 @@ fn combo(spec: &str) -> String {
     keycaps(spec).join(joint)
 }
 
-/// `key` after the platform's command modifier, as the footer writes it: `⌘Enter` on a Mac,
-/// `Ctrl+Enter` elsewhere.
 fn accel(key: &str) -> String {
     let modifier = if KeyPlatform::current() == KeyPlatform::Mac {
         "⌘"
@@ -49,7 +46,6 @@ fn accel(key: &str) -> String {
     format!("{modifier}{key}")
 }
 
-/// The launcher in the box the dialog and the empty desktop show it in.
 pub(crate) fn framed(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     finder::framed(t, frame(state, launcher, t), FinderSize::Wide)
 }
@@ -103,7 +99,6 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         .child(footer)
 }
 
-/// The harness toggle, and YOLO on the same row.
 fn controls(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El {
     let which = launcher.which;
     let offer = launcher.offer(state);
@@ -141,8 +136,6 @@ fn controls(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> E
     )
 }
 
-/// What a start under way says: where it starts, and how long a stalled outpost has not
-/// answered.
 fn progress(state: &State, launcher: &Launcher, t: &Tokens) -> Block {
     let host = launcher.starting.as_ref().and_then(|s| s.host.as_deref());
     let mut message = match host {
@@ -170,7 +163,6 @@ fn progress(state: &State, launcher: &Launcher, t: &Tokens) -> Block {
     }
 }
 
-/// What the tips card says about where a start goes, with the repository resolver off.
 fn moves(state: &State) -> Vec<(Vec<String>, String)> {
     let mut moves = vec![
         (
@@ -193,7 +185,6 @@ fn moves(state: &State) -> Vec<(Vec<String>, String)> {
     moves
 }
 
-/// What the tips card says about where a start goes, when the home routes each repository.
 fn routed_moves(state: &State) -> Vec<(Vec<String>, String)> {
     let mut moves = vec![
         (
@@ -227,8 +218,6 @@ fn routed_moves(state: &State) -> Vec<(Vec<String>, String)> {
     moves
 }
 
-/// The card over the field that teaches the launcher's moves, until Got it, × or `?` puts it
-/// away.
 fn tips(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     let which = launcher.which;
     let w = which.key();
@@ -448,7 +437,6 @@ fn header(
     )
 }
 
-/// A list's section heading.
 fn section(key: String, title: &str, t: &Tokens) -> El {
     finder::heading(
         GroupHead::new(key, title.to_owned())
@@ -458,8 +446,6 @@ fn section(key: String, title: &str, t: &Tokens) -> El {
     )
 }
 
-/// A section heading in parts on one line, those marked to give way truncating first, such as
-/// the folder in "Folders in ~/a/long/path/ on a machine".
 fn section_of(key: String, parts: &[(String, bool)], t: &Tokens) -> El {
     let label = parts
         .iter()
@@ -477,8 +463,6 @@ fn section_of(key: String, parts: &[(String, bool)], t: &Tokens) -> El {
     finder::heading(GroupHead::new(key, label).name_el(line).heading().build(t))
 }
 
-/// A routed list's heading, small and quiet as its words are written, such as Recent or a
-/// machine's name, with a pin after the machine the repository is pinned to.
 fn quiet_section(key: String, title: &str, pinned: bool, t: &Tokens) -> El {
     let said = Inline::joined()
         .child(
@@ -496,15 +480,12 @@ fn quiet_section(key: String, title: &str, pinned: bool, t: &Tokens) -> El {
     finder::heading(GroupHead::new(key, label).name_el(said).heading().build(t))
 }
 
-/// The mark of a repository pinned to a machine, in the accent.
 fn pin(key: String, t: &Tokens) -> El {
     icon(&icon::PIN, IconSize::Small, t.accent)
         .key(key)
         .label("pinned")
 }
 
-/// The end of a routed row: › when → opens it further, else the room it would take, so the
-/// marks before it line up.
 fn chevron(opens: bool, t: &Tokens) -> El {
     row()
         .w(CHEVRON_W)
@@ -522,7 +503,6 @@ const LIST_H: f32 = 340.0;
 /// The age column: "12mo", the longest age, in `Mono`.
 const AGE_W: f32 = 36.0;
 
-/// A row's glyph, in the accent while the row is highlighted.
 fn glyph(glyph: &'static rune::Icon, highlighted: bool, t: &Tokens) -> El {
     icon(
         glyph,
@@ -535,8 +515,6 @@ fn glyph(glyph: &'static rune::Icon, highlighted: bool, t: &Tokens) -> El {
     )
 }
 
-/// A row of a launcher's list: its glyph, its name over its detail, and what it says at its
-/// end, on the selected surface while it is the keyboard's.
 fn list_row(key: String, name: &str, highlighted: bool) -> ListRow {
     ListRow::new(key, name.to_owned())
         .role("option")
@@ -656,8 +634,6 @@ fn locations(
         .scroll_bar_styled(attn_ui::scroll_bar(t))
 }
 
-/// The Note kind's list: the note the title creates, or the one of that name, then the
-/// Notebook's notes whose paths match the title.
 fn note_list(launcher: &Launcher, note: &Note, t: &Tokens) -> El {
     let which = launcher.which;
     let w = which.key();
@@ -704,7 +680,6 @@ fn note_list(launcher: &Launcher, note: &Note, t: &Tokens) -> El {
         .scroll_bar_styled(attn_ui::scroll_bar(t))
 }
 
-/// The key of the Note kind's highlighted row.
 fn note_row_key(launcher: &Launcher, note: &Note) -> Option<String> {
     let rows = note.rows(&launcher.query.text);
     note.highlighted(&rows)
@@ -726,7 +701,6 @@ fn note_hints(launcher: &Launcher, t: &Tokens) -> El {
         .border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle)
 }
 
-/// A machine's dot and name, keyed `key`, read as its name and how the home reaches it.
 pub(crate) fn machine_tag(
     key: String,
     machines: &crate::machine::Machines,
@@ -752,8 +726,6 @@ pub(crate) fn machine_tag(
         .child(quiet(name, t).truncate().shrink().min_w(0.0))
 }
 
-/// The dot before a machine's name: green while connected, amber while stalled, red once lost
-/// or refused, a ring for this machine and any other state.
 fn machine_dot(state: Option<&str>, t: &Tokens) -> El {
     match state {
         Some("connected") => dot(t.success, DotShape::Filled, DotSize::Small),
@@ -897,8 +869,6 @@ fn location_row(
     }
 }
 
-/// A repository's places: Auto, then each machine with its clones, clone here where it is
-/// missing, or why its clones are not known.
 fn places_list(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     let which = launcher.which;
     let w = which.key();
@@ -1056,7 +1026,6 @@ fn where_list(state: &State, launcher: &Launcher, place: &super::Where, t: &Toke
         .scroll_bar_styled(attn_ui::scroll_bar(t))
 }
 
-/// "NEW WORKTREE · name · type to rename", the name as typed.
 fn new_worktree_section(key: String, name: &str, typed: bool, t: &Tokens) -> El {
     let label = if typed {
         format!("New worktree · {name}")
@@ -1248,8 +1217,6 @@ fn hints(
         .border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle)
 }
 
-/// How the machine the text aims at answers: several machines for one name, an outpost that
-/// is slow, unreachable or lacks the folder. Whether it is bad news, too.
 fn status_line(state: &State, launcher: &Launcher, address: &Address) -> Option<(String, bool)> {
     let outposts = outposts(state);
     if launcher.routed() && matches!(address, Address::Search { .. }) {
@@ -1316,8 +1283,6 @@ fn listed_age(at_ms: i64, now_ms: i64) -> String {
     }
 }
 
-/// What Tab would complete the text to, past what is typed: while browsing, the highlighted
-/// folder or the first one; while searching, the highlighted machine.
 fn ghost(state: &State, launcher: &Launcher, rows: &[Row], address: &Address) -> Option<String> {
     let selected = launcher.selected(rows).and_then(|i| rows.get(i));
     let row = match address {
@@ -1335,7 +1300,6 @@ fn ghost(state: &State, launcher: &Launcher, rows: &[Row], address: &Address) ->
         .filter(|rest| !rest.is_empty())
 }
 
-/// How long ago an RFC 3339 time was, as the launcher says it: now, then minutes, hours, days.
 pub(crate) fn age(time: &str, now_ms: i64) -> String {
     let Some(then) = crate::calendar::seconds_of_rfc3339(time) else {
         return String::new();

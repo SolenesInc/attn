@@ -1,10 +1,3 @@
-//! Browser tiles: a desktop's in-app browser, whose page an agent opens and drives with
-//! `attn browser` and the person watches, browses and signs in on. The page is a native web
-//! view over the window that shows its tile ([`host::BrowserHost`]). The main window owns every
-//! page: it decides which exist and where each shows, and answers the daemon's
-//! `browser_control_request`s with what the page says. A tile window tells it where its page
-//! shows, and hands the page its keyboard.
-
 mod host;
 mod view;
 
@@ -54,30 +47,20 @@ const TITLE_SETTLING_REPORT_SECS: f64 = 1.0;
 /// in it, stores its tabs again.
 const TITLE_REPORT_SECS: f64 = 30.0;
 
-/// The window's browser pages, by the tile that shows each.
 #[derive(Default)]
 pub struct Browsers {
     pages: HashMap<TileKey, Page>,
-    /// What each tile's address field holds.
     addresses: HashMap<TileKey, TextEdit>,
-    /// Each tile's tabs, as its page last told them, while it has more than one.
     tabs: HashMap<TileKey, Tabs>,
-    /// The page that holds the keyboard, until a click or a key gives it back to the window.
     focused: Option<PageId>,
     asks: Option<AsksPage>,
-    /// In a tile window, its browser tile's page and where the window shows it.
     out: Option<Out>,
-    /// The commit (`rune::commit_generation`) whose frame the pages were last placed from,
-    /// while none of them still moved in it; `None` places them again at the next poll.
     placed_at: Option<u64>,
     waits: HashMap<String, Wait>,
-    /// Counts changes to what the tiles show of the pages, for the view's memo.
     revision: u64,
     wanted: Wanted,
 }
 
-/// The browser tiles `wanted` found, read again only when the desktops or the desktops it
-/// loads change, so a frame costs the same however many desktops the profile has.
 #[derive(Default)]
 struct Wanted {
     of: Arc<Vec<Desktop>>,
@@ -87,36 +70,22 @@ struct Wanted {
 }
 
 struct Page {
-    /// The address the page loaded or browsed to.
     url: String,
-    /// The address the tile stored when the window last looked: the page goes elsewhere only
-    /// when this changes, so storing where it browsed loads nothing.
     stored: String,
     shown: Option<Placement>,
-    /// Where the tile window the page's tile popped out into shows it.
     reported: Option<Placement>,
-    /// The locations this page asked the daemon to store, oldest first, until the daemon's
-    /// copy of the tile shows each: the daemon storing one of these is the page's own echo.
     sent: Vec<String>,
-    /// What the page told the daemon of its tabs.
     told: Told,
 }
 
-/// What a page told the daemon of its tabs, and what waits to be told.
 #[derive(Default)]
 struct Told {
-    /// The tabs the daemon stores as the page last told them, or found stored when the page
-    /// opened; None while it stores one tab.
     tabs: Option<Tabs>,
-    /// Until when the page tells each change of titles alone at once.
     settling_until: f64,
-    /// When the page last told a change of titles alone, since it last told any other change.
     titled_at: Option<f64>,
-    /// A change of titles alone that waits until this runtime second.
     due: Option<(Tabs, f64)>,
 }
 
-/// A page's tabs and the one it shows.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Tabs {
     pub(crate) tabs: Vec<Tab>,
@@ -135,7 +104,6 @@ impl Tabs {
         &self.tabs[self.shown].url
     }
 
-    /// The same tabs in the same order showing the same one, titles aside.
     fn same_but_titles(&self, other: &Tabs) -> bool {
         self.shown == other.shown
             && self.tabs.len() == other.tabs.len()
@@ -143,30 +111,21 @@ impl Tabs {
     }
 }
 
-/// The page the Asks panel shows its web tabs in, while the ask on screen has one: its own
-/// page, so no browser tile's page goes elsewhere under the person.
 struct AsksPage {
-    /// The address of the web tab the page last loaded.
     url: String,
     shown: Option<Placement>,
-    /// The control of the Asks sheet that had focus when a click gave the page the keyboard:
-    /// the sheet always holds focus, so the page keeps the keyboard until that focus moves.
     keys_beside: Option<String>,
 }
 
 struct Out {
     page: TileKey,
-    /// Where the window last said the page shows.
     at: Option<Placement>,
-    /// The main window placed the page in this window, so the page can take its keyboard.
     placed: bool,
 }
 
-/// A `wait_for` that asks the page again until its element is ready or its time runs out.
 struct Wait {
     page: TileKey,
     params: Map<String, Value>,
-    /// Runtime seconds when the wait gives up, and when it asks the page next.
     until: f64,
     next: Option<f64>,
     asked_ms: f64,
@@ -183,7 +142,6 @@ impl Browsers {
         self.addresses.entry(page.clone()).or_default()
     }
 
-    /// The tile's tabs, while its page has more than one.
     pub(crate) fn tabs(&self, page: &TileKey) -> Option<&Tabs> {
         self.tabs.get(page)
     }
@@ -193,9 +151,6 @@ impl Browsers {
     }
 }
 
-/// The browser tiles whose pages the main window keeps: those on the current desktop and the
-/// one before it, and those popped out into tile windows, each
-/// with the address its tile stores.
 fn wanted(state: &mut State) -> Vec<(TileKey, String)> {
     if state.window.tile.is_some() {
         return Vec::new();
@@ -251,9 +206,6 @@ fn tiles_of(
         .collect()
 }
 
-/// Opens, points and frees pages to match the tiles, places each where its tile shows, and
-/// takes what the pages said. Runs at the start of every frame; true when the view reads
-/// something that changed.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     if !hosts_pages() {
         return false;
@@ -274,7 +226,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     changed
 }
 
-/// The browser tile whose address field has the keyboard, so the window's keys act on it.
 pub(crate) fn address_tile(focused: Option<&str>) -> Option<&str> {
     Some(focused?.strip_prefix("tile.")?.split_once(".address.")?.0)
 }
@@ -323,7 +274,6 @@ fn keep_pages(state: &mut State, now: f64) -> bool {
     changed
 }
 
-/// Opens the tile's page at `url` with the tabs its tile stores: only the shown one loads.
 fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
     let stored = stored_tabs(state, key);
     let restored = stored.clone().unwrap_or_else(|| Tabs::one(Tab::at(url)));
@@ -386,8 +336,6 @@ fn fail_waits(state: &mut State, page: &TileKey, reason: &str) {
     }
 }
 
-/// Opens, points and frees the Asks panel's page to match the web tabs of the ask on screen:
-/// it lives while that ask's panel has one, and loads the one the panel shows.
 fn keep_asks_page(state: &mut State) -> bool {
     let kept = crate::asks::panel::has_web(state);
     let shown = crate::asks::panel::shown_web(state);
@@ -427,13 +375,10 @@ fn keep_asks_page(state: &mut State) -> bool {
     }
 }
 
-/// Whether `url` is an artifact's, which the page loads with a configuration of its own.
 fn is_artifact(url: &str) -> bool {
     crate::artifact::is_page(url)
 }
 
-/// The Asks panel's page told the app where its artifact is: its page address follows, so the
-/// page loads nothing for it.
 fn follow_asks_page(state: &mut State) {
     let shown = crate::asks::panel::shown_web(state);
     if let (Some(page), Some(url)) = (state.browser.asks.as_mut(), shown) {
@@ -441,7 +386,6 @@ fn follow_asks_page(state: &mut State) {
     }
 }
 
-/// The page's address field shows `url`, in the tile window the tile popped out into too.
 fn show_address(state: &mut State, page: &TileKey, url: &str) {
     *state.browser.address_mut(page) = TextEdit::new(url);
     let shown = TextEdit::new(url);
@@ -541,9 +485,6 @@ fn open_external(state: &mut State, url: &str, tx: &mut Tx) {
     }
 }
 
-/// The tile's page opened, closed, showed or renamed a tab: its strip shows them, in the tile
-/// window too while the tile is out, and only while there is more than one, and the daemon
-/// stores them, so they come back when the page opens again.
 fn tabs_heard(state: &mut State, page: TileKey, heard: Tabs, tx: &mut Tx) -> bool {
     tell_tabs(state, &page, heard.clone(), tx);
     let strip = (heard.tabs.len() > 1).then_some(heard);
@@ -575,10 +516,6 @@ fn set_tabs(state: &mut State, page: TileKey, strip: Option<Tabs>) -> bool {
     true
 }
 
-/// Tells the daemon the page's tabs when they differ from what it stores: a page with one tab
-/// tells it its address, or to clear the list it stores, and a change of titles alone waits
-/// while the page told one less than [`TITLE_REPORT_SECS`] ago, or
-/// [`TITLE_SETTLING_REPORT_SECS`] within [`TITLE_SETTLE_SECS`] of another change.
 fn tell_tabs(state: &mut State, page: &TileKey, heard: Tabs, tx: &mut Tx) {
     let Some(known) = state.browser.pages.get_mut(page) else {
         return;
@@ -621,7 +558,6 @@ fn tell_tabs(state: &mut State, page: &TileKey, heard: Tabs, tx: &mut Tx) {
     store_tabs(state, page.clone(), heard, tx);
 }
 
-/// Tells the daemon the title changes that waited, once their time comes.
 fn tell_due_tabs(state: &mut State, tx: &mut Tx) {
     let now = tx.clock();
     let mut ready = Vec::new();
@@ -649,10 +585,6 @@ fn web_page(url: &str) -> bool {
     })
 }
 
-/// Asks the daemon to store `tabs` as the tile's, which makes the shown tab's address the
-/// tile's: the page counts that address as its own echo, so it goes nowhere. Tabs the daemon
-/// never heard, as the link dropped, go again with the page's next tabs; tabs it refused wait
-/// for a change, so a refusal does not repeat with each title.
 fn store_tabs(state: &mut State, page: TileKey, tabs: Tabs, tx: &mut Tx) {
     let stored = stored_url(state, &page);
     let Some(known) = state.browser.pages.get_mut(&page) else {
@@ -705,7 +637,6 @@ fn wire_tabs(tabs: &Tabs) -> Vec<BrowserTab> {
         .collect()
 }
 
-/// The tabs the tile stores, while it stores more than one.
 fn stored_tabs(state: &State, page: &TileKey) -> Option<Tabs> {
     let LeafKind::Tile {
         tabs, tab_shown, ..
@@ -725,10 +656,6 @@ fn stored_tabs(state: &State, page: &TileKey) -> Option<Tabs> {
     })
 }
 
-/// The person pressed the sidebar row of the tile's stored tab `id`, at `index` of what it
-/// stores: the tile shows, with that tab. A page the window holds shows the tab at once; a
-/// freed page has the daemon store the tab as the shown one first, so the page opens on it and
-/// loads no other.
 pub(crate) fn show_stored_tab(
     state: &mut State,
     page: TileKey,
@@ -771,7 +698,6 @@ pub(crate) fn show_stored_tab(
     );
 }
 
-/// The person pressed a tab of the tile's strip.
 pub(crate) fn show_tab(state: &mut State, page: &TileKey, index: usize) {
     if state.window.tile.is_some() {
         let page = page.clone();
@@ -793,8 +719,6 @@ pub(crate) fn show_tab(state: &mut State, page: &TileKey, index: usize) {
     host::with_host(|h| h.select_tab(&PageId::Tile(page.clone()), index));
 }
 
-/// Closes the tab the tile shows, while it has more than one: false when it has one, so the
-/// tile itself closes.
 pub(crate) fn close_shown_tab(state: &mut State, page: &TileKey) -> bool {
     let Some(strip) = state.browser.tabs.get(page) else {
         return false;
@@ -824,7 +748,6 @@ pub(crate) fn close_shown_tab(state: &mut State, page: &TileKey) -> bool {
     true
 }
 
-/// In a tile window showing a browser tile with more than one tab, closes the tab it shows.
 pub(crate) fn close_shown_tab_out(state: &mut State) -> bool {
     let Some(page) = state.browser.out.as_ref().map(|out| out.page.clone()) else {
         return false;
@@ -832,9 +755,6 @@ pub(crate) fn close_shown_tab_out(state: &mut State) -> bool {
     close_shown_tab(state, &page)
 }
 
-/// Shows the tab `by` steps along from the shown one, wrapping, in the browser tile the window
-/// acts on: the tile window's, else the current desktop's docked browser tile. False when it has
-/// one tab or no docked browser tile shows in front.
 pub(crate) fn step_tab(state: &mut State, by: isize) -> bool {
     let page = match &state.browser.out {
         Some(out) => out.page.clone(),
@@ -890,9 +810,6 @@ fn stepped(from: usize, count: usize, by: isize) -> usize {
     (from as isize + by).rem_euclid(count as isize) as usize
 }
 
-/// The page browsed to `url`: its address field shows it, and the daemon stores it as the
-/// tile's address, so the tile comes back there. A page of more than one tab stores it with
-/// its tabs instead, so the address of one never lands on another.
 fn located(state: &mut State, page: TileKey, url: String, tx: &mut Tx) -> bool {
     let Some(known) = state.browser.pages.get_mut(&page) else {
         return false;
@@ -905,7 +822,6 @@ fn located(state: &mut State, page: TileKey, url: String, tx: &mut Tx) -> bool {
     true
 }
 
-/// Has the daemon store `url` as the tile's address, unless it stores it or is about to.
 fn store_address(state: &mut State, page: TileKey, url: String, tx: &mut Tx) {
     let stored = stored_url(state, &page);
     let Some(known) = state.browser.pages.get(&page) else {
@@ -962,8 +878,6 @@ fn store_location(state: &mut State, page: TileKey, url: String, tx: &mut Tx) {
     );
 }
 
-/// A click in the page gave it the keyboard: its tile becomes the one the window's keys act on,
-/// and nothing of the window's keeps focus. A page in a tile window tells that window.
 fn page_focused(state: &mut State, page: TileKey, tx: &mut Tx) -> bool {
     let Some(known) = state.browser.pages.get(&page) else {
         return false;
@@ -986,9 +900,6 @@ fn page_focused(state: &mut State, page: TileKey, tx: &mut Tx) -> bool {
     true
 }
 
-/// The page whose tile holds the window's keyboard has it, while no control of the window's
-/// has focus, no sequence waits for its second key, and the page shows; any other page gives it
-/// back to the window.
 fn hand_keys(state: &mut State, tx: &Tx) {
     let wanted = keyboard_page(state, tx).filter(|_| state.window.leader.is_none());
     if wanted == state.browser.focused {
@@ -1005,8 +916,6 @@ fn hand_keys(state: &mut State, tx: &Tx) {
     state.browser.focused = wanted;
 }
 
-/// Whether `page` is this window's to show: in a tile window its own page, in the main window
-/// the Asks panel's and any page not popped out into a tile window.
 fn shows_here(state: &State, page: &PageId) -> bool {
     let PageId::Tile(page) = page else {
         return state.window.tile.is_none();
@@ -1055,8 +964,6 @@ fn place_pages(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Where a page shows over its `area` in the main window as the last frame drew it, clear of the
-/// dock: nowhere when `covered` or when the area is hidden, inert or too small to show.
 fn placement(
     state: &mut State,
     area: Option<rune::ElementInfo>,
@@ -1086,27 +993,20 @@ fn shown(state: &mut State, moved: bool, tx: &mut Tx) {
     }
 }
 
-/// Whether the pages show where the last frame put their areas: no commit since they were
-/// placed from a frame in which none of them moved, and no area moved since.
 fn in_place(state: &State) -> bool {
     state.browser.placed_at == Some(rune::commit_generation())
 }
 
-/// A page whose `area` still moves in the last frame is placed again at the next poll.
 fn still(state: &mut State, area: Option<&rune::ElementInfo>) {
     if area.is_some_and(|e| e.moving) {
         place_again(state);
     }
 }
 
-/// Places the pages again at the next poll: they changed, or an area moved without a commit
-/// (a scroll, or a spring coming to rest).
 pub(crate) fn place_again(state: &mut State) {
     state.browser.placed_at = None;
 }
 
-/// Shows the page over `at`, or hides it; false when it already showed there or the target
-/// window is not ready yet.
 fn show(state: &mut State, key: &TileKey, at: Option<Placement>) -> bool {
     let Some(page) = state.browser.pages.get(key) else {
         return false;
@@ -1131,8 +1031,6 @@ fn show(state: &mut State, key: &TileKey, at: Option<Placement>) -> bool {
     }
 }
 
-/// Shows the Asks panel's page over `at`, or hides it; false when it already showed there or the
-/// target window is not ready yet.
 fn show_asks(state: &mut State, at: Option<Placement>) -> bool {
     let Some(page) = state.browser.asks.as_ref() else {
         return false;
@@ -1153,8 +1051,6 @@ fn show_asks(state: &mut State, at: Option<Placement>) -> bool {
     }
 }
 
-/// A tile window shows `page` over `at` now, or no longer shows it: the main window places it
-/// there while the tile is out.
 fn reported(state: &mut State, page: TileKey, at: Option<Placement>) {
     let Some(known) = state.browser.pages.get_mut(&page) else {
         return;
@@ -1181,8 +1077,6 @@ fn notify_placed(state: &State, page: TileKey, at: Option<Placement>) {
     );
 }
 
-/// In a tile window: the main window placed the page at `at`, or hid it. The first placement
-/// brings the main window's address and tabs along, then the page takes the window's keyboard.
 fn placed(
     state: &mut State,
     page: TileKey,
@@ -1204,8 +1098,6 @@ fn placed(
     hand_keys(state, tx);
 }
 
-/// In a tile window: tells the main window where the window's page shows, and hands the page
-/// the keyboard while no control of the window's has it.
 fn follow_out(state: &mut State, tx: &mut Tx) -> bool {
     let page = crate::desktop::tile_window_leaf(state)
         .filter(|(desktop, leaf)| is_browser(state, desktop, leaf))
@@ -1236,8 +1128,6 @@ fn follow_out(state: &mut State, tx: &mut Tx) -> bool {
     false
 }
 
-/// In a tile window: reads where the last frame put the window's page area, and tells the main
-/// window when that moved the page.
 fn report_out(state: &mut State, page: TileKey, tx: &mut Tx) {
     let window = state.window.tile.as_ref().map(|tile| tile.key().to_owned());
     state.browser.placed_at = Some(rune::commit_generation());
@@ -1284,7 +1174,6 @@ fn report(state: &State, page: TileKey, at: Option<Placement>) {
     );
 }
 
-/// Answers a `browser_control_request`; false for any other reply.
 pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> bool {
     if reply.event != "browser_control_request" {
         return false;
@@ -1410,8 +1299,6 @@ fn params(request: &BrowserControlRequestMessage) -> Result<Map<String, Value>, 
     Ok(params)
 }
 
-/// The address a `navigate` names: its `url`, or else its `text`, if it is a valid http or https
-/// URL with a host.
 fn web_url(params: &Map<String, Value>) -> Result<String, String> {
     let raw = ["url", "text"]
         .iter()
@@ -1425,8 +1312,6 @@ fn web_url(params: &Map<String, Value>) -> Result<String, String> {
     validate_web_url(raw)
 }
 
-/// Validates that `raw` is an http or https URL with a non-empty host, matching the daemon's
-/// `validateBrowserURL`.
 pub fn validate_web_url(raw: &str) -> Result<String, String> {
     let raw = raw.trim();
     if raw.is_empty() {
@@ -1482,7 +1367,6 @@ pub fn validate_web_url(raw: &str) -> Result<String, String> {
     Ok(format!("{scheme}://{rest}"))
 }
 
-/// Whether `url` is an http or https URL with a non-empty host.
 pub fn is_web_url(url: &str) -> bool {
     validate_web_url(url).is_ok()
 }
@@ -1491,8 +1375,6 @@ pub(crate) fn is_tracked_url(url: &str) -> bool {
     is_web_url(url) || crate::artifact::is_page(url)
 }
 
-/// The address a tab reports before and after its engine navigates: `reported` once it is a
-/// tracked URL, else `requested`.
 pub fn tab_url(reported: Option<&str>, requested: &str) -> String {
     reported
         .filter(|url| is_tracked_url(url))
@@ -1500,7 +1382,6 @@ pub fn tab_url(reported: Option<&str>, requested: &str) -> String {
         .to_owned()
 }
 
-/// Asks the page again for each `wait_for` whose turn came.
 fn probe_waits(state: &mut State, tx: &mut Tx) -> bool {
     let now = tx.clock();
     let due: Vec<String> = state
@@ -1522,7 +1403,6 @@ fn probe_waits(state: &mut State, tx: &mut Tx) -> bool {
     false
 }
 
-/// Asks the page whether the element `wait_id` waits for is ready, under the wait's own id.
 fn probe(state: &mut State, wait_id: &str) {
     let Some(wait) = state.browser.waits.get_mut(wait_id) else {
         return;
@@ -1597,8 +1477,6 @@ fn answered(state: &mut State, request_id: String, result: Result<String, String
     }
 }
 
-/// A dialog ended the agents' actions on `tab` of `page`: each answers null, as WebDriver's do,
-/// and the agent goes on to read or close the dialog.
 fn alerted(state: &mut State, page: &PageId, tab: u64) {
     for request_id in host::interrupt(page, tab) {
         state.browser.waits.remove(&request_id);
@@ -1606,7 +1484,6 @@ fn alerted(state: &mut State, page: &PageId, tab: u64) {
     }
 }
 
-/// The name WebDriver's window handles give the page.
 fn handle(page: &TileKey) -> String {
     let safe = |part: &str| {
         part.chars()
@@ -1622,26 +1499,20 @@ fn handle(page: &TileKey) -> String {
     format!("browser-{}-{}", safe(&page.desktop), safe(&page.tile))
 }
 
-/// Tells the pick layer of the artifact `page` shows what to do.
 pub(crate) fn pick_in(page: &PageId, layer: PickLayer) {
     host::with_host(|h| h.pick(page, layer));
 }
 
-/// Tells the pages which keys the window takes from them.
 pub(crate) fn claim_keys(keymap: &crate::keymap::Keymap) {
     host::claim_keys(keymap.claimed_from_pages().collect());
 }
 
-/// A press on the Asks sheet lands outside the panel's page, which draws over its own area, so
-/// the page gives the keyboard back.
 pub(crate) fn asks_page_lets_go(state: &mut State) {
     if let Some(page) = state.browser.asks.as_mut() {
         page.keys_beside = None;
     }
 }
 
-/// The Asks panel's page takes the keyboard, as a click in it gives it; false while it does not
-/// show.
 pub(crate) fn asks_page_takes_keys(state: &mut State, tx: &Tx) -> bool {
     let Some(page) = state
         .browser
@@ -1657,7 +1528,6 @@ pub(crate) fn asks_page_takes_keys(state: &mut State, tx: &Tx) -> bool {
     true
 }
 
-/// The Asks sheet moves its focus to `key`: the panel's page keeps the keyboard it holds.
 pub(crate) fn asks_page_keys_beside(state: &mut State, key: &str) {
     if let Some(page) = state
         .browser
@@ -1669,10 +1539,6 @@ pub(crate) fn asks_page_keys_beside(state: &mut State, key: &str) {
     }
 }
 
-/// The shown page that holds the window's keyboard: the Asks panel's page from a click in it
-/// until the sheet's focus moves or the sheet is pressed, else, while no control of the window's has focus, the page of
-/// the tile that holds it. The browser keys act on it, also while a sequence waits for its
-/// second key.
 fn keyboard_page(state: &State, tx: &Tx) -> Option<PageId> {
     let asks_keeps = (state.browser.asks.as_ref())
         .is_some_and(|page| page.shown.is_some() && page.keys_beside.as_deref() == tx.focused());
@@ -1699,18 +1565,14 @@ fn keyboard_page(state: &State, tx: &Tx) -> Option<PageId> {
     shown.then_some(PageId::Tile(page))
 }
 
-/// Whether a page on screen holds the window's keyboard, as `keyboard_page` says.
 pub(crate) fn page_has_keys(state: &State, tx: &Tx) -> bool {
     keyboard_page(state, tx).is_some()
 }
 
-/// Whether a page holds the window's keyboard.
 pub(crate) fn holds_keys(state: &State) -> bool {
     state.browser.focused.is_some()
 }
 
-/// Runs `action`'s browser key on the page the keyboard is with: false when it is with no page
-/// or `action` is no browser key.
 pub(crate) fn press_page_key(state: &State, action: &crate::action::Action, tx: &Tx) -> bool {
     let (Some(page), Some(key)) = (keyboard_page(state, tx), crate::keymap::page_key(action))
     else {
@@ -1749,8 +1611,6 @@ fn answer(state: &State, request_id: String, result: Result<String, String>) {
     });
 }
 
-/// The person pressed Enter in the address field: the page goes to what it says, with a scheme
-/// added when it names none. Non-web URLs are refused with a notice.
 pub(crate) fn go_to_address(state: &mut State, page: &TileKey, tx: &mut Tx) {
     let typed = state
         .browser
@@ -1787,8 +1647,6 @@ pub(crate) fn go_to_address(state: &mut State, page: &TileKey, tx: &mut Tx) {
     );
 }
 
-/// A tile with a page goes to `url`; a tile without an address yet stores it, which opens its
-/// page.
 fn navigate_to(state: &mut State, page: &TileKey, url: &str, tx: &mut Tx) {
     match state.browser.pages.get_mut(page) {
         Some(known) => {
@@ -1800,8 +1658,6 @@ fn navigate_to(state: &mut State, page: &TileKey, url: &str, tx: &mut Tx) {
     show_address(state, page, url);
 }
 
-/// Opens `url` in the current desktop's browser tile and shows it: the tile it has, or a new one
-/// to the right of the active tile. Whether this app shows pages and has a desktop to show it on.
 pub(crate) fn open_on_current_desktop(state: &mut State, url: String, tx: &mut Tx) -> bool {
     if !hosts_pages() {
         return false;
@@ -1813,8 +1669,6 @@ pub(crate) fn open_on_current_desktop(state: &mut State, url: String, tx: &mut T
     true
 }
 
-/// Opens `url` in `desktop`'s browser tile and shows it: the tile it has, or a new one to the
-/// right of `leaf`, else of the active tile.
 pub(crate) fn open_beside(
     state: &mut State,
     desktop: String,
@@ -1879,8 +1733,6 @@ pub(crate) fn open_beside(
     );
 }
 
-/// Shows the current desktop's browser tile with its address field ready to type: the tile it
-/// has, or a new one without an address to the right of the active tile.
 pub(crate) fn open_for_address(state: &mut State, tx: &mut Tx) {
     if !hosts_pages() {
         return;
@@ -1919,7 +1771,6 @@ pub(crate) fn open_for_address(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// Shows the tile and puts the keyboard in its address field, with the address selected.
 fn show_address_field(state: &mut State, page: &TileKey, tx: &mut Tx) {
     show_page(state, page, tx);
     focus_address_field(state, page, tx);
@@ -1955,13 +1806,10 @@ fn show_page(state: &mut State, page: &TileKey, tx: &mut Tx) {
     crate::desktop::show_leaf(state, &page.desktop, &page.tile, tx);
 }
 
-/// The person pressed the tile's Reload button.
 pub(crate) fn reload(page: &TileKey) {
     host::with_host(|h| h.reload(&PageId::Tile(page.clone())));
 }
 
-/// What the address field navigates to for `typed`: as typed when it names a scheme, else
-/// over http for this machine and https for any other host.
 pub fn normalize_address(typed: &str) -> String {
     let typed = typed.trim();
     if has_scheme(typed) {
@@ -2009,7 +1857,6 @@ fn is_loopback_v4(name: &str) -> bool {
             .all(|p| (1..=3).contains(&p.len()) && p.chars().all(|c| c.is_ascii_digit()))
 }
 
-/// Where a pressed link opens, as Safari opens it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkOpens {
     InPlace,
@@ -2017,9 +1864,6 @@ pub enum LinkOpens {
     InDefaultBrowser,
 }
 
-/// Where a link pressed with these keys held, or with the middle button, opens: Shift-Command
-/// in the default browser, Command or the middle button in a new tab behind the page, else in
-/// place.
 pub fn link_opens(command: bool, shift: bool, middle: bool) -> LinkOpens {
     match (command, shift, middle) {
         (true, true, _) => LinkOpens::InDefaultBrowser,

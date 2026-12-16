@@ -1,6 +1,3 @@
-//! Settings → Task runner: the daemon's durable background tasks, read when the page shows and
-//! again each time the daemon says they changed, with Retry for a task that failed.
-
 use std::collections::HashSet;
 
 use attn_protocol::{Task, TaskListMessage, TaskListResultMessage, TaskRetryMessage};
@@ -18,9 +15,7 @@ pub(crate) struct Tasks {
     list: Vec<Task>,
     error: Option<String>,
     loading: bool,
-    /// Rises with each read, so only the newest read's answer lands.
     epoch: u64,
-    /// The `Facts::tasks_changed` the last read followed.
     seen: u64,
     retrying: HashSet<String>,
     diagnostics_shown: HashSet<String>,
@@ -30,14 +25,12 @@ fn shown(state: &State) -> bool {
     super::is_open(state) && state.window.settings.section == Section::BackgroundTasks
 }
 
-/// Reads the tasks when the page has just come into view.
 pub(super) fn arrive(state: &mut State, tx: &mut Tx) {
     if shown(state) {
         read(state, tx);
     }
 }
 
-/// Reads the tasks again when the daemon says they changed while the page shows.
 pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     if shown(state) && state.window.settings.tasks.seen != state.facts.tasks_changed {
         read(state, tx);
@@ -134,7 +127,6 @@ fn tone_of(state: &str) -> Tone {
     }
 }
 
-/// A task's row, with what went wrong and its diagnostic output under it.
 fn row_of(tasks: &Tasks, task: &Task, now_ms: i64, t: &Tokens) -> (ListRow, Vec<Block>) {
     let key = format!("settings.task.{}", task.id);
     let subject = format!("{}:{}", task.kind, task.subject);
@@ -219,8 +211,6 @@ fn row_of(tasks: &Tasks, task: &Task, now_ms: i64, t: &Tokens) -> (ListRow, Vec<
     (row, error.into_iter().chain(diagnostic).collect())
 }
 
-/// When a task next runs: "now" within five seconds, else "in 3m"
-/// or "40s ago"; nothing for a time that does not parse or is the zero time.
 fn next_attempt(at: &str, now_ms: i64) -> Option<String> {
     let at_ms = crate::sidebar::queue::epoch_ms(at)?;
     let year: i64 = at.split('-').next()?.parse().ok()?;

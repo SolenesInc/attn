@@ -1,13 +1,8 @@
-//! A view's values: the sources the daemon read, joined as the view language says, and the
-//! templates of its parts filled from them.
-
 use std::collections::HashMap;
 
 use attn_protocol::{ViewDocument, ViewItems, ViewTemplatePiece};
 use serde_json::Value;
 
-/// The values of a view's sources: its data, which the parts' fields name, and each file by
-/// its path from the view's folder, which a part's items may name.
 #[derive(Default)]
 pub(crate) struct Data<'a> {
     top: Vec<(Option<&'a str>, &'a Value)>,
@@ -47,8 +42,6 @@ impl<'a> Data<'a> {
         }
     }
 
-    /// The view's data by name: each named source, and each field of a source with no name;
-    /// the last source that has a name wins.
     pub(crate) fn named(&self) -> std::collections::BTreeMap<String, &'a Value> {
         let mut named = std::collections::BTreeMap::new();
         for (name, value) in &self.top {
@@ -71,7 +64,6 @@ impl<'a> Data<'a> {
         }
     }
 
-    /// The value at `path` in the view's data: the last data source that has it wins.
     fn field(&self, path: &[String]) -> Option<&'a Value> {
         self.top.iter().rev().find_map(|(name, value)| match name {
             Some(name) => match path.split_first() {
@@ -83,7 +75,6 @@ impl<'a> Data<'a> {
     }
 }
 
-/// Where a part reads its fields: the view's data, inside the items around it, innermost last.
 #[derive(Clone)]
 pub(crate) struct Scope<'a> {
     data: &'a Data<'a>,
@@ -92,26 +83,22 @@ pub(crate) struct Scope<'a> {
 }
 
 impl<'a> Scope<'a> {
-    /// The scope inside `item`.
     pub(crate) fn within(&self, item: &'a Value) -> Scope<'a> {
         let mut inner = self.clone();
         inner.items.push(item);
         inner
     }
 
-    /// The value at `path`: a field of the innermost item that has it, or of the view's data.
     pub(crate) fn get(&self, path: &[String]) -> Option<&'a Value> {
         (self.items.iter().rev())
             .find_map(|item| at(item, path))
             .or_else(|| self.data.field(path))
     }
 
-    /// The view's data by name, as a script reads it.
     pub(crate) fn named(&self) -> std::collections::BTreeMap<String, &'a Value> {
         self.data.named()
     }
 
-    /// The items `items` names: a field's list, or a file's.
     pub(crate) fn items(&self, items: &ViewItems) -> &'a [Value] {
         let value = match (&items.file, &items.field) {
             (Some(file), _) => self.data.files.get(file.as_str()).copied(),
@@ -121,7 +108,6 @@ impl<'a> Scope<'a> {
         value.and_then(Value::as_array).map_or(&[], Vec::as_slice)
     }
 
-    /// `template` with each field's value in its place, drawn in its format.
     pub(crate) fn text(&self, template: &[ViewTemplatePiece]) -> String {
         template
             .iter()
@@ -142,13 +128,11 @@ impl<'a> Scope<'a> {
             .collect()
     }
 
-    /// How the source `(kind, id)` stands, and what it says when it is not ok.
     pub(crate) fn source(&self, kind: &str, id: &str) -> Option<(&'a str, String)> {
         let (state, notice) = self.data.sources.get(&(kind, id))?;
         Some((state, (*notice).to_owned()))
     }
 
-    /// The number `path` holds, read from a number or from text that is one.
     pub(crate) fn number(&self, path: &[String]) -> Option<f64> {
         match self.get(path)? {
             Value::Number(n) => n.as_f64(),
@@ -163,8 +147,6 @@ fn at<'a>(root: &'a Value, path: &[String]) -> Option<&'a Value> {
         .try_fold(root, |value, field| value.get(field.as_str()))
 }
 
-/// A value as a person reads it: text as it is, a number without a needless fraction, nothing
-/// for null.
 pub(crate) fn said(value: &Value) -> String {
     match value {
         Value::Null => String::new(),
@@ -179,7 +161,6 @@ pub(crate) fn said(value: &Value) -> String {
     }
 }
 
-/// A number of seconds as a duration: 18s, 2m 41s, 1h 4m.
 pub(crate) fn duration(seconds: f64) -> String {
     let total = seconds.max(0.0).round() as i64;
     let (h, m, s) = (total / 3600, total % 3600 / 60, total % 60);
@@ -190,7 +171,6 @@ pub(crate) fn duration(seconds: f64) -> String {
     }
 }
 
-/// An instant, as text or as seconds since 1970, as how long ago it was.
 fn ago(value: &Value, now_ms: i64) -> String {
     let at = match value {
         Value::String(iso) => crate::sidebar::queue::epoch_ms(iso),
@@ -203,7 +183,6 @@ fn ago(value: &Value, now_ms: i64) -> String {
     })
 }
 
-/// `ms` of at least a minute, in the largest whole unit: 5m, 3h, 2d.
 fn span(ms: i64) -> String {
     let minutes = (ms as f64 / 60_000.0).round() as i64;
     match minutes {
@@ -213,8 +192,6 @@ fn span(ms: i64) -> String {
     }
 }
 
-/// How a view's answers name the item `item`, the `n`th of its list: by its `id`, or by its
-/// place from 1 when it has none, as the home's responses file does.
 pub(crate) fn row_id(item: &Value, n: usize) -> String {
     match item.get("id") {
         Some(Value::String(id)) if !id.is_empty() => id.clone(),

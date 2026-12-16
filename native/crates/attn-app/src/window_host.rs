@@ -11,10 +11,6 @@ use rune::{AppHandle, Runtime};
 use crate::State;
 use crate::desktop::layout::Frame;
 
-/// The automation host for the app's window: inspections run on the UI thread through
-/// `AppHandle::inspect`. `frames` beats from the app's `on_frame_encoded` and
-/// `on_frame_drawn`, and from `attn_app::connect`; `drawn` is the runtime's commit count as
-/// its last drawn frame presented it.
 pub struct WindowHost {
     pub handle: AppHandle<State>,
     pub frames: Pulse,
@@ -161,14 +157,10 @@ fn capture(window: u64, path: &str) -> Command {
     command
 }
 
-/// Opens tile windows as native windows beside the main one, each bound to the main window's
-/// store, sending on its link and hearing its terminals' events.
 pub struct NativeOpener {
     pub store: attn_client::Store,
-    /// The commands of the app's links, the home's and this machine's.
     pub links: (attn_client::Commands, attn_client::Commands),
     pub wall: crate::WallClock,
-    /// The app's debug folder, where each window logs its terminals' input.
     pub debug_dir: Option<std::path::PathBuf>,
 }
 
@@ -263,8 +255,6 @@ impl crate::desktop::Opened for NativeWindow {
     }
 }
 
-/// Moves `window`'s content to `frame`; false before the native window exists, which the
-/// window's `on_created` then moves.
 fn move_to(window: &rune::WindowHandle, frame: &Frame) -> bool {
     let Some(p) = window.placement() else {
         return false;
@@ -281,7 +271,6 @@ fn move_to(window: &rune::WindowHandle, frame: &Frame) -> bool {
     true
 }
 
-/// Where `window`'s content is on the desktop, in points.
 fn content_frame(window: &rune::WindowHandle) -> Option<Frame> {
     let p = window.placement()?;
     Some(Frame {

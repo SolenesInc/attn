@@ -1,7 +1,3 @@
-//! The panel's window on macOS: a nonactivating panel on every Space, over full-screen apps,
-//! that takes the keyboard while the app in front stays in front, and gives the keyboard back
-//! to that app when it hides.
-
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -20,7 +16,6 @@ const CAN_JOIN_ALL_SPACES: usize = 1 << 0;
 const FULL_SCREEN_AUXILIARY: usize = 1 << 8;
 const CAN_JOIN_ALL_APPLICATIONS: usize = 1 << 18;
 
-/// The panel's native window and the app that was in front when it came up.
 struct MacPanel {
     handle: AppHandle<Panel>,
     front: Mutex<Option<Front>>,
@@ -29,7 +24,6 @@ struct MacPanel {
     automation: Mutex<Option<Server>>,
 }
 
-/// The panel's runtime as its automation server reaches it.
 struct PanelHost {
     handle: AppHandle<Panel>,
     frames: Pulse,
@@ -45,16 +39,11 @@ impl Host<Panel> for PanelHost {
     }
 }
 
-/// Where the keyboard goes back to when the panel hides.
 struct Front {
     pid: Option<i32>,
     app_hidden: bool,
 }
 
-/// Opens the panel's window, hidden until `Window::show`, bound to `store`, with an
-/// automation server that writes `automation` as its manifest when given one, and calls
-/// `running` once the system can bind its shortcut. Call it on the UI thread, as
-/// `rune::open_window` needs.
 pub fn open(
     store: &Store,
     daemon: Commands,
@@ -205,8 +194,6 @@ impl Window for MacPanel {
     }
 }
 
-/// The panel's place: centred on the visible part of the screen under the pointer, in that
-/// screen's points from its top left.
 fn centered() -> Option<OverlayPlacement> {
     let screens = AnyClass::get(c"NSScreen")?;
     let events = AnyClass::get(c"NSEvent")?;
@@ -238,7 +225,6 @@ fn centered() -> Option<OverlayPlacement> {
     None
 }
 
-/// The process of the app that is active now.
 fn frontmost_pid() -> Option<i32> {
     let class = AnyClass::get(c"NSWorkspace")?;
     // SAFETY: `sharedWorkspace` and `frontmostApplication` return live objects or nil, and
@@ -250,7 +236,6 @@ fn frontmost_pid() -> Option<i32> {
     }
 }
 
-/// Hands the active app back to `pid`. False when macOS refuses or the process has quit.
 fn activate(pid: i32) -> bool {
     let Some(class) = AnyClass::get(c"NSRunningApplication") else {
         return false;
@@ -269,7 +254,6 @@ fn shared_app() -> Option<Retained<AnyObject>> {
     unsafe { msg_send![class, sharedApplication] }
 }
 
-/// Whether attn's windows were hidden (⌘H) when the panel came up.
 fn app_hidden() -> bool {
     // SAFETY: a plain boolean property of the application object.
     shared_app().is_some_and(|app| unsafe { msg_send![&app, isHidden] })

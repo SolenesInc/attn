@@ -14,8 +14,6 @@ pub(crate) fn address_key(page: &TileKey) -> String {
     format!("tile.{}.address.{}", page.tile, page.desktop)
 }
 
-/// The tile's address, which its header edits in place of its title: it follows the page, and
-/// Enter takes the page to what it says.
 pub(crate) fn address_input(browsers: &super::Browsers, page: &TileKey, stored: &str) -> TextInput {
     let shown = browsers
         .address(page)
@@ -37,7 +35,6 @@ pub(crate) fn address_input(browsers: &super::Browsers, page: &TileKey, stored: 
         })
 }
 
-/// Where a page shows: the host places the page's native view over this area.
 pub(crate) fn page_slot(key: String) -> El {
     col()
         .key(key)
@@ -57,9 +54,6 @@ pub(crate) fn tabs_key(page: &TileKey) -> String {
     format!("tile.{}.tabs.{}", page.tile, page.desktop)
 }
 
-/// Where the tile's page shows, under its strip of tabs while it has more than one. The page is
-/// a native view the host places over this area, in the main window or the tile window the tile
-/// popped out into; where no engine runs pages, the area says so.
 pub(crate) fn page_area(browsers: &super::Browsers, page: &TileKey, t: &Tokens) -> El {
     let area = page_slot(page_key(page));
     if super::hosts_pages() {

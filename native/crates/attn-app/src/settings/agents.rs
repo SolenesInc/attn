@@ -1,7 +1,3 @@
-//! Settings → Agents and models: the defaults new sessions start with, whether the end of a
-//! seed's wait resumes a closed agent, each agent's default model, executable, context cap and capabilities, and
-//! the model pricing overrides.
-
 mod pricing;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -54,7 +50,6 @@ const WAIT_ENDS: &[&str] = &[
     "News came about its seed or a direct child",
 ];
 
-/// Which agent groups and Advanced parts the user opened or closed.
 #[derive(Default)]
 pub(crate) struct Agents {
     shown: BTreeMap<String, bool>,
@@ -87,7 +82,6 @@ const DEFAULT_AGENT_CODEC: Codec = Codec {
     serialize: |_, draft| Ok(draft.to_owned()),
 };
 
-/// The harnesses that run in a terminal, the default's first.
 fn ordered(state: &State) -> Vec<attn_protocol::Harness> {
     let preferred = catalog::picked_default(&state.facts.settings, &state.facts.harnesses);
     catalog::ordered(&state.facts.harnesses, Some(&preferred))
@@ -97,8 +91,6 @@ fn ordered(state: &State) -> Vec<attn_protocol::Harness> {
         .collect()
 }
 
-/// The harnesses whose model, effort and context cap the page sets: those that start terminals,
-/// this machine has and take a pin, and any such harness with one of them stored.
 fn override_agents(state: &State) -> Vec<String> {
     let settings = &state.facts.settings;
     let listed: Vec<_> = ordered(state).into_iter().collect();
@@ -129,7 +121,6 @@ fn executable_keys(state: &State) -> Vec<String> {
         .collect()
 }
 
-/// The page's fields, with how each reads and saves.
 pub(super) fn fields(state: &State) -> Vec<(String, Codec)> {
     let mut fields = vec![(DEFAULT_AGENT.to_owned(), DEFAULT_AGENT_CODEC)];
     for agent in override_agents(state) {
@@ -144,7 +135,6 @@ pub(super) fn fields(state: &State) -> Vec<(String, Codec)> {
     fields
 }
 
-/// Follows the drafts the pricing fields show.
 pub(super) fn follow(state: &mut State) -> bool {
     pricing::follow(state)
 }
@@ -203,7 +193,6 @@ fn write_route(state: &mut State, id: &str, route: Route, tx: &mut Tx) {
     }
 }
 
-/// The harnesses the page's default-model fields show, whose models it discovers.
 pub(super) fn wanted(state: &State) -> Vec<(String, bool)> {
     override_agents(state)
         .iter()
@@ -363,7 +352,6 @@ fn session_defaults(state: &State, t: &Tokens) -> Block {
         .build(t)
 }
 
-/// How the title bar asks button calls for attention, while asks are on.
 fn asks_motion(state: &State, t: &Tokens) -> Vec<Block> {
     let settings = &state.facts.settings;
     if !setting::on(settings, ASKS) {
@@ -501,8 +489,6 @@ fn waiting_seeds(state: &State, t: &Tokens) -> Block {
         .build(t)
 }
 
-/// What an agent's head shows after its name: its route as the app draws a route, then
-/// whether it is there, quiet while it is and marked when it is not.
 fn head_summary(state: &State, agent: &str, status: Availability, t: &Tokens) -> El {
     let settings = &state.facts.settings;
     let value = Route::new(
@@ -535,7 +521,6 @@ fn availability_word(status: Availability) -> &'static str {
     }
 }
 
-/// The agent's stored route as the badge in its group's head shows it.
 fn route_badge(state: &State, agent: &str) -> String {
     let settings = &state.facts.settings;
     let value = Route::new(

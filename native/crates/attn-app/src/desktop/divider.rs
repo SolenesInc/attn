@@ -1,7 +1,3 @@
-//! Dragging the divider between two tiles: between screen columns it sets their widths,
-//! anywhere else the share the split gives its first tile. Arrange mode's resize keys move the
-//! active tile's divider one step at a time, as a drag would.
-
 use attn_protocol::{DesktopSetSplitRatioMessage, DesktopSetWantedColsMessage};
 use attn_ui::blocks::TileHeader;
 use rune::{Drag, Phase, Tx};
@@ -23,12 +19,9 @@ const HEIGHT_STEP: f32 = 1.0 / 8.0;
 /// a 1600×1000 window: a 680pt column of two grows 86pt, to 85 columns beside 66.
 const WIDTH_STEP_COLS: f32 = 10.0;
 
-/// A column divider being dragged, and what the row was when it started, to put back on a
-/// cancel.
 #[derive(Clone, Debug)]
 pub(crate) struct ColumnDrag {
     pub desktop: String,
-    /// The split whose divider the pointer took.
     pub split: String,
     divider: usize,
     start: ColumnDragStart,
@@ -39,8 +32,6 @@ pub(crate) struct ColumnDrag {
 }
 
 impl ColumnDrag {
-    /// Takes the divider right of screen column `divider` of `desktop`, over the widths this
-    /// window already asked for.
     fn new(
         state: &State,
         desktop: String,
@@ -62,8 +53,6 @@ impl ColumnDrag {
     }
 }
 
-/// A split's ratio this window shows ahead of the daemon: while its divider is dragged, and
-/// after, until the daemon's ratio is the same or changes from `base`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct RatioOverride {
     pub ratio: f32,
@@ -71,8 +60,6 @@ pub(crate) struct RatioOverride {
     dragging: bool,
 }
 
-/// The screen column a `row:<first leaf>` split divides from the next, or None for a split
-/// inside a column.
 fn column_divider(state: &State, desktop: &str, split: &str) -> Option<(usize, ColumnDragStart)> {
     let leaf = split.strip_prefix("row:")?;
     let start = column_start(state, desktop)?;
@@ -82,7 +69,6 @@ fn column_divider(state: &State, desktop: &str, split: &str) -> Option<(usize, C
     Some((at, start))
 }
 
-/// The columns `desktop` shows and their widths, as a column divider would start moving them.
 fn column_start(state: &State, desktop: &str) -> Option<ColumnDragStart> {
     let facts = &state.facts;
     let d = facts.desktops.iter().find(|d| d.id == desktop)?;
@@ -94,16 +80,13 @@ fn column_start(state: &State, desktop: &str) -> Option<ColumnDragStart> {
     })
 }
 
-/// A split divider being dragged.
 #[derive(Clone, Debug)]
 pub(crate) struct RatioDrag {
     desktop: String,
-    /// The split whose divider the pointer took.
     pub split: String,
     direction: Direction,
 }
 
-/// Runs a drag on the divider of `split`, which holds the drag to its end.
 pub(crate) fn gesture(
     state: &mut State,
     d: &mut Drag,
@@ -189,8 +172,6 @@ fn column_gesture(state: &mut State, d: &mut Drag, tx: &mut Tx) {
     }
 }
 
-/// Asks the daemon to keep the widths a divider asked for on `desktop`, putting back the
-/// widths this window asked for `before` for any column it refuses.
 fn save_widths(
     state: &mut State,
     desktop: &str,
@@ -232,8 +213,6 @@ fn save_widths(
     }
 }
 
-/// Lays the row out as the column divider `drag` holds asks when moved `distance` points,
-/// returning the widths it asks for.
 fn follow_column(state: &mut State, drag: &ColumnDrag, distance: f32) -> Vec<(String, u32)> {
     let facts = &state.facts;
     let desk = &state.window.desk;
@@ -261,7 +240,6 @@ fn follow_column(state: &mut State, drag: &ColumnDrag, distance: f32) -> Vec<(St
     result.wanted
 }
 
-/// A double click on a column divider forgets the dragged widths of the columns either side.
 fn clear_beside(state: &mut State, drag: &ColumnDrag, tx: &mut Tx) {
     let leaves: Vec<String> = drag.start.screen[drag.divider..=drag.divider + 1]
         .iter()
@@ -271,7 +249,6 @@ fn clear_beside(state: &mut State, drag: &ColumnDrag, tx: &mut Tx) {
     super::shelf::clear_widths(state, &drag.desktop, &leaves, tx);
 }
 
-/// Where split `split` of `desktop`'s screen lies in the window.
 fn split_rect(state: &State, desktop: &str, split: &str) -> Option<[f32; 4]> {
     let facts = &state.facts;
     let desk = &state.window.desk;
@@ -293,9 +270,6 @@ fn stacked_floor() -> f32 {
     TileHeader::height(true) + super::tile_look::ISLAND_GAP
 }
 
-/// How far the divider of `split` on `desktop`, `span` points long, can move as the share of
-/// its first child: far enough to leave a column its narrowest width, or every tile stacked on
-/// either side its floor, and never past where it is toward a floor it already breaks.
 fn divider_bounds(
     state: &State,
     desktop: &str,
@@ -316,8 +290,6 @@ fn divider_bounds(
     Some(((above / span).min(now), (1.0 - below / span).max(now)))
 }
 
-/// The shortest `node` can be with every tile in it keeping the stacked floor, at the ratios
-/// this window shows.
 fn stacked_need(desk: &Desk, node: &Node) -> f32 {
     let Node::Split(split) = node else {
         return stacked_floor();
@@ -380,8 +352,6 @@ fn ratio_gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, drag: &RatioDrag)
     }
 }
 
-/// Shows `ratio` on `split` of `desktop` at once, ahead of the daemon's `base`, and asks
-/// the daemon to keep it.
 fn hold_ratio(state: &mut State, desktop: &str, split: &str, ratio: f32, base: f32) {
     state.window.desk.ratios.insert(
         split.to_owned(),
@@ -400,7 +370,6 @@ fn hold_ratio(state: &mut State, desktop: &str, split: &str, ratio: f32, base: f
     });
 }
 
-/// Resizes the active tile one step, as dragging its divider that far would.
 pub(crate) fn resize(state: &mut State, step: Resize, tx: &mut Tx) {
     if super::shown_alone(state).is_some() {
         return;
@@ -413,9 +382,6 @@ pub(crate) fn resize(state: &mut State, step: Resize, tx: &mut Tx) {
     }
 }
 
-/// Moves the active tile's edge in its stack one step: its lower edge, or for the bottom tile
-/// its upper edge, so a taller step always grows the tile. At the stacked floor, or alone in
-/// its column, the tile nudges.
 fn step_height(state: &mut State, taller: bool, tx: &mut Tx) {
     let Some((desktop, leaf)) = state.window.acting(&state.facts) else {
         return;
@@ -464,8 +430,6 @@ fn step_height(state: &mut State, taller: bool, tx: &mut Tx) {
     }
 }
 
-/// The split whose divider is `leaf`'s lower edge in the stack `node`, or its upper edge when
-/// it is the bottom tile, and whether `leaf` lies above that divider.
 fn stack_edge(node: &Node, leaf: &str) -> Option<(String, bool)> {
     let mut path = Vec::new();
     let mut at = node;
@@ -480,10 +444,6 @@ fn stack_edge(node: &Node, leaf: &str) -> Option<(String, bool)> {
     lower.or_else(|| path.last()).cloned()
 }
 
-/// Moves the active tile's column edge one step: its right edge, or for the last column on
-/// screen its left edge. A wider step takes room from the columns past that edge down to their
-/// narrowest and no further, so no column leaves the screen. At a floor, or alone on screen,
-/// the tile nudges.
 fn step_width(state: &mut State, wider: bool, tx: &mut Tx) {
     let Some((desktop, leaf)) = state.window.acting(&state.facts) else {
         return;
@@ -521,8 +481,6 @@ fn step_width(state: &mut State, wider: bool, tx: &mut Tx) {
     save_widths(state, &drag.desktop, &drag.pending, wanted, tx);
 }
 
-/// Shares the active tile's stack evenly again, forgetting every height dragged in it, and
-/// unfolds it.
 pub(crate) fn equalize_stack(state: &mut State, tx: &mut Tx) {
     if super::shown_alone(state).is_some() {
         return;
@@ -563,7 +521,6 @@ pub(super) fn stack_splits(node: &Node) -> Vec<String> {
     }
 }
 
-/// Clears the ratios dragged on `splits` of `desktop`, so each shares its stack again.
 fn share_again(state: &mut State, desktop: &str, splits: &[String]) {
     for split in splits {
         state.window.desk.ratios.remove(split);
@@ -582,8 +539,6 @@ fn daemon_ratio(state: &State, desktop: &str, split: &str) -> Option<f32> {
     d.tree()?.split_ratio(split)
 }
 
-/// Forgets each ratio override the daemon caught up with or changed under, unless its divider
-/// is still held.
 pub(crate) fn settle_ratios(state: &mut State) {
     let trees: Vec<&Node> = state
         .facts

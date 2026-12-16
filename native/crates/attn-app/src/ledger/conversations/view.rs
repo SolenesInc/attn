@@ -389,8 +389,6 @@ fn open_menu(state: &mut State, k: &str) {
     kept.menu = Some(k.to_owned());
 }
 
-/// The Conversations list's own keys, outside the query field. Escape and the keys every
-/// list shares stay with the ledger.
 pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let chosen = {
         let rows = super::rows(state);
@@ -429,7 +427,6 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// Backs out of a waiting Forget.
 pub(crate) fn back_out(state: &mut State) -> bool {
     let kept = &mut state.window.ledger.conversations;
     kept.confirming.take().is_some()

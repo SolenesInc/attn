@@ -1,24 +1,15 @@
-//! A document's draft of marks as the reader keeps it against the daemon's: what changed here
-//! since the daemon last answered, and the daemon's answer with those changes on top.
-
 use attn_protocol::MarkdownAnnotation;
 
 /// The kinds of mark the daemon's draft can hold.
 const KINDS: [&str; 5] = ["comment", "deletion", "global", "question", "edit"];
 
-/// What a reader can say about a passage.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Saying {
-    /// Struck: the passage should go.
     Deletion,
-    /// A comment written on the passage.
     Comment(String),
-    /// A quick label picked for the passage.
     Label(&'static str),
 }
 
-/// Marks a draft read from the daemon keeps: a known kind, anchored unless it speaks of the
-/// whole document.
 pub(crate) fn kept(marks: Vec<MarkdownAnnotation>) -> Vec<MarkdownAnnotation> {
     marks
         .into_iter()
@@ -28,7 +19,6 @@ pub(crate) fn kept(marks: Vec<MarkdownAnnotation>) -> Vec<MarkdownAnnotation> {
         .collect()
 }
 
-/// A new mark saying `saying` about the passage at `anchor`, written at `now_ms`.
 pub(crate) fn new_mark(
     anchor: attn_protocol::MarkdownAnnotationAnchor,
     saying: Saying,
@@ -83,7 +73,6 @@ pub(crate) fn label_text(mark: &MarkdownAnnotation) -> Option<String> {
     })
 }
 
-/// A note on the whole document.
 pub(crate) fn overall_note(text: String, now_ms: i64) -> MarkdownAnnotation {
     MarkdownAnnotation {
         id: uuid::Uuid::new_v4().to_string(),
@@ -105,8 +94,6 @@ fn changed_here(mark: &MarkdownAnnotation, synced: &[MarkdownAnnotation]) -> boo
         .is_none_or(|s| wire_form(s) != wire_form(mark))
 }
 
-/// What `local` changed since the daemon answered `synced`: the marks to write, and the ids to
-/// take out.
 pub(crate) fn unsaved(
     local: &[MarkdownAnnotation],
     synced: &[MarkdownAnnotation],
@@ -146,9 +133,6 @@ fn same_feedback(a: &MarkdownAnnotation, b: &MarkdownAnnotation) -> bool {
     )
 }
 
-/// The daemon's `draft` with `local`'s unsaved changes on top. A mark the daemon dropped stays
-/// only when it is new here or its feedback was rewritten here: a moved anchor alone does not
-/// bring back a mark that was sent or removed. The daemon's answer to a question always wins.
 pub(crate) fn rebase(
     local: &[MarkdownAnnotation],
     synced: &[MarkdownAnnotation],
@@ -182,8 +166,6 @@ pub(crate) fn rebase(
         .collect()
 }
 
-/// `marks` in the order a reader meets them, notes on the whole document last in the order
-/// they were written.
 pub(crate) fn reading_order(marks: &mut [MarkdownAnnotation]) {
     let place = |m: &MarkdownAnnotation| {
         m.anchor

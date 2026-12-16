@@ -22,9 +22,6 @@ const PROBE_TIMEOUT: f64 = 5.0;
 const COOLDOWN: f64 = 30.0;
 const INCIDENTS_FILE: &str = "terminal-incidents.jsonl";
 
-/// How long typing takes to reach each terminal's program: the key's wait between the platform
-/// and its handler, and a write's round trip to the daemon, probed every two seconds of typing.
-/// A slow one is written to the incident log `attn debug incidents` reads.
 #[derive(Default)]
 pub struct InputLatency {
     log: Option<PathBuf>,
@@ -67,7 +64,6 @@ impl Reason {
     }
 }
 
-/// When it happened, on the window's clock and on the wall's.
 #[derive(Clone, Copy)]
 struct At {
     clock: f64,
@@ -84,7 +80,6 @@ impl At {
 }
 
 impl InputLatency {
-    /// Writes incidents to `terminal-incidents.jsonl` in `debug_dir`, the app's debug folder.
     pub(crate) fn log_to(&mut self, debug_dir: &Path) {
         self.log = Some(debug_dir.join(INCIDENTS_FILE));
     }
@@ -94,8 +89,6 @@ impl InputLatency {
         self.reported.retain(|(id, _), _| id != runtime);
     }
 
-    /// Whether the next write to `runtime` carries a probe; a probe unanswered too long is
-    /// reported and given up first.
     fn probe_due(&mut self, runtime: &str, facts: &Facts, at: At) -> bool {
         let Some(probing) = self.probes.get_mut(runtime) else {
             return true;
@@ -184,8 +177,6 @@ impl InputLatency {
         }
     }
 
-    /// Writes an incident for `runtime`, unless it reported `reason` within the cooldown; then it
-    /// counts the one held back, for the next report to carry.
     fn report(
         &mut self,
         runtime: &str,
@@ -241,9 +232,6 @@ impl InputLatency {
     }
 }
 
-/// Sends what the user typed to `terminal`, held while it attaches, and notes how long the key
-/// waited to be handled. Every two seconds of typing, the write carries a probe whose answer
-/// times its round trip.
 pub(crate) fn type_into(
     state: &mut State,
     terminal: &str,

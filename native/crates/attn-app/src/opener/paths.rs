@@ -1,7 +1,3 @@
-//! Typed paths in the opener: a query that starts with `/`, `~`, `./` or `../`
-//! browses a folder instead of searching, a relative one against the opener's root, since the
-//! daemon would resolve it against its own working folder.
-
 pub(crate) fn is_path(query: &str) -> bool {
     let q = query.trim_start();
     q.starts_with('/')
@@ -11,8 +7,6 @@ pub(crate) fn is_path(query: &str) -> bool {
         || q.starts_with("../")
 }
 
-/// The path the daemon browses for `query`; `None` when it is no path, or a relative one with
-/// no root.
 pub(crate) fn browse_input(query: &str, root: Option<&str>) -> Option<String> {
     let q = query.trim_start();
     if !is_path(q) {
@@ -52,7 +46,6 @@ fn normalized(path: &str) -> String {
     }
 }
 
-/// The query that lists folder `shown`, as written in a row.
 pub(crate) fn descend(shown: &str) -> String {
     if shown.ends_with('/') {
         shown.to_owned()

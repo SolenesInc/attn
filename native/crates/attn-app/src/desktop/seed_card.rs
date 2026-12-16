@@ -12,8 +12,6 @@ use crate::terminal::Subject;
 const WIDTH: f32 = 300.0;
 const EXCERPT_CHARS: usize = 260;
 
-/// The agent the card goes to: the seed's tender, or else the last session that tended it,
-/// while that session is open and is not the one whose terminal shows the card.
 fn agent<'a>(seed: &Seed, sessions: &'a [Session], host: Option<&str>) -> Option<&'a Session> {
     [
         seed.tender.as_ref().and_then(|t| t.session_id.as_deref()),
@@ -25,7 +23,6 @@ fn agent<'a>(seed: &Seed, sessions: &'a [Session], host: Option<&str>) -> Option
     .filter(|s| Some(s.id.as_str()) != host)
 }
 
-/// The card of the seed whose id a terminal or words show.
 pub(super) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     let Subject::Seed(id) = pop.marking()?.target() else {
         return None;

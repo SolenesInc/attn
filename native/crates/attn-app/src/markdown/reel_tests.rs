@@ -14,7 +14,6 @@ const BROWSER: [(u16, f64); 6] = [
     (250, 2.5),
 ];
 
-/// A small, seeded generator, so a failing case can be run again.
 struct Draw(u64);
 
 impl Draw {
@@ -30,8 +29,6 @@ impl Draw {
     }
 }
 
-/// A GIF of `frames` frames on a `width` x `height` canvas, each a random rectangle with a
-/// random way of leaving, some with their own palette and some with a transparent colour.
 fn clip(draw: &mut Draw, width: u16, height: u16, frames: usize) -> Vec<u8> {
     let palette: Vec<u8> = (0..16 * 3).map(|_| draw.below(256) as u8).collect();
     let mut bytes = Vec::new();
@@ -77,7 +74,6 @@ fn clip(draw: &mut Draw, width: u16, height: u16, frames: usize) -> Vec<u8> {
     bytes
 }
 
-/// Every frame of `bytes` as a browser composes it, through the `image` crate's decoder.
 fn composed(bytes: &[u8]) -> Vec<Vec<u8>> {
     use image::AnimationDecoder;
     image::codecs::gif::GifDecoder::new(std::io::Cursor::new(bytes))

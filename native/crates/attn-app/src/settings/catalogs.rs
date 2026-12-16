@@ -1,7 +1,3 @@
-//! Each harness's model catalog on each machine, discovered once per executable and kept while
-//! the daemon's tier overrides stay the same: the pages and the model picker share it. The home
-//! is the machine named by the empty host.
-
 use std::collections::HashMap;
 
 use attn_protocol::{
@@ -45,14 +41,12 @@ pub(crate) struct Entry {
 #[derive(Default)]
 pub(crate) struct Catalogs {
     entries: HashMap<(String, String, &'static str, bool), Entry>,
-    /// Rises each time the tier overrides change: every catalog is discovered again.
     generation: u64,
     overrides: Option<String>,
     profile: String,
     epoch: u64,
 }
 
-/// What the pages read of a harness's catalog.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Discovered<'a> {
     pub(crate) catalog: Option<&'a Catalog>,
@@ -79,8 +73,6 @@ fn kind_of(state: &State, harness: &str) -> &'static str {
     )
 }
 
-/// The catalog of `harness` in a session of `kind` on `host` as discovered now: the selected
-/// profile's, or the machine's own when `machine`, for a setting every profile shares.
 pub(crate) fn at<'a>(
     state: &'a State,
     host: &str,
@@ -108,9 +100,6 @@ pub(crate) fn at<'a>(
     }
 }
 
-/// Starts over when the daemon's tier overrides changed: every catalog is discovered again. Drops
-/// every catalog of the profile the app left, and what it still awaits for it, and asks the
-/// open page for the new profile's.
 pub(super) fn follow(state: &mut State) {
     let overrides = state.facts.settings.get(TIER_OVERRIDES).cloned();
     let profile = &state.facts.profiles.selected;
@@ -126,13 +115,10 @@ pub(super) fn follow(state: &mut State) {
     }
 }
 
-/// Discovers every catalog again.
 pub(super) fn rediscover(state: &mut State) {
     state.window.settings.catalogs.generation += 1;
 }
 
-/// Discovers the models of a new session of `harness` on the home unless its catalog for this
-/// executable is here or on its way; `refresh` asks the harness again. Whether it asked.
 pub(crate) fn discover(
     state: &mut State,
     machine: bool,
@@ -144,8 +130,6 @@ pub(crate) fn discover(
     discover_at(state, "", machine, harness, kind, refresh, tx)
 }
 
-/// As `discover`, for `harness` in a session of `kind` on `host`, from the machine's own catalog
-/// when `machine`.
 pub(crate) fn discover_at(
     state: &mut State,
     host: &str,
@@ -266,8 +250,6 @@ fn machine_catalog(answer: Answer) -> Result<Catalog, String> {
     })
 }
 
-/// Whether discovery of `harness` has run in this process, so a picker opened over it follows a
-/// new executable.
 pub(crate) fn asked(state: &State, machine: bool, harness: &str) -> bool {
     state.window.settings.catalogs.entries.contains_key(&(
         String::new(),

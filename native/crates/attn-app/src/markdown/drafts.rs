@@ -1,7 +1,3 @@
-//! The drafts of marks the daemon keeps for the documents the window's tiles show: read when a
-//! document arrives and again when the daemon says it changed, saved a pause after each change
-//! as only what changed here, and sent to a session or a seed.
-
 use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
@@ -27,8 +23,6 @@ const SAVE_PAUSE: f64 = 0.5;
 const READ_RETRY: f64 = 2.0;
 const SAVE_RETRY: f64 = 5.0;
 
-/// The document a draft belongs to, as the daemon names it: a markdown file, on the outpost
-/// `host` names or on this machine, or a seed's body.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Source {
     File { path: String, host: Option<String> },
@@ -36,7 +30,6 @@ pub(crate) enum Source {
 }
 
 impl Source {
-    /// The document's address.
     pub(crate) fn uri(&self) -> String {
         match self {
             Source::File { path, host: None } => format!("attn://file/{}", encode(path)),
@@ -48,7 +41,6 @@ impl Source {
         }
     }
 
-    /// The source's kind, path, host and seed as the draft commands name them.
     fn fields(&self) -> (String, Option<String>, Option<String>, Option<String>) {
         match self {
             Source::File { path, host } => ("file".into(), Some(path.clone()), host.clone(), None),
@@ -57,7 +49,6 @@ impl Source {
     }
 }
 
-/// `encodeURIComponent`.
 fn encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
@@ -70,56 +61,42 @@ fn encode(s: &str) -> String {
     out
 }
 
-/// Where a send goes: to a session, or as a note on a seed.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum To {
     Session(String),
     Seed(String),
 }
 
-/// How the last send went.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Sent {
     Sending,
-    /// Went to a session (or, `noted`, onto a seed); `kept` marks were made meanwhile and stayed.
     Done {
         noted: bool,
         kept: usize,
         until: f64,
     },
-    /// Went, but the daemon has something to say about it.
     Warning(String),
-    /// The session waits on an approval; nothing was typed.
     Skipped,
     Failed(String),
 }
 
-/// One document's draft.
 pub(crate) struct Draft {
     pub(crate) source: Source,
     pub(crate) marks: Vec<MarkdownAnnotation>,
     pub(crate) revision: u64,
-    /// The marks as the daemon last answered with them.
     synced: Vec<MarkdownAnnotation>,
     generation: i64,
-    /// The daemon answered a read, so saves may go.
     pub(crate) hydrated: bool,
     reading: bool,
     saving: bool,
-    /// When a read or a save is due.
     read_due: Option<f64>,
     save_due: Option<f64>,
-    /// Marks whose passage this document no longer has.
     pub(crate) orphans: Vec<String>,
-    /// The document as the tiles last showed it, by its contents' revision.
     pub(crate) passages: Option<(u64, Rc<Passages>)>,
-    /// Where each placed mark draws.
     pub(crate) painted: Vec<Painted>,
-    /// The marks changed since they were placed.
     unplaced: bool,
 }
 
-/// A mark's passage in the source the reader draws.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Painted {
     pub(crate) id: String,
@@ -127,17 +104,13 @@ pub(crate) struct Painted {
     pub(crate) source: Vec<Range<usize>>,
 }
 
-/// The drafts of every document a tile shows.
 #[derive(Default)]
 pub struct Drafts {
     drafts: HashMap<String, Draft>,
-    /// Moves with every change to a draft, so views that show them build again.
     pub(crate) revision: u64,
     seed_tiles: SeedTiles,
 }
 
-/// The seeds the desktops' tiles show, read again only when the desktops change, so a frame
-/// costs the same however many desktops the window does not show.
 #[derive(Default)]
 struct SeedTiles {
     of: Arc<Vec<Desktop>>,
@@ -172,7 +145,6 @@ impl Drafts {
         self.drafts.get_mut(uri)
     }
 
-    /// Drops mark `id` from whichever draft holds it. True when one did.
     pub(crate) fn remove(&mut self, id: &str, now: f64) -> bool {
         for draft in self.drafts.values_mut() {
             let before = draft.marks.len();
@@ -207,8 +179,6 @@ impl Draft {
         }
     }
 
-    /// Takes the daemon's draft at `generation`, keeping what changed here on top. An older
-    /// answer than one already taken changes nothing. True when changes here still need saving.
     fn adopt(&mut self, annotations: Vec<MarkdownAnnotation>, generation: i64) -> bool {
         if generation < self.generation {
             return false;
@@ -223,15 +193,12 @@ impl Draft {
         !upserts.is_empty() || !removed.is_empty()
     }
 
-    /// Something here changed: the draft is saved once changes pause.
     pub(crate) fn changed(&mut self, now: f64) {
         self.unplaced = true;
         self.revision += 1;
         self.save_due = Some(now + SAVE_PAUSE);
     }
 
-    /// Finds each mark's passage in the document: where it was, where its words moved to
-    /// (which is saved), or nowhere.
     fn place(&mut self, now: f64) {
         let Some((_, passages)) = self.passages.clone() else {
             return;
@@ -267,8 +234,6 @@ impl Draft {
     }
 }
 
-/// Starts a draft for each document a tile shows, forgets those no tile shows, reads each that
-/// is due and saves each whose changes paused. True when a draft changed.
 pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     if state.facts.connection != Connection::Connected {
         return false;
@@ -352,15 +317,12 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     changed
 }
 
-/// A document a tile shows: its text while it reads, which changes with `revision`, and the
-/// generation of its draft the daemon last named.
 struct Shown<'a> {
     text: Option<&'a str>,
     revision: u64,
     generation: Option<i64>,
 }
 
-/// The documents the window's tiles show, markdown files and seeds, by their sources.
 fn shown<'a>(
     facts: &'a Facts,
     garden: &'a crate::garden::Garden,
@@ -469,8 +431,6 @@ fn fetch(
     );
 }
 
-/// Saves what changed here in document `uri`'s draft; `now` even while a save is under way,
-/// which only writes again what that one writes.
 fn save(state: &mut State, uri: &str, now: bool, tx: &mut Tx) {
     let Some(draft) = state
         .drafts
@@ -524,13 +484,10 @@ fn save(state: &mut State, uri: &str, now: bool, tx: &mut Tx) {
     );
 }
 
-/// Saves what changed here in document `uri`'s draft at once.
 pub(crate) fn save_now(state: &mut State, uri: &str, tx: &mut Tx) {
     save(state, uri, true, tx);
 }
 
-/// What a review document's send carries beyond the plain one: the marks to send alone, as a
-/// question goes at once; the verdict, as the review goes; and its marks whose lines moved.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Review {
     pub(crate) only_ids: Option<Vec<String>>,
@@ -538,8 +495,6 @@ pub(crate) struct Review {
     pub(crate) moved: Vec<String>,
 }
 
-/// Puts `mark` in the draft of `source` (hydrating first if needed) and saves it without
-/// sending, telling `done` whether the draft could be read.
 pub(crate) fn add_mark<F>(
     state: &mut State,
     source: Source,
@@ -594,8 +549,6 @@ pub(crate) fn add_mark<F>(
     );
 }
 
-/// Sends document `uri`'s draft where `to` says, with what `review` adds, telling `done` how
-/// it went.
 pub(crate) fn submit_review(
     state: &mut State,
     uri: &str,

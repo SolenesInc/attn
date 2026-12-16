@@ -1,5 +1,3 @@
-//! A document's YAML front matter: a card of its top-level `key: value` lines, lists as tags.
-
 use attn_ui::Tokens;
 use attn_ui::blocks::{Facts, Inline, Surface};
 use attn_ui::system::{Tone, tag};
@@ -11,9 +9,6 @@ pub(crate) enum Value {
     List(Vec<String>),
 }
 
-/// The top-level `key: value` lines of `yaml`. A value in `[a, b]` or followed by indented
-/// `- item` lines is a list; quotes around a value or an item go; nested objects, comments
-/// and blank lines are left out.
 pub(crate) fn entries(yaml: &str) -> Vec<(String, Value)> {
     let mut entries = Vec::new();
     let mut pending: Option<(String, Vec<String>)> = None;
@@ -53,7 +48,6 @@ pub(crate) fn entries(yaml: &str) -> Vec<(String, Value)> {
     entries
 }
 
-/// `  - item` as `item`: an indented dash and space, then the item.
 fn dash_item(line: &str) -> Option<&str> {
     let rest = line.trim_start();
     if rest.len() == line.len() {
@@ -64,7 +58,6 @@ fn dash_item(line: &str) -> Option<&str> {
     (after.len() < item.len()).then(|| after.trim())
 }
 
-/// `key: value` at the start of a line, its key letters, digits, `_` and `-`.
 fn keyed(line: &str) -> Option<(&str, &str)> {
     let (key, value) = line.split_once(':')?;
     let key = key.trim_end();
@@ -101,12 +94,10 @@ fn unquoted(value: &str) -> &str {
         .unwrap_or(value)
 }
 
-/// The card `yaml` shows as; nothing for front matter with no top-level keys.
 pub(crate) fn card(yaml: &str, t: &Tokens) -> El {
     card_keyed(yaml, "front-matter", t)
 }
 
-/// The card `yaml` shows as, keyed under `key` so multiple editor surfaces never share keys.
 pub(crate) fn card_keyed(yaml: &str, key: &str, t: &Tokens) -> El {
     let entries = entries(yaml);
     if entries.is_empty() {

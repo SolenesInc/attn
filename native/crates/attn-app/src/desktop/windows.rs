@@ -1,6 +1,3 @@
-//! Tiles in windows of their own: a popped-out tile leaves its desktop's columns for a window
-//! where the daemon's `window` frame says.
-
 use std::sync::{Arc, Mutex};
 
 use attn_protocol::{DesktopBringBackLeafMessage, DesktopPopOutLeafMessage, TileWindowFrame};
@@ -16,7 +13,6 @@ use crate::{State, Update, UpdateIf};
 const MIN_WIDTH: f64 = 320.0;
 const MIN_HEIGHT: f64 = 200.0;
 
-/// Pops the current desktop's active tile out, or brings it back when it is out.
 pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     let Some((desktop, leaf)) = state.window.acting(&state.facts) else {
         return;
@@ -33,7 +29,6 @@ pub(crate) fn toggle_leaf(state: &mut State, desktop: &str, leaf: &str, tx: &mut
     }
 }
 
-/// Whether `leaf` is a tile of `desktop`, which can show in a window of its own.
 pub(crate) fn pops_out(state: &State, desktop: &str, leaf: &str) -> bool {
     state
         .facts
@@ -56,7 +51,6 @@ pub(crate) fn is_popped(state: &State, desktop: &str, leaf: &str) -> bool {
         .is_some_and(|tree| tree.popped().iter().any(|l| l.id == leaf))
 }
 
-/// Asks the daemon to pop `leaf` out into a window over where the tile shows now.
 fn pop_out(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) {
     let Some(&[x, y, w, h]) = state.window.desk.rects.get(&format!("tile.{leaf}")) else {
         return;
@@ -98,35 +92,22 @@ pub(crate) fn bring_back(state: &mut State, desktop: &str, leaf: &str, tx: &mut 
     );
 }
 
-/// Hands a window a change to run on its own state, as `bind`'s `deliver` does.
 pub type Deliver = Arc<dyn Fn(Update) + Send + Sync>;
 
-/// A window's content frame on the desktop, in points.
 pub type Placement = Box<dyn Fn() -> Option<Frame> + Send>;
 
-/// Opens the windows popped-out tiles show in: native windows in the app, windows the test
-/// world drives in a wire test. `open` binds the window to the store, then runs `setup` in it.
 pub trait Opener: Send + Sync {
     fn open(&self, key: &str, frame: &Frame, setup: Setup) -> Box<dyn Opened>;
 }
 
-/// A window the pool opened.
 pub trait Opened {
-    /// Moves the window to `frame` and shows it, leaving the keyboard where it is.
     fn place(&self, frame: &Frame);
-    /// Moves the window to `frame` and shows it in front of the app's other windows with the
-    /// app's keyboard, as a newly opened window takes them, leaving the app's activation alone.
     fn pop_out(&self, frame: &Frame);
     fn focus(&self);
     fn hide(&self);
-    /// Runs `update` on the window's state, which draws only when `update` says it changed.
     fn update(&self, update: UpdateIf);
 }
 
-/// What a tile window needs before it shows its leaf: which leaf, its way to the main
-/// window, the main window's terminal events, whose share for this window
-/// `TerminalInbox::for_window` takes, and the app's input trace and held input, which the window
-/// adds to.
 pub struct Setup {
     pub key: String,
     pub desktop: String,
@@ -138,8 +119,6 @@ pub struct Setup {
 }
 
 impl Setup {
-    /// The change that makes a freshly bound window this tile window; `placement` reads where
-    /// the window is.
     pub fn into_update(self, placement: Placement) -> Update {
         let Setup {
             key,
@@ -169,7 +148,6 @@ impl Setup {
     }
 }
 
-/// What makes a window a tile window: the leaf it shows, and the main window that owns it.
 pub struct TileWindow {
     key: String,
     pub(crate) desktop: String,
@@ -186,7 +164,6 @@ impl TileWindow {
     }
 }
 
-/// The leaf a tile window shows, by desktop and leaf id; none once it gave its leaf back.
 pub fn tile_window_leaf(state: &State) -> Option<(String, String)> {
     let tile = state.window.tile.as_ref().filter(|t| !t.leaf.is_empty())?;
     Some((tile.desktop.clone(), tile.leaf.clone()))
@@ -199,26 +176,20 @@ fn changes(update: Update) -> UpdateIf {
     })
 }
 
-/// The main window's tile windows: each holds a popped-out leaf, or waits hidden to be reused.
 #[derive(Default)]
 pub struct Pool {
     pub opener: Option<Arc<dyn Opener>>,
-    /// Hands a tile window's changes to the main window.
     pub main: Option<Deliver>,
-    /// The person closed the main window while a tile window showed, so it hid; it shows again
-    /// once no tile window does.
     pub main_hidden: bool,
     windows: Vec<Pooled>,
     opened: usize,
 }
 
 impl Pool {
-    /// A tile window is on the desktop, holding a popped-out leaf.
     pub(crate) fn shows_a_window(&self) -> bool {
         self.windows.iter().any(|w| w.held.is_some() && !w.closed)
     }
 
-    /// Runs `update` in the tile window that holds `leaf` of `desktop`; false when none does.
     pub(crate) fn to_window(&self, desktop: &str, leaf: &str, update: Update) -> bool {
         let Some(pooled) = self.window_for(desktop, leaf) else {
             return false;
@@ -244,8 +215,6 @@ impl Pool {
         })
     }
 
-    /// Hands each tile window, shown or hidden, the replies the main window heard and did not
-    /// wait for, so a tile window's requests are answered, its saves among them.
     pub(crate) fn hand(&self, replies: Vec<attn_client::Reply>) {
         if replies.is_empty() {
             return;
@@ -274,8 +243,6 @@ struct Pooled {
     key: String,
     held: Option<Held>,
     window: Box<dyn Opened>,
-    /// The person closed the window, which hid it; it holds its leaf until the daemon brings
-    /// it back, and is then used again.
     closed: bool,
 }
 
@@ -286,10 +253,6 @@ struct Held {
     frame: Frame,
 }
 
-/// Keeps a window on each popped-out leaf of the profile's desktops, where the daemon says
-/// it is, while the main window shows the desktops and the leaf's terminal can be used: while
-/// the home is away, only those that run on this machine. Hides the windows of leaves that came
-/// back to use them again, and shows the main window it hid once no tile window shows.
 pub(crate) fn follow(state: &mut State) {
     if state.window.tile.is_some() {
         return;
@@ -415,7 +378,6 @@ pub(crate) fn follow(state: &mut State) {
     }
 }
 
-/// The tile window `key` closed, which hid it: it waits for the daemon to bring its leaf back.
 fn forget(state: &mut State, key: &str) {
     state.audio.remove_tile_focus(key);
     let pool = &mut state.window.desk.windows;
@@ -425,7 +387,6 @@ fn forget(state: &mut State, key: &str) {
     follow(state);
 }
 
-/// Runs `update` in the main window, when this is a tile window.
 pub(crate) fn to_main(state: &State, update: Update) -> bool {
     let Some(tile) = &state.window.tile else {
         return false;
@@ -434,9 +395,6 @@ pub(crate) fn to_main(state: &State, update: Update) -> bool {
     true
 }
 
-/// Runs `action`, pressed in a tile window, in the main window: the tile's own actions act on
-/// it, the row's do nothing, and the rest run as if pressed in the main window, which comes to
-/// the front when one ran.
 pub(crate) fn forward(state: &mut State, action: Action) -> bool {
     let Some(tile) = &state.window.tile else {
         return false;
@@ -448,7 +406,6 @@ pub(crate) fn forward(state: &mut State, action: Action) -> bool {
     true
 }
 
-/// Runs `action` in the main window for the popped-out `leaf` of `desktop`.
 pub(crate) fn run_from(state: &mut State, desktop: &str, leaf: &str, action: Action, tx: &mut Tx) {
     use Action::*;
     match action {
@@ -492,7 +449,6 @@ pub(crate) fn run_from(state: &mut State, desktop: &str, leaf: &str, action: Act
     }
 }
 
-/// The tile window's content: its leaf, with its header, filling the window.
 pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
     cx.controls_keep_focus();
     cx.focus_leaves_with_its_control();
@@ -542,7 +498,6 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
         .children(crate::notebook::refine_menus(state, &t))
 }
 
-/// Names the tile window after its leaf, as the leaf's header does.
 pub(crate) fn follow_title(state: &mut State, tx: &mut Tx) {
     let Some(tile) = &state.window.tile else {
         return;
@@ -576,8 +531,6 @@ pub(crate) fn follow_title(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The tile window gained or lost focus: notifies the main window's focus gate, and if it
-/// blurred after being moved or resized, sends its new frame to the daemon.
 pub(crate) fn on_focus(state: &mut State, focused: bool, _: &mut Tx) {
     if !focused {
         report_frame(state);
@@ -621,7 +574,6 @@ fn report_frame(state: &State) {
     });
 }
 
-/// The app quits: the tile stays out for the next launch.
 pub fn on_quit(state: &mut State, _: &mut Tx) {
     report_frame(state);
     if let Some(tile) = &mut state.window.tile {
@@ -629,8 +581,6 @@ pub fn on_quit(state: &mut State, _: &mut Tx) {
     }
 }
 
-/// The person closed the tile window: its tile comes back to its desktop, and the window
-/// hides with its state, as bringing the tile back hides it, so an edit it holds still saves.
 pub fn on_close(state: &mut State, _: &mut Tx) {
     let Some(tile) = &state.window.tile else {
         return;
@@ -645,8 +595,6 @@ pub fn on_close(state: &mut State, _: &mut Tx) {
     }));
 }
 
-/// Brings a closed tile window's tile back to its desktop; when the daemon cannot, as while the
-/// home is away, the window shows again, so the tile is not lost from both.
 fn bring_back_or_reopen(state: &mut State, desktop: &str, leaf: &str, key: &str, tx: &mut Tx) {
     let (desktop_id, leaf_id, key) = (desktop.to_owned(), leaf.to_owned(), key.to_owned());
     state.ask(

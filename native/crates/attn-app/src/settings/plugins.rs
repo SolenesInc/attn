@@ -1,7 +1,3 @@
-//! Settings → Plugins: install a plugin from a folder or a Git repository; reload a linked one,
-//! update one installed from a recorded source, remove one, and set each one's provider priority. The list is read when the dialog opens and after each change,
-//! and follows every list the daemon pushes.
-
 use std::collections::BTreeMap;
 
 use attn_client::{LIST_PLUGINS, plugin_action};
@@ -39,26 +35,17 @@ const PRIORITY_SUFFIX: &str = ".priority";
 #[derive(Default)]
 pub(crate) struct Plugins {
     source: TextEdit,
-    /// Each plugin's priority as typed, seeded from each list the page reads.
     priorities: BTreeMap<String, TextEdit>,
     loading: bool,
     refused: Option<Refused>,
-    /// What is mid-flight: an install, or the plugin a reload, update, removal or priority
-    /// change is for.
     busy: Option<String>,
-    /// The change that finishes once the list it read again lands, and whose priority it set.
     finishing: Option<Option<String>>,
-    /// Each plugin whose priority just saved, and until when its Saved mark shows.
     saved: BTreeMap<String, f64>,
 }
 
-/// What the daemon or the page refused, and where the person sees why.
 enum Refused {
-    /// Above the list: reading it, or an install.
     Page(String),
-    /// Under the plugin's row, beside the Reload, Update or Remove the person pressed.
     Row { plugin: String, why: String },
-    /// Under the plugin's priority field.
     Priority { plugin: String, why: String },
 }
 
@@ -66,7 +53,6 @@ fn panel(state: &mut State) -> &mut Plugins {
     &mut state.window.settings.plugins
 }
 
-/// Clears the source and reads the list.
 pub(super) fn open(state: &mut State, tx: &mut Tx) {
     panel(state).source = TextEdit::default();
     refresh(state, tx);
@@ -121,8 +107,6 @@ fn listed(state: &mut State, answer: Answer, tx: &mut Tx) {
     }
 }
 
-/// Sends a plugin command for `busy`; once the daemon did it, reads the list again and
-/// finishes when that lands. A refusal shows above the list.
 fn run<M: serde::Serialize>(
     state: &mut State,
     busy: String,
@@ -185,8 +169,6 @@ fn install(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// Lands a refusal the person's install, row action or priority caused, shown to them while they
-/// are still where they acted.
 fn refuse(state: &mut State, refused: Refused, cause: Cause, tx: &mut Tx) {
     let shown = match &refused {
         Refused::Page(_) => "settings.plugins.error".to_owned(),
@@ -263,7 +245,6 @@ fn set_enabled(state: &mut State, name: &str, enabled: bool, tx: &mut Tx) {
     );
 }
 
-/// A priority as JavaScript's `Number` reads the typed text, so an empty field is 0.
 fn parse_priority(raw: &str) -> Option<i64> {
     if raw.is_empty() {
         return Some(0);
@@ -320,7 +301,6 @@ fn commit_priority(state: &mut State, name: &str, cause: Cause, tx: &mut Tx) {
     );
 }
 
-/// Puts the folder chosen for a plugin's source in its field.
 pub(crate) fn source_chosen(state: &mut State, folder: String) {
     panel(state).source = TextEdit::new(folder);
 }
@@ -329,7 +309,6 @@ fn priority_key(name: &str) -> String {
     format!("{PRIORITY_PREFIX}{name}{PRIORITY_SUFFIX}")
 }
 
-/// Before each frame: lets Saved marks go; whether one went.
 pub(super) fn poll(state: &mut State, now: f64) -> bool {
     let plugins = panel(state);
     let marks = plugins.saved.len();
@@ -337,7 +316,6 @@ pub(super) fn poll(state: &mut State, now: f64) -> bool {
     plugins.saved.len() != marks
 }
 
-/// The state a plugin's runtime is in, in words.
 fn runtime(plugin: &PluginInfo) -> &str {
     if !plugin.runtime_state.is_empty() {
         return &plugin.runtime_state;
@@ -367,7 +345,6 @@ fn health_tone(health: &str) -> Tone {
     }
 }
 
-/// A plugin's row, and what is under it: what went wrong, where it lives and its priority.
 fn card(state: &State, plugin: &PluginInfo, t: &Tokens) -> (ListRow, Vec<Block>) {
     let plugins = &state.window.settings.plugins;
     let name = plugin.name.clone();
@@ -621,7 +598,6 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     page
 }
 
-/// Whether any plugin has a problem, and how many of them run.
 pub(super) fn pills(state: &State, t: &Tokens) -> Vec<El> {
     let listed = &state.facts.plugins;
     let problems = listed.issues.len()

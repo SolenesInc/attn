@@ -1,5 +1,3 @@
-//! The Analytics page: its stats, the machine settings, the list and what the selected row holds.
-
 use attn_protocol::{GetAnalyticsStatusResultMessage, Seed, Vent};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
@@ -83,7 +81,6 @@ pub(in crate::settings) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     vec![group.build(t)]
 }
 
-/// The last action's outcome over the dialog, with Undo when it can be taken back.
 pub(in crate::settings) fn toast(state: &State, t: &Tokens) -> Option<El> {
     if state.window.settings.section != crate::settings::Section::Analytics {
         return None;
@@ -105,7 +102,6 @@ pub(in crate::settings) fn toast(state: &State, t: &Tokens) -> Option<El> {
     Some(ToastRegion::new().toast(toast.build(k)).build(k))
 }
 
-/// Sharing, the vents, what is kept here and the outposts, as tiles.
 fn stats(
     state: &State,
     page: &Analytics,
@@ -156,7 +152,6 @@ fn stats(
     facts.after(toggle).build(t)
 }
 
-/// The button that opens the machine settings and closes them again.
 fn machine_toggle(page: &Analytics, t: &Tokens) -> El {
     let word = if page.machine {
         "Done"
@@ -234,7 +229,6 @@ fn shortcut_tip(label: &str, key: &str) -> String {
     format!("{label}  {}", key.to_uppercase())
 }
 
-/// The lists to show, as tabs: Vents, All records and each kind of record.
 fn views(state: &State, view: usize, t: &Tokens) -> Block {
     let fresh = state
         .facts
@@ -280,7 +274,6 @@ fn views(state: &State, view: usize, t: &Tokens) -> Block {
     )
 }
 
-/// The rows of the shown list; the vents fall under New and Done.
 fn rows(state: &State, page: &Analytics, items: &[Item], index: usize, t: &Tokens) -> Block {
     let name = VIEWS[page.view].1;
     let row = |i: usize, item: &Item| {
@@ -378,7 +371,6 @@ fn rows(state: &State, page: &Analytics, items: &[Item], index: usize, t: &Token
         .build(t)
 }
 
-/// What the record list holds and the buttons that read more of it.
 fn footer(page: &Analytics, items: &[Item], t: &Tokens) -> Vec<Block> {
     let records = page.records.as_ref();
     let loading = records.is_none_or(|r| r.loading);
@@ -423,7 +415,6 @@ fn footer(page: &Analytics, items: &[Item], t: &Tokens) -> Vec<Block> {
     summary.into_iter().chain([actions.build()]).collect()
 }
 
-/// What the selected row holds, in the column beside the list.
 fn selected(
     state: &State,
     page: &Analytics,
@@ -453,7 +444,6 @@ fn selected(
     .in_page(t)
 }
 
-/// A fact of the selected row: its label, and its value keyed `key` as the value alone.
 fn fact(facts: Facts, key: &str, label: &'static str, value: String, t: &Tokens) -> Facts {
     let key = format!("settings.analytics.{key}");
     facts.item(
@@ -735,8 +725,6 @@ fn vent_where(vent: &Vent, sharing: bool, t: &Tokens) -> El {
         }))
 }
 
-/// A machine setting: its title, what it says keyed `{key}.copy` (in the warning ink when it
-/// warns), and its control.
 fn machine_row(
     key: &str,
     title: &'static str,

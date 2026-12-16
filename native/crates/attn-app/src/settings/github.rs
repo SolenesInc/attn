@@ -1,5 +1,3 @@
-//! Settings → GitHub hosts: the hosts attn found authenticated, or why it does not look.
-
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Notice, Prose, Section, Stack};
 use attn_ui::system::{Type, words};

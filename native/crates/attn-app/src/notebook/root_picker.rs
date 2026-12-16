@@ -1,7 +1,3 @@
-//! An editor tile's "Editor root" picker in its header: the notebook, the folder of the agent
-//! the window acts on, the tile's own folder, or one the user browses to. A switch saves the
-//! open edit first and stays put when that save conflicts or fails.
-
 use attn_ui::Tokens;
 use rune::{El, Tx};
 use rune_kit::{Select, SelectAppearance};
@@ -23,10 +19,8 @@ fn select_key(tile: &str) -> String {
     format!("notebook.tile.{tile}.root")
 }
 
-/// The tile a window acts on, with its desktop.
 type Acting<'a> = (&'a Desktop, &'a str);
 
-/// The options the picker offers for a tile on `root`, with the folder each one roots it at.
 fn options(
     facts: &Facts,
     acting: Option<Acting>,
@@ -52,7 +46,6 @@ fn options(
     options
 }
 
-/// The folder of the local agent of the leaf the window acts on.
 fn desktop_folder(facts: &Facts, (desktop, leaf): Acting) -> Option<String> {
     let session = crate::desktop::session_of_leaf(desktop, leaf)?;
     let session = facts.sessions.iter().find(|s| s.id == session)?;
@@ -125,7 +118,6 @@ fn select(
         })
 }
 
-/// The picker as the tile header shows it.
 pub(crate) fn trigger(
     facts: &Facts,
     notebook: &Notebook,
@@ -138,7 +130,6 @@ pub(crate) fn trigger(
     select(facts, notebook, Some(acting), tile, params).build(attn_ui::kit(t), &mut unused)
 }
 
-/// The picker's open list, over the window.
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let Some(tile) = state.notebook.root_picker.as_deref() else {
         return;
@@ -153,7 +144,6 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     select(&state.facts, &state.notebook, acting, tile, &params).build(attn_ui::kit(t), layers);
 }
 
-/// Points the tile at `root` once its edit is saved, dropping the open file.
 pub(crate) fn switch(state: &mut State, tile: &str, root: Option<String>, tx: &mut Tx) {
     let tile = tile.to_owned();
     let id = SurfaceId::Tile(tile.clone());

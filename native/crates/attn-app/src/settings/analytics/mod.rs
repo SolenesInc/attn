@@ -1,8 +1,3 @@
-//! Settings → Analytics: what this machine records and what its agents vented, with the machine's
-//! sharing switches. The page reads the daemon's status when it shows and a record list only
-//! when one is picked, and works from the keyboard: j and k move, [ and ] switch lists, and a
-//! vent's own keys act on it, each change undoable with u.
-
 mod items;
 mod view;
 
@@ -32,7 +27,6 @@ pub(super) const SHARING: &str = "analytics.sharing_enabled";
 pub(super) const SEND_VENTS: &str = "analytics.share_vents";
 pub(super) const TOOL_VENTS: &str = "analytics.tool_vents";
 
-/// The page's place and what it read. Showing the page starts it afresh.
 #[derive(Default)]
 pub(crate) struct Analytics {
     view: usize,
@@ -44,7 +38,6 @@ pub(crate) struct Analytics {
     records: Option<Records>,
     said: Option<Said>,
     confirm: Option<Confirm>,
-    /// Rises with each read, so only the newest status read and records read land.
     reads: u64,
     status_read: u64,
     records_read: u64,
@@ -57,7 +50,6 @@ struct Records {
     error: Option<String>,
 }
 
-/// What the last action did, and how to take it back.
 struct Said {
     title: String,
     detail: Option<String>,
@@ -99,7 +91,6 @@ fn page_of(state: &mut State) -> &mut Analytics {
     &mut state.window.settings.analytics
 }
 
-/// Starts the page afresh and reads the status when the page has just come into view.
 pub(super) fn arrive(state: &mut State, tx: &mut Tx) {
     if !shown(state) {
         return;
@@ -140,7 +131,6 @@ fn read_status(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// Reads the shown record list's first page, or its next page after what it holds.
 fn read_records(state: &mut State, older: bool, tx: &mut Tx) {
     let page = page_of(state);
     if page.view == VENTS {
@@ -227,7 +217,6 @@ fn toggle_machine(state: &mut State) {
     page.machine = !page.machine;
 }
 
-/// The rows the shown list holds, in order.
 fn listed(state: &State) -> Vec<Item<'_>> {
     let page = &state.window.settings.analytics;
     if page.view == VENTS {
@@ -238,7 +227,6 @@ fn listed(state: &State) -> Vec<Item<'_>> {
     }
 }
 
-/// The selected row's place: the selected key's, or the first row when it is gone.
 fn current(items: &[Item], selected: Option<&str>) -> usize {
     selected
         .and_then(|key| items.iter().position(|item| item.key() == key))
@@ -273,7 +261,6 @@ fn step(state: &mut State, by: isize, tx: &mut Tx) {
     reveal(state, tx);
 }
 
-/// Opens the burst under the cursor into its records, and selects its first.
 fn expand_burst(state: &mut State, key: String, first: i64, tx: &mut Tx) {
     let page = page_of(state);
     page.open_bursts.insert(key);
@@ -281,9 +268,6 @@ fn expand_burst(state: &mut State, key: String, first: i64, tx: &mut Tx) {
     reveal(state, tx);
 }
 
-/// Picks a row. A key that reaches a row only chooses it: the list's selection follows its
-/// focus, so the arrows, Home, End and the page keys press the row they reach. A click on the
-/// chosen burst opens it, as Return does.
 fn pick(state: &mut State, key: String, tx: &mut Tx) {
     let burst = (!tx.by_keys())
         .then(|| {
@@ -328,7 +312,6 @@ fn quoted(vent: &Vent) -> String {
     format!("“{}”", vent.context.session_label)
 }
 
-/// Sends a vent command, then runs `done` once the daemon did it, or says why it did not.
 fn command<M: serde::Serialize>(
     state: &mut State,
     build: impl FnOnce(String) -> M,
@@ -372,7 +355,6 @@ fn set_kind(vent: String, kind: String) -> impl FnOnce(String) -> SetVentKindMes
     }
 }
 
-/// The next new vent after the selected one, else this vent, so dismissing moves on.
 fn move_on(state: &mut State, vent: &Vent) {
     let next = {
         let items = listed(state);
@@ -493,7 +475,6 @@ fn undone(state: &mut State, _: attn_client::Reply, _: &mut Tx) {
     say(state, "Undone.", None, None);
 }
 
-/// Takes back the last vent change, when it can be.
 fn undo(state: &mut State, tx: &mut Tx) -> bool {
     let Some(undo) = page_of(state).said.take().and_then(|said| said.undo) else {
         return false;
@@ -553,7 +534,6 @@ fn is_live(state: &State, vent: &Vent) -> bool {
     state.facts.sessions.iter().any(|s| s.id == vent.session_id)
 }
 
-/// Runs a vent's key on it: true when the key is one the vent takes now.
 fn act(state: &mut State, key: &str, vent: &Vent, tx: &mut Tx) -> bool {
     let withdrawn = vent.withdrawn_at.is_some();
     match key {
@@ -575,7 +555,6 @@ fn act(state: &mut State, key: &str, vent: &Vent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The selected vent, when the selected row is one.
 fn selected_vent(state: &State) -> Option<Vent> {
     let items = listed(state);
     let index = current(&items, state.window.settings.analytics.selected.as_deref());
@@ -627,7 +606,6 @@ fn enter(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// The page's keys, while the focus is on the page or a control in it.
 fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;
@@ -652,7 +630,6 @@ fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// Saves a machine switch and reads the status again.
 fn set(state: &mut State, key: &str, on: bool, tx: &mut Tx) {
     autosave::apply(state, key, if on { "true" } else { "false" }, tx);
     read_status(state, tx);

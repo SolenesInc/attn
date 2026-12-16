@@ -1,10 +1,3 @@
-//! Where a document's links go, and which of them the reader may follow: a fragment scrolls the
-//! document, a web or mail link opens in its handler, a local file opens with the system's
-//! opener when its kind is safe, and a file on another machine opens in a tile when it is markdown,
-//! as does a markdown file the daemon placed on a machine, this app's included. While Asks is
-//! open, a markdown file opens in the panel beside the question instead of a tile. An artifact
-//! opens as a web link does, from the app's daemon.
-
 use std::path::Path;
 
 use attn_protocol::{OpenMarkdownMessage, SeedFileTargetMessage, SeedFileTargetResultMessage};
@@ -20,18 +13,12 @@ pub(crate) enum Target {
     Fragment(String),
     External(String),
     Local(String),
-    /// An artifact, `attn://artifact/<id>`, in the state its link names.
-    Artifact {
-        id: String,
-        state: Option<String>,
-    },
+    Artifact { id: String, state: Option<String> },
 }
 
 const SAFE_DOCUMENTS: [&str; 6] = ["md", "markdown", "pdf", "rst", "text", "txt"];
 const SAFE_IMAGES: [&str; 8] = ["bmp", "gif", "jpeg", "jpg", "png", "tif", "tiff", "webp"];
 
-/// What `href` in the document at `document` points at; `None` for a link the reader shows as
-/// text: an unknown scheme, a link to another host, or a relative link with no document.
 pub(crate) fn resolve(document: &str, href: &str) -> Option<Target> {
     resolve_with_root(document, None, href)
 }
@@ -74,8 +61,6 @@ pub(crate) fn resolve_with_root(
     Some(Target::Local(normalized(&joined)))
 }
 
-/// Whether the system's opener may open the local file at `path`: a document or an image, never
-/// something it would run.
 pub(crate) fn is_safe_local(path: &str) -> bool {
     extension(path)
         .is_some_and(|e| SAFE_DOCUMENTS.contains(&e.as_str()) || SAFE_IMAGES.contains(&e.as_str()))
@@ -89,14 +74,11 @@ pub(crate) fn is_markdown(path: &str) -> bool {
     extension(path).is_some_and(|e| e == "md" || e == "markdown")
 }
 
-/// What the pointer's tooltip says of a link, and whether the reader follows it.
 pub(crate) struct Verdict {
     pub(crate) help: Option<String>,
     pub(crate) follows: bool,
 }
 
-/// How the reader treats `target` in a document on the machine named `away`, or on this app's
-/// machine when `None`.
 pub(crate) fn verdict(target: Option<&Target>, away: Option<&str>) -> Verdict {
     let follows = |help: Option<String>| Verdict {
         help,
@@ -122,8 +104,6 @@ pub(crate) fn verdict(target: Option<&Target>, away: Option<&str>) -> Verdict {
     }
 }
 
-/// The document a link belongs to: its file, the session its tile was opened for, the machine
-/// it is on when that is not this app's, and the scroll view whose headings a fragment names.
 #[derive(Clone)]
 pub(crate) struct Document {
     pub(crate) path: String,
@@ -131,32 +111,22 @@ pub(crate) struct Document {
     pub(crate) away: Option<Away>,
     pub(crate) view: String,
     pub(crate) opens_seed: Option<fn(&mut State, &str, &mut Tx)>,
-    /// The seed whose files the document's bare file names name, as a seed's body names them.
     pub(crate) seed: Option<String>,
-    /// The byte of the source a reading of one part of the document starts at.
     pub(crate) part: Option<usize>,
-    /// The ids its words link.
     pub(crate) ids: crate::terminal::Known,
-    /// The links whose file the daemon already placed on a machine.
     pub(crate) placed: Vec<Placed>,
-    /// The profile's Notebook root when the document is a local Notebook file.
     pub(crate) notebook_root: Option<String>,
 }
 
-/// A link whose file the daemon placed: the link as written, its absolute path, the `host` the
-/// wire names its machine by, and that machine when it is not this app's.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Placed {
     pub(crate) href: String,
     pub(crate) path: String,
     pub(crate) host: Option<String>,
     pub(crate) away: Option<Away>,
-    /// The file is written in the view language, so the Asks panel draws it as a view.
     pub(crate) view: bool,
 }
 
-/// The machine a document is on when it is not this app's: the `host` the wire names it by,
-/// absent for the home's machine, and its name.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Away {
     pub(crate) host: Option<String>,
@@ -174,7 +144,6 @@ impl Away {
 }
 
 impl Document {
-    /// How the reader treats the link `href` in this document.
     pub(crate) fn verdict(&self, href: &str) -> Verdict {
         if super::ids::subject(href).is_some() {
             return Verdict {
@@ -214,9 +183,6 @@ impl Document {
         )
     }
 
-    /// What copying the link `href` puts on the clipboard when it names no file of the
-    /// document's seed: the id a seed or session link names, the path a file link resolves to,
-    /// else the link as written.
     fn copied(&self, href: &str) -> String {
         if let Some(subject) = super::ids::subject(href) {
             return match subject {
@@ -240,7 +206,6 @@ impl Document {
         self.placed.iter().find(|p| p.href == href)
     }
 
-    /// The picture an image's `src` shows, by the path the document's pictures are read by.
     pub(crate) fn picture(&self, src: &str) -> Option<String> {
         let path = match resolve_with_root(&self.path, self.notebook_root.as_deref(), src) {
             Some(Target::Local(file)) if !self.path.is_empty() => Some(file),
@@ -250,7 +215,6 @@ impl Document {
         is_image(&path).then_some(path)
     }
 
-    /// The file of the document's seed that `target` names, when it names no other file.
     fn seed_file(&self, target: &str) -> Option<String> {
         self.seed.as_ref()?;
         resolve(&self.path, target)
@@ -265,8 +229,6 @@ impl Document {
     }
 }
 
-/// The file of a seed that `target` names: a bare file name, never a path, a scheme or a hidden
-/// file.
 pub(crate) fn seed_file(target: &str) -> Option<String> {
     let target = target.trim();
     if target.is_empty() || scheme(target).is_some() || target.contains(['/', '\\', '?', '#']) {
@@ -290,24 +252,18 @@ fn is_seed_id(text: &str) -> bool {
     })
 }
 
-/// Where a followed web link opens.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Browser {
-    /// The Asks panel's page while it shows pages, else the default browser.
     Usual,
     Default,
-    /// The current desktop's browser tile.
     Tile,
 }
 
-/// Whether the keys held send a pressed web link to the current desktop's browser tile.
 pub(crate) fn wants_browser_tile(tx: &Tx) -> bool {
     let mods = tx.mods();
     mods.cmd && mods.shift
 }
 
-/// Opens the web or mail link `url` in its handler, or in the current desktop's browser tile
-/// when `in_tile` and the app shows web pages there.
 pub(crate) fn open_external(state: &mut State, url: &str, in_tile: bool, tx: &mut Tx) {
     if in_tile && is_web(url) && crate::browser::open_on_current_desktop(state, url.to_owned(), tx)
     {
@@ -320,13 +276,10 @@ pub(crate) fn open_external(state: &mut State, url: &str, in_tile: bool, tx: &mu
     }
 }
 
-/// Follows the link `href` in `document`.
 pub(crate) fn follow(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
     follow_as(state, document, href, Browser::Usual, tx);
 }
 
-/// Follows the link `href` pressed in `document`: holding Command opens a web link in the default
-/// browser rather than the Asks panel's page, and Command and Shift in the desktop's browser tile.
 pub(crate) fn follow_pressed(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
     let browser = match (wants_browser_tile(tx), tx.mods().cmd) {
         (true, _) => Browser::Tile,
@@ -443,12 +396,8 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
     }
 }
 
-/// What a press on a link of a document does, as each surface follows its links.
 pub(crate) type Follow = fn(&mut State, &Document, &str, &mut Tx);
 
-/// Opens the context menu of the link `href` in `document` at `at`: open it as a click does
-/// with `follow`, open a web link in the default browser or the desktop's browser tile, or copy
-/// where it goes.
 pub(crate) fn menu(document: &Document, href: &str, at: PointerPress, follow: Follow, tx: &mut Tx) {
     let web = match resolve(&document.path, href) {
         Some(Target::External(url)) if is_web(&url) => Some(Target::External(url)),
@@ -483,8 +432,6 @@ pub(crate) fn menu(document: &Document, href: &str, at: PointerPress, follow: Fo
     );
 }
 
-/// Copies where the link `href` in `document` goes: for a file of the document's seed, its path
-/// on this app's machine, as opening it finds it.
 fn copy(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
     let (Some(seed_id), Some(relative_target)) = (&document.seed, document.seed_file(href)) else {
         return tx.copy(document.copied(href));
@@ -505,8 +452,6 @@ fn copy(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
     );
 }
 
-/// A file of a seed, asked for by the path it has on this app's machine, for `purpose` as the
-/// daemon's seed file target names it, to `verb` it.
 struct SeedFile {
     seed_id: String,
     relative_target: String,
@@ -515,8 +460,6 @@ struct SeedFile {
 }
 
 impl SeedFile {
-    /// Asks the daemon for the file's path and hands it to `then`, telling the user why when
-    /// either fails.
     fn ask(
         self,
         state: &mut State,
@@ -561,8 +504,6 @@ impl SeedFile {
     }
 }
 
-/// Opens the markdown file at `path` on the machine `host` names: in the panel beside the
-/// question while Asks is open, else in a tile.
 fn open_markdown(
     state: &mut State,
     path: String,
@@ -578,8 +519,6 @@ fn open_markdown(
     }
 }
 
-/// Opens the file at `path`: here with the system's opener, or in a tile from the machine `away`
-/// names, for the session the document's tile was opened for.
 pub(crate) fn open_file(
     state: &mut State,
     path: String,
@@ -619,8 +558,6 @@ pub(crate) fn open_file(
     );
 }
 
-/// The file at `path` as the system's opener may open it: a regular file reached through no
-/// symbolic link at its last step, by its canonical path.
 fn safe_file(path: &str) -> Result<std::path::PathBuf, String> {
     let path = Path::new(path);
     let metadata = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
@@ -642,13 +579,11 @@ fn scheme(href: &str) -> Option<&str> {
     .then_some(scheme)
 }
 
-/// The local path a `file:` URL names, in any letter case; `None` for another scheme or host.
 pub(crate) fn file_url(url: &str) -> Option<String> {
     let scheme = scheme(url).filter(|s| s.eq_ignore_ascii_case("file"))?;
     file_url_path(&url[scheme.len() + 1..])
 }
 
-/// The local path of a `file:` URL's remainder `rest`; `None` when it names another host.
 fn file_url_path(rest: &str) -> Option<String> {
     let path = match rest.strip_prefix("//") {
         Some(authority_and_path) => {
@@ -680,7 +615,6 @@ fn decoded(text: &str) -> String {
     percent_decode_str(text).decode_utf8_lossy().into_owned()
 }
 
-/// `path` with its `.` and `..` steps applied, as a URL resolves them: `..` stops at the root.
 fn normalized(path: &str) -> String {
     let mut steps: Vec<&str> = Vec::new();
     let segments: Vec<&str> = path.split('/').skip(1).collect();

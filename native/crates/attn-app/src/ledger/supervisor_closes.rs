@@ -1,6 +1,3 @@
-//! The way back from a close the attention supervisor made: a notice that names the agent and
-//! offers Resume.
-
 use rune::Tx;
 
 use crate::State;
@@ -8,8 +5,6 @@ use crate::action::Action;
 
 const SUPERVISOR: &str = "supervisor";
 
-/// Offers Resume for the newest close the supervisor made in the selected profile since the last
-/// one this took in.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let closes = &state.facts.closes;
     let seen = std::mem::replace(&mut state.window.told_closes, closes.seq);

@@ -1,9 +1,3 @@
-//! The band under the title bar that follows the Codex app server a profile's Codex tiles share:
-//! an update to install, the restart that brings it in and what holds it, a restart that
-//! failed, and tiles still on an older Codex. Closing the update keeps it closed for that
-//! version, and closing the old tiles keeps them closed until more tiles fall behind or the
-//! running Codex changes, across launches.
-
 use std::collections::BTreeMap;
 
 use attn_protocol::{
@@ -34,13 +28,9 @@ pub(crate) enum Confirm {
 pub(crate) struct SharedCodex {
     installing: bool,
     install_error: Option<String>,
-    /// The installed and latest versions the install error was said against.
     versions: Option<(Option<String>, Option<String>)>,
     confirm: Option<Confirm>,
-    /// The dismissed update's version and old tiles, by profile; `None` until this window
-    /// reads the last launch's.
     dismissed: Option<Dismissed>,
-    /// The wall clock the force-stop countdown reads, in milliseconds.
     now_ms: i64,
 }
 
@@ -67,7 +57,6 @@ enum Stage {
     OldTiles,
 }
 
-/// The shared Codex of the profile on screen.
 fn current(state: &State) -> Option<&SharedCodexState> {
     let shared = state.facts.shared_codex.as_ref().as_ref()?;
     (shared.profile_id == state.facts.profiles.selected)
@@ -193,9 +182,6 @@ fn countdown(force_at: &str, now_ms: i64) -> String {
     format!("{}:{:02}", left / 60, left % 60)
 }
 
-/// Follows the daemon's word: an install error goes once the versions move, a confirm closes
-/// once it no longer applies, an install the connection dropped is forgotten, and a
-/// force-stop countdown wakes the window each second.
 pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
     let codex = current(state).cloned();
     let versions = codex
@@ -382,7 +368,6 @@ fn dismiss_old_tiles(state: &mut State) {
     state.window.shared_codex.dismissed = Some(dismissed);
 }
 
-/// The palette's shared Codex commands that apply now.
 pub(crate) fn commands(state: &State) -> Vec<crate::palette::commands::Command> {
     use crate::action::Action;
     use crate::palette::commands::Command;
@@ -480,8 +465,6 @@ pub(crate) fn commands(state: &State) -> Vec<crate::palette::commands::Command> 
     commands
 }
 
-/// The blockers the restart waits on, one item each, opening its tile, and a Relaunch for one
-/// still starting.
 fn waiting_on(state: &State, blockers: &[SharedCodexBlocker], banner: Banner) -> Banner {
     let mut banner = banner.note(format!("{BAND}.waiting"), "Waiting on");
     for (i, blocker) in blockers.iter().enumerate() {
@@ -522,7 +505,6 @@ pub(crate) fn banner(state: &State, t: &Tokens, cx: &Cx<State>) -> Option<El> {
     Some(banner.build(t, cx))
 }
 
-/// The message the banner shows: its stage and the versions it names.
 pub(crate) fn identity(state: &State) -> Option<String> {
     let codex = current(state)?;
     let stage = stage(state, codex)?;
@@ -643,8 +625,6 @@ pub(crate) fn said(state: &State) -> Option<Banner> {
     Some(banner)
 }
 
-/// The confirm before restarting now or reloading the old tiles.
-/// A tile the confirmation takes offline: its name, and what it loses under it.
 fn affected(session: &str, name: String, loses: Option<&'static str>, t: &Tokens) -> Affected {
     let key = format!("shared-codex-confirm.item.{session}");
     let label = match loses {
@@ -667,7 +647,6 @@ fn affected(session: &str, name: String, loses: Option<&'static str>, t: &Tokens
     (row, under)
 }
 
-/// A tile the restart takes offline, and the notes under it.
 type Affected = (ListRow, Vec<Block>);
 
 pub(crate) fn confirm(state: &State, t: &Tokens, layers: &mut Vec<El>) {

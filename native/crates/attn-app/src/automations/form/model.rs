@@ -1,6 +1,3 @@
-//! What the form edits, the rules it checks before a save (the daemon's own, from
-//! `internal/automation/automation.go`, so it refuses the same shapes), and the spec it sends.
-
 use std::collections::{BTreeMap, HashSet};
 
 use attn_protocol::HarnessOptions;
@@ -50,7 +47,6 @@ pub(crate) struct Override {
     pub(crate) path: String,
 }
 
-/// The fields a rule can name, each with its place in a list where it has one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Field {
     Name,
@@ -105,8 +101,6 @@ pub(crate) struct Values {
 }
 
 impl Values {
-    /// A new automation's: manual, with no harness until the user picks one, and a schedule of
-    /// weekday mornings in `time_zone` for when the user picks one.
     pub(crate) fn new(time_zone: &str) -> Values {
         Values {
             cron: "0 9 * * 1-5".into(),
@@ -175,7 +169,6 @@ fn check_overrides(overrides: &[Override], errors: &mut BTreeMap<Field, String>)
     }
 }
 
-/// What keeps `values` from saving, by field.
 pub(crate) fn validate(values: &Values) -> BTreeMap<Field, String> {
     let mut errors = BTreeMap::new();
     if values.name.trim().is_empty() {
@@ -325,8 +318,6 @@ fn location(values: &Values) -> Value {
     json!({"type": "repository_worktree", "repository_sources": sources})
 }
 
-/// The definition `values` make, as the daemon reads it, with the launch options the harness
-/// `takes`.
 pub(crate) fn spec(values: &Values, takes: &HarnessOptions) -> Value {
     let mut spec = Map::new();
     spec.insert("api_version".into(), json!(API_VERSION));
@@ -373,7 +364,6 @@ fn strings(value: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The values a stored definition holds, or why the form cannot edit it.
 pub(crate) fn values_of(spec_json: &str, local_zone: &str) -> Result<Values, String> {
     let root: Value = serde_json::from_str(spec_json)
         .map_err(|_| "Automation spec is not valid JSON.".to_owned())?;
@@ -447,7 +437,6 @@ pub(crate) fn values_of(spec_json: &str, local_zone: &str) -> Result<Values, Str
     Ok(values)
 }
 
-/// A value as `JSON.stringify` writes it, `undefined` for one that is missing.
 fn json_text(value: &Value) -> String {
     match value {
         Value::Null => "undefined".into(),

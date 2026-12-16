@@ -1,7 +1,3 @@
-//! Settings → Delegation: the roles table agents read with `attn delegate roles`, the model each
-//! role runs on, the fallback for work no role fits, and the switch that routes delegations
-//! through it.
-
 mod table;
 mod view;
 
@@ -15,33 +11,22 @@ use super::sections::Section;
 use crate::State;
 pub(super) use view::{overlay, page, pill};
 
-/// The delegation preferences as the page edits them, and the saves that keep them.
 #[derive(Default)]
 pub(crate) struct Delegation {
-    /// The table the page shows: the last confirmed one with the edits made since.
     preferences: Option<DelegationPreferences>,
-    /// The table the daemon last confirmed.
     confirmed: Option<DelegationPreferences>,
     revision: i64,
-    /// Rises with each edit and each table that changed elsewhere, so an undo offered before
-    /// either is withdrawn.
     generation: u64,
     error: String,
-    /// The latest edit, waiting for the save in flight.
     pending: Option<Pending>,
     flight: Option<Flight>,
-    /// A reload asked for during a save, run once the save drains.
     deferred: bool,
-    /// Reads sent at or before this one answer with a table older than the edits since.
     floor: u64,
     undo: Option<Undo>,
     expanded: Option<String>,
     expanded_alt: Option<String>,
-    /// Where each maintained role goes, by its built-in kind: `NEW` or the role it replaces.
     adoption: Option<BTreeMap<String, String>>,
     adoption_open: Option<String>,
-    /// What each field the runtime reached holds: its text while the focus is in it, and the
-    /// height its grip dragged it to.
     drafts: BTreeMap<String, Draft>,
 }
 
@@ -52,7 +37,6 @@ struct Pending {
 
 enum Flight {
     Saving,
-    /// The daemon refused a save with this reason, and the table is being read again.
     Recovering(String),
 }
 
@@ -62,8 +46,6 @@ struct Undo {
     generation: u64,
 }
 
-/// A field's text while the focus is in it. The runtime also edits each field it moves the
-/// focus past, so a draft whose field has not got the focus holds the table's text.
 struct Draft {
     edit: TextEdit,
     field: table::Field,
@@ -77,13 +59,11 @@ fn page_state_mut(state: &mut State) -> &mut Delegation {
     &mut state.window.settings.delegation
 }
 
-/// Whether a save is out or waiting: a read then would carry a table older than the edits.
 pub(super) fn busy(state: &State) -> bool {
     let d = page_state(state);
     d.flight.is_some() || d.pending.is_some()
 }
 
-/// Shows the page afresh, reading the table again when one was read before.
 pub(super) fn arrive(state: &mut State, tx: &mut Tx) {
     if state.window.settings.section != Section::Delegation {
         return;
@@ -100,7 +80,6 @@ pub(super) fn arrive(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Reads the table again, once the save in flight drains.
 pub(super) fn reload(state: &mut State, tx: &mut Tx) {
     let d = page_state_mut(state);
     if d.flight.is_some() {
@@ -119,7 +98,6 @@ fn fetch(state: &mut State, tx: &mut Tx) {
     harnesses::read(state, tx);
 }
 
-/// Takes the table a read answered with, unless an edit was made after the read was sent.
 pub(super) fn fetched(
     state: &mut State,
     epoch: u64,
@@ -166,8 +144,6 @@ impl Delegation {
     }
 }
 
-/// Shows `value` at once and saves it after the save in flight; edits made meanwhile collapse
-/// into one follow-up, which keeps an install of the workflow skill any of them asked for.
 fn persist(state: &mut State, value: DelegationPreferences, install: bool, tx: &mut Tx) {
     let d = page_state_mut(state);
     d.preferences = Some(value.clone());
@@ -240,7 +216,6 @@ fn drain(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// The saves drained: a reload asked for meanwhile runs now.
 fn land(state: &mut State, tx: &mut Tx) {
     harnesses::caught_up(state);
     super::invalidate(state);
@@ -251,7 +226,6 @@ fn land(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Whether attn-workflow is installed, as the daemon last confirmed; None before the first read.
 pub(super) fn workflow_skill_installed(state: &State) -> Option<bool> {
     page_state(state)
         .confirmed
@@ -259,7 +233,6 @@ pub(super) fn workflow_skill_installed(state: &State) -> Option<bool> {
         .map(|p| p.workflow_skill_enabled)
 }
 
-/// Installs attn-workflow the way Add Attn roles does, keeping the roles and the switch as they are.
 pub(super) fn install_workflow_skill(state: &mut State, tx: &mut Tx) {
     let Some(preferences) = page_state(state).preferences.clone() else {
         return;
@@ -271,7 +244,6 @@ pub(super) fn install_workflow_skill(state: &mut State, tx: &mut Tx) {
     persist(state, next, true, tx);
 }
 
-/// Why the daemon refused the last save of the table, such as a failed install.
 pub(super) fn refusal(state: &State) -> Option<&str> {
     let error = &page_state(state).error;
     (!error.is_empty()).then_some(error.as_str())
@@ -281,7 +253,6 @@ fn commit(state: &mut State, next: DelegationPreferences, tx: &mut Tx) {
     persist(state, next, false, tx);
 }
 
-/// Saves `next` and offers to put back the table as it was, as `label` says.
 fn commit_undoable(state: &mut State, next: DelegationPreferences, label: String, tx: &mut Tx) {
     let Some(previous) = page_state(state).preferences.clone() else {
         return;
@@ -312,8 +283,6 @@ fn commit_draft(state: &mut State, key: &str, tx: &mut Tx) {
     }
 }
 
-/// The text a field edits: the table's until the field has the focus, then a draft of it
-/// until the focus leaves.
 fn draft_mut<'a>(state: &'a mut State, field: &table::Field) -> &'a mut TextEdit {
     let key = field.key();
     let value = page_state(state)
@@ -336,8 +305,6 @@ fn draft_mut<'a>(state: &'a mut State, field: &table::Field) -> &'a mut TextEdit
     &mut draft.edit
 }
 
-/// The harnesses the page's routes run on whose models were discovered before: a new
-/// executable of one is discovered again.
 pub(super) fn wanted(state: &State) -> Vec<(String, bool)> {
     let Some(preferences) = &page_state(state).preferences else {
         return Vec::new();

@@ -1,6 +1,3 @@
-//! A stop on a markdown file, read as the document it is: its blocks now, each marked when it
-//! changed with the text it was, and the blocks deleted between them.
-
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -14,16 +11,12 @@ use rune_kit::markdown::Markdown;
 
 use crate::markdown::{Document, ids, linked};
 
-/// Whether a stop on `path` reads as a document rather than as code.
 pub(crate) fn is_document(path: &str) -> bool {
     path.to_lowercase().ends_with(".md")
 }
 
-/// One block of a document stop: its lines now and, when it changed, the blocks it was. Blocks
-/// deleted just before it show above it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Block {
-    /// The first and last of the stop's rows the block holds now.
     pub(crate) rows: (usize, usize),
     pub(crate) from: i64,
     pub(crate) to: i64,
@@ -43,13 +36,11 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    /// Prose reads as words, so a light rewording of it shows its changed words.
     fn prose(self) -> bool {
         !matches!(self, Kind::Other)
     }
 }
 
-/// The blocks of a document stop, and the blocks deleted after its last one.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Blocks {
     pub(crate) blocks: Vec<Block>,
@@ -62,8 +53,6 @@ const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_YAML_STYLE_METADATA_BLOCKS)
     .union(Options::ENABLE_FOOTNOTES);
 
-/// Each top-level block of `source`, and each item of a top-level list, by its kind and the
-/// lines it spans, counted from 1.
 fn block_lines(source: &str) -> Vec<(Kind, usize, usize)> {
     let breaks: Vec<usize> = source.match_indices('\n').map(|(i, _)| i).collect();
     let line_of = |byte: usize| breaks.partition_point(|&b| b < byte) + 1;
@@ -113,8 +102,6 @@ fn block_lines(source: &str) -> Vec<(Kind, usize, usize)> {
     unclaimed(source, out)
 }
 
-/// `blocks` with each run of non-blank lines no block holds, such as a link's reference
-/// definition, as a block of its own, in line order.
 fn unclaimed(source: &str, mut blocks: Vec<(Kind, usize, usize)>) -> Vec<(Kind, usize, usize)> {
     let lines: Vec<&str> = source.split('\n').collect();
     let mut held = vec![false; lines.len() + 1];
@@ -147,8 +134,6 @@ fn heading(level: HeadingLevel) -> u8 {
     level as u8
 }
 
-/// The blocks of one side of `rows`, the rows at `side`: each with the indexes of the rows it
-/// holds and its source.
 fn side(rows: &[ReviewRow], side: &[usize]) -> Vec<(Kind, Vec<usize>, String)> {
     let source = side
         .iter()
@@ -172,12 +157,6 @@ fn side(rows: &[ReviewRow], side: &[usize]) -> Vec<(Kind, Vec<usize>, String)> {
         .collect()
 }
 
-/// The blocks of a document stop's rows: each top-level block, and each item of a list, with
-/// the lines it holds now. A block now and a block before are one block when they share an
-/// unchanged line, or when nothing but changed or blank lines stands between the old one and
-/// the new one that replaced it. A block changed when it has an added line, or the block it
-/// was has a removed line; its old text is that whole block. A block before with no block now
-/// was deleted, and shows above the next block, or after the last.
 pub(crate) fn blocks(rows: &[ReviewRow]) -> Blocks {
     let of = |keep: fn(&ReviewRow) -> bool| {
         (0..rows.len())
@@ -276,7 +255,6 @@ pub(crate) fn blocks(rows: &[ReviewRow]) -> Blocks {
     }
 }
 
-/// A mark a word is drawn in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Mark {
     Code,
@@ -286,7 +264,6 @@ pub(crate) enum Mark {
     Link,
 }
 
-/// A word of rendered text with the marks around it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Word {
     pub(crate) text: String,
@@ -294,7 +271,6 @@ pub(crate) struct Word {
     pub(crate) href: Option<String>,
 }
 
-/// The words a block reads as once rendered, with their marks.
 pub(crate) fn words(source: &str) -> Vec<Word> {
     let mut out = Vec::new();
     let mut marks: Vec<Mark> = Vec::new();
@@ -384,8 +360,6 @@ pub(crate) fn diff_words(was: &[Word], now: &[Word]) -> Option<Vec<(Op, Word)>> 
     Some(ops)
 }
 
-/// The changed words of `block` when it is prose reworded lightly: at most half its words
-/// changed.
 pub(crate) fn rewording(block: &Block) -> Option<Vec<(Op, Word)>> {
     let was = block.was.as_deref().filter(|_| block.kind.prose())?;
     let ops = diff_words(&words(was), &words(&block.source))?;
@@ -393,9 +367,6 @@ pub(crate) fn rewording(block: &Block) -> Option<Vec<(Op, Word)>> {
     (changed * 2 <= ops.len()).then_some(ops)
 }
 
-/// A block's words as one text: removed words struck, added words tinted, code in mono,
-/// strong and emphasis as they read, and the links `document` follows and the ids it links
-/// underlined and followed.
 fn worded(ops: &[(Op, Word)], key: String, document: &Document, t: &Tokens) -> El {
     let mut said = String::new();
     let (mut spans, mut strikes) = (Vec::new(), Vec::new());
@@ -483,11 +454,8 @@ fn worded(ops: &[(Op, Word)], key: String, document: &Document, t: &Tokens) -> E
     ids::pointed(read_as(worded, Reading::Text), ids::Cards::All)
 }
 
-/// The file a stop is on, which its blocks' links and images resolve from, and the pictures
-/// its images show.
 type File<'a> = (&'a Document, &'a Rc<HashMap<String, Option<Image>>>);
 
-/// `source` drawn as the file at `file` draws it.
 fn drawn(source: &str, (document, pictures): File, t: &Tokens) -> El {
     let read = linked(
         Markdown::new(source.to_owned()).smart_punctuation(true),
@@ -503,7 +471,6 @@ fn drawn(source: &str, (document, pictures): File, t: &Tokens) -> El {
     ids::pointed(read.build(attn_ui::kit(t)), ids::Cards::All)
 }
 
-/// Markdown a block was, drawn as the document drew it, dimmed in a removed frame.
 fn was(source: &str, key: String, file: File, t: &Tokens) -> El {
     edged(
         col().w_full().child(drawn(source, file, t)),
@@ -519,8 +486,6 @@ fn was(source: &str, key: String, file: File, t: &Tokens) -> El {
     .opacity(0.7)
 }
 
-/// A stop on a markdown file keyed `key`, drawn as its blocks, with the cursor on block
-/// `cursor`, the agent's notes under the blocks they are on and the user's marks under theirs.
 pub(super) fn view(
     (tile, key, editor): (&str, &str, bool),
     stop: &ReviewStop,
@@ -654,7 +619,6 @@ mod tests {
         }
     }
 
-    /// Rows from a diff written one line each: a leading ' ', '+' or '-'.
     fn rows(diff: &str) -> Vec<ReviewRow> {
         let (mut old, mut now) = (0, 0);
         diff.lines()

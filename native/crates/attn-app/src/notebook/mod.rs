@@ -1,6 +1,3 @@
-//! The notebook: the user's folder of markdown notes, read and edited fullscreen or in an
-//! editor tile beside the terminals.
-
 pub(crate) mod agent;
 pub(crate) mod collab;
 mod editor;
@@ -45,7 +42,6 @@ const SAVED_S: f64 = 2.5;
 /// The share of the desktop a new editor tile takes.
 const TILE_SHARE: f64 = 0.4;
 
-/// The canonical absolute `(path, host)` of an open document when its root is known.
 pub(crate) fn doc_target_of(
     facts: &attn_client::Facts,
     open: &model::Open,
@@ -60,7 +56,6 @@ pub(crate) fn doc_target_of(
     }
 }
 
-/// The `(path, host)` passed to daemon `doc_collab_*` / `live_doc_open` commands for surface `id`.
 pub(crate) fn doc_wire_target(state: &State, id: &SurfaceId) -> Option<(String, Option<String>)> {
     let open = state.notebook.surface(id)?.open()?;
     if let Some(target) = doc_target_of(&state.facts, open) {
@@ -69,7 +64,6 @@ pub(crate) fn doc_wire_target(state: &State, id: &SurfaceId) -> Option<(String, 
     matches!(open.home, Home::Notebook(_)).then(|| (open.path.clone(), None))
 }
 
-/// The profile's notebook folder, as the daemon resolved it.
 pub(crate) fn notebook_root(state: &State) -> Option<String> {
     notebook_root_of(&state.facts)
 }
@@ -95,7 +89,6 @@ pub(crate) fn notebook_root_for_path(
         .then(|| root.to_owned())
 }
 
-/// Opens the notebook over the whole window, on the file it showed last.
 pub(crate) fn open_fullscreen(state: &mut State, tx: &mut Tx) {
     state.window.layer = Some(Layer::Notebook);
     if state.notebook.fullscreen.is_none() {
@@ -116,7 +109,6 @@ fn start_fullscreen(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Closes the fullscreen notebook once its edit is saved.
 pub(crate) fn close_fullscreen(state: &mut State, tx: &mut Tx) {
     io::leave_then(state, &SurfaceId::Fullscreen, tx, |state, _| {
         collab::forget(state, &SurfaceId::Fullscreen);
@@ -128,7 +120,6 @@ pub(crate) fn close_fullscreen(state: &mut State, tx: &mut Tx) {
     });
 }
 
-/// The first of the preferred notes that reads, else the first file of the root.
 fn open_preferred(state: &mut State, tx: &mut Tx) {
     let id = SurfaceId::Fullscreen;
     let mut paths = io::PREFERRED
@@ -195,15 +186,11 @@ fn first_file(state: &mut State, id: SurfaceId, tx: &mut Tx) {
     );
 }
 
-/// Docks an editor tile beside the active tile, rooted at the agent on screen's folder when
-/// that is not the notebook.
 pub(crate) fn open_tile(state: &mut State, tx: &mut Tx) {
     let root = tile_root(state);
     open_tile_at(state, Params { root, path: None }, tx);
 }
 
-/// Docks an editor tile beside the active tile, rooted at `params.root` with `params.path`
-/// open.
 pub(crate) fn open_tile_at(state: &mut State, params: Params, tx: &mut Tx) {
     let Some(desktop) = state.facts.current_desktop().map(|d| d.id.clone()) else {
         return;
@@ -233,8 +220,6 @@ pub(crate) fn open_tile_at(state: &mut State, params: Params, tx: &mut Tx) {
     );
 }
 
-/// Shows the tile on screen that holds the Notebook's note `path`, switching a markdown tile
-/// into Edit mode when needed.
 pub(crate) fn show_note(state: &mut State, path: &str, tx: &mut Tx) -> bool {
     let desktop = crate::desktop::drawn_desktop(state).map(|d| d.id.clone());
     let Some(desktop_id) = desktop else {
@@ -276,8 +261,6 @@ pub(crate) fn show_note(state: &mut State, path: &str, tx: &mut Tx) -> bool {
     true
 }
 
-/// Resolved absolute paths (with optional outpost host) of markdown files currently open across
-/// notebook surfaces.
 pub(crate) fn open_markdown_paths(state: &State) -> Vec<(String, Option<String>)> {
     let mut out = Vec::new();
     for surface in state
@@ -337,8 +320,6 @@ fn params_for_markdown_file(state: &State, path: &str, host: Option<&str>) -> Pa
     split_markdown_path(path)
 }
 
-/// Puts the caret at the start of 1-based line `line` of the Notebook's note `path` once an
-/// editor shows it.
 pub(crate) fn land_caret(state: &mut State, path: String, line: usize) {
     state.notebook.landing.insert(path, line);
 }
@@ -367,7 +348,6 @@ fn land_carets(state: &mut State, tx: &mut Tx) -> bool {
     !landed.is_empty()
 }
 
-/// The folder of the local agent the window shows, unless it is the notebook.
 fn tile_root(state: &State) -> Option<String> {
     let session = crate::opener::behind_screen(state)?;
     if session.host.as_deref().is_some_and(|h| !h.is_empty()) {
@@ -396,8 +376,6 @@ fn changes_of(state: &State, root: Option<&str>) -> u64 {
     state.facts.file_changes.get(&key).copied().unwrap_or(0)
 }
 
-/// The tiles this window shows in the editor: folder `notebook` tiles and plain `markdown` tiles
-/// (pinned to their file, both home and outpost; reviews and views render in their own readers).
 fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
     let Some((desktop, leaves)) = crate::desktop::drawn_leaves(state) else {
         return Vec::new();
@@ -445,9 +423,6 @@ fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
         .collect()
 }
 
-/// Keeps every surface in step with the window: a tile that comes on screen opens its file or
-/// takes back its edit, a tile that leaves saves its edit on the way out, files that changed
-/// on disk are read again, and edits save themselves a moment after the last keystroke.
 pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     if state.facts.connection != Connection::Connected {
         state.notebook.watches.clear();
@@ -735,8 +710,6 @@ fn seed_tile_surface(
     true
 }
 
-/// Keeps the edit of a tile that left the screen until it is on disk: it saves now unless a
-/// save is in flight or the person has a conflict to settle first.
 fn shelve(
     state: &mut State,
     tile: String,
@@ -756,8 +729,6 @@ fn shelve(
     }
 }
 
-/// Shows `open`, the edit of tile `tile` back from the shelf or another window, on the tile's
-/// surface, which drops any answer for what it was loading.
 fn show_returning(state: &mut State, tile: &str, open: model::Open, tx: &mut Tx) {
     let Some(surface) = state.notebook.tiles.get_mut(tile) else {
         return;
@@ -778,9 +749,6 @@ fn show_returning(state: &mut State, tile: &str, open: model::Open, tx: &mut Tx)
     }
 }
 
-/// A tile window keeps the edit of a tile it no longer shows only while its save is in flight;
-/// then the main window takes it, so a save that failed or conflicted is never left in a window
-/// the person cannot see.
 fn hand_settled_to_main(state: &mut State) -> bool {
     if state.window.tile.is_none() {
         return false;
@@ -801,9 +769,6 @@ fn hand_settled_to_main(state: &mut State) -> bool {
     !settled.is_empty()
 }
 
-/// The main window takes the edit a tile window settled: it waits on the shelf, saving again
-/// if it can, and its tile shows it once the tile is on screen here showing what disk holds;
-/// the window says why when it conflicts and the tile cannot show it yet.
 fn take(
     state: &mut State,
     tile: String,
@@ -827,7 +792,6 @@ fn take(
     }
 }
 
-/// Each tile on screen showing what disk holds shows the edit of it that waits for the person.
 fn bring_forward(state: &mut State, tx: &mut Tx) -> bool {
     let tiles: Vec<String> = state.notebook.tiles.keys().cloned().collect();
     let mut changed = false;
@@ -837,8 +801,6 @@ fn bring_forward(state: &mut State, tx: &mut Tx) -> bool {
     changed
 }
 
-/// Shows on tile `tile` its oldest shelved edit with no save in flight, in place of what disk
-/// holds, when the tile shows nothing else.
 fn show_settled(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
     let Some(surface) = state.notebook.tiles.get(tile) else {
         return false;
@@ -867,8 +829,6 @@ fn show_settled(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
     true
 }
 
-/// Watches each folder or pinned single file an on-screen tile reads outside the notebook, and
-/// stops watching the ones no tile reads.
 fn follow_watches(state: &mut State, tx: &mut Tx) -> bool {
     let notebook = notebook_root(state);
     let wanted: Vec<(String, Option<String>)> = state
@@ -951,9 +911,6 @@ fn unwatch(state: &mut State, root: String, path: Option<String>, tx: &mut Tx) {
     );
 }
 
-/// Moves each surface on the profile's notebook to the folder the notebook is now, once its
-/// edit is saved into the folder it was read from. A surface whose save conflicts or fails
-/// stays until the user settles it.
 fn follow_notebook(state: &mut State, tx: &mut Tx) -> bool {
     let now = notebook_root(state);
     let notebook = &state.notebook;
@@ -996,7 +953,6 @@ fn follow_notebook(state: &mut State, tx: &mut Tx) -> bool {
     changed
 }
 
-/// Lists the tree again and reads the open file when files under the surface's folder changed.
 fn follow_disk(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx) -> bool {
     let Some(surface) = state.notebook.surface(id) else {
         return false;
@@ -1136,7 +1092,6 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
     }
 }
 
-/// Saves an edit a moment after its last keystroke, and lets "Saved" fade.
 fn follow_save(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx) -> bool {
     let host_offline = state
         .notebook
@@ -1176,7 +1131,6 @@ fn follow_save(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx) -> bool
     true
 }
 
-/// Notes that the surface's edit changed now, so it saves itself once typing pauses.
 pub(crate) fn edited(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     let now = tx.clock();
     if let Some(open) = state.notebook.surface_mut(id).and_then(Surface::open_mut) {
@@ -1186,7 +1140,6 @@ pub(crate) fn edited(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     tx.wake_at(now + AUTOSAVE_S);
 }
 
-/// Saves the edit over whatever disk holds now, as the user chose.
 pub(crate) fn overwrite(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     let Some(open) = state.notebook.surface(id).and_then(Surface::open) else {
         return;
@@ -1195,7 +1148,6 @@ pub(crate) fn overwrite(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     write(state, Place::Surface(id.clone()), Some(base), tx);
 }
 
-/// Drops the edit and reads what disk holds now.
 pub(crate) fn reload(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     let Some(path) = state
         .notebook
@@ -1211,7 +1163,6 @@ pub(crate) fn reload(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     io::read(state, id, path, tx);
 }
 
-/// Opens the note finder for the notebook surface in front, if there is one.
 pub(crate) fn find_note(state: &mut State, tx: &mut Tx) -> bool {
     let Some(id) = finder::target(state) else {
         return false;
@@ -1220,8 +1171,6 @@ pub(crate) fn find_note(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// The keys a notebook names: finding a note, showing the files pane, moving to the next edit
-/// to review, and choosing the note's agent.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct Keys {
     pub(crate) find: Option<String>,
@@ -1248,35 +1197,26 @@ impl Keys {
     }
 }
 
-/// Shows on the fullscreen Notebook the typing of live document slot `slot` that its note could
-/// not take.
 pub(crate) fn show_unkept(state: &mut State, slot: u64, tx: &mut Tx) {
     live_docs::show_unkept(state, slot, tx);
 }
 
-/// The connection to the daemon ended, and with it every live document's client.
 pub(crate) fn disconnected(state: &mut State) {
     live_docs::disconnected(state);
 }
 
-/// A live document's own message for one of this window's editors; false for anything else.
 pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx) -> bool {
     collab::receive(state, reply, tx) || live_docs::receive(state, reply, tx)
 }
 
-/// Whether the keys act on any editor surface (fullscreen, folder editor tile, or markdown tile
-/// in Edit mode).
 pub(crate) fn keys_act_on_one(state: &State) -> bool {
     finder::active_surface(state).is_some()
 }
 
-/// Whether the acting editor surface owns a folder tree and note finder (excludes pinned
-/// single-file markdown tiles).
 pub(crate) fn can_browse_files(state: &State) -> bool {
     finder::target(state).is_some()
 }
 
-/// Walks the acting notebook surface's back/forward note history. Returns true when handled.
 pub(crate) fn walk_history(state: &mut State, delta: isize, tx: &mut Tx) -> bool {
     let focused = tx
         .focused()
@@ -1331,10 +1271,6 @@ pub(crate) fn walk_history_in(
     true
 }
 
-/// Shows the files pane of the notebook the keys act on and moves the keyboard into it: to the
-/// open note's first heading, else to its "On this page" part. From the note, it moves into the
-/// pane already shown; from anywhere else, or when the pane holds nothing to move to, it hides
-/// the pane and gives the keyboard back to the note. `false` when the keys act on no notebook.
 pub(crate) fn toggle_files(state: &mut State, tx: &mut Tx) -> bool {
     let Some(id) = finder::target(state) else {
         return false;
@@ -1369,8 +1305,6 @@ pub(crate) fn toggle_files(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// Gives the keyboard back to the editor keyed `key`, keeping focus inside the active grid cell
-/// when a table editor is open.
 fn back_to_the_note(state: &mut State, key: &str, tx: &mut Tx) {
     if let Some(editor) = editor_of_mut(state, key) {
         if let Some(cell) = editor.active_table_cell_key(key) {
@@ -1384,8 +1318,6 @@ fn back_to_the_note(state: &mut State, key: &str, tx: &mut Tx) {
     state.notebook.revision += 1;
 }
 
-/// Keeps keyboard focus valid after an external or remote document update clamps or closes an
-/// open inline table grid whose cell previously held focus.
 pub(crate) fn restore_table_focus(
     state: &mut State,
     id: &SurfaceId,
@@ -1412,8 +1344,6 @@ pub(crate) fn restore_table_focus(
     }
 }
 
-/// The refinements menu and the sessions list of each note that has one open, for the window's
-/// layers.
 pub(crate) fn refine_menus(state: &State, t: &attn_ui::Tokens) -> Vec<rune::El> {
     let mut layers = editor::margin::menus(state, t);
     layers.extend(agent::menus(state, t));
@@ -1421,8 +1351,6 @@ pub(crate) fn refine_menus(state: &State, t: &attn_ui::Tokens) -> Vec<rune::El> 
     layers
 }
 
-/// Whether the keys act inside the Notebook: its fullscreen page, or an editor tile that holds
-/// the keyboard.
 pub(crate) fn in_notebook(state: &State, tx: &Tx) -> bool {
     state.window.layer == Some(crate::shell::Layer::Notebook)
         || tx
@@ -1430,7 +1358,6 @@ pub(crate) fn in_notebook(state: &State, tx: &Tx) -> bool {
             .is_some_and(|f| f.starts_with("notebook.tile."))
 }
 
-/// Opens the comment bar on the selection of the editor keyed `key`.
 pub(crate) fn comment_in(state: &mut State, key: &str, tx: &mut Tx) {
     if let Some(id) = surface_of_editor(key) {
         agent::start(state, &id, tx);
@@ -1486,7 +1413,6 @@ pub(crate) fn reveal_mark(state: &mut State, tile: &str, mark_id: &str, tx: &mut
     true
 }
 
-/// The surface whose editor is keyed `key`.
 fn surface_of_editor(key: &str) -> Option<SurfaceId> {
     let rest = key.strip_suffix(".editor")?;
     if rest == "notebook" {
@@ -1512,7 +1438,6 @@ pub(crate) fn editor_of_mut<'a>(state: &'a mut State, key: &str) -> Option<&'a m
     }
 }
 
-/// The editor keyed `key` changed: its surface saves once typing pauses.
 pub(crate) fn edited_editor(state: &mut State, key: &str, tx: &mut Tx) {
     if let Some(editor) = editor_of_mut(state, key)
         && editor::margin::selected_range(editor).is_none()
@@ -1535,8 +1460,6 @@ pub(crate) fn edited_editor(state: &mut State, key: &str, tx: &mut Tx) {
     }
 }
 
-/// Follows `href` from the note the editor keyed `key` shows: another note opens in the same
-/// surface, an anchor scrolls to its heading, anything else opens outside.
 pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx) {
     let Some(id) = surface_of_editor(key) else {
         return;
@@ -1642,7 +1565,6 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
     }
 }
 
-/// Follows a link from a context menu or inactive link run inside the editor keyed `document.view`.
 pub(crate) fn follow_document_link(
     state: &mut State,
     document: &crate::markdown::links::Document,
@@ -1669,8 +1591,6 @@ pub(crate) fn follow_document_link(
     follow_link(state, &document.view, href, tx);
 }
 
-/// Link metadata for the note in the editor keyed `key`, and whether the surface is a pinned
-/// single-file markdown tile (where plain clicks follow links).
 pub(crate) fn document_of_editor(
     state: &State,
     key: &str,
@@ -1702,8 +1622,6 @@ pub(crate) fn document_of_editor(
     Some((doc, surface.pinned))
 }
 
-/// Puts the caret on the heading `anchor` names and scrolls it to the top, counting repeated
-/// headings identically to `markdown::anchors::heading_keys` (`setup`, `setup-1`, `setup-2`).
 fn scroll_to_heading(state: &mut State, key: &str, anchor: &str, tx: &mut Tx) {
     let Some(editor) = editor_of(state, key) else {
         return;
@@ -1725,8 +1643,6 @@ fn scroll_to_heading(state: &mut State, key: &str, anchor: &str, tx: &mut Tx) {
     reveal_line(state, key, line, tx);
 }
 
-/// Scrolls tile `tile`'s editor to the next (`forward`) or previous visible top-level heading,
-/// including headings outside the mounted virtual window and skipping collapsed `<details>` bodies.
 pub(crate) fn step_tile_heading(state: &State, tile: &str, forward: bool, tx: &mut Tx) {
     let Some(surface) = state.notebook.tiles.get(tile) else {
         return;
@@ -1814,7 +1730,6 @@ pub(crate) fn focus_tile_editor(state: &mut State, tile: &str, tx: &mut Tx) -> b
     true
 }
 
-/// Puts the caret on the surface's `index`th outline heading and scrolls it to the top.
 pub(crate) fn reveal_heading(state: &mut State, id: &SurfaceId, index: usize, tx: &mut Tx) {
     let key = view::key(id, "editor");
     let line = editor_of(state, &key)
@@ -1836,7 +1751,6 @@ fn reveal_line(state: &mut State, key: &str, line: Option<usize>, tx: &mut Tx) {
     state.notebook.revision += 1;
 }
 
-/// A paste while a notebook editor has the keyboard goes into it.
 pub(crate) fn paste(state: &mut State, text: &str, tx: &mut Tx) -> bool {
     let Some(key) = tx.focused().map(str::to_owned) else {
         return false;
@@ -1850,7 +1764,6 @@ pub(crate) fn paste(state: &mut State, text: &str, tx: &mut Tx) -> bool {
     true
 }
 
-/// What an input method composes while a notebook editor has the keyboard.
 pub(crate) fn ime(state: &mut State, ime: &rune::Ime, tx: &mut Tx) -> bool {
     let Some(key) = tx.focused().map(str::to_owned) else {
         return false;
@@ -1874,8 +1787,6 @@ pub(crate) fn ime(state: &mut State, ime: &rune::Ime, tx: &mut Tx) -> bool {
     true
 }
 
-/// Asks in one request whether each note the open note links to exists, once per note,
-/// after the note changes; a link to a missing note shows as broken.
 fn follow_links(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     if state
         .notebook
@@ -1950,8 +1861,6 @@ fn follow_links(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     );
 }
 
-/// The images the open notes show, with the folder each is read from and how many times files
-/// there changed, for the window's pictures to read and read again.
 pub(crate) fn images(state: &State) -> Vec<(Option<String>, String, u64)> {
     open_notes(state)
         .flat_map(|(root, editor, changes)| {
@@ -1963,7 +1872,6 @@ pub(crate) fn images(state: &State) -> Vec<(Option<String>, String, u64)> {
         .collect()
 }
 
-/// The widest an open note under each folder draws its images, in points.
 pub(crate) fn image_widths(state: &State) -> std::collections::HashMap<Option<String>, f32> {
     let mut widths = std::collections::HashMap::new();
     for (root, editor, _) in open_notes(state) {
@@ -1973,7 +1881,6 @@ pub(crate) fn image_widths(state: &State) -> std::collections::HashMap<Option<St
     widths
 }
 
-/// Allocation-free fingerprint of open pinned plain markdown tiles for image tracking.
 pub(crate) fn tile_images_key(state: &State) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -2001,7 +1908,6 @@ pub(crate) fn tile_images_key(state: &State) -> u64 {
     hasher.finish()
 }
 
-/// Last saved content hash for a pinned markdown editor tile (home or outpost), if loaded.
 pub(crate) fn tile_saved_hash<'a>(state: &'a State, tile: &str) -> Option<&'a str> {
     let surface = state.notebook.tiles.get(tile)?;
     if !surface.pinned {
@@ -2011,8 +1917,6 @@ pub(crate) fn tile_saved_hash<'a>(state: &'a State, tile: &str) -> Option<&'a st
     (!open.hash.is_empty()).then_some(open.hash.as_str())
 }
 
-/// Images referenced by open pinned markdown editors outside the home's Notebook (home or outpost),
-/// loaded via `tile_asset_read`.
 pub(crate) fn tile_images(state: &State) -> Vec<(String, Option<String>, String)> {
     let mut out = Vec::new();
     for (tile, surface) in &state.notebook.tiles {
@@ -2052,7 +1956,6 @@ fn open_notes(state: &State) -> impl Iterator<Item = (Option<String>, &editor::E
         })
 }
 
-/// Where a note in the editor reads its images from.
 #[derive(Default)]
 pub(crate) struct EditorPlace {
     pub(crate) host: Option<String>,
@@ -2063,7 +1966,6 @@ pub(crate) struct EditorPlace {
     pub(crate) doc_abs: Option<String>,
 }
 
-/// Where the note in the editor keyed `key` reads its images from, and its folder.
 pub(crate) fn place_of_editor(state: &State, key: &str) -> Option<EditorPlace> {
     let surface = state.notebook.surface(&surface_of_editor(key)?)?;
     let open = surface.open()?;

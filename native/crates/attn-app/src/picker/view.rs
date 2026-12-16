@@ -7,7 +7,6 @@ use rune::{El, Tx, col, el};
 use super::{Choice, Offer, Which, agents, numbered};
 use crate::State;
 
-/// The new agent dialog over the app: its backdrop and the dialog, each a layer of its own.
 pub(crate) fn dialog(state: &State, t: &Tokens) -> Vec<El> {
     let Some(launcher) = state.window.launching.dialog.as_ref() else {
         return Vec::new();
@@ -27,8 +26,6 @@ pub(crate) fn dialog(state: &State, t: &Tokens) -> Vec<El> {
     ]
 }
 
-/// The launcher an empty desktop shows in place of its tiles, and nothing while its start
-/// places the tile.
 pub(crate) fn inline(state: &State, t: &Tokens) -> Option<El> {
     let launching = &state.window.launching;
     if launching.shown_starting().is_some() {
@@ -57,10 +54,8 @@ pub(crate) struct AgentOption {
     pub(crate) label: String,
     pub(crate) selectable: bool,
     pub(crate) chosen: bool,
-    /// The key that picks it with ⌥: `T` for Terminal, its number for the first nine others.
     pub(crate) key: Option<String>,
     pub(crate) checking: bool,
-    /// Installed here, but not on the machine the start goes to.
     pub(crate) absent: bool,
     pub(crate) title: Option<String>,
 }
@@ -118,8 +113,6 @@ pub(crate) fn agent_options(state: &State, choice: &Choice, offer: &Offer) -> Ve
         .collect()
 }
 
-/// The YOLO switch: whether it is on, whether the chosen harness has the mode, and what its
-/// tooltip says.
 pub(crate) struct Yolo {
     pub(crate) on: bool,
     pub(crate) supported: bool,
@@ -141,10 +134,6 @@ pub(crate) fn yolo(state: &State, choice: &Choice, offer: &Offer) -> Yolo {
     }
 }
 
-/// The harness toggle: the harnesses as segments, each with the letter that picks it with
-/// Alt, the Alt before them, and what the toggle says while the list loads or after it failed
-/// to. The letters choose, so the segments take no Tab stop. Once a start found none chosen
-/// (`asked`), the toggle wears the accent edge and says how to choose one.
 pub(crate) fn harness_toggle(
     state: &State,
     which: Which,
@@ -213,8 +202,6 @@ pub(crate) fn harness_toggle(
         }))
 }
 
-/// The mark before an entry's name: the Notebook's for Note, attn's Chat mark for Chat, and the
-/// harness's own for the rest, a terminal's included.
 fn mark_of(state: &State, agent: &str) -> rune::IconSource {
     match agent {
         super::NOTE => (&attn_ui::icon::NOTEBOOK).into(),
@@ -223,8 +210,6 @@ fn mark_of(state: &State, agent: &str) -> rune::IconSource {
     }
 }
 
-/// The YOLO switch and the keys that flip it. Its keys flip it, so it takes no Tab stop.
-/// `keys` is the chord as the bar shows it.
 pub(crate) fn yolo_control(which: Which, yolo: &Yolo, keys: String, t: &Tokens) -> El {
     let switch = El::from(attn_ui::system::switch(
         format!("{}.yolo", which.key()),
@@ -247,14 +232,12 @@ pub(crate) fn yolo_control(which: Which, yolo: &Yolo, keys: String, t: &Tokens) 
         }))
 }
 
-/// `spec` as this platform names the chord.
 fn spoken(spec: &str) -> String {
     rune::Chord::parse(spec)
         .expect("a picker chord parses")
         .label_on(rune::KeyPlatform::current())
 }
 
-/// What the toggle says while the harness catalog has not arrived yet.
 pub(crate) fn catalog_note(state: &State, which: Which, t: &Tokens) -> Option<El> {
     let w = which.key();
     (!state.facts.harnesses_loaded).then(|| {

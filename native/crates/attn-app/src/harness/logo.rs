@@ -1,9 +1,3 @@
-//! Content-hash cache for the logos of harnesses and of chat harnesses' providers, sent by the
-//! daemon over `harness_logo`.
-//!
-//! `shell` and the generic fallback mark stay static; every other logo arrives by hash and is
-//! cached in memory and on disk off the UI thread.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -280,25 +274,19 @@ pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
     drained
 }
 
-/// The icon to draw for `harness_id`: `shell`, the cached logo for the harness's catalog hash,
-/// or the generic mark while loading or absent.
 pub(crate) fn of(state: &State, harness_id: &str) -> IconSource {
     state.logos.of(&state.facts.harnesses, harness_id)
 }
 
-/// attn's own mark for a chat that names no harness, such as the launcher's Chat entry.
 pub(crate) fn chat() -> IconSource {
     IconSource::Static(&CHAT)
 }
 
-/// The mark of a provider, by the hash of its logo: the cached logo, or the generic mark while
-/// loading or absent.
 pub(crate) fn provider(state: &State, logo: Option<&str>) -> IconSource {
     state.logos.loaded(logo)
 }
 
 impl Logos {
-    /// The mark of the harness `harness_id` names among `harnesses`, as [`of`] gives it.
     pub(crate) fn of(&self, harnesses: &[attn_protocol::Harness], harness_id: &str) -> IconSource {
         if catalog::normalize(harness_id) == catalog::TERMINAL {
             return IconSource::Static(&SHELL);

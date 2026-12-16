@@ -5,8 +5,6 @@ use rune::{Compositor, Frame, Runtime};
 use crate::State;
 use crate::markdown::ids;
 
-/// Draws the window, with each terminal's cells in its tile's slot and, while the overview shows,
-/// in its miniature's.
 #[derive(Default)]
 pub struct Screens {
     cells: Cells,
@@ -14,7 +12,6 @@ pub struct Screens {
     miniatures: Option<Miniatures>,
 }
 
-/// The terminals the overview draws small, kept until the closed overview has left the screen.
 struct Miniatures {
     terminals: Vec<String>,
     scale: f32,
@@ -28,8 +25,6 @@ impl Miniatures {
     }
 }
 
-/// The terminals whose slots the last layout holds, fitted for a display scale other than the
-/// window's. A shelved terminal keeps its fit until its tile returns and lays out again.
 fn mounted_for_other_scale(rt: &Runtime<State>) -> impl Iterator<Item = &str> {
     rt.state
         .terminals
@@ -37,7 +32,6 @@ fn mounted_for_other_scale(rt: &Runtime<State>) -> impl Iterator<Item = &str> {
         .filter(|id| rt.find(&crate::terminal::slot_key(id)).is_some())
 }
 
-/// Gives the terminals the window's theme and display scale, and returns the theme.
 fn sync_terminals(rt: &mut Runtime<State>) -> TerminalColors {
     let theme = crate::colors(&rt.state.facts.settings, rt.env.system_dark).terminal;
     let scale = rt.env.scale;
@@ -78,9 +72,6 @@ fn screens_drawn(rt: &mut Runtime<State>, redrawn: bool) {
     }
 }
 
-/// Follows what a frame the window drew shows of the ids attn knows: asks the daemon about those
-/// nothing it holds names, and takes in where the ones in words are. Returns whether that changed
-/// what the window draws.
 pub fn ids_drawn(rt: &mut Runtime<State>) -> bool {
     if rt.state.terminals.has_unresolved_ids() {
         rt.update_if(|state, tx| {
@@ -101,8 +92,6 @@ pub fn ids_drawn(rt: &mut Runtime<State>) -> bool {
 }
 
 impl Screens {
-    /// A frame of a window with no GPU, as a wire test's world draws one: it takes the
-    /// terminals' screens as `render` does and uploads nothing.
     pub fn draw_without_gpu(&mut self, rt: &mut Runtime<State>) {
         sync_terminals(rt);
         let redrawn = rt.state.terminals.undrawn();

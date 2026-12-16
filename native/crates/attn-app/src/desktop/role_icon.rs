@@ -82,8 +82,6 @@ static ICONS: [(&str, Icon); 9] = [
 /// smaller marks draw from its mips.
 const DRAWING_SIDE: f32 = 18.0;
 
-/// A crew member's own mark as the roster holds it: its drawing, else its icon or emoji; neither
-/// leaves it the crew sun.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct MemberIcon {
     pub(crate) icon: Option<String>,
@@ -99,13 +97,10 @@ impl MemberIcon {
         }
     }
 
-    /// Whether the member shows the crew sun.
     pub(crate) fn is_default(&self) -> bool {
         self.icon.is_none() && self.svg.is_none()
     }
 
-    /// The member's mark: its drawing once the window decodes pictures, else its icon, emoji or
-    /// the crew sun.
     pub(crate) fn glyph(&self, pictures: &crate::markdown::images::Pictures) -> Glyph {
         self.svg
             .as_deref()
@@ -117,14 +112,10 @@ impl MemberIcon {
     }
 }
 
-/// The names of the icons a role or crew member can carry, in the order a picker offers them.
 pub(crate) fn names() -> impl Iterator<Item = &'static str> {
     ICONS.iter().map(|(name, _)| *name)
 }
 
-/// How a role or crew member draws: the chain's mark for a session without a role, the crew sun
-/// for a member with no icon of its own, a named icon, the first letter of a role's name when
-/// attn has no icon by that name, or a member's emoji.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Mark {
     Chain,
@@ -135,7 +126,6 @@ pub(crate) enum Mark {
 }
 
 impl Mark {
-    /// A crew member's mark from the icon it was given, the crew sun when it has none.
     pub(crate) fn of_member(icon: Option<&str>) -> Mark {
         match icon.map(str::trim).filter(|i| !i.is_empty()) {
             None => Mark::Crew,
@@ -170,7 +160,6 @@ impl Mark {
         }
     }
 
-    /// The icon the mark draws, or the text it draws when it has none.
     fn face(&self) -> Result<&'static Icon, &str> {
         match self {
             Mark::Chain => Ok(&CHAIN),

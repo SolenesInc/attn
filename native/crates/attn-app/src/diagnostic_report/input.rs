@@ -181,8 +181,6 @@ const ALLOWED_KEYS: &[&str] = &[
     "y",
 ];
 
-/// The input samples in the log at `path`, as the report's `diagnostics.input.historical`
-/// carries them.
 pub(super) fn historical(path: Option<&Path>, captured_at_ms: i64) -> Value {
     let contents = path
         .and_then(|path| std::fs::read_to_string(path).ok())
@@ -243,9 +241,6 @@ fn is_counter(key: &str) -> bool {
     }
 }
 
-/// Each traced input's path from the window to the daemon's write, under its trace id. The app
-/// keeps no output timings,
-/// so a journey ends at the daemon's write.
 pub(super) fn journeys(frontend: &Value, daemon: Option<&Value>) -> Value {
     let events = frontend["events"]
         .as_array()

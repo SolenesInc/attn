@@ -114,7 +114,6 @@ pub(super) const FOLLOW_UP: &str = "asks.follow-up.field";
 const NEXT_TAB: &str = "mod+shift+]";
 const PREVIOUS_TAB: &str = "mod+shift+[";
 
-/// ⌘W, where Linux leaves plain Ctrl and a letter to the shell, as it closes a tile.
 fn close_tab_chord() -> &'static str {
     if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
         "mod+w"
@@ -138,8 +137,6 @@ fn send_chord() -> &'static str {
     }
 }
 
-/// The sheet over the window: the rail of the asks it lists beside the one it shows, with the
-/// questions to answer.
 pub(crate) fn sheet(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> El {
     let lists = Lists::of(&state.facts, state.window.now_ms);
     let live = lists.live.len();
@@ -305,7 +302,6 @@ pub(crate) fn sheet(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) ->
     crate::shell::under_title_bar("asks.layer", frame, t)
 }
 
-/// Shows or hides the asks replied to in the last day, reading as pressed while they show.
 fn replied_toggle(replied: usize, on: bool, t: &Tokens) -> El {
     let help = if on {
         "Hide the asks you replied to in the last day (r)"
@@ -328,8 +324,6 @@ fn replied_toggle(replied: usize, on: bool, t: &Tokens) -> El {
         .into()
 }
 
-/// Nothing open to answer: all answered once something was replied to in the last day, with
-/// the key that lists the replies while they are hidden.
 fn empty(replied: usize, showing: bool, t: &Tokens) -> Block {
     let replies = match (replied, showing) {
         (0, _) | (_, true) => None,
@@ -409,8 +403,6 @@ fn list(state: &State, items: &[Item<'_>], shown: &str, now_ms: i64, t: &Tokens)
         .foot(put_away)
 }
 
-/// A section's asks, those of one holder under one byline, the first group standing right under
-/// what is above the section.
 fn push_groups(
     state: &State,
     section: &[Item<'_>],
@@ -458,8 +450,6 @@ fn group_title(item: &Item<'_>) -> String {
     }
 }
 
-/// Who a group's asks come from: their holder's mark, and a byline that names it, says until
-/// when a snoozed holder sleeps, and ends in the accent dot while the holder is owed a turn.
 fn byline(
     state: &State,
     group: &[Item<'_>],
@@ -581,8 +571,6 @@ fn list_row(item: &Item<'_>, selected: bool, now_ms: i64, t: &Tokens) -> El {
         })
 }
 
-/// How an ask's words show: the seeds and sessions they name as links that open them, and its pictures,
-/// read from the copy of them the home keeps.
 struct Prose<'a> {
     names: &'a [AskSeedMention],
     mentions_hash: u64,
@@ -623,8 +611,6 @@ impl<'a> Prose<'a> {
         self.document.clone()
     }
 
-    /// The words of `source`, a line of inline markdown, and what draws its marks on the words
-    /// that show them, its links opening as the ask's prose opens them.
     fn line(&self, source: &str) -> (String, bool, impl FnOnce(El) -> El + 'static) {
         let line = Line::of(source, |text| mentions::links(text, self.names, self.ids));
         let (link, code) = (self.t.accent, self.t.bg_elevated);
@@ -645,14 +631,10 @@ impl<'a> Prose<'a> {
         })
     }
 
-    /// `source` read as the ask's markdown at `place`, which names its scroll boxes apart from
-    /// the ask's other markdown.
     fn markdown(&self, place: &str, source: &str) -> El {
         self.reading(place, source, (), |card, _| card)
     }
 
-    /// `source` read at `place` as `markdown` reads it, each code block's card with the button
-    /// that copies its code and then what `framed` adds to it.
     fn reading(
         &self,
         place: &str,
@@ -720,9 +702,6 @@ impl<'a> Prose<'a> {
     }
 }
 
-/// Part `at` of `ask`, its markdown `source`, with each command it offers drawn above the way
-/// to open it and the machine and folder it runs in, inside the list item or quote that holds it;
-/// `commands` counts the ask's commands so far.
 fn part_reading(
     state: &State,
     ask: &Ask,
@@ -780,8 +759,6 @@ pub(crate) fn open_command_key(n: usize) -> String {
     format!("asks.command.{n}.open")
 }
 
-/// What a command shows under its block: the place it runs in, what running it does and tells
-/// the agent, and its runs so far, from the home's reading of the block.
 #[derive(Hash)]
 struct Bar {
     place: String,
@@ -850,7 +827,6 @@ fn run_duration(ms: i64) -> String {
     }
 }
 
-/// The runs of command `n`, one line each, under its bar.
 fn command_runs(n: usize, bar: &Bar, t: &Tokens) -> Vec<El> {
     (bar.runs.iter().enumerate())
         .map(|(i, line)| {
@@ -864,8 +840,6 @@ fn command_runs(n: usize, bar: &Bar, t: &Tokens) -> Vec<El> {
         .collect()
 }
 
-/// Under command `n` of ask `id`: Run while the ask is `open`, what running it does, and the
-/// place it runs in.
 fn command_bar(id: &str, open: bool, n: usize, bar: &Bar, t: &Tokens) -> El {
     let open = open.then(|| {
         let id = id.to_owned();
@@ -902,7 +876,6 @@ fn command_bar(id: &str, open: bool, n: usize, bar: &Bar, t: &Tokens) -> El {
         .children(terms)
 }
 
-/// The files the ask's links name, on the machines the daemon placed them on.
 fn placed_files(machines: &crate::machine::Machines, ask: &Ask) -> Vec<links::Placed> {
     ask.references
         .iter()
@@ -918,7 +891,6 @@ fn placed_files(machines: &crate::machine::Machines, ask: &Ask) -> Vec<links::Pl
         .collect()
 }
 
-/// The document an ask's links belong to.
 pub(crate) fn document(state: &State, ask: &Ask) -> links::Document {
     let machines = crate::machine::Machines::of(&state.facts);
     links::Document {
@@ -935,7 +907,6 @@ pub(crate) fn document(state: &State, ask: &Ask) -> links::Document {
     }
 }
 
-/// Follows the link `href` of ask `ask_id` as a click on it does.
 pub(crate) fn follow_href(state: &mut State, ask_id: &str, href: &str, tx: &mut Tx) {
     let Some(ask) = state.facts.asks.iter().find(|a| a.id == ask_id) else {
         return;
@@ -958,8 +929,6 @@ fn follow_pressed_link(state: &mut State, document: &links::Document, href: &str
     }
 }
 
-/// The ask's header, which stays while the ask scrolls: who asked and what it is doing, with
-/// what to do about the ask besides answering it, and the seed it is about.
 fn header(state: &State, item: &Item<'_>, t: &Tokens) -> El {
     let ask = item.ask;
     let snoozable = item
@@ -1047,7 +1016,6 @@ fn header(state: &State, item: &Item<'_>, t: &Tokens) -> El {
         .children(open_seed)
 }
 
-/// What the asker is doing, as the ask's header says it beside its name.
 fn asker_state(state: &State, item: &Item<'_>) -> Option<String> {
     let holder = item.holder?;
     if crate::outpost::offline(holder, &state.facts) {
@@ -1069,8 +1037,6 @@ fn asker_state(state: &State, item: &Item<'_>) -> Option<String> {
     )
 }
 
-/// The ask's blocks and whether any part offers a shell command, its prose kept to `measure`
-/// where the ask reads in a centred column.
 fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> (Vec<Block>, bool) {
     let ask = item.ask;
     let prose = Prose::of(state, ask, measure, t);
@@ -1263,7 +1229,6 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
     (with_errors(state, ask, draft, blocks, t), commands > 0)
 }
 
-/// The ask's blocks, then why the daemon refused its answer or its draft's save, if it did.
 fn with_errors(
     state: &State,
     ask: &Ask,
@@ -1322,8 +1287,6 @@ fn snooze_button(snoozed: bool, from: &str, t: &Tokens) -> El {
     ask_button(SNOOZE, said, &help, mark, t, super::toggle_snooze)
 }
 
-/// What a follow-up ask follows: the earlier ask's subject and when the person answered it, which
-/// unfolds to that answer; the earlier ask's id alone when it was gone before this one opened.
 fn follows(state: &State, ask_id: &str, re: &AskThread, prose: &Prose, t: &Tokens) -> Block {
     let Some(subject) = &re.subject else {
         return Block::custom(
@@ -1374,8 +1337,6 @@ fn follows(state: &State, ask_id: &str, re: &AskThread, prose: &Prose, t: &Token
     }
 }
 
-/// Copy ask, Open agent, Snooze and Show seed: what to do with the ask besides answering it,
-/// each an icon named `said` whose help gives its key.
 fn ask_button(
     key: &str,
     said: &'static str,
@@ -1405,8 +1366,6 @@ impl Shown<'_> {
     }
 }
 
-/// A question, numbered, its words linking the seeds they name, then what it says about itself
-/// and the choices or the field that answer it.
 #[allow(clippy::too_many_arguments)]
 fn question_section(
     ask: &str,
@@ -1502,9 +1461,6 @@ fn question_section(
         .wide()
 }
 
-/// Under a question's answer: the artifact's proposal waiting beside the person's own answer, for
-/// them to take, or that the answer holds the artifact's proposal, with the person's own answer
-/// it replaced, for them to restore.
 fn proposal_note(
     ask: &str,
     question: &AskQuestion,
@@ -1549,8 +1505,6 @@ fn proposal_note(
         .then(|| Stack::tight().w_full().children(proposed).children(restore))
 }
 
-/// The key that picks choice `n` of a question, drawn in the active question alone; the
-/// others keep its room so nothing moves as the active question changes.
 fn number_cap(n: usize, active: bool, t: &Tokens) -> Option<El> {
     (n <= 9).then(|| {
         let cap = attn_ui::keycap::Keys::ledged(&[n.to_string()])
@@ -1785,8 +1739,6 @@ fn choice_list(
     group.children(options).children(condition).children(other)
 }
 
-/// The condition under the picks: the user's, once replied; while answering, the link that opens
-/// its field, then the field, labelled with what it qualifies.
 fn condition(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) -> Option<El> {
     let picked = question
         .choices
@@ -1862,8 +1814,6 @@ fn replied_text(key: String, label: &str, value: &str, t: &Tokens) -> El {
         )
 }
 
-/// A field of several lines that starts three lines high and that its grip drags taller. A
-/// file or image pasted into it attaches to the open ask.
 fn written_field(
     edit: Option<&rune::TextEdit>,
     key: &str,
@@ -1886,14 +1836,11 @@ fn written_field(
     area_box(area, FieldState::Ready, t).into()
 }
 
-/// The files at a stop of an answer, while it is written, or once it was sent.
 enum Files<'a> {
-    /// The files attached so far, and whether a drag is over the stop's drop zone.
     Drafted(Vec<&'a attach::File>, bool),
     Sent(Vec<&'a attn_protocol::Attachment>),
 }
 
-/// The files a reply carried on a question, or with no question on its note.
 fn sent_on<'a>(
     reply: &'a attn_protocol::AskReply,
     question: Option<&str>,
@@ -1913,7 +1860,6 @@ fn sent_on<'a>(
         .collect()
 }
 
-/// What a drop on the sheet attaches to, as its overlay says.
 fn drop_said(state: &State) -> String {
     let question =
         super::shown_open(state).and_then(|ask| match super::attach_target(state, &ask) {
@@ -1932,8 +1878,6 @@ fn drop_said(state: &State) -> String {
     }
 }
 
-/// A file question's answer: the files attached to it, then Attach file, in a zone that takes
-/// files dropped on it.
 fn drop_zone(ask: &str, question: &str, files: &[&attach::File], dropping: bool, t: &Tokens) -> El {
     let (ask_id, key) = (ask.to_owned(), question.to_owned());
     let pick = El::from(
@@ -1982,8 +1926,6 @@ fn drop_zone(ask: &str, question: &str, files: &[&attach::File], dropping: bool,
         })
 }
 
-/// The note while nothing is written or attached on it and the keyboard is elsewhere: Add a
-/// note, which opens it, and Attach file.
 fn note_closed(ask: &str, t: &Tokens) -> El {
     let add = El::from(
         Button::new("Add a note")
@@ -2017,7 +1959,6 @@ fn attach_button(ask: &str, t: &Tokens) -> El {
     )
 }
 
-/// The files an answer will carry on its note, each with its remove button, then Attach file.
 fn drafted_files(ask: &str, files: &[&attach::File], t: &Tokens) -> El {
     let pick = attach_button(ask, t);
     let paste = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
@@ -2035,7 +1976,6 @@ fn drafted_files(ask: &str, files: &[&attach::File], t: &Tokens) -> El {
         .child(words(paste, Type::Small, t.text_tertiary))
 }
 
-/// Each file of a draft as a tile or a chip, with its remove button.
 fn file_tray<'a>(
     ask: &'a str,
     files: &'a [&'a attach::File],
@@ -2086,7 +2026,6 @@ fn file_tray<'a>(
     })
 }
 
-/// The files a replied answer carried, by name and size.
 fn sent_files(key: &str, files: &[&attn_protocol::Attachment], t: &Tokens) -> El {
     Inline::loose()
         .key(key.to_owned())
@@ -2105,8 +2044,6 @@ fn sent_files(key: &str, files: &[&attn_protocol::Attachment], t: &Tokens) -> El
         }))
 }
 
-/// A field's keys it does not take as text: ⌘↩ sends, Escape closes the sheet and ⇥ moves the
-/// active stop.
 fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let m = ev.mods;
     match ev.key {
@@ -2293,8 +2230,6 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
     )
 }
 
-/// The key path of the element at `path`: its keyed ancestors and itself, joined as layout reads
-/// name an element, which leaves out the unkeyed ones a path counts as `#n`.
 fn keyed_path(path: &str) -> String {
     path.split('/')
         .filter(|part| !part.starts_with('#'))
@@ -2307,8 +2242,6 @@ fn keyed_path(path: &str) -> String {
 const QUOTE_ABOVE: f32 = 6.0;
 const QUOTE_EDGE: f32 = 8.0;
 
-/// The Quote button over the text the selection starts in, inside the sheet so the sheet's modal
-/// lets it take the press; a press on it leaves the selection for it to read.
 fn quote_button(text: &str, t: &Tokens) -> Option<El> {
     let first = rune::memo::window_layout(text)?;
     let sheet = rune::memo::window_layout(super::SHEET)?;
@@ -2342,7 +2275,6 @@ fn quote_button(text: &str, t: &Tokens) -> Option<El> {
     )
 }
 
-/// A replied ask's Follow up, which opens its field, then sends what the field holds.
 fn follow_up_button(state: &State, item: &Item<'_>, t: &Tokens) -> El {
     let ask = item.ask;
     let Some(draft) = state.window.asks.follow_ups.get(&ask.id) else {
@@ -2381,7 +2313,6 @@ fn toggle_keys(state: &mut State, _: &mut Tx) {
     state.window.asks.keys_shown = !state.window.asks.keys_shown;
 }
 
-/// Shows or hides the replied asks; showing them with nothing open picks the newest.
 fn toggle_replied(state: &mut State, tx: &mut Tx) {
     state.window.asks.show_replied = !state.window.asks.show_replied;
     if state.window.asks.show_replied && state.shown_ask().is_none() {
@@ -2391,8 +2322,6 @@ fn toggle_replied(state: &mut State, tx: &mut Tx) {
     super::follow(state, tx);
 }
 
-/// The sheet's keys while it or a control in it holds focus: ⌘↩ sends from anywhere in it;
-/// the arrows and the letters act only outside a text field.
 fn sheet_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused() == Some(super::panel::TERMINAL) {
         return false;
@@ -2471,8 +2400,6 @@ fn sheet_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The keys Asks takes wherever the keyboard is in it, its panel's terminal too: send, and
-/// the panel's tab chords.
 pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if super::panel::shows_artifact(state) && artifact_key(state, ev, tx) {
         return true;
@@ -2503,10 +2430,6 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     pressed(close_tab_chord()) && super::panel::close_tab(state, tx)
 }
 
-/// The keys an artifact tab gives a meaning in Asks: the key that focuses a desktop's pane gives
-/// the artifact the whole sheet and gives it back, the keys that move between panes move the
-/// keyboard into the artifact and back to the question, the reload key loads the version the
-/// tab offers, and the key that comments on a selection turns comment mode on and off.
 fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     use crate::action::Action;
     let Press::Action(action) = state.keymap.press(ev, tx, Focus::default()) else {
@@ -2537,9 +2460,6 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-/// The keys a view tab gives a meaning in Asks, as an artifact tab does: the key that focuses a
-/// desktop's pane gives the view the whole sheet and gives it back, and the keys that move between
-/// panes move the keyboard into the view and back to the question.
 fn view_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     use crate::action::Action;
     let Press::Action(action) = state.keymap.press(ev, tx, Focus::default()) else {
@@ -2559,7 +2479,6 @@ fn view_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-/// The `?` an agent's row carries for its open asks, with their number past one.
 pub(crate) fn marker(row_key: &str, count: usize, t: &Tokens) -> Option<El> {
     if count == 0 {
         return None;
@@ -2573,9 +2492,6 @@ pub(crate) fn marker(row_key: &str, count: usize, t: &Tokens) -> Option<El> {
     )
 }
 
-/// The agent's open-ask chip in its tile header: the oldest ask's subject and how many more, at
-/// the level the tile's width leaves it. Resting the pointer on it previews the asks; a press
-/// opens the sheet on the oldest.
 pub(crate) fn chip(leaf: &str, session: &str, chip: &Chip, level: ChipLevel, t: &Tokens) -> El {
     let id = chip.ask.clone();
     let el = ask_chip(chip, level)
@@ -2604,7 +2520,6 @@ fn ask_chip(chip: &Chip, level: ChipLevel) -> AskChip {
         .more(chip.more)
 }
 
-/// The chip's widths in full, with its subject cut, and as its mark alone.
 pub(crate) fn chip_widths(chip: &Chip) -> crate::desktop::Widths {
     let full = ask_chip(chip, ChipLevel::Full).width();
     let short = ask_chip(chip, ChipLevel::Short).width();
@@ -2628,8 +2543,6 @@ pub(crate) enum ChipLevel {
 
 pub(crate) const CHIP_SHORT: f32 = 120.0;
 
-/// The preview of an agent's open asks under its chip: each ask's questions and choices, and
-/// Answer, which opens the sheet on it.
 pub(crate) fn preview(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     let session = state.facts.sessions.iter().find(|s| s.id == pop.session)?;
     let asks = super::of_session(&state.facts, session);
@@ -2653,7 +2566,6 @@ pub(crate) fn preview(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     )
 }
 
-/// One ask as its preview shows it: its subject, each active question with its choices, and Answer.
 fn previewed(ask: &Ask, draft: Option<&super::Draft>, key: &str, t: &Tokens) -> El {
     let id = ask.id.clone();
     let active = super::active_questions(ask, super::AnswerSource::Draft(draft));
@@ -2723,8 +2635,6 @@ fn previewed(ask: &Ask, draft: Option<&super::Draft>, key: &str, t: &Tokens) -> 
         .child(El::from(answer).key(format!("{key}.answer")).self_start())
 }
 
-/// The title bar's asks button, while asks are on or any exists: it counts the open asks, but a
-/// snoozed agent's, and opens or closes the sheet.
 pub(crate) fn title_button(state: &State, t: &Tokens) -> Option<El> {
     if !super::available(&state.facts) {
         return None;

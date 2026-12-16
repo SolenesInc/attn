@@ -1,6 +1,3 @@
-//! Where a link in a note goes. The daemon
-//! reads every path relative to the root, so a link relative to its note is resolved here.
-
 use percent_encoding::percent_decode_str;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -13,13 +10,10 @@ pub(crate) enum NoteLink {
     External(String),
 }
 
-/// The note folder of `note`: everything before its last `/`.
 pub(crate) fn note_dir(note: &str) -> &str {
     note.rfind('/').map_or("", |i| &note[..i])
 }
 
-/// What `href` in a note in folder `dir` points at. A leading `/` starts from the root, `..`
-/// stops at the root, and a link with a scheme or `//` leaves the notebook.
 pub(crate) fn resolve(href: &str, dir: &str) -> NoteLink {
     let href = href.trim();
     if href.is_empty() {
@@ -46,7 +40,6 @@ pub(crate) fn resolve(href: &str, dir: &str) -> NoteLink {
     NoteLink::Note { path, anchor }
 }
 
-/// A heading's anchor: lowercase, only letters, digits, spaces and dashes, spaces as dashes.
 pub(crate) fn heading_slug(text: &str) -> String {
     let kept: String = text
         .to_lowercase()

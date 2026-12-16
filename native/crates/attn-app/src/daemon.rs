@@ -1,8 +1,6 @@
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-/// Starts or reuses the instance's daemon with the `attnd` bundled beside this executable.
-/// `attnd daemon ensure` returns once the daemon answers health, or says why it could not.
 pub fn ensure() -> Result<(), String> {
     let attnd = bundled_attnd()?;
     let output = Command::new(&attnd)

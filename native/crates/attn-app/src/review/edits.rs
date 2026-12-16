@@ -1,6 +1,3 @@
-//! Edits the user makes to a review's files: what an edit at the cursor takes, and where a
-//! saved edit stands in the file as it is now.
-
 use attn_protocol::{
     MarkdownAnnotation, MarkdownAnnotationAnchor, ReviewEditMessage, ReviewEditResultMessage,
     ReviewRow,
@@ -14,19 +11,15 @@ use rune_kit::syntax::{Paint, Syntax, highlight, lang_for_path};
 
 use crate::State;
 
-/// What an edit takes: the selected lines, a whole string or comment of several lines, or the
-/// cursor's line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum UnitKind {
     Selection,
     String,
     Comment,
     Line,
-    /// A block of a document stop, edited as markdown.
     Block,
 }
 
-/// Lines of a file, 0-based and inclusive, that one edit takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Unit {
     pub(crate) kind: UnitKind,
@@ -34,10 +27,6 @@ pub(crate) struct Unit {
     pub(crate) to: usize,
 }
 
-/// What an edit at line `cursor` of `lines`, a file at `path`, takes: the lines of
-/// `selection`, else a whole string or comment that spans several lines around the cursor,
-/// else the cursor's line. The extent of a string or comment comes from the language's
-/// highlighting.
 pub(crate) fn unit(
     lines: &[&str],
     path: &str,
@@ -143,8 +132,6 @@ pub(crate) fn unit(
     }
 }
 
-/// Where an edit of the 0-based lines `from` to `to` stands: between the nearest lines at head
-/// above and below it, 0 where there is none.
 pub(crate) fn where_it_stands(heads: &[Option<i64>], from: usize, to: usize) -> (i64, i64) {
     let above = heads[..from].iter().rev().find_map(|h| *h).unwrap_or(0);
     let below = heads
@@ -156,11 +143,6 @@ pub(crate) fn where_it_stands(heads: &[Option<i64>], from: usize, to: usize) -> 
     (above, below)
 }
 
-/// Where an edit's text `now` starts now, between the lines at head that hold it in: after the
-/// line it followed (`after`) and before the one it preceded (`before`). Moved when the text is
-/// not there exactly once. Rows that are not the whole file and hold only part of that span,
-/// such as a stop whose first row is the edit's first line, place it when the text is in them
-/// exactly once; unknown when it is not, or when they do not reach the span at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stands {
     At(i64),
@@ -235,7 +217,6 @@ pub(crate) fn start(
     }
 }
 
-/// Where an edit's mark shows: under the line now that holds the last line of its text.
 pub(crate) fn place(rows: &[ReviewRow], stands: (i64, i64), now: &str, whole: bool) -> Stands {
     match start(rows, stands, now, whole) {
         Stands::At(s) => Stands::At(s + now.split('\n').count() as i64 - 1),
@@ -243,7 +224,6 @@ pub(crate) fn place(rows: &[ReviewRow], stands: (i64, i64), now: &str, whole: bo
     }
 }
 
-/// An edit being written: the lines of a file it takes, 0-based, read with the file's hash.
 pub(crate) struct Open {
     pub(crate) tile: String,
     pub(crate) source: (Option<String>, String),
@@ -254,9 +234,7 @@ pub(crate) struct Open {
     pub(crate) unit: Unit,
     pub(crate) doc_line: i64,
     pub(crate) problem: Option<String>,
-    /// The id of the edit this box is saving, until the daemon answers.
     pub(crate) saving: Option<String>,
-    /// The draft the edit is listed in.
     pub(crate) uri: String,
 }
 
@@ -283,8 +261,6 @@ impl Open {
 
 pub(crate) const FIELD: &str = "review.edit.field";
 
-/// Reads file `path` of the review on `source` and opens an edit of what line `line` now (or
-/// the lines `selection` now) takes.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn begin(
     state: &mut State,
@@ -368,8 +344,6 @@ fn field(state: &mut State) -> &mut TextEdit {
     &mut state.readings.reviews.edit_text
 }
 
-/// The box's keys: Enter saves one line and ⌘Enter (Ctrl+Enter on Linux) several, ⌥↑ and ⌥↓
-/// take in the line above or below, Escape cancels.
 fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(open) = state.readings.reviews.editing.as_mut() else {
         return false;
@@ -408,10 +382,6 @@ fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-/// Writes the box's text over the lines it took, against the hash they were read with, and
-/// lists the edit in the review. A file that changed underneath writes nothing. The answer
-/// lands whether or not the box is still open; it touches the box only while that box is the
-/// one saving this edit.
 fn save(state: &mut State, tx: &mut Tx) {
     let Some(open) = state.readings.reviews.editing.as_mut() else {
         return;
@@ -516,8 +486,6 @@ fn save(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// The first line of `now`, 0-based, that differs from `was`; the last line when all before
-/// it are the same.
 fn first_changed_line(was: &str, now: &str) -> i64 {
     let before: Vec<&str> = was.split('\n').collect();
     let after: Vec<&str> = now.split('\n').collect();
@@ -528,7 +496,6 @@ fn first_changed_line(was: &str, now: &str) -> i64 {
     line as i64
 }
 
-/// The edit box over its tile.
 pub(crate) fn view(open: &Open, words_: &TextEdit, t: &Tokens) -> El {
     let area = TextArea::new(words_)
         .key(FIELD)
@@ -591,8 +558,6 @@ pub(crate) fn view(open: &Open, words_: &TextEdit, t: &Tokens) -> El {
         )
 }
 
-/// Undoes the newest edit `mark` of file `path`: reads the file, finds the edit's text where it
-/// stands now and writes its old text back, then drops it from the review.
 pub(crate) fn undo(
     state: &mut State,
     (tile, source, uri): (String, (Option<String>, String), String),
@@ -710,7 +675,6 @@ mod tests {
         "export const n = 1;",
     ];
 
-    /// A case's name, file, path, cursor and selection, and the unit wanted.
     type Case<'a> = (
         &'a str,
         &'a [&'a str],

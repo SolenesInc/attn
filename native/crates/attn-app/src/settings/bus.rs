@@ -1,6 +1,3 @@
-//! Settings → Event bus: the daemon's event log, its producers and durable consumers, read when
-//! the page shows and every thirty seconds while it does, with a switch for each consumer.
-
 use attn_protocol::{
     BusConsumerStatus, BusProducerStatus, BusSetConsumerEnabledMessage, BusStatusGetMessage,
     BusStatusResultMessage,
@@ -32,12 +29,9 @@ pub(crate) struct Bus {
     status: Option<BusStatusResultMessage>,
     error: Option<String>,
     loading: bool,
-    /// Rises with each read, so only the newest read's answer lands.
     epoch: u64,
-    /// When the page reads the bus again, on the window's clock.
     next_read: f64,
     show_quiet: bool,
-    /// The consumer whose switch waits on the daemon; every switch waits with it.
     switching: Option<String>,
 }
 
@@ -45,14 +39,12 @@ fn shown(state: &State) -> bool {
     super::is_open(state) && state.window.settings.section == super::Section::EventBus
 }
 
-/// Reads the bus when the page has just come into view.
 pub(super) fn arrive(state: &mut State, tx: &mut Tx) {
     if shown(state) {
         read(state, tx);
     }
 }
 
-/// Reads the bus again once its refresh comes due while the page shows.
 pub(super) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
     if shown(state) && now >= state.window.settings.bus.next_read {
         read(state, tx);
@@ -387,7 +379,6 @@ fn consumers(bus: &Bus, status: &BusStatusResultMessage, now_ms: i64, t: &Tokens
         .build(t)
 }
 
-/// The marks a consumer row carries, each with the tooltip that explains it.
 fn marks(
     c: &BusConsumerStatus,
     status: &BusStatusResultMessage,
@@ -458,7 +449,6 @@ fn rate(n: f64) -> String {
     }
 }
 
-/// An observed span, rounded to its largest unit: "7d", "3h", "12m", "40s".
 fn span(seconds: f64) -> Option<String> {
     if !seconds.is_finite() || seconds <= 0.0 {
         return None;
@@ -474,7 +464,6 @@ fn span(seconds: f64) -> Option<String> {
     })
 }
 
-/// A configured limit, exactly: "1h", "1m30s", "45s", as the daemon's `limitDuration` says it.
 fn limit(seconds: f64) -> Option<String> {
     if !seconds.is_finite() || seconds <= 0.0 {
         return None;

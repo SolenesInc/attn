@@ -1,8 +1,3 @@
-//! The markdown opener (⌘P): the files opened
-//! recently and the markdown files under the folder of the agent behind the screen (else the
-//! notebook), ranked as the query is typed; a typed path browses a folder instead. A picked file
-//! opens in a tile for that agent.
-
 mod paths;
 pub(crate) mod rank;
 mod view;
@@ -26,7 +21,6 @@ const BROWSE_DELAY: f64 = 0.15;
 pub(crate) const FIELD: &str = "opener.field";
 pub(crate) const NOTEBOOK_ROOT: &str = "notebook.root.effective";
 
-/// The opener while it is open; a fresh one each time it opens.
 #[derive(Default)]
 pub struct Opener {
     pub(crate) query: TextEdit,
@@ -38,14 +32,10 @@ pub struct Opener {
     indexing: bool,
     browse: Browse,
     pub(crate) scope: Scope,
-    /// The highlighted row, by key, so it stays on its file as the list changes.
     highlighted: Option<String>,
-    /// Counts openings, so an answer to an earlier opening is dropped.
     opening: u64,
 }
 
-/// Which machine's files the opener lists: every machine's, or one machine's, `None` for this
-/// Mac.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) enum Scope {
     #[default]
@@ -54,7 +44,6 @@ pub(crate) enum Scope {
 }
 
 impl Scope {
-    /// The outpost a typed path browses: the scope's outpost, or none for this Mac.
     fn host(&self) -> Option<String> {
         match self {
             Scope::Machine(Some(host)) => Some(host.clone()),
@@ -69,7 +58,6 @@ impl Scope {
         }
     }
 
-    /// The scope after this one: every machine, this Mac, then each outpost, and round again.
     fn step(&self, outposts: &[OutpostInfo], forward: bool) -> Scope {
         let ring: Vec<Scope> = [Scope::Every, Scope::Machine(None)]
             .into_iter()
@@ -83,7 +71,6 @@ impl Scope {
 
 #[derive(Default)]
 struct Browse {
-    /// When the typed folder is due to be listed.
     at: Option<f64>,
     host: Option<String>,
     entries: Vec<Entry>,
@@ -98,7 +85,6 @@ struct Entry {
     folder: bool,
 }
 
-/// A row the opener lists: a file to open, or a folder to browse into.
 pub(crate) struct Row {
     pub(crate) key: String,
     pub(crate) title: String,
@@ -106,12 +92,10 @@ pub(crate) struct Row {
     target: String,
     folder: bool,
     pub(crate) host: Option<String>,
-    /// When the file was last touched, for a recent file.
     pub(crate) at: Option<String>,
     pub(crate) edited: bool,
 }
 
-/// Opens the opener on the agent behind the screen, or the notebook when there is none.
 pub(crate) fn open(state: &mut State, tx: &mut Tx) {
     let session = behind_screen(state);
     let folder = session
@@ -189,8 +173,6 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// The session of the tile the window acts on: its agent, or the agent a document tile was
-/// opened for.
 pub(crate) fn behind_screen(state: &State) -> Option<&attn_protocol::Session> {
     if state.window.view != crate::shell::View::Desktop {
         return None;
@@ -207,7 +189,6 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The rows the query lists now, with the empty list's message.
 pub(crate) fn rows(state: &State) -> (Vec<Row>, String) {
     let opener = &state.opener;
     let query = opener.query.text.as_str();
@@ -287,8 +268,6 @@ pub(crate) fn rows(state: &State) -> (Vec<Row>, String) {
     (rows, empty)
 }
 
-/// Lists the next machine's files, or the previous one's, from the top; a typed path is listed
-/// again, at once, on the new machine.
 fn step_scope(state: &mut State, forward: bool, tx: &mut Tx) {
     state.opener.scope = state
         .opener
@@ -303,8 +282,6 @@ fn step_scope(state: &mut State, forward: bool, tx: &mut Tx) {
     attn_ui::finder::reveal(tx, view::LIST, None);
 }
 
-/// The folder a relative path resolves against: the opener's root on this Mac, none on an
-/// outpost.
 fn browse_root(opener: &Opener) -> Option<&str> {
     match opener.scope {
         Scope::Machine(Some(_)) => None,
@@ -312,7 +289,6 @@ fn browse_root(opener: &Opener) -> Option<&str> {
     }
 }
 
-/// The highlighted row: the one it was on while it is still listed, else the first.
 pub(crate) fn highlighted(opener: &Opener, rows: &[Row]) -> Option<usize> {
     opener
         .highlighted
@@ -341,7 +317,6 @@ pub(crate) fn edited(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Lists the typed folder once typing has settled. Returns whether it asked.
 pub(crate) fn browse_due(state: &mut State, tx: &mut Tx) -> bool {
     if state
         .opener
@@ -482,8 +457,6 @@ fn pick(state: &mut State, row: Row, tx: &mut Tx) {
     open_markdown(state, row.target, row.host, session, tx);
 }
 
-/// Shows the markdown file at `path`, on the machine `host` names, in a tile opened for
-/// `session`; the system's opener opens a file on this app's machine the daemon could not.
 pub(crate) fn open_markdown(
     state: &mut State,
     path: String,

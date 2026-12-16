@@ -493,9 +493,6 @@ fn launch(state: &State, f: &Form, t: &Tokens) -> Vec<Block> {
     blocks
 }
 
-/// The advisor list, for a harness that takes one: Off, then the models the harness offers
-/// except an alias the harness resolves itself, with a stored advisor the catalog lacks at
-/// the end.
 fn advisor_choice(state: &State, f: &Form) -> Option<Choice> {
     let takes = crate::harness::catalog::options(&state.facts.harnesses, &f.agent)?;
     if !takes.advisor {
@@ -931,10 +928,8 @@ fn footer(f: &Form, t: &Tokens) -> Vec<Block> {
     out
 }
 
-/// What a schedule control does with the option picked, by its place in the list.
 type Pick = Rc<dyn Fn(&mut State, usize)>;
 
-/// A schedule control that picks one of `options`, its list drawn by [`overlay`].
 struct Choice {
     key: String,
     label: &'static str,
@@ -992,8 +987,6 @@ fn change(schedule: &Friendly, edit: impl Fn(&mut Friendly, usize) + 'static) ->
     })
 }
 
-/// The hour, minute and, on a 12-hour clock, AM or PM a schedule runs at, on the user's clock
-/// as the system's time field writes it.
 fn time_choices(name: &str, schedule: &Friendly, hour: u32, minute: u32) -> Vec<Choice> {
     let set_hour = |at: fn(u32, usize) -> u32| {
         change(schedule, move |s, i| match s {
@@ -1043,7 +1036,6 @@ fn time_choices(name: &str, schedule: &Friendly, hour: u32, minute: u32) -> Vec<
     out
 }
 
-/// The schedule's controls that pick from a list, in the order they show.
 fn choices(schedule: &Friendly) -> Vec<Choice> {
     match schedule {
         Friendly::Every {
@@ -1165,8 +1157,6 @@ fn active_zone(f: &Form) -> Option<&'static str> {
     super::zones_matching(&f.time_zone.text).get(i).copied()
 }
 
-/// Down and Up walk the suggestions, looping, Return chooses the highlighted one and Escape
-/// hides them, as a datalist's keys do.
 fn zone_keys(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(f) = form_mut(state) else {
         return false;
@@ -1222,7 +1212,6 @@ fn zone_suggestions(f: &Form, t: &Tokens, layers: &mut Vec<El>) {
         .build(kit(t), layers);
 }
 
-/// The open schedule list or the time zone suggestions over the window, when one is open.
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let Some(f) = form(state) else { return };
     if state.window.layer.is_none() {
@@ -1311,7 +1300,6 @@ fn day_buttons(schedule: &Friendly, t: &Tokens) -> El {
         .child(preset("Weekdays", "schedule-weekdays", &WEEKDAYS))
 }
 
-/// The field that opens a schedule control's list, keyed as the list's anchor.
 fn choice_trigger(f: &Form, c: &Choice, t: &Tokens) -> El {
     let open = f.open_select.as_deref() == Some(c.key.as_str());
     let shown = c.options.get(c.current).cloned().unwrap_or_default();
@@ -1409,7 +1397,6 @@ fn friendly_controls(f: &Form, schedule: &Friendly, t: &Tokens) -> Vec<El> {
     }
 }
 
-/// "Tue 17 Nov at 09:00" for an RFC 3339 time, read on the clock its offset names.
 fn long_date(time: &str) -> Option<String> {
     let date = time.get(..10)?;
     let day = crate::calendar::day_of_date(date)?;
@@ -1423,7 +1410,6 @@ fn long_date(time: &str) -> Option<String> {
     ))
 }
 
-/// `ms` on the user's clock, two-digit hours of 24: "18:05".
 fn here(ms: i64) -> String {
     let day = crate::calendar::local_day(ms);
     let seconds = (ms - crate::calendar::local_instant(day, 0)) / 1000;

@@ -1,6 +1,3 @@
-//! Dragging a tile by its header, or a shelf column by its entry, onto a tile's edge, into a
-//! tile's place, beside a column on the shelf, or onto a desktop in the sidebar.
-
 use attn_protocol::DesktopMoveLeafMessage;
 use attn_ui::Tokens;
 use rune::{Drag, El, Phase, Tx};
@@ -23,24 +20,20 @@ const HOVER_SWITCH: f64 = 0.32;
 /// The share of the desktop a tile dropped on a sidebar desktop takes, at its left.
 const SIDEBAR_SHARE: f64 = 0.32;
 
-/// What a drag picks up.
 #[derive(Clone, Debug)]
 pub(crate) enum Source {
-    /// A tile, by its header. An agent alone on its desktop has nowhere to go.
     Header {
         desktop: String,
         leaf: String,
         label: String,
         movable: bool,
     },
-    /// A shelf column, by its entry: `leaf` is the tile it goes to.
     Entry {
         desktop: String,
         column: String,
         leaf: String,
         label: String,
     },
-    /// A row in the sidebar: `leaf` is its pane or tile. It drops only on the sidebar.
     Row {
         desktop: String,
         leaf: String,
@@ -88,15 +81,10 @@ impl Source {
     }
 }
 
-/// The element that runs a drag. It stays on screen for as long as the drag lasts, even when
-/// the drag switches desktops, so it hears the drag to its end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Owner {
-    /// The tile area: headers.
     Tiles,
-    /// The shelf in the title bar: its entries.
     Shelf,
-    /// The sidebar: its agent and tile rows.
     Sidebar,
 }
 
@@ -109,7 +97,6 @@ impl Owner {
         }
     }
 
-    /// What a press at `path` in this owner picks up.
     fn source_at(self, state: &State, path: &str) -> Option<Source> {
         if self == Owner::Sidebar {
             return crate::sidebar::row_source_at(state, path);
@@ -127,7 +114,6 @@ impl Owner {
     }
 }
 
-/// A drag in flight.
 #[derive(Clone, Debug)]
 pub(crate) struct LeafDrag {
     pub owner: Owner,
@@ -136,37 +122,28 @@ pub(crate) struct LeafDrag {
     at: [f32; 2],
     pub(crate) active: bool,
     target: Option<Target>,
-    /// The sidebar desktop the drag rests on, and when the window switches to it.
     entering: Option<(String, f64)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 enum Target {
-    /// Beside a column on the shelf, by its first leaf, with the entry or the count under the
-    /// pointer marked.
     Shelf {
         marked: String,
         column: String,
         edge: Edge,
     },
     Tile(Dock),
-    /// Another desktop, in the sidebar.
     Desktop(String),
-    /// The sidebar's drop for a new desktop.
     NewDesktop,
 }
 
-/// How a sidebar desktop shows while a tile is dragged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum DesktopMark {
-    /// The desktop the drag started on, which takes no drop.
     Source,
     Accepts,
-    /// The drop lands on it: the pointer is over it.
     Target,
 }
 
-/// A side of a tile the dragged tile docks against, taking `ratio` of the split it makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Side {
     Left,
@@ -191,14 +168,11 @@ struct Dock {
     anchor: String,
     side: Side,
     ratio: f32,
-    /// Where the dragged tile would go, in window points.
     rect: [f32; 4],
-    /// An entry over a tile's middle takes its place in the row.
     replaces: bool,
 }
 
 impl LeafDrag {
-    /// The entry or the count on the shelf the drag would land beside, and on which side.
     pub(crate) fn shelf_mark(&self) -> Option<(&str, Edge)> {
         match &self.target {
             Some(Target::Shelf { marked, edge, .. }) => Some((marked, *edge)),
@@ -206,7 +180,6 @@ impl LeafDrag {
         }
     }
 
-    /// How sidebar desktop `desktop` shows, while the press has become a drag.
     pub(crate) fn desktop_mark(&self, desktop: &str) -> Option<DesktopMark> {
         if !self.active {
             None
@@ -223,8 +196,6 @@ impl LeafDrag {
         matches!(&self.target, Some(Target::Desktop(on)) if on == desktop)
     }
 
-    /// What sidebar desktops show of the drag, for a view to read: the desktop it started on
-    /// and the one it lands on, while the press has become a drag.
     pub(crate) fn desktop_marks(&self) -> Option<(String, Option<String>)> {
         self.active.then(|| {
             let landing = match &self.target {
@@ -235,12 +206,10 @@ impl LeafDrag {
         })
     }
 
-    /// Whether the sidebar shows its drop for a new desktop, and whether the drag is over it.
     pub(crate) fn new_desktop(&self) -> Option<bool> {
         self.active.then(|| self.target == Some(Target::NewDesktop))
     }
 
-    /// The tile being dragged, while the press has become a drag.
     pub(crate) fn dragging(&self) -> Option<&str> {
         self.active.then(|| self.source.leaf())
     }
@@ -250,8 +219,6 @@ fn distance(a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
-/// Runs a press on `owner`: on a header or entry, a press that travels becomes a drag and
-/// drops where it is let go, and one that does not is a click.
 pub(crate) fn gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, owner: Owner) {
     let at = d.window_point();
     match d.phase {
@@ -331,8 +298,6 @@ pub(crate) fn gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, owner: Owner
     }
 }
 
-/// The sidebar or queue bar target at `path`: a desktop other than the one the drag started
-/// on, or the drop for a new desktop.
 fn sidebar_target(state: &State, drag: &LeafDrag, path: &str) -> Option<Target> {
     if path.split('/').any(|s| s == "sidebar.new_desktop") {
         return Some(Target::NewDesktop);
@@ -341,8 +306,6 @@ fn sidebar_target(state: &State, drag: &LeafDrag, path: &str) -> Option<Target> 
     (desktop != drag.source.desktop()).then_some(Target::Desktop(desktop))
 }
 
-/// Takes the sidebar's part of a drag's move: what the pointer is over there, and the switch
-/// to a desktop the drag rests on.
 fn over_sidebar(state: &mut State, picked: Option<rune::Picked>, tx: &mut Tx) {
     let Some(drag) = &state.window.desk.drag else {
         return;
@@ -378,7 +341,6 @@ fn over_sidebar(state: &mut State, picked: Option<rune::Picked>, tx: &mut Tx) {
     drag.entering = entering;
 }
 
-/// Switches to the sidebar desktop a drag rested on long enough. Returns whether it did.
 pub(crate) fn expire(state: &mut State, tx: &mut Tx) -> bool {
     let now = tx.clock();
     let Some(drag) = &mut state.window.desk.drag else {
@@ -414,8 +376,6 @@ fn target(state: &State, drag: &LeafDrag) -> Option<Target> {
     }
 }
 
-/// Over the source desktop's shelf: Some(None) when over the dragged entry itself, which
-/// takes the drop nowhere, and None when the pointer is not over the shelf.
 fn shelf_target(state: &State, drag: &LeafDrag) -> Option<Option<Target>> {
     let shelf = Shelf::of(state).filter(|s| s.desktop == drag.source.desktop())?;
     let rects = &state.window.desk.rects;
@@ -467,7 +427,6 @@ fn snap(fraction: f32) -> f32 {
         .unwrap_or(clamped)
 }
 
-/// The band along `side` of `rect` that `ratio` of it takes.
 fn band(rect: [f32; 4], side: Side, ratio: f32) -> [f32; 4] {
     let [x, y, w, h] = rect;
     match side {
@@ -478,8 +437,6 @@ fn band(rect: [f32; 4], side: Side, ratio: f32) -> [f32; 4] {
     }
 }
 
-/// Over a tile of the current desktop: the side nearest the pointer, or for an entry over the
-/// tile's middle, the tile's place.
 fn dock_target(state: &State, drag: &LeafDrag) -> Option<Dock> {
     let facts = &state.facts;
     let desk = &state.window.desk;
@@ -538,8 +495,6 @@ fn dock_target(state: &State, drag: &LeafDrag) -> Option<Dock> {
     })
 }
 
-/// Where the column an entry leaves goes when the entry takes another tile's place in the row,
-/// so the tile takes the entry's old place.
 fn slot_return(tree: &Node, entry: &str, slot: &str) -> (Edge, Option<(String, Edge)>) {
     let row = layout::read_row(tree);
     let (Some(entry_at), Some(slot_at)) = (
@@ -564,7 +519,6 @@ fn slot_return(tree: &Node, entry: &str, slot: &str) -> (Edge, Option<(String, E
     (entry_edge, back)
 }
 
-/// The note when two tiles at `desktop`'s narrowest width cannot show side by side, or None.
 fn beside_limit(state: &State, desktop: &str) -> Option<String> {
     let desk = &state.window.desk;
     let desktop = state.facts.desktops.iter().find(|d| d.id == desktop)?;
@@ -595,8 +549,6 @@ fn beside_limit(state: &State, desktop: &str) -> Option<String> {
     ))
 }
 
-/// Drops `drag` on its target. Onto a desktop in the sidebar, `with_delegates` takes the
-/// agent's delegates along.
 fn drop(state: &mut State, drag: &LeafDrag, with_delegates: bool, tx: &mut Tx) {
     let Some(target) = &drag.target else {
         return;
@@ -784,8 +736,6 @@ fn drop(state: &mut State, drag: &LeafDrag, with_delegates: bool, tx: &mut Tx) {
     }
 }
 
-/// Moves `leaf` to the left of desktop `target`, or of a new desktop, as a drop on the
-/// sidebar does, then gives `leaf` the keyboard on `target` or shows the new desktop.
 fn to_desktop(
     state: &mut State,
     source: &str,
@@ -818,8 +768,6 @@ fn to_desktop(
 /// How far the dragged tile's name sits from the pointer, clear of the cursor's arrow.
 const POINTER_ROOM: f32 = 12.0;
 
-/// What a drag shows over the window: the dragged tile's name by the pointer, and where it
-/// would land on a tile.
 pub(crate) fn overlay(state: &State, t: &Tokens) -> Vec<El> {
     let Some(drag) = state.window.desk.drag.as_ref().filter(|d| d.active) else {
         return vec![];
@@ -850,20 +798,15 @@ pub(crate) fn overlay(state: &State, t: &Tokens) -> Vec<El> {
     mark.into_iter().chain([ghost]).collect()
 }
 
-/// An entry taking a tile's place: the tile stays held off screen until the last move lands.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Swap {
-    /// The entry's tile, which goes into the slot.
     pub entry: String,
     pub slot: String,
     pub until: ShelfDrop,
-    /// The row's tree when the moves were sent, and how many changes to it the moves make.
     pub tree: String,
     pub moves: u8,
 }
 
-/// Releases a swapped-out tile once its move landed, when a leaf it waits on went, or once
-/// the row changed as often as the moves change it without the move landing.
 pub(crate) fn settle_swap(row: &mut super::RowState, columns: &[layout::Column], tree: &str) {
     let Some(swap) = &mut row.swap else {
         return;
@@ -881,8 +824,6 @@ pub(crate) fn settle_swap(row: &mut super::RowState, columns: &[layout::Column],
     }
 }
 
-/// Ends a drag whose tile left the desktop it was dragged from, or whose window left the
-/// desktops for Home.
 pub(crate) fn settle_drag(state: &mut State) {
     let Some(drag) = &state.window.desk.drag else {
         return;

@@ -50,8 +50,6 @@ const STACKED_ROSTER: f32 = 200.0;
 const ROSTER_WIDTH: f32 = 272.0;
 pub(crate) const PAGE: &str = "crew.page";
 
-/// Manage crew, while it is open: a page in place of the window's main area, beside the
-/// sidebar, that holds the keyboard until it closes.
 pub(crate) fn page(state: &State, t: &Tokens) -> El {
     let close = El::from(
         Button::new("Close")
@@ -102,13 +100,11 @@ pub(crate) fn page(state: &State, t: &Tokens) -> El {
         .children(crate::desktop::header_pop::in_sheet(state, t))
 }
 
-/// The pickers Manage crew opens over itself.
 pub(crate) fn overlays(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El>) {
     crate::settings::route_overlay(state, t, scale, layers);
     crate::launch_desktop::overlay(state, t, layers);
 }
 
-/// The member's icon leading its row, or its initial while it has none of its own.
 fn avatar(state: &State, member: &CrewMember, t: &Tokens) -> El {
     let icon = MemberIcon::of(member);
     match icon.is_default() {
@@ -126,8 +122,6 @@ fn avatar(state: &State, member: &CrewMember, t: &Tokens) -> El {
     }
 }
 
-/// The member's icon: the crew sun, each built-in icon, an SVG file, and a field that takes one
-/// emoji.
 fn icon_section(state: &State, member: &CrewMember, t: &Tokens) -> Block {
     let drawn = MemberIcon::of(member);
     let current = match drawn.svg {
@@ -227,7 +221,6 @@ fn icon_section(state: &State, member: &CrewMember, t: &Tokens) -> Block {
         .build(t)
 }
 
-/// The member's emoji among the choices, shown chosen.
 fn choice_emoji(emoji: &str, t: &Tokens) -> El {
     words(emoji.to_owned(), Type::Name, t.text_primary)
         .key(format!("{ICON}.emoji"))
@@ -431,7 +424,6 @@ fn heading(state: &State, member: &CrewMember, t: &Tokens) -> Head {
     )
 }
 
-/// The field that renames the member, across the details under its name, while renaming.
 fn rename(state: &State, member: &CrewMember, t: &Tokens) -> Option<Block> {
     let rename = state
         .window
@@ -488,7 +480,6 @@ fn rename(state: &State, member: &CrewMember, t: &Tokens) -> Option<Block> {
     )
 }
 
-/// The member's details: one button per tab, the shown one raised.
 fn tabs(shown: Tab, t: &Tokens) -> El {
     Inline::tight()
         .key("crew.tabs")
@@ -509,7 +500,6 @@ fn tabs(shown: Tab, t: &Tokens) -> El {
         }))
 }
 
-/// A tab's button, `said` and a `count` after it, raised and read as chosen while shown.
 fn tab_button(
     key: String,
     said: &'static str,

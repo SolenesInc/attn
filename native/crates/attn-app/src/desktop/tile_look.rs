@@ -1,8 +1,3 @@
-//! How the tiles show which one the keyboard acts on, in the tile focus style the user chose:
-//! a veil dims the bodies of the agents that are not active, and while the screen shows more
-//! than one tile the style marks the active one. Flush tiles carry no border, except the one a
-//! desktop shows alone in focus; island tiles each carry a hairline.
-
 use attn_ui::Tokens;
 use rune::{Color, Curve, Easing, El, Shadow, el};
 
@@ -50,9 +45,6 @@ const OUTLINE_PX: f32 = 2.0;
 const OUTLINE_DASH: (f32, f32) = (8.0, 5.0);
 const OUTLINE_GLOW: (f32, f32) = (4.0, 0.18);
 
-/// How the active tile stands out among several. Dim leaves it at that: only the others
-/// fade. Rail draws a brand line down its left edge, and spotlight lifts it on a shadow with a
-/// lighter header and two corner marks. Both read its title in full.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum FocusStyle {
     Dim,
@@ -71,7 +63,6 @@ impl FocusStyle {
         }
     }
 
-    /// The style the user last chose, or spotlight.
     pub(crate) fn chosen() -> FocusStyle {
         match crate::frame::pref_string(STYLE_PREF).as_deref() {
             Some("dim") => FocusStyle::Dim,
@@ -85,10 +76,6 @@ impl FocusStyle {
     }
 }
 
-/// How a desktop sets its tiles. Island tiles are rounded, edged with a hairline and set apart
-/// on the sidebar's ground, with no line under a header; flush tiles meet edge to edge at
-/// dividers. While views are on, Home always has island tiles and every other desktop takes
-/// the look the user chose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TileLook {
     Islands,
@@ -105,7 +92,6 @@ impl TileLook {
         }
     }
 
-    /// The look the user chose for every desktop but Home, or flush.
     pub(crate) fn chosen() -> TileLook {
         match crate::frame::pref_string(LOOK_PREF).as_deref() {
             Some("islands") => TileLook::Islands,
@@ -117,7 +103,6 @@ impl TileLook {
         crate::frame::set_pref_string(LOOK_PREF, self.name());
     }
 
-    /// The look `desktop` takes.
     pub(super) fn on(
         desktop: &attn_client::Desktop,
         settings: &std::collections::BTreeMap<String, String>,
@@ -129,8 +114,6 @@ impl TileLook {
         )
     }
 
-    /// The look a desktop takes: flush while views are off, else islands on Home and the
-    /// chosen look elsewhere.
     pub(super) fn of(home: bool, views: bool, chosen: TileLook) -> TileLook {
         match (views, home) {
             (false, _) => TileLook::Flush,
@@ -140,23 +123,17 @@ impl TileLook {
     }
 }
 
-/// What the screen shows around the tiles.
 #[derive(Clone, Copy)]
 pub(super) struct Screen {
     pub islands: bool,
-    /// The style that tells the active tile apart, while more than one tile is on screen. Island
-    /// tiles take dim, with the active tile's hairline brighter, whatever the style.
     pub marking: Option<FocusStyle>,
     pub zoomed: bool,
     pub focus: bool,
-    /// The tile fills a window of its own, where it is the one the keyboard acts on.
     pub lone: bool,
-    /// Arrange mode is on: the active tile is outlined and every other tile veiled.
     pub arranging: bool,
 }
 
 impl Screen {
-    /// What shows between and around the tiles.
     pub(super) fn backdrop(&self, t: &Tokens) -> Color {
         if self.islands {
             island_ground(t)
@@ -165,7 +142,6 @@ impl Screen {
         }
     }
 
-    /// Where a tile laid out at `rect` draws: inside it by half the gap between island tiles.
     pub(super) fn place(&self, [x, y, w, h]: [f32; 4]) -> [f32; 4] {
         if !self.islands {
             return [x, y, w, h];
@@ -180,7 +156,6 @@ impl Screen {
     }
 }
 
-/// How one tile looks.
 pub(super) struct Look {
     active: bool,
     agent: bool,
@@ -211,7 +186,6 @@ impl Look {
         self.marked() == Some(FocusStyle::Spotlight)
     }
 
-    /// The active tile among several reads its title in full: spotlit, railed, or an island.
     fn reads_in_full(&self) -> bool {
         match self.marked() {
             Some(FocusStyle::Spotlight | FocusStyle::Rail) => true,
@@ -220,13 +194,10 @@ impl Look {
         }
     }
 
-    /// Veiled rather than faded: an inactive agent, or any inactive island tile.
     fn dimmed(&self) -> bool {
         (self.agent || self.screen.islands) && !self.active && !self.dragged
     }
 
-    /// The tile's own frame: its opacity, an island tile's rounded corners, the lift of a
-    /// spotlit tile, and the focus border.
     pub(super) fn frame(&self, tile: El, t: &Tokens) -> El {
         let opacity = if self.dragged {
             DRAGGED
@@ -277,9 +248,6 @@ impl Look {
         }
     }
 
-    /// An island tile's hairline, drawn over everything the tile holds: the sidebar well's edge,
-    /// brighter on the active tile among several as on the sidebar's current row, and the focus
-    /// border's ink on a tile shown alone in focus.
     pub(super) fn edge(&self, key: &str, t: &Tokens) -> Option<El> {
         if !self.screen.islands {
             return None;
@@ -304,8 +272,6 @@ impl Look {
         self.screen.arranging && !self.active && !self.dragged
     }
 
-    /// The veil over a tile's body, below its header, there while an agent or an island tile is
-    /// inactive, and over every tile's body but the active one's in Arrange mode.
     pub(super) fn veil(&self, key: &str, below: f32, t: &Tokens) -> Option<El> {
         let strength = match (self.arranged_around(), self.dimmed(), self.screen.zoomed) {
             (true, ..) => ARRANGING_VEIL,
@@ -324,7 +290,6 @@ impl Look {
         })
     }
 
-    /// The dashed outline round the tile Arrange mode arranges.
     pub(super) fn outline(&self, key: &str, t: &Tokens) -> Option<El> {
         (self.screen.arranging && self.active).then(|| {
             let (dash, gap) = OUTLINE_DASH;
@@ -350,8 +315,6 @@ impl Look {
         })
     }
 
-    /// The lines the style draws over the active tile: the rail down its left edge, or the
-    /// spotlight's corner marks, top left and bottom right. They come and go at once.
     pub(super) fn marks(&self, key: &str, t: &Tokens) -> Vec<El> {
         let line = |name: &str, el: El| {
             el.key(format!("{key}.{name}"))
@@ -390,8 +353,6 @@ impl Look {
         }
     }
 
-    /// An agent's name reads in full while it is active; any other tile's title, such as a
-    /// document's, reads quieter, unless it is the active tile among several.
     pub(super) fn title(&self, t: &Tokens) -> Color {
         if self.reads_in_full() || (self.agent && !self.dimmed()) {
             t.text_primary
@@ -404,9 +365,6 @@ impl Look {
         if self.dimmed() { SUBLINE_DIMMED } else { 1.0 }
     }
 
-    /// The header's surface: an agent's lit from the top in the scheme's own text colour under a
-    /// light top edge, a document's or browser's on the elevated surface, both lighter on the
-    /// spotlit tile, and closed off from the body by a line.
     pub(super) fn header(&self, header: El, t: &Tokens) -> El {
         let header = if self.screen.islands {
             header
@@ -440,7 +398,6 @@ impl Look {
         )
     }
 
-    /// The surface under the header's hover actions, which hides the title they cover.
     pub(super) fn header_under(&self, t: &Tokens) -> Color {
         self.header_fill(t).unwrap_or_else(|| {
             if self.agent {
@@ -460,14 +417,10 @@ impl Look {
 /// Island tiles round like the sidebar's well, so the two read as one family.
 const ISLAND_RADIUS: attn_ui::system::Radius = attn_ui::system::Radius::Panel;
 
-/// Island tiles stand on the panel's ground, which the sidebar and the title bar share, so the
-/// tile area runs on into them without a line between.
 fn island_ground(t: &Tokens) -> Color {
     t.bg_panel
 }
 
-/// The tile area of island tiles, set in by half the gap between them, so the tiles, set in by
-/// half the gap again, stand as far from its edges as from each other.
 pub(super) fn island_area(area: El, t: &Tokens) -> El {
     attn_ui::blocks::island_area(area, ISLAND_GAP / 2.0, island_ground(t))
 }

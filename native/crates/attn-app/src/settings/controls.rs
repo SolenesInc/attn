@@ -1,6 +1,3 @@
-//! The controls that edit a setting. Each saves through the autosave, shows its Saved mark once
-//! the value lands, and shows the daemon's refusal beside itself with Retry.
-
 use std::cell::RefCell;
 
 use attn_protocol::go_values::FEATURES;
@@ -17,8 +14,6 @@ use rune_kit::TextInput;
 use super::autosave;
 use crate::{State, setting};
 
-/// A field that edits the setting `key` as a [`Field`] block: its label above, its Saved mark
-/// at the end of the label's line, and its refusal under it.
 pub(super) struct SettingField {
     key: String,
     label: String,
@@ -45,7 +40,6 @@ impl SettingField {
         self
     }
 
-    /// A number field whose arrows step it by `step`.
     pub(super) fn step(mut self, step: f64) -> Self {
         self.step = Some(step);
         self
@@ -56,7 +50,6 @@ impl SettingField {
         self
     }
 
-    /// A button beside the field that fills it another way, such as Browse.
     pub(super) fn action(mut self, button: impl Into<El>) -> Self {
         self.action = Some(button.into());
         self
@@ -84,7 +77,6 @@ impl SettingField {
     }
 }
 
-/// The text input that edits the setting `key`: it saves on Enter and when the focus leaves it.
 fn setting_input(state: &State, key: &str, label: &str, placeholder: &str) -> TextInput {
     let field = state.window.settings.autosave.field(key);
     let empty = rune::TextEdit::default();
@@ -103,8 +95,6 @@ fn refused(state: &State, key: &str) -> FieldState {
     FieldState::failed_if(field.is_some_and(|f| f.error.is_some()))
 }
 
-/// A number box that edits the setting `key` on its own, for a control beside a setting's
-/// words: its Saved mark beside it, its refusal under it.
 pub(super) fn number_field(
     state: &State,
     key: &'static str,
@@ -125,7 +115,6 @@ pub(super) fn number_field(
         .children(refusal(state, key, t))
 }
 
-/// The arrows that step the number setting `key` by `step` and save it.
 pub(super) fn setting_arrows(key: &str, step: f64, t: &Tokens) -> El {
     let setting = key.to_owned();
     arrows(
@@ -138,7 +127,6 @@ pub(super) fn setting_arrows(key: &str, step: f64, t: &Tokens) -> El {
     )
 }
 
-/// The Saved mark a field shows once its value lands.
 pub(super) fn saved_mark(state: &State, key: &str, t: &Tokens) -> Option<El> {
     state
         .window
@@ -148,8 +136,6 @@ pub(super) fn saved_mark(state: &State, key: &str, t: &Tokens) -> Option<El> {
         .then(|| saved(format!("settings.saved.{key}"), t))
 }
 
-/// `typed` stepped once by `step`, up or down: a number field's arrows. An empty or unreadable
-/// field steps from zero.
 pub(super) fn stepped_value(typed: &str, step: f64, up: bool) -> String {
     let now = typed.trim().parse::<f64>().unwrap_or(0.0);
     let next = if up { now + step } else { now - step };
@@ -160,8 +146,6 @@ pub(super) fn stepped_value(typed: &str, step: f64, up: bool) -> String {
     }
 }
 
-/// The refusals the page draws beside their controls, by setting, with where a refused close
-/// leaves the keyboard. Each drawing of the dialog sets them anew.
 #[derive(Default)]
 pub(crate) struct Anchors(RefCell<Vec<(String, String)>>);
 
@@ -174,8 +158,6 @@ impl Anchors {
         self.0.borrow_mut().clear();
     }
 
-    /// Where a refused close leaves the keyboard for `key`: beside its control when the page
-    /// draws its refusal there, else the page's Retry.
     pub(super) fn focus(&self, key: &str) -> String {
         self.0
             .borrow()
@@ -189,8 +171,6 @@ impl Anchors {
     }
 }
 
-/// The refusals no control on the page shows beside itself, for the page's status line. Call
-/// it once the page is drawn.
 pub(super) fn unanchored_refusals(state: &State, t: &Tokens) -> Vec<El> {
     let dialog = &state.window.settings;
     dialog
@@ -205,14 +185,10 @@ fn retry_key(key: &str) -> String {
     format!("settings.retry.{key}")
 }
 
-/// Why the daemon refused `key`'s value, with Retry, beside the field keyed for `key`, where a
-/// refused close leaves the keyboard.
 pub(super) fn refusal(state: &State, key: &str, t: &Tokens) -> Option<El> {
     refusal_beside(state, key, super::field_key(key), t)
 }
 
-/// Why the daemon refused `key`'s value, with Retry, beside the control that edits it, which
-/// keeps the refusal off the page's status line. A refused close leaves the keyboard on `focus`.
 pub(super) fn refusal_beside(state: &State, key: &str, focus: String, t: &Tokens) -> Option<El> {
     state.window.settings.anchors.anchor(key, focus);
     let reason = state
@@ -240,7 +216,6 @@ fn refusal_line(key: String, reason: &str, t: &Tokens) -> El {
         .build(t)
 }
 
-/// The choice among `options` for the setting `key`, saved when one is picked.
 pub(super) fn segmented(
     key: &str,
     label: &str,
@@ -258,7 +233,6 @@ pub(super) fn segmented(
         .build(t)
 }
 
-/// The switch in a feature page's head, which turns the feature on and off.
 pub(super) fn feature_switch(
     state: &State,
     key: &'static str,
@@ -280,7 +254,6 @@ pub(super) fn feature_switch(
     )
 }
 
-/// The declared feature `key`.
 pub(super) fn feature(key: &str) -> &'static attn_protocol::go_values::Feature {
     FEATURES
         .iter()
@@ -288,8 +261,6 @@ pub(super) fn feature(key: &str) -> &'static attn_protocol::go_values::Feature {
         .expect("a settings page names a declared feature")
 }
 
-/// What a feature's switch also does and when a change starts, with the shortcut that opens
-/// the feature where it has one.
 pub(super) fn feature_note(state: &State, key: &str, t: &Tokens) -> Option<El> {
     let feature = feature(key);
     let shortcut = (key == "asks_enabled")
@@ -329,7 +300,6 @@ pub(super) fn feature_note(state: &State, key: &str, t: &Tokens) -> Option<El> {
     }
 }
 
-/// The switch that turns the boolean setting `key` on and off, saved as soon as it flips.
 pub(super) fn setting_switch(state: &State, key: &'static str, label: &str, t: &Tokens) -> Control {
     let on = setting::on(&crate::machine::settings(&state.facts), key);
     switch(

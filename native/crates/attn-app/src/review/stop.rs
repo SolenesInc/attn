@@ -1,6 +1,3 @@
-//! A stop: lines of one file at head, shown as they are now with the change from base, and
-//! the agent's notes under the lines they are about.
-
 use attn_protocol::{ReviewNote, ReviewRow, ReviewStop};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Bar, Inline, Prose, Remark, Stack, Surface, Voice};
@@ -10,8 +7,6 @@ use rune_kit::syntax::{Highlight, highlight, lang_for_path};
 
 use std::collections::HashMap;
 
-/// What code navigation draws on a review's rows: the labels on the row a name is being picked
-/// on, and the row a question waits on.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct Asking {
     pub(crate) labels: Option<(String, Vec<super::nav::Labeled>)>,
@@ -31,7 +26,6 @@ pub(super) fn row_key(stop: &str, row: usize) -> String {
     format!("{stop}.row.{row}")
 }
 
-/// How the stop names its lines: as they are now, or as written at head when the file is gone.
 pub(super) fn range(stop: &ReviewStop, rows: &[ReviewRow]) -> String {
     if rows.len() != stop.rows.len() {
         let lines: Vec<i64> = rows.iter().filter_map(|r| r.now).collect();
@@ -59,8 +53,6 @@ fn note_range(note: &ReviewNote) -> String {
     }
 }
 
-/// The stop keyed `key`, with the cursor on its row `cursor`, its rows `rows` (more than its own
-/// when `e` showed more), in its file's colors when `file` holds them.
 pub(super) fn stop(
     (tile, key): (&str, &str),
     stop: &ReviewStop,
@@ -137,7 +129,6 @@ pub(super) fn stop(
         .children(rows.is_empty().then(|| empty(key, t)))
 }
 
-/// A stop's card keyed `key`, its rows running to its edges.
 pub(super) fn card(key: &str, stop: &ReviewStop, rows: &[ReviewRow], t: &Tokens) -> El {
     Surface::listing(
         col()
@@ -149,7 +140,6 @@ pub(super) fn card(key: &str, stop: &ReviewStop, rows: &[ReviewRow], t: &Tokens)
     )
 }
 
-/// What a stop with no rows says.
 pub(super) fn empty(key: &str, t: &Tokens) -> El {
     Bar::new(format!("{key}.empty"))
         .lead(
@@ -162,7 +152,6 @@ pub(super) fn empty(key: &str, t: &Tokens) -> El {
         .build(t)
 }
 
-/// A button in a stop's header: `what`, and the key `key` that does it too.
 pub(super) fn action(what: &str, key: &str, keyed: String, t: &Tokens) -> El {
     keys_hint([key], what.to_owned(), t)
         .key(keyed)
@@ -170,7 +159,6 @@ pub(super) fn action(what: &str, key: &str, keyed: String, t: &Tokens) -> El {
         .label(format!("{what} {key}"))
 }
 
-/// A stop's header: where it is, the lines it shows, and `actions` at its end.
 pub(super) fn header(
     key: &str,
     stop: &ReviewStop,
@@ -201,8 +189,6 @@ pub(super) fn header(
         .fill(t.bg_elevated)
 }
 
-/// A stop in the Walkthrough's script: where it is and what the agent says; the code is on the
-/// stage beside it. The stop the stage shows is marked.
 pub(super) fn script(key: &str, stop: &ReviewStop, stage: Option<Option<i64>>, t: &Tokens) -> El {
     let current = stage.is_some();
     let line = stage.flatten();
@@ -232,7 +218,6 @@ pub(super) fn script(key: &str, stop: &ReviewStop, stage: Option<Option<i64>>, t
 /// How far a note in the Walkthrough's script sits in, half a 14 point rem.
 const SCRIPT_NOTE_INDENT: f32 = 7.0;
 
-/// An agent's note on lines, `indent` points in.
 pub(super) fn note(note: &ReviewNote, indent: f32, t: &Tokens) -> El {
     let who = if note.look { "look here" } else { "agent" };
     Remark::new(who, note_range(note), note.text.clone())
@@ -241,13 +226,10 @@ pub(super) fn note(note: &ReviewNote, indent: f32, t: &Tokens) -> El {
         .build(t)
 }
 
-/// Where notes under code rows start: past both line numbers and the sign, 8.25 ems of the code
-/// font.
 pub(super) fn note_indent() -> f32 {
     NOTE_EM * Reading::Code.size()
 }
 
-/// The bar inside the sign column of a row in the stop's own lines.
 pub(super) fn range_marker(t: &Tokens) -> (f32, Color) {
     (2.0, t.accent.alpha(0.5))
 }
@@ -258,13 +240,10 @@ const NUMBER_EM: f32 = 3.5;
 const SIGN_EM: f32 = 1.25;
 const NOTE_EM: f32 = 2.0 * NUMBER_EM + SIGN_EM;
 
-/// The width of a code row's gutter: both line numbers and the sign.
 pub(super) fn gutter() -> f32 {
     note_indent()
 }
 
-/// A row of code: its line at base, its line now, its sign with `marker`'s bar inside its left
-/// edge when given, and its text in the file's colors on the row's added or removed tint.
 pub(super) fn code_row(
     r: &ReviewRow,
     spans: &[Span],
@@ -335,7 +314,6 @@ pub(super) fn code_row(
     el
 }
 
-/// `text` with each label drawn before its name, and `spans` moved to the text they color.
 fn labelled(
     text_: &str,
     spans: &[Span],
@@ -378,10 +356,8 @@ fn labelled(
     (shown, moved)
 }
 
-/// The colors of a file's lines, read from its text as one piece of its language, by row.
 pub(crate) struct Colors {
     lines: Vec<Vec<Highlight>>,
-    /// Each row's place, by its lines at base and now.
     at: HashMap<(Option<i64>, Option<i64>), usize>,
 }
 
@@ -411,12 +387,10 @@ impl Colors {
         Colors { lines, at }
     }
 
-    /// How many lines it colors, which its cache counts.
     pub(crate) fn len(&self) -> usize {
         self.lines.len()
     }
 
-    /// The spans of row `row` in the theme of `t`.
     pub(crate) fn spans(&self, row: usize, t: &Tokens) -> Vec<Span> {
         let theme = attn_ui::colors::syntax(t.dark);
         self.lines
@@ -425,7 +399,6 @@ impl Colors {
             .unwrap_or_default()
     }
 
-    /// The spans of the row with `r`'s lines at base and now, when it colors that row.
     fn spans_of(&self, r: &ReviewRow, t: &Tokens) -> Option<Vec<Span>> {
         let row = *self.at.get(&(r.old, r.now))?;
         (self.lines.get(row).is_some()).then(|| self.spans(row, t))

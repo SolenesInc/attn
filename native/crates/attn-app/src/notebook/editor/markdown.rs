@@ -1,8 +1,3 @@
-//! How each line of a note reads in the live preview: headings sized, inline styles
-//! drawn without their marks, bullets and task boxes, rules and images as blocks, and the front
-//! matter as a card. A line the caret is on shows its source, still styled, its block's marks
-//! (`#`, `>`, a list's marker) hung before it when the page leaves room for them.
-
 use std::borrow::Cow;
 use std::ops::Range;
 
@@ -26,18 +21,13 @@ pub(crate) fn parse_alert(raw: &str) -> Option<Alert> {
     }
 }
 
-/// What a line is, read with the lines around it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum LineKind {
     Text,
-    /// A line of a closed front matter block; `card` when the note continues after it, so it
-    /// shows as a properties card on its first line.
     FrontMatter {
         card: bool,
         first: bool,
     },
-    /// A fence line of a code block, with its info string: the one that opens it, or the one
-    /// that closes it.
     Fence {
         open: bool,
         lines: Range<usize>,
@@ -45,37 +35,30 @@ pub(crate) enum LineKind {
     Code {
         lines: Range<usize>,
     },
-    /// `---`, `***` or `___` alone, not the underline of a heading.
     Rule,
     Callout {
         alert: Alert,
         head: bool,
     },
-    /// A line of a GFM table; the first shows the whole table as a grid.
     Table {
         first: bool,
         lines: std::ops::Range<usize>,
     },
-    /// A line of a closed Mermaid fenced block; the first draws the diagram when the caret is outside.
     Mermaid {
         first: bool,
         fence: bool,
         lines: std::ops::Range<usize>,
     },
-    /// A paired `<details>...</details>` disclosure block; the first draws the foldable block
-    /// while the caret is outside.
     Details {
         first: bool,
         lines: std::ops::Range<usize>,
     },
-    /// An image alone on its line.
     Image {
         alt: String,
         src: String,
     },
 }
 
-/// The kind of every line of `lines`.
 pub(crate) fn kinds(lines: &[String]) -> Vec<LineKind> {
     let mut kinds = vec![LineKind::Text; lines.len()];
     let mut start = 0;
@@ -215,7 +198,6 @@ pub(crate) fn kinds(lines: &[String]) -> Vec<LineKind> {
 /// matter.
 const FRONT_MATTER_SCAN: usize = 4096;
 
-/// The closing line of the front matter: line 0 is `---` and a later line is `---` or `...`.
 fn front_matter_end(lines: &[String]) -> Option<usize> {
     if lines.first()?.trim() != "---" {
         return None;
@@ -253,8 +235,6 @@ fn is_details_tag_boundary(b: Option<&u8>, require_present: bool) -> bool {
     }
 }
 
-/// Counts `<details` opens and `</details` closes on `line` outside inline backtick code spans
-/// and skipping 4-space / tab indented code lines, with zero heap allocations.
 fn details_tag_counts(line: &str) -> (usize, usize) {
     let bytes = line.as_bytes();
     let indent = bytes.iter().take_while(|&&b| b == b' ').count();
@@ -369,7 +349,6 @@ fn is_rule(line: &str) -> bool {
             .any(|&c| compact.chars().all(|x| x == c))
 }
 
-/// Whether a `---` line underlines the paragraph line above it, making that a heading.
 fn underlines(lines: &[String], i: usize, kinds: &[LineKind]) -> bool {
     let above = i.checked_sub(1).map(|j| (&lines[j], &kinds[j]));
     let dashes = lines[i].trim().chars().all(|c| c == '-');
@@ -509,7 +488,6 @@ fn heading_prefix_end(rest: &str) -> Option<usize> {
     (after.len() == hashes || space > 0).then_some(lead + hashes + space)
 }
 
-/// Byte offset immediately past any leading quote, footnote definition, list, task, or heading prefix.
 pub(crate) fn block_prefix_end(line: &str) -> usize {
     let quote = quote_prefix(line);
     let mut end = if quote > 0 {
@@ -537,8 +515,6 @@ pub(crate) fn block_prefix_end(line: &str) -> usize {
     end
 }
 
-/// Computes visual nesting depth (`0..=6`) for every line using CommonMark-style indent stops so
-/// both 2-space and 4-space nested lists step one indent per level.
 pub(crate) fn list_depths(lines: &[String], kinds: &[LineKind]) -> Vec<u8> {
     const MAX_DEPTH: usize = 6;
     let mut depths = vec![0u8; lines.len()];
@@ -583,43 +559,30 @@ pub(crate) fn list_depths(lines: &[String], kinds: &[LineKind]) -> Vec<u8> {
     depths
 }
 
-/// How a line draws: its text, styles over it, and where each piece came from in the source.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Shown {
     pub(crate) text: String,
     pub(crate) styles: Vec<(Range<usize>, Style)>,
-    /// `(display start, source start, length)` for each run of text kept from the source; the
-    /// bytes between runs are glyphs the preview put in, such as a superscript footnote.
     runs: Vec<(usize, usize, usize)>,
     pub(crate) links: Vec<(Range<usize>, String)>,
-    /// A task box: its source range (`[ ]` or `[x]`) and whether it is checked.
     pub(crate) task: Option<(Range<usize>, bool)>,
-    /// List marker rendered in the hanging indent gutter outside `text`.
     pub(crate) list: Option<ListMarker>,
-    /// Links to a note that is missing, each with the warning put after it.
     pub(crate) broken: Vec<(Range<usize>, Range<usize>)>,
-    /// Where an edit not yet reviewed removed text, each the pill put there and its edit's id.
     pub(crate) removals: Vec<(Range<usize>, String)>,
-    /// Where the words the focused suggestion card's alternative adds show.
     pub(crate) added: Vec<Range<usize>>,
     pub(crate) heading: Option<u8>,
     pub(crate) quote: bool,
     pub(crate) footnote_def: bool,
-    /// The block's marks hung before the line rather than drawn in it.
     pub(crate) hung: Option<Hung>,
-    /// Byte offset immediately after the line's leading block prefix in source space.
     pub(crate) block_prefix_end: usize,
 }
 
-/// Marks of a line's block drawn before it: their source bytes, and the display offset of what
-/// they stand before, such as a heading's first letter or the bullet put in their place.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Hung {
     pub(crate) source: Range<usize>,
     pub(crate) before: usize,
 }
 
-/// How a line shows its leading block-level markdown prefix.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BlockMarks {
     Hidden,
@@ -627,7 +590,6 @@ pub(crate) enum BlockMarks {
     Hung,
 }
 
-/// Which inline markdown delimiters a line reveals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum InlineMarks {
     Hidden,
@@ -635,7 +597,6 @@ pub(crate) enum InlineMarks {
     All,
 }
 
-/// How a line shows its block prefix and inline markdown marks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Marks {
     pub(crate) block: BlockMarks,
@@ -672,7 +633,6 @@ pub(crate) const BULLET: &str = "•";
 pub(crate) const BROKEN: &str = " ⚠";
 
 impl Shown {
-    /// A line shown as written, without styles: code and front matter.
     pub(crate) fn raw(line: &str) -> Shown {
         Shown {
             text: line.to_owned(),
@@ -681,8 +641,6 @@ impl Shown {
         }
     }
 
-    /// A line that draws nothing of its source, which a press on it lands after: a code fence
-    /// away from the caret.
     pub(crate) fn hidden(line: &str) -> Shown {
         Shown {
             runs: vec![(0, line.len(), 0)],
@@ -690,8 +648,6 @@ impl Shown {
         }
     }
 
-    /// A line whose whole source hangs before it, drawing nothing of its own: a code fence the
-    /// caret's block shows.
     pub(crate) fn hung_whole(line: &str) -> Shown {
         Shown {
             hung: Some(Hung {
@@ -702,7 +658,6 @@ impl Shown {
         }
     }
 
-    /// The display offset of source byte `col`.
     pub(crate) fn to_display(&self, col: usize) -> usize {
         let mut last = 0;
         for &(d, s, n) in &self.runs {
@@ -717,14 +672,11 @@ impl Shown {
         last.max(self.text.len().min(last))
     }
 
-    /// Puts [`BROKEN`] after the link shown at `link`, which marks a link to a missing note.
     pub(crate) fn mark_broken(&mut self, link: Range<usize>) {
         let mark = self.put_in(link.end, BROKEN);
         self.broken.push((link, mark));
     }
 
-    /// Puts `glyphs`, which stand for no source, at display offset `at`, and answers where they
-    /// show: the text after them moves along.
     pub(crate) fn put_in(&mut self, at: usize, glyphs: &str) -> Range<usize> {
         let n = glyphs.len();
         self.text.insert_str(at, glyphs);
@@ -759,7 +711,6 @@ impl Shown {
         at..at + n
     }
 
-    /// The source byte of display offset `at`: from where the hung marks stand on, past them.
     pub(crate) fn to_source(&self, at: usize) -> usize {
         let mut last = 0;
         for &(d, s, n) in &self.runs {
@@ -778,7 +729,6 @@ impl Shown {
     }
 }
 
-/// Builds a line's display from source pieces: kept runs and glyphs put in.
 struct Builder<'a> {
     source: &'a str,
     shown: Shown,
@@ -804,7 +754,6 @@ impl<'a> Builder<'a> {
     }
 }
 
-/// How `line` of kind `Text` reads with its `marks` shown as asked.
 pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
     let mut hidden: Vec<Range<usize>> = Vec::new();
     let mut put: Vec<(usize, Cow<'static, str>, Option<Style>)> = Vec::new();
@@ -1071,10 +1020,8 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
     b.shown
 }
 
-/// An element being read: its tag, its whole range, and the range of the text inside it.
 type Element<'a> = (Tag<'a>, Range<usize>, Option<Range<usize>>);
 
-/// Each element in `stack` covers at least `range` with its inner text.
 fn widen(stack: &mut [Element], range: &Range<usize>) {
     if let Some((_, _, inner)) = stack.last_mut() {
         *inner = Some(match inner.take() {
@@ -1200,7 +1147,6 @@ fn superscript(digits: &str) -> String {
         .collect()
 }
 
-/// The bytes of `>` marks, each with one space after it, that open a quote line.
 pub(crate) fn quote_prefix(line: &str) -> usize {
     let mut at = line.len() - line.trim_start_matches(' ').len();
     if at > 3 || !line[at..].starts_with('>') {
@@ -1219,7 +1165,6 @@ pub(crate) fn quote_prefix(line: &str) -> usize {
 mod tests {
     use super::*;
 
-    /// What each line reads as away from the caret.
     fn reads(text: &str) -> Vec<String> {
         let lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
         let kinds = kinds(&lines);

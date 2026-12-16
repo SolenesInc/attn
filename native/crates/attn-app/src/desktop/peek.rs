@@ -1,6 +1,3 @@
-//! The peek: a look at a tile off screen, from its shelf entry, and a reply to its terminal that
-//! leaves the layout as it is.
-
 use std::collections::HashMap;
 
 use attn_protocol::{
@@ -29,28 +26,21 @@ const EDGE_PX: f32 = 8.0;
 const ANCHOR_GAP_PX: f32 = 6.0;
 const STOPPED: &str = "Agent stopped. Open its tile to resume it; your reply stays there.";
 
-/// The window's peek and the replies typed into peeks, which outlive the peek that took them.
 #[derive(Default)]
 pub(crate) struct Peeks {
     pub(crate) open: Option<Open>,
     timer: Option<Timer>,
-    /// The tile the pointer last came to on the entry it is over.
     arrived: Option<Arrival>,
-    /// Replies not yet delivered, by the terminal they go to.
     pub(crate) replies: HashMap<String, Reply>,
-    /// The reply field of the open peek.
     pub(crate) field: TextEdit,
 }
 
 pub(crate) struct Open {
     pub(crate) desktop: String,
     pub(crate) leaf: String,
-    /// The point in the window the panel hangs from: its entry's bottom-left corner.
     anchor: [f32; 2],
-    /// The tile's terminal, when it has one.
     runtime: Option<String>,
     screen: Screen,
-    /// When the terminal's text is read next; none while a read is out.
     next_read: Option<f64>,
 }
 
@@ -95,15 +85,12 @@ impl Reply {
     }
 }
 
-/// Where on the shelf the pointer came to: an entry, by its key, and the tile on it.
 #[derive(Clone, Debug, PartialEq)]
 struct Arrival {
     entry: String,
     leaf: String,
 }
 
-/// The pointer moved over an entry: it comes to the tile the entry goes to, unless it already came
-/// to a tile on the entry.
 pub(crate) fn hover_entry(state: &mut State, desktop: &str, leaf: &str, entry: &str, tx: &mut Tx) {
     if state
         .window
@@ -119,7 +106,6 @@ pub(crate) fn hover_entry(state: &mut State, desktop: &str, leaf: &str, entry: &
     arrive(state, desktop, leaf, entry, tx);
 }
 
-/// The pointer came onto the mark of `leaf` on the entry keyed `entry`.
 pub(crate) fn hover_member(state: &mut State, desktop: &str, leaf: &str, entry: &str, tx: &mut Tx) {
     let arrival = Arrival {
         entry: entry.to_owned(),
@@ -130,8 +116,6 @@ pub(crate) fn hover_member(state: &mut State, desktop: &str, leaf: &str, entry: 
     }
 }
 
-/// The pointer came to `leaf` on the entry keyed `entry`: its peek opens after a moment, sooner
-/// when another peek shows.
 fn arrive(state: &mut State, desktop: &str, leaf: &str, entry: &str, tx: &mut Tx) {
     let desk = &mut state.window.desk;
     let peeks = &mut desk.peeks;
@@ -161,13 +145,10 @@ fn arrive(state: &mut State, desktop: &str, leaf: &str, entry: &str, tx: &mut Tx
     tx.wake_at(at);
 }
 
-/// The pointer came onto the peek, which stays.
 fn enter_peek(state: &mut State) {
     state.window.desk.peeks.timer = None;
 }
 
-/// The pointer left the entry keyed `entry`. Hover changes come after the move that caused
-/// them, so the pointer may already have come to another entry, which then keeps the peek.
 pub(crate) fn leave_entry(state: &mut State, entry: &str, tx: &mut Tx) {
     let peeks = &mut state.window.desk.peeks;
     if peeks.arrived.as_ref().is_some_and(|a| a.entry != entry) {
@@ -177,14 +158,12 @@ pub(crate) fn leave_entry(state: &mut State, entry: &str, tx: &mut Tx) {
     close_soon(state, tx);
 }
 
-/// The pointer left the peek, unless it came to an entry first.
 fn leave_peek(state: &mut State, tx: &mut Tx) {
     if state.window.desk.peeks.arrived.is_none() {
         close_soon(state, tx);
     }
 }
 
-/// The peek closes after a moment, unless its reply field holds the keyboard.
 fn close_soon(state: &mut State, tx: &mut Tx) {
     let peeks = &mut state.window.desk.peeks;
     peeks.timer = None;
@@ -196,14 +175,10 @@ fn close_soon(state: &mut State, tx: &mut Tx) {
     tx.wake_at(at);
 }
 
-/// The key of the reply field in the peek at `leaf`. Each tile's field is its own, so the
-/// keyboard never carries a reply from one agent's peek into another's.
 pub(crate) fn field_key(leaf: &str) -> String {
     format!("shelf.peek.{leaf}.field")
 }
 
-/// Whether the person is typing a reply in the open peek: it then stays, so what they type
-/// keeps going to its agent.
 fn replying(peeks: &Peeks, tx: &Tx) -> bool {
     peeks
         .open
@@ -211,8 +186,6 @@ fn replying(peeks: &Peeks, tx: &Tx) -> bool {
         .is_some_and(|o| tx.focused() == Some(field_key(&o.leaf).as_str()))
 }
 
-/// The open peek's field shows the reply to `runtime` as it now stands, once its delivery
-/// moved it on.
 fn follow_reply(state: &mut State, runtime: &str) {
     let peeks = &mut state.window.desk.peeks;
     if peeks.open.as_ref().and_then(|o| o.runtime.as_deref()) == Some(runtime) {
@@ -221,8 +194,6 @@ fn follow_reply(state: &mut State, runtime: &str) {
     }
 }
 
-/// Closes the peek, keeping what its reply field holds. A reply field with the keyboard takes
-/// it along, so the keys go back to what holds them rather than to a control beside the peek.
 pub(crate) fn dismiss(state: &mut State, tx: &mut Tx) -> bool {
     let peeks = &mut state.window.desk.peeks;
     peeks.timer = None;
@@ -235,13 +206,11 @@ pub(crate) fn dismiss(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// The shelf shows another row: the peek closes, keeping its reply, and the pointer is on no entry.
 pub(crate) fn leave_row(state: &mut State, tx: &mut Tx) {
     dismiss(state, tx);
     state.window.desk.peeks.arrived = None;
 }
 
-/// Closes the peek and forgets a reply only drafted in it.
 pub(crate) fn close(state: &mut State, tx: &mut Tx) -> bool {
     let peeks = &mut state.window.desk.peeks;
     if let Some(runtime) = peeks.open.as_ref().and_then(|o| o.runtime.as_ref())
@@ -252,8 +221,6 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) -> bool {
     dismiss(state, tx)
 }
 
-/// Opens or closes the peek whose moment came, and reads the open terminal's text when due.
-/// Returns whether anything changed.
 pub(crate) fn expire(state: &mut State, tx: &mut Tx) -> bool {
     let now = tx.clock();
     let peeks = &mut state.window.desk.peeks;
@@ -373,8 +340,6 @@ fn start_read(state: &mut State, runtime: String, tx: &mut Tx) {
     );
 }
 
-/// Keeps the peek, open or about to open, and where the pointer came to, to a tile still off
-/// screen on the current desktop, and moves a reply typed to an agent that stopped back to unsent, for its tile to keep.
 pub(crate) fn settle(state: &mut State, tx: &mut Tx) {
     let peeks = &state.window.desk.peeks;
     let peeked = match (&peeks.open, &peeks.timer) {
@@ -430,7 +395,6 @@ fn retain_typed(replies: &mut HashMap<String, Reply>, runtime: &str) {
     }
 }
 
-/// Why the open peek's tile takes no reply now.
 fn blocked(state: &State, open: &Open) -> Option<&'static str> {
     let desktop = state.facts.desktops.iter().find(|d| d.id == open.desktop)?;
     let pane = super::view::pane_of(desktop, &open.leaf)?;
@@ -439,8 +403,6 @@ fn blocked(state: &State, open: &Open) -> Option<&'static str> {
         .map(|_| STOPPED)
 }
 
-/// The reply field changed: what it holds is the terminal's draft, or the text of a reply that
-/// was not sent. A reply on its way, or typed and waiting for Return, keeps its text.
 fn edited(state: &mut State) {
     let peeks = &mut state.window.desk.peeks;
     let Some(runtime) = peeks.open.as_ref().and_then(|o| o.runtime.clone()) else {
@@ -461,8 +423,6 @@ fn edited(state: &mut State) {
     }
 }
 
-/// Return in the reply field: an empty field opens the tile; otherwise the reply goes to the
-/// terminal and the peek closes.
 fn submit(state: &mut State, tx: &mut Tx) {
     let Some(open) = state.window.desk.peeks.open.as_ref() else {
         return;
@@ -522,8 +482,6 @@ fn title(state: &State, open: &Open) -> String {
         .unwrap_or_default()
 }
 
-/// Types the reply into the terminal and then presses Return, each write confirmed by the
-/// daemon. A failed write leaves the reply for the peek and the tile to finish.
 fn deliver(state: &mut State, runtime: String, title: String, reply: Reply, tx: &mut Tx) {
     let text = reply.text().to_owned();
     state
@@ -594,8 +552,6 @@ fn press_return(state: &mut State, runtime: String, title: String, text: String,
     );
 }
 
-/// Writes `data` to the terminal as the person's input and calls `then` with why the write
-/// failed, or nothing once the daemon confirms it.
 fn write(
     state: &mut State,
     runtime: &str,
@@ -632,7 +588,6 @@ fn write(
     );
 }
 
-/// Opens the peek's tile on its desktop. A drafted reply stays, unsent, in the tile.
 fn open_tile(state: &mut State, tx: &mut Tx) {
     let Some(open) = state.window.desk.peeks.open.as_ref() else {
         return;
@@ -657,7 +612,6 @@ fn open_tile(state: &mut State, tx: &mut Tx) {
 }
 
 impl Peeks {
-    /// The replies not sent, by terminal, for their tiles to show.
     pub(crate) fn unsent(&self) -> Vec<(String, String)> {
         let mut unsent: Vec<(String, String)> = self
             .replies
@@ -672,7 +626,6 @@ impl Peeks {
     }
 }
 
-/// The strip under an agent's terminal that keeps a reply the peek could not send.
 pub(crate) fn unsent_strip(runtime: &str, text_: &str, t: &Tokens) -> El {
     let (copied, discarded) = (text_.to_owned(), runtime.to_owned());
     Bar::new(format!("tile.unsent.{runtime}"))
@@ -706,8 +659,6 @@ pub(crate) fn unsent_strip(runtime: &str, text_: &str, t: &Tokens) -> El {
         .fill(t.bg_panel)
 }
 
-/// The keys a button of the peek shows after its word, or only in its help when the peek is
-/// too narrow to show them beside a reply field that holds its placeholder.
 #[derive(Clone, Copy)]
 enum Keys<'a> {
     None,
@@ -720,7 +671,6 @@ enum Keys<'a> {
 /// "Reply without changing the layout" takes 208 in its field, 234 with the field's insets.
 const KEYS_SHOWN_W: f32 = 460.0;
 
-/// A button of the peek or the unsent strip: its word, and the key that does the same.
 fn button(
     key: String,
     label: &str,
@@ -763,7 +713,6 @@ fn notice(reply: Option<&Reply>, blocked: Option<&str>) -> Option<String> {
     }
 }
 
-/// The open peek, hanging below its entry within the tile area.
 pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     let peeks = &state.window.desk.peeks;
     let open = peeks.open.as_ref()?;

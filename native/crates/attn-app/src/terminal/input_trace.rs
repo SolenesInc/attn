@@ -18,8 +18,6 @@ const REASON_COOLDOWN: f64 = 30.0;
 
 pub(crate) const DIAGNOSTICS_FILE: &str = "terminal-diagnostics.jsonl";
 
-/// One key, paste or composition, from the window that heard it to the daemon's socket, named
-/// by the id the daemon's own trace echoes.
 pub(crate) type TraceId = String;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
@@ -31,8 +29,6 @@ enum Stage {
     Echo,
 }
 
-/// What became of an input at the terminal, with `held`, `refused` and `stopped` for the
-/// phases before the terminal takes it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Decision {
     Sent,
@@ -61,7 +57,6 @@ impl Decision {
         }
     }
 
-    /// The reason this outcome writes a sample at once.
     fn urgent(self) -> Option<&'static str> {
         match self {
             Decision::Refused | Decision::Stopped | Decision::NoTarget => Some(self.wire()),
@@ -70,7 +65,6 @@ impl Decision {
     }
 }
 
-/// What the input was, without what it typed.
 #[derive(Clone, Copy)]
 pub(crate) enum Heard<'a> {
     Key(&'a KeyEvent, bool),
@@ -90,7 +84,6 @@ impl Heard<'_> {
     }
 }
 
-/// The element that held the keyboard when the input arrived.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Target {
     Terminal,
@@ -102,7 +95,6 @@ pub(crate) enum Target {
 }
 
 impl Target {
-    /// The element whose key is `focused`, `field` when it is a text field.
     pub(crate) fn of(focused: Option<&str>, field: bool, terminal: bool) -> Target {
         match focused {
             Some(key) if field && key.ends_with(".find.field") => Target::TerminalFind,
@@ -153,14 +145,11 @@ struct Event {
     initial_state_received: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     probe_id: Option<String>,
-    /// When it happened on the trace's own clock, for the key's arrival and its echo's hops,
-    /// which a frame's clock can't time.
     #[serde(skip_serializing_if = "Option::is_none")]
     instant_ms: Option<f64>,
 }
 
 impl Event {
-    /// The event as a terminal's sample lists it.
     fn recent(&self) -> Value {
         let mut entry = json!({ "at": self.at_unix_ms, "event": self.event });
         let fields = [
@@ -191,7 +180,6 @@ impl Event {
     }
 }
 
-/// What one terminal's samples carry.
 #[derive(Default)]
 struct Observed {
     recent: VecDeque<Event>,
@@ -202,9 +190,6 @@ struct Observed {
     due: Vec<&'static str>,
 }
 
-/// A bounded trace of the keys, pastes and compositions the app's windows heard, the decision the
-/// terminal made on each and the write it sent, never what they typed. Each terminal's
-/// decisions are sampled to `terminal-diagnostics.jsonl`, where `attn debug input` reads them.
 #[derive(Default)]
 pub struct InputTrace {
     log: Option<PathBuf>,
@@ -217,9 +202,7 @@ pub struct InputTrace {
     field_trace: Option<TraceId>,
     observed: HashMap<String, Observed>,
     epoch: Epoch,
-    /// The last input sent to each terminal, until the first output that left after it.
     awaiting: HashMap<String, Awaiting>,
-    /// Inputs whose echo a terminal took, until a frame draws that terminal's screen.
     drawing: Vec<(String, TraceId, f64)>,
 }
 
@@ -228,7 +211,6 @@ struct Awaiting {
     left: Instant,
 }
 
-/// The write that carries an input to the daemon: when it left, and the connection it left on.
 pub(crate) struct Write<'a> {
     pub left: Instant,
     pub socket_open: bool,
@@ -244,8 +226,6 @@ impl Default for Epoch {
     }
 }
 
-/// The moment a hop happens, on the platform's monotonic clock: the clock a key's arrival
-/// comes on, so every hop measures against it. No test clock can stand in for it.
 #[allow(clippy::disallowed_methods)]
 pub(crate) fn hop_time() -> Instant {
     Instant::now()
@@ -271,13 +251,10 @@ impl InputTrace {
         self.drawing.retain(|(r, ..)| r != runtime);
     }
 
-    /// A key a focused text field heard first; the window's key handler continues its trace
-    /// when the field passes the key on.
     pub(crate) fn field_heard(&mut self, heard: Heard, target: Target, now: f64) {
         self.field_trace = Some(self.heard(heard, target, now));
     }
 
-    /// An input the window heard, continuing the trace of a key its text field passed on.
     pub(crate) fn window_heard(
         &mut self,
         heard: Heard,
@@ -313,7 +290,6 @@ impl InputTrace {
         trace
     }
 
-    /// The terminal's decision on `trace`'s input.
     pub(crate) fn decide(&mut self, trace: &TraceId, runtime: &str, outcome: Decision, now: f64) {
         let Some(event) = self.events.iter().rev().find(|e| &e.trace_id == trace) else {
             return;
@@ -330,8 +306,6 @@ impl InputTrace {
         self.push(decision);
     }
 
-    /// What the window decided on an input no terminal decided on: a terminal held the
-    /// keyboard, and something else took the key or nothing did.
     pub(crate) fn settle(&mut self, trace: &TraceId, runtime: Option<&str>, taken: bool, now: f64) {
         if self.last_decided.as_ref() == Some(trace) {
             return;
@@ -346,7 +320,6 @@ impl InputTrace {
         }
     }
 
-    /// The write that carries `trace`'s input left for the daemon, or found no connection.
     pub(crate) fn sent(&mut self, trace: &TraceId, runtime: &str, write: Write, now: f64) {
         let event = Event {
             socket_state: Some(if write.socket_open { 1 } else { 3 }),
@@ -373,7 +346,6 @@ impl InputTrace {
         self.push(event);
     }
 
-    /// The key behind `trace` reached the window at `arrived`, which its heard event carries.
     pub(crate) fn arrived(&mut self, trace: &TraceId, arrived: Instant) {
         let at = self.ms(arrived);
         if let Some(heard) = self
@@ -386,8 +358,6 @@ impl InputTrace {
         }
     }
 
-    /// Terminal `runtime` took output the link heard at `received`: the echo of the last input
-    /// sent to it, when it is the first output heard after that input left.
     pub(crate) fn output(&mut self, runtime: &str, received: Instant, now: f64) {
         let Some(awaiting) = self
             .awaiting
@@ -408,8 +378,6 @@ impl InputTrace {
         self.drawing.push((runtime.to_owned(), trace, now));
     }
 
-    /// A frame that draws the screens of the terminals `shown` names is encoded: the echoes
-    /// those terminals took are drawn.
     pub(crate) fn drawn(&mut self, shown: impl Fn(&str) -> bool) {
         if self.drawing.is_empty() {
             return;
@@ -432,8 +400,6 @@ impl InputTrace {
         at.saturating_duration_since(self.epoch.0).as_secs_f64() * 1000.0
     }
 
-    /// Writes the samples the last input made due, naming each terminal's pane and session in
-    /// `facts`.
     pub(crate) fn write_due(&mut self, facts: &Facts, now: f64) {
         let Some(log) = self.log.clone() else {
             for observed in self.observed.values_mut() {
@@ -475,12 +441,10 @@ impl InputTrace {
         }
     }
 
-    /// The trace's events, oldest first, as a test reads them.
     pub(crate) fn events(&self) -> Value {
         json!(self.events)
     }
 
-    /// The trace as the report's `diagnostics.input.frontend` carries it.
     pub(crate) fn snapshot(&self, now: f64) -> Value {
         json!({
             "capacity": TRACE_CAPACITY,

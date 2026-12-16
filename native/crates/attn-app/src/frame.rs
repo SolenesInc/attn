@@ -21,8 +21,6 @@ thread_local! {
     static FOLDERS: RefCell<Folders> = RefCell::new(Folders::default());
 }
 
-/// Opens the main window where it was when it last closed, from the instance's own prefs
-/// (`bundle_id` names them). [`save`] keeps where it is.
 pub(crate) fn restored(app: App<State>, bundle_id: &str) -> App<State> {
     let prefs = Prefs::open(bundle_id);
     let options = WindowOptions {
@@ -53,8 +51,6 @@ pub(crate) fn restored(app: App<State>, bundle_id: &str) -> App<State> {
     })
 }
 
-/// Whether the packaged-app harness has this app's windows float above other apps' windows, so
-/// the system never counts the parked main window covered and its motion keeps running.
 pub(crate) fn harness_keeps_on_top() -> bool {
     std::env::var("ATTN_HARNESS_ALWAYS_ON_TOP").is_ok_and(|value| value == "1")
 }
@@ -72,7 +68,6 @@ pub(crate) fn save(_: &mut State, _: &mut Tx) {
     });
 }
 
-/// Shows the main window, restored and in front.
 pub(crate) fn open_main() {
     MAIN.with_borrow(|main| {
         if let Some(window) = main {
@@ -81,13 +76,10 @@ pub(crate) fn open_main() {
     });
 }
 
-/// Where the app keeps its own settings on this thread: the instance's prefs file once the
-/// main window opens, or the store a windowless run gives it.
 pub fn use_prefs(prefs: Prefs) {
     PREFS.set(Some(prefs));
 }
 
-/// The user's folders the app saves files into for them.
 #[derive(Clone, Debug, Default)]
 pub struct Folders {
     pub downloads: Option<PathBuf>,
@@ -104,7 +96,6 @@ impl Folders {
     }
 }
 
-/// Where the app saves files for the user on this thread.
 pub fn use_folders(folders: Folders) {
     FOLDERS.set(folders);
 }
@@ -113,12 +104,10 @@ pub(crate) fn folders() -> Folders {
     FOLDERS.with_borrow(Folders::clone)
 }
 
-/// The app's own setting `key`, as a string.
 pub(crate) fn pref_string(key: &str) -> Option<String> {
     PREFS.with_borrow(|prefs| prefs.as_ref()?.get::<String>(key))
 }
 
-/// Keeps the app's own setting `key`.
 pub(crate) fn set_pref_string(key: &str, value: &str) {
     PREFS.with_borrow_mut(|prefs| {
         let Some(prefs) = prefs else { return };
@@ -128,7 +117,6 @@ pub(crate) fn set_pref_string(key: &str, value: &str) {
     });
 }
 
-/// Where the main window's content starts on the desktop, in points: (0, 0) without one.
 pub(crate) fn main_content_origin() -> (f64, f64) {
     MAIN.with_borrow(|main| {
         main.as_ref()
@@ -140,8 +128,6 @@ pub(crate) fn main_content_origin() -> (f64, f64) {
     })
 }
 
-/// Moves the main window's top-left corner toward `bounds`' corner, where the system lets it,
-/// and sizes its content to `bounds`' size, in points. Call it on the UI thread.
 pub(crate) fn move_main(bounds: Bounds) -> Result<(), String> {
     MAIN.with_borrow(|main| {
         let window = main.as_ref().ok_or("the app has no window open")?;
@@ -155,8 +141,6 @@ pub(crate) fn move_main(bounds: Bounds) -> Result<(), String> {
     })
 }
 
-/// Where the main window is and how big its content is, in points, while it is open. Call it
-/// on the UI thread.
 pub(crate) fn main_bounds() -> Option<WindowBounds> {
     MAIN.with_borrow(|main| {
         let p = main.as_ref()?.placement()?;
@@ -173,7 +157,6 @@ pub(crate) fn main_bounds() -> Option<WindowBounds> {
     })
 }
 
-/// Brings the main window to the front.
 pub(crate) fn raise_main() {
     MAIN.with_borrow(|main| {
         if let Some(window) = main {
@@ -182,8 +165,6 @@ pub(crate) fn raise_main() {
     });
 }
 
-/// The main window as a driver outside the process names it, while it is open. Call it on the
-/// UI thread.
 pub(crate) fn main_window() -> Option<WindowInfo> {
     MAIN.with_borrow(|main| {
         let window = main.as_ref()?;
@@ -195,13 +176,10 @@ pub(crate) fn main_window() -> Option<WindowInfo> {
     })
 }
 
-/// Keeps `window`, a tile window, for drivers outside the process to find. Call it on the
-/// UI thread.
 pub(crate) fn tile_window_opened(window: &WindowHandle) {
     TILES.with_borrow_mut(|tiles| tiles.push(window.clone()));
 }
 
-/// The tile windows that exist, by their keys and platform ids. Call it on the UI thread.
 pub(crate) fn tile_windows() -> Vec<(String, u64)> {
     TILES.with_borrow(|tiles| {
         tiles

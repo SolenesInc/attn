@@ -1,7 +1,3 @@
-//! The user's review: notes and questions on lines of code, which go to the agent with a
-//! verdict. They are marks in the review document's annotation draft, anchored to the lines
-//! at head they cover, so they stay on those lines when the file changes.
-
 use attn_protocol::{MarkdownAnnotation, MarkdownAnnotationAnchor, ReviewRow};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Inline, Popover, Remark, Stack, Voice, key_choice};
@@ -62,9 +58,6 @@ impl Verdict {
     }
 }
 
-/// The anchor of a mark on rows `picked` of file `path`: the lines at head they show. Rows
-/// head does not have sit before the next row it has, from `following`. With removed code in
-/// it, the quote keeps each row's sign so it cannot pass for the code at those lines.
 pub(crate) fn anchor(
     path: &str,
     picked: &[ReviewRow],
@@ -100,21 +93,17 @@ pub(crate) fn anchor(
     })
 }
 
-/// Where a file mark shows: under a line now, or moved when one of its lines at head is gone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Placed {
     Line(i64),
     Moved,
 }
 
-/// Rows of a mark's file and the lines at head they cover: all of them for a whole file, a
-/// stop's lines for a stop.
 pub(crate) struct Rows<'a> {
     pub(crate) rows: &'a [ReviewRow],
     pub(crate) covers: Option<(i64, i64)>,
 }
 
-/// Places a file mark by its lines at head, in the first of `lists` that covers them.
 pub(crate) fn place(anchor: &MarkdownAnnotationAnchor, lists: &[Rows]) -> Option<Placed> {
     let (from, to) = (anchor.file_start_line?, anchor.file_end_line?);
     let covers = |c: Option<(i64, i64)>, h: i64| c.is_none_or(|(a, b)| h >= a && h <= b);
@@ -143,7 +132,6 @@ fn range(anchor: Option<&MarkdownAnnotationAnchor>) -> String {
     }
 }
 
-/// A mark under its line: who wrote it, its lines, its text and, for a question, the answer.
 pub(crate) fn mark_row(mark: &MarkdownAnnotation, t: &Tokens) -> El {
     if mark.r#type == "edit" {
         return edit_row(mark, t);
@@ -189,7 +177,6 @@ fn remove(id: &str, help: &'static str, t: &Tokens) -> El {
         .key(key)
 }
 
-/// An edit under its last line: it was saved to the file, with its old text, and `u` undoes it.
 fn edit_row(mark: &MarkdownAnnotation, t: &Tokens) -> El {
     let range = range(mark.anchor.as_ref());
     let was = mark.edit_was.clone().unwrap_or_default();
@@ -207,12 +194,10 @@ fn edit_row(mark: &MarkdownAnnotation, t: &Tokens) -> El {
         .build(t)
 }
 
-/// A note or question being written on `anchor`, in review tile `tile`.
 pub(crate) struct Composer {
     pub(crate) tile: String,
     pub(crate) kind: Kind,
     pub(crate) anchor: MarkdownAnnotationAnchor,
-    /// The document's draft, and who a question goes to.
     pub(crate) uri: String,
     pub(crate) to: Option<To>,
 }
@@ -234,7 +219,6 @@ fn field(state: &mut State) -> &mut TextEdit {
     &mut state.readings.reviews.composer_text
 }
 
-/// The box's keys: Enter saves, ⇧Enter starts a line, Escape cancels.
 fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
         Key::Escape => {
@@ -249,8 +233,6 @@ fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-/// Saves the box's mark in the document's draft and ends the selection it covers; a question
-/// also goes to the agent at once.
 fn save(state: &mut State, tx: &mut Tx) {
     let Some(composer) = state.readings.reviews.composer.take() else {
         return;
@@ -303,7 +285,6 @@ fn save(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// The box over tile `composer.tile`, naming where the mark goes.
 pub(crate) fn composer_view(composer: &Composer, written: &TextEdit, t: &Tokens) -> El {
     let (title, hint) = match composer.kind {
         Kind::Note => ("Write a note", "Waits for the send."),
@@ -350,8 +331,6 @@ pub(crate) fn composer_view(composer: &Composer, written: &TextEdit, t: &Tokens)
         .modal_tx(true, close)
 }
 
-/// Where a mark of the send sits: its file's lines, a line of the document, or the whole
-/// document.
 fn sent_place(mark: &MarkdownAnnotation) -> String {
     match mark.anchor.as_ref() {
         Some(a) if a.file.is_some() => {
@@ -362,7 +341,6 @@ fn sent_place(mark: &MarkdownAnnotation) -> String {
     }
 }
 
-/// What the last send of the sheet's review says, when it did not go.
 fn unsent(sent: Option<&Sent>) -> Option<String> {
     match sent? {
         Sent::Sending => Some("Sending…".into()),
@@ -376,9 +354,6 @@ fn unsent(sent: Option<&Sent>) -> Option<String> {
     }
 }
 
-/// The send: every mark it carries in reading order with its place, the verdict picked, and
-/// how the last send went when it did not.
-/// Who a sent review goes to, by the name the user knows it by.
 pub(crate) enum Recipient {
     Session(String),
     Seed(String),
@@ -513,9 +488,6 @@ pub(crate) fn sheet(
         .build(t)
 }
 
-/// Sends the review in document `uri`'s draft from review tile `tile` with `verdict`, its marks
-/// whose lines moved labelled so. The sheet closes and forgets the verdict once the review
-/// went; until then it stays to say why it did not.
 pub(crate) fn send(
     state: &mut State,
     (tile, uri): (&str, &str),

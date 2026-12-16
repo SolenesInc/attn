@@ -1,6 +1,3 @@
-//! The Chief's setup beside its slot: the harness, model and effort it runs on, and on a
-//! first setup the Notebook folder, saved with one press that also starts a first Chief.
-
 use attn_protocol::{GetSettingsMessage, HarnessModel};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Field, Inline, Notice, Popover, Prose, Status};
@@ -19,8 +16,6 @@ pub(crate) const POP: &str = "chief-setup";
 const PRIMARY: &str = "chief-setup.primary";
 const RECHECK: &str = "chief-setup.recheck";
 
-/// The setup while it shows: the route it would save, the folder the user chose, and the
-/// focus it still owes.
 pub(crate) struct Draft {
     key: String,
     first_run: bool,
@@ -28,8 +23,6 @@ pub(crate) struct Draft {
     notebook_root: Option<String>,
     wants_focus: bool,
     last_radio: Option<Group>,
-    /// Whether the focus has been inside the setup: from then on, the focus leaving it closes
-    /// it.
     held: bool,
     holder: Option<String>,
 }
@@ -72,7 +65,6 @@ enum Pick {
     Effort(String),
 }
 
-/// One radio of a group.
 #[derive(Clone)]
 struct Choice {
     key: String,
@@ -82,7 +74,6 @@ struct Choice {
     pick: Option<Pick>,
 }
 
-/// What the setup shows and would save, worked out from the draft and what the daemon said.
 struct Form {
     busy: bool,
     checking: bool,
@@ -301,8 +292,6 @@ impl Form {
         }
     }
 
-    /// Where the setup puts the focus it owes: the checked radio of `group` while that group is
-    /// drawn and enabled, else the primary action, else the link that checks again.
     fn focus_target(&self, group: Option<Group>) -> Option<String> {
         let radio = group.filter(|g| self.radios_shown(*g)).and_then(|g| {
             self.group(g)
@@ -333,7 +322,6 @@ fn shown(state: &State) -> Option<(View, &Draft)> {
     Some((view, draft))
 }
 
-/// Keeps the draft while the setup shows, and its discovery and focus going.
 pub(super) fn poll(state: &mut State, tx: &mut Tx) -> bool {
     if !super::setup_shows(state) {
         return state.window.chief.draft.take().is_some();
@@ -395,12 +383,6 @@ fn radio_group(key: &str) -> Option<Group> {
         .find(|g| key.starts_with(&g.prefix()))
 }
 
-/// Gives the setup the focus it owes on opening, gives a radio the user had focused back once
-/// its group is drawn again, and takes the focus back when it falls to nothing or the control
-/// holding it goes, wherever Rune handed it on: each frame until the focus lands, since the setup draws after it
-/// asks. While no control can take it yet the setup itself holds it, and that settles nothing.
-/// The focus moving anywhere else settles both, and moving out of the setup once it held the
-/// focus closes the setup.
 fn follow_focus(state: &mut State, form: &Form, created: bool, tx: &mut Tx) -> bool {
     let anchor = super::row_key(state).unwrap_or_default();
     let within = |f: &str, root: &str| f == root || f.starts_with(&format!("{root}."));
@@ -514,13 +496,10 @@ fn recheck_models(state: &mut State, tx: &mut Tx) {
     crate::settings::rediscover_models(state, &harness, tx);
 }
 
-/// Takes the setup's draft while a dialog covers the setup, which closes it.
 pub(crate) fn set_aside(state: &mut State) -> Option<Box<Draft>> {
     state.window.chief.draft.take().map(Box::new)
 }
 
-/// Puts the folder chosen for the Notebook, if any, in the draft. A draft set aside for the
-/// chooser comes back, and the setup opens again with it.
 pub(crate) fn notebook_chosen(
     state: &mut State,
     set_aside: Option<Box<Draft>>,
@@ -551,8 +530,6 @@ fn choose_folder(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// Arrows walk the focused radio's group, picking as they go, and Enter on a radio saves. The
-/// harness and the effort are segments; the models are a list of choices.
 fn radios(group: Group, choices: &[Choice], busy: bool, t: &Tokens) -> El {
     let label = |c: &Choice| match &c.mark {
         Some(mark) => format!("{} · {mark}", c.label),
@@ -616,7 +593,6 @@ fn open_agents_settings(state: &mut State, tx: &mut Tx) {
     crate::settings::open(state, crate::settings::Section::Agents, tx);
 }
 
-/// The setup beside the slot, while it shows.
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let Some((view, draft)) = shown(state) else {
         return;

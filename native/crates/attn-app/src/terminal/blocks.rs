@@ -14,40 +14,31 @@ const BLOCK_WASH: u8 = 20;
 /// The selected block's outline, 0.9 of the blue.
 const BLOCK_OUTLINE: u8 = 230;
 
-/// What the terminal's context menu offers where it opened.
 pub(crate) struct MenuAt {
-    /// The block under the pointer, which opening the menu selected.
     pub(crate) block: Option<u64>,
-    /// Whether Copy has text to take: a selection, or the block.
     pub(crate) copies: bool,
-    /// Whether the block ran a command Copy command can take.
     pub(crate) command: bool,
 }
 
-/// What part of a block copying takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Part {
     Command,
     Output,
-    /// The command, then its output.
     Whole,
 }
 
 impl Terminals {
-    /// Whether a command the shell in terminal `id` started is still running.
     pub(crate) fn runs_command(&self, id: &str) -> bool {
         (self.panes.get(id))
             .and_then(|term| term.blocks.pending())
             .is_some_and(|block| block.output.is_some())
     }
 
-    /// The last command the shell in terminal `id` finished, by its block, and how it exited.
     pub(crate) fn last_exit(&self, id: &str) -> Option<(u64, Option<i32>)> {
         let block = self.panes.get(id)?.blocks.blocks().last()?;
         Some((block.id, block.exit_code))
     }
 
-    /// Takes the command steps the shell reported in the output just written.
     pub(super) fn read_prompts(term: &mut Term) {
         let running = |term: &Term| term.blocks.pending().is_some_and(|b| b.output.is_some());
         let was = running(term);
@@ -58,8 +49,6 @@ impl Terminals {
         term.command_changed |= was != running(term);
     }
 
-    /// The blocks the daemon kept for a restored screen, on the screen's rows, in place of any
-    /// the screen's own bytes marked.
     pub(super) fn seed_blocks(term: &mut Term, seeded: &[AttachBlock]) {
         drop(term.vt.take_prompt_events());
         let vt = &mut term.vt;
@@ -91,8 +80,6 @@ impl Terminals {
         term.blocks.seed(blocks, pending);
     }
 
-    /// A click at screen row `row` with nothing selected selects the block there, or none. A
-    /// click on its command's rows selects the command too, which copying then takes.
     pub(super) fn select_block_at(term: &mut Term, row: u32) {
         let found = (!term.vt.mouse_modes().alternate_screen)
             .then(|| term.blocks.block_at(row))
@@ -124,8 +111,6 @@ impl Terminals {
         }
     }
 
-    /// The context menu opens at `at` in terminal `id`, selecting the block under it. None while
-    /// a program tracks the mouse, which takes the button instead.
     pub(crate) fn menu_at(&mut self, id: &str, at: (f32, f32)) -> Option<MenuAt> {
         let metrics = self.metrics();
         let term = self.panes.get_mut(id)?;
@@ -151,15 +136,11 @@ impl Terminals {
         })
     }
 
-    /// The selected block of terminal `id`.
     pub(crate) fn block_id(&self, id: &str) -> Option<u64> {
         let term = self.panes.get(id)?;
         term.view.block.filter(|b| term.blocks.block(*b).is_some())
     }
 
-    /// The text of `part` of block `block` in terminal `id`, as the terminal copies it: the
-    /// command line the shell sent, and the output's rows with trailing blanks and blank last
-    /// rows dropped.
     pub(crate) fn block_text(&mut self, id: &str, block: u64, part: Part) -> Option<String> {
         let term = self.panes.get_mut(id)?;
         let found = term.blocks.block(block)?;
@@ -191,7 +172,6 @@ impl Terminals {
         }
     }
 
-    /// Scrolls terminal `id`'s view to block `block`'s first row, or to its last rows.
     pub(crate) fn scroll_to_block(&mut self, id: &str, block: u64, top: bool) {
         let Some(term) = self.panes.get_mut(id) else {
             return;
@@ -209,14 +189,12 @@ impl Terminals {
         self.undrawn = true;
     }
 
-    /// Scrolls the view so screen row `row` is its top row, or as near as the history allows.
     pub(super) fn scroll_to_row(term: &mut Term, row: u32) {
         let history = term.vt.history();
         term.vt.scroll_back_to(history.saturating_sub(row));
         Terminals::hover_moved(term);
     }
 
-    /// The selected block's wash and outline over the rows of it the view shows.
     pub(super) fn block_overlays(term: &mut Term, theme: &TerminalColors) -> Vec<Overlay> {
         if term.vt.mouse_modes().alternate_screen {
             return Vec::new();
@@ -263,7 +241,6 @@ impl Terminals {
     }
 }
 
-/// A second mark on the cell `at` is on.
 fn again(vt: &mut Vt, at: &Mark) -> Option<Mark> {
     let (row, col) = at.point()?;
     vt.mark(row, col)

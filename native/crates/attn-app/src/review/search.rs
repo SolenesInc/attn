@@ -1,6 +1,3 @@
-//! Search of a review's repository: files by name and lines by text, found with git on the
-//! machine that holds the review. The empty box lists the change's files.
-
 use attn_protocol::{ReviewBundle, ReviewFile, ReviewSearchMessage, ReviewSearchResultMessage};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Notice, Status};
@@ -20,14 +17,10 @@ const LIST_HEIGHT: f32 = 360.0;
 /// row with one beside it.
 const ROWS_KEPT: usize = 2;
 
-/// What a search lists.
 #[derive(Clone, Debug)]
 pub(crate) enum Found {
-    /// A file of the change, with its lines added and removed.
     Changed(ReviewFile),
-    /// A file whose name matches.
     File(String),
-    /// A line whose text matches.
     Hit {
         path: String,
         line: i64,
@@ -55,8 +48,6 @@ impl Found {
         }
     }
 
-    /// What the result's row shows: where or what it found, then at its right end where it
-    /// is or what changed, each in its own color.
     fn columns(&self, query: &str, t: &Tokens) -> (El, El) {
         let where_ = |w: String| words(w, Type::Mono, t.text_muted);
         match self {
@@ -95,7 +86,6 @@ impl Found {
     }
 }
 
-/// The answer to the box's latest query.
 pub(crate) struct Answered {
     query: String,
     found: Vec<Found>,
@@ -103,7 +93,6 @@ pub(crate) struct Answered {
     error: Option<String>,
 }
 
-/// The search open over review tile `tile`, which reads the repository of `source`.
 pub(crate) struct Search {
     pub(crate) tile: String,
     pub(crate) source: (Option<String>, String),
@@ -135,7 +124,6 @@ impl Search {
     }
 }
 
-/// Opens the search over tile `tile` with `query` in its box.
 pub(crate) fn open(
     state: &mut State,
     tile: &str,
@@ -162,7 +150,6 @@ fn query_field(state: &mut State) -> &mut TextEdit {
     &mut state.readings.reviews.search_query
 }
 
-/// Asks the daemon for what the box's query finds; an answer to an older query is dropped.
 fn ask(state: &mut State, tx: &mut Tx) {
     let Some(search) = state.readings.reviews.search.as_mut() else {
         return;
@@ -243,7 +230,6 @@ fn changed(state: &mut State, tx: &mut Tx) {
     state.readings.revision += 1;
 }
 
-/// Opens result `at` of the open search over the files open in its tile, and closes it.
 fn pick(state: &mut State, at: usize, tx: &mut Tx) {
     let Some(search) = state.readings.reviews.search.as_ref() else {
         return;
@@ -270,7 +256,6 @@ fn option_key(i: usize) -> String {
     format!("review.search.option.{i}")
 }
 
-/// The box's keys: ↑/↓ (and ⌃n/⌃p) pick a result and bring it into view, Enter opens it, Escape closes the search.
 fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(search) = state.readings.reviews.search.as_ref() else {
         return false;
@@ -307,7 +292,6 @@ fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The search over review tile `tile`, when it is open there.
 pub(crate) fn view(search: &Search, query: &TextEdit, bundle: &ReviewBundle, t: &Tokens) -> El {
     let found = search.found(query, &bundle.files);
     let field = finder::field(
@@ -398,16 +382,12 @@ pub(crate) fn view(search: &Search, query: &TextEdit, bundle: &ReviewBundle, t: 
         .child(el().h(key_line_height(&search.tile)))
 }
 
-/// How far a panel keyed `panel` over review tile `tile` may reach down before the tile's key
-/// line, from its top: its height at most, so the key line stays in view under it.
 pub(super) fn room_above_key_line(tile: &str, panel: &str) -> Option<f32> {
     let top = rune::memo::layout_with(panel, |[_, y, _, _]| y)?;
     let keys = rune::memo::layout_with(&format!("{}.keys", super::prefix(tile)), |[_, y, _, _]| y)?;
     Some((keys - top).max(0.0))
 }
 
-/// How tall the key line along the bottom of review tile `tile` stands, which the search leaves
-/// in view under it.
 fn key_line_height(tile: &str) -> f32 {
     let review = super::prefix(tile);
     let bottom = rune::memo::layout_with(&review, |[_, y, _, h]| y + h);
@@ -417,7 +397,6 @@ fn key_line_height(tile: &str) -> f32 {
         .map_or(0.0, |(bottom, top)| (bottom - top).max(0.0))
 }
 
-/// A path with its folder quieter than its file's name.
 fn path_label(path: &str, t: &Tokens) -> El {
     let at = path.rfind('/').map_or(0, |i| i + 1);
     let (dir, name) = path.split_at(at);
@@ -433,8 +412,6 @@ fn path_label(path: &str, t: &Tokens) -> El {
         .child(words(name.to_owned(), Type::Mono, t.text_primary).single_line())
 }
 
-/// `line`, a line a search found for `query`, cut short from its start rather than its end
-/// when it does not fit, so the match stays in view.
 fn hit_line(line: &str, query: &str, t: &Tokens) -> El {
     let (before, from) = line.split_at(match_at(line, query.trim()));
     row()
@@ -455,7 +432,6 @@ fn hit_line(line: &str, query: &str, t: &Tokens) -> El {
         )
 }
 
-/// Where `query` first stands in `line`, its case ignored as git grep -i ignores it, or 0.
 fn match_at(line: &str, query: &str) -> usize {
     if query.is_empty() {
         return 0;

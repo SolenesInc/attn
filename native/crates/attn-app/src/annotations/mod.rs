@@ -1,12 +1,9 @@
-//! What the user can say about a marked passage, and the feedback a batch of marks sends.
-
 use serde::Serialize;
 
 use crate::prompts;
 
 pub(crate) mod draft;
 
-/// A one-tap verdict on a marked passage. `tip` is what the agent is told to do with it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct QuickLabel {
     pub id: &'static str,
@@ -46,7 +43,6 @@ fn tipped(
     }
 }
 
-/// The labels in the groups the label picker shows them in.
 pub fn label_groups() -> Vec<Vec<QuickLabel>> {
     vec![
         vec![
@@ -77,7 +73,6 @@ pub fn label_groups() -> Vec<Vec<QuickLabel>> {
     ]
 }
 
-/// Every label, in picker order.
 pub fn labels() -> Vec<QuickLabel> {
     label_groups().into_iter().flatten().collect()
 }
@@ -86,7 +81,6 @@ pub fn label_by_id(id: &str) -> Option<QuickLabel> {
     labels().into_iter().find(|l| l.id == id)
 }
 
-/// The label an older draft named by its emoji.
 pub fn label_by_emoji(emoji: &str) -> Option<QuickLabel> {
     labels().into_iter().find(|l| l.emoji == emoji)
 }
@@ -101,7 +95,6 @@ pub fn promoted_labels() -> Vec<QuickLabel> {
         .collect()
 }
 
-/// The rest of the labels, in the groups the list shows them in.
 pub fn picker_groups() -> Vec<Vec<QuickLabel>> {
     label_groups()
         .into_iter()
@@ -115,18 +108,14 @@ pub fn picker_groups() -> Vec<Vec<QuickLabel>> {
         .collect()
 }
 
-/// One mark as the feedback quotes it.
 #[derive(Clone, Debug)]
 pub struct Quoted<'a> {
     pub quote: &'a str,
     pub label: &'a str,
     pub comment: &'a str,
-    /// Where it starts in its message, which orders the marks.
     pub start: usize,
 }
 
-/// The feedback a batch of terminal marks sends: the note, then each mark in message order.
-/// Empty when there are no marks.
 pub fn terminal_payload(marks: &[Quoted], note: &str) -> Result<String, String> {
     if marks.is_empty() {
         return Ok(String::new());

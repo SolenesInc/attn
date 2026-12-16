@@ -1,8 +1,3 @@
-//! The main window parked for the packaged-app harness: at the right edge of the desktop, with
-//! `ATTN_HARNESS_PARK_VISIBLE_PX` points on screen, where its floating never covers the person's
-//! work. AppKit opens the window where it fits on screen and moves it onto a screen when a display
-//! change leaves it off every one, so the app parks it again after each move and resize.
-
 use std::cell::RefCell;
 use std::ptr::NonNull;
 
@@ -19,7 +14,6 @@ thread_local! {
     static WATCHES: RefCell<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Parks `window` when the harness asks for it, and parks it again after every move or resize.
 pub(super) fn keep(window: &rune::WindowHandle) {
     let (Some(showing), Some(window)) = (showing_points(), ns_window(window)) else {
         return;

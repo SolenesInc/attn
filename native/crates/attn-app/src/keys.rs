@@ -10,15 +10,6 @@ use crate::keymap::{Focus, Keymap, Press};
 use crate::shell::{LEADER_TIMEOUT, Leader};
 use crate::terminal::{Decision, Heard, Target, TraceId, Typed};
 
-/// A key the window hears: from Rune when nothing has focus, or after a focused control
-/// passed it on. A focused text field has already offered it to `on_field_key` and taken
-/// typing and its edit commands. A layer that captures navigation holds the app's shortcuts.
-///
-/// Escape first lets go of an armed crew row and a header popover, then goes on as any key.
-/// The order: a pending sequence takes the next key; the terminal holding the keyboard keeps
-/// what types text and the shell's own Ctrl keys on Linux; then the keymap, unless a text field
-/// passed the key on; then the terminal; then nothing. A modal dialog keeps every bound key
-/// from acting, and from the menu bar.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let terminal = keyboard_terminal(state, tx);
     let target = Target::of(tx.focused(), tx.in_text_field(), terminal.is_some());
@@ -36,7 +27,6 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     taken
 }
 
-/// The terminal the window's keys type into: none while an element holds the keyboard.
 pub(crate) fn keyboard_terminal(state: &State, tx: &Tx) -> Option<String> {
     match tx.focused() {
         None => crate::asks::panel::keys_terminal(state)
@@ -104,10 +94,6 @@ fn heard_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> 
     route(state, ev, trace, tx) || disarmed || closed
 }
 
-/// A key while an embedded shell holds the keyboard: the model picker keeps the keys that move
-/// in it while its setup draws the shell, the Settings chord hands it back to the shell's page,
-/// the clipboard chords act, and every other key is the shell's, or nobody's while the shell
-/// starts.
 fn held_shell_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> bool {
     if crate::settings::route::shell_key(state, ev, tx) {
         return true;
@@ -125,9 +111,6 @@ fn held_shell_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx
     terminal.is_none() || send_to_terminal(state, terminal, ev, trace, tx)
 }
 
-/// A key while the Asks panel's terminal holds the keyboard: the Asks chord hands it back to
-/// the question, the panel's own chords and send act, and every other key is the shell's, or
-/// nobody's while the shell starts or after the home refused it.
 fn ask_terminal_key(
     state: &mut State,
     terminal: Option<String>,
@@ -252,7 +235,6 @@ fn route(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> bool
     }
 }
 
-/// Waits for the second key of the sequences `chord` leads.
 pub(crate) fn start_leader(
     pending: &mut Option<Leader>,
     chord: Chord,
@@ -268,9 +250,6 @@ pub(crate) fn start_leader(
     tx.wake_at(until);
 }
 
-/// The key after a leader still waiting in `pending`, which takes it: the action of the
-/// sequence it completes, if any. Escape drops the leader; the leader again, or a held key,
-/// keeps it waiting. `None` when no leader waits.
 pub(crate) fn follow_leader(
     pending: &mut Option<Leader>,
     keymap: &Keymap,
@@ -295,9 +274,6 @@ enum Clipboard {
     Paste,
 }
 
-/// The terminal's clipboard keys: ⌘C, ⇧⌘C and ⌘V on macOS,
-/// and Ctrl+Shift+C, Ctrl+Alt+C and Ctrl+Shift+V elsewhere, where plain Ctrl+C belongs to the
-/// shell.
 fn clipboard_chord(ev: &KeyEvent) -> Option<Clipboard> {
     let Key::Command(letter) = ev.key else {
         return None;
@@ -327,10 +303,6 @@ fn clipboard_chord(ev: &KeyEvent) -> Option<Clipboard> {
     }
 }
 
-/// Copies the terminal's selection or selected block, or pastes into it: true when the key is
-/// the terminal's, so it never reaches the program. Copy and paste are always the terminal's,
-/// even with nothing to copy; ⇧⌘C copies the selection as Markdown, or else the selected
-/// block's command, and is the program's when there is neither.
 fn clipboard(state: &mut State, id: &str, chord: Clipboard, tx: &mut Tx) -> bool {
     match chord {
         Clipboard::Copy => {
@@ -355,13 +327,10 @@ fn clipboard(state: &mut State, id: &str, chord: Clipboard, tx: &mut Tx) -> bool
     }
 }
 
-/// A key that types a character, which a binding never takes from the terminal it would type
-/// into.
 fn types_text(ev: &KeyEvent) -> bool {
     matches!(ev.key, Key::Text(_)) && !ev.mods.cmd && !ev.mods.ctrl
 }
 
-/// Plain Ctrl and a letter belong to the shell on Linux, whatever the keymap says.
 fn is_shell_ctrl_letter(ev: &KeyEvent) -> bool {
     KeyPlatform::current() != KeyPlatform::Mac
         && ev.mods.ctrl
@@ -452,8 +421,6 @@ pub(crate) fn on_modifiers(state: &mut State, mods: Mods, tx: &mut Tx) {
     }
 }
 
-/// What an input method composed for the terminal holding the keyboard: a dead key's accent,
-/// a CJK conversion, the emoji picker, dictation.
 pub(crate) fn on_ime(state: &mut State, ime: &Ime, tx: &mut Tx) -> bool {
     let taken = composed(state, ime, tx);
     let now = tx.clock();
@@ -520,9 +487,6 @@ fn composed(state: &mut State, ime: &Ime, tx: &mut Tx) -> bool {
     }
 }
 
-/// A paste into the terminal holding the keyboard: text bracketed when its program asked, or
-/// for an image the Ctrl-V byte, which tells an agent to read the image off the clipboard
-/// itself.
 pub(crate) fn on_paste(state: &mut State, content: &ClipboardContent, tx: &mut Tx) {
     if state.window.hints.on() {
         return;
@@ -579,9 +543,6 @@ pub(crate) fn on_paste(state: &mut State, content: &ClipboardContent, tx: &mut T
         .write_due(&state.facts, now);
 }
 
-/// A key pressed in a focused text field, before the field hears it: a chord bound to an action the
-/// field does not keep runs it. A field never starts a sequence, and a modal dialog's field hears
-/// every key first.
 pub(crate) fn on_field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let target = Target::of(tx.focused(), true, false);
     let now = tx.clock();
@@ -613,7 +574,6 @@ pub(crate) fn on_field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> boo
     }
 }
 
-/// A modal dialog, or the snooze menu, which holds every shortcut under it.
 fn modal(state: &State) -> bool {
     use crate::shell::Layer;
     state.window.snooze.is_some()
@@ -624,8 +584,6 @@ fn modal(state: &State) -> bool {
         )
 }
 
-/// Whether the open layer holds the action's key, which then acts on nothing, not even the
-/// menu bar.
 fn held(state: &State, action: &Action) -> bool {
     let acts_in_layer =
         *action == Action::SessionDetails && crate::desktop::header_pop::is_in_sheet(state);
@@ -652,7 +610,6 @@ fn run_chord(state: &mut State, action: Action, tx: &mut Tx) -> bool {
     true
 }
 
-/// Whether the shortcut's action ran.
 fn run_shortcut(state: &mut State, action: Action, tx: &mut Tx) -> bool {
     let ran = run(state, action.clone(), tx) == Outcome::Ran;
     if ran {

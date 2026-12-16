@@ -1,20 +1,14 @@
-//! Choosing a folder for something the home reads: the system's dialog while the home runs on
-//! this machine, and the launcher browsing the home's machine while it runs on another.
-
 use rune::{FileDialogOptions, Tx};
 
 use crate::State;
 use crate::machine::Machines;
 
-/// What a chosen folder becomes.
 pub(crate) enum FolderFor {
-    /// A setting, saved as typing it and leaving its field would.
     Setting {
         key: &'static str,
         title: &'static str,
     },
     PluginSource,
-    /// The Chief's setup, its draft set aside while the launcher covers it.
     ChiefNotebook {
         draft: Option<Box<crate::chief::setup::Draft>>,
     },
@@ -22,7 +16,6 @@ pub(crate) enum FolderFor {
     EditorRoot {
         tile: String,
     },
-    /// A path of the home's records that doesn't exist on its machine, saved through its record.
     HomePath {
         record: String,
         id: String,
@@ -43,7 +36,6 @@ impl FolderFor {
     }
 }
 
-/// Asks for a folder on the home's machine for `purpose`, starting at `start` when given.
 pub(crate) fn choose(state: &mut State, purpose: FolderFor, start: Option<String>, tx: &mut Tx) {
     if Machines::of(&state.facts).on_app_machine(None) {
         let options = FileDialogOptions {
@@ -76,8 +68,6 @@ pub(crate) fn choose(state: &mut State, purpose: FolderFor, start: Option<String
     }
 }
 
-/// Answers what asked for a folder: with the folder on the home's machine, or with none when
-/// the chooser closed without one.
 pub(crate) fn answered(state: &mut State, purpose: FolderFor, folder: Option<String>, tx: &mut Tx) {
     if let FolderFor::ChiefNotebook { draft } = purpose {
         crate::chief::setup::notebook_chosen(state, draft, folder, tx);

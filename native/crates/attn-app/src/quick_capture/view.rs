@@ -127,8 +127,6 @@ fn compose(panel: &Panel, t: &Tokens) -> Sheet {
     with_alert(sheet, alert(panel, t))
 }
 
-/// Pasted files attach to the draft, and so does a pasted image, whether it came alone, as a
-/// screenshot does, or beside the HTML a copied web image brings; text pastes into the message.
 fn paste(panel: &mut Panel, content: &ClipboardContent, tx: &mut Tx) -> bool {
     if !panel.editable() {
         return true;
@@ -227,8 +225,6 @@ fn remove_button(
     .into()
 }
 
-/// `picture` cropped to fill `size`, named `name` once it has decoded, and nothing when it
-/// could not decode.
 fn picture(name: &str, picture: &Picture, (w, h): (f32, f32)) -> Option<El> {
     let frame = el().role("image").size(w, h);
     match picture {
@@ -305,7 +301,6 @@ fn mailbox_key(id: &str) -> String {
     format!("capture.mailbox.{id}")
 }
 
-/// The list of mailboxes under the To control.
 fn picker(panel: &Panel, at: usize, t: &Tokens) -> El {
     let chosen = panel.mailbox();
     let rows = panel.roster().into_iter().enumerate().map(|(index, m)| {
@@ -519,8 +514,6 @@ fn item(panel: &Panel, record: &attn_protocol::QuickCaptureRecord, t: &Tokens) -
     )
 }
 
-/// An image a message sent: its picture cropped to fill, its name and size under it, and why
-/// it could not be read with a way to read it again.
 fn sent_image(
     panel: &Panel,
     record: &attn_protocol::QuickCaptureRecord,
@@ -573,8 +566,6 @@ fn sent_image(
         }))
 }
 
-/// The day a Recent message was sent, heading its day: "Today",
-/// "Yesterday", or the month and day, with the year when it is not this year's.
 fn day_label(ms: i64, today: i64) -> String {
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",

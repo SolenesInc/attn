@@ -1,7 +1,3 @@
-//! The markdown editor of the notebook and the editor tile: an editor of attn's own on Rune's
-//! text stack. The document is one line per row, rows are built near the viewport only, the
-//! caret moves on the Parley layout Rune draws each row with, and undo keeps edits.
-
 pub(crate) mod attribution;
 pub(crate) mod doc;
 pub(crate) mod find;
@@ -28,17 +24,12 @@ pub(crate) use view::{press_outside, view};
 
 use markdown::{BlockMarks, InlineMarks, LineKind, Marks, Shown};
 
-/// A move of the caret to an edge of its row, read in the source: the line's start stands before
-/// the marks the row hangs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Along {
     LineStart,
     LineEnd,
 }
 
-/// A move of the caret by a word within its row: `Left` and `Right` as the row is drawn, which in
-/// right-to-left text runs against the source, and `Back` and `Forward` in the source, as a word
-/// deletion reaches. The marks a row hangs are one word, drawn beside the start of its text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Word {
     Left,
@@ -47,9 +38,6 @@ pub(crate) enum Word {
     Forward,
 }
 
-/// The marks a row hangs beside its text: their source, where they draw within the row, `[x, y]`
-/// of their left edge, and whether they run right to left, hung after the start of a
-/// right-to-left row.
 #[derive(Debug)]
 pub(crate) struct Hanging {
     pub(crate) source: std::ops::Range<usize>,
@@ -65,8 +53,6 @@ pub(super) fn range_has_line(sorted: &[usize], lines: &std::ops::Range<usize>) -
     sorted.get(idx).is_some_and(|&l| l < lines.end)
 }
 
-/// The height in which `lines` of the note's body always show whole, wherever it is scrolled:
-/// a line cut at one edge leaves its rest at the other.
 pub(crate) fn room_for_whole_lines(lines: f32) -> f32 {
     (lines + 1.0) * Reading::Text.written().line_px()
 }
@@ -78,35 +64,19 @@ pub(crate) struct Editor {
     pub(crate) dragging: bool,
     pub(crate) drag_marks: Option<(usize, Marks)>,
     pub(crate) editing_block: Option<u64>,
-    /// Active inline table editor (grid or explicit raw-markdown toggle), keyed by `lines.start` id.
     pub(crate) table_edit: Option<table::TableEdit>,
-    /// The width rows wrap at, in points, as the editor last laid out.
     pub(crate) width: f32,
-    /// The full width of the editor's page container, in points, as last laid out.
     pub(crate) page_width: f32,
-    /// The room the page leaves before the lines, where the caret's block hangs its marks when
-    /// they fit; none on a page too narrow for a gutter. Set with `width`, as laid out.
     pub(crate) gutter: f32,
-    /// Row index range currently intersecting the scroll viewport (via `on_visible_rows`).
     pub(crate) visible_rows: std::ops::Range<usize>,
-    /// What an input method is composing at the caret, drawn there and never saved.
     pub(crate) preedit: Option<String>,
-    /// The notes the links point at that the daemon said are missing, and every note asked
-    /// about since files last changed, by path from the root.
     pub(crate) missing: std::collections::BTreeSet<String>,
-    /// The note's folder, which its links resolve from.
     dir: String,
     pub(crate) checked: std::collections::BTreeSet<String>,
-    /// The document revision whose links were last looked at.
     pub(crate) links_revision: Option<u64>,
-    /// Rises when files on disk change, which asks again about every note linked, while the
-    /// marks stay until the answers come; an answer asked before the latest change is dropped.
     pub(crate) links_generation: u64,
-    /// The find bar's query, while it is open.
     pub(crate) find: Option<find::Find>,
-    /// Who wrote what, in a live note.
     pub(crate) attribution: attribution::Attribution,
-    /// The suggestions beside a live note, and the refinements of its selection.
     pub(crate) margin: margin::Margin,
     kinds: (u64, Vec<LineKind>, Vec<u8>, Option<String>),
     code_highlights: RefCell<CodeHighlightCache>,
@@ -227,7 +197,6 @@ impl Editor {
         }
     }
 
-    /// The editor of a note in folder `dir`.
     pub(crate) fn in_folder(mut self, dir: &str) -> Editor {
         self.dir = dir.to_owned();
         self
@@ -241,7 +210,6 @@ impl Editor {
         &self.dir
     }
 
-    /// What each line is; read again after the text changes.
     pub(crate) fn kinds(&self) -> &[LineKind] {
         &self.kinds.1
     }
@@ -518,8 +486,6 @@ impl Editor {
         }
     }
 
-    /// The line range of the composite block containing `line`, when walking onto it selects the
-    /// rendered block rather than switching immediately to raw source.
     pub(crate) fn composite_block(&self, line: usize) -> Option<std::ops::Range<usize>> {
         let kinds = self.kinds();
         match kinds.get(line)? {
@@ -773,14 +739,11 @@ impl Editor {
         self.gutter <= 0.0 || (prefix_end > 0 && !self.hang_fits(&line[..prefix_end], i))
     }
 
-    /// Whether line `i` shows its source: the caret's lines while the editor has the keyboard.
     pub(crate) fn active(&self, i: usize) -> bool {
         let (a, b) = self.doc.range();
         self.focused && a.line <= i && i <= b.line
     }
 
-    /// How line `i` shows: inline markers expand only when the caret touches their span, and block
-    /// prefixes hang in the gutter when space allows or stay rendered until the caret enters them.
     fn shown(&self, i: usize, active: bool) -> Shown {
         let line = self.doc.line(i);
         let marks = self.marks_for(i, active);
@@ -798,7 +761,6 @@ impl Editor {
         shown
     }
 
-    /// The role a markdown line is written in: its heading's, list/footnote's, or the text's.
     fn role(shown: &Shown) -> Reading {
         match (shown.heading, shown.list.is_some() || shown.footnote_def) {
             (Some(1), _) => Reading::Title,
@@ -809,8 +771,6 @@ impl Editor {
         }
     }
 
-    /// What text row `i` draws: its text, spans in `t`'s colours when given, and type. Code,
-    /// fences and front matter show their source in mono; other lines show their markdown.
     pub(crate) fn row_text(
         &self,
         i: usize,
@@ -981,7 +941,6 @@ impl Editor {
             .map(|(_, m)| m.id.clone())
     }
 
-    /// Hash of the annotation metadata overlapping `lines`, for zero-allocation `rune::memo` keys.
     pub(crate) fn block_highlights_hash(
         &self,
         draft: Option<&crate::markdown::drafts::Draft>,
@@ -1014,8 +973,6 @@ impl Editor {
         h.finish()
     }
 
-    /// Annotation highlights mapped into the dedented joined `slice` byte space for collapsed
-    /// blocks rendered via `rune_kit::Markdown` (tables and fenced code blocks).
     pub(crate) fn block_highlights(
         &self,
         draft: Option<&crate::markdown::drafts::Draft>,
@@ -1081,9 +1038,6 @@ impl Editor {
             .min()
     }
 
-    /// How fence line `i` shows: nothing while the caret is outside its code block, which then
-    /// draws it as the block's edge; inside, its source, hung before the line when the page
-    /// leaves room.
     fn fence(&self, i: usize) -> Shown {
         let line = self.doc.line(i);
         match (self.touches(&self.code_block(i)), self.hang_fits(line, i)) {
@@ -1093,7 +1047,6 @@ impl Editor {
         }
     }
 
-    /// Whether `marks` of line `i` fit left of its text, clear of any rail or band.
     fn hang_fits(&self, marks: &str, i: usize) -> bool {
         if self.gutter <= 0.0
             || matches!(
@@ -1109,8 +1062,6 @@ impl Editor {
         needs <= self.gutter + self.row_indent_with(i, false)
     }
 
-    /// The lines of the code block line `i` is in, its fences with them; an unclosed block
-    /// runs to the note's end.
     pub(crate) fn code_block(&self, i: usize) -> std::ops::Range<usize> {
         match &self.kinds()[i] {
             LineKind::Fence { lines, .. }
@@ -1120,8 +1071,6 @@ impl Editor {
         }
     }
 
-    /// The marks line `i` hangs beside its start, clear of its edge: before it in a
-    /// left-to-right row, after it in a right-to-left one.
     pub(crate) fn hung_mark(&self, i: usize) -> Option<Hanging> {
         let (layout, shown) = self.laid_out(i, self.active(i));
         let hung = shown.hung.as_ref()?;
@@ -1151,7 +1100,6 @@ impl Editor {
         })
     }
 
-    /// The x a caret at `col` among the marks `m` of line `i` draws at.
     fn mark_x(&self, i: usize, m: &Hanging, col: usize) -> f32 {
         match m.rtl {
             true => m.at[0] + self.marks_advance(i, col..m.source.end),
@@ -1159,7 +1107,6 @@ impl Editor {
         }
     }
 
-    /// How wide `cols` of line `i` stand, set as its hung marks are.
     fn marks_advance(&self, i: usize, cols: std::ops::Range<usize>) -> f32 {
         match cols.is_empty() {
             true => 0.0,
@@ -1167,8 +1114,6 @@ impl Editor {
         }
     }
 
-    /// The column of the marks row `i` hangs that a press at `x` lands on; none when the press
-    /// is on the text's side of them.
     fn hit_marks(&self, i: usize, x: f32) -> Option<usize> {
         let m = self.hung_mark(i)?;
         let past = x - m.at[0];
@@ -1186,7 +1131,6 @@ impl Editor {
             .min_by(|&a, &b| distance(a).total_cmp(&distance(b)))
     }
 
-    /// The source columns of line `i` the selection covers.
     pub(crate) fn selected_cols(&self, i: usize) -> Option<std::ops::Range<usize>> {
         let (a, b) = self.doc.range();
         let from = if a.line == i { a.col } else { 0 };
@@ -1198,13 +1142,10 @@ impl Editor {
         (a != b && a.line <= i && i <= b.line).then_some(from..to)
     }
 
-    /// How tall row `i` stands as it draws now.
     pub(crate) fn row_height(&self, i: usize) -> f32 {
         self.laid_out(i, self.active(i)).0.height()
     }
 
-    /// How far before its text line `i` starts: blockquote or alert rail + pad, plus list hanging
-    /// indent per nesting level.
     pub(crate) fn row_indent(&self, i: usize, active: bool) -> f32 {
         self.row_indent_calc(i, || self.shows_block_inline(i, active))
     }
@@ -1272,8 +1213,6 @@ impl Editor {
         }
     }
 
-    /// How tall an inactive empty `LineKind::Text` separator row stands, matching Read mode's
-    /// asymmetric heading and block margins.
     pub(crate) fn blank_row_height(&self, i: usize) -> f32 {
         let Some(prev) = i.checked_sub(1) else {
             return 16.0;
@@ -1311,7 +1250,6 @@ impl Editor {
         }
     }
 
-    /// Top and bottom spacing added outside row `i`'s text box to match Read mode's block rhythm.
     pub(crate) fn row_vertical_pad(&self, i: usize) -> (f32, f32) {
         let kinds = self.kinds();
         match &kinds[i] {
@@ -1396,8 +1334,6 @@ impl Editor {
         }
     }
 
-    /// How far before its text a row draws its own edge, which its hung marks stand clear of: a
-    /// code block's band, or a quote/alert's left rail.
     pub(crate) fn edge_before(&self, i: usize) -> f32 {
         match self.kinds()[i] {
             LineKind::Fence { .. } | LineKind::Code { .. } | LineKind::Mermaid { .. } => {
@@ -1411,8 +1347,6 @@ impl Editor {
         }
     }
 
-    /// The caret rect `[x, y, w, h]` when it stands among the marks line `p.line` hangs: on the
-    /// marks' own letters, before the line.
     fn hung_caret(&self, p: Pos) -> Option<[f32; 4]> {
         let (_, shown) = self.laid_out(p.line, true);
         let hung = shown.hung.as_ref()?;
@@ -1426,7 +1360,6 @@ impl Editor {
         Some([x, m.at[1], 1.0, attn_ui::system::written_mark().line_px()])
     }
 
-    /// Line `line` laid out as its row draws it, showing its source when `active`.
     fn laid_out(
         &self,
         line: usize,
@@ -1463,12 +1396,10 @@ impl Editor {
         )
     }
 
-    /// The caret rect `[x, y, w, h]` within its row.
     pub(crate) fn caret_rect(&self) -> [f32; 4] {
         self.rect_at(self.doc.caret)
     }
 
-    /// The rect `[x, y, w, h]` a caret at `p` draws within its row.
     pub(super) fn rect_at(&self, p: Pos) -> [f32; 4] {
         if let Some(rect) = self.hung_caret(p) {
             return rect;
@@ -1483,8 +1414,6 @@ impl Editor {
         ]
     }
 
-    /// The document offsets where the caret's row wraps, as it is drawn: a screen reader then
-    /// reads the drawn line the caret is on.
     pub(crate) fn caret_row_wraps(&self) -> Vec<usize> {
         let line = self.doc.caret.line;
         let (layout, shown) = self.laid_out(line, self.active(line));
@@ -1496,7 +1425,6 @@ impl Editor {
             .collect()
     }
 
-    /// Moves the caret a visual line up or down, into the next row at the same x.
     pub(crate) fn vertical(&mut self, lines: isize, extend: bool, has_comment: bool) {
         let caret = self.doc.caret;
         let collapsed_here = (!extend)
@@ -1545,14 +1473,11 @@ impl Editor {
         self.doc.goal_x = Some(x);
     }
 
-    /// Moves the caret `along` its row, extending the selection when `extend`.
     pub(crate) fn move_along(&mut self, along: Along, extend: bool) {
         let to = self.along(along, extend);
         self.move_to(to, extend);
     }
 
-    /// Where a move `along` the caret's row takes it: Parley moves over the row as drawn, and
-    /// the hung marks, which are not in it, take their part in the source.
     pub(crate) fn along(&self, along: Along, extend: bool) -> Pos {
         let caret = self.doc.caret;
         let (layout, shown) = self.laid_out(caret.line, true);
@@ -1575,12 +1500,6 @@ impl Editor {
         }
     }
 
-    /// Where a `word` move from the caret takes it within its row; the caret itself when the row
-    /// holds no further word that way. Parley moves `Left` and `Right` over the row as drawn,
-    /// and such a move it ends where the caret does not draw further that way goes nowhere: a
-    /// source column stands for both sides of a break between directions, and the start of a hung
-    /// line's text for both sides of its marks. `Back` and `Forward` move over the text, to the
-    /// start of the word behind the caret or the end of the word ahead of it.
     pub(crate) fn word_from_caret(&self, word: Word) -> Pos {
         let caret = self.doc.caret;
         let at = |col: usize| Pos::new(caret.line, col);
@@ -1626,8 +1545,6 @@ impl Editor {
         }
     }
 
-    /// Whether a caret at `to` draws past one at `from` on the left, or on the right: further
-    /// along their visual line, or on another.
     fn draws_beyond(&self, from: Pos, to: Pos, left: bool) -> bool {
         let drawn = |p: Pos| {
             let (layout, _) = self.laid_out(p.line, true);
@@ -1649,8 +1566,6 @@ impl Editor {
         self.sync_editing_block();
     }
 
-    /// Where a press at `(x, y)` in row `line` lands, in the source: x before the row's start
-    /// lands among the marks it hangs there.
     pub(crate) fn hit(&self, line: usize, x: f32, y: f32) -> Pos {
         if let Some(col) = self.hit_marks(line, x) {
             return Pos::new(line, col);
@@ -1660,7 +1575,6 @@ impl Editor {
         Pos::new(line, shown.to_source(found.focus().index()))
     }
 
-    /// The word around `p`, as a double click selects it.
     pub(crate) fn word_at(&self, p: Pos) -> (Pos, Pos) {
         let line = self.doc.line(p.line);
         let is_word = |c: char| c.is_alphanumeric() || c == '_';
@@ -1677,7 +1591,6 @@ impl Editor {
         (Pos::new(p.line, start), Pos::new(p.line, end))
     }
 
-    /// Toggles the task box of row `line` when its checkbox is drawn, leaving the caret where it is.
     pub(crate) fn toggle_task_line(&mut self, line: usize, now: f64) -> bool {
         if self.active(line) && self.block_marks_for(line, true) != BlockMarks::Hidden {
             return false;
@@ -1711,13 +1624,11 @@ impl Editor {
         Rc::from(lines)
     }
 
-    /// Whether the selection touches any of `lines` while the editor has the keyboard.
     pub(crate) fn touches(&self, lines: &std::ops::Range<usize>) -> bool {
         let (a, b) = self.doc.range();
         self.focused && a.line < lines.end && b.line >= lines.start
     }
 
-    /// Whether the caret is in the front matter, opened for raw YAML editing.
     pub(crate) fn editing_front_matter(&self) -> bool {
         let (a, _) = self.doc.range();
         self.focused
@@ -1728,7 +1639,6 @@ impl Editor {
             && (self.doc.anchor != self.doc.caret || self.editing_block == Some(self.doc.id(0)))
     }
 
-    /// The link under `(x, y)` in row `line`, as it shows.
     pub(crate) fn link_at(&self, line: usize, x: f32, y: f32) -> Option<String> {
         let (layout, shown) = self.laid_out(line, self.active(line));
         let at = Selection::from_point(&layout, x, y).focus().index();
@@ -1739,8 +1649,6 @@ impl Editor {
             .map(|(_, href)| href.clone())
     }
 
-    /// The note a link in a note in folder `dir` points at, by path from the root; `None` for a
-    /// link out of the notebook.
     pub(crate) fn note_of(href: &str, dir: &str) -> Option<String> {
         match crate::notebook::links::resolve(href, dir) {
             crate::notebook::links::NoteLink::Note { path, .. } => Some(path),
@@ -1748,7 +1656,6 @@ impl Editor {
         }
     }
 
-    /// The image files the note shows on lines of their own, by path from its folder.
     pub(crate) fn images(&self) -> Vec<String> {
         self.kinds()
             .iter()
@@ -1766,7 +1673,6 @@ impl Editor {
         })
     }
 
-    /// The notes the document's links point at that nobody asked about yet.
     pub(crate) fn unchecked_links(&self) -> Vec<String> {
         let mut paths = std::collections::BTreeSet::new();
         for line in self.doc.lines().iter().filter(|l| l.contains("](")) {
@@ -1782,7 +1688,6 @@ impl Editor {
     }
 }
 
-/// Where the word behind `index` in `layout`'s text starts, past any space after it.
 fn start_of_word_behind(
     layout: &rune::text::parley::Layout<rune::text::Ink>,
     index: usize,
@@ -1805,7 +1710,6 @@ fn start_of_word_behind(
     cluster.text_range().start
 }
 
-/// Where the word ahead of `index` in `layout`'s text ends, past any space before it.
 fn end_of_word_ahead(layout: &rune::text::parley::Layout<rune::text::Ink>, index: usize) -> usize {
     let mut cluster = Cluster::from_byte_index(layout, index);
     while let Some(space) = cluster.filter(|c| c.is_space_or_nbsp()) {

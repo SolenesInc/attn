@@ -23,7 +23,6 @@ const SEARCH_WIDTH: f32 = 280.0;
 /// settings", measures 92 in Body, inside its insets and with room to type after it.
 const SEARCH_FLOOR: f32 = 160.0;
 
-/// The settings modal over the whole window, while it is open: its navigation beside the page.
 pub(crate) fn dialog(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El>) {
     if !super::is_open(state) {
         return;
@@ -60,7 +59,6 @@ pub(crate) fn dialog(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El>
     }
 }
 
-/// The field that narrows the navigation to the sections whose words it holds.
 fn search(state: &State, t: &Tokens) -> El {
     let input = TextInput::new(&state.window.settings.search)
         .key(SEARCH_FIELD)
@@ -180,8 +178,6 @@ fn body(state: &State, scale: f32, t: &Tokens) -> El {
         .build(super::BODY, t)
 }
 
-/// Saving…, Saved, or the refusals no field shows beside itself: what the page says, and
-/// what it shows.
 fn status(state: &State, t: &Tokens) -> (&'static str, Vec<El>) {
     let saves = &state.window.settings.autosave;
     let said = if saves.saving() {
@@ -225,7 +221,6 @@ fn page(state: &State, section: Section, scale: f32, t: &Tokens) -> Vec<Block> {
     }
 }
 
-/// The page's state beside its heading, for the pages that show one.
 fn pills(state: &State, section: Section, t: &Tokens) -> Vec<El> {
     match section {
         Section::Desktop => desktop::pills(state, t),

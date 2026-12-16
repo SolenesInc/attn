@@ -8,7 +8,6 @@ use crate::action::Action;
 /// The daemon setting that holds the user's rebinds and the dock.
 pub const SETTING: &str = "keybindings_config";
 
-/// The keys that run an action: one chord, or a leader chord then a second key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Binding {
     Chord(Chord),
@@ -23,8 +22,6 @@ impl Binding {
         }
     }
 
-    /// Whether pressing one could run the other. A chord equal to a sequence's leader
-    /// collides, because the chord fires first.
     fn collides(&self, other: &Binding, platform: KeyPlatform) -> bool {
         match (self, other) {
             (
@@ -43,8 +40,6 @@ struct Entry {
     kept: Kept,
 }
 
-/// Which focused targets keep an action's keys for themselves, as they act on what the target
-/// shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kept {
     Not,
@@ -52,7 +47,6 @@ enum Kept {
     ByFieldsAndPages,
 }
 
-/// Who holds the keyboard when a key arrives.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Focus {
     pub field: bool,
@@ -60,7 +54,6 @@ pub struct Focus {
     pub page: bool,
 }
 
-/// What a browser key does on the page that holds the keyboard, as a browser's own keys do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PageKey {
     Reload,
@@ -69,7 +62,6 @@ pub enum PageKey {
     Zoom(Zoom),
 }
 
-/// Which way a page's zoom moves, through a browser's zoom steps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Zoom {
     In,
@@ -77,11 +69,9 @@ pub enum Zoom {
     ActualSize,
 }
 
-/// What a key press means to the keymap.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Press {
     Action(Action),
-    /// The first chord of one or more sequences: the next key picks among them.
     Leader {
         chord: Chord,
         sequences: Vec<(Action, Chord)>,
@@ -89,12 +79,10 @@ pub enum Press {
     Unbound,
 }
 
-/// Chords to actions, for one platform, with the user's rebinds applied.
 #[derive(Clone, Debug)]
 pub struct Keymap {
     platform: KeyPlatform,
     entries: Vec<Entry>,
-    /// The actions the user rebound or unbound.
     customized: BTreeSet<Action>,
 }
 
@@ -105,8 +93,6 @@ impl Default for Keymap {
 }
 
 impl Keymap {
-    /// The platform's defaults with the rebinds in `setting` (the `keybindings_config`
-    /// JSON) applied. A setting that does not parse leaves the defaults.
     pub fn from_setting(setting: Option<&str>, platform: KeyPlatform) -> Keymap {
         let overrides = setting
             .map(|raw| overrides(raw, platform))
@@ -160,15 +146,11 @@ impl Keymap {
         self.customized.contains(action)
     }
 
-    /// The keys `action` has before any rebind.
     pub fn default_binding(&self, action: &Action) -> Option<Binding> {
         let spec = default_chord(action, self.platform)?;
         Chord::parse(spec).ok().map(Binding::Chord)
     }
 
-    /// The actions other than `except` that pressing `binding` could run, as dispatch decides:
-    /// the close and send-annotations pairs share plain keys, but a sequence's leader still
-    /// collides with either. A chord collides with every sequence it leads.
     pub fn holders(&self, binding: &Binding, except: &Action) -> Vec<Action> {
         self.entries
             .iter()
@@ -185,7 +167,6 @@ impl Keymap {
             .collect()
     }
 
-    /// Whether two bindings are the same keys on this keymap's platform.
     pub fn same_keys(&self, a: &Binding, b: &Binding) -> bool {
         match (a, b) {
             (Binding::Chord(a), Binding::Chord(b)) => a.same_keys(b, self.platform),
@@ -197,8 +178,6 @@ impl Keymap {
         }
     }
 
-    /// The chords the window takes from a focused page: every binding's first chord but the
-    /// keys the page keeps.
     pub fn claimed_from_pages(&self) -> impl Iterator<Item = Chord> + '_ {
         self.entries
             .iter()
@@ -213,14 +192,12 @@ impl Keymap {
             .map(|entry| entry.binding)
     }
 
-    /// Whether a focused text field keeps `action`'s keys for itself.
     pub fn kept_by_fields(&self, action: &Action) -> bool {
         self.entries
             .iter()
             .any(|entry| entry.action == *action && entry.kept == Kept::ByFieldsAndPages)
     }
 
-    /// The action a key runs where `focus` holds the keyboard, or the sequences it starts.
     pub fn press(&self, ev: &KeyEvent, tx: &Tx, focus: Focus) -> Press {
         let matches = |chord: &Chord| chord.matches_tx_on(ev, tx, self.platform);
         for entry in &self.entries {
@@ -252,7 +229,6 @@ impl Keymap {
         }
     }
 
-    /// The second key of a sequence: the action among `sequences` it picks.
     pub fn then(&self, ev: &KeyEvent, tx: &Tx, sequences: &[(Action, Chord)]) -> Option<Action> {
         sequences
             .iter()
@@ -264,7 +240,6 @@ impl Keymap {
         chord.matches_tx_on(ev, tx, self.platform)
     }
 
-    /// One label per key, modifiers first, for drawing each as a keycap.
     pub fn keycaps(&self, binding: Binding) -> Vec<String> {
         match binding {
             Binding::Chord(chord) => chord.keycaps_on(self.platform),
@@ -324,7 +299,6 @@ fn applies(entry: &Entry, focus: Focus) -> bool {
     }
 }
 
-/// ⌘B stays a field's on macOS only: its Linux keys type nothing a field takes.
 fn kept(action: &Action, binding: Binding, platform: KeyPlatform) -> Kept {
     if let Binding::Sequence { .. } = binding {
         return Kept::Not;
@@ -349,7 +323,6 @@ fn kept(action: &Action, binding: Binding, platform: KeyPlatform) -> Kept {
     }
 }
 
-/// The browser key `action` is on a focused page, wherever the user binds it.
 pub fn page_key(action: &Action) -> Option<PageKey> {
     match action {
         Action::SessionRefreshPrs => Some(PageKey::Reload),
@@ -362,7 +335,6 @@ pub fn page_key(action: &Action) -> Option<PageKey> {
     }
 }
 
-/// The chord `action` is bound to on `platform` before any rebind, as `Chord::parse` reads it.
 pub(crate) fn default_chord(action: &Action, platform: KeyPlatform) -> Option<&'static str> {
     table(platform)
         .iter()
@@ -389,9 +361,6 @@ fn defaults(platform: KeyPlatform) -> BTreeMap<Action, Binding> {
         .collect()
 }
 
-/// The user's rebinds from `keybindings_config`: a binding, or `None` for an action the user
-/// unbound. Ids saved by earlier versions load under their current names; ids that no longer
-/// exist and bindings that do not parse are left out.
 fn overrides(raw: &str, platform: KeyPlatform) -> BTreeMap<Action, Option<Entry>> {
     let Ok(Value::Object(config)) = serde_json::from_str::<Value>(raw) else {
         return BTreeMap::new();
@@ -433,8 +402,6 @@ fn renamed(id: &str) -> String {
     }
 }
 
-/// The keys a binding stored in `keybindings_config` runs on:
-/// `{key, code?, meta?, shift?, ctrl?, alt?}`, or `{leader, then}` with one of those each.
 pub(crate) fn parse_binding(value: &Value, platform: KeyPlatform) -> Option<Binding> {
     if let (Some(leader), Some(then)) = (value.get("leader"), value.get("then")) {
         let leader = stored_chord(leader, platform)?;
@@ -470,7 +437,6 @@ fn stored_chord(value: &Value, platform: KeyPlatform) -> Option<Chord> {
     Chord::parse(&spec.join("+")).ok()
 }
 
-/// A DOM `KeyboardEvent.key` as a chord key name.
 fn key_of_name(key: &str) -> Option<String> {
     let named = match key {
         "ArrowUp" => "up",
@@ -502,7 +468,6 @@ fn key_of_name(key: &str) -> Option<String> {
     Some(named.into())
 }
 
-/// A DOM `KeyboardEvent.code` as the key a US layout has in its place.
 fn key_of_code(code: &str) -> Option<&'static str> {
     if let Some(letter) = code.strip_prefix("Key") {
         return LETTERS

@@ -1,6 +1,3 @@
-//! Reads the pushed harness catalog (`Facts::harnesses`) for Settings, and fetches delegation
-//! preferences when the Delegation page needs them.
-
 use attn_protocol::{
     ChatProvider, DelegationPreferences, DelegationPreferencesGetMessage,
     DelegationPreferencesResultMessage, DelegationRole, Harness,
@@ -11,7 +8,6 @@ use super::route::{RouteHarness, Served};
 use crate::State;
 use crate::harness::catalog;
 
-/// What the daemon last answered a read of the delegation preferences with.
 #[derive(Clone, Debug)]
 pub(crate) struct Read {
     pub(crate) preferences: DelegationPreferences,
@@ -26,11 +22,8 @@ pub(crate) struct Harnesses {
     pub(crate) read: Option<Read>,
     pub(crate) error: Option<String>,
     pub(crate) loading: bool,
-    /// Rises with each delegation read, so only the newest read's answer lands.
     epoch: u64,
-    /// The `Facts::delegation_changed` the last read followed.
     seen: Option<u64>,
-    /// The last pushed catalog signature seen, so a harness change rediscovers model catalogs.
     signature: Option<Signature>,
 }
 
@@ -53,7 +46,6 @@ fn signature(harnesses: &[Harness]) -> Signature {
         .collect()
 }
 
-/// Rediscovers model catalogs when the pushed harness catalog changes while a dialog uses them.
 pub(super) fn follow_catalog(state: &mut State) {
     if !state.facts.harnesses_loaded {
         return;
@@ -72,7 +64,6 @@ pub(super) fn follow_catalog(state: &mut State) {
     }
 }
 
-/// Reads the delegation preferences when the Delegation or Skills page opens or changes arrive.
 pub(super) fn ensure(state: &mut State, tx: &mut Tx) -> bool {
     let harnesses = &state.window.settings.harnesses;
     if !(super::is_open(state)
@@ -93,12 +84,10 @@ pub(super) fn ensure(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// Reads the delegation preferences again once the dialog opens.
 pub(super) fn opened(state: &mut State) {
     state.window.settings.harnesses.seen = None;
 }
 
-/// Reads the delegation preferences now.
 pub(crate) fn read(state: &mut State, tx: &mut Tx) {
     let harnesses = &mut state.window.settings.harnesses;
     harnesses.epoch += 1;
@@ -130,8 +119,6 @@ pub(crate) fn read(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// The table a reply to a read or a save of the delegation preferences carries, or `failed`
-/// when it carries none.
 pub(super) fn answered(reply: &attn_client::Reply, failed: &str) -> Result<Read, String> {
     match reply.parse::<DelegationPreferencesResultMessage>() {
         Some(DelegationPreferencesResultMessage {
@@ -148,23 +135,19 @@ pub(super) fn answered(reply: &attn_client::Reply, failed: &str) -> Result<Read,
     }
 }
 
-/// The read on its way, when one is.
 pub(super) fn reading(state: &State) -> Option<u64> {
     let harnesses = &state.window.settings.harnesses;
     harnesses.loading.then_some(harnesses.epoch)
 }
 
-/// The newest read sent.
 pub(super) fn epoch(state: &State) -> u64 {
     state.window.settings.harnesses.epoch
 }
 
-/// Counts every change the daemon announced so far as read: a save's answer carries it.
 pub(super) fn caught_up(state: &mut State) {
     state.window.settings.harnesses.seen = Some(state.facts.delegation_changed);
 }
 
-/// Takes a read of the delegation preferences, from a read or a save's answer.
 pub(crate) fn remember(state: &mut State, read: Read) {
     super::invalidate(state);
     let harnesses = &mut state.window.settings.harnesses;
@@ -172,7 +155,6 @@ pub(crate) fn remember(state: &mut State, read: Read) {
     harnesses.error = None;
 }
 
-/// The offered harnesses that accept an initial prompt, in catalog order.
 pub(crate) fn listed(state: &State) -> Vec<Harness> {
     catalog::offered(&state.facts.harnesses)
         .filter(|h| catalog::new_session_options(h).is_some_and(|o| o.initial_prompt))
@@ -190,10 +172,6 @@ fn activity_effort(harness: &Harness) -> &str {
         .unwrap_or_default()
 }
 
-/// The providers a background route offers, each with the harness that runs it: the chat
-/// harness whose account is signed in to the provider, else the installed harness that answers
-/// through it, else the chat harness that can set it up. A chat harness whose account answers no
-/// one-shot call is left out.
 pub(crate) fn served(state: &State) -> Vec<Served> {
     let preferred = catalog::picked_default(&state.facts.settings, &state.facts.harnesses);
     let runners: Vec<&Harness> = catalog::ordered(&state.facts.harnesses, Some(&preferred))
@@ -250,8 +228,6 @@ pub(crate) fn served(state: &State) -> Vec<Served> {
     out
 }
 
-/// The harnesses a background route offers: offered harnesses that can answer one-shot calls here,
-/// in catalog order (with preferred first), plus `configured` after them when saved but ineligible.
 pub(crate) fn headless(state: &State, configured: &str) -> Vec<RouteHarness> {
     let preferred = catalog::picked_default(&state.facts.settings, &state.facts.harnesses);
     let mut out: Vec<RouteHarness> = catalog::ordered(&state.facts.harnesses, Some(&preferred))

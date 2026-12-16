@@ -1,6 +1,3 @@
-//! A view's answers: what the user answered, as the home keeps it, the text they are writing,
-//! and the calls that give answers and send them to the agent that opened the view.
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -20,14 +17,11 @@ use crate::asks::attach::{self, Uploaded};
 pub(crate) const KEPT: &str = "kept";
 pub(crate) const SKIPPED: &str = "skipped";
 
-/// The text a window is writing into a view's questions, by tile, then by row and question.
 #[derive(Default)]
 pub(crate) struct Writing {
     edits: HashMap<TileKey, HashMap<(String, String), Written>>,
 }
 
-/// Text being written into a question, and the `Value:` text the view gave the question; the
-/// text last given to the home, and the text waiting for writing to pause before it is given.
 struct Written {
     field: String,
     edit: TextEdit,
@@ -87,8 +81,6 @@ impl Writing {
             .get_mut(&(row.to_owned(), part.to_owned()))
     }
 
-    /// The answer the text written into `part` of `row` gives: the text, or none when it reads
-    /// as the question's `Value:` text, or is blank where the question has none.
     fn answer(&self, place: &TileKey, row: &str, part: &str) -> Option<ViewAnswer> {
         let written = self
             .edits
@@ -111,7 +103,6 @@ impl Writing {
     }
 }
 
-/// A file the user chose for a question-file, from when they choose it until the home keeps it.
 pub(crate) struct Chosen {
     pub(crate) id: String,
     pub(crate) name: String,
@@ -120,12 +111,9 @@ pub(crate) struct Chosen {
     pub(crate) failed: Option<String>,
 }
 
-/// The files a window is uploading into each tile's file questions, by tile, then by row and
-/// question.
 #[derive(Default)]
 pub(crate) struct Choosing {
     files: HashMap<TileKey, HashMap<(String, String), Chosen>>,
-    /// The tiles whose Send waits for their files to finish uploading.
     sends_after_upload: std::collections::HashSet<TileKey>,
 }
 
@@ -142,15 +130,12 @@ impl Choosing {
             .get_mut(&(row.to_owned(), part.to_owned()))
     }
 
-    /// The file `id`, while it is still chosen for a question: the tile, the row and the
-    /// question it answers, and the file.
     fn chosen(&self, id: &str) -> Option<(&TileKey, &(String, String), &Chosen)> {
         (self.files.iter())
             .flat_map(|(place, files)| files.iter().map(move |(at, c)| (place, at, c)))
             .find(|(_, _, c)| c.id == id)
     }
 
-    /// Whether a file chosen in the tile at `place` is still uploading.
     fn uploading(&self, place: &TileKey) -> bool {
         (self
             .files
@@ -176,8 +161,6 @@ impl Choosing {
     }
 }
 
-/// The answers a part holds and gives: the home's drafts, the text being written and the files
-/// being uploaded, and the row of an `each` or `one-by-one` the part is in.
 #[derive(Clone)]
 pub(crate) struct Answers<'a> {
     pub(crate) place: &'a TileKey,
@@ -196,7 +179,6 @@ impl<'a> Answers<'a> {
         }
     }
 
-    /// The answers inside the row `row`.
     pub(crate) fn within(&self, row: String) -> Answers<'a> {
         Answers {
             row: Some(row),
@@ -215,7 +197,6 @@ impl<'a> Answers<'a> {
             .find(|d| d.row.as_deref().unwrap_or_default() == row && d.part.as_deref() == part)
     }
 
-    /// What the user did with the row `row` of a `one-by-one`: kept or skipped.
     pub(crate) fn step(&self, row: &str) -> Option<&'a str> {
         self.draft(row, None)?.step.as_deref()
     }
@@ -226,19 +207,16 @@ impl<'a> Answers<'a> {
             .unwrap_or_default()
     }
 
-    /// The text the user gave `part` in the row `row`, as the home keeps it.
     pub(crate) fn text_in(&self, row: &str, part: &str) -> Option<&'a str> {
         self.draft(row, Some(part))?.text.as_deref()
     }
 
-    /// The text being written into `part`, or else the one the home keeps.
     pub(crate) fn written(&self, part: &str) -> Option<TextEdit> {
         let row = self.row();
         (self.tiles.writing.of(self.place, row, part).cloned())
             .or_else(|| self.text_in(row, part).map(TextEdit::new))
     }
 
-    /// The files the home keeps as the answer to `part`.
     pub(crate) fn files(&self, part: &str) -> Vec<&'a Attachment> {
         let (Some(kept), Some(draft)) = (self.kept, self.draft(self.row(), Some(part))) else {
             return Vec::new();
@@ -248,27 +226,22 @@ impl<'a> Answers<'a> {
             .collect()
     }
 
-    /// The file the user chose for `part` while the home does not keep it yet.
     pub(crate) fn choosing(&self, part: &str) -> Option<&'a Chosen> {
         let chosen = (self.tiles.choosing).of(self.place, (self.row(), part))?;
         let kept = self.files(part).iter().any(|f| f.id == chosen.id);
         (!kept).then_some(chosen)
     }
 
-    /// Takes the file off `part`'s answer, whether the home keeps it or it is still uploading.
     pub(crate) fn remove(&self, part: &str) -> impl Fn(&mut State, &mut Tx) + 'static {
         let (place, at) = (self.place.clone(), (self.row().to_owned(), part.to_owned()));
         move |state: &mut State, tx: &mut Tx| remove_file(state, &place, at.clone(), tx)
     }
 
-    /// Asks which file answers `part`, and uploads it to the home once chosen.
     pub(crate) fn choose(&self, part: &str) -> impl Fn(&mut State, &mut Tx) + 'static {
         let (place, at) = (self.place.clone(), (self.row().to_owned(), part.to_owned()));
         move |_: &mut State, tx: &mut Tx| choose_file(&place, at.clone(), tx)
     }
 
-    /// The answers the home keeps outside any row, by the name they answer, as a script gave
-    /// them.
     pub(crate) fn top(&self) -> impl Iterator<Item = (String, serde_json::Value)> + 'a {
         let kept = self.kept;
         (kept.into_iter().flat_map(|kept| &kept.drafts))
@@ -283,13 +256,10 @@ impl<'a> Answers<'a> {
             })
     }
 
-    /// When the user last sent the view's answers.
     pub(crate) fn sent(&self) -> Option<&'a ViewSent> {
         self.kept?.sent.as_ref()
     }
 
-    /// Picks `label` of `part`: the one answer of a question, or one more of a question-multi,
-    /// where picking it again takes it back.
     pub(crate) fn pick(
         &self,
         part: &str,
@@ -318,8 +288,6 @@ impl<'a> Answers<'a> {
         move |state: &mut State, tx: &mut Tx| give(state, &place, answer.clone(), tx)
     }
 
-    /// Where the text the user writes into `part` lives while they write it, starting from
-    /// `starting`; `value` is the question's `Value:` text.
     pub(crate) fn writes(
         &self,
         part: &str,
@@ -343,14 +311,12 @@ impl<'a> Answers<'a> {
         }
     }
 
-    /// Keeps the text the user wrote into `part` once they leave it.
     pub(crate) fn wrote(&self, part: &str) -> impl Fn(&mut State, &mut Tx) + 'static {
         let (place, row, part) = (self.place.clone(), self.row().to_owned(), part.to_owned());
         move |state: &mut State, tx: &mut Tx| keep_written(state, &place, (&row, &part), tx)
     }
 }
 
-/// The content the tile at `place` shows.
 pub(crate) fn content_of<'a>(
     state: &'a State,
     place: &TileKey,
@@ -358,7 +324,6 @@ pub(crate) fn content_of<'a>(
     state.facts.tile_contents.get(place)
 }
 
-/// Gives the home the text written into `part` of `row` when it is not the answer it keeps.
 fn keep_written(state: &mut State, place: &TileKey, (row, part): (&str, &str), tx: &mut Tx) {
     let Some(answer) = state.views.writing.answer(place, row, part) else {
         return;
@@ -423,10 +388,6 @@ fn keep_written(state: &mut State, place: &TileKey, (row, part): (&str, &str), t
     );
 }
 
-/// Gives the home the text written into each question once writing has paused for `PAUSE`, so
-/// an app that ends while a field still holds the keyboard keeps what was written, and wakes the
-/// window when the next is due. Also reconciles unfocused saved entries against daemon drafts.
-/// While the daemon is away nothing is due: the connection coming back runs the poll again.
 pub(crate) fn keep_paused(state: &mut State, now: f64, tx: &mut Tx) {
     let focused = tx.focused().map(str::to_owned);
     let mut reconciled_changed = false;
@@ -501,7 +462,6 @@ pub(crate) fn keep_paused(state: &mut State, now: f64, tx: &mut Tx) {
     }
 }
 
-/// Gives `answer` to the home, which keeps it as a draft at once.
 pub(crate) fn give(state: &mut State, place: &TileKey, answer: ViewAnswer, tx: &mut Tx) {
     let place = place.clone();
     let (desktop_id, tile_id) = (place.desktop.clone(), place.tile.clone());
@@ -528,7 +488,6 @@ pub(crate) fn give(state: &mut State, place: &TileKey, answer: ViewAnswer, tx: &
     );
 }
 
-/// Asks which file answers `part` of `row`, and uploads it to the home once chosen.
 pub(crate) fn choose_file(place: &TileKey, at: (String, String), tx: &mut Tx) {
     let place = place.clone();
     let options = FileDialogOptions {
@@ -623,7 +582,6 @@ fn failed(state: &mut State, place: &TileKey, (row, part): &(String, String), wh
     }
 }
 
-/// Has the home forget a file no answer will name.
 fn discard(state: &mut State, id: String, tx: &mut Tx) {
     state.ask(
         |request_id| AttachmentDiscardMessage {
@@ -636,7 +594,6 @@ fn discard(state: &mut State, id: String, tx: &mut Tx) {
     );
 }
 
-/// What the user did with the row `row` of a `one-by-one`.
 pub(crate) fn step(state: &mut State, place: &TileKey, row: String, step: &str, tx: &mut Tx) {
     let answer = ViewAnswer {
         row: Some(row),
@@ -646,8 +603,6 @@ pub(crate) fn step(state: &mut State, place: &TileKey, row: String, step: &str, 
     give(state, place, answer, tx);
 }
 
-/// Takes the file off `part` of `row`: forgets the one still uploading, and has the home take
-/// back the answer it keeps.
 pub(crate) fn remove_file(
     state: &mut State,
     place: &TileKey,
@@ -680,8 +635,6 @@ pub(crate) fn remove_file(
     uploaded(state, place, tx);
 }
 
-/// Sends the tile's answers when its Send waited for uploads, and the last one has ended; a file
-/// that could not be attached holds the send, and says why on the tile.
 fn uploaded(state: &mut State, place: &TileKey, tx: &mut Tx) {
     let choosing = &mut state.views.choosing;
     if choosing.uploading(place) || !choosing.sends_after_upload.remove(place) {
@@ -698,8 +651,6 @@ fn uploaded(state: &mut State, place: &TileKey, tx: &mut Tx) {
     }
 }
 
-/// Sends the view's answers to the agent that opened it, with the text still being written,
-/// once the files still uploading are in.
 pub(crate) fn send(state: &mut State, place: &TileKey, tx: &mut Tx) {
     if state.views.choosing.uploading(place) {
         state

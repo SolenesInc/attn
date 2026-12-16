@@ -42,7 +42,6 @@ pub(super) const READER_TEXT: f32 = 696.0;
 /// How wide the expanded garden's root list grows before it centers.
 const ROOT_MAX_WIDTH: f32 = 880.0;
 
-/// Whether the garden's query searches, so its answers stand in the walk's place.
 pub(super) fn searching(state: &State) -> bool {
     search::parse(&state.window.garden.query.text, v2::enabled(state)).searches
 }
@@ -74,7 +73,6 @@ pub(super) fn frame_width(state: &State) -> f32 {
     }
 }
 
-/// The viewport the answers scroll in: their own column beside the reader, or the page.
 pub(super) fn results_viewport(state: &State) -> &'static str {
     if columns(state) {
         RESULTS_COLUMN
@@ -83,7 +81,6 @@ pub(super) fn results_viewport(state: &State) -> &'static str {
     }
 }
 
-/// The walk lays out in columns once the frame is wide enough: fullscreen in a wide window.
 pub(super) fn columns(state: &State) -> bool {
     frame_width(state) >= COLUMNS_MIN
 }
@@ -367,7 +364,6 @@ impl Place {
             .collect()
     }
 
-    /// The answer the arrows reached for this question, or the best one.
     fn active(&self, state: &State) -> usize {
         let question = self.question(&state.window.garden.query.text);
         let walked = &state.window.garden.walked;
@@ -378,7 +374,6 @@ impl Place {
         format!("{} {raw}", self.trail.last().map_or("", String::as_str))
     }
 
-    /// The levels a column walk shows: the roots, then each walked plot's children.
     fn levels(&self, state: &State) -> Vec<(Vec<Arc<Seed>>, String, Option<PageKey>)> {
         let mut levels = vec![(
             self.v1_roots(state),
@@ -423,7 +418,6 @@ pub(super) fn answers(state: &State) -> Answers {
     }
 }
 
-/// The rows the arrows walk: the focused row's column, or the place the garden stands in.
 pub(super) fn walkable_rows(state: &State, focused: Option<&str>) -> Vec<String> {
     let place = Place::of(state);
     let ids = |seeds: &[Arc<Seed>]| seeds.iter().map(|s| s.id.clone()).collect::<Vec<_>>();
@@ -510,7 +504,6 @@ pub(super) fn active_page_key(state: &State, focused: Option<&str>) -> Option<Pa
     }
 }
 
-/// What pressing the row of `id` does where it shows.
 pub(super) fn press_row(state: &mut State, id: &str, tx: &mut Tx) {
     let place = Place::of(state);
     if place.query.searches {
@@ -540,7 +533,6 @@ pub(super) const DOCK: &str = "drawer";
 /// The key of the garden holding the window.
 pub(super) const FRAME: &str = "garden.frame";
 
-/// The garden in the dock, over the work.
 pub(crate) fn panel(state: &State, t: &Tokens) -> El {
     col()
         .key(DOCK)
@@ -548,7 +540,6 @@ pub(crate) fn panel(state: &State, t: &Tokens) -> El {
         .child(super::zoomed(super::zoom(state), body(state, t)))
 }
 
-/// The garden holding the window, over everything, below the title bar.
 pub(crate) fn frame_layer(state: &State, t: &Tokens) -> Option<El> {
     if super::mode(state) != Mode::Full {
         return None;
@@ -602,19 +593,16 @@ fn body(state: &State, t: &Tokens) -> El {
     view.child(search_line(state, &place, t)).child(content)
 }
 
-/// One of the garden's quiet buttons, keyed `key`.
 pub(super) fn button(key: impl Into<String>, label: impl Into<Said>, t: &Tokens) -> El {
     quiet(label).build(t).key(key).into()
 }
 
-/// A quiet compact button, to give a press and build.
 pub(super) fn quiet(label: impl Into<Said>) -> Button {
     Button::new(label)
         .look(ButtonLook::Quiet)
         .size(Size::Compact)
 }
 
-/// A bordered compact button beside a seed's title.
 pub(super) fn plain(label: impl Into<Said>) -> Button {
     Button::new(label).size(Size::Compact)
 }
@@ -705,7 +693,6 @@ fn visible_column_start(state: &State, count: usize) -> usize {
     count.saturating_sub(max)
 }
 
-/// The closed toggle's count and whether it is on, or nothing when it has nothing to say.
 fn closed_toggle(state: &State, place: &Place, wide: bool) -> Option<(usize, bool)> {
     let on = place.query.is.contains(&"any");
     let other = place.query.is.iter().any(|v| *v != "any");
@@ -972,7 +959,6 @@ fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
     bar.build(t)
 }
 
-/// How a row's press acts where it shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Pick {
     Drill,
@@ -1129,10 +1115,6 @@ fn list(
         )
 }
 
-/// A seed's row: its title, then its facts. A search answer's facts wrap whole, so its plot tells
-/// it apart, and the passage of its body that answered stands under them inside the same option.
-/// The passage is not a List row's lower block, which lies outside the row's press target and
-/// selected fill and needs a List, where these rows are built virtually as they scroll in.
 fn seed_row(seed: &Arc<Seed>, look: &RowLook, t: &Tokens) -> El {
     if look.v2 && look.pick != Pick::Found {
         let v2_look = V2RowLook {
@@ -1877,8 +1859,6 @@ fn stack_view(state: &State, place: &Place, t: &Tokens) -> El {
     .children(bar)
 }
 
-/// The open seed's page beside the columns, which takes the keyboard on a press anywhere in it
-/// that leaves the focus outside it.
 fn reader_pane(state: &State, place: &Place, page: Reader, t: &Tokens) -> El {
     let bar = (place.here()).and_then(|here| {
         reading::find_bar(&state.readings, reading::READER, (&here.id, &here.body), t)
@@ -2003,13 +1983,10 @@ fn columns_view(state: &State, place: &Place, t: &Tokens) -> El {
     columns
 }
 
-/// Blocks one under another as a page spaces them, inside a pane that insets them itself.
 fn blocks_column(blocks: Vec<Block>, t: &Tokens) -> El {
     Reader::new().push_all(blocks).bare(t)
 }
 
-/// The opened seed: its state and who tends it, why it closed, its plot's progress, its plan,
-/// its checks, its plot's children while the walk stacks, its relations, files and log.
 fn page(state: &State, place: &Place, here: &Arc<Seed>, stacked: bool, t: &Tokens) -> Reader {
     let (document, error) = super::reading(&state.window.garden, &here.id);
     let in_live = place.index.by_id.contains_key(&here.id);

@@ -38,8 +38,6 @@ pub struct Instance {
 }
 
 impl Instance {
-    /// The instance `make install` baked into this build. A build without one, such as a bare
-    /// `cargo run`, refuses before it touches any instance.
     pub fn baked() -> Result<Instance, String> {
         let (Some(name), Some(port), Some(bundle_id)) =
             (BUILD_INSTANCE, BUILD_WS_PORT, BUILD_BUNDLE_ID)
@@ -77,8 +75,6 @@ impl Instance {
         &self.label
     }
 
-    /// Routes this process and everything it starts to the baked instance, whatever routing a
-    /// parent attn terminal leaked in. Call before any thread starts.
     pub fn route_environment(&self) {
         // SAFETY: called from `main` before the app starts any thread.
         unsafe {
@@ -94,16 +90,12 @@ impl Instance {
         }
     }
 
-    /// Held shared for the process's life; `attn instance clean` takes it exclusively, so a
-    /// launch never starts inside an instance being removed.
     pub fn hold_app_lock(&self) -> Result<(), String> {
         let file = acquire_shared_lock(&self.app_lock, APP_LOCK_WAIT)?;
         std::mem::forget(file);
         Ok(())
     }
 
-    /// Says which process is this instance's app, for `attn instance stop-app`, until
-    /// [`remove_app_pid`] runs as the app quits.
     pub fn write_app_pid(&self) -> Result<(), String> {
         let path = self.data_dir.join("app.pid");
         fs::write(&path, std::process::id().to_string())
@@ -112,8 +104,6 @@ impl Instance {
         Ok(())
     }
 
-    /// The token every client of the daemon presents, made on first use as the daemon makes
-    /// it, so the app holds it before the daemon has ever started.
     pub fn ensure_client_token(&self) -> Result<String, String> {
         fs::create_dir_all(&self.data_dir)
             .map_err(|error| format!("create {}: {error}", self.data_dir.display()))?;
@@ -121,7 +111,6 @@ impl Instance {
     }
 }
 
-/// The local data folder of the app this bundle id names.
 pub fn app_data_dir(bundle_id: &str) -> Option<PathBuf> {
     let home = std::env::home_dir()?;
     let local = if cfg!(target_os = "macos") {
@@ -132,20 +121,14 @@ pub fn app_data_dir(bundle_id: &str) -> Option<PathBuf> {
     Some(local.join(bundle_id))
 }
 
-/// The debug folder of the app this bundle id names: the automation manifest and the terminal
-/// incident log `attn debug incidents` reads.
 pub fn debug_dir(bundle_id: &str) -> Option<PathBuf> {
     app_data_dir(bundle_id).map(|dir| dir.join("debug"))
 }
 
-/// Where browser tiles keep their session cookies between launches, in the file and format
-/// the Tauri app keeps its cookie jar in.
 pub fn browser_cookie_jar(bundle_id: &str) -> Option<PathBuf> {
     app_data_dir(bundle_id).map(|dir| dir.join("browser").join("cookies.json"))
 }
 
-/// The app's own credential in `data_dir`, made on first use: the daemon trusts a `native-app`
-/// hello that carries it.
 pub fn ensure_host_token(data_dir: &Path) -> Result<String, String> {
     ensure_token(&data_dir.join("browser-host-token"), HOST_TOKEN_HEX_LEN)
 }

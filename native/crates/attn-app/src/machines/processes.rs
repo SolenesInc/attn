@@ -38,23 +38,18 @@ impl Sort {
     }
 }
 
-/// What the tile knows of the chosen machine's processes.
 #[derive(Default)]
 pub(crate) struct Table {
     pub(crate) filter: TextEdit,
     pub(crate) sort: Sort,
-    /// The machine the listing and the latest ask are of.
     host: Option<String>,
-    /// The latest ask while it waits: an answer to any other is older, and dropped.
     latest: Option<String>,
     asked_at: Option<f64>,
     pub(crate) listing: Option<Listing>,
     pub(crate) refused: Option<String>,
     pub(crate) picked: Option<Pick>,
     pub(crate) marks: HashMap<Named, Mark>,
-    /// The pointer is over the rows, which keep their order while it is, as while one is picked.
     pointed: bool,
-    /// The latest ask changed the sort or the filter, so its answer sets a new order.
     reorders: bool,
 }
 
@@ -64,7 +59,6 @@ impl Table {
     }
 }
 
-/// The processes one answer lists.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Listing {
     pub(crate) groups: Vec<Group>,
@@ -81,8 +75,6 @@ pub(crate) struct Group {
     pub(crate) processes: Vec<Process>,
 }
 
-/// Who started a group's processes: a session or a terminal whose shell they descend from, attn
-/// itself, or nobody attn knows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Owner {
     Session { id: String, name: String },
@@ -126,27 +118,20 @@ impl Owner {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Process {
     pub(crate) named: Named,
-    /// The command line on one line without its program's folder, and how long its program's
-    /// name is there, which the row sets apart from the arguments.
     pub(crate) line: String,
     pub(crate) program: usize,
-    /// The command line as the machine gave it, which a picked row shows whole and copies.
     pub(crate) command: String,
     pub(crate) user: String,
-    /// Busy cores and resident bytes; none where the machine's user cannot read them.
     pub(crate) cpu: Option<f64>,
     pub(crate) memory: Option<i64>,
 }
 
-/// A process as a signal names it: its pid, and its start time, so a reused pid is never
-/// signalled (D12).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Named {
     pub(crate) pid: i64,
     pub(crate) started_at: String,
 }
 
-/// The row the keyboard is on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Pick {
     Group(String),
@@ -168,21 +153,16 @@ pub(crate) enum Signal {
     Kill,
 }
 
-/// A process the tile sent a signal to: the last signal, and the machine's words if it refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Mark {
     pub(crate) sent: Signal,
     pub(crate) refused: Option<String>,
 }
 
-/// A command line as one line: an argument may hold newlines, such as an agent's JSON settings.
 fn one_line(command: &str) -> String {
     command.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// `command` as a row shows it: its program without the program's folder, then its arguments.
-/// The program ends where the process's `name` ends after a folder, so a path with spaces, such
-/// as a macOS app's, stays whole; else at the first space.
 fn named_line(name: &str, command: &str) -> (String, usize) {
     let after_name = (!name.is_empty())
         .then(|| format!("/{name}"))
@@ -242,7 +222,6 @@ impl Listing {
         }
     }
 
-    /// Every row in the order the table shows them: each group, then its processes.
     pub(crate) fn picks(&self) -> Vec<Pick> {
         self.groups
             .iter()
@@ -267,8 +246,6 @@ impl Listing {
             .map(|group| &group.owner)
     }
 
-    /// This listing in `shown`'s order: each group and process where it stood, and the ones new to
-    /// the table after them, in the machine's order.
     fn ordered_as(mut self, shown: &Listing) -> Listing {
         let at = |key: &str| shown.groups.iter().position(|g| g.owner.key() == key);
         self.groups
@@ -295,8 +272,6 @@ impl Listing {
     }
 }
 
-/// Asks for the table on the tile's tick while the tile shows, and at once when the chosen
-/// machine changed. A tick does not ask while an ask waits; a keystroke does (`edited`).
 pub(crate) fn poll(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
     follow(state);
     let Some(every) = every else {
@@ -316,8 +291,6 @@ pub(crate) fn poll(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx)
     tx.wake_at(now + every);
 }
 
-/// Forgets what the table knows of a machine no longer chosen, its rows, its pick and its marks,
-/// so they never show or act under another machine, connected or not.
 pub(crate) fn follow(state: &mut State) {
     let machines = &mut state.window.machines;
     let host = super::chosen(machines).map(|card| card.id.clone());
@@ -355,25 +328,20 @@ fn ask(state: &mut State, now: f64, reorders: bool) {
     table.latest = sent.is_ok().then_some(request_id);
 }
 
-/// The filter field's text, which the field edits; its caret moves show too.
 pub(crate) fn filter(state: &mut State) -> &mut TextEdit {
     state.window.machines.revision += 1;
     &mut state.window.machines.table.filter
 }
 
-/// The filter changed: the machine is asked at once with it (D11).
 pub(crate) fn edited(state: &mut State, tx: &mut Tx) {
     ask(state, tx.clock(), true);
 }
 
-/// Whether `reply` answers a process table's ask, this window's or another's.
 pub(crate) fn listing(reply: &Reply) -> bool {
     reply.event == "machine_processes_result"
         || (reply.event == "command_error" && reply.body["cmd"] == "machine_processes")
 }
 
-/// Takes the answer to the latest ask; `None` for any other reply, an older answer among them.
-/// Otherwise whether what the table shows changed.
 pub(crate) fn receive(state: &mut State, reply: &Reply) -> Option<bool> {
     let machines = &mut state.window.machines;
     let table = &mut machines.table;
@@ -441,9 +409,6 @@ pub(crate) fn receive(state: &mut State, reply: &Reply) -> Option<bool> {
     Some(true)
 }
 
-/// The filter field's own keys: the kill, sort and route chords, which fields keep from the keymap, the
-/// arrows to move between the rows, Return to go to the agent of the row's group, and Escape to
-/// clear the filter, then the row.
 pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match state.keymap.press(ev, tx, Focus::default()) {
         Press::Action(Action::MachinesKill) => return tx.key_repeat() || kill(state, tx),
@@ -487,7 +452,6 @@ fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
     true
 }
 
-/// Picks a row, as a click on it does, and gives the filter the keyboard back.
 pub(crate) fn pick(state: &mut State, pick: Pick, tx: &mut Tx) {
     let machines = &mut state.window.machines;
     machines.table.picked = Some(pick);
@@ -525,8 +489,6 @@ fn escape(state: &mut State, tx: &mut Tx) -> bool {
     false
 }
 
-/// Runs the tile's chords from the menu bar or the palette while the filter holds the keyboard:
-/// kill, sort and where new delegations go. `None` for any other action.
 pub(crate) fn run(state: &mut State, action: &Action, tx: &mut Tx) -> Option<bool> {
     let ran = match action {
         Action::MachinesKill => tx.focused() == Some(FILTER) && kill(state, tx),
@@ -546,7 +508,6 @@ fn sort(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// Sorts the table by `sort`, as its switch does, and asks the machine again.
 pub(crate) fn sort_by(state: &mut State, sort: Sort, tx: &mut Tx) {
     let machines = &mut state.window.machines;
     machines.table.sort = sort;
@@ -555,30 +516,24 @@ pub(crate) fn sort_by(state: &mut State, sort: Sort, tx: &mut Tx) {
     tx.focus(FILTER, false);
 }
 
-/// Stops the picked process from its Stop button: TERM, then KILL, as the kill chord does.
 pub(crate) fn stop(state: &mut State, tx: &mut Tx) {
     kill(state, tx);
     tx.focus(FILTER, false);
 }
 
-/// Stops a process from the icon its row shows under the pointer: picks it, then Stop.
 pub(crate) fn stop_row(state: &mut State, named: Named, tx: &mut Tx) {
     pick(state, Pick::Process(named), tx);
     kill(state, tx);
 }
 
-/// Whether the pointer is over the rows, which hold their order while it is.
 pub(crate) fn point(state: &mut State, inside: bool) {
     state.window.machines.table.pointed = inside;
 }
 
-/// Goes to the agent that owns the picked row, as Return does.
 pub(crate) fn go_to_owner(state: &mut State, tx: &mut Tx) {
     open_owner(state, tx);
 }
 
-/// The signal a stop sends next to a process the tile marked as `mark`: TERM first, then KILL
-/// once it sent one, whether or not the machine refused it (D12).
 pub(crate) fn next_signal(mark: Option<&Mark>) -> Signal {
     match mark {
         Some(_) => Signal::Kill,
@@ -586,7 +541,6 @@ pub(crate) fn next_signal(mark: Option<&Mark>) -> Signal {
     }
 }
 
-/// Sends TERM to the picked process, or KILL when the tile already signalled it (D12).
 fn kill(state: &mut State, tx: &mut Tx) -> bool {
     let table = &state.window.machines.table;
     let (Some(Pick::Process(named)), Some(host)) = (table.picked.clone(), table.host.clone())

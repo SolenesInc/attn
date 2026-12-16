@@ -19,8 +19,6 @@ const BELL_SLOT: &str = "titlebar.notifications.slot";
 const WIDTH: f32 = 360.0;
 const MAX_HEIGHT: f32 = 520.0;
 
-/// The title bar's bell: it opens or closes the panel, and marks unread and critical
-/// notifications.
 pub(crate) fn title_button(state: &State, t: &Tokens) -> El {
     let counts = &state.facts.notifications;
     let open = super::is_open(state);
@@ -46,8 +44,6 @@ pub(crate) fn title_button(state: &State, t: &Tokens) -> El {
     crate::shell::title_bar_slot(BELL_SLOT, bell)
 }
 
-/// The strip that names the newest unread critical notification above the sidebar's rows,
-/// while one is unread.
 pub(crate) fn critical_strip(counts: &Notifications, t: &Tokens) -> Option<El> {
     let count = counts.unread_critical;
     if count == 0 {
