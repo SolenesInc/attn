@@ -26,10 +26,10 @@ use objc2_foundation::{
     NSURLRequest, NSUUID, ns_string,
 };
 use objc2_web_kit::{
-    WKContentWorld, WKFrameInfo, WKHTTPCookieStore, WKNavigationAction, WKNavigationActionPolicy,
-    WKNavigationDelegate, WKNavigationType, WKPDFConfiguration, WKSnapshotConfiguration,
-    WKUIDelegate, WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration,
-    WKWebsiteDataStore, WKWindowFeatures,
+    WKContentWorld, WKFrameInfo, WKHTTPCookieStore, WKNavigation, WKNavigationAction,
+    WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationType, WKPDFConfiguration,
+    WKSnapshotConfiguration, WKUIDelegate, WKUserScript, WKUserScriptInjectionTime, WKWebView,
+    WKWebViewConfiguration, WKWebsiteDataStore, WKWindowFeatures,
 };
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Map, Value, json};
@@ -45,6 +45,10 @@ const RUNTIME_JS: &str = include_str!("runtime.js");
 const CONTROL_WORLD: &str = "attn-browser-control";
 /// The Tauri app's store, so a person signed in there stays signed in here.
 const DATA_STORE_ID: [u8; 16] = *b"attn-browser-v1!";
+/// `_WKRenderingProgressEventFirstMeaningfulPaint`. A tab's web view stays transparent over its
+/// tile until then, or until its page finishes loading, so the tile shows attn's own background in
+/// place of WebKit's before the page draws. WebKit's first layout comes about 70 ms before its paint.
+const FIRST_MEANINGFUL_PAINT: usize = 1 << 8;
 const OFF_SCREEN: &str = "browser screenshot is unavailable while the browser tile is off screen; ask the user to bring it on screen with its entry on the shelf or by selecting its desktop, then retry";
 
 thread_local! {
@@ -293,6 +297,10 @@ impl WebKitHost {
         if self.unoccluded {
             let _: () = unsafe { msg_send![&*web, _setWindowOcclusionDetectionEnabled: false] };
         }
+        web.setAlphaValue(0.0);
+        let _: () = unsafe {
+            msg_send![&*web, _setObservedRenderingProgressEvents: FIRST_MEANINGFUL_PAINT]
+        };
         unsafe {
             web.setUIDelegate(Some(ProtocolObject::from_ref(dialogs)));
             web.setNavigationDelegate(Some(ProtocolObject::from_ref(dialogs)));
@@ -1340,6 +1348,13 @@ define_class!(
     #[ivars = PageId]
     struct PageDialogs;
 
+    impl PageDialogs {
+        #[unsafe(method(_webView:renderingProgressDidChange:))]
+        fn rendering_progress(&self, web: &WKWebView, _events: usize) {
+            web.setAlphaValue(1.0);
+        }
+    }
+
     unsafe impl NSObjectProtocol for PageDialogs {}
 
     #[allow(non_snake_case)]
@@ -1465,6 +1480,15 @@ define_class!(
                 None => WKNavigationActionPolicy::Allow,
             };
             decision.call((policy,));
+        }
+
+        #[unsafe(method(webView:didFinishNavigation:))]
+        fn webView_didFinishNavigation(
+            &self,
+            webview: &WKWebView,
+            _navigation: Option<&WKNavigation>,
+        ) {
+            webview.setAlphaValue(1.0);
         }
     }
 );
