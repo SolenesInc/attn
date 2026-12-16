@@ -721,6 +721,8 @@ const LINUX: &[(Action, &str)] = &[
     (Action::UiDecreaseFontSize, "mod+shift+-"),
     (Action::UiResetFontSize, "mod+shift+0"),
     (Action::BrowserOpenTile, "mod+shift+b"),
+    (Action::BrowserPreviousTab, "mod+alt+pageup"),
+    (Action::BrowserNextTab, "mod+alt+pagedown"),
     (Action::NotebookOpenTile, "mod+alt+shift+n"),
     (Action::NotebookOpenFullscreen, "mod+alt+shift+f"),
     (Action::NotebookToggleFiles, "mod+shift+\\"),

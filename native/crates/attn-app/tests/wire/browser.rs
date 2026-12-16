@@ -1348,6 +1348,20 @@ fn an_idle_window_with_a_page_open_commits_nothing() {
 }
 
 #[test]
+fn an_idle_window_with_a_page_of_two_tabs_commits_nothing() {
+    let (mut world, _engine) = start(START);
+    page_says(&mut world, tabs(&[START, OTHER], 0));
+    assert!(world.screen().find(Target::key(strip_key())).is_some());
+    rest(&mut world);
+    let commits = world.runtime().stats.commits;
+
+    for _ in 0..5 {
+        world.advance(Duration::from_secs(1));
+    }
+    assert_eq!(world.runtime().stats.commits, commits);
+}
+
+#[test]
 fn a_popped_out_page_follows_its_area_when_its_tile_window_resizes() {
     let (mut world, engine, window) = start_popped_out(START);
     let before = engine.shown().expect("the page shows").frame;
