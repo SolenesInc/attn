@@ -294,6 +294,27 @@ final class PhoneProof: XCTestCase {
     shotAfterPaint("type-bottom")
   }
 
+  func test11Notifications() {
+    app.launch()
+    tab("Pairings")
+    XCTAssertTrue(element("label == 'online'").waitForExistence(timeout: 60), "the pairing is not online")
+    let notifications = button("Notifications")
+    XCTAssertTrue(notifications.waitForExistence(timeout: 30), "the pairing row has no Notifications")
+    notifications.tap()
+    let roles = element("label == 'Chosen roles'")
+    XCTAssertTrue(roles.waitForExistence(timeout: 30), "no Notifications screen")
+    shot("notifications-all")
+    roles.tap()
+    XCTAssertTrue(element("label == 'Builder'").waitForExistence(timeout: 30), "Chosen roles shows no roles")
+    shot("notifications-roles")
+    element("label == 'Builder'").tap()
+    let builderOff = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '0' OR value == 0"), object: element("label == 'Builder'"))
+    _ = XCTWaiter().wait(for: [builderOff], timeout: 30)
+    shot("notifications-builder-off")
+    element("label == 'All agents'").tap()
+    XCTAssertTrue(element("label == 'Builder'").waitForNonExistence(timeout: 30), "All agents still lists roles")
+  }
+
   func test9Forget() {
     app.launch()
     tab("Pairings")

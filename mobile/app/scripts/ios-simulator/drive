@@ -34,6 +34,11 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
             screen. The marker reaches the agent as a prompt, so run it on
             your own session from the background while you are idle; skipped
             without --session
+  notifications
+            opens Notifications on the pairing, picks Chosen roles, turns
+            Builder off, then picks All agents, which leaves the profile
+            notifying every agent; not in the default steps, since it
+            changes the profile's rules
   forget    taps Forget until no pairing is left, which revokes this phone on
             each home
   tile      runs alone, on a build with ATTN_TILE_PROOF=1, whose app is only
@@ -160,7 +165,7 @@ push_tap() {
 
 marker=phone-proof-$(date +%s)
 status=0
-for step in pair relaunch push asks garden terminal type forget tile; do
+for step in pair relaunch push asks garden terminal type notifications forget tile; do
   [[ " ${steps[*]} " == *" $step "* ]] || continue
   case $step in
     pair) run_test test1Pair ;;
@@ -185,6 +190,7 @@ for step in pair relaunch push asks garden terminal type forget tile; do
       [ $status -ne 0 ] || ! cmp -s "$out/type-scrolled.png" "$out/type-bottom.png" ||
         { echo "type: the double tap left the terminal scrolled back" >&2; status=1; }
       ;;
+    notifications) run_test test11Notifications ;;
     forget) run_test test9Forget ;;
     tile) run_test test10Tile ;;
   esac
