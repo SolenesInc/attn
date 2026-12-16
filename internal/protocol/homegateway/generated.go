@@ -887,6 +887,13 @@ const HomeGatewayPushLevelAttention HomeGatewayPushLevel = "attention"
 const HomeGatewayPushLevelNone HomeGatewayPushLevel = "none"
 const HomeGatewayPushLevelUnknown HomeGatewayPushLevel = "unknown"
 
+type HomeGatewayPushNotify string
+
+const HomeGatewayPushNotifyAll HomeGatewayPushNotify = "all"
+const HomeGatewayPushNotifyNone HomeGatewayPushNotify = "none"
+const HomeGatewayPushNotifyRoles HomeGatewayPushNotify = "roles"
+const HomeGatewayPushNotifyUnknown HomeGatewayPushNotify = "unknown"
+
 type HomeGatewayPushPrefs struct {
 	// DefaultLevel corresponds to the JSON schema field "default_level".
 	DefaultLevel HomeGatewayPushLevel `json:"default_level"`
@@ -896,6 +903,9 @@ type HomeGatewayPushPrefs struct {
 
 	// PausedUntil corresponds to the JSON schema field "paused_until".
 	PausedUntil *time.Time `json:"paused_until,omitempty,omitzero"`
+
+	// Rules corresponds to the JSON schema field "rules".
+	Rules *HomeGatewayPushRules `json:"rules,omitempty,omitzero"`
 }
 
 type HomeGatewayPushPrefsEvent struct {
@@ -921,6 +931,9 @@ type HomeGatewayPushPrefsSet struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// Rules corresponds to the JSON schema field "rules".
+	Rules *HomeGatewayPushRules `json:"rules,omitempty,omitzero"`
 }
 
 type HomeGatewayPushPrefsSetResult struct {
@@ -932,6 +945,17 @@ type HomeGatewayPushPrefsSetResult struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayPushRules struct {
+	// AsksAlways corresponds to the JSON schema field "asks_always".
+	AsksAlways bool `json:"asks_always"`
+
+	// Notify corresponds to the JSON schema field "notify".
+	Notify HomeGatewayPushNotify `json:"notify"`
+
+	// Roles corresponds to the JSON schema field "roles".
+	Roles []string `json:"roles"`
 }
 
 type HomeGatewayRefused struct {

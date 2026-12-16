@@ -1522,6 +1522,15 @@
     ],
     "type": "string"
   },
+  "HomeGatewayPushNotify": {
+    "enum": [
+      "all",
+      "none",
+      "roles",
+      "unknown"
+    ],
+    "type": "string"
+  },
   "HomeGatewayPushPrefs": {
     "properties": {
       "default_level": {
@@ -1533,6 +1542,9 @@
       "paused_until": {
         "format": "date-time",
         "type": "string"
+      },
+      "rules": {
+        "$ref": "HomeGatewayPushRules.json"
       }
     },
     "required": [
@@ -1574,6 +1586,9 @@
       },
       "request_id": {
         "type": "string"
+      },
+      "rules": {
+        "$ref": "HomeGatewayPushRules.json"
       }
     },
     "required": [
@@ -1598,6 +1613,28 @@
     "required": [
       "event",
       "request_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPushRules": {
+    "properties": {
+      "asks_always": {
+        "type": "boolean"
+      },
+      "notify": {
+        "$ref": "HomeGatewayPushNotify.json"
+      },
+      "roles": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "notify",
+      "roles",
+      "asks_always"
     ],
     "type": "object"
   },

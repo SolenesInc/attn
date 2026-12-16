@@ -151,6 +151,14 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 		_, err := parseAgentEditPolicy(value)
 		return err
 	},
+	setting.PhonePushRoles: func(d *Daemon, key, value string) error {
+		_, err := parsePhonePushRoles(value)
+		return err
+	},
+	setting.PhonePushAsksAlways: func(d *Daemon, key, value string) error {
+		_, err := parsePhonePushAsksAlways(value)
+		return err
+	},
 	setting.GardenTenderResume: func(d *Daemon, key, value string) error {
 		switch strings.ToLower(strings.TrimSpace(value)) {
 		case "", "on", "off":

@@ -92,6 +92,8 @@ func iconPNG(member crew.Member) *string {
 	return protocol.Ptr(base64.StdEncoding.EncodeToString(member.IconPNG))
 }
 
+const homeGatewayPushRulesAPI = 24
+
 func homeGatewayDelegationRole(role protocol.SessionDelegationRole) *homegateway.HomeGatewayDelegationRole {
 	out := &homegateway.HomeGatewayDelegationRole{Name: role.Name, Icon: role.Icon}
 	if role.Builtin != nil {
@@ -379,7 +381,7 @@ func (d *Daemon) homeGatewayWelcome(conn *homeGatewayConn) error {
 		welcome.PushKey = &homegateway.HomeGatewayPushKey{ID: base64.RawURLEncoding.EncodeToString(key.ID), Key: base64.RawURLEncoding.EncodeToString(key.Key)}
 	}
 	if conn.api >= homeGatewayPushBellAPI {
-		if prefs := d.homeGatewayPushPrefs(conn.phone); prefs != nil {
+		if prefs := d.homeGatewayPushPrefs(conn.phone, conn.api); prefs != nil {
 			welcome.PushPrefs = prefs
 			copied := *prefs
 			conn.sentPushPrefs = &copied
@@ -404,7 +406,7 @@ func (d *Daemon) homeGatewaySendState(conn *homeGatewayConn) error {
 	return d.homeGatewaySendPushPrefs(conn)
 }
 
-func (d *Daemon) homeGatewayPushPrefs(phone HomeGatewayPhone) *homegateway.HomeGatewayPushPrefs {
+func (d *Daemon) homeGatewayPushPrefs(phone HomeGatewayPhone, api int) *homegateway.HomeGatewayPushPrefs {
 	pairings, err := d.store.ActivePhonePairings(d.clock.Now())
 	if err != nil {
 		d.logf("Home Gateway: reading push prefs for phone %s: %v", phone.PhoneID, err)
@@ -422,6 +424,9 @@ func (d *Daemon) homeGatewayPushPrefs(phone HomeGatewayPhone) *homegateway.HomeG
 			until := pairing.PushPausedUntil.UTC()
 			prefs.PausedUntil = &until
 		}
+		if api >= homeGatewayPushRulesAPI {
+			prefs.Rules = homeGatewayPushRules(d.phonePushRules(phone.ProfileID))
+		}
 		return prefs
 	}
 	return nil
@@ -431,7 +436,7 @@ func (d *Daemon) homeGatewaySendPushPrefs(conn *homeGatewayConn) error {
 	if conn.api < homeGatewayPushBellAPI {
 		return nil
 	}
-	prefs := d.homeGatewayPushPrefs(conn.phone)
+	prefs := d.homeGatewayPushPrefs(conn.phone, conn.api)
 	if prefs == nil {
 		return nil
 	}

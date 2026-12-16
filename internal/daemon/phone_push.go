@@ -586,6 +586,7 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 			d.logf("phone push: reading push bells for %s: %v", note.SessionID, err)
 		}
 	}
+	ruleAllows := d.phonePushRules(note.ProfileID).allows(d.phonePushRoleOf(protocol.SessionID(note.SessionID)), note.Kind)
 	var plaintext []byte
 	var collapseID string
 	var fittedTruncated, fittedInlineReply bool
@@ -593,7 +594,7 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 		if stored.ProfileID != note.ProfileID || reached[stored.PhoneID] {
 			continue
 		}
-		if reason := phonePushSuppressionReason(stored, bells, note); reason != "" {
+		if reason := phonePushSuppressionReason(stored, bells, ruleAllows, note); reason != "" {
 			d.logf("phone push: suppressed %s %s for phone %s reason=%s", note.Kind, note.SessionID, stored.PhoneID, reason)
 			reached[stored.PhoneID] = true
 			continue
@@ -802,7 +803,7 @@ func sessionEpisode(session *protocol.Session) (string, time.Time) {
 	return string(session.State) + "@" + began, protocol.Timestamp(began).Time()
 }
 
-func phonePushSuppressionReason(pairing store.PhonePairing, bells []store.PhonePushBell, note phonePushNote) string {
+func phonePushSuppressionReason(pairing store.PhonePairing, bells []store.PhonePushBell, ruleAllows bool, note phonePushNote) string {
 	if pairing.PushPaused {
 		return "paused"
 	}
@@ -814,6 +815,9 @@ func phonePushSuppressionReason(pairing store.PhonePairing, bells []store.PhoneP
 			return "bell_phone=" + bell.Level
 		}
 		return "bell_session=" + bell.Level
+	}
+	if !ruleAllows {
+		return "profile_roles"
 	}
 	if note.automationsQueue && pairing.PushDefault == store.PhonePushLevelAll {
 		if note.attention || note.userStop {

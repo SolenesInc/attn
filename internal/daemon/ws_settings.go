@@ -283,6 +283,9 @@ func (d *Daemon) withProfileSettings(base map[string]interface{}, profileID stri
 	}
 	settings[setting.PullRequestOwnComments.Key] = string(d.pullRequestOwnComments(profileID))
 	settings[setting.GardenTenderResume.Key] = map[bool]string{true: "on", false: "off"}[d.tenderResumeOn(profileID)]
+	rules := d.phonePushRules(profileID)
+	settings[setting.PhonePushRoles.Key] = rules.rolesValue()
+	settings[setting.PhonePushAsksAlways.Key] = map[bool]string{true: "on", false: "off"}[rules.asksAlways]
 	if root, err := d.notebookRoot(profileID); err == nil {
 		settings[setting.NotebookRootEffective.Key] = root
 	}

@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 23;
+const HOME_GATEWAY_API_VERSION = 24;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -182,6 +182,26 @@ model HomeGatewayPushPrefs {
   default_level: HomeGatewayPushLevel;
   paused?: boolean;
   paused_until?: utcDateTime;
+  // Since api 24: the profile's rules, shared by every phone paired with it.
+  rules?: HomeGatewayPushRules;
+}
+
+enum HomeGatewayPushNotify {
+  all,
+  none,
+  roles,
+  notify_unknown: "unknown",
+}
+
+// Since api 24: which agents of the profile notify its phones. A session's
+// push bell overrides them.
+model HomeGatewayPushRules {
+  notify: HomeGatewayPushNotify;
+  // While notify is roles: the roles that notify, from crew (the Chief and
+  // crew), orchestrator, builder, pathfinder, prototyper and other.
+  roles: string[];
+  // Asks notify even from a role left out.
+  asks_always: boolean;
 }
 
 // Since api 16: sent when this phone pairing's push preferences change.
@@ -233,6 +253,8 @@ model HomeGatewayPushPrefsSet {
   default_level?: HomeGatewayPushLevel;
   paused?: boolean;
   paused_until?: utcDateTime;
+  // Since api 24: replaces the profile's rules for every phone paired with it.
+  rules?: HomeGatewayPushRules;
 }
 
 model HomeGatewayPushPrefsSetResult {

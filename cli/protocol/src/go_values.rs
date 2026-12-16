@@ -193,6 +193,8 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "notebook.agent_edits", machine: false, default_on: false },
     Setting { key: "pull_requests.own_comments", machine: false, default_on: false },
     Setting { key: "garden.tender_resume", machine: false, default_on: false },
+    Setting { key: "phone_push.roles", machine: false, default_on: false },
+    Setting { key: "phone_push.asks_always", machine: false, default_on: false },
     Setting { key: "keybindings_config", machine: false, default_on: false },
     Setting { key: "sessions.filters", machine: false, default_on: false },
     Setting { key: "code_navigation_idle_stop_seconds", machine: false, default_on: false },
