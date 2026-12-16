@@ -1,9 +1,9 @@
 # macOS VM
 
 `scripts/vm` runs this checkout's Mac app in a headless macOS VM with no host
-folders, Keychain, tokens, or signing identity. It is built on `scripts/macvm`,
-which shares Tart VMs between agents on one Mac (`scripts/macvm` with no
-arguments lists its commands). Install Tart with
+folders, clipboard, Keychain, tokens, or signing identity. It is built on
+`scripts/macvm`, which shares Tart VMs between agents on one Mac
+(`scripts/macvm` with no arguments lists its commands). Install Tart with
 `brew install cirruslabs/cli/tart`. `scripts/macvm up` installs the
 `dev.attn.macvm-reap` launchd job, which stops VMs nobody needs.
 

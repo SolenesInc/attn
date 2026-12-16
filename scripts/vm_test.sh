@@ -225,5 +225,8 @@ expect "an app with no recorded port is rebuilt" same "$(builds_of older)" 1
 expect "the rebuilt app's port reaches the guest" same "$(cat "$guest/.attn-older/ws-port")" 9001
 as attn-a down --instance older >/dev/null
 
+expect "macvm starts every VM headless, without sharing this Mac's clipboard" same \
+  "$(grep -o 'tart run[^"]*' "$script_dir/macvm")" 'tart run --no-graphics --no-clipboard '
+
 echo "vm_test: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
