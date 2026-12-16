@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: CI could not pull the ClickHouse image from Docker Hub",
+  "at": "2026-12-16T21:31:13.861Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49904983464"
+}
