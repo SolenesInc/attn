@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "review-main P1: A dirty delete after a branch switch saves under the old branch and restore then refuses",
+  "at": "2026-12-16T20:10:58.410Z",
+  "detail": "Commit fdfaec46a (seed s-rtvcn3), reported by review-main pass 85 reviewer s-9q6gr3 (V2), reproduced with wire tests and confirmed by a fresh subagent with its own tests.\n\ninternal/daemon/worktree_saved.go:98 (Branch: wt.Branch, from the registry) and :115 (saved.Branch is not used).\nTrigger: in a worktree on feat-a, git switch -c feat-b, commit, leave an uncommitted file. Run attn worktree delete, then delete --save-changes <token> before the registry refreshes (hourly or manual).\nResult: delete succeeds, the saved row says feat-a, restore answers \"conflict: branch feat-a moved ...\". The uncommitted files stay only in refs/attn/worktrees/<uuid>. Forcing feat-a to the saved head would let restore run, but that rewrites a branch and the error does not suggest it. With no commit on feat-b, restore works.\nFix needs: take the row's branch from the checkout itself, in the same read as the tip (the \"on no branch\" refusal too), before BeginSavingCheckout. RecordSavedCheckout does not write the branch column."
+}
