@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Script tests: macvm test fails on Linux, lockf not found",
+  "at": "2026-12-16T22:49:58.234Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49921840404",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "e7f5411730807841d37a23ea004c8960acf98dcc"
+}
