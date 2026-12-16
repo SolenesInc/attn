@@ -508,9 +508,14 @@ func (d *Daemon) continuationForSeed(seed garden.Seed) *seedContinuation {
 	return d.continuationWithChecks(seed, d.seedMachine(seed, d.resumableInItsSession))
 }
 
-func (d *Daemon) wakeContinuation(seed garden.Seed, checkLocalResume func(harness.ConversationRef) harness.Availability) *seedContinuation {
+func (d *Daemon) wakeContinuation(seed garden.Seed, scrutiny wakeScrutiny) *seedContinuation {
+	checkLocalResume := presumeResumable
+	if scrutiny == verifyTenderComesBack {
+		checkLocalResume = d.resumableInItsSession
+	}
 	machine := d.seedMachine(seed, checkLocalResume)
 	machine.judgingWake = true
+	machine.checksReturn = scrutiny == verifyTenderComesBack
 	return d.continuationWithChecks(seed, machine)
 }
 
@@ -539,7 +544,7 @@ func (d *Daemon) continuationOnItsMachine(seed garden.Seed) *seedContinuation {
 	host := place.Outpost()
 	if host == "" {
 		machine := d.seedMachine(seed, d.resumableInItsSession)
-		machine.startingWork = true
+		machine.checksReturn = true
 		return d.continuationWithChecks(seed, machine)
 	}
 	inspect := func(execution garden.Execution) (string, error) {
@@ -575,7 +580,7 @@ func (d *Daemon) continuationOnItsMachine(seed garden.Seed) *seedContinuation {
 		unreachable:      d.outpostUnreachableReason(host),
 		inspectDirectory: inspect,
 		checkResume:      checkResume,
-		startingWork:     true,
+		checksReturn:     true,
 	})
 }
 
@@ -624,7 +629,7 @@ type continuationMachine struct {
 	inspectDirectory func(garden.Execution) (string, error)
 	checkResume      func(harness.ConversationRef) harness.Availability
 	judgingWake      bool
-	startingWork     bool
+	checksReturn     bool
 }
 
 func (m continuationMachine) onIt() string {
@@ -706,7 +711,7 @@ func (d *Daemon) continuationWithChecks(seed garden.Seed, machine continuationMa
 	switch continuation.DirectoryState {
 	case directoryPresent, directoryUnchecked:
 	case directoryMissing:
-		if !machine.startingWork {
+		if !machine.checksReturn {
 			break
 		}
 		refusal, err := d.worktreeReturnRefusal(execution, continuation.Resume)

@@ -15,7 +15,7 @@ import (
 func (d *Daemon) wakeCheck(seed garden.Seed, p parties, wait garden.Wait, toSeed []store.WatchedPullRequest) *protocol.WakeCheck {
 	reason := pullRequestWakeRisk(seed.ID, wait, toSeed)
 	if reason == "" {
-		reason = d.tenderWakeRisk(seed, func(id protocol.SessionID) bool { return d.tenderAwake(p, id) }, presumeResumable)
+		reason = d.tenderWakeRisk(seed, func(id protocol.SessionID) bool { return d.tenderAwake(p, id) }, presumeTenderComesBack)
 	}
 	if reason == "" {
 		return &protocol.WakeCheck{State: protocol.WakeCheckStateOk}
@@ -42,7 +42,14 @@ func pullRequestURLOf(prID string) string {
 	return fmt.Sprintf("https://%s/%s/pull/%d", host, repo, number)
 }
 
-func (d *Daemon) tenderWakeRisk(seed garden.Seed, open func(protocol.SessionID) bool, checkLocalResume func(harness.ConversationRef) harness.Availability) string {
+type wakeScrutiny int
+
+const (
+	presumeTenderComesBack wakeScrutiny = iota
+	verifyTenderComesBack
+)
+
+func (d *Daemon) tenderWakeRisk(seed garden.Seed, open func(protocol.SessionID) bool, scrutiny wakeScrutiny) string {
 	if key, member := seed.Tender.Member(); member {
 		if retired, ok := d.retiredCrewMember(key.String()); ok {
 			return retiredMemberError(retired).Error()
@@ -62,7 +69,7 @@ func (d *Daemon) tenderWakeRisk(seed garden.Seed, open func(protocol.SessionID) 
 	if !d.tenderResumeOn(seed.ProfileID) {
 		return "garden.tender_resume=off resumes no closed tender"
 	}
-	continuation := d.wakeContinuation(seed, checkLocalResume)
+	continuation := d.wakeContinuation(seed, scrutiny)
 	if reason := d.continuationMismatch(seed, continuation, true); reason != "" {
 		return reason
 	}
@@ -84,7 +91,7 @@ func presumeResumable(harness.ConversationRef) harness.Availability {
 func (d *Daemon) refuseWaitThatCannotWake(seed garden.Seed, closing protocol.SessionID) error {
 	p := d.partiesNow()
 	open := func(id protocol.SessionID) bool { return id != closing && d.tenderAwake(p, id) }
-	reason := d.tenderWakeRisk(seed, open, d.resumableInItsSession)
+	reason := d.tenderWakeRisk(seed, open, verifyTenderComesBack)
 	if reason == "" {
 		return nil
 	}
