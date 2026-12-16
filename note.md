@@ -1,0 +1,1 @@
+A terminal screen that is replayed (phone, agent peek, the Mac overview, a PTY host handover) keeps its rows where a wrapped line was later erased or rewritten. Before, a blank row could vanish and later output drew on the wrong rows.

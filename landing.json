@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "fff1798aa93d380374fa7d98f5d0661f45a8ba14",
+  "head": "386019d4513a91513579966b8508e60bb676f572",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 73.843,
+    "ranOn": "386019d4513a91513579966b8508e60bb676f572"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestTurningOpenCodeTerminalsOffRefusesNewConversationsAndKeepsTheOnesAttnHolds",
+    "owner": "fff1798aa"
+  },
+  "fixesBugs": [
+    "54c21d1"
+  ],
+  "recordings": []
+}
