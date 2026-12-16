@@ -1543,8 +1543,11 @@ define_class!(
             }
             let request = unsafe { action.request() };
             let url = request.URL().and_then(|url| url.absoluteString());
+            let from_page =
+                unsafe { action.sourceFrame() }.is_some_and(|frame| unsafe { frame.isMainFrame() });
+            let pressed = unsafe { action.navigationType() } == WKNavigationType::LinkActivated;
             let web = url.is_some_and(|url| super::is_web_url(&url.to_string()));
-            if web {
+            if web && (from_page || pressed) {
                 unsafe { webview.loadRequest(&request) };
             }
             std::ptr::null_mut()
