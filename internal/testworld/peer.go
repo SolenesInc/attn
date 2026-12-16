@@ -18,6 +18,7 @@ import (
 	"nhooyr.io/websocket"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/ghosttyvt"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -222,7 +223,7 @@ func (p *Peer) recordSnapshot(data []byte) {
 		return
 	}
 	lastSeq := uint32(protocol.Deref(result.LastSeq))
-	p.seed(string(result.ID), p.decodeScreen(string(result.ID), result.Snapshot.SnapshotB64), &lastSeq)
+	p.seed(string(result.ID), p.restoreScreen(string(result.ID), result.Snapshot.SnapshotB64), &lastSeq)
 }
 
 func (p *Peer) recordScreenSnapshot(data []byte) {
@@ -240,6 +241,20 @@ func (p *Peer) decodeScreen(sessionID, encoded string) []byte {
 		p.T.Errorf("snapshot of %s is not base64: %v", sessionID, err)
 	}
 	return screen
+}
+
+func (p *Peer) restoreScreen(sessionID, encoded string) []byte {
+	payload := p.decodeScreen(sessionID, encoded)
+	if len(payload) == 0 {
+		return nil
+	}
+	restored, err := ghosttyvt.Restore(payload, ghosttyvt.Options{})
+	if err != nil {
+		p.T.Errorf("snapshot of %s does not restore: %v", sessionID, err)
+		return nil
+	}
+	defer restored.Close()
+	return restored.VTDump()
 }
 
 func (p *Peer) seed(sessionID string, screen []byte, lastSeq *uint32) {

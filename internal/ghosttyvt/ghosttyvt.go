@@ -472,6 +472,15 @@ func (t *Terminal) PlainText() string {
 	return string(t.format(C.GHOSTTY_FORMATTER_FORMAT_PLAIN))
 }
 
+func (t *Terminal) VTDump() []byte {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed {
+		return nil
+	}
+	return t.format(C.GHOSTTY_FORMATTER_FORMAT_VT)
+}
+
 func (t *Terminal) CursorPos() (x, y int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
