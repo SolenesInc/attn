@@ -3,7 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { PhoneAsk } from 'attn-phone-core/asks/ask'
 import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
 import type { Pairing } from 'attn-phone-core/pairing'
-import { HomeGatewayPushLevel } from 'attn-phone-core/homeGateway/generated'
+import { HomeGatewayPushLevel, HomeGatewayPushNotify } from 'attn-phone-core/homeGateway/generated'
 import type { CrewMemberBetweenSessions, QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import type { PushToken } from 'attn-phone-core/push'
@@ -1725,6 +1725,66 @@ describe('answering an agent from the phone', () => {
         assert.deepStrictEqual(resumeCall.command, { cmd: 'push_prefs_set', paused: false })
         yield* w.replyTo(resumeCall, { event: 'push_prefs_set_result', error: 'pairing missing' })
         yield* w.expect(role('alert', 'pairing missing')).toExist()
+      }),
+    ),
+  )
+
+  it.effect('chooses which roles notify on the Notifications screen at api 23', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* w.press(role('tab', 'Pairings'))
+        yield* w.home(personal).welcome(22, { pushPrefs: { default_level: HomeGatewayPushLevel.All } })
+        yield* w.expect(role('button', 'Notifications')).toBeAbsent()
+
+        const all = { notify: HomeGatewayPushNotify.All, roles: [], asks_always: true }
+        yield* w
+          .home(personal)
+          .welcome(23, { pushPrefs: { default_level: HomeGatewayPushLevel.All, rules: all } })
+        yield* w.press(role('button', 'Notifications'))
+        yield* w.expect(role('switch', 'All agents')).toExist()
+        assert.deepStrictEqual(yield* w.prop(role('switch', 'All agents'), 'accessibilityState'), {
+          checked: true,
+          disabled: false,
+        })
+        yield* w.expect(role('switch', 'Builder')).toBeAbsent()
+
+        yield* w.press(role('switch', 'Chosen roles'))
+        const chose = w.home(personal).request('push_prefs_set')
+        assert.deepStrictEqual(chose.command, {
+          cmd: 'push_prefs_set',
+          rules: {
+            notify: 'roles',
+            roles: ['crew', 'orchestrator', 'builder', 'pathfinder', 'prototyper', 'other'],
+            asks_always: true,
+          },
+        })
+        yield* w.replyTo(chose, { event: 'push_prefs_set_result' })
+        yield* w.home(personal).pushPrefs({
+          default_level: HomeGatewayPushLevel.All,
+          rules: { notify: HomeGatewayPushNotify.Roles, roles: ['crew', 'builder'], asks_always: true },
+        })
+        assert.deepStrictEqual(yield* w.prop(role('switch', 'Pathfinder'), 'accessibilityState'), {
+          checked: false,
+          disabled: false,
+        })
+        yield* w.expect(role('image', 'Crew')).toExist()
+
+        yield* w.press(role('switch', 'Builder'))
+        const muted = w.home(personal).request('push_prefs_set')
+        assert.deepStrictEqual(muted.command, {
+          cmd: 'push_prefs_set',
+          rules: { notify: 'roles', roles: ['crew'], asks_always: true },
+        })
+        yield* w.replyTo(muted, { event: 'push_prefs_set_result' })
+
+        yield* w.press(role('switch', 'Always notify asks'))
+        const asks = w.home(personal).request('push_prefs_set')
+        assert.deepStrictEqual(asks.command, {
+          cmd: 'push_prefs_set',
+          rules: { notify: 'roles', roles: ['crew', 'builder'], asks_always: false },
+        })
+        yield* w.replyTo(asks, { event: 'push_prefs_set_result', error: 'home refused' })
+        yield* w.expect(role('alert', 'home refused')).toExist()
       }),
     ),
   )

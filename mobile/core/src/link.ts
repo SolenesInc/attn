@@ -24,6 +24,7 @@ export const homeForgetApi = 13
 export const homePushBellApi = 16
 export const homePushReconcileApi = 17
 export const homeArtifactsApi = 18
+export const homePushRulesApi = 23
 const outputFrame = 0x01
 const firstRetryMs = 100
 const maxRetryMs = 10_000

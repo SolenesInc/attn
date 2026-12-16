@@ -1,6 +1,6 @@
 import { Pressable } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
-import { homePushBellApi } from 'attn-phone-core/link'
+import { homePushBellApi, homePushRulesApi } from 'attn-phone-core/link'
 import { isPushPaused, type Home, type KnownPushLevel } from 'attn-phone-core/queue'
 import { Schema } from 'effect'
 import { AppMessage, isOwnerMessage, type Forget, type OwnerModel } from './model'
@@ -101,6 +101,14 @@ const PairingPushControls = (h: H, owner: OwnerModel, home: Home, palette: Palet
               ),
             ),
           ),
+        home.api >= homePushRulesApi
+          ? QuietButton(
+              h,
+              palette,
+              'Notifications',
+              AppMessage.PressedNotifications({ pairingId: home.pairing.id }),
+            )
+          : null,
         QuietButton(
           h,
           palette,

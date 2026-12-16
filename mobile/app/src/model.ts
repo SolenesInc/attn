@@ -9,6 +9,7 @@ import {
   KnownPushBellScope,
   KnownPushLevel,
   PushPrefs,
+  PushRules,
   QueueSession,
 } from 'attn-phone-core/queue'
 import { terminalKeys } from 'attn-phone-core/terminal/keys'
@@ -239,6 +240,7 @@ const ownerCases = {
     pairingId: Schema.String,
     defaultLevel: Schema.optionalKey(KnownPushLevel),
     paused: Schema.optionalKey(Schema.Boolean),
+    rules: Schema.optionalKey(PushRules),
   },
   SucceededPushPrefs: { pairingId: Schema.String },
   FailedPushPrefs: { pairingId: Schema.String, message: Schema.String },
@@ -256,6 +258,7 @@ const screenCases = {
   ChangedOwner: {},
   PressedAsk: Asked,
   PressedSession: Sessioned,
+  PressedNotifications: { pairingId: Schema.String },
   PressedSeed: Seeded,
   PressedRunCommand: { ...Asked, index: Schema.Finite },
   SucceededGetAskSeedMentions: {

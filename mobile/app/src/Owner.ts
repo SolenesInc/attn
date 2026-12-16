@@ -30,12 +30,14 @@ import { Pairing, linkTarget, pairingId as pairingIdOf, type LinkTarget } from '
 import {
   KnownPushBellScope,
   KnownPushLevel,
+  PushRules,
   crewRowKey,
   defaultPushPrefs,
   fromHomeGatewayCrewMemberBetweenSessions,
   fromHomeGatewayPushPrefs,
   fromHomeGatewaySession,
   hasChief,
+  toHomeGatewayPushRules,
   type CrewMemberBetweenSessions,
   type Home,
 } from 'attn-phone-core/queue'
@@ -249,18 +251,20 @@ export class SetPushPrefs extends Command.Service<SetPushPrefs>()('attn/SetPushP
     pairingId: Schema.String,
     defaultLevel: Schema.optionalKey(KnownPushLevel),
     paused: Schema.optionalKey(Schema.Boolean),
+    rules: Schema.optionalKey(PushRules),
   },
   success: OwnerMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
-      return ({ pairingId, defaultLevel, paused }) =>
+      return ({ pairingId, defaultLevel, paused, rules }) =>
         phone
           .request(pairingId, {
             cmd: 'push_prefs_set',
             ...(defaultLevel !== undefined ? { default_level: defaultLevel } : {}),
             ...(paused !== undefined ? { paused } : {}),
+            ...(rules !== undefined ? { rules: toHomeGatewayPushRules(rules) } : {}),
           })
           .pipe(
             Effect.match({
@@ -1387,7 +1391,7 @@ export const Owner = Native.component({
       $.evolve({
         pushBellRequests: (requests) => ({ ...requests, [key]: { status: 'failed' as const, message } }),
       }),
-    PressedSetPushPrefs: ($, { pairingId, defaultLevel, paused }) => {
+    PressedSetPushPrefs: ($, { pairingId, defaultLevel, paused, rules }) => {
       if ($.model.pushPrefsRequests[pairingId]?.status === 'sending') return $.model
       return $.evolve({
         pushPrefsRequests: (requests) => ({ ...requests, [pairingId]: { status: 'sending' as const } }),
@@ -1396,6 +1400,7 @@ export const Owner = Native.component({
           pairingId,
           ...(defaultLevel !== undefined ? { defaultLevel } : {}),
           ...(paused !== undefined ? { paused } : {}),
+          ...(rules !== undefined ? { rules } : {}),
         }),
       )
     },

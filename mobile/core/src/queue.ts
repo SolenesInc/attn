@@ -45,10 +45,25 @@ export const SessionPushBell = Schema.Struct({
 })
 export type SessionPushBell = typeof SessionPushBell.Type
 
+export const pushRoles = ['crew', 'orchestrator', 'builder', 'pathfinder', 'prototyper', 'other'] as const
+export const PushRole = Schema.Literals(pushRoles)
+export type PushRole = typeof PushRole.Type
+
+export const PushNotify = Schema.Literals(['all', 'none', 'roles'])
+export type PushNotify = typeof PushNotify.Type
+
+export const PushRules = Schema.Struct({
+  notify: PushNotify,
+  roles: Schema.Array(PushRole),
+  asksAlways: Schema.Boolean,
+})
+export type PushRules = typeof PushRules.Type
+
 export const PushPrefs = Schema.Struct({
   defaultLevel: PushLevel,
   paused: Schema.Boolean,
   pausedUntil: Schema.NullOr(Schema.Finite),
+  rules: Schema.NullOr(PushRules),
 })
 export type PushPrefs = typeof PushPrefs.Type
 
@@ -56,6 +71,7 @@ export const defaultPushPrefs: PushPrefs = {
   defaultLevel: 'all',
   paused: false,
   pausedUntil: null,
+  rules: null,
 }
 
 export const activePushBell = (bell: SessionPushBell | null, now: number): SessionPushBell | null =>
@@ -157,10 +173,26 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
   turnOwed: session.turn_owed ?? false,
 })
 
+const isPushRole = (role: string): role is PushRole => (pushRoles as ReadonlyArray<string>).includes(role)
+
 export const fromHomeGatewayPushPrefs = (prefs: HomeGatewayPushPrefs): PushPrefs => ({
   defaultLevel: prefs.default_level,
   paused: prefs.paused ?? false,
   pausedUntil: prefs.paused_until ? prefs.paused_until.getTime() : null,
+  rules:
+    prefs.rules && prefs.rules.notify !== 'unknown'
+      ? {
+          notify: prefs.rules.notify,
+          roles: prefs.rules.roles.filter(isPushRole),
+          asksAlways: prefs.rules.asks_always,
+        }
+      : null,
+})
+
+export const toHomeGatewayPushRules = (rules: PushRules) => ({
+  notify: rules.notify,
+  roles: rules.notify === 'roles' ? [...rules.roles] : [],
+  asks_always: rules.asksAlways,
 })
 
 export const fromHomeGatewayCrewMemberBetweenSessions = (

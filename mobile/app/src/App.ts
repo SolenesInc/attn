@@ -34,6 +34,7 @@ import { Pairings } from './PairingsScreen'
 import { Phone } from './Phone'
 import { Queue } from './QueueScreen'
 import { AppRoute, ShowRoot, navigationOf, type TabRoot } from './routes'
+import { Notifications } from './NotificationsScreen'
 import { SendKey, Session } from './SessionScreen'
 import { readRendered, rendererPage, webView } from './WebView'
 import { dark, light, type H, type Palette } from './ui'
@@ -140,6 +141,7 @@ const ScreenOf = (s: Native.H<never>, stack: NativeRouter.Stack<AppRoute>, entry
     Ask: ({ params }) => Ask(s, { props: params }),
     Seed: ({ params }) => Seed(s, { props: { ...params, under } }),
     Session: ({ params }) => Session(s, { props: params }),
+    Notifications: ({ params }) => Notifications(s, { props: params }),
     AskCommand: ({ params }) => AskCommand(s, { props: params }),
     Artifact: ({ params, search }) => Artifact(s, { props: { ...params, state: search.state ?? '' } }),
   })
