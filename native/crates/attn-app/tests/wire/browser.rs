@@ -1777,10 +1777,12 @@ fn a_command_click_on_an_asks_web_link_or_embedded_page_link_opens_the_default_b
     assert!(world.opened_links().is_empty());
     assert_eq!(stored(&world), [PROMPT_URL]);
     assert_eq!(
-        engine.of(&PageId::Asks).len(),
-        pages,
-        "Command-Shift-clicking an ask's link opens it in the browser tile, not the panel"
+        engine.of(&PageId::Asks)[pages..],
+        [Asked::Close],
+        "Command-Shift-clicking an ask's link never navigates the panel: its page closes with the sheet"
     );
+    assert!(world.screen().find(Target::key("asks.ask")).is_none());
+    assert!(engine.shown().is_some(), "the browser tile's page shows");
 }
 
 const LINKS: &[u8] = b"see https://example.test/page. \x1b]8;;https://hidden.test/a\x1b\\docs\x1b]8;;\x1b\\ \x1b]8;;tel:+15550100\x1b\\call\x1b]8;;\x1b\\ /tmp\r\n";
@@ -1944,6 +1946,137 @@ fn a_command_shift_click_on_a_markdown_web_link_opens_it_in_the_desktops_browser
     assert_eq!(stored(&world), [URL]);
     assert_eq!(world.daemon.sent_of("desktop_dock_tile").len(), 1);
     rest(&mut world);
+}
+
+fn command_shift() -> Mods {
+    Mods {
+        cmd: true,
+        logo: crate::wire::mac(),
+        ctrl: !crate::wire::mac(),
+        shift: true,
+        ..Mods::default()
+    }
+}
+
+const OVER_TILES: &str = "https://example.test/over-tiles";
+
+fn command_shift_click(world: &mut World, target: Target) {
+    world.gesture(|app| app.hold(command_shift()));
+    world.gesture(|app| app.click(target));
+    world.gesture(|app| app.hold(Mods::default()));
+    world.settle();
+    lay_out(world, row(vec![pane("a"), browser_at(OVER_TILES)]), 2);
+}
+
+#[test]
+fn a_command_shift_click_on_a_notebook_link_saves_the_note_and_leaves_the_notebook_for_the_browser_tile()
+ {
+    use super::notebook::{Disk, NOTEBOOK, open_fullscreen, type_at_end};
+
+    let index = format!("# Index\n\n[docs]({OVER_TILES})\n\nMore\n");
+    let disk = Disk::with(&[("knowledge/index.md", &index)]);
+    let daemon = daemon_with(
+        row(vec![pane("a")]),
+        &[("notebook.root.effective", NOTEBOOK)],
+    );
+    disk.serve(&daemon);
+    daemon.on(
+        "fs_watch",
+        |request| json!({ "event": "fs_watch_result", "success": true, "root": request["root"] }),
+    );
+    daemon.on(
+        "fs_unwatch",
+        |request| json!({ "event": "fs_unwatch_result", "success": true, "root": request["root"] }),
+    );
+    docks(&daemon);
+    let (mut world, engine) = start_on(daemon);
+    open_fullscreen(&mut world);
+    type_at_end(&mut world, "typed before leaving");
+    assert_eq!(disk.get("knowledge/index.md"), Some(index));
+    let [x, y, _, height] = world
+        .screen()
+        .bounds(Target::key("notebook.editor.line.2"))
+        .expect("the link's line is on screen");
+
+    world.gesture(|app| app.hold(command_shift()));
+    world.gesture(|app| app.click_at((x + 2.0, y + height / 2.0)));
+    world.gesture(|app| app.hold(Mods::default()));
+    world.settle();
+    lay_out(&mut world, row(vec![pane("a"), browser_at(OVER_TILES)]), 2);
+
+    assert!(
+        disk.get("knowledge/index.md")
+            .is_some_and(|saved| saved.contains("typed before leaving"))
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.editor"))
+            .is_none()
+    );
+    assert!(engine.shown().is_some(), "the tile's page shows");
+    rest(&mut world);
+}
+
+#[test]
+fn a_command_shift_click_on_a_link_in_a_seed_closes_the_full_garden_over_the_browser_tile() {
+    let mut seed = super::garden::seed("s-linked1", "a seed with a link");
+    seed.body = format!("Read [the docs]({OVER_TILES}).");
+    let mut initial = initial_state(row(vec![pane("a")]), &[]);
+    initial.seeds_total = Some(1);
+    initial.seeds = Some(vec![seed.clone()]);
+    let sessions = initial.sessions.clone().unwrap_or_default();
+    let daemon = daemon_of(initial);
+    super::garden::attach_garden_handlers(&daemon, vec![seed], sessions, Vec::new());
+    docks(&daemon);
+    let (mut world, engine) = start_on(daemon);
+    world.gesture(|app| app.key(chord_of(Action::BoardOpen)));
+    world.gesture(|app| app.click(Target::role("button").name("Expand the garden")));
+    super::garden::open_row(&mut world, "a seed with a link");
+    world.settle();
+
+    command_shift_click(&mut world, Target::key(OVER_TILES));
+
+    assert!(
+        world
+            .screen()
+            .find(Target::role("dialog").name("The garden"))
+            .is_none()
+    );
+    assert!(engine.shown().is_some(), "the tile's page shows");
+    rest(&mut world);
+}
+
+#[test]
+fn a_link_sent_to_a_popped_out_browser_tile_leaves_the_asks_sheet_open() {
+    let (mut world, _engine, _window) = start_popped_out(START);
+    world.daemon.emit(AsksUpdatedMessage {
+        profile_id: "work".into(),
+        asks: vec![super::asks::ask(
+            "a-notes",
+            "s-a",
+            "Notes",
+            5,
+            vec![super::asks::question(
+                "q1",
+                "one",
+                &format!("Check [the prompt]({OVER_TILES})?"),
+                &["Yes", "No"],
+            )],
+        )],
+        ..AsksUpdatedMessage::new()
+    });
+    world.settle();
+    super::asks::open_sheet(&mut world);
+
+    world.gesture(|app| app.hold(command_shift()));
+    world.gesture(|app| app.click(Target::key(OVER_TILES)));
+    world.gesture(|app| app.hold(Mods::default()));
+    world.settle();
+
+    assert_eq!(stored(&world), [OVER_TILES]);
+    assert!(world.screen().find(Target::key("asks.ask")).is_some());
+    assert!(!world.runtime().animating);
 }
 
 fn focused(world: &World) -> Option<String> {

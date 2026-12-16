@@ -30,13 +30,13 @@ fn next_review() -> &'static str {
     }
 }
 
-const NOTEBOOK: &str = "/home/me/attn-notebook";
+pub(super) const NOTEBOOK: &str = "/home/me/attn-notebook";
 const DESKTOP: &str = "work/desktop_1";
 
 /// The notebook folder the daemon serves: files by root-relative path, and the live documents
 /// editors hold open on them.
 #[derive(Clone, Default)]
-struct Disk(Arc<Mutex<BTreeMap<String, String>>>, Arc<Mutex<LiveDocs>>);
+pub(super) struct Disk(Arc<Mutex<BTreeMap<String, String>>>, Arc<Mutex<LiveDocs>>);
 
 /// The daemon's live documents, as far as the app sees them: each open is a client of its file's
 /// document; an op made against the current rev applies at once and is confirmed to every client,
@@ -84,7 +84,7 @@ fn hash(content: &str) -> String {
 }
 
 impl Disk {
-    fn with(files: &[(&str, &str)]) -> Disk {
+    pub(super) fn with(files: &[(&str, &str)]) -> Disk {
         let disk = Disk::default();
         for (path, content) in files {
             disk.put(path, content);
@@ -106,7 +106,7 @@ impl Disk {
         self.0.lock().unwrap().insert(path.into(), content.into());
     }
 
-    fn get(&self, path: &str) -> Option<String> {
+    pub(super) fn get(&self, path: &str) -> Option<String> {
         self.0.lock().unwrap().get(path).cloned()
     }
 
@@ -302,7 +302,7 @@ impl Disk {
         self.1.lock().unwrap().clients.get(path).map_or(0, Vec::len)
     }
 
-    fn serve(&self, daemon: &Daemon) {
+    pub(super) fn serve(&self, daemon: &Daemon) {
         let disk = self.clone();
         daemon.on("fs_list", move |req| {
             let folder = req["path"].as_str().unwrap_or("");
@@ -472,7 +472,7 @@ fn editor_tile(id: &str, params: &str) -> Value {
     json!({ "type": "tile", "tile_id": id, "tile_kind": "notebook", "tile_params": params })
 }
 
-fn open_fullscreen(world: &mut World) {
+pub(super) fn open_fullscreen(world: &mut World) {
     world
         .automate("run", json!({ "name": "notebook.openFullscreen" }))
         .unwrap();
@@ -484,7 +484,7 @@ fn show_files(world: &mut World, surface: &str) {
     world.gesture(|d| d.click(Target::key(format!("{surface}.fold.tree"))));
 }
 
-fn type_at_end(world: &mut World, words: &str) {
+pub(super) fn type_at_end(world: &mut World, words: &str) {
     world.gesture(|d| {
         d.click(Target::key("notebook.editor"));
         d.press("mod+down");

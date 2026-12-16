@@ -1456,6 +1456,10 @@ fn has_tile(state: &State, page: &TileKey) -> bool {
 }
 
 fn show_page(state: &mut State, page: &TileKey, tx: &mut Tx) {
+    if !popped_out(state, page) {
+        crate::shell::uncover_tiles(state, tx);
+        crate::notebook::close_fullscreen(state, tx);
+    }
     state.window.show_desktop(tx);
     crate::desktop::show_leaf(state, &page.desktop, &page.tile, tx);
 }
