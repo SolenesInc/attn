@@ -96,7 +96,7 @@ struct Held {
     mods: String,
 }
 
-/// What an input method commits, as a dead key's accent or the emoji picker does.
+/// What an input method commits, as a dead key's accent does.
 #[derive(Deserialize)]
 struct Composed {
     text: String,

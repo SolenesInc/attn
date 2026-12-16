@@ -380,6 +380,10 @@ fn the_tile_holding_the_keyboard_hears_keys_until_escape_and_attns_chords_stay_a
     show(&mut world, scripted(&cards("v1"), two_cards()));
     typed(&mut world, "a");
     assert!(says(&world, "1 keys"), "{:#?}", shown(&world));
+    assert!(
+        !input_method_on(&world),
+        "an input method would swallow the keys of a tile without onText"
+    );
 
     let palette = super::super::palette::chord(Action::UiCommandPalette);
     world.gesture(|app| app.key(palette));
