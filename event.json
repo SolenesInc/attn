@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A worktree return that always fails leaves seed mail queued forever with nothing shown",
+  "at": "2026-12-16T13:45:31.011Z",
+  "detail": "Commit 8f07c89df (seed s-by3b9p), reported by review-main pass 83 reviewer s-0rv73q, measured by throwaway wire tests of the reviewer and of a fresh verifier. Borderline P1: real and silent, trigger uncommon.\n\ninternal/daemon/tender_resume.go:299-307 (returnTenderWorktree), :264-268.\nTrigger: a waiting tender's session is closed; its worktree is then switched to another branch or detached (or that happens <15s before close), and the folder is deleted with rm. attn still records the old branch and says a plain reopen works, but git worktree add fails \"missing but already registered\", because StaleRegistration is set only from registrations on the recorded branch (session_reopen_resolver.go:142-147), so the path match at session_reopen.go:683 is never reached.\nWhy it matters: on mail the failure only reaches daemon.log and retries every 5 min. No attempt charged, no block, no seed note, no notification, wake check \"ok\". Before this commit a missing directory blocked the resume with a note and a notification. A plain reopen at least shows the git error. By code reading only: any other permanent failure (e.g. a worktree before-create hook that always fails) takes the same silent path.\nFix needs: (1) a failed return on the mail path becomes visible (blockTenderResume with the git error, or charge attempts until it blocks); (2) a missing registration for another branch or detached HEAD at the target path is refused with a visible reason in decideMissingDirectory, rather than offered as a plain reopen (do not just drop a detached registration: it may be the only ref to its commits). Regression test: switch after close + rm + mail.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/tender_resume.go",
+    "line": 299
+  },
+  "culprit": "8f07c89df20bdfc1c5aea9bec1150b0306ee960b"
+}
