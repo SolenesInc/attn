@@ -31,16 +31,22 @@ var svgElements = []string{
 	"linearGradient", "radialGradient", "stop", "clipPath", "mask",
 }
 
-var svgAttributes = []string{
-	"id", "viewBox", "width", "height", "preserveAspectRatio", "transform",
-	"d", "cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2", "fx", "fy", "points",
+var svgStyleProperties = []string{
 	"fill", "fill-opacity", "fill-rule", "clip-rule", "opacity",
 	"stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-linejoin",
 	"stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset",
-	"offset", "stop-color", "stop-opacity", "gradientUnits", "gradientTransform", "spreadMethod",
-	"clip-path", "mask", "clipPathUnits", "maskUnits", "maskContentUnits",
-	"href",
+	"stop-color", "stop-opacity", "clip-path", "mask",
 }
+
+var svgPaintProperties = []string{"color", "fill", "stroke", "stop-color"}
+
+var svgAttributes = slices.Concat(svgStyleProperties, []string{
+	"id", "viewBox", "width", "height", "preserveAspectRatio", "transform",
+	"d", "cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2", "fx", "fy", "points",
+	"offset", "gradientUnits", "gradientTransform", "spreadMethod",
+	"clipPathUnits", "maskUnits", "maskContentUnits",
+	"href",
+})
 
 // IconSVG is a member's own drawing: the SVG kept after sanitizing, and the PNG a phone draws.
 type IconSVG struct {
@@ -103,12 +109,10 @@ func sanitizeSVG(raw string) (string, error) {
 			if depth == 1 {
 				out.WriteString(` xmlns="` + svgNamespace + `"`)
 			}
-			for _, attr := range t.Attr {
-				if value, ok := keptAttribute(attr); ok {
-					out.WriteString(" " + attr.Name.Local + `="`)
-					xml.EscapeText(&out, []byte(value))
-					out.WriteString(`"`)
-				}
+			for _, attr := range keptAttributes(t.Attr) {
+				out.WriteString(" " + attr.Name.Local + `="`)
+				xml.EscapeText(&out, []byte(attr.Value))
+				out.WriteString(`"`)
 			}
 			out.WriteString(">")
 			keepText = append(keepText, t.Name.Local == "title" || t.Name.Local == "desc")
@@ -132,6 +136,54 @@ func sanitizeSVG(raw string) (string, error) {
 	return out.String(), nil
 }
 
+func keptAttributes(attrs []xml.Attr) []xml.Attr {
+	var kept []xml.Attr
+	keep := func(attr xml.Attr) {
+		value, ok := keptAttribute(attr)
+		if !ok {
+			return
+		}
+		named := xml.Attr{Name: xml.Name{Local: attr.Name.Local}, Value: value}
+		if i := slices.IndexFunc(kept, func(a xml.Attr) bool { return a.Name == named.Name }); i >= 0 {
+			kept[i] = named
+			return
+		}
+		kept = append(kept, named)
+	}
+	for _, attr := range attrs {
+		keep(attr)
+	}
+	for _, attr := range attrs {
+		if attr.Name.Space != "" || attr.Name.Local != "style" {
+			continue
+		}
+		for declaration := range strings.SplitSeq(attr.Value, ";") {
+			property, value, _ := strings.Cut(declaration, ":")
+			property = strings.ToLower(strings.TrimSpace(property))
+			value, _, _ = strings.Cut(value, "!")
+			value = strings.TrimSpace(value)
+			if slices.Contains(svgStyleProperties, property) && rendererReads(property, value) {
+				keep(xml.Attr{Name: xml.Name{Local: property}, Value: value})
+			}
+		}
+	}
+	return kept
+}
+
+func rendererReads(property, value string) bool {
+	if value == "" {
+		return false
+	}
+	if !slices.Contains(svgPaintProperties, property) || strings.EqualFold(value, "currentColor") || strings.HasPrefix(value, "url(") {
+		return true
+	}
+	if strings.EqualFold(value, "transparent") {
+		return property == "fill" || property == "stroke"
+	}
+	_, err := oksvg.ParseSVGColor(value)
+	return err == nil
+}
+
 func keptAttribute(attr xml.Attr) (string, bool) {
 	name, value := attr.Name, strings.TrimSpace(attr.Value)
 	if name.Space == "xmlns" || (name.Space == "" && name.Local == "xmlns") {
@@ -145,6 +197,9 @@ func keptAttribute(attr xml.Attr) (string, bool) {
 	}
 	if strings.Contains(strings.ToLower(value), "url(") && !localURL(value) {
 		return "", false
+	}
+	if (name.Local == "fill" || name.Local == "stroke") && strings.EqualFold(value, "transparent") {
+		return "none", true
 	}
 	return value, true
 }

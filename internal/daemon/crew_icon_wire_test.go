@@ -104,6 +104,23 @@ func TestASVGThatCrashesTheRendererIsRefusedAndTheDaemonStaysUp(t *testing.T) {
 	}
 }
 
+func drawKeel(t *testing.T, cli *client.Client, svg string) string {
+	t.Helper()
+	drawn, err := cli.CrewSetMessage(protocol.CrewSetMessage{Member: "keel", IconSvg: protocol.Ptr(svg)})
+	if err != nil {
+		t.Fatalf("draw keel as %s: %v", svg, err)
+	}
+	return protocol.Deref(drawn.IconSvg)
+}
+
+func TestACrewMemberDrawingKeepsTheColorsItsStyleAttributesName(t *testing.T) {
+	w := newCrewWorld(t, fakeagent.Claude)
+	svg := drawKeel(t, w.Client(), `<svg viewBox="0 0 10 10"><rect width="8" height="8" fill="#123456" style="fill: #ff8800 !important; fill:color(display-p3 1 0.5 0); stroke:transparent; clip-path:url(https://evil.example/c)"/></svg>`)
+	if !strings.Contains(svg, `fill="#ff8800"`) || !strings.Contains(svg, `stroke="none"`) || strings.Contains(svg, "#123456") || strings.Contains(svg, "evil.example") {
+		t.Errorf("keel's styled drawing = %q, want the style's readable fill over the attribute's, no stroke and no outside reference", svg)
+	}
+}
+
 func TestHomeGatewayShowsEachCrewMembersIcon(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
