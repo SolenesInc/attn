@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Harness contract test still expects OpenCode terminals without AutoApproveUnreviewed",
+  "at": "2026-12-16T15:31:17.929Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/harness_conformance_wire_test.go",
+    "line": 76
+  },
+  "culprit": "a9cda46ce5b2089e42876cfd780507b81151a6c5"
+}
