@@ -1,0 +1,1 @@
+Script tiles can take real typing: `ui.keys` gains `onText`, which hears typed text no listed key takes, dead-key accents, Option characters, the emoji picker and pastes, so a scripted reply box accepts é, ä and a pasted line.
