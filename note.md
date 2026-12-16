@@ -1,0 +1,1 @@
+Script tiles now turn macOS's input method on while the keyboard is inside a tile that listens for text (`ui.keys` with `onText`), so dead keys on layouts like US International compose: `'` then `e` reaches the tile as `é`. Escape turns it off again.
