@@ -18,12 +18,14 @@ defaults.
 - `artifact-comments`: pick elements in an artifact and type comments in attn's own box to send as one batch to the named receiver (owner seed's tender or publishing session).
 - `artifact-answer`: let an artifact opened from an ask propose an answer to an ask question in the Mac app or on a phone without overwriting the user's own entry.
 - `artifact-seen`: record each ask artifact the user opened in the Mac app or on a phone, and the last version viewed, in the submitted answer.
+- `artifact-tile`: open an artifact in a desktop tile beside the terminal, document or seed whose link was clicked, with the version strip and comments of the Asks panel tab; it pops out and comes back after a relaunch.
 
 ## How to get to it
 
 ### People
 
 - Opening from an ask: pressing an `attn://artifact/<id>` link in an ask opens an artifact tab in the Mac app's Asks panel (`native/crates/attn-app/src/artifact/mod.rs`), opens the artifact's page (`http://attn.<id>.localhost:<daemon port>/`) in the default browser on Linux or on ⌘-click in the Mac app (`internal/daemon/artifact_page.go`), or opens it full screen on a paired phone (`mobile/app/src/ArtifactScreen.ts`). With `artifacts_enabled` off, the app directs you to Settings → Agents and models → Session defaults.
+- Opening in a tile: ⌘-click on an `attn://artifact/<id>` link in a desktop terminal, or a click on one in a markdown, review or seed tile, docks the artifact tile to its right, one tile per artifact on a desktop; a link in an ask's own terminal opens the Asks panel tab instead, and without a web engine (Linux) the tile offers "Open in browser" (`native/crates/attn-app/src/artifact/tile.rs`, `internal/daemon/desktop_tiles.go`).
 - Direct browser view: `http://<id>.localhost:<daemon port>/` on the home or an outpost serves the artifact alone (`internal/daemon/artifacts.go`).
 - Commenting: in the Mac app, the tab's bar names who receives comments ("Comments go to `<name>`", or disables Comment beside "Nobody receives comments: `<why>`"), and its Comment button or ⌥⌘/ toggles comment mode (Enter or Add gathers a comment, Shift-Enter adds a line, Escape leaves; `native/crates/attn-app/src/artifact/bar.rs`, `artifact/comments.rs`); on the browser page, Comment stays visible only while someone receives comments, with Add/Enter, Shift-Enter, Cancel, Escape, and Send (`internal/daemon/artifact_page/`); on a paired phone, tap Comment on the artifact screen (`internal/daemon/home_gateway_artifacts.go`).
 - Their own shell: `attn artifact` verbs below; `artifacts_enabled` in Settings → Agents and models → Session defaults ([settings.md](settings.md)).
@@ -51,6 +53,6 @@ Preconditions: a named instance (`make install INSTANCE=<name>`) and an agent se
 
 ## Tests
 
-- Wire: `internal/daemon/artifacts_wire_test.go`, `internal/daemon/home_gateway_artifacts_wire_test.go`, `internal/daemon/artifact_comments_wire_test.go`, `internal/daemon/ask_artifact_answers_wire_test.go`, `internal/daemon/artifact_browser_wire_test.go`, `native/crates/attn-app/tests/wire/artifacts.rs`.
+- Wire: `internal/daemon/artifacts_wire_test.go`, `internal/daemon/home_gateway_artifacts_wire_test.go`, `internal/daemon/artifact_comments_wire_test.go`, `internal/daemon/ask_artifact_answers_wire_test.go`, `internal/daemon/artifact_browser_wire_test.go`, `internal/daemon/artifact_tile_wire_test.go`, `native/crates/attn-app/tests/wire/artifacts.rs`, `native/crates/attn-app/tests/wire/artifact_tile.rs`.
 - Stack: `internal/daemon/artifacts_outpost_stack_test.go`.
 - Kernel: `internal/artifactsnap/artifactsnap_test.go`, `mobile/app/src/Artifacts.play.test.ts`, `mobile/app/src/artifactPage.test.ts`.
