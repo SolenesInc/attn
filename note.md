@@ -1,0 +1,3 @@
+The routed launcher (⌘N with `repository_resolver_enabled`) now names a repository's row after the clone that Enter opens: the default clone, or else the most used one. It used to take the name of the clone used most recently. A second clone that automations use all the time (`attn-automations` beside `attn`) kept renaming the attn row, so attn looked gone from the launcher. `repositories_read` now gives each place an `opens` path, worked out by the same rule a start uses to place itself.
+
+![The attn row keeps its name after a start in attn-automations](https://land-feed.caketroll.cloud/m/SolenesInc/attn/32fc3c35c251cbc581b4d5e13b1246ca6e41290dec37e6b68d4589436dd785dc.png)
