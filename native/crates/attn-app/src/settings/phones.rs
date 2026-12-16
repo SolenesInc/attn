@@ -489,6 +489,11 @@ fn profile_block(
             .build(t),
         );
     }
+    if profile.id == state.facts.profiles.selected {
+        for row in super::phone_rules::rows(state, &profile.id, t) {
+            section = section.push(row);
+        }
+    }
     if let Some(code) = code {
         section = section.push(pairing_code(state, code, profile, t));
         if code.old_phone_app == Some(true) {

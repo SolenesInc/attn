@@ -412,3 +412,37 @@ fn changes_pairing_push_default_and_toggles_pause_with_timed_expiry_and_refusal(
     );
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn choosing_which_agents_notify_saves_the_profiles_roles_and_asks() {
+    let (daemon, settings) = accepting(&[("phone_access_enabled", "true")]);
+    daemon.on("phones_get", |_| message(phones(vec![], vec![])));
+    let mut world = World::start(daemon);
+    on_phones(&mut world);
+    let builder = "settings.switch.phone_push.roles.builder";
+    let asks = "settings.switch.phone_push.asks_always";
+    assert!(!shows(&world, builder));
+    assert!(world.screen().get(Target::key(asks)).is("checked"));
+
+    click(&mut world, "settings.choice.phone_push.roles.roles");
+    assert_eq!(
+        settings.lock().unwrap()["phone_push.roles"],
+        "crew,orchestrator,builder,pathfinder,prototyper,other"
+    );
+    assert!(world.screen().get(Target::key(builder)).is("checked"));
+
+    click(&mut world, builder);
+    assert_eq!(
+        settings.lock().unwrap()["phone_push.roles"],
+        "crew,orchestrator,pathfinder,prototyper,other"
+    );
+    assert!(!world.screen().get(Target::key(builder)).is("checked"));
+
+    click(&mut world, asks);
+    assert_eq!(settings.lock().unwrap()["phone_push.asks_always"], "off");
+
+    click(&mut world, "settings.choice.phone_push.roles.none");
+    assert_eq!(settings.lock().unwrap()["phone_push.roles"], "none");
+    assert!(!shows(&world, builder));
+    rest(&mut world);
+}
