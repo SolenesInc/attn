@@ -157,12 +157,18 @@ wrap_app! {
                 return;
             };
             for (name, value) in &self.switches {
-                let name = CefString::from(name.as_str());
-                match value {
-                    Some(value) => command_line
-                        .append_switch_with_value(Some(&name), Some(&CefString::from(value.as_str()))),
-                    None => command_line.append_switch(Some(&name)),
-                }
+                let key = CefString::from(name.as_str());
+                let Some(value) = value else {
+                    command_line.append_switch(Some(&key));
+                    continue;
+                };
+                let held = CefString::from(&command_line.switch_value(Some(&key))).to_string();
+                let merged = if name.ends_with("-features") && !held.is_empty() {
+                    format!("{held},{value}")
+                } else {
+                    value.clone()
+                };
+                command_line.append_switch_with_value(Some(&key), Some(&CefString::from(merged.as_str())));
             }
         }
 
