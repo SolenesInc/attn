@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A Claude chat whose settings omit the \"default\" model offers no efforts for any other Claude model",
+  "at": "2026-12-16T22:11:49.799Z",
+  "detail": "Commit 2383bb062 (seed s-w2xhhp), reported by review-main pass 88 reviewer s-8s5bk7 (Y4), attn side reproduced with a throwaway wire test and confirmed by a fresh subagent; the adapter side was read from its npm source, not run. P1 at its low end; behind chat_agents_enabled.\n\ninternal/harness/internal/acp/model.go:364-372 and :447: Claude's \"default\" row with no stated efforts is read as \"has none\".\nTrigger: a Claude chat user whose settings' availableModels omits the model \"default\" runs. claude-agent-acp 0.115.1 then states no reasoningEfforts on that row, while thought_level still offers levels.\nWhy it matters: with no model setting, the probe starts on \"default\", the D4 check fails and every other Claude model offers no efforts in the picker. With a model setting, the \"default\" row is listed as effort unsupported. Before this commit those models offered effort choices.\nFix needs: treat a stand-in row without AIR meta as not stated, not none; when it is the starting model and other rows state efforts, keep thought_level for it and the stated efforts for the rest; keep today's fallback when no row states any. Add a wire test case with StateClaudeEfforts omitting that row (default supported, haiku stated), and correct the matching sentence in docs/internal/harnesses/claude.md.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/harness/internal/acp/model.go",
+    "line": 364
+  },
+  "culprit": "2383bb062a67e8cc7c4e51bb6680b3db8025f6d0"
+}
