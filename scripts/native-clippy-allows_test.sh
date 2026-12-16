@@ -32,6 +32,15 @@ if run; then fail "unlisted multiline allow was accepted"; fi
 grep -qF 'native/crates/demo/src/multiline.rs carries allow(clippy::disallowed_methods)' "$work/out" || fail "missing multiline allow message"
 rm "$work/native/crates/demo/src/multiline.rs"
 
+for attribute in \
+  '#[cfg_attr(target_os = "macos", allow(clippy::disallowed_methods))]' \
+  '#![cfg_attr(test, allow(clippy::disallowed_methods))]'; do
+  printf '%s\nfn sneak() {}\n' "$attribute" >"$work/native/crates/demo/src/conditional.rs"
+  if run; then fail "unlisted conditional allow was accepted: $attribute"; fi
+  grep -qF 'native/crates/demo/src/conditional.rs carries allow(clippy::disallowed_methods)' "$work/out" || fail "missing conditional allow message: $attribute"
+  rm "$work/native/crates/demo/src/conditional.rs"
+done
+
 printf 'fn ok() {}\n' >"$work/native/crates/demo/src/ok.rs"
 if run; then fail "stale allowlist row was accepted"; fi
 grep -qF 'no longer carries allow(clippy::disallowed_methods)' "$work/out" || fail "missing stale allowlist message"

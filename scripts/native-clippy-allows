@@ -23,8 +23,7 @@ with open(list_path, "r", encoding="utf-8") as fh:
         allowed.append(line.split("\t", 1)[0])
 allowed_set = set(allowed)
 
-# Matches single-line or multi-line #[allow(...clippy::disallowed_methods...)] and #![allow(...)].
-allow_re = re.compile(r"#!?\[\s*allow\s*\([^]]*clippy::disallowed_methods[^]]*\)\s*\]", re.S)
+allow_re = re.compile(r"\ballow\s*\([^]]*clippy::disallowed_methods", re.S)
 
 found = set()
 for cur, dirs, files in os.walk(crates_dir):
