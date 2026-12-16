@@ -568,3 +568,60 @@ func TestADeleteThatStoppedAfterTheCheckoutLeftItsPathFinishesWhenRetried(t *tes
 		t.Errorf("resumed in %s, want %s", resumed.Cwd, saved.cwd)
 	}
 }
+
+func TestARecoverableSessionWhoseWorktreeWasRemovedIsRevivedInsideItsWorktreeBroughtBack(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	repo := reopenRepoWithOrigin(t)
+	worktree, cwd := nestedWorktree(t, repo, "feat/revived")
+	tip := strings.TrimSpace(runGit(t, repo, "rev-parse", "refs/heads/feat/revived"))
+	w.SetCodexFolderTrust(cwd, "trusted")
+	session := w.Spawn(app, fakeagent.Codex, cwd)
+	first := w.Launched(session)
+	app = attachReviveMakeRecoverable(t, w, app, session, first, false)
+	removeOutsideAttn(t, worktree)
+
+	revived := attachRevive(app, session, 80, 24)
+	if !revived.Success || !protocol.Deref(revived.Revived) {
+		t.Fatalf("reviving a session whose worktree was removed answered %+v (%s), want it revived", revived, protocol.Deref(revived.Error))
+	}
+	relaunched := w.Launched(session)
+	if relaunched.Cwd != cwd || !relaunched.Resumed || relaunched.ConversationID != first.ConversationID {
+		t.Fatalf("revived in %s resuming %v %s, want %s resuming %s", relaunched.Cwd, relaunched.Resumed, relaunched.ConversationID, cwd, first.ConversationID)
+	}
+	if head := strings.TrimSpace(runGit(t, cwd, "rev-parse", "HEAD")); head != tip {
+		t.Errorf("the worktree came back at %s, want %s", head, tip)
+	}
+}
+
+func TestANewWorktreeCannotTakeTheBranchOrPathOfSavedWork(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	repo := reopenRepoWithOrigin(t)
+	saved := savedNestedSession(t, w.World, app, cli, repo, "feat/held")
+	created := func(name string, msg any) {
+		t.Helper()
+		result := testworld.Request(app, msg, protocol.EventCreateWorktreeResult, func(protocol.CreateWorktreeResultMessage) bool { return true })
+		if result.Success || !strings.Contains(protocol.Deref(result.Error), "saved work") {
+			t.Errorf("%s answered %+v (%s), want it refused for the saved work", name, result, protocol.Deref(result.Error))
+		}
+		if _, err := os.Stat(saved.worktree); !os.IsNotExist(err) {
+			t.Errorf("%s put something at %s: %v", name, saved.worktree, err)
+		}
+	}
+	created("a worktree of the saved branch", protocol.CreateWorktreeFromBranchMessage{
+		Cmd: protocol.CmdCreateWorktreeFromBranch, MainRepo: repo, Branch: "feat/held",
+	})
+	created("a new branch at the saved path", protocol.CreateWorktreeMessage{
+		Cmd: protocol.CmdCreateWorktree, MainRepo: repo, Branch: "feat/squatter", Path: protocol.Ptr(saved.worktree), StartingFrom: protocol.Ptr("main"),
+	})
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 1 {
+		t.Fatalf("saved checkout refs after the refused creates = %v, want the one saved", refs)
+	}
+	if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)}); err != nil {
+		t.Fatalf("reopen after the refused creates: %v", err)
+	}
+	if resumed := w.Launched(saved.session); resumed.Cwd != saved.cwd {
+		t.Errorf("resumed in %s, want %s", resumed.Cwd, saved.cwd)
+	}
+}

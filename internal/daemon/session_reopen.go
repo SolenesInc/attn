@@ -595,6 +595,24 @@ func (d *Daemon) returnToWorktree(ctx context.Context, back worktreeReturn) (pro
 	})
 }
 
+// admitRecordedStart admits a start in the directory recorded with the session. When a local
+// session's directory is gone, its worktree comes back first; a present directory costs one stat and
+// no Git work. An outpost session's directory is left to the spawn on its machine.
+func (d *Daemon) admitRecordedStart(ctx context.Context, session *protocol.Session, directory string) (checkout.Admission, error) {
+	if d.machineOnWire(session.Host).IsLocal() && checkout.Local(directory).Missing() {
+		entry := d.store.SessionLedgerEntry(session.ID)
+		if entry == nil {
+			return checkout.Admission{}, fmt.Errorf("session %s is not in the ledger", session.ID)
+		}
+		returned, err := d.returnToWorktree(ctx, d.executionReturn(d.reopenExecutionFromLedger(entry), d.store.GetResumeSessionID(session.ID)))
+		if err != nil {
+			return checkout.Admission{}, fmt.Errorf("its directory %s is gone: %w", directory, err)
+		}
+		directory = returned.Cwd
+	}
+	return checkout.AdmitRecorded(string(session.ID), d.admissionMachine(session.Host), directory)
+}
+
 func (d *Daemon) worktreeReturns() *sharedCalls[protocol.SessionID, protocol.ReopenWorktreeResult] {
 	d.reopenGitMu.Lock()
 	defer d.reopenGitMu.Unlock()

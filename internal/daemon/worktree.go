@@ -108,6 +108,12 @@ func (d *Daemon) resolveWorktreeRepository(ctx context.Context, repo string) (st
 // makeWorktree makes the worktree through the first worktree.create provider that handles it, or
 // else git, and registers it.
 func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest) (string, string, error) {
+	if held, err := d.store.SavedCheckoutsFor(r.mainRepo, r.path(), r.localBranch()); err != nil {
+		return "", "", err
+	} else if len(held) > 0 {
+		return "", "", fmt.Errorf("attn holds saved work of %s on branch %s; reopen the session that used it to put it back, rather than starting a new worktree over it",
+			held[0].Path, held[0].Branch)
+	}
 	path, branch, handled, err := d.dispatchWorktreeCreateProvider(ctx, r.mainRepo, r.localBranch(), r.from(), r.requestedPath, r.recovering)
 	if err != nil {
 		return "", "", err

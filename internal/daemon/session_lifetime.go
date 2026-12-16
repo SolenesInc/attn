@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/profiles"
@@ -183,7 +182,7 @@ func (d *Daemon) spawnShowing(sessionID protocol.SessionID, cols, rows int) (*pr
 	if session == nil || !ok || conversation == "" {
 		return nil, internalSpawnPolicy{}, fmt.Errorf("session %s holds no linked conversation to show", sessionID)
 	}
-	start, err := checkout.AdmitRecorded(string(session.ID), d.admissionMachine(session.Host), session.Directory)
+	start, err := d.admitRecordedStart(context.Background(), session, session.Directory)
 	if err != nil {
 		return nil, internalSpawnPolicy{}, err
 	}

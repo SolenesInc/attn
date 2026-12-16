@@ -65,10 +65,7 @@ var localFSSinks = []sinkSpec{
 var allowed = map[string]string{
 	"internal/daemon/session_transcript.go (*Daemon).openInspectableTranscript":   "checks that the session is local or copied from the home before opening the session's transcript path",
 	"internal/daemon/daemon.go New":                                               "stats recent files the file browser lists",
-	"internal/daemon/ws_pty.go (*Daemon).reviveSession":                           "revives in the session's recorded directory; the machine checks it with checkout.WithReady",
-	"internal/daemon/reload.go (*Daemon).reloadLiveOrPlanResume":                  "reloads in the session's recorded directory; the machine checks it with checkout.WithReady",
-	"internal/daemon/session_lifetime.go (*Daemon).spawnShowing":                  "shows the session in its recorded directory; the machine checks it with checkout.WithReady",
-	"internal/daemon/delegate.go (*Daemon).delegateOperationProtected":            "recovers a delegated runtime in its recorded directory; the machine checks it with checkout.WithReady",
+	"internal/daemon/session_reopen.go (*Daemon).admitRecordedStart":              "revives, reloads, shows or recovers in the session's recorded directory after putting a missing local worktree back; the machine checks it with checkout.WithReady",
 	"internal/daemon/crew_handoff.go (*Daemon).crewSwitchHarness":                 "starts the successor in the crew member's directory; the machine checks it with checkout.WithReady",
 	"internal/daemon/terminal_machine.go (*Daemon).startOnMachine":                "a chat's harness owns its directory, and one with a live agent or a parked chat never uses it",
 	"internal/daemon/reload.go (*Daemon).buildReloadSpawnOptionsFromLaunchParams": "describes the reload the home sends; the machine starts it inside checkout.WithReady",
