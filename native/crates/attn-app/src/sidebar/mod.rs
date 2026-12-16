@@ -1332,7 +1332,7 @@ fn member_state(agent: &AgentRow) -> Option<MemberState> {
 }
 
 /// The mark leading an agent's row: `own`, a crew member's own icon, in place of the harness
-/// logo or the state dot when it has one.
+/// logo or the state dot when it has one, except the struck dot of an unreachable machine.
 pub(crate) fn lead(
     state: &State,
     row_key: &str,
@@ -1351,7 +1351,7 @@ pub(crate) fn lead(
             .center()
             .child(blocks::state_mark(face, member_state(agent), ground, t))
     };
-    if let Some(own) = own {
+    if let Some(own) = own.filter(|_| logos || !agent.offline) {
         return marked(own.into());
     }
     if logos && agent.state == AgentState::Launching && !agent.offline {
