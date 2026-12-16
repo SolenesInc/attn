@@ -103,7 +103,7 @@ func (d *Daemon) sendGardenChanges(client *wsClient, window gardenWindow) {
 func (d *Daemon) sendGardenUnchanged(client *wsClient) {
 	client.gardenMu.Lock()
 	defer client.gardenMu.Unlock()
-	if client.gardenHeld != nil {
+	if client.gardenHeld != nil && client.gardenHeld.profileID == client.selectedProfile() {
 		d.sendToClient(client, client.gardenHeld.unchanged())
 	}
 }

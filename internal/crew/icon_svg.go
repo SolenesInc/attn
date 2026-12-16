@@ -31,6 +31,8 @@ const currentColorOnAnyTheme = "#808080"
 
 var svgShapes = []string{"path", "circle", "ellipse", "rect", "line", "polyline", "polygon"}
 
+var svgNonRenderingContainers = []string{"defs", "clipPath", "mask", "symbol"}
+
 var svgElements = slices.Concat(svgShapes, []string{
 	"svg", "g", "defs", "symbol", "use", "title", "desc",
 	"linearGradient", "radialGradient", "stop", "clipPath", "mask",
@@ -80,7 +82,10 @@ func sanitizeSVG(raw string) (string, error) {
 	decoder := xml.NewDecoder(strings.NewReader(raw))
 	decoder.Strict = true
 	var out strings.Builder
-	depth, skipping, seenRoot, keepsShape := 0, 0, false, false
+	depth, skipping, nonRendering, seenRoot, keepsShape := 0, 0, 0, false, false
+	drawableIDs := map[string]bool{}
+	idUses := map[string][]string{}
+	var renderedUses []string
 	var open []openSVGElement
 	var gradients strings.Builder
 	body, inGradient, rootTagEnd := &out, 0, 0
@@ -112,9 +117,32 @@ func sanitizeSVG(raw string) (string, error) {
 				skipping = 1
 				continue
 			}
-			keepsShape = keepsShape || slices.Contains(svgShapes, t.Name.Local)
+			isNonRendering := slices.Contains(svgNonRenderingContainers, t.Name.Local)
+			if isNonRendering {
+				nonRendering++
+			}
+			isShape := slices.Contains(svgShapes, t.Name.Local)
+			if isShape && nonRendering == 0 && inGradient == 0 {
+				keepsShape = true
+			}
 			attrs := keptAttributes(t.Attr)
-			element := openSVGElement{keepText: t.Name.Local == "title" || t.Name.Local == "desc", color: currentColorOnAnyTheme}
+			element := openSVGElement{
+				name:         t.Name.Local,
+				id:           valueOf(attrs, "id"),
+				keepText:     t.Name.Local == "title" || t.Name.Local == "desc",
+				color:        currentColorOnAnyTheme,
+				nonRendering: isNonRendering,
+				hasShape:     isShape,
+			}
+			if t.Name.Local == "use" {
+				if target, ok := strings.CutPrefix(valueOf(attrs, "href"), "#"); ok && target != "" {
+					if nonRendering == 0 && inGradient == 0 {
+						renderedUses = append(renderedUses, target)
+					} else {
+						element.uses = append(element.uses, target)
+					}
+				}
+			}
 			if len(open) > 0 {
 				element.color = open[len(open)-1].color
 			}
@@ -153,7 +181,27 @@ func sanitizeSVG(raw string) (string, error) {
 				continue
 			}
 			body.WriteString("</" + t.Name.Local + ">")
+			closed := open[len(open)-1]
 			open = open[:len(open)-1]
+			if closed.nonRendering {
+				nonRendering--
+			}
+			if closed.id != "" && isRenderableUseTarget(closed.name) {
+				if closed.hasShape {
+					drawableIDs[closed.id] = true
+				}
+				if len(closed.uses) > 0 {
+					idUses[closed.id] = append(idUses[closed.id], closed.uses...)
+				}
+			}
+			if !closed.nonRendering && len(open) > 0 && isRenderableUseTarget(open[len(open)-1].name) {
+				if closed.hasShape {
+					open[len(open)-1].hasShape = true
+				}
+				if len(closed.uses) > 0 {
+					open[len(open)-1].uses = append(open[len(open)-1].uses, closed.uses...)
+				}
+			}
 			if inGradient > 0 {
 				inGradient--
 				if inGradient == 0 {
@@ -169,7 +217,7 @@ func sanitizeSVG(raw string) (string, error) {
 	if !seenRoot {
 		return "", errors.New("it holds no <svg> element")
 	}
-	if !keepsShape {
+	if !keepsShape && !useDrawsShape(renderedUses, drawableIDs, idUses) {
 		return "", errors.New("nothing in it draws: attn keeps shapes and paths only, so convert <text> to paths")
 	}
 	sanitized := out.String()
@@ -177,8 +225,35 @@ func sanitizeSVG(raw string) (string, error) {
 }
 
 type openSVGElement struct {
-	keepText bool
-	color    string
+	name         string
+	id           string
+	keepText     bool
+	color        string
+	nonRendering bool
+	hasShape     bool
+	uses         []string
+}
+
+func isRenderableUseTarget(name string) bool {
+	return name == "g" || name == "symbol" || name == "svg" || name == "use" || slices.Contains(svgShapes, name)
+}
+
+func useDrawsShape(targets []string, drawableIDs map[string]bool, idUses map[string][]string) bool {
+	visited := map[string]bool{}
+	queue := slices.Clone(targets)
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		if visited[id] {
+			continue
+		}
+		visited[id] = true
+		if drawableIDs[id] {
+			return true
+		}
+		queue = append(queue, idUses[id]...)
+	}
+	return false
 }
 
 func valueOf(attrs []xml.Attr, name string) string {
@@ -224,12 +299,20 @@ func keptAttributes(attrs []xml.Attr) []xml.Attr {
 	return kept
 }
 
+func hasURLPrefix(value string) bool {
+	return len(value) >= 4 && strings.EqualFold(value[:4], "url(")
+}
+
 func rendererReads(property, value string) bool {
 	if value == "" {
 		return false
 	}
-	if !slices.Contains(svgPaintProperties, property) || strings.EqualFold(value, "currentColor") || strings.HasPrefix(value, "url(") {
+	if !slices.Contains(svgPaintProperties, property) || strings.EqualFold(value, "currentColor") {
 		return true
+	}
+	if hasURLPrefix(value) {
+		_, ok := localURL(value, property == "fill" || property == "stroke")
+		return ok
 	}
 	if strings.EqualFold(value, "transparent") {
 		return property == "fill" || property == "stroke"
@@ -252,8 +335,8 @@ func keptAttribute(attr xml.Attr) (string, bool) {
 	if name.Local == "d" {
 		return spaceArcFlagsForOksvg(value), true
 	}
-	if strings.Contains(strings.ToLower(value), "url(") && !localURL(value) {
-		return "", false
+	if strings.Contains(strings.ToLower(value), "url(") {
+		return localURL(value, name.Local == "fill" || name.Local == "stroke")
 	}
 	if (name.Local == "fill" || name.Local == "stroke") && strings.EqualFold(value, "transparent") {
 		return "none", true
@@ -304,16 +387,41 @@ func cutArc(path string) (arc []string, after string, ok bool) {
 	return arc, path, true
 }
 
-func localURL(value string) bool {
-	inner, ok := strings.CutPrefix(value, "url(")
-	if !ok {
-		return false
+func localURL(value string, allowFallback bool) (string, bool) {
+	if !hasURLPrefix(value) {
+		return "", false
 	}
-	inner, ok = strings.CutSuffix(inner, ")")
-	id, local := strings.CutPrefix(strings.TrimSpace(inner), "#")
-	return ok && local && id != "" && !strings.ContainsFunc(id, func(r rune) bool {
+	closeIdx := strings.IndexByte(value[4:], ')')
+	if closeIdx < 0 {
+		return "", false
+	}
+	inner := strings.TrimSpace(value[4 : 4+closeIdx])
+	if len(inner) >= 2 && ((inner[0] == '\'' && inner[len(inner)-1] == '\'') || (inner[0] == '"' && inner[len(inner)-1] == '"')) {
+		inner = inner[1 : len(inner)-1]
+	}
+	id, local := strings.CutPrefix(inner, "#")
+	if !local || id == "" || strings.ContainsFunc(id, func(r rune) bool {
 		return !(r == '-' || r == '_' || r == '.' || r == ':' || unicode.IsLetter(r) || unicode.IsDigit(r))
-	})
+	}) {
+		return "", false
+	}
+	normalized := "url(#" + id + ")"
+	fallback := strings.TrimSpace(value[4+closeIdx+1:])
+	if fallback == "" {
+		return normalized, true
+	}
+	if !allowFallback {
+		return "", false
+	}
+	switch {
+	case strings.EqualFold(fallback, "none"), strings.EqualFold(fallback, "currentColor"), strings.EqualFold(fallback, "transparent"):
+		return normalized, true
+	default:
+		if _, err := oksvg.ParseSVGColor(strings.ToLower(fallback)); err != nil {
+			return "", false
+		}
+		return normalized, true
+	}
 }
 
 func rasterizeSVG(svg string) (encodedPNG []byte, err error) {

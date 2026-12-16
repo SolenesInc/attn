@@ -74,7 +74,11 @@ func linkedTarget(path string) (string, bool) {
 		return resolved, true
 	}
 	if !filepath.IsAbs(target) {
-		target = filepath.Join(filepath.Dir(path), target)
+		dir := filepath.Dir(path)
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = real
+		}
+		target = filepath.Join(dir, target)
 	}
 	return filepath.Clean(target), true
 }
@@ -112,7 +116,7 @@ func (b *folderBackend) arm() {
 }
 
 func (b *folderBackend) failed(err error) {
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) && b.report != nil {
 		b.report(err)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/notebook"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -30,6 +31,8 @@ type viewFollows struct {
 	mu       sync.Mutex
 	watchers map[string]*notebook.Watcher
 	refused  map[keptViewKey]string
+	running  map[string]chan struct{}
+	dirty    map[string]bool
 }
 
 // startViewFollows watches the folders kept views follow, and saves what
@@ -53,44 +56,67 @@ func (d *Daemon) startViewFollows() {
 }
 
 func (d *Daemon) watchFollowedFolder(folder string) {
+	follows := &d.viewFollows
+	follows.mu.Lock()
+	defer follows.mu.Unlock()
 	select {
 	case <-d.life.Done():
 		return
 	default:
 	}
-	follows := &d.viewFollows
-	follows.mu.Lock()
-	defer follows.mu.Unlock()
 	if follows.watchers[folder] != nil {
+		return
+	}
+	followed, err := d.store.FollowedViews()
+	if err != nil {
+		d.logf("followed views: %v", err)
+		return
+	}
+	if !slices.ContainsFunc(followed, func(v store.KeptView) bool { return v.Follows == folder }) {
 		return
 	}
 	if follows.watchers == nil {
 		follows.watchers = map[string]*notebook.Watcher{}
 	}
 	follows.watchers[folder] = d.folderWatch(d.clock, folder,
-		func([]string) { d.followedFolderChanged(folder) },
+		func([]string) { d.scheduleFollowedFolderChange(folder) },
 		func(err error) { d.logf("follow %s: %v", folder, err) })
 }
 
-func (d *Daemon) rewatchFollowedFolder(folder string) {
+func (d *Daemon) rewatchFollowedFolder(ctx context.Context, folder string) error {
 	follows := &d.viewFollows
 	follows.mu.Lock()
 	w := follows.watchers[folder]
 	delete(follows.watchers, folder)
 	follows.mu.Unlock()
 	_ = w.Close()
-	d.watchFollowedFolder(folder)
+	defer d.watchFollowedFolder(folder)
+	for {
+		follows.mu.Lock()
+		done := follows.running[folder]
+		follows.mu.Unlock()
+		if done == nil {
+			break
+		}
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
 }
 
 // unwatchUnfollowedFolders stops watching each folder no kept view follows.
 func (d *Daemon) unwatchUnfollowedFolders() {
+	follows := &d.viewFollows
+	follows.mu.Lock()
 	followed, err := d.store.FollowedViews()
 	if err != nil {
+		follows.mu.Unlock()
 		d.logf("followed views: %v", err)
 		return
 	}
-	follows := &d.viewFollows
-	follows.mu.Lock()
 	var stale []*notebook.Watcher
 	for folder, w := range follows.watchers {
 		if !slices.ContainsFunc(followed, func(v store.KeptView) bool { return v.Follows == folder }) {
@@ -112,6 +138,61 @@ func (d *Daemon) stopViewFollows() {
 	follows.mu.Unlock()
 	for _, w := range watchers {
 		_ = w.Close()
+	}
+}
+
+func (d *Daemon) scheduleFollowedFolderChange(folder string) {
+	follows := &d.viewFollows
+	follows.mu.Lock()
+	if follows.running[folder] != nil {
+		if follows.dirty == nil {
+			follows.dirty = map[string]bool{}
+		}
+		follows.dirty[folder] = true
+		follows.mu.Unlock()
+		return
+	}
+	if follows.running == nil {
+		follows.running = map[string]chan struct{}{}
+	}
+	done := make(chan struct{})
+	follows.running[folder] = done
+	follows.mu.Unlock()
+
+	finish := func() {
+		follows.mu.Lock()
+		if follows.running[folder] == done {
+			delete(follows.running, folder)
+		}
+		delete(follows.dirty, folder)
+		follows.mu.Unlock()
+		close(done)
+	}
+	if !d.life.Go("followedFolderChanged", func() {
+		finished := false
+		defer func() {
+			if !finished {
+				finish()
+			}
+		}()
+		for {
+			d.followedFolderChanged(folder)
+			follows.mu.Lock()
+			if !follows.dirty[folder] || d.life.Context().Err() != nil {
+				if follows.running[folder] == done {
+					delete(follows.running, folder)
+				}
+				delete(follows.dirty, folder)
+				finished = true
+				follows.mu.Unlock()
+				close(done)
+				return
+			}
+			delete(follows.dirty, folder)
+			follows.mu.Unlock()
+		}
+	}) {
+		finish()
 	}
 }
 
@@ -139,10 +220,18 @@ func (d *Daemon) reloadFollowedLogged(ctx context.Context, view store.KeptView) 
 // and whether this saved it. A folder with problems is refused, and the
 // view's tiles show why beside its last good version.
 func (d *Daemon) reloadFollowed(ctx context.Context, view store.KeptView) (int, bool, error) {
+	defer pausepoint.At(pausepoint.ViewFollowReloadDone)
 	key := keptViewKey{profileID: view.ProfileID, name: view.Name}
-	d.watchFollowedFolder(view.Follows)
 	files, err := d.followedFiles(ctx, view.Follows)
-	d.noteFollowRefusal(key, err)
+	pausepoint.At(pausepoint.ViewFollowRead)
+	now, stillFollowing, checkErr := d.noteFollowRefusalIfFollowing(key, view.Follows, err)
+	if checkErr != nil {
+		return view.Version, false, checkErr
+	}
+	if !stillFollowing {
+		return view.Version, false, nil
+	}
+	view = now
 	if err != nil {
 		return view.Version, false, refusedView(err)
 	}
@@ -155,13 +244,20 @@ func (d *Daemon) reloadFollowed(ctx context.Context, view store.KeptView) (int, 
 			return view.Version, false, nil
 		}
 		saved := store.ViewVersion{Note: "from " + view.Follows, SavedAt: time.Now()}
-		version, err := d.store.SaveViewVersion(view.ProfileID, view.Name, view.Version, viewMachine(files, view.MachineID, d.machineFor("").ID()), saved, files)
+		version, err := d.store.SaveFollowedViewVersion(view.ProfileID, view.Name, view.Version, view.Follows, viewMachine(files, view.MachineID, d.machineFor("").ID()), saved, files)
 		if errors.Is(err, store.ErrStaleView) {
-			now, kept, err := d.store.KeptView(view.ProfileID, view.Name)
-			if err != nil || !kept || now.Follows != view.Follows {
-				return view.Version, false, err
+			files, err = d.followedFiles(ctx, view.Follows)
+			now, stillFollowing, checkErr := d.noteFollowRefusalIfFollowing(key, view.Follows, err)
+			if checkErr != nil {
+				return view.Version, false, checkErr
+			}
+			if !stillFollowing {
+				return view.Version, false, nil
 			}
 			view = now
+			if err != nil {
+				return view.Version, false, refusedView(err)
+			}
 			continue
 		}
 		if err != nil {
@@ -177,7 +273,18 @@ func (d *Daemon) reloadFollowed(ctx context.Context, view store.KeptView) (int, 
 // followedFiles is the next version the folder's files make, or the
 // refusal that says what to fix.
 func (d *Daemon) followedFiles(ctx context.Context, folder string) (views.Files, error) {
-	read, err := d.readViewFolder(ctx, protocol.ViewFolderReadMessage{Cmd: protocol.CmdViewFolderRead, Path: folder})
+	info, err := os.Stat(folder)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, command.Refuse(command.CodeHasProblems, "%s is not a folder", folder)
+	}
+	viewFile := filepath.Join(folder, views.ViewFile)
+	if fileInfo, err := os.Stat(viewFile); err == nil && fileInfo.IsDir() {
+		return nil, command.Refuse(command.CodeHasProblems, "%s is a folder, not a file", viewFile)
+	}
+	read, err := d.readViewFolder(ctx, protocol.ViewFolderReadMessage{Cmd: protocol.CmdViewFolderRead, Path: viewFile})
 	if err != nil {
 		return nil, err
 	}
@@ -195,10 +302,7 @@ func sameViewFiles(a map[string][]byte, b views.Files) bool {
 	return maps.EqualFunc(a, b, bytes.Equal)
 }
 
-// noteFollowRefusal holds why the folder a view follows was refused, or
-// that it no longer is, and redraws the view's tiles when that changed.
-func (d *Daemon) noteFollowRefusal(key keptViewKey, err error) {
-	why := ""
+func followRefusalReason(err error) string {
 	var refused *views.Refusal
 	switch {
 	case errors.As(err, &refused) && len(refused.Problems) > 0:
@@ -206,15 +310,18 @@ func (d *Daemon) noteFollowRefusal(key keptViewKey, err error) {
 		for _, problem := range refused.Problems {
 			lines = append(lines, fmt.Sprintf("line %d: %s %s", problem.Line, problem.Text, problem.Fix))
 		}
-		why = strings.Join(lines, "\n")
+		return strings.Join(lines, "\n")
 	case err != nil:
-		why = err.Error()
+		return err.Error()
+	default:
+		return ""
 	}
+}
+
+func (d *Daemon) setFollowRefusalLocked(key keptViewKey, why string) bool {
 	follows := &d.viewFollows
-	follows.mu.Lock()
 	if follows.refused[key] == why {
-		follows.mu.Unlock()
-		return
+		return false
 	}
 	if why == "" {
 		delete(follows.refused, key)
@@ -224,7 +331,10 @@ func (d *Daemon) noteFollowRefusal(key keptViewKey, err error) {
 		}
 		follows.refused[key] = why
 	}
-	follows.mu.Unlock()
+	return true
+}
+
+func (d *Daemon) bumpFollowRefusalTiles(key keptViewKey) {
 	delivery := &d.desktopTiles
 	delivery.mu.Lock()
 	for _, held := range delivery.documents {
@@ -236,10 +346,51 @@ func (d *Daemon) noteFollowRefusal(key keptViewKey, err error) {
 	d.nudgeDesktopTileContent()
 }
 
+func (d *Daemon) noteFollowRefusalIfFollowing(key keptViewKey, expectedFollows string, err error) (store.KeptView, bool, error) {
+	why := followRefusalReason(err)
+	follows := &d.viewFollows
+	follows.mu.Lock()
+	now, kept, checkErr := d.store.KeptView(key.profileID, key.name)
+	if checkErr != nil || !kept || now.Follows != expectedFollows {
+		follows.mu.Unlock()
+		return store.KeptView{}, false, checkErr
+	}
+	changed := d.setFollowRefusalLocked(key, why)
+	follows.mu.Unlock()
+	if changed {
+		d.bumpFollowRefusalTiles(key)
+	}
+	return now, true, nil
+}
+
+// noteFollowRefusal holds why the folder a view follows was refused, or
+// that it no longer is, and redraws the view's tiles when that changed.
+func (d *Daemon) noteFollowRefusal(key keptViewKey, err error) {
+	why := followRefusalReason(err)
+	follows := &d.viewFollows
+	follows.mu.Lock()
+	changed := d.setFollowRefusalLocked(key, why)
+	follows.mu.Unlock()
+	if changed {
+		d.bumpFollowRefusalTiles(key)
+	}
+}
+
 func (d *Daemon) forgetFollowRefusal(key keptViewKey) {
 	follows := &d.viewFollows
 	follows.mu.Lock()
 	delete(follows.refused, key)
+	follows.mu.Unlock()
+}
+
+func (d *Daemon) forgetProfileFollowRefusals(profileID string) {
+	follows := &d.viewFollows
+	follows.mu.Lock()
+	for key := range follows.refused {
+		if key.profileID == profileID {
+			delete(follows.refused, key)
+		}
+	}
 	follows.mu.Unlock()
 }
 
@@ -348,7 +499,9 @@ func (d *Daemon) runViewReload(ctx context.Context, c command.Caller, a command.
 	if view.Follows == "" {
 		return nil, command.Refuse(command.CodeNotFollowing, "%s follows no folder", view.Name)
 	}
-	d.rewatchFollowedFolder(view.Follows)
+	if err := d.rewatchFollowedFolder(ctx, view.Follows); err != nil {
+		return nil, err
+	}
 	version, saved, err := d.reloadFollowed(ctx, view)
 	if err != nil {
 		return nil, err
@@ -400,11 +553,16 @@ func (d *Daemon) runViewRename(ctx context.Context, c command.Caller, a command.
 	} else {
 		d.removeKeptViewFolder(ctx, view)
 	}
+	version := view.Version
 	if view.Follows != "" {
 		view.Name = a.Name
-		d.reloadFollowedLogged(ctx, view)
+		if reloaded, _, err := d.reloadFollowed(ctx, view); err != nil {
+			d.logf("kept view %s follows %s: %v", view.Name, view.Follows, err)
+		} else {
+			version = reloaded
+		}
 	}
-	return protocol.ViewRenameResult{View: a.Name, From: named.name, Version: view.Version}, nil
+	return protocol.ViewRenameResult{View: a.Name, From: named.name, Version: version}, nil
 }
 
 // viewStoreSets is the sets of the stores the kept view owns.

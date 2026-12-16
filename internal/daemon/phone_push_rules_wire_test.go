@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
 
@@ -113,6 +114,76 @@ func TestPhonePushRulesChooseWhichAgentsNotifyThePhone(t *testing.T) {
 	t.Run("an unknown role is refused", func(t *testing.T) {
 		if result := trySetSetting(app, "phone_push.roles", "builder,designer"); protocol.Deref(result.Success) {
 			t.Fatal("phone_push.roles accepted designer")
+		}
+	})
+
+	awaitPushPrefsError := func(t *testing.T, requestID string) string {
+		t.Helper()
+		for {
+			raw, err := sock.Next()
+			if err != nil {
+				t.Fatalf("waiting for push_prefs_set_result %s: %v", requestID, err)
+			}
+			var head struct {
+				Event     string `json:"event"`
+				RequestID string `json:"request_id"`
+			}
+			if err := json.Unmarshal(raw, &head); err != nil {
+				continue
+			}
+			if head.Event == "push_prefs_set_result" && head.RequestID == requestID {
+				var result homegateway.HomeGatewayPushPrefsSetResult
+				if err := json.Unmarshal(raw, &result); err != nil {
+					t.Fatalf("decoding push_prefs_set_result: %v", err)
+				}
+				return protocol.Deref(result.Error)
+			}
+		}
+	}
+
+	t.Run("roles mode rejects all and none inside roles list", func(t *testing.T) {
+		for _, bad := range []string{"all", "none"} {
+			rules := homegateway.HomeGatewayPushRules{Notify: homegateway.HomeGatewayPushNotifyRoles, Roles: []string{bad}, AsksAlways: true}
+			reqID := "bad-role-" + bad
+			sock.Send(homegateway.HomeGatewayPushPrefsSet{Cmd: "push_prefs_set", RequestID: reqID, Rules: &rules})
+			if msg := awaitPushPrefsError(t, reqID); msg == "" {
+				t.Fatalf("push_prefs_set accepted notify=roles with roles=[%q]", bad)
+			}
+		}
+	})
+
+	t.Run("invalid rules commit no pairing prefs and valid rules commit both settings without torn snapshots", func(t *testing.T) {
+		attention := homegateway.HomeGatewayPushLevelAttention
+		invalid := homegateway.HomeGatewayPushRules{Notify: homegateway.HomeGatewayPushNotifyRoles, Roles: []string{"all"}}
+		sock.Send(homegateway.HomeGatewayPushPrefsSet{
+			Cmd: "push_prefs_set", RequestID: "atomic-reject", DefaultLevel: &attention, Rules: &invalid,
+		})
+		if msg := awaitPushPrefsError(t, "atomic-reject"); msg == "" {
+			t.Fatal("push_prefs_set accepted invalid rules alongside default_level")
+		}
+
+		beforeAtomic := len(app.Log())
+		nextRules := homegateway.HomeGatewayPushRules{Notify: homegateway.HomeGatewayPushNotifyRoles, Roles: []string{"orchestrator"}, AsksAlways: true}
+		sock.Send(homegateway.HomeGatewayPushPrefsSet{Cmd: "push_prefs_set", RequestID: "atomic-apply", Rules: &nextRules})
+		awaitPushPrefsSet(t, sock, "atomic-apply", func(m homegateway.HomeGatewayPushPrefsEvent) bool {
+			if m.PushPrefs.DefaultLevel != homegateway.HomeGatewayPushLevelAll {
+				t.Errorf("rejected request committed default_level=%q, want all", m.PushPrefs.DefaultLevel)
+			}
+			rules := m.PushPrefs.Rules
+			return rules != nil && rules.Notify == homegateway.HomeGatewayPushNotifyRoles && slices.Equal(rules.Roles, []string{"orchestrator"}) && rules.AsksAlways
+		})
+		testworld.AwaitSince(app, beforeAtomic, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+			return m.Settings["phone_push.roles"] == "orchestrator" && m.Settings["phone_push.asks_always"] == "on"
+		})
+		for _, raw := range app.Log()[beforeAtomic:] {
+			var updated protocol.SettingsUpdatedMessage
+			if json.Unmarshal(raw, &updated) != nil || updated.Event != protocol.EventSettingsUpdated {
+				continue
+			}
+			if (updated.Settings["phone_push.roles"] == "orchestrator") != (updated.Settings["phone_push.asks_always"] == "on") {
+				t.Fatalf("observed torn settings_updated snapshot: roles=%q asks_always=%q",
+					updated.Settings["phone_push.roles"], updated.Settings["phone_push.asks_always"])
+			}
 		}
 	})
 }

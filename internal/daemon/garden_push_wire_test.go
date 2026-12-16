@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
 
@@ -243,6 +244,50 @@ func TestGardenPushDuringAProfileSwitchSendsNoDeltaAgainstTheProfileLeft(t *test
 	})
 	if got := lifeSeedIDs(changed.Seeds); !slices.Equal(got, []string{first}) {
 		t.Errorf("the first change in %s carrying %s carries %v, want only %s", side.ID, first, got, first)
+	}
+}
+
+func TestGardenPushUnchangedDuringAProfileSwitchDoesNotLeakTheProfileLeft(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	original := app.SelectedProfile()
+	side := createProfile(app, "Side")
+	home := cli.WithGardenProfile(original, "")
+	away := cli.WithGardenProfile(side.ID, "")
+	homeSeed := plantSeedAs(t, home, "", "home seed")
+	_ = plantSeedAs(t, away, "", "away seed")
+
+	otherOnHome := w.AppOn(original)
+	testworld.Await(app, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
+		return m.ProfileID == original && slices.Contains(m.Order, homeSeed)
+	})
+
+	switched := w.PauseAt(pausepoint.ProfileActionRan)
+	beforeNote := len(app.Log())
+	request := uuid.NewString()
+	app.Send(protocol.ProfileSelectMessage{Cmd: protocol.CmdProfileSelect, RequestID: request, ProfileID: side.ID})
+	switched.Await()
+
+	beforeOther := len(otherOnHome.Log())
+	if _, err := home.SeedNote("", homeSeed, "note during profile switch", "", false, nil); err != nil {
+		t.Fatal(err)
+	}
+	testworld.AwaitSince(otherOnHome, beforeOther, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
+		return m.ProfileID == original && len(m.Seeds) == 0 && slices.Contains(m.Order, homeSeed)
+	})
+
+	switched.Release()
+	testworld.Await(app, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool { return m.RequestID == request })
+	testworld.Await(app, protocol.EventGardenSeedsUpdated, func(m protocol.GardenSeedsUpdatedMessage) bool { return m.ProfileID == side.ID })
+
+	for _, raw := range app.Log()[beforeNote:] {
+		var changed protocol.GardenSeedsChangedMessage
+		if json.Unmarshal(raw, &changed) != nil || changed.Event != protocol.EventGardenSeedsChanged {
+			continue
+		}
+		if changed.ProfileID == original {
+			t.Fatalf("leaked garden_seeds_changed for old profile %s during switch to %s: %+v", original, side.ID, changed)
+		}
 	}
 }
 

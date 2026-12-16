@@ -565,6 +565,22 @@ func deleteProfileDesktops(tx *sql.Tx, profileID string) error {
 	return err
 }
 
+func deleteProfileViews(tx *sql.Tx, profileID string) error {
+	for _, statement := range []string{
+		`DELETE FROM view_files WHERE profile_id = ?`,
+		`DELETE FROM view_versions WHERE profile_id = ?`,
+		`DELETE FROM views WHERE profile_id = ?`,
+		`DELETE FROM view_started WHERE profile_id = ?`,
+		`DELETE FROM view_drafts WHERE profile_id = ?`,
+		`DELETE FROM view_sends WHERE profile_id = ?`,
+	} {
+		if _, err := tx.Exec(statement, profileID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type DeleteProfileFacts struct {
 	AskClosed      string
 	PhonesChanged  string
@@ -615,6 +631,9 @@ func (s *Store) DeleteProfile(id string, expectedRevision int64, members int, fa
 			return fmt.Errorf("profile %q is not empty: %d live agents, %d crew members, %d automations, %d tiles, %d open seeds and %d pending delegations; clean up the profile yourself or ask your agent before deleting it", profile.Name, sessions, members, automations, tiles, seeds, pending)
 		}
 		if err := deleteProfileDesktops(tx, id); err != nil {
+			return err
+		}
+		if err := deleteProfileViews(tx, id); err != nil {
 			return err
 		}
 		if closedAsks, err = closeProfileMailboxAsks(tx, id); err != nil {

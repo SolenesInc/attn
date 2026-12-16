@@ -448,6 +448,8 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 			return profileActionOutcome{}, err
 		}
 		d.evictProfileViewStoreSchemas(deleted.ID)
+		d.forgetProfileFollowRefusals(deleted.ID)
+		d.unwatchUnfollowedFolders()
 		remaining, err := d.store.MostRecentlyUsedProfile()
 		if err != nil {
 			return profileActionOutcome{}, err

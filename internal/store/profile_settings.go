@@ -46,7 +46,16 @@ func (s *Store) LiveProfileSettingValues(key string) (map[string]string, error) 
 	return values, rows.Err()
 }
 
+type ProfileSettingChange struct {
+	Key   string
+	Value string
+}
+
 func (s *Store) SetProfileSetting(profileID, key, value string, facts ...BusEvent) error {
+	return s.SetProfileSettings(profileID, []ProfileSettingChange{{Key: key, Value: value}}, facts...)
+}
+
+func (s *Store) SetProfileSettings(profileID string, changes []ProfileSettingChange, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
@@ -60,16 +69,18 @@ func (s *Store) SetProfileSetting(profileID, key, value string, facts ...BusEven
 	if _, err := loadLiveProfile(tx, profileID); err != nil {
 		return err
 	}
-	if value == "" {
-		_, err = tx.Exec(`DELETE FROM profile_settings WHERE profile_id = ? AND key = ?`, profileID, key)
-	} else {
-		_, err = tx.Exec(`INSERT INTO profile_settings (profile_id, key, value) VALUES (?, ?, ?) ON CONFLICT(profile_id, key) DO UPDATE SET value = excluded.value`, profileID, key, value)
-	}
-	if err != nil {
-		return fmt.Errorf("set profile setting %q: %w", key, err)
+	for _, change := range changes {
+		if change.Value == "" {
+			_, err = tx.Exec(`DELETE FROM profile_settings WHERE profile_id = ? AND key = ?`, profileID, change.Key)
+		} else {
+			_, err = tx.Exec(`INSERT INTO profile_settings (profile_id, key, value) VALUES (?, ?, ?) ON CONFLICT(profile_id, key) DO UPDATE SET value = excluded.value`, profileID, change.Key, change.Value)
+		}
+		if err != nil {
+			return fmt.Errorf("set profile setting %q: %w", change.Key, err)
+		}
 	}
 	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
-		return fmt.Errorf("set profile setting %q: %w", key, err)
+		return fmt.Errorf("set profile settings: %w", err)
 	}
 	return tx.Commit()
 }

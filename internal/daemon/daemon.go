@@ -1688,6 +1688,7 @@ func (d *Daemon) stop() {
 	}
 	d.closeBroutEndpoint()
 	d.stopHarnesses()
+	d.stopViewFollows()
 	// Work begun before the stop finishes; later exits and failures are the teardown's, not outcomes.
 	// PTYs shut next so no real exit lands between the drain and the shutdown.
 	d.life.wait(d.logf)
@@ -1699,7 +1700,6 @@ func (d *Daemon) stop() {
 	}
 	d.monitors().registry.Close()
 	d.stopRootWatchers()
-	d.stopViewFollows()
 	d.stopEventBus()
 	d.stopInstalledPlugins()
 	d.monitors().registry.StopTranscriptWatchers()

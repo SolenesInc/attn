@@ -106,6 +106,16 @@ func (s *Store) OverrideView(profileID, name, machineID, plugin string, shipped 
 // SaveViewVersion saves the files as the view's next version, when after is
 // still its newest, and answers the version saved.
 func (s *Store) SaveViewVersion(profileID, name string, after int, machineID string, version ViewVersion, files map[string][]byte) (int, error) {
+	return s.saveViewVersion(profileID, name, after, "", machineID, version, files)
+}
+
+// SaveFollowedViewVersion saves the files as the view's next version when
+// after is still its newest and the view still follows folder.
+func (s *Store) SaveFollowedViewVersion(profileID, name string, after int, folder, machineID string, version ViewVersion, files map[string][]byte) (int, error) {
+	return s.saveViewVersion(profileID, name, after, folder, machineID, version, files)
+}
+
+func (s *Store) saveViewVersion(profileID, name string, after int, expectedFollows, machineID string, version ViewVersion, files map[string][]byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
@@ -113,9 +123,23 @@ func (s *Store) SaveViewVersion(profileID, name string, after int, machineID str
 		return 0, err
 	}
 	defer tx.Rollback()
-	result, err := tx.Exec(`UPDATE views SET version = version + 1, machine_id = ?1,
-		folder = CASE WHEN machine_id = ?1 THEN folder ELSE '' END, folder_version = CASE WHEN machine_id = ?1 THEN folder_version ELSE 0 END
-		WHERE profile_id = ?2 AND name = ?3 AND version = ?4`, machineID, profileID, name, after)
+	var (
+		result sql.Result
+		query  string
+		args   []any
+	)
+	if expectedFollows != "" {
+		query = `UPDATE views SET version = version + 1, machine_id = ?1,
+			folder = CASE WHEN machine_id = ?1 THEN folder ELSE '' END, folder_version = CASE WHEN machine_id = ?1 THEN folder_version ELSE 0 END
+			WHERE profile_id = ?2 AND name = ?3 AND version = ?4 AND follows = ?5`
+		args = []any{machineID, profileID, name, after, expectedFollows}
+	} else {
+		query = `UPDATE views SET version = version + 1, machine_id = ?1,
+			folder = CASE WHEN machine_id = ?1 THEN folder ELSE '' END, folder_version = CASE WHEN machine_id = ?1 THEN folder_version ELSE 0 END
+			WHERE profile_id = ?2 AND name = ?3 AND version = ?4`
+		args = []any{machineID, profileID, name, after}
+	}
+	result, err = tx.Exec(query, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -179,18 +203,18 @@ func (s *Store) KeptViewAt(folder string, machineIDs ...string) (KeptView, bool,
 func (s *Store) KeptViews(profileID string) ([]KeptView, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.keptViews(`WHERE profile_id = ? ORDER BY name`, profileID)
+	return s.keptViews(`WHERE views.profile_id = ? ORDER BY views.name`, profileID)
 }
 
-// FollowedViews is every kept view, in every profile, that follows a folder.
+// FollowedViews is every kept view, in every live profile, that follows a folder.
 func (s *Store) FollowedViews() ([]KeptView, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.keptViews(`WHERE follows != '' ORDER BY profile_id, name`)
+	return s.keptViews(`JOIN profiles p ON p.id = views.profile_id WHERE p.deleted_at = '' AND views.follows != '' ORDER BY views.profile_id, views.name`)
 }
 
-func (s *Store) keptViews(where string, args ...any) ([]KeptView, error) {
-	rows, err := s.db.Query(`SELECT profile_id, name, version, machine_id, folder, folder_version, overrides_plugin, follows FROM views `+where, args...)
+func (s *Store) keptViews(clause string, args ...any) ([]KeptView, error) {
+	rows, err := s.db.Query(`SELECT views.profile_id, views.name, views.version, views.machine_id, views.folder, views.folder_version, views.overrides_plugin, views.follows FROM views `+clause, args...)
 	if err != nil {
 		return nil, err
 	}

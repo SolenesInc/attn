@@ -34,6 +34,17 @@ macvm() { "$root/scripts/macvm" "$@"; }
 
 READY_LIMIT_SECONDS=600
 
+TEMP_DIRS=()
+cleanup_temp_dirs() {
+    local dir
+    if [ "${#TEMP_DIRS[@]}" -gt 0 ]; then
+        for dir in "${TEMP_DIRS[@]}"; do
+            rm -rf "$dir"
+        done
+    fi
+}
+trap cleanup_temp_dirs EXIT
+
 holder="$(macvm holder)"
 
 default_instance() {
@@ -162,9 +173,11 @@ cmd_record() {
     macvm exec mkdir -p clips
     macvm exec macvm-record "$app" "$seconds" "$guest"
     pulled="$(mktemp -d)"
+    TEMP_DIRS+=("$pulled")
     macvm pull "$guest" "$pulled"
     mkdir -p "$(dirname "$out")"
     mv "$pulled/$(basename "$guest")" "$out"
+    rm -rf "$pulled"
     macvm exec /bin/rm -f "$guest"
     echo "scripts/vm: wrote $out"
 }
@@ -175,9 +188,11 @@ cmd_shot() {
     macvm exec mkdir -p shots
     bridge shot "{\"path\":\"/Users/admin/$guest\"}" >/dev/null
     pulled="$(mktemp -d)"
+    TEMP_DIRS+=("$pulled")
     macvm pull "$guest" "$pulled"
     mkdir -p "$(dirname "$out")"
     mv "$pulled/$(basename "$guest")" "$out"
+    rm -rf "$pulled"
     macvm exec /bin/rm -f "$guest"
     echo "scripts/vm: wrote $out"
 }

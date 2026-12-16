@@ -210,6 +210,8 @@ const (
 	ChatSwitchDone                 = "chat-switch-done"
 	ChatSwitchAwaitsInput          = "chat-switch-awaits-input"
 	ViewStartedTaking              = "view-started-taking"
+	ViewFollowRead                 = "view-follow-read"
+	ViewFollowReloadDone           = "view-follow-reload-done"
 	PhonePushSent                  = "phone-push-sent"
 )
 

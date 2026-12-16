@@ -79,13 +79,18 @@ func TestParseIconSVGKeepsOnlyWhatDrawsInsideTheFile(t *testing.T) {
 
 func TestParseIconSVGRefusesWhatIsNoIcon(t *testing.T) {
 	for name, raw := range map[string]string{
-		"no viewBox": `<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>`,
-		"not svg":    `<html><svg viewBox="0 0 1 1"/></html>`,
-		"not xml":    `<svg viewBox="0 0 1 1">`,
-		"empty":      ``,
-		"too large":  `<svg viewBox="0 0 1 1">` + strings.Repeat(" ", MaxIconSVGBytes) + `</svg>`,
-		"an entity":  `<!DOCTYPE svg [<!ENTITY x "y">]><svg viewBox="0 0 1 1">&x;</svg>`,
-		"empty area": `<svg viewBox="0 0 0 0"><circle r="4"/></svg>`,
+		"no viewBox":              `<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>`,
+		"not svg":                 `<html><svg viewBox="0 0 1 1"/></html>`,
+		"not xml":                 `<svg viewBox="0 0 1 1">`,
+		"empty":                   ``,
+		"too large":               `<svg viewBox="0 0 1 1">` + strings.Repeat(" ", MaxIconSVGBytes) + `</svg>`,
+		"an entity":               `<!DOCTYPE svg [<!ENTITY x "y">]><svg viewBox="0 0 1 1">&x;</svg>`,
+		"empty area":              `<svg viewBox="0 0 0 0"><circle r="4"/></svg>`,
+		"text with clipPath rect": `<svg viewBox="0 0 24 24"><defs><clipPath id="c"><rect width="24" height="24"/></clipPath></defs><text>A</text></svg>`,
+		"text with mask shape":    `<svg viewBox="0 0 24 24"><defs><mask id="m"><circle cx="12" cy="12" r="10"/></mask></defs><text>A</text></svg>`,
+		"unused symbol":           `<svg viewBox="0 0 24 24"><symbol id="s"><rect width="24" height="24"/></symbol><text>A</text></svg>`,
+		"use of clipPath":         `<svg viewBox="0 0 24 24"><defs><clipPath id="c"><rect width="24" height="24"/></clipPath></defs><use href="#c"/></svg>`,
+		"use of gradient":         `<svg viewBox="0 0 24 24"><defs><linearGradient id="g"><stop offset="0" stop-color="#f00"/></linearGradient></defs><use href="#g"/></svg>`,
 	} {
 		if drawing, err := ParseIconSVG(raw); err == nil {
 			t.Errorf("%s: kept %q, want a refusal", name, drawing.SVG)
@@ -113,6 +118,68 @@ func TestParseIconSVGSpacesArcFlagsWithoutChangingWhatAPathDraws(t *testing.T) {
 		separated := func(r rune) bool { return r == ' ' || r == ',' }
 		if got := strings.FieldsFunc(kept, separated); !slices.Equal(got, strings.FieldsFunc(want, separated)) {
 			t.Errorf("%q was kept as %q, want the values of %q", d, kept, want)
+		}
+	}
+}
+
+func TestParseIconSVGAcceptsQuotedAndFallbackLocalURLsAndUseOfKeptShapes(t *testing.T) {
+	const quotedGrad = `<svg viewBox="0 0 24 24"><defs><linearGradient id="grad"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#ff0000"/></linearGradient></defs><rect width="24" height="24" fill="url('#grad')"/></svg>`
+	drawing, err := ParseIconSVG(quotedGrad)
+	if err != nil {
+		t.Fatalf("quoted local url: %v", err)
+	}
+	if !strings.Contains(drawing.SVG, `fill="url(#grad)"`) {
+		t.Fatalf("sanitized SVG = %s, want normalized fill=\"url(#grad)\"", drawing.SVG)
+	}
+	picture, err := png.Decode(bytes.NewReader(drawing.PNG))
+	if err != nil {
+		t.Fatalf("decoding PNG: %v", err)
+	}
+	r, g, b, a := picture.At(IconPNGSide/2, IconPNGSide/2).RGBA()
+	if r == 0 || g != 0 || b != 0 || a == 0 {
+		t.Fatalf("center pixel = (%d,%d,%d,%d), want solid red from gradient fill", r, g, b, a)
+	}
+
+	for name, tc := range map[string]struct {
+		raw  string
+		want string
+	}{
+		"double quoted style URL": {
+			raw:  `<svg viewBox="0 0 24 24"><defs><linearGradient id="grad"><stop offset="0" stop-color="#0f0"/></linearGradient></defs><rect width="24" height="24" style="fill: URL(&quot;#grad&quot;)"/></svg>`,
+			want: `fill="url(#grad)"`,
+		},
+		"quoted URL with fallback color": {
+			raw:  `<svg viewBox="0 0 24 24"><defs><linearGradient id="grad"><stop offset="0" stop-color="#0f0"/></linearGradient></defs><rect width="24" height="24" fill="url('#grad') #00ff00"/></svg>`,
+			want: `fill="url(#grad)"`,
+		},
+		"use referencing shape in defs": {
+			raw:  `<svg viewBox="0 0 24 24"><defs><path id="p" d="M2 2h20v20z"/></defs><use href="#p"/></svg>`,
+			want: `<use href="#p">`,
+		},
+		"use referencing symbol with shape": {
+			raw:  `<svg viewBox="0 0 24 24"><symbol id="s"><circle cx="12" cy="12" r="10"/></symbol><use href="#s"/></svg>`,
+			want: `<use href="#s">`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := ParseIconSVG(tc.raw)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if !strings.Contains(got.SVG, tc.want) {
+				t.Fatalf("%s: SVG = %s, want substring %q", name, got.SVG, tc.want)
+			}
+		})
+	}
+
+	const unsafeURLs = `<svg viewBox="0 0 24 24"><rect width="24" height="24" fill="url('#grad&quot;)" stroke="url(#g) url(https://evil.example/x)" clip-path="url('#c') #ff0000"/></svg>`
+	cleaned, err := ParseIconSVG(unsafeURLs)
+	if err != nil {
+		t.Fatalf("unsafe urls stripped: %v", err)
+	}
+	for _, dropped := range []string{"fill=", "stroke=", "clip-path=", "evil.example"} {
+		if strings.Contains(cleaned.SVG, dropped) {
+			t.Errorf("sanitized SVG kept unsafe %q: %s", dropped, cleaned.SVG)
 		}
 	}
 }

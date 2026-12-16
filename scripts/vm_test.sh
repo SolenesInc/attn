@@ -228,5 +228,124 @@ as attn-a down --instance older >/dev/null
 expect "macvm starts every VM headless, without sharing this Mac's clipboard" same \
   "$(grep -o 'tart run[^"]*' "$script_dir/macvm")" 'tart run --no-graphics --no-clipboard '
 
+# Tests for scripts/macvm using an isolated HOME and fake tart/attn/launchctl.
+macvm_home="$sandbox/macvm-home"
+macvm_shims="$macvm_home/.local/share/mise/shims"
+macvm_src="$sandbox/macvm-src"
+mkdir -p "$macvm_shims" "$macvm_home/.tart/vms/macvm-base" "$macvm_src"
+cp "$script_dir/macvm" "$macvm_src/macvm"
+cp -R "$script_dir/macvm.d" "$macvm_src/macvm.d"
+chmod +x "$macvm_src/macvm"
+base_hash="$(cat "$macvm_src/macvm.d/guest.sh" "$macvm_src/macvm.d/display.swift" "$macvm_src/macvm.d/record.swift" | shasum -a 256 | cut -c1-16)"
+base_image="$(sed -n 's/^IMAGE=//p' "$macvm_src/macvm")"
+base_fb="$(sed -n 's/^FRAMEBUFFER=//p' "$macvm_src/macvm")"
+base_target="$(sed -n 's/^GUEST_TARGET=//p' "$macvm_src/macvm")"
+printf '%s %s %s %s\n' "$base_image" "$base_fb" "$base_target" "$base_hash" >"$macvm_home/.tart/vms/macvm-base/macvm-base-recipe"
+
+cat >"$macvm_shims/launchctl" <<'FAKE'
+#!/usr/bin/env bash
+exit 0
+FAKE
+
+cat >"$macvm_shims/tart" <<'FAKE'
+#!/usr/bin/env bash
+set -euo pipefail
+vms="$HOME/.tart/vms"
+case "${1:-}" in
+list)
+  printf '['
+  first=1
+  for dir in "$vms"/*; do
+    [ -d "$dir" ] || continue
+    name="$(basename "$dir")"
+    running=false
+    if [ -f "$dir/.running" ]; then running=true; fi
+    [ "$first" = 1 ] || printf ','
+    first=0
+    printf '{"Source":"local","Name":"%s","Running":%s}' "$name" "$running"
+  done
+  printf ']\n'
+  ;;
+clone)
+  mkdir -p "$vms/$3"
+  ;;
+run)
+  vm="${@: -1}"
+  echo "$$" >"$vms/$vm/.pid"
+  touch "$vms/$vm/.running"
+  while [ -f "$vms/$vm/.running" ]; do sleep 0.1; done
+  ;;
+stop)
+  rm -f "$vms/$2/.running"
+  if [ -f "$vms/$2/.pid" ]; then
+    kill "$(cat "$vms/$2/.pid")" 2>/dev/null || true
+    rm -f "$vms/$2/.pid"
+  fi
+  ;;
+delete)
+  if [ -f "$vms/$2/.pid" ]; then
+    kill "$(cat "$vms/$2/.pid")" 2>/dev/null || true
+  fi
+  rm -rf "$vms/$2"
+  ;;
+exec)
+  if [ "$3" = /usr/bin/true ]; then exit 0; fi
+  if [ "$3" = /bin/ps ]; then exit 0; fi
+  if [ "$3" = /usr/bin/env ]; then exit 0; fi
+  exit 0
+  ;;
+*) exit 0 ;;
+esac
+FAKE
+
+cat >"$macvm_shims/attn" <<'FAKE'
+#!/usr/bin/env bash
+set -euo pipefail
+case "${1:-}" in
+presence)
+  printf '%s\n' "${FAKE_ATTN_SESSION:-sess-custom}"
+  ;;
+list)
+  printf '%s|%s|%s\n' "${ATTN_INSTANCE:-}" "${ATTN_SOCKET_PATH:-}" "${ATTN_DATA_DIR:-}" >>"$HOME/attn-list.log"
+  if [ "${ATTN_SOCKET_PATH:-}" = "/tmp/custom.sock" ] && [ "${ATTN_DATA_DIR:-}" = "/tmp/custom-data" ]; then
+    printf '{"sessions":[{"id":"sess-custom","state":"working"}]}\n'
+  else
+    printf '{"sessions":[]}\n'
+  fi
+  ;;
+esac
+FAKE
+chmod +x "$macvm_shims/"*
+
+vm_name="$(HOME="$macvm_home" env -u ATTN_INSTANCE ATTN_INSIDE_APP=1 ATTN_WRAPPER_PATH="$macvm_shims/attn" ATTN_SOCKET_PATH=/tmp/custom.sock ATTN_DATA_DIR=/tmp/custom-data "$macvm_src/macvm" up)"
+expect "macvm up boots a clone" same "$vm_name" macvm-1
+claim_path="$macvm_home/.tart/vms/$vm_name/macvm-claims/attn-sess-custom"
+expect "macvm claim records ATTN_SOCKET_PATH" same "$(sed -n 's/^attn_socket_path=//p' "$claim_path")" "/tmp/custom.sock"
+expect "macvm claim records ATTN_DATA_DIR" same "$(sed -n 's/^attn_data_dir=//p' "$claim_path")" "/tmp/custom-data"
+
+HOME="$macvm_home" WARM_LIMIT=0s QUIET_LIMIT=0s "$macvm_src/macvm" reap
+expect "macvm reap passes ATTN_SOCKET_PATH and ATTN_DATA_DIR when ATTN_INSTANCE is empty" says "$(cat "$macvm_home/attn-list.log")" "|/tmp/custom.sock|/tmp/custom-data"
+expect "macvm reap keeps a VM held by a working custom-socket attn session" [ -d "$macvm_home/.tart/vms/$vm_name" ]
+
+# Missing or empty claim files do not abort macvm ls or macvm reap.
+: >"$macvm_home/.tart/vms/$vm_name/macvm-claims/empty-claim"
+ls_out="$(HOME="$macvm_home" "$macvm_src/macvm" ls 2>&1)"
+expect "macvm ls tolerates empty claim files" same "$?" 0
+expect "macvm ls still reports the working attn holder" says "$ls_out" "attn:sess-custom"
+rm -f "$macvm_home/.tart/vms/$vm_name/macvm-claims/empty-claim"
+
+# macvm down runs under lock and removes the claim file.
+HOME="$macvm_home" env -u ATTN_INSTANCE ATTN_INSIDE_APP=1 ATTN_WRAPPER_PATH="$macvm_shims/attn" "$macvm_src/macvm" down >/dev/null 2>&1
+expect "macvm down removes the holder claim" absent "$claim_path"
+
+# macvm stop identifies the real caller before locking (not lockf).
+HOME="$macvm_home" env -u ATTN_INSIDE_APP "$macvm_src/macvm" stop "$vm_name" >/dev/null 2>&1
+stop_line="$(tail -1 "$macvm_home/.local/state/macvm/stops.log")"
+expect "macvm stop deletes the VM" absent "$macvm_home/.tart/vms/$vm_name"
+expect "macvm stop logs a pid caller" says "$stop_line" "macvm stop by pid:"
+stop_pid="$(sed -n 's/.*macvm stop by pid:\([0-9]*\).*/\1/p' <<<"$stop_line")"
+stop_comm="$(ps -o comm= -p "$stop_pid" 2>/dev/null | xargs basename 2>/dev/null || true)"
+expect "macvm stop does not log lockf as the caller" differ "$stop_comm" "lockf"
+
 echo "vm_test: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

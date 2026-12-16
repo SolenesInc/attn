@@ -10,6 +10,7 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -287,4 +288,270 @@ func TestReloadingAFollowedViewFollowsTheFolderNowAtItsPath(t *testing.T) {
 	tile.shows("Two")
 	writeFollowed(t, folder, "Three")
 	tile.shows("Three")
+}
+
+func TestDeletingAProfileStopsFollowingItsViewsAcrossRestart(t *testing.T) {
+	w := newFsWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "views_enabled", "true")
+
+	homeFolder := w.Path("home-lookout")
+	writeFollowed(t, homeFolder, "HomeOne")
+	if err := cli.RunCommand("view keep", "s1", command.ViewKeepArgs{Path: homeFolder, Name: "sentinel", Follow: true}, &json.RawMessage{}); err != nil {
+		t.Fatal(err)
+	}
+	var shownHome protocol.ViewShowResult
+	if err := cli.RunCommand("view show", "s1", command.ViewShowArgs{View: "sentinel", Desktop: shownDesktop(t, app)}, &shownHome); err != nil {
+		t.Fatal(err)
+	}
+	testworld.Await(app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+		return m.TileID == shownHome.TileID && strings.Contains(m.Content, "# HomeOne\n")
+	})
+
+	side := createProfile(app, "Side")
+	if err := w.InjectSession("s2", "s2", w.Path("docs"), "claude", side.ID); err != nil {
+		t.Fatal(err)
+	}
+	sideFolder := w.Path("side-lookout")
+	writeFollowed(t, sideFolder, "SideOne")
+	if err := cli.RunCommand("view keep", "s2", command.ViewKeepArgs{Path: sideFolder, Name: "lookout", Follow: true}, &json.RawMessage{}); err != nil {
+		t.Fatal(err)
+	}
+
+	done := w.PassesOf(pausepoint.ViewFollowReloadDone)
+	writeViewFolder(t, sideFolder, map[string]string{"view.md": followedViewText("SideBroken") + "\n:::list nowhere\ntitle: {name}\n:::\n"})
+	<-done
+
+	if err := cli.Unregister("s2"); err != nil {
+		t.Fatal(err)
+	}
+	var sideRev int
+	for _, profile := range w.AppOn(side.ID).Initial.Profiles {
+		if profile.ID == side.ID {
+			sideRev = profile.Revision
+		}
+	}
+	if deleted := profileRequest(app, protocol.ProfileDeleteMessage{
+		Cmd: protocol.CmdProfileDelete, RequestID: "delete-side-view", ProfileID: side.ID, ExpectedRevision: sideRev,
+	}, "delete-side-view"); !deleted.Success {
+		t.Fatalf("deleting Side profile: %+v", deleted)
+	}
+
+	writeFollowed(t, sideFolder, "SideAfterDelete")
+	writeFollowed(t, homeFolder, "HomeTwo")
+	testworld.Await(app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+		return m.TileID == shownHome.TileID && strings.Contains(m.Content, "# HomeTwo\n")
+	})
+
+	w.stop()
+	for len(done) > 0 {
+		<-done
+	}
+
+	writeFollowed(t, sideFolder, "SideWhileDown")
+	writeFollowed(t, homeFolder, "HomeWhileDown")
+	w.start()
+	restartedApp := w.App()
+	testworld.Await(restartedApp, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+		return m.TileID == shownHome.TileID && strings.Contains(m.Content, "# HomeWhileDown\n")
+	})
+	w.stop()
+
+	reloads := 0
+	for len(done) > 0 {
+		<-done
+		reloads++
+	}
+	if reloads != 1 {
+		t.Fatalf("startup reloaded %d followed views after deleting Side, want 1 (only Home's sentinel)", reloads)
+	}
+}
+
+func TestReloadFollowedAfterStopOrFolderSwitchDoesNotCommitStaleState(t *testing.T) {
+	t.Run("stop during in-flight reload commits no stale version or watcher", func(t *testing.T) {
+		w := newFsWorld(t)
+		folder := w.Path("lookout")
+		writeFollowed(t, folder, "One")
+		tile := followInATile(t, w, folder)
+		tile.shows("One")
+
+		read := w.PauseAt(pausepoint.ViewFollowRead)
+		done := w.PassesOf(pausepoint.ViewFollowReloadDone)
+
+		writeFollowed(t, folder, "StaleTwo")
+		read.Await()
+
+		if err := tile.cli.RunCommand("view follow", "s1", command.ViewFollowArgs{View: "lookout", Stop: true}, &json.RawMessage{}); err != nil {
+			t.Fatal(err)
+		}
+		read.Release()
+		<-done
+
+		var listed protocol.ViewListResult
+		if err := tile.cli.RunCommand("view list", "s1", command.ViewListArgs{View: "lookout"}, &listed); err != nil {
+			t.Fatal(err)
+		}
+		if len(listed.Views) != 1 || protocol.Deref(listed.Views[0].Version) != 1 || protocol.Deref(listed.Views[0].Follows) != "" {
+			t.Fatalf("after stop during reload, view list = %+v, want version 1 following nothing", listed.Views)
+		}
+	})
+
+	t.Run("switching folders during in-flight broken reload does not stamp refusal or stale version", func(t *testing.T) {
+		w := newFsWorld(t)
+		folderA := w.Path("folder-a")
+		folderB := w.Path("folder-b")
+		writeFollowed(t, folderA, "A1")
+		writeFollowed(t, folderB, "B1")
+		tile := followInATile(t, w, folderA)
+		tile.shows("A1")
+
+		read := w.PauseAt(pausepoint.ViewFollowRead)
+		done := w.PassesOf(pausepoint.ViewFollowReloadDone)
+
+		writeViewFolder(t, folderA, map[string]string{"view.md": followedViewText("BrokenA") + "\n:::list nowhere\ntitle: {name}\n:::\n"})
+		read.Await()
+
+		var followed protocol.ViewFollowResult
+		if err := tile.cli.RunCommand("view follow", "s1", command.ViewFollowArgs{View: "lookout", Path: folderB}, &followed); err != nil {
+			t.Fatal(err)
+		}
+		if followed.Version != 2 || protocol.Deref(followed.Follows) != folderB {
+			t.Fatalf("switching to folderB answered %+v, want version 2 following %s", followed, folderB)
+		}
+		<-done
+		read.Release()
+		<-done
+
+		tile.shows("B1")
+		fresh := w.App()
+		content := testworld.Await(fresh, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+			return m.TileID == tile.tile && strings.Contains(m.Content, "# B1\n")
+		})
+		if content.View != nil && slices.ContainsFunc(content.View.Problems, func(p protocol.ViewProblem) bool {
+			return strings.Contains(p.Text, "last good version")
+		}) {
+			t.Fatalf("stale refusal from folderA leaked onto folderB: %+v", content.View.Problems)
+		}
+	})
+
+	t.Run("switching folders during in-flight valid reload does not overwrite folderB", func(t *testing.T) {
+		w := newFsWorld(t)
+		folderA := w.Path("folder-a")
+		folderB := w.Path("folder-b")
+		writeFollowed(t, folderA, "A1")
+		writeFollowed(t, folderB, "B1")
+		tile := followInATile(t, w, folderA)
+		tile.shows("A1")
+
+		read := w.PauseAt(pausepoint.ViewFollowRead)
+		done := w.PassesOf(pausepoint.ViewFollowReloadDone)
+
+		writeFollowed(t, folderA, "StaleA2")
+		read.Await()
+
+		if err := tile.cli.RunCommand("view follow", "s1", command.ViewFollowArgs{View: "lookout", Path: folderB}, &json.RawMessage{}); err != nil {
+			t.Fatal(err)
+		}
+		<-done
+		read.Release()
+		<-done
+
+		var listed protocol.ViewListResult
+		if err := tile.cli.RunCommand("view list", "s1", command.ViewListArgs{View: "lookout"}, &listed); err != nil {
+			t.Fatal(err)
+		}
+		if len(listed.Views) != 1 || protocol.Deref(listed.Views[0].Version) != 2 || protocol.Deref(listed.Views[0].Follows) != folderB {
+			t.Fatalf("after folder switch during reload, view list = %+v, want version 2 following %s", listed.Views, folderB)
+		}
+	})
+
+	t.Run("manual reload waits for in-flight watcher reload so older read cannot overwrite newer edit", func(t *testing.T) {
+		w := newFsWorld(t)
+		folder := w.Path("lookout")
+		writeFollowed(t, folder, "One")
+		tile := followInATile(t, w, folder)
+		tile.shows("One")
+
+		read := w.PauseAt(pausepoint.ViewFollowRead)
+		done := w.PassesOf(pausepoint.ViewFollowReloadDone)
+
+		writeFollowed(t, folder, "OlderA")
+		read.Await()
+
+		writeFollowed(t, folder, "NewerB")
+		reloadErr := make(chan error, 1)
+		var reloaded protocol.ViewReloadResult
+		go func() {
+			reloadErr <- tile.cli.RunCommand("view reload", "s1", command.ViewReloadArgs{View: "lookout"}, &reloaded)
+		}()
+
+		read.Release()
+		<-done
+		if err := <-reloadErr; err != nil {
+			t.Fatalf("manual view reload failed: %v", err)
+		}
+		<-done
+
+		tile.shows("NewerB")
+		fresh := w.App()
+		testworld.Await(fresh, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+			return m.TileID == tile.tile && strings.Contains(m.Content, "# NewerB\n")
+		})
+	})
+}
+
+func TestFollowedFilesRefusesARegularFileReplacingAFollowedFolder(t *testing.T) {
+	w := newFsWorld(t)
+	parent := w.Path("parent")
+	folder := filepath.Join(parent, "lookout")
+	writeFollowed(t, folder, "One")
+	tile := followInATile(t, w, folder)
+	tile.shows("One")
+
+	if err := os.WriteFile(filepath.Join(parent, "rows.json"), []byte(`[{"name": "parent-leak"}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(folder); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(folder, []byte(followedViewText("SneakyFile")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var reloaded protocol.ViewReloadResult
+	if err := tile.cli.RunCommand("view reload", "s1", command.ViewReloadArgs{View: "lookout"}, &reloaded); err == nil {
+		t.Fatalf("reloading a regular file replacing a followed folder succeeded: %+v", reloaded)
+	}
+	tile.saysItShowsTheLastGoodVersion()
+
+	var listed protocol.ViewListResult
+	if err := tile.cli.RunCommand("view list", "s1", command.ViewListArgs{View: "lookout"}, &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Views) != 1 || protocol.Deref(listed.Views[0].Version) != 1 {
+		t.Fatalf("replacing followed folder with a file changed version: %+v", listed.Views)
+	}
+}
+
+func TestRenamingAFollowedViewReturnsItsReloadedVersion(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "views_enabled", "true")
+
+	folder := w.Path("lookout")
+	writeFollowed(t, folder, "One")
+	if err := cli.RunCommand("view keep", "s1", command.ViewKeepArgs{Path: folder, Name: "lookout", Follow: true}, &json.RawMessage{}); err != nil {
+		t.Fatal(err)
+	}
+	writeFollowed(t, folder, "Two")
+
+	var renamed protocol.ViewRenameResult
+	if err := cli.RunCommand("view rename", "s1", command.ViewRenameArgs{View: "lookout", Name: "beacon"}, &renamed); err != nil {
+		t.Fatal(err)
+	}
+	if renamed.Version != 2 {
+		t.Fatalf("view rename answered version %d, want 2 after reloading followed folder", renamed.Version)
+	}
 }

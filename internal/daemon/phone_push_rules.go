@@ -1,13 +1,13 @@
 package daemon
 
 import (
-	"context"
 	"fmt"
 	"strings"
 
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/store"
 )
 
 type phonePushRole string
@@ -159,26 +159,44 @@ func homeGatewayPushRules(rules phonePushRules) *homegateway.HomeGatewayPushRule
 	return out
 }
 
-func (d *Daemon) setPhonePushRules(profileID string, wire homegateway.HomeGatewayPushRules) error {
-	roles := string(wire.Notify)
+func parseHomeGatewayPushRules(wire homegateway.HomeGatewayPushRules) (phonePushRules, error) {
 	switch wire.Notify {
-	case homegateway.HomeGatewayPushNotifyAll, homegateway.HomeGatewayPushNotifyNone:
+	case homegateway.HomeGatewayPushNotifyAll:
+		return phonePushRules{everyRole: true, asksAlways: wire.AsksAlways}, nil
+	case homegateway.HomeGatewayPushNotifyNone:
+		return phonePushRules{roles: map[phonePushRole]bool{}, asksAlways: wire.AsksAlways}, nil
 	case homegateway.HomeGatewayPushNotifyRoles:
-		roles = strings.Join(wire.Roles, ",")
-		if roles == "" {
-			roles = phonePushRolesNone
+		rules := phonePushRules{roles: map[phonePushRole]bool{}, asksAlways: wire.AsksAlways}
+		for _, raw := range wire.Roles {
+			role := phonePushRole(strings.ToLower(strings.TrimSpace(raw)))
+			if !knownPhonePushRole(role) {
+				return phonePushRules{}, fmt.Errorf("%s is a list of %s; %q is not one of them", setting.PhonePushRoles.Key, phonePushRoleList(), raw)
+			}
+			rules.roles[role] = true
 		}
+		return rules, nil
 	default:
-		return fmt.Errorf("notify is all, none or roles, not %q", wire.Notify)
+		return phonePushRules{}, fmt.Errorf("notify is all, none or roles, not %q", wire.Notify)
 	}
-	asks := map[bool]string{true: "on", false: "off"}[wire.AsksAlways]
-	for _, change := range []struct{ key, value string }{
-		{setting.PhonePushRoles.Key, roles},
-		{setting.PhonePushAsksAlways.Key, asks},
-	} {
-		if _, err := d.setSetting(context.Background(), &protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: change.key, Value: change.value, ProfileID: protocol.Ptr(profileID)}); err != nil {
-			return err
-		}
+}
+
+func (d *Daemon) setPhonePushRules(profileID string, wire homegateway.HomeGatewayPushRules) error {
+	rules, err := parseHomeGatewayPushRules(wire)
+	if err != nil {
+		return err
 	}
+	asks := map[bool]string{true: "on", false: "off"}[rules.asksAlways]
+	if err := d.store.SetProfileSettings(
+		profileID,
+		[]store.ProfileSettingChange{
+			{Key: setting.PhonePushRoles.Key, Value: rules.rolesValue()},
+			{Key: setting.PhonePushAsksAlways.Key, Value: asks},
+		},
+		busFact(FactSettingChanged, setting.PhonePushRoles.Key),
+		busFact(FactSettingChanged, setting.PhonePushAsksAlways.Key),
+	); err != nil {
+		return err
+	}
+	d.announceCommitted()
 	return nil
 }
