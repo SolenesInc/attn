@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	dirVnodeFlags  = unix.NOTE_WRITE | unix.NOTE_RENAME | unix.NOTE_DELETE | unix.NOTE_REVOKE
-	fileVnodeFlags = unix.NOTE_WRITE | unix.NOTE_EXTEND | unix.NOTE_ATTRIB | unix.NOTE_RENAME | unix.NOTE_DELETE | unix.NOTE_REVOKE
+	dirEntryVnodeFlags = unix.NOTE_RENAME | unix.NOTE_DELETE | unix.NOTE_REVOKE
+	dirVnodeFlags      = unix.NOTE_WRITE | unix.NOTE_RENAME | unix.NOTE_DELETE | unix.NOTE_REVOKE
+	fileVnodeFlags     = unix.NOTE_WRITE | unix.NOTE_EXTEND | unix.NOTE_ATTRIB | unix.NOTE_RENAME | unix.NOTE_DELETE | unix.NOTE_REVOKE
 )
 
 type fileSig struct {
@@ -29,15 +30,11 @@ func readFileSig(path string) fileSig {
 	if err := unix.Lstat(path, &st); err != nil {
 		return fileSig{}
 	}
-	return fileSig{
-		exists:  true,
-		dev:     int64(st.Dev),
-		ino:     st.Ino,
-		size:    st.Size,
-		mode:    st.Mode,
-		modSec:  st.Mtim.Sec,
-		modNsec: st.Mtim.Nsec,
+	sig := fileSig{exists: true, dev: int64(st.Dev), ino: st.Ino, mode: st.Mode}
+	if st.Mode&unix.S_IFMT != unix.S_IFDIR {
+		sig.size, sig.modSec, sig.modNsec = st.Size, st.Mtim.Sec, st.Mtim.Nsec
 	}
+	return sig
 }
 
 type kqueueFileBackend struct {
@@ -122,6 +119,8 @@ func (b *kqueueFileBackend) Close() error {
 	b.closeOnce.Do(func() {
 		close(b.done)
 		_, _ = unix.Write(b.wakeW, []byte{1})
+		<-b.stopped
+		_ = unix.Close(b.wakeW)
 	})
 	<-b.stopped
 	return nil
@@ -136,11 +135,15 @@ func (b *kqueueFileBackend) reopenFileFD() {
 	if err != nil {
 		return
 	}
+	flags := uint32(fileVnodeFlags)
+	if isDir(b.filePath) {
+		flags = dirEntryVnodeFlags
+	}
 	reg := []unix.Kevent_t{{
 		Ident:  uint64(fd),
 		Filter: unix.EVFILT_VNODE,
 		Flags:  unix.EV_ADD | unix.EV_ENABLE | unix.EV_CLEAR,
-		Fflags: fileVnodeFlags,
+		Fflags: flags,
 	}}
 	if _, err := unix.Kevent(b.kq, reg, nil, nil); err != nil {
 		_ = unix.Close(fd)
@@ -156,7 +159,6 @@ func (b *kqueueFileBackend) loop() {
 		}
 		_ = unix.Close(b.dirFD)
 		_ = unix.Close(b.wakeR)
-		_ = unix.Close(b.wakeW)
 		_ = unix.Close(b.kq)
 		close(b.changes)
 		close(b.stopped)

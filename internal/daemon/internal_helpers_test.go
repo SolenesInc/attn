@@ -27,6 +27,7 @@ func newForTestingOn(t testing.TB, socketPath string, st *store.Store) *Daemon {
 		listenAgentSocket:   listenAgentSocketInMemory,
 		notebookSyncWatch:   true,
 		fsWatch:             openFsWatch,
+		folderWatch:         openFolderWatch,
 		clock:               stepclock.Process(),
 		recentFilePruneGate: make(chan struct{}, 1),
 		ptyRecovered:        make(chan struct{}),

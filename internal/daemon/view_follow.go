@@ -64,15 +64,22 @@ func (d *Daemon) watchFollowedFolder(folder string) {
 	if follows.watchers[folder] != nil {
 		return
 	}
-	w, err := d.fsWatch(d.clock, folder, "", func([]string) { d.followedFolderChanged(folder) })
-	if err != nil {
-		d.logf("follow %s: %v", folder, err)
-		return
-	}
 	if follows.watchers == nil {
 		follows.watchers = map[string]*notebook.Watcher{}
 	}
-	follows.watchers[folder] = w
+	follows.watchers[folder] = d.folderWatch(d.clock, folder,
+		func([]string) { d.followedFolderChanged(folder) },
+		func(err error) { d.logf("follow %s: %v", folder, err) })
+}
+
+func (d *Daemon) rewatchFollowedFolder(folder string) {
+	follows := &d.viewFollows
+	follows.mu.Lock()
+	w := follows.watchers[folder]
+	delete(follows.watchers, folder)
+	follows.mu.Unlock()
+	_ = w.Close()
+	d.watchFollowedFolder(folder)
 }
 
 // unwatchUnfollowedFolders stops watching each folder no kept view follows.
@@ -341,6 +348,7 @@ func (d *Daemon) runViewReload(ctx context.Context, c command.Caller, a command.
 	if view.Follows == "" {
 		return nil, command.Refuse(command.CodeNotFollowing, "%s follows no folder", view.Name)
 	}
+	d.rewatchFollowedFolder(view.Follows)
 	version, saved, err := d.reloadFollowed(ctx, view)
 	if err != nil {
 		return nil, err

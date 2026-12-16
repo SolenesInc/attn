@@ -93,8 +93,12 @@ func newWatcher(clock *stepclock.Clock, root, onlyFile string, cleanPath func(st
 	if err != nil {
 		return nil, err
 	}
+	return startWatcher(clock, clean, onlyFile, cleanPath, onChange, backend), nil
+}
+
+func startWatcher(clock *stepclock.Clock, root, onlyFile string, cleanPath func(string) (string, error), onChange func(paths []string), backend treeBackend) *Watcher {
 	w := &Watcher{
-		root:       clean,
+		root:       root,
 		onlyFile:   onlyFile,
 		clock:      clock,
 		cleanPath:  cleanPath,
@@ -104,7 +108,7 @@ func newWatcher(clock *stepclock.Clock, root, onlyFile string, cleanPath func(st
 		loopDone:   make(chan struct{}),
 	}
 	go w.loop()
-	return w, nil
+	return w
 }
 
 func (w *Watcher) Mutate(mutate func() []SelfWrite) {

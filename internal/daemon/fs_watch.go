@@ -238,6 +238,10 @@ func openFsWatch(clock *stepclock.Clock, root, onlyFile string, changed func([]s
 	return notebook.NewFileWatcher(clock, filepath.Join(root, onlyFile), changed)
 }
 
+func openFolderWatch(clock *stepclock.Clock, folder string, changed func([]string), failed func(error)) *notebook.Watcher {
+	return notebook.NewFolderWatcher(clock, folder, fsdoc.CleanPath, changed, failed)
+}
+
 func (d *Daemon) ensureNotebookWatcher(root string) {
 	if info, err := os.Stat(root); err != nil || !info.IsDir() {
 		return

@@ -280,6 +280,7 @@ type Daemon struct {
 	notebookStores      map[string]*notebook.Store
 	rootWatcherMu       sync.Mutex
 	fsWatch             func(*stepclock.Clock, string, string, func([]string)) (*notebook.Watcher, error)
+	folderWatch         func(*stepclock.Clock, string, func([]string), func(error)) *notebook.Watcher
 	clock               *stepclock.Clock
 	vitals              *machinevitals.Sampler
 	processes           *machinevitals.Processes
@@ -552,6 +553,7 @@ func New(socketPath string) *Daemon {
 		recentFileStat:      os.Stat,
 		notebookSyncWatch:   true,
 		fsWatch:             openFsWatch,
+		folderWatch:         openFolderWatch,
 		listenAgentSocket:   unixsock.ListenAtomically,
 		clock:               stepclock.Process(),
 		vitals:              machinevitals.New(stepclock.Process()),

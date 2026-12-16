@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -167,4 +168,123 @@ func TestAFollowedViewShowsWhatItsFolderGainedWhileTheDaemonWasDown(t *testing.T
 	testworld.Await(w.App(), protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
 		return m.TileID == shown.TileID && strings.Contains(m.Content, "# While away\n")
 	})
+}
+
+type followedTile struct {
+	t    *testing.T
+	cli  *client.Client
+	app  *testworld.Peer
+	tile string
+}
+
+func followInATile(t *testing.T, w *world, folder string) followedTile {
+	t.Helper()
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "views_enabled", "true")
+	if err := cli.RunCommand("view keep", "s1", command.ViewKeepArgs{Path: folder, Name: "lookout", Follow: true}, &json.RawMessage{}); err != nil {
+		t.Fatal(err)
+	}
+	var shown protocol.ViewShowResult
+	if err := cli.RunCommand("view show", "s1", command.ViewShowArgs{View: "lookout", Desktop: shownDesktop(t, app)}, &shown); err != nil {
+		t.Fatal(err)
+	}
+	return followedTile{t: t, cli: cli, app: app, tile: shown.TileID}
+}
+
+func (f followedTile) shows(heading string) {
+	f.t.Helper()
+	testworld.Await(f.app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+		return m.TileID == f.tile && strings.Contains(m.Content, "# "+heading+"\n")
+	})
+}
+
+func (f followedTile) saysItShowsTheLastGoodVersion() {
+	f.t.Helper()
+	testworld.Await(f.app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+		return m.TileID == f.tile && m.View != nil && slices.ContainsFunc(m.View.Problems, func(p protocol.ViewProblem) bool {
+			return strings.Contains(p.Text, "last good version")
+		})
+	})
+}
+
+func writeFollowed(t *testing.T, folder, heading string) {
+	t.Helper()
+	writeViewFolder(t, folder, map[string]string{"view.md": followedViewText(heading), "rows.json": `[{"name": "first"}]`})
+}
+
+func rename(t *testing.T, from, to string) {
+	t.Helper()
+	if err := os.Rename(from, to); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAFollowedViewKeepsFollowingAFolderThatIsRemovedOrSwappedForAnother(t *testing.T) {
+	w := newFsWorld(t)
+	folder := w.Path("repo/views/lookout")
+	writeFollowed(t, folder, "One")
+	tile := followInATile(t, w, folder)
+
+	if err := os.RemoveAll(w.Path("repo/views")); err != nil {
+		t.Fatal(err)
+	}
+	tile.saysItShowsTheLastGoodVersion()
+	writeFollowed(t, folder, "Two")
+	tile.shows("Two")
+	writeFollowed(t, folder, "Three")
+	tile.shows("Three")
+
+	rename(t, w.Path("repo/views"), w.Path("repo/views.old"))
+	writeFollowed(t, folder, "Four")
+	tile.shows("Four")
+	writeFollowed(t, folder, "Five")
+	tile.shows("Five")
+}
+
+func TestAFollowedSymlinkShowsEditsToTheFolderItPointsAt(t *testing.T) {
+	w := newFsWorld(t)
+	target, next, link := w.Path("dotfiles/lookout"), w.Path("other/lookout"), w.Path("lookout")
+	writeFollowed(t, target, "One")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	tile := followInATile(t, w, link)
+
+	writeFollowed(t, target, "Two")
+	tile.shows("Two")
+
+	if err := os.RemoveAll(w.Path("dotfiles")); err != nil {
+		t.Fatal(err)
+	}
+	tile.saysItShowsTheLastGoodVersion()
+	writeFollowed(t, target, "Three")
+	tile.shows("Three")
+	writeFollowed(t, target, "Four")
+	tile.shows("Four")
+
+	writeFollowed(t, next, "Five")
+	if err := os.Symlink(next, link+".next"); err != nil {
+		t.Fatal(err)
+	}
+	rename(t, link+".next", link)
+	tile.shows("Five")
+	writeFollowed(t, next, "Six")
+	tile.shows("Six")
+}
+
+func TestReloadingAFollowedViewFollowsTheFolderNowAtItsPath(t *testing.T) {
+	w := newFsWorld(t)
+	folder := w.Path("work/views/lookout")
+	writeFollowed(t, folder, "One")
+	tile := followInATile(t, w, folder)
+
+	rename(t, w.Path("work"), w.Path("work.old"))
+	writeFollowed(t, folder, "Two")
+	if err := tile.cli.RunCommand("view reload", "s1", command.ViewReloadArgs{View: "lookout"}, &json.RawMessage{}); err != nil {
+		t.Fatal(err)
+	}
+	tile.shows("Two")
+	writeFollowed(t, folder, "Three")
+	tile.shows("Three")
 }
