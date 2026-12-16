@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: OpenCode harness contract expectation",
+  "at": "2026-12-16T15:33:35.628Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49827374053",
+  "repairs": "a9cda46ce"
+}
