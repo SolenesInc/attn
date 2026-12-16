@@ -1,15 +1,20 @@
 package testworld
 
 import (
+	"context"
 	"fmt"
+	"log"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/victorarias/attn/internal/buildinfo"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/fakessh"
+	"github.com/victorarias/attn/internal/ingest"
 	"github.com/victorarias/attn/internal/script"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/toolhome"
@@ -33,9 +38,26 @@ func serveScript() {
 	os.Exit(0)
 }
 
+const ingestCommand = "_testworld-ingest"
+
+// serveIngest makes the test binary the child that testworld.StartIngest starts.
+func serveIngest() {
+	if len(os.Args) < 2 || os.Args[1] != ingestCommand {
+		return
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := ingest.RunFromEnv(ctx, os.Stderr); err != nil {
+		log.Printf("attn-ingest: %v", err)
+		os.Exit(1)
+	}
+	os.Exit(0)
+}
+
 func Main(m *testing.M, env ...string) int {
 	fakessh.Main()
 	serveScript()
+	serveIngest()
 	stepclock.Process()
 	dir, err := os.MkdirTemp("", "attn-test-process-*")
 	if err != nil {

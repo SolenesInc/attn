@@ -32,6 +32,11 @@ var rules = []rule{
 		allowed: allowedCargo,
 	},
 	{
+		problem: "test code running `go build`; self-reexec the test binary from testworld.Main (like serveScript / serveIngest) or let scripts/test-go.sh provide the binary so Go's test cache tracks changes",
+		find:    goBuildRunsIn,
+		allowed: allowedGoBuilds,
+	},
+	{
 		problem: "tests redirecting HOME; set ATTN_DATA_DIR via config.ScopeTestEnvironment or t.Setenv instead",
 		find:    homeRedirectsIn,
 		allowed: allowedHomeRedirects,
@@ -50,7 +55,12 @@ var rules = []rule{
 
 // Each allowance names a function by file and receiver and says why it may break the rule.
 var (
-	allowedCargo                = map[string]string{}
+	allowedCargo    = map[string]string{}
+	allowedGoBuilds = map[string]string{
+		"internal/testworld/binary.go provideBinary":    "fallback build when scripts/test-go.sh env vars are not set",
+		"cmd/db-migrations/main_test.go TestMain":       "builds its own package (`.`), which Go's test cache tracks",
+		"scripts/test-history/capture_test.go TestMain": "builds its own package (`.`), which Go's test cache tracks",
+	}
 	allowedHomeRedirects        = map[string]string{}
 	allowedRawDataDirInTestMain = map[string]string{}
 	allowedStartNativeAppNames  = map[string]string{}
@@ -273,6 +283,30 @@ func cargoRunsIn(fset *token.FileSet, body ast.Node, name string) []string {
 			if literal, ok := call.Args[program].(*ast.BasicLit); ok && literal.Kind == token.STRING && literal.Value == `"cargo"` {
 				violations = append(violations, fmt.Sprintf("%s in %s: runs cargo", fset.Position(call.Pos()), name))
 			}
+		}
+		return true
+	})
+	return violations
+}
+
+func goBuildRunsIn(fset *token.FileSet, body ast.Node, name string) []string {
+	var violations []string
+	ast.Inspect(body, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		program := -1
+		switch {
+		case isCall(call, "exec", "Command"):
+			program = 0
+		case isCall(call, "exec", "CommandContext"):
+			program = 1
+		}
+		if program >= 0 && len(call.Args) > program+1 &&
+			isStringLiteral(call.Args[program], `"go"`) &&
+			isStringLiteral(call.Args[program+1], `"build"`) {
+			violations = append(violations, fmt.Sprintf("%s in %s: runs go build", fset.Position(call.Pos()), name))
 		}
 		return true
 	})

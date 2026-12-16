@@ -74,13 +74,6 @@ summarize() {
   [ "$status" -eq 0 ] && [ ! -s "$work/unsettled" ]
 }
 
-# Go replays a test's cached pass while its test binary, its flags, and the
-# environment variables and files it read are unchanged, so a rebase reruns only
-# the tests its commits reach. This test also depends on something Go cannot
-# see, the attn-ingest it builds from source its own package does not import,
-# so it runs every time.
-uncached_go_units="go ./internal/daemon TestSharingUploadsTheOutboxToAttnIngestUntilTheUserForgetsTheInstall"
-
 # ./cmd/attnd's stack tests wait on real processes, one after another in one test
 # binary: 20s of a go test step that used 19 CPU-s (2026-11-04). Each shard links
 # its own binary, under 1.9 CPU-s. Five keep today's two slowest tests apart.
@@ -118,8 +111,6 @@ settle_go_units() {
 }
 
 go_entries="$(awk '$1 == "go"' <<<"$entries")"
-cached_go_entries="$(grep -vxF -- "$uncached_go_units" <<<"$go_entries" || true)"
-uncached_go_entries="$(grep -xF -- "$uncached_go_units" <<<"$go_entries" || true)"
 go_run_names=()
 add_go_run() {
   if [ -n "$2" ]; then
@@ -127,20 +118,18 @@ add_go_run() {
     printf '%s\n' "$2" >"$work/$1.units"
   fi
 }
-add_go_run go "$(awk '$2 != "'"$stack_test_package"'"' <<<"$cached_go_entries")"
+add_go_run go "$(awk '$2 != "'"$stack_test_package"'"' <<<"$go_entries")"
 for ((shard = 0; shard < stack_test_shards; shard++)); do
-  add_go_run "go-stack-$shard" "$(awk -v shards="$stack_test_shards" -v shard="$shard" '$2 == "'"$stack_test_package"'" && seen++ % shards == shard' <<<"$cached_go_entries")"
+  add_go_run "go-stack-$shard" "$(awk -v shards="$stack_test_shards" -v shard="$shard" '$2 == "'"$stack_test_package"'" && seen++ % shards == shard' <<<"$go_entries")"
 done
 run_all_go_units() {
   local name
   for name in ${go_run_names[@]+"${go_run_names[@]}"}; do run_go_units "$name" "$(cat "$work/$name.units")" & done
   wait
-  if [ -n "$uncached_go_entries" ]; then run_go_units go-uncached "$uncached_go_entries" -count=1; fi
 }
 settle_all_go_units() {
   local name
   for name in ${go_run_names[@]+"${go_run_names[@]}"}; do settle_go_units "$name" "$(cat "$work/$name.units")"; done
-  if [ -n "$uncached_go_entries" ]; then settle_go_units go-uncached "$uncached_go_entries"; fi
 }
 
 cargo_entries="$(awk '$1 == "cargo"' <<<"$entries")"

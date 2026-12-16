@@ -15,7 +15,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -132,25 +131,16 @@ func (i Ingest) Metric(t testing.TB, name string) int64 {
 	return 0
 }
 
-var ingestBinary = sync.OnceValues(func() (string, error) {
-	if processDir == "" {
-		return "", fmt.Errorf("testworld.StartIngest builds into the process directory that testworld.Main creates; call it from TestMain")
-	}
-	binary := filepath.Join(processDir, "bin", "attn-ingest")
-	build := exec.Command("go", "build", "-o", binary, "github.com/victorarias/attn/cmd/attn-ingest")
-	if output, err := build.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("build attn-ingest: %w\n%s", err, output)
-	}
-	return binary, nil
-})
-
 func StartIngest(t testing.TB, clickHouse ClickHouse, env ...string) Ingest {
 	t.Helper()
-	binary, err := ingestBinary()
-	if err != nil {
-		t.Fatal(err)
+	if processDir == "" {
+		t.Fatal("testworld.StartIngest re-execs the test binary via testworld.Main; call it from TestMain")
 	}
-	cmd := exec.Command(binary)
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatalf("resolve test binary for attn-ingest: %v", err)
+	}
+	cmd := exec.Command(binary, ingestCommand)
 	cmd.Env = append(os.Environ(),
 		"ATTN_INGEST_CLICKHOUSE_URL="+clickHouse.URL,
 		"ATTN_INGEST_LISTEN=127.0.0.1:0",
