@@ -220,6 +220,9 @@ func (d *Daemon) worktreeSweepPassWithLease(lease *worktreeSweepLease, now time.
 				if err := d.finalWorktreeSweepProtectionCheck(protection.Context(), candidate); err != nil {
 					return err
 				}
+				if err := d.requireRestoredCheckout(wt); err != nil {
+					return err
+				}
 				if failure := d.saveAndRemoveCheckout(protection, wt, removal); failure != nil {
 					return failure.err
 				}
@@ -227,6 +230,12 @@ func (d *Daemon) worktreeSweepPassWithLease(lease *worktreeSweepLease, now time.
 			})
 			if errors.Is(deleteErr, errAutomaticWorktreeCleanupPreempted) {
 				return refreshed, removed, kept, deleteErr
+			}
+			var unremovable *keptCheckoutError
+			if errors.As(deleteErr, &unremovable) {
+				d.recordSweepVerdict(wt, sweepVerdict{unremovable.sweepStatus(), unremovable.why, time.Time{}}, now)
+				kept++
+				continue
 			}
 			if deleteErr != nil {
 				d.recordSweptWorktreeFailure(wt, deleteErr, now)

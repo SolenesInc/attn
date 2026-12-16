@@ -331,7 +331,7 @@ func (d *Daemon) disposeUnstartedLaunch(protection worktreeCleanupProtection, wt
 		return &removalFailure{err: fmt.Errorf("kept %s: reading its saved generations failed: %w", wt.Path, err), unclassified: true}
 	}
 	if len(rows) > 0 {
-		return keptCheckout("kept %s: it holds work attn saved before, so it is not the launch's to throw away", wt.Path)
+		return keptCheckout(wt.Path, "it holds work attn saved before, so it is not the launch's to throw away")
 	}
 	plan, err := Call[protocol.WorktreeRemovalPlan](protection.Context(), d.router(), protocol.WorktreeRemovalPrepareMessage{
 		Cmd: protocol.CmdWorktreeRemovalPrepare, MainRepo: wt.MainRepo, Path: wt.Path, Branch: wt.Branch,

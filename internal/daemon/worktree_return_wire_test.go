@@ -694,3 +694,193 @@ func TestASavedCheckoutOfADeletedProfilesSessionStaysSaved(t *testing.T) {
 		t.Errorf("saved checkout refs after the refused reopen = %v, want the one saved", refs)
 	}
 }
+
+func TestNothingStartsInACheckoutUntilItsRemovalAndRestoreFinish(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	repo := reopenRepoWithOrigin(t)
+	worktree := reopenWorktree(t, repo, "feat/unfinished")
+	commitFile(t, worktree, "app.txt", "first\n")
+	w.SetCodexFolderTrust(worktree, "trusted")
+	request := brief(worktree, "Investigate the tracked task.")
+	request.Agent = protocol.Ptr(string(fakeagent.Codex))
+	request.Checkout = &protocol.DelegateCheckout{Kind: protocol.DelegateCheckoutKindReuse, Branch: "feat/unfinished"}
+	delegated, err := cli.Delegate(request)
+	if err != nil {
+		t.Fatalf("delegate: %v", err)
+	}
+	tender := w.Launched(string(delegated.SessionID))
+	tender.Prompted()
+	waitingAndClosed(t, w, cli, delegated, tender)
+	session := closedReopenCodex(t, w, app, cli, worktree)
+
+	reopen := func() error {
+		_, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(session)})
+		return err
+	}
+	refused := func(when, naming string) {
+		t.Helper()
+		if err := reopen(); err == nil || !strings.Contains(err.Error(), naming) {
+			t.Errorf("%s a reopen answered %v; want it refused naming %q", when, err, naming)
+		}
+		if result := seedResumeRequest(app, delegated.SeedID); result.Success || !strings.Contains(protocol.Deref(result.Error), naming) {
+			t.Errorf("%s a seed resume answered success %v (%s); want it refused naming %q", when, result.Success, protocol.Deref(result.Error), naming)
+		}
+	}
+
+	recorded := w.PauseAt(pausepoint.SavedCheckoutRecorded)
+	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: worktree})
+	recorded.Await()
+	refused("while the worktree is being removed", "has not finished")
+	recorded.Release()
+	deleted := testworld.Await(app, protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == worktree })
+	if !deleted.Success {
+		t.Fatalf("deleting %s: %s", worktree, protocol.Deref(deleted.Error))
+	}
+
+	restored := w.PauseAt(pausepoint.SavedCheckoutRestored)
+	reopened := make(chan error, 1)
+	go func() { reopened <- reopen() }()
+	restored.Await()
+	if result := seedResumeRequest(app, delegated.SeedID); result.Success || !strings.Contains(protocol.Deref(result.Error), "has not finished") {
+		t.Errorf("a second session resumed during a restore answered success %v (%s); want it refused", result.Success, protocol.Deref(result.Error))
+	}
+	restored.Release()
+	if err := <-reopened; err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	w.Launched(session)
+	closeSession(t, cli, session, "done again")
+	awaitClosed(app, session)
+
+	if deleted := deleteThroughAttn(t, app, worktree); !deleted.Success {
+		t.Fatalf("deleting %s again: %s", worktree, protocol.Deref(deleted.Error))
+	}
+	stopBreaking := breakRestoreVerification(t, repo)
+	if err := reopen(); err == nil || !strings.Contains(err.Error(), "did not verify") {
+		t.Fatalf("a restore that cannot finish answered %v; want it reported as not verified", err)
+	}
+	refused("after a restore that failed partway", "stopped partway")
+
+	stopBreaking()
+	runGit(t, worktree, "clean", "-qfd")
+	if deleted := deleteThroughAttn(t, app, worktree); !deleted.Success {
+		t.Fatalf("deleting the repaired checkout: %s", protocol.Deref(deleted.Error))
+	}
+	if err := reopen(); err != nil {
+		t.Fatalf("reopen after deleting the repaired checkout: %v", err)
+	}
+	w.Launched(session)
+}
+
+func TestTheSweepLeavesACheckoutWhoseRestoreStoppedPartway(t *testing.T) {
+	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	repo := reopenRepoWithOrigin(t)
+	commitFile(t, repo, "app.txt", "first\n")
+	runGit(t, repo, "push", "-q", "origin", "main")
+	worktree := reopenWorktree(t, repo, "feat/halfway")
+	w.SetCodexFolderTrust(worktree, "trusted")
+	session := closedReopenCodex(t, w, app, cli, worktree)
+	if deleted := deleteThroughAttn(t, app, worktree); !deleted.Success {
+		t.Fatalf("deleting %s: %s", worktree, protocol.Deref(deleted.Error))
+	}
+	stopBreaking := breakRestoreVerification(t, repo)
+	if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(session)}); err == nil {
+		t.Fatal("a restore that cannot finish was reported as done")
+	}
+	stopBreaking()
+	runGit(t, worktree, "clean", "-qfd")
+
+	createWorktree(t, app, repo, "feat/made-by-attn")
+	refreshWorktrees(t, cli)
+	kept := sweepAwaitState(app, worktree, func(wt protocol.Worktree) bool { return protocol.Deref(wt.SweepStatus) == "kept_unsaveable" })
+	if !strings.Contains(protocol.Deref(kept.SweepReason), "stopped partway") {
+		t.Errorf("the sweep keeps it for %q; want the unfinished restore named", protocol.Deref(kept.SweepReason))
+	}
+	if _, err := os.Stat(worktree); err != nil {
+		t.Errorf("the sweep removed a checkout whose restore stopped partway: %v", err)
+	}
+}
+
+func TestACheckoutMadeAgainAtASavedPathCanBeDeletedAndTheSessionStillReturns(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	repo := reopenRepoWithOrigin(t)
+	saved := savedNestedSession(t, w.World, app, cli, repo, "feat/again")
+	older := savedCheckoutRefs(t, repo)
+
+	runGit(t, repo, "worktree", "add", "-q", saved.worktree, "feat/again")
+	commitFile(t, saved.worktree, "web/app.txt", "second\n")
+	if deleted := deleteThroughAttn(t, app, saved.worktree); !deleted.Success {
+		t.Fatalf("deleting the checkout made again: %s", protocol.Deref(deleted.Error))
+	}
+	runGit(t, repo, "worktree", "add", "-q", "-b", "feat/other", saved.worktree)
+	if deleted := deleteThroughAttn(t, app, saved.worktree); !deleted.Success {
+		t.Fatalf("deleting another branch checked out at the saved path: %s", protocol.Deref(deleted.Error))
+	}
+
+	if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)}); err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	if resumed := w.Launched(saved.session); resumed.Cwd != saved.cwd {
+		t.Errorf("resumed in %s, want %s", resumed.Cwd, saved.cwd)
+	}
+	if body, err := os.ReadFile(filepath.Join(saved.cwd, "app.txt")); err != nil || string(body) != "second\n" {
+		t.Errorf("web/app.txt came back as %q, %v; want what the later delete saved", body, err)
+	}
+	if branch := strings.TrimSpace(runGit(t, saved.cwd, "branch", "--show-current")); branch != "feat/again" {
+		t.Errorf("the worktree came back on %q", branch)
+	}
+	if refs := savedCheckoutRefs(t, repo); !slices.Contains(refs, older[0]) {
+		t.Errorf("saved checkout refs = %v; want the superseded save %s still in the repository", refs, older[0])
+	}
+}
+
+func TestABranchCheckedOutOverAnUnfinishedRestoreCanBeDeletedAndBothComeBack(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	repo := reopenRepoWithOrigin(t)
+	saved := savedNestedSession(t, w.World, app, cli, repo, "feat/under")
+	stopBreaking := breakRestoreVerification(t, repo)
+	reopen := func() error {
+		_, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)})
+		return err
+	}
+	if err := reopen(); err == nil {
+		t.Fatal("a restore that cannot finish was reported as done")
+	}
+	stopBreaking()
+	runGit(t, repo, "worktree", "remove", "--force", saved.worktree)
+	runGit(t, repo, "worktree", "add", "-q", "-b", "feat/over", saved.worktree)
+
+	if deleted := deleteThroughAttn(t, app, saved.worktree); !deleted.Success {
+		t.Fatalf("deleting the branch checked out over it: %s", protocol.Deref(deleted.Error))
+	}
+	if err := reopen(); err != nil {
+		t.Fatalf("reopen once the path is free again: %v", err)
+	}
+	if resumed := w.Launched(saved.session); resumed.Cwd != saved.cwd {
+		t.Errorf("resumed in %s, want %s", resumed.Cwd, saved.cwd)
+	}
+	if branch := strings.TrimSpace(runGit(t, saved.cwd, "branch", "--show-current")); branch != "feat/under" {
+		t.Errorf("the worktree came back on %q", branch)
+	}
+}
+
+// breakRestoreVerification makes every checkout git writes in repo gain a file the saved one did not
+// have, so a restore fails its verification and leaves the folder there.
+func breakRestoreVerification(t *testing.T, repo string) (stop func()) {
+	t.Helper()
+	hook := filepath.Join(repo, ".git", "hooks", "post-index-change")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho stray > stray.txt\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		t.Helper()
+		if err := os.Remove(hook); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

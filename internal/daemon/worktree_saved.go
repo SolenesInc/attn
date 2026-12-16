@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -22,14 +23,22 @@ import (
 const savedCheckoutRefPrefix = "refs/attn/worktrees/"
 
 type keptCheckoutError struct {
-	reason string
-	kind   deleteWorktreeFailureKind
+	path string
+	why  string
+	kind deleteWorktreeFailureKind
 }
 
-func (e *keptCheckoutError) Error() string { return e.reason }
+func (e *keptCheckoutError) Error() string { return "kept " + e.path + ": " + e.why }
 
-func keptCheckout(format string, args ...any) *removalFailure {
-	return &removalFailure{err: &keptCheckoutError{reason: fmt.Sprintf(format, args...), kind: deleteWorktreeFailureKept}}
+func (e *keptCheckoutError) sweepStatus() store.WorktreeSweepStatus {
+	if e.kind == deleteWorktreeFailureDirtyWorktree {
+		return store.WorktreeSweepKeptDirty
+	}
+	return store.WorktreeSweepKeptUnsaveable
+}
+
+func keptCheckout(path, format string, args ...any) *removalFailure {
+	return &removalFailure{err: &keptCheckoutError{path: path, why: fmt.Sprintf(format, args...), kind: deleteWorktreeFailureKept}}
 }
 
 // saveAndRemoveCheckout records the checkout in a saved generation, closes its sessions, and removes
@@ -37,9 +46,9 @@ func keptCheckout(format string, args ...any) *removalFailure {
 func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt *store.Worktree, opts deleteWorktreeOptions) *removalFailure {
 	switch {
 	case len(d.ensurePluginRegistry().handlersForSurface(worktreeDeleteProviderSurface)) > 0:
-		return keptCheckout("kept %s: a worktree provider is installed, and attn cannot yet keep a provider's checkout restorable", wt.Path)
+		return keptCheckout(wt.Path, "a worktree provider is installed, and attn cannot yet keep a provider's checkout restorable")
 	case strings.TrimSpace(wt.Branch) == "":
-		return keptCheckout("kept %s: it is on no branch, so nothing could bring it back", wt.Path)
+		return keptCheckout(wt.Path, "it is on no branch, so nothing could bring it back")
 	}
 	finished, failure := d.settleEarlierSaves(protection, wt)
 	if failure != nil || finished {
@@ -52,9 +61,9 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 	case err != nil:
 		return &removalFailure{err: fmt.Errorf("kept %s: reading what it holds failed: %w", wt.Path, err)}
 	case unsaved.Changed > 0:
-		return &removalFailure{err: &keptCheckoutError{reason: fmt.Sprintf("kept %s: it has unfinished changes; commit or stash them, then delete it", wt.Path), kind: deleteWorktreeFailureDirtyWorktree}}
+		return &removalFailure{err: &keptCheckoutError{path: wt.Path, why: "it has unfinished changes; commit or stash them, then delete it", kind: deleteWorktreeFailureDirtyWorktree}}
 	case len(unsaved.Ignored.Kept) > 0:
-		return keptCheckout("kept %s: ignored %s may hold files no build recreates", wt.Path, keptIgnoredSummary(unsaved.Ignored.Kept))
+		return keptCheckout(wt.Path, "ignored %s may hold files no build recreates", keptIgnoredSummary(unsaved.Ignored.Kept))
 	}
 	plan, err := Call[protocol.WorktreeRemovalPlan](protection.Context(), d.router(), protocol.WorktreeRemovalPrepareMessage{
 		Cmd: protocol.CmdWorktreeRemovalPrepare, MainRepo: wt.MainRepo, Path: wt.Path, Branch: wt.Branch,
@@ -73,6 +82,10 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 	})
 	if err != nil {
 		_ = d.store.ForgetSavedCheckout(generation)
+		var unsaveable *git.Refusal
+		if errors.As(err, &unsaveable) {
+			return keptCheckout(wt.Path, "%v", err)
+		}
 		return &removalFailure{err: fmt.Errorf("kept %s: %w", wt.Path, err)}
 	}
 	row.Commit, row.Head, row.GitDir, row.Ignored = saved.Commit, saved.Head, saved.GitDir, saved.Ignored
@@ -81,6 +94,7 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 		return &removalFailure{err: fmt.Errorf("kept %s: recording its saved generation failed: %w", wt.Path, err), unclassified: true}
 	}
 	crashpoint.At(pausepoint.SavedCheckoutRecorded)
+	pausepoint.At(pausepoint.SavedCheckoutRecorded)
 	if _, err := Call[struct{}](protection.Context(), d.router(), protocol.WorktreeRemovedMessage{Cmd: protocol.CmdWorktreeRemoved, Path: wt.Path}); err != nil {
 		d.releaseUnusedGeneration(protection.Context(), row, saved)
 		return &removalFailure{err: fmt.Errorf("kept %s: closing its sessions failed: %w", wt.Path, err), unclassified: true}
@@ -92,14 +106,14 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 	switch {
 	case errors.As(removeErr, &refusal):
 		d.releaseUnusedGeneration(protection.Context(), row, saved)
-		return keptCheckout("kept %s: %v", wt.Path, removeErr)
+		return keptCheckout(wt.Path, "%v", removeErr)
 	case removeErr != nil:
 		_ = d.store.NoteSavedCheckoutFailure(generation, removeErr.Error(), time.Now())
 		return &removalFailure{err: fmt.Errorf("removing %s stopped partway, and removing it again finishes: %w", wt.Path, removeErr), unclassified: true}
 	}
 	crashpoint.At(pausepoint.SavedCheckoutRemoved)
-	if moved, err := d.store.MoveSavedCheckout(generation, store.SavedCheckoutSaving, store.SavedCheckoutSaved, "", time.Now()); err != nil || !moved {
-		return &removalFailure{err: fmt.Errorf("worktree %s was removed, but recording its saved generation failed (moved %v): %v", wt.Path, moved, err), unclassified: true}
+	if err := d.markCheckoutRemoved(row); err != nil {
+		return &removalFailure{err: fmt.Errorf("worktree %s was removed, but recording its saved generation failed: %w", wt.Path, err), unclassified: true}
 	}
 	return d.finalizeDeletedWorktree(protection, wt, plan.Seeds, opts)
 }
@@ -121,12 +135,13 @@ func (d *Daemon) settleEarlierSaves(protection worktreeCleanupProtection, wt *st
 		return false, &removalFailure{err: fmt.Errorf("kept %s: reading its saved generations failed: %w", wt.Path, err), unclassified: true}
 	}
 	_, statErr := os.Lstat(wt.Path)
+	held := ""
 	for _, row := range rows {
 		switch {
 		case d.leftoverSaves.holds(row.Generation):
-			return false, keptCheckout("kept %s: attn is still settling what the last daemon left of it; try again shortly", wt.Path)
+			return false, keptCheckout(wt.Path, "attn is still settling what the last daemon left of it; try again shortly")
 		case row.Phase != store.SavedCheckoutSaving:
-			return false, keptCheckout("kept %s: attn still holds saved work for it at %s", wt.Path, row.Ref)
+			held = row.Ref
 		case row.Commit == "":
 			if err := d.store.ForgetSavedCheckout(row.Generation); err != nil {
 				return false, &removalFailure{err: err, unclassified: true}
@@ -137,7 +152,55 @@ func (d *Daemon) settleEarlierSaves(protection worktreeCleanupProtection, wt *st
 			d.releaseUnusedGeneration(protection.Context(), row, gitSavedCheckout(row))
 		}
 	}
+	if held != "" && errors.Is(statErr, fs.ErrNotExist) {
+		return false, keptCheckout(wt.Path, "attn still holds saved work for it at %s", held)
+	}
 	return false, nil
+}
+
+func (d *Daemon) markCheckoutRemoved(row store.SavedCheckout) error {
+	superseded, err := d.store.MarkSavedCheckoutRemoved(row.Generation, time.Now())
+	for _, ref := range superseded {
+		d.logf("worktree %s: a newer save of branch %s supersedes %s, which stays in the repository", row.Path, row.Branch, ref)
+	}
+	return err
+}
+
+type unfinishedCheckoutError struct{ why string }
+
+func (e *unfinishedCheckoutError) Error() string { return e.why }
+
+func (d *Daemon) requireRestoredCheckout(wt *store.Worktree) error {
+	rows, err := d.savedCheckoutsAt(wt.MainRepo, wt.Path)
+	if err != nil {
+		return fmt.Errorf("read the saved checkouts of %s: %w", wt.Path, err)
+	}
+	if slices.ContainsFunc(rows, func(row store.SavedCheckout) bool { return row.Phase == store.SavedCheckoutRestoring }) {
+		return keptCheckout(wt.Path, "putting it back stopped partway, so it is yours to delete").err
+	}
+	return nil
+}
+
+func (d *Daemon) requireFinishedCheckout(path string) error {
+	rows, err := d.store.UnfinishedSavedCheckouts()
+	if err != nil {
+		return fmt.Errorf("read unfinished saved checkouts: %w", err)
+	}
+	cwd := localMachine().canonicalize(path).path
+	for _, row := range rows {
+		within, err := filepath.Rel(localMachine().canonicalize(row.Path).path, cwd)
+		if err != nil || !filepath.IsLocal(within) {
+			continue
+		}
+		if _, err := os.Lstat(row.Path); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if row.Phase == store.SavedCheckoutRestoring {
+			return &unfinishedCheckoutError{fmt.Sprintf("putting %s back has not finished; if no reopen is still running, it stopped partway: make it clean at HEAD (git restore --source=HEAD --staged --worktree :/), delete the worktree in attn and reopen; its saved work is at %s", row.Path, row.Ref)}
+		}
+		return &unfinishedCheckoutError{fmt.Sprintf("removing %s has not finished; if no delete is still running, delete the worktree again to finish it", row.Path)}
+	}
+	return nil
 }
 
 func (d *Daemon) finishInterruptedRemoval(protection worktreeCleanupProtection, wt *store.Worktree, row store.SavedCheckout) *removalFailure {
@@ -147,7 +210,7 @@ func (d *Daemon) finishInterruptedRemoval(protection worktreeCleanupProtection, 
 	if err != nil {
 		return &removalFailure{err: fmt.Errorf("finishing the removal of %s failed: %w", wt.Path, err), unclassified: true}
 	}
-	if _, err := d.store.MoveSavedCheckout(row.Generation, store.SavedCheckoutSaving, store.SavedCheckoutSaved, "", time.Now()); err != nil {
+	if err := d.markCheckoutRemoved(row); err != nil {
 		return &removalFailure{err: err, unclassified: true}
 	}
 	return d.finalizeDeletedWorktree(protection, wt, nil, deleteWorktreeOptions{RemovalAction: "deleted", RemovalReason: "finishing an interrupted removal"})
@@ -187,6 +250,10 @@ func (d *Daemon) savedReturnFor(repo, root, branch string) (savedReturn, error) 
 	rows, err := d.store.SavedCheckoutsFor(repo, root, branch)
 	if err != nil || len(rows) == 0 {
 		return savedReturn{}, err
+	}
+	exact := slices.DeleteFunc(slices.Clone(rows), func(row store.SavedCheckout) bool { return row.Path != root || row.Branch != branch })
+	if len(exact) > 0 {
+		rows = exact[len(exact)-1:]
 	}
 	if len(rows) > 1 {
 		return savedReturn{refuse: fmt.Sprintf("%d saved generations name %s or branch %s; recover them explicitly", len(rows), root, branch)}, nil
@@ -265,6 +332,7 @@ func (d *Daemon) restoreSavedCheckout(protection foregroundCleanupProtection, ro
 		return fmt.Errorf("putting %s back did not verify; it stays there for inspection and its saved work stays at %s: %w", row.Path, row.Ref, restoreErr)
 	}
 	crashpoint.At(pausepoint.SavedCheckoutRestored)
+	pausepoint.At(pausepoint.SavedCheckoutRestored)
 	d.finishRestore(protection, row)
 	return nil
 }

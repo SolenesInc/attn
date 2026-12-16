@@ -275,11 +275,12 @@ func TestAnInstalledDeleteProviderKeepsEveryWorktreeAttnCannotSave(t *testing.T)
 		t.Errorf("deleting answered %+v (%s); want it kept because of the provider", result, protocol.Deref(result.Error))
 	}
 	refreshWorktrees(t, cli)
-	swept := testworld.Await(app, protocol.EventWorktreeSwept, func(e protocol.WebSocketEvent) bool {
-		return e.SweepEntry != nil && e.SweepEntry.Path == idle
-	}).SweepEntry
-	if swept.Action != "failed" || !strings.Contains(protocol.Deref(swept.Reason), "provider") {
-		t.Errorf("the sweep recorded %s (%s) for the idle worktree; want it kept because of the provider", swept.Action, protocol.Deref(swept.Reason))
+	kept := sweepAwaitState(app, idle, func(wt protocol.Worktree) bool { return protocol.Deref(wt.SweepStatus) == "kept_unsaveable" })
+	if !strings.Contains(protocol.Deref(kept.SweepReason), "provider") {
+		t.Errorf("the idle worktree is kept for %q; want the provider named", protocol.Deref(kept.SweepReason))
+	}
+	if log, err := cli.WorktreeSweepLog(repo, 20); err != nil || len(log.Entries) != 0 {
+		t.Errorf("the sweep log = %+v, %v; want a keep left out of it", log, err)
 	}
 	select {
 	case asked := <-provider.inbox:

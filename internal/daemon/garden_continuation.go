@@ -408,12 +408,15 @@ func (d *Daemon) normalizedSeedContinuation(seed garden.Seed) (garden.Execution,
 	return garden.Execution{}, "", false
 }
 
-func (d *Daemon) inspectContinuationDirectory(execution garden.Execution) string {
+func (d *Daemon) inspectContinuationDirectory(execution garden.Execution) (string, error) {
 	cwd, ok := d.executionPlace(execution).local(execution.Cwd)
 	if !ok {
-		return directoryUnknown
+		return directoryUnknown, nil
 	}
-	return continuationDirectoryState(checkout.Local(cwd))
+	if err := d.requireFinishedCheckout(cwd); err != nil {
+		return directoryUnavailable, err
+	}
+	return continuationDirectoryState(checkout.Local(cwd)), nil
 }
 
 func continuationDirectoryState(directory checkout.Verdict) string {
@@ -516,10 +519,8 @@ func (d *Daemon) seedMachine(seed garden.Seed, checkLocalResume func(harness.Con
 		return d.uncheckedOutpost(place.Outpost())
 	case place.IsLocal():
 		return continuationMachine{
-			inspectDirectory: func(execution garden.Execution) (string, error) {
-				return d.inspectContinuationDirectory(execution), nil
-			},
-			checkResume: checkLocalResume,
+			inspectDirectory: d.inspectContinuationDirectory,
+			checkResume:      checkLocalResume,
 		}
 	default:
 		return unknownContinuationMachine()
@@ -684,6 +685,10 @@ func (d *Daemon) continuationWithChecks(seed garden.Seed, machine continuationMa
 	}
 	if inspectionErr != nil {
 		continuation.ResumeReason = fmt.Sprintf("the original directory could not be checked: %v", inspectionErr)
+		var unfinished *unfinishedCheckoutError
+		if errors.As(inspectionErr, &unfinished) {
+			continuation.ResumeReason = unfinished.Error()
+		}
 		if continuation.DirectoryState == directoryUnreachable {
 			continuation.ResumeReason = machine.unreachable
 			continuation.OutpostLost = true

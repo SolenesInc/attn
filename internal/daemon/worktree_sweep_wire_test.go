@@ -80,6 +80,18 @@ func TestTheSweepKeepsEachWorktreeItMustAndSaysWhy(t *testing.T) {
 	pulls.list(mergedPullRequest{Number: 8, MergedAt: "2026-08-06T10:00:00Z", Head: ref{Ref: "feat-unpushed", SHA: mergedHead}, Base: ref{Ref: "main"}})
 	sweepKeep(t, cli, pinned, true)
 	sweepAwaitState(app, pinned, func(wt protocol.Worktree) bool { return protocol.Deref(wt.SweepStatus) == "pinned" })
+	cached := createWorktree(t, app, shop, "feat-cached")
+	if err := os.WriteFile(filepath.Join(shop, ".git", "info", "exclude"), []byte("node_modules/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	flagged := createWorktree(t, app, shop, "feat-flagged")
+	runGit(t, flagged, "update-index", "--skip-worktree", "README.md")
+	if err := os.MkdirAll(filepath.Join(cached, "node_modules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cached, "node_modules", "index.js"), []byte("module.exports = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	refreshWorktrees(t, cli)
 	close(pulls.awaitSweepAsking(t))
@@ -92,6 +104,8 @@ func TestTheSweepKeepsEachWorktreeItMustAndSaysWhy(t *testing.T) {
 		{detached, "kept_detached", "detached HEAD"},
 		{unmerged, "kept_unmerged", "no merged signal"},
 		{unpushed, "kept_unpushed", "does not account for"},
+		{cached, "kept_unsaveable", "ignored"},
+		{flagged, "kept_unsaveable", "skip-worktree"},
 	} {
 		kept := sweepAwaitState(app, row.path, func(wt protocol.Worktree) bool { return wt.SweepStatus != nil })
 		if protocol.Deref(kept.SweepStatus) != row.status || !strings.Contains(protocol.Deref(kept.SweepReason), row.reason) {
@@ -109,10 +123,13 @@ func TestTheSweepKeepsEachWorktreeItMustAndSaysWhy(t *testing.T) {
 	if swept.Action != "removed" {
 		t.Errorf("once unpinned the sweep recorded %s for the worktree; want it removed", swept.Action)
 	}
-	for _, path := range []string{live, dirty, stashed, detached, unmerged, unpushed} {
+	for _, path := range []string{live, dirty, stashed, detached, unmerged, unpushed, cached, flagged} {
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("the sweep removed %s, which it had to keep: %v", filepath.Base(path), err)
 		}
+	}
+	if log, err := cli.WorktreeSweepLog(shop, 20); err != nil || slices.Contains(sweptPaths(log.Entries), cached) || slices.Contains(sweptPaths(log.Entries), flagged) {
+		t.Errorf("the sweep log = %+v, %v; want nothing about the worktrees it keeps because it cannot save them", log, err)
 	}
 }
 

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -35,7 +36,11 @@ func (d *Daemon) decideReopenHere(ctx context.Context, msg protocol.ReopenInspec
 	verdict.BranchMerged = msg.BranchMerged
 	if strings.TrimSpace(msg.Target.Cwd) != "" {
 		verdict.directory = checkout.Decide(d.inspectCheckout(ctx, protocol.CheckoutInspectMessage{Cwd: msg.Target.Cwd}))
+		var unfinished *unfinishedCheckoutError
 		switch directory := verdict.directory; {
+		case errors.As(directory.Err(), &unfinished):
+			verdict.DirectoryState = directoryUnavailable
+			verdict.Reason = unfinished.Error()
 		case directory.Err() != nil:
 			verdict.DirectoryState = directoryUnavailable
 			verdict.Reason = fmt.Sprintf("its directory cannot be opened: %v", directory.Err())

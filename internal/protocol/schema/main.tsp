@@ -411,7 +411,8 @@ model Worktree {
   refresh_error?: string;
 
   // "scheduled" | "pinned" | "kept_dirty" | "kept_unmerged" | "kept_unpushed" |
-  // "kept_detached" | "kept_live_session" | "kept_open_seed" | "kept_stale"
+  // "kept_detached" | "kept_live_session" | "kept_open_seed" | "kept_stale" |
+  // "kept_unsaveable"
   sweep_status?: string;
   sweep_reason?: string;
   // While scheduled, the date the worktree becomes eligible.

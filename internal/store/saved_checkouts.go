@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -113,6 +114,61 @@ func (s *Store) updateSavedCheckout(query string, args ...any) error {
 // SavedCheckoutsFor lists the generations saved at path or of branch in mainRepo, oldest first.
 func (s *Store) SavedCheckoutsFor(mainRepo, path, branch string) ([]SavedCheckout, error) {
 	return s.querySavedCheckouts(`WHERE path = ? OR (main_repo = ? AND branch = ?)`, path, mainRepo, branch)
+}
+
+// UnfinishedSavedCheckouts lists the generations whose checkout is being put back or removed.
+func (s *Store) UnfinishedSavedCheckouts() ([]SavedCheckout, error) {
+	return s.querySavedCheckouts(`WHERE phase = ? OR (phase = ? AND git_commit <> '')`, SavedCheckoutRestoring, SavedCheckoutSaving)
+}
+
+// MarkSavedCheckoutRemoved moves a generation from saving to saved. It forgets the older ones of the
+// same branch at the same path, whose refs it returns, and moves those of other branches there from
+// restoring back to saved, as nothing half restored is left at the path.
+func (s *Store) MarkSavedCheckoutRemoved(generation string, now time.Time) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil, errNoDatabase
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.Exec(`UPDATE saved_checkouts SET phase = ?, failure = '', updated_at = ? WHERE generation = ? AND phase = ?`,
+		SavedCheckoutSaved, now.UTC().Format(time.RFC3339Nano), generation, SavedCheckoutSaving)
+	if err != nil {
+		return nil, err
+	}
+	if moved, err := result.RowsAffected(); err != nil {
+		return nil, err
+	} else if moved != 1 {
+		return nil, fmt.Errorf("generation %s was not being saved", generation)
+	}
+	rows, err := tx.Query(`DELETE FROM saved_checkouts WHERE generation <> ?1
+		AND (main_repo, path, branch) = (SELECT main_repo, path, branch FROM saved_checkouts WHERE generation = ?1)
+		RETURNING ref`, generation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var superseded []string
+	for rows.Next() {
+		var ref string
+		if err := rows.Scan(&ref); err != nil {
+			return nil, err
+		}
+		superseded = append(superseded, ref)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`UPDATE saved_checkouts SET phase = ?1, updated_at = ?2 WHERE phase = ?3
+		AND (main_repo, path) = (SELECT main_repo, path FROM saved_checkouts WHERE generation = ?4)`,
+		SavedCheckoutSaved, now.UTC().Format(time.RFC3339Nano), SavedCheckoutRestoring, generation); err != nil {
+		return nil, err
+	}
+	return superseded, tx.Commit()
 }
 
 // UnsettledSavedCheckouts lists the generations a save or a restore was still moving when it stopped.

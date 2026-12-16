@@ -28,6 +28,7 @@ const (
 	WorktreeSweepKeptLiveSession WorktreeSweepStatus = "kept_live_session"
 	WorktreeSweepKeptOpenSeed    WorktreeSweepStatus = "kept_open_seed"
 	WorktreeSweepKeptStale       WorktreeSweepStatus = "kept_stale"
+	WorktreeSweepKeptUnsaveable  WorktreeSweepStatus = "kept_unsaveable"
 	WorktreeSweepRemoved         WorktreeSweepStatus = "removed"
 )
 

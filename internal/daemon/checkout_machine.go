@@ -58,6 +58,9 @@ func (d *Daemon) inspectCheckout(ctx context.Context, msg protocol.CheckoutInspe
 		return result, err
 	}
 	result.Exists, result.IsDirectory = local.Inspection().Exists, local.Inspection().IsDirectory
+	if err := d.requireFinishedCheckout(result.Cwd); err != nil {
+		return result, err
+	}
 	if !local.Present() {
 		return result, nil
 	}
@@ -134,6 +137,9 @@ func (d *Daemon) presentCheckout(ctx context.Context, msg protocol.CheckoutInspe
 		return protocol.CheckoutInspection{Cwd: msg.Cwd}, err
 	}
 	local := checkout.Local(cwd)
+	if err := d.requireFinishedCheckout(cwd); err != nil {
+		return local.Inspection(), err
+	}
 	return local.Inspection(), local.Err()
 }
 
