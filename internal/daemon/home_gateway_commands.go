@@ -243,7 +243,10 @@ func (d *Daemon) homeGatewayPushPrefsSet(conn *homeGatewayConn, command homegate
 		s := string(*command.DefaultLevel)
 		level = &s
 	}
-	err := d.setPhonePairingPushPrefs(conn.phone.PhoneID, conn.phone.ProfileID, level, command.Paused, command.PausedUntil)
+	var err error
+	if level != nil || command.Paused != nil || command.PausedUntil != nil {
+		err = d.setPhonePairingPushPrefs(conn.phone.PhoneID, conn.phone.ProfileID, level, command.Paused, command.PausedUntil)
+	}
 	if err == nil && command.Rules != nil {
 		err = d.setPhonePushRules(conn.phone.ProfileID, *command.Rules)
 	}

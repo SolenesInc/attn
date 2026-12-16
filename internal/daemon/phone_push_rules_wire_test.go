@@ -71,6 +71,9 @@ func TestPhonePushRulesChooseWhichAgentsNotifyThePhone(t *testing.T) {
 
 	t.Run("asks always notify when that is on, and stops still follow the roles", func(t *testing.T) {
 		setSetting(t, app, "phone_push.asks_always", "on")
+		awaitPhoneEvent(t, sock, "push_prefs", func(m homegateway.HomeGatewayPushPrefsEvent) bool {
+			return m.PushPrefs.Rules != nil && m.PushPrefs.Rules.AsksAlways
+		})
 		ask("caller", "Caller again?")
 		phone.expect("ask", "Caller again?")
 
