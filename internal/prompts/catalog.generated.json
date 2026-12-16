@@ -725,6 +725,11 @@
                   },
                   {
                     "kind": "text",
+                    "id": "session.file-paths",
+                    "source": "content/session/file-paths.md"
+                  },
+                  {
+                    "kind": "text",
                     "id": "delegation.boundary",
                     "source": "content/delegation-boundary.md",
                     "bindings": [
@@ -12439,5 +12444,5 @@
       ]
     }
   ],
-  "definitions_hash": "1a7f887b8e6fe0ef359392cba766e33f3204d2d9a042ab349bbc448fc34e0773"
+  "definitions_hash": "1664c375add17cb5af687d4a685304a1740779dd6672dcd6c17f664491df52da"
 }

@@ -295,22 +295,44 @@ fn find(term: &mut Term, cell: (u32, u16), home: Option<&str>) -> Option<Found> 
             .collect(),
         target: link.target,
     };
-    if let Some(link) = links::hyperlink_at(&line, index).or_else(|| links::url_at(&line, index)) {
+    let away = term.place.away.is_some();
+    let cwd = term.place.cwd.as_deref();
+    let local = |path: &str| {
+        links::resolve(path, cwd, home).filter(|path| !away && Path::new(path).exists())
+    };
+    if let Some(mut link) = links::hyperlink_at(&line, index) {
+        let relative = match &link.target {
+            Target::Url(uri) => links::schemeless_path(uri),
+            Target::Path { .. } => None,
+        };
+        match relative.map(|path| local(&path)) {
+            None => return Some(found(link)),
+            Some(Some(path)) => {
+                link.target = Target::Path {
+                    path,
+                    line: None,
+                    column: None,
+                };
+                return Some(found(link));
+            }
+            Some(None) => {}
+        }
+    }
+    if let Some(link) = links::url_at(&line, index) {
         return Some(found(link));
     }
-    if term.place.away.is_some() {
+    if away {
         return None;
     }
     let fragment = links::fragment_at(&line, index)?;
-    let cwd = term.place.cwd.as_deref();
     links::path_candidates(&line, fragment)
         .into_iter()
         .find_map(|mut link| {
             let Target::Path { path, .. } = &mut link.target else {
                 return None;
             };
-            *path = links::resolve(path, cwd, home)?;
-            Path::new(path).exists().then_some(link)
+            *path = local(path)?;
+            Some(link)
         })
         .map(found)
 }

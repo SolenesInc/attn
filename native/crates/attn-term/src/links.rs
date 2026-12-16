@@ -372,6 +372,22 @@ impl Target {
     }
 }
 
+/// The path an OSC 8 URI names when it has no scheme, as a program writes a markdown link to
+/// a file beside it: decoded, without its query or fragment.
+pub fn schemeless_path(uri: &str) -> Option<String> {
+    let scheme_len = uri.find(':').filter(|&at| {
+        uri[..at].starts_with(|c: char| c.is_ascii_alphabetic())
+            && uri[..at]
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+    });
+    if scheme_len.is_some() {
+        return None;
+    }
+    let path = &uri[..uri.find(['?', '#']).unwrap_or(uri.len())];
+    (!path.is_empty()).then(|| percent_decode(path))
+}
+
 fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());

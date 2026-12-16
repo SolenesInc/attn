@@ -139,6 +139,7 @@ var (
 		cliTeaching(Use("session.agent-reach", "content/agent-reach.md"), "agent", "session"),
 		When(Enabled(claudeCodePeerTools), Use("session.claude-code-peer-tools", "content/claude-code-peer-tools.md")),
 		Use("session.agent-trust", "content/agent-trust.md"),
+		Use("session.file-paths", "content/session/file-paths.md"),
 		delegationBoundary)
 	quickCaptureGuidance = Use("session.quick-capture-guidance", "content/session/quick-capture.md")
 	crewCleared          = toolsOr(Use("crew.cleared-tools", "content/crew/cleared-tools.md"), Use("crew.cleared", "content/crew/cleared.md"))

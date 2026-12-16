@@ -347,8 +347,11 @@ fn a_markdown_link_opens_in_a_tile_for_the_terminals_agent_and_with_the_system_w
     output(
         &world,
         1,
-        format!("\x1b]8;;file://{root}/my%20notes.md\x1b\\notes\x1b]8;;\x1b\\ plan.md\r\n")
-            .as_bytes(),
+        format!(
+            "\x1b]8;;file://{root}/my%20notes.md\x1b\\notes\x1b]8;;\x1b\\ plan.md \
+             \x1b]8;;my%20notes.md#intro\x1b\\beside\x1b]8;;\x1b\\\r\n"
+        )
+        .as_bytes(),
     );
     world.settle();
 
@@ -371,6 +374,14 @@ fn a_markdown_link_opens_in_a_tile_for_the_terminals_agent_and_with_the_system_w
         json!(format!("{root}/plan.md"))
     );
     assert_eq!(opened(&mut world), [format!("file://{root}/plan.md")]);
+
+    click(&mut world, 16, 0);
+    assert_eq!(
+        world.daemon.sent_of("open_markdown")[2]["path"],
+        json!(format!("{root}/my notes.md")),
+        "a hyperlink with no scheme names a file beside the session"
+    );
+    assert_eq!(opened(&mut world), Vec::<String>::new());
     assert!(world.runtime_is_at_rest());
 }
 
