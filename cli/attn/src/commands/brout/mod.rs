@@ -3,9 +3,8 @@ mod table_generated;
 
 use super::{Run, Stop, print_stdout};
 use crate::client::Reply;
-use crate::command::{self, Arg, Command, Family, Parsed};
+use crate::command::{self, Command, Family, Parsed};
 use attn_protocol::{BroutDocument, BroutTestResults};
-use serde_json::Value as Json;
 use std::fmt::Write as _;
 
 struct Brout;
@@ -83,12 +82,6 @@ impl Family for Brout {
 
     fn usage(&self, verb: &str) -> &'static str {
         help_generated::usage(verb)
-    }
-
-    fn decode_file(&self, _cmd: &Command, _arg: &Arg, bytes: &[u8]) -> Result<Json, String> {
-        String::from_utf8(bytes.to_vec())
-            .map(Json::from)
-            .map_err(|_| "the file is not UTF-8 text".to_string())
     }
 
     fn present(

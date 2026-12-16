@@ -106,8 +106,13 @@ pub trait Family {
     fn answered_here(&self, _cmd: &Command) -> Option<&'static str> {
         None
     }
-    fn decode_file(&self, _cmd: &Command, _arg: &Arg, bytes: &[u8]) -> Result<Json, String> {
-        serde_json::from_slice(bytes).map_err(|error| error.to_string())
+    fn decode_file(&self, _cmd: &Command, arg: &Arg, bytes: &[u8]) -> Result<Json, String> {
+        match arg.value {
+            Value::Text => String::from_utf8(bytes.to_vec())
+                .map(Json::from)
+                .map_err(|_| "the file is not UTF-8 text".to_string()),
+            _ => serde_json::from_slice(bytes).map_err(|error| error.to_string()),
+        }
     }
     fn read_stdin_error(&self, _arg: &Arg) -> &'static str {
         "reading stdin"
