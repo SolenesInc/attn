@@ -24,7 +24,7 @@ desktop                 one arrangement of tiles; like a macOS Space or a
 ├─ tile (0..n)          one rectangle on a desktop; like a tile in a tiling
 │  │                    window manager
 │  ├─ terminal tile     shows 1 terminal
-│  └─ browser, markdown, seed or editor tile
+│  └─ browser, markdown, seed, editor or artifact tile
 ├─ row (1)              the desktop's columns in order, left to right; like
 │  │                    the columns of a scrolling window manager
 │  └─ column (0..n)     one tile, or a stack of tiles one above the other
@@ -227,7 +227,9 @@ address                 who an item is for: a session or a mailbox
    │                    resolved link. Written as a machine path
    ├─ artifact (0..n)   a web page an agent published to the home that the
    │                    ask links to; each publish of new bytes adds a
-   │                    version; like a hosted prototype
+   │                    version; like a hosted prototype. A link to it in
+   │                    an ask opens it in the Asks panel; elsewhere, in an
+   │                    artifact tile beside the tile that holds the link
    ├─ terminal (0..n)   a shell the ask holds in place of a tile; it ends when
    │                    the ask closes
    ├─ answer (at most 1) the user's reply, typed into the conversation of
