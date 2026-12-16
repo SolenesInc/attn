@@ -88,7 +88,7 @@ func usage() {
 URL: %s (ATTN_WS_URL > ATTN_INSTANCE-derived port > dev; prod needs an explicit ATTN_WS_URL)
 
 Commands:
-  add-session --cwd D [--host OUTPOST] [--profile P] [--place | --ask A] [--agent claude] [--model M] [--effort E] [--label L] [--initial-prompt-file P] [--typed T] [--yolo] [--id I] [--cols 80] [--rows 24] [--watch-launch]
+  add-session --cwd D [--host OUTPOST] [--profile P] [--place | --ask A [--ask-command N]] [--agent claude] [--model M] [--effort E] [--label L] [--initial-prompt-file P] [--typed T] [--yolo] [--id I] [--cols 80] [--rows 24] [--watch-launch]
   rm-session --id I
   kill-session --id I [--reload]
   screen --id I                       (for screen, input and attach, I is a session id or a terminal id from list's terminal_bindings)
@@ -154,6 +154,7 @@ func addSession(args []string) error {
 	profile := fs.String("profile", "", "owning profile id (defaults to the daemon's selected profile)")
 	place := fs.Bool("place", false, "place the session on the profile's current desktop beside its active pane")
 	ask := fs.String("ask", "", "the ask that holds the terminal, as an ask's Run places it")
+	askCommand := fs.Int("ask-command", 0, "the block of --ask to run, numbered from 1, as its Run sends it (the home places it, so --cwd is not sent)")
 	cwd := fs.String("cwd", "", "session working directory (required)")
 	host := fs.String("host", "", "outpost name or id to run the terminal on (defaults to the home's machine)")
 	agent := fs.String("agent", "claude", "agent: claude | codex | opencode | shell")
@@ -202,6 +203,10 @@ func addSession(args []string) error {
 	}
 	if *ask != "" {
 		msg["placement"] = map[string]any{"ask_id": *ask}
+	}
+	if *askCommand > 0 {
+		msg["placement"] = map[string]any{"ask_id": *ask, "ask_command": *askCommand}
+		msg["cwd"] = ""
 	}
 	if *label != "" {
 		msg["label"] = *label

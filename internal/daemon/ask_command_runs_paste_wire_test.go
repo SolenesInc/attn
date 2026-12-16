@@ -13,7 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestABlockOfSeveralLinesInAShellThatTakesNoPasteIsTypedOnOneLineAndNotRun(t *testing.T) {
+func TestABlockOfSeveralLinesInAShellThatTakesNoPasteIsTypedLineByLineAndNotRun(t *testing.T) {
 	w := &world{World: prepareWorld(t, fakeagent.Claude)}
 	shell := filepath.Join(w.Dir, "recorder", "bash")
 	if err := os.MkdirAll(filepath.Dir(shell), 0o755); err != nil {
@@ -49,13 +49,13 @@ func TestABlockOfSeveralLinesInAShellThatTakesNoPasteIsTypedOnOneLineAndNotRun(t
 		return len(m.Asks) == 1 && len(m.Asks[0].Commands) == 1 && len(m.Asks[0].Commands[0].Runs) == 1
 	}).Asks[0].Commands[0].Runs[0]
 	if refused.State != protocol.AskCommandRunStateRefused {
-		t.Errorf("the run reads %+v; want refused, since the shell would run its lines as one", refused)
+		t.Errorf("the run reads %+v; want refused, since the shell would mark each line as a command of its own", refused)
 	}
-	app.AwaitTerminalScreen(string(terminal), "received "+hexBytes("cd buildmake"))
+	app.AwaitTerminalScreen(string(terminal), "received "+hexBytes("cd build\x16\nmake"))
 	app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: terminal, Data: "Z", Source: protocol.Ptr("user")})
-	app.AwaitTerminalScreen(string(terminal), "received "+hexBytes("cd buildmakeZ"))
+	app.AwaitTerminalScreen(string(terminal), "received "+hexBytes("cd build\x16\nmakeZ"))
 	told := inboxContents(readInbox(t, cli, asker, 10).Items)
-	if !strings.Contains(told, "but nothing ran") || !strings.Contains(told, "several lines") {
-		t.Errorf("the agent was told %q; want that nothing ran because the shell takes no block of several lines", told)
+	if !strings.Contains(told, "but nothing ran") || !strings.Contains(told, "without pressing Enter") {
+		t.Errorf("the agent was told %q; want that nothing ran and its lines wait for the user", told)
 	}
 }

@@ -198,8 +198,9 @@ once, and gives the shell the keyboard: Cmd+Shift+R (Ctrl+Alt+R on Linux) gives
 it back to the question. In bash, zsh and fish, attn first checks the
 command with the shell's own parser, and a command the shell refuses is typed
 and not run. A command of several lines runs only in a shell that has bracketed
-paste on, as zsh, fish and bash 5.1 or later do by default; in any other shell
-it is typed on one line and not run. When the command's line ends, attn tells
+paste on, as zsh, fish and bash 5.1 or later do by default; in any other
+shell, such as macOS's bash 3.2, it is typed one command per line and not run,
+and you press Enter to run it. When the command's line ends, attn tells
 the agent its exit status and how long it ran, or that nothing ran and why,
 without your typing anything; the last lines it sends have what looks like a
 secret replaced. Each run shows under its block once it ends, and your answer

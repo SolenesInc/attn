@@ -45,12 +45,12 @@ func TestATypedShellThatReadsPastesHoldsItsLinesAtTheFirstPromptAsOnePasteThatNe
 	awaitTheTypedTextThenTheUsersKey(t, app, session, "\x1b[200~cd x\n\tmake[201~rm\x1b[201~")
 }
 
-func TestATypedShellThatIgnoresPastesGetsItsTextAtTheFirstPromptOnOneLineWithoutPasteMarkers(t *testing.T) {
+func TestATypedShellThatIgnoresPastesGetsItsLinesAtTheFirstPromptQuotedSoTheyNeverRun(t *testing.T) {
 	w, app, session := spawnRecordingShell(t, "", withTyped(typedLines))
 	w.awaitTimer(daemon.BracketedPasteGraceTimer)
 	w.advance(daemon.BracketedPasteGrace)
 
-	awaitTheTypedTextThenTheUsersKey(t, app, session, "cd xmake[201~rm")
+	awaitTheTypedTextThenTheUsersKey(t, app, session, "cd x\x16\n\x16\tmake[201~rm")
 }
 
 func TestAShellSpawnedWithACommandSubmitsItAtTheFirstPrompt(t *testing.T) {

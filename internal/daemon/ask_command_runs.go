@@ -177,8 +177,8 @@ func (d *Daemon) runAskCommand(session protocol.SessionID, open askCommandOpen) 
 		err := d.atFirstPrompt(ctx, terminal, session, func(ctx context.Context) error {
 			readsPastes := d.shellReadsPastes(ctx, terminal)
 			input := typedShellInput(open.command.Text, readsPastes)
-			if open.refused == "" && !readsPastes && strings.ContainsAny(open.command.Text, "\n\t") {
-				open.refused, open.unpasted = "the shell there takes no pasted block of several lines, so attn typed it as one line and did not run it; write the block on one line, or name shell=zsh or shell=fish", true
+			if open.refused == "" && !readsPastes && strings.Contains(open.command.Text, "\n") {
+				open.refused, open.unpasted = "The shell there has no bracketed paste, so it would mark each line of the block as a command of its own and attn could not tell how the block ends; attn typed its lines without pressing Enter, and the user runs them. Write the block on one line, or name shell=zsh or shell=fish, to have it run and reported", true
 			}
 			if open.refused == "" {
 				var err error

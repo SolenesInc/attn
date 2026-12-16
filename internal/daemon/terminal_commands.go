@@ -479,11 +479,14 @@ func (d *Daemon) shellReadsPastes(ctx context.Context, terminal protocol.Termina
 }
 
 func typedShellInput(text string, shellReadsPastes bool) string {
+	kept := withoutControls(text, "\n\t")
 	if !shellReadsPastes {
-		return withoutControls(text, "")
+		return quotedInsert.Replace(kept)
 	}
-	return "\x1b[200~" + withoutControls(text, "\n\t") + "\x1b[201~"
+	return "\x1b[200~" + kept + "\x1b[201~"
 }
+
+var quotedInsert = strings.NewReplacer("\n", "\x16\n", "\t", "\x16\t")
 
 func withoutControls(text, kept string) string {
 	return strings.Map(func(r rune) rune {
