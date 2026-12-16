@@ -413,7 +413,7 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
             tx.scroll_key_to(format!("{}/{id}", document.view), 0.0);
         }
         (Some(Target::Artifact { id, state: at }), _) => {
-            crate::asks::artifacts::open(state, id, at, browser == Browser::Default, tx)
+            crate::asks::artifacts::open(state, id, at, browser != Browser::Usual, tx)
         }
         (Some(Target::External(url)), _)
             if is_web(&url)

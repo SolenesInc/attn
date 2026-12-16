@@ -1621,6 +1621,19 @@ fn a_command_click_on_an_asks_web_link_or_embedded_page_link_opens_the_default_b
         "Asks panel repaints while idle: animating={} wake={wake:?}",
         world.runtime().animating
     );
+
+    let pages = engine.of(&PageId::Asks).len();
+    world.gesture(|app| app.hold(Mods { shift: true, ..cmd }));
+    world.gesture(|app| app.click(Target::key(PROMPT_URL)));
+    world.gesture(|app| app.hold(Mods::default()));
+    world.settle();
+    assert!(world.opened_links().is_empty());
+    assert_eq!(stored(&world), [PROMPT_URL]);
+    assert_eq!(
+        engine.of(&PageId::Asks).len(),
+        pages,
+        "Command-Shift-clicking an ask's link opens it in the browser tile, not the panel"
+    );
 }
 
 const LINKS: &[u8] = b"see https://example.test/page. \x1b]8;;https://hidden.test/a\x1b\\docs\x1b]8;;\x1b\\ \x1b]8;;tel:+15550100\x1b\\call\x1b]8;;\x1b\\ /tmp\r\n";
