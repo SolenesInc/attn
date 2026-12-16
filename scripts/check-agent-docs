@@ -4,6 +4,7 @@
 # - every AGENTS.md has a sibling CLAUDE.md -> AGENTS.md symlink (no dangling links)
 # - local relative markdown links resolve inside the repo
 # - .agents/skills/drive-attn/features/README.md indexes every features/*.md file
+#   and each feature's ## Sub-features bullets stay concise (one user-facing line)
 # - docs/internal/glossary.md starts with text trees and has no markdown tables
 set -euo pipefail
 
@@ -119,6 +120,51 @@ if os.path.isfile(features_readme):
     linked.discard('README.md')
     for missing in sorted(disk_features - linked):
         problems.append(f".agents/skills/drive-attn/features/{missing} is not linked from features/README.md")
+
+    # Measured max across 535 sub-feature bullets in 42 feature files: 270 chars
+    # (2026-12-17); 400 catches multi-sentence implementation ledgers without
+    # cramping one-line summaries.
+    MAX_SUBFEATURE_BULLET_CHARS = 400
+
+    def check_subfeature_bullets(fname, fpath):
+        in_subfeatures = False
+        bullet_line = 0
+        bullet_parts = []
+
+        def flush_bullet():
+            nonlocal bullet_line, bullet_parts
+            if not bullet_parts:
+                return
+            joined = ' '.join(bullet_parts)
+            if len(joined) > MAX_SUBFEATURE_BULLET_CHARS:
+                problems.append(
+                    f".agents/skills/drive-attn/features/{fname}:{bullet_line}: "
+                    f"## Sub-features bullet is {len(joined)} chars (limit {MAX_SUBFEATURE_BULLET_CHARS}); "
+                    "keep each sub-feature to one user-facing line (see features/README.md)"
+                )
+            bullet_line = 0
+            bullet_parts = []
+
+        for lineno, line in enumerate(open(fpath, 'r', encoding='utf-8').read().splitlines(), 1):
+            if line.startswith('## '):
+                flush_bullet()
+                in_subfeatures = (line.strip() == '## Sub-features')
+                continue
+            if not in_subfeatures:
+                continue
+            stripped = line.strip()
+            if not stripped:
+                flush_bullet()
+            elif line.startswith('- '):
+                flush_bullet()
+                bullet_line = lineno
+                bullet_parts = [stripped]
+            elif bullet_parts:
+                bullet_parts.append(stripped)
+        flush_bullet()
+
+    for f in sorted(disk_features):
+        check_subfeature_bullets(f, os.path.join(features_dir, f))
 
 harnesses_dir = os.path.join(root, 'docs', 'internal', 'harnesses')
 harnesses_index = os.path.join(root, 'docs', 'internal', 'harnesses.md')

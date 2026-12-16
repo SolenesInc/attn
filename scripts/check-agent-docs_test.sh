@@ -54,9 +54,24 @@ printf '# Harnesses\n- [foo](harnesses/foo.md)\n' >"$work/docs/internal/harnesse
 run || fail "linked harness note failed"
 
 mkdir -p "$work/.agents/skills/drive-attn/features"
+ln -s ../../.agents/skills/drive-attn "$work/.claude/skills/drive-attn"
 printf '# Foo\n' >"$work/.agents/skills/drive-attn/features/foo.md"
 printf '# Index\n- [foo](foo.md)\n- [foo again](foo.md)\n' >"$work/.agents/skills/drive-attn/features/README.md"
 if run; then fail "duplicate feature index link was accepted"; fi
 grep -qF 'links foo.md more than once' "$work/out" || fail "missing duplicate feature link message"
+
+printf '# Index\n- [foo](foo.md)\n' >"$work/.agents/skills/drive-attn/features/README.md"
+long_desc="$(python3 -c 'print("word " * 90)')"
+printf '# Foo\n\n## Sub-features\n\n- `bloated`: %s\n' "$long_desc" >"$work/.agents/skills/drive-attn/features/foo.md"
+if run; then fail "oversized ## Sub-features bullet was accepted"; fi
+grep -qF '## Sub-features bullet is' "$work/out" || fail "missing oversized sub-feature message"
+
+wrapped_desc="$(python3 -c 'print("\n  ".join(["word " * 15] * 6))')"
+printf '# Foo\n\n## Sub-features\n\n- `wrapped`: %s\n' "$wrapped_desc" >"$work/.agents/skills/drive-attn/features/foo.md"
+if run; then fail "wrapped oversized ## Sub-features bullet was accepted"; fi
+grep -qF '## Sub-features bullet is' "$work/out" || fail "missing wrapped oversized sub-feature message"
+
+printf '# Foo\n\n## Sub-features\n\n- `short`: one concise user-facing sentence.\n' >"$work/.agents/skills/drive-attn/features/foo.md"
+run || fail "concise ## Sub-features bullet failed"
 
 echo "check-agent-docs_test: ok"
