@@ -1,0 +1,1 @@
+The home no longer shows an outpost's Notebook as in sync from a snapshot taken mid-pull. The syncthing fork (v0.1.13) now reads a snapshot's need between its two sequences, so a pull landing between reads can only understate progress. This removes the flaky home-move refusal "the Notebook on outpost is syncing" in TestHomeMoveSurvivesAKillAtEachStep.
