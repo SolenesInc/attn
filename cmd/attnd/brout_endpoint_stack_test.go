@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -61,11 +62,56 @@ func awaitBroutServing(t *testing.T, app *testworld.Peer) string {
 	return awaitBroutServed(t, app, 0, false).address
 }
 
+func newBroutPost(t *testing.T, address, body string) *http.Request {
+	t.Helper()
+	request, err := http.NewRequest(http.MethodPost, "http://"+address+"/v1/systemone", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	return request
+}
+
 func postBrout(t *testing.T, address, body string) (int, []byte) {
 	t.Helper()
-	res, err := http.Post("http://"+address+"/v1/systemone", "application/json", strings.NewReader(body))
+	return sendBrout(t, newBroutPost(t, address, body))
+}
+
+func sendBrout(t *testing.T, request *http.Request) (int, []byte) {
+	t.Helper()
+	res, err := http.DefaultClient.Do(request)
 	if err != nil {
-		t.Fatalf("POST /v1/systemone at %s: %v", address, err)
+		t.Fatalf("POST /v1/systemone at %s: %v", request.Host, err)
+	}
+	defer res.Body.Close()
+	answer, _ := io.ReadAll(res.Body)
+	return res.StatusCode, answer
+}
+
+type keptAliveConnection struct {
+	conn   net.Conn
+	reader *bufio.Reader
+}
+
+func dialBrout(t *testing.T, address string) *keptAliveConnection {
+	t.Helper()
+	conn, err := net.Dial("tcp", address)
+	if err != nil {
+		t.Fatalf("dial brout's endpoint at %s: %v", address, err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	return &keptAliveConnection{conn: conn, reader: bufio.NewReader(conn)}
+}
+
+func (c *keptAliveConnection) post(t *testing.T, body string) (int, []byte) {
+	t.Helper()
+	request := newBroutPost(t, c.conn.RemoteAddr().String(), body)
+	if err := request.Write(c.conn); err != nil {
+		t.Fatalf("POST /v1/systemone on a kept-alive connection to %s: %v", c.conn.RemoteAddr(), err)
+	}
+	res, err := http.ReadResponse(c.reader, request)
+	if err != nil {
+		t.Fatalf("POST /v1/systemone on a kept-alive connection to %s: %v", c.conn.RemoteAddr(), err)
 	}
 	defer res.Body.Close()
 	answer, _ := io.ReadAll(res.Body)
@@ -178,9 +224,11 @@ func TestAnOutpostForwardsBroutsAPIToItsHome(t *testing.T) {
 		}
 	})
 
-	t.Run("a 1 MiB request passes", func(t *testing.T) {
+	t.Run("a 1 MiB request passes, also one that waits for 100 Continue as curl's do", func(t *testing.T) {
 		large := strings.Repeat("the refund is late. ", (1<<20)/20+1)
-		if status, body := postBrout(t, served.address, broutRequest(large)); status != http.StatusOK {
+		request := newBroutPost(t, served.address, broutRequest(large))
+		request.Header.Set("Expect", "100-continue")
+		if status, body := sendBrout(t, request); status != http.StatusOK || len(body) == 0 {
 			t.Fatalf("a 1 MiB request at the outpost answered %d %s", status, body)
 		}
 		calls := typesafe.Calls()
@@ -190,11 +238,15 @@ func TestAnOutpostForwardsBroutsAPIToItsHome(t *testing.T) {
 		}
 	})
 
-	t.Run("with the home unreachable, the outpost answers 503 with brout's unavailable error, naming the home", func(t *testing.T) {
+	t.Run("with the home unreachable, the outpost answers 503 with brout's unavailable error, naming the home, on a connection kept alive across the outage", func(t *testing.T) {
+		kept := dialBrout(t, served.address)
+		if status, body := kept.post(t, broutRequest("a refund is late")); status != http.StatusOK {
+			t.Fatalf("before the home went away, the outpost answered %d %s", status, body)
+		}
 		mark := remote.EventCount()
 		disconnectOutpost(pair)
 		mark = awaitOutpostSettingSince(remote, mark, "off")
-		status, body := postBrout(t, served.address, broutRequest("a refund is late"))
+		status, body := kept.post(t, broutRequest("a refund is late"))
 		var failure struct {
 			Detail struct {
 				Type    string `json:"error_type"`
@@ -209,7 +261,7 @@ func TestAnOutpostForwardsBroutsAPIToItsHome(t *testing.T) {
 		stopRetries := home.FireTimers(bridge.RetryTimer)
 		defer stopRetries()
 		awaitOutpostSettingSince(remote, mark, "bridged")
-		if status, body := postBrout(t, served.address, broutRequest("a refund is late")); status != http.StatusOK {
+		if status, body := kept.post(t, broutRequest("a refund is late")); status != http.StatusOK {
 			t.Errorf("after the home came back, the outpost answered %d %s", status, body)
 		}
 	})
