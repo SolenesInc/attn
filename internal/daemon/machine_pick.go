@@ -141,7 +141,12 @@ func (d *Daemon) scanAnswering(ctx context.Context, readings []protocol.MachineR
 		answers := asked()
 		listing := []string{}
 		for _, reading := range readings {
-			if _, answered := answers[reading.ID]; !answered && (reading.Reach == protocol.MachineReachHere || reading.Reach == protocol.MachineReachReachable) {
+			answer, answered := answers[reading.ID]
+			if answered && ctx.Err() != nil && errors.Is(answer.err, context.Cause(ctx)) {
+				delete(answers, reading.ID)
+				answered = false
+			}
+			if !answered && (reading.Reach == protocol.MachineReachHere || reading.Reach == protocol.MachineReachReachable) {
 				listing = append(listing, reading.ID)
 			}
 		}

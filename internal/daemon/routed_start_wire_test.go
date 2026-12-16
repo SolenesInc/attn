@@ -84,10 +84,8 @@ func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable b
 					return protocol.AgentCatalogResult{Machine: "far", Harnesses: harnesses}, nil
 				case protocol.CmdRepositoryScan:
 					o.scans.Add(1)
-					select {
-					case <-time.After(time.Duration(o.scanTakes.Load())):
-					case <-ctx.Done():
-						return nil, ctx.Err()
+					if takes := time.Duration(o.scanTakes.Load()); takes > 0 {
+						w.elapse(takes)
 					}
 					if o.scanLate.Load() {
 						<-ctx.Done()
@@ -459,7 +457,7 @@ func TestRepositoriesReadListsEachRepositoryOnceWithEveryMachineAsAPlace(t *test
 func TestAMachineThatListsItsClonesLateIsNamedThenItsRepositoriesArriveWithoutASecondScan(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
-		resolverOn(t, app)
+		cloneAt(t, filepath.Join(resolverOn(t, app), "shop"), "git@forge.test:acme/shop.git")
 		setSetting(t, app, "machines_enabled", "true")
 		o := startRoutedOutpost(t, w, app, true)
 		o.holds("/far/projects/shop")
@@ -471,7 +469,7 @@ func TestAMachineThatListsItsClonesLateIsNamedThenItsRepositoriesArriveWithoutAS
 		}
 		for _, r := range first.Repositories {
 			if far := placeOn(r, o.id); protocol.Deref(far.Unanswered) != "still listing its clones" {
-				t.Errorf("%s on far after 1 s = %+v; want its clones unknown while far is still listing them", r.Identity, far)
+				t.Errorf("%s on far after 1 s = %+v (%s); want its clones unknown while far is still listing them", r.Identity, far, protocol.Deref(far.Unanswered))
 			}
 		}
 
