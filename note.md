@@ -1,0 +1,1 @@
+The browser tile no longer replaces the page when a site loads into one of its iframes (Gmail's account widget left a blank ogs.google.com page), and it now presents itself as Safari, so Slack's web app and Google's full sign-in load instead of "change browsers".
