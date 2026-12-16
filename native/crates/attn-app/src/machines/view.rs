@@ -414,7 +414,6 @@ fn machine_row(card: &Card, picked: bool, t: &Tokens) -> El {
 }
 
 /// How busy a machine's cores are and how full its memory is, each a share of the whole.
-#[allow(clippy::cast_precision_loss)]
 fn shares(vitals: &Vitals) -> (f64, f64) {
     let share = |part: f64, whole: f64| {
         if whole > 0.0 {
@@ -433,7 +432,6 @@ fn shares(vitals: &Vitals) -> (f64, f64) {
 }
 
 /// A share as a short meter, then `said` in the meter's ink while it stands out.
-#[allow(clippy::cast_possible_truncation)]
 fn gauge(share: f64, ink: Color, said: String, t: &Tokens) -> El {
     let value = if ink == t.text_tertiary {
         t.text_secondary
@@ -498,7 +496,6 @@ fn spark(card: &Card, vitals: &Vitals, ink: Color) -> El {
     sparkline(card.samples.iter().copied(), vitals.cores as f32, ink)
 }
 
-#[allow(clippy::cast_precision_loss)]
 fn bytes(value: i64) -> String {
     let gigabytes = value as f64 / 1e9;
     if gigabytes < 10.0 {
@@ -508,7 +505,6 @@ fn bytes(value: i64) -> String {
     }
 }
 
-#[allow(clippy::cast_precision_loss)]
 fn whole_gigabytes(value: i64) -> String {
     format!("{:.0}", value as f64 / 1e9)
 }
@@ -621,7 +617,6 @@ fn table(
                 list = list.row(process_details(process, group, mark, keys, now_ms, t));
             }
         }
-        #[allow(clippy::cast_possible_wrap)]
         let more = group.count - group.processes.len() as i64;
         if more > 0 {
             list = list.row(beside_rows(
@@ -645,7 +640,6 @@ fn table(
             processes::point(state, inside);
         })
     }));
-    #[allow(clippy::cast_precision_loss)]
     let window = listing.window_ms as f64 / 1000.0;
     blocks.push(Block::custom(
         "machines.processes.foot",
@@ -1043,7 +1037,6 @@ fn busy(value: Option<f64>) -> String {
     value.map_or_else(|| "—".to_owned(), |cores| format!("{cores:.1}"))
 }
 
-#[allow(clippy::cast_precision_loss)]
 fn resident(value: Option<i64>) -> String {
     match value {
         None => "—".to_owned(),

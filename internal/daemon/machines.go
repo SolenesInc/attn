@@ -17,7 +17,6 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-// A machine that does not answer machine_vitals within the bridge's stall time is unreachable (D8 of s-q3a6rm).
 const machineAnswerWithin = bridge.StallAfter
 
 const machineAnswerTimer stepclock.Name = "machines-read"

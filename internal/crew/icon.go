@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 )
 
-// BuiltinIcons are the icons the app draws by name, as role_icon.rs in the Mac app names them.
 var BuiltinIcons = []string{"search", "diamond", "code", "arrow", "list", "bug", "spark", "circle", "layers"}
 
 // maxEmojiRunes fits the longest emoji ZWJ sequences, such as a family of four with skin tones.

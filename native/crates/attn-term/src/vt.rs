@@ -224,8 +224,6 @@ unsafe extern "C" {
     ) -> c_int;
 }
 
-/// The snapshot format this build decodes, derived by `scripts/snapshot-format.sh` from the
-/// same locks the daemon's encoder is built from.
 pub const SNAPSHOT_FORMAT: &str = env!("ATTN_SNAPSHOT_FORMAT");
 
 const BRACKETED_PASTE: u16 = 2004;

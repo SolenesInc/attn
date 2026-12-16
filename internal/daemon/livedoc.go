@@ -114,9 +114,6 @@ const (
 	liveDocCollab         = string(protocol.LiveDocEntryKindCollab)
 )
 
-// liveDocReconcile is what reconciling outside writes knows between write-outs (D19): a session's
-// report waiting for the write it names, the edit of a write waiting for its author, and the hash of
-// an outside write the document has taken in that the file still holds, so no write is taken in twice.
 type liveDocReconcile struct {
 	Report   *livedoc.Author `json:"report,omitempty"`
 	Awaiting string          `json:"awaiting,omitempty"`
@@ -627,8 +624,6 @@ func (ld *liveDoc) writeOutNow() {
 	}
 }
 
-// writeOut writes the text to the file, after reconciling any outside write the file holds (D18),
-// then stores the row and drops the journal (D17).
 func (ld *liveDoc) writeOut() (wrote, knownExists, exists bool) {
 	ld.stopWriteOut()
 	if ld.loadErr != nil {
@@ -693,8 +688,6 @@ func (ld *liveDoc) writeOut() (wrote, knownExists, exists bool) {
 	return wrote, knownExists, exists
 }
 
-// reconcile applies what an outside write changed in the file as an unreviewed edit, word by word,
-// authored by the session that reported writing it (D12, D19).
 func (ld *liveDoc) reconcile(content string) error {
 	op := livedoc.Op{ID: uuid.NewString(), Base: ld.fileRev, Client: liveDocDaemonClient, Splices: livedoc.Diff(ld.fileText, content)}
 	op = ld.transformed(op)
@@ -739,8 +732,6 @@ func (ld *liveDoc) hasRetainedState() bool {
 		(ld.doc.Collab != nil && ld.doc.Collab.Active)
 }
 
-// close writes the document out and evicts it, deleting its row when nothing is retained or the
-// file is gone (D20).
 func (ld *liveDoc) close() {
 	wrote := false
 	key := ld.backing.Key()
@@ -957,10 +948,6 @@ func (d *Daemon) withOpenLiveDocBacking(backing docBacking, fn func(ld *liveDoc)
 	return loaded
 }
 
-// changeLiveDocBackingForAgent runs change on backing for an agent or control command. When
-// requireFileSync is true it writes the document out before returning so a subsequent file read
-// matches (D24); metadata-only commands (threads, collab toggle) skip the extra write-out while
-// leaving their journaled op durable in SQLite.
 func (d *Daemon) changeLiveDocBackingForAgent(backing docBacking, open, requireFileSync bool, change func(ld *liveDoc) error) (string, bool, error) {
 	ld, _ := d.acquireLiveDoc(backing, nil, open)
 	if ld == nil {
@@ -1003,8 +990,6 @@ func (d *Daemon) changeLiveDocBackingForAgent(backing docBacking, open, requireF
 	return hash, found, err
 }
 
-// appendLiveJournal adds a journal entry to the open journal document as an op by the session
-// (D20). It answers false when the journal is not open, for a plain write instead.
 func (d *Daemon) appendLiveJournal(root, rel, date, entry string, by livedoc.Author) (string, bool, error) {
 	return d.changeLiveDocBackingForAgent(d.notebookDocBacking(root, rel), false, true, func(ld *liveDoc) error {
 		next, err := notebook.AppendedJournal([]byte(ld.doc.Text), true, date, entry)
@@ -1097,10 +1082,6 @@ type liveDocsGone struct {
 	armed  bool
 }
 
-// liveDocFilesChanged lets rows and open documents follow the watcher's changed paths (D20): an
-// open document reconciles an outside write at once, and a row whose file went away waits for the
-// file to arrive elsewhere with the text it last wrote, in this batch or a later one, and is
-// forgotten when it does not.
 func (d *Daemon) liveDocFilesChanged(root string, rels []string) {
 	abs := make([]string, len(rels))
 	for i, rel := range rels {

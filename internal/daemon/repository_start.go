@@ -14,9 +14,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// routeRepositoryStart reads a start that names a repository (D24). A new start with no machine goes where
-// routeRepository picks, before the session is stored, and its launch's repository step finds or clones the clone
-// there. A resumed launch keeps the machine its first run took.
 func (d *Daemon) routeRepositoryStart(ctx context.Context, msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) (*foundRepository, *spawnRejection) {
 	text := strings.TrimSpace(protocol.Deref(msg.Repository))
 	if text == "" {
@@ -73,8 +70,6 @@ func (d *Daemon) agentOffer(msg *protocol.SpawnSessionMessage) func(ctx context.
 	}
 }
 
-// repositoryLaunchStep finds the repository's clone on the session's machine, or clones it there, and starts the
-// session in it (D16, D22).
 func (d *Daemon) repositoryLaunchStep(req *spawnRequest) launchStep {
 	found := *req.repository
 	host := d.machineOnWire(req.msg.Host).ID()

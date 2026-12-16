@@ -170,9 +170,6 @@ func (s *Store) AckOutbox(ids []int64) error {
 	return err
 }
 
-// ApplyCopy writes a batch of home's copy in one transaction. Apart from migrations, it is the only writer of
-// rows with a host on an outpost, and marks the sessions it writes as copied from home. A launch and the
-// outbox both send session rows, so it skips a session row read before the one this bridge last applied.
 func (s *Store) ApplyCopy(ctx context.Context, home string, rows []protocol.CopyRow) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -387,8 +387,6 @@ const (
 	discardFailed       worktreeDiscardRefusal = "failed"
 )
 
-// discardSavedWorktree drops the generation attn saved at path, keeping its branch and whatever is at
-// the path, once the profile that worked there approved exactly what that loses.
 func (d *Daemon) discardSavedWorktree(ctx context.Context, access worktreeAccess, path, confirm string) protocol.WorktreeDiscardResult {
 	path = localMachine().canonicalize(path).path
 	result := protocol.WorktreeDiscardResult{Path: path}

@@ -1,4 +1,3 @@
-/// A step of the spacing scale. Only `attn-ui` names a step: no view makes one or passes one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Space(f32);
 

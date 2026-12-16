@@ -39,10 +39,6 @@ func claudeSpareArgs() []string {
 	)
 }
 
-// StartSpare starts claude with no model, instructions or input; it waits on
-// stdin until Answer gives it all three (F2, F4 of seed s-jhntry). Claude
-// answers an mcp_status request once its session has started, with or without
-// --bare; the spare is then stopped until Answer.
 func startSpare(ctx context.Context, host harness.Host, executable string) (harness.Spare, error) {
 	if !headless.Enabled() {
 		return nil, headless.Refusal("claude spare")

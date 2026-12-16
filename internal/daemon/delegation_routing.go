@@ -391,8 +391,6 @@ func (r *startReservation) release() {
 	r.host = ""
 }
 
-// launcherPool is the machines a routed start from the launcher may go to: those delegation.routing names when it
-// names a machine or a group, and every machine otherwise (D27).
 func (d *Daemon) launcherPool() []string {
 	if !d.routingOn() {
 		return nil

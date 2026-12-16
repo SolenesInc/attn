@@ -13,10 +13,6 @@ import (
 	"github.com/victorarias/attn/internal/daemonctl"
 )
 
-// installHomeUnit has systemd start this daemon at boot on a Linux machine that becomes the home (D8). Nothing dials
-// a home, so nothing else would start it. The unit carries this daemon's birth environment with the login PATH and
-// ssh agent socket, so the home runs gh and reaches its outposts with the user's keys (F13). It restarts the daemon whenever it ends,
-// and its daemon waits for this one to exit after the commit.
 func (d *Daemon) installHomeUnit(ctx context.Context) error {
 	if runtime.GOOS != "linux" {
 		return nil

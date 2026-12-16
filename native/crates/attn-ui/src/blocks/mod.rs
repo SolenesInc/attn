@@ -1,7 +1,3 @@
-//! The blocks a page is built from. A view returns blocks that know what they are, and the
-//! parent of each block decides the space between it and its neighbours. View code names what
-//! each thing is, never a gap, a font or a corner.
-
 mod actions;
 mod audio;
 mod banner;

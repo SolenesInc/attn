@@ -64,8 +64,7 @@ export function shouldReportApplicationMouseMove({
     // stays quiet.
     return activeButton === null && anyEventMouseTracking
   }
-  // Forward a drag only when its press originated inside this terminal, which
-  // drops split-divider drags that began outside the pane.
+  // Forward a drag only when its press originated inside this terminal.
   if (activeButton === null) {
     return false
   }

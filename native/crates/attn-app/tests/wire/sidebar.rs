@@ -1736,7 +1736,7 @@ fn automation_runs_fold_settled_and_snoozed_runs_wake_on_snooze_expiry_and_keep_
     let mut world = World::start_sized(Daemon::scripted().state(initial), (1600.0, 900.0));
     world.open_desktop();
 
-    // Settled and snoozed waiting_input runs fold into finished; needing is 0 so no needing chip.
+    // Settled and snoozed waiting runs fold into finished; needing is 0 so no needing chip.
     let screen = world.screen();
     assert!(
         screen

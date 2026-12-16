@@ -126,7 +126,6 @@ func listModels(ctx context.Context, at endpoint) (harness.Models, error) {
 	return harness.Models{List: models, Detail: "Models this profile's OpenCode server offers. Listing a model does not confirm account access."}, nil
 }
 
-// modelRef splits a launch's opaque model id, provider then the provider's own model id.
 func pinnedModel(model, effort string) (*modelRef, error) {
 	if model == "" {
 		if effort != "" {

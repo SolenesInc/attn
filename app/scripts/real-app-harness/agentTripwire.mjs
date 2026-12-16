@@ -36,7 +36,6 @@ const LEDGER_ARGV_CHARS = 512;
 const POINTER_FILE = 'current-run';
 const UNATTRIBUTED_LEDGER = 'unattributed.ledger';
 
-// The Go drivers read these (internal/agent/resolve.go).
 const EXECUTABLE_VARS = {
   claude: 'ATTN_CLAUDE_EXECUTABLE',
   codex: 'ATTN_CODEX_EXECUTABLE',

@@ -32,9 +32,6 @@ type SuccessionOutcome struct {
 	MemberDay  DocumentWriteResult
 }
 
-// CommitSuccession opens sc.To, or reopens it when it exists, in the pane that holds terminal; the pane now
-// shows it and To's other panes close unless their terminals are Live. sc.From closes into the ledger in the
-// same transaction unless KeepFrom, along with the asks addressed to it.
 type SuccessionFacts struct {
 	MemberUpdated string
 	MemberBound   string

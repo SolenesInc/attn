@@ -11,7 +11,6 @@ export function isMacLikePlatform(): boolean {
 export type ModifierBearingEvent = Pick<KeyboardEvent, 'metaKey' | 'ctrlKey'>
 
 export function isAccelKeyPressed(e: ModifierBearingEvent): boolean {
-  // Non-mac accepts Ctrl or Meta: CI/Playwright sends Meta even on Linux runners.
   return isMacLikePlatform() ? e.metaKey : e.ctrlKey || e.metaKey
 }
 
@@ -59,8 +58,8 @@ function clipboardLetter(e: ClipboardChordEvent): 'c' | 'v' | null {
   return null
 }
 
-// Off-mac Ctrl+C is the PTY's interrupt, so the terminal's clipboard also takes Ctrl+Shift,
-// and block copy takes Ctrl+Alt+C (GTK leaves it unclaimed). The Mac Meta chords answer everywhere.
+// Off-mac Ctrl+C is the PTY's interrupt, so clipboard copy/paste also take Ctrl+Shift
+// and block copy takes Ctrl+Alt+C. Mac Meta chords work on every platform.
 export function terminalClipboardChord(e: ClipboardChordEvent): TerminalClipboardChord {
   const letter = clipboardLetter(e)
   if (!letter) return null

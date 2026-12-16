@@ -144,7 +144,6 @@ type runRef struct {
 
 func (r runRef) valid() bool { return r.epoch > 0 }
 
-// Custody is a delivery's only result: never confirm afterwards that the harness used it.
 type Attempt struct {
 	Uncertain             bool
 	Stage                 Stage
@@ -550,7 +549,6 @@ func PhaseAllows(placement Placement, state protocol.SessionState) bool {
 	return allowedForPhase(placement, state, "") == nil
 }
 
-// attn's own words earned credit at custody; this hook never matches prompt text.
 func (m *Monitor) ObservePromptSubmitted(at time.Time) (typed bool) {
 	if m == nil {
 		return false

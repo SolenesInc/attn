@@ -89,7 +89,7 @@ export function agentHomeRoots(env = process.env) {
   };
 }
 
-// Mirrors claudeProjectDir() in internal/agent/claude.go.
+// Mirrors claudeProjectDir() in internal/harness/internal/claude/cli.go.
 export function claudeTranscriptPath(cwd, id, env = process.env) {
   const project = String(cwd).replaceAll('/', '-').replaceAll('.', '-');
   return path.join(agentHomeRoots(env).claudeProjects, project, `${id}.jsonl`);
@@ -766,7 +766,7 @@ async function runMockAgent() {
   if (launch.initialPrompt.trim()) take(launch.initialPrompt);
 }
 
-// `codex app-server` as internal/agent/codex_models.go drives it: answer initialize and
+// `codex app-server` as internal/harness/internal/codex/models.go drives it: answer initialize and
 // model/list over JSON-RPC lines, then leave when the daemon closes stdin.
 export const MOCK_AGENT_MODEL_LIST = [{ id: MOCK_AGENT_MODEL, model: MOCK_AGENT_MODEL, displayName: 'Mock agent 1', description: 'The harness stand-in model.', isDefault: true, defaultReasoningEffort: 'medium', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }, { reasoningEffort: 'high' }] }];
 export function answerAppServerLine(line) {

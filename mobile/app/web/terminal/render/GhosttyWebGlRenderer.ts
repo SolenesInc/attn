@@ -110,8 +110,8 @@ export const KITTY_Z_UNDER_BACKGROUND = -1_073_741_824
 // ~100MB of VRAM worst case — a tripwire.
 export const IMAGE_TEXTURE_LIMIT = 16
 
-// Measured: copying cached rows beats rebuilding the viewport only above a
-// 1,785-cell split pane, so the gate sits at 2,048.
+// Measured: copying cached rows beats rebuilding the viewport only above
+// 1,785 cells, so the gate sits at 2,048.
 const ROW_VERTEX_CACHE_MIN_CELLS = 2_048
 const ROW_VERTEX_CACHE_MAX_BYTES = 2 * 1024 * 1024
 

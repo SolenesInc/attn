@@ -24,10 +24,6 @@ func (d *Daemon) repositoryPin(id git.Identity) (string, error) {
 	return "", nil
 }
 
-// delegationRepository is the repository a delegation's --repo names and the machine it goes to: the caller's
-// machine, or the machine the repository is pinned to when the delegation names no machine (D26). A full identity
-// follows its own pin. A short owner/name resolves to one identity first, over the caller's machine and the machines
-// pinned for identities with that owner and name, and only that identity's pin is followed.
 func (d *Daemon) delegationRepository(ctx context.Context, msg *protocol.DelegateMessage, host string, explicit bool) (string, string, bool, error) {
 	text := protocol.Deref(msg.Repo)
 	arg, err := git.ParseRepoArg(text)
@@ -155,9 +151,6 @@ func (d *Daemon) handleRepositoriesRead(client *wsClient, msg *protocol.Reposito
 	d.sendToClient(client, &result)
 }
 
-// readRepositories lists every repository a machine of the home holds or the person chose a place for, once each,
-// with every machine as a place for it (D25), and names the machines still listing their clones. Unless wait, a
-// machine whose clones have not answered within routedPickWithin is a place whose checkouts are unknown.
 func (d *Daemon) readRepositories(ctx context.Context, wait bool) ([]protocol.Repository, []string, error) {
 	if err := d.requireRepositoryResolver(); err != nil {
 		return nil, nil, err

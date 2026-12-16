@@ -23,10 +23,7 @@ type NativeApp struct {
 }
 
 // StartNativeApp runs `attn-app --automation-headless` against the running daemon and returns
-// once its automation server listens. The binary comes from ATTN_NATIVE_APP_BIN, which
-// scripts/test-go.sh sets for a run that selects a test named TestTheNativeApp…, the prefix
-// it selects by. CI's Daemon jobs have no Rust for the native workspace, so there the test
-// skips and the App acceptance build job runs it.
+// once its automation server listens.
 func (s *Stack) StartNativeApp() *NativeApp {
 	s.T.Helper()
 	if !strings.HasPrefix(s.T.Name(), nativeAppTestPrefix) {

@@ -1132,14 +1132,14 @@ impl World {
             .screen()
     }
 
-    /// The text on terminal `runtime_id`'s screen in tile window `key`, row by row.
-    pub fn tile_terminal_text(&mut self, key: &str, runtime_id: &str) -> Vec<String> {
+    /// The text on terminal `terminal_id`'s screen in tile window `key`, row by row.
+    pub fn tile_terminal_text(&mut self, key: &str, terminal_id: &str) -> Vec<String> {
         self.tile_mut(key)
             .runtime
             .state
             .terminals
-            .screen_text(runtime_id)
-            .unwrap_or_else(|| panic!("tile window {key} draws no terminal {runtime_id}"))
+            .screen_text(terminal_id)
+            .unwrap_or_else(|| panic!("tile window {key} draws no terminal {terminal_id}"))
     }
 
     /// The person resizes tile window `key` to `size` points, then settles.

@@ -26,7 +26,7 @@ const (
 	MessagesAhead = 16
 	// How long a courier whose screen went away stays kept. A screen notices a dead link and comes back within the
 	// bridge's loss (bridge.LostAfter, 60 s), the daemon's ping deadline (30 s and 10 s) and the app's last retry (5 s,
-	// attn-client link.rs): 105 s.
+	// native/crates/attn-client/src/link.rs): 105 s.
 	Grace = 2 * time.Minute
 )
 

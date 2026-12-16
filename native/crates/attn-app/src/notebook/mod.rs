@@ -195,7 +195,7 @@ fn first_file(state: &mut State, id: SurfaceId, tx: &mut Tx) {
     );
 }
 
-/// Docks an editor tile beside the active leaf, rooted at the agent on screen's folder when
+/// Docks an editor tile beside the active tile, rooted at the agent on screen's folder when
 /// that is not the notebook.
 pub(crate) fn open_tile(state: &mut State, tx: &mut Tx) {
     let root = tile_root(state);

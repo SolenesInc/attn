@@ -1006,7 +1006,7 @@ pub(crate) fn dock_width(state: &State) -> f32 {
     docked(state).map(|(_, width)| width).sum()
 }
 
-/// The surface every dock panel has: the panel color under a
+/// The surface every drawer has: the panel color under a
 /// faint sheen, a rule on its left, and a shadow cast over the content.
 fn drawn_as_dock_panel(content: El, t: &Tokens) -> El {
     content

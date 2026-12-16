@@ -26,7 +26,6 @@ const STACKED_REST: f32 = 0.55;
 /// in its own ink, or `None` for a bar at rest, `rest` dimmed. Every bar is as thick, so one bar
 /// is a dash and the stack never stretches to fill the icon.
 pub fn bar_stack(bars: &[Option<Color>], side: f32, rest: Color) -> El {
-    #[allow(clippy::cast_precision_loss)]
     let count = bars.len().max(1) as f32;
     let gap = STACKED_GAP.pt();
     let thickness = STACKED_BAR.min((side - gap * (count - 1.0)) / count);

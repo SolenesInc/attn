@@ -16,16 +16,14 @@ use super::Notebook;
 
 const NOTEBOOK: &str = "Notebook";
 const BROWSE: &str = "Browse…";
-/// `.desktop-dock-tile-root-picker`'s `max-width`.
 const PICKER_WIDTH: f32 = 140.0;
-/// The root picker's height.
 const PICKER_HEIGHT: f32 = 24.0;
 
 fn select_key(tile: &str) -> String {
     format!("notebook.tile.{tile}.root")
 }
 
-/// The leaf a window acts on, with its desktop.
+/// The tile a window acts on, with its desktop.
 type Acting<'a> = (&'a Desktop, &'a str);
 
 /// The options the picker offers for a tile on `root`, with the folder each one roots it at.

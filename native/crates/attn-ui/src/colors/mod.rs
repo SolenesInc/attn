@@ -1,6 +1,3 @@
-//! Every color attn draws, as color schemes: each a set of colors for dark and one for light.
-//! This module alone builds colors; clippy refuses Rune's color constructors anywhere else
-//! (`native/clippy.toml`).
 #![allow(clippy::disallowed_methods)]
 
 mod derive;
@@ -61,8 +58,6 @@ impl Default for TerminalColors {
     }
 }
 
-/// The scheme files the daemon checks settings against, attn first and then by id, as
-/// `internal/colors` lists them.
 const SCHEME_FILES: &[(&str, &str)] = &[
     (
         "attn",

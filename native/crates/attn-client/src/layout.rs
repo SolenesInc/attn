@@ -695,16 +695,16 @@ pub struct RowInput<'a> {
     pub tree: &'a Node,
     pub active: &'a str,
     pub first_column: Option<&'a FirstColumn>,
-    /// Leaves sent to the shelf while they would fit, kept off screen.
+    /// Tiles sent to the shelf while they would fit, kept off screen.
     pub held: &'a [String],
     /// Widths this window asked for that the daemon's row may not show yet, by each column's
-    /// first leaf, in terminal columns; 0 forgets a column's width.
+    /// first tile, in terminal columns; 0 forgets a column's width.
     pub pending: &'a [(String, u32)],
     pub measures: Measures,
 }
 
 impl RowInput<'_> {
-    /// The row as the screen places it: held leaves left out and pending widths applied.
+    /// The row as the screen places it: held tiles left out and pending widths applied.
     fn shown(&self) -> Vec<Column> {
         shown_row(
             with_widths(read_row(self.tree), self.pending),

@@ -23,7 +23,6 @@ import (
 
 const agentEditActivity = "Doc edit"
 
-// agentEditPolicy is notebook.agent_edits: which agent edits wait as suggestions for the user (D2).
 type agentEditPolicy string
 
 const (
@@ -424,9 +423,6 @@ func uniquePassage(text, needle, display string) (int, error) {
 	return start, nil
 }
 
-// agentEdit replaces the one place old appears in the document with replacement, written by author:
-// applied as an unreviewed edit, or held as a ready suggestion when the policy holds it (D2). It
-// answers the suggestion's id when it held one.
 func (ld *liveDoc) agentEdit(old, replacement, note string, author livedoc.Author, policy agentEditPolicy) (string, error) {
 	start, err := uniquePassage(ld.doc.Text, old, ld.backing.Display())
 	if err != nil {

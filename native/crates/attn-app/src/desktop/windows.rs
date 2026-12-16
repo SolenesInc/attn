@@ -1,4 +1,4 @@
-//! Tiles in windows of their own: a popped-out leaf leaves its desktop's columns for a window
+//! Tiles in windows of their own: a popped-out tile leaves its desktop's columns for a window
 //! where the daemon's `window` frame says.
 
 use std::sync::{Arc, Mutex};

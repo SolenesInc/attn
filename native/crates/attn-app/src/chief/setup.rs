@@ -799,12 +799,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     );
 }
 
-/// How far the popover sits from the sidebar's edge, and how far its top rises above the
-/// row it opens from: `.chief-pop` at the sidebar's right plus 10 px and the row's top less
-/// 10 px.
 const BESIDE_SIDEBAR: f32 = 10.0;
 const ABOVE_ROW: f32 = 10.0;
-/// How far the row ends inside the sidebar: the sidebar's padding.
 const SIDEBAR_INSET: f32 = 8.0;
-/// The square turned into the notch that points at the row: `.chief-pop-notch`.
 const NOTCH: f32 = 10.0;

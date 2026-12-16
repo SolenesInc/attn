@@ -364,7 +364,7 @@ impl Desk {
     }
 
     /// Keeps the window's record of each desktop in step with the daemon's: the active tile
-    /// heads the focus order, and leaves that went drop out of it.
+    /// heads the focus order, and tiles that went drop out of it.
     pub(crate) fn follow(&mut self, facts: &Facts) {
         self.rows
             .retain(|id, _| facts.desktops.iter().any(|d| &d.id == id));

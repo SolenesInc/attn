@@ -2,8 +2,8 @@ import { connectTimeoutMs, runLink, type Home, type Link, type PushKey, type Rep
 import type { NoiseCrypto } from './noise'
 import type { PhoneKeys } from './phoneKeys'
 
-// Matches connectTimeoutMs (10 s) so a single background handshake + reply round-trip finishes well inside
-// iOS's 30 s notification completion window and Android's headless task watchdog.
+// 10 s fits a single background handshake + reply round-trip inside iOS's 30 s
+// notification completion window and Android's headless task watchdog.
 export const inlineReplyTimeoutMs = connectTimeoutMs
 
 export type InlineReplyAction =

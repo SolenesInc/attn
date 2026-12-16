@@ -25,7 +25,6 @@ pub struct Notebook {
     pub(crate) visited: BTreeMap<String, Vec<(String, i64)>>,
     /// The roots (and optional direct-child filenames) this window watches, as asked, with the root the daemon resolved.
     pub(crate) watches: BTreeMap<(String, Option<String>), Option<String>>,
-    /// The connection the watches were asked on: a new one asks again.
     pub(crate) finder: Option<super::finder::Finder>,
     /// What waits for a surface's edit to reach disk: opening another file, closing, switching
     /// the root. A save that conflicts or fails drops it.

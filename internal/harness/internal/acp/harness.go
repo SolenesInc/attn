@@ -1,5 +1,3 @@
-// Package acp is the adapter for every harness command attn runs as an attn chat over ACP (D2): one harness for
-// each Definition, with no code that knows which agent it runs.
 package acp
 
 import (
@@ -122,9 +120,6 @@ type conversation struct {
 	session harness.SessionID
 }
 
-// Deliver takes custody of the input (D6): the chat stores it under its id and sends it when the agent can take it.
-// An interrupt that meets a run stops it and starts the next one; a steer waits for the run to end, as a queued input
-// does. After the person's stop, attn's own input waits harness.StopHold unless the person's words come first.
 func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Custody {
 	c, err := cv.h.heldChat(cv.session)
 	if err != nil {

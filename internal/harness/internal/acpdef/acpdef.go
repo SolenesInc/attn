@@ -1,4 +1,3 @@
-// Package acpdef holds the harness commands attn runs as attn chats over ACP, as data (D2).
 package acpdef
 
 import (
@@ -10,7 +9,6 @@ import (
 	"github.com/victorarias/attn/internal/harness/internal/marks"
 )
 
-// Definition is one harness command attn runs as an attn chat over ACP: data, never code (D2).
 type Definition struct {
 	// Harness is who the definition's harness is; the definition becomes its chat adapter.
 	Harness    harness.Harness

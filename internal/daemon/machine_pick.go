@@ -21,11 +21,6 @@ const routedPickWithin = time.Second
 
 const routedPickTimer stepclock.Name = "routed-pick"
 
-// routeRepository is the machine a start that names id and no machine goes to: the repository's pin, or the least
-// busy machine of pool that can start the agent (D19, D20, D27). pool holds machine ids, and nil means every machine.
-// offers says whether a machine can start the agent, and is nil for a terminal, which every machine can. A tie after
-// clones goes to tieTo. The scans the pick read come back in found, for the placement there, with the pick's reason
-// and the reservation that counts the start on its machine until it is released.
 func (d *Daemon) routeRepository(ctx context.Context, id git.Identity, offers func(ctx context.Context, host string) error, pool []string, tieTo string) (routedPick, error) {
 	found := foundRepository{Identity: id, Scans: map[string]protocol.RepositoryScan{}}
 	if pin, err := d.repositoryPin(id); err != nil || pin != "" {

@@ -183,8 +183,8 @@ const linuxPlatform = {
     return new LinuxDriver(options);
   },
 
-  // Without a window manager (Xvfb) GTK opens the window at its 800x600
-  // minimum; two split panes need the configured 1200x800 to both stay live.
+  // Without a window manager (Xvfb), the window opens at its 800x600 minimum;
+  // two split panes need 1200x800 to both stay live.
   async placeWindow(driver, { pid }) {
     try {
       const bounds = await driver.setWindowBounds({ x: 0, y: 0, width: 1200, height: 800 }, { pid });

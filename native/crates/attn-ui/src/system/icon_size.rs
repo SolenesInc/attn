@@ -2,8 +2,6 @@ use rune::{Color, El};
 
 use super::door;
 
-/// How large an icon or a mark is drawn, named by what it sits beside. Only `attn-ui` turns a
-/// size into points: a view names a size, never a number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IconSize {
     /// 14: beside `Small`, `Label` and `Tag` text.

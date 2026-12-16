@@ -1,5 +1,3 @@
-#![allow(unsafe_code)]
-
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::sync::Arc;
 

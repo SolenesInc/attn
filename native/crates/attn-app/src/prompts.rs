@@ -1,6 +1,3 @@
-//! Renders attn's product prompts from the catalog `internal/prompts` generates, to the same
-//! bytes the daemon renders.
-
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
