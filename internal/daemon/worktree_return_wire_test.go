@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -246,6 +248,84 @@ func TestAWorktreeReplacedByAnotherCheckoutIsNotPutBackInsideIt(t *testing.T) {
 type savedWorktree struct {
 	repo, worktree, cwd, branch, session string
 	conversation                         string
+}
+
+func worktreeTender(t *testing.T, w *world, repo, branch string) (worktree string, driver *driverPeer, delegated *protocol.DelegateResult) {
+	t.Helper()
+	worktree = w.Path("tender")
+	runGit(t, repo, "worktree", "add", "-q", "-b", branch, worktree)
+	driver, delegated = pluginTenderDelegatedBy(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true}, func() *protocol.DelegateResult {
+		request := brief(worktree, "Investigate the tracked task.")
+		request.Agent = protocol.Ptr(string(scriptedAgent))
+		request.Checkout = &protocol.DelegateCheckout{Kind: protocol.DelegateCheckoutKindReuse, Branch: branch}
+		delegated, err := w.Client().Delegate(request)
+		if err != nil {
+			t.Errorf("delegate in %s: %v", worktree, err)
+		}
+		return delegated
+	})
+	waitingAndClosed(t, w, w.Client(), delegated, nil)
+	return worktree, driver, delegated
+}
+
+func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
+	t.Run("another_head_is_registered_at_its_path", func(t *testing.T) {
+		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			app, cli := w.App(), w.Client()
+			repo := reopenRepoWithOrigin(t)
+			worktree, _, delegated := worktreeTender(t, w, repo, "feat/tended")
+			runGit(t, worktree, "switch", "-q", "--detach")
+			onlyHere := commitFile(t, worktree, "later.md", "kept by the registration alone\n")
+			removeOutsideAttn(t, worktree)
+
+			reason := "a detached HEAD registered at " + worktree
+			if sent := sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved"); !strings.Contains(sent.Detail, reason) {
+				t.Fatalf("mail for a worktree attn cannot put back = %+v, want it queued naming %q", sent, reason)
+			}
+			resumeBlockedNotice(t, app, cli, delegated.SeedID, reason)
+			stillClosed(t, cli, delegated, "a refused return")
+			if listed := runGit(t, repo, "worktree", "list", "--porcelain"); !strings.Contains(listed, "HEAD "+onlyHere) {
+				t.Errorf("the refused return dropped the detached registration holding %s:\n%s", onlyHere, listed)
+			}
+		})
+	})
+	t.Run("its_setup_hook_keeps_failing", func(t *testing.T) {
+		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			app, cli := w.App(), w.Client()
+			repo := reopenRepoWithOrigin(t)
+			worktree, driver, delegated := worktreeTender(t, w, repo, "feat/tended")
+			removeOutsideAttn(t, worktree)
+			setup := connectPlugin(t, w, "setup", "worktree.before_create")
+
+			sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved")
+			held := setup.expect("worktree.before_create", nil)
+			sendAgentMessage(t, cli, "sender", delegated.SeedID, "the checks passed too")
+			synctest.Wait()
+			reason := "the package cache is gone"
+			setup.fail(held, reason)
+			synctest.Wait()
+			noResumeBlocked(t, app, cli, delegated.SeedID)
+			w.advance(5 * time.Minute)
+			setup.fail(setup.expect("worktree.before_create", nil), reason)
+			synctest.Wait()
+			noResumeBlocked(t, app, cli, delegated.SeedID)
+			w.advance(5 * time.Minute)
+			setup.fail(setup.expect("worktree.before_create", nil), reason)
+			synctest.Wait()
+			resumeBlockedNotice(t, app, cli, delegated.SeedID, reason)
+			stillClosed(t, cli, delegated, "a failed setup hook")
+
+			sendAgentMessage(t, cli, "sender", delegated.SeedID, "the cache is back")
+			w.advance(5 * time.Minute)
+			setup.answer(setup.expect("worktree.before_create", nil), map[string]any{})
+			if retried := driver.launched(); retried.Method != "driver.resume" {
+				t.Fatalf("new mail after the hook recovered launched %+v, want the tender resumed", retried)
+			}
+			if _, err := os.Stat(filepath.Join(worktree, "README.md")); err != nil {
+				t.Errorf("the tender resumed without its worktree: %v", err)
+			}
+		})
+	})
 }
 
 func deleteThroughAttn(t *testing.T, app *testworld.Peer, path string) protocol.DeleteWorktreeResultMessage {

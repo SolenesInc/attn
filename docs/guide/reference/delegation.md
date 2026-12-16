@@ -591,12 +591,16 @@ refuses to close a crew member's session, so `attn seed wait` leaves it open.
 
 Attn resumes the tender of one seed at most 48 times in 24 hours, and the count
 restarts when the daemon restarts. Sessions started for a crew member's seed by
-mail to the seed count against the seed's 48. When Attn can't resume the
-tender, it adds a note to the seed that names the reason and the mail, and
-shows you a critical notification that opens the seed. The reasons are a
-removed worktree, a conversation that is gone, a session whose harness channel
-doesn't connect after the resume, and the limit of 48. The mail stays unread,
-and the wait stays open.
+mail to the seed count against the seed's 48. When the tender's worktree is
+gone, Attn first puts it back where it can, as [Why can't I resume a closed
+session?](sessions.md#details) describes. If putting the worktree back or
+resuming the session fails, Attn tries again five minutes later, within the 3
+tries each piece of mail gets. When Attn can't resume the tender, it adds a note
+to the seed that names the reason and the mail, and shows you a critical
+notification that opens the seed. The reasons include a worktree Attn can't put
+back, a conversation that is gone, a session whose harness channel doesn't
+connect after the resume, a failure that outlasts those 3 tries, and the limit
+of 48. The mail stays unread, and the wait stays open.
 
 ### Why the garden uses a gardening metaphor
 

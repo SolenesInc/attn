@@ -32,6 +32,7 @@ type branchInspection struct {
 	RepoMissing       bool
 	StaleRegistration bool
 	Registered        []string
+	MissingElsewhere  []attngit.WorktreeEntry
 }
 
 type sessionReopenVerdict struct {
@@ -228,6 +229,11 @@ func (d *Daemon) decideMissingDirectory(
 		verdict.Reason = fmt.Sprintf("%s, and branch %s is checked out somewhere else already", gone, branch)
 		return nil
 	}
+	if head, taken := d.otherHeadRegisteredAt(verdict.Execution, inspection, target); taken {
+		verdict.Reason = fmt.Sprintf("%s, but git still has a worktree on %s registered at %s, not on branch %s, so attn will not replace it",
+			gone, head, target, branch)
+		return nil
+	}
 	if decided, err := d.decideSavedReturn(ctx, verdict, gone, repo, target, branch); decided || err != nil {
 		return err
 	}
@@ -282,6 +288,20 @@ func (d *Daemon) decideSavedReturn(ctx context.Context, verdict *sessionReopenVe
 	verdict.Warning = fmt.Sprintf("%s; reopening puts back the checkout attn saved there", gone)
 	verdict.Actions = []protocol.SessionReopenAction{protocol.SessionReopenActionReopen}
 	return true, nil
+}
+
+func (d *Daemon) otherHeadRegisteredAt(execution garden.Execution, inspection branchInspection, root string) (string, bool) {
+	place := d.executionPlace(execution)
+	for _, registered := range inspection.MissingElsewhere {
+		if place.normalize(registered.Path).path != root {
+			continue
+		}
+		if registered.Branch == "" {
+			return "a detached HEAD", true
+		}
+		return "branch " + registered.Branch, true
+	}
+	return "", false
 }
 
 func (d *Daemon) worktreeRootOf(execution garden.Execution, registered []string) (string, bool) {
@@ -680,7 +700,7 @@ func mutateReopenWorktreeAdmitted(
 			return "", fmt.Errorf("read worktrees of %s: %w", plan.repository, err)
 		}
 		for _, stale := range registered {
-			if !stale.Prunable || (strings.TrimSpace(stale.Branch) != plan.branch && stale.Path != plan.path) {
+			if !stale.Prunable || strings.TrimSpace(stale.Branch) != plan.branch {
 				continue
 			}
 			if err := client.ForgetMissingWorktree(ctx, plan.repository, stale.Path); err != nil {

@@ -262,7 +262,7 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 		return receipt, nil
 	}
 	if returning := (continuationReturning{}); errors.As(err, &returning) {
-		d.returnTenderWorktree(a, seed.ID, returning.back)
+		d.returnTenderWorktree(a, seed, returning.back)
 		receipt.Detail = fmt.Sprintf("queued: %s waits while %s; the mail is delivered once its tender is back", seed.ID, returning.Error())
 		d.armMailboxWakeLocked(a, wake, inbox.AttemptDelay)
 		return receipt, nil
@@ -296,14 +296,44 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 	return receipt, nil
 }
 
-func (d *Daemon) returnTenderWorktree(a who.Address, seedID string, back worktreeReturn) {
+func (d *Daemon) returnTenderWorktree(a who.Address, seed garden.Seed, back worktreeReturn) {
 	d.life.Go("tenderWorktreeReturn", func() {
 		if _, err := d.returnToWorktree(d.life.Context(), back); err != nil {
-			d.logf("tender resume: seed %s: the worktree of session %s did not come back, retrying in %s: %v", seedID, back.target.SessionID, inbox.AttemptDelay, err)
+			d.logf("tender resume: seed %s: the worktree of session %s did not come back: %v", seed.ID, back.target.SessionID, err)
+			d.chargeFailedWorktreeReturn(a, seed, back.target.SessionID, err)
 			return
 		}
 		d.kickInbox(a)
 	})
+}
+
+func (d *Daemon) chargeFailedWorktreeReturn(a who.Address, seed garden.Seed, sessionID protocol.SessionID, failure error) {
+	wake := d.lockMailboxWake(a)
+	defer wake.gate.unlock()
+	if wake.stopped || d.life.Ended() {
+		return
+	}
+	now := time.Now()
+	attempt, err := d.store.InboxAttempt(a)
+	if err != nil {
+		d.logf("tender resume: seed %s: %v", seed.ID, err)
+		return
+	}
+	alreadyChargedByAnotherWaiter := inbox.Due(attempt.Last, now).After(now)
+	if alreadyChargedByAnotherWaiter {
+		return
+	}
+	if started, err := d.store.StampInboxWake(a, sessionID, now); err != nil || !started {
+		if err != nil {
+			d.logf("tender resume: seed %s: %v", seed.ID, err)
+		}
+		return
+	}
+	if remaining, err := d.store.InboxAttempt(a); err == nil && remaining.Live == 0 {
+		d.blockTenderResume(a, seed, failure.Error())
+		return
+	}
+	d.armMailboxWakeLocked(a, wake, inbox.AttemptDelay)
 }
 
 func (d *Daemon) kickWaitingTendersOn(host string) {

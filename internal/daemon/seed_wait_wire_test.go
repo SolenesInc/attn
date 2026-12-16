@@ -67,12 +67,17 @@ func stillClosed(t *testing.T, cli *client.Client, delegated *protocol.DelegateR
 
 func pluginTender(t *testing.T, w *world, capabilities map[string]bool) (*driverPeer, *protocol.DelegateResult) {
 	t.Helper()
+	return pluginTenderDelegatedBy(t, w, capabilities, func() *protocol.DelegateResult { return seedResumeDelegate(t, w, scriptedAgent, "tender") })
+}
+
+func pluginTenderDelegatedBy(t *testing.T, w *world, capabilities map[string]bool, delegate func() *protocol.DelegateResult) (*driverPeer, *protocol.DelegateResult) {
+	t.Helper()
 	app, cli := w.App(), w.Client()
 	registerSessions(t, w, cli, "sender")
 	driver := connectDriver(t, w, "snipe-plugin", "snipe", capabilities)
 	awaitDriverAvailable(app, "snipe")
 	delegations := make(chan *protocol.DelegateResult, 1)
-	go func() { delegations <- seedResumeDelegate(t, w, scriptedAgent, "tender") }()
+	go func() { delegations <- delegate() }()
 	run := driver.launched()
 	delegated := <-delegations
 	driver.mustReport("session.report_metadata", map[string]any{

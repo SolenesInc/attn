@@ -140,6 +140,9 @@ func inspectReopenBranchAdmitted(
 	}
 	for _, worktree := range worktrees {
 		if strings.TrimSpace(worktree.Branch) != branch {
+			if worktree.Prunable {
+				inspection.MissingElsewhere = append(inspection.MissingElsewhere, worktree)
+			}
 			continue
 		}
 		inspection.Registered = append(inspection.Registered, worktree.Path)
