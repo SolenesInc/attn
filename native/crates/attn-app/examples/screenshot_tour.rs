@@ -1222,6 +1222,56 @@ fn sidebar_crew_and_empty(dark: bool) {
     snap(&mut world, "sidebar-crew-and-empty", dark);
 }
 
+/// The crew pills with members' own icons: a drawing and an emoji in session, where the icon
+/// takes the harness logo's place in the state mark, the crew sun's default beside them, and a
+/// named icon on a start between sessions.
+fn sidebar_crew_icons(dark: bool) {
+    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
+    let day = |id: &str, member: &str, chief: bool, state: &str| Session {
+        crew_member: Some(member.into()),
+        chief_of_staff: chief.then_some(true),
+        label: member.into(),
+        ..session(id, state)
+    };
+    state.sessions.get_or_insert_default().extend([
+        day("chief-day", "chief", true, "waiting_input"),
+        day("fern-day", "fern", false, "working"),
+        day("keel-day", "keel", false, "idle"),
+    ]);
+    let member = |id: &str, name: &str, binding: Option<&str>| CrewMember {
+        id: id.into(),
+        name: name.into(),
+        chief: Some(id == "chief"),
+        agent: Some("claude".into()),
+        resolved_agent: "claude".into(),
+        profile_id: PROFILE.into(),
+        binding_session: binding.map(str::to_owned),
+        revision: 1,
+        ..CrewMember::default()
+    };
+    state.crew = Some(vec![
+        CrewMember {
+            icon_svg: Some(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#6b4fd8" d="M12 1 5 19h14z"/><ellipse cx="12" cy="19.5" rx="11" ry="3" fill="#4a35a8"/><circle cx="11" cy="9" r="1.2" fill="#ffd84a"/></svg>"##
+                    .into(),
+            ),
+            ..member("chief", "Gandalf", Some("chief-day"))
+        },
+        CrewMember {
+            icon: Some("🦉".into()),
+            ..member("fern", "Fern", Some("fern-day"))
+        },
+        member("keel", "Keel", Some("keel-day")),
+        CrewMember {
+            icon: Some("bug".into()),
+            ..member("ash", "Ash", None)
+        },
+    ]);
+    let mut world = start(scripted().state(state));
+    deliver(&mut world, "/repo/plan.md", DOCUMENT, None);
+    snap(&mut world, "sidebar-crew-icons", dark);
+}
+
 fn sidebar_automations(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     let auto = |id: i64, name: &str, run_id: &str| AutomationProvenance {
@@ -11872,6 +11922,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
     for dark in [true, false] {
         scene("sidebar_and_terminal", || sidebar_and_terminal(dark));
         scene("sidebar_crew_and_empty", || sidebar_crew_and_empty(dark));
+        scene("sidebar_crew_icons", || sidebar_crew_icons(dark));
         scene("sidebar_automations", || sidebar_automations(dark));
         scene("tile_headers", || tile_headers(dark, false));
         scene("browser_tile", || browser_tile(dark));
