@@ -1145,6 +1145,71 @@ fn a_closed_orchestrator_keeps_its_place_in_the_chain_from_below_and_above_and_r
     rest(&mut world);
 }
 
+fn typed(world: &mut World, text: &str) {
+    key(world, Key::Text(text.into()));
+}
+
+#[test]
+fn with_vim_keys_on_h_j_k_l_walk_a_pinned_chain_as_the_arrows_and_l_leaves_the_ledger_alone() {
+    let sync = closed_orchestrator("sync", "sync plan", "b");
+    for vim in [true, false] {
+        let mut world = start_from(InitialStateMessage {
+            settings: Some([("vim_mode_enabled".to_owned(), vim.to_string())].into()),
+            desktops: Some(vec![desktop("a")]),
+            sessions: Some(vec![
+                delegate_of("a", "push review", "push"),
+                session("b", "notebook", None),
+                under_closed("push", "sync push", &sync),
+                under_closed("folders", "sync folders", &sync),
+            ]),
+            ..InitialStateMessage::new()
+        });
+        let picked = |world: &World| {
+            (0..5).find(|i| {
+                world
+                    .screen()
+                    .find(Target::key(format!("tile.a.role.popover.agent.{i}")))
+                    .is_some_and(|n| n.is("selected"))
+            })
+        };
+        world.gesture(|app| app.click(Target::key("tile.a.role")));
+        assert_eq!(picked(&world), Some(3));
+        let moves = if vim {
+            "↑ ↓ ← → h j k l move"
+        } else {
+            "↑ ↓ ← → move"
+        };
+        let words = texts(&world, "tile.a.role.popover");
+        assert!(words.contains(&moves.to_owned()), "vim {vim}: {words:?}");
+
+        if !vim {
+            for letter in ["j", "k", "h"] {
+                typed(&mut world, letter);
+                assert_eq!(picked(&world), Some(3), "vim off: {letter} does not move");
+            }
+            key(&mut world, Key::Up);
+            assert_eq!(picked(&world), Some(2), "the arrows still walk");
+            rest(&mut world);
+            continue;
+        }
+        for (letter, lands) in [("k", 2), ("k", 1), ("l", 2), ("h", 1), ("j", 2), ("j", 3)] {
+            typed(&mut world, letter);
+            assert_eq!(picked(&world), Some(lands), "after {letter}");
+        }
+        key(&mut world, Key::Up);
+        assert_eq!(picked(&world), Some(2), "the arrows still walk");
+        typed(&mut world, "k");
+        assert_eq!(picked(&world), Some(1), "on the closed orchestrator");
+        typed(&mut world, "l");
+        assert!(
+            chain(&world).is_some(),
+            "l moves on the closed orchestrator instead of opening its ledger row"
+        );
+        assert_eq!(picked(&world), Some(2));
+        rest(&mut world);
+    }
+}
+
 fn chip(world: &World, row: &str) -> Option<String> {
     world
         .screen()

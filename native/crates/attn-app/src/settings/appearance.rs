@@ -429,12 +429,12 @@ fn hold_opens_overview(state: &State, t: &Tokens) -> Section {
 fn vim_mode(state: &State, t: &Tokens) -> Section {
     const TITLE: &str = "Read documents with vim keys";
     Section::new("settings.block.vim", "Vim keys")
-        .description("Keys for reading markdown documents.")
+        .description("Keys for reading markdown documents and moving in lists.")
         .push(
             SettingRow::new(
                 "settings.row.vim-mode",
                 TITLE,
-                "j and k scroll, Ctrl-d and Ctrl-u move half a page, gg and G go to the ends, ]] and [[ step through headings, / finds and n and N step through the matches.",
+                "j and k scroll, Ctrl-d and Ctrl-u move half a page, gg and G go to the ends, ]] and [[ step through headings, / finds and n and N step through the matches. In the delegation chain, the overview and other lists, h, j, k and l move as ←, ↓, ↑ and →.",
                 setting_switch(state, crate::vim::SETTING, TITLE, t),
             )
             .build(t),

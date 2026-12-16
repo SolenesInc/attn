@@ -826,7 +826,13 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
         surface.push(picked_block)
     };
     let moves = picking
-        .then(|| keys_hint(["↑", "↓"], "move", t))
+        .then(|| {
+            keys_hint(
+                crate::vim::hint_caps(&state.facts.settings, &["↑", "↓"]),
+                "move",
+                t,
+            )
+        })
         .into_iter()
         .chain([
             keys_hint(["↵"], "open", t),
@@ -869,10 +875,11 @@ fn details_key(state: &mut State, urls: &[String], ev: &KeyEvent, tx: &mut Tx) -
     if header_pop::switch_key(state, ev, tx) {
         return true;
     }
+    let key = crate::vim::list_key(&state.facts.settings, ev);
     let pop = &mut state.window.desk.header_pop;
     let last = urls.len().saturating_sub(1);
     let plain = ev.mods == rune::Mods::default();
-    match &ev.key {
+    match &key {
         Key::Down => pop.picked = (pop.picked + 1).min(last),
         Key::Up => pop.picked = pop.picked.saturating_sub(1),
         Key::Enter => {

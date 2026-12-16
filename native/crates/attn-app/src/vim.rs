@@ -14,6 +14,53 @@ pub(crate) fn enabled(settings: &BTreeMap<String, String>) -> bool {
     attn_client::setting::on(settings, SETTING)
 }
 
+/// The arrow a plain `h`, `j`, `k` or `l` moves by in a list that takes no typing, while vim keys
+/// are on: ←, ↓, ↑ and →.
+fn arrow(settings: &BTreeMap<String, String>, ev: &KeyEvent) -> Option<Key> {
+    if ev.mods != rune::Mods::default() || !enabled(settings) {
+        return None;
+    }
+    ARROWS
+        .iter()
+        .find(|(_, letter, _)| typed(ev) == *letter)
+        .map(|(key, _, _)| key.clone())
+}
+
+/// The key `ev` moves a list by: its arrow, or the key itself.
+pub(crate) fn list_key(settings: &BTreeMap<String, String>, ev: &KeyEvent) -> Key {
+    arrow(settings, ev).unwrap_or_else(|| ev.key.clone())
+}
+
+/// The caps a list's hint shows for the arrows `caps`, followed by their vim letters in `hjkl`
+/// order while vim keys are on.
+pub(crate) fn hint_caps(
+    settings: &BTreeMap<String, String>,
+    caps: &[&'static str],
+) -> Vec<&'static str> {
+    let letters = enabled(settings).then(|| {
+        ARROWS
+            .iter()
+            .filter(|(_, _, arrow)| caps.contains(arrow))
+            .map(|(_, letter, _)| *letter)
+    });
+    caps.iter()
+        .copied()
+        .chain(letters.into_iter().flatten())
+        .collect()
+}
+
+/// Whether `letter` is one of the letters vim keys move a list by.
+pub(crate) fn moves_by(letter: &str) -> bool {
+    ARROWS.iter().any(|(_, l, _)| *l == letter)
+}
+
+const ARROWS: [(Key, &str, &str); 4] = [
+    (Key::Left, "h", "←"),
+    (Key::Down, "j", "↓"),
+    (Key::Up, "k", "↑"),
+    (Key::Right, "l", "→"),
+];
+
 /// The first key of a two-key sequence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Prefix {

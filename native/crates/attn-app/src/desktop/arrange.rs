@@ -85,7 +85,7 @@ pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !open(state) || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo {
         return false;
     }
-    match &ev.key {
+    match &crate::vim::list_key(&state.facts.settings, ev) {
         Key::Escape | Key::Enter => {
             end(&mut state.window);
         }
@@ -238,7 +238,11 @@ fn step_out(state: &mut State, r: &ActiveRow, right: bool, tx: &mut Tx) {
 /// The bar at the window's foot that names the mode and lists its keys, while it is on.
 pub(crate) fn hint_bar(state: &State, t: &Tokens) -> Option<El> {
     open(state).then(|| {
-        let said = HINTS
+        let hints: Vec<(Vec<&str>, &str)> = HINTS
+            .iter()
+            .map(|(keys, what)| (crate::vim::hint_caps(&state.facts.settings, keys), *what))
+            .collect();
+        let said = hints
             .iter()
             .map(|(keys, what)| format!("{} {what}", keys.join("")))
             .collect::<Vec<_>>()
@@ -246,7 +250,7 @@ pub(crate) fn hint_bar(state: &State, t: &Tokens) -> Option<El> {
         let bar = Inline::loose()
             .child(words("Arrange".to_owned(), Type::Tag, t.text_primary).a11y_hidden())
             .children(
-                HINTS
+                hints
                     .iter()
                     .map(|(keys, what)| keys_hint(keys.iter().copied(), *what, t)),
             );

@@ -422,7 +422,10 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
         None => None,
     };
     let moves = (!lone)
-        .then(|| keys_hint(["↑", "↓", "←", "→"], "move", t))
+        .then(|| {
+            let caps = crate::vim::hint_caps(&state.facts.settings, &["↑", "↓", "←", "→"]);
+            keys_hint(caps, "move", t)
+        })
         .into_iter()
         .chain(enter.map(|said| keys_hint(["↵"], said, t)));
     let surface = Popover::new(surface_key.clone(), "Delegation chain")
@@ -643,7 +646,9 @@ fn details(pop: &Pop, agents: &[Agent<'_>], picked: usize, state: &State, t: &To
                 format!("{key}.{}", go.letter()),
                 &go,
                 agent.card.link,
-                pop.pinned,
+                pop.pinned
+                    .then(|| go.typed(crate::vim::enabled(&facts.settings)))
+                    .flatten(),
                 facts,
                 pop.beside(),
                 t,
@@ -753,7 +758,8 @@ fn pinned_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let last = targets.len().saturating_sub(1);
     let at = pop.picked.min(last);
     let plain = ev.mods == rune::Mods::default();
-    match &ev.key {
+    let vim = crate::vim::enabled(&state.facts.settings);
+    match &crate::vim::list_key(&state.facts.settings, ev) {
         Key::Down => pop.picked = (at + 1).min(last),
         Key::Up => pop.picked = at.saturating_sub(1),
         Key::Home => pop.picked = 0,
@@ -772,7 +778,7 @@ fn pinned_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Text(c) if plain => {
             let Some(go) = targets
                 .get(at)
-                .and_then(|t| t.goes.iter().find(|g| g.letter() == c.as_str()))
+                .and_then(|t| t.goes.iter().find(|g| g.typed(vim) == Some(c.as_str())))
                 .cloned()
             else {
                 return false;

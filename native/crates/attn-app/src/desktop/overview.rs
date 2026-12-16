@@ -447,7 +447,7 @@ pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;
     }
-    let toward = match ev.key {
+    let toward = match crate::vim::list_key(&state.facts.settings, ev) {
         Key::Left => Some(Toward::Left),
         Key::Right => Some(Toward::Right),
         Key::Up => Some(Toward::Up),

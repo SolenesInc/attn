@@ -168,6 +168,12 @@ impl Go {
             Go::Ask(_) => "a",
         }
     }
+
+    /// The letter that follows this way out, unless vim keys take it to move, while `vim`.
+    pub(super) fn typed(&self, vim: bool) -> Option<&'static str> {
+        let letter = self.letter();
+        (!(vim && crate::vim::moves_by(letter))).then_some(letter)
+    }
 }
 
 /// Where the letters and the details of the agent `link` lead: its seed, its pull request and its
@@ -244,13 +250,13 @@ pub(super) fn resume_said(action: &str) -> &str {
     }
 }
 
-/// One way out of the picked agent's details: a button with its mark, and its letter while the
-/// chain has the keyboard.
+/// One way out of the picked agent's details: a button with its mark, and the letter `typed`
+/// that follows it, if any.
 pub(super) fn go_button(
     key: String,
     go: &Go,
     link: Link<'_>,
-    pinned: bool,
+    typed: Option<&str>,
     facts: &Facts,
     beside: Option<&str>,
     t: &Tokens,
@@ -319,9 +325,8 @@ pub(super) fn go_button(
             )
         }
     };
-    let letter = go.letter().to_uppercase();
     let leading = Inline::joined()
-        .children(pinned.then(|| keycaps([letter.as_str()], t).a11y_hidden()))
+        .children(typed.map(|letter| keycaps([letter.to_uppercase()], t).a11y_hidden()))
         .child(mark.a11y_hidden());
     let button = Button::new(said).size(Size::Compact).leading(leading);
     let button = match go {

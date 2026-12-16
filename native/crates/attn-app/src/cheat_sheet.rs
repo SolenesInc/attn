@@ -260,10 +260,10 @@ const SECTIONS: &[Section] = &[
     },
 ];
 
-/// The keys documents read by with `vim_mode_enabled` on.
+/// The keys documents read by and lists move by with `vim_mode_enabled` on.
 const VIM: Section = Section {
     key: "Vim",
-    title: "Vim keys in documents",
+    title: "Vim keys",
     lines: &[
         line(
             "Scroll a line down / up",
@@ -293,6 +293,15 @@ const VIM: Section = Section {
         line(
             "Next / previous match",
             &[Typed("vim.n", &["n"]), Typed("vim.N", &["N"])],
+        ),
+        line(
+            "Lists: move as ← ↓ ↑ →",
+            &[
+                Typed("vim.list-h", &["h"]),
+                Typed("vim.list-j", &["j"]),
+                Typed("vim.list-k", &["k"]),
+                Typed("vim.list-l", &["l"]),
+            ],
         ),
         line(
             "Garden: read the open seed / back to its row",

@@ -447,7 +447,7 @@ fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(focused) = highlighted(state).map(|p| p.id.clone()) else {
         return false;
     };
-    match &ev.key {
+    match &crate::vim::list_key(&state.facts.settings, ev) {
         Key::Down => step(state, 1),
         Key::Up => step(state, -1),
         Key::Enter if on_menu => choose(state, &focused, tx),
