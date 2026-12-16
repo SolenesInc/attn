@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: tender with a removed worktree is not refused a wait",
+  "at": "2026-12-16T15:59:06.597Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49835424527",
+  "repairs": "fbc5f2c88"
+}
