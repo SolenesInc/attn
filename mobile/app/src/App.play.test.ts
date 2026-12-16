@@ -930,6 +930,21 @@ describe('a session that is starting', () => {
   )
 })
 
+describe('a link in a session terminal', () => {
+  it.effect('opens in the browser when the terminal reports a tap on it', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        const url = 'https://example.com/pull/16482'
+        yield* w.home(personal).welcome(13)
+        yield* w.home(personal).sessions([{ ...session('a', 'Land the fix', 'working'), terminalId: 't-a' }])
+        yield* openSession(w, Locator.text('Land the fix', { exact: true }), personal, 't-a')
+        yield* w.page(personal, 't-a', { t: 'link', url })
+        assert.deepInclude(w.device.log(), { _tag: 'OpenURL', url })
+      }),
+    ),
+  )
+})
+
 describe('an empty queue', () => {
   it.effect('says there are no agents only once the welcomed home has listed its sessions', () =>
     phone({ pairings: [personal] }, (w) =>

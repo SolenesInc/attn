@@ -15,9 +15,12 @@ const pageOf = (script: string) => `<!doctype html>
 <style>
 html, body { margin: 0; height: 100%; overflow: hidden; background: #1e1e1e; }
 #terminal { position: fixed; inset: 0; }
-.term-viewport { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
+.term-viewport { position: absolute; inset: 0; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
 .term-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .term-stage canvas { display: block; }
+.term-text { position: absolute; left: 0; top: 0; color: transparent; -webkit-user-select: text; user-select: text; }
+.term-text div { position: absolute; left: 0; white-space: break-spaces; word-break: break-all; line-break: anywhere; }
+.term-text ::selection { color: transparent; background: rgba(110, 168, 255, 0.45); }
 </style>
 </head>
 <body>

@@ -846,7 +846,15 @@ export class GhosttyTerminal {
 
   // Wraps into the row below, the opposite of "continues the row above".
   rowWrapsIntoNext(row: number): boolean {
-    if (!this.ref(POINT_TAG_ACTIVE, 0, row)) return false
+    return this.wraps(POINT_TAG_ACTIVE, row)
+  }
+
+  scrollbackRowWrapsIntoNext(offset: number): boolean {
+    return this.wraps(POINT_TAG_HISTORY, offset)
+  }
+
+  private wraps(tag: number, row: number): boolean {
+    if (!this.ref(tag, 0, row)) return false
     if (this.e.ghostty_grid_ref_row(this.pRef, this.pScratch) !== GHOSTTY_SUCCESS) return false
     return this.rowFlag(this.dv().getBigUint64(this.pScratch, true), ROW_RAW_DATA_WRAP)
   }

@@ -235,6 +235,8 @@ export const islandMessage =
         return AppMessage.ChangedTerminalStatus({ text: event.text })
       case 'Tapped':
         return AppMessage.TappedTerminal()
+      case 'PressedLink':
+        return AppMessage.PressedLink({ url: event.url })
       case 'NotSent':
         return AppMessage.ChangedTerminalStatus({ text: notConnected(homeName) })
     }

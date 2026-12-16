@@ -9,7 +9,9 @@ import {
   getTerminalAnsiPalette,
   getTerminalTheme,
 } from './render/terminalSizing'
+import { createTextLayer } from './textLayer'
 import { applicationWheelInput, scrolledViewportCells } from 'attn-phone-core/terminal/render/ghosttyScroll'
+import { linkNear, textLines } from 'attn-phone-core/terminal/screenText'
 import {
   terminalCreditBytes,
   type OpenTerminal,
@@ -41,6 +43,7 @@ export const mountTerminal = (
   openTerminal: OpenTerminalOn,
   onStatus: (text: string) => void,
   onTap: () => void,
+  onLink: (url: string) => void,
   scrollToBottom: () => string | null,
 ): (() => void) => {
   let disposed = false
@@ -52,6 +55,7 @@ export const mountTerminal = (
   stage.appendChild(canvas)
   viewport.appendChild(stage)
   element.appendChild(viewport)
+  const textLayer = createTextLayer(stage, fontSize, FONT_FAMILY, () => schedulePaint(true))
 
   const theme = getTerminalTheme('dark')
   viewport.style.background = theme.background
@@ -72,9 +76,11 @@ export const mountTerminal = (
   const paint = () => {
     rafId = null
     if (!terminal || !renderer) return
-    place()
-    renderer.render(terminal, forcePaint, scrolledViewportCells(terminal, shownHistory), null, shownHistory)
-    forcePaint = false
+    if (!textLayer.selecting()) {
+      place()
+      renderer.render(terminal, forcePaint, scrolledViewportCells(terminal, shownHistory), null, shownHistory)
+      forcePaint = false
+    }
     if (owed >= returnCreditAt) {
       open?.grant(owed)
       owed = 0
@@ -124,6 +130,7 @@ export const mountTerminal = (
 
   const resizeModel = (cols: number, rows: number) => {
     if (!terminal || !renderer || (cols === terminal.cols && rows === terminal.rows)) return
+    textLayer.clear()
     terminal.resize(cols, rows)
     renderer.resize(cols, rows)
     anchorBottom()
@@ -159,6 +166,7 @@ export const mountTerminal = (
     onStatus('opening…')
     open = openTerminal(requested, {
       screen: (screen, ansi) => {
+        textLayer.clear()
         terminal?.free()
         terminal = ghostty.createTerminal(screen.cols, screen.rows, config)
         enableGraphemeClustering(terminal)
@@ -185,8 +193,11 @@ export const mountTerminal = (
   }
   start().catch((error) => onStatus(`the terminal failed to start: ${String(error)}`))
 
+  let observedHeight = 0
   const observer = new ResizeObserver(() => {
-    place()
+    if (viewport.clientHeight < observedHeight) textLayer.clear()
+    observedHeight = viewport.clientHeight
+    if (!textLayer.selecting()) place()
     const fitted = fitRequest()
     if (fitted && open && (fitted.cols !== requested.cols || fitted.rows !== requested.rows)) {
       requested = fitted
@@ -195,20 +206,51 @@ export const mountTerminal = (
   })
   observer.observe(viewport)
 
+  const cellAt = (event: MouseEvent, { cols, rows }: GhosttyTerminal) => {
+    const box = canvas.getBoundingClientRect()
+    const cell = (offset: number, size: number, count: number) =>
+      Math.min(count - 1, Math.max(0, Math.floor((offset / size) * count)))
+    return {
+      col: cell(event.clientX - box.left, box.width, cols),
+      row: cell(event.clientY - box.top, box.height, rows),
+    }
+  }
+  const shownLines = (shown: GhosttyTerminal) =>
+    textLines(shown, shown.getScrollbackLength() - shownHistory, shown.rows)
+  const linkAt = (event: MouseEvent) => {
+    if (!terminal) return null
+    const { col, row } = cellAt(event, terminal)
+    const bufferRow = terminal.getScrollbackLength() - shownHistory + row
+    return linkNear(shownLines(terminal), terminal.cols, bufferRow, col)
+  }
+
   let dragFrom: { x: number; y: number } | null = null
+  let dismissing = false
   const down = (event: PointerEvent) => {
     dragFrom = { x: event.clientX, y: event.clientY }
+    dismissing = textLayer.selecting()
+    if (dismissing || !terminal || !renderer) return
+    const first = terminal.getScrollbackLength() - shownHistory
+    textLayer.show(shownLines(terminal), first, terminal.cols, renderer.cellWidth, renderer.cellHeight)
+  }
+  const tap = (event: MouseEvent) => {
+    if (dismissing) return textLayer.clear()
+    const link = linkAt(event)
+    if (link === null) onTap()
+    else onLink(link)
   }
   const wheelAt = (event: MouseEvent, lines: number) => {
     if (!terminal) return
-    const box = canvas.getBoundingClientRect()
-    const cell = (offset: number, size: number, count: number) =>
-      Math.min(count, Math.max(1, Math.floor((offset / size) * count) + 1))
-    const col = cell(event.clientX - box.left, box.width, terminal.cols)
-    const row = cell(event.clientY - box.top, box.height, terminal.rows)
+    const { col, row } = cellAt(event, terminal)
     let input = ''
     for (let left = lines; left !== 0; left -= Math.sign(left) * Math.min(5, Math.abs(left))) {
-      input += applicationWheelInput(left, col, row, terminal.hasMouseTracking(), terminal.getMode(1006))
+      input += applicationWheelInput(
+        left,
+        col + 1,
+        row + 1,
+        terminal.hasMouseTracking(),
+        terminal.getMode(1006),
+      )
     }
     send(input)
   }
@@ -224,7 +266,7 @@ export const mountTerminal = (
     place()
   }
   const move = (event: PointerEvent) => {
-    if (!dragFrom) return
+    if (!dragFrom || textLayer.selecting()) return
     const frame = scrollFrame()
     panX += event.clientX - dragFrom.x
     const down = (event.clientY - dragFrom.y) / scale
@@ -243,11 +285,12 @@ export const mountTerminal = (
   viewport.addEventListener('pointermove', move)
   viewport.addEventListener('pointerup', up)
   viewport.addEventListener('pointercancel', up)
-  viewport.addEventListener('click', onTap)
+  viewport.addEventListener('click', tap)
   document.addEventListener('dblclick', backToBottom)
 
   const handle: MountedTerminal = {
     sendKey: (key) => {
+      textLayer.clear()
       if (key === 'Up' || key === 'Down') {
         if (!terminal) return false
         const arrow = key === 'Up' ? 'ARROW_UP' : 'ARROW_DOWN'
@@ -273,6 +316,7 @@ export const mountTerminal = (
     if (rafId !== null) cancelAnimationFrame(rafId)
     observer.disconnect()
     document.removeEventListener('dblclick', backToBottom)
+    textLayer.dispose()
     open?.close()
     renderer?.dispose()
     terminal?.free()

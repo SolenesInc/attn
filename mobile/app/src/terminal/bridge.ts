@@ -17,6 +17,7 @@ export type FromPage =
   | { readonly t: 'grant'; readonly bytes: number }
   | { readonly t: 'status'; readonly text: string }
   | { readonly t: 'tap' }
+  | { readonly t: 'link'; readonly url: string }
 
 const chunk = 0x2000
 

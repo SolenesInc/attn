@@ -19,6 +19,7 @@ const FromPage: Schema.Codec<FromPage> = Schema.Union([
   Schema.Struct({ t: Schema.Literal('grant'), bytes: Schema.Finite }),
   Schema.Struct({ t: Schema.Literal('status'), text: Schema.String }),
   Schema.Struct({ t: Schema.Literal('tap') }),
+  Schema.Struct({ t: Schema.Literal('link'), url: Schema.String }),
 ])
 
 const decodeFromPage = Schema.decodeUnknownOption(Schema.fromJsonString(FromPage))
@@ -31,7 +32,7 @@ const webView = Native.defineView(() => new Native.Element<any, never, {}, 'webv
     scrollEnabled: false,
     bounces: false,
     overScrollMode: 'never',
-    textInteractionEnabled: false,
+    textZoom: 100,
     keyboardDisplayRequiresUserAction: true,
     hideKeyboardAccessoryView: true,
     newSource: { html: terminalPage },
@@ -54,6 +55,7 @@ export const TerminalWebView = (pairingId: string, terminalId: string) =>
 export type IslandEvent =
   | { readonly _tag: 'Status'; readonly text: string }
   | { readonly _tag: 'Tapped' }
+  | { readonly _tag: 'PressedLink'; readonly url: string }
   | { readonly _tag: 'NotSent' }
 
 let pressing: ((key: TerminalKey) => void) | null = null
@@ -147,6 +149,8 @@ export const TerminalIsland = Mount.makeStream(
               return emit({ _tag: 'Status', text: value.text })
             case 'tap':
               return emit({ _tag: 'Tapped' })
+            case 'link':
+              return emit({ _tag: 'PressedLink', url: value.url })
           }
         }
         const press = (key: TerminalKey) => post({ t: 'key', key })

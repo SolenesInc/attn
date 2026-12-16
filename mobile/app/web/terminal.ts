@@ -58,5 +58,6 @@ mountTerminal(
   open,
   (text) => post({ t: 'status', text }),
   () => post({ t: 'tap' }),
+  (url) => post({ t: 'link', url }),
   () => scrollToBottom,
 )

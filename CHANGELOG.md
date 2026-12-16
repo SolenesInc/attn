@@ -6,6 +6,13 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-16]
+
+### Fixed
+- **Links and text in a session on the phone.** Tap a link in a session's
+  terminal to open it in your browser. Press and hold to select text there and
+  copy it. The terminal stays still while you have text selected.
+
 ## [2026-12-14]
 
 ### Added
