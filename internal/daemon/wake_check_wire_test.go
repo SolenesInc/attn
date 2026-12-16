@@ -35,7 +35,7 @@ func atRisk(t *testing.T, cli *client.Client, seed, reason string) {
 	}
 }
 
-func TestATendersRemovedWorktreeRefusesAWaitAndPutsAnOpenOneAtRiskUntilItIsBack(t *testing.T) {
+func TestATendersRemovedWorktreeThatCannotComeBackRefusesAWaitUntilItIsBack(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	cli := w.Client()
 	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "api")
@@ -66,8 +66,6 @@ func TestATendersRemovedWorktreeRefusesAWaitAndPutsAnOpenOneAtRiskUntilItIsBack(
 	if err := os.RemoveAll(delegated.Directory); err != nil {
 		t.Fatal(err)
 	}
-	atRisk(t, cli, delegated.SeedID, reason)
-
 	asUser := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), "")
 	_, err := asUser.SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: "Look again tomorrow.", In: "24h"})
 	if err == nil || !strings.Contains(err.Error(), reason) || !strings.Contains(err.Error(), "--handover") {
@@ -79,6 +77,9 @@ func TestATendersRemovedWorktreeRefusesAWaitAndPutsAnOpenOneAtRiskUntilItIsBack(
 
 	if err := os.MkdirAll(delegated.Directory, 0o755); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := asUser.SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: "Look again tomorrow.", In: "24h"}); err != nil {
+		t.Fatalf("a new wait on %s once its tender's worktree is back: %v", delegated.SeedID, err)
 	}
 	wakesOK(t, cli, delegated.SeedID, "the worktree came back")
 }
