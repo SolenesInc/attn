@@ -82,6 +82,7 @@ fn content_view(window: &rune::WindowHandle) -> Option<Retained<NSView>> {
 pub fn adopt_tile_window(key: &str, window: &rune::WindowHandle) {
     if let Some(content) = content_view(window) {
         TILE_WINDOWS.with_borrow_mut(|windows| windows.insert(key.to_owned(), content));
+        wake();
     }
 }
 
@@ -150,18 +151,36 @@ struct Shown {
 struct TabViews {
     tabs: Vec<TabView>,
     shown: usize,
+    next_id: u64,
 }
 
 struct TabView {
     id: String,
+    acting_id: u64,
     url: String,
     title: String,
     web: Option<Retained<PageView>>,
 }
 
+impl TabView {
+    fn live_url(&self) -> String {
+        super::tab_url(
+            self.web
+                .as_deref()
+                .and_then(|web| web_address(web))
+                .as_deref(),
+            &self.url,
+        )
+    }
+}
+
 impl TabViews {
     fn shown(&self) -> Option<Retained<PageView>> {
         self.tabs.get(self.shown)?.web.clone()
+    }
+
+    fn shown_tab(&self) -> Option<&TabView> {
+        self.tabs.get(self.shown)
     }
 
     fn webs(&self) -> impl Iterator<Item = &Retained<PageView>> {
@@ -172,12 +191,18 @@ impl TabViews {
         (self.tabs.iter_mut()).find(|tab| tab.web.as_ref().is_some_and(|w| same(w, web)))
     }
 
+    fn alloc_id(&mut self) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
+    }
+
     fn told(&self) -> (Vec<super::Tab>, usize) {
         let tabs = (self.tabs.iter())
             .map(|tab| super::Tab {
                 id: tab.id.clone(),
                 title: tab.title.clone(),
-                url: tab.url.clone(),
+                url: tab.live_url(),
             })
             .collect();
         (tabs, self.shown)
@@ -197,19 +222,15 @@ fn tell_tabs(page: &PageId, tabs: &TabViews) {
     });
 }
 
-/// Tells the window where the page is now that `web` shows in it.
-fn tell_location(page: &PageId, web: &WKWebView) {
-    if let Some(url) = web_address(web).filter(|url| tracked(url)) {
+/// Tells the window where the page is now that `tab` shows in it.
+fn tell_location(page: &PageId, tab: &TabView) {
+    let url = tab.live_url();
+    if super::is_tracked_url(&url) {
         tell(Heard::Located {
             page: page.clone(),
             url,
         });
     }
-}
-
-fn tracked(url: &str) -> bool {
-    let scheme = url.split_once("://").map(|(s, _)| s.to_ascii_lowercase());
-    matches!(scheme.as_deref(), Some("http" | "https")) || crate::artifact::is_page(url)
 }
 
 impl WebKitHost {
@@ -301,15 +322,20 @@ impl WebKitHost {
     /// The web view of the page's tab at `index`, made in the frame of the shown tab and
     /// loading the tab's address when the tab has none yet.
     fn loaded(&self, shown: &Shown, index: usize) -> Option<Retained<PageView>> {
-        let (url, frame) = {
+        let (acting_id, url, frame) = {
             let tabs = shown.tabs.borrow();
             let tab = tabs.tabs.get(index)?;
             if let Some(web) = &tab.web {
                 return Some(web.clone());
             }
-            (tab.url.clone(), tabs.shown().map(|web| web.frame()))
+            (
+                tab.acting_id,
+                tab.url.clone(),
+                tabs.shown().map(|web| web.frame()),
+            )
         };
         let web = self.tab_view(
+            acting_id,
             &shown.clip,
             &self.config,
             &shown.location,
@@ -329,6 +355,7 @@ impl WebKitHost {
     /// watchers.
     fn tab_view(
         &self,
+        tab: u64,
         clip: &PageClip,
         config: &WKWebViewConfiguration,
         location: &LocationWatch,
@@ -336,14 +363,26 @@ impl WebKitHost {
         artifact: bool,
     ) -> Retained<PageView> {
         let none = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
-        let web = PageView::new(self.mtm, dialogs.ivars().clone(), none, config);
-        if self.unoccluded {
+        let web = PageView::new(
+            self.mtm,
+            PageTab {
+                page: dialogs.ivars().clone(),
+                tab,
+            },
+            none,
+            config,
+        );
+        if self.unoccluded
+            && web.respondsToSelector(objc2::sel!(_setWindowOcclusionDetectionEnabled:))
+        {
             let _: () = unsafe { msg_send![&*web, _setWindowOcclusionDetectionEnabled: false] };
         }
-        web.setAlphaValue(0.0);
-        let _: () = unsafe {
-            msg_send![&*web, _setObservedRenderingProgressEvents: FIRST_MEANINGFUL_PAINT]
-        };
+        if web.respondsToSelector(objc2::sel!(_setObservedRenderingProgressEvents:)) {
+            web.setAlphaValue(0.0);
+            let _: () = unsafe {
+                msg_send![&*web, _setObservedRenderingProgressEvents: FIRST_MEANINGFUL_PAINT]
+            };
+        }
         unsafe {
             web.setUIDelegate(Some(ProtocolObject::from_ref(dialogs)));
             web.setNavigationDelegate(Some(ProtocolObject::from_ref(dialogs)));
@@ -365,6 +404,11 @@ impl WebKitHost {
 
     /// Frees a tab's web view, so its web content process ends.
     fn free_tab(&self, web: &PageView, location: &LocationWatch, artifact: bool) {
+        AWAITING_COOKIES.with_borrow_mut(|waiting| {
+            if let Some(loads) = waiting.as_mut() {
+                loads.retain(|(queued, _)| !same(queued, web));
+            }
+        });
         self.focus_window_from(web);
         unsafe {
             for path in [ns_string!("URL"), ns_string!("title")] {
@@ -397,10 +441,15 @@ impl WebKitHost {
 
 fn load(web: &WKWebView, url: &str) {
     let waiting = AWAITING_COOKIES.with_borrow_mut(|waiting| {
-        waiting
-            .as_mut()
-            .map(|loads| loads.push((web.retain(), url.to_owned())))
-            .is_some()
+        let Some(loads) = waiting.as_mut() else {
+            return false;
+        };
+        if let Some(existing) = loads.iter_mut().find(|(queued, _)| same(queued, web)) {
+            existing.1 = url.to_owned();
+        } else {
+            loads.push((web.retain(), url.to_owned()));
+        }
+        true
     });
     if waiting {
         return;
@@ -419,6 +468,7 @@ impl BrowserHost for WebKitHost {
         let Some(url) = tabs.get(shown).map(|tab| tab.url.clone()) else {
             return;
         };
+        self.close(page);
         let url = url.as_str();
         let mtm = self.mtm;
         let none = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
@@ -432,20 +482,34 @@ impl BrowserHost for WebKitHost {
             self.config.clone()
         };
         let dialogs = PageDialogs::new(mtm, page.clone());
+        let tab_views: Vec<TabView> = tabs
+            .iter()
+            .enumerate()
+            .map(|(i, tab)| TabView {
+                id: tab.id.clone(),
+                acting_id: i as u64,
+                url: tab.url.clone(),
+                title: tab.title.clone(),
+                web: None,
+            })
+            .collect();
+        let shown_acting_id = tab_views[shown].acting_id;
         let views = Rc::new(RefCell::new(TabViews {
-            tabs: (tabs.iter())
-                .map(|tab| TabView {
-                    id: tab.id.clone(),
-                    url: tab.url.clone(),
-                    title: tab.title.clone(),
-                    web: None,
-                })
-                .collect(),
+            next_id: tab_views.len() as u64,
+            tabs: tab_views,
             shown,
         }));
         let location = LocationWatch::new(mtm, page.clone(), views.clone());
-        let web = self.tab_view(&clip, &config, &location, &dialogs, artifact);
+        let web = self.tab_view(
+            shown_acting_id,
+            &clip,
+            &config,
+            &location,
+            &dialogs,
+            artifact,
+        );
         views.borrow_mut().tabs[shown].web = Some(web.clone());
+        super::set_shown_tab(page, shown_acting_id);
         self.content.addSubview(&clip);
         if tabs.len() > 1 {
             tell_tabs(page, &views.borrow());
@@ -473,8 +537,10 @@ impl BrowserHost for WebKitHost {
         }
         let index = {
             let mut tabs = shown.tabs.borrow_mut();
+            let acting_id = tabs.alloc_id();
             tabs.tabs.push(TabView {
                 id: tab.id,
+                acting_id,
                 url: tab.url,
                 title: tab.title,
                 web: None,
@@ -489,62 +555,99 @@ impl BrowserHost for WebKitHost {
         let Some(shown) = self.pages.get(page) else {
             return;
         };
-        let from = {
+        let (from, to_id) = {
             let tabs = shown.tabs.borrow();
             if index == tabs.shown || index >= tabs.tabs.len() {
                 return;
             }
-            tabs.shown()
+            (tabs.shown(), tabs.tabs[index].acting_id)
         };
         let Some(to) = self.loaded(shown, index) else {
             return;
         };
         shown.tabs.borrow_mut().shown = index;
+        super::set_shown_tab(page, to_id);
         match &from {
             Some(from) => self.swap_shown(from, &to),
             None => to.setHidden(false),
         }
-        tell_location(page, &to);
-        tell_tabs(page, &shown.tabs.borrow());
+        let tabs = shown.tabs.borrow();
+        if let Some(tab) = tabs.shown_tab() {
+            tell_location(page, tab);
+        }
+        tell_tabs(page, &tabs);
     }
 
     fn close_tab(&mut self, page: &PageId, index: usize) {
         let Some(shown) = self.pages.get(page) else {
             return;
         };
-        let (closed, was_shown, next) = {
+        let (closed, was_shown, next, next_id) = {
             let mut tabs = shown.tabs.borrow_mut();
             if tabs.tabs.len() < 2 || index >= tabs.tabs.len() {
                 return;
             }
             let was = tabs.shown;
-            let closed = tabs.tabs.remove(index).web;
+            let closed = tabs.tabs.remove(index);
             tabs.shown = match was {
                 _ if index < was => was - 1,
                 _ if index == was => index.min(tabs.tabs.len() - 1),
                 _ => was,
             };
-            (closed, index == was, tabs.shown)
+            (
+                closed,
+                index == was,
+                tabs.shown,
+                tabs.tabs[tabs.shown].acting_id,
+            )
         };
+        let abandoned = super::forget_tab(page, closed.acting_id);
         let now = was_shown.then(|| self.loaded(shown, next)).flatten();
-        match (&closed, &now) {
+        if was_shown {
+            super::set_shown_tab(page, next_id);
+        }
+        match (&closed.web, &now) {
             (Some(closed), Some(to)) => self.swap_shown(closed, to),
             (None, Some(to)) => to.setHidden(false),
             _ => {}
         }
-        if let Some(closed) = &closed {
+        if let Some(closed) = &closed.web {
             self.free_tab(closed, &shown.location, shown.artifact);
         }
-        if let Some(to) = &now {
-            tell_location(page, to);
+        for request_id in abandoned {
+            tell(Heard::Abandoned {
+                request_id,
+                reason: "the browser tab closed".into(),
+            });
         }
-        tell_tabs(page, &shown.tabs.borrow());
+        let tabs = shown.tabs.borrow();
+        if now.is_some()
+            && let Some(tab) = tabs.shown_tab()
+        {
+            tell_location(page, tab);
+        }
+        tell_tabs(page, &tabs);
     }
 
     fn navigate(&mut self, page: &PageId, url: &str) {
-        if let Some(web) = self.web(page) {
-            artifact::asked(url);
+        let Some(shown) = self.pages.get(page) else {
+            return;
+        };
+        let (index, web) = {
+            let mut tabs = shown.tabs.borrow_mut();
+            let index = tabs.shown;
+            if let Some(tab) = tabs.tabs.get_mut(index) {
+                tab.url = url.to_owned();
+                (index, tab.web.clone())
+            } else {
+                return;
+            }
+        };
+        artifact::asked(url);
+        if let Some(web) = web {
             load(&web, url);
+        } else {
+            self.loaded(shown, index);
         }
     }
 
@@ -576,24 +679,38 @@ impl BrowserHost for WebKitHost {
         let Some(shown) = self.pages.remove(page) else {
             return;
         };
+        let abandoned = super::host::forget(page);
         let tabs = std::mem::take(&mut shown.tabs.borrow_mut().tabs);
         for web in tabs.into_iter().filter_map(|tab| tab.web) {
             self.free_tab(&web, &shown.location, shown.artifact);
         }
         shown.clip.removeFromSuperview();
+        for request_id in abandoned {
+            tell(Heard::Abandoned {
+                request_id,
+                reason: "the browser tile closed".into(),
+            });
+        }
     }
 
-    fn place(&mut self, page: &PageId, at: Option<Placement>) {
+    fn place(&mut self, page: &PageId, at: Option<Placement>) -> bool {
         let Some(shown) = self.pages.get(page) else {
-            return;
+            return false;
         };
         let web = shown.tabs.borrow().shown();
-        let Some((content, at)) = at.and_then(|at| Some((self.content_of(&at)?, at))) else {
+        let Some(at) = at else {
             if let Some(web) = &web {
                 self.focus_window_from(web);
             }
             shown.clip.setHidden(true);
-            return;
+            return true;
+        };
+        let Some(content) = self.content_of(&at) else {
+            if let Some(web) = &web {
+                self.focus_window_from(web);
+            }
+            shown.clip.setHidden(true);
+            return false;
         };
         let parent = unsafe { shown.clip.superview() };
         if !parent.is_some_and(|parent| same(&parent, &*content)) {
@@ -616,6 +733,7 @@ impl BrowserHost for WebKitHost {
             web.setFrame(rect([fx - vx, fy - vy, fw, fh]));
         }
         shown.clip.setHidden(false);
+        true
     }
 
     fn focus(&mut self, page: &PageId, focused: bool) {
@@ -1198,11 +1316,17 @@ impl PageClip {
     }
 }
 
+#[derive(Clone)]
+struct PageTab {
+    page: PageId,
+    tab: u64,
+}
+
 define_class!(
     #[unsafe(super(WKWebView))]
     #[thread_kind = MainThreadOnly]
     #[name = "AttnBrowserPageView"]
-    #[ivars = PageId]
+    #[ivars = PageTab]
     struct PageView;
 
     impl PageView {
@@ -1233,7 +1357,9 @@ define_class!(
             } else {
                 let became: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
                 if became && !HANDING.get() {
-                    tell(Heard::Focused { page: self.ivars().clone() });
+                    tell(Heard::Focused {
+                        page: self.ivars().page.clone(),
+                    });
                 }
                 became
             }
@@ -1348,11 +1474,11 @@ impl PageView {
 
     fn new(
         mtm: MainThreadMarker,
-        page: PageId,
+        tab: PageTab,
         frame: NSRect,
         config: &WKWebViewConfiguration,
     ) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(page);
+        let this = Self::alloc(mtm).set_ivars(tab);
         unsafe { msg_send![super(this), initWithFrame: frame, configuration: config] }
     }
 }
@@ -1381,7 +1507,7 @@ define_class!(
                 return;
             };
             let moved = path.is_some_and(|p| p.to_string() == "URL");
-            let url = web_address(web).filter(|url| tracked(url));
+            let url = web_address(web).filter(|url| super::is_tracked_url(url));
             if let Some(tab) = tabs.of(web) {
                 if let Some(url) = &url {
                     tab.url.clone_from(url);
@@ -1391,16 +1517,13 @@ define_class!(
                     .unwrap_or_default();
             }
             if moved {
-                let web_page = url.as_deref().is_some_and(|url| {
-                    url.split_once("://").is_some_and(|(s, _)| {
-                        s.eq_ignore_ascii_case("http") || s.eq_ignore_ascii_case("https")
-                    })
-                });
-                if web_page {
+                if url.as_deref().is_some_and(super::is_web_url) {
                     session_cookies::changed();
                 }
-                if tabs.shown().is_some_and(|shown| same(&shown, web)) {
-                    tell_location(page, web);
+                if tabs.shown().is_some_and(|shown| same(&shown, web))
+                    && let Some(tab) = tabs.shown_tab()
+                {
+                    tell_location(page, tab);
                 }
             }
             if tabs.tabs.len() > 1 || moved {
@@ -1455,11 +1578,8 @@ define_class!(
             }
             let request = unsafe { action.request() };
             let url = request.URL().and_then(|url| url.absoluteString());
-            let from_page =
-                unsafe { action.sourceFrame() }.is_some_and(|frame| unsafe { frame.isMainFrame() });
-            let pressed = unsafe { action.navigationType() } == WKNavigationType::LinkActivated;
-            let web = url.is_some_and(|url| crate::markdown::links::is_web(&url.to_string()));
-            if web && (from_page || pressed) {
+            let web = url.is_some_and(|url| super::is_web_url(&url.to_string()));
+            if web {
                 unsafe { webview.loadRequest(&request) };
             }
             std::ptr::null_mut()
@@ -1468,7 +1588,7 @@ define_class!(
         #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
         fn webView_runJavaScriptAlertPanelWithMessage_initiatedByFrame_completionHandler(
             &self,
-            _webview: &WKWebView,
+            webview: &WKWebView,
             message: &NSString,
             _frame: &WKFrameInfo,
             completion: &block2::DynBlock<dyn Fn()>,
@@ -1484,13 +1604,18 @@ define_class!(
                 default_text: None,
                 close: Box::new(move |_| done.call(())),
             };
-            answer_or_show(MainThreadMarker::from(self), self.ivars(), alert);
+            answer_or_show(
+                MainThreadMarker::from(self),
+                self.ivars(),
+                tab_id_of(webview),
+                alert,
+            );
         }
 
         #[unsafe(method(webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:))]
         fn webView_runJavaScriptConfirmPanelWithMessage_initiatedByFrame_completionHandler(
             &self,
-            _webview: &WKWebView,
+            webview: &WKWebView,
             message: &NSString,
             _frame: &WKFrameInfo,
             completion: &block2::DynBlock<dyn Fn(Bool)>,
@@ -1508,13 +1633,18 @@ define_class!(
                     done.call((Bool::new(answer.is_some()),))
                 }),
             };
-            answer_or_show(MainThreadMarker::from(self), self.ivars(), alert);
+            answer_or_show(
+                MainThreadMarker::from(self),
+                self.ivars(),
+                tab_id_of(webview),
+                alert,
+            );
         }
 
         #[unsafe(method(webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:))]
         fn webView_runJavaScriptTextInputPanelWithPrompt_defaultText_initiatedByFrame_completionHandler(
             &self,
-            _webview: &WKWebView,
+            webview: &WKWebView,
             prompt: &NSString,
             default_text: Option<&NSString>,
             _frame: &WKFrameInfo,
@@ -1537,7 +1667,12 @@ define_class!(
                     None => done.call((std::ptr::null_mut(),)),
                 }),
             };
-            answer_or_show(MainThreadMarker::from(self), self.ivars(), alert);
+            answer_or_show(
+                MainThreadMarker::from(self),
+                self.ivars(),
+                tab_id_of(webview),
+                alert,
+            );
         }
     }
 
@@ -1570,6 +1705,31 @@ define_class!(
             webview: &WKWebView,
             _navigation: Option<&WKNavigation>,
         ) {
+            webview.setAlphaValue(1.0);
+        }
+
+        #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]
+        fn webView_didFailProvisionalNavigation_withError(
+            &self,
+            webview: &WKWebView,
+            _navigation: Option<&WKNavigation>,
+            _error: &NSError,
+        ) {
+            webview.setAlphaValue(1.0);
+        }
+
+        #[unsafe(method(webView:didFailNavigation:withError:))]
+        fn webView_didFailNavigation_withError(
+            &self,
+            webview: &WKWebView,
+            _navigation: Option<&WKNavigation>,
+            _error: &NSError,
+        ) {
+            webview.setAlphaValue(1.0);
+        }
+
+        #[unsafe(method(webViewWebContentProcessDidTerminate:))]
+        fn webViewWebContentProcessDidTerminate(&self, webview: &WKWebView) {
             webview.setAlphaValue(1.0);
         }
     }
@@ -1611,7 +1771,7 @@ fn pressed_elsewhere(page: &PageId, action: &WKNavigationAction) -> Option<Heard
         .URL()
         .and_then(|url| url.absoluteString())
         .map(|url| url.to_string())?;
-    if !crate::markdown::links::is_web(&url) {
+    if !super::is_web_url(&url) {
         return None;
     }
     Some(match opens {
@@ -1623,10 +1783,15 @@ fn pressed_elsewhere(page: &PageId, action: &WKNavigationAction) -> Option<Heard
     })
 }
 
+fn tab_id_of(web: &WKWebView) -> u64 {
+    web.downcast_ref::<PageView>()
+        .map_or(0, |view| view.ivars().tab)
+}
+
 /// An agent's action ended in `alert`, which waits for the agent, and the window wakes to tell
 /// it; with no action running the person answers it.
-fn answer_or_show(mtm: MainThreadMarker, page: &PageId, alert: Alert) {
-    match super::page_alert(page, alert) {
+fn answer_or_show(mtm: MainThreadMarker, page: &PageId, tab: u64, alert: Alert) {
+    match super::page_alert_in_tab(page, tab, alert) {
         None => wake(),
         Some(alert) => show(mtm, alert),
     }

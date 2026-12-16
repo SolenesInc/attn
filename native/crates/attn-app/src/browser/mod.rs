@@ -24,7 +24,8 @@ use serde_json::{Map, Value};
 
 pub use host::{
     Alert, AlertKind, BrowserHost, Control, Heard, PageEdit, PageId, Pick, PickLayer, Placement,
-    Proposal, Proposed, Tab, claims_key, hear, hosts_pages, page_alert, page_edit, quit, use_host,
+    Proposal, Proposed, Tab, claims_key, forget_tab, hear, hosts_pages, page_alert,
+    page_alert_in_tab, page_edit, quit, set_shown_tab, use_host,
 };
 pub(crate) use view::{address_input, page_area, page_slot};
 
@@ -291,15 +292,7 @@ fn keep_pages(state: &mut State, now: f64) -> bool {
         .cloned()
         .collect();
     for key in gone {
-        let browsers = &mut state.browser;
-        let page = PageId::Tile(key.clone());
-        host::with_host(|h| h.close(&page));
-        host::forget(&page);
-        browsers.pages.remove(&key);
-        browsers.addresses.remove(&key);
-        browsers.tabs.remove(&key);
-        browsers.revision += 1;
-        browsers.focused.take_if(|f| *f == page);
+        close_page(state, &key);
         changed = true;
     }
     for (key, url) in wanted {
@@ -353,6 +346,47 @@ fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
     );
 }
 
+fn close_page(state: &mut State, key: &TileKey) {
+    let page = PageId::Tile(key.clone());
+    let mut abandoned = host::forget(&page);
+    for wait_id in take_waits(state, key) {
+        if !abandoned.contains(&wait_id) {
+            abandoned.push(wait_id);
+        }
+    }
+    for request_id in abandoned {
+        answer(state, request_id, Err("the browser tile closed".into()));
+    }
+    host::with_host(|h| h.close(&page));
+    let browsers = &mut state.browser;
+    browsers.pages.remove(key);
+    browsers.addresses.remove(key);
+    browsers.tabs.remove(key);
+    browsers.revision += 1;
+    browsers.focused.take_if(|f| *f == page);
+}
+
+fn take_waits(state: &mut State, page: &TileKey) -> Vec<String> {
+    let ids: Vec<String> = state
+        .browser
+        .waits
+        .iter()
+        .filter(|(_, wait)| wait.page == *page)
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in &ids {
+        state.browser.waits.remove(id);
+    }
+    ids
+}
+
+fn fail_waits(state: &mut State, page: &TileKey, reason: &str) {
+    for id in take_waits(state, page) {
+        host::settle(&id);
+        answer(state, id, Err(reason.to_owned()));
+    }
+}
+
 /// Opens, points and frees the Asks panel's page to match the web tabs of the ask on screen:
 /// it lives while that ask's panel has one, and loads the one the panel shows.
 fn keep_asks_page(state: &mut State) -> bool {
@@ -361,8 +395,8 @@ fn keep_asks_page(state: &mut State) -> bool {
     let browsers = &mut state.browser;
     match (browsers.asks.as_mut(), kept, shown) {
         (Some(_), false, _) => {
+            let _ = host::forget(&PageId::Asks);
             host::with_host(|h| h.close(&PageId::Asks));
-            host::forget(&PageId::Asks);
             browsers.asks = None;
             browsers.focused.take_if(|f| *f == PageId::Asks);
             true
@@ -380,8 +414,8 @@ fn keep_asks_page(state: &mut State) -> bool {
             if is_artifact(&page.url) == is_artifact(&url) {
                 host::with_host(|h| h.navigate(&PageId::Asks, &url));
             } else {
+                let _ = host::forget(&PageId::Asks);
                 host::with_host(|h| h.close(&PageId::Asks));
-                host::forget(&PageId::Asks);
                 host::with_host(|h| h.open(&PageId::Asks, &[Tab::at(&url)], 0));
                 page.shown = None;
                 page.keys_beside = None;
@@ -476,7 +510,11 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 }
             }
             Heard::Answered { request_id, result } => answered(state, request_id, result, tx),
-            Heard::Alerted { page } => alerted(state, &page),
+            Heard::Alerted { page, tab } => alerted(state, &page, tab),
+            Heard::Abandoned { request_id, reason } => {
+                state.browser.waits.remove(&request_id);
+                answer(state, request_id, Err(reason));
+            }
             Heard::OpenExternal { url }
             | Heard::OpenTab {
                 page: PageId::Asks,
@@ -510,16 +548,18 @@ fn open_external(state: &mut State, url: &str, tx: &mut Tx) {
 fn tabs_heard(state: &mut State, page: TileKey, heard: Tabs, tx: &mut Tx) -> bool {
     tell_tabs(state, &page, heard.clone(), tx);
     let strip = (heard.tabs.len() > 1).then_some(heard);
+    if !set_tabs(state, page.clone(), strip.clone()) {
+        return false;
+    }
     let to = page.clone();
-    let forwarded = strip.clone();
     state.window.desk.windows.to_window(
         &page.desktop,
         &page.tile,
         Box::new(move |state: &mut State, _: &mut Tx| {
-            set_tabs(state, to, forwarded);
+            set_tabs(state, to, strip);
         }),
     );
-    set_tabs(state, page, strip)
+    true
 }
 
 fn set_tabs(state: &mut State, page: TileKey, strip: Option<Tabs>) -> bool {
@@ -704,7 +744,7 @@ pub(crate) fn show_stored_tab(
     if state.browser.pages.contains_key(&page) {
         let live = state.browser.tabs.get(&page);
         if let Some(at) = live.and_then(|strip| strip.tabs.iter().position(|tab| tab.id == id)) {
-            show_tab(&page, at);
+            show_tab(state, &page, at);
         }
         crate::dispatch(state, open, tx);
         return;
@@ -733,49 +773,118 @@ pub(crate) fn show_stored_tab(
 }
 
 /// The person pressed a tab of the tile's strip.
-pub(crate) fn show_tab(page: &TileKey, index: usize) {
+pub(crate) fn show_tab(state: &mut State, page: &TileKey, index: usize) {
+    if state.window.tile.is_some() {
+        let page = page.clone();
+        crate::desktop::to_main(
+            state,
+            Box::new(move |state: &mut State, _: &mut Tx| show_tab(state, &page, index)),
+        );
+        return;
+    }
+    if state
+        .browser
+        .tabs
+        .get(page)
+        .is_some_and(|strip| strip.shown == index)
+    {
+        return;
+    }
+    fail_waits(state, page, "the browser tab changed while waiting");
     host::with_host(|h| h.select_tab(&PageId::Tile(page.clone()), index));
 }
 
 /// Closes the tab the tile shows, while it has more than one: false when it has one, so the
 /// tile itself closes.
-pub(crate) fn close_shown_tab(state: &State, page: &TileKey) -> bool {
+pub(crate) fn close_shown_tab(state: &mut State, page: &TileKey) -> bool {
     let Some(strip) = state.browser.tabs.get(page) else {
         return false;
     };
-    host::with_host(|h| h.close_tab(&PageId::Tile(page.clone()), strip.shown));
+    if state.window.tile.is_some() {
+        let page = page.clone();
+        crate::desktop::to_main(
+            state,
+            Box::new(move |state: &mut State, _: &mut Tx| {
+                close_shown_tab(state, &page);
+            }),
+        );
+        return true;
+    }
+    let index = strip.shown;
+    let id = PageId::Tile(page.clone());
+    let mut abandoned = host::forget_shown_tab(&id);
+    for wait_id in take_waits(state, page) {
+        if !abandoned.contains(&wait_id) {
+            abandoned.push(wait_id);
+        }
+    }
+    for request_id in abandoned {
+        answer(state, request_id, Err("the browser tab closed".into()));
+    }
+    host::with_host(|h| h.close_tab(&id, index));
     true
 }
 
 /// In a tile window showing a browser tile with more than one tab, closes the tab it shows.
-pub(crate) fn close_shown_tab_out(state: &State) -> bool {
-    let Some(out) = &state.browser.out else {
+pub(crate) fn close_shown_tab_out(state: &mut State) -> bool {
+    let Some(page) = state.browser.out.as_ref().map(|out| out.page.clone()) else {
         return false;
     };
-    close_shown_tab(state, &out.page)
+    close_shown_tab(state, &page)
 }
 
 /// Shows the tab `by` steps along from the shown one, wrapping, in the browser tile the window
-/// acts on: the tile window's, else the current desktop's. False when it has one tab.
-pub(crate) fn step_tab(state: &State, by: isize) -> bool {
+/// acts on: the tile window's, else the current desktop's docked browser tile. False when it has
+/// one tab or no docked browser tile shows in front.
+pub(crate) fn step_tab(state: &mut State, by: isize) -> bool {
     let page = match &state.browser.out {
         Some(out) => out.page.clone(),
         None if state.window.tile.is_some() => return false,
         None => {
-            let Some(desktop) = state.facts.current_desktop() else {
+            if !state.window.tiles_in_front() {
+                return false;
+            }
+            let Some(page) = docked_browser_tile(state) else {
                 return false;
             };
-            TileKey {
-                desktop: desktop.id.clone(),
-                tile: TILE_ID.into(),
-            }
+            page
         }
     };
-    let Some(strip) = state.browser.tabs.get(&page) else {
+    let Some((shown, count)) = state
+        .browser
+        .tabs
+        .get(&page)
+        .map(|strip| (strip.shown, strip.tabs.len()))
+    else {
         return false;
     };
-    show_tab(&page, stepped(strip.shown, strip.tabs.len(), by));
+    show_tab(state, &page, stepped(shown, count, by));
     true
+}
+
+fn docked_browser_tile(state: &State) -> Option<TileKey> {
+    let desktop = state.facts.current_desktop()?;
+    let tree = desktop.tree()?;
+    let acting = state.window.desk.acting_leaf(desktop);
+    if let Some(Node::Leaf(leaf)) = tree.find_leaf(&acting)
+        && leaf.window.is_none()
+        && matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == KIND)
+    {
+        return Some(TileKey {
+            desktop: desktop.id.clone(),
+            tile: leaf.id.clone(),
+        });
+    }
+    tree.leaves()
+        .into_iter()
+        .find(|leaf| {
+            leaf.window.is_none()
+                && matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == KIND)
+        })
+        .map(|leaf| TileKey {
+            desktop: desktop.id.clone(),
+            tile: leaf.id.clone(),
+        })
 }
 
 fn stepped(from: usize, count: usize, by: isize) -> usize {
@@ -922,7 +1031,9 @@ fn place_pages(state: &mut State, tx: &mut Tx) {
         .partition(|key| popped_out(state, key));
     for key in out {
         let at = state.browser.pages[&key].reported.clone();
-        show(state, &key, at);
+        if show(state, &key, at.clone()) {
+            notify_placed(state, key, at);
+        }
     }
     let asks = state.browser.asks.is_some();
     if (keys.is_empty() && !asks) || in_place(state) {
@@ -995,9 +1106,10 @@ pub(crate) fn place_again(state: &mut State) {
     state.browser.placed_at = None;
 }
 
-/// Shows the page over `at`, or hides it; false when it already showed there.
+/// Shows the page over `at`, or hides it; false when it already showed there or the target
+/// window is not ready yet.
 fn show(state: &mut State, key: &TileKey, at: Option<Placement>) -> bool {
-    let Some(page) = state.browser.pages.get_mut(key) else {
+    let Some(page) = state.browser.pages.get(key) else {
         return false;
     };
     if page.shown == at {
@@ -1007,22 +1119,39 @@ fn show(state: &mut State, key: &TileKey, at: Option<Placement>) -> bool {
     if at.as_ref().is_some_and(|at| at.window.is_some()) {
         state.browser.focused.take_if(|f| *f == id);
     }
-    page.shown = at.clone();
-    host::with_host(|h| h.place(&id, at));
-    true
+    let ok = host::place(&id, at.clone());
+    let Some(page) = state.browser.pages.get_mut(key) else {
+        return false;
+    };
+    if ok {
+        page.shown = at;
+        true
+    } else {
+        page.shown = None;
+        false
+    }
 }
 
-/// Shows the Asks panel's page over `at`, or hides it; false when it already showed there.
+/// Shows the Asks panel's page over `at`, or hides it; false when it already showed there or the
+/// target window is not ready yet.
 fn show_asks(state: &mut State, at: Option<Placement>) -> bool {
-    let Some(page) = state.browser.asks.as_mut() else {
+    let Some(page) = state.browser.asks.as_ref() else {
         return false;
     };
     if page.shown == at {
         return false;
     }
-    page.shown = at.clone();
-    host::with_host(|h| h.place(&PageId::Asks, at));
-    true
+    let ok = host::place(&PageId::Asks, at.clone());
+    let Some(page) = state.browser.asks.as_mut() else {
+        return false;
+    };
+    if ok {
+        page.shown = at;
+        true
+    } else {
+        page.shown = None;
+        false
+    }
 }
 
 /// A tile window shows `page` over `at` now, or no longer shows it: the main window places it
@@ -1035,7 +1164,12 @@ fn reported(state: &mut State, page: TileKey, at: Option<Placement>) {
     if !popped_out(state, &page) {
         return;
     }
-    show(state, &page, at.clone());
+    if show(state, &page, at.clone()) {
+        notify_placed(state, page, at);
+    }
+}
+
+fn notify_placed(state: &State, page: TileKey, at: Option<Placement>) {
     let address = state.browser.address(&page).map(|a| a.text.clone());
     let tabs = state.browser.tabs.get(&page).cloned();
     let (desktop, tile) = (page.desktop.clone(), page.tile.clone());
@@ -1277,7 +1411,8 @@ fn params(request: &BrowserControlRequestMessage) -> Result<Map<String, Value>, 
     Ok(params)
 }
 
-/// The address a `navigate` names: its `url`, or else its `text`, if it is http or https.
+/// The address a `navigate` names: its `url`, or else its `text`, if it is a valid http or https
+/// URL with a host.
 fn web_url(params: &Map<String, Value>) -> Result<String, String> {
     let raw = ["url", "text"]
         .iter()
@@ -1288,11 +1423,82 @@ fn web_url(params: &Map<String, Value>) -> Result<String, String> {
                 .filter(|s| !s.is_empty())
         })
         .ok_or("url must be a non-empty string")?;
-    let scheme = raw.split_once("://").map(|(s, _)| s.to_ascii_lowercase());
-    match scheme.as_deref() {
-        Some("http" | "https") => Ok(raw.to_owned()),
-        _ => Err("only http and https browser URLs are supported".into()),
+    validate_web_url(raw)
+}
+
+/// Validates that `raw` is an http or https URL with a non-empty host, matching the daemon's
+/// `validateBrowserURL`.
+pub fn validate_web_url(raw: &str) -> Result<String, String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Err("url must be a non-empty string".into());
     }
+    if raw.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return Err("invalid browser URL".into());
+    }
+    let Some((scheme, rest)) = raw.split_once("://") else {
+        return Err("only http and https browser URLs are supported".into());
+    };
+    let scheme = if scheme.eq_ignore_ascii_case("http") {
+        "http"
+    } else if scheme.eq_ignore_ascii_case("https") {
+        "https"
+    } else {
+        return Err("only http and https browser URLs are supported".into());
+    };
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    if authority.bytes().any(|b| b == b' ') {
+        return Err("invalid browser URL".into());
+    }
+    let hostport = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    if let Some(bracketed) = hostport.strip_prefix('[') {
+        let Some((inside, after)) = bracketed.split_once(']') else {
+            return Err("url host is required".into());
+        };
+        if inside.is_empty() {
+            return Err("url host is required".into());
+        }
+        if !after.is_empty()
+            && !after
+                .strip_prefix(':')
+                .is_some_and(|port| port.chars().all(|c| c.is_ascii_digit()))
+        {
+            return Err("invalid browser URL port".into());
+        }
+    } else {
+        let (host, port) = match hostport.rsplit_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (hostport, None),
+        };
+        if port.is_some_and(|port| !port.chars().all(|c| c.is_ascii_digit())) {
+            return Err("invalid browser URL port".into());
+        }
+        if host.is_empty() || host.contains([':', '[', ']']) {
+            return Err("url host is required".into());
+        }
+    }
+    Ok(format!("{scheme}://{rest}"))
+}
+
+/// Whether `url` is an http or https URL with a non-empty host.
+pub fn is_web_url(url: &str) -> bool {
+    validate_web_url(url).is_ok()
+}
+
+pub(crate) fn is_tracked_url(url: &str) -> bool {
+    is_web_url(url) || crate::artifact::is_page(url)
+}
+
+/// The address a tab reports before and after its engine navigates: `reported` once it is a
+/// tracked URL, else `requested`.
+pub fn tab_url(reported: Option<&str>, requested: &str) -> String {
+    reported
+        .filter(|url| is_tracked_url(url))
+        .unwrap_or(requested)
+        .to_owned()
 }
 
 /// Asks the page again for each `wait_for` whose turn came.
@@ -1392,10 +1598,10 @@ fn answered(state: &mut State, request_id: String, result: Result<String, String
     }
 }
 
-/// A dialog ended the agents' actions on `page`: each answers null, as WebDriver's do, and the
-/// agent goes on to read or close the dialog.
-fn alerted(state: &mut State, page: &PageId) {
-    for request_id in host::interrupt(page) {
+/// A dialog ended the agents' actions on `tab` of `page`: each answers null, as WebDriver's do,
+/// and the agent goes on to read or close the dialog.
+fn alerted(state: &mut State, page: &PageId, tab: u64) {
+    for request_id in host::interrupt(page, tab) {
         state.browser.waits.remove(&request_id);
         answer(state, request_id, Ok("null".into()));
     }
@@ -1545,7 +1751,7 @@ fn answer(state: &State, request_id: String, result: Result<String, String>) {
 }
 
 /// The person pressed Enter in the address field: the page goes to what it says, with a scheme
-/// added when it names none.
+/// added when it names none. Non-web URLs are refused with a notice.
 pub(crate) fn go_to_address(state: &mut State, page: &TileKey, tx: &mut Tx) {
     let typed = state
         .browser
@@ -1555,7 +1761,22 @@ pub(crate) fn go_to_address(state: &mut State, page: &TileKey, tx: &mut Tx) {
     if typed.is_empty() {
         return;
     }
-    let url = normalize_address(&typed);
+    let normalized = normalize_address(&typed);
+    let url = match validate_web_url(&normalized) {
+        Ok(url) => url,
+        Err(why) => {
+            let notice = format!("Could not open {typed}: {why}");
+            if state.window.tile.is_some() {
+                crate::desktop::to_main(
+                    state,
+                    Box::new(move |state: &mut State, tx: &mut Tx| state.window.notify(notice, tx)),
+                );
+            } else {
+                state.window.notify(notice, tx);
+            }
+            return;
+        }
+    };
     *state.browser.address_mut(page) = TextEdit::new(&url);
     if state.window.tile.is_none() {
         return navigate_to(state, page, &url, tx);
@@ -1603,10 +1824,16 @@ pub(crate) fn open_beside(
     tx: &mut Tx,
 ) {
     if state.window.tile.is_some() {
+        let target = TileKey {
+            desktop: desktop.clone(),
+            tile: TILE_ID.into(),
+        };
+        if !popped_out(state, &target) {
+            crate::frame::raise_main();
+        }
         let update =
             move |state: &mut State, tx: &mut Tx| open_beside(state, desktop, leaf, url, tx);
         crate::desktop::to_main(state, Box::new(update));
-        crate::frame::raise_main();
         return;
     }
     let page = TileKey {
@@ -1715,10 +1942,16 @@ fn has_tile(state: &State, page: &TileKey) -> bool {
 }
 
 fn show_page(state: &mut State, page: &TileKey, tx: &mut Tx) {
-    if !popped_out(state, page) {
-        crate::shell::uncover_tiles(state, tx);
-        crate::notebook::close_fullscreen(state, tx);
+    if popped_out(state, page) {
+        state
+            .window
+            .desk
+            .windows
+            .focus_window(&page.desktop, &page.tile, Box::new(|_, _| {}));
+        return;
     }
+    crate::shell::uncover_tiles(state, tx);
+    crate::notebook::close_fullscreen(state, tx);
     state.window.show_desktop(tx);
     crate::desktop::show_leaf(state, &page.desktop, &page.tile, tx);
 }
@@ -1732,12 +1965,7 @@ pub(crate) fn reload(page: &TileKey) {
 /// over http for this machine and https for any other host.
 pub fn normalize_address(typed: &str) -> String {
     let typed = typed.trim();
-    let has_scheme = typed.split_once("://").is_some_and(|(scheme, _)| {
-        let mut chars = scheme.chars();
-        chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-            && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
-    });
-    if has_scheme {
+    if has_scheme(typed) {
         return typed.to_owned();
     }
     let host_end = typed.find(['/', '?', '#']).unwrap_or(typed.len());
@@ -1754,6 +1982,23 @@ pub fn normalize_address(typed: &str) -> String {
     };
     let local = name.eq_ignore_ascii_case("localhost") || name == "::1" || is_loopback_v4(name);
     format!("{}://{typed}", if local { "http" } else { "https" })
+}
+
+fn has_scheme(typed: &str) -> bool {
+    let Some((scheme, rest)) = typed.split_once(':') else {
+        return false;
+    };
+    let mut chars = scheme.chars();
+    let valid_scheme = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'));
+    if !valid_scheme {
+        return false;
+    }
+    if rest.starts_with("//") {
+        return true;
+    }
+    let port_part = rest.split(['/', '?', '#']).next().unwrap_or("");
+    !port_part.is_empty() && !port_part.chars().all(|c| c.is_ascii_digit())
 }
 
 fn is_loopback_v4(name: &str) -> bool {

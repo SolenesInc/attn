@@ -435,7 +435,7 @@ func UpdateTileParams(node Node, tileID, tileParams string) (Node, bool) {
 // setTileParams sets the tile's address, and a browser tile's shown tab goes there with it.
 func setTileParams(tile *Node, tileParams string) {
 	tile.TileParams = strings.TrimSpace(tileParams)
-	if tile.TabShown < len(tile.Tabs) {
+	if tile.TabShown >= 0 && tile.TabShown < len(tile.Tabs) {
 		tile.Tabs = slices.Clone(tile.Tabs)
 		tile.Tabs[tile.TabShown].URL = tile.TileParams
 	}
@@ -535,12 +535,13 @@ func tileToDock(node Node, anchorID, tileID, tileKind, tileParams string, tileSe
 	tile = Node{Type: "tile", TileID: tileID, TileKind: tileKind, TileSessionID: tileSessionID}
 	if rest, existing, found := takeLeafFromColumn(node, tileID); found {
 		cleaned = rest
-		tile.ColumnTraits = existing.ColumnTraits
-		tile.ShowRequests = existing.ShowRequests
-		tile.Window = existing.Window
-		tile.Tabs, tile.TabShown = existing.Tabs, existing.TabShown
-		if tileSessionID == "" {
-			tile.TileSessionID = existing.TileSessionID
+		tile = existing
+		tile.TileKind = tileKind
+		if tileKind != string(TileKindBrowser) {
+			tile.Tabs, tile.TabShown = nil, 0
+		}
+		if tileSessionID != "" {
+			tile.TileSessionID = tileSessionID
 		}
 	}
 	setTileParams(&tile, tileParams)
@@ -664,7 +665,7 @@ func (e *ValidationError) Error() string {
 }
 
 func Validate(node Node) error {
-	if LayoutEmpty(node) && node.Type == "" {
+	if LayoutEmpty(node) && node.Type == "" && len(node.Tabs) == 0 && node.TabShown == 0 {
 		return nil
 	}
 	seen := make(map[string]string)
@@ -683,6 +684,9 @@ func claimNodeID(seen map[string]string, path, id, what string) error {
 }
 
 func validateSplit(node Node, path string, seen map[string]string) error {
+	if err := validateNoTabs(node, path, "split "+node.SplitID); err != nil {
+		return err
+	}
 	if node.Window != nil {
 		return &ValidationError{Path: path, Reason: "split " + node.SplitID + " has a window; only a pane or tile can pop out"}
 	}
@@ -706,15 +710,63 @@ func validateSplit(node Node, path string, seen map[string]string) error {
 	return nil
 }
 
+func validateNoTabs(node Node, path, what string) error {
+	if len(node.Tabs) > 0 || node.TabShown != 0 {
+		return &ValidationError{Path: path, Reason: what + " has tabs; only a browser tile has tabs"}
+	}
+	return nil
+}
+
+func validateBrowserTabs(node Node, path string) error {
+	if len(node.Tabs) == 0 {
+		if node.TabShown != 0 {
+			return &ValidationError{Path: path, Reason: "browser tile " + node.TileID + " has tab_shown without tabs"}
+		}
+		return nil
+	}
+	if len(node.Tabs) == 1 {
+		return &ValidationError{Path: path, Reason: "browser tile " + node.TileID + " has one tab; a single-tab browser tile omits tabs"}
+	}
+	if node.TabShown < 0 || node.TabShown >= len(node.Tabs) {
+		return &ValidationError{Path: path, Reason: "browser tile " + node.TileID + " has tab_shown outside tabs"}
+	}
+	seenIDs := make(map[string]bool, len(node.Tabs))
+	for _, tab := range node.Tabs {
+		if strings.TrimSpace(tab.ID) == "" || strings.TrimSpace(tab.ID) != tab.ID {
+			return &ValidationError{Path: path, Reason: "browser tile " + node.TileID + " has an empty or padded tab id"}
+		}
+		if seenIDs[tab.ID] {
+			return &ValidationError{Path: path, Reason: "browser tile " + node.TileID + " uses duplicate tab id " + tab.ID}
+		}
+		seenIDs[tab.ID] = true
+		if strings.TrimSpace(tab.URL) == "" {
+			return &ValidationError{Path: path, Reason: "browser tile " + node.TileID + " has a tab without a url"}
+		}
+	}
+	if node.Tabs[node.TabShown].URL != node.TileParams {
+		return &ValidationError{Path: path, Reason: "browser tile " + node.TileID + " shown tab url does not match tile_params"}
+	}
+	return nil
+}
+
 func validateNode(node Node, path string, seen map[string]string) error {
 	switch node.Type {
 	case "pane":
+		if err := validateNoTabs(node, path, "pane "+node.PaneID); err != nil {
+			return err
+		}
 		return claimNodeID(seen, path, node.PaneID, "pane")
 	case "tile":
 		if strings.TrimSpace(node.TileKind) == "" {
 			return &ValidationError{Path: path, Reason: "tile " + node.TileID + " has no kind"}
 		}
-		return claimNodeID(seen, path, node.TileID, "tile")
+		if err := claimNodeID(seen, path, node.TileID, "tile"); err != nil {
+			return err
+		}
+		if node.TileKind == string(TileKindBrowser) {
+			return validateBrowserTabs(node, path)
+		}
+		return validateNoTabs(node, path, "tile "+node.TileID)
 	case "split":
 		return validateSplit(node, path, seen)
 	default:

@@ -234,14 +234,26 @@ type desktopTileUpdate struct {
 	tabShown  int
 }
 
-const browserTabTitleRunes = 256
+const (
+	// A wide browser tile shows ~15 tabs before clipping; 256 tabs and 128-rune ids sit past real
+	// use as tripwires against malformed payloads.
+	browserTabTitleRunes = 256
+	browserMaxTabs       = 256
+	browserTabIDRunes    = 128
+)
 
 func browserTabsOf(tabs []protocol.BrowserTab, shown *int) ([]layouttree.Tab, int, error) {
-	if len(tabs) == 0 {
+	if tabs == nil {
 		if shown != nil {
 			return nil, 0, profiles.Errorf(profiles.CodeInvalid, "tile_tab_shown needs tile_tabs")
 		}
 		return nil, 0, nil
+	}
+	if len(tabs) == 0 {
+		return nil, 0, profiles.Errorf(profiles.CodeInvalid, "tile_tabs must not be empty")
+	}
+	if len(tabs) > browserMaxTabs {
+		return nil, 0, profiles.Errorf(profiles.CodeInvalid, "tile_tabs has %d tabs; at most %d are supported", len(tabs), browserMaxTabs)
 	}
 	at := protocol.Deref(shown)
 	if at < 0 || at >= len(tabs) {
@@ -253,6 +265,9 @@ func browserTabsOf(tabs []protocol.BrowserTab, shown *int) ([]layouttree.Tab, in
 		id := strings.TrimSpace(tab.ID)
 		if id == "" {
 			return nil, 0, profiles.Errorf(profiles.CodeInvalid, "tab %d has no id", i)
+		}
+		if len([]rune(id)) > browserTabIDRunes {
+			return nil, 0, profiles.Errorf(profiles.CodeInvalid, "tab %d id is too long (at most %d characters)", i, browserTabIDRunes)
 		}
 		if ids[id] {
 			return nil, 0, profiles.Errorf(profiles.CodeInvalid, "tab id %s is used by two tabs", id)

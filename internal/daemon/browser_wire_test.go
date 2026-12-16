@@ -247,6 +247,10 @@ func TestABrowserTilesTabsSurviveARestartAndItsAddressIsTheShownTabs(t *testing.
 	if machines := dockOnDesktop(app, desktopOfDelegate(t, w, desktopID), protocol.DesktopDockTileMessage{TileID: "tile-machines", TileKind: "machines", Edge: protocol.LayoutDockEdgeRight}); !machines.Success {
 		t.Fatalf("docking a machines tile: %s", protocol.Deref(machines.Error))
 	}
+	tooManyTabs := make([]protocol.BrowserTab, 257)
+	for i := range tooManyTabs {
+		tooManyTabs[i] = protocol.BrowserTab{ID: "tab-" + strings.Repeat("0", 3) + string(rune('a'+i%26)) + string(rune('a'+(i/26)%26)), URL: "https://one.example/"}
+	}
 	for _, tc := range []struct {
 		name   string
 		update protocol.DesktopUpdateTileMessage
@@ -257,6 +261,8 @@ func TestABrowserTilesTabsSurviveARestartAndItsAddressIsTheShownTabs(t *testing.
 		{"a negative shown index", protocol.DesktopUpdateTileMessage{TileID: browserTile, TileTabs: tabs, TileTabShown: protocol.Ptr(-1)}, "not one of the 3 tabs"},
 		{"two tabs with one id", protocol.DesktopUpdateTileMessage{TileID: browserTile, TileTabs: []protocol.BrowserTab{tabs[0], {ID: "tab-1", URL: "https://two.example/"}}}, "used by two tabs"},
 		{"a tab without an id", protocol.DesktopUpdateTileMessage{TileID: browserTile, TileTabs: []protocol.BrowserTab{tabs[0], {URL: "https://two.example/"}}}, "has no id"},
+		{"a tab id past the length bound", protocol.DesktopUpdateTileMessage{TileID: browserTile, TileTabs: []protocol.BrowserTab{tabs[0], {ID: strings.Repeat("x", 129), URL: "https://two.example/"}}}, "id is too long"},
+		{"more tabs than the bound", protocol.DesktopUpdateTileMessage{TileID: browserTile, TileTabs: tooManyTabs}, "at most 256"},
 		{"tabs with an address", protocol.DesktopUpdateTileMessage{TileID: browserTile, TileTabs: tabs, TileParams: protocol.Ptr("https://one.example/")}, "send one of them"},
 		{"a shown index without tabs", protocol.DesktopUpdateTileMessage{TileID: browserTile, TileTabShown: protocol.Ptr(0)}, "needs tile_tabs"},
 		{"tabs on a tile that is not a browser", protocol.DesktopUpdateTileMessage{TileID: "tile-machines", TileTabs: tabs}, "only a browser tile has tabs"},
@@ -277,6 +283,22 @@ func TestABrowserTilesTabsSurviveARestartAndItsAddressIsTheShownTabs(t *testing.
 			}
 		})
 	}
+	t.Run("explicit empty tile_tabs", func(t *testing.T) {
+		requestID := "empty-tabs"
+		refused := testworld.Request(app, map[string]any{
+			"cmd":        protocol.CmdDesktopUpdateTile,
+			"request_id": requestID,
+			"desktop_id": desktopID,
+			"tile_id":    browserTile,
+			"tile_tabs":  []any{},
+		}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == requestID })
+		if refused.Success || !strings.Contains(protocol.Deref(refused.Error), "tile_tabs must not be empty") {
+			t.Fatalf("empty tile_tabs update = %+v, want refusal naming tile_tabs must not be empty", refused)
+		}
+		if got := desktopTree(t, desktopOfDelegate(t, w, desktopID)).tiles()[browserTile]; !reflect.DeepEqual(got.Tabs, tabs) || got.TabShown != 1 {
+			t.Errorf("an empty tile_tabs refusal left tabs %+v showing %d, want them as stored", got.Tabs, got.TabShown)
+		}
+	})
 
 	if err := cli.OpenBrowser("https://agent.example/", ""); err != nil {
 		t.Fatalf("attn browser open on the open tile: %v", err)

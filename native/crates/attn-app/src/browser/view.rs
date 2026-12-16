@@ -102,7 +102,7 @@ fn tab_strip(page: &TileKey, strip: &super::Tabs, t: &Tokens) -> El {
             name,
             index == strip.shown,
             t,
-            move |_: &mut State, _: &mut Tx| super::show_tab(&pressed, index),
+            move |state: &mut State, _: &mut Tx| super::show_tab(state, &pressed, index),
         );
     }
     tabs.build(t)

@@ -197,7 +197,7 @@ define_class!(
             let Ok(web) = web.downcast::<PageView>() else {
                 return;
             };
-            let page = web.ivars().clone();
+            let page = web.ivars().page.clone();
             tell(match said {
                 Said::Loaded { .. } => Heard::PickLayerLoaded { page },
                 Said::Picked { pick } => Heard::Picked {
@@ -265,7 +265,7 @@ define_class!(
             };
             let page = (unsafe { message.webView() })
                 .and_then(|web| web.downcast::<PageView>().ok())
-                .map(|web| web.ivars().clone());
+                .map(|web| web.ivars().page.clone());
             let Some(page) = page else {
                 return settle(&reply.copy(), Err("the page is gone".to_owned()));
             };
@@ -344,7 +344,7 @@ pub(super) fn decide(
         return Some(WKNavigationActionPolicy::Allow);
     }
     let pressed = unsafe { action.navigationType() } == WKNavigationType::LinkActivated;
-    if pressed && crate::markdown::links::is_web(&to) {
+    if pressed && crate::browser::is_web_url(&to) {
         tell(Heard::OpenExternal { url: to });
     }
     Some(WKNavigationActionPolicy::Cancel)
@@ -368,7 +368,7 @@ define_class!(
         ) {
             let page = web
                 .downcast_ref::<PageView>()
-                .map(|web| web.ivars().clone());
+                .map(|web| web.ivars().page.clone());
             start(page, task);
         }
 

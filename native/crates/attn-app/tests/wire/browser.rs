@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -50,12 +50,15 @@ pub(super) enum Asked {
 
 /// What the window asked of the web engine, by page, in order.
 #[derive(Clone, Default)]
-pub(super) struct Engine(Rc<RefCell<Vec<(PageId, Asked)>>>);
+pub(super) struct Engine {
+    asked: Rc<RefCell<Vec<(PageId, Asked)>>>,
+    refuse_tile_place: Rc<Cell<bool>>,
+}
 
 impl Engine {
     /// What the window asked of the browser tile's page since the last call.
     fn take(&self) -> Vec<Asked> {
-        let mut all = self.0.borrow_mut();
+        let mut all = self.asked.borrow_mut();
         let (tile, asks) = std::mem::take(&mut *all)
             .into_iter()
             .partition(|(page, _)| *page == page_id());
@@ -68,7 +71,7 @@ impl Engine {
     }
 
     pub(super) fn of(&self, page: &PageId) -> Vec<Asked> {
-        (self.0.borrow().iter())
+        (self.asked.borrow().iter())
             .filter(|(on, _)| on == page)
             .map(|(_, asked)| asked.clone())
             .collect()
@@ -103,7 +106,7 @@ struct Scripted(Engine);
 
 impl Scripted {
     fn note(&self, page: &PageId, asked: Asked) {
-        self.0.0.borrow_mut().push((page.clone(), asked));
+        self.0.asked.borrow_mut().push((page.clone(), asked));
     }
 }
 
@@ -143,8 +146,12 @@ impl BrowserHost for Scripted {
     fn close(&mut self, page: &PageId) {
         self.note(page, Asked::Close);
     }
-    fn place(&mut self, page: &PageId, at: Option<Placement>) {
+    fn place(&mut self, page: &PageId, at: Option<Placement>) -> bool {
+        if self.0.refuse_tile_place.get() && at.as_ref().is_some_and(|at| at.window.is_some()) {
+            return false;
+        }
         self.note(page, Asked::Place(at));
+        true
     }
     fn focus(&mut self, page: &PageId, focused: bool) {
         self.note(page, Asked::Focus(focused));
@@ -2603,4 +2610,447 @@ fn opening_a_popped_out_browser_gives_its_window_the_keyboard_with_the_address_s
         rest(&mut world);
         assert!(world.tile_windows_are_at_rest());
     }
+}
+
+fn notice(world: &World) -> Option<String> {
+    world
+        .screen()
+        .find(Target::key("notice.text"))
+        .and_then(|n| n.name)
+}
+
+#[test]
+fn evicting_or_closing_a_page_or_changing_or_closing_a_tab_settles_in_flight_waits_and_dismisses_alerts()
+ {
+    let (mut world, engine) = start(START);
+    let closed: Rc<RefCell<Vec<Option<String>>>> = Rc::default();
+    let prompt = |closed: &Rc<RefCell<Vec<Option<String>>>>, msg: &str| {
+        let closed = closed.clone();
+        Alert {
+            kind: AlertKind::Prompt,
+            message: msg.into(),
+            default_text: Some("Ada".into()),
+            close: Box::new(move |answer| closed.borrow_mut().push(answer)),
+        }
+    };
+
+    ask(
+        &mut world,
+        "wait-evict",
+        "wait_for",
+        json!({"selector": "#later", "timeout": 10000}),
+    );
+    let first = engine.controls().pop().expect("wait probed");
+    page_says(
+        &mut world,
+        Heard::Answered {
+            request_id: first.request_id,
+            result: Ok(r#"{"ready":false,"value":null}"#.into()),
+        },
+    );
+    ask(
+        &mut world,
+        "click-evict",
+        "click",
+        json!({"selector": "#go"}),
+    );
+    engine.take();
+
+    switch_to(&mut world, "work/desktop_2");
+    assert_eq!(result(&world, "wait-evict"), None);
+    assert_eq!(result(&world, "click-evict"), None);
+
+    switch_to(&mut world, "work/desktop_3");
+    assert_eq!(
+        result(&world, "wait-evict"),
+        Some(failed("wait-evict", "the browser tile closed"))
+    );
+    assert_eq!(
+        result(&world, "click-evict"),
+        Some(failed("click-evict", "the browser tile closed"))
+    );
+    engine.take();
+    world.advance(Duration::from_millis(200));
+    assert!(
+        engine.controls().is_empty(),
+        "an evicted wait sends no further probes"
+    );
+
+    switch_to(&mut world, DESKTOP);
+    ask(
+        &mut world,
+        "click-tab0",
+        "click",
+        json!({"selector": "#ask"}),
+    );
+    assert!(browser::page_alert_in_tab(&page_id(), 0, prompt(&closed, "Tab 0?")).is_none());
+    world.gesture(|app| app.update(|_, _| {}));
+    assert_eq!(
+        result(&world, "click-tab0"),
+        Some(answered("click-tab0", "null"))
+    );
+    browser::set_shown_tab(&page_id(), 1);
+    ask(&mut world, "alert-on-tab1", "get_alert_text", json!({}));
+    assert_eq!(
+        result(&world, "alert-on-tab1"),
+        Some(failed("alert-on-tab1", "no such alert")),
+        "tab 0's alert does not leak onto tab 1"
+    );
+    ask(
+        &mut world,
+        "wait-close",
+        "wait_for",
+        json!({"selector": "#never", "timeout": 10000}),
+    );
+    lay_out(&mut world, pane("a"), 2);
+    assert_eq!(
+        *closed.borrow(),
+        vec![None],
+        "closing the tile dismisses every tab's open alert"
+    );
+    assert_eq!(
+        result(&world, "wait-close"),
+        Some(failed("wait-close", "the browser tile closed"))
+    );
+
+    lay_out(&mut world, with_browser(START), 3);
+    page_says(&mut world, tabs(&[START, OTHER], 0));
+    ask(
+        &mut world,
+        "wait-switch",
+        "wait_for",
+        json!({"selector": "#later", "timeout": 10000}),
+    );
+    let probe = engine.controls().pop().expect("wait probed");
+    page_says(
+        &mut world,
+        Heard::Answered {
+            request_id: probe.request_id,
+            result: Ok(r#"{"ready":false,"value":null}"#.into()),
+        },
+    );
+    engine.take();
+    press(&mut world, Action::BrowserNextTab);
+    assert_eq!(
+        result(&world, "wait-switch"),
+        Some(failed(
+            "wait-switch",
+            "the browser tab changed while waiting"
+        ))
+    );
+    engine.take();
+    world.advance(Duration::from_millis(200));
+    assert!(
+        engine.controls().is_empty(),
+        "a wait abandoned by switching tabs does not probe the new tab"
+    );
+
+    let tab_closed: Rc<RefCell<Vec<Option<String>>>> = Rc::default();
+    arrange(&mut world, desktop_on(with_browser(START), 4, TILE));
+    page_says(&mut world, tabs(&[START, OTHER], 0));
+    ask(
+        &mut world,
+        "click-close-tab",
+        "click",
+        json!({"selector": "#ask"}),
+    );
+    assert!(browser::page_alert(&page_id(), prompt(&tab_closed, "Closing?")).is_none());
+    world.gesture(|app| app.update(|_, _| {}));
+    ask(
+        &mut world,
+        "wait-close-tab",
+        "wait_for",
+        json!({"selector": "#later", "timeout": 10000}),
+    );
+    engine.take();
+    press(&mut world, Action::SessionClose);
+    assert!(engine.take().contains(&Asked::CloseTab(0)));
+    assert_eq!(
+        *tab_closed.borrow(),
+        vec![None],
+        "closing a tab dismisses its open alert"
+    );
+    assert_eq!(
+        result(&world, "wait-close-tab"),
+        Some(failed("wait-close-tab", "the browser tab closed"))
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn sending_a_link_to_a_popped_out_browser_tile_from_home_focuses_its_window_without_leaving_home() {
+    let engine = Engine::default();
+    browser::use_host(Box::new(Scripted(engine.clone())));
+    let mut world = World::start_sized(daemon(popped_out(START)), (1600.0, 900.0));
+    let windows = world.tile_windows();
+    assert_eq!(windows.len(), 1, "{windows:?}");
+    let window = windows[0].key.clone();
+    assert_eq!(
+        world.automate("state", json!({"of": "window"})).unwrap()["view"],
+        "Home"
+    );
+
+    world.daemon.emit(AsksUpdatedMessage {
+        profile_id: "work".into(),
+        asks: vec![super::asks::ask(
+            "a-home",
+            "s-a",
+            "Notes",
+            5,
+            vec![super::asks::question(
+                "q1",
+                "one",
+                &format!("Check [the prompt]({OVER_TILES})?"),
+                &["Yes", "No"],
+            )],
+        )],
+        ..AsksUpdatedMessage::new()
+    });
+    world.settle();
+    super::asks::open_sheet(&mut world);
+    let shows_before = world.daemon.sent_of("desktop_show_leaf").len();
+
+    world.gesture(|app| app.hold(command_shift()));
+    world.gesture(|app| app.click(Target::key(OVER_TILES)));
+    world.gesture(|app| app.hold(Mods::default()));
+    world.settle();
+
+    assert_eq!(stored(&world), [OVER_TILES]);
+    assert_eq!(
+        world.automate("state", json!({"of": "window"})).unwrap()["view"],
+        "Home",
+        "main window stays on Home"
+    );
+    assert_eq!(
+        world.daemon.sent_of("desktop_show_leaf").len(),
+        shows_before,
+        "popped-out tile does not request desktop_show_leaf"
+    );
+    assert_eq!(
+        world.keyboard_window(),
+        Some(window.as_str()),
+        "popped-out tile window receives focus"
+    );
+    assert!(world.screen().find(Target::key("asks.ask")).is_some());
+    assert!(!world.runtime().animating);
+}
+
+#[test]
+fn a_popped_out_browser_retries_placement_until_its_window_is_adopted() {
+    let engine = Engine::default();
+    engine.refuse_tile_place.set(true);
+    browser::use_host(Box::new(Scripted(engine.clone())));
+    let mut world = World::start_sized(daemon(popped_out(START)), (1600.0, 900.0));
+    world.open_desktop();
+    let window = world.tile_windows()[0].key.clone();
+
+    assert_eq!(
+        engine.shown(),
+        None,
+        "unadopted window placement is not cached"
+    );
+
+    engine.refuse_tile_place.set(false);
+    world.gesture(|app| app.update(|_, _| {}));
+    world.settle();
+
+    let shown = engine
+        .shown()
+        .expect("page places once its tile window is adopted");
+    assert_eq!(shown.window.as_deref(), Some(window.as_str()));
+    assert_eq!(tile_address(&world, &window), START);
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
+}
+
+#[test]
+fn step_tab_ignores_home_and_popped_out_tiles_in_the_main_window_and_steps_a_non_default_browser_tile()
+ {
+    let (mut world, engine, window) = start_popped_out(START);
+    page_says(&mut world, tabs(&[START, OTHER], 0));
+    engine.take();
+
+    press(&mut world, Action::BrowserNextTab);
+    assert!(
+        !engine
+            .take()
+            .iter()
+            .any(|asked| matches!(asked, Asked::SelectTab(_))),
+        "main window ignores popped-out browser tile"
+    );
+
+    world.tile_gesture(&window, |app| app.key(chord_of(Action::BrowserNextTab)));
+    assert!(
+        engine.take().contains(&Asked::SelectTab(1)),
+        "tile window steps its own browser tabs"
+    );
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
+
+    const CUSTOM_TILE: &str = "browser-custom";
+    let custom_page = PageId::Tile(TileKey {
+        desktop: DESKTOP.into(),
+        tile: CUSTOM_TILE.into(),
+    });
+    let mut custom = tile(CUSTOM_TILE, "browser");
+    custom["tile_params"] = json!(START);
+    let (mut world, engine) = start_on(daemon(row(vec![pane("a"), custom])));
+    page_says(
+        &mut world,
+        Heard::Tabs {
+            page: custom_page.clone(),
+            tabs: vec![
+                Tab {
+                    id: "t1".into(),
+                    title: "One".into(),
+                    url: START.into(),
+                },
+                Tab {
+                    id: "t2".into(),
+                    title: "Two".into(),
+                    url: OTHER.into(),
+                },
+            ],
+            shown: 0,
+        },
+    );
+    let before = engine.of(&custom_page).len();
+    press(&mut world, Action::BrowserNextTab);
+    assert_eq!(
+        &engine.of(&custom_page)[before..],
+        &[Asked::SelectTab(1)],
+        "non-default browser tile ID steps tabs on desktop"
+    );
+
+    world.gesture(|app| app.click(Target::key("sidebar.home")));
+    assert_eq!(
+        world.automate("state", json!({"of": "window"})).unwrap()["view"],
+        "Home"
+    );
+    let on_home = engine.of(&custom_page).len();
+    press(&mut world, Action::BrowserNextTab);
+    press(&mut world, Action::BrowserPreviousTab);
+    assert_eq!(
+        engine.of(&custom_page).len(),
+        on_home,
+        "step_tab is ignored on View::Home"
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn go_to_address_refuses_non_web_schemes_and_hostless_urls_with_a_notice() {
+    let (mut world, engine) = start(START);
+    engine.take();
+
+    for (typed, expected_notice) in [
+        (
+            "file:///etc/hosts",
+            "only http and https browser URLs are supported",
+        ),
+        (
+            "javascript:alert(1)",
+            "only http and https browser URLs are supported",
+        ),
+        ("https://", "url host is required"),
+    ] {
+        world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address.{DESKTOP}"))));
+        world.gesture(|app| app.press("mod+a"));
+        world.gesture(|app| app.type_text(typed));
+        key(&mut world, Key::Enter, Mods::default());
+
+        assert!(
+            !engine
+                .take()
+                .iter()
+                .any(|asked| matches!(asked, Asked::Navigate(_))),
+            "{typed} must not navigate"
+        );
+        assert!(
+            stored(&world).is_empty(),
+            "{typed} must not be stored to daemon"
+        );
+        assert!(
+            notice(&world).is_some_and(|text| text.contains(expected_notice)),
+            "{typed} notice = {:?}",
+            notice(&world)
+        );
+    }
+
+    ask(
+        &mut world,
+        "nav-empty-host",
+        "navigate",
+        json!({"url": "https://"}),
+    );
+    assert_eq!(
+        result(&world, "nav-empty-host"),
+        Some(failed("nav-empty-host", "url host is required"))
+    );
+
+    assert!(browser::validate_web_url("http://[::1]:3000/a").is_ok());
+    assert!(browser::validate_web_url("https://example.com:8443/x").is_ok());
+    assert!(browser::validate_web_url("https:///path").is_err());
+    assert!(browser::validate_web_url("https://:8080").is_err());
+    world.advance(Duration::from_secs(7));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_newly_opened_background_tab_reports_its_requested_url_before_webkit_navigates() {
+    assert_eq!(browser::tab_url(None, OTHER), OTHER);
+    assert_eq!(browser::tab_url(Some(""), OTHER), OTHER);
+    assert_eq!(browser::tab_url(Some("about:blank"), OTHER), OTHER);
+    assert_eq!(
+        browser::tab_url(Some("https://loaded.example/"), OTHER),
+        "https://loaded.example/"
+    );
+
+    let (mut world, engine, window) = start_popped_out(START);
+    engine.take();
+    page_says(
+        &mut world,
+        Heard::OpenTab {
+            page: page_id(),
+            url: OTHER.into(),
+        },
+    );
+    assert_eq!(engine.take(), vec![Asked::OpenTab(OTHER.into())]);
+
+    let initial_tabs = Heard::Tabs {
+        page: page_id(),
+        tabs: vec![
+            Tab {
+                id: "t1".into(),
+                title: "Start".into(),
+                url: START.into(),
+            },
+            Tab {
+                id: "t2".into(),
+                title: String::new(),
+                url: browser::tab_url(None, OTHER),
+            },
+        ],
+        shown: 0,
+    };
+    page_says(&mut world, initial_tabs.clone());
+    let behind = world
+        .tile_screen(&window)
+        .find(Target::key(format!("{}.1", strip_key())))
+        .expect("background tab shows in the strip");
+    assert_eq!(
+        behind.name.as_deref(),
+        Some(OTHER),
+        "a newly opened background tab uses its requested URL as its label"
+    );
+
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
+    let tile_commits = world.tile_runtime(&window).stats.commits;
+    page_says(&mut world, initial_tabs);
+    assert_eq!(
+        world.tile_runtime(&window).stats.commits,
+        tile_commits,
+        "identical tabs heard again does not redraw the popped-out tile window"
+    );
 }

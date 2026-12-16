@@ -278,8 +278,7 @@ pub(crate) fn seed_file(target: &str) -> Option<String> {
 }
 
 pub(crate) fn is_web(url: &str) -> bool {
-    url.split_once("://")
-        .is_some_and(|(scheme, _)| matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https"))
+    crate::browser::is_web_url(url)
 }
 
 fn is_seed_id(text: &str) -> bool {
