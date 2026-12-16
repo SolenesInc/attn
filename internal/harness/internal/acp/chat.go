@@ -80,7 +80,7 @@ func (c *chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 		}
 		return c.parkLocked(ctx)
 	}
-	if err := c.holdLocked(ctx, head); err != nil {
+	if held, err := c.holdLocked(ctx, head); err != nil || !held {
 		return err
 	}
 	hosts, err := c.h.deps.Hosts()
@@ -166,6 +166,9 @@ func (c *chat) run(agent acpconn.Agent) {
 		}
 		if c.leavesFor(head) != nil {
 			_ = c.claim(ctx)
+			return
+		}
+		if head.TakenFrom(c.h.def.ID()) {
 			return
 		}
 		c.report(head.Position, false, true)

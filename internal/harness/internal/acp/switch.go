@@ -117,25 +117,27 @@ func (c *chat) claim(ctx context.Context) error {
 	if c.leavesFor(head) != nil {
 		return c.parkLocked(ctx)
 	}
-	return c.holdLocked(ctx, head)
+	_, err = c.holdLocked(ctx, head)
+	return err
 }
 
-// holdLocked makes this harness the one that holds the chat, and stops an agent of another harness that held it. The
-// caller holds c.mu.
-func (c *chat) holdLocked(ctx context.Context, head chatlog.Head) error {
+// holdLocked makes this harness the one that holds the chat, and stops an agent of another harness that held it,
+// unless another harness took the chat from this one. It answers whether this harness holds the chat. The caller holds
+// c.mu.
+func (c *chat) holdLocked(ctx context.Context, head chatlog.Head) (bool, error) {
 	if head.Harness == c.h.def.ID() {
-		return nil
+		return true, nil
 	}
-	left, err := c.log.Hold(ctx, c.h.def.ID())
-	if err != nil {
-		return err
+	left, held, err := c.log.Hold(ctx, c.h.def.ID())
+	if err != nil || !held {
+		return false, err
 	}
 	if head.LeavingFor != nil {
 		crashpoint.At(pausepoint.ChatSwitchHeld)
 		pausepoint.At(pausepoint.ChatSwitchHeld)
 	}
 	c.endJournal(ctx, left.Host)
-	return nil
+	return true, nil
 }
 
 // parkLocked parks this harness's session for the chat, which no agent of it runs, and reports Left. The caller holds

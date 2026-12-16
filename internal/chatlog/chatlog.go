@@ -626,9 +626,15 @@ func (c *Chat) Head(ctx context.Context) (Head, error) {
 // commit. h takes back the session and settings it had when it last held the chat, and is owed a catch-up of what
 // came after; a harness new to a chat another one held is owed all of it, and the first one to hold a chat nothing.
 // Hold clears the pick a switch waited on, and answers the journal a harness it parked left, for the caller to stop.
-func (c *Chat) Hold(ctx context.Context, h harness.ID) (left Mark, err error) {
+// A chat another harness took from h stays with that harness: Hold answers held false.
+func (c *Chat) Hold(ctx context.Context, h harness.ID) (left Mark, held bool, err error) {
+	held = true
 	err = c.switching(ctx, func(tx *sql.Tx, head Head) (bool, error) {
 		if head.Harness == h {
+			return false, nil
+		}
+		if head.TakenFrom(h) {
+			held = false
 			return false, nil
 		}
 		if head.Harness != "" {
@@ -659,7 +665,12 @@ func (c *Chat) Hold(ctx context.Context, h harness.ID) (left Mark, err error) {
 			string(h), session, config, owed, c.id)
 		return true, err
 	})
-	return left, err
+	return left, held, err
+}
+
+// TakenFrom says whether another harness holds the chat with no switch to h waiting, so the chat is not h's to serve.
+func (h Head) TakenFrom(id harness.ID) bool {
+	return h.Harness != "" && h.Harness != id && (h.LeavingFor == nil || h.LeavingFor.Harness != id)
 }
 
 // Park parks h's session for the chat once h holds it and a switch waits on another harness: h's session, settings
