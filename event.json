@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The native-clippy-allows scan accepts a cfg_attr-wrapped allow of clippy::disallowed_methods that the old script rejected",
+  "at": "2026-12-16T23:58:03.256Z",
+  "detail": "Commit 9c597cdad (no seed), reported by review-main pass 91 reviewer s-nr2m51 (C5), checked by the reviewer (old and new script on the same fixture) and by a fresh subagent: confirmed. A gate that got looser.\n\nscripts/native-clippy-allows:27: the rewritten scan accepts a cfg_attr-wrapped allow of clippy::disallowed_methods.\nTrigger: an unlisted file under native/crates carries #[cfg_attr(target_os = \"macos\", allow(clippy::disallowed_methods))] (or #![cfg_attr(test, allow(...))]). The regex requires allow( right after #[ or #![.\nWhy it matters: the script before this commit rejected that form (exit 1); at head it exits 0, and Cargo.toml sets the lint to deny (not forbid), so clippy passes too. The check runs in check-native and native CI. Narrow: one rare form was loosened; no file uses it today, and the commit is otherwise stricter (multi-line and lint lists now caught, stale rows rejected, added to CI).\nFix: match allow( anywhere, e.g. re.compile(r\"\\ballow\\s*\\([^)]*clippy::disallowed_methods\", re.S), and add one cfg_attr case to scripts/native-clippy-allows_test.sh.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "scripts/native-clippy-allows",
+    "line": 27
+  },
+  "culprit": "9c597cdadb633a002c726aeb1bda459a46160f8e"
+}
