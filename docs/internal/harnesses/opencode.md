@@ -84,10 +84,22 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
   last match wins over the agent's own rules. A subagent's conversation
   copies them when it is created, and the subagent tool and a server start
   continue an existing subagent conversation. "Allow always" saves a rule for
-  the whole project and settles only what would ask. So attn gives a yolo
-  session's conversation `*`/`*` `allow`, and any other `[]`, and on resume
-  sets them again on the conversation and each subagent conversation whose
-  rules differ. `[2.5.1]`
+  the whole project and settles only what would ask. An allow-all rule here
+  also overrides the user's `deny` rules, so attn sets no rules on a
+  conversation a user sees. `[2.5.1]`
+- A call a rule would ask about raises `permission.asked`, on the
+  conversation or a subagent's, and waits for `POST
+  /api/session/{id}/permission/{requestID}/reply` with
+  `{"decision":"once"}`. A denied call raises nothing. A policy that requires
+  a person (`experimental.tool.auto` denied) marks the request
+  `metadata.required`, and OpenCode's own `--auto` leaves it pending; `--auto`
+  covers every conversation its TUI shows, so attn does not pass it. For a
+  yolo or unattended launch attn answers `once` to each request without
+  `required`, those already pending when it connects included. `[2.4.5]`
+- The TUI reports the terminal program status `blocked` for every pending
+  request of the conversations it shows, the other sessions' tabs included. A
+  request attn answers reads `blocked` for under 60 ms, which attn shows as a
+  pending approval for that long. `[2.4.5]`
 - `POST /api/session/{id}/generate` with `{prompt}` answers once without
   changing the conversation's history, under the agent's system prompt with
   the tools the conversation's rules do not deny. It answers `{text, tokens,
@@ -110,9 +122,9 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
   and many models have none. So the terminal adapter states
   `Options.ModelEfforts`. `[2.5.1]`
 - OpenCode has no folder trust and no approval reviewer. An automation,
-  which needs automatic approval, runs its conversation with every tool call
-  allowed, the rules a yolo launch sets, and its summary's `approval_notice`
-  says so. A session the user starts keeps asking, since the adapter states
+  which needs automatic approval, has its requests answered as a yolo
+  session's are, and its summary's `approval_notice` says so. A session the
+  user starts keeps asking, since the adapter states
   `Options.AutoApproveUnreviewed` without `Options.AutoApprove`. `[2.5.1]`
 
 ## Turning terminals off

@@ -361,7 +361,7 @@ func (d *Daemon) automationApprovalNotice(driver string) *string {
 		return nil
 	}
 	name := d.harnessOf(driver).DisplayName
-	return protocol.Ptr(name + " runs this automation with no approval prompts: " + name + " has no reviewer, so every tool call runs without one.")
+	return protocol.Ptr(name + " runs this automation with no approval prompts: " + name + " has no reviewer, so what it would ask about is approved without review. Calls its rules deny stay denied.")
 }
 
 func (d *Daemon) automationNextRun(def store.AutomationDefinition, schedule automation.ScheduleSpec, now time.Time) (time.Time, bool) {

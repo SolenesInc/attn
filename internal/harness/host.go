@@ -154,6 +154,7 @@ type SessionLaunchInfo struct {
 	ApprovalRoute launchcontract.ApprovalRoute
 	CrewBound     bool
 	AwarenessDirs []string
+	Unprompted    bool
 }
 
 type SessionEvidence struct {

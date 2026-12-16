@@ -21,6 +21,7 @@ import (
 	"github.com/victorarias/attn/internal/harness/builtinfacts"
 	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/jobs"
+	"github.com/victorarias/attn/internal/launchcontract"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/machinename"
 	"github.com/victorarias/attn/internal/protocol"
@@ -232,12 +233,14 @@ func (h hostSessions) StartedDirectories(profile string) []string {
 }
 func (h hostSessions) LaunchInfo(id harness.SessionID, agent harness.ID) harness.SessionLaunchInfo {
 	route, _ := h.d.intendedApprovalRoute(id)
+	intent, _ := h.d.store.LaunchIntent(id)
 	member, bound := h.d.crewMemberForSession(id)
 	return harness.SessionLaunchInfo{
 		ContextCap:    h.d.launchContextWindowCap(id, string(agent)),
 		ApprovalRoute: route,
 		CrewBound:     bound,
 		AwarenessDirs: member.AwarenessDirs,
+		Unprompted:    route == launchcontract.ApprovalRouteBypass || !intent.UnattendedLaunch.IsZero(),
 	}
 }
 func (h hostSessions) Instructions(id harness.SessionID, agentTools bool) string {

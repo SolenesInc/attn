@@ -373,7 +373,7 @@ fn a_change_lists_again_and_reads_the_selected_runs_without_reselecting() {
 
 #[test]
 fn an_automation_whose_agent_runs_with_no_approval_prompts_says_so_under_its_row() {
-    let said = "OpenCode runs this automation with no approval prompts: OpenCode has no reviewer, so every tool call runs without one.";
+    let said = "OpenCode runs this automation with no approval prompts: OpenCode has no reviewer, so what it would ask about is approved without review. Calls its rules deny stay denied.";
     let scene = Scene::of(vec![
         AutomationDefinitionSummary {
             approval_notice: Some(said.into()),

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -70,11 +71,9 @@ type eventData struct {
 	// Error of session.execution.failed and session.compaction.failed, Reason of an interrupt or a compaction.
 	Error  *runError `json:"error"`
 	Reason string    `json:"reason"`
-	// ID: a permission's, a form's or a tool call's. RequestID: the permission a reply answers.
+	// ID: a form's or a tool call's. RequestID: the permission a reply answers.
 	ID        string          `json:"id"`
 	RequestID string          `json:"requestID"`
-	Action    string          `json:"action"`
-	Resources []string        `json:"resources"`
 	Name      string          `json:"name"`
 	Input     json.RawMessage `json:"input"`
 	InboxID   string          `json:"inboxID"`
@@ -198,7 +197,11 @@ func (f *follower) handle(ctx context.Context, e serverEvent) {
 			t.said = d.Text
 		}
 	case "permission.asked":
-		t.asks[d.ID] = permission{Action: d.Action, Resources: d.Resources}.detail()
+		var asked permission
+		if json.Unmarshal(e.Data, &asked) != nil || f.approve(ctx, root, asked) {
+			return
+		}
+		t.asks[asked.ID] = asked.detail()
 		f.waiting(root, t)
 	case "permission.replied":
 		delete(t.asks, d.RequestID)
@@ -295,6 +298,39 @@ func rootOf(ctx context.Context, at endpoint, id string, parents map[string]stri
 		id = parent
 	}
 	return "", fmt.Errorf("conversation %s is more than %d subagents deep", id, maxParents)
+}
+
+func (f *follower) approve(ctx context.Context, root string, asked permission) bool {
+	holder := f.holder(root)
+	if holder == "" || asked.Metadata.Required || !f.r.host.Sessions().LaunchInfo(holder, ID).Unprompted {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
+	defer cancel()
+	if err := f.at.allowOnce(ctx, asked); err != nil && !errors.Is(err, errNotFound) {
+		f.r.host.Logf("opencode: approve %s for session %s: %v", asked.detail(), holder, err)
+		return false
+	}
+	return true
+}
+
+func (f *follower) pending(ctx context.Context, conversation string) ([]permission, error) {
+	asks, err := f.at.permissions(ctx, conversation)
+	if err != nil {
+		return nil, err
+	}
+	children, err := f.at.sessions(ctx, url.Values{"parentID": {conversation}})
+	if err != nil {
+		return nil, err
+	}
+	for _, child := range children {
+		theirs, err := f.pending(ctx, child.ID)
+		if err != nil {
+			return nil, err
+		}
+		asks = append(asks, theirs...)
+	}
+	return asks, nil
 }
 
 // holder is the session that shows root, when one of attn's OpenCode terminal sessions does.
@@ -413,7 +449,7 @@ func (f *follower) reconcile(ctx context.Context) {
 		}
 		f.parents[root] = ""
 		t := f.turn(root)
-		asks, err := f.at.permissions(ctx, root)
+		asks, err := f.pending(ctx, root)
 		if errors.Is(err, errNotFound) {
 			continue
 		}
@@ -429,7 +465,9 @@ func (f *follower) reconcile(ctx context.Context) {
 		clear(t.asks)
 		clear(t.forms)
 		for _, a := range asks {
-			t.asks[a.ID] = a.detail()
+			if !f.approve(ctx, root, a) {
+				t.asks[a.ID] = a.detail()
+			}
 		}
 		for _, q := range forms {
 			t.forms[q.ID] = q.Title

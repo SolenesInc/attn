@@ -8,9 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"net/url"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 
@@ -193,9 +191,6 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 		if err != nil {
 			return "", err
 		}
-		if err := matchApprovals(ctx, at, info, unprompted(req)); err != nil {
-			return "", fmt.Errorf("set the OpenCode conversation's approvals: %w", err)
-		}
 		return info.ID, nil
 	}
 	model, err := pinnedModel(req.Options.Model, req.Options.Effort)
@@ -203,7 +198,7 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 		return "", err
 	}
 	id, dir := rootID(req), filepath.Clean(req.Dir)
-	created, err := at.createSession(ctx, createSession{ID: id, Location: location{Directory: dir}, Model: model, Metadata: map[string]string{"attn": string(req.Session)}, Permissions: approvals(unprompted(req))})
+	created, err := at.createSession(ctx, createSession{ID: id, Location: location{Directory: dir}, Model: model, Metadata: map[string]string{"attn": string(req.Session)}})
 	if err != nil {
 		return "", fmt.Errorf("create the OpenCode conversation: %w", err)
 	}
@@ -223,33 +218,6 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 		}
 	}
 	return id, nil
-}
-
-func approvals(unprompted bool) []rule {
-	if unprompted {
-		return everything("allow")
-	}
-	return []rule{}
-}
-
-func unprompted(req harness.LaunchRequest) bool { return req.Options.Yolo || !req.Unattended.IsZero() }
-
-func matchApprovals(ctx context.Context, at endpoint, conversation sessionInfo, unprompted bool) error {
-	if slices.Equal(conversation.Permissions, everything("allow")) != unprompted {
-		if err := at.setPermissions(ctx, conversation.ID, approvals(unprompted)); err != nil {
-			return err
-		}
-	}
-	children, err := at.sessions(ctx, url.Values{"parentID": {conversation.ID}})
-	if err != nil {
-		return err
-	}
-	for _, child := range children {
-		if err := matchApprovals(ctx, at, child, unprompted); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // instructionsID is the message that gives conversation id attn's instructions, which its history leaves out.

@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,12 +21,21 @@ import (
 
 func openCodeDBs(t *testing.T, w *world) map[string]fakeagent.OpenCodeDB {
 	t.Helper()
-	paths, err := filepath.Glob(filepath.Join(filepath.Dir(w.Socket), "opencode", "*", "opencode.db"))
+	return openCodeDBsIn(t, filepath.Dir(w.Socket))
+}
+
+func openCodeDBsIn(t *testing.T, dataDir string) map[string]fakeagent.OpenCodeDB {
+	t.Helper()
+	servers, err := filepath.Glob(filepath.Join(dataDir, "opencode", "*"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	dbs := map[string]fakeagent.OpenCodeDB{}
-	for _, path := range paths {
+	for _, server := range servers {
+		path := filepath.Join(server, "opencode.db")
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			continue
+		}
 		db, err := fakeagent.ReadOpenCodeDB(path)
 		if err != nil {
 			t.Fatal(err)

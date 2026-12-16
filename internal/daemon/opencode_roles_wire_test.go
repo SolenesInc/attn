@@ -54,9 +54,9 @@ func TestAnOpenCodeRoleDelegatesIntoAWorktreeOnItsSavedModelEffortAndInstruction
 			t.Errorf("the delegate's conversation lacks %q:\n%s", want, conversation)
 		}
 	}
-	if string(root.Permissions) != "[]" {
-		t.Errorf("an attended delegate's conversation has the rules %s, want none, so OpenCode asks", root.Permissions)
-	}
+	mark := len(app.Log())
+	typeInto(app, app.Terminal(string(result.SessionID)), "prompt ask npm publish\r")
+	testworld.AwaitSessionSince(app, mark, string(result.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
 
 	notes := w.Path("notes")
 	if err := os.MkdirAll(notes, 0o755); err != nil {
@@ -70,9 +70,8 @@ func TestAnOpenCodeRoleDelegatesIntoAWorktreeOnItsSavedModelEffortAndInstruction
 		t.Fatalf("delegating a yolo OpenCode session: %v", err)
 	}
 	app.AwaitTerminalScreen(app.Terminal(string(unattended.SessionID)), "opencode session ses_attn")
-	if got := string(openCodeRootOf(t, w, string(unattended.SessionID)).Permissions); got != `[{"action":"*","resource":"*","effect":"allow"}]` {
-		t.Errorf("a yolo delegate's conversation has the rules %s, want everything allowed", got)
-	}
+	typeInto(app, app.Terminal(string(unattended.SessionID)), "prompt ask npm publish\r")
+	app.AwaitTerminalScreen(app.Terminal(string(unattended.SessionID)), "opencode said: once: npm publish")
 	if unattended.Effort != "" {
 		t.Errorf("a delegate that names no model runs at effort %q, want none: OpenCode's efforts belong to each model", unattended.Effort)
 	}
@@ -90,7 +89,7 @@ func TestAnOpenCodeRoleDelegatesIntoAWorktreeOnItsSavedModelEffortAndInstruction
 	}
 }
 
-func TestAnOpenCodeAutomationSaysItRunsWithNoApprovalPromptsAndItsConversationAllowsEveryToolCall(t *testing.T) {
+func TestAnOpenCodeAutomationSaysItRunsWithNoApprovalPromptsAndApprovesWhatItsRulesDoNotDeny(t *testing.T) {
 	w := newWorld(t, fakeagent.OpenCode)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "opencode_terminal_enabled", "true")
@@ -98,9 +97,7 @@ func TestAnOpenCodeAutomationSaysItRunsWithNoApprovalPromptsAndItsConversationAl
 		t.Errorf("the app sees OpenCode take automations %v, unreviewed %v, want both so its automation form offers OpenCode", offered.AutoApprove, offered.AutoApproveUnreviewed)
 	}
 	folder := w.Path("check")
-	if err := os.MkdirAll(folder, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	writeOpenCodeProjectConfig(t, folder, `{"permissions":[{"action":"shell","resource":"git push*","effect":"deny"}]}`)
 
 	applied := applyAutomation(t, cli, strings.Replace(manualCodexAutomationIn(folder), "driver: codex", "driver: opencode", 1))
 	if got := protocol.Deref(applied.ApprovalNotice); !strings.Contains(got, "OpenCode runs this automation with no approval prompts") {
@@ -112,18 +109,17 @@ func TestAnOpenCodeAutomationSaysItRunsWithNoApprovalPromptsAndItsConversationAl
 		t.Fatalf("the run answered %s, want it started", describeRunAnswer(answered))
 	}
 	run := string(protocol.Deref(answered.Run.SessionID))
-	app.AwaitTerminalScreen(app.Terminal(run), "opencode follows the server")
-	if got := string(openCodeRootOf(t, w, run).Permissions); got != allowEverything {
-		t.Errorf("the automation's conversation has the rules %s, want %s", got, allowEverything)
-	}
+	terminal := app.Terminal(run)
+	app.AwaitTerminalScreen(terminal, "opencode follows the server")
+	typeInto(app, terminal, "prompt ask npm test\r")
+	app.AwaitTerminalScreen(terminal, "opencode said: once: npm test")
+	typeInto(app, terminal, "prompt ask git push\r")
+	app.AwaitTerminalScreen(terminal, "opencode said: denied: git push")
 
-	attended := w.Spawn(app, fakeagent.OpenCode, folder, func(m *protocol.SpawnSessionMessage) {
-		m.Kind = protocol.Ptr(protocol.SessionKindTerminal)
-	})
-	app.AwaitTerminalScreen(app.Terminal(attended), "opencode follows the server")
-	if got := string(openCodeRootOf(t, w, attended).Permissions); got == allowEverything {
-		t.Errorf("a session the user starts beside it has the rules %s, want it to ask", got)
-	}
+	attended, attendedTerminal := spawnOpenCodeTUI(w, app, folder, attendedSpawn)
+	mark := len(app.Log())
+	typeInto(app, attendedTerminal, "prompt ask npm test\r")
+	testworld.AwaitSessionSince(app, mark, attended, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
 }
 
 func TestACrewMemberMovedFromAutoApprovedClaudeToOpenCodeStillAsks(t *testing.T) {
@@ -140,10 +136,11 @@ func TestACrewMemberMovedFromAutoApprovedClaudeToOpenCodeStillAsks(t *testing.T)
 	if handed.SuccessorError != nil || successor == "" {
 		t.Fatalf("the handoff = %+v, want an OpenCode successor", handed)
 	}
-	app.AwaitTerminalScreen(app.Terminal(string(successor)), "opencode session ses_attn")
-	if got := string(openCodeRootOf(t, w, string(successor)).Permissions); got == allowEverything {
-		t.Errorf("the successor's conversation has the rules %s, want it to ask", got)
-	}
+	terminal := app.Terminal(string(successor))
+	app.AwaitTerminalScreen(terminal, "opencode follows the server")
+	mark := len(app.Log())
+	typeInto(app, terminal, "prompt ask npm publish\r")
+	testworld.AwaitSessionSince(app, mark, string(successor), func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
 }
 
 func TestAnOpenCodeCrewMemberStartsWithItsOperatingModel(t *testing.T) {
@@ -184,37 +181,38 @@ func TestAnOpenCodeTerminalOnAnOutpostRunsOnTheOutpostsServerWithItsModelAndEffo
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: string(fakeagent.OpenCode), Cwd: cwd, Host: protocol.Ptr(pair.Host),
 		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
 		Kind: protocol.Ptr(protocol.SessionKindTerminal), Model: protocol.Ptr("fakeprov/fake-large"), Effort: protocol.Ptr("low"),
-		InitialPrompt: protocol.Ptr("add a coupon field"), YoloMode: protocol.Ptr(true),
+		InitialPrompt: protocol.Ptr("ask add-coupon"), YoloMode: protocol.Ptr(true),
 	})
 	if result := awaitSpawnResult(app, id); !result.Success {
 		t.Fatalf("starting OpenCode on the outpost: %s", protocol.Deref(result.Error))
 	}
-	app.AwaitTerminalScreen(app.Terminal(id), "opencode session ses_attn")
+	terminal := app.Terminal(id)
+	app.AwaitTerminalScreen(terminal, "opencode follows the server")
+	typeInto(app, terminal, "prompt say shipped\r")
+	app.AwaitTerminalScreen(terminal, "opencode said: shipped")
 
-	paths, err := filepath.Glob(filepath.Join(filepath.Dir(outpost.Socket), "opencode", "*", "opencode.db"))
-	if err != nil || len(paths) != 1 {
-		t.Fatalf("the outpost keeps OpenCode databases %q (%v), want its profile's one", paths, err)
-	}
-	db, err := fakeagent.ReadOpenCodeDB(paths[0])
-	if err != nil {
-		t.Fatal(err)
+	dbs := openCodeDBsIn(t, filepath.Dir(outpost.Socket))
+	if len(dbs) != 1 {
+		t.Fatalf("the outpost keeps %d OpenCode databases, want its profile's one", len(dbs))
 	}
 	var root *fakeagent.OpenCodeSession
-	for _, s := range db.Sessions {
-		if s.Metadata["attn"] == id {
-			root = s
+	for _, db := range dbs {
+		for _, s := range db.Sessions {
+			if s.Metadata["attn"] == id {
+				root = s
+			}
 		}
 	}
 	if root == nil {
-		t.Fatalf("the outpost's server holds no conversation of session %s: %+v", id, db.Sessions)
+		t.Fatalf("the outpost's server holds no conversation of session %s: %+v", id, dbs)
 	}
-	if root.Location.Directory != cwd || !strings.Contains(string(root.Model), `"variant":"low"`) || string(root.Permissions) != `[{"action":"*","resource":"*","effect":"allow"}]` {
-		t.Errorf("the outpost conversation is in %q on %s with rules %s, want %q on fake-large at low with everything allowed", root.Location.Directory, root.Model, root.Permissions, cwd)
+	if root.Location.Directory != cwd || !strings.Contains(string(root.Model), `"variant":"low"`) {
+		t.Errorf("the outpost conversation is in %q on %s, want %q on fake-large at low", root.Location.Directory, root.Model, cwd)
 	}
-	if !strings.Contains(openCodeConversationText(root), "add a coupon field") {
-		t.Errorf("the outpost conversation lacks its prompt: %+v", root.Messages)
+	if conversation := openCodeConversationText(root); !strings.Contains(conversation, "once: add-coupon") {
+		t.Errorf("the outpost's yolo conversation lacks its prompt's command approved once:\n%s", conversation)
 	}
-	if home, _ := filepath.Glob(filepath.Join(filepath.Dir(home.Socket), "opencode", "*", "opencode.db")); len(home) != 0 {
-		t.Errorf("the home started OpenCode servers %q for an outpost session", home)
+	if servers := openCodeDBsIn(t, filepath.Dir(home.Socket)); len(servers) != 0 {
+		t.Errorf("the home started OpenCode servers for an outpost session: %+v", servers)
 	}
 }

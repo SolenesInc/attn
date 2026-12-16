@@ -608,28 +608,44 @@ func (t *openCodeTUI) call(method, path string, body any) error {
 	return nil
 }
 
+const (
+	openCodeGeneratingPipe = ".generating"
+	openCodeAskingPipe     = ".asking"
+)
+
 // OpenCodeGenerating returns a channel that closes once the fake OpenCode server keeping the database at path starts a
 // slow generation.
 func OpenCodeGenerating(t testing.TB, path string) <-chan struct{} {
 	t.Helper()
-	fifo := path + ".generating"
+	return openCodeSignal(t, path+openCodeGeneratingPipe)
+}
+
+// OpenCodeAsking returns a channel that closes once the fake OpenCode server keeping the database at path raises a
+// permission request.
+func OpenCodeAsking(t testing.TB, path string) <-chan struct{} {
+	t.Helper()
+	return openCodeSignal(t, path+openCodeAskingPipe)
+}
+
+func openCodeSignal(t testing.TB, fifo string) <-chan struct{} {
+	t.Helper()
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	started := make(chan struct{})
+	signalled := make(chan struct{})
 	go func() {
-		defer close(started)
+		defer close(signalled)
 		if f, err := os.Open(fifo); err == nil {
 			_, _ = f.Read(make([]byte, 1))
 			_ = f.Close()
 		}
 		_ = os.Remove(fifo)
 	}()
-	return started
+	return signalled
 }
 
-func (s *openCodeServer) signalGenerating() {
-	f, err := os.OpenFile(s.path+".generating", os.O_WRONLY|syscall.O_NONBLOCK, 0)
+func (s *openCodeServer) signal(pipe string) {
+	f, err := os.OpenFile(s.path+pipe, os.O_WRONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return
 	}
@@ -722,7 +738,7 @@ func (s *openCodeServer) generate(w http.ResponseWriter, req *http.Request, id s
 	switch last {
 	case "slow":
 		s.publish("fake.generate.started", map[string]string{"sessionID": id})
-		s.signalGenerating()
+		s.signal(openCodeGeneratingPipe)
 		release := make(chan struct{})
 		s.live.held = append(s.live.held, release)
 		cancelled := s.unlocked(func() string {

@@ -13,10 +13,9 @@ import (
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/testworld"
 )
-
-const allowEverything = `[{"action":"*","resource":"*","effect":"allow"}]`
 
 func openCodeRootOf(t *testing.T, w *world, session string) *fakeagent.OpenCodeSession {
 	t.Helper()
@@ -61,57 +60,122 @@ func callOpenCodeServer(t *testing.T, w *world, method, path, body string) {
 	}
 }
 
+func writeOpenCodeProjectConfig(t *testing.T, dir, config string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "opencode.json"), []byte(config), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func spawnOpenCodeTUI(w *world, app *testworld.Peer, dir string, edit func(*protocol.SpawnSessionMessage)) (string, string) {
+	session := w.Spawn(app, fakeagent.OpenCode, dir, func(m *protocol.SpawnSessionMessage) {
+		m.Kind = protocol.Ptr(protocol.SessionKindTerminal)
+		edit(m)
+	})
+	terminal := app.Terminal(session)
+	app.AwaitTerminalScreen(terminal, "opencode follows the server")
+	return session, terminal
+}
+
+func yolo(m *protocol.SpawnSessionMessage) { m.YoloMode = protocol.Ptr(true) }
+
+func attendedSpawn(*protocol.SpawnSessionMessage) {}
+
+func waitedOnApproval(app *testworld.Peer, mark int, session string) bool {
+	for _, raw := range app.Log()[mark:] {
+		var carrier struct{ Session *protocol.Session }
+		if json.Unmarshal(raw, &carrier) == nil && carrier.Session != nil && string(carrier.Session.ID) == session && carrier.Session.State == protocol.SessionStatePendingApproval {
+			return true
+		}
+	}
+	return false
+}
+
 func TestAYoloOpenCodeSessionRunsWithoutAskingWhileAnInteractiveOneOnTheSameServerStillAsks(t *testing.T) {
 	w := newWorld(t, fakeagent.OpenCode)
 	app := w.App()
 	setSetting(t, app, "opencode_terminal_enabled", "true")
 	shop := w.Path("shop")
-	spawn := func(yolo bool) (string, string) {
-		session := w.Spawn(app, fakeagent.OpenCode, shop, func(m *protocol.SpawnSessionMessage) {
-			m.Kind = protocol.Ptr(protocol.SessionKindTerminal)
-			m.YoloMode = protocol.Ptr(yolo)
-		})
-		terminal := app.Terminal(session)
-		app.AwaitTerminalScreen(terminal, "opencode follows the server")
-		return session, terminal
-	}
-	attended, attendedTerminal := spawn(false)
-	unattended, unattendedTerminal := spawn(true)
-	if got := string(openCodeRootOf(t, w, unattended).Permissions); got != allowEverything {
-		t.Errorf("the yolo session's conversation has the rules %s, want %s", got, allowEverything)
-	}
-	if got := string(openCodeRootOf(t, w, attended).Permissions); got != "[]" {
-		t.Errorf("the attended session's conversation has the rules %s, want none", got)
-	}
+	attended, attendedTerminal := spawnOpenCodeTUI(w, app, shop, attendedSpawn)
+	unattended, unattendedTerminal := spawnOpenCodeTUI(w, app, shop, yolo)
 
 	mark := len(app.Log())
 	typeInto(app, attendedTerminal, "prompt ask npm publish\r")
 	app.AwaitTerminalScreen(attendedTerminal, "opencode asks npm publish")
 	testworld.AwaitSessionSince(app, mark, attended, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
 	typeInto(app, unattendedTerminal, "prompt child ask rm -rf build\r")
-	app.AwaitTerminalScreen(unattendedTerminal, "opencode said: allowed: rm -rf build")
-	for _, raw := range app.Log()[mark:] {
-		var carrier struct{ Session *protocol.Session }
-		if json.Unmarshal(raw, &carrier) == nil && carrier.Session != nil && string(carrier.Session.ID) == unattended && carrier.Session.State == protocol.SessionStatePendingApproval {
-			t.Fatalf("the yolo session waited on an approval: %+v", carrier.Session)
-		}
+	app.AwaitTerminalScreen(unattendedTerminal, "opencode said: once: rm -rf build")
+	if waitedOnApproval(app, mark, unattended) {
+		t.Errorf("the yolo session waited on an approval")
 	}
 	typeInto(app, attendedTerminal, "approve\r")
 	app.AwaitTerminalScreen(attendedTerminal, "opencode said: once: npm publish")
 
-	callOpenCodeServer(t, w, http.MethodPatch, "/api/session/"+openCodeRootOf(t, w, attended).ID, `{"permissions":`+allowEverything+`}`)
-	if r := reloadOpenCode(app, attended); !r.Success {
-		t.Fatalf("reloading the attended session: %+v", r)
-	}
-	if got := string(openCodeRootOf(t, w, attended).Permissions); got != "[]" {
-		t.Errorf("after a reload the attended session's conversation has the rules %s, want none again", got)
-	}
 	if r := reloadOpenCode(app, unattended); !r.Success {
 		t.Fatalf("reloading the yolo session: %+v", r)
 	}
-	if got := string(openCodeRootOf(t, w, unattended).Permissions); got != allowEverything {
-		t.Errorf("after a reload the yolo session's conversation has the rules %s, want %s", got, allowEverything)
+	app.AwaitTerminalScreen(unattendedTerminal, "opencode follows the server")
+	typeInto(app, unattendedTerminal, "prompt ask npm test\r")
+	app.AwaitTerminalScreen(unattendedTerminal, "opencode said: once: npm test")
+}
+
+func TestAYoloOpenCodeSessionStillObeysTheDenyRulesOfItsProject(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	shop := w.Path("shop")
+	writeOpenCodeProjectConfig(t, shop, `{"permissions":[{"action":"shell","resource":"git push*","effect":"deny"}]}`)
+	_, terminal := spawnOpenCodeTUI(w, app, shop, yolo)
+
+	typeInto(app, terminal, "prompt ask git push origin main\r")
+	app.AwaitTerminalScreen(terminal, "opencode said: denied: git push origin main")
+	typeInto(app, terminal, "prompt child ask git push --force\r")
+	app.AwaitTerminalScreen(terminal, "opencode said: denied: git push --force")
+}
+
+func TestAnOpenCodeRequestItsPolicyRequiresAPersonForHoldsEvenAYoloSession(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	shop := w.Path("shop")
+	writeOpenCodeProjectConfig(t, shop, `{"policies":[{"action":"experimental.tool.auto","resource":"shell:terraform*","effect":"deny"}]}`)
+	session, terminal := spawnOpenCodeTUI(w, app, shop, yolo)
+
+	mark := len(app.Log())
+	typeInto(app, terminal, "prompt ask terraform apply\r")
+	app.AwaitTerminalScreen(terminal, "opencode asks terraform apply")
+	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+	typeInto(app, terminal, "approve\r")
+	app.AwaitTerminalScreen(terminal, "opencode said: once: terraform apply")
+}
+
+func TestAYoloOpenCodeSessionsRequestRaisedWhileAttnWasAwayIsApprovedOnItsReturn(t *testing.T) {
+	t.Setenv("ATTN_PTY_HOST_BINARY", testworld.SharedHostBinary(t))
+	w := newWorld(t, fakeagent.OpenCode)
+	t.Cleanup(func() { ptyhost.ReapDataDir(w.Dir) })
+	app := w.App()
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	session, terminal := spawnOpenCodeTUI(w, app, w.Path("shop"), yolo)
+	typeInto(app, terminal, "prompt hold\r")
+	app.AwaitTerminalScreen(terminal, "opencode turn 1 started")
+	callOpenCodeServer(t, w, http.MethodPost, "/api/session/"+openCodeRootOf(t, w, session).ID+"/prompt", `{"id":"msg_queued","text":"child ask rm -rf build","resume":true}`)
+
+	database, _ := onlyOpenCodeDBAt(t, w)
+	w.stop()
+	asked := fakeagent.OpenCodeAsking(t, database)
+	callOpenCodeServer(t, w, http.MethodPost, "/api/fake/release", `{}`)
+	select {
+	case <-asked:
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatalf("the subagent raised no request within %s", fakeagent.HangGuard)
 	}
+	w.start()
+
+	app = w.App()
+	app.AwaitTerminalScreen(app.Terminal(session), "opencode said: once: rm -rf build")
 }
 
 func openCodeModelCall(t *testing.T, w *world, token *protocol.PairedSenderToken, limit time.Duration, edit func(*protocol.SenderModelCallMessage)) *protocol.SenderModelCallResult {
@@ -249,7 +313,7 @@ func TestAnAttendedSessionThatPicksUpAYoloConversationMakesItsExistingSubagentsA
 	unattendedTerminal := app.Terminal(unattended)
 	app.AwaitTerminalScreen(unattendedTerminal, "opencode follows the server")
 	typeInto(app, unattendedTerminal, "prompt child ask rm -rf build\r")
-	app.AwaitTerminalScreen(unattendedTerminal, "opencode said: allowed: rm -rf build")
+	app.AwaitTerminalScreen(unattendedTerminal, "opencode said: once: rm -rf build")
 	conversation := openCodeRootOf(t, w, unattended).ID
 	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(unattended)})
 	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return string(m.Session.ID) == unattended })
@@ -260,11 +324,6 @@ func TestAnAttendedSessionThatPicksUpAYoloConversationMakesItsExistingSubagentsA
 	})
 	attendedTerminal := app.Terminal(attended)
 	app.AwaitTerminalScreen(attendedTerminal, "opencode follows the server")
-	for _, s := range onlyOpenCodeDB(t, w).Sessions {
-		if string(s.Permissions) != "[]" {
-			t.Errorf("after an attended session picked up the conversation, %s (parent %q) keeps the rules %s, want none", s.ID, s.ParentID, s.Permissions)
-		}
-	}
 	mark := len(app.Log())
 	typeInto(app, attendedTerminal, "prompt again ask rm -rf build\r")
 	app.AwaitTerminalScreen(attendedTerminal, "opencode asks rm -rf build")

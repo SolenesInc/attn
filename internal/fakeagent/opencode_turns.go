@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,8 +19,8 @@ import (
 //
 //	say <text>        answers text
 //	hold              answers once the test releases it (the TUI's release), unless interrupted
-//	ask <command>     asks to run command and waits for the reply, or runs it when the conversation's rules allow it
-//	asks <a>|<b>      asks to run each command at once and waits for every reply
+//	ask <command>     runs command as the rules say: allowed, denied, or asked and then answered with the reply
+//	asks <a>|<b>      the same for several commands, asking for all that need it at once
 //	mcp <tool> [json] calls tool of the attn MCP server in the server's config, naming the conversation in _meta
 //	run <command>     runs command in a shell whose OPENCODE_SESSION_ID names the conversation
 //	child <step>      runs step in a new subagent conversation and answers what it answered
@@ -26,6 +28,9 @@ import (
 //	question          asks a question form and waits for the answer
 //	edit <path>       writes path with its write tool
 //	fail              fails as a provider refusing the key
+//
+// Rules come from the permissions and policies of opencode.json in the conversation's folder, then the conversation's
+// own permissions, and the last rule that matches decides, as OpenCode reads them. A command no rule names is asked.
 //
 // Anything else answers "ok: <text>". Each step spends 100 input and 10 output tokens and $0.01.
 const (
@@ -61,11 +66,12 @@ type openCodeRun struct {
 }
 
 type openCodeAsk struct {
-	ID        string   `json:"id"`
-	SessionID string   `json:"sessionID"`
-	Action    string   `json:"action,omitempty"`
-	Resources []string `json:"resources,omitempty"`
-	Title     string   `json:"title,omitempty"`
+	ID        string          `json:"id"`
+	SessionID string          `json:"sessionID"`
+	Action    string          `json:"action,omitempty"`
+	Resources []string        `json:"resources,omitempty"`
+	Metadata  map[string]bool `json:"metadata,omitempty"`
+	Title     string          `json:"title,omitempty"`
 	form      bool
 	answered  chan string
 }
@@ -86,6 +92,7 @@ func (l *openCodeLive) id(prefix string) string {
 }
 
 func (s *openCodeServer) publish(kind string, data any) {
+	_ = s.save()
 	frame, _ := json.Marshal(map[string]any{"type": kind, "data": data})
 	for sub := range s.live.subscribers {
 		select {
@@ -217,22 +224,31 @@ func (s *openCodeServer) step(id string, run *openCodeRun, text string) (string,
 		}
 		reply = "held"
 	case "ask", "asks":
-		if s.allowed(id, "shell") {
-			reply = "allowed: " + arg
-			break
-		}
+		var settled []string
 		var asks []*openCodeAsk
 		for _, command := range strings.Split(arg, "|") {
-			asks = append(asks, &openCodeAsk{ID: s.live.id("per"), SessionID: id, Action: "shell", Resources: []string{strings.TrimSpace(command)}})
+			command = strings.TrimSpace(command)
+			switch effect, required := s.permission(id, "shell", command); effect {
+			case "allow":
+				settled = append(settled, "allowed")
+			case "deny":
+				settled = append(settled, "denied")
+			default:
+				ask := &openCodeAsk{ID: s.live.id("per"), SessionID: id, Action: "shell", Resources: []string{command}}
+				if required {
+					ask.Metadata = map[string]bool{"required": true}
+				}
+				asks = append(asks, ask)
+			}
 		}
 		answers, ok := s.askAll(run, asks)
 		if !ok {
 			return s.interrupted(id)
 		}
-		reply = strings.Join(answers, ", ") + ": " + arg
+		reply = strings.Join(append(settled, answers...), ", ") + ": " + arg
 	case "child":
 		child := s.live.id("ses")
-		s.db.Sessions[child] = &OpenCodeSession{ID: child, ParentID: id, Model: s.db.Sessions[id].Model, Permissions: s.db.Sessions[id].Permissions, Metadata: map[string]string{}}
+		s.db.Sessions[child] = &OpenCodeSession{ID: child, ParentID: id, Location: s.db.Sessions[id].Location, Model: s.db.Sessions[id].Model, Permissions: s.db.Sessions[id].Permissions, Metadata: map[string]string{}}
 		s.publish("session.created", map[string]string{"sessionID": child, "parentID": id})
 		s.publish("session.execution.started", map[string]string{"sessionID": child})
 		outcome, failure := s.step(child, run, arg)
@@ -292,22 +308,40 @@ func (s *openCodeServer) step(id string, run *openCodeRun, text string) (string,
 	}
 	s.spend(id)
 	assistant := s.live.id("msg")
-	s.publish("session.text.ended", map[string]any{"sessionID": id, "assistantMessageID": assistant, "ordinal": 0, "text": reply})
 	s.db.Sessions[id].Messages = append(s.db.Sessions[id].Messages, OpenCodeMessage{ID: assistant, Type: "assistant", Text: reply, Created: s.live.now()})
+	s.publish("session.text.ended", map[string]any{"sessionID": id, "assistantMessageID": assistant, "ordinal": 0, "text": reply})
 	return "succeeded", nil
 }
 
-// allowed says whether conversation id's own permission rules allow action on every resource without asking: the last
-// rule whose action matches, as OpenCode reads them.
-func (s *openCodeServer) allowed(id, action string) bool {
-	var rules []struct{ Action, Resource, Effect string }
-	_ = json.Unmarshal(s.db.Sessions[id].Permissions, &rules)
-	for _, rule := range slices.Backward(rules) {
-		if rule.Action == "*" || rule.Action == action {
-			return rule.Resource == "*" && rule.Effect == "allow"
+type openCodeRule struct{ Action, Resource, Effect string }
+
+func (r openCodeRule) matches(action, resource string) bool {
+	pattern := "^" + strings.ReplaceAll(regexp.QuoteMeta(r.Resource), `\*`, ".*") + "$"
+	return (r.Action == "*" || r.Action == action) && regexp.MustCompile(pattern).MatchString(resource)
+}
+
+// permission is what OpenCode does when conversation id wants action on resource, and whether its policy requires a
+// person to answer the request.
+func (s *openCodeServer) permission(id, action, resource string) (effect string, required bool) {
+	var config struct{ Permissions, Policies []openCodeRule }
+	if data, err := os.ReadFile(filepath.Join(s.db.Sessions[id].Location.Directory, "opencode.json")); err == nil {
+		_ = json.Unmarshal(data, &config)
+	}
+	var session []openCodeRule
+	_ = json.Unmarshal(s.db.Sessions[id].Permissions, &session)
+	effect = "ask"
+	for _, rule := range append(config.Permissions, session...) {
+		if rule.matches(action, resource) {
+			effect = rule.Effect
 		}
 	}
-	return false
+	for _, policy := range config.Policies {
+		if effect != "deny" && policy.Action == "experimental.tool.auto" && policy.Effect == "deny" &&
+			(openCodeRule{Action: "*", Resource: policy.Resource}).matches(action, action+":"+resource) {
+			return "ask", true
+		}
+	}
+	return effect, false
 }
 
 func (s *openCodeServer) unlocked(do func() string) string {
@@ -388,6 +422,7 @@ func (s *openCodeServer) askAll(run *openCodeRun, asks []*openCodeAsk) ([]string
 			s.publish("form.created", map[string]any{"form": a})
 		} else {
 			s.publish("permission.asked", a)
+			s.signal(openCodeAskingPipe)
 		}
 	}
 	s.mu.Unlock()
@@ -456,7 +491,7 @@ func (s *openCodeServer) serveTurns(w http.ResponseWriter, req *http.Request, pa
 		writeData(w, list)
 	case req.Method == http.MethodPost && len(parts) == 5 && (parts[2] == "permission" || parts[2] == "form") && parts[4] == "reply":
 		for _, a := range s.live.asks {
-			if a.ID == parts[3] {
+			if a.ID == parts[3] && a.SessionID == parts[1] {
 				var in struct {
 					Decision string         `json:"decision"`
 					Answer   map[string]any `json:"answer"`

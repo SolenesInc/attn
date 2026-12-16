@@ -457,7 +457,7 @@ fn launch(state: &State, f: &Form, t: &Tokens) -> Vec<Block> {
     let mut hint = if unreviewed {
         let name = crate::harness::catalog::name(&state.facts.harnesses, &f.agent);
         format!(
-            "{name} runs this automation with no approval prompts: {name} has no reviewer, so every tool call runs without one."
+            "{name} runs this automation with no approval prompts: {name} has no reviewer, so what it would ask about is approved without review. Calls its rules deny stay denied."
         )
     } else {
         "Automation sessions always run unattended with the agent's automatic approval mode."

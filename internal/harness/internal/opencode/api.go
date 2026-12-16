@@ -88,10 +88,9 @@ type sessionInfo struct {
 	Fork     *struct {
 		SessionID string `json:"sessionID"`
 	} `json:"fork,omitempty"`
-	Model       *modelRef `json:"model,omitempty"`
-	Location    location  `json:"location"`
-	Permissions []rule    `json:"permissions,omitempty"`
-	Metadata    struct {
+	Model    *modelRef `json:"model,omitempty"`
+	Location location  `json:"location"`
+	Metadata struct {
 		Attn string `json:"attn,omitempty"`
 	} `json:"metadata"`
 	Cost   float64 `json:"cost"`
@@ -113,7 +112,7 @@ type createSession struct {
 	Location    location          `json:"location"`
 	Model       *modelRef         `json:"model,omitempty"`
 	Metadata    map[string]string `json:"metadata"`
-	Permissions []rule            `json:"permissions"`
+	Permissions []rule            `json:"permissions,omitempty"`
 }
 
 type rule struct {
@@ -134,10 +133,6 @@ func (e endpoint) createSession(ctx context.Context, req createSession) (session
 	var out struct{ Data sessionInfo }
 	err := e.call(ctx, http.MethodPost, "/api/session", nil, req, &out)
 	return out.Data, err
-}
-
-func (e endpoint) setPermissions(ctx context.Context, session string, rules []rule) error {
-	return e.call(ctx, http.MethodPatch, sessionPath(session), nil, map[string][]rule{"permissions": rules}, nil)
 }
 
 func (e endpoint) archive(ctx context.Context, session string) error {
@@ -218,6 +213,9 @@ type permission struct {
 	SessionID string   `json:"sessionID"`
 	Action    string   `json:"action"`
 	Resources []string `json:"resources"`
+	Metadata  struct {
+		Required bool `json:"required"`
+	} `json:"metadata"`
 }
 
 func (p permission) detail() string {
@@ -231,6 +229,10 @@ func (e endpoint) permissions(ctx context.Context, session string) ([]permission
 	var out struct{ Data []permission }
 	err := e.call(ctx, http.MethodGet, sessionPath(session, "permission"), nil, nil, &out)
 	return out.Data, err
+}
+
+func (e endpoint) allowOnce(ctx context.Context, p permission) error {
+	return e.call(ctx, http.MethodPost, sessionPath(p.SessionID, "permission", url.PathEscape(p.ID), "reply"), nil, map[string]string{"decision": "once"}, nil)
 }
 
 type form struct {
