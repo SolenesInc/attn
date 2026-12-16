@@ -1,0 +1,1 @@
+Each crew member, the Chief included, can now carry its own icon: an emoji, one of the built-in role icons, or an SVG drawing (`attn crew set <member> --icon 🦉`, `--icon-svg ./hat.svg`, or Manage crew's Icon row). It shows in the Mac sidebar and Manage crew and on the phone's Queue rows; attn keeps only what draws in an SVG and sends phones a 48 px PNG of it.
