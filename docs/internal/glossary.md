@@ -561,5 +561,7 @@ Temporary debt. Read the old name as the new term. Never write the old name.
 - Prompts still say hold and held for a claimed seed
   (internal/prompts/content/crew/garden-*.md,
   internal/prompts/content/crew/v2/garden*.md,
-  internal/prompts/content/session/plot-blocked.md). Say claim and tender.
+  internal/prompts/content/session/plot-blocked.md,
+  internal/prompts/content/skills/attn/references/delegation.md). Say claim and
+  tender.
 - The Ledger button and action say Reopen. Rename them to Resume.

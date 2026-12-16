@@ -26,15 +26,16 @@ function readBase() {
       oldest: args.length === 6 ? Number(args[4]) : null,
     };
   }
-  const label = `origin/main:${snapshot}`;
+  const baseRef = process.env.HOME_GATEWAY_COMPAT_BASE || 'origin/main';
+  const label = `${baseRef}:${snapshot}`;
   try {
-    git('rev-parse', '--verify', '--quiet', 'origin/main^{commit}');
+    git('rev-parse', '--verify', '--quiet', `${baseRef}^{commit}`);
   } catch {
-    console.error('check-home-gateway-compat: origin/main is missing; run git fetch origin main');
+    console.error(`check-home-gateway-compat: ${baseRef} is missing; run git fetch origin main or set HOME_GATEWAY_COMPAT_BASE`);
     process.exit(2);
   }
   try {
-    const v = versionsFromGo(git('show', `origin/main:${goVersionFile}`));
+    const v = versionsFromGo(git('show', `${baseRef}:${goVersionFile}`));
     return { label, text: git('show', label), api: v.api, oldest: v.oldest };
   } catch {
     return { label, text: null };

@@ -381,6 +381,22 @@ describe('WebGlTerminalRenderer dirty rows', () => {
     expect(afterRelease!.retainedStagingBytes).toBeGreaterThan(0)
   })
 
+  it('repaints a clean terminal after restoring a released drawing buffer', () => {
+    const { renderer } = makeRenderer()
+    const { terminal, state } = makeControllableTerminal(80, 24)
+    renderer.resize(80, 24)
+    expect(renderer.render(terminal, true)).not.toBeNull()
+
+    renderer.releaseDrawingBuffer()
+    expect(renderer.surface().bufferReleased).toBe(true)
+
+    state.dirty = 0
+    state.rows = new Set()
+    const painted = renderer.render(terminal)
+    expect(renderer.surface().bufferReleased).toBe(false)
+    expect(painted).toMatchObject({ fullPaint: true, paintedRows: 24 })
+  })
+
   it('flags chromatic rasters as color glyphs and neutral ones as tinted', () => {
     const { renderer, atlasContext } = makeRenderer()
 

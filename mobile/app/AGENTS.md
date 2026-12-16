@@ -123,8 +123,8 @@ uploads for team `VMGP8G85TK`.
 
 ## App Distribution
 
-`scripts/app-distribution.sh --help` distributes Android builds to Firebase
-project `attn-f9e46` group `phones`.
+`scripts/app-distribution.sh` distributes Android builds to Firebase project
+`attn-f9e46` group `phones` (pass `--help` for required env vars).
 
 - **Secrets:** `app-distribution` GitHub Environment maps `GOOGLE_SERVICES_JSON`
   (`firebase/attn-google-services-json`), `ANDROID_UPLOAD_KEYSTORE`

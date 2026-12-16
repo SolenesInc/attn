@@ -231,6 +231,8 @@ jobs:
         run: make check-migrations
 
       - name: Regenerate and diff
+        env:
+          HOME_GATEWAY_COMPAT_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: make check-types check-schema check-home-gateway-compat
 
   go-lint:

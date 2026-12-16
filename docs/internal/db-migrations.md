@@ -7,6 +7,10 @@ logic SQL cannot express. Verify with `make check-migrations` and
 
 ## Rules
 
+- **Merged migrations are immutable:** never edit, rename, or revert a merged
+  migration, and never change the frozen legacy ladder or its reachable helpers
+  and types (`make check-migrations` checks both `attn.db` and `chatlog.db`
+  migrations against `origin/main`).
 - **System SQLite compatibility:** write SQL that the system SQLite on every
   supported platform can read (it may be older than the SQLite bundled with the
   Go driver; packaged-app checks exercise system SQLite).

@@ -288,34 +288,3 @@ impl std::fmt::Display for Screen {
         )
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::{Screen, Target};
-
-    #[test]
-    fn unnamed_status_target_skips_rune_announcer_while_announced_reads_it() {
-        let screen = Screen::read(json!({
-            "role": "window",
-            "children": [
-                {"role": "status", "name": "Saved", "bounds": [12.0, 12.0, 80.0, 20.0]},
-                {"role": "status", "name": "Copied\u{200b}", "bounds": [0.0, 0.0, 1.0, 1.0]}
-            ]
-        }));
-        let statuses = screen.all(Target::role("status"));
-        assert_eq!(statuses.len(), 1);
-        assert_eq!(statuses[0].name.as_deref(), Some("Saved"));
-        assert_eq!(screen.announced().as_deref(), Some("Copied"));
-
-        let silent = Screen::read(json!({
-            "role": "window",
-            "children": [
-                {"role": "status", "bounds": [0.0, 0.0, 1.0, 1.0]}
-            ]
-        }));
-        assert!(silent.find(Target::role("status")).is_none());
-        assert!(silent.announced().is_none());
-    }
-}

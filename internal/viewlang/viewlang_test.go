@@ -272,14 +272,22 @@ What ratio?
 	}
 }
 
-func TestReferenceEmbedAndMakefileMatchCatalogLanguage(t *testing.T) {
-	want := fmt.Sprintf("testdata/v%d", catalog.Language)
-	refSource := read(t, "reference.go")
-	if !strings.Contains(refSource, want+"/views/*.md") || !strings.Contains(refSource, `"`+want+`"`) {
-		t.Errorf("reference.go does not embed %s for catalog.Language=%d", want, catalog.Language)
+func TestReferenceMatchesCatalogLanguageFixtures(t *testing.T) {
+	dir := filepath.Join("testdata", fmt.Sprintf("v%d", catalog.Language))
+	want, err := catalog.NewReference(os.DirFS(dir))
+	if err != nil {
+		t.Fatalf("build reference from %s: %v", dir, err)
 	}
-	makefile := read(t, filepath.Join("..", "..", "Makefile"))
-	if !strings.Contains(makefile, "cmd/viewgen internal/viewlang/"+want+" ") {
-		t.Errorf("Makefile generate-types does not point cmd/viewgen at internal/viewlang/%s for catalog.Language=%d", want, catalog.Language)
+	got, err := viewlang.Reference()
+	if err != nil {
+		t.Fatalf("viewlang.Reference(): %v", err)
+	}
+	if got.Text() != want.Text() {
+		t.Errorf("viewlang.Reference() does not match %s for catalog.Language=%d", dir, catalog.Language)
+	}
+	generated := read(t, "reference.md")
+	_, body, ok := strings.Cut(generated, "\n\n")
+	if !ok || body != want.Text() {
+		t.Errorf("internal/viewlang/reference.md does not match %s for catalog.Language=%d; update Makefile generate-types and run make generate-types", dir, catalog.Language)
 	}
 }

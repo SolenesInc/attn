@@ -20,6 +20,16 @@ eval "$(attn instance-env --unset)"
 - Named instances disable real GitHub polling by default (`ATTN_GITHUB_POLLING=on`
   enables it) and enable UI automation automatically (`ATTN_AUTOMATION=1` enables
   it on production).
+- **Daemon environment (`daemonctl.BirthEnv`):** a started daemon inherits only
+  login basics (excluding login-session IDs like `XDG_SESSION_ID`), `DEBUG`, and
+  non-session `ATTN_*` variables (plus systemd user-manager env when launched by
+  systemd). `ATTN_DATA_DIR` moves only paths without explicit overrides;
+  inherited `ATTN_SOCKET_PATH` and `ATTN_DB_PATH` take precedence, so select a
+  named instance inside a session.
+- **Starting a daemon from inside a session:** `ATTN_SESSION_HOME` and
+  `ATTN_SESSION_BINARY` prevent another build from replacing or migrating
+  production. Never bypass them with `env -i` and no named instance: clearing
+  `ATTN_SESSION_HOME` lets a test build hit production.
 - **Cleanup:** always run `attn instance clean <name>` when done. Never delete
   an instance data directory by hand—`clean` needs the worker and PTY host
   registries inside it to stop running processes. If `clean` reports a process

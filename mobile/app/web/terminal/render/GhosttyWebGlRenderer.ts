@@ -506,6 +506,7 @@ export class WebGlTerminalRenderer {
   ): WebGlRenderSample | null {
     if (this.bufferReleased) {
       this.restoreDrawingBuffer()
+      force = true
     }
     const startedAt = performance.now()
     const dirty = terminal.update()

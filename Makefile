@@ -577,8 +577,10 @@ check-types: generate-types
 	}
 
 # Refuses a Home Gateway API change that is not an addition to the schema on origin/main.
+HOME_GATEWAY_COMPAT_BASE ?= origin/main
+
 check-home-gateway-compat:
-	scripts/check-home-gateway-compat
+	HOME_GATEWAY_COMPAT_BASE="$(HOME_GATEWAY_COMPAT_BASE)" scripts/check-home-gateway-compat
 
 .PHONY: check-cloud-relay-privacy
 check-cloud-relay-privacy:

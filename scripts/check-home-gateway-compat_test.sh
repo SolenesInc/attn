@@ -70,4 +70,7 @@ grep -qF -- "HOME_GATEWAY_OLDEST_API_VERSION stayed at 5" "$work/err.txt" || fai
 "$check" "$base" "$work/raised-version.json" 9 10 5 10 >"$work/out.txt" 2>"$work/err.txt" || fail "raised-oldest: refused: $(cat "$work/err.txt")"
 grep -qF -- "HOME_GATEWAY_API_VERSION rose from 9 to 10" "$work/out.txt" || fail "raised-oldest: missing message: $(cat "$work/out.txt")"
 
+HOME_GATEWAY_COMPAT_BASE=HEAD "$check" >"$work/out.txt" 2>"$work/err.txt" || fail "custom-base: refused: $(cat "$work/err.txt")"
+grep -qF -- "HEAD:internal/protocol/homegateway/schema.json" "$work/out.txt" || fail "custom-base: did not use HOME_GATEWAY_COMPAT_BASE: $(cat "$work/out.txt")"
+
 echo "check-home-gateway-compat: all cases passed"

@@ -72,9 +72,10 @@ on the same file it waits forever. Mind the other
 
 1. Note the start time on your stake. The sync's "hours to landing" runs from
    here to the landing, across weekly runs.
-2. Run `scripts/rune-upstream digest >digest.txt` (stops early if empty) and
+2. Run `scripts/rune-upstream digest >digest.txt`. When it lists no commits,
+   note that on your stake and stop. Otherwise run
    `scripts/rune-upstream scorecard >scorecard.txt` (`scripts/rune-upstream
-   --help` describes both). Attach both files to your stake with
+   --help` describes both) and attach both files to your stake with
    `attn seed attach <stake> --path <file> --move`.
 3. Make a Rune worktree on a new branch from the fork's `main`, named for
    today, and merge upstream's `dev` into it:
