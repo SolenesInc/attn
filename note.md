@@ -1,0 +1,1 @@
+⌘-clicking a file link in a terminal now opens it when the program printed a hyperlink without a scheme, as Xirp does for a model's `[plan](docs/plan.md)`, and markdown opens in the reader. Agents' launch instructions now list the path forms attn's terminal opens.
