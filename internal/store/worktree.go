@@ -1,6 +1,8 @@
 package store
 
 import (
+	"database/sql"
+	"encoding/json"
 	"log"
 	"time"
 
@@ -64,6 +66,31 @@ type Worktree struct {
 	SweepStatus WorktreeSweepStatus `json:"sweep_status,omitempty"`
 	SweepReason string              `json:"sweep_reason,omitempty"`
 	SweepAt     string              `json:"sweep_at,omitempty"`
+
+	Setup WorktreeSetup `json:"-"`
+}
+
+// WorktreeSetup names the plugins that set a worktree up when attn made it. Known is false for a
+// worktree attn only observed, or made before it recorded this.
+type WorktreeSetup struct {
+	Known   bool
+	Plugins []string
+}
+
+func (s WorktreeSetup) column() any {
+	if !s.Known {
+		return nil
+	}
+	plugins, _ := json.Marshal(append([]string{}, s.Plugins...))
+	return string(plugins)
+}
+
+func scanWorktreeSetup(column sql.NullString) (WorktreeSetup, error) {
+	if !column.Valid {
+		return WorktreeSetup{}, nil
+	}
+	setup := WorktreeSetup{Known: true}
+	return setup, json.Unmarshal([]byte(column.String), &setup.Plugins)
 }
 
 func (w *Worktree) Pinned() bool { return w != nil && w.PinnedAt != "" }
@@ -84,7 +111,7 @@ type WorktreeObservation struct {
 
 const worktreeColumns = `path, branch, main_repo, created_at, origin, pinned_at,
 	observed_at, head_sha, detached, dirty, dirty_files, stashes, unpushed, merged_signal,
-	prunable, last_activity_at, sweep_status, sweep_reason, sweep_at, refresh_error`
+	prunable, last_activity_at, sweep_status, sweep_reason, sweep_at, refresh_error, setup_plugins`
 
 func (s *Store) AddWorktree(wt *Worktree, facts ...BusEvent) bool {
 	s.mu.Lock()
@@ -101,13 +128,14 @@ func (s *Store) AddWorktree(wt *Worktree, facts ...BusEvent) bool {
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec(`
-		INSERT INTO worktrees (path, branch, main_repo, created_at, origin, pinned_at)
-		VALUES (?, ?, ?, ?, ?, CASE WHEN ? = ? THEN COALESCE((SELECT pinned_at FROM forgotten_worktree_pins WHERE path = ?), '') ELSE '' END)
+		INSERT INTO worktrees (path, branch, main_repo, created_at, origin, pinned_at, setup_plugins)
+		VALUES (?, ?, ?, ?, ?, CASE WHEN ? = ? THEN COALESCE((SELECT pinned_at FROM forgotten_worktree_pins WHERE path = ?), '') ELSE '' END, ?)
 		ON CONFLICT(path) DO UPDATE SET
 			branch = excluded.branch,
-			main_repo = excluded.main_repo`,
+			main_repo = excluded.main_repo,
+			setup_plugins = COALESCE(excluded.setup_plugins, worktrees.setup_plugins)`,
 		wt.Path, wt.Branch, wt.MainRepo, wt.CreatedAt.Format(time.RFC3339), string(wt.Origin),
-		string(wt.Origin), string(WorktreeOriginGit), wt.Path,
+		string(wt.Origin), string(WorktreeOriginGit), wt.Path, wt.Setup.column(),
 	); err != nil {
 		log.Printf("[store] add worktree %s: %v", wt.Path, err)
 		return false
@@ -286,13 +314,17 @@ func (s *Store) queryWorktrees(query string, args ...interface{}) []*Worktree {
 func scanWorktree(row rowScanner) (*Worktree, error) {
 	var wt Worktree
 	var createdAt, origin, mergedSignal, sweepStatus string
+	var setup sql.NullString
 	err := row.Scan(
 		&wt.Path, &wt.Branch, &wt.MainRepo, &createdAt, &origin, &wt.PinnedAt,
 		&wt.ObservedAt, &wt.HeadSHA, &wt.Detached, &wt.Dirty, &wt.DirtyFiles, &wt.Stashes,
 		&wt.Unpushed, &mergedSignal, &wt.Prunable, &wt.LastActivityAt,
-		&sweepStatus, &wt.SweepReason, &wt.SweepAt, &wt.RefreshError,
+		&sweepStatus, &wt.SweepReason, &wt.SweepAt, &wt.RefreshError, &setup,
 	)
 	if err != nil {
+		return nil, err
+	}
+	if wt.Setup, err = scanWorktreeSetup(setup); err != nil {
 		return nil, err
 	}
 	wt.CreatedAt, _ = time.Parse(time.RFC3339, createdAt)

@@ -7,6 +7,8 @@ It demonstrates:
 - the SDK-backed daemon handshake
 - typed surface registration through `client.handle(...)`
 - a `worktree.after_create` lifecycle hook
+- `worktree.capture` and `worktree.restore`, so attn can remove an idle
+  worktree and install its dependencies again when the worktree comes back
 
 The example keeps the behavior genuinely useful:
 
@@ -16,6 +18,9 @@ The example keeps the behavior genuinely useful:
 - otherwise run `yarn install` when `yarn.lock` is present
 - otherwise run `npm install` when `package-lock.json` is present
 - surface package-manager failures back to attn through the hook RPC call
+- on `worktree.capture`, name `node_modules` as rebuildable when a lockfile is
+  present
+- on `worktree.restore`, run the same install again
 
 This example consumes `@victorarias/attn-plugin` through a `file:` dependency
 back into this repository, so it runs from a checkout. To install it with

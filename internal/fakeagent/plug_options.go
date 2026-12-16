@@ -20,6 +20,7 @@ const (
 	plugWorktreeCalls   = "worktree-hook-calls"
 	plugWorktreeFailure = "worktree-hook-failure-"
 	plugWorktreeMaker   = "worktree-provider"
+	plugWorktreeSetup   = "worktree-setup"
 	PlugHelloPause      = "plug-hello"
 )
 
@@ -85,6 +86,15 @@ func (k *Kit) ProvideWorktreesWithPlug() {
 	}
 }
 
+// RestoreWorktreesWithPlug makes plug, from its next start, handle worktree.capture and
+// worktree.restore: capture saves {"by":"plug"} as its setup, and both record the call.
+func (k *Kit) RestoreWorktreesWithPlug() {
+	k.t.Helper()
+	if err := os.WriteFile(filepath.Join(k.plugDir(), plugWorktreeSetup), nil, 0o644); err != nil {
+		k.t.Fatal(err)
+	}
+}
+
 func (k *Kit) plugDir() string {
 	return filepath.Join(filepath.Dir(k.cfg.Bin), "plugins", plugPluginName)
 }
@@ -96,6 +106,9 @@ func plugWorktreeSurfaces() []string {
 	}
 	if _, err := os.Stat(filepath.Join(programDir(), plugWorktreeMaker)); err == nil {
 		surfaces = append(surfaces, "worktree.create")
+	}
+	if _, err := os.Stat(filepath.Join(programDir(), plugWorktreeSetup)); err == nil {
+		surfaces = append(surfaces, "worktree.capture", "worktree.restore")
 	}
 	return surfaces
 }

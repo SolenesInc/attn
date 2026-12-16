@@ -378,6 +378,10 @@ func (p *plugDriver) handleDaemon(_ *rpcPeer, method string, params json.RawMess
 		return struct{}{}, recordPlugWorktreeHook(method, params)
 	case "worktree.create":
 		return providePlugWorktree(params)
+	case "worktree.capture":
+		return map[string]any{"status": "handled", "setup": map[string]string{"by": "plug"}}, recordPlugWorktreeHook(method, params)
+	case "worktree.restore":
+		return map[string]string{"status": "handled"}, recordPlugWorktreeHook(method, params)
 	case "driver.spawn":
 		return p.launchRun(params, false)
 	case "driver.resume":

@@ -77,7 +77,7 @@ func (d *Daemon) createOwnedWorktree(ctx context.Context, repo string, owner *pr
 			return err
 		}
 		r.mainRepo, r.recovering = mainRepo, owner != nil && owner.Recovering
-		path, branch := "", r.localBranch()
+		path, branch, putBack := "", r.localBranch(), false
 		if owner != nil {
 			if path, err = d.adoptOwnedWorktree(ctx, mainRepo, branch, r.requestedPath, owner); err != nil {
 				return err
@@ -87,16 +87,20 @@ func (d *Daemon) createOwnedWorktree(ctx context.Context, repo string, owner *pr
 			if err := d.dispatchWorktreeHooks(ctx, worktreeBeforeCreateSurface, r.beforeCreate()); err != nil {
 				return err
 			}
-			if path, branch, err = d.makeWorktree(ctx, protection, r); err != nil {
+			made, err := d.makeWorktree(ctx, protection, r)
+			if err != nil {
 				return err
 			}
-			path = localMachine().canonicalize(path).path
+			path, branch, putBack = localMachine().canonicalize(made.path).path, made.branch, made.putBack
 		}
 		claimedBranch, err := d.claimWorktree(ctx, path, r.localBranch(), r.requestedPath, owner)
 		if err != nil {
 			return err
 		}
 		result.Path, result.Branch = path, claimedBranch
+		if putBack {
+			return nil
+		}
 		return d.dispatchWorktreeAfterCreateHooks(ctx, mainRepo, path, branch)
 	})
 	if err != nil {

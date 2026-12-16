@@ -2,11 +2,18 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/victorarias/attn/internal/git"
+	"github.com/victorarias/attn/internal/store"
 )
 
 const (
@@ -14,6 +21,8 @@ const (
 	worktreeCreateProviderSurface = "worktree.create"
 	worktreeAfterCreateSurface    = "worktree.after_create"
 	worktreeDeleteProviderSurface = "worktree.delete"
+	worktreeCaptureSurface        = "worktree.capture"
+	worktreeRestoreSurface        = "worktree.restore"
 
 	defaultWorktreePluginCallTimeout         = 30 * time.Second
 	defaultWorktreeCreateProviderCallTimeout = 2 * time.Minute
@@ -132,16 +141,18 @@ func (d *Daemon) awaitSurfaceHandler(ctx context.Context, plugin, surface string
 	}
 }
 
-func (d *Daemon) dispatchWorktreeCreateProvider(ctx context.Context, mainRepo, branch, startingFrom, requestedPath string, acceptsEarlierWorktree bool) (string, string, bool, error) {
+// dispatchWorktreeCreateProvider answers the worktree the first provider that handles the request
+// made, and that provider's name; no name means none handled it.
+func (d *Daemon) dispatchWorktreeCreateProvider(ctx context.Context, mainRepo, branch, startingFrom, requestedPath string, acceptsEarlierWorktree bool) (string, string, string, error) {
 	providers := d.ensurePluginRegistry().handlersForSurface(worktreeCreateProviderSurface)
 	if len(providers) == 0 {
-		return "", "", false, nil
+		return "", "", "", nil
 	}
 	preExisting := map[string]bool{}
 	if !acceptsEarlierWorktree {
 		var err error
 		if preExisting, err = d.currentWorktreePathSet(ctx, mainRepo); err != nil {
-			return "", "", false, fmt.Errorf("list worktrees before provider create: %w", err)
+			return "", "", "", fmt.Errorf("list worktrees before provider create: %w", err)
 		}
 	}
 
@@ -153,7 +164,7 @@ func (d *Daemon) dispatchWorktreeCreateProvider(ctx context.Context, mainRepo, b
 		cancel()
 		if err != nil {
 			d.logf("worktree provider plugin=%s surface=%s status=call_failed main_repo=%s branch=%s starting_from=%s requested_path=%s error=%s", provider.PluginName, worktreeCreateProviderSurface, mainRepo, branch, startingFrom, requestedPath, providerLogValue(err.Error()))
-			return "", "", false, fmt.Errorf("worktree provider %q create call failed: %w", provider.PluginName, err)
+			return "", "", "", fmt.Errorf("worktree provider %q create call failed: %w", provider.PluginName, err)
 		}
 
 		switch strings.TrimSpace(result.Status) {
@@ -162,23 +173,23 @@ func (d *Daemon) dispatchWorktreeCreateProvider(ctx context.Context, mainRepo, b
 			continue
 		case providerStatusError:
 			d.logf("worktree provider plugin=%s surface=%s status=error main_repo=%s branch=%s starting_from=%s requested_path=%s error=%s", provider.PluginName, worktreeCreateProviderSurface, mainRepo, branch, startingFrom, requestedPath, providerLogValue(result.Error))
-			return "", "", false, providerOperationError(provider.PluginName, worktreeCreateProviderSurface, result.Error)
+			return "", "", "", providerOperationError(provider.PluginName, worktreeCreateProviderSurface, result.Error)
 		case providerStatusHandled:
 			path, createdBranch, err := d.validateCreatedProviderWorktree(ctx, mainRepo, result, preExisting)
 			if err != nil {
 				d.logf("worktree provider plugin=%s surface=%s status=invalid_result main_repo=%s branch=%s starting_from=%s requested_path=%s error=%s", provider.PluginName, worktreeCreateProviderSurface, mainRepo, branch, startingFrom, requestedPath, providerLogValue(err.Error()))
-				return "", "", false, fmt.Errorf("worktree provider %q returned invalid create result: %w", provider.PluginName, err)
+				return "", "", "", fmt.Errorf("worktree provider %q returned invalid create result: %w", provider.PluginName, err)
 			}
 			d.logf("worktree provider plugin=%s surface=%s status=handled main_repo=%s branch=%s created_branch=%s starting_from=%s requested_path=%s path=%s", provider.PluginName, worktreeCreateProviderSurface, mainRepo, branch, createdBranch, startingFrom, requestedPath, path)
-			return path, createdBranch, true, nil
+			return path, createdBranch, provider.PluginName, nil
 		default:
 			d.logf("worktree provider plugin=%s surface=%s status=unsupported main_repo=%s branch=%s starting_from=%s requested_path=%s provider_status=%s", provider.PluginName, worktreeCreateProviderSurface, mainRepo, branch, startingFrom, requestedPath, providerLogValue(result.Status))
-			return "", "", false, fmt.Errorf("worktree provider %q returned unsupported create status %q", provider.PluginName, result.Status)
+			return "", "", "", fmt.Errorf("worktree provider %q returned unsupported create status %q", provider.PluginName, result.Status)
 		}
 	}
 
 	d.logf("worktree provider surface=%s status=fallback main_repo=%s branch=%s starting_from=%s requested_path=%s", worktreeCreateProviderSurface, mainRepo, branch, startingFrom, requestedPath)
-	return "", "", false, nil
+	return "", "", "", nil
 }
 
 func (d *Daemon) dispatchWorktreeDeleteProvider(mainRepo, path, branch string, force bool) (bool, error) {
@@ -228,7 +239,7 @@ func (d *Daemon) dispatchWorktreeDeleteProvider(mainRepo, path, branch string, f
 }
 
 func defaultWorktreeSurfaceTimeout(surface string) time.Duration {
-	if surface == worktreeCreateProviderSurface {
+	if surface == worktreeCreateProviderSurface || surface == worktreeRestoreSurface {
 		return defaultWorktreeCreateProviderCallTimeout
 	}
 	return defaultWorktreePluginCallTimeout
@@ -308,6 +319,189 @@ func (d *Daemon) validateDeletedProviderWorktree(mainRepo, path string) error {
 	for _, worktree := range worktrees {
 		if localMachine().canonicalize(worktree.Path).path == expectedPath {
 			return fmt.Errorf("deleted path %q is still a worktree of %q", expectedPath, mainRepo)
+		}
+	}
+	return nil
+}
+
+type worktreeSetupParams struct {
+	MainRepo string          `json:"main_repo"`
+	Path     string          `json:"path"`
+	Branch   string          `json:"branch"`
+	Tip      string          `json:"tip"`
+	Setup    json.RawMessage `json:"setup,omitempty"`
+}
+
+type worktreeCaptureResult struct {
+	Status      string              `json:"status"`
+	Setup       json.RawMessage     `json:"setup,omitempty"`
+	Rebuildable []store.Rebuildable `json:"rebuildable,omitempty"`
+	Error       string              `json:"error,omitempty"`
+}
+
+type worktreeRestoreResult struct {
+	Status string `json:"status"`
+	Error  string `json:"error,omitempty"`
+}
+
+// setupOfNewWorktree names the plugins that set up a worktree attn makes now: the provider that made
+// it, if any, and every worktree.after_create hook, which runs on it next.
+func (d *Daemon) setupOfNewWorktree(provider string) store.WorktreeSetup {
+	setup := store.WorktreeSetup{Known: true}
+	if provider != "" {
+		setup.Plugins = append(setup.Plugins, provider)
+	}
+	for _, hook := range d.ensurePluginRegistry().handlersForSurface(worktreeAfterCreateSurface) {
+		if !slices.Contains(setup.Plugins, hook.PluginName) {
+			setup.Plugins = append(setup.Plugins, hook.PluginName)
+		}
+	}
+	return setup
+}
+
+// setupPluginsOf names the plugins whose setup a removal of wt must capture. For a worktree attn did
+// not record, that is every plugin installed that makes, sets up or deletes worktrees.
+func (d *Daemon) setupPluginsOf(wt *store.Worktree) store.WorktreeSetup {
+	if wt.Setup.Known {
+		return wt.Setup
+	}
+	setup := store.WorktreeSetup{}
+	registry := d.ensurePluginRegistry()
+	for _, surface := range []string{worktreeCreateProviderSurface, worktreeAfterCreateSurface, worktreeDeleteProviderSurface} {
+		for _, handler := range registry.handlersForSurface(surface) {
+			if !slices.Contains(setup.Plugins, handler.PluginName) {
+				setup.Plugins = append(setup.Plugins, handler.PluginName)
+			}
+		}
+	}
+	return setup
+}
+
+// captureWorktreeSetup asks each plugin that set wt up what it needs to set it up again. Capture
+// only reads. A plugin attn recorded as setting wt up must answer; one it did not record may decline.
+func (d *Daemon) captureWorktreeSetup(ctx context.Context, wt *store.Worktree, plugins store.WorktreeSetup, tip string) ([]store.PluginSetup, *removalFailure) {
+	registry := d.ensurePluginRegistry()
+	params := worktreeSetupParams{MainRepo: wt.MainRepo, Path: wt.Path, Branch: wt.Branch, Tip: tip}
+	var captured []store.PluginSetup
+	for _, plugin := range plugins.Plugins {
+		if registry.get(plugin) == nil {
+			return nil, keptCheckout(wt.Path, "plugin %s set it up and is not connected, so its setup could not be saved; try again once it is", plugin)
+		}
+		handler, ok, _ := registry.surfaceHandler(plugin, worktreeCaptureSurface)
+		if !ok {
+			return nil, keptCheckout(wt.Path, "plugin %s set it up and cannot set it up again, because it does not handle %s", plugin, worktreeCaptureSurface)
+		}
+		var result worktreeCaptureResult
+		callCtx, cancel := context.WithTimeout(ctx, handler.Timeout)
+		err := d.callPlugin(callCtx, plugin, worktreeCaptureSurface, params, &result)
+		cancel()
+		if err != nil {
+			d.logf("worktree setup plugin=%s surface=%s status=call_failed path=%s error=%s", plugin, worktreeCaptureSurface, wt.Path, providerLogValue(err.Error()))
+			return nil, keptCheckout(wt.Path, "asking plugin %s for its setup failed: %v", plugin, err)
+		}
+		d.logf("worktree setup plugin=%s surface=%s status=%s path=%s", plugin, worktreeCaptureSurface, providerLogValue(result.Status), wt.Path)
+		switch strings.TrimSpace(result.Status) {
+		case providerStatusHandled:
+			if err := checkRebuildable(wt.Path, result.Rebuildable); err != nil {
+				return nil, keptCheckout(wt.Path, "plugin %s: %v", plugin, err)
+			}
+			captured = append(captured, store.PluginSetup{Plugin: plugin, Setup: result.Setup, Rebuildable: result.Rebuildable})
+		case providerStatusDecline:
+			if plugins.Known {
+				return nil, keptCheckout(wt.Path, "plugin %s set it up and declined to save its setup", plugin)
+			}
+		case providerStatusError:
+			return nil, keptCheckout(wt.Path, "%v", providerOperationError(plugin, worktreeCaptureSurface, result.Error))
+		default:
+			return nil, keptCheckout(wt.Path, "plugin %s answered %s with unsupported status %q", plugin, worktreeCaptureSurface, result.Status)
+		}
+	}
+	return captured, nil
+}
+
+// restoreWorktreeSetup replays each plugin's setup on a checkout put back from its saved generation,
+// in the order it was captured, waiting for a plugin that has not connected yet since attn started.
+func (d *Daemon) restoreWorktreeSetup(ctx context.Context, row store.SavedCheckout) error {
+	for _, setup := range row.Setup {
+		handler, err := d.awaitSurfaceHandler(ctx, setup.Plugin, worktreeRestoreSurface)
+		if err != nil {
+			return err
+		}
+		params := worktreeSetupParams{MainRepo: row.MainRepo, Path: row.Path, Branch: row.Branch, Tip: row.Head, Setup: setup.Setup}
+		var result worktreeRestoreResult
+		callCtx, cancel := context.WithTimeout(ctx, handler.Timeout)
+		err = d.callPlugin(callCtx, setup.Plugin, worktreeRestoreSurface, params, &result)
+		cancel()
+		if err != nil {
+			d.logf("worktree setup plugin=%s surface=%s status=call_failed path=%s error=%s", setup.Plugin, worktreeRestoreSurface, row.Path, providerLogValue(err.Error()))
+			return fmt.Errorf("plugin %s could not set %s up again: %w", setup.Plugin, row.Path, err)
+		}
+		d.logf("worktree setup plugin=%s surface=%s status=%s path=%s", setup.Plugin, worktreeRestoreSurface, providerLogValue(result.Status), row.Path)
+		switch strings.TrimSpace(result.Status) {
+		case providerStatusHandled:
+		case providerStatusError:
+			return providerOperationError(setup.Plugin, worktreeRestoreSurface, result.Error)
+		default:
+			return fmt.Errorf("plugin %s answered %s for %s with %q, so its setup is not back", setup.Plugin, worktreeRestoreSurface, row.Path, result.Status)
+		}
+		for _, entry := range setup.Rebuildable {
+			made := filepath.Join(row.Path, filepath.FromSlash(entry.Path))
+			if entry.From != "" {
+				if err := git.SameBytes(made, entry.From, row.Path); err != nil {
+					return fmt.Errorf("plugin %s set %s up again, but %s: %w", setup.Plugin, row.Path, entry.Path, err)
+				}
+			} else if info, err := os.Lstat(made); err != nil || !info.IsDir() {
+				return fmt.Errorf("plugin %s set %s up again, but did not make %s again", setup.Plugin, row.Path, entry.Path)
+			}
+		}
+	}
+	return nil
+}
+
+// vouchedEntries are the ignored entries plugins said their restore makes again.
+func vouchedEntries(setups []store.PluginSetup) []git.Vouched {
+	var vouched []git.Vouched
+	for _, setup := range setups {
+		for _, entry := range setup.Rebuildable {
+			vouched = append(vouched, git.Vouched{Path: entry.Path, From: entry.From})
+		}
+	}
+	return vouched
+}
+
+// checkRebuildable accepts what a plugin said its restore makes again only for entries inside the
+// checkout reached without a link: a directory, or a file whose source outside the checkout holds
+// the same bytes now.
+func checkRebuildable(root string, entries []store.Rebuildable) error {
+	for _, entry := range entries {
+		rel := filepath.Clean(filepath.FromSlash(entry.Path))
+		if entry.Path == "" || filepath.IsAbs(rel) || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) ||
+			strings.SplitN(filepath.ToSlash(rel), "/", 2)[0] == ".git" {
+			return fmt.Errorf("rebuildable %q is not a path inside the checkout", entry.Path)
+		}
+		parts := strings.Split(rel, string(filepath.Separator))
+		at := root
+		var info fs.FileInfo
+		for i, part := range parts {
+			at = filepath.Join(at, part)
+			var err error
+			if info, err = os.Lstat(at); err != nil {
+				if errors.Is(err, fs.ErrNotExist) {
+					break
+				}
+				return err
+			}
+			if i < len(parts)-1 && info.Mode()&fs.ModeSymlink != 0 {
+				return fmt.Errorf("rebuildable %q is reached through the link %s", entry.Path, filepath.Join(parts[:i+1]...))
+			}
+		}
+		switch {
+		case entry.From != "":
+			if err := git.SameBytes(filepath.Join(root, rel), entry.From, root); err != nil {
+				return fmt.Errorf("rebuildable %q: %w", entry.Path, err)
+			}
+		case info != nil && !info.IsDir():
+			return fmt.Errorf("rebuildable %q is not a directory and names no source to copy it from", entry.Path)
 		}
 	}
 	return nil

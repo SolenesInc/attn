@@ -30,7 +30,10 @@ type launchWorktree struct {
 	BranchExisted bool   `json:"branch_existed,omitempty"`
 	// Shared is set when the existing branch asked for already had a worktree: the launch starts
 	// in it, and neither makes a worktree nor runs the worktree hooks.
-	Shared       bool     `json:"shared,omitempty"`
+	Shared bool `json:"shared,omitempty"`
+	// PutBack is set when the worktree came back from the checkout attn saved there, already set
+	// up, so the worktree.after_create hooks do not run on it.
+	PutBack      bool     `json:"put_back,omitempty"`
 	BeforeCreate []string `json:"before_create,omitempty"`
 	Providers    []string `json:"providers,omitempty"`
 	AfterCreate  []string `json:"after_create,omitempty"`
@@ -97,7 +100,7 @@ func (d *Daemon) worktreeHookStep(req *spawnRequest, plugin, surface, label stri
 	return launchStep{
 		LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindWorktreeHook, Label: label},
 		run: func(ctx context.Context) error {
-			if req.worktree.Shared {
+			if req.worktree.Shared || (req.worktree.PutBack && surface == worktreeAfterCreateSurface) {
 				return nil
 			}
 			return d.runWorktreeHook(ctx, plugin, surface, params())
@@ -265,7 +268,10 @@ func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) erro
 		if err := d.recordLaunchProgress(req); err != nil {
 			return err
 		}
-		if path, _, err = d.makeWorktree(ctx, req.protection, r); err != nil {
+		var made madeWorktree
+		made, err = d.makeWorktree(ctx, req.protection, r)
+		path, req.worktree.PutBack = made.path, made.putBack
+		if err != nil {
 			if _, statErr := os.Stat(req.worktree.Planned); os.IsNotExist(statErr) {
 				req.worktree.Planned, req.worktree.Branch, req.worktree.BranchExisted = "", "", false
 				_ = d.recordLaunchProgress(req)
@@ -274,6 +280,8 @@ func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) erro
 		}
 		if !req.worktree.BranchExisted {
 			req.worktree.BranchMadeAt = d.branchCommit(ctx, r.mainRepo, r.localBranch())
+		}
+		if !req.worktree.BranchExisted || req.worktree.PutBack {
 			if err := d.recordLaunchProgress(req); err != nil {
 				return err
 			}
@@ -302,7 +310,7 @@ func (d *Daemon) finishPlannedWorktree(ctx context.Context, req *spawnRequest, r
 	if !req.worktree.BranchExisted && req.worktree.BranchMadeAt == "" {
 		req.worktree.BranchMadeAt = d.branchCommit(ctx, r.mainRepo, branch)
 	}
-	d.registerCreatedWorktree(req.protection, r.mainRepo, path, branch)
+	d.registerCreatedWorktree(req.protection, r.mainRepo, path, branch, store.WorktreeSetup{Known: true, Plugins: req.worktree.AfterCreate})
 	return path, nil
 }
 

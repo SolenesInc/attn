@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,20 +29,47 @@ type SavedCheckout struct {
 	Ignored    []string
 	Failure    string
 	CreatedAt  time.Time
+	// Plugins are the plugins that set the checkout up, as its worktree recorded them when it was saved.
+	Plugins WorktreeSetup
+	// Setup is what each plugin's worktree.capture answered, in the order restore replays it.
+	Setup []PluginSetup
 }
 
-const savedCheckoutColumns = `generation, main_repo, path, branch, phase, ref, git_commit, head, git_dir, ignored, failure, created_at`
+// PluginSetup is one plugin's answer to worktree.capture: what it needs to set the checkout up again,
+// and the ignored entries its worktree.restore makes again.
+type PluginSetup struct {
+	Plugin      string          `json:"plugin"`
+	Setup       json.RawMessage `json:"setup,omitempty"`
+	Rebuildable []Rebuildable   `json:"rebuildable,omitempty"`
+}
+
+// Rebuildable is an ignored entry, relative to the checkout, that a plugin's restore makes again. From
+// names the file restore copies it from, and holds the same bytes the entry did when it was saved.
+type Rebuildable struct {
+	Path string `json:"path"`
+	From string `json:"from,omitempty"`
+}
+
+const savedCheckoutColumns = `generation, main_repo, path, branch, phase, ref, git_commit, head, git_dir, ignored, failure, created_at, setup_plugins, setup`
 
 var errNoDatabase = errors.New("saved checkouts need the database")
 
 func scanSavedCheckout(scan func(...any) error) (SavedCheckout, error) {
 	var saved SavedCheckout
-	var ignored, createdAt string
+	var ignored, createdAt, setup string
+	var plugins sql.NullString
 	if err := scan(&saved.Generation, &saved.MainRepo, &saved.Path, &saved.Branch, &saved.Phase, &saved.Ref,
-		&saved.Commit, &saved.Head, &saved.GitDir, &ignored, &saved.Failure, &createdAt); err != nil {
+		&saved.Commit, &saved.Head, &saved.GitDir, &ignored, &saved.Failure, &createdAt, &plugins, &setup); err != nil {
 		return SavedCheckout{}, err
 	}
 	if err := json.Unmarshal([]byte(ignored), &saved.Ignored); err != nil {
+		return SavedCheckout{}, err
+	}
+	if err := json.Unmarshal([]byte(setup), &saved.Setup); err != nil {
+		return SavedCheckout{}, err
+	}
+	var err error
+	if saved.Plugins, err = scanWorktreeSetup(plugins); err != nil {
 		return SavedCheckout{}, err
 	}
 	at, err := time.Parse(time.RFC3339Nano, createdAt)
@@ -59,8 +87,12 @@ func (s *Store) BeginSavingCheckout(saved SavedCheckout, now time.Time) error {
 		return errNoDatabase
 	}
 	at := now.UTC().Format(time.RFC3339Nano)
-	_, err := s.db.Exec(`INSERT INTO saved_checkouts (generation, main_repo, path, branch, phase, ref, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, saved.Generation, saved.MainRepo, saved.Path, saved.Branch, SavedCheckoutSaving, saved.Ref, at, at)
+	setup, err := json.Marshal(append([]PluginSetup{}, saved.Setup...))
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO saved_checkouts (generation, main_repo, path, branch, phase, ref, setup_plugins, setup, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, saved.Generation, saved.MainRepo, saved.Path, saved.Branch, SavedCheckoutSaving, saved.Ref, saved.Plugins.column(), string(setup), at, at)
 	return err
 }
 

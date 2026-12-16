@@ -93,7 +93,7 @@ func (c *Client) UnsavedFiles(ctx context.Context, path string) (Unsaved, error)
 	if err != nil {
 		return Unsaved{}, err
 	}
-	unsaved.Ignored = SortIgnored(root, splitNUL(ignored))
+	unsaved.Ignored = SortIgnored(root, splitNUL(ignored), nil)
 	return unsaved, nil
 }
 

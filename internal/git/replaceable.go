@@ -2,6 +2,7 @@ package git
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -41,15 +42,21 @@ var systemLitter = []string{".DS_Store"}
 // node_modules or a Python venv whose package manager left its state file inside and whose manifest sits beside it
 // unignored. A symlink counts only as the link, and only under an install or build directory's name with its
 // manifest beside it; its target is never read. A folder that mixes such output with anything else is listed as one
-// ignored entry under its own name, so it is kept. An empty directory holds nothing to lose.
-func SortIgnored(root string, ignored []string) IgnoredEntries {
+// ignored entry under its own name, so it is kept. An empty directory holds nothing to lose. An entry in vouched,
+// which a plugin's restore makes again, is replaceable too, as the whole entry git lists: a directory, or a file
+// whose source outside root holds the same bytes now.
+func SortIgnored(root string, ignored []string, vouched []Vouched) IgnoredEntries {
 	ignoredSet := make(map[string]bool, len(ignored))
 	for _, entry := range ignored {
 		ignoredSet[strings.TrimSuffix(entry, "/")] = true
 	}
+	vouchedSet := make(map[string]Vouched, len(vouched))
+	for _, entry := range vouched {
+		vouchedSet[path.Clean(filepath.ToSlash(entry.Path))] = entry
+	}
 	var sorted IgnoredEntries
 	for _, entry := range ignored {
-		if replaceableIgnored(root, entry, ignoredSet) {
+		if replaceableIgnored(root, entry, ignoredSet) || vouchedIgnored(root, entry, vouchedSet) {
 			sorted.Replaceable = append(sorted.Replaceable, entry)
 		} else {
 			sorted.Kept = append(sorted.Kept, entry)
@@ -112,6 +119,69 @@ func replaceableIgnored(root, entry string, ignored map[string]bool) bool {
 		}
 	}
 	return false
+}
+
+// Vouched is an ignored entry, relative to the checkout, that a plugin's restore makes again. From names the
+// file outside the checkout that restore copies it from.
+type Vouched struct {
+	Path string
+	From string
+}
+
+func vouchedIgnored(root, entry string, vouched map[string]Vouched) bool {
+	rel := strings.TrimSuffix(entry, "/")
+	claim, ok := vouched[rel]
+	if rel == "" || rel == "." || rel == ".." || strings.HasPrefix(rel, "../") || !ok {
+		return false
+	}
+	full := filepath.Join(root, filepath.FromSlash(rel))
+	info, err := os.Lstat(full)
+	switch {
+	case err != nil:
+		return false
+	case claim.From == "":
+		return info.IsDir()
+	}
+	return SameBytes(full, claim.From, root) == nil
+}
+
+// SameBytes returns nil when path and source are regular files holding the same bytes and source lies outside
+// the checkout at root.
+func SameBytes(path, source, root string) error {
+	if !filepath.IsAbs(source) {
+		return fmt.Errorf("source %s is not an absolute path", source)
+	}
+	if inside(CanonicalizePath(root), CanonicalizePath(source)) {
+		return fmt.Errorf("source %s is inside the checkout", source)
+	}
+	want, err := regularFileBytes(source)
+	if err != nil {
+		return fmt.Errorf("source %s: %w", source, err)
+	}
+	got, err := regularFileBytes(path)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(want, got) {
+		return fmt.Errorf("does not hold the same bytes as %s", source)
+	}
+	return nil
+}
+
+func inside(root, path string) bool {
+	rel, err := filepath.Rel(root, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func regularFileBytes(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	return os.ReadFile(path)
 }
 
 func isEmptyDir(dir string) bool {

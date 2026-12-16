@@ -43,6 +43,7 @@ const (
 	SavedCheckoutRemoved      = "saved-checkout-removed"
 	SavedCheckoutRestoring    = "saved-checkout-restoring"
 	SavedCheckoutRestored     = "saved-checkout-restored"
+	SavedCheckoutReleased     = "saved-checkout-released"
 	SavedCheckoutsSettled     = "saved-checkouts-settled"
 	WorktreeReturnStarting    = "worktree-return-starting"
 	WorktreeReturnFinished    = "worktree-return-finished"

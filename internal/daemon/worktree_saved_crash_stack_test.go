@@ -110,3 +110,70 @@ func TestASaveOrRestoreCutOffByACrashSettlesWhenTheDaemonStarts(t *testing.T) {
 	}
 	reopensInPlace(pausepoint.SavedCheckoutRemoved, removed)
 }
+
+func TestARestoreCutOffBeforeItsPluginSetItUpIsTakenBackOutAndReplayedOnUse(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex, fakeagent.Plug))
+	s.HookWorktreesWithPlug()
+	s.RestoreWorktreesWithPlug()
+	settled := s.PassesOf(pausepoint.SavedCheckoutsSettled)
+	s.Start()
+	<-settled
+	repo := reopenRepoWithOrigin(t)
+	saved := savedNestedSession(t, s.World, s.App(), s.Client(), repo, "feat/plugged")
+	if calls := s.PlugWorktreeHookCalls(); len(calls) != 1 || calls[0].Surface != "worktree.capture" || calls[0].Path != saved.worktree {
+		t.Fatalf("plug was asked %+v by the delete, want one worktree.capture of %s", calls, saved.worktree)
+	}
+
+	s.Stop()
+	s.StartCrashingAt(pausepoint.SavedCheckoutRestored)
+	<-settled
+	cli := s.Client()
+	go func() {
+		_, _ = cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)})
+	}()
+	s.AwaitCrash()
+	s.Start()
+	<-settled
+	if _, err := os.Stat(saved.worktree); !os.IsNotExist(err) {
+		t.Errorf("the restore cut off before plug set it up left %s after the restart: %v", saved.worktree, err)
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 1 {
+		t.Fatalf("saved checkout refs after the restart = %v, want the generation still saved", refs)
+	}
+
+	if _, err := s.Client().SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)}); err != nil {
+		t.Fatalf("reopen after the restart: %v", err)
+	}
+	if resumed := s.Launched(saved.session); resumed.Cwd != saved.cwd {
+		t.Errorf("resumed in %s, want %s", resumed.Cwd, saved.cwd)
+	}
+	calls := s.PlugWorktreeHookCalls()
+	if last := calls[len(calls)-1]; last.Surface != "worktree.restore" || last.Path != saved.worktree || last.Branch != "feat/plugged" {
+		t.Errorf("plug was last asked %+v, want worktree.restore of %s on feat/plugged", last, saved.worktree)
+	}
+	if body, err := os.ReadFile(filepath.Join(saved.cwd, "app.txt")); err != nil || string(body) != "first\n" {
+		t.Errorf("web/app.txt came back as %q, %v", body, err)
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 0 {
+		t.Errorf("saved checkout refs after the reopen = %v, want none", refs)
+	}
+
+	released := savedNestedSession(t, s.World, s.App(), s.Client(), repo, "feat/released")
+	s.Stop()
+	s.StartCrashingAt(pausepoint.SavedCheckoutReleased)
+	<-settled
+	cli = s.Client()
+	go func() {
+		_, _ = cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(released.session)})
+	}()
+	s.AwaitCrash()
+	writeFile(t, filepath.Join(released.cwd, "notes.txt"), "work after the restore\n")
+	s.Start()
+	<-settled
+	if body, err := os.ReadFile(filepath.Join(released.cwd, "notes.txt")); err != nil || string(body) != "work after the restore\n" {
+		t.Errorf("a restore that finished before the crash was taken back out at startup: notes.txt is %q, %v", body, err)
+	}
+	if _, listed := pluginWorktreeListedOn(s.App(), repo, released.worktree); !listed {
+		t.Errorf("the finished restore at %s is not listed after the restart", released.worktree)
+	}
+}

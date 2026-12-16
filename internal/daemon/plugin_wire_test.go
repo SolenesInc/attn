@@ -269,7 +269,7 @@ func pluginUpdatesShowing(app *testworld.Peer, name string) int {
 func TestAPluginHelloConnectsItUntilItHangsUp(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
-		for _, name := range []string{"worktree-provider", "old-provider", "unnumbered-provider", "typo-provider", "patient-provider", "impatient-provider", "unhandled-provider"} {
+		for _, name := range []string{"worktree-provider", "old-provider", "unnumbered-provider", "typo-provider", "patient-provider", "impatient-provider", "unhandled-provider", "half-setup"} {
 			installPluginTheTestPlays(t, w, name)
 		}
 
@@ -289,6 +289,8 @@ func TestAPluginHelloConnectsItUntilItHangsUp(t *testing.T) {
 			{name: "impatient-provider", refusal: `surface_timeouts_ms for "worktree.delete" is 0ms, want more than 0 and at most 30m0s`,
 				hello: declaringSurfaceTimeouts(pluginHelloParams("impatient-provider", pluginWireAPIVersion, 1, "worktree.delete"),
 					map[string]time.Duration{"worktree.delete": 0})},
+			{name: "half-setup", refusal: "a plugin handles worktree.capture and worktree.restore together or neither",
+				hello: pluginHelloParams("half-setup", pluginWireAPIVersion, 1, "worktree.after_create", "worktree.capture")},
 			{name: "unhandled-provider", refusal: `surface_timeouts_ms names "worktree.delete", which the plugin does not handle`,
 				hello: declaringSurfaceTimeouts(pluginHelloParams("unhandled-provider", pluginWireAPIVersion, 1, "worktree.create"),
 					map[string]time.Duration{"worktree.delete": time.Minute})},

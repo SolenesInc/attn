@@ -106,17 +106,24 @@ func (d *Daemon) resolveWorktreeRepository(ctx context.Context, repo string) (st
 	return mainRepo, nil
 }
 
+// madeWorktree is a worktree makeWorktree made, or put back from the checkout attn saved there;
+// one put back is already set up, so the worktree.after_create hooks do not run on it.
+type madeWorktree struct {
+	path, branch string
+	putBack      bool
+}
+
 // makeWorktree makes the worktree through the first worktree.create provider that handles it, or
 // else git, and registers it.
-func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest) (string, string, error) {
+func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest) (madeWorktree, error) {
 	if path, branch, held, err := d.putBackSavedWorktree(ctx, protection, r); held || err != nil {
-		return path, branch, err
+		return madeWorktree{path: path, branch: branch, putBack: true}, err
 	}
-	path, branch, handled, err := d.dispatchWorktreeCreateProvider(ctx, r.mainRepo, r.localBranch(), r.from(), r.requestedPath, r.recovering)
+	path, branch, provider, err := d.dispatchWorktreeCreateProvider(ctx, r.mainRepo, r.localBranch(), r.from(), r.requestedPath, r.recovering)
 	if err != nil {
-		return "", "", err
+		return madeWorktree{}, err
 	}
-	if !handled {
+	if provider == "" {
 		path, branch = r.path(), r.localBranch()
 		err = d.gitExecution().Run(ctx, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 			if r.existing {
@@ -126,11 +133,11 @@ func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupP
 			return client.CreateWorktreeFromPoint(ctx, r.mainRepo, r.branch, path, r.startingFrom)
 		})
 		if err != nil {
-			return "", "", err
+			return madeWorktree{}, err
 		}
 	}
-	d.registerCreatedWorktree(protection, r.mainRepo, path, branch)
-	return path, branch, nil
+	d.registerCreatedWorktree(protection, r.mainRepo, path, branch, d.setupOfNewWorktree(provider))
+	return madeWorktree{path: path, branch: branch}, nil
 }
 
 // putBackSavedWorktree restores the checkout attn saved when the request names its branch at its
@@ -183,12 +190,13 @@ func (d *Daemon) checkOutWorktree(ctx context.Context, client *git.Client, r wor
 	return client.CreateWorktreeFromBranch(ctx, r.mainRepo, r.branch, path)
 }
 
-func (d *Daemon) registerCreatedWorktree(_ foregroundCleanupProtection, mainRepo, path, branch string) {
+func (d *Daemon) registerCreatedWorktree(_ foregroundCleanupProtection, mainRepo, path, branch string, setup store.WorktreeSetup) {
 	wt := &store.Worktree{
 		Path:      path,
 		Branch:    branch,
 		MainRepo:  mainRepo,
 		CreatedAt: time.Now(),
+		Setup:     setup,
 	}
 	fact := busFactJSON(FactWorktreeCreated, wt.Path, protocol.Worktree{
 		Path:      wt.Path,

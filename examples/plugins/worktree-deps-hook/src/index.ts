@@ -1,4 +1,4 @@
-import { AttnPluginClient } from "@victorarias/attn-plugin";
+import { AttnPluginClient, handled } from "@victorarias/attn-plugin";
 import { spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -9,6 +9,16 @@ const client = new AttnPluginClient({
 
 client.handle<"worktree.after_create">("worktree.after_create", async (params) => {
   await installDependenciesIfPresent(params.path);
+});
+
+client.handle<"worktree.capture">("worktree.capture", async (params) => {
+  const manager = await lockfileManager(params.path);
+  return handled({ rebuildable: manager ? [{ path: "node_modules" }] : [] });
+});
+
+client.handle<"worktree.restore">("worktree.restore", async (params) => {
+  await installDependenciesIfPresent(params.path);
+  return handled({});
 });
 
 await client.connect();
@@ -63,18 +73,25 @@ async function runAllowFailure(
   });
 }
 
-async function installDependenciesIfPresent(worktreePath: string): Promise<void> {
-  const managers = [
-    { lockfile: "pnpm-lock.yaml", command: "pnpm", args: ["install"] },
-    { lockfile: "yarn.lock", command: "yarn", args: ["install"] },
-    { lockfile: "package-lock.json", command: "npm", args: ["install"] },
-  ];
+const managers = [
+  { lockfile: "pnpm-lock.yaml", command: "pnpm", args: ["install"] },
+  { lockfile: "yarn.lock", command: "yarn", args: ["install"] },
+  { lockfile: "package-lock.json", command: "npm", args: ["install"] },
+];
+
+async function lockfileManager(worktreePath: string): Promise<(typeof managers)[number] | undefined> {
   for (const manager of managers) {
-    if (!(await pathExists(join(worktreePath, manager.lockfile)))) {
-      continue;
+    if (await pathExists(join(worktreePath, manager.lockfile))) {
+      return manager;
     }
+  }
+  return undefined;
+}
+
+async function installDependenciesIfPresent(worktreePath: string): Promise<void> {
+  const manager = await lockfileManager(worktreePath);
+  if (manager) {
     await runChecked(manager.command, manager.args, worktreePath);
-    return;
   }
 }
 

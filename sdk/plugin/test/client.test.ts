@@ -96,6 +96,45 @@ describe("AttnPluginClient", () => {
     await server.close();
   });
 
+  test("refuses to connect handling only one of worktree.capture and worktree.restore", async () => {
+    const client = new AttnPluginClient({ socketPath: "/nonexistent", name: "half", version: "0.1.0" });
+    client.handle("worktree.capture", async () => handled({}));
+
+    await expect(client.connect()).rejects.toThrow("worktree.capture and worktree.restore together");
+  });
+
+  test("declares and routes worktree.capture and worktree.restore", async () => {
+    const server = await startServer(async (socket, request) => {
+      if (request.method === "hello") {
+        socket.write(`${JSON.stringify(response(request.id, { ok: true }))}\n`);
+        socket.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "worktree.capture", params: { main_repo: "/repo", path: "/repo/.worktrees/a", branch: "a", tip: "abc" } })}\n`);
+        socket.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "worktree.restore", params: { main_repo: "/repo", path: "/repo/.worktrees/a", branch: "a", tip: "abc", setup: { lockfile: "x" } } })}\n`);
+      }
+    });
+    const client = new AttnPluginClient({ socketPath: server.socketPath, name: "deps", version: "0.1.0" });
+    const restored: unknown[] = [];
+    client.handle<"worktree.capture">("worktree.capture", async (params) =>
+      handled({ setup: { lockfile: "x" }, rebuildable: [{ path: "node_modules" }, { path: ".env", from: `${params.main_repo}/.env` }] }),
+    );
+    client.handle<"worktree.restore">("worktree.restore", async (params) => {
+      restored.push(params.setup);
+      return handled({});
+    });
+
+    await client.connect();
+    await waitFor(() => server.responses.length === 2);
+
+    expect(server.requests[0]?.params).toMatchObject({ surfaces: ["worktree.capture", "worktree.restore"] });
+    expect(server.responses).toContainEqual(
+      response(1, { status: "handled", setup: { lockfile: "x" }, rebuildable: [{ path: "node_modules" }, { path: ".env", from: "/repo/.env" }] }),
+    );
+    expect(server.responses).toContainEqual(response(2, { status: "handled" }));
+    expect(restored).toEqual([{ lockfile: "x" }]);
+
+    client.close();
+    await server.close();
+  });
+
   test("resolves daemon-provided socket path and plugin name from env", async () => {
     const server = await startServer(async (socket, request) => {
       if (request.method === "hello") {

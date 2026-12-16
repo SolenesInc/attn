@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -273,10 +274,15 @@ func validatePluginSurfaces(values []string) ([]string, error) {
 		case worktreeBeforeCreateSurface,
 			worktreeCreateProviderSurface,
 			worktreeAfterCreateSurface,
-			worktreeDeleteProviderSurface:
+			worktreeDeleteProviderSurface,
+			worktreeCaptureSurface,
+			worktreeRestoreSurface:
 		default:
 			return nil, fmt.Errorf("unsupported plugin surface %q", surface)
 		}
+	}
+	if slices.Contains(surfaces, worktreeCaptureSurface) != slices.Contains(surfaces, worktreeRestoreSurface) {
+		return nil, fmt.Errorf("a plugin handles %s and %s together or neither", worktreeCaptureSurface, worktreeRestoreSurface)
 	}
 	return surfaces, nil
 }

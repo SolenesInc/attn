@@ -59,6 +59,31 @@ export type WorktreeDeleteParams = {
 
 export type WorktreeDeleteResult = ProviderResult;
 
+export type WorktreeCaptureParams = {
+  main_repo: string;
+  path: string;
+  branch: string;
+  tip: string;
+};
+
+export type WorktreeRebuildable = {
+  path: string;
+  from?: string;
+};
+
+export type WorktreeCaptureHandled = {
+  setup?: unknown;
+  rebuildable?: WorktreeRebuildable[];
+};
+
+export type WorktreeCaptureResult = ProviderResult<WorktreeCaptureHandled>;
+
+export type WorktreeRestoreParams = WorktreeCaptureParams & {
+  setup?: unknown;
+};
+
+export type WorktreeRestoreResult = ProviderResult;
+
 export type WorktreeBeforeCreateParams = WorktreeCreateParams;
 
 export type WorktreeAfterCreateParams = {
@@ -75,13 +100,17 @@ export type PluginSurface =
   | "worktree.before_create"
   | "worktree.create"
   | "worktree.after_create"
-  | "worktree.delete";
+  | "worktree.delete"
+  | "worktree.capture"
+  | "worktree.restore";
 
 type PluginSurfaceParams = {
   "worktree.before_create": WorktreeBeforeCreateParams;
   "worktree.create": WorktreeCreateParams;
   "worktree.after_create": WorktreeAfterCreateParams;
   "worktree.delete": WorktreeDeleteParams;
+  "worktree.capture": WorktreeCaptureParams;
+  "worktree.restore": WorktreeRestoreParams;
 };
 
 type PluginSurfaceResult = {
@@ -89,6 +118,8 @@ type PluginSurfaceResult = {
   "worktree.create": WorktreeCreateResult;
   "worktree.after_create": void;
   "worktree.delete": WorktreeDeleteResult;
+  "worktree.capture": WorktreeCaptureResult;
+  "worktree.restore": WorktreeRestoreResult;
 };
 
 export type AttnPluginClientOptions = {
@@ -178,6 +209,9 @@ export class AttnPluginClient {
   async connect(): Promise<void> {
     if (this.socket) {
       return;
+    }
+    if (this.handlers.has("worktree.capture") !== this.handlers.has("worktree.restore")) {
+      throw new Error("attn plugin must handle worktree.capture and worktree.restore together");
     }
 
     this.driverReady = false;

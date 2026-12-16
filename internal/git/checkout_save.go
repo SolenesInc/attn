@@ -29,6 +29,8 @@ type SavedCheckout struct {
 	Branch  string
 	Head    string
 	Ignored []string
+	// Vouched are the ignored entries a plugin's restore makes again, so a removal may drop them too.
+	Vouched []Vouched
 }
 
 // Refusal reports why a checkout or a saved generation was left as it was.
@@ -165,7 +167,7 @@ func (c *Client) RemoveSavedCheckout(ctx context.Context, saved SavedCheckout) e
 	if err != nil {
 		return err
 	}
-	live, err := c.matchingCheckout(ctx, saved.Path, gen, true)
+	live, err := c.matchingCheckout(ctx, saved.Path, gen, saved.keptIgnored(saved.Path))
 	if err != nil {
 		return err
 	}
@@ -221,7 +223,7 @@ func (c *Client) disposeAside(ctx context.Context, saved SavedCheckout, aside st
 	if err != nil {
 		return err
 	}
-	live, err := c.matchingCheckout(ctx, aside, gen, true)
+	live, err := c.matchingCheckout(ctx, aside, gen, saved.keptIgnored(aside))
 	if err != nil {
 		return err
 	}
@@ -239,7 +241,7 @@ func (c *Client) disposeAside(ctx context.Context, saved SavedCheckout, aside st
 			return err
 		}
 	}
-	_, err = c.matchingCheckout(ctx, aside, gen, true)
+	_, err = c.matchingCheckout(ctx, aside, gen, saved.keptIgnored(aside))
 	return err
 }
 
@@ -253,7 +255,9 @@ func finishRemoval(saved SavedCheckout, removed string) error {
 	return os.RemoveAll(saved.GitDir)
 }
 
-func (c *Client) matchingCheckout(ctx context.Context, root string, gen generation, dropReplaceable bool) (liveCheckout, error) {
+// matchingCheckout reads the checkout at root and refuses it unless it is the generation and kept,
+// given its ignored entries, leaves none.
+func (c *Client) matchingCheckout(ctx context.Context, root string, gen generation, kept func(ignored []string) []string) (liveCheckout, error) {
 	live, err := c.readCheckout(ctx, root, gen.cwd, false)
 	if err != nil {
 		return liveCheckout{}, err
@@ -261,12 +265,8 @@ func (c *Client) matchingCheckout(ctx context.Context, root string, gen generati
 	if diff := stateDifference(gen.state, live.state); diff != "" {
 		return liveCheckout{}, refuse("the checkout changed since saving: " + diff)
 	}
-	kept := live.ignored
-	if dropReplaceable {
-		kept = SortIgnored(root, live.ignored).Kept
-	}
 	var reasons []string
-	for _, ignored := range kept {
+	for _, ignored := range kept(live.ignored) {
 		reasons = append(reasons, "ignored "+ignored+" is not disposable")
 	}
 	if len(reasons) > 0 {
@@ -343,8 +343,8 @@ func (c *Client) RestoreSavedCheckout(ctx context.Context, repoDir string, saved
 		return refuse(fmt.Sprintf("git worktree add: %s", strings.TrimSpace(string(out))))
 	}
 	if err := c.populateCheckout(ctx, saved.Path, gen); err != nil {
-		if out, undoErr := c.Combined(context.WithoutCancel(ctx), OpWorktree, repoDir, "worktree", "remove", "--force", "--", saved.Path); undoErr != nil {
-			return fmt.Errorf("restore %s: %w; taking it back out failed: %s", saved.Path, err, strings.TrimSpace(string(out)))
+		if undoErr := c.TakeBackRestore(ctx, repoDir, saved.Path); undoErr != nil {
+			return fmt.Errorf("restore %s: %w; %w", saved.Path, err, undoErr)
 		}
 		return refuse(fmt.Sprintf("writing %s failed, so it was taken back out: %v", saved.Path, err))
 	}
@@ -358,15 +358,36 @@ func (c *Client) RestoreSavedCheckout(ctx context.Context, repoDir string, saved
 	return nil
 }
 
+func (saved SavedCheckout) keptIgnored(root string) func([]string) []string {
+	return func(ignored []string) []string { return SortIgnored(root, ignored, saved.Vouched).Kept }
+}
+
+// TakeBackRestore removes, with everything in it, a checkout that a restore
+// put back at path and did not finish. Only the restore that put it back
+// calls this, while its generation still holds everything saved.
+func (c *Client) TakeBackRestore(ctx context.Context, repoDir, path string) error {
+	if out, err := c.Combined(context.WithoutCancel(ctx), OpWorktree, repoDir, "worktree", "remove", "--force", "--", path); err != nil {
+		return fmt.Errorf("taking %s back out failed: %s", path, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 // MatchesSavedCheckout returns nil when the checkout at the saved path is
-// the generation put back whole, registered at that path; otherwise a
-// Refusal that names the difference.
-func (c *Client) MatchesSavedCheckout(ctx context.Context, repoDir string, saved SavedCheckout) error {
+// the generation put back whole and registered at that path, holding no
+// ignored entries unless withIgnored; otherwise a Refusal that names the
+// difference.
+func (c *Client) MatchesSavedCheckout(ctx context.Context, repoDir string, saved SavedCheckout, withIgnored bool) error {
+	tolerated := func(ignored []string) []string {
+		if withIgnored {
+			return nil
+		}
+		return ignored
+	}
 	gen, err := c.savedGeneration(ctx, repoDir, saved)
 	if err != nil {
 		return err
 	}
-	live, err := c.matchingCheckout(ctx, saved.Path, gen, false)
+	live, err := c.matchingCheckout(ctx, saved.Path, gen, tolerated)
 	if err != nil {
 		return err
 	}

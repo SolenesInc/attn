@@ -2,7 +2,6 @@ package daemon_test
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -41,10 +40,6 @@ func pluginWorktreeListedOn(app *testworld.Peer, repo, path string) (string, boo
 		}
 	}
 	return "", false
-}
-
-func pluginWorktreeBranchExists(repo, branch string) bool {
-	return exec.Command("git", "-C", repo, "show-ref", "--verify", "--quiet", "refs/heads/"+branch).Run() == nil
 }
 
 func pluginWorktreeOrigin(t *testing.T, repo string, branches ...string) {
@@ -256,46 +251,5 @@ func TestAWorktreeProviderGetsTheTimeoutItDeclaresOrTwoMinutesToCreate(t *testin
 				}
 			})
 		})
-	}
-}
-
-func TestAnInstalledDeleteProviderKeepsEveryWorktreeAttnCannotSave(t *testing.T) {
-	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	repo := newRepo(t, "shop")
-	pluginWorktreeOrigin(t, repo)
-	provider := connectPlugin(t, w, "custom-delete-provider", "worktree.delete")
-	byHand := createWorktree(t, app, repo, "feat-by-hand")
-	idle := createWorktree(t, app, repo, "feat-idle")
-
-	result := testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: byHand},
-		protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == byHand })
-	if result.Success || result.ReasonKind != "kept" || !strings.Contains(protocol.Deref(result.Error), "provider") {
-		t.Errorf("deleting answered %+v (%s); want it kept because of the provider", result, protocol.Deref(result.Error))
-	}
-	refreshWorktrees(t, cli)
-	kept := sweepAwaitState(app, idle, func(wt protocol.Worktree) bool { return protocol.Deref(wt.SweepStatus) == "kept_unsaveable" })
-	if !strings.Contains(protocol.Deref(kept.SweepReason), "provider") {
-		t.Errorf("the idle worktree is kept for %q; want the provider named", protocol.Deref(kept.SweepReason))
-	}
-	if log, err := cli.WorktreeSweepLog(repo, 20); err != nil || len(log.Entries) != 0 {
-		t.Errorf("the sweep log = %+v, %v; want a keep left out of it", log, err)
-	}
-	select {
-	case asked := <-provider.inbox:
-		t.Errorf("the provider was asked %s %s; want it never asked", asked.Method, asked.Params)
-	default:
-	}
-	for path, branch := range map[string]string{byHand: "feat-by-hand", idle: "feat-idle"} {
-		if _, err := os.Stat(path); err != nil {
-			t.Errorf("the kept worktree %s is gone from disk: %v", path, err)
-		}
-		if _, listed := pluginWorktreeListedOn(app, repo, path); !listed {
-			t.Errorf("the kept worktree %s is no longer listed", path)
-		}
-		if !pluginWorktreeBranchExists(repo, branch) {
-			t.Errorf("the branch %s is gone", branch)
-		}
 	}
 }

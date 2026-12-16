@@ -679,13 +679,13 @@ func (d *Daemon) recreateReopenWorktreeProtected(
 	if err := d.dispatchWorktreeBeforeCreateHooks(protection.Context(), plan.repository, plan.branch, plan.startingFrom, plan.path); err != nil {
 		return "", err
 	}
-	createdPath, createdBranch, handled, err := d.dispatchWorktreeCreateProvider(
+	createdPath, createdBranch, provider, err := d.dispatchWorktreeCreateProvider(
 		protection.Context(), plan.repository, plan.branch, plan.startingFrom, plan.path, false,
 	)
 	if err != nil {
 		return "", err
 	}
-	if !handled {
+	if provider == "" {
 		createdPath = plan.path
 		mutationErr := d.gitExecution().Run(protection.Context(), gitTask{
 			Kind: gitTaskWorktreeMutation, Lane: gitInteractive,
@@ -700,7 +700,7 @@ func (d *Daemon) recreateReopenWorktreeProtected(
 			return createdPath, mutationErr
 		}
 	}
-	d.registerCreatedWorktree(protection, plan.repository, createdPath, createdBranch)
+	d.registerCreatedWorktree(protection, plan.repository, createdPath, createdBranch, d.setupOfNewWorktree(provider))
 	return createdPath, d.dispatchWorktreeAfterCreateHooks(protection.Context(), plan.repository, createdPath, createdBranch)
 }
 
