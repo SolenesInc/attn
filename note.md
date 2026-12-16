@@ -1,0 +1,1 @@
+A crew icon whose arcs have their flags joined to the next number, as SVGO and many icon sets write them (`a9 9 0 11-18 0`), now draws on the phone instead of a blank. The sanitizer spaces the flags apart for the phone's renderer and leaves an arc it cannot read whole as written.

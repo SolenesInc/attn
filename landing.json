@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "386019d4513a91513579966b8508e60bb676f572",
+  "head": "b5de8b6e949ff0676b7c1994b80d161f18e30b70",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 70.652,
+    "ranOn": "b5de8b6e949ff0676b7c1994b80d161f18e30b70"
+  },
+  "acknowledgedFlake": {
+    "test": "TestTurningOpenCodeTerminalsOffRefusesNewConversationsAndKeepsTheOnesAttnHolds",
+    "owner": "fff1798aa"
+  },
+  "fixesBugs": [
+    "1a96650"
+  ],
+  "noMediaReason": "Changes the pixels of a 48px phone icon; the wire test checks them in the PNG",
+  "recordings": []
+}
