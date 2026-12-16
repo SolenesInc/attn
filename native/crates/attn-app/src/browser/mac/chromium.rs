@@ -36,7 +36,13 @@ pub(super) fn start(
         .filter(|path| path.join("manifest.json").exists())
         .map(|path| path.to_string_lossy().into_owned())
         .collect();
-    let mut switches = vec![("use-mock-keychain".to_owned(), None)];
+    let mut switches = vec![
+        ("use-mock-keychain".to_owned(), None),
+        (
+            "disable-features".to_owned(),
+            Some("MediaRouter".to_owned()),
+        ),
+    ];
     if !extensions.is_empty() {
         switches.push(("load-extension".to_owned(), Some(extensions.join(","))));
     }
