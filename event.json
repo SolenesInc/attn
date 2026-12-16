@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: ended-run replay tests raced the terminal done report (Daemon 4)",
+  "at": "2026-12-16T22:17:44.102Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49911511474",
+  "repairs": "56c5315fb"
+}
