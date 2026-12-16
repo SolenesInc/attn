@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/headless"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 )
@@ -123,6 +124,7 @@ func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage)
 	if err := d.store.SetSettingChecked(d.storedSettingKey(msg.Key), msg.Value, busFact(FactSettingChanged, msg.Key)); err != nil {
 		return nil, err
 	}
+	pausepoint.At(pausepoint.SettingCommitted)
 	d.applySettingChange(msg.Key, msg.Value, true)
 
 	entry := d.settingEntry(spec, msg.Key, d.settingValue(spec, msg.Key, nil, ""))

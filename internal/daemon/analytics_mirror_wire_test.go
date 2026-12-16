@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/analytics"
+	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -70,6 +72,36 @@ func TestAMirroredSettingChangeNamesTheSettingAndNotItsConcreteKey(t *testing.T)
 			if strings.Contains(subject, "someone") {
 				t.Errorf("setting.changed subject %q carries the concrete key's path", subject)
 			}
+		}
+	})
+}
+
+func TestTheChangeThatTurnsAnalyticsOnIsMirroredWhenAnotherFactIsAnnouncedFirst(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		committed := w.PauseAt(pausepoint.SettingCommitted)
+		enabled := make(chan error, 1)
+		go func() {
+			_, err := cli.SetSetting(client.SettingsCaller{}, "analytics.enabled", "true")
+			enabled <- err
+		}()
+		committed.Await()
+
+		app.Send(protocol.MuteAuthorMessage{Cmd: protocol.CmdMuteAuthor, Author: "octocat"})
+		_ = busStatus(t, app)
+
+		committed.Release()
+		if err := <-enabled; err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+
+		var subjects []string
+		for _, record := range mirroredRecords(t, app, "setting.changed") {
+			subjects = append(subjects, record.Subject)
+		}
+		if !slices.Contains(subjects, "analytics.enabled") {
+			t.Errorf("setting.changed subjects %v, want the analytics.enabled change that turned the mirror on", subjects)
 		}
 	})
 }
