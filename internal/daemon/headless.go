@@ -46,6 +46,7 @@ func (c headlessCall) Run(ctx context.Context, req harness.OneShotRequest) (harn
 }
 
 func (c headlessCall) run(ctx context.Context, req harness.OneShotRequest) (harness.OneShotResult, protocol.ModelCall, error) {
+	req.Profile = c.profile
 	started := c.d.clock.Now()
 	result, err := c.oneShot.Run(ctx, req)
 	took := c.d.clock.Now().Sub(started)
@@ -67,6 +68,7 @@ func headlessOutcome(ctx context.Context, err error) protocol.ModelCallOutcome {
 }
 
 func (c headlessCall) answer(ctx context.Context, req harness.OneShotRequest) (harness.OneShotResult, error) {
+	req.Profile = c.profile
 	return c.oneShot.Run(ctx, req)
 }
 

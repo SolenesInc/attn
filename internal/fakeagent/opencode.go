@@ -613,8 +613,8 @@ const (
 	openCodeAskingPipe     = ".asking"
 )
 
-// OpenCodeGenerating returns a channel that closes once the fake OpenCode server keeping the database at path starts a
-// slow generation.
+// OpenCodeGenerating returns a channel that closes once the fake OpenCode server keeping the database at path is next
+// asked to generate.
 func OpenCodeGenerating(t testing.TB, path string) <-chan struct{} {
 	t.Helper()
 	return openCodeSignal(t, path+openCodeGeneratingPipe)
@@ -729,6 +729,7 @@ func (s *openCodeServer) generate(w http.ResponseWriter, req *http.Request, id s
 		_ = s.save()
 	}
 	_ = s.save()
+	s.signal(openCodeGeneratingPipe)
 	lines := strings.Split(strings.TrimSpace(in.Prompt), "\n")
 	last := strings.TrimSpace(lines[len(lines)-1])
 	var model struct{ ProviderID string }
@@ -738,7 +739,6 @@ func (s *openCodeServer) generate(w http.ResponseWriter, req *http.Request, id s
 	switch last {
 	case "slow":
 		s.publish("fake.generate.started", map[string]string{"sessionID": id})
-		s.signal(openCodeGeneratingPipe)
 		release := make(chan struct{})
 		s.live.held = append(s.live.held, release)
 		cancelled := s.unlocked(func() string {

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -328,6 +329,31 @@ func TestAnAttendedSessionThatPicksUpAYoloConversationMakesItsExistingSubagentsA
 	typeInto(app, attendedTerminal, "prompt again ask rm -rf build\r")
 	app.AwaitTerminalScreen(attendedTerminal, "opencode asks rm -rf build")
 	testworld.AwaitSessionSince(app, mark, attended, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+}
+
+func TestAnOpenCodeSessionsTurnIsClassifiedOnItsProfilesServer(t *testing.T) {
+	w := &world{World: prepareWorld(t, fakeagent.OpenCode)}
+	t.Setenv("ATTN_HEADLESS_TASKS", "on")
+	w.start()
+	app := w.App()
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	_, terminal := spawnOpenCodeTUI(w, app, w.Path("shop"), attendedSpawn)
+
+	database, _ := onlyOpenCodeDBAt(t, w)
+	asked := fakeagent.OpenCodeGenerating(t, database)
+	typeInto(app, terminal, "prompt say which shelf should I tidy?\r")
+	select {
+	case <-asked:
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatalf("the profile's server was asked to judge nothing within %s", fakeagent.HangGuard)
+	}
+
+	classified := func(call fakeagent.OpenCodeGenerate) bool {
+		return strings.Contains(call.Prompt, "which shelf should I tidy?")
+	}
+	if db := onlyOpenCodeDB(t, w); !slices.ContainsFunc(db.Generated, classified) {
+		t.Errorf("the profile's server was asked %+v, want it to have judged the turn", db.Generated)
+	}
 }
 
 func TestAnOpenCodeModelCallAnswersWithTheCallingProfilesSignInsAlone(t *testing.T) {

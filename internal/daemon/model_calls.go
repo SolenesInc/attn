@@ -155,6 +155,7 @@ func (d *Daemon) modelCallTarget(ctx context.Context, profile string, msg *proto
 	if model == "" {
 		model = d.resolveTierModel(ctx, profile, name, choice.tier, "", d.factsOrNone(name, harness.Terminal).Tiers[choice.tier].Model)
 	}
+	call.profile = profile
 	return modelCallTarget{harness: name, call: call, model: model}, nil
 }
 
@@ -275,7 +276,7 @@ func (d *Daemon) answerModelCall(ctx context.Context, profile string, msg *proto
 		return modelCallOutcome{refused: err}
 	}
 	resolved.Store(&target)
-	request := harness.OneShotRequest{Profile: profile, Model: target.model, System: msg.System, Input: msg.Input}
+	request := harness.OneShotRequest{Model: target.model, System: msg.System, Input: msg.Input}
 	if spare := d.modelCallSpare.take(d, target.harness); spare != nil {
 		bySpare.Store(true)
 		result, err := target.call.answerOnSpare(ctx, spare, request)

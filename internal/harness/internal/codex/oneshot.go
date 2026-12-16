@@ -49,7 +49,7 @@ func codexUserMCPServers(configPath string) ([]string, error) {
 
 func (h codexHarness) Run(ctx context.Context, req harness.OneShotRequest) (harness.OneShotResult, error) {
 	user := harness.UserEnv(h.host)
-	if socket := h.shared.runningSocket(req.Profile); socket != "" {
+	if socket := h.shared.runningSocket(req.Profile); socket != "" && sharedServerTakes(req) {
 		return runOneShotOnSharedCodex(ctx, socket, codexConfigPath(user), req)
 	}
 	executable, err := h.host.Executable(codexID, harness.Terminal, h.Facts().Executable, "")
@@ -57,6 +57,10 @@ func (h codexHarness) Run(ctx context.Context, req harness.OneShotRequest) (harn
 		return harness.OneShotResult{}, fmt.Errorf("resolve codex executable: %w", err)
 	}
 	return headless.RunOneShot(ctx, codexCLI{}, executable, user, req)
+}
+
+func sharedServerTakes(req harness.OneShotRequest) bool {
+	return req.Schema == nil && req.Bound == (harness.Bound{})
 }
 
 func (h codexHarness) Models(ctx context.Context, _ string) (harness.Models, error) {
