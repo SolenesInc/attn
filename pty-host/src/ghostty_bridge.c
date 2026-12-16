@@ -498,8 +498,7 @@ static uint8_t *attn_ghostty_format_viewport(AttnGhosttyTerminal *attn,
           attn->terminal,
           attn_viewport_point(attn->cols - 1, attn->rows - 1),
           &selection.end) != GHOSTTY_SUCCESS) return NULL;
-  return attn_format(attn, format, format == GHOSTTY_FORMATTER_FORMAT_VT,
-                     &selection, out_len);
+  return attn_format(attn, format, false, &selection, out_len);
 }
 
 static uint8_t *attn_ghostty_format(AttnGhosttyTerminal *attn,
@@ -508,8 +507,60 @@ static uint8_t *attn_ghostty_format(AttnGhosttyTerminal *attn,
   if (out_len == NULL) return NULL;
   *out_len = 0;
   if (attn == NULL) return NULL;
-  return attn_format(attn, format, format == GHOSTTY_FORMATTER_FORMAT_VT, NULL,
-                     out_len);
+  return attn_format(attn, format, false, NULL, out_len);
+}
+
+static bool attn_row_and_cell(AttnGhosttyTerminal *attn, GhosttyPointTag tag,
+                              uint16_t x, uint32_t y, GhosttyRow *row,
+                              GhosttyCell *cell) {
+  GhosttyGridRef ref;
+  memset(&ref, 0, sizeof(ref));
+  return ghostty_terminal_grid_ref(attn->terminal, attn_point(tag, x, y),
+                                   &ref) == GHOSTTY_SUCCESS &&
+         ghostty_grid_ref_row(&ref, row) == GHOSTTY_SUCCESS &&
+         ghostty_grid_ref_cell(&ref, cell) == GHOSTTY_SUCCESS;
+}
+
+static bool attn_row_has(GhosttyRow row, GhosttyRowData data) {
+  bool set = false;
+  return ghostty_row_get(row, data, &set) == GHOSTTY_SUCCESS && set;
+}
+
+static bool attn_cell_has_text(GhosttyCell cell) {
+  bool has_text = false;
+  return ghostty_cell_get(cell, GHOSTTY_CELL_DATA_HAS_TEXT, &has_text) ==
+             GHOSTTY_SUCCESS &&
+         has_text;
+}
+
+static GhosttyCellWide attn_cell_width(GhosttyCell cell) {
+  GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;
+  ghostty_cell_get(cell, GHOSTTY_CELL_DATA_WIDE, &wide);
+  return wide;
+}
+
+static bool attn_cell_is_filled(GhosttyCell cell) {
+  return attn_cell_has_text(cell) ||
+         attn_cell_width(cell) == GHOSTTY_CELL_WIDE_SPACER_TAIL;
+}
+
+bool attn_ghostty_row_wraps_into_next(AttnGhosttyTerminal *attn, bool viewport,
+                                      uint32_t y) {
+  if (attn == NULL || attn->cols == 0) return false;
+  GhosttyPointTag tag =
+      viewport ? GHOSTTY_POINT_TAG_VIEWPORT : GHOSTTY_POINT_TAG_SCREEN;
+  GhosttyRow row, next;
+  GhosttyCell last, first, before_last;
+  if (!attn_row_and_cell(attn, tag, attn->cols - 1, y, &row, &last) ||
+      !attn_row_has(row, GHOSTTY_ROW_DATA_WRAP) ||
+      !attn_row_and_cell(attn, tag, 0, y + 1, &next, &first) ||
+      !attn_row_has(next, GHOSTTY_ROW_DATA_WRAP_CONTINUATION) ||
+      !attn_cell_has_text(first)) return false;
+  if (attn_cell_width(last) != GHOSTTY_CELL_WIDE_SPACER_HEAD)
+    return attn_cell_is_filled(last);
+  return attn_cell_width(first) == GHOSTTY_CELL_WIDE_WIDE && attn->cols > 1 &&
+         attn_row_and_cell(attn, tag, attn->cols - 2, y, &row, &before_last) &&
+         attn_cell_is_filled(before_last);
 }
 
 uint8_t *attn_ghostty_vt_dump(AttnGhosttyTerminal *attn, size_t *out_len) {

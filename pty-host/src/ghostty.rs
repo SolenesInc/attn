@@ -128,6 +128,7 @@ unsafe extern "C" {
     fn attn_ghostty_program_status_free(reports: *mut RawProgramStatus, len: usize);
     fn attn_ghostty_snapshot(terminal: *mut c_void, len: *mut usize) -> *mut u8;
     fn attn_ghostty_vt_dump(terminal: *mut c_void, len: *mut usize) -> *mut u8;
+    fn attn_ghostty_row_wraps_into_next(terminal: *mut c_void, viewport: bool, row: u32) -> bool;
     fn attn_ghostty_total_rows(terminal: *mut c_void) -> usize;
     fn attn_ghostty_track_screen_point(terminal: *mut c_void, x: u16, y: u32) -> *mut c_void;
     fn attn_ghostty_text_range(
@@ -455,7 +456,27 @@ impl Terminal {
     }
 
     fn vt_dump(&self) -> Vec<u8> {
-        unsafe { take_bytes(|len| attn_ghostty_vt_dump(self.raw.as_ptr(), len)) }
+        let dump = unsafe { take_bytes(|len| attn_ghostty_vt_dump(self.raw.as_ptr(), len)) };
+        self.join_wrapped_rows(dump, false)
+    }
+
+    fn join_wrapped_rows(&self, dump: Vec<u8>, viewport: bool) -> Vec<u8> {
+        if !self.dec_mode(7) {
+            return dump;
+        }
+        let mut joined = Vec::with_capacity(dump.len());
+        let mut rest = dump.as_slice();
+        let mut row = 0;
+        while let Some(at) = rest.windows(2).position(|pair| pair == b"\r\n") {
+            joined.extend_from_slice(&rest[..at]);
+            if !unsafe { attn_ghostty_row_wraps_into_next(self.raw.as_ptr(), viewport, row) } {
+                joined.extend_from_slice(b"\r\n");
+            }
+            rest = &rest[at + 2..];
+            row += 1;
+        }
+        joined.extend_from_slice(rest);
+        joined
     }
 
     pub fn handover_vt(&self) -> Result<HandoverScreen, String> {
@@ -535,8 +556,9 @@ impl Terminal {
     }
 
     pub fn viewport_vt(&self) -> Vec<u8> {
-        let mut bytes =
+        let formatted =
             unsafe { take_bytes(|len| attn_ghostty_viewport_vt(self.raw.as_ptr(), len)) };
+        let mut bytes = self.join_wrapped_rows(formatted, true);
         let (x, y) = self.cursor_pos();
         bytes.extend(format!("\x1b[{};{}H", y + 1, x + 1).as_bytes());
         if unsafe { attn_ghostty_cursor_visible(self.raw.as_ptr()) } {
@@ -859,6 +881,37 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_replayed_viewport_keeps_its_rows_where_a_wrapped_line_was_edited() {
+        let wrapped = format!("{}\r\nthird", "a".repeat(50));
+        let wide = format!("{}漢字", "a".repeat(39));
+        for (shape, output) in [
+            ("a wide character wrapped", wide),
+            ("the row below erased", format!("{wrapped}\x1b[2;1H\x1b[2K")),
+            ("a line inserted below", format!("{wrapped}\x1b[2;1H\x1b[L")),
+            (
+                "the row below rewritten from a column",
+                format!("{wrapped}\x1b[2;1H\x1b[2K\x1b[5Cmiddle"),
+            ),
+            (
+                "the wrapped row left blank by a scroll",
+                format!("{}\x1b[Tb", "a".repeat(40)),
+            ),
+            (
+                "wrapping turned off afterwards",
+                format!("{wrapped}\x1b[?7l"),
+            ),
+        ] {
+            let source = screen(output.as_bytes());
+            let replayed = screen(&source.viewport_vt());
+            assert_eq!(
+                replayed.viewport_text(ROWS),
+                source.viewport_text(ROWS),
+                "{shape}"
+            );
+        }
+    }
+
     fn numbered(lines: usize) -> Vec<u8> {
         (0..lines)
             .flat_map(|line| format!("line {line}\r\n").into_bytes())
@@ -885,6 +938,14 @@ mod tests {
                 (0..12)
                     .flat_map(|line| format!("{line} {}\r\n", "x".repeat(60)).into_bytes())
                     .collect(),
+            ),
+            (
+                "a row erased below a wrapped line",
+                [
+                    numbered(15),
+                    format!("{}\r\nthird\x1b[A\r\x1b[2K", "a".repeat(50)).into_bytes(),
+                ]
+                .concat(),
             ),
             (
                 "styled text",

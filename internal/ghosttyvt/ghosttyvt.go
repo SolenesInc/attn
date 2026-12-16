@@ -204,7 +204,52 @@ static GhosttyResult ghosttyvt_format_viewport(
 	memset(&selection, 0, sizeof(selection));
 	if ((rc = ghostty_terminal_grid_ref(t, ghosttyvt_viewport_point(0, 0), &selection.start)) != GHOSTTY_SUCCESS) return rc;
 	if ((rc = ghostty_terminal_grid_ref(t, ghosttyvt_viewport_point(cols - 1, rows - 1), &selection.end)) != GHOSTTY_SUCCESS) return rc;
-	return ghosttyvt_format(t, emit, emit == GHOSTTY_FORMATTER_FORMAT_VT, &selection, out_ptr, out_len);
+	return ghosttyvt_format(t, emit, false, &selection, out_ptr, out_len);
+}
+
+static bool ghosttyvt_row_and_cell(GhosttyTerminal t, GhosttyPointTag tag, uint16_t x, uint32_t y,
+    GhosttyRow* row, GhosttyCell* cell) {
+	GhosttyPoint point = ghosttyvt_viewport_point(x, y);
+	GhosttyGridRef ref;
+	point.tag = tag;
+	memset(&ref, 0, sizeof(ref));
+	return ghostty_terminal_grid_ref(t, point, &ref) == GHOSTTY_SUCCESS &&
+		ghostty_grid_ref_row(&ref, row) == GHOSTTY_SUCCESS &&
+		ghostty_grid_ref_cell(&ref, cell) == GHOSTTY_SUCCESS;
+}
+
+static bool ghosttyvt_row_has(GhosttyRow row, GhosttyRowData data) {
+	bool set = false;
+	return ghostty_row_get(row, data, &set) == GHOSTTY_SUCCESS && set;
+}
+
+static bool ghosttyvt_cell_has_text(GhosttyCell cell) {
+	bool has_text = false;
+	return ghostty_cell_get(cell, GHOSTTY_CELL_DATA_HAS_TEXT, &has_text) == GHOSTTY_SUCCESS && has_text;
+}
+
+static GhosttyCellWide ghosttyvt_cell_width(GhosttyCell cell) {
+	GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;
+	ghostty_cell_get(cell, GHOSTTY_CELL_DATA_WIDE, &wide);
+	return wide;
+}
+
+static bool ghosttyvt_cell_is_filled(GhosttyCell cell) {
+	return ghosttyvt_cell_has_text(cell) || ghosttyvt_cell_width(cell) == GHOSTTY_CELL_WIDE_SPACER_TAIL;
+}
+
+static bool ghosttyvt_row_wraps_into_next(GhosttyTerminal t, GhosttyPointTag tag, uint16_t cols, uint32_t y) {
+	GhosttyRow row, next;
+	GhosttyCell last, first, before_last;
+	if (!ghosttyvt_row_and_cell(t, tag, cols - 1, y, &row, &last) ||
+		!ghosttyvt_row_has(row, GHOSTTY_ROW_DATA_WRAP) ||
+		!ghosttyvt_row_and_cell(t, tag, 0, y + 1, &next, &first) ||
+		!ghosttyvt_row_has(next, GHOSTTY_ROW_DATA_WRAP_CONTINUATION) ||
+		!ghosttyvt_cell_has_text(first)) return false;
+	if (ghosttyvt_cell_width(last) != GHOSTTY_CELL_WIDE_SPACER_HEAD) return ghosttyvt_cell_is_filled(last);
+	return ghosttyvt_cell_width(first) == GHOSTTY_CELL_WIDE_WIDE && cols > 1 &&
+		ghosttyvt_row_and_cell(t, tag, cols - 2, y, &row, &before_last) &&
+		ghosttyvt_cell_is_filled(before_last);
 }
 static GhosttyResult ghosttyvt_text_range(GhosttyTerminal t, uint16_t cols,
     uint16_t sx, uint32_t sy, uint16_t ex, uint32_t ey, bool inclusive, uint8_t** ptr, size_t* len) {
@@ -225,6 +270,7 @@ static GhosttyResult ghosttyvt_text_range(GhosttyTerminal t, uint16_t cols,
 import "C"
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -620,8 +666,7 @@ func (t *Terminal) AltScreenActive() bool {
 func (t *Terminal) format(emit C.GhosttyFormatterFormat) []byte {
 	var ptr *C.uint8_t
 	var n C.size_t
-	unwrap := C.bool(emit == C.GHOSTTY_FORMATTER_FORMAT_VT)
-	if rc := C.ghosttyvt_format(t.term, emit, unwrap, nil, &ptr, &n); rc != C.GHOSTTY_SUCCESS {
+	if rc := C.ghosttyvt_format(t.term, emit, C.bool(false), nil, &ptr, &n); rc != C.GHOSTTY_SUCCESS {
 		return nil
 	}
 	defer C.ghostty_free(nil, ptr, n)
@@ -641,7 +686,26 @@ func (t *Terminal) formatViewport(emit C.GhosttyFormatterFormat) ([]byte, bool) 
 	if n == 0 {
 		return []byte{}, true
 	}
-	return C.GoBytes(unsafe.Pointer(ptr), C.int(n)), true
+	formatted := C.GoBytes(unsafe.Pointer(ptr), C.int(n))
+	if emit == C.GHOSTTY_FORMATTER_FORMAT_VT {
+		formatted = t.joinWrappedRows(formatted)
+	}
+	return formatted, true
+}
+
+func (t *Terminal) joinWrappedRows(dump []byte) []byte {
+	if !bool(C.ghosttyvt_wraparound(t.term)) {
+		return dump
+	}
+	rows := bytes.Split(dump, []byte("\r\n"))
+	joined := append(make([]byte, 0, len(dump)), rows[0]...)
+	for y, row := range rows[1:] {
+		if !bool(C.ghosttyvt_row_wraps_into_next(t.term, C.GHOSTTY_POINT_TAG_VIEWPORT, C.uint16_t(t.cols), C.uint32_t(y))) {
+			joined = append(joined, "\r\n"...)
+		}
+		joined = append(joined, row...)
+	}
+	return joined
 }
 
 func (t *Terminal) viewportTextLocked() string {
