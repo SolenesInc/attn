@@ -59,6 +59,7 @@ you left out.
 | `attributedInput` | `attributed_input` | Needs `deliver`. `input.voice` is `"user"` or `"attn"`; `input.conversation_id` names the target. |
 | `safeDuringQuestion` | `safe_during_question` | Needs `deliver`. Promise that delivered text cannot answer a permission question. |
 | `yolo`, `initialPrompt`, `modelPin`, `effortPin`, `launchInstructions` | same, in snake case | Promise that `spawn` and `resume` honor the matching parameter. |
+| `modelEfforts` | `model_efforts` | With `effortPin`: each model has its own efforts, so attn sends no `effort` when a launch names no model, and its default `medium` only to a model whose `effort_levels` list it. |
 | `stateReporting` | `state_reporting` | The plugin reports state through `run.state`; attn stops inferring state from the terminal, so report every start and end of a turn. |
 | `pullRequestReporting` | `pull_request_reporting` | With `launchInstructions`, attn leaves out the instruction that tells the agent to report its own pull requests. |
 | `sessionClosed(params)` | | Notification that a run ended. |
