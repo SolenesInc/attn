@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessioncost"
 	"github.com/victorarias/attn/internal/statemarker"
@@ -340,13 +341,18 @@ func (m *Monitor) Agent() protocol.SessionAgent {
 	return m.agent
 }
 
-// Switched makes agent the session's harness, as a chat that switches harness does.
+// Switched makes agent the session's harness, as a chat that switches harness does, once the input being placed with
+// the harness it leaves has gone in, so the harness it takes finds that input in the chat.
 func (m *Monitor) Switched(agent protocol.SessionAgent) {
 	if m == nil {
 		return
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.input.placing {
+		pausepoint.At(pausepoint.ChatSwitchAwaitsInput)
+	}
+	m.awaitPlacementLocked()
 	m.agent = agent
 }
 
