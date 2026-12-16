@@ -18,6 +18,11 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
+const (
+	interruptibleBlock      = `sh -c 'printf "blocked-%s\n" ready; exec sleep 600'`
+	interruptibleBlockReady = "blocked-ready"
+)
+
 func TestRemoteShellRunsThroughTheHome(t *testing.T) {
 	t.Parallel()
 	remote, home := testworld.NewStack(t), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
@@ -63,11 +68,11 @@ func TestRemoteShellRunsThroughTheHome(t *testing.T) {
 	app.TypeLine(split, "printf 'split-host=%s\\n' \"$ATTN_HOST\"; pwd")
 	app.AwaitScreen(split, "split-host=outpost")
 	app.AwaitScreen(split, session.Directory)
-	got = run("run", string(opened.TerminalID), "printf 'blocked-%s\\n' ready; sleep 600")
+	got = run("run", string(opened.TerminalID), interruptibleBlock)
 	if got.Code != 0 {
 		t.Fatalf("start blocking shell command: %+v", got)
 	}
-	app.AwaitScreen(string(opened.SessionID), "blocked-ready")
+	app.AwaitScreen(string(opened.SessionID), interruptibleBlockReady)
 	got = run("wait", string(opened.TerminalID), "--until", "prompt", "--timeout", "0.01")
 	if got.Code != 124 {
 		t.Fatalf("remote wait timeout: %+v", got)
@@ -396,12 +401,12 @@ func TestRemoteWaitLetsInputFinishTheShell(t *testing.T) {
 	home.Launched(caller)
 	id := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), remote.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &host })
 	terminal := app.Terminal(id)
-	app.TypeLine(id, "printf 'blocking-command-ready\n'; sleep 600")
-	app.AwaitScreen(id, "blocking-command-ready")
+	app.TypeLine(id, interruptibleBlock)
+	app.AwaitScreen(id, interruptibleBlockReady)
 	wait := home.Launch(testworld.Invocation{Session: caller, Args: []string{"terminal", "wait", terminal, "--until", "exit", "--json"}})
 	waiting.Await()
 	got := home.Run(testworld.Invocation{Session: caller, Args: []string{"terminal", "read", terminal}})
-	if got.Code != 0 || !strings.Contains(got.Stdout, "blocking-command-ready") {
+	if got.Code != 0 || !strings.Contains(got.Stdout, interruptibleBlockReady) {
 		t.Fatalf("read blocked behind wait: %+v", got)
 	}
 	got = home.Run(testworld.Invocation{Session: caller, Args: []string{"terminal", "send", terminal, "--keys", "C-c"}})
