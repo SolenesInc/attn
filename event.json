@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: remote shell interrupt test race",
+  "at": "2026-12-16T15:30:18.988Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49809269268"
+}
