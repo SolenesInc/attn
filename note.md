@@ -1,0 +1,1 @@
+The New agent dialog now names a machine that is still listing its clones and swaps its repositories in when it answers, keeping your selection and typed text; Settings → Machines shows each machine's clone count and last scan time, marked "slow scan" when it misses the dialog's 1 s window.
