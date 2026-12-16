@@ -580,6 +580,9 @@ func (d *Daemon) crewMemberWire(member crew.Member, revision int64) protocol.Cre
 		wire.ResolvedEffort = effort
 	}
 	wire.AwarenessDirs = append([]string{}, member.AwarenessDirs...)
+	if member.Icon != "" {
+		wire.Icon = protocol.Ptr(member.Icon)
+	}
 	if d.crewBindingLive(member) {
 		wire.BindingSession = protocol.Ptr(member.BindingSession)
 		if d.crewSwitchDue(member, member.BindingSession) {

@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 22;
+const HOME_GATEWAY_API_VERSION = 23;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -131,6 +131,9 @@ model HomeGatewaySession {
   // and that member's name.
   crew_member?: string;
   crew_member_name?: string;
+  // Since api 23: the crew member's mark, one emoji or the name of a built-in
+  // icon; absent while it shows the default crew mark.
+  crew_member_icon?: string;
   // Since api 8: true on the profile's Chief.
   chief?: boolean;
   // Since api 22: absent on a session started with no role.
@@ -247,6 +250,8 @@ model HomeGatewayLaunch {
 model HomeGatewayCrewMemberBetweenSessions {
   crew_member: string;
   crew_member_name: string;
+  // Since api 23: as a session's crew_member_icon.
+  crew_member_icon?: string;
   chief?: boolean;
 }
 

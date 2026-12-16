@@ -48,6 +48,7 @@ type Member struct {
 	Model          string               `json:"model"`
 	Effort         string               `json:"effort"`
 	AwarenessDirs  []string             `json:"awareness_dirs"`
+	Icon           string               `json:"icon,omitempty"`
 	BindingSession protocol.SessionID   `json:"binding_session"`
 
 	LetterFile       string             `json:"letter_file"`

@@ -41,6 +41,7 @@ func (c *Client) CrewSetMessage(msg protocol.CrewSetMessage) (*protocol.CrewMemb
 		DesktopName:   protocol.Deref(msg.LaunchDesktopName),
 		Home:          protocol.Deref(msg.Home),
 		AwarenessDirs: msg.AwarenessDirs,
+		Icon:          msg.Icon,
 	}
 	if protocol.Deref(msg.ClearAwarenessDirs) || (msg.AwarenessDirs != nil && len(msg.AwarenessDirs) == 0) {
 		args.AwarenessDirs = []string{""}

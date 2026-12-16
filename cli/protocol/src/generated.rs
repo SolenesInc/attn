@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "860e19b5b906";
+pub const PROTOCOL_VERSION: &str = "3278b62aa37e";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4150,6 +4150,8 @@ pub struct CrewMember {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
     pub home_dir: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<SessionKind>,
@@ -4277,6 +4279,8 @@ pub struct CrewSetMessage {
     pub expected_revision: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<SessionKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

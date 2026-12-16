@@ -4777,6 +4777,9 @@ type CrewMember struct {
 	// HomeDir corresponds to the JSON schema field "home_dir".
 	HomeDir string `json:"home_dir"`
 
+	// Icon corresponds to the JSON schema field "icon".
+	Icon *string `json:"icon,omitempty,omitzero"`
+
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
@@ -4954,6 +4957,9 @@ type CrewSetMessage struct {
 
 	// Home corresponds to the JSON schema field "home".
 	Home *string `json:"home,omitempty,omitzero"`
+
+	// Icon corresponds to the JSON schema field "icon".
+	Icon *string `json:"icon,omitempty,omitzero"`
 
 	// Kind corresponds to the JSON schema field "kind".
 	Kind *SessionKind `json:"kind,omitempty,omitzero"`

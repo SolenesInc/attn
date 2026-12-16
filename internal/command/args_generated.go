@@ -601,6 +601,7 @@ type CrewSetArgs struct {
 	DesktopName   string   `json:"desktop_name,omitempty"`
 	AwarenessDirs []string `json:"awareness_dirs,omitempty"`
 	Home          string   `json:"home,omitempty"`
+	Icon          *string  `json:"icon,omitempty"`
 }
 
 type CrewRenameArgs struct {

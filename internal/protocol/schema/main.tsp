@@ -9655,6 +9655,9 @@ model CrewMember {
   resolved_effort?: string;
   // The places the member's charter is about.
   awareness_dirs: string[];
+  // The member's mark: one emoji or the name of one of the app's built-in icons.
+  // Absent while the member shows the default crew mark.
+  icon?: string;
   // The session living this member's current day. Present only while that
   // session is live — the daemon judges the binding at read, so presence IS
   // "in session" and a caller never re-derives liveness.
@@ -10036,6 +10039,9 @@ model CrewSetMessage {
   expected_revision?: safeint;
   request_id?: string;
   awareness_dirs?: string[];
+  // One emoji or the name of one of the app's built-in icons. An empty string
+  // restores the default crew mark.
+  icon?: string;
 
   // The way out. An empty awareness_dirs cannot say "clear it": the field is
   // optional, so an empty list marshals away and reaches the daemon as absent,

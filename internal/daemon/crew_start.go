@@ -524,7 +524,7 @@ func (d *Daemon) crewSet(msg *protocol.CrewSetMessage) (*protocol.CrewMember, bo
 func crewSetChangesLaunch(msg *protocol.CrewSetMessage) bool {
 	return msg.Cwd != nil || msg.Agent != nil || msg.Kind != nil || msg.Model != nil || msg.Effort != nil ||
 		msg.AwarenessDirs != nil || msg.ClearAwarenessDirs != nil || msg.NotebookRoot != nil ||
-		msg.LaunchDesktop != nil || msg.LaunchDesktopName != nil || msg.LaunchDesktopSetting != nil
+		msg.LaunchDesktop != nil || msg.LaunchDesktopName != nil || msg.LaunchDesktopSetting != nil || msg.Icon != nil
 }
 
 func (d *Daemon) applyCrewSettings(member *crew.Member, msg *protocol.CrewSetMessage) error {
@@ -570,6 +570,14 @@ func (d *Daemon) applyCrewSettings(member *crew.Member, msg *protocol.CrewSetMes
 		if err := d.validateCrewLaunchSelection(*member, requireAvailable); err != nil {
 			return err
 		}
+	}
+
+	if msg.Icon != nil {
+		icon, err := crew.ParseIcon(*msg.Icon)
+		if err != nil {
+			return protocol.Refuse(protocol.RefusalInvalidInput, "%v", err)
+		}
+		member.Icon = icon
 	}
 
 	if protocol.Deref(msg.ClearAwarenessDirs) {

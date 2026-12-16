@@ -531,6 +531,7 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 		}
 		if member, bound := roster.bySession[session.ID]; bound {
 			out.CrewMember, out.CrewMemberName = protocol.Ptr(member.ID), protocol.Ptr(member.Name)
+			out.CrewMemberIcon = optionalText(member.Icon)
 		}
 		if session.ID == chief {
 			out.Chief = protocol.Ptr(true)
@@ -595,7 +596,7 @@ func (d *Daemon) homeGatewayRoster(profileID string) homeGatewayRoster {
 		if member.Retired {
 			continue
 		}
-		between := homegateway.HomeGatewayCrewMemberBetweenSessions{CrewMember: member.ID, CrewMemberName: member.Name}
+		between := homegateway.HomeGatewayCrewMemberBetweenSessions{CrewMember: member.ID, CrewMemberName: member.Name, CrewMemberIcon: optionalText(member.Icon)}
 		if member.Chief {
 			between.Chief = protocol.Ptr(true)
 		}

@@ -175,6 +175,7 @@ It never touches the member's markdown files.
 | `--model <name>`, `--effort <level>` | The model and effort. `--model ""` goes back to `default_terminal_model_<harness>`, or `fable` on Claude Code when that is empty; `--model default` runs on the harness's own default. `--effort ""` goes back to the harness default. |
 | `--awareness-dir <dir>` | A folder the charter is about, which the member can reach. Repeat to set several. `""` clears them. |
 | `--home <dir>` | Where the member's home is now, after you moved or renamed its folder. See [Move a member's home](#move-a-members-home). |
+| `--icon <emoji\|name>` | The member's mark in the sidebar, Manage crew and the phone: one emoji, or one of the icons `search`, `diamond`, `code`, `arrow`, `list`, `bug`, `spark`, `circle` and `layers`. `""` goes back to the crew sun. Manage crew sets it too. |
 
 A member with no `--cwd` works in its home, so Attn saves the home as trusted in
 Claude Code's or Codex's config when a session starts, and the harness doesn't
