@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -28,6 +30,12 @@ var OpenCodeModels = []OpenCodeModel{
 	{Provider: "fakeprov", ID: "fake-small", Name: "Fake Small", Family: "fake"},
 	{Provider: "fakeprov", ID: "fake-luna", Name: "Fake Luna", Family: "fake"},
 }
+
+// OpenCodeAccountModel is listed and answers only on a server whose database signed in to its provider.
+// OpenCodeSessionPage is how many conversations GET /api/session answers at once; 2.5.1's default page is 50.
+const OpenCodeSessionPage = 50
+
+var OpenCodeAccountModel = OpenCodeModel{Provider: "fakeacct", ID: "fake-account", Name: "Fake Account", Family: "fake"}
 
 type OpenCodeModel struct {
 	Provider string
@@ -48,6 +56,8 @@ type OpenCodeDB struct {
 	Sessions map[string]*OpenCodeSession `json:"sessions"`
 	// Config is the OPENCODE_CONFIG_CONTENT the server last booted with.
 	Config string `json:"config"`
+	// Accounts are the providers signed in through this server, as a TUI signs in; only this database holds them.
+	Accounts []string `json:"accounts,omitempty"`
 	// Generated is each generate call the server answered or was asked, in order.
 	Generated []OpenCodeGenerate `json:"generated,omitempty"`
 }
@@ -58,6 +68,7 @@ type OpenCodeGenerate struct {
 	Session     string          `json:"session"`
 	Model       json.RawMessage `json:"model,omitempty"`
 	Permissions json.RawMessage `json:"permissions,omitempty"`
+	Archived    bool            `json:"archived,omitempty"`
 	Directory   string          `json:"directory,omitempty"`
 	Context     []string        `json:"context,omitempty"`
 	Prompt      string          `json:"prompt"`
@@ -74,6 +85,7 @@ type OpenCodeSession struct {
 	} `json:"location"`
 	Metadata    map[string]string `json:"metadata"`
 	Permissions json.RawMessage   `json:"permissions,omitempty"`
+	Archived    bool              `json:"archived,omitempty"`
 	Messages    []OpenCodeMessage `json:"messages,omitempty"`
 	Title       string            `json:"title,omitempty"`
 	Cost        float64           `json:"cost"`
@@ -209,11 +221,39 @@ func (s *openCodeServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	case req.Method == http.MethodGet && path == "model":
 		s.models(w)
 	case req.Method == http.MethodGet && path == "session":
+		query := req.URL.Query()
 		list := make([]*OpenCodeSession, 0, len(s.db.Sessions))
 		for _, session := range s.db.Sessions {
+			if parent := query.Get("parentID"); parent != "" && session.ParentID != parent {
+				continue
+			}
+			if archived := query.Get("archived"); archived != "" && session.Archived != (archived == "true") {
+				continue
+			}
 			list = append(list, session)
 		}
-		writeData(w, list)
+		slices.SortFunc(list, func(a, b *OpenCodeSession) int { return strings.Compare(a.ID, b.ID) })
+		from, _ := strconv.Atoi(query.Get("cursor"))
+		from = min(from, len(list))
+		to := min(from+OpenCodeSessionPage, len(list))
+		var next string
+		if to < len(list) {
+			next = strconv.Itoa(to)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": list[from:to], "cursor": map[string]string{"next": next}})
+	case req.Method == http.MethodPost && path == "fake/signin":
+		var in struct{ Provider string }
+		if err := json.NewDecoder(req.Body).Decode(&in); err != nil || in.Provider == "" {
+			http.Error(w, "bad sign-in", http.StatusBadRequest)
+			return
+		}
+		s.db.Accounts = append(s.db.Accounts, in.Provider)
+		if err := s.save(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeData(w, s.db.Accounts)
 	case req.Method == http.MethodPost && path == "session":
 		s.create(w, req)
 	case req.Method == http.MethodDelete && len(parts) == 2 && parts[0] == "session":
@@ -248,8 +288,12 @@ func writeData(w http.ResponseWriter, data any) {
 }
 
 func (s *openCodeServer) models(w http.ResponseWriter) {
-	list := make([]map[string]any, 0, len(OpenCodeModels))
-	for _, m := range OpenCodeModels {
+	listed := OpenCodeModels
+	if slices.Contains(s.db.Accounts, OpenCodeAccountModel.Provider) {
+		listed = append(slices.Clone(listed), OpenCodeAccountModel)
+	}
+	list := make([]map[string]any, 0, len(listed))
+	for _, m := range listed {
 		variants := make([]map[string]string, 0, len(m.Variants))
 		for _, v := range m.Variants {
 			variants = append(variants, map[string]string{"id": v})
@@ -622,6 +666,7 @@ func (s *openCodeServer) patch(w http.ResponseWriter, req *http.Request, id stri
 	}
 	var in struct {
 		Permissions json.RawMessage `json:"permissions"`
+		Archived    *bool           `json:"archived"`
 	}
 	if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
 		http.Error(w, "bad session", http.StatusBadRequest)
@@ -629,6 +674,9 @@ func (s *openCodeServer) patch(w http.ResponseWriter, req *http.Request, id stri
 	}
 	if in.Permissions != nil {
 		session.Permissions = in.Permissions
+	}
+	if in.Archived != nil {
+		session.Archived = *in.Archived
 	}
 	if err := s.save(); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -654,7 +702,7 @@ func (s *openCodeServer) generate(w http.ResponseWriter, req *http.Request, id s
 		http.Error(w, "bad generate", http.StatusBadRequest)
 		return
 	}
-	call := OpenCodeGenerate{Session: id, Model: session.Model, Permissions: session.Permissions, Directory: session.Location.Directory, Prompt: in.Prompt, Outcome: "running"}
+	call := OpenCodeGenerate{Session: id, Model: session.Model, Permissions: session.Permissions, Archived: session.Archived, Directory: session.Location.Directory, Prompt: in.Prompt, Outcome: "running"}
 	for _, m := range session.Messages {
 		call.Context = append(call.Context, m.Text)
 	}
@@ -666,7 +714,12 @@ func (s *openCodeServer) generate(w http.ResponseWriter, req *http.Request, id s
 	}
 	_ = s.save()
 	lines := strings.Split(strings.TrimSpace(in.Prompt), "\n")
-	switch last := strings.TrimSpace(lines[len(lines)-1]); last {
+	last := strings.TrimSpace(lines[len(lines)-1])
+	var model struct{ ProviderID string }
+	if json.Unmarshal(session.Model, &model) == nil && model.ProviderID == OpenCodeAccountModel.Provider && !slices.Contains(s.db.Accounts, model.ProviderID) {
+		last = "fail"
+	}
+	switch last {
 	case "slow":
 		s.publish("fake.generate.started", map[string]string{"sessionID": id})
 		s.signalGenerating()

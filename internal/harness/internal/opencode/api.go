@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -115,7 +116,6 @@ type createSession struct {
 	Permissions []rule            `json:"permissions"`
 }
 
-// rule is one of a conversation's own permission rules; the last whose action and resource match decides.
 type rule struct {
 	Action   string `json:"action"`
 	Resource string `json:"resource"`
@@ -140,6 +140,29 @@ func (e endpoint) setPermissions(ctx context.Context, session string, rules []ru
 	return e.call(ctx, http.MethodPatch, sessionPath(session), nil, map[string][]rule{"permissions": rules}, nil)
 }
 
+func (e endpoint) archive(ctx context.Context, session string) error {
+	return e.call(ctx, http.MethodPatch, sessionPath(session), nil, map[string]bool{"archived": true}, nil)
+}
+
+func (e endpoint) sessions(ctx context.Context, query url.Values) ([]sessionInfo, error) {
+	query = maps.Clone(query)
+	var all []sessionInfo
+	for {
+		var page struct {
+			Data   []sessionInfo
+			Cursor struct{ Next string }
+		}
+		if err := e.call(ctx, http.MethodGet, "/api/session", query, nil, &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.Data...)
+		if page.Cursor.Next == "" || len(page.Data) == 0 {
+			return all, nil
+		}
+		query.Set("cursor", page.Cursor.Next)
+	}
+}
+
 func (e endpoint) deleteSession(ctx context.Context, session string) error {
 	return e.call(ctx, http.MethodDelete, sessionPath(session), nil, nil, nil)
 }
@@ -150,7 +173,6 @@ type generated struct {
 	Cost   float64 `json:"cost"`
 }
 
-// generate answers prompt from the conversation's context without adding to its history.
 func (e endpoint) generate(ctx context.Context, session, prompt string) (generated, error) {
 	var out struct{ Data generated }
 	err := e.call(ctx, http.MethodPost, sessionPath(session, "generate"), nil, map[string]string{"prompt": prompt}, &out)

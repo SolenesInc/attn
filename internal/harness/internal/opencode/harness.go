@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,8 +21,7 @@ import (
 )
 
 const (
-	ID = "opencode"
-	// machineScope runs the server a setting every profile shares lists models from: it holds no profile's sign-ins.
+	ID            = "opencode"
 	machineScope  = "\x00machine"
 	executableEnv = "ATTN_OPENCODE_EXECUTABLE"
 	viewEnv       = "ATTN_OPENCODE_VIEW"
@@ -188,10 +188,8 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 		if err != nil {
 			return "", err
 		}
-		if slices.Equal(info.Permissions, everything("allow")) != req.Options.Yolo {
-			if err := at.setPermissions(ctx, info.ID, approvals(req.Options)); err != nil {
-				return "", fmt.Errorf("set the OpenCode conversation's approvals: %w", err)
-			}
+		if err := matchApprovals(ctx, at, info, req.Options); err != nil {
+			return "", fmt.Errorf("set the OpenCode conversation's approvals: %w", err)
 		}
 		return info.ID, nil
 	}
@@ -222,13 +220,29 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 	return id, nil
 }
 
-// approvals are a conversation's own permission rules for a launch: a yolo launch's allow everything without asking,
-// and its subagents inherit them; any other has none, so OpenCode asks as its configuration says.
 func approvals(o harness.LaunchOptions) []rule {
 	if o.Yolo {
 		return everything("allow")
 	}
 	return []rule{}
+}
+
+func matchApprovals(ctx context.Context, at endpoint, conversation sessionInfo, o harness.LaunchOptions) error {
+	if slices.Equal(conversation.Permissions, everything("allow")) != o.Yolo {
+		if err := at.setPermissions(ctx, conversation.ID, approvals(o)); err != nil {
+			return err
+		}
+	}
+	children, err := at.sessions(ctx, url.Values{"parentID": {conversation.ID}})
+	if err != nil {
+		return err
+	}
+	for _, child := range children {
+		if err := matchApprovals(ctx, at, child, o); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // instructionsID is the message that gives conversation id attn's instructions, which its history leaves out.

@@ -1,11 +1,13 @@
 package opencode
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,22 +20,22 @@ import (
 // callCleanupLimit is a tripwire on deleting a model call's conversation: a live 2.5.1 server deleted one in 10 ms.
 const callCleanupLimit = 5 * time.Second
 
-// Run answers one prompt on the machine's server, which carries no MCP server for a conversation to wait on, in a
-// conversation of its own that allows no tool and that it deletes once the answer, a failure or the caller's leaving
-// ends the call. The machine's server shares the profiles' executable and sign-ins.
+const callPrefix = "ses_attncall"
+
 func (a adapter) Run(ctx context.Context, req harness.OneShotRequest) (harness.OneShotResult, error) {
 	model, err := pinnedModel(req.Model, req.Effort)
 	if err != nil {
 		return harness.OneShotResult{}, err
 	}
-	defer a.r.hold(machineScope)()
-	at, err := a.r.ensure(ctx, machineScope, "", "")
+	profile := cmp.Or(req.Profile, machineScope)
+	defer a.r.hold(profile)()
+	at, err := a.r.ensure(ctx, profile, "", "")
 	if err != nil {
 		return harness.OneShotResult{}, err
 	}
 	dir := req.Dir
 	if dir == "" {
-		dir = filepath.Join(a.r.profileDir(machineScope), "calls")
+		dir = filepath.Join(a.r.profileDir(profile), "calls")
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return harness.OneShotResult{}, fmt.Errorf("create the folder model calls run in: %w", err)
 		}
@@ -55,6 +57,9 @@ func answer(ctx context.Context, at endpoint, model *modelRef, dir string, req h
 	if err != nil {
 		return harness.OneShotResult{}, fmt.Errorf("open the call's OpenCode conversation: %w", err)
 	}
+	if err := at.archive(ctx, created.ID); err != nil {
+		return harness.OneShotResult{}, fmt.Errorf("archive the call's OpenCode conversation: %w", err)
+	}
 	out, err := at.generate(ctx, created.ID, prompt(req))
 	if err != nil {
 		if ctx.Err() != nil {
@@ -75,8 +80,6 @@ func answer(ctx context.Context, at endpoint, model *modelRef, dir string, req h
 	return result, nil
 }
 
-// prompt puts the call's instructions before its input: a 2.5.1 conversation answers under OpenCode's own agent
-// instructions, which outweigh instructions given as an earlier message.
 func prompt(req harness.OneShotRequest) string {
 	if system := strings.TrimSpace(req.System); system != "" {
 		return system + "\n\n" + req.Input
@@ -84,11 +87,25 @@ func prompt(req harness.OneShotRequest) string {
 	return req.Input
 }
 
-// callID names a model call's conversation: OpenCode takes an id of its own form, ses_ and 26 characters.
 func callID() (string, error) {
 	var b [11]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
 	}
-	return "ses_attncall" + hex.EncodeToString(b[:])[:18], nil
+	return callPrefix + hex.EncodeToString(b[:])[:18], nil
+}
+
+func sweepCalls(ctx context.Context, at endpoint) error {
+	archived, err := at.sessions(ctx, url.Values{"archived": {"true"}})
+	if err != nil {
+		return err
+	}
+	for _, conversation := range archived {
+		if strings.HasPrefix(conversation.ID, callPrefix) {
+			if err := at.deleteSession(ctx, conversation.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

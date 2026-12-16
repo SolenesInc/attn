@@ -82,22 +82,29 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
 - A conversation's `permissions` (on `POST /api/session` and `PATCH
   /api/session/{id}`) is a list of `{action, resource, effect}` rules, and the
   last match wins over the agent's own rules. A subagent's conversation
-  inherits them. "Allow always" saves a rule for the whole project and settles
-  only what would ask. So attn gives a yolo session's conversation `*`/`*`
-  `allow`, and any other `[]`, and sets them again on resume when they
-  differ. `[2.5.1]`
+  copies them when it is created, and the subagent tool and a server start
+  continue an existing subagent conversation. "Allow always" saves a rule for
+  the whole project and settles only what would ask. So attn gives a yolo
+  session's conversation `*`/`*` `allow`, and any other `[]`, and on resume
+  sets them again on the conversation and each subagent conversation whose
+  rules differ. `[2.5.1]`
 - `POST /api/session/{id}/generate` with `{prompt}` answers once without
   changing the conversation's history, under the agent's system prompt with
   the tools the conversation's rules do not deny. It answers `{text, tokens,
   cost}`, `tokens.input` without the cache, and a provider failure as HTTP 503
   `ServiceUnavailableError`. Before answering it connects the server's MCP
-  servers: on a profile's server a cold call waited 30 s for a plugin server's
-  timeout, and 6 s on a server with none. Instructions given as an earlier
-  message were ignored, and the same text before the input was followed. So a
-  model call runs on the machine-wide server, which no TUI attaches to, puts
-  its system text before its input, denies every tool, and deletes the
-  conversation afterwards. `GET /api/session` lists such a conversation while
-  it exists. `DELETE /api/session/{id}` removes it and its children in 10 ms.
+  servers once per server and folder: on a profile's server a cold call
+  waited 30 s for a plugin server's timeout. Instructions given as an earlier
+  message were ignored, and the same text before the input was followed. A
+  server start resumes the turns in progress in its database, so a second
+  server on a profile's database would run that profile's turns twice. So a
+  model call runs on the calling profile's own server, with that profile's
+  sign-ins: a cold call took 4.5 s and a warm one 1.3 s. It puts its system
+  text before its input, denies every tool, archives the conversation, which
+  hides it from the TUI's session list, and deletes it afterwards. `GET
+  /api/session?archived=true` lists such a conversation while it exists, and
+  attn deletes any a stopped daemon left when it starts or adopts the server.
+  `DELETE /api/session/{id}` removes it and its children in 10 ms.
   `[2.5.1]`
 - A model's efforts are its `variants`, which differ by provider and model,
   and many models have none. So the terminal adapter states

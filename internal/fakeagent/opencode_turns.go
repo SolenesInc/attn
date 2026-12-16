@@ -22,6 +22,7 @@ import (
 //	mcp <tool> [json] calls tool of the attn MCP server in the server's config, naming the conversation in _meta
 //	run <command>     runs command in a shell whose OPENCODE_SESSION_ID names the conversation
 //	child <step>      runs step in a new subagent conversation and answers what it answered
+//	again <step>      runs step in the conversation's existing subagent, as the subagent tool continues one
 //	question          asks a question form and waits for the answer
 //	edit <path>       writes path with its write tool
 //	fail              fails as a provider refusing the key
@@ -233,6 +234,24 @@ func (s *openCodeServer) step(id string, run *openCodeRun, text string) (string,
 		child := s.live.id("ses")
 		s.db.Sessions[child] = &OpenCodeSession{ID: child, ParentID: id, Model: s.db.Sessions[id].Model, Permissions: s.db.Sessions[id].Permissions, Metadata: map[string]string{}}
 		s.publish("session.created", map[string]string{"sessionID": child, "parentID": id})
+		s.publish("session.execution.started", map[string]string{"sessionID": child})
+		outcome, failure := s.step(child, run, arg)
+		if outcome != "succeeded" {
+			return outcome, failure
+		}
+		s.publish("session.execution.succeeded", map[string]string{"sessionID": child})
+		said := s.db.Sessions[child].Messages
+		reply = said[len(said)-1].Text
+	case "again":
+		var child string
+		for _, session := range s.db.Sessions {
+			if session.ParentID == id {
+				child = session.ID
+			}
+		}
+		if child == "" {
+			return "failed", json.RawMessage(`{"message":"no subagent to continue"}`)
+		}
 		s.publish("session.execution.started", map[string]string{"sessionID": child})
 		outcome, failure := s.step(child, run, arg)
 		if outcome != "succeeded" {

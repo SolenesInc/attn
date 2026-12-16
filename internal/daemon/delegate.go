@@ -149,8 +149,6 @@ func (d *Daemon) validateHarnessModelEffort(agent string, kind harness.Kind, mod
 	return h.Accept(d.factsOrNone(h.ID, kind), harness.Request{Model: model != "", Effort: effort != ""})
 }
 
-// defaultDelegationEffort is medium for a harness that pins efforts. One whose efforts belong to each model gets
-// medium only for a named model its catalog lists medium for, and no effort otherwise.
 func (d *Daemon) defaultDelegationEffort(msg *resolvedDelegationLaunch, agent string, kind harness.Kind, model string) string {
 	options := d.factsOrNone(agent, kind).Options
 	if !options.EffortPin {

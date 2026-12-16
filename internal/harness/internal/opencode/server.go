@@ -77,7 +77,6 @@ type server struct {
 	calls int
 }
 
-// hold keeps the profile's server running, unreplaced, until the call it returns runs.
 func (r *runtime) hold(profile string) func() {
 	s := r.server(profile)
 	s.mu.Lock()
@@ -214,6 +213,7 @@ func (r *runtime) live(ctx context.Context, s *server) (endpoint, bool, error) {
 	}
 	r.terminals.Adopt(ctx, s.terminal)
 	r.connected(s, at)
+	r.sweep(ctx, s, at)
 	return at, true, nil
 }
 
@@ -459,6 +459,7 @@ func (r *runtime) await(ctx context.Context, s *server) (endpoint, error) {
 		if err == nil {
 			if err = verify(ctx, at); err == nil {
 				r.connected(s, at)
+				r.sweep(ctx, s, at)
 				r.warm(ctx, at)
 				return at, nil
 			}
@@ -477,6 +478,14 @@ func (r *runtime) await(ctx context.Context, s *server) (endpoint, error) {
 			return endpoint{}, ctx.Err()
 		case <-time.After(25 * time.Millisecond):
 		}
+	}
+}
+
+func (r *runtime) sweep(ctx context.Context, s *server, at endpoint) {
+	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
+	defer cancel()
+	if err := sweepCalls(ctx, at); err != nil {
+		r.host.Logf("opencode: could not delete the model calls a stopped daemon left on the server of profile %s: %v", s.profile, err)
 	}
 }
 
