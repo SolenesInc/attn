@@ -190,9 +190,12 @@ client.handle<"worktree.restore">("worktree.restore", async (params) => {
 the worktree is at. It must only read. It answers the `setup` to keep, which
 must hold no secrets, and the ignored entries its restore makes again, as
 paths inside the worktree. A file needs `from`, an absolute path to a file
-holding the same bytes now; restore must copy it back from there. attn never
-follows a link to reach an entry. An ignored entry that no plugin and no build
-rule makes again keeps the worktree. A `decline` or an `error` keeps it too, and
+holding the same bytes now; restore must copy it back from there. A directory
+is only checked to come back: attn drops it only when its own rule already
+would, as for a dependency directory such as `node_modules` with its package
+manager's state inside and its manifest beside it. attn never follows a link to
+reach an entry. An ignored entry that no plugin and no build rule makes again
+keeps the worktree. A `decline` or an `error` keeps it too, and
 so does a plugin that set the worktree up but is not connected.
 
 `worktree.restore` receives the same fields plus the captured `setup`. It runs
@@ -200,7 +203,9 @@ after attn has put back the worktree's files, sparse selection and index, so
 dependency steps can read them, and before anyone starts in it. Anything but
 `handled` takes the worktree back out and leaves it saved for the next use to
 try again. After the handlers run, attn checks the worktree's files still match
-what it saved and each `from` file is back. The `worktree.after_create` hooks do
+what it saved and each `from` file holds its source's bytes. A source that
+changed since the worktree was saved is copied as it is now, and attn says so
+when it offers the return. A source that is gone keeps the worktree saved. The `worktree.after_create` hooks do
 not run on a worktree put back this way.
 
 attn waits 30 seconds for `worktree.capture` and 2 minutes for

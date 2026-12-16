@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/victorarias/attn/internal/git"
 )
 
 const (
@@ -21,6 +23,7 @@ const (
 	plugWorktreeFailure = "worktree-hook-failure-"
 	plugWorktreeMaker   = "worktree-provider"
 	plugWorktreeSetup   = "worktree-setup"
+	plugAtGitPath       = "at-git-path"
 	PlugHelloPause      = "plug-hello"
 )
 
@@ -86,6 +89,15 @@ func (k *Kit) ProvideWorktreesWithPlug() {
 	}
 }
 
+// ProvideWorktreesAtTheirGitPathWithPlug is ProvideWorktreesWithPlug, but plug checks the branch out
+// where attn's own git checkout would go.
+func (k *Kit) ProvideWorktreesAtTheirGitPathWithPlug() {
+	k.t.Helper()
+	if err := os.WriteFile(filepath.Join(k.plugDir(), plugWorktreeMaker), []byte(plugAtGitPath), 0o644); err != nil {
+		k.t.Fatal(err)
+	}
+}
+
 // RestoreWorktreesWithPlug makes plug, from its next start, handle worktree.capture and
 // worktree.restore: capture saves {"by":"plug"} as its setup, and both record the call.
 func (k *Kit) RestoreWorktreesWithPlug() {
@@ -123,6 +135,9 @@ func providePlugWorktree(params json.RawMessage) (any, error) {
 		return nil, err
 	}
 	path := filepath.Join(filepath.Dir(asked.MainRepo), "plug-"+asked.Branch)
+	if at, _ := os.ReadFile(filepath.Join(programDir(), plugWorktreeMaker)); string(at) == plugAtGitPath {
+		path = git.GenerateWorktreePath(asked.MainRepo, asked.Branch)
+	}
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		args := []string{"-C", asked.MainRepo, "worktree", "add", "-q", "-b", asked.Branch, path}
 		if asked.StartingFrom != "" {

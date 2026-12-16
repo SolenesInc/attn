@@ -35,6 +35,11 @@ func (w *World) ProvideWorktreesWithPlug() {
 	w.kit.ProvideWorktreesWithPlug()
 }
 
+func (w *World) ProvideWorktreesAtTheirGitPathWithPlug() {
+	w.T.Helper()
+	w.kit.ProvideWorktreesAtTheirGitPathWithPlug()
+}
+
 func (w *World) RestoreWorktreesWithPlug() {
 	w.T.Helper()
 	w.kit.RestoreWorktreesWithPlug()

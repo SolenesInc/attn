@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -33,12 +35,13 @@ type pluginCaptured struct {
 
 var setupSurfaces = []string{"worktree.after_create", "worktree.capture", "worktree.restore"}
 
-// depsRepo is a repository whose worktrees get node_modules/ installed and the main clone's
-// ignored .env copied in by a plugin, and a tracked web/ folder to work in.
+// depsRepo is a repository whose worktrees get node_modules/ installed from package.json and the
+// main clone's ignored .env copied in by a plugin, and a tracked web/ folder to work in.
 func depsRepo(t *testing.T) (repo, env string) {
 	t.Helper()
 	repo = newRepo(t, "shop")
-	commitFile(t, repo, ".gitignore", "node_modules/\n.env\nprivate.txt\n")
+	commitFile(t, repo, ".gitignore", "node_modules/\n.env\nprivate.txt\nnotes/\n")
+	commitFile(t, repo, "package.json", "{}\n")
 	if err := os.MkdirAll(filepath.Join(repo, "web"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -64,6 +67,7 @@ func installDeps(t *testing.T, path, env string) {
 	if _, err := os.Stat(filepath.Join(path, "web", "app.txt")); err != nil {
 		t.Errorf("the plugin set up %s before its files were there: %v", path, err)
 	}
+	writeFile(t, filepath.Join(path, "node_modules", ".package-lock.json"), "{}\n")
 	writeFile(t, filepath.Join(path, "node_modules", "left-pad", "index.js"), "module.exports = 1\n")
 	body, err := os.ReadFile(env)
 	if err != nil {
@@ -177,8 +181,9 @@ func TestAFailedSetupNeverHandsOverAHalfReturnedWorktreeAndTheNextUseReplaysIt(t
 	}
 
 	for _, fail := range []struct {
-		name   string
-		answer func(id json.RawMessage)
+		name, reason string
+		source       func()
+		answer       func(id json.RawMessage)
 	}{
 		{name: "an error answer", answer: func(id json.RawMessage) {
 			plugin.answer(id, map[string]string{"status": "error", "error": "registry unreachable"})
@@ -196,14 +201,29 @@ func TestAFailedSetupNeverHandsOverAHalfReturnedWorktreeAndTheNextUseReplaysIt(t
 			writeFile(t, filepath.Join(path, ".env"), "TOKEN=other\n")
 			plugin.answer(id, map[string]string{"status": "handled"})
 		}},
+		{name: "a source deleted since the removal", reason: env + " is gone",
+			source: func() {
+				if err := os.Remove(env); err != nil {
+					t.Fatal(err)
+				}
+			},
+			answer: func(id json.RawMessage) {
+				writeFile(t, filepath.Join(path, "node_modules", ".package-lock.json"), "{}\n")
+				plugin.answer(id, map[string]string{"status": "handled"})
+			}},
 	} {
+		if fail.source != nil {
+			fail.source()
+		}
 		putBackAt(app, repo, "feat/flaky", path)
 		id := plugin.expect("worktree.restore", nil)
 		writeFile(t, filepath.Join(path, "node_modules", "half", "index.js"), "half\n")
 		fail.answer(id)
-		if result := awaitPutBack(app, path); result.Success || !strings.Contains(protocol.Deref(result.Error), "stays saved") {
-			t.Errorf("%s: putting it back answered %+v (%s), want it refused and still saved", fail.name, result, protocol.Deref(result.Error))
+		if result := awaitPutBack(app, path); result.Success || !strings.Contains(protocol.Deref(result.Error), "stays saved") ||
+			!strings.Contains(protocol.Deref(result.Error), fail.reason) {
+			t.Errorf("%s: putting it back answered %+v (%s), want it refused and still saved, saying %q", fail.name, result, protocol.Deref(result.Error), fail.reason)
 		}
+		writeFile(t, env, "TOKEN=main\n")
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("%s: a half set-up worktree was left at %s: %v", fail.name, path, err)
 		}
@@ -254,6 +274,9 @@ func TestAWorktreeStaysWhenItsSetupCannotBeSavedWhole(t *testing.T) {
 		{name: "an ignored file no one makes again", reason: "ignored private.txt",
 			prepare: func(path string) { writeFile(t, filepath.Join(path, "private.txt"), "mine\n") },
 			capture: pluginCaptured{Status: "handled", Rebuildable: full}},
+		{name: "a rebuildable folder of private files", reason: "ignored notes/",
+			prepare: func(path string) { writeFile(t, filepath.Join(path, "notes", "secret.txt"), "mine\n") },
+			capture: pluginCaptured{Status: "handled", Rebuildable: append([]pluginRebuildable{{Path: "notes"}}, full...)}},
 		{name: "a rebuildable file with no source", reason: "names no source",
 			capture: pluginCaptured{Status: "handled", Rebuildable: []pluginRebuildable{{Path: "node_modules"}, {Path: ".env"}}}},
 		{name: "a source holding other bytes", reason: "same bytes",
@@ -338,5 +361,43 @@ func TestAPluginThatCannotSetAWorktreeUpAgainKeepsOnlyWhatItMayHaveSetUp(t *test
 	case asked := <-provider.inbox:
 		t.Errorf("the delete provider was asked %s %s; want it never asked", asked.Method, asked.Params)
 	default:
+	}
+}
+
+func TestAReturnCopiesASourceThatChangedSinceTheSaveAndSaysSo(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	repo := reopenRepoWithOrigin(t)
+	commitFile(t, repo, ".gitignore", ".env\n")
+	runGit(t, repo, "push", "-q", "origin", "main")
+	env := filepath.Join(repo, ".env")
+	writeFile(t, env, "TOKEN=main\n")
+	plugin := connectPlugin(t, w, "deps", setupSurfaces...)
+	saved := closedNestedSession(t, w.World, app, cli, repo, "feat/rotated")
+	writeFile(t, filepath.Join(saved.worktree, ".env"), "TOKEN=main\n")
+	if deleted := deleteAnswering(t, app, plugin, saved.worktree, func(pluginWorktreeSetup) pluginCaptured {
+		return pluginCaptured{Status: "handled", Rebuildable: []pluginRebuildable{{Path: ".env", From: env}}}
+	}); !deleted.Success {
+		t.Fatalf("delete: %s", protocol.Deref(deleted.Error))
+	}
+
+	writeFile(t, env, "TOKEN=rotated\n")
+	want := ".env comes back with the current bytes of " + env + ", which changed since the worktree was saved"
+	if verdict := reopenVerdict(t, cli, saved.session); !verdict.Reopenable || !strings.Contains(protocol.Deref(verdict.Warning), want) {
+		t.Errorf("verdict after the source changed: %+v (warning %q), want a reopen warning %q", verdict, protocol.Deref(verdict.Warning), want)
+	}
+	reopened := make(chan error, 1)
+	go func() {
+		_, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)})
+		reopened <- err
+	}()
+	id := plugin.expect("worktree.restore", nil)
+	writeFile(t, filepath.Join(saved.worktree, ".env"), "TOKEN=rotated\n")
+	plugin.answer(id, map[string]string{"status": "handled"})
+	if err := <-reopened; err != nil {
+		t.Fatalf("reopen after the source changed: %v", err)
+	}
+	if body, err := os.ReadFile(filepath.Join(saved.worktree, ".env")); err != nil || string(body) != "TOKEN=rotated\n" {
+		t.Errorf(".env came back as %q, %v; want the source's current bytes", body, err)
 	}
 }

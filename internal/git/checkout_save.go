@@ -101,7 +101,7 @@ var savedCheckoutIdentity = map[string]string{
 
 var noLazyFetch = map[string]string{"GIT_NO_LAZY_FETCH": "1"}
 
-var supportedWorktreeConfig = []string{"core.sparsecheckout", "core.sparsecheckoutcone"}
+var supportedWorktreeConfig = []string{"core.sparsecheckout", "core.sparsecheckoutcone", "index.sparse"}
 
 // SaveCheckout records the linked worktree at path in a new generation at
 // ref, which must not exist yet. cwd, relative to path, is kept as an empty
@@ -436,6 +436,11 @@ func (c *Client) populateCheckout(ctx context.Context, root string, gen generati
 	}
 	for _, dir := range gen.state.EmptyDirs {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o777); err != nil {
+			return err
+		}
+	}
+	if sparseIndex, _ := c.outputWithEnv(ctx, OpMetadata, root, nil, nil, "config", "--bool", "index.sparse"); strings.TrimSpace(string(sparseIndex)) == "true" {
+		if _, err := c.outputWithEnv(ctx, OpWorktree, root, nil, nil, "sparse-checkout", "reapply"); err != nil {
 			return err
 		}
 	}

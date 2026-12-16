@@ -296,7 +296,7 @@ func (d *Daemon) decideSavedReturn(ctx context.Context, verdict *sessionReopenVe
 	}
 	verdict.saved = back.row
 	verdict.Reopenable = true
-	verdict.Warning = fmt.Sprintf("%s; reopening puts back the checkout attn saved there", gone)
+	verdict.Warning = strings.Join(append([]string{gone, "reopening puts back the checkout attn saved there"}, changedSources(*back.row)...), "; ")
 	verdict.Actions = []protocol.SessionReopenAction{protocol.SessionReopenActionReopen}
 	return true, nil
 }

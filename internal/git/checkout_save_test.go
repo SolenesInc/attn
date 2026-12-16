@@ -81,7 +81,8 @@ func (fx *checkoutFixture) observe() map[string]string {
 		"branch":          branch,
 		"branches":        fx.git(fx.main, "for-each-ref", "refs/heads"),
 		"stash":           fx.git(fx.main, "stash", "list", "--format=%H %gs"),
-		"index":           fx.git(fx.wt, "ls-files", "--stage", "-v"),
+		"index":           fx.git(fx.wt, "ls-files", "--stage", "-v", "--sparse"),
+		"status":          fx.git(fx.wt, "status", "--porcelain=v1", "--untracked-files=all"),
 		"untracked":       fx.git(fx.wt, "ls-files", "--others", "--exclude-standard"),
 		"sparse":          readOrEmpty(filepath.Join(gitDir, "info", "sparse-checkout")),
 		"config.worktree": readOrEmpty(filepath.Join(gitDir, "config.worktree")),
@@ -197,6 +198,11 @@ func TestSavedCheckoutRoundTripsThroughRemovalAndGC(t *testing.T) {
 		{name: "sparse selection with config.worktree", prepare: func(fx *checkoutFixture) {
 			runGit(fx.t, fx.wt, "sparse-checkout", "set", "--no-cone", "/a/", "/web/")
 			fx.write(fx.wt, "a/text.txt", "sparse edit\n")
+		}},
+		{name: "cone sparse selection with a sparse index", prepare: func(fx *checkoutFixture) {
+			runGit(fx.t, fx.wt, "sparse-checkout", "init", "--cone", "--sparse-index")
+			runGit(fx.t, fx.wt, "sparse-checkout", "set", "a")
+			fx.write(fx.wt, "a/text.txt", "sparse index edit\n")
 		}},
 		{name: "main checkout has its own setup", prepare: func(fx *checkoutFixture) {
 			runGit(fx.t, fx.main, "config", "extensions.worktreeConfig", "true")

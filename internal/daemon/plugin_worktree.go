@@ -333,10 +333,15 @@ type worktreeSetupParams struct {
 }
 
 type worktreeCaptureResult struct {
-	Status      string              `json:"status"`
-	Setup       json.RawMessage     `json:"setup,omitempty"`
-	Rebuildable []store.Rebuildable `json:"rebuildable,omitempty"`
-	Error       string              `json:"error,omitempty"`
+	Status      string                `json:"status"`
+	Setup       json.RawMessage       `json:"setup,omitempty"`
+	Rebuildable []worktreeRebuildable `json:"rebuildable,omitempty"`
+	Error       string                `json:"error,omitempty"`
+}
+
+type worktreeRebuildable struct {
+	Path string `json:"path"`
+	From string `json:"from,omitempty"`
 }
 
 type worktreeRestoreResult struct {
@@ -402,10 +407,11 @@ func (d *Daemon) captureWorktreeSetup(ctx context.Context, wt *store.Worktree, p
 		d.logf("worktree setup plugin=%s surface=%s status=%s path=%s", plugin, worktreeCaptureSurface, providerLogValue(result.Status), wt.Path)
 		switch strings.TrimSpace(result.Status) {
 		case providerStatusHandled:
-			if err := checkRebuildable(wt.Path, result.Rebuildable); err != nil {
+			rebuildable, err := pinRebuildable(wt.Path, result.Rebuildable)
+			if err != nil {
 				return nil, keptCheckout(wt.Path, "plugin %s: %v", plugin, err)
 			}
-			captured = append(captured, store.PluginSetup{Plugin: plugin, Setup: result.Setup, Rebuildable: result.Rebuildable})
+			captured = append(captured, store.PluginSetup{Plugin: plugin, Setup: result.Setup, Rebuildable: rebuildable})
 		case providerStatusDecline:
 			if plugins.Known {
 				return nil, keptCheckout(wt.Path, "plugin %s set it up and declined to save its setup", plugin)
@@ -447,8 +453,12 @@ func (d *Daemon) restoreWorktreeSetup(ctx context.Context, row store.SavedChecko
 		for _, entry := range setup.Rebuildable {
 			made := filepath.Join(row.Path, filepath.FromSlash(entry.Path))
 			if entry.From != "" {
-				if err := git.SameBytes(made, entry.From, row.Path); err != nil {
+				changed, err := copiedFileBack(made, entry)
+				if err != nil {
 					return fmt.Errorf("plugin %s set %s up again, but %s: %w", setup.Plugin, row.Path, entry.Path, err)
+				}
+				if changed != "" {
+					d.logf("worktree setup plugin=%s path=%s: %s", setup.Plugin, row.Path, changed)
 				}
 			} else if info, err := os.Lstat(made); err != nil || !info.IsDir() {
 				return fmt.Errorf("plugin %s set %s up again, but did not make %s again", setup.Plugin, row.Path, entry.Path)
@@ -469,15 +479,16 @@ func vouchedEntries(setups []store.PluginSetup) []git.Vouched {
 	return vouched
 }
 
-// checkRebuildable accepts what a plugin said its restore makes again only for entries inside the
+// pinRebuildable accepts what a plugin said its restore makes again only for entries inside the
 // checkout reached without a link: a directory, or a file whose source outside the checkout holds
-// the same bytes now.
-func checkRebuildable(root string, entries []store.Rebuildable) error {
+// the same bytes now, which it pins by their sum.
+func pinRebuildable(root string, entries []worktreeRebuildable) ([]store.Rebuildable, error) {
+	pinned := make([]store.Rebuildable, 0, len(entries))
 	for _, entry := range entries {
 		rel := filepath.Clean(filepath.FromSlash(entry.Path))
 		if entry.Path == "" || filepath.IsAbs(rel) || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) ||
 			strings.SplitN(filepath.ToSlash(rel), "/", 2)[0] == ".git" {
-			return fmt.Errorf("rebuildable %q is not a path inside the checkout", entry.Path)
+			return nil, fmt.Errorf("rebuildable %q is not a path inside the checkout", entry.Path)
 		}
 		parts := strings.Split(rel, string(filepath.Separator))
 		at := root
@@ -489,20 +500,68 @@ func checkRebuildable(root string, entries []store.Rebuildable) error {
 				if errors.Is(err, fs.ErrNotExist) {
 					break
 				}
-				return err
+				return nil, err
 			}
 			if i < len(parts)-1 && info.Mode()&fs.ModeSymlink != 0 {
-				return fmt.Errorf("rebuildable %q is reached through the link %s", entry.Path, filepath.Join(parts[:i+1]...))
+				return nil, fmt.Errorf("rebuildable %q is reached through the link %s", entry.Path, filepath.Join(parts[:i+1]...))
 			}
 		}
+		kept := store.Rebuildable{Path: entry.Path, From: entry.From}
 		switch {
 		case entry.From != "":
-			if err := git.SameBytes(filepath.Join(root, rel), entry.From, root); err != nil {
-				return fmt.Errorf("rebuildable %q: %w", entry.Path, err)
+			made := filepath.Join(root, rel)
+			if err := git.SameBytes(made, entry.From, root); err != nil {
+				return nil, fmt.Errorf("rebuildable %q: %w", entry.Path, err)
 			}
+			sum, err := git.FileSum(made)
+			if err != nil {
+				return nil, fmt.Errorf("rebuildable %q: %w", entry.Path, err)
+			}
+			kept.Sha256 = sum
 		case info != nil && !info.IsDir():
-			return fmt.Errorf("rebuildable %q is not a directory and names no source to copy it from", entry.Path)
+			return nil, fmt.Errorf("rebuildable %q is not a directory and names no source to copy it from", entry.Path)
+		}
+		pinned = append(pinned, kept)
+	}
+	return pinned, nil
+}
+
+// copiedFileBack checks that restore copied entry back from its source, which may hold other bytes
+// than when the worktree was saved, and says when it does. A source that is gone keeps the worktree
+// saved.
+func copiedFileBack(made string, entry store.Rebuildable) (changed string, err error) {
+	source, err := git.FileSum(entry.From)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "", fmt.Errorf("its source %s is gone", entry.From)
+	case err != nil:
+		return "", fmt.Errorf("its source %s: %w", entry.From, err)
+	}
+	if got, err := git.FileSum(made); err != nil || got != source {
+		return "", fmt.Errorf("it does not hold the bytes of %s", entry.From)
+	}
+	if source != entry.Sha256 {
+		return sourceChanged(entry), nil
+	}
+	return "", nil
+}
+
+func sourceChanged(entry store.Rebuildable) string {
+	return fmt.Sprintf("%s comes back with the current bytes of %s, which changed since the worktree was saved", entry.Path, entry.From)
+}
+
+// changedSources says which files a return of row copies from a source that changed since it was saved.
+func changedSources(row store.SavedCheckout) []string {
+	var changed []string
+	for _, setup := range row.Setup {
+		for _, entry := range setup.Rebuildable {
+			if entry.From == "" {
+				continue
+			}
+			if sum, err := git.FileSum(entry.From); err == nil && sum != entry.Sha256 {
+				changed = append(changed, sourceChanged(entry))
+			}
 		}
 	}
-	return nil
+	return changed
 }

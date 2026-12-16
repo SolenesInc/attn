@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -297,6 +298,7 @@ func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) erro
 
 // finishPlannedWorktree takes the worktree an earlier run of this launch began at its planned path
 // and was cut short before claiming. No session has run in it, so its checkout is written afresh.
+// Any worktree.create provider of the launch may have made it, so each counts as having set it up.
 func (d *Daemon) finishPlannedWorktree(ctx context.Context, req *spawnRequest, r worktreeRequest) (string, error) {
 	path, branch := req.worktree.Planned, r.localBranch()
 	if wt := d.readWorktreeFromGit(ctx, path); wt == nil || strings.TrimSpace(wt.Branch) != branch {
@@ -310,7 +312,13 @@ func (d *Daemon) finishPlannedWorktree(ctx context.Context, req *spawnRequest, r
 	if !req.worktree.BranchExisted && req.worktree.BranchMadeAt == "" {
 		req.worktree.BranchMadeAt = d.branchCommit(ctx, r.mainRepo, branch)
 	}
-	d.registerCreatedWorktree(req.protection, r.mainRepo, path, branch, store.WorktreeSetup{Known: true, Plugins: req.worktree.AfterCreate})
+	setup := store.WorktreeSetup{Known: true, Plugins: slices.Clone(req.worktree.Providers)}
+	for _, hook := range req.worktree.AfterCreate {
+		if !slices.Contains(setup.Plugins, hook) {
+			setup.Plugins = append(setup.Plugins, hook)
+		}
+	}
+	d.registerCreatedWorktree(req.protection, r.mainRepo, path, branch, setup)
 	return path, nil
 }
 

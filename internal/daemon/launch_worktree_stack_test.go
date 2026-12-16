@@ -87,3 +87,34 @@ func TestAWorktreeLaunchResumedAfterARestartWaitsForItsProviderAndTakesTheWorktr
 		t.Errorf("plug was asked %+v, want worktree.create once before the crash and once after the restart", calls)
 	}
 }
+
+func TestAWorktreeLaunchCutShortAfterItsProviderMadeTheWorktreeStillAsksThatProviderToSaveIt(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude, fakeagent.Plug))
+	s.ProvideWorktreesAtTheirGitPathWithPlug()
+	s.RestoreWorktreesWithPlug()
+	s.StartCrashingAt("launch-worktree-made-crash")
+	app := s.App()
+	awaitTerminalOffered(app, "plug")
+	repo := newRepo(t, "shop")
+	path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
+
+	id := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
+	s.AwaitCrash()
+	s.Start()
+	app = s.App()
+	resumed := testworld.AwaitSessionFromConnect(app, id, func(x protocol.Session) bool { return x.Launch == nil })
+	if resumed.Directory != path {
+		t.Fatalf("the resumed session runs in %s, want the worktree plug made at %s", resumed.Directory, path)
+	}
+	closeSession(t, s.Client(), id, "done for now")
+	awaitClosed(app, id)
+
+	if deleted := deleteThroughAttn(t, app, path); !deleted.Success {
+		t.Fatalf("deleting %s: %s", path, protocol.Deref(deleted.Error))
+	}
+	calls := s.PlugWorktreeHookCalls()
+	if last := calls[len(calls)-1]; last.Surface != "worktree.capture" || last.Path != path {
+		t.Errorf("plug was asked %+v, want the delete to ask it to capture %s, the worktree it made", calls, path)
+	}
+}

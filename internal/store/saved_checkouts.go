@@ -44,10 +44,11 @@ type PluginSetup struct {
 }
 
 // Rebuildable is an ignored entry, relative to the checkout, that a plugin's restore makes again. From
-// names the file restore copies it from, and holds the same bytes the entry did when it was saved.
+// names the file restore copies it from, and Sha256 is the sum of the bytes both held when it was saved.
 type Rebuildable struct {
-	Path string `json:"path"`
-	From string `json:"from,omitempty"`
+	Path   string `json:"path"`
+	From   string `json:"from,omitempty"`
+	Sha256 string `json:"sha256,omitempty"`
 }
 
 const savedCheckoutColumns = `generation, main_repo, path, branch, phase, ref, git_commit, head, git_dir, ignored, failure, created_at, setup_plugins, setup`
