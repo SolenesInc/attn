@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Replay wire tests release the held resolver pass before the terminal's done is read, so a timely pass shows working",
+  "at": "2026-12-16T22:12:56.943Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/quiet_notifications_wire_test.go",
+    "line": 703
+  },
+  "culprit": "56c5315fb9552e7a452de6b5242cfeee52f6c8fb"
+}
