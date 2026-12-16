@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A sandboxed frame can still replace the browser-tile page with a scripted link click after a press",
+  "at": "2026-12-16T23:52:53.180Z",
+  "detail": "Commit dcc437d2d (seed s-6sts53), found by review-main pass 90 reviewer s-3h4na8 (AA2) while fixing 0ee8c89; written up on seed s-6d3d5r; the user decided the fix (ask a-aq2f0g, a-vjy462: open it as a background tab).\n\nIn the native app's browser tile, a frame with sandbox=\"allow-scripts allow-popups\" (no allow-top-navigation), once a press has reached it, can run a.click() on a target=\"_blank\" link and replace the whole tile page. WebKit reports the scripted click as LinkActivated, so the delegate's web && (from_page || pressed) condition loads it (native/crates/attn-app/src/browser/mac.rs, webView:createWebViewWithConfiguration:...). Safari would open a new tab and keep the page.\nMeasured 2026-12-16 with a headless WKWebView probe on macOS 26.5.2 running the app's runtime.js, with the 0ee8c89 fix applied: fromMainFrame=false link=true loads=true, /popped requested, tile title popped. Probe and output are attached to seed s-6d3d5r. Without any press the frame opens nothing.\nIt dates from dcc437d2d, which made links pressed inside frames load in the tile; .agents/skills/drive-attn/features/browser.md documents that rule. 8e2bcf4b4 closed only the no-press case.\nDecision (user): a new-window request that comes from a frame (not the main frame) opens as a background tab of the tile (the same as a Cmd-click link: behind the page, shown in the tab strip and as a sidebar row), so the page never changes. Done when a sandboxed frame cannot replace the tile's page by any script after a press, a person's click on a frame link opens a background tab, app/scripts/real-app-harness/scenario-native-browser.mjs covers the frame's a.click() case (it presses into the frame with postMessage already), and browser.md states the rule.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/browser/mac.rs",
+    "line": 1578
+  },
+  "culprit": "dcc437d2dd2ac685ebb0139efebab1771f2cb95f"
+}
