@@ -597,8 +597,12 @@ const outpostWorktreeReturnTripwire = 15 * time.Minute
 
 const OutpostWorktreeReturnTimer stepclock.Name = "outpost-worktree-return"
 
+type worktreeReturnRefused struct{ reason string }
+
+func (e worktreeReturnRefused) Error() string { return e.reason }
+
 func (d *Daemon) returnToWorktree(ctx context.Context, back worktreeReturn) (protocol.ReopenWorktreeResult, error) {
-	return d.worktreeReturns().Do(ctx, back.target.SessionID, func(ctx context.Context) (protocol.ReopenWorktreeResult, error) {
+	result, err := d.worktreeReturns().Do(ctx, back.target.SessionID, func(ctx context.Context) (protocol.ReopenWorktreeResult, error) {
 		msg := protocol.ReopenWorktreeMessage{Cmd: protocol.CmdReopenWorktree, Host: back.host, Target: back.target, Action: protocol.SessionReopenActionReopen}
 		if back.host == "" {
 			return Call[protocol.ReopenWorktreeResult](ctx, d.router(), msg)
@@ -614,6 +618,10 @@ func (d *Daemon) returnToWorktree(ctx context.Context, back worktreeReturn) (pro
 		}
 		return result, err
 	})
+	if err == nil && result.Refused != nil {
+		return result, worktreeReturnRefused{reason: *result.Refused}
+	}
+	return result, err
 }
 
 // admitRecordedStart admits a start in the directory recorded with the session. When a local

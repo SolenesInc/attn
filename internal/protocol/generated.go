@@ -12850,6 +12850,9 @@ type ReopenWorktreeResult struct {
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
+
+	// Refused corresponds to the JSON schema field "refused".
+	Refused *string `json:"refused,omitempty,omitzero"`
 }
 
 type RepairOutpostMessage struct {

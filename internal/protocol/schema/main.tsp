@@ -4340,6 +4340,7 @@ model ReopenWorktreeMessage {
 model ReopenWorktreeResult {
   path: string;
   cwd: string;
+  refused?: string;
 }
 
 @extension("x-on", #{ machine: "host" })

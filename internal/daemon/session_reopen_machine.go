@@ -72,13 +72,15 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 				return nil
 			}
 			if !decided.Reopenable || decided.DirectoryState != directoryMissing {
-				return fmt.Errorf("the worktree of session %s cannot come back: %s", msg.Target.SessionID, decided.Reason)
+				result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back: %s", msg.Target.SessionID, decided.Reason))}
+				return nil
 			}
 			verdict.RecreatePath, verdict.Inspection.StaleRegistration, saved = decided.RecreatePath, decided.Inspection.StaleRegistration, decided.saved
 		} else if decided, err := d.decideReopenHere(protection.Context(), protocol.ReopenInspectMessage{Target: msg.Target, HasLaunchIntent: true}); err != nil {
 			return err
 		} else if decided.saved != nil || !decided.offers(msg.Action) {
-			return fmt.Errorf("the worktree of session %s cannot come back with %s: %s", msg.Target.SessionID, msg.Action, decided.Reason)
+			result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back with %s: %s", msg.Target.SessionID, msg.Action, decided.Reason))}
+			return nil
 		}
 		verdict.Execution.RepositorySubdir = subdirWithin(verdict.RecreatePath, verdict.Execution.Cwd)
 		var path string

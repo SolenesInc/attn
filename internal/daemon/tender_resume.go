@@ -34,9 +34,10 @@ func (d *Daemon) tenderResumeOn(profileID string) bool {
 }
 
 type tenderResumeLedger struct {
-	mu      sync.Mutex
-	stamps  map[string][]time.Time
-	blocked map[string]string
+	mu         sync.Mutex
+	stamps     map[string][]time.Time
+	blocked    map[string]string
+	unreturned map[string]string
 }
 
 func (l *tenderResumeLedger) reopensAt(seedID string, now time.Time) (time.Time, bool) {
@@ -78,6 +79,26 @@ func (l *tenderResumeLedger) forget(seedID string) {
 	defer l.mu.Unlock()
 	delete(l.stamps, seedID)
 	delete(l.blocked, seedID)
+	delete(l.unreturned, seedID)
+}
+
+func (l *tenderResumeLedger) noteUnreturned(seedID, reason string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.unreturned[seedID] == reason {
+		return false
+	}
+	if l.unreturned == nil {
+		l.unreturned = make(map[string]string)
+	}
+	l.unreturned[seedID] = reason
+	return true
+}
+
+func (l *tenderResumeLedger) returned(seedID string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.unreturned, seedID)
 }
 
 func (l *tenderResumeLedger) block(seedID, reason string) bool {
@@ -300,11 +321,18 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 func (d *Daemon) returnTenderWorktree(a who.Address, seed garden.Seed, back worktreeReturn) {
 	d.life.Go("tenderWorktreeReturn", func() {
 		defer pausepoint.At(pausepoint.TenderWorktreeReturnEnded)
-		if _, err := d.returnToWorktree(d.life.Context(), back); err != nil {
-			d.logf("tender resume: seed %s: the worktree of session %s did not come back: %v", seed.ID, back.target.SessionID, err)
+		_, err := d.returnToWorktree(d.life.Context(), back)
+		if refused := (worktreeReturnRefused{}); errors.As(err, &refused) {
+			d.logf("tender resume: seed %s: the worktree of session %s cannot come back: %v", seed.ID, back.target.SessionID, err)
 			d.chargeFailedWorktreeReturn(a, seed, back.target.SessionID, err)
 			return
 		}
+		if err != nil {
+			d.logf("tender resume: seed %s: the worktree of session %s did not come back, retrying in %s: %v", seed.ID, back.target.SessionID, inbox.AttemptDelay, err)
+			d.noteUnreturnedWorktree(a, seed, err)
+			return
+		}
+		d.tenderResumes.returned(seed.ID)
 		d.kickInbox(a)
 	})
 }
@@ -336,6 +364,17 @@ func (d *Daemon) chargeFailedWorktreeReturn(a who.Address, seed garden.Seed, ses
 		return
 	}
 	d.armMailboxWakeLocked(a, wake, inbox.AttemptDelay)
+}
+
+func (d *Daemon) noteUnreturnedWorktree(a who.Address, seed garden.Seed, failure error) {
+	if !d.tenderResumes.noteUnreturned(seed.ID, failure.Error()) {
+		return
+	}
+	body := fmt.Sprintf("attn could not put back this seed's tender's worktree for %s: %s. The mail waits in the seed's mailbox, and attn tries again every %s.", d.seedMailCause(a), failure, inbox.AttemptDelay)
+	sessionTender, _ := seed.Tender.Session()
+	if _, err := d.appendSeedNote(seed.ID, body, who.Attn(), garden.NoteKindNote, nil, false, sessionTender); err != nil {
+		d.logf("tender resume: note the failed worktree return on %s: %v", seed.ID, err)
+	}
 }
 
 func (d *Daemon) kickWaitingTendersOn(host string) {

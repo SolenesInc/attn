@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "67294f125e2b";
+pub const PROTOCOL_VERSION: &str = "8d4d47536d90";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -11509,6 +11509,8 @@ impl ReopenWorktreeMessage {
 pub struct ReopenWorktreeResult {
     pub cwd: String,
     pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RepairOutpostMessage {

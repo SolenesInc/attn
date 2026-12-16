@@ -7,10 +7,11 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/inbox"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -289,7 +290,35 @@ func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
 			}
 		})
 	})
-	t.Run("its_setup_hook_keeps_failing", func(t *testing.T) {
+	t.Run("its_machine_refuses_it_after_the_mail_was_queued", func(t *testing.T) {
+		inBubbleWithAgents(t, func(t *testing.T, w *world) {
+			app, cli := w.App(), w.Client()
+			repo := reopenRepoWithOrigin(t)
+			worktree, _, delegated := worktreeTender(t, w, repo, "feat/tended")
+			removeOutsideAttn(t, worktree)
+			starting := w.PauseEvery(pausepoint.WorktreeReturnStarting)
+
+			sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved")
+			for attempt := 1; attempt <= inbox.MaxAttempts; attempt++ {
+				starting.Await()
+				runGit(t, repo, "worktree", "prune")
+				runGit(t, repo, "worktree", "add", "-q", "--detach", worktree)
+				if err := os.RemoveAll(worktree); err != nil {
+					t.Fatal(err)
+				}
+				starting.Release()
+				synctest.Wait()
+				runGit(t, repo, "worktree", "prune")
+				if attempt < inbox.MaxAttempts {
+					noResumeBlocked(t, app, cli, delegated.SeedID)
+					w.advance(inbox.AttemptDelay)
+				}
+			}
+			resumeBlockedNotice(t, app, cli, delegated.SeedID, "a detached HEAD registered at "+worktree)
+			stillClosed(t, cli, delegated, "a refused return")
+		})
+	})
+	t.Run("its_setup_hook_fails_until_it_recovers", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
 			repo := reopenRepoWithOrigin(t)
@@ -303,23 +332,24 @@ func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
 			synctest.Wait()
 			reason := "the package cache is gone"
 			setup.fail(held, reason)
+			for range inbox.MaxAttempts {
+				synctest.Wait()
+				noResumeBlocked(t, app, cli, delegated.SeedID)
+				w.advance(inbox.AttemptDelay)
+				setup.fail(setup.expect("worktree.before_create", nil), reason)
+			}
 			synctest.Wait()
 			noResumeBlocked(t, app, cli, delegated.SeedID)
-			w.advance(5 * time.Minute)
-			setup.fail(setup.expect("worktree.before_create", nil), reason)
-			synctest.Wait()
-			noResumeBlocked(t, app, cli, delegated.SeedID)
-			w.advance(5 * time.Minute)
-			setup.fail(setup.expect("worktree.before_create", nil), reason)
-			synctest.Wait()
-			resumeBlockedNotice(t, app, cli, delegated.SeedID, reason)
 			stillClosed(t, cli, delegated, "a failed setup hook")
+			naming := slices.DeleteFunc(lifeShow(t, cli, delegated.SeedID).Notes, func(n protocol.SeedNote) bool { return !strings.Contains(n.Body, reason) })
+			if len(naming) != 1 {
+				t.Errorf("the seed notes naming %q are %+v, want one however often the return failed", reason, naming)
+			}
 
-			sendAgentMessage(t, cli, "sender", delegated.SeedID, "the cache is back")
-			w.advance(5 * time.Minute)
+			w.advance(inbox.AttemptDelay)
 			setup.answer(setup.expect("worktree.before_create", nil), map[string]any{})
 			if retried := driver.launched(); retried.Method != "driver.resume" {
-				t.Fatalf("new mail after the hook recovered launched %+v, want the tender resumed", retried)
+				t.Fatalf("the return after the hook recovered launched %+v, want the tender resumed", retried)
 			}
 			if _, err := os.Stat(filepath.Join(worktree, "README.md")); err != nil {
 				t.Errorf("the tender resumed without its worktree: %v", err)
