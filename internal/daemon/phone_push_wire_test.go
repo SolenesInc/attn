@@ -294,14 +294,16 @@ func TestARunANotificationStartedPushesItsApprovalButNotItsStop(t *testing.T) {
 
 				notifWorking, _ := notificationRunStarts(t, app, cli, agent, session, stopped, "the review is in")
 				stopped = stops(notifWorking, "Noted.")
-				stopped = stops(captureRun(stopped, "still there?"), "Yes.")
+				working = captureRun(stopped, "still there?")
 				phone.expectClear(app.SelectedProfile(), "s:"+session)
+				stopped = stops(working, "Yes.")
 				phone.expect("waiting", "Yes.")
 
 				notifWorking, _ = notificationRunStarts(t, app, cli, agent, session, stopped, "the second review is in")
 				stopped = stops(notifWorking, "Noted again.")
-				stops(captureRun(stopped, "and now?"), "Still here.")
+				working = captureRun(stopped, "and now?")
 				phone.expectClear(app.SelectedProfile(), "s:"+session)
+				stops(working, "Still here.")
 				phone.expect("waiting", "Still here.")
 			})
 		}
