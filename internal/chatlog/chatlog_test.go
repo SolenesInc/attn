@@ -502,3 +502,56 @@ func drawData(t *rapid.T, label string, kind chatlog.Kind) chatlog.Data {
 	}
 	return e
 }
+
+func TestHoldRefusesAHarnessTheChatIsNotLeavingFor(t *testing.T) {
+	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+	ctx := context.Background()
+	chat := log.Chat("c")
+
+	if _, held, err := chat.Hold(ctx, "a"); err != nil || !held {
+		t.Fatalf("first hold by a = (%v, %v), want held", held, err)
+	}
+	pickB := harness.Choice{Harness: "b", Model: "m1"}
+	if _, err := chat.Commit(ctx, chatlog.Batch{Leaving: &pickB}); err != nil {
+		t.Fatal(err)
+	}
+	if _, to, err := chat.Park(ctx, "a"); err != nil || to == nil || *to != pickB {
+		t.Fatalf("park a = (%+v, %v), want leaving for %+v", to, err, pickB)
+	}
+	if _, held, err := chat.Hold(ctx, "c"); err != nil || held {
+		t.Fatalf("hold by c while parked for b = (%v, %v), want refused", held, err)
+	}
+	head, err := chat.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head.Harness != "" || head.LeavingFor == nil || *head.LeavingFor != pickB {
+		t.Fatalf("head after refused hold = %+v, want parked and still leaving for %+v", head, pickB)
+	}
+	if _, held, err := chat.Hold(ctx, "b"); err != nil || !held {
+		t.Fatalf("hold by b = (%v, %v), want held", held, err)
+	}
+	if _, held, err := chat.Hold(ctx, "a"); err != nil || held {
+		t.Fatalf("hold by a while b holds = (%v, %v), want refused", held, err)
+	}
+	pickC := harness.Choice{Harness: "c", Model: "m2"}
+	if _, err := chat.Commit(ctx, chatlog.Batch{Leaving: &pickC}); err != nil {
+		t.Fatal(err)
+	}
+	if _, to, err := chat.Park(ctx, "b"); err != nil || to == nil || *to != pickC {
+		t.Fatalf("park b = (%+v, %v), want leaving for %+v", to, err, pickC)
+	}
+	if _, held, err := chat.Hold(ctx, "a"); err != nil || held {
+		t.Fatalf("hold by parked a while parked for c = (%v, %v), want refused", held, err)
+	}
+	if _, held, err := chat.Hold(ctx, "c"); err != nil || !held {
+		t.Fatalf("hold by c = (%v, %v), want held", held, err)
+	}
+	if head, err := chat.Head(ctx); err != nil || head.Harness != "c" || head.LeavingFor != nil {
+		t.Fatalf("head after c held = (%+v, %v), want c with no leaving pick", head, err)
+	}
+}

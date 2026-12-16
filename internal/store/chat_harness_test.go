@@ -46,6 +46,12 @@ func TestAChatsSwitchReplacesItsWholeLaunchAndATerminalSessionKeepsItsHarness(t 
 	if got := s.Get("chat"); got == nil || got.Agent != "pi" {
 		t.Fatalf("the switched chat's session is %+v, want it on Pi", got)
 	}
+	if err := s.SetSessionAgent("chat", ChatHarness{Agent: "pi", Model: "stale-model", Effort: "high"}); err != nil {
+		t.Fatal(err)
+	}
+	if intent, _ := s.LaunchIntent("chat"); intent.Model != "gpt-6.2-astra" || intent.Effort != "low" {
+		t.Fatalf("re-saving the harness the chat already has changed its intent to %+v, want gpt-6.2-astra at low kept", intent)
+	}
 
 	if err := s.SetSessionAgent("terminal", ChatHarness{Agent: "codex"}); !errors.Is(err, ErrTerminalKeepsItsHarness) {
 		t.Fatalf("switching a terminal session's harness returned %v, want %v", err, ErrTerminalKeepsItsHarness)

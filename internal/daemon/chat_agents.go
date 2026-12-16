@@ -18,9 +18,11 @@ import (
 // chatAgents are the chat log and the harness hosts of the daemon's chats over ACP. Neither exists until a chat
 // asks for it, which only happens while chat_agents_enabled is on.
 type chatAgents struct {
-	mu    sync.Mutex
-	hosts *harnesshost.Hosts
-	log   *chatlog.Log
+	mu        sync.Mutex
+	hosts     *harnesshost.Hosts
+	log       *chatlog.Log
+	switchMu  sync.Mutex
+	switching map[protocol.SessionID]chan struct{}
 }
 
 func chatLogPath() string { return filepath.Join(filepath.Dir(config.DBPath()), chatlog.FileName) }

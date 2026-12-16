@@ -868,8 +868,7 @@ func (s *Store) UpdateSessionLabel(id protocol.SessionID, label string, facts ..
 var ErrTerminalKeepsItsHarness = errors.New("a terminal session keeps its harness")
 
 // SetSessionAgent makes agent the harness of the open chat id and replaces its launch intent with launch's answer, in
-// one transaction, with facts when the harness changes. A save of the harness the chat already has changes only the
-// intent, which launch answers the same for the same pick.
+// one transaction, with facts when the harness changes. A save of the harness the chat already has is a no-op.
 func (s *Store) SetSessionAgent(id protocol.SessionID, to ChatHarness, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -892,6 +891,9 @@ func (s *Store) SetSessionAgent(id protocol.SessionID, to ChatHarness, facts ...
 	if protocol.SessionKind(kind) != protocol.SessionKindChat {
 		return fmt.Errorf("session %s: %w", id, ErrTerminalKeepsItsHarness)
 	}
+	if was == to.Agent {
+		return nil
+	}
 	var intent LaunchIntent
 	if strings.TrimSpace(intentJSON) != "" {
 		if err := json.Unmarshal([]byte(intentJSON), &intent); err != nil {
@@ -905,10 +907,8 @@ func (s *Store) SetSessionAgent(id protocol.SessionID, to ChatHarness, facts ...
 	if _, err := tx.Exec(`UPDATE sessions SET agent = ?, launch_intent = ? WHERE id = ?`, to.Agent, string(replaced), id); err != nil {
 		return err
 	}
-	if was != to.Agent {
-		if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
-			return err
-		}
+	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

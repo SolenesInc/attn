@@ -668,9 +668,13 @@ func (c *Chat) Hold(ctx context.Context, h harness.ID) (left Mark, held bool, er
 	return left, held, err
 }
 
-// TakenFrom says whether another harness holds the chat with no switch to h waiting, so the chat is not h's to serve.
+// TakenFrom says whether another harness holds the chat, or a switch to another harness waits on it, so the chat is
+// not id's to serve.
 func (h Head) TakenFrom(id harness.ID) bool {
-	return h.Harness != "" && h.Harness != id && (h.LeavingFor == nil || h.LeavingFor.Harness != id)
+	if h.LeavingFor != nil {
+		return h.Harness != id && h.LeavingFor.Harness != id
+	}
+	return h.Harness != "" && h.Harness != id
 }
 
 // Park parks h's session for the chat once h holds it and a switch waits on another harness: h's session, settings

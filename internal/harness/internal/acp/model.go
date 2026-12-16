@@ -143,24 +143,25 @@ func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort 
 		if head, err = c.log.Head(ctx); err != nil {
 			return "", err
 		}
+		if head.Harness != h.def.ID() {
+			return "", c.notHeld(head)
+		}
 	}
 	if offered := configOf(head.AgentConfig); model != "" && offered.option(acpconn.CategoryModel) != nil && !offered.offers(acpconn.CategoryModel, model) {
 		return "", fmt.Errorf("%s offers no model %q", h.def.Harness.DisplayName, model)
 	}
-	if model == "" {
-		now, err := chatModel(ctx, c.log)
-		if err != nil {
-			return "", err
-		}
-		if now != nil {
-			model = now.ID
-		}
-	}
-	picked := chatlog.Model{Harness: h.def.ID(), ID: model, Effort: effort, Asked: true}
 	now, err := chatModel(ctx, c.log)
 	if err != nil {
 		return "", err
 	}
+	if model == "" {
+		if now != nil && now.Harness == h.def.ID() {
+			model = now.ID
+		} else {
+			model = configOf(head.AgentConfig).current(acpconn.CategoryModel)
+		}
+	}
+	picked := chatlog.Model{Harness: h.def.ID(), ID: model, Effort: effort, Asked: true}
 	if !stays && now != nil && *now == picked {
 		return model, nil
 	}

@@ -103,7 +103,17 @@ func (c *chat) claim(ctx context.Context) error {
 		return err
 	}
 	if len(stored) > 0 {
-		return c.serve(ctx)
+		if err := c.serve(ctx); err != nil {
+			return err
+		}
+		head, err := c.log.Head(ctx)
+		if err != nil {
+			return err
+		}
+		if head.Harness != c.h.def.ID() && c.leavesFor(head) == nil {
+			return c.notHeld(head)
+		}
+		return nil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -117,8 +127,28 @@ func (c *chat) claim(ctx context.Context) error {
 	if c.leavesFor(head) != nil {
 		return c.parkLocked(ctx)
 	}
-	_, err = c.holdLocked(ctx, head)
-	return err
+	held, err := c.holdLocked(ctx, head)
+	if err != nil {
+		return err
+	}
+	if !held {
+		head, err := c.log.Head(ctx)
+		if err != nil {
+			return err
+		}
+		return c.notHeld(head)
+	}
+	return nil
+}
+
+func (c *chat) notHeld(head chatlog.Head) error {
+	if head.Harness != "" && head.Harness != c.h.def.ID() {
+		return fmt.Errorf("%s holds chat %s, not %s", displayName(head.Harness), c.id, c.h.def.Harness.DisplayName)
+	}
+	if to := c.leavesFor(head); to != nil {
+		return switching(c.id, *to)
+	}
+	return fmt.Errorf("%s does not hold chat %s", c.h.def.Harness.DisplayName, c.id)
 }
 
 // holdLocked makes this harness the one that holds the chat, and stops an agent of another harness that held it,

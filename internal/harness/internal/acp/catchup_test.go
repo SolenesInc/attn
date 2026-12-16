@@ -118,3 +118,114 @@ func TestACatchUpCutsACallsLongOutputAndSaysHowMuch(t *testing.T) {
 	}
 	requireInOrder(t, got, "<output>\n"+output[:catchUpOutputChars], fmt.Sprintf("\n[%d more characters cut]\n</output>", len(output)-catchUpOutputChars))
 }
+
+func TestACatchUpKeepsPreFirstEntriesInOrderAndReportsOmissionsWithOrWithoutAUserMessage(t *testing.T) {
+	t.Run("entries between owed and first user message", func(t *testing.T) {
+		pre1 := chatlog.Assistant{Text: "pre-one " + strings.Repeat("a", 30)}
+		pre2 := chatlog.Call{Name: "Bash", Status: chatlog.CallDone, Subject: "pre-two"}
+		first := chatlog.User{Text: "first user"}
+		post1 := chatlog.Assistant{Text: "post-one " + strings.Repeat("b", 30)}
+		post2 := chatlog.Assistant{Text: "post-two " + strings.Repeat("c", 30)}
+		chat, seqs := chatOf(t,
+			chatlog.User{Text: "seen before"},
+			pre1,
+			pre2,
+			first,
+			post1,
+			post2,
+		)
+		owed := seqs[0]
+
+		whole, err := renderCatchUp(context.Background(), chat, owed, catchUpChars, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requireInOrder(t, whole, told(pre1), told(pre2), told(first), told(post1), told(post2))
+		if strings.Count(whole, told(first)) != 1 || strings.Contains(whole, "left out") || strings.Contains(whole, "seen before") {
+			t.Fatalf("whole catch-up = %q, want pre-first entries before first once with no omissions", whole)
+		}
+
+		afterFirstOnlyBudget := len(told(first)) + len(told(post2))
+		got, err := renderCatchUp(context.Background(), chat, owed, afterFirstOnlyBudget, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requireInOrder(t, got, "[2 entries left out here]", told(first), "[1 entries left out here]", told(post2))
+		for _, absent := range []string{"pre-one", "pre-two", "post-one"} {
+			if strings.Contains(got, absent) {
+				t.Fatalf("over-budget after first catch-up = %q, want %q omitted", got, absent)
+			}
+		}
+
+		exactPostBudget := len(told(first)) + len(told(post1)) + len(told(post2))
+		got, err = renderCatchUp(context.Background(), chat, owed, exactPostBudget, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requireInOrder(t, got, "[2 entries left out here]", told(first), told(post1), told(post2))
+		if strings.Count(got, "left out") != 1 {
+			t.Fatalf("exact post-first budget catch-up = %q, want one omission banner before first only", got)
+		}
+
+		partialPreBudget := len(told(first)) + len(told(post1)) + len(told(post2)) + len(told(pre2))
+		got, err = renderCatchUp(context.Background(), chat, owed, partialPreBudget, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requireInOrder(t, got, "[1 entries left out here]", told(pre2), told(first), told(post1), told(post2))
+		if strings.Contains(got, "pre-one") || strings.Count(got, "left out") != 1 {
+			t.Fatalf("partial pre-first budget catch-up = %q, want pre-one omitted and pre-two kept before first", got)
+		}
+	})
+
+	t.Run("no user message after owed", func(t *testing.T) {
+		a1 := chatlog.Assistant{Text: "first own " + strings.Repeat("x", 40)}
+		a2 := chatlog.Assistant{Text: "second own " + strings.Repeat("y", 40)}
+		a3 := chatlog.Assistant{Text: "third own " + strings.Repeat("z", 40)}
+		chat, seqs := chatOf(t,
+			chatlog.User{Text: "seen before"},
+			a1,
+			chatlog.Reasoning{Text: "internal"},
+			a2,
+			a3,
+		)
+		owed := seqs[0]
+
+		whole, err := renderCatchUp(context.Background(), chat, owed, catchUpChars, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requireInOrder(t, whole, told(a1), told(a2), told(a3))
+		if strings.Contains(whole, "left out") || strings.Contains(whole, "seen before") || strings.Contains(whole, "internal") {
+			t.Fatalf("whole without user catch-up = %q, want all three assistant entries and no omissions", whole)
+		}
+
+		partial, err := renderCatchUp(context.Background(), chat, owed, len(told(a3)), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requireInOrder(t, partial, "[2 entries left out here]", told(a3))
+		for _, absent := range []string{"first own", "second own"} {
+			if strings.Contains(partial, absent) {
+				t.Fatalf("partial without user catch-up = %q, want %q omitted", partial, absent)
+			}
+		}
+
+		noneFit, err := renderCatchUp(context.Background(), chat, owed, 0, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requireInOrder(t, noneFit, "switched to you from another harness", "[3 entries left out here]")
+	})
+
+	t.Run("only untold entries after owed returns empty", func(t *testing.T) {
+		chat, seqs := chatOf(t, chatlog.User{Text: "seen"}, chatlog.Reasoning{Text: "quiet"}, chatlog.Notice{Event: chatlog.NoticeReset})
+		got, err := renderCatchUp(context.Background(), chat, seqs[0], 0, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != "" {
+			t.Fatalf("untold-only catch-up = %q, want empty", got)
+		}
+	})
+}

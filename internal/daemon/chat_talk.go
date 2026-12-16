@@ -75,6 +75,11 @@ func (d *Daemon) continueChat(ctx context.Context, msg protocol.ChatContinueMess
 }
 
 func (d *Daemon) chooseChatModel(ctx context.Context, msg protocol.ChatModelMessage) (chatAnswer, error) {
+	end, ok := d.beginChatSwitch(ctx, msg.SessionID)
+	if !ok {
+		return chatAnswer{}, ctx.Err()
+	}
+	defer end()
 	chat, err := d.chatOf(msg.SessionID)
 	if err != nil {
 		return chatAnswer{}, err

@@ -38,8 +38,9 @@ func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget in
 		firstText = told(first.Data)
 		budget -= len(firstText)
 	}
-	var kept []string
-	oldest, whole := int64(0), false
+	var beforeFirst, afterFirst []string
+	oldestBefore, oldestAfter := int64(0), int64(0)
+	whole := false
 	for before := int64(0); !whole; {
 		page, err := log.Page(ctx, before, pageSize)
 		if err != nil {
@@ -48,9 +49,12 @@ func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget in
 		full := false
 		for i := len(page.Entries) - 1; i >= 0 && !full; i-- {
 			e := page.Entries[i]
-			if e.Seq <= owed || hasFirst && e.Seq == first.Seq {
+			if e.Seq <= owed {
 				whole = true
 				break
+			}
+			if hasFirst && e.Seq == first.Seq {
+				continue
 			}
 			text := told(e.Data)
 			if text == "" {
@@ -61,8 +65,13 @@ func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget in
 				break
 			}
 			budget -= len(text)
-			kept = append(kept, text)
-			oldest = e.Seq
+			if hasFirst && e.Seq < first.Seq {
+				beforeFirst = append(beforeFirst, text)
+				oldestBefore = e.Seq
+			} else {
+				afterFirst = append(afterFirst, text)
+				oldestAfter = e.Seq
+			}
 		}
 		if full {
 			break
@@ -74,22 +83,63 @@ func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget in
 			before = page.Entries[0].Seq
 		}
 	}
-	slices.Reverse(kept)
+	slices.Reverse(beforeFirst)
+	slices.Reverse(afterFirst)
+
+	omitted := func(after, before int64) (string, error) {
+		n, err := log.Count(ctx, after, before, toldKinds...)
+		if err != nil || n == 0 {
+			return "", err
+		}
+		return fmt.Sprintf("[%d entries left out here]", n), nil
+	}
+
+	var kept []string
 	if hasFirst {
 		if !whole {
-			upTo := oldest
-			if len(kept) == 0 {
-				upTo = 1<<63 - 1
+			upTo := first.Seq
+			if oldestBefore > 0 {
+				upTo = oldestBefore
 			}
-			left, err := log.Count(ctx, first.Seq, upTo, toldKinds...)
+			note, err := omitted(owed, upTo)
 			if err != nil {
 				return "", err
 			}
-			if left > 0 {
-				kept = append([]string{fmt.Sprintf("[%d entries left out here]", left)}, kept...)
+			if note != "" {
+				kept = append(kept, note)
 			}
 		}
-		kept = append([]string{firstText}, kept...)
+		kept = append(kept, beforeFirst...)
+		kept = append(kept, firstText)
+		if !whole && oldestBefore == 0 {
+			upTo := oldestAfter
+			if len(afterFirst) == 0 {
+				upTo = 1<<63 - 1
+			}
+			note, err := omitted(first.Seq, upTo)
+			if err != nil {
+				return "", err
+			}
+			if note != "" {
+				kept = append(kept, note)
+			}
+		}
+		kept = append(kept, afterFirst...)
+	} else {
+		if !whole {
+			upTo := oldestAfter
+			if len(afterFirst) == 0 {
+				upTo = 1<<63 - 1
+			}
+			note, err := omitted(owed, upTo)
+			if err != nil {
+				return "", err
+			}
+			if note != "" {
+				kept = append(kept, note)
+			}
+		}
+		kept = append(kept, afterFirst...)
 	}
 	if len(kept) == 0 {
 		return "", nil
