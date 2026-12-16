@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -175,5 +176,47 @@ func TestARestoreCutOffBeforeItsPluginSetItUpIsTakenBackOutAndReplayedOnUse(t *t
 	}
 	if _, listed := pluginWorktreeListedOn(s.App(), repo, released.worktree); !listed {
 		t.Errorf("the finished restore at %s is not listed after the restart", released.worktree)
+	}
+}
+
+func TestARestoreLeftHalfDoneByACrashComesBackOnRestoreOnceItsPathIsFree(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	settled := s.PassesOf(pausepoint.SavedCheckoutsSettled)
+	s.Start()
+	<-settled
+	repo := reopenRepoWithOrigin(t)
+	saved := savedNestedSession(t, s.World, s.App(), s.Client(), repo, "feat/stuck")
+	s.Stop()
+	s.StartCrashingAt(pausepoint.SavedCheckoutRestored)
+	<-settled
+	s.App().Send(protocol.WorktreeRestoreMessage{Cmd: protocol.CmdWorktreeRestore, Path: saved.worktree})
+	s.AwaitCrash()
+	writeFile(t, filepath.Join(saved.cwd, "app.txt"), "changed while attn was down\n")
+	s.Start()
+	<-settled
+
+	stuck := savedAt(listWorktrees(s.App(), repo), saved.worktree)
+	if stuck == nil || stuck.Recovery == nil || !strings.Contains(protocol.Deref(stuck.Recovery.Problem), "stopped partway") ||
+		!slices.Equal(stuck.Recovery.Actions, []protocol.WorktreeRecoveryAction{protocol.WorktreeRecoveryActionRestore, protocol.WorktreeRecoveryActionDiscard}) {
+		t.Fatalf("the list after the restart shows %+v; want the restore that stopped partway with restore and discard", stuck)
+	}
+	if taken := restoreWorktree(s.App(), saved.worktree); taken.Success {
+		t.Fatalf("restoring over the half-done checkout succeeded; want it refused while the path is taken")
+	}
+	aside := saved.worktree + "-aside"
+	runGit(t, repo, "worktree", "move", saved.worktree, aside)
+	runGit(t, aside, "switch", "--detach")
+
+	if restored := restoreWorktree(s.App(), saved.worktree); !restored.Success {
+		t.Fatalf("restoring once the path is free failed: %s", protocol.Deref(restored.Error))
+	}
+	if body, err := os.ReadFile(filepath.Join(saved.cwd, "app.txt")); err != nil || string(body) != "first\n" {
+		t.Errorf("the restored worktree holds %q, %v; want what attn saved", body, err)
+	}
+	if body, err := os.ReadFile(filepath.Join(aside, strings.TrimPrefix(saved.cwd, saved.worktree), "app.txt")); err != nil || string(body) != "changed while attn was down\n" {
+		t.Errorf("the half-done checkout moved aside holds %q, %v; want it untouched", body, err)
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 0 {
+		t.Errorf("saved checkout refs after the restore = %v, want none", refs)
 	}
 }

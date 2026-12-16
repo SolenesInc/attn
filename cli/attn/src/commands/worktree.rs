@@ -6,10 +6,11 @@ use attn::go::flag::{Flag, FlagDefault, FlagSet};
 use attn::go::time::Time;
 use attn_protocol::{
     DeleteWorktreeMessage, DeleteWorktreeResultMessage, SavedWorktree, Worktree,
-    WorktreeKeepMessage, WorktreeKeepResult, WorktreeListMessage, WorktreeListResult,
-    WorktreeRefreshMessage, WorktreeRefreshResult, WorktreeRemovalPreview,
-    WorktreeRemovalPreviewMessage, WorktreeRemovalPreviewProgress, WorktreeRestoreMessage,
-    WorktreeRestoreResult, WorktreeSweepLogMessage, WorktreeSweepLogResult, WorktreeUnsavedPreview,
+    WorktreeDiscardMessage, WorktreeDiscardResult, WorktreeKeepMessage, WorktreeKeepResult,
+    WorktreeListMessage, WorktreeListResult, WorktreeRefreshMessage, WorktreeRefreshResult,
+    WorktreeRemovalPreview, WorktreeRemovalPreviewMessage, WorktreeRemovalPreviewProgress,
+    WorktreeRestoreMessage, WorktreeRestoreResult, WorktreeSavedLoss, WorktreeSweepLogMessage,
+    WorktreeSweepLogResult, WorktreeUnsavedPreview,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -20,6 +21,7 @@ const USAGE: &str = r"usage: attn worktree list [--repo <path>] [--limit <n>] [-
        attn worktree unkeep <path>
        attn worktree delete [--save-changes <token>] [--profile <name|id>] <path>
        attn worktree restore [--profile <name|id>] <path>
+       attn worktree discard [--confirm <token>] [--profile <name|id>] <path>
        attn worktree log [--repo <path>] [--limit <n>] [--json]
        attn worktree refresh
        attn worktree preview [--json]
@@ -33,6 +35,10 @@ const USAGE: &str = r"usage: attn worktree list [--repo <path>] [--limit <n>] [-
             refused with the files saving them would write; --save-changes with the token that
             refusal printed saves exactly those changes
   restore   put a saved worktree back at its path, without a session
+  discard   drop what attn saved of a worktree, keeping its branch and whatever is at its path.
+            Without --confirm it lists what only the save holds, the commits no branch, remote or
+            tag reaches and the saved files, and changes nothing; --confirm with the token it
+            printed discards while it would lose exactly that
   log       what the sweep removed, newest first
   refresh   ask the daemon to refresh worktree state now instead of on its tick
   preview   what an idle or low-space cleanup would remove now, and what keeps the rest; changes nothing
@@ -52,7 +58,15 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let rest = &args[1..];
     if matches!(
         verb,
-        "list" | "keep" | "unkeep" | "delete" | "restore" | "log" | "refresh" | "preview"
+        "list"
+            | "keep"
+            | "unkeep"
+            | "delete"
+            | "restore"
+            | "discard"
+            | "log"
+            | "refresh"
+            | "preview"
     ) {
         run.path = format!("worktree {verb}");
     }
@@ -62,6 +76,7 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         "unkeep" => keep(run, rest, false),
         "delete" => delete(run, rest),
         "restore" => restore(run, rest),
+        "discard" => discard(run, rest),
         "log" => log(run, rest),
         "refresh" => refresh(run),
         "preview" => preview(run, rest),
@@ -263,6 +278,7 @@ fn render_saved(saved: &[&SavedWorktree]) -> String {
                     .map(|action| match action.as_str() {
                         "restore" => format!("attn worktree restore {}", worktree.path),
                         "finish_removal" => format!("attn worktree delete {}", worktree.path),
+                        "discard" => format!("attn worktree discard {}", worktree.path),
                         other => other.to_string(),
                     })
                     .collect::<Vec<_>>()
@@ -478,6 +494,103 @@ fn restore(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
             Err(Stop(1))
         }
     }
+}
+
+fn discard(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
+    let mut flags = FlagSet::new(
+        "worktree discard",
+        &[
+            Flag {
+                name: "confirm",
+                default: FlagDefault::String(""),
+                usage: "discard what the earlier answer listed, by its token",
+            },
+            PROFILE_FLAG,
+        ],
+    );
+    parse_or_exit(run, &mut flags, args)?;
+    let Some(first) = flags.args().first() else {
+        eprintln!("usage: attn worktree discard [--confirm <token>] <path>");
+        return Err(Stop(1));
+    };
+    let path = path_argument(first);
+    let mut message = WorktreeDiscardMessage::new();
+    message.path.clone_from(&path);
+    message.profile = profile_of(&flags);
+    let token = flags.string("confirm").trim().to_string();
+    if !token.is_empty() {
+        message.confirm = Some(token);
+    }
+    super::warn_if_stale(run.paths);
+    let reply = client(run)
+        .call_command(&message, None)
+        .map_err(|error| failed(run, &error))?;
+    match reply.value::<WorktreeDiscardResult>("worktree_discard_result") {
+        Ok(result) if result.success => {
+            print_stdout(&format!(
+                "discarded what attn saved of {path}; its branch stays\n"
+            ));
+            Ok(())
+        }
+        Ok(result) => {
+            eprintln!("error: {}", result.error.unwrap_or_default());
+            if let Some(loss) = &result.loss {
+                eprint!("{}", render_loss(&path, loss));
+            }
+            Err(Stop(1))
+        }
+        Err(_) => {
+            eprintln!("error: {}", reply.optional_string("error"));
+            Err(Stop(1))
+        }
+    }
+}
+
+fn render_loss(path: &str, loss: &WorktreeSavedLoss) -> String {
+    let commits = loss.commits.len() + usize::try_from(loss.commits_omitted).unwrap_or(0);
+    let files = loss.files.len() + usize::try_from(loss.files_omitted).unwrap_or(0);
+    let mut out = String::new();
+    if commits == 0 && files == 0 {
+        out.push_str("\ndiscarding it loses nothing: no commit is only in the save, and it holds no changes\n");
+    }
+    if commits > 0 {
+        let noun = if commits == 1 { "commit" } else { "commits" };
+        let _ = writeln!(out, "\n{commits} {noun} no branch, remote or tag reaches:");
+        for commit in &loss.commits {
+            let short = commit.commit.get(..12).unwrap_or(&commit.commit);
+            let _ = writeln!(out, "  {short}  {}", commit.subject);
+        }
+        if loss.commits_omitted > 0 {
+            let _ = writeln!(out, "  and {} more", loss.commits_omitted);
+        }
+    }
+    if files > 0 {
+        let _ = writeln!(
+            out,
+            "\n{files} saved {} that {} from the commit it was saved at, {}:",
+            if files == 1 { "file" } else { "files" },
+            if files == 1 { "differs" } else { "differ" },
+            format_bytes(loss.bytes)
+        );
+        let mut rows = vec![vec![String::new(); 3]];
+        for file in &loss.files {
+            rows.push(vec![
+                format!("  {}", file.status),
+                file.path.clone(),
+                format_bytes(file.bytes),
+            ]);
+        }
+        out.push_str(format_table(&rows).trim_start_matches('\n'));
+        if loss.files_omitted > 0 {
+            let _ = writeln!(out, "  and {} more", loss.files_omitted);
+        }
+    }
+    let _ = writeln!(
+        out,
+        "\nto lose exactly this and discard it: attn worktree discard --confirm {} {path}",
+        loss.token
+    );
+    out
 }
 
 fn log(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {

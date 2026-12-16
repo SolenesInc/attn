@@ -248,6 +248,7 @@ var Placements = map[string][]Placement{
 	"view_responses_write":           {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"view_shot_write":                {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"wake_turn":                      {Placement{LocatorHome, ""}},
+	"worktree_discard":               {Placement{LocatorHere, ""}},
 	"worktree_keep":                  {Placement{LocatorHere, ""}},
 	"worktree_list":                  {Placement{LocatorHere, ""}},
 	"worktree_refresh":               {Placement{LocatorHere, ""}},
@@ -3085,6 +3086,18 @@ func (m WakeTurnMessage) Placement() Placement {
 }
 
 func (m WakeTurnMessage) Locate() string {
+	return ""
+}
+
+func (WorktreeDiscardMessage) CommandName() string {
+	return "worktree_discard"
+}
+
+func (m WorktreeDiscardMessage) Placement() Placement {
+	return Placement{LocatorHere, ""}
+}
+
+func (m WorktreeDiscardMessage) Locate() string {
 	return ""
 }
 

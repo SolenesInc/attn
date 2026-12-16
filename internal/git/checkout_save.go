@@ -75,6 +75,7 @@ type generation struct {
 	state     savedState
 	cwd       string
 	indexTree string
+	workTree  string
 }
 
 type liveCheckout struct {
@@ -1096,7 +1097,7 @@ func (c *Client) readGeneration(ctx context.Context, dir, commit string) (genera
 	if err != nil {
 		return generation{}, err
 	}
-	gen := generation{indexTree: trees[partIndex], state: savedState{Setup: map[string]string{}}}
+	gen := generation{indexTree: trees[partIndex], workTree: trees[partWork], state: savedState{Setup: map[string]string{}}}
 	var manifest savedManifest
 	for i, name := range blobNames {
 		if name == partManifest {

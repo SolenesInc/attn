@@ -453,6 +453,7 @@ model WorktreeRecovery {
 enum WorktreeRecoveryAction {
   restore,
   finish_removal,
+  discard,
 }
 
 // The changes a delete would write to local Git before removing a worktree.
@@ -465,6 +466,27 @@ model WorktreeUnsavedPreview {
   omitted: int32;
   // Bytes the changed and new files hold, which their saved copy adds to the repository.
   bytes: safeint;
+}
+
+// What discarding a saved worktree loses for good: the commits no branch,
+// remote or tag reaches, and the saved files that differ from the commit it
+// was saved at. Discarding with confirm set to token discards only while it
+// would lose exactly this.
+model WorktreeSavedLoss {
+  token: string;
+  commits: WorktreeLostCommit[];
+  // Commits beyond those listed.
+  commits_omitted: int32;
+  files: WorktreeUnsavedFile[];
+  // Files beyond those listed.
+  files_omitted: int32;
+  // Bytes the saved files hold.
+  bytes: safeint;
+}
+
+model WorktreeLostCommit {
+  commit: string;
+  subject: string;
 }
 
 model WorktreeUnsavedFile {
@@ -2632,6 +2654,26 @@ model WorktreeRestoreMessage {
   path: string;
   profile?: string; // The profile asking; the caller's session decides when it has one
   request_id?: string;
+}
+
+// Drop what attn saved of a worktree, keeping its branch and whatever is at its
+// path. Without confirm, or with a confirm that no longer matches, it answers
+// with what discarding would lose and changes nothing.
+@extension("x-on", #{ here: true })
+model WorktreeDiscardMessage {
+  cmd: "worktree_discard";
+  path: string;
+  confirm?: string; // The token of the loss the person approved
+  profile?: string; // The profile asking; the caller's session decides when it has one
+  request_id?: string;
+}
+
+model WorktreeDiscardResult {
+  path: string;
+  success: boolean;
+  error?: string;
+  reason_kind?: "needs_consent" | "conflict" | "pending" | "not_found" | "unauthorized" | "failed";
+  loss?: WorktreeSavedLoss;
 }
 
 model WorktreeRestoreResult {
@@ -7215,6 +7257,12 @@ model DeleteWorktreeResultMessage {
   request_id?: string;
 }
 
+model WorktreeDiscardResultEvent {
+  event: "worktree_discard_result";
+  request_id?: string;
+  worktree_discard_result: WorktreeDiscardResult;
+}
+
 model WorktreeRestoreResultEvent {
   event: "worktree_restore_result";
   request_id?: string;
@@ -9683,6 +9731,7 @@ model Response {
   // worktree_removal_preview streams how far it has come before its worktree_removal_preview answer.
   worktree_removal_preview_progress?: WorktreeRemovalPreviewProgress;
   worktree_restore_result?: WorktreeRestoreResult;
+  worktree_discard_result?: WorktreeDiscardResult;
   delete_worktree_result?: DeleteWorktreeResultMessage;
   ask_open_result?: Ask;
   ask_amend_result?: Ask;
@@ -11890,6 +11939,7 @@ alias DaemonEvent =
   | WorktreeSweepLogResultEvent
   | WorktreeRefreshResultEvent
   | WorktreeRestoreResultEvent
+  | WorktreeDiscardResultEvent
   | WorktreeRemovalPreviewResultEvent
   | WorktreeRemovalPreviewProgressEvent
   | CreateWorktreeResultMessage

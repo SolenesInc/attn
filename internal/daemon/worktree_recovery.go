@@ -15,8 +15,8 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-// unsavedPreviewFiles is how many changed files a preview names before it counts the rest.
-const unsavedPreviewFiles = 200
+// previewItems is how many files or commits a preview names before it counts the rest.
+const previewItems = 200
 
 // worktreeAccess decides which checkouts a profile may see the recovery of and act on: those one of
 // its sessions ever ran in, and those no profile's session ran in. It reads which profiles worked
@@ -148,9 +148,10 @@ func (d *Daemon) savedWorktreeRecovery(row store.SavedCheckout) *protocol.Worktr
 		recovery.Problem = protocol.Ptr("removing it stopped partway; delete it again to finish")
 	case row.Phase == store.SavedCheckoutRestoring && d.comingBack.covering(row.Path) != nil:
 	case row.Phase == store.SavedCheckoutRestoring:
-		recovery.Problem = protocol.Ptr(fmt.Sprintf("putting it back stopped partway; check it and recover it explicitly from %s", row.Ref))
+		recovery.Actions = append(recovery.Actions, protocol.WorktreeRecoveryActionRestore, protocol.WorktreeRecoveryActionDiscard)
+		recovery.Problem = protocol.Ptr(fmt.Sprintf("putting it back stopped partway: free %s and branch %s, then restore it, or discard the save to keep what is there", row.Path, row.Branch))
 	default:
-		recovery.Actions = append(recovery.Actions, protocol.WorktreeRecoveryActionRestore)
+		recovery.Actions = append(recovery.Actions, protocol.WorktreeRecoveryActionRestore, protocol.WorktreeRecoveryActionDiscard)
 		if occupant := d.registeredCheckoutOf(row); occupant != "" {
 			recovery.OccupiedBy = protocol.Ptr(occupant)
 			recovery.Problem = protocol.Ptr(fmt.Sprintf("branch %s is checked out at %s", row.Branch, occupant))
@@ -221,6 +222,11 @@ func (d *Daemon) restoreWorktree(ctx context.Context, access worktreeAccess, pat
 		return refuse(restoreConflict, "%d saved worktrees of different branches name %s; reopen the session of the one you want", len(branches), path)
 	}
 	row := rows[len(rows)-1]
+	if row.Phase == store.SavedCheckoutRestoring {
+		if err := d.settleStoppedRestore(ctx, path); err != nil {
+			return refuse(restoreFailed, "recording %s as saved again failed: %v", path, err)
+		}
+	}
 	back, err := d.savedReturnFor(row.MainRepo, path, row.Branch)
 	switch {
 	case err != nil:
@@ -268,7 +274,7 @@ func (d *Daemon) restoreWorktree(ctx context.Context, access worktreeAccess, pat
 func unsavedPreview(work git.ChangedWork) *protocol.WorktreeUnsavedPreview {
 	preview := &protocol.WorktreeUnsavedPreview{Token: work.Token, Bytes: int(work.Bytes()), Files: []protocol.WorktreeUnsavedFile{}}
 	for i, file := range work.Files {
-		if i == unsavedPreviewFiles {
+		if i == previewItems {
 			preview.Omitted = len(work.Files) - i
 			break
 		}
@@ -317,5 +323,137 @@ func (d *Daemon) handleWorktreeRemovalPreviewWS(client *wsClient, msg *protocol.
 			event.WorktreeRemovalPreview = &preview
 		}
 		d.sendToClient(client, event)
+	})
+}
+
+type worktreeDiscardRefusal string
+
+const (
+	discardNeedsConsent worktreeDiscardRefusal = "needs_consent"
+	discardPending      worktreeDiscardRefusal = "pending"
+	discardNotFound     worktreeDiscardRefusal = "not_found"
+	discardUnauthorized worktreeDiscardRefusal = "unauthorized"
+	discardConflict     worktreeDiscardRefusal = "conflict"
+	discardFailed       worktreeDiscardRefusal = "failed"
+)
+
+// discardSavedWorktree drops the generation attn saved at path, keeping its branch and whatever is at
+// the path, once the profile that worked there approved exactly what that loses.
+func (d *Daemon) settleStoppedRestore(ctx context.Context, path string) error {
+	release, err := d.comingBack.claim(ctx, path)
+	if err != nil {
+		return err
+	}
+	defer release()
+	rows, err := d.savedCheckoutsAt("", path)
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	row := rows[len(rows)-1]
+	if row.Phase != store.SavedCheckoutRestoring || !checkout.Local(path).Missing() {
+		return nil
+	}
+	_, err = d.store.MoveSavedCheckout(row.Generation, store.SavedCheckoutRestoring, store.SavedCheckoutSaved, "", time.Now())
+	return err
+}
+
+func (d *Daemon) discardSavedWorktree(ctx context.Context, access worktreeAccess, path, confirm string) protocol.WorktreeDiscardResult {
+	path = localMachine().canonicalize(path).path
+	result := protocol.WorktreeDiscardResult{Path: path}
+	refuse := func(kind worktreeDiscardRefusal, format string, args ...any) protocol.WorktreeDiscardResult {
+		result.Error = protocol.Ptr(fmt.Sprintf(format, args...))
+		result.ReasonKind = string(kind)
+		return result
+	}
+	rows, err := d.savedCheckoutsAt("", path)
+	switch {
+	case err != nil:
+		return refuse(discardFailed, "reading the saved worktrees at %s failed: %v", path, err)
+	case len(rows) == 0:
+		return refuse(discardNotFound, "attn holds no saved worktree at %s", path)
+	case !access.allows("", path):
+		return refuse(discardUnauthorized, "only a profile whose sessions worked in %s can discard what attn saved of it", path)
+	case len(rows) > 1:
+		return refuse(discardConflict, "%d saved worktrees name %s; reopen the session of the one to keep first", len(rows), path)
+	}
+	release, err := d.comingBack.claim(ctx, path)
+	if err != nil {
+		return refuse(discardFailed, "%v", err)
+	}
+	defer release()
+	rows, err = d.savedCheckoutsAt("", path)
+	if err != nil || len(rows) != 1 {
+		return refuse(discardPending, "the saved worktree at %s changed; read the list again", path)
+	}
+	row := rows[0]
+	switch {
+	case d.leftoverSaves.holds(row.Generation):
+		return refuse(discardPending, "attn is still settling what the last daemon left of %s; try again shortly", path)
+	case row.Phase == store.SavedCheckoutSaving:
+		return refuse(discardConflict, "removing %s stopped partway; delete it again to finish, then discard it", path)
+	}
+	loss, err := gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (git.SavedLoss, error) {
+		return client.SavedCheckoutLoss(ctx, row.MainRepo, gitSavedCheckout(row))
+	})
+	if err != nil {
+		return refuse(discardFailed, "reading what attn saved of %s failed: %v", path, err)
+	}
+	if confirm != loss.Token {
+		result.Loss = lossPreview(loss)
+		if confirm == "" {
+			return refuse(discardNeedsConsent, "discarding %s loses what only its save holds; approve that loss to discard it", path)
+		}
+		return refuse(discardNeedsConsent, "what discarding %s loses is not what you approved; review it again", path)
+	}
+	if loss.Held {
+		err = d.gitExecution().Run(ctx, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+			return client.ReleaseSavedCheckout(ctx, row.MainRepo, gitSavedCheckout(row))
+		})
+		if err != nil {
+			return refuse(discardFailed, "releasing %s failed: %v", row.Ref, err)
+		}
+	}
+	if err := d.store.ForgetSavedCheckout(row.Generation); err != nil {
+		return refuse(discardFailed, "forgetting the saved worktree at %s failed: %v", path, err)
+	}
+	result.Success = true
+	return result
+}
+
+func lossPreview(loss git.SavedLoss) *protocol.WorktreeSavedLoss {
+	preview := &protocol.WorktreeSavedLoss{Token: loss.Token, Bytes: int(loss.Bytes()), Commits: []protocol.WorktreeLostCommit{}, Files: []protocol.WorktreeUnsavedFile{}}
+	for i, commit := range loss.Commits {
+		if i == previewItems {
+			preview.CommitsOmitted = len(loss.Commits) - i
+			break
+		}
+		preview.Commits = append(preview.Commits, protocol.WorktreeLostCommit{Commit: commit.Commit, Subject: commit.Subject})
+	}
+	for i, file := range loss.Files {
+		if i == previewItems {
+			preview.FilesOmitted = len(loss.Files) - i
+			break
+		}
+		preview.Files = append(preview.Files, protocol.WorktreeUnsavedFile{Path: file.Path, Status: file.Status, Bytes: int(file.Bytes)})
+	}
+	return preview
+}
+
+func (d *Daemon) handleWorktreeDiscard(conn net.Conn, msg *protocol.WorktreeDiscardMessage, callerProfile string) {
+	profile, err := d.socketWorktreeProfile(callerProfile, protocol.Deref(msg.Profile))
+	if err != nil {
+		d.sendError(conn, err.Error())
+		return
+	}
+	result := d.discardSavedWorktree(context.Background(), d.worktreeAccessFor(profile), msg.Path, protocol.Deref(msg.Confirm))
+	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: result.Success, Error: result.Error, WorktreeDiscardResult: &result})
+}
+
+func (d *Daemon) handleWorktreeDiscardWS(client *wsClient, msg *protocol.WorktreeDiscardMessage) {
+	d.life.Go("handleWorktreeDiscardWS", func() {
+		result := d.discardSavedWorktree(context.Background(), d.worktreeAccessFor(client.selectedProfile()), msg.Path, protocol.Deref(msg.Confirm))
+		d.sendToClient(client, protocol.WorktreeDiscardResultEvent{
+			Event: protocol.EventWorktreeDiscardResult, RequestID: msg.RequestID, WorktreeDiscardResult: result,
+		})
 	})
 }

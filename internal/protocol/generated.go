@@ -13399,6 +13399,10 @@ type Response struct {
 	// UpdateStatus corresponds to the JSON schema field "update_status".
 	UpdateStatus *UpdateStatus `json:"update_status,omitempty,omitzero"`
 
+	// WorktreeDiscardResult corresponds to the JSON schema field
+	// "worktree_discard_result".
+	WorktreeDiscardResult *WorktreeDiscardResult `json:"worktree_discard_result,omitempty,omitzero"`
+
 	// WorktreeKeepResult corresponds to the JSON schema field "worktree_keep_result".
 	WorktreeKeepResult *WorktreeKeepResult `json:"worktree_keep_result,omitempty,omitzero"`
 
@@ -20965,6 +20969,52 @@ type WorktreeCreation struct {
 	Path string `json:"path"`
 }
 
+type WorktreeDiscardMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Confirm corresponds to the JSON schema field "confirm".
+	Confirm *string `json:"confirm,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Profile corresponds to the JSON schema field "profile".
+	Profile *string `json:"profile,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+}
+
+type WorktreeDiscardResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Loss corresponds to the JSON schema field "loss".
+	Loss *WorktreeSavedLoss `json:"loss,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// ReasonKind corresponds to the JSON schema field "reason_kind".
+	ReasonKind interface{} `json:"reason_kind,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
+type WorktreeDiscardResultEvent struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// WorktreeDiscardResult corresponds to the JSON schema field
+	// "worktree_discard_result".
+	WorktreeDiscardResult WorktreeDiscardResult `json:"worktree_discard_result"`
+}
+
 type WorktreeKeepMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -21046,6 +21096,14 @@ type WorktreeListResultEvent struct {
 	WorktreeListResult WorktreeListResult `json:"worktree_list_result"`
 }
 
+type WorktreeLostCommit struct {
+	// Commit corresponds to the JSON schema field "commit".
+	Commit string `json:"commit"`
+
+	// Subject corresponds to the JSON schema field "subject".
+	Subject string `json:"subject"`
+}
+
 type WorktreeRecovery struct {
 	// Actions corresponds to the JSON schema field "actions".
 	Actions []WorktreeRecoveryAction `json:"actions"`
@@ -21062,6 +21120,7 @@ type WorktreeRecovery struct {
 
 type WorktreeRecoveryAction string
 
+const WorktreeRecoveryActionDiscard WorktreeRecoveryAction = "discard"
 const WorktreeRecoveryActionFinishRemoval WorktreeRecoveryAction = "finish_removal"
 const WorktreeRecoveryActionRestore WorktreeRecoveryAction = "restore"
 
@@ -21282,6 +21341,26 @@ type WorktreeRestoreResultEvent struct {
 	// WorktreeRestoreResult corresponds to the JSON schema field
 	// "worktree_restore_result".
 	WorktreeRestoreResult WorktreeRestoreResult `json:"worktree_restore_result"`
+}
+
+type WorktreeSavedLoss struct {
+	// Bytes corresponds to the JSON schema field "bytes".
+	Bytes int `json:"bytes"`
+
+	// Commits corresponds to the JSON schema field "commits".
+	Commits []WorktreeLostCommit `json:"commits"`
+
+	// CommitsOmitted corresponds to the JSON schema field "commits_omitted".
+	CommitsOmitted int `json:"commits_omitted"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files []WorktreeUnsavedFile `json:"files"`
+
+	// FilesOmitted corresponds to the JSON schema field "files_omitted".
+	FilesOmitted int `json:"files_omitted"`
+
+	// Token corresponds to the JSON schema field "token".
+	Token string `json:"token"`
 }
 
 type WorktreeSeedOwners struct {

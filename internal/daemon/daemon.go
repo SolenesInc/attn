@@ -3255,6 +3255,8 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 		d.handleWorktreeRemovalPreview(ctx, conn, msg.(*protocol.WorktreeRemovalPreviewMessage))
 	case protocol.CmdWorktreeRestore:
 		d.handleWorktreeRestore(conn, msg.(*protocol.WorktreeRestoreMessage), callerProfile)
+	case protocol.CmdWorktreeDiscard:
+		d.handleWorktreeDiscard(conn, msg.(*protocol.WorktreeDiscardMessage), callerProfile)
 	case protocol.CmdWorktreeRefresh:
 		d.handleWorktreeRefresh(conn, msg.(*protocol.WorktreeRefreshMessage))
 	default:

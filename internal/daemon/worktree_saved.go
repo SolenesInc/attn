@@ -348,7 +348,7 @@ func (d *Daemon) savedReturnFor(repo, root, branch string) (savedReturn, error) 
 		rows = exact[len(exact)-1:]
 	}
 	if len(rows) > 1 {
-		return savedReturn{refuse: fmt.Sprintf("%d saved generations name %s or branch %s; recover them explicitly", len(rows), root, branch)}, nil
+		return savedReturn{refuse: fmt.Sprintf("%d saved generations name %s or branch %s; reopen the session of the one to keep", len(rows), root, branch)}, nil
 	}
 	row := rows[0]
 	switch {
@@ -363,7 +363,7 @@ func (d *Daemon) savedReturnFor(repo, root, branch string) (savedReturn, error) 
 	case row.Phase == store.SavedCheckoutRestoring && d.comingBack.covering(row.Path) != nil:
 		return savedReturn{pending: fmt.Sprintf("attn is putting %s back now", root)}, nil
 	case row.Phase == store.SavedCheckoutRestoring:
-		return savedReturn{refuse: fmt.Sprintf("putting %s back stopped partway; check it and recover it explicitly from %s", root, row.Ref)}, nil
+		return savedReturn{refuse: fmt.Sprintf("putting %s back stopped partway: free it and branch %s, then run attn worktree restore %s, or keep what is there with attn worktree discard %s", root, row.Branch, root, root)}, nil
 	}
 	return savedReturn{row: &row}, nil
 }
@@ -385,10 +385,10 @@ func (d *Daemon) checkSavedTip(ctx context.Context, row store.SavedCheckout) (st
 	case err != nil:
 		return "", err
 	case got.snapshot != row.Commit:
-		return fmt.Sprintf("the snapshot attn saved of %s at %s is missing, so it needs an explicit recovery", row.Path, row.Ref), nil
+		return fmt.Sprintf("the snapshot attn saved of %s at %s is missing; attn worktree discard %s forgets it", row.Path, row.Ref, row.Path), nil
 	case got.branch != row.Head:
-		return fmt.Sprintf("branch %s moved from %s to %s since %s was saved; the saved work stays at %s for an explicit recovery",
-			row.Branch, shortCommit(row.Head), shortCommit(got.branch), row.Path, row.Ref), nil
+		return fmt.Sprintf("branch %s moved from %s to %s since %s was saved; the saved work stays at %s until attn worktree discard %s drops it",
+			row.Branch, shortCommit(row.Head), shortCommit(got.branch), row.Path, row.Ref, row.Path), nil
 	}
 	return "", nil
 }

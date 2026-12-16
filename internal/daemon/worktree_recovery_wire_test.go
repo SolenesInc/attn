@@ -60,8 +60,8 @@ func TestEveryProfileSeesASavedWorktreeButOnlyTheProfileThatWorkedThereSeesItsRe
 
 	mine := savedAt(listWorktrees(app, repo), path)
 	if mine == nil || mine.Phase != protocol.SavedWorktreePhaseSaved || mine.Branch != "feat-saved" || mine.Recovery == nil ||
-		!slices.Equal(mine.Recovery.Actions, []protocol.WorktreeRecoveryAction{protocol.WorktreeRecoveryActionRestore}) {
-		t.Fatalf("the saved worktree as the profile that worked there lists it = %+v; want saved on feat-saved with Restore", mine)
+		!slices.Equal(mine.Recovery.Actions, []protocol.WorktreeRecoveryAction{protocol.WorktreeRecoveryActionRestore, protocol.WorktreeRecoveryActionDiscard}) {
+		t.Fatalf("the saved worktree as the profile that worked there lists it = %+v; want saved on feat-saved with restore and discard", mine)
 	}
 	theirs := savedAt(listWorktrees(side, repo), path)
 	if theirs == nil || theirs.Phase != protocol.SavedWorktreePhaseSaved || theirs.Recovery != nil {
@@ -237,5 +237,106 @@ func TestTheAppSeesAPreviewReadEachOldWorktreeBeforeItsAnswer(t *testing.T) {
 		if decision.Path == young && decision.Action != protocol.WorktreeRemovalActionKeep {
 			t.Errorf("the young worktree's decision = %+v; want keep", decision)
 		}
+	}
+}
+
+func discardWorktree(p *testworld.Peer, path, confirm string) protocol.WorktreeDiscardResult {
+	p.T.Helper()
+	id := uuid.NewString()
+	msg := protocol.WorktreeDiscardMessage{Cmd: protocol.CmdWorktreeDiscard, Path: path, RequestID: protocol.Ptr(id)}
+	if confirm != "" {
+		msg.Confirm = protocol.Ptr(confirm)
+	}
+	return testworld.Request(p, msg, protocol.EventWorktreeDiscardResult,
+		func(e protocol.WorktreeDiscardResultEvent) bool { return protocol.Deref(e.RequestID) == id }).WorktreeDiscardResult
+}
+
+func TestDiscardingASavedWorktreeDropsItOnlyForTheLossItsProfileApproved(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	side := w.AppOn(createProfile(app, "Side").ID)
+	repo := newRepo(t, "shop")
+	path := createWorktree(t, app, repo, "feat-discard")
+	w.Launched(w.Spawn(app, fakeagent.Codex, path))
+	runGit(t, path, "commit", "--allow-empty", "-m", "only in the save")
+	head := strings.TrimSpace(runGit(t, path, "rev-parse", "HEAD"))
+	if err := os.WriteFile(filepath.Join(path, "wip.txt"), []byte("wip\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refused := deleteWorktreeAs(app, path, "")
+	if refused.Unsaved == nil {
+		t.Fatalf("deleting the dirty worktree = %+v; want a preview", refused)
+	}
+	if deleted := deleteWorktreeAs(app, path, refused.Unsaved.Token); !deleted.Success {
+		t.Fatalf("deleting with its changes saved failed: %s", protocol.Deref(deleted.Error))
+	}
+	runGit(t, repo, "branch", "-f", "feat-discard", "feat-discard~1")
+
+	if hidden := discardWorktree(side, path, ""); hidden.Success || hidden.ReasonKind != "unauthorized" || hidden.Loss != nil {
+		t.Errorf("another profile discarding it = %+v; want it refused without the loss", hidden)
+	}
+	asked := discardWorktree(app, path, "")
+	if asked.Success || asked.ReasonKind != "needs_consent" || asked.Loss == nil {
+		t.Fatalf("discarding without consent = %+v; want the loss to approve", asked)
+	}
+	if len(asked.Loss.Commits) != 1 || asked.Loss.Commits[0].Commit != head || asked.Loss.Commits[0].Subject != "only in the save" {
+		t.Errorf("the lost commits = %+v; want only %s, which no branch reaches", asked.Loss.Commits, head)
+	}
+	if len(asked.Loss.Files) != 1 || asked.Loss.Files[0].Status != "??" || asked.Loss.Files[0].Path != "wip.txt" || asked.Loss.Files[0].Bytes != 4 {
+		t.Errorf("the lost files = %+v; want the untracked wip.txt and its 4 bytes", asked.Loss.Files)
+	}
+
+	runGit(t, repo, "branch", "kept", head)
+	stale := discardWorktree(app, path, asked.Loss.Token)
+	if stale.Success || stale.ReasonKind != "needs_consent" || stale.Loss == nil || len(stale.Loss.Commits) != 0 || stale.Loss.Token == asked.Loss.Token {
+		t.Fatalf("discarding with consent to a loss that changed = %+v; want a refusal naming the new loss", stale)
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 1 {
+		t.Fatalf("saved refs after the refused discards = %v; want the save kept", refs)
+	}
+
+	if done := discardWorktree(app, path, stale.Loss.Token); !done.Success {
+		t.Fatalf("discarding with consent to the current loss failed: %s", protocol.Deref(done.Error))
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 0 {
+		t.Errorf("saved refs after the discard = %v; want none", refs)
+	}
+	if saved := savedAt(listWorktrees(app, repo), path); saved != nil {
+		t.Errorf("the list after the discard still shows %+v", saved)
+	}
+	runGit(t, repo, "rev-parse", "--verify", "refs/heads/feat-discard")
+}
+
+func TestDiscardingASaveWhoseSnapshotIsGoneForgetsItAndLeavesTheRefAlone(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	repo := newRepo(t, "shop")
+	path := createWorktree(t, app, repo, "feat-lost")
+	w.Launched(w.Spawn(app, fakeagent.Codex, path))
+	if deleted := deleteWorktreeAs(app, path, ""); !deleted.Success {
+		t.Fatalf("deleting the clean worktree failed: %s", protocol.Deref(deleted.Error))
+	}
+	refs := savedCheckoutRefs(t, repo)
+	if len(refs) != 1 {
+		t.Fatalf("saved refs after the delete = %v; want one", refs)
+	}
+	main := strings.TrimSpace(runGit(t, repo, "rev-parse", "main"))
+	runGit(t, repo, "update-ref", refs[0], main)
+
+	if refused := restoreWorktree(app, path); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "attn worktree discard "+path) {
+		t.Fatalf("restoring a save whose snapshot is gone = %+v; want a refusal naming discard", refused)
+	}
+	asked := discardWorktree(app, path, "")
+	if asked.ReasonKind != "needs_consent" || asked.Loss == nil || len(asked.Loss.Commits)+len(asked.Loss.Files) != 0 {
+		t.Fatalf("discarding without consent = %+v; want an empty loss to approve", asked)
+	}
+	if done := discardWorktree(app, path, asked.Loss.Token); !done.Success {
+		t.Fatalf("discarding with consent failed: %s", protocol.Deref(done.Error))
+	}
+	if saved := savedAt(listWorktrees(app, repo), path); saved != nil {
+		t.Errorf("the list after the discard still shows %+v", saved)
+	}
+	if got := strings.TrimSpace(runGit(t, repo, "rev-parse", refs[0])); got != main {
+		t.Errorf("%s after the discard = %s; want it left at %s", refs[0], got, main)
 	}
 }
