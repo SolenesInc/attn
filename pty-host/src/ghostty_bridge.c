@@ -498,7 +498,8 @@ static uint8_t *attn_ghostty_format_viewport(AttnGhosttyTerminal *attn,
           attn->terminal,
           attn_viewport_point(attn->cols - 1, attn->rows - 1),
           &selection.end) != GHOSTTY_SUCCESS) return NULL;
-  return attn_format(attn, format, false, &selection, out_len);
+  return attn_format(attn, format, format == GHOSTTY_FORMATTER_FORMAT_VT,
+                     &selection, out_len);
 }
 
 static uint8_t *attn_ghostty_format(AttnGhosttyTerminal *attn,

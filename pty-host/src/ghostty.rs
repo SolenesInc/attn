@@ -848,6 +848,17 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_replayed_viewport_keeps_a_line_it_wrapped() {
+        let url = "https://example.com/orchard/pull/1234567890/files";
+        for before in [Vec::new(), numbered(25)] {
+            let source = screen(&[before, url.as_bytes().to_vec()].concat());
+            let replayed = screen(&source.viewport_vt());
+            let again = String::from_utf8_lossy(&replayed.viewport_vt()).into_owned();
+            assert!(again.contains(url), "the wrapped line broke");
+        }
+    }
+
     fn numbered(lines: usize) -> Vec<u8> {
         (0..lines)
             .flat_map(|line| format!("line {line}\r\n").into_bytes())

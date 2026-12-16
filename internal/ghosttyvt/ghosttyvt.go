@@ -204,7 +204,7 @@ static GhosttyResult ghosttyvt_format_viewport(
 	memset(&selection, 0, sizeof(selection));
 	if ((rc = ghostty_terminal_grid_ref(t, ghosttyvt_viewport_point(0, 0), &selection.start)) != GHOSTTY_SUCCESS) return rc;
 	if ((rc = ghostty_terminal_grid_ref(t, ghosttyvt_viewport_point(cols - 1, rows - 1), &selection.end)) != GHOSTTY_SUCCESS) return rc;
-	return ghosttyvt_format(t, emit, false, &selection, out_ptr, out_len);
+	return ghosttyvt_format(t, emit, emit == GHOSTTY_FORMATTER_FORMAT_VT, &selection, out_ptr, out_len);
 }
 static GhosttyResult ghosttyvt_text_range(GhosttyTerminal t, uint16_t cols,
     uint16_t sx, uint32_t sy, uint16_t ex, uint32_t ey, bool inclusive, uint8_t** ptr, size_t* len) {
