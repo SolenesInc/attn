@@ -1,0 +1,1 @@
+Reopen, seed resume and seed mail no longer start an agent in a checkout attn is still removing or putting back, a worktree made again at a saved path can be deleted, and the sweep shows a worktree it cannot save as "kept unsaveable" instead of logging a failure every hour.
