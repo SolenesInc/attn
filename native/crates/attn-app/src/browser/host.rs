@@ -18,11 +18,13 @@ pub enum PageId {
 /// A web engine that holds one page per browser tile, and one for the Asks panel, as native views over the window that
 /// shows the tile: the main window, or the tile window it popped out into.
 pub trait BrowserHost {
-    /// Makes the page for `page`, hidden, and loads `url` in it, as its one tab.
-    fn open(&mut self, page: &PageId, url: &str);
-    /// Loads `url` in a new tab of the page, behind the tab it shows. The page tells the window
+    /// Makes the page for `page`, hidden, with `tabs` in order, and shows and loads
+    /// `tabs[shown]`. Every other tab loads only when it is first shown, so until then it costs
+    /// no web content process.
+    fn open(&mut self, page: &PageId, tabs: &[Tab], shown: usize);
+    /// Loads `tab` in a new tab of the page, behind the tab it shows. The page tells the window
     /// its tabs through [`Heard::Tabs`].
-    fn open_tab(&mut self, page: &PageId, url: &str);
+    fn open_tab(&mut self, page: &PageId, tab: Tab);
     /// Shows the page's tab at `index`: it takes the shown tab's place, keyboard and actions.
     fn select_tab(&mut self, page: &PageId, index: usize);
     /// Frees the page's tab at `index`; closing the shown tab shows the one after it.
@@ -119,11 +121,24 @@ pub enum Heard {
     },
 }
 
-/// One tab of a page, as its strip names it.
+/// One tab of a page, as its strip names it. Its id comes with it when it opens and stays
+/// with it across restarts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tab {
+    pub id: String,
     pub title: String,
     pub url: String,
+}
+
+impl Tab {
+    /// A new tab at `url`, with an id of its own and no title yet.
+    pub fn at(url: &str) -> Tab {
+        Tab {
+            id: uuid::Uuid::new_v4().to_string(),
+            title: String::new(),
+            url: url.to_owned(),
+        }
+    }
 }
 
 /// An answer an artifact proposes with `window.attn.answer`: to the question with `question`'s

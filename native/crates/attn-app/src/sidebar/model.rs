@@ -245,6 +245,42 @@ pub fn tile_icon(kind: &str) -> &'static rune::Icon {
     }
 }
 
+/// The site of web address `url`, or the address itself when it names none.
+fn web_site(url: &str) -> String {
+    url.split_once("://")
+        .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or(rest))
+        .filter(|host| !host.is_empty())
+        .unwrap_or(url)
+        .to_owned()
+}
+
+/// The rows of the tabs `leaf` stores, while it is a browser tile with more than one.
+fn tab_lines(desktop: &str, leaf: &crate::desktop::layout::Leaf) -> impl Iterator<Item = Line> {
+    let (tabs, shown) = match &leaf.kind {
+        crate::desktop::layout::LeafKind::Tile {
+            kind,
+            tabs,
+            tab_shown,
+            ..
+        } if kind == crate::browser::KIND => (tabs.as_slice(), *tab_shown),
+        _ => (&[][..], 0),
+    };
+    tabs.iter().enumerate().map(move |(index, tab)| {
+        Line::Tab(TabRow {
+            desktop: desktop.to_owned(),
+            tile: leaf.id.clone(),
+            id: tab.id.clone(),
+            index,
+            title: if tab.title.is_empty() {
+                web_site(&tab.url)
+            } else {
+                tab.title.clone()
+            },
+            shown: index == shown,
+        })
+    })
+}
+
 /// A tile's name from what its layout leaf holds and, for a document, what the daemon sent of
 /// it (or `draft_title` from an open Edit-mode markdown editor when the daemon skipped
 /// `desktop_tile_content`): the document's heading or first line, else the file's name. A browser
@@ -279,12 +315,7 @@ pub(crate) fn tile_title_with_draft(
             })
             .map_or_else(|| params.to_owned(), |s| s.title.clone()),
         "seed" => "seed".into(),
-        "browser" if !params.is_empty() => params
-            .split_once("://")
-            .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or(rest))
-            .filter(|host| !host.is_empty())
-            .unwrap_or(params)
-            .to_owned(),
+        "browser" if !params.is_empty() => web_site(params),
         crate::machines::KIND => "Machines".into(),
         "notebook" => crate::notebook::Params::parse(params)
             .path
@@ -495,6 +526,20 @@ fn plain_inline(text: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// A tab a browser tile stores, on a row of its own under the tile's.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TabRow {
+    pub desktop: String,
+    pub tile: String,
+    pub id: String,
+    /// Where the tab stands in the tile's stored tabs.
+    pub index: usize,
+    /// The tab's page title, else its site.
+    pub title: String,
+    /// The tile shows this tab.
+    pub shown: bool,
+}
+
 /// One line of the desktop sidebar, in the order it shows.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Line {
@@ -505,6 +550,7 @@ pub enum Line {
         row: Box<AgentRow>,
     },
     Tile(TileRow),
+    Tab(TabRow),
 }
 
 impl Line {
@@ -514,6 +560,7 @@ impl Line {
             Line::Desktop(d) => &d.id,
             Line::Agent { desktop, .. } => desktop,
             Line::Tile(t) => &t.desktop,
+            Line::Tab(t) => &t.desktop,
         }
     }
 
@@ -522,6 +569,7 @@ impl Line {
             Line::Desktop(d) => format!("sidebar.desktop.{}", d.id),
             Line::Agent { row, .. } => format!("sidebar.session.{}", row.id),
             Line::Tile(t) => format!("sidebar.tile.{}.{}", t.desktop, t.id),
+            Line::Tab(t) => format!("sidebar.tile.{}.{}.tab.{}", t.desktop, t.tile, t.id),
         }
     }
 }
@@ -755,27 +803,30 @@ pub fn desktop_lines(
         let mut suppressed_crew = false;
         for leaf in desktop.leaves() {
             match leaf.tile() {
-                Some((kind, params)) => children.push(Line::Tile(TileRow {
-                    desktop: desktop.id.clone(),
-                    title: tile_title_with_draft(
-                        kind,
-                        params,
-                        facts
-                            .tile_contents
-                            .get(&attn_client::TileKey {
-                                desktop: desktop.id.clone(),
-                                tile: leaf.id.clone(),
-                            })
-                            .map(|c| &*c.message),
-                        notebook.and_then(|n| n.tile_document_title(&leaf.id)),
-                        facts.garden.of(&facts.profiles.selected),
-                        garden,
-                    ),
-                    selected: shown && leaf.id == desktop.active_pane_id,
-                    id: leaf.id.clone(),
-                    kind: kind.to_owned(),
-                    view: shows_a_view(kind, params),
-                })),
+                Some((kind, params)) => {
+                    children.push(Line::Tile(TileRow {
+                        desktop: desktop.id.clone(),
+                        title: tile_title_with_draft(
+                            kind,
+                            params,
+                            facts
+                                .tile_contents
+                                .get(&attn_client::TileKey {
+                                    desktop: desktop.id.clone(),
+                                    tile: leaf.id.clone(),
+                                })
+                                .map(|c| &*c.message),
+                            notebook.and_then(|n| n.tile_document_title(&leaf.id)),
+                            facts.garden.of(&facts.profiles.selected),
+                            garden,
+                        ),
+                        selected: shown && leaf.id == desktop.active_pane_id,
+                        id: leaf.id.clone(),
+                        kind: kind.to_owned(),
+                        view: shows_a_view(kind, params),
+                    }));
+                    children.extend(tab_lines(&desktop.id, leaf));
+                }
                 None => {
                     let Some(session) = session_of
                         .get(leaf.id.as_str())

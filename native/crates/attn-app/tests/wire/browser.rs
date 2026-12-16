@@ -28,6 +28,9 @@ pub(super) const START: &str = "https://start.example/";
 /// What the window asked of the web engine, in order.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Asked {
+    /// Made the page with more than one tab, unloaded but for the one at the index.
+    Restore(Vec<Tab>, usize),
+    /// Made the page, or restored it, and loaded this address in the tab it shows.
     Open(String),
     OpenTab(String),
     SelectTab(usize),
@@ -105,12 +108,16 @@ impl Scripted {
 }
 
 impl BrowserHost for Scripted {
-    fn open(&mut self, page: &PageId, url: &str) {
+    fn open(&mut self, page: &PageId, tabs: &[Tab], shown: usize) {
         assert!(matches!(page, PageId::Asks | PageId::Tile(_)));
-        self.note(page, Asked::Open(url.into()));
+        if tabs.len() > 1 {
+            self.note(page, Asked::Restore(tabs.to_vec(), shown));
+        }
+        self.note(page, Asked::Open(tabs[shown].url.clone()));
     }
-    fn open_tab(&mut self, page: &PageId, url: &str) {
-        self.note(page, Asked::OpenTab(url.into()));
+    fn open_tab(&mut self, page: &PageId, tab: Tab) {
+        assert!(!tab.id.is_empty(), "a new tab comes with its id");
+        self.note(page, Asked::OpenTab(tab.url));
     }
     fn select_tab(&mut self, page: &PageId, index: usize) {
         self.note(page, Asked::SelectTab(index));
@@ -308,12 +315,20 @@ fn failed(id: &str, error: &str) -> Value {
     json!({"cmd": "browser_control_result", "request_id": id, "success": false, "error": error})
 }
 
+/// The addresses the app asked the daemon to store as the browser tile's, in order: its
+/// `tile_params`, or the shown tab's of its `tile_tabs`.
 fn stored(world: &World) -> Vec<String> {
     world
         .daemon
         .sent_of("desktop_update_tile")
         .iter()
-        .map(|r| r["tile_params"].as_str().unwrap_or_default().to_owned())
+        .map(|r| {
+            let shown = r["tile_tab_shown"].as_u64().unwrap_or(0) as usize;
+            (r["tile_params"].as_str())
+                .or_else(|| r["tile_tabs"][shown]["url"].as_str())
+                .unwrap_or_default()
+                .to_owned()
+        })
         .collect()
 }
 
@@ -1098,15 +1113,20 @@ const OTHER: &str = "https://other.example/";
 fn tabs(urls: &[&str], shown: usize) -> Heard {
     Heard::Tabs {
         page: page_id(),
-        tabs: urls
-            .iter()
-            .map(|url| Tab {
-                title: format!("Title of {url}"),
-                url: (*url).into(),
-            })
-            .collect(),
+        tabs: tabs_at(urls),
         shown,
     }
+}
+
+/// A tab at each of `urls`, with an id and a title of its own.
+fn tabs_at(urls: &[&str]) -> Vec<Tab> {
+    (urls.iter().enumerate())
+        .map(|(i, url)| Tab {
+            id: format!("tab-{i}"),
+            title: format!("Title of {url}"),
+            url: (*url).into(),
+        })
+        .collect()
 }
 
 fn strip_key() -> String {
@@ -1359,6 +1379,404 @@ fn an_idle_window_with_a_page_of_two_tabs_commits_nothing() {
         world.advance(Duration::from_secs(1));
     }
     assert_eq!(world.runtime().stats.commits, commits);
+}
+
+const THIRD: &str = "https://third.example/";
+
+/// A browser tile that stores a tab at each of `urls` and shows the one at `shown`.
+fn browser_with_tabs(urls: &[&str], shown: usize) -> Value {
+    let mut browser = browser_at(urls[shown]);
+    browser["tabs"] = json!(
+        tabs_at(urls)
+            .iter()
+            .map(|tab| json!({"id": tab.id, "url": tab.url, "title": tab.title}))
+            .collect::<Vec<_>>()
+    );
+    browser["tab_shown"] = json!(shown);
+    browser
+}
+
+/// The tabs the app last asked the daemon to store, as (url, title) pairs, and the shown
+/// one's index.
+fn told_tabs(world: &World) -> Option<(Vec<(String, String)>, u64)> {
+    let sent = world.daemon.sent_of("desktop_update_tile");
+    let last = sent.last()?;
+    let tabs = last["tile_tabs"].as_array()?;
+    let pairs = (tabs.iter())
+        .map(|t| {
+            let s = |k: &str| t[k].as_str().unwrap_or_default().to_owned();
+            (s("url"), s("title"))
+        })
+        .collect();
+    Some((pairs, last["tile_tab_shown"].as_u64().unwrap_or(0)))
+}
+
+fn tab_row_key(desktop: &str, id: &str) -> String {
+    format!("sidebar.tile.{desktop}.{TILE}.tab.{id}")
+}
+
+fn titled(urls: &[&str], titles: &[&str], shown: usize) -> Heard {
+    let mut tabs = tabs_at(urls);
+    for (tab, title) in tabs.iter_mut().zip(titles) {
+        tab.title = (*title).into();
+    }
+    Heard::Tabs {
+        page: page_id(),
+        tabs,
+        shown,
+    }
+}
+
+/// What the window asked the engine to load, open, show or close, leaving out where the
+/// page shows.
+fn tab_asks(asked: Vec<Asked>) -> Vec<Asked> {
+    (asked.into_iter())
+        .filter(|a| {
+            matches!(
+                a,
+                Asked::Restore(..)
+                    | Asked::Open(_)
+                    | Asked::OpenTab(_)
+                    | Asked::SelectTab(_)
+                    | Asked::CloseTab(_)
+                    | Asked::Navigate(_)
+                    | Asked::Close
+            )
+        })
+        .collect()
+}
+
+/// The ids of the sidebar's tab rows of the browser tile on `desktop`, top to bottom, and
+/// which of them the tile shows.
+fn tab_rows(world: &World, desktop: &str) -> (Vec<String>, Option<String>) {
+    let prefix = format!("sidebar.tile.{desktop}.{TILE}.tab.");
+    let mut rows: Vec<_> = (world.runtime().elements().into_iter())
+        .filter(|e| !e.exiting)
+        .filter_map(|e| {
+            Some((
+                e.rect[1],
+                e.key.as_deref()?.strip_prefix(&prefix)?.to_owned(),
+            ))
+        })
+        .filter(|(_, id)| !id.contains('.'))
+        .collect();
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let ids: Vec<String> = rows.into_iter().map(|(_, id)| id).collect();
+    let shown = ids.iter().find(|id| {
+        let row = world.screen().find(Target::key(tab_row_key(desktop, id)));
+        row.and_then(|row| row.value).as_deref() == Some("shown")
+    });
+    (ids.clone(), shown.cloned())
+}
+
+#[test]
+fn a_tile_that_stores_three_tabs_opens_them_loading_only_the_shown_one_and_tells_the_daemon_each_change()
+ {
+    let three = [START, OTHER, THIRD];
+    let stores = |tabs: &[&str], shown: usize, revision| {
+        desktop(
+            row(vec![pane("a"), browser_with_tabs(tabs, shown)]),
+            revision,
+        )
+    };
+    let (mut world, engine) = start_on(daemon(row(vec![pane("a"), browser_with_tabs(&three, 1)])));
+    assert_eq!(
+        tab_asks(engine.take()),
+        vec![
+            Asked::Restore(tabs_at(&three), 1),
+            Asked::Open(OTHER.into())
+        ],
+        "the page opens with the three tabs and loads only the shown one"
+    );
+    page_says(&mut world, tabs(&three, 1));
+    assert!(
+        world.daemon.sent_of("desktop_update_tile").is_empty(),
+        "the tabs the daemon stores are not told back"
+    );
+    assert!(world.screen().find(Target::key(strip_key())).is_some());
+    assert_eq!(
+        tab_rows(&world, DESKTOP),
+        (
+            vec!["tab-0".into(), "tab-1".into(), "tab-2".into()],
+            Some("tab-1".into())
+        ),
+        "the sidebar has a row per tab under the tile, in order"
+    );
+
+    world.gesture(|app| app.click(Target::key(tab_row_key(DESKTOP, "tab-2"))));
+    assert_eq!(
+        tab_asks(engine.take()),
+        vec![Asked::SelectTab(2)],
+        "a press on a tab's row shows that tab, which loads it"
+    );
+    page_says(
+        &mut world,
+        Heard::Located {
+            page: page_id(),
+            url: THIRD.into(),
+        },
+    );
+    page_says(&mut world, tabs(&three, 2));
+    let sent = world.daemon.sent_of("desktop_update_tile");
+    assert_eq!(sent.len(), 1, "the address comes with the tabs: {sent:?}");
+    assert!(sent[0].get("tile_params").is_none(), "{sent:?}");
+    assert_eq!(sent[0]["tile_tab_shown"], 2);
+    assert_eq!(sent[0]["tile_tabs"][2]["id"], "tab-2");
+    page_says(
+        &mut world,
+        Heard::Located {
+            page: page_id(),
+            url: START.into(),
+        },
+    );
+    page_says(&mut world, tabs(&three, 0));
+    arrange(&mut world, stores(&three, 2, 2));
+    arrange(&mut world, stores(&three, 0, 3));
+    assert_eq!(
+        tab_asks(engine.take()),
+        vec![],
+        "the daemon's echoes go nowhere, the one the page moved past too"
+    );
+    assert_eq!(tab_rows(&world, DESKTOP).1, Some("tab-0".into()));
+
+    page_says(
+        &mut world,
+        Heard::OpenTab {
+            page: page_id(),
+            url: "https://fourth.example/".into(),
+        },
+    );
+    assert_eq!(
+        tab_asks(engine.take()),
+        vec![Asked::OpenTab("https://fourth.example/".into())]
+    );
+    let four = [START, OTHER, THIRD, "https://fourth.example/"];
+    page_says(&mut world, tabs(&four, 0));
+    let urls = |world: &World| {
+        told_tabs(world).map(|(tabs, shown)| {
+            (
+                tabs.into_iter().map(|(url, _)| url).collect::<Vec<_>>(),
+                shown,
+            )
+        })
+    };
+    assert_eq!(
+        urls(&world),
+        Some((four.map(String::from).to_vec(), 0)),
+        "opening a tab tells it"
+    );
+
+    page_says(
+        &mut world,
+        tabs(&[START, THIRD, "https://fourth.example/"], 1),
+    );
+    assert_eq!(
+        urls(&world),
+        Some((
+            vec![START.into(), THIRD.into(), "https://fourth.example/".into()],
+            1
+        )),
+        "closing a tab tells it"
+    );
+
+    let count = |world: &World| world.daemon.sent_of("desktop_update_tile").len();
+    let before = count(&world);
+    let titles = |t: &str| [START, THIRD, "https://fourth.example/"].map(|u| format!("{t} {u}"));
+    let renamed = |world: &mut World, t: &str| {
+        let titles = titles(t);
+        page_says(
+            world,
+            titled(
+                &[START, THIRD, "https://fourth.example/"],
+                &titles.each_ref().map(String::as_str),
+                1,
+            ),
+        );
+    };
+    renamed(&mut world, "loading");
+    assert_eq!(
+        count(&world),
+        before + 1,
+        "a title the page takes as it loads tells at once"
+    );
+    renamed(&mut world, "loaded");
+    assert_eq!(count(&world), before + 1, "the next waits a second");
+    world.advance(Duration::from_secs(2));
+    assert_eq!(count(&world), before + 2);
+    world.advance(Duration::from_secs(40));
+    renamed(&mut world, "first");
+    assert_eq!(
+        count(&world),
+        before + 3,
+        "a first title long past the load tells at once"
+    );
+    renamed(&mut world, "second");
+    world.advance(Duration::from_secs(2));
+    renamed(&mut world, "third");
+    assert_eq!(count(&world), before + 3, "more titles soon after wait");
+    world.advance(Duration::from_secs(29));
+    assert_eq!(
+        count(&world),
+        before + 4,
+        "the titles that waited tell once their time comes"
+    );
+    assert_eq!(
+        told_tabs(&world).map(|(tabs, _)| tabs[0].1.clone()),
+        Some(format!("third {START}")),
+        "with the newest titles"
+    );
+
+    page_says(&mut world, tabs(&[THIRD], 0));
+    assert_eq!(
+        urls(&world),
+        Some((vec![THIRD.into()], 0)),
+        "closing down to one tab clears the stored list"
+    );
+    assert!(world.screen().find(Target::key(strip_key())).is_none());
+    rest(&mut world);
+}
+
+#[test]
+fn the_tile_stores_its_tabs_once_while_the_daemon_has_not_answered_again_after_a_dropped_link_and_a_refused_list_after_a_change()
+ {
+    let daemon = daemon(with_browser(START));
+    daemon.on("desktop_update_tile", |r| {
+        if r["tile_tabs"][1]["url"] == OTHER {
+            json!({"event": "desktop_update_tile_result", "request_id": r["request_id"],
+                   "success": false, "error": "persist failed"})
+        } else {
+            Value::Null
+        }
+    });
+    let (mut world, _engine) = start_on(daemon);
+    let sent = |world: &World| world.daemon.sent_of("desktop_update_tile").len();
+
+    page_says(&mut world, tabs(&[START, OTHER], 0));
+    page_says(&mut world, tabs(&[START, OTHER], 0));
+    assert_eq!(sent(&world), 1, "tabs the daemon refused wait for a change");
+    page_says(&mut world, tabs(&[START, THIRD], 0));
+    page_says(&mut world, tabs(&[START, THIRD], 0));
+    assert_eq!(
+        sent(&world),
+        2,
+        "tabs the daemon has not answered are told once"
+    );
+
+    world.reconnect();
+    world.open_desktop();
+    page_says(&mut world, tabs(&[START, THIRD], 0));
+    assert_eq!(sent(&world), 3, "and again after the link dropped");
+    rest(&mut world);
+}
+
+/// The profile's current desktop becomes `current`, beside the browser's desktop, laid out as
+/// `tree`, and two empty ones.
+fn switch_with(world: &mut World, current: &str, tree: Value, revision: i64) {
+    let empty = |id: &str| Desktop {
+        id: id.into(),
+        profile_id: "work".into(),
+        name: id.into(),
+        order_key: id.into(),
+        revision: 1,
+        ..Desktop::default()
+    };
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            current_desktop_id: current.into(),
+            ..profile()
+        },
+        desktops: vec![
+            desktop(tree, revision),
+            empty("work/desktop_2"),
+            empty("work/desktop_3"),
+        ],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+}
+
+#[test]
+fn a_page_freed_by_a_desktop_switch_comes_back_with_its_tabs_and_a_tab_row_opens_it_on_that_tab() {
+    let three = [START, OTHER, THIRD];
+    let stored = |shown| row(vec![pane("a"), browser_with_tabs(&three, shown)]);
+    let (mut world, engine) = start_on(daemon(stored(1)));
+    page_says(&mut world, tabs(&three, 1));
+    switch_with(&mut world, "work/desktop_2", stored(1), 1);
+    switch_with(&mut world, "work/desktop_3", stored(1), 1);
+    engine.take();
+    switch_with(&mut world, DESKTOP, stored(1), 1);
+    assert_eq!(
+        tab_asks(engine.take()),
+        vec![
+            Asked::Restore(tabs_at(&three), 1),
+            Asked::Open(OTHER.into())
+        ],
+        "the page opens again with its three tabs, the same one shown"
+    );
+
+    switch_with(&mut world, "work/desktop_2", stored(1), 1);
+    switch_with(&mut world, "work/desktop_3", stored(1), 1);
+    assert_eq!(tab_asks(engine.take()), vec![Asked::Close]);
+    assert_eq!(
+        tab_rows(&world, DESKTOP).0,
+        vec!["tab-0", "tab-1", "tab-2"],
+        "a freed page keeps its rows"
+    );
+    world.daemon.on("desktop_update_tile", move |r| {
+        let shown = r["tile_tab_shown"].as_u64().unwrap_or(0) as usize;
+        let arrangement = message(ProfileArrangementChangedMessage {
+            profile: Profile {
+                current_desktop_id: "work/desktop_3".into(),
+                ..profile()
+            },
+            desktops: vec![desktop(row(vec![pane("a"), browser_with_tabs(&three, shown)]), 2)],
+            ..ProfileArrangementChangedMessage::new()
+        });
+        vec![
+            arrangement,
+            json!({"event": "desktop_update_tile_result", "request_id": r["request_id"], "success": true}),
+        ]
+    });
+    world.gesture(|app| app.click(Target::key(tab_row_key(DESKTOP, "tab-0"))));
+    let sent = world.daemon.sent_of("desktop_update_tile");
+    assert_eq!(
+        sent.last().map(|r| r["tile_tab_shown"].clone()),
+        Some(json!(0)),
+        "{sent:?}"
+    );
+    switch_with(&mut world, DESKTOP, stored(0), 3);
+    assert_eq!(
+        tab_asks(engine.take()),
+        vec![
+            Asked::Restore(tabs_at(&three), 0),
+            Asked::Open(START.into())
+        ],
+        "the page opens on the pressed tab and loads only it"
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn an_idle_window_with_a_page_of_restored_tabs_commits_nothing() {
+    let (mut world, engine) = start_on(daemon(row(vec![
+        pane("a"),
+        browser_with_tabs(&[START, OTHER, THIRD], 1),
+    ])));
+    page_says(&mut world, tabs(&[START, OTHER, THIRD], 1));
+    assert_eq!(tab_rows(&world, DESKTOP).0.len(), 3);
+    rest(&mut world);
+    engine.take();
+    let commits = world.runtime().stats.commits;
+
+    for _ in 0..5 {
+        world.advance(Duration::from_secs(1));
+    }
+    assert_eq!(world.runtime().stats.commits, commits);
+    assert_eq!(
+        tab_asks(engine.take()),
+        vec![],
+        "the other tabs stay unloaded"
+    );
 }
 
 #[test]

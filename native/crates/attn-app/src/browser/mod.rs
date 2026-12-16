@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use attn_client::{Desktop, Facts, Reply, TileKey};
 use attn_protocol::{
-    BrowserControlRequestMessage, BrowserControlResultMessage, DesktopDockTileMessage,
+    BrowserControlRequestMessage, BrowserControlResultMessage, BrowserTab, DesktopDockTileMessage,
     DesktopUpdateTileMessage,
 };
 use rune::{TextEdit, Tx};
@@ -31,6 +31,7 @@ pub(crate) use view::{address_input, page_area, page_slot};
 use crate::State;
 use crate::desktop::layout::{LeafKind, Node};
 use crate::keymap::PageKey;
+use crate::requests::Answer;
 use crate::requests::Refused;
 
 pub(crate) const KIND: &str = "browser";
@@ -45,6 +46,13 @@ const MAX_RESULT_BYTES: usize = 24 * 1024 * 1024;
 const WAIT_PROBE_SECS: f64 = 0.05;
 const WAIT_DEFAULT_MS: f64 = 5_000.0;
 const WAIT_LONGEST_MS: f64 = 120_000.0;
+/// How long after a page opens or its tabs change otherwise a change of titles alone stores as
+/// often as [`TITLE_SETTLING_REPORT_SECS`], as a load takes its title in a step or two.
+const TITLE_SETTLE_SECS: f64 = 10.0;
+const TITLE_SETTLING_REPORT_SECS: f64 = 1.0;
+/// How often, past that, a page whose title keeps changing, such as one that counts unread mail
+/// in it, stores its tabs again.
+const TITLE_REPORT_SECS: f64 = 30.0;
 
 /// The window's browser pages, by the tile that shows each.
 #[derive(Default)]
@@ -90,6 +98,22 @@ struct Page {
     /// The locations this page asked the daemon to store, oldest first, until the daemon's
     /// copy of the tile shows each: the daemon storing one of these is the page's own echo.
     sent: Vec<String>,
+    /// What the page told the daemon of its tabs.
+    told: Told,
+}
+
+/// What a page told the daemon of its tabs, and what waits to be told.
+#[derive(Default)]
+struct Told {
+    /// The tabs the daemon stores as the page last told them, or found stored when the page
+    /// opened; None while it stores one tab.
+    tabs: Option<Tabs>,
+    /// Until when the page tells each change of titles alone at once.
+    settling_until: f64,
+    /// When the page last told a change of titles alone, since it last told any other change.
+    titled_at: Option<f64>,
+    /// A change of titles alone that waits until this runtime second.
+    due: Option<(Tabs, f64)>,
 }
 
 /// A page's tabs and the one it shows.
@@ -97,6 +121,26 @@ struct Page {
 pub(crate) struct Tabs {
     pub(crate) tabs: Vec<Tab>,
     pub(crate) shown: usize,
+}
+
+impl Tabs {
+    fn one(tab: Tab) -> Tabs {
+        Tabs {
+            tabs: vec![tab],
+            shown: 0,
+        }
+    }
+
+    fn shown_url(&self) -> &str {
+        &self.tabs[self.shown].url
+    }
+
+    /// The same tabs in the same order showing the same one, titles aside.
+    fn same_but_titles(&self, other: &Tabs) -> bool {
+        self.shown == other.shown
+            && self.tabs.len() == other.tabs.len()
+            && (self.tabs.iter().zip(&other.tabs)).all(|(a, b)| a.id == b.id && a.url == b.url)
+    }
 }
 
 /// The page the Asks panel shows its web tabs in, while the ask on screen has one: its own
@@ -217,12 +261,13 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     if state.window.tile.is_some() {
         return follow_out(state, tx);
     }
-    let mut changed = keep_pages(state);
+    let mut changed = keep_pages(state, tx.clock());
     changed |= keep_asks_page(state);
     if changed {
         place_again(state);
     }
     changed |= heard(state, tx);
+    tell_due_tabs(state, tx);
     changed |= probe_waits(state, tx);
     place_pages(state, tx);
     hand_keys(state, tx);
@@ -234,18 +279,19 @@ pub(crate) fn address_tile(focused: Option<&str>) -> Option<&str> {
     Some(focused?.strip_prefix("tile.")?.split_once(".address.")?.0)
 }
 
-fn keep_pages(state: &mut State) -> bool {
+fn keep_pages(state: &mut State, now: f64) -> bool {
     let wanted = wanted(state);
-    let browsers = &mut state.browser;
     let mut changed = false;
     let mut addressed = Vec::new();
-    let gone: Vec<TileKey> = browsers
+    let gone: Vec<TileKey> = state
+        .browser
         .pages
         .keys()
         .filter(|key| !wanted.iter().any(|(w, _)| w == *key))
         .cloned()
         .collect();
     for key in gone {
+        let browsers = &mut state.browser;
         let page = PageId::Tile(key.clone());
         host::with_host(|h| h.close(&page));
         host::forget(&page);
@@ -257,43 +303,54 @@ fn keep_pages(state: &mut State) -> bool {
         changed = true;
     }
     for (key, url) in wanted {
-        match browsers.pages.get_mut(&key) {
-            None => {
-                host::with_host(|h| h.open(&PageId::Tile(key.clone()), &url));
-                browsers.pages.insert(
-                    key.clone(),
-                    Page {
-                        url: url.clone(),
-                        stored: url.clone(),
-                        shown: None,
-                        reported: None,
-                        sent: Vec::new(),
-                    },
-                );
-                addressed.push((key, url));
-                changed = true;
-            }
-            Some(page) if page.stored != url => {
-                page.stored = url.clone();
-                let echo = page.sent.iter().position(|sent| *sent == url);
-                match echo {
-                    Some(at) => drop(page.sent.drain(..=at)),
-                    None => page.sent.clear(),
-                }
-                if echo.is_none() && page.url != url {
-                    host::with_host(|h| h.navigate(&PageId::Tile(key.clone()), &url));
-                    page.url = url.clone();
-                    addressed.push((key, url));
-                    changed = true;
-                }
-            }
-            Some(_) => {}
+        let Some(page) = state.browser.pages.get_mut(&key) else {
+            open_page(state, &key, &url, now);
+            addressed.push((key, url));
+            changed = true;
+            continue;
+        };
+        if page.stored == url {
+            continue;
+        }
+        page.stored = url.clone();
+        let echo = page.sent.iter().position(|sent| *sent == url);
+        match echo {
+            Some(at) => drop(page.sent.drain(..=at)),
+            None => page.sent.clear(),
+        }
+        if echo.is_none() && page.url != url {
+            host::with_host(|h| h.navigate(&PageId::Tile(key.clone()), &url));
+            page.url = url.clone();
+            addressed.push((key, url));
+            changed = true;
         }
     }
     for (page, url) in addressed {
         show_address(state, &page, &url);
     }
     changed
+}
+
+/// Opens the tile's page at `url` with the tabs its tile stores: only the shown one loads.
+fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
+    let stored = stored_tabs(state, key);
+    let restored = stored.clone().unwrap_or_else(|| Tabs::one(Tab::at(url)));
+    host::with_host(|h| h.open(&PageId::Tile(key.clone()), &restored.tabs, restored.shown));
+    state.browser.pages.insert(
+        key.clone(),
+        Page {
+            url: url.to_owned(),
+            stored: url.to_owned(),
+            shown: None,
+            reported: None,
+            sent: Vec::new(),
+            told: Told {
+                tabs: stored,
+                settling_until: now + TITLE_SETTLE_SECS,
+                ..Told::default()
+            },
+        },
+    );
 }
 
 /// Opens, points and frees the Asks panel's page to match the web tabs of the ask on screen:
@@ -311,7 +368,7 @@ fn keep_asks_page(state: &mut State) -> bool {
             true
         }
         (None, true, Some(url)) => {
-            host::with_host(|h| h.open(&PageId::Asks, &url));
+            host::with_host(|h| h.open(&PageId::Asks, &[Tab::at(&url)], 0));
             browsers.asks = Some(AsksPage {
                 url,
                 shown: None,
@@ -325,7 +382,7 @@ fn keep_asks_page(state: &mut State) -> bool {
             } else {
                 host::with_host(|h| h.close(&PageId::Asks));
                 host::forget(&PageId::Asks);
-                host::with_host(|h| h.open(&PageId::Asks, &url));
+                host::with_host(|h| h.open(&PageId::Asks, &[Tab::at(&url)], 0));
                 page.shown = None;
                 page.keys_beside = None;
                 browsers.focused.take_if(|f| *f == PageId::Asks);
@@ -430,12 +487,12 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 page: PageId::Asks,
                 url,
             } => open_external(state, &url, tx),
-            Heard::OpenTab { page, url } => host::with_host(|h| h.open_tab(&page, &url)),
+            Heard::OpenTab { page, url } => host::with_host(|h| h.open_tab(&page, Tab::at(&url))),
             Heard::Tabs {
                 page: PageId::Tile(page),
                 tabs,
                 shown,
-            } => changed |= tabs_heard(state, page, tabs, shown),
+            } => changed |= tabs_heard(state, page, Tabs { tabs, shown }, tx),
             Heard::Tabs {
                 page: PageId::Asks, ..
             } => {}
@@ -453,9 +510,11 @@ fn open_external(state: &mut State, url: &str, tx: &mut Tx) {
 }
 
 /// The tile's page opened, closed, showed or renamed a tab: its strip shows them, in the tile
-/// window too while the tile is out, and only while there is more than one.
-fn tabs_heard(state: &mut State, page: TileKey, tabs: Vec<Tab>, shown: usize) -> bool {
-    let strip = (tabs.len() > 1).then_some(Tabs { tabs, shown });
+/// window too while the tile is out, and only while there is more than one, and the daemon
+/// stores them, so they come back when the page opens again.
+fn tabs_heard(state: &mut State, page: TileKey, heard: Tabs, tx: &mut Tx) -> bool {
+    tell_tabs(state, &page, heard.clone(), tx);
+    let strip = (heard.tabs.len() > 1).then_some(heard);
     let to = page.clone();
     let forwarded = strip.clone();
     state.window.desk.windows.to_window(
@@ -480,6 +539,202 @@ fn set_tabs(state: &mut State, page: TileKey, strip: Option<Tabs>) -> bool {
     browsers.revision += 1;
     place_again(state);
     true
+}
+
+/// Tells the daemon the page's tabs when they differ from what it stores: a page with one tab
+/// tells it its address, or to clear the list it stores, and a change of titles alone waits
+/// while the page told one less than [`TITLE_REPORT_SECS`] ago, or
+/// [`TITLE_SETTLING_REPORT_SECS`] within [`TITLE_SETTLE_SECS`] of another change.
+fn tell_tabs(state: &mut State, page: &TileKey, heard: Tabs, tx: &mut Tx) {
+    let Some(known) = state.browser.pages.get_mut(page) else {
+        return;
+    };
+    let told = &mut known.told;
+    if told.tabs.as_ref() == Some(&heard) {
+        told.due = None;
+        return;
+    }
+    if heard.tabs.len() < 2 && !told.tabs.as_ref().is_some_and(|t| t.tabs.len() > 1) {
+        told.due = None;
+        return store_address(state, page.clone(), heard.shown_url().to_owned(), tx);
+    }
+    if !heard.tabs.iter().all(|tab| web_page(&tab.url)) {
+        return;
+    }
+    let now = tx.clock();
+    if !told
+        .tabs
+        .as_ref()
+        .is_some_and(|t| t.same_but_titles(&heard))
+    {
+        told.settling_until = now + TITLE_SETTLE_SECS;
+        told.titled_at = None;
+    } else {
+        let every = if now < told.settling_until {
+            TITLE_SETTLING_REPORT_SECS
+        } else {
+            TITLE_REPORT_SECS
+        };
+        if let Some(at) = told.titled_at.filter(|at| now < at + every) {
+            let due = at + every;
+            told.due = Some((heard, due));
+            tx.wake_at(due);
+            return;
+        }
+        told.titled_at = Some(now);
+    }
+    told.due = None;
+    store_tabs(state, page.clone(), heard, tx);
+}
+
+/// Tells the daemon the title changes that waited, once their time comes.
+fn tell_due_tabs(state: &mut State, tx: &mut Tx) {
+    let now = tx.clock();
+    let mut ready = Vec::new();
+    for (key, page) in &mut state.browser.pages {
+        let Some((_, due)) = &page.told.due else {
+            continue;
+        };
+        if now < *due {
+            tx.wake_at(*due);
+            continue;
+        }
+        if let Some((tabs, _)) = page.told.due.take() {
+            page.told.titled_at = Some(now);
+            ready.push((key.clone(), tabs));
+        }
+    }
+    for (key, tabs) in ready {
+        store_tabs(state, key, tabs, tx);
+    }
+}
+
+fn web_page(url: &str) -> bool {
+    url.split_once("://").is_some_and(|(scheme, _)| {
+        scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+    })
+}
+
+/// Asks the daemon to store `tabs` as the tile's, which makes the shown tab's address the
+/// tile's: the page counts that address as its own echo, so it goes nowhere. Tabs the daemon
+/// never heard, as the link dropped, go again with the page's next tabs; tabs it refused wait
+/// for a change, so a refusal does not repeat with each title.
+fn store_tabs(state: &mut State, page: TileKey, tabs: Tabs, tx: &mut Tx) {
+    let stored = stored_url(state, &page);
+    let Some(known) = state.browser.pages.get_mut(&page) else {
+        return;
+    };
+    let shown = tabs.shown_url().to_owned();
+    let echo = (known.sent.last().or(stored.as_ref()) != Some(&shown)).then_some(shown);
+    if let Some(url) = &echo {
+        known.sent.push(url.clone());
+    }
+    let before = known.told.tabs.replace(tabs.clone());
+    let (desktop_id, tile_id) = (page.desktop.clone(), page.tile.clone());
+    let (wire, shown) = (wire_tabs(&tabs), tabs.shown);
+    state.ask(
+        |request_id| DesktopUpdateTileMessage {
+            request_id,
+            desktop_id,
+            tile_id,
+            tile_tabs: Some(wire),
+            tile_tab_shown: Some(shown as i64),
+            ..DesktopUpdateTileMessage::new()
+        },
+        move |state, answer, _| {
+            let unheard = matches!(answer, Answer::NotSent | Answer::Dropped);
+            let Err(why) = answer.outcome() else {
+                return;
+            };
+            eprintln!("attn-app: the browser tile's tabs were not stored: {why}");
+            let Some(known) = state.browser.pages.get_mut(&page) else {
+                return;
+            };
+            if let Some(url) = echo {
+                known.sent.retain(|sent| *sent != url);
+            }
+            if unheard && known.told.tabs.as_ref() == Some(&tabs) {
+                known.told.tabs = before;
+            }
+        },
+        tx,
+    );
+}
+
+fn wire_tabs(tabs: &Tabs) -> Vec<BrowserTab> {
+    (tabs.tabs.iter())
+        .map(|tab| BrowserTab {
+            id: tab.id.clone(),
+            url: tab.url.clone(),
+            title: (!tab.title.is_empty()).then(|| tab.title.clone()),
+        })
+        .collect()
+}
+
+/// The tabs the tile stores, while it stores more than one.
+fn stored_tabs(state: &State, page: &TileKey) -> Option<Tabs> {
+    let LeafKind::Tile {
+        tabs, tab_shown, ..
+    } = leaf_of(state, page)?.kind
+    else {
+        return None;
+    };
+    (tabs.len() > 1).then(|| Tabs {
+        tabs: (tabs.into_iter())
+            .map(|tab| Tab {
+                id: tab.id,
+                title: tab.title,
+                url: tab.url,
+            })
+            .collect(),
+        shown: tab_shown,
+    })
+}
+
+/// The person pressed the sidebar row of the tile's stored tab `id`, at `index` of what it
+/// stores: the tile shows, with that tab. A page the window holds shows the tab at once; a
+/// freed page has the daemon store the tab as the shown one first, so the page opens on it and
+/// loads no other.
+pub(crate) fn show_stored_tab(
+    state: &mut State,
+    page: TileKey,
+    id: &str,
+    index: usize,
+    tx: &mut Tx,
+) {
+    let open = crate::Action::OpenTile {
+        desktop: page.desktop.clone(),
+        tile: page.tile.clone(),
+    };
+    if state.browser.pages.contains_key(&page) {
+        let live = state.browser.tabs.get(&page);
+        if let Some(at) = live.and_then(|strip| strip.tabs.iter().position(|tab| tab.id == id)) {
+            show_tab(&page, at);
+        }
+        crate::dispatch(state, open, tx);
+        return;
+    }
+    let stored = stored_tabs(state, &page);
+    let Some(stored) = stored.filter(|s| s.tabs.get(index).is_some_and(|t| t.id == id)) else {
+        crate::dispatch(state, open, tx);
+        return;
+    };
+    let (desktop_id, tile_id) = (page.desktop.clone(), page.tile.clone());
+    state.act(
+        |request_id| DesktopUpdateTileMessage {
+            request_id,
+            desktop_id,
+            tile_id,
+            tile_tabs: Some(wire_tabs(&stored)),
+            tile_tab_shown: Some(index as i64),
+            ..DesktopUpdateTileMessage::new()
+        },
+        Refused::Prefixed("Could not show the tab"),
+        move |state, _, tx| {
+            crate::dispatch(state, open, tx);
+        },
+        tx,
+    );
 }
 
 /// The person pressed a tab of the tile's strip.
@@ -533,20 +788,29 @@ fn stepped(from: usize, count: usize, by: isize) -> usize {
 }
 
 /// The page browsed to `url`: its address field shows it, and the daemon stores it as the
-/// tile's address, so the tile comes back there.
+/// tile's address, so the tile comes back there. A page of more than one tab stores it with
+/// its tabs instead, so the address of one never lands on another.
 fn located(state: &mut State, page: TileKey, url: String, tx: &mut Tx) -> bool {
-    let stored = stored_url(state, &page);
     let Some(known) = state.browser.pages.get_mut(&page) else {
         return false;
     };
     known.url = url.clone();
-    let already_stored = known.sent.last().or(stored.as_ref()) == Some(&url);
     show_address(state, &page, &url);
-    if already_stored {
-        return true;
+    if !state.browser.tabs.contains_key(&page) {
+        store_address(state, page, url, tx);
     }
-    store_location(state, page, url, tx);
     true
+}
+
+/// Has the daemon store `url` as the tile's address, unless it stores it or is about to.
+fn store_address(state: &mut State, page: TileKey, url: String, tx: &mut Tx) {
+    let stored = stored_url(state, &page);
+    let Some(known) = state.browser.pages.get(&page) else {
+        return;
+    };
+    if known.sent.last().or(stored.as_ref()) != Some(&url) {
+        store_location(state, page, url, tx);
+    }
 }
 
 fn leaf_of(state: &State, page: &TileKey) -> Option<crate::desktop::layout::Leaf> {
@@ -915,7 +1179,7 @@ fn control(state: &mut State, request: BrowserControlRequestMessage, tx: &mut Tx
         Err(why) => return answer(state, id, Err(why)),
     };
     if !state.browser.pages.contains_key(&page) {
-        keep_pages(state);
+        keep_pages(state, tx.clock());
     }
     let Some(known) = state.browser.pages.get_mut(&page) else {
         let why = format!(

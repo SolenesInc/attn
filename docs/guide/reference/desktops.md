@@ -82,11 +82,13 @@ open links as before.
 In the browser tile's page, links open as in Safari. A click follows the link.
 Cmd+click or a middle-click opens it in a new tab behind the page, and
 Cmd+Shift+click opens it in your default browser. Once the tile has more than
-one tab, a strip of tabs shows above the page: click a tab to show it, and
+one tab, a strip of tabs shows above the page, and a row for each tab shows
+under the tile's row in the sidebar: click a tab or its row to show it, and
 Cmd+Shift+[ and Cmd+Shift+] show the previous and next tab. Cmd+W closes the tab
 you see, and closes the tile once one tab is left. Agents act on the tab you
-see. The other tabs close when the tile closes, when you quit, and when you
-move two desktops away from the tile's, so only the tab you see comes back.
+see. The tabs come back, with the same one shown, after you quit and after you
+move two desktops away from the tile's and back. A tab that comes back loads
+when you first show it.
 
 Drag a tile by its header to rearrange it on the desktop. Drag it over a
 desktop in the sidebar to switch to that desktop and drop it there. To stack a

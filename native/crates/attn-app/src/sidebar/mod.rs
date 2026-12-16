@@ -25,7 +25,7 @@ use rune_kit::ScrollBar;
 
 pub(crate) use model::{AgentRow, Line, display_name, tile_icon};
 pub use model::{AgentState, SESSION_EMOJIS};
-use model::{DesktopHeader, TileRow};
+use model::{DesktopHeader, TabRow, TileRow};
 
 use crate::State;
 use crate::action::Action;
@@ -906,6 +906,7 @@ fn line(
                     .children(bar)
                 }
                 Line::Tile(tile) => tile_row(key.clone(), tile, in_current, t),
+                Line::Tab(tab) => tab_row(key.clone(), tab, in_current, t),
             };
             let row = if occurrence > 0 {
                 row.key(unique_key.clone())
@@ -1462,6 +1463,49 @@ fn tile_row(key: String, tile: &TileRow, in_current: bool, t: &Tokens) -> El {
         })
 }
 
+/// A row of a tab the browser tile stores: a press shows the tile with that tab.
+fn tab_row(key: String, tab: &TabRow, in_current: bool, t: &Tokens) -> El {
+    let page = attn_client::TileKey {
+        desktop: tab.desktop.clone(),
+        tile: tab.tile.clone(),
+    };
+    let (id, index) = (tab.id.clone(), tab.index);
+    let surface = if in_current {
+        ListRow::well_surface(t)
+    } else {
+        t.bg_panel
+    };
+    let ink = match (in_current, tab.shown) {
+        (false, _) => t.text_tertiary,
+        (true, true) => t.text_primary,
+        (true, false) => t.text_secondary,
+    };
+    let mark = if tab.shown {
+        attn_ui::glyph::CIRCLE
+    } else {
+        attn_ui::glyph::CIRCLE_OPEN
+    };
+    let row = ListRow::new(key, format!("Show tab {}", tab.title))
+        .on(surface)
+        .opaque()
+        .lead(system::glyph(mark, IconSize::Small, t.text_tertiary))
+        .title_el(
+            words(tab.title.clone(), Type::Body, ink)
+                .single_line()
+                .truncate()
+                .shrink(),
+        )
+        .build(t)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            crate::browser::show_stored_tab(state, page.clone(), &id, index, tx)
+        });
+    if tab.shown {
+        row.a11y_value("shown")
+    } else {
+        row
+    }
+}
+
 fn move_tile_button(row_key: &str, tile: &TileRow) -> system::IconButton {
     let (desktop, leaf) = (tile.desktop.clone(), tile.id.clone());
     queue_view::control(
@@ -1637,7 +1681,7 @@ pub(crate) fn row_source_at(state: &State, path: &str) -> Option<crate::desktop:
                 leaf: tile.id.clone(),
                 label: tile.title.clone(),
             }),
-            Line::Desktop(_) => None,
+            Line::Desktop(_) | Line::Tab(_) => None,
         }
     }) {
         return Some(found);

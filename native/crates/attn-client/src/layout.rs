@@ -37,7 +37,18 @@ pub enum LeafKind {
         session: Option<String>,
         /// How often something asked the daemon to show the tile, which shows it again.
         show_requests: u64,
+        /// A browser tile's tabs while it has more than one, and the one it shows.
+        tabs: Vec<StoredTab>,
+        tab_shown: usize,
     },
+}
+
+/// One tab a browser tile stores, as the app last reported it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredTab {
+    pub id: String,
+    pub url: String,
+    pub title: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -502,6 +513,26 @@ fn parse_leaf(v: &Value, id: &str, kind: LeafKind) -> Leaf {
     }
 }
 
+/// A browser tile's stored tabs and the one it shows; None when it stores none, or a list
+/// this app cannot read, so the tile keeps its one address.
+fn parse_tabs(v: &Value) -> Option<(Vec<StoredTab>, usize)> {
+    let tabs = v
+        .get("tabs")?
+        .as_array()?
+        .iter()
+        .map(|tab| {
+            let s = |k| tab.get(k).and_then(Value::as_str);
+            Some(StoredTab {
+                id: s("id").filter(|id| !id.is_empty())?.to_owned(),
+                url: s("url").filter(|url| !url.is_empty())?.to_owned(),
+                title: s("title").unwrap_or_default().to_owned(),
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let shown = usize::try_from(v.get("tab_shown").and_then(Value::as_u64).unwrap_or(0)).ok()?;
+    (shown < tabs.len()).then_some((tabs, shown))
+}
+
 fn parse_node(v: &Value) -> Option<Node> {
     let s = |k| v.get(k).and_then(Value::as_str);
     match s("type")? {
@@ -509,6 +540,7 @@ fn parse_node(v: &Value) -> Option<Node> {
         "tile" => {
             let id = s("tile_id").filter(|id| !id.is_empty())?;
             let kind = s("tile_kind").filter(|k| !k.is_empty())?.to_owned();
+            let (tabs, tab_shown) = parse_tabs(v).unwrap_or_default();
             let kind = LeafKind::Tile {
                 kind,
                 params: s("tile_params").map(str::to_owned),
@@ -516,6 +548,8 @@ fn parse_node(v: &Value) -> Option<Node> {
                     .filter(|id| !id.is_empty())
                     .map(str::to_owned),
                 show_requests: v.get("show_requests").and_then(Value::as_u64).unwrap_or(0),
+                tabs,
+                tab_shown,
             };
             Some(Node::Leaf(parse_leaf(v, id, kind)))
         }

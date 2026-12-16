@@ -144,27 +144,40 @@ struct Shown {
     artifact: bool,
 }
 
-/// A page's tabs, each its own web view in the page's clip, and the one it shows: the others
-/// stay hidden behind it.
+/// A page's tabs in order, and the one it shows. A tab gets its own web view in the page's clip
+/// when it is first shown, and keeps it hidden behind the shown tab after; until then it is an
+/// address and a title, and costs no web content process.
 struct TabViews {
-    webs: Vec<Retained<PageView>>,
+    tabs: Vec<TabView>,
     shown: usize,
 }
 
+struct TabView {
+    id: String,
+    url: String,
+    title: String,
+    web: Option<Retained<PageView>>,
+}
+
 impl TabViews {
-    fn shown(&self) -> Retained<PageView> {
-        self.webs[self.shown].clone()
+    fn shown(&self) -> Option<Retained<PageView>> {
+        self.tabs.get(self.shown)?.web.clone()
+    }
+
+    fn webs(&self) -> impl Iterator<Item = &Retained<PageView>> {
+        self.tabs.iter().filter_map(|tab| tab.web.as_ref())
+    }
+
+    fn of(&mut self, web: &WKWebView) -> Option<&mut TabView> {
+        (self.tabs.iter_mut()).find(|tab| tab.web.as_ref().is_some_and(|w| same(w, web)))
     }
 
     fn told(&self) -> (Vec<super::Tab>, usize) {
-        let tabs = self
-            .webs
-            .iter()
-            .map(|web| super::Tab {
-                title: unsafe { web.title() }
-                    .map(|t| t.to_string())
-                    .unwrap_or_default(),
-                url: web_address(web).unwrap_or_default(),
+        let tabs = (self.tabs.iter())
+            .map(|tab| super::Tab {
+                id: tab.id.clone(),
+                title: tab.title.clone(),
+                url: tab.url.clone(),
             })
             .collect();
         (tabs, self.shown)
@@ -282,7 +295,34 @@ impl WebKitHost {
     fn web(&self, page: &PageId) -> Option<Retained<PageView>> {
         self.pages
             .get(page)
-            .map(|shown| shown.tabs.borrow().shown())
+            .and_then(|shown| shown.tabs.borrow().shown())
+    }
+
+    /// The web view of the page's tab at `index`, made in the frame of the shown tab and
+    /// loading the tab's address when the tab has none yet.
+    fn loaded(&self, shown: &Shown, index: usize) -> Option<Retained<PageView>> {
+        let (url, frame) = {
+            let tabs = shown.tabs.borrow();
+            let tab = tabs.tabs.get(index)?;
+            if let Some(web) = &tab.web {
+                return Some(web.clone());
+            }
+            (tab.url.clone(), tabs.shown().map(|web| web.frame()))
+        };
+        let web = self.tab_view(
+            &shown.clip,
+            &self.config,
+            &shown.location,
+            &shown.dialogs,
+            shown.artifact,
+        );
+        if let Some(frame) = frame {
+            web.setFrame(frame);
+        }
+        web.setHidden(true);
+        shown.tabs.borrow_mut().tabs[index].web = Some(web.clone());
+        load(&web, &url);
+        Some(web)
     }
 
     /// A new web view for a tab of the page `dialogs` answers for, in `clip`, told to its
@@ -375,7 +415,11 @@ impl BrowserHost for WebKitHost {
         session_cookies::save_before_quit();
     }
 
-    fn open(&mut self, page: &PageId, url: &str) {
+    fn open(&mut self, page: &PageId, tabs: &[super::Tab], shown: usize) {
+        let Some(url) = tabs.get(shown).map(|tab| tab.url.clone()) else {
+            return;
+        };
+        let url = url.as_str();
         let mtm = self.mtm;
         let none = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
         let clip = PageClip::new(mtm, none);
@@ -388,19 +432,29 @@ impl BrowserHost for WebKitHost {
             self.config.clone()
         };
         let dialogs = PageDialogs::new(mtm, page.clone());
-        let tabs = Rc::new(RefCell::new(TabViews {
-            webs: Vec::new(),
-            shown: 0,
+        let views = Rc::new(RefCell::new(TabViews {
+            tabs: (tabs.iter())
+                .map(|tab| TabView {
+                    id: tab.id.clone(),
+                    url: tab.url.clone(),
+                    title: tab.title.clone(),
+                    web: None,
+                })
+                .collect(),
+            shown,
         }));
-        let location = LocationWatch::new(mtm, page.clone(), tabs.clone());
+        let location = LocationWatch::new(mtm, page.clone(), views.clone());
         let web = self.tab_view(&clip, &config, &location, &dialogs, artifact);
-        tabs.borrow_mut().webs.push(web.clone());
+        views.borrow_mut().tabs[shown].web = Some(web.clone());
         self.content.addSubview(&clip);
+        if tabs.len() > 1 {
+            tell_tabs(page, &views.borrow());
+        }
         self.pages.insert(
             page.clone(),
             Shown {
                 clip,
-                tabs,
+                tabs: views,
                 location,
                 dialogs,
                 artifact,
@@ -410,27 +464,24 @@ impl BrowserHost for WebKitHost {
         load(&web, url);
     }
 
-    fn open_tab(&mut self, page: &PageId, url: &str) {
+    fn open_tab(&mut self, page: &PageId, tab: super::Tab) {
         let Some(shown) = self.pages.get(page) else {
             return;
         };
         if shown.artifact {
-            return tell(Heard::OpenExternal {
-                url: url.to_owned(),
-            });
+            return tell(Heard::OpenExternal { url: tab.url });
         }
-        let frame = shown.tabs.borrow().shown().frame();
-        let web = self.tab_view(
-            &shown.clip,
-            &self.config,
-            &shown.location,
-            &shown.dialogs,
-            false,
-        );
-        web.setFrame(frame);
-        web.setHidden(true);
-        shown.tabs.borrow_mut().webs.push(web.clone());
-        load(&web, url);
+        let index = {
+            let mut tabs = shown.tabs.borrow_mut();
+            tabs.tabs.push(TabView {
+                id: tab.id,
+                url: tab.url,
+                title: tab.title,
+                web: None,
+            });
+            tabs.tabs.len() - 1
+        };
+        self.loaded(shown, index);
         tell_tabs(page, &shown.tabs.borrow());
     }
 
@@ -438,15 +489,21 @@ impl BrowserHost for WebKitHost {
         let Some(shown) = self.pages.get(page) else {
             return;
         };
-        let (from, to) = {
+        let from = {
             let tabs = shown.tabs.borrow();
-            if index == tabs.shown || index >= tabs.webs.len() {
+            if index == tabs.shown || index >= tabs.tabs.len() {
                 return;
             }
-            (tabs.shown(), tabs.webs[index].clone())
+            tabs.shown()
+        };
+        let Some(to) = self.loaded(shown, index) else {
+            return;
         };
         shown.tabs.borrow_mut().shown = index;
-        self.swap_shown(&from, &to);
+        match &from {
+            Some(from) => self.swap_shown(from, &to),
+            None => to.setHidden(false),
+        }
         tell_location(page, &to);
         tell_tabs(page, &shown.tabs.borrow());
     }
@@ -455,24 +512,29 @@ impl BrowserHost for WebKitHost {
         let Some(shown) = self.pages.get(page) else {
             return;
         };
-        let (closed, now) = {
+        let (closed, was_shown, next) = {
             let mut tabs = shown.tabs.borrow_mut();
-            if tabs.webs.len() < 2 || index >= tabs.webs.len() {
+            if tabs.tabs.len() < 2 || index >= tabs.tabs.len() {
                 return;
             }
             let was = tabs.shown;
-            let closed = tabs.webs.remove(index);
+            let closed = tabs.tabs.remove(index).web;
             tabs.shown = match was {
                 _ if index < was => was - 1,
-                _ if index == was => index.min(tabs.webs.len() - 1),
+                _ if index == was => index.min(tabs.tabs.len() - 1),
                 _ => was,
             };
-            (closed, (index == was).then(|| tabs.shown()))
+            (closed, index == was, tabs.shown)
         };
-        if let Some(to) = &now {
-            self.swap_shown(&closed, to);
+        let now = was_shown.then(|| self.loaded(shown, next)).flatten();
+        match (&closed, &now) {
+            (Some(closed), Some(to)) => self.swap_shown(closed, to),
+            (None, Some(to)) => to.setHidden(false),
+            _ => {}
         }
-        self.free_tab(&closed, &shown.location, shown.artifact);
+        if let Some(closed) = &closed {
+            self.free_tab(closed, &shown.location, shown.artifact);
+        }
         if let Some(to) = &now {
             tell_location(page, to);
         }
@@ -514,8 +576,8 @@ impl BrowserHost for WebKitHost {
         let Some(shown) = self.pages.remove(page) else {
             return;
         };
-        let webs = std::mem::take(&mut shown.tabs.borrow_mut().webs);
-        for web in webs {
+        let tabs = std::mem::take(&mut shown.tabs.borrow_mut().tabs);
+        for web in tabs.into_iter().filter_map(|tab| tab.web) {
             self.free_tab(&web, &shown.location, shown.artifact);
         }
         shown.clip.removeFromSuperview();
@@ -527,13 +589,17 @@ impl BrowserHost for WebKitHost {
         };
         let web = shown.tabs.borrow().shown();
         let Some((content, at)) = at.and_then(|at| Some((self.content_of(&at)?, at))) else {
-            self.focus_window_from(&web);
+            if let Some(web) = &web {
+                self.focus_window_from(web);
+            }
             shown.clip.setHidden(true);
             return;
         };
         let parent = unsafe { shown.clip.superview() };
         if !parent.is_some_and(|parent| same(&parent, &*content)) {
-            self.focus_window_from(&web);
+            if let Some(web) = &web {
+                self.focus_window_from(web);
+            }
             shown.clip.removeFromSuperview();
             content.addSubview(&shown.clip);
         }
@@ -546,7 +612,7 @@ impl BrowserHost for WebKitHost {
         let [vx, vy, _, _] = at.visible;
         let [fx, fy, fw, fh] = at.frame;
         shown.clip.setFrame(rect(at.visible));
-        for web in &shown.tabs.borrow().webs {
+        for web in shown.tabs.borrow().webs() {
             web.setFrame(rect([fx - vx, fy - vy, fw, fh]));
         }
         shown.clip.setHidden(false);
@@ -574,8 +640,10 @@ impl BrowserHost for WebKitHost {
     }
 
     fn pick(&mut self, page: &PageId, layer: PickLayer) {
-        if let Some(shown) = self.pages.get(page).filter(|shown| shown.artifact) {
-            artifact::pick(&shown.tabs.borrow().shown(), layer, self.mtm);
+        if let Some(shown) = self.pages.get(page).filter(|shown| shown.artifact)
+            && let Some(web) = shown.tabs.borrow().shown()
+        {
+            artifact::pick(&web, layer, self.mtm);
         }
     }
 
@@ -1309,22 +1377,33 @@ define_class!(
                 return;
             };
             let Watched { page, tabs } = self.ivars();
-            let Ok(tabs) = tabs.try_borrow() else {
+            let Ok(mut tabs) = tabs.try_borrow_mut() else {
                 return;
             };
-            if path.is_some_and(|p| p.to_string() == "URL") {
-                let url = web_address(web).unwrap_or_default();
-                let web_page = url.split_once("://").is_some_and(|(s, _)| {
-                    s.eq_ignore_ascii_case("http") || s.eq_ignore_ascii_case("https")
+            let moved = path.is_some_and(|p| p.to_string() == "URL");
+            let url = web_address(web).filter(|url| tracked(url));
+            if let Some(tab) = tabs.of(web) {
+                if let Some(url) = &url {
+                    tab.url.clone_from(url);
+                }
+                tab.title = unsafe { web.title() }
+                    .map(|t| t.to_string())
+                    .unwrap_or_default();
+            }
+            if moved {
+                let web_page = url.as_deref().is_some_and(|url| {
+                    url.split_once("://").is_some_and(|(s, _)| {
+                        s.eq_ignore_ascii_case("http") || s.eq_ignore_ascii_case("https")
+                    })
                 });
                 if web_page {
                     session_cookies::changed();
                 }
-                if tabs.webs.get(tabs.shown).is_some_and(|shown| same(shown, web)) {
+                if tabs.shown().is_some_and(|shown| same(&shown, web)) {
                     tell_location(page, web);
                 }
             }
-            if tabs.webs.len() > 1 || path.is_some_and(|p| p.to_string() == "URL") {
+            if tabs.tabs.len() > 1 || moved {
                 tell_tabs(page, &tabs);
             }
         }
