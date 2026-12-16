@@ -46,7 +46,7 @@ WARN_LEAKED_ROUTING = leaked=""; for var in $(INSTANCE_ROUTING_VARS); do if prin
 BUILD_DIR=./cmd/attnd
 VERSION ?= $(shell bash ./scripts/version.sh)
 CHANNEL ?= source
-RELEASE_SOURCE ?= https://github.com/victorarias/attn/releases/download
+RELEASE_SOURCE ?= https://github.com/SolenesInc/attn/releases/download
 REPOSITORY_PATH ?= $(CURDIR)
 BUILD_TIME ?= $(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
 SOURCE_FINGERPRINT ?= $(shell bash ./scripts/source-fingerprint.sh --field fingerprint)

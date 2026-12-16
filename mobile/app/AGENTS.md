@@ -186,9 +186,10 @@ over 60 days old (before TestFlight's 90-day expiry).
 
 - **Secrets.** The workflow reads `ASC_API_KEY`, `ASC_KEY_ID`, `ASC_ISSUER_ID`
   and `DISCORD_WEBHOOK` from the `testflight` GitHub Environment (`main` only).
-  Locally on macOS, `testflight.sh` reads `apple/asc-api-key`,
-  `apple/asc-key-id` and `apple/asc-issuer-id` via `secret get` (a team Admin
-  App Store Connect API key, distinct from Attn Cloud's APNs key).
+  Locally on macOS, `testflight.sh` reads the same three variables, and for
+  each one unset falls back to `secret get` of `apple/asc-api-key`,
+  `apple/asc-key-id` and `apple/asc-issuer-id` (a team Admin App Store Connect
+  API key, distinct from Attn Cloud's APNs key).
 - **Public logs.** The repository is public and failed runs upload
   `prebuild.log`, `archive.log` and `upload.log` for 14 days. Pass API key
   flags only to the export step (`xcodebuild` does not print export flags);

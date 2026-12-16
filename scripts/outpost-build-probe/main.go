@@ -23,7 +23,7 @@ func main() {
 	repository := flag.String("repository", "", "recorded source repository")
 	cache := flag.String("cache", "", "isolated outpost-builds directory")
 	platform := flag.String("platform", "linux/amd64", "outpost platform")
-	releaseSource := flag.String("release-source", "https://github.com/victorarias/attn/releases/download", "release download source")
+	releaseSource := flag.String("release-source", "https://github.com/SolenesInc/attn/releases/download", "release download source")
 	callers := flag.Int("callers", 1, "outposts acquiring the build at once")
 	flag.Parse()
 	if *home == "" || *cache == "" {

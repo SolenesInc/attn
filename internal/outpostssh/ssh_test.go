@@ -184,7 +184,7 @@ func TestSSHCommandEscapesSingleQuotesAndRejectsNewlines(t *testing.T) {
 	client, commands := commandWorld(t)
 	ctx := context.Background()
 	build := bridge.Build{Version: "2.0.0", SourceFingerprint: "git:abc", ProtocolVersion: "proto"}
-	pusher := outpostssh.Pusher{MachineID: "m-mac", Name: "Victor's-MacBook-Air.local"}
+	pusher := outpostssh.Pusher{MachineID: "m-mac", Name: "Sam's-MacBook-Air.local"}
 	if _, err := client.StageFleet(ctx, build, pusher, []string{"box's-outpost"}); err != nil {
 		t.Fatalf("StageFleet with single quotes failed: %v", err)
 	}

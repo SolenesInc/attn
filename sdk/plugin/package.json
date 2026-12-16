@@ -12,7 +12,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/victorarias/attn.git",
+    "url": "git+https://github.com/SolenesInc/attn.git",
     "directory": "sdk/plugin"
   },
   "publishConfig": {

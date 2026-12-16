@@ -38,7 +38,7 @@ read_secret() {
     unset "${env_name}"
     return
   fi
-  require_command secret "install the secret CLI from shell-config, or set ${env_name}"
+  require_command secret "set ${env_name}, or install a secret CLI whose secret get ${name} prints it"
   if ! error="$(secret get "${name}" 2>&1 >"${destination}")" || [[ ! -s "${destination}" ]]; then
     fail "secret ${name} is missing or unreadable${error:+ (${error})}. Create the App Store Connect API key (see mobile/app/AGENTS.md), then store it with: secret put ${name}"
   fi

@@ -26,7 +26,7 @@ vtw_output="$vtw_repo_dir/mobile/core/vendor/ghostty-vt/ghostty-vt.wasm"
 # Our mirror. Shares the rolling release the native prebuilts use; the asset
 # name keeps them apart.
 VTW_RELEASE_TAG="native-vt-prebuilts"
-VTW_REPO="victorarias/attn"
+VTW_REPO="SolenesInc/attn"
 
 # Upstream's rolling nightly, where the binary is born.
 VTW_UPSTREAM_REPO="ghostty-org/ghostty"

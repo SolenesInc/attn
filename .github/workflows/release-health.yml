@@ -26,7 +26,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          RELEASE_HEALTH_ASSIGNEE: victorarias
+          RELEASE_HEALTH_ASSIGNEE: ${{ vars.HEALTH_ASSIGNEE }}
           RELEASE_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           RELEASE_TITLE: ${{ github.event.workflow_run.display_title }}
           RELEASE_RUN_URL: ${{ github.event.workflow_run.html_url }}

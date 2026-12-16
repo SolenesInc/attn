@@ -796,7 +796,7 @@ jobs:
         continue-on-error: true
         env:
           ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}
-          BRANCH_HEALTH_ASSIGNEE: victorarias
+          BRANCH_HEALTH_ASSIGNEE: ${{ vars.HEALTH_ASSIGNEE }}
           RECORD: ${{ needs.changes.outputs.full == 'true' && 'CI full run' || 'acceptance' }}
           RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: >-

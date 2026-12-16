@@ -16,7 +16,7 @@ var (
 	SourceFingerprint = "unknown"
 	GitCommit         = "unknown"
 	SnapshotFormat    = "unknown"
-	ReleaseSource     = "https://github.com/victorarias/attn/releases/download"
+	ReleaseSource     = "https://github.com/SolenesInc/attn/releases/download"
 	RepositoryPath    = ""
 	Dirty             bool
 )
@@ -41,7 +41,7 @@ func DefaultOverride() Override {
 		SourceFingerprint: "unknown",
 		GitCommit:         "unknown",
 		SnapshotFormat:    "unknown",
-		ReleaseSource:     "https://github.com/victorarias/attn/releases/download",
+		ReleaseSource:     "https://github.com/SolenesInc/attn/releases/download",
 		RepositoryPath:    "",
 	}
 }

@@ -18,7 +18,7 @@
       "foreign": false
     },
     {
-      "data": "G10yO3ZpY3RvckBWaWN0b3JzLU1hY0Jvb2stQWlyOi9wcml2YXRlL3Zhci9mb2xkZXJzL2N0L2d6X3dncTFzNG1qX25ta2N3ODZyY3B6bTAwMDBnbi9UL1Rlc3RSZWNvcmRUaXRsZUNvcnB1c3pzaC1vbXoyOTM2MDM4MDg4LzAwMS9hcHAH"
+      "data": "G10yO21lQGhvc3Q6L3ByaXZhdGUvdmFyL2ZvbGRlcnMvY3QvZ3pfd2dxMXM0bWpfbm1rY3c4NnJjcHptMDAwMGduL1QvVGVzdFJlY29yZFRpdGxlQ29ycHVzenNoLW9tejI5MzYwMzgwODgvMDAxL2FwcAc="
     },
     {
       "foreign": false
@@ -87,7 +87,7 @@
       "foreign": false
     },
     {
-      "data": "G10yO3ZpY3RvckBWaWN0b3JzLU1hY0Jvb2stQWlyOi90bXAH"
+      "data": "G10yO21lQGhvc3Q6L3RtcAc="
     },
     {
       "foreign": false
@@ -390,7 +390,7 @@
       "foreign": false
     },
     {
-      "data": "G10yO3ZpY3RvckBWaWN0b3JzLU1hY0Jvb2stQWlyOi90bXAH"
+      "data": "G10yO21lQGhvc3Q6L3RtcAc="
     },
     {
       "foreign": false
@@ -861,7 +861,7 @@
       "foreign": false
     },
     {
-      "data": "G10yO3ZpY3RvckBWaWN0b3JzLU1hY0Jvb2stQWlyOi90bXAH"
+      "data": "G10yO21lQGhvc3Q6L3RtcAc="
     },
     {
       "foreign": false
@@ -1200,7 +1200,7 @@
       "foreign": false
     },
     {
-      "data": "G10yO3ZpY3RvckBWaWN0b3JzLU1hY0Jvb2stQWlyOi90bXAHG10xOy90bXAH"
+      "data": "G10yO21lQGhvc3Q6L3RtcAcbXTE7L3RtcAc="
     },
     {
       "foreign": false
@@ -1214,17 +1214,17 @@
   ],
   "titles": [
     "app",
-    "victor@Victors-MacBook-Air:/private/var/folders/ct/gz_wgq1s4mj_nmkcw86rcpzm0000gn/T/TestRecordTitleCorpuszsh-omz2936038088/001/app",
+    "me@host:/private/var/folders/ct/gz_wgq1s4mj_nmkcw86rcpzm0000gn/T/TestRecordTitleCorpuszsh-omz2936038088/001/app",
     "cd /tmp",
-    "victor@Victors-MacBook-Air:/private/var/folders/ct/gz_wgq1s4mj_nmkcw86rcpzm0000gn/T/TestRecordTitleCorpuszsh-omz2936038088/001/app",
-    "victor@Victors-MacBook-Air:/tmp",
+    "me@host:/private/var/folders/ct/gz_wgq1s4mj_nmkcw86rcpzm0000gn/T/TestRecordTitleCorpuszsh-omz2936038088/001/app",
+    "me@host:/tmp",
     "sh -c 'printf \"\\033]9000;running\\007\"; read answer'",
-    "victor@Victors-MacBook-Air:/tmp",
+    "me@host:/tmp",
     "nvim -u NONE -i NONE --cmd 'set title' +'redraw' /tmp/title-corpus.md",
     "title-corpus.md (/private/tmp) - Nvim",
-    "victor@Victors-MacBook-Air:/tmp",
+    "me@host:/tmp",
     "sh -c 'printf \"\\033]0;custom program\\007\"; read answer'",
     "custom program",
-    "victor@Victors-MacBook-Air:/tmp"
+    "me@host:/tmp"
   ]
 }

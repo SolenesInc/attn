@@ -30,7 +30,7 @@ VT_PLATFORMS=(darwin_arm64 linux_amd64 linux_arm64)
 # Old keys stay downloadable for anyone on an older commit. Never collides with
 # the app's version releases (attn vX.Y.Z).
 VT_RELEASE_TAG="native-vt-prebuilts"
-VT_REPO="victorarias/attn"
+VT_REPO="SolenesInc/attn"
 
 # The platform (goos_goarch) a consumer build targets. Honors the explicit
 # GHOSTTY_VT_GOOS/GOARCH the Makefile passes when cross-building; otherwise the
