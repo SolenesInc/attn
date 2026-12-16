@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A second delete during a save removes the worktree and attn forgets the saved changes",
+  "at": "2026-12-16T20:11:02.858Z",
+  "detail": "Commit fdfaec46a (seed s-rtvcn3), reported by review-main pass 85 reviewer s-9q6gr3 (V2), reproduced with wire tests and confirmed by a fresh subagent with its own tests.\n\ninternal/daemon/worktree_saved.go:233-234 (settleEarlierSaves forgets a saving row that has no commit yet, even one being written now), :116 (RecordSavedCheckout succeeds on 0 rows, internal/store/saved_checkouts.go:100). Deletes hold only a shared gate, so two run on one worktree.\nTrigger: while delete --save-changes is saving, a second delete of the same worktree arrives (app delete, or an agent's or user's CLI delete), even a plain one that is refused as dirty.\nResult: the first delete removes the directory and errors \"was removed, but recording its saved generation failed\". worktree list shows nothing saved, restore answers not_found. The changes remain only in the unlisted ref. SaveCheckout took 1.44 s on a clone of attn (5004 files), so the window is narrow.\nThe record handling dates from 1b9103781, but before this commit a dirty worktree was always refused, so no uncommitted work could be lost this way.\nFix needs: one delete at a time per worktree path across saveAndRemoveCheckout (a claim like comingBack's), so settleEarlierSaves never sees a row being written. That also stops two acts on one token.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/worktree_saved.go",
+    "line": 233
+  },
+  "culprit": "fdfaec46a976cfe9462880f02dca27c23f90c305"
+}
