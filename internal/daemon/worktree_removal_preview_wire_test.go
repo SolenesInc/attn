@@ -62,6 +62,7 @@ func TestAPreviewOfWorktreeRemovalAppliesOneRuleToTrackedWorktreesAndChangesNoth
 		previewAge(t, path, 20*24*time.Hour)
 	}
 	runGit(t, repo, "reflog", "expire", "--all")
+	previewWrite(t, strings.TrimSpace(runGit(t, idle, "rev-parse", "--absolute-git-dir")), "REBASE_HEAD", runGit(t, idle, "rev-parse", "HEAD"))
 	runGit(t, switched, "switch", "-q", "-c", "feat-switched-again")
 	runGit(t, reset, "reset", "-q", "--soft", "HEAD")
 	previewWrite(t, dirty, "draft.txt", "unfinished\n")

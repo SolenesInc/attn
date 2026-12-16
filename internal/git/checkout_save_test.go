@@ -387,10 +387,14 @@ func TestSaveCheckoutLeavesOutWhatGitLeavesBehindOrRunsBeside(t *testing.T) {
 			fx.write(gitDir, "fsmonitor--daemon/cookies/1-2", "")
 			fx.write(gitDir, "fsmonitor--daemon.ipc", "")
 		}},
-		{name: "AUTO_MERGE beside a rebase under way", prepare: func(fx *checkoutFixture, gitDir string) {
+		{name: "REBASE_HEAD a finished rebase left", prepare: func(fx *checkoutFixture, gitDir string) {
+			fx.write(gitDir, "REBASE_HEAD", fx.git(fx.wt, "rev-parse", "HEAD"))
+		}},
+		{name: "leftovers beside a rebase under way", prepare: func(fx *checkoutFixture, gitDir string) {
 			fx.write(gitDir, "AUTO_MERGE", fx.git(fx.wt, "rev-parse", "HEAD^{tree}"))
 			fx.write(gitDir, "REBASE_HEAD", fx.git(fx.wt, "rev-parse", "HEAD"))
-		}, refusal: "a Git operation is in progress (REBASE_HEAD)"},
+			fx.write(gitDir, "rebase-merge/head-name", "refs/heads/feature\n")
+		}, refusal: "a Git operation is in progress (rebase-merge)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
