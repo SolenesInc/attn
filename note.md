@@ -1,0 +1,3 @@
+A scripted view tile can now take a pasted screenshot. `ui.keys` gains `onPaste(e)`: when the tile holds the keyboard and ⌘V pastes an image with no text, the app writes it as a private PNG (at most 20 MB, kept a day) and the script hears `e.path`, `e.width` and `e.height`. It hands the file on with `tile.run("send", e.path)`. Text paste still goes to `onText`. A view on another machine gets `e.error`, because the file stays on this Mac.
+
+![A test tile after pasting a 400×300 image, its command copying the file](https://land-feed.caketroll.cloud/m/SolenesInc/attn/a478bdbe67809a4ff3f472fec2372431efa5d6e076917d0864b3709ce4b2c156.png)
