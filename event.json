@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The Mac app stretches a non-square SVG crew icon into a square",
+  "at": "2026-12-16T16:02:16.314Z",
+  "detail": "Commit 151d9f95d (seed s-5eam5z), reported by review-main pass 83 reviewer s-nb7sxj (N2), confirmed by a fresh subagent.\n\n**1. 151d9f95d, P1: the Mac app stretches a non-square SVG icon into a square**\n- **Where:** `native/crates/attn-ui/src/glyph_button.rs:26-27`, which every picture draw uses.\n- **Trigger:** `attn crew set <member> --icon-svg`, or **Choose SVG…**, with a `viewBox` such as `0 0 320 512` or `0 0 48 24`. Many logos have shapes like these.\n- **Measured:** in the Mac app's renderer, run headless on Linux, a circle comes out as an ellipse. The phone's PNG keeps it round.\n- **Fix:** use `.pixels_fit(image.pixels(), rune::SurfaceFit::Fit)` in `picture()`. I tried it, the circles rendered round, and I reverted it.\n- **Latest main (e62a28a6b):** this file is unchanged, so the bug is still there.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-ui/src/glyph_button.rs",
+    "line": 26
+  },
+  "culprit": "151d9f95ddb9c90e7115467e946e60348c20f233"
+}
