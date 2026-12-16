@@ -1,0 +1,1 @@
+The `native-clippy-allows` check again refuses an unlisted file that lifts `native/clippy.toml`'s bans through a conditional attribute, `#[cfg_attr(..., allow(clippy::disallowed_methods))]`. It now matches `allow(` anywhere in a file, as the check did before the stricter rewrite.
