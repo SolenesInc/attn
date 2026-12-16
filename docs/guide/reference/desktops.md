@@ -102,8 +102,9 @@ and typing still starts a comment. A review document takes vim
 keys whether or not this is on; see [Code review](code-review.md).
 
 With the same setting on, h, j, k and l move like ←, ↓, ↑ and → in lists that
-take no typing: a pinned delegation chain or pull requests card, the overview,
-Arrange mode and the profile switcher. Their key hints name the letters. On a
+take no typing: a pinned delegation chain, pull requests or seeds card, the
+overview, Arrange mode and the profile switcher. A list whose hint names its
+arrows names the letters too. On a
 closed agent in the delegation chain, l moves instead of opening its ledger row.
 
 The garden splits these keys between its list and the seed it shows. In the

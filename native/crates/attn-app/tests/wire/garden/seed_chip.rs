@@ -277,6 +277,36 @@ fn a_plot_chip_counts_its_seeds_and_a_press_pins_their_list_until_a_second_press
 }
 
 #[test]
+fn with_vim_keys_on_j_and_k_walk_a_pinned_seed_list_and_with_them_off_they_do_nothing() {
+    for vim in [true, false] {
+        let mut world = start(
+            vec![
+                seed("s-plot11", "the arc"),
+                tended_by(part_of("s-plot11", "s-a", "first step"), "s1"),
+                tended_by(part_of("s-plot11", "s-b", "second step"), "s1"),
+            ],
+            agent(None),
+        );
+        world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
+            settings: Some([("vim_mode_enabled".to_owned(), vim.to_string())].into()),
+            ..attn_protocol::SettingsUpdatedMessage::new()
+        });
+        world.settle();
+        world.gesture(|app| app.click(Target::key("tile.a.seed")));
+        for letter in ["j", "j", "k"] {
+            key(&mut world, Key::Text(letter.into()));
+        }
+        key(&mut world, Key::Enter);
+        let lands = if vim { "s-a" } else { "s-plot11" };
+        assert_eq!(
+            opened(&world).first().map(|(seed, _)| seed.as_str()),
+            Some(lands),
+            "vim {vim}"
+        );
+    }
+}
+
+#[test]
 fn the_chip_counts_only_seeds_tended_in_this_session_by_it_or_its_crew_member_and_finds_their_plot_even_through_a_cycle()
  {
     let cases = [

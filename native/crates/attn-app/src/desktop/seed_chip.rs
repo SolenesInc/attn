@@ -663,7 +663,11 @@ fn list(state: &State, pop: &Pop, chip: &Chip, t: &Tokens) -> El {
             .form([Block::custom(
                 format!("{}.keys", pop.surface()),
                 Inline::loose()
-                    .child(keys_hint(["↑", "↓"], "move", t))
+                    .child(keys_hint(
+                        crate::vim::hint_caps(&state.facts.settings, &["↑", "↓"]),
+                        "move",
+                        t,
+                    ))
                     .child(keys_hint(["↵"], "open", t))
                     .child(keys_hint(["esc"], "close", t)),
             )])
@@ -739,16 +743,17 @@ fn list_key(
         }
         return false;
     }
+    let key = crate::vim::list_key(&state.facts.settings, ev);
     let pop = &mut state.window.desk.header_pop;
     let last = ids.len().saturating_sub(1);
     let ctrl = |c: &str| ev.mods.ctrl && ev.key == Key::Text(c.into());
-    if ev.key == Key::Down || ctrl("n") {
+    if key == Key::Down || ctrl("n") {
         pop.picked = if pop.picked >= last {
             0
         } else {
             pop.picked + 1
         };
-    } else if ev.key == Key::Up || ctrl("p") {
+    } else if key == Key::Up || ctrl("p") {
         pop.picked = if pop.picked == 0 {
             last
         } else {
