@@ -121,7 +121,16 @@ func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage)
 	if spec.Kind == setting.Bool && strings.TrimSpace(msg.Value) != "" {
 		msg.Value = strconv.FormatBool(setting.ParseBool(msg.Value))
 	}
+	turnsAnalyticsOn := spec == setting.AnalyticsEnabled && setting.ParseBool(msg.Value)
+	if turnsAnalyticsOn {
+		if err := d.startAnalytics(); err != nil {
+			return nil, err
+		}
+	}
 	if err := d.store.SetSettingChecked(d.storedSettingKey(msg.Key), msg.Value, busFact(FactSettingChanged, msg.Key)); err != nil {
+		if turnsAnalyticsOn {
+			d.configureAnalytics()
+		}
 		return nil, err
 	}
 	pausepoint.At(pausepoint.SettingCommitted)

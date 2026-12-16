@@ -83,16 +83,20 @@ func (d *Daemon) configureAnalytics() {
 		}
 		return
 	}
-	secret, err := d.analyticsSecret()
-	if err != nil {
+	if err := d.startAnalytics(); err != nil {
 		d.logf("analytics: %v", err)
 		return
 	}
-	if err := d.startAnalyticsMirror(secret); err != nil {
-		d.logf("analytics: %v", err)
-	}
 	now := time.Now()
 	d.analyticsOnSince.CompareAndSwap(nil, &now)
+}
+
+func (d *Daemon) startAnalytics() error {
+	secret, err := d.analyticsSecret()
+	if err != nil {
+		return err
+	}
+	return d.startAnalyticsMirror(secret)
 }
 
 func ensureAnalyticsSecret(dataRoot string) ([]byte, error) {
