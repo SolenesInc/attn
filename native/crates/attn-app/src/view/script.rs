@@ -269,11 +269,22 @@ fn forget_old_pastes(folder: &Path) {
 
 #[cfg(unix)]
 fn private_folder(folder: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::DirBuilderExt;
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
-        .create(folder)
+        .create(folder)?;
+    let me = unsafe { libc::getuid() };
+    for held in [folder.parent(), Some(folder)].into_iter().flatten() {
+        let meta = std::fs::symlink_metadata(held)?;
+        if !meta.is_dir() || meta.uid() != me || meta.mode() & 0o077 != 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!("{} is not a folder only you can open", held.display()),
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(not(unix))]
