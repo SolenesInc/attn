@@ -90,7 +90,6 @@ func TestASessionSharingAWorktreeThatIsComingBackStartsOnlyOnceItIsWhole(t *test
 		t.Fatalf("the second session started in %s while the first was still putting its worktree back", first.cwd)
 	}
 	<-settled
-	w.Launched(first.session)
 	resumed := w.Launched(second)
 	if resumed.Cwd != first.cwd {
 		t.Fatalf("the second session came back in %q, want %s", resumed.Cwd, first.cwd)

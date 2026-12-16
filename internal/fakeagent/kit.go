@@ -54,11 +54,14 @@ type Kit struct {
 	answerer         func(*HeadlessTask)
 	onTranscript     func()
 	onModLaunch      func() (awaitPoll func())
+	launching        map[*fake]chan struct{}
+	finished         bool
 }
 
 type fake struct {
 	launch
 	peer        *rpcPeer
+	terminal    string
 	mu          sync.Mutex
 	exitCode    *int
 	compactions map[string]int
@@ -117,9 +120,10 @@ func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper, rea
 	}
 	k := &Kit{
 		t: t, cfg: cfg, binary: binary, control: listener, claude: filepath.Join(cfg.Bin, string(Claude)),
-		launches: map[string]chan *Run{},
-		headless: make(chan *HeadlessTask, headlessTaskBacklog),
-		spares:   make(chan *Spare, headlessTaskBacklog),
+		launches:  map[string]chan *Run{},
+		launching: map[*fake]chan struct{}{},
+		headless:  make(chan *HeadlessTask, headlessTaskBacklog),
+		spares:    make(chan *Spare, headlessTaskBacklog),
 	}
 	if realClaude != "" {
 		k.claude = realClaude
@@ -410,7 +414,7 @@ func (k *Kit) accept() {
 				return k.receiveSpare(f, params)
 			}
 			if method == methodBooting {
-				return k.boot(params)
+				return k.boot(f, params)
 			}
 			return struct{}{}, k.handle(f, method, params)
 		})
@@ -444,6 +448,7 @@ func (k *Kit) handle(f *fake, method string, params json.RawMessage) error {
 		if f.Error != "" {
 			k.fail(launchFailure(f))
 		}
+		k.stepped(f)
 		if f.Role == roleCodexServer {
 			k.mu.Lock()
 			k.servers = append(k.servers, f)
@@ -479,6 +484,13 @@ func (k *Kit) handle(f *fake, method string, params json.RawMessage) error {
 			if launch != nil {
 				launch <- run
 			}
+		}
+	case methodParked:
+		k.stepped(f)
+	case methodResumed:
+		if !k.stepping(f) {
+			<-f.peer.done
+			return errPeerClosed
 		}
 	case methodUnexpected:
 		var unexpected unexpectedLaunch
@@ -559,6 +571,71 @@ func (k *Kit) failureSummary() string {
 		return ""
 	}
 	return "; " + strings.Join(k.failures, "; ")
+}
+
+// FinishLaunches waits until each fake agent that has booted reports its launch to its daemon; call it before the daemon
+// stops. It does not wait for an agent parked at its terminal for a person, and no agent boots or resumes after the call.
+// A launch still under way after HangGuard fails the test.
+func (k *Kit) FinishLaunches() {
+	k.t.Helper()
+	k.mu.Lock()
+	k.finished = true
+	k.mu.Unlock()
+	var guard <-chan time.Time
+	for {
+		f, step := k.launchUnderWay()
+		if f == nil {
+			return
+		}
+		if guard == nil {
+			guard = time.After(HangGuard)
+		}
+		select {
+		case <-step:
+		case <-f.peer.done:
+			k.stepped(f)
+		case <-guard:
+			k.t.Errorf("fakeagent: the fake agent in terminal %s was still launching %s after the test ended%s", k.terminalLaunching(), HangGuard, k.failureSummary())
+			return
+		}
+	}
+}
+
+func (k *Kit) stepping(f *fake) bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.finished {
+		return false
+	}
+	k.launching[f] = make(chan struct{})
+	return true
+}
+
+func (k *Kit) stepped(f *fake) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if step, ok := k.launching[f]; ok {
+		close(step)
+		delete(k.launching, f)
+	}
+}
+
+func (k *Kit) launchUnderWay() (*fake, chan struct{}) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for f, step := range k.launching {
+		return f, step
+	}
+	return nil, nil
+}
+
+func (k *Kit) terminalLaunching() string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for f := range k.launching {
+		return f.terminal
+	}
+	return ""
 }
 
 func (k *Kit) StopCodexServers() {

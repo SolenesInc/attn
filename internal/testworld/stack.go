@@ -100,7 +100,7 @@ func NewStack(t *testing.T, opts ...StackOption) *Stack {
 		"ATTN_MOCK_GH_URL=http://127.0.0.1:1",
 	)
 	t.Cleanup(s.reap)
-	t.Cleanup(s.Stop)
+	t.Cleanup(s.end)
 	s.pauses = s.listenForPauses()
 	s.UseSharedHostBinary(SharedHostBinary(t))
 	return s
@@ -294,6 +294,15 @@ func (s *Stack) failStart(reason string) {
 
 func (s *Stack) stderrPath() string {
 	return filepath.Join(s.Dir, "daemon.stderr")
+}
+
+func (s *Stack) end() {
+	if s.daemon == nil {
+		return
+	}
+	s.pauses.Close()
+	s.FinishLaunches()
+	s.Stop()
 }
 
 func (s *Stack) Stop() {

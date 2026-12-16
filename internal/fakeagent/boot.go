@@ -31,18 +31,25 @@ func (k *Kit) AskFolderTrustAtNextBoot() {
 	k.nextBootResult = &bootingResult{FolderTrust: true}
 }
 
-func (k *Kit) boot(params json.RawMessage) (any, error) {
+func (k *Kit) boot(f *fake, params json.RawMessage) (any, error) {
 	var booting bootingParams
 	if err := json.Unmarshal(params, &booting); err != nil {
 		return nil, err
 	}
 	k.awaitBoot(booting.Role)
-	k.mu.Lock()
-	defer k.mu.Unlock()
 	result := bootingResult{}
 	if booting.Role == roleCodexServer || booting.Role == roleCodexVersionProbe {
 		return result, nil
 	}
+	k.mu.Lock()
+	f.terminal = booting.AttnSessionID
+	k.mu.Unlock()
+	if !k.stepping(f) {
+		<-f.peer.done
+		return nil, errPeerClosed
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	if k.nextBootResult != nil {
 		result, k.nextBootResult = *k.nextBootResult, nil
 	}

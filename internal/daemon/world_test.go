@@ -148,7 +148,7 @@ func (w *world) start() {
 		w.T.Fatalf("start daemon: %v", err)
 	}
 	w.daemon = started
-	w.T.Cleanup(w.stop)
+	w.T.Cleanup(w.end)
 }
 
 func (w *world) useBridgeDialer(dial func(context.Context, string, string) (net.Conn, error)) {
@@ -199,7 +199,7 @@ func (w *world) routedPauses(name string) *testworld.Pauses {
 		}
 		w.pauses = pauses
 		w.T.Cleanup(func() {
-			w.stop()
+			w.end()
 			unroute()
 			pauses.FailUnreached()
 		})
@@ -243,6 +243,17 @@ func (w *world) listenForDiagnostics() {
 	}
 	w.diag, w.diagPort = diag, strconv.Itoa(diag.Addr().(*net.TCPAddr).Port)
 	w.T.Setenv("ATTN_PPROF", net.JoinHostPort(w.diagHost, w.diagPort))
+}
+
+func (w *world) end() {
+	if w.daemon == nil {
+		return
+	}
+	if w.pauses != nil {
+		w.pauses.Close()
+	}
+	w.FinishLaunches()
+	w.stop()
 }
 
 func (w *world) stop() {

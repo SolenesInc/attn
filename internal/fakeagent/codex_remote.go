@@ -95,7 +95,7 @@ func (c *codexRemote) begin(term *terminal) error {
 		}
 		if !client.Connected() {
 			term.print("config/batchWrite failed: remote app-server worker channel is closed")
-			select {}
+			_ = term.parked(func() error { select {} })
 		}
 		trust := map[string]any{"edits": []any{map[string]any{"keyPath": fmt.Sprintf("projects.%q.trust_level", c.cwd), "value": "trusted"}}}
 		if err := call(client, "config/batchWrite", trust, nil); err != nil {

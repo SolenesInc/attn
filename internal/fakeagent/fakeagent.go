@@ -40,6 +40,8 @@ const (
 	rolePlugin                 = "plugin"
 	methodBooting              = "booting"
 	methodLaunched             = "launched"
+	methodParked               = "parked"
+	methodResumed              = "resumed"
 	methodUnexpected           = "unexpected"
 	methodExiting              = "exiting"
 	methodPrompted             = "prompted"
@@ -276,6 +278,7 @@ func serve(cfg config, style composer, conv conversation) int {
 		return 1
 	}
 	a.control.start()
+	term.control = a.control
 	var boot bootingResult
 	if err := a.control.call(context.Background(), methodBooting, bootingParams{AttnSessionID: string(harness.TerminalFromEnv())}, &boot); err != nil {
 		return 1

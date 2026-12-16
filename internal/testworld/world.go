@@ -539,6 +539,13 @@ func (w *World) send(msg protocol.InjectTestSessionMessage) error {
 	return nil
 }
 
+// FinishLaunches runs the kit's FinishLaunches for the world's fake agents; call it before the daemon stops.
+func (w *World) FinishLaunches() {
+	if w.kit != nil {
+		w.kit.FinishLaunches()
+	}
+}
+
 func (w *World) StopCodexServers() {
 	if w.kit != nil {
 		w.kit.StopCodexServers()

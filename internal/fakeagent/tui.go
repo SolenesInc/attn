@@ -2,6 +2,7 @@ package fakeagent
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -26,6 +27,7 @@ type composer struct {
 
 type terminal struct {
 	style   composer
+	control *rpcPeer
 	in      *os.File
 	early   []byte
 	mu      sync.Mutex
@@ -180,39 +182,57 @@ func (t *terminal) releaseScreen() error {
 }
 
 func (t *terminal) awaitEnter() error {
-	chunk := make([]byte, 256)
-	for {
-		n, err := t.in.Read(chunk)
-		if i := bytes.IndexAny(chunk[:n], "\r\n"); i >= 0 {
-			t.early = append(t.early, chunk[i+1:n]...)
-			return nil
+	return t.parked(func() error {
+		chunk := make([]byte, 256)
+		for {
+			n, err := t.in.Read(chunk)
+			if i := bytes.IndexAny(chunk[:n], "\r\n"); i >= 0 {
+				t.early = append(t.early, chunk[i+1:n]...)
+				return nil
+			}
+			if err != nil {
+				return err
+			}
 		}
-		if err != nil {
-			return err
-		}
-	}
+	})
 }
 
 func (t *terminal) awaitFolderTrustAnswer() (bool, error) {
 	yes := false
-	chunk := make([]byte, 256)
-	for {
-		n, err := t.in.Read(chunk)
-		pressed := chunk[:n]
-		if bytes.Contains(pressed, []byte("\x1b[B")) {
-			yes = true
+	err := t.parked(func() error {
+		chunk := make([]byte, 256)
+		for {
+			n, err := t.in.Read(chunk)
+			pressed := chunk[:n]
+			if bytes.Contains(pressed, []byte("\x1b[B")) {
+				yes = true
+			}
+			if bytes.Contains(pressed, []byte("\x1b[A")) {
+				yes = false
+			}
+			if i := bytes.IndexAny(pressed, "\r\n"); i >= 0 {
+				t.early = append(t.early, pressed[i+1:]...)
+				return nil
+			}
+			if err != nil {
+				return err
+			}
 		}
-		if bytes.Contains(pressed, []byte("\x1b[A")) {
-			yes = false
-		}
-		if i := bytes.IndexAny(pressed, "\r\n"); i >= 0 {
-			t.early = append(t.early, pressed[i+1:]...)
-			return yes, nil
-		}
-		if err != nil {
-			return false, err
-		}
+	})
+	return yes && err == nil, err
+}
+
+func (t *terminal) parked(awaitPerson func() error) error {
+	if t.control == nil {
+		return awaitPerson()
 	}
+	if err := t.control.call(context.Background(), methodParked, struct{}{}, nil); err != nil {
+		return err
+	}
+	if err := awaitPerson(); err != nil {
+		return err
+	}
+	return t.control.call(context.Background(), methodResumed, struct{}{}, nil)
 }
 
 func (t *terminal) stopReading() error {
