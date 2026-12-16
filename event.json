@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "review-main P1: A leftover REBASE_HEAD is reported as a git operation under way and blocks cleanup of a clean worktree",
+  "at": "2026-12-16T18:31:16.886Z",
+  "detail": "Commit 0a7d30a53 (seed s-gapd6w), reported by review-main pass 84 reviewer s-6v2kre (U4), confirmed by a fresh subagent. The weaker of the two findings.\n\ninternal/git/checkout_save.go:714 lists REBASE_HEAD in gitOperationMarkers; internal/daemon/worktree_removal_preview.go:231-232.\nTrigger: a rebase stops with a conflict on its last commit, is resolved and git rebase --continue is run. REBASE_HEAD stays, status is clean, and the preview says \"git has REBASE_HEAD under way in it\" forever. 9 clean attn worktrees on ai-sandbox have this now.\nScope: removal or delete of such a worktree was already refused before this commit (inspectWorktreeGitDir's default case). The commit added the false \"under way\" verdict and classed the leftover as a real operation, while fixing the same class for AUTO_MERGE.\nFix: move REBASE_HEAD to disposableWorktreeFiles (rebase-merge and rebase-apply still mark a live rebase); update the expectation around internal/git/checkout_save_test.go:388. This also fixes the older refusal."
+}
