@@ -364,6 +364,54 @@ func deleteThroughAttn(t *testing.T, app *testworld.Peer, path string) protocol.
 		protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == path })
 }
 
+func TestABlockedTenderResumeIsAnnouncedOnceAcrossADaemonRestart(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		repo := reopenRepoWithOrigin(t)
+		worktree, _, delegated := worktreeTender(t, w, repo, "feat/tended")
+		runGit(t, worktree, "switch", "-q", "--detach")
+		commitFile(t, worktree, "later.md", "kept by the registration alone\n")
+		removeOutsideAttn(t, worktree)
+		reason := "a detached HEAD registered at " + worktree
+		if sent := sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved"); !strings.Contains(sent.Detail, reason) {
+			t.Fatalf("mail for a worktree attn cannot put back = %+v, want it queued naming %q", sent, reason)
+		}
+		blockAnnouncedOnce(t, app, cli, delegated.SeedID, reason)
+
+		w.restart()
+		app, cli = w.App(), w.Client()
+		connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
+		awaitDriverAvailable(app, "snipe")
+		registerSessions(t, w, cli, "sender")
+		if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || !strings.Contains(protocol.Deref(wait.ResumeBlocked), reason) {
+			t.Fatalf("after the restart the wait of %s is %+v, want resume_blocked naming %q", delegated.SeedID, wait, reason)
+		}
+		if sent := sendAgentMessage(t, cli, "sender", delegated.SeedID, "the checks passed too"); !strings.Contains(sent.Detail, reason) {
+			t.Fatalf("mail after the restart = %+v, want it queued naming %q", sent, reason)
+		}
+		blockAnnouncedOnce(t, app, cli, delegated.SeedID, reason)
+	})
+}
+
+func blockAnnouncedOnce(t *testing.T, app *testworld.Peer, cli *client.Client, seed, reason string) {
+	t.Helper()
+	notes := 0
+	for _, note := range lifeShow(t, cli, seed).Notes {
+		if strings.Contains(note.Body, reason) {
+			notes++
+		}
+	}
+	critical := 0
+	for _, notification := range listNotifications(app).Notifications {
+		if notification.Severity == protocol.NotificationSeverityCritical && strings.Contains(notification.Body, reason) {
+			critical++
+		}
+	}
+	if notes != 1 || critical != 1 {
+		t.Fatalf("seed %s has %d notes and %d critical notifications naming %q, want one of each", seed, notes, critical, reason)
+	}
+}
+
 func TestSeedMailForAWorktreeWhoseRestoreStoppedPartwayBlocksAndSaysWhy(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()

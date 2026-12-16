@@ -363,7 +363,7 @@ func (d *Daemon) startMemberForMailLocked(a who.Address, wake *mailboxWake, memb
 		if readErr != nil {
 			return receipt, readErr
 		}
-		receipt.Detail = d.blockTenderResume(a, seed, tripwire.Error())
+		receipt.Detail = d.pauseTenderResume(a, seed, tripwire)
 		d.armMailboxWakeLocked(a, wake, tripwire.reopensAt.Sub(d.clock.Now()))
 		return receipt, nil
 	}

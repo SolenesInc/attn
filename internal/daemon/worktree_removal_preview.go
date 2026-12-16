@@ -15,7 +15,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/protocol"
@@ -29,18 +28,16 @@ func (d *Daemon) previewWorktreeRemovals(ctx context.Context, now time.Time, pro
 	rows := d.store.ListWorktrees()
 	processes, processErr := localProcessPaths(local)
 	processes = slices.DeleteFunc(processes, func(process localProcess) bool { return process.gitFileWatcher })
-	work, workErr := d.worktreesAttnWorkedIn(rows)
+	machineWork, workErr := d.workOnThisMachine(ctx)
 
 	states := map[string]git.WorktreeState{}
 	listedRepos := map[string]bool{}
 	listFailed := map[string]error{}
-	liveByRepo := map[string]map[string][]string{}
 	var roots []string
 	for _, row := range rows {
 		if listedRepos[row.MainRepo] || listFailed[row.MainRepo] != nil {
 			continue
 		}
-		liveByRepo[row.MainRepo] = d.liveSessionsByWorktree(row.MainRepo)
 		listed, err := gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(runCtx context.Context, client *git.Client) ([]git.WorktreeState, error) {
 			return client.ListWorktreeStates(runCtx, row.MainRepo)
 		})
@@ -53,6 +50,7 @@ func (d *Daemon) previewWorktreeRemovals(ctx context.Context, now time.Time, pro
 			states[state.Path] = state
 		}
 	}
+	work := machineWork.worktrees(rows, states)
 	for _, row := range rows {
 		roots = append(roots, row.Path)
 	}
@@ -65,7 +63,7 @@ func (d *Daemon) previewWorktreeRemovals(ctx context.Context, now time.Time, pro
 			return protocol.WorktreeRemovalPreview{}, cause
 		}
 		root := local.normalize(row.Path)
-		candidate := worktreeRemovalCandidate{path: row.Path, volume: volumeOf[row.Path], measure: func() (int64, error) { return reclaimableBytes(row.Path) }}
+		candidate := worktreeRemovalCandidate{path: row.Path, volume: volumeOf[row.Path], measure: func() (int64, error) { return reclaimableBytes(ctx, row.Path) }}
 		hold := func(format string, args ...any) {
 			candidate.holds = append(candidate.holds, fmt.Sprintf(format, args...))
 		}
@@ -85,13 +83,17 @@ func (d *Daemon) previewWorktreeRemovals(ctx context.Context, now time.Time, pro
 		case state.Detached || state.Branch == "":
 			hold("it is on no branch, so nothing could bring it back")
 		}
-		if live := liveByRepo[row.MainRepo][row.Path]; len(live) > 0 {
+		if live, seen := machineWork.liveIn(root); len(live) > 0 {
 			hold("%s is running in it", strings.Join(live, ", "))
-			for path, seen := range d.sessionActivityByWorktree(map[string][]string{row.Path: live}) {
-				if path == row.Path && seen.After(lastUse) {
-					lastUse = seen
-				}
+			if seen.After(lastUse) {
+				lastUse = seen
 			}
+		}
+		if claim := d.worktreeClaims.covering(row.Path); claim != "" {
+			hold("%s", claim)
+		}
+		if unsettled := d.unsettledSaveAt(row); unsettled != "" {
+			hold("%s", unsettled)
 		}
 		switch {
 		case workErr != nil:
@@ -142,10 +144,11 @@ func (d *Daemon) previewWorktreeRemovals(ctx context.Context, now time.Time, pro
 		LowSpaceBytes:   int(worktreeLowSpace),
 	}
 	for i, decision := range decisions {
+		branch := liveBranchOf(rows[i], states)
 		out := protocol.WorktreeRemovalDecision{
 			Path:     decision.path,
 			MainRepo: rows[i].MainRepo,
-			Branch:   protocol.Ptr(rows[i].Branch),
+			Branch:   protocol.Ptr(branch),
 			Action:   protocol.WorktreeRemovalAction(decision.action),
 			Reasons:  decision.reasons,
 		}
@@ -286,44 +289,81 @@ type attnWork struct {
 	lastUse time.Time
 }
 
-func (d *Daemon) worktreesAttnWorkedIn(rows []*store.Worktree) (map[string]attnWork, error) {
+func liveBranchOf(row *store.Worktree, states map[string]git.WorktreeState) string {
+	if state, listed := states[row.Path]; listed {
+		if state.Detached {
+			return ""
+		}
+		if state.Branch != "" {
+			return state.Branch
+		}
+	}
+	return row.Branch
+}
+
+func (work machineWork) worktrees(rows []*store.Worktree, states map[string]git.WorktreeState) map[string]attnWork {
 	local := localMachine()
-	work := make(map[string]attnWork, len(rows))
+	worked := make(map[string]attnWork, len(rows))
 	roots := make([]normalizedPath, len(rows))
 	repos := make([]normalizedPath, len(rows))
+	branches := make([]string, len(rows))
 	for i, row := range rows {
-		roots[i], repos[i] = local.normalize(row.Path), local.normalize(row.MainRepo)
+		roots[i], repos[i], branches[i] = local.normalize(row.Path), local.normalize(row.MainRepo), liveBranchOf(row, states)
 	}
-	uses, err := d.store.SessionDirectoryUses()
-	if err != nil {
-		return nil, err
-	}
-	for _, use := range uses {
-		if !d.machineFor(use.Host).IsLocal() {
-			continue
-		}
-		directory := local.normalize(use.Directory)
+	for _, use := range work.uses {
+		directory := local.normalize(use.directory)
 		for i, row := range rows {
 			if !directory.Empty() && directory.AtOrBelow(roots[i]) {
-				seen := work[row.Path]
+				seen := worked[row.Path]
 				seen.worked = true
-				if use.LastAt.After(seen.lastUse) {
-					seen.lastUse = use.LastAt
+				if use.lastAt.After(seen.lastUse) {
+					seen.lastUse = use.lastAt
 				}
-				work[row.Path] = seen
+				worked[row.Path] = seen
 			}
 		}
 	}
-	err = d.eachSeedExecutionOn(local, false, func(_ garden.Seed, dispatch normalizedExecution) {
+	for _, execution := range work.executions {
 		for i, row := range rows {
-			if normalizedWorktreeOwnsExecution(roots[i], repos[i], row.Branch, dispatch) {
-				seen := work[row.Path]
+			if normalizedWorktreeOwnsExecution(roots[i], repos[i], branches[i], execution) {
+				seen := worked[row.Path]
 				seen.worked = true
-				work[row.Path] = seen
+				worked[row.Path] = seen
 			}
 		}
-	})
-	return work, err
+	}
+	return worked
+}
+
+func (d *Daemon) unsettledSaveAt(row *store.Worktree) string {
+	saves, err := d.savedCheckoutsAt(row.MainRepo, row.Path)
+	if err != nil {
+		return fmt.Sprintf("what attn saved of it could not be read: %v", err)
+	}
+	for _, save := range saves {
+		switch {
+		case d.leftoverSaves.holds(save.Generation):
+			return "attn is still settling what the last daemon left of it"
+		case save.Phase == store.SavedCheckoutRestoring:
+			return "putting it back stopped partway, so it is yours to delete"
+		}
+	}
+	return ""
+}
+
+func (work machineWork) liveIn(root normalizedPath) ([]string, time.Time) {
+	var ids []string
+	var lastSeen time.Time
+	for _, session := range work.live {
+		if !session.directory.AtOrBelow(root) {
+			continue
+		}
+		ids = append(ids, session.id)
+		if session.lastSeen.After(lastSeen) {
+			lastSeen = session.lastSeen
+		}
+	}
+	return ids, lastSeen
 }
 
 func worktreeVolumes(local machine, roots []string, disks []machinevitals.Disk, read bool) (map[string]string, map[string]worktreeVolumeSpace) {
@@ -355,11 +395,14 @@ func worktreeVolumes(local machine, roots []string, disks []machinevitals.Disk, 
 	return volumeOf, volumes
 }
 
-func reclaimableBytes(root string) (int64, error) {
+func reclaimableBytes(ctx context.Context, root string) (int64, error) {
 	type inode struct{ dev, ino uint64 }
 	links := map[inode]uint64{}
 	var total int64
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if cause := context.Cause(ctx); cause != nil {
+			return cause
+		}
 		if err != nil {
 			if path == root {
 				return err

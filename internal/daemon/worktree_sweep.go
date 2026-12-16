@@ -578,6 +578,16 @@ func normalizedWorktreeOwnsExecution(wtPath, mainRepo normalizedPath, branch str
 }
 
 func (d *Daemon) eachSeedExecutionOn(target machine, openOnly bool, visit func(garden.Seed, normalizedExecution)) error {
+	return d.eachSeedExecution(target, openOnly, func(seed garden.Seed, place machine, dispatch garden.Execution) {
+		visit(seed, normalizedExecution{
+			cwd:            place.normalize(dispatch.Cwd),
+			repositoryRoot: place.normalize(dispatch.RepositoryRoot),
+			branch:         strings.TrimSpace(dispatch.Branch),
+		})
+	})
+}
+
+func (d *Daemon) eachSeedExecution(target machine, openOnly bool, visit func(garden.Seed, machine, garden.Execution)) error {
 	all, err := d.rememberedGardenSeeds()
 	if err != nil {
 		return fmt.Errorf("reading seeds: %w", err)
@@ -610,11 +620,7 @@ func (d *Daemon) eachSeedExecutionOn(target machine, openOnly bool, visit func(g
 		if !place.CouldBe(target) {
 			continue
 		}
-		visit(seed, normalizedExecution{
-			cwd:            place.normalize(dispatch.Cwd),
-			repositoryRoot: place.normalize(dispatch.RepositoryRoot),
-			branch:         strings.TrimSpace(dispatch.Branch),
-		})
+		visit(seed, place, dispatch)
 	}
 	return nil
 }

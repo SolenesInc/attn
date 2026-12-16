@@ -826,56 +826,26 @@ func unplaceClosingSession(tx *sql.Tx, now string, id protocol.SessionID) error 
 	return err
 }
 
-type SessionDirectoryProfile struct {
-	Directory, Host, Profile string
-}
-
-func (s *Store) SessionDirectoryProfiles() ([]SessionDirectoryProfile, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.writes != nil && s.writes.sessionDirectoryReadFault.Load() {
-		return nil, errors.New("session directory profile read refused")
-	}
-	if s.db == nil {
-		var out []SessionDirectoryProfile
-		for _, session := range s.sessions {
-			out = append(out, SessionDirectoryProfile{Directory: session.Directory, Host: protocol.Deref(session.Host), Profile: session.ProfileID})
-		}
-		return out, nil
-	}
-	rows, err := s.db.Query(`SELECT DISTINCT directory, host, profile_id FROM sessions`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []SessionDirectoryProfile
-	for rows.Next() {
-		var use SessionDirectoryProfile
-		if err := rows.Scan(&use.Directory, &use.Host, &use.Profile); err != nil {
-			return nil, err
-		}
-		out = append(out, use)
-	}
-	return out, rows.Err()
-}
-
 type SessionDirectoryUse struct {
-	Directory, Host string
-	LastAt          time.Time
+	Directory, Host, Profile string
+	LastAt                   time.Time
 }
 
 func (s *Store) SessionDirectoryUses() ([]SessionDirectoryUse, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if s.writes != nil && s.writes.sessionDirectoryReadFault.Load() {
+		return nil, errors.New("session directory read refused")
+	}
 	if s.db == nil {
 		var uses []SessionDirectoryUse
 		for _, session := range s.sessions {
 			seen, _ := time.Parse(time.RFC3339, session.LastSeen)
-			uses = append(uses, SessionDirectoryUse{Directory: session.Directory, Host: protocol.Deref(session.Host), LastAt: seen})
+			uses = append(uses, SessionDirectoryUse{Directory: session.Directory, Host: protocol.Deref(session.Host), Profile: session.ProfileID, LastAt: seen})
 		}
 		return uses, nil
 	}
-	rows, err := s.db.Query(`SELECT directory, host, MAX(last_seen), MAX(closed_at), MAX(activity_at) FROM sessions_with_runtime GROUP BY directory, host`)
+	rows, err := s.db.Query(`SELECT directory, host, profile_id, MAX(last_seen), MAX(closed_at), MAX(activity_at) FROM sessions_with_runtime GROUP BY directory, host, profile_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -884,7 +854,7 @@ func (s *Store) SessionDirectoryUses() ([]SessionDirectoryUse, error) {
 	for rows.Next() {
 		var use SessionDirectoryUse
 		var seen, closed, active sql.NullString
-		if err := rows.Scan(&use.Directory, &use.Host, &seen, &closed, &active); err != nil {
+		if err := rows.Scan(&use.Directory, &use.Host, &use.Profile, &seen, &closed, &active); err != nil {
 			return nil, err
 		}
 		for _, stamp := range []sql.NullString{seen, closed, active} {

@@ -61,9 +61,9 @@ func (d *Daemon) worktreeListResult(mainRepo string, limit int, access worktreeA
 	return result
 }
 
-func (d *Daemon) setWorktreeKeep(path string, keep bool) (*protocol.Worktree, error) {
+func (d *Daemon) setWorktreeKeep(ctx context.Context, path string, keep bool) (*protocol.Worktree, error) {
 	var result *protocol.Worktree
-	err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.Background(), func(protection foregroundCleanupProtection) error {
+	err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(ctx, func(protection foregroundCleanupProtection) error {
 		var err error
 		result, err = d.setWorktreeKeepProtected(protection, path, keep)
 		return err
@@ -123,18 +123,20 @@ func (d *Daemon) queueWorktreeRefresh() bool {
 	return true
 }
 
-func (d *Daemon) handleWorktreeList(conn net.Conn, msg *protocol.WorktreeListMessage, callerProfile string) {
-	profile, err := d.socketWorktreeProfile(callerProfile, protocol.Deref(msg.Profile))
+func (d *Daemon) handleWorktreeList(conn net.Conn, msg *protocol.WorktreeListMessage, caller protocol.SessionID, callerProfile string) {
+	profile, err := d.socketWorktreeProfile(caller, callerProfile, protocol.Deref(msg.Profile))
 	if err != nil && protocol.Deref(msg.Profile) != "" {
 		d.sendError(conn, err.Error())
 		return
 	}
-	result := d.worktreeListResult(protocol.Deref(msg.MainRepo), int(protocol.Deref(msg.Limit)), d.worktreeAccessFor(profile))
+	result := d.worktreeListResult(protocol.Deref(msg.MainRepo), int(protocol.Deref(msg.Limit)), d.worktreeAccessFor(d.life.Context(), profile))
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, WorktreeListResult: result})
 }
 
-func (d *Daemon) handleWorktreeKeep(conn net.Conn, msg *protocol.WorktreeKeepMessage) {
-	wt, err := d.setWorktreeKeep(msg.Path, msg.Keep)
+func (d *Daemon) handleWorktreeKeep(ctx context.Context, conn net.Conn, msg *protocol.WorktreeKeepMessage) {
+	ctx, cancel := d.connectionContext(ctx, conn)
+	defer cancel()
+	wt, err := d.setWorktreeKeep(ctx, msg.Path, msg.Keep)
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
@@ -158,7 +160,7 @@ func (d *Daemon) handleWorktreeRefresh(conn net.Conn, _ *protocol.WorktreeRefres
 }
 
 func (d *Daemon) handleWorktreeListWS(client *wsClient, msg *protocol.WorktreeListMessage) {
-	result := d.worktreeListResult(protocol.Deref(msg.MainRepo), int(protocol.Deref(msg.Limit)), d.worktreeAccessFor(client.selectedProfile()))
+	result := d.worktreeListResult(protocol.Deref(msg.MainRepo), int(protocol.Deref(msg.Limit)), d.worktreeAccessFor(d.life.Context(), client.selectedProfile()))
 	d.sendToClient(client, &protocol.WebSocketEvent{
 		Event:              protocol.EventWorktreeListResult,
 		RequestID:          msg.RequestID,
@@ -171,7 +173,7 @@ func (d *Daemon) handleWorktreeKeepWS(client *wsClient, msg *protocol.WorktreeKe
 	event := &protocol.WebSocketEvent{
 		Event: protocol.EventWorktreeKeepResult, RequestID: msg.RequestID, Success: protocol.Ptr(true),
 	}
-	wt, err := d.setWorktreeKeep(msg.Path, msg.Keep)
+	wt, err := d.setWorktreeKeep(d.life.Context(), msg.Path, msg.Keep)
 	if err != nil {
 		event.Success = protocol.Ptr(false)
 		event.Error = protocol.Ptr(err.Error())

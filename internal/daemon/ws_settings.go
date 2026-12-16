@@ -35,9 +35,11 @@ func (d *Daemon) handleGetSettingsWS(client *wsClient, msg *protocol.GetSettings
 		return
 	}
 	d.logf("Getting settings")
+	profileID := d.profileForClient(client)
 	d.sendToClient(client, &protocol.SettingsUpdatedMessage{
-		Event:    protocol.EventSettingsUpdated,
-		Settings: d.settingsSnapshot(d.profileForClient(client)),
+		Event:     protocol.EventSettingsUpdated,
+		Settings:  d.settingsSnapshot(profileID),
+		ProfileID: protocol.Ptr(profileID),
 	})
 	d.sendToClient(client, d.harnessCatalogMessage())
 }
@@ -60,7 +62,9 @@ func (d *Daemon) handleSetSettingWS(client *wsClient, msg *protocol.SetSettingMe
 	if err != nil {
 		d.logf("Setting validation failed: %v", err)
 		response.Error = protocol.Ptr(err.Error())
-		response.Settings = d.settingsSnapshot(d.profileForClient(client))
+		profileID := d.profileForClient(client)
+		response.Settings = d.settingsSnapshot(profileID)
+		response.ProfileID = protocol.Ptr(profileID)
 	}
 	if err != nil || msg.RequestID != nil {
 		d.sendToClient(client, response)
@@ -271,7 +275,7 @@ func (d *Daemon) projectSettingsUpdated(changedKey string) {
 				snapshot = d.withProfileSettings(base, profileID)
 				snapshots[profileID] = snapshot
 			}
-			event := &protocol.SettingsUpdatedMessage{Event: protocol.EventSettingsUpdated, Settings: snapshot}
+			event := &protocol.SettingsUpdatedMessage{Event: protocol.EventSettingsUpdated, Settings: snapshot, ProfileID: protocol.Ptr(profileID)}
 			if strings.TrimSpace(changedKey) != "" {
 				event.ChangedKey = protocol.Ptr(d.wireSettingKey(changedKey))
 			}

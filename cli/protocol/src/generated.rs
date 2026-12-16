@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "544aa74e1c74";
+pub const PROTOCOL_VERSION: &str = "175319a0f05b";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -16501,6 +16501,7 @@ impl RuntimeRespawnedMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SavedWorktree {
     pub branch: String,
+    pub generation: String,
     pub main_repo: String,
     pub path: String,
     pub phase: SavedWorktreePhase,
@@ -20270,6 +20271,8 @@ pub struct SettingsUpdatedMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notice: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<BTreeMap<String, String>>,
@@ -20284,6 +20287,7 @@ impl Default for SettingsUpdatedMessage {
             error: Default::default(),
             event: "settings_updated".to_string(),
             notice: Default::default(),
+            profile_id: Default::default(),
             request_id: Default::default(),
             settings: Default::default(),
             success: Default::default(),
@@ -23532,6 +23536,8 @@ pub struct WorktreeDiscardMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirm: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generation: Option<String>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
@@ -23544,6 +23550,7 @@ impl Default for WorktreeDiscardMessage {
         Self {
             cmd: "worktree_discard".to_string(),
             confirm: Default::default(),
+            generation: Default::default(),
             path: Default::default(),
             profile: Default::default(),
             request_id: Default::default(),
@@ -23718,6 +23725,13 @@ impl WorktreeListResultEvent {
     pub fn new() -> Self {
         Self::default()
     }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeLiveSession {
+    pub directory: String,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorktreeLostCommit {
@@ -23969,6 +23983,8 @@ pub struct WorktreeRepository {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeRestoreMessage {
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generation: Option<String>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
@@ -23980,6 +23996,7 @@ impl Default for WorktreeRestoreMessage {
     fn default() -> Self {
         Self {
             cmd: "worktree_restore".to_string(),
+            generation: Default::default(),
             path: Default::default(),
             profile: Default::default(),
             request_id: Default::default(),
@@ -24040,6 +24057,13 @@ pub struct WorktreeSavedLoss {
     pub token: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeSeedExecution {
+    pub branch: String,
+    pub cwd: String,
+    pub machine_known: bool,
+    pub repository_root: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorktreeSeedOwners {
     #[serde(deserialize_with = "null_as_default")]
     pub owned_paths: Vec<String>,
@@ -24067,6 +24091,13 @@ impl WorktreeSeedOwnersMessage {
     pub fn new() -> Self {
         Self::default()
     }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeSessionUse {
+    pub directory: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_at: Option<String>,
+    pub profile_id: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorktreeStateChangedEvent {
@@ -24196,6 +24227,34 @@ pub struct WorktreeUnsavedPreview {
     pub files: Vec<WorktreeUnsavedFile>,
     pub omitted: i64,
     pub token: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorktreeWork {
+    #[serde(deserialize_with = "null_as_default")]
+    pub live_sessions: Vec<WorktreeLiveSession>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub seed_executions: Vec<WorktreeSeedExecution>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub session_uses: Vec<WorktreeSessionUse>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorktreeWorkMessage {
+    pub cmd: String,
+}
+
+impl Default for WorktreeWorkMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "worktree_work".to_string(),
+        }
+    }
+}
+
+impl WorktreeWorkMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
 }
 impl ResponseField for AttachmentResult {
     const FIELD: &'static str = "attachment_result";

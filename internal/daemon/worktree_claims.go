@@ -69,6 +69,31 @@ func (w *worktreeClaims) coveringRestore(dir string) <-chan struct{} {
 	return nil
 }
 
+func (w *worktreeClaims) covering(dir string) string {
+	dir = localMachine().canonicalize(dir).path
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for root, claim := range w.roots {
+		if pathAtOrBelow(dir, root) {
+			return claim.kind.doing()
+		}
+	}
+	return ""
+}
+
+func (k worktreeClaimKind) doing() string {
+	switch k {
+	case worktreeClaimRemoving:
+		return "attn is removing it now"
+	case worktreeClaimRestoring:
+		return "attn is putting it back now"
+	case worktreeClaimDiscarding:
+		return "attn is discarding what it saved of it now"
+	default:
+		return "attn is settling what the last daemon left of it now"
+	}
+}
+
 func (w *worktreeClaims) awaitRestore(ctx context.Context, dir string) error {
 	for {
 		done := w.coveringRestore(dir)

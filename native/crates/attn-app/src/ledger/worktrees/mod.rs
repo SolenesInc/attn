@@ -184,15 +184,27 @@ pub(crate) enum Row<'a> {
 
 const SAVED: &str = "saved:";
 
-pub(crate) fn saved_key(path: &str) -> String {
-    format!("{SAVED}{path}")
+pub(crate) fn saved_key(saved: &SavedWorktree) -> String {
+    let id = if saved.generation.is_empty() {
+        &saved.path
+    } else {
+        &saved.generation
+    };
+    format!("{SAVED}{id}")
 }
 
 impl Row<'_> {
     pub(crate) fn key(&self) -> String {
         match self {
             Row::Live(w) => w.path.clone(),
-            Row::Saved(s) => saved_key(&s.path),
+            Row::Saved(s) => saved_key(s),
+        }
+    }
+
+    pub(crate) fn path(&self) -> &str {
+        match self {
+            Row::Live(w) => &w.path,
+            Row::Saved(s) => &s.path,
         }
     }
 
@@ -370,7 +382,7 @@ pub(crate) fn saved_verbs(ledger: &Worktrees, saved: &SavedWorktree) -> Vec<Verb
     let Some(recovery) = &saved.recovery else {
         return Vec::new();
     };
-    let key = saved_key(&saved.path);
+    let key = saved_key(saved);
     let open = recovery
         .occupied_by
         .iter()
@@ -484,6 +496,7 @@ pub(crate) fn active_rows(state: &State) -> Vec<Row<'_>> {
             (
                 r.main_repo().to_owned(),
                 matches!(r, Row::Saved(_)),
+                r.path().to_owned(),
                 r.key(),
             )
         };
@@ -590,7 +603,7 @@ pub(crate) fn read(state: &mut State, tx: &mut Tx) {
                     ledger.rows.retain(|key, row_state| {
                         row_state.is_busy()
                             || result.worktrees.iter().any(|w| w.path == *key)
-                            || saved.iter().any(|s| saved_key(&s.path) == *key)
+                            || saved.iter().any(|s| saved_key(s) == *key)
                     });
                     ledger.registry = Some(Registry {
                         worktrees: result.worktrees,
@@ -784,7 +797,23 @@ pub(crate) fn run(state: &mut State, key: &str, verb: Verb, tx: &mut Tx) {
     if ledger.rows.get(key).is_some_and(RowState::is_busy) {
         return;
     }
-    let path = key.strip_prefix(SAVED).unwrap_or(key).to_owned();
+    let saved = key.starts_with(SAVED).then(|| {
+        ledger
+            .saved()
+            .iter()
+            .find(|s| saved_key(s) == key)
+            .map(|s| {
+                (
+                    s.path.clone(),
+                    Some(s.generation.clone()).filter(|g| !g.is_empty()),
+                )
+            })
+    });
+    let (path, generation) = match saved {
+        Some(Some(found)) => found,
+        Some(None) => return,
+        None => (key.to_owned(), None),
+    };
     match verb {
         Verb::SessionsHere => super::show_sessions_in(state, &path, tx),
         Verb::GoTo { id, .. } => {
@@ -801,11 +830,11 @@ pub(crate) fn run(state: &mut State, key: &str, verb: Verb, tx: &mut Tx) {
             let token = ledger.unsaved(key).map(|u| u.token.clone());
             delete(state, key.to_owned(), path, token, tx);
         }
-        Verb::Restore => restore(state, key.to_owned(), path, tx),
-        Verb::Discard => discard(state, key.to_owned(), path, None, tx),
+        Verb::Restore => restore(state, key.to_owned(), path, generation, tx),
+        Verb::Discard => discard(state, key.to_owned(), path, generation, None, tx),
         Verb::DiscardNow => {
             let token = ledger.loss(key).map(|l| l.token.clone());
-            discard(state, key.to_owned(), path, token, tx);
+            discard(state, key.to_owned(), path, generation, token, tx);
         }
         Verb::ShowCheckout { path } => select(state, &path),
     }
@@ -912,7 +941,7 @@ fn delete(state: &mut State, key: String, path: String, save_changes: Option<Str
     );
 }
 
-fn restore(state: &mut State, key: String, path: String, tx: &mut Tx) {
+fn restore(state: &mut State, key: String, path: String, generation: Option<String>, tx: &mut Tx) {
     let profile = state.facts.profiles.selected.clone();
     state
         .window
@@ -924,6 +953,7 @@ fn restore(state: &mut State, key: String, path: String, tx: &mut Tx) {
         |request_id| WorktreeRestoreMessage {
             request_id: Some(request_id),
             path,
+            generation,
             ..WorktreeRestoreMessage::new()
         },
         move |state, answer, tx| {
@@ -957,7 +987,14 @@ fn restore(state: &mut State, key: String, path: String, tx: &mut Tx) {
     );
 }
 
-fn discard(state: &mut State, key: String, path: String, confirm: Option<String>, tx: &mut Tx) {
+fn discard(
+    state: &mut State,
+    key: String,
+    path: String,
+    generation: Option<String>,
+    confirm: Option<String>,
+    tx: &mut Tx,
+) {
     let profile = state.facts.profiles.selected.clone();
     state
         .window
@@ -969,6 +1006,7 @@ fn discard(state: &mut State, key: String, path: String, confirm: Option<String>
         |request_id| WorktreeDiscardMessage {
             request_id: Some(request_id),
             path,
+            generation,
             confirm,
             ..WorktreeDiscardMessage::new()
         },

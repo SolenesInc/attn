@@ -882,7 +882,8 @@ func (d *Daemon) projectProfileArrangementChanged(ev bus.Event) {
 
 func (d *Daemon) sendProfileSnapshots(client *wsClient) {
 	profileID := client.selectedProfile()
-	d.sendToClient(client, &protocol.SettingsUpdatedMessage{Event: protocol.EventSettingsUpdated, Settings: d.settingsSnapshot(d.profileForClient(client))})
+	settingsProfile := d.profileForClient(client)
+	d.sendToClient(client, &protocol.SettingsUpdatedMessage{Event: protocol.EventSettingsUpdated, Settings: d.settingsSnapshot(settingsProfile), ProfileID: protocol.Ptr(settingsProfile)})
 	d.sendGardenFull(client)
 	d.sendToClient(client, d.asksSnapshot(profileID, d.asks()))
 	d.sendToClient(client, d.sendersSnapshot(d.profileForClient(client)))

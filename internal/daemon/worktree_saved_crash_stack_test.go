@@ -320,3 +320,169 @@ func TestStartupSettleDoesNotForceDeleteModifiedOrFailedPluginRestores(t *testin
 		t.Fatalf("failed plugin restore row after restart = %+v; want restoring with recorded failure preserved", row)
 	}
 }
+
+func TestRestoringOlderGenerationRefusesWhileNewerSaveAtSamePathIsSettling(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	settled := s.PassesOf(pausepoint.SavedCheckoutsSettled)
+	s.Start()
+	<-settled
+	repo := reopenRepoWithOrigin(t)
+	app := s.App()
+	path := createWorktree(t, app, repo, "feat/gen-a")
+	sessionA := s.Spawn(app, fakeagent.Codex, path)
+	takeTurn(app, s.Launched(sessionA), sessionA)
+	closeSession(t, s.Client(), sessionA, "done")
+	awaitClosed(app, sessionA)
+	if deleted := deleteWorktreeAs(app, path, ""); !deleted.Success {
+		t.Fatalf("delete branch A: %+v", deleted)
+	}
+	listed := listWorktrees(app, repo)
+	genA := savedAt(listed, path)
+	if genA == nil || genA.Generation == "" {
+		t.Fatalf("saved row for branch A = %+v; want generation", genA)
+	}
+
+	runGit(t, repo, "worktree", "add", "-q", "-b", "feat/gen-b", path)
+	refreshWorktrees(t, s.Client())
+	sweepAwaitState(app, path, func(wt protocol.Worktree) bool { return wt.Branch == "feat/gen-b" })
+	writeFile(t, filepath.Join(path, "wip.txt"), "b-unfinished\n")
+	refused := deleteWorktreeAs(app, path, "")
+	if refused.Success || refused.Unsaved == nil {
+		t.Fatalf("dirty delete of branch B = %+v; want unsaved consent token", refused)
+	}
+
+	s.Stop()
+	s.StartCrashingAt(pausepoint.SavedCheckoutRemoved)
+	<-settled
+	s.App().Send(protocol.DeleteWorktreeMessage{
+		Cmd:         protocol.CmdDeleteWorktree,
+		Path:        path,
+		SaveChanges: protocol.Ptr(refused.Unsaved.Token),
+	})
+	s.AwaitCrash()
+
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 2 {
+		t.Fatalf("saved refs before startup recovery = %v; want 2 (A and B)", refs)
+	}
+
+	held := s.PauseAt(pausepoint.DaemonStartupRecovery)
+	s.StartHeldAt(held)
+
+	err := s.Client().WorktreeRestore(path, genA.Generation)
+	if err == nil || !strings.Contains(err.Error(), "still settling") {
+		held.Release()
+		t.Fatalf("restoring older generation A while newer save B is settling = %v; want settling refusal", err)
+	}
+	held.Release()
+	<-settled
+
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 2 {
+		t.Fatalf("saved refs after startup recovery = %v; want both A and B preserved", refs)
+	}
+	var genB string
+	for _, row := range listWorktrees(s.App(), repo).Saved {
+		if row.Path == path && row.Branch == "feat/gen-b" {
+			genB = row.Generation
+		}
+	}
+	if genB == "" {
+		t.Fatalf("branch B saved row missing after startup recovery: %+v", listWorktrees(s.App(), repo).Saved)
+	}
+	if err := s.Client().WorktreeRestore(path, genB); err != nil {
+		t.Fatalf("restoring branch B after recovery failed: %v", err)
+	}
+	if body, err := os.ReadFile(filepath.Join(path, "wip.txt")); err != nil || string(body) != "b-unfinished\n" {
+		t.Fatalf("branch B wip.txt = %q, %v; want unfinished work preserved", body, err)
+	}
+}
+
+func TestRestoringAnotherGenerationClearsInterruptedRestoreAtSamePath(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	settled := s.PassesOf(pausepoint.SavedCheckoutsSettled)
+	s.Start()
+	<-settled
+	repo := reopenRepoWithOrigin(t)
+	app := s.App()
+	path := createWorktree(t, app, repo, "feat/other-a")
+	sessionA := s.Spawn(app, fakeagent.Codex, path)
+	takeTurn(app, s.Launched(sessionA), sessionA)
+	closeSession(t, s.Client(), sessionA, "done")
+	awaitClosed(app, sessionA)
+	if deleted := deleteWorktreeAs(app, path, ""); !deleted.Success {
+		t.Fatalf("delete branch A: %+v", deleted)
+	}
+	genA := savedAt(listWorktrees(app, repo), path)
+	if genA == nil {
+		t.Fatal("missing saved row for branch A")
+	}
+
+	runGit(t, repo, "worktree", "add", "-q", "-b", "feat/other-b", path)
+	refreshWorktrees(t, s.Client())
+	sweepAwaitState(app, path, func(wt protocol.Worktree) bool { return wt.Branch == "feat/other-b" })
+	if deleted := deleteWorktreeAs(app, path, ""); !deleted.Success {
+		t.Fatalf("delete branch B: %+v", deleted)
+	}
+	var genB string
+	for _, row := range listWorktrees(app, repo).Saved {
+		if row.Path == path && row.Branch == "feat/other-b" {
+			genB = row.Generation
+		}
+	}
+	if genB == "" {
+		t.Fatal("missing saved row for branch B")
+	}
+
+	stopBreaking := breakRestoreVerification(t, repo)
+	if err := s.Client().WorktreeRestore(path, genB); err == nil {
+		stopBreaking()
+		t.Fatal("expected restore of branch B to fail verification")
+	}
+	stopBreaking()
+	runGit(t, repo, "worktree", "remove", "--force", path)
+
+	if _, err := s.Client().SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(sessionA)}); err != nil {
+		t.Fatalf("directly reopening session A after freeing interrupted branch B path failed: %v", err)
+	}
+	takeTurn(app, s.Launched(sessionA), sessionA)
+	for _, row := range listWorktrees(app, repo).Saved {
+		if row.Generation == genB && row.Phase != protocol.SavedWorktreePhaseSaved {
+			t.Fatalf("interrupted branch B row phase = %q; want saved after direct resume of session A", row.Phase)
+		}
+	}
+
+	closeSession(t, s.Client(), sessionA, "done again")
+	awaitClosed(app, sessionA)
+	if deleted := deleteWorktreeAs(app, path, ""); !deleted.Success {
+		t.Fatalf("re-delete branch A: %+v", deleted)
+	}
+	var genA2 string
+	for _, row := range listWorktrees(app, repo).Saved {
+		if row.Path == path && row.Branch == "feat/other-a" {
+			genA2 = row.Generation
+		}
+	}
+	if genA2 == "" {
+		t.Fatal("missing re-saved row for branch A")
+	}
+
+	stopBreaking = breakRestoreVerification(t, repo)
+	if err := s.Client().WorktreeRestore(path, genB); err == nil {
+		stopBreaking()
+		t.Fatal("expected second restore of branch B to fail verification")
+	}
+	stopBreaking()
+	runGit(t, repo, "worktree", "remove", "--force", path)
+
+	if err := s.Client().WorktreeRestore(path, genA2); err != nil {
+		t.Fatalf("explicitly restoring branch A after freeing path failed: %v", err)
+	}
+	for _, row := range listWorktrees(app, repo).Saved {
+		if row.Generation == genB && row.Phase != protocol.SavedWorktreePhaseSaved {
+			t.Fatalf("interrupted branch B row phase = %q; want saved after restoring branch A", row.Phase)
+		}
+	}
+	if _, err := s.Client().SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(sessionA)}); err != nil {
+		t.Fatalf("reopening session A after explicit restore of branch A failed: %v", err)
+	}
+	s.Launched(sessionA)
+}

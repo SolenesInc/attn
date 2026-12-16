@@ -234,7 +234,7 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 		channel = d.hasChannel(d.adapterOf(entry.Agent, entry.Kind))
 	}
 	if reopensAt, tripped := d.tenderResumes.reopensAt(seed.ID, d.clock.Now()); tripped {
-		receipt.Detail = d.blockTenderResume(a, seed, tenderResumeTripwire{reopensAt: reopensAt}.Error())
+		receipt.Detail = d.pauseTenderResume(a, seed, tenderResumeTripwire{reopensAt: reopensAt})
 		d.armMailboxWakeLocked(a, wake, reopensAt.Sub(d.clock.Now()))
 		return receipt, nil
 	}
@@ -394,12 +394,20 @@ func (d *Daemon) kickWaitingTendersOn(host string) {
 	}
 	for _, address := range addresses {
 		seedID, seedMail := address.TenderOf()
-		if !seedMail || d.tenderResumes.blockedReason(seedID) != "" {
+		if !seedMail {
 			continue
 		}
 		seed, _, err := d.readSeed(seedID)
 		if err != nil {
 			d.logf("inbox: outpost %s back: %v", host, err)
+			continue
+		}
+		wait, err := d.seedWait(seed)
+		if err != nil {
+			d.logf("inbox: outpost %s back: %v", host, err)
+			continue
+		}
+		if d.tenderResumeBlockedBy(seedID, wait) != "" {
 			continue
 		}
 		if tender, session := seed.Tender.Session(); session && d.sessionHost(tender) == host {
@@ -446,8 +454,32 @@ func describeInboxItem(item store.InboxItem) string {
 }
 
 func (d *Daemon) blockTenderResume(a who.Address, seed garden.Seed, reason string) string {
+	first, err := d.store.BlockSeedWaitResume(seed.ID, reason)
+	if err != nil {
+		d.logf("tender resume: recording the block on %s failed, so it lasts until the daemon stops: %v", seed.ID, err)
+		first = d.tenderResumes.block(seed.ID, reason)
+	}
+	return d.announceTenderResumeBlock(a, seed, reason, first)
+}
+
+func (d *Daemon) pauseTenderResume(a who.Address, seed garden.Seed, tripwire tenderResumeTripwire) string {
+	reason := tripwire.Error()
+	return d.announceTenderResumeBlock(a, seed, reason, d.tenderResumes.block(seed.ID, reason))
+}
+
+func (d *Daemon) tenderResumeBlockedBy(seedID string, wait *store.SeedWait) string {
+	if reason := d.tenderResumes.blockedReason(seedID); reason != "" {
+		return reason
+	}
+	if wait.Open() {
+		return wait.ResumeBlocked
+	}
+	return ""
+}
+
+func (d *Daemon) announceTenderResumeBlock(a who.Address, seed garden.Seed, reason string, first bool) string {
 	detail := fmt.Sprintf("queued: %s waits, but attn cannot resume its tender: %s", seed.ID, reason)
-	if !d.tenderResumes.block(seed.ID, reason) {
+	if !first {
 		return detail
 	}
 	d.publishWaitViewChanged(who.ToTenderOf(seed.ID))
@@ -479,7 +511,12 @@ func (d *Daemon) blockTenderResume(a who.Address, seed garden.Seed, reason strin
 }
 
 func (d *Daemon) unblockTenderResume(seedID string) {
-	if d.tenderResumes.unblock(seedID) {
+	inMemory := d.tenderResumes.unblock(seedID)
+	recorded, err := d.store.UnblockSeedWaitResume(seedID)
+	if err != nil {
+		d.logf("tender resume: clearing the recorded block on %s failed: %v", seedID, err)
+	}
+	if inMemory || recorded {
 		d.publishWaitViewChanged(who.ToTenderOf(seedID))
 	}
 }

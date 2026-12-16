@@ -113,6 +113,7 @@ func planWorktreeRemovals(candidates []worktreeRemovalCandidate, volumes map[str
 			continue
 		}
 		decisions[i].action = worktreeRemovalLowSpace
+		decisions[i].eligibleAt = time.Time{}
 		decisions[i].reasons = []string{fmt.Sprintf("idle %s while its volume has %s free, under %s", idleDays(now.Sub(candidates[i].lastUse)), spaceGB(free), spaceGB(worktreeLowSpace))}
 		projected[volume] = free + uint64(decisions[i].reclaimable)
 	}

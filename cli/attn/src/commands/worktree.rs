@@ -20,8 +20,8 @@ const USAGE: &str = r"usage: attn worktree list [--repo <path>] [--limit <n>] [-
        attn worktree keep <path>
        attn worktree unkeep <path>
        attn worktree delete [--save-changes <token>] [--profile <name|id>] <path>
-       attn worktree restore [--profile <name|id>] <path>
-       attn worktree discard [--confirm <token>] [--profile <name|id>] <path>
+       attn worktree restore [--generation <id>] [--profile <name|id>] <path>
+       attn worktree discard [--confirm <token>] [--generation <id>] [--profile <name|id>] <path>
        attn worktree log [--repo <path>] [--limit <n>] [--json]
        attn worktree refresh
        attn worktree preview [--json]
@@ -34,11 +34,13 @@ const USAGE: &str = r"usage: attn worktree list [--repo <path>] [--limit <n>] [-
             reopening its session or restore puts it back. A worktree with unfinished changes is
             refused with the files saving them would write; --save-changes with the token that
             refusal printed saves exactly those changes
-  restore   put a saved worktree back at its path, without a session
+  restore   put a saved worktree back at its path, without a session; when several saves share
+            the path, --generation names the one `attn worktree list` shows
   discard   drop what attn saved of a worktree, keeping its branch and whatever is at its path.
             Without --confirm it lists what only the save holds, the commits no branch, remote or
             tag reaches and the saved files, and changes nothing; --confirm with the token it
-            printed discards while it would lose exactly that
+            printed discards while it would lose exactly that; --generation picks one of several
+            saves at the path
   log       what the sweep removed, newest first
   refresh   ask the daemon to refresh worktree state now instead of on its tick
   preview   what an idle or low-space cleanup would remove now, and what keeps the rest; changes nothing
@@ -105,39 +107,50 @@ const PROFILE_FLAG: Flag<'static> = Flag {
     usage: "the profile asking, when your session does not say",
 };
 
+const GENERATION_FLAG: Flag<'static> = Flag {
+    name: "generation",
+    default: FlagDefault::String(""),
+    usage: "the save to act on, when several share the path",
+};
+
 fn profile_of(flags: &FlagSet) -> Option<String> {
     Some(flags.string("profile").trim().to_string()).filter(|profile| !profile.is_empty())
 }
 
+fn generation_of(flags: &FlagSet) -> Option<String> {
+    Some(flags.string("generation").trim().to_string()).filter(|generation| !generation.is_empty())
+}
+
 fn query_flags(run: &mut Run<'_>, name: &str, args: &[String]) -> Result<Query, Stop> {
     let set_name = format!("worktree {name}");
-    let mut flags = FlagSet::new(
-        &set_name,
-        &[
-            Flag {
-                name: "repo",
-                default: FlagDefault::String(""),
-                usage: "only this repository",
-            },
-            Flag {
-                name: "limit",
-                default: FlagDefault::Int(DEFAULT_LIMIT),
-                usage: "how many rows to show",
-            },
-            Flag {
-                name: "json",
-                default: FlagDefault::Bool(false),
-                usage: "print the raw result",
-            },
-            PROFILE_FLAG,
-        ],
-    );
+    let mut known = vec![
+        Flag {
+            name: "repo",
+            default: FlagDefault::String(""),
+            usage: "only this repository",
+        },
+        Flag {
+            name: "limit",
+            default: FlagDefault::Int(DEFAULT_LIMIT),
+            usage: "how many rows to show",
+        },
+        Flag {
+            name: "json",
+            default: FlagDefault::Bool(false),
+            usage: "print the raw result",
+        },
+    ];
+    let asks_profile = name == "list";
+    if asks_profile {
+        known.push(PROFILE_FLAG);
+    }
+    let mut flags = FlagSet::new(&set_name, &known);
     parse_or_exit(run, &mut flags, args)?;
     let repo = flags.string("repo");
     Ok(Query {
         repo: (!repo.trim().is_empty()).then(|| path_argument(repo)),
         limit: Some(flags.int("limit")).filter(|limit| *limit > 0),
-        profile: profile_of(&flags),
+        profile: asks_profile.then(|| profile_of(&flags)).flatten(),
         json: flags.bool("json"),
     })
 }
@@ -252,6 +265,10 @@ fn render_list(result: &WorktreeListResult) -> String {
 }
 
 fn render_saved(saved: &[&SavedWorktree]) -> String {
+    let mut saves_at: HashMap<&str, usize> = HashMap::new();
+    for worktree in saved {
+        *saves_at.entry(worktree.path.as_str()).or_default() += 1;
+    }
     let mut rows = vec![
         ["SAVED", "BRANCH", "SINCE", "STATE", "DO"]
             .map(String::from)
@@ -262,6 +279,11 @@ fn render_saved(saved: &[&SavedWorktree]) -> String {
             |_| worktree.saved_at.clone(),
             |at| at.format_local("2006-01-02 15:04"),
         );
+        let which = if saves_at.get(worktree.path.as_str()).copied().unwrap_or(0) > 1 {
+            format!("--generation {} ", worktree.generation)
+        } else {
+            String::new()
+        };
         let (state, actions) = match &worktree.recovery {
             None => (worktree.phase.clone(), String::new()),
             Some(recovery) => {
@@ -276,9 +298,9 @@ fn render_saved(saved: &[&SavedWorktree]) -> String {
                     .actions
                     .iter()
                     .map(|action| match action.as_str() {
-                        "restore" => format!("attn worktree restore {}", worktree.path),
+                        "restore" => format!("attn worktree restore {which}{}", worktree.path),
                         "finish_removal" => format!("attn worktree delete {}", worktree.path),
-                        "discard" => format!("attn worktree discard {}", worktree.path),
+                        "discard" => format!("attn worktree discard {which}{}", worktree.path),
                         other => other.to_string(),
                     })
                     .collect::<Vec<_>>()
@@ -467,14 +489,15 @@ fn render_unsaved(path: &str, unsaved: &WorktreeUnsavedPreview) -> String {
 }
 
 fn restore(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
-    let mut flags = FlagSet::new("worktree restore", &[PROFILE_FLAG]);
+    let mut flags = FlagSet::new("worktree restore", &[GENERATION_FLAG, PROFILE_FLAG]);
     parse_or_exit(run, &mut flags, args)?;
     let Some(first) = flags.args().first() else {
-        eprintln!("usage: attn worktree restore <path>");
+        eprintln!("usage: attn worktree restore [--generation <id>] <path>");
         return Err(Stop(1));
     };
     let mut message = WorktreeRestoreMessage::new();
     message.path = path_argument(first);
+    message.generation = generation_of(&flags);
     message.profile = profile_of(&flags);
     super::warn_if_stale(run.paths);
     let reply = client(run)
@@ -505,17 +528,19 @@ fn discard(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
                 default: FlagDefault::String(""),
                 usage: "discard what the earlier answer listed, by its token",
             },
+            GENERATION_FLAG,
             PROFILE_FLAG,
         ],
     );
     parse_or_exit(run, &mut flags, args)?;
     let Some(first) = flags.args().first() else {
-        eprintln!("usage: attn worktree discard [--confirm <token>] <path>");
+        eprintln!("usage: attn worktree discard [--confirm <token>] [--generation <id>] <path>");
         return Err(Stop(1));
     };
     let path = path_argument(first);
     let mut message = WorktreeDiscardMessage::new();
     message.path.clone_from(&path);
+    message.generation = generation_of(&flags);
     message.profile = profile_of(&flags);
     let token = flags.string("confirm").trim().to_string();
     if !token.is_empty() {
@@ -535,7 +560,10 @@ fn discard(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         Ok(result) => {
             eprintln!("error: {}", result.error.unwrap_or_default());
             if let Some(loss) = &result.loss {
-                eprint!("{}", render_loss(&path, loss));
+                eprint!(
+                    "{}",
+                    render_loss(&path, message.generation.as_deref(), loss)
+                );
             }
             Err(Stop(1))
         }
@@ -546,7 +574,7 @@ fn discard(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     }
 }
 
-fn render_loss(path: &str, loss: &WorktreeSavedLoss) -> String {
+fn render_loss(path: &str, generation: Option<&str>, loss: &WorktreeSavedLoss) -> String {
     let commits = loss.commits.len() + usize::try_from(loss.commits_omitted).unwrap_or(0);
     let files = loss.files.len() + usize::try_from(loss.files_omitted).unwrap_or(0);
     let mut out = String::new();
@@ -587,8 +615,11 @@ fn render_loss(path: &str, loss: &WorktreeSavedLoss) -> String {
     }
     let _ = writeln!(
         out,
-        "\nto lose exactly this and discard it: attn worktree discard --confirm {} {path}",
-        loss.token
+        "\nto lose exactly this and discard it: attn worktree discard --confirm {}{} {path}",
+        loss.token,
+        generation.map_or_else(String::new, |generation| format!(
+            " --generation {generation}"
+        ))
     );
     out
 }
@@ -747,7 +778,7 @@ fn preview(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
             decision.branch.clone().unwrap_or_default(),
             decision
                 .reclaimable_bytes
-                .map_or_else(String::new, gigabytes),
+                .map_or_else(String::new, format_bytes),
             decision.reasons.join("; "),
         ]);
     }

@@ -14010,6 +14010,9 @@ type SavedWorktree struct {
 	// Branch corresponds to the JSON schema field "branch".
 	Branch string `json:"branch"`
 
+	// Generation corresponds to the JSON schema field "generation".
+	Generation string `json:"generation"`
+
 	// MainRepo corresponds to the JSON schema field "main_repo".
 	MainRepo string `json:"main_repo"`
 
@@ -17772,6 +17775,9 @@ type SettingsUpdatedMessage struct {
 	// Notice corresponds to the JSON schema field "notice".
 	Notice *string `json:"notice,omitempty,omitzero"`
 
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
 
@@ -20996,6 +21002,9 @@ type WorktreeDiscardMessage struct {
 	// Confirm corresponds to the JSON schema field "confirm".
 	Confirm *string `json:"confirm,omitempty,omitzero"`
 
+	// Generation corresponds to the JSON schema field "generation".
+	Generation *string `json:"generation,omitempty,omitzero"`
+
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 
@@ -21114,6 +21123,17 @@ type WorktreeListResultEvent struct {
 
 	// WorktreeListResult corresponds to the JSON schema field "worktree_list_result".
 	WorktreeListResult WorktreeListResult `json:"worktree_list_result"`
+}
+
+type WorktreeLiveSession struct {
+	// Directory corresponds to the JSON schema field "directory".
+	Directory string `json:"directory"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// LastSeen corresponds to the JSON schema field "last_seen".
+	LastSeen *string `json:"last_seen,omitempty,omitzero"`
 }
 
 type WorktreeLostCommit struct {
@@ -21324,6 +21344,9 @@ type WorktreeRestoreMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// Generation corresponds to the JSON schema field "generation".
+	Generation *string `json:"generation,omitempty,omitzero"`
+
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 
@@ -21383,6 +21406,20 @@ type WorktreeSavedLoss struct {
 	Token string `json:"token"`
 }
 
+type WorktreeSeedExecution struct {
+	// Branch corresponds to the JSON schema field "branch".
+	Branch string `json:"branch"`
+
+	// Cwd corresponds to the JSON schema field "cwd".
+	Cwd string `json:"cwd"`
+
+	// MachineKnown corresponds to the JSON schema field "machine_known".
+	MachineKnown bool `json:"machine_known"`
+
+	// RepositoryRoot corresponds to the JSON schema field "repository_root".
+	RepositoryRoot string `json:"repository_root"`
+}
+
 type WorktreeSeedOwners struct {
 	// OwnedPaths corresponds to the JSON schema field "owned_paths".
 	OwnedPaths []string `json:"owned_paths"`
@@ -21397,6 +21434,17 @@ type WorktreeSeedOwnersMessage struct {
 
 	// Worktrees corresponds to the JSON schema field "worktrees".
 	Worktrees []WorktreeCheckout `json:"worktrees"`
+}
+
+type WorktreeSessionUse struct {
+	// Directory corresponds to the JSON schema field "directory".
+	Directory string `json:"directory"`
+
+	// LastAt corresponds to the JSON schema field "last_at".
+	LastAt *string `json:"last_at,omitempty,omitzero"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
 }
 
 type WorktreeStateChangedEvent struct {
@@ -21498,4 +21546,20 @@ type WorktreeUnsavedPreview struct {
 
 	// Token corresponds to the JSON schema field "token".
 	Token string `json:"token"`
+}
+
+type WorktreeWork struct {
+	// LiveSessions corresponds to the JSON schema field "live_sessions".
+	LiveSessions []WorktreeLiveSession `json:"live_sessions"`
+
+	// SeedExecutions corresponds to the JSON schema field "seed_executions".
+	SeedExecutions []WorktreeSeedExecution `json:"seed_executions"`
+
+	// SessionUses corresponds to the JSON schema field "session_uses".
+	SessionUses []WorktreeSessionUse `json:"session_uses"`
+}
+
+type WorktreeWorkMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
 }

@@ -426,6 +426,7 @@ model Worktree {
 // log shows them; recovery is set only for a profile that worked there.
 model SavedWorktree {
   path: string;
+  generation: string; // Names this save apart from other saves at the same path
   main_repo: string;
   branch: string;
   phase: SavedWorktreePhase;
@@ -2533,6 +2534,38 @@ model WorktreeSeedOwners {
   owned_paths: string[];
 }
 
+// A machine reading its worktrees asks the home, which owns the sessions and
+// the Garden, where attn worked on that machine: the directories its sessions
+// used, the sessions open now, and where seeds last ran. Paths are the
+// machine's own, for it to resolve; the answer names no session or seed title.
+@extension("x-on", #{ home: true })
+model WorktreeWorkMessage {
+  cmd: "worktree_work";
+}
+model WorktreeWork {
+  session_uses: WorktreeSessionUse[];
+  live_sessions: WorktreeLiveSession[];
+  seed_executions: WorktreeSeedExecution[];
+}
+model WorktreeSessionUse {
+  directory: string;
+  profile_id: string;
+  last_at?: string; // ISO timestamp
+}
+model WorktreeLiveSession {
+  id: string;
+  directory: string;
+  last_seen?: string; // ISO timestamp
+}
+model WorktreeSeedExecution {
+  cwd: string;
+  repository_root: string;
+  branch: string;
+  // False for an execution older than machine records: it may have run on
+  // any machine, so its paths are compared as written, never resolved.
+  machine_known: boolean;
+}
+
 // A machine that removed a worktree tells the home, which owns the sessions,
 // to close that machine's sessions under the path and note the removal on
 // the seeds the plan named.
@@ -2652,6 +2685,7 @@ model WorktreeRemovalVolume {
 model WorktreeRestoreMessage {
   cmd: "worktree_restore";
   path: string;
+  generation?: string; // The save to restore when several name the path
   profile?: string; // The profile asking; the caller's session decides when it has one
   request_id?: string;
 }
@@ -2663,6 +2697,7 @@ model WorktreeRestoreMessage {
 model WorktreeDiscardMessage {
   cmd: "worktree_discard";
   path: string;
+  generation?: string; // The save to discard when several name the path
   confirm?: string; // The token of the loss the person approved
   profile?: string; // The profile asking; the caller's session decides when it has one
   request_id?: string;
@@ -7326,6 +7361,7 @@ model SettingsUpdatedMessage {
   success?: boolean;
   error?: string;
   notice?: string; // the set's SettingEntry notice
+  profile_id?: string; // The profile whose settings this snapshot holds
 }
 
 model GitHubHostsUpdatedMessage {

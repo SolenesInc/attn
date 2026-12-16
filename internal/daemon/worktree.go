@@ -521,13 +521,13 @@ func (d *Daemon) handleCreateWorktree(conn net.Conn, msg *protocol.CreateWorktre
 	d.sendOK(conn)
 }
 
-func (d *Daemon) handleDeleteWorktree(conn net.Conn, msg *protocol.DeleteWorktreeMessage, callerProfile string) {
-	profile, err := d.socketWorktreeProfile(callerProfile, protocol.Deref(msg.Profile))
+func (d *Daemon) handleDeleteWorktree(conn net.Conn, msg *protocol.DeleteWorktreeMessage, caller protocol.SessionID, callerProfile string) {
+	profile, err := d.socketWorktreeProfile(caller, callerProfile, protocol.Deref(msg.Profile))
 	if err != nil && (msg.SaveChanges != nil || protocol.Deref(msg.Profile) != "") {
 		d.sendError(conn, err.Error())
 		return
 	}
-	result := d.deleteWorktree(msg, d.worktreeAccessFor(profile))
+	result := d.deleteWorktree(msg, d.worktreeAccessFor(d.life.Context(), profile))
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: result.Success, Error: result.Error, DeleteWorktreeResult: &result})
 }
 
@@ -585,7 +585,7 @@ func (d *Daemon) handleDeleteWorktreeWS(client *wsClient, msg *protocol.DeleteWo
 	d.life.Go("handleDeleteWorktreeWS", func() {
 		defer d.publishFact(FactWorktreeSessionsRemoved, msg.Path, nil)
 
-		result := d.deleteWorktree(msg, d.worktreeAccessFor(client.selectedProfile()))
+		result := d.deleteWorktree(msg, d.worktreeAccessFor(d.life.Context(), client.selectedProfile()))
 		if result.Success {
 			d.logf("Delete worktree succeeded: %s", msg.Path)
 		} else {

@@ -502,6 +502,9 @@ func protocolWorktree(wt *store.Worktree) protocol.Worktree {
 
 func nextWorktreeCheck(wt *store.Worktree) time.Time {
 	var next time.Time
+	if wt.Pinned() {
+		return next
+	}
 	if observed, err := time.Parse(time.RFC3339, wt.ObservedAt); err == nil {
 		next = observed.Add(worktreeSweepInterval())
 	}

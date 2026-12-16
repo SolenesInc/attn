@@ -24,6 +24,7 @@ const THEIRS: &str = "/projects/attn--feat-theirs";
 fn saved(path: &str, recovery: Option<WorktreeRecovery>) -> SavedWorktree {
     SavedWorktree {
         path: path.into(),
+        generation: String::new(),
         branch: "feat/gone".into(),
         main_repo: MAIN.into(),
         phase: "saved".into(),
@@ -451,6 +452,56 @@ fn a_saved_worktree_restores_or_shows_the_checkout_holding_its_branch_and_hides_
 }
 
 #[test]
+fn two_saves_at_one_path_are_two_rows_and_each_restores_or_discards_its_own_generation() {
+    let recovery = || {
+        Some(WorktreeRecovery {
+            actions: vec!["restore".into(), "discard".into()],
+            ..WorktreeRecovery::default()
+        })
+    };
+    let mut world = start_saved(
+        vec![],
+        vec![
+            SavedWorktree {
+                generation: "gen-a".into(),
+                branch: "feat/a".into(),
+                ..saved(GONE, recovery())
+            },
+            SavedWorktree {
+                generation: "gen-b".into(),
+                branch: "feat/b".into(),
+                ..saved(GONE, recovery())
+            },
+        ],
+    );
+    answer(
+        &world,
+        "worktree_restore",
+        "worktree_restore_result",
+        serde_json::json!({"worktree_restore_result": {"path": GONE, "success": true}}),
+    );
+    answer(
+        &world,
+        "worktree_discard",
+        "worktree_discard_result",
+        serde_json::json!({"worktree_discard_result": {"path": GONE, "success": true}}),
+    );
+    assert_eq!(rows(&world), ["saved:gen-a", "saved:gen-b"]);
+
+    click(&mut world, "ledger.row.saved:gen-b.verb");
+    assert_eq!(
+        sent(&world, "worktree_restore"),
+        [serde_json::json!({"path": GONE, "generation": "gen-b"})]
+    );
+    click(&mut world, "ledger.row.saved:gen-a");
+    click(&mut world, "ledger.inspector.action.1");
+    assert_eq!(
+        sent(&world, "worktree_discard"),
+        [serde_json::json!({"path": GONE, "generation": "gen-a"})]
+    );
+}
+
+#[test]
 fn discards_a_save_only_for_the_loss_it_showed() {
     let mut world = start_saved(
         vec![],
@@ -472,7 +523,10 @@ fn discards_a_save_only_for_the_loss_it_showed() {
                 "token": "tok-2",
                 "commits": [{"commit": "abcdef1234567890", "subject": "only in the save"}],
                 "commits_omitted": 0,
-                "files": [],
+                "files": [
+                    {"path": "staged.txt", "status": "M ", "bytes": 4},
+                    {"path": "edited.txt", "status": " M", "bytes": 4},
+                ],
                 "files_omitted": 0,
                 "bytes": 0,
             });
@@ -492,7 +546,12 @@ fn discards_a_save_only_for_the_loss_it_showed() {
         cost.contains("1 commit") && cost.contains("branch"),
         "{cost}"
     );
-    assert!(text_in(&world, "ledger.inspector.loss").contains("only in the save"));
+    let loss = text_in(&world, "ledger.inspector.loss");
+    assert!(loss.contains("only in the save"), "{loss}");
+    assert!(
+        loss.contains("M·  staged.txt") && loss.contains("·M  edited.txt"),
+        "{loss}"
+    );
     assert_eq!(
         name(&world, &format!("ledger.row.{gone}.note")),
         "discarding it loses what only its save holds"

@@ -993,7 +993,7 @@ impl Task {
                 let message: SettingsUpdatedMessage = parse(&header.event, text)?;
                 self.follow_analytics(message.settings.as_ref());
                 if let Some(settings) = message.settings {
-                    self.store.set_settings(settings);
+                    self.store.set_settings(message.profile_id, settings);
                 }
                 None
             }

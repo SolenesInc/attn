@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/crashpoint"
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -437,10 +438,62 @@ func (d *Daemon) savedReturnForClaimed(repo, root, branch string) (savedReturn, 
 	return d.savedReturn(repo, root, branch, false)
 }
 
+func (d *Daemon) prepareRestorePathClaimed(path string) (pending, conflict string, err error) {
+	rows, err := d.savedCheckoutsAt("", path)
+	if err != nil {
+		return "", "", fmt.Errorf("reading the saved worktrees at %s failed: %w", path, err)
+	}
+	for _, other := range rows {
+		switch {
+		case d.leftoverSaves.holds(other.Generation):
+			return fmt.Sprintf("attn is still settling what the last daemon left of %s; try again shortly", path), "", nil
+		case other.Phase == store.SavedCheckoutSaving:
+			return "", fmt.Sprintf("removing %s did not finish; delete it again to finish saving it", path), nil
+		}
+	}
+	if checkout.Local(path).Missing() {
+		for _, other := range rows {
+			if other.Phase != store.SavedCheckoutRestoring {
+				continue
+			}
+			if _, err := d.store.MoveSavedCheckout(other.Generation, store.SavedCheckoutRestoring, store.SavedCheckoutSaved, "", time.Now()); err != nil {
+				return "", "", fmt.Errorf("recording %s as saved again failed: %w", path, err)
+			}
+		}
+	}
+	return "", "", nil
+}
+
+func (d *Daemon) savedReturnOfClaimed(chosen store.SavedCheckout, exactGeneration bool) (savedReturn, error) {
+	if !exactGeneration {
+		return d.savedReturnForClaimed(chosen.MainRepo, chosen.Path, chosen.Branch)
+	}
+	rows, err := d.savedCheckoutsAt(chosen.MainRepo, chosen.Path)
+	if err != nil {
+		return savedReturn{}, err
+	}
+	row, found := savedGeneration(rows, chosen.Generation)
+	if !found {
+		return savedReturn{}, nil
+	}
+	return d.savedReturnOf(row, chosen.Path, chosen.Branch, false), nil
+}
+
 func (d *Daemon) savedReturn(repo, root, branch string, allowInFlightRestore bool) (savedReturn, error) {
 	rows, err := d.store.SavedCheckoutsFor(repo, root, branch)
 	if err != nil || len(rows) == 0 {
 		return savedReturn{}, err
+	}
+	for _, other := range rows {
+		if other.Path != root {
+			continue
+		}
+		switch {
+		case d.leftoverSaves.holds(other.Generation):
+			return savedReturn{pending: fmt.Sprintf("attn is still settling what the last daemon left of %s; try again shortly", root)}, nil
+		case other.Phase == store.SavedCheckoutSaving:
+			return savedReturn{refuse: fmt.Sprintf("removing %s did not finish; delete it again to finish saving it", root)}, nil
+		}
 	}
 	exact := slices.DeleteFunc(slices.Clone(rows), func(row store.SavedCheckout) bool { return row.Path != root || row.Branch != branch })
 	if len(exact) > 0 {
@@ -449,22 +502,25 @@ func (d *Daemon) savedReturn(repo, root, branch string, allowInFlightRestore boo
 	if len(rows) > 1 {
 		return savedReturn{refuse: fmt.Sprintf("%d saved generations name %s or branch %s; reopen the session of the one to keep", len(rows), root, branch)}, nil
 	}
-	row := rows[0]
+	return d.savedReturnOf(rows[0], root, branch, allowInFlightRestore), nil
+}
+
+func (d *Daemon) savedReturnOf(row store.SavedCheckout, root, branch string, allowInFlightRestore bool) savedReturn {
 	switch {
 	case row.Path != root:
-		return savedReturn{refuse: fmt.Sprintf("branch %s was saved from %s, not %s", branch, row.Path, root)}, nil
+		return savedReturn{refuse: fmt.Sprintf("branch %s was saved from %s, not %s", branch, row.Path, root)}
 	case row.Branch != branch:
-		return savedReturn{refuse: fmt.Sprintf("%s was saved on branch %s, not %s", root, row.Branch, branch)}, nil
+		return savedReturn{refuse: fmt.Sprintf("%s was saved on branch %s, not %s", root, row.Branch, branch)}
 	case d.leftoverSaves.holds(row.Generation):
-		return savedReturn{pending: fmt.Sprintf("attn is still settling what the last daemon left of %s; try again shortly", root)}, nil
+		return savedReturn{pending: fmt.Sprintf("attn is still settling what the last daemon left of %s; try again shortly", root)}
 	case row.Phase == store.SavedCheckoutSaving:
-		return savedReturn{refuse: fmt.Sprintf("removing %s did not finish; delete it again to finish saving it", root)}, nil
+		return savedReturn{refuse: fmt.Sprintf("removing %s did not finish; delete it again to finish saving it", root)}
 	case allowInFlightRestore && row.Phase == store.SavedCheckoutRestoring && d.worktreeClaims.coveringRestore(row.Path) != nil:
-		return savedReturn{pending: fmt.Sprintf("attn is putting %s back now", root)}, nil
+		return savedReturn{pending: fmt.Sprintf("attn is putting %s back now", root)}
 	case row.Phase == store.SavedCheckoutRestoring:
-		return savedReturn{refuse: fmt.Sprintf("putting %s back stopped partway: free it and branch %s, then run attn worktree restore %s, or keep what is there with attn worktree discard %s", root, row.Branch, root, root)}, nil
+		return savedReturn{refuse: fmt.Sprintf("putting %s back stopped partway: free it and branch %s, then run attn worktree restore %s, or keep what is there with attn worktree discard %s", root, row.Branch, root, root)}
 	}
-	return savedReturn{row: &row}, nil
+	return savedReturn{row: &row}
 }
 
 func (d *Daemon) checkSavedTip(ctx context.Context, row store.SavedCheckout) (string, error) {
@@ -505,9 +561,10 @@ func (d *Daemon) restoreSavedCheckout(protection foregroundCleanupProtection, ro
 	if !moved {
 		return fmt.Errorf("%s is already being put back", row.Path)
 	}
+	mutateCtx := context.WithoutCancel(protection.Context())
 	crashpoint.At(pausepoint.SavedCheckoutRestoring)
 	pausepoint.At(pausepoint.SavedCheckoutPuttingBack)
-	restoreErr := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+	restoreErr := d.gitExecution().Run(mutateCtx, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 		return client.RestoreSavedCheckout(ctx, row.MainRepo, saved)
 	})
 	var refusal *git.Refusal
@@ -521,8 +578,8 @@ func (d *Daemon) restoreSavedCheckout(protection foregroundCleanupProtection, ro
 	}
 	crashpoint.At(pausepoint.SavedCheckoutRestored)
 	pausepoint.At(pausepoint.SavedCheckoutRestored)
-	if err := d.setUpRestoredCheckout(protection.Context(), row); err != nil {
-		if undoErr := d.takeBackRestore(protection.Context(), row, err); undoErr != nil {
+	if err := d.setUpRestoredCheckout(mutateCtx, row); err != nil {
+		if undoErr := d.takeBackRestore(mutateCtx, row, err); undoErr != nil {
 			return undoErr
 		}
 		return fmt.Errorf("%s stays saved, because setting it up again failed: %w", row.Path, err)

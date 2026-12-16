@@ -694,7 +694,7 @@ func (g gardenRead) waitView(seed garden.Seed) *protocol.SeedWaitView {
 			PRID: w.Watch.PRID, URL: w.Record.URL, State: w.Record.State, ReadinessState: w.Watch.ReadinessState,
 		})
 	}
-	if blocked := g.daemon.tenderResumes.blockedReason(seed.ID); blocked != "" {
+	if blocked := g.daemon.tenderResumeBlockedBy(seed.ID, &row); blocked != "" {
 		view.ResumeBlocked = protocol.Ptr(blocked)
 	}
 	view.Tender = g.waitingTender(seed.Tender)

@@ -887,7 +887,7 @@ func (d *Daemon) whyStranded(a store.Ask, closing protocol.SessionID) string {
 	if !d.tenderResumeOn(seed.ProfileID) {
 		return fmt.Sprintf("%s waits, but garden.tender_resume=off resumes no closed tender", seedID)
 	}
-	if blocked := d.tenderResumes.blockedReason(seed.ID); blocked != "" {
+	if blocked := d.tenderResumeBlockedBy(seed.ID, wait); blocked != "" {
 		return fmt.Sprintf("%s waits, but attn cannot resume its tender: %s", seedID, blocked)
 	}
 	return ""

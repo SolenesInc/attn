@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ import (
 const previewItems = 200
 
 type worktreeAccess struct {
+	ctx     context.Context
 	profile string
 	d       *Daemon
 	state   *worktreeAccessState
@@ -36,15 +38,15 @@ type workedDirectory struct {
 	directory normalizedPath
 }
 
-func (d *Daemon) worktreeAccessFor(profile string) worktreeAccess {
-	return worktreeAccess{profile: profile, d: d, state: &worktreeAccessState{}}
+func (d *Daemon) worktreeAccessFor(ctx context.Context, profile string) worktreeAccess {
+	return worktreeAccess{ctx: ctx, profile: profile, d: d, state: &worktreeAccessState{}}
 }
 
 func (a worktreeAccess) worked() ([]workedDirectory, error) {
 	if a.state != nil && a.state.loaded {
 		return a.state.uses, a.state.err
 	}
-	uses, err := a.d.store.SessionDirectoryProfiles()
+	work, err := a.d.workOnThisMachine(a.ctx)
 	if err != nil {
 		a.d.logf("worktree access: reading which profiles worked where failed: %v", err)
 		if a.state != nil {
@@ -53,13 +55,10 @@ func (a worktreeAccess) worked() ([]workedDirectory, error) {
 		}
 		return nil, err
 	}
-	resolved := make([]workedDirectory, 0, len(uses))
-	for _, use := range uses {
-		if !a.d.machineFor(use.Host).IsLocal() {
-			continue
-		}
-		if directory := a.d.sessionDirectories.canonical(use.Directory); !directory.Empty() {
-			resolved = append(resolved, workedDirectory{profile: use.Profile, directory: directory})
+	resolved := make([]workedDirectory, 0, len(work.uses))
+	for _, use := range work.uses {
+		if directory := a.d.sessionDirectories.canonical(use.directory); !directory.Empty() {
+			resolved = append(resolved, workedDirectory{profile: use.profile, directory: directory})
 		}
 	}
 	if a.state != nil {
@@ -120,8 +119,11 @@ func (s *sessionDirectories) canonical(raw string) normalizedPath {
 	return localMachine().normalize(trimmed)
 }
 
-func (d *Daemon) socketWorktreeProfile(callerProfile, requested string) (string, error) {
+func (d *Daemon) socketWorktreeProfile(caller protocol.SessionID, callerProfile, requested string) (string, error) {
 	requested = strings.TrimSpace(requested)
+	if callerProfile == "" && caller != "" {
+		callerProfile, _ = d.store.SessionProfileID(caller)
+	}
 	if callerProfile != "" {
 		if requested != "" {
 			if chosen, err := d.resolveGardenProfile("", requested, ""); err != nil {
@@ -145,7 +147,7 @@ func (d *Daemon) savedWorktrees(mainRepo string, access worktreeAccess) []protoc
 	out := make([]protocol.SavedWorktree, 0, len(rows))
 	for _, row := range rows {
 		saved := protocol.SavedWorktree{
-			Path: row.Path, MainRepo: row.MainRepo, Branch: row.Branch,
+			Path: row.Path, Generation: row.Generation, MainRepo: row.MainRepo, Branch: row.Branch,
 			Phase: protocol.SavedWorktreePhase(row.Phase), SavedAt: row.CreatedAt.UTC().Format(time.RFC3339),
 		}
 		if access.allows("", row.Path) {
@@ -216,7 +218,7 @@ const (
 	restoreFailed       worktreeRestoreRefusal = "failed"
 )
 
-func (d *Daemon) restoreWorktree(ctx context.Context, access worktreeAccess, path string) protocol.WorktreeRestoreResult {
+func (d *Daemon) restoreWorktree(ctx context.Context, access worktreeAccess, path, generation string) protocol.WorktreeRestoreResult {
 	path = localMachine().canonicalize(path).path
 	result := protocol.WorktreeRestoreResult{Path: path}
 	refuse := func(kind worktreeRestoreRefusal, format string, args ...any) protocol.WorktreeRestoreResult {
@@ -243,26 +245,31 @@ func (d *Daemon) restoreWorktree(ctx context.Context, access worktreeAccess, pat
 			result = refuse(restoreUnauthorized, "only a profile whose sessions worked in %s can restore it", path)
 			return nil
 		}
-		branches := map[string]bool{}
-		for _, row := range rows {
-			branches[row.Branch] = true
-		}
-		if len(branches) > 1 {
-			result = refuse(restoreConflict, "%d saved worktrees of different branches name %s; reopen the session of the one you want", len(branches), path)
-			return nil
-		}
 		row := rows[len(rows)-1]
-		if d.leftoverSaves.holds(row.Generation) {
-			result = refuse(restorePending, "attn is still settling what the last daemon left of %s; try again shortly", path)
-			return nil
-		}
-		if row.Phase == store.SavedCheckoutRestoring && checkout.Local(path).Missing() {
-			if _, err := d.store.MoveSavedCheckout(row.Generation, store.SavedCheckoutRestoring, store.SavedCheckoutSaved, "", time.Now()); err != nil {
-				result = refuse(restoreFailed, "recording %s as saved again failed: %v", path, err)
+		if generation != "" {
+			chosen, found := savedGeneration(rows, generation)
+			if !found {
+				result = refuse(restoreNotFound, "attn holds no saved worktree %s at %s", generation, path)
 				return nil
 			}
+			row = chosen
+		} else if branches := savedBranches(rows); branches > 1 {
+			result = refuse(restoreConflict, "%d saved worktrees of different branches name %s; choose one with --generation, or reopen the session of the one you want", branches, path)
+			return nil
 		}
-		back, err := d.savedReturnForClaimed(row.MainRepo, path, row.Branch)
+		pending, conflict, err := d.prepareRestorePathClaimed(path)
+		switch {
+		case err != nil:
+			result = refuse(restoreFailed, "%v", err)
+			return nil
+		case pending != "":
+			result = refuse(restorePending, "%s", pending)
+			return nil
+		case conflict != "":
+			result = refuse(restoreConflict, "%s", conflict)
+			return nil
+		}
+		back, err := d.savedReturnOfClaimed(row, generation != "")
 		switch {
 		case err != nil:
 			result = refuse(restoreFailed, "reading the saved worktrees at %s failed: %v", path, err)
@@ -310,6 +317,22 @@ func (d *Daemon) restoreWorktree(ctx context.Context, access worktreeAccess, pat
 	return result
 }
 
+func savedGeneration(rows []store.SavedCheckout, generation string) (store.SavedCheckout, bool) {
+	i := slices.IndexFunc(rows, func(row store.SavedCheckout) bool { return row.Generation == generation })
+	if i < 0 {
+		return store.SavedCheckout{}, false
+	}
+	return rows[i], true
+}
+
+func savedBranches(rows []store.SavedCheckout) int {
+	branches := map[string]bool{}
+	for _, row := range rows {
+		branches[row.Branch] = true
+	}
+	return len(branches)
+}
+
 func unsavedPreview(work git.ChangedWork) *protocol.WorktreeUnsavedPreview {
 	preview := &protocol.WorktreeUnsavedPreview{Token: work.Token, Bytes: int(work.Bytes()), Files: []protocol.WorktreeUnsavedFile{}}
 	for i, file := range work.Files {
@@ -322,19 +345,22 @@ func unsavedPreview(work git.ChangedWork) *protocol.WorktreeUnsavedPreview {
 	return preview
 }
 
-func (d *Daemon) handleWorktreeRestore(conn net.Conn, msg *protocol.WorktreeRestoreMessage, callerProfile string) {
-	profile, err := d.socketWorktreeProfile(callerProfile, protocol.Deref(msg.Profile))
+func (d *Daemon) handleWorktreeRestore(ctx context.Context, conn net.Conn, msg *protocol.WorktreeRestoreMessage, caller protocol.SessionID, callerProfile string) {
+	profile, err := d.socketWorktreeProfile(caller, callerProfile, protocol.Deref(msg.Profile))
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
 	}
-	result := d.restoreWorktree(context.Background(), d.worktreeAccessFor(profile), msg.Path)
+	ctx, cancel := d.connectionContext(ctx, conn)
+	defer cancel()
+	result := d.restoreWorktree(ctx, d.worktreeAccessFor(ctx, profile), msg.Path, protocol.Deref(msg.Generation))
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: result.Success, Error: result.Error, WorktreeRestoreResult: &result})
 }
 
 func (d *Daemon) handleWorktreeRestoreWS(client *wsClient, msg *protocol.WorktreeRestoreMessage) {
 	d.life.Go("handleWorktreeRestoreWS", func() {
-		result := d.restoreWorktree(context.Background(), d.worktreeAccessFor(client.selectedProfile()), msg.Path)
+		ctx := d.life.Context()
+		result := d.restoreWorktree(ctx, d.worktreeAccessFor(ctx, client.selectedProfile()), msg.Path, protocol.Deref(msg.Generation))
 		d.sendToClient(client, protocol.WorktreeRestoreResultEvent{
 			Event: protocol.EventWorktreeRestoreResult, RequestID: msg.RequestID, WorktreeRestoreResult: result,
 		})
@@ -376,7 +402,7 @@ const (
 	discardFailed       worktreeDiscardRefusal = "failed"
 )
 
-func (d *Daemon) discardSavedWorktree(ctx context.Context, access worktreeAccess, path, confirm string) protocol.WorktreeDiscardResult {
+func (d *Daemon) discardSavedWorktree(ctx context.Context, access worktreeAccess, path, generation, confirm string) protocol.WorktreeDiscardResult {
 	path = localMachine().canonicalize(path).path
 	result := protocol.WorktreeDiscardResult{Path: path}
 	refuse := func(kind worktreeDiscardRefusal, format string, args ...any) protocol.WorktreeDiscardResult {
@@ -402,11 +428,19 @@ func (d *Daemon) discardSavedWorktree(ctx context.Context, access worktreeAccess
 		case !access.allows("", path):
 			result = refuse(discardUnauthorized, "only a profile whose sessions worked in %s can discard what attn saved of it", path)
 			return nil
-		case len(rows) > 1:
-			result = refuse(discardConflict, "%d saved worktrees name %s; reopen the session of the one to keep first", len(rows), path)
+		case generation == "" && len(rows) > 1:
+			result = refuse(discardConflict, "%d saved worktrees name %s; choose one with --generation, or reopen the session of the one to keep first", len(rows), path)
 			return nil
 		}
 		row := rows[0]
+		if generation != "" {
+			chosen, found := savedGeneration(rows, generation)
+			if !found {
+				result = refuse(discardNotFound, "attn holds no saved worktree %s at %s", generation, path)
+				return nil
+			}
+			row = chosen
+		}
 		switch {
 		case d.leftoverSaves.holds(row.Generation):
 			result = refuse(discardPending, "attn is still settling what the last daemon left of %s; try again shortly", path)
@@ -432,7 +466,7 @@ func (d *Daemon) discardSavedWorktree(ctx context.Context, access worktreeAccess
 			return nil
 		}
 		if loss.Held {
-			err = d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+			err = d.gitExecution().Run(context.WithoutCancel(protection.Context()), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 				return client.ReleaseSavedCheckout(ctx, row.MainRepo, gitSavedCheckout(row))
 			})
 			if err != nil {
@@ -469,19 +503,22 @@ func lossPreview(loss git.SavedLoss) *protocol.WorktreeSavedLoss {
 	return preview
 }
 
-func (d *Daemon) handleWorktreeDiscard(conn net.Conn, msg *protocol.WorktreeDiscardMessage, callerProfile string) {
-	profile, err := d.socketWorktreeProfile(callerProfile, protocol.Deref(msg.Profile))
+func (d *Daemon) handleWorktreeDiscard(ctx context.Context, conn net.Conn, msg *protocol.WorktreeDiscardMessage, caller protocol.SessionID, callerProfile string) {
+	profile, err := d.socketWorktreeProfile(caller, callerProfile, protocol.Deref(msg.Profile))
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
 	}
-	result := d.discardSavedWorktree(context.Background(), d.worktreeAccessFor(profile), msg.Path, protocol.Deref(msg.Confirm))
+	ctx, cancel := d.connectionContext(ctx, conn)
+	defer cancel()
+	result := d.discardSavedWorktree(ctx, d.worktreeAccessFor(ctx, profile), msg.Path, protocol.Deref(msg.Generation), protocol.Deref(msg.Confirm))
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: result.Success, Error: result.Error, WorktreeDiscardResult: &result})
 }
 
 func (d *Daemon) handleWorktreeDiscardWS(client *wsClient, msg *protocol.WorktreeDiscardMessage) {
 	d.life.Go("handleWorktreeDiscardWS", func() {
-		result := d.discardSavedWorktree(context.Background(), d.worktreeAccessFor(client.selectedProfile()), msg.Path, protocol.Deref(msg.Confirm))
+		ctx := d.life.Context()
+		result := d.discardSavedWorktree(ctx, d.worktreeAccessFor(ctx, client.selectedProfile()), msg.Path, protocol.Deref(msg.Generation), protocol.Deref(msg.Confirm))
 		d.sendToClient(client, protocol.WorktreeDiscardResultEvent{
 			Event: protocol.EventWorktreeDiscardResult, RequestID: msg.RequestID, WorktreeDiscardResult: result,
 		})

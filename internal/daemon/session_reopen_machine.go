@@ -134,6 +134,17 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 			result = protocol.ReopenWorktreeResult{Cwd: msg.Target.Cwd}
 			return nil
 		}
+		pending, conflict, err := d.prepareRestorePathClaimed(root)
+		if err != nil {
+			return err
+		}
+		if pending != "" {
+			return errors.New(pending)
+		}
+		if conflict != "" {
+			result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back: %s", msg.Target.SessionID, conflict))}
+			return nil
+		}
 		if saved == nil {
 			back, err := d.savedReturnForClaimed(verdict.Execution.RepositoryRoot, root, verdict.Execution.Branch)
 			if err != nil {

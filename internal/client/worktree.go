@@ -85,3 +85,12 @@ func (c *Client) DeleteWorktree(path string) error {
 	})
 	return err
 }
+
+func (c *Client) WorktreeRestore(path, generation string) error {
+	msg := protocol.WorktreeRestoreMessage{Cmd: protocol.CmdWorktreeRestore, Path: path}
+	if generation != "" {
+		msg.Generation = protocol.Ptr(generation)
+	}
+	_, err := c.send(msg)
+	return err
+}

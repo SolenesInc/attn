@@ -678,3 +678,72 @@ fn phone_rule_drafts_and_in_flight_replies_do_not_cross_profiles() {
     assert!(world.screen().get(Target::key(asks)).is("checked"));
     rest(&mut world);
 }
+
+#[test]
+fn a_late_snapshot_of_the_profile_left_behind_never_shows_in_the_one_switched_to() {
+    let work = Profile {
+        id: "work".into(),
+        name: "Work".into(),
+        ..Profile::default()
+    };
+    let personal = Profile {
+        id: "personal".into(),
+        name: "Personal".into(),
+        ..Profile::default()
+    };
+    let work_settings = || -> std::collections::BTreeMap<String, String> {
+        [
+            ("phone_access_enabled".into(), "true".into()),
+            ("phone_push.roles".into(), "crew,builder".into()),
+        ]
+        .into()
+    };
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![work, personal.clone()]),
+        settings: Some(work_settings()),
+        ..InitialStateMessage::new()
+    });
+    daemon.on("phones_get", |_| message(phones(vec![], vec![])));
+    let mut world = World::start(daemon);
+    on_phones(&mut world);
+    let builder = "settings.switch.phone_push.roles.builder";
+    assert!(world.screen().get(Target::key(builder)).is("checked"));
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: personal,
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    assert!(shows(&world, "settings.phones.personal.loading"));
+
+    let late_work = || SettingsUpdatedMessage {
+        settings: Some(work_settings()),
+        profile_id: Some("work".into()),
+        ..SettingsUpdatedMessage::new()
+    };
+    world.daemon.emit(late_work());
+    world.settle();
+    assert!(shows(&world, "settings.phones.personal.loading"));
+    assert!(!shows(&world, builder));
+
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(
+            [
+                ("phone_access_enabled".into(), "true".into()),
+                ("phone_push.roles".into(), "crew".into()),
+            ]
+            .into(),
+        ),
+        profile_id: Some("personal".into()),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    assert!(!shows(&world, "settings.phones.personal.loading"));
+    assert!(!world.screen().get(Target::key(builder)).is("checked"));
+
+    world.daemon.emit(late_work());
+    world.settle();
+    assert!(!world.screen().get(Target::key(builder)).is("checked"));
+    rest(&mut world);
+}

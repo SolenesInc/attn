@@ -16,18 +16,21 @@ type SeedWait struct {
 	ProfileID string
 	Tender    who.Party
 	garden.Wait
-	Ended *garden.WaitEnd
+	Ended         *garden.WaitEnd
+	ResumeBlocked string
 }
 
 func (w *SeedWait) Open() bool { return w != nil && w.Ended == nil }
 
 const seedWaitColumns = `seed_id, profile_id, tender, note, deadline, conditions, set_at, set_by, ended`
 
+const seedWaitReadColumns = seedWaitColumns + `, resume_blocked_reason`
+
 func scanSeedWait(scan func(...any) error) (string, SeedWait, error) {
 	var seedID, conditions, setAt, ended string
 	var deadline int64
 	var wait SeedWait
-	if err := scan(&seedID, &wait.ProfileID, &wait.Tender, &wait.Note, &deadline, &conditions, &setAt, &wait.SetBy, &ended); err != nil {
+	if err := scan(&seedID, &wait.ProfileID, &wait.Tender, &wait.Note, &deadline, &conditions, &setAt, &wait.SetBy, &ended, &wait.ResumeBlocked); err != nil {
 		return "", SeedWait{}, err
 	}
 	at, err := time.Parse(time.RFC3339Nano, setAt)
@@ -51,7 +54,7 @@ func scanSeedWait(scan func(...any) error) (string, SeedWait, error) {
 func (s *Store) SeedWait(seedID string) (*SeedWait, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	_, wait, err := scanSeedWait(s.db.QueryRow(`SELECT `+seedWaitColumns+` FROM seed_waits WHERE seed_id = ?`, seedID).Scan)
+	_, wait, err := scanSeedWait(s.db.QueryRow(`SELECT `+seedWaitReadColumns+` FROM seed_waits WHERE seed_id = ?`, seedID).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -64,7 +67,7 @@ func (s *Store) SeedWait(seedID string) (*SeedWait, error) {
 func (s *Store) SeedWaits(endedSince time.Time) (map[string]SeedWait, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT `+seedWaitColumns+` FROM seed_waits
+	rows, err := s.db.Query(`SELECT `+seedWaitReadColumns+` FROM seed_waits
 		WHERE ended = '' OR julianday(json_extract(ended, '$.at')) >= julianday(?)`, endedSince.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return nil, err
@@ -87,6 +90,25 @@ func (s *Store) AnyOpenSeedWait() (bool, error) {
 	var open bool
 	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM seed_waits WHERE ended = '')`).Scan(&open)
 	return open, err
+}
+
+func (s *Store) BlockSeedWaitResume(seedID, reason string) (bool, error) {
+	return s.changeSeedWaitResumeBlock(`UPDATE seed_waits SET resume_blocked_reason = ? WHERE seed_id = ? AND ended = '' AND resume_blocked_reason != ?`, reason, seedID, reason)
+}
+
+func (s *Store) UnblockSeedWaitResume(seedID string) (bool, error) {
+	return s.changeSeedWaitResumeBlock(`UPDATE seed_waits SET resume_blocked_reason = '' WHERE seed_id = ? AND resume_blocked_reason != ''`, seedID)
+}
+
+func (s *Store) changeSeedWaitResumeBlock(query string, args ...any) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	result, err := s.db.Exec(query, args...)
+	if err != nil {
+		return false, err
+	}
+	changed, err := result.RowsAffected()
+	return changed > 0, err
 }
 
 func (s *Store) DueSeedWaits(now time.Time) ([]string, error) {
@@ -210,7 +232,7 @@ func putSeedWait(tx *sql.Tx, seedID string, wait SeedWait) error {
 	}
 	_, err = tx.Exec(`INSERT INTO seed_waits (`+seedWaitColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '')
 		ON CONFLICT(seed_id) DO UPDATE SET profile_id = excluded.profile_id, tender = excluded.tender, note = excluded.note,
-			deadline = excluded.deadline, conditions = excluded.conditions, set_at = excluded.set_at, set_by = excluded.set_by, ended = ''`,
+			deadline = excluded.deadline, conditions = excluded.conditions, set_at = excluded.set_at, set_by = excluded.set_by, ended = '', resume_blocked_reason = ''`,
 		seedID, wait.ProfileID, wait.Tender, wait.Note, wait.Deadline.Unix(), string(stored), wait.SetAt.UTC().Format(time.RFC3339Nano), wait.SetBy)
 	if err != nil {
 		return err
@@ -225,9 +247,9 @@ func endSeedWait(tx *sql.Tx, seedID string, end WaitEnding) error {
 	}
 	var result sql.Result
 	if end.UnlessTender == nil {
-		result, err = tx.Exec(`UPDATE seed_waits SET ended = ? WHERE seed_id = ? AND ended = ''`, string(stored), seedID)
+		result, err = tx.Exec(`UPDATE seed_waits SET ended = ?, resume_blocked_reason = '' WHERE seed_id = ? AND ended = ''`, string(stored), seedID)
 	} else {
-		result, err = tx.Exec(`UPDATE seed_waits SET ended = ? WHERE seed_id = ? AND ended = '' AND tender != ?`, string(stored), seedID, *end.UnlessTender)
+		result, err = tx.Exec(`UPDATE seed_waits SET ended = ?, resume_blocked_reason = '' WHERE seed_id = ? AND ended = '' AND tender != ?`, string(stored), seedID, *end.UnlessTender)
 	}
 	if err != nil {
 		return err

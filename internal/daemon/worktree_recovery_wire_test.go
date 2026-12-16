@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -718,5 +720,52 @@ func TestCleanWorktreeWithCRLFLineEndingsCanBeDeletedAndRestored(t *testing.T) {
 	}
 	if body, err := os.ReadFile(filepath.Join(path, "notes.txt")); err != nil || string(body) != "one\r\ntwo\r\n" {
 		t.Fatalf("restored notes.txt = %q, %v; want CRLF content preserved", body, err)
+	}
+}
+
+func TestClientDisconnectDuringRestoreDoesNotStrandCheckout(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	repo := newRepo(t, "shop-disconnect")
+	path := createWorktree(t, app, repo, "feat-disconnect")
+	session := w.Spawn(app, fakeagent.Codex, path)
+	takeTurn(app, w.Launched(session), session)
+	writeFile(t, filepath.Join(path, "kept.txt"), "still here\n")
+	closeSession(t, w.Client(), session, "done")
+	awaitClosed(app, session)
+
+	refused := deleteWorktreeAs(app, path, "")
+	if refused.Success || refused.Unsaved == nil {
+		t.Fatalf("dirty delete = %+v; want unsaved token", refused)
+	}
+	if deleted := deleteWorktreeAs(app, path, refused.Unsaved.Token); !deleted.Success {
+		t.Fatalf("delete with consent = %+v", deleted)
+	}
+
+	puttingBack := w.PauseAt(pausepoint.SavedCheckoutPuttingBack)
+	conn, err := w.DialUnix()
+	if err != nil {
+		t.Fatalf("dial daemon socket: %v", err)
+	}
+	if err := json.NewEncoder(conn).Encode(protocol.WorktreeRestoreMessage{
+		Cmd:  protocol.CmdWorktreeRestore,
+		Path: path,
+	}); err != nil {
+		_ = conn.Close()
+		t.Fatalf("send restore over socket: %v", err)
+	}
+	puttingBack.Await()
+	_ = conn.Close()
+	puttingBack.Release()
+
+	if _, err := w.Client().SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(session)}); err != nil {
+		t.Fatalf("reopening session after client disconnect during restore failed: %v", err)
+	}
+	w.Launched(session)
+	if body, err := os.ReadFile(filepath.Join(path, "kept.txt")); err != nil || string(body) != "still here\n" {
+		t.Fatalf("kept.txt after restore = %q, %v; want saved content", body, err)
+	}
+	if row := savedAt(listWorktrees(app, repo), path); row != nil {
+		t.Fatalf("saved row after disconnect-during-restore = %+v; want forgotten", row)
 	}
 }

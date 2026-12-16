@@ -333,7 +333,7 @@ fn saved_row(
     t: &Tokens,
 ) -> (ListRow, Vec<Block>) {
     let ledger = &state.window.ledger.worktrees;
-    let key = saved_key(&s.path);
+    let key = saved_key(s);
     let row_state = ledger.row_state(&key);
     let running = row_state.and_then(RowState::busy_verb);
     let busy = running.is_some();
@@ -727,6 +727,10 @@ fn action_buttons(key: &str, verbs: Vec<Verb>, row_state: Option<&RowState>, t: 
     }))
 }
 
+fn porcelain_status(status: &str) -> String {
+    status.replace(' ', "·")
+}
+
 fn unsaved_lines(unsaved: &WorktreeUnsavedPreview, t: &Tokens) -> El {
     let count = unsaved.files.len() as i64 + unsaved.omitted;
     let these = if count == 1 {
@@ -740,7 +744,7 @@ fn unsaved_lines(unsaved: &WorktreeUnsavedPreview, t: &Tokens) -> El {
     );
     let files = unsaved.files.iter().map(|f| {
         value_with(
-            &format!("{}  {}", f.status.trim(), f.path),
+            &format!("{}  {}", porcelain_status(&f.status), f.path),
             &bytes_text(f.bytes),
             t,
         )
@@ -779,7 +783,7 @@ fn loss_lines(loss: &WorktreeSavedLoss, t: &Tokens) -> El {
         .map(|c| value_with(&c.subject, c.commit.get(..12).unwrap_or(&c.commit), t));
     let file_lines = loss.files.iter().map(|f| {
         value_with(
-            &format!("{}  {}", f.status.trim(), f.path),
+            &format!("{}  {}", porcelain_status(&f.status), f.path),
             &bytes_text(f.bytes),
             t,
         )
@@ -806,7 +810,7 @@ fn loss_lines(loss: &WorktreeSavedLoss, t: &Tokens) -> El {
 
 fn saved_inspector(state: &State, s: &SavedWorktree, copied: Option<&str>, t: &Tokens) -> El {
     let ledger = &state.window.ledger.worktrees;
-    let key = saved_key(&s.path);
+    let key = saved_key(s);
     let row_state = ledger.row_state(&key);
     let mut facts = Facts::new("ledger.inspector.facts")
         .control(

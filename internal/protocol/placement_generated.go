@@ -258,6 +258,7 @@ var Placements = map[string][]Placement{
 	"worktree_restore":               {Placement{LocatorHere, ""}},
 	"worktree_seed_owners":           {Placement{LocatorHome, ""}},
 	"worktree_sweep_log":             {Placement{LocatorHere, ""}},
+	"worktree_work":                  {Placement{LocatorHome, ""}},
 }
 
 func SocketPlacement(command string, frame []byte) (Placement, bool) {
@@ -3206,5 +3207,17 @@ func (m WorktreeSweepLogMessage) Placement() Placement {
 }
 
 func (m WorktreeSweepLogMessage) Locate() string {
+	return ""
+}
+
+func (WorktreeWorkMessage) CommandName() string {
+	return "worktree_work"
+}
+
+func (m WorktreeWorkMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m WorktreeWorkMessage) Locate() string {
 	return ""
 }

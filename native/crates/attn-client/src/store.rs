@@ -983,8 +983,18 @@ impl Store {
         });
     }
 
-    pub(crate) fn set_settings(&self, settings: BTreeMap<String, String>) {
+    pub(crate) fn set_settings(
+        &self,
+        profile_id: Option<String>,
+        settings: BTreeMap<String, String>,
+    ) {
         self.change(|facts| {
+            if let Some(profile) = profile_id.filter(|p| !p.is_empty())
+                && !facts.profiles.selected.is_empty()
+                && profile != facts.profiles.selected
+            {
+                return Slices::NONE;
+            }
             let became_ready = !facts.profile_settings_ready;
             facts.profile_settings_ready = true;
             if *facts.settings == settings {
