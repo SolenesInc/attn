@@ -159,6 +159,7 @@ const (
 	ClassifierVerdictReached       = "classifier-verdict-reached"
 	ClassifierVerdictApplied       = "classifier-verdict-applied"
 	SessionResolverPass            = "session-resolver-pass"
+	ProgramSettledRecorded         = "program-settled-recorded"
 	EnsureFoundNoListener          = "ensure-found-no-listener"
 	UpdateApplyFinished            = "update-apply-finished"
 	UpdateOutpostsStaged           = "update-outposts-staged"

@@ -2432,6 +2432,9 @@ func (d *Daemon) handlePTYState(terminal harness.TerminalID, obs pty.Observation
 	if obs.Source == pty.SourceProgramStatus && obs.Claim == pty.ProgramWorking {
 		d.terminalEvent(terminal, harness.Working{Session: sessionID})
 	}
+	if obs.Source == pty.SourceProgramStatus && (obs.Claim == pty.ProgramDone || obs.Claim == pty.ProgramIdle) {
+		pausepoint.At(pausepoint.ProgramSettledRecorded)
+	}
 	if !obs.Source.ClaimsProtocolState() {
 		if evidenceChanged {
 			d.traceStateEvidence(sessionID, origin, state)
