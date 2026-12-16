@@ -435,7 +435,6 @@ fn header(
                     .grow(1.0)
                     .min_w(0.0),
             )
-            .into()
     });
     let status = status.map(|(line, bad)| said(line, bad, format!("{w}.status")));
     finder::query(
@@ -443,7 +442,7 @@ fn header(
         finder::title(t, format!("{w}.title"), &title).label(title.clone()),
         field,
         match (listing, status) {
-            (Some(listing), Some(status)) => Some(col().gap(4.0).child(listing).child(status)),
+            (Some(listing), Some(status)) => Some(col().child(listing).child(status)),
             (listing, status) => listing.or(status),
         },
     )

@@ -2202,7 +2202,7 @@ fn clones(state: &State, row: &Row, t: &Tokens) -> Option<El> {
             t,
         )));
     }
-    Some(value.into())
+    Some(value)
 }
 
 fn scan_time(ms: i64) -> String {
