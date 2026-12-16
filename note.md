@@ -1,0 +1,6 @@
+Replaced duplicated docs, agent guidance, and code comments across attn with the highest-level structural, type, linter, and contract-test fixes per the Correction principle:
+
+- Generated cross-language constants and lifecycle moves from Go via `cmd/cligen` (fixing drift in Rust pricing and JS harness env cleanup), shared same-crate constants, removed `attn plugin --help` quirk, eliminated `go build` in `testworld.StartIngest` via `testworld.Main` self-reexec, and filtered Rune's hidden announcer from unnamed `Target::role("status")` in `attn-testkit`.
+- Encoded `terminalEndLock` in Go types (fixing an unlocked `othersRun` call in `profiles.go`), generated `Default` for tagged Rust protocol messages, and made `GhosttyWebGlRenderer.render` restore and repaint released buffers.
+- Tightened `native-clippy-allows`, `native-color-policy`, `harnesslint`, `testlint`, `check-agent-docs`, and `check-home-gateway-compat`; wired mobile oxlint plugins (`anti-slop` + `attn`), CI doc/privacy/compat checks, and `land-gate` migration/schema checks.
+- Deduplicated `AGENTS.md`, `docs/internal/`, `.agents/skills/`, updated stale `docs/internal/glossary.md` items, and removed explanatory code comments across Go production packages and `native/crates/attn-app` while preserving measurement receipts, directives, and test-helper API docs.
