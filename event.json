@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "review-main P1: Cmd+Shift-click in the Asks sheet, the full Notebook or the full Garden opens the browser tile hidden behind it",
+  "at": "2026-12-16T19:13:15.793Z",
+  "detail": "Commit 031b41ff1 (seed s-00q42b), reported by review-main pass 84 reviewer s-qh0qb6 (U13), confirmed by a fresh subagent that ran all three surfaces with a throwaway wire test.\n\nnative/crates/attn-app/src/browser/mod.rs:1326 (open_on_current_desktop) and :1458 (show_page).\nCmd+Shift-click in the Asks sheet, the full Notebook or the full Garden opens the tile hidden behind it.\nTrigger: Cmd+Shift-click a web link, or pick \"Open in browser tile\", on one of those three surfaces. Why: the user sees nothing happen and no browser opens. The guide this unit added names asks and the Notebook. show_desktop closes only the overview, and covered() keeps the page hidden. The menu item shares the call (read, not run).\nFix: uncover the tiles before showing the page. shell::uncover_tiles (shell.rs:1192) closes Asks and the full Garden; the full Notebook needs notebook::close_fullscreen so its edit saves first. Add a wire test for each of the three surfaces."
+}
