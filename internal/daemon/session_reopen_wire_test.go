@@ -173,7 +173,7 @@ func TestTheReopenVerdictFollowsWhatBecameOfTheBranch(t *testing.T) {
 		actions []protocol.SessionReopenAction
 		reason  string
 	}{
-		"local":  {"local", []protocol.SessionReopenAction{protocol.SessionReopenActionRecreateWorktreeAndReopen}, ""},
+		"local":  {"local", []protocol.SessionReopenAction{protocol.SessionReopenActionReopen}, ""},
 		"remote": {"remote_only", []protocol.SessionReopenAction{protocol.SessionReopenActionFetchRecreateAndReopen}, "origin"},
 		"gone":   {"gone", nil, ""},
 	} {

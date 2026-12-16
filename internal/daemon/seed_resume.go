@@ -72,6 +72,12 @@ type continuationNotAdmitted struct{ err error }
 func (e continuationNotAdmitted) Error() string { return e.err.Error() }
 func (e continuationNotAdmitted) Unwrap() error { return e.err }
 
+type continuationReturning struct{ back worktreeReturn }
+
+func (e continuationReturning) Error() string {
+	return fmt.Sprintf("the worktree of session %s is coming back at %s", e.back.target.SessionID, e.back.target.Cwd)
+}
+
 func blockedResume(err error) error { return tenderResumeBlocked{err: err} }
 
 func (d *Daemon) resumeSeedTender(protection foregroundCleanupProtection, seed garden.Seed, cause tenderResumeCause) (*seedResumeOutcome, error) {
@@ -117,7 +123,19 @@ func (d *Daemon) admitContinuation(ctx context.Context, seed garden.Seed, contin
 		}
 		return admittedContinuation{}, blockedResume(refusal)
 	}
-	start, err := d.admitSessionDirectory(ctx, sessionID, continuation.Execution.Cwd)
+	cwd := continuation.Execution.Cwd
+	if continuation.DirectoryState == directoryMissing {
+		back := d.executionReturn(continuation.Execution, continuation.Resume)
+		if mail {
+			return admittedContinuation{}, continuationReturning{back: back}
+		}
+		returned, err := d.returnToWorktree(ctx, back)
+		if err != nil {
+			return admittedContinuation{}, continuationNotAdmitted{err: err}
+		}
+		cwd = returned.Cwd
+	}
+	start, err := d.admitSessionDirectory(ctx, sessionID, cwd)
 	if err != nil {
 		return admittedContinuation{}, continuationNotAdmitted{err: err}
 	}

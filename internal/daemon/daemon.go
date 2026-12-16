@@ -174,8 +174,8 @@ type Daemon struct {
 	ghRegistry              *github.ClientRegistry
 	repositoryIndex         git.CloneIndex
 	reopenGitMu             sync.Mutex
+	returningWorktrees      *sharedCalls[protocol.SessionID, protocol.ReopenWorktreeResult]
 	reopenBranches          *sharedCalls[reopenBranchKey, branchInspection]
-	reopenInspect           func(context.Context, *git.Client, string, string) (branchInspection, error)
 	gitExec                 gitExecutor
 	worktreeMaintenance     worktreeMaintenanceCoordinator
 	warnings                []protocol.DaemonWarning

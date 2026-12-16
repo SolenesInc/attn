@@ -261,6 +261,12 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 		receipt.Detail = d.blockTenderResume(a, seed, blocked.Error())
 		return receipt, nil
 	}
+	if returning := (continuationReturning{}); errors.As(err, &returning) {
+		d.returnTenderWorktree(a, seed.ID, returning.back)
+		receipt.Detail = fmt.Sprintf("queued: %s waits while %s; the mail is delivered once its tender is back", seed.ID, returning.Error())
+		d.armMailboxWakeLocked(a, wake, inbox.AttemptDelay)
+		return receipt, nil
+	}
 	if notAdmitted := (continuationNotAdmitted{}); errors.As(err, &notAdmitted) {
 		d.logf("tender resume: seed %s: the directory of session %s was not admitted, retrying in %s: %v", seed.ID, sessionID, inbox.AttemptDelay, err)
 		receipt.Detail = err.Error()
@@ -288,6 +294,16 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 	d.kickInbox(a)
 	receipt.Detail = fmt.Sprintf("reopened session %s, the waiting tender of %s; the mail is delivered once it reads input", shortSessionID(outcome.SessionID), seed.ID)
 	return receipt, nil
+}
+
+func (d *Daemon) returnTenderWorktree(a who.Address, seedID string, back worktreeReturn) {
+	d.life.Go("tenderWorktreeReturn", func() {
+		if _, err := d.returnToWorktree(d.life.Context(), back); err != nil {
+			d.logf("tender resume: seed %s: the worktree of session %s did not come back, retrying in %s: %v", seedID, back.target.SessionID, inbox.AttemptDelay, err)
+			return
+		}
+		d.kickInbox(a)
+	})
 }
 
 func (d *Daemon) kickWaitingTendersOn(host string) {

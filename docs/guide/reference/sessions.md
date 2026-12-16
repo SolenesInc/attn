@@ -342,7 +342,7 @@ The ledger refuses to resume, and says why, when:
 - The harness no longer has the conversation and Attn has no copy. The reason says when Attn deleted a copy.
 - The session's profile was deleted.
 
-When the directory is gone, the ledger offers "Recreate the worktree" if the branch is still local, or "Fetch, recreate, reopen" if only a remote has the branch. It offers neither when the directory wasn't a worktree, the branch is gone, or the branch is checked out somewhere else. `attn session show <id>` prints the same verdict. `attn session reopen <id> --action recreate_worktree_and_reopen` (or `fetch_recreate_and_reopen`) runs those actions from the terminal.
+When the directory is gone but its branch is still local, Reopen puts the worktree back at the branch's current tip and starts in the same subfolder, however the directory disappeared. Resuming the session's seed, and mail that wakes its waiting tender, do the same. If the branch no longer has that subfolder, the ledger offers "Recreate the worktree", which starts at the worktree's root. If only a remote has the branch, it offers "Fetch, recreate, reopen". It offers none of these when attn cannot tell where the worktree was, something else now occupies that path, the branch is gone, or the branch is checked out somewhere else. `attn session show <id>` prints the same verdict. `attn session reopen <id> --action recreate_worktree_and_reopen` (or `fetch_recreate_and_reopen`) runs those actions from the terminal.
 </details>
 
 <details>

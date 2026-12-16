@@ -2,8 +2,11 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 
 	attngit "github.com/victorarias/attn/internal/git"
@@ -16,7 +19,8 @@ type reopenBranchKey struct {
 }
 
 type reopenGit interface {
-	BranchAvailability(context.Context, string, string) (branchInspection, error)
+	BranchAvailability(ctx context.Context, repository, branch string) (branchInspection, error)
+	BranchHoldsDirectory(ctx context.Context, repository, branch, subdir string) (bool, error)
 }
 
 func (d *Daemon) resolveReopen(
@@ -59,20 +63,13 @@ func (d *Daemon) resolveReopen(
 }
 
 type scheduledReopenGit struct {
-	daemon  *Daemon
-	inspect func(context.Context, *attngit.Client, string, string) (branchInspection, error)
+	daemon *Daemon
 }
 
 var reopenGitTask = gitTask{Kind: gitTaskReopen, Lane: gitInteractive}
 
 func (d *Daemon) scheduledReopenGit() scheduledReopenGit {
-	d.reopenGitMu.Lock()
-	inspect := d.reopenInspect
-	d.reopenGitMu.Unlock()
-	if inspect == nil {
-		inspect = inspectReopenBranchAdmitted
-	}
-	return scheduledReopenGit{daemon: d, inspect: inspect}
+	return scheduledReopenGit{daemon: d}
 }
 
 func (g scheduledReopenGit) BranchAvailability(
@@ -92,7 +89,7 @@ func (g scheduledReopenGit) BranchAvailability(
 	}
 	return g.daemon.reopenBranchSharedCalls().Do(ctx, key, func(sharedCtx context.Context) (branchInspection, error) {
 		return gitValue(sharedCtx, g.daemon.gitExecution(), reopenGitTask, func(runCtx context.Context, client *attngit.Client) (branchInspection, error) {
-			return g.inspect(runCtx, client, key.Repository, key.Branch)
+			return inspectReopenBranchAdmitted(runCtx, client, key)
 		})
 	})
 }
@@ -109,11 +106,11 @@ func (d *Daemon) reopenBranchSharedCalls() *sharedCalls[reopenBranchKey, branchI
 func inspectReopenBranchAdmitted(
 	ctx context.Context,
 	client *attngit.Client,
-	repository string,
-	branch string,
+	key reopenBranchKey,
 ) (branchInspection, error) {
+	repository, branch := key.Repository, key.Branch
 	inspection := branchInspection{State: branchStateGone}
-	exists, err := client.RefExists(ctx, repository, branch)
+	exists, err := client.RefExists(ctx, repository, "refs/heads/"+branch)
 	if err != nil {
 		return branchInspection{}, err
 	}
@@ -145,6 +142,7 @@ func inspectReopenBranchAdmitted(
 		if strings.TrimSpace(worktree.Branch) != branch {
 			continue
 		}
+		inspection.Registered = append(inspection.Registered, worktree.Path)
 		if worktree.Prunable {
 			inspection.StaleRegistration = true
 			continue
@@ -152,4 +150,25 @@ func inspectReopenBranchAdmitted(
 		inspection.AlreadyCheckedOut = true
 	}
 	return inspection, nil
+}
+
+func (g scheduledReopenGit) BranchHoldsDirectory(ctx context.Context, repository, branch, subdir string) (bool, error) {
+	if subdir == "" {
+		return true, nil
+	}
+	return gitValue(ctx, g.daemon.gitExecution(), reopenGitTask, func(ctx context.Context, client *attngit.Client) (bool, error) {
+		return branchHoldsDirectory(ctx, client, repository, branch, subdir)
+	})
+}
+
+func branchHoldsDirectory(ctx context.Context, client *attngit.Client, repository, branch, subdir string) (bool, error) {
+	kind, err := client.Output(ctx, attngit.OpMetadata, repository, "cat-file", "-t", "refs/heads/"+branch+":"+filepath.ToSlash(subdir))
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return false, nil
+		}
+		return false, err
+	}
+	return strings.TrimSpace(string(kind)) == "tree", nil
 }

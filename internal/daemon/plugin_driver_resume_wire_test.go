@@ -146,12 +146,12 @@ func TestRecreatingAWorktreeChecksPluginStorageAfterProjectSettingsReturn(t *tes
 			}
 			runGit(t, repo, "worktree", "prune")
 			verdict := reopenVerdict(t, cli, session)
-			if !slices.Contains(verdict.Actions, protocol.SessionReopenActionRecreateWorktreeAndReopen) {
+			if !slices.Equal(verdict.Actions, []protocol.SessionReopenAction{protocol.SessionReopenActionReopen}) {
 				t.Fatalf("missing worktree offers %v", verdict.Actions)
 			}
 			done := make(chan error, 1)
 			go func() {
-				_, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(session), Action: string(protocol.SessionReopenActionRecreateWorktreeAndReopen)})
+				_, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(session)})
 				done <- err
 			}()
 			var inspection resumeInspection

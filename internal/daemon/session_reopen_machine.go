@@ -52,12 +52,29 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 	verdict.Inspection = branchInspection{Remote: msg.Remote, StaleRegistration: msg.StaleRegistration}
 	var result protocol.ReopenWorktreeResult
 	err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(ctx, func(protection foregroundCleanupProtection) error {
+		if msg.Action == protocol.SessionReopenActionReopen {
+			inspection, err := d.inspectReopenHere(protection.Context(), protocol.ReopenInspectMessage{Target: msg.Target, HasLaunchIntent: true})
+			if err != nil {
+				return err
+			}
+			if inspection.Verdict.DirectoryState == directoryPresent {
+				result = protocol.ReopenWorktreeResult{Cwd: msg.Target.Cwd}
+				return nil
+			}
+			if !inspection.Verdict.Reopenable || inspection.Verdict.DirectoryState != directoryMissing {
+				return fmt.Errorf("the worktree of session %s cannot come back: %s", msg.Target.SessionID, protocol.Deref(inspection.Verdict.Reason))
+			}
+			verdict.RecreatePath, verdict.Inspection.StaleRegistration = inspection.RecreatePath, inspection.StaleRegistration
+		}
+		verdict.Execution.RepositorySubdir = subdirWithin(verdict.RecreatePath, verdict.Execution.Cwd)
 		path, err := d.recreateReopenWorktreeProtected(protection, &verdict, msg.Action)
 		if err != nil {
 			return err
 		}
 		execution := verdict.Execution
-		execution.Cwd = reopenDirectoryInsideWorktree(path, execution)
+		if execution.Cwd, err = reopenDirectoryInsideWorktree(path, execution, msg.Action != protocol.SessionReopenActionReopen); err != nil {
+			return err
+		}
 		directory := checkout.Local(execution.Cwd)
 		if available, reason := d.reopenConversation(execution, verdict.Kind, verdict.Resume, directory); !available {
 			return fmt.Errorf("cannot reopen after restoring the worktree: %s", reason)

@@ -62,6 +62,13 @@ func (c *Client) PruneWorktrees(ctx context.Context, repoDir string) error {
 	return c.NoOutput(ctx, OpWorktree, repoDir, "worktree", "prune")
 }
 
+func (c *Client) ForgetMissingWorktree(ctx context.Context, repoDir, path string) error {
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		return fmt.Errorf("worktree %s is not missing", path)
+	}
+	return c.NoOutput(ctx, OpWorktree, repoDir, "worktree", "remove", ExpandPath(path))
+}
+
 // FinishWorktreeCheckout writes a worktree's index and files from its HEAD, completing a checkout
 // that was cut short.
 func (c *Client) FinishWorktreeCheckout(ctx context.Context, path string) error {

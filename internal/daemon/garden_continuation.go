@@ -694,8 +694,17 @@ func (d *Daemon) continuationWithChecks(seed garden.Seed, machine continuationMa
 	switch continuation.DirectoryState {
 	case directoryPresent, directoryUnchecked:
 	case directoryMissing:
-		continuation.ResumeReason = fmt.Sprintf("the original directory no longer exists%s: %s", machine.onIt(), execution.Cwd)
-		return continuation
+		refusal, err := d.worktreeReturnRefusal(execution, continuation.Resume)
+		if err != nil {
+			continuation.ResumeReason = fmt.Sprintf("whether the worktree%s at %s can come back could not be checked: %v", machine.onIt(), execution.Cwd, err)
+			continuation.ResumeCheckFailed = true
+			continuation.OutpostLost = machine.outpost != "" && !bridgeAnswered(err)
+			return continuation
+		}
+		if refusal != "" {
+			continuation.ResumeReason = fmt.Sprintf("the original directory no longer exists%s: %s; %s", machine.onIt(), execution.Cwd, refusal)
+			return continuation
+		}
 	case directoryUnknown:
 		continuation.ResumeReason = "the original directory was not saved"
 		return continuation

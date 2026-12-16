@@ -15,14 +15,21 @@ type sharedCall[V any] struct {
 }
 
 type sharedCalls[K comparable, V any] struct {
-	mu     sync.Mutex
-	name   string
-	life   *lifetime
-	active map[K]*sharedCall[V]
+	mu       sync.Mutex
+	name     string
+	life     *lifetime
+	detached bool
+	active   map[K]*sharedCall[V]
 }
 
 func newSharedCalls[K comparable, V any](life *lifetime, name string) *sharedCalls[K, V] {
 	return &sharedCalls[K, V]{name: name, life: life, active: make(map[K]*sharedCall[V])}
+}
+
+func newDetachedSharedCalls[K comparable, V any](life *lifetime, name string) *sharedCalls[K, V] {
+	calls := newSharedCalls[K, V](life, name)
+	calls.detached = true
+	return calls
 }
 
 func (s *sharedCalls[K, V]) Do(ctx context.Context, key K, run func(context.Context) (V, error)) (V, error) {
@@ -72,7 +79,7 @@ func (s *sharedCalls[K, V]) leave(key K, call *sharedCall[V]) {
 		return
 	}
 	call.waiters--
-	if call.waiters == 0 {
+	if call.waiters == 0 && !s.detached {
 		delete(s.active, key)
 		call.cancel()
 	}

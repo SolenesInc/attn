@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/victorarias/attn/internal/daemon/internal/checkout"
@@ -28,6 +30,7 @@ type branchInspection struct {
 	AlreadyCheckedOut bool
 	RepoMissing       bool
 	StaleRegistration bool
+	Registered        []string
 }
 
 type sessionReopenVerdict struct {
@@ -176,14 +179,10 @@ func (d *Daemon) decideMissingDirectory(
 	gone := "its directory no longer exists"
 	repo := strings.TrimSpace(verdict.Execution.RepositoryRoot)
 	branch := strings.TrimSpace(verdict.Execution.Branch)
-	target, targetOK := d.savedWorktreeRoot(verdict.Execution)
-
-	if repo == "" || branch == "" || !targetOK {
+	if repo == "" || branch == "" {
 		verdict.Reason = gone + ", and it was not a worktree attn can put back"
 		return nil
 	}
-	verdict.RecreatePath = target
-
 	inspection, err := gitView.BranchAvailability(ctx, repo, branch)
 	if err != nil {
 		return fmt.Errorf("inspect branch %s in %s: %w", branch, repo, err)
@@ -194,6 +193,22 @@ func (d *Daemon) decideMissingDirectory(
 		return nil
 	}
 	verdict.BranchState = inspection.State
+
+	target, targetOK := d.worktreeRootOf(verdict.Execution, inspection.Registered)
+	if !targetOK {
+		verdict.Reason = gone + ", and it was not a worktree attn can put back"
+		return nil
+	}
+	verdict.RecreatePath = target
+	verdict.Execution.RepositorySubdir = subdirWithin(target, verdict.Execution.Cwd)
+	switch at := checkout.Local(target); {
+	case at.Err() != nil:
+		verdict.Reason = fmt.Sprintf("%s, and %s cannot be checked: %v", gone, target, at.Err())
+		return nil
+	case !at.Missing():
+		verdict.Reason = fmt.Sprintf("%s, but %s is still there, so attn will not put the worktree back over it", gone, target)
+		return nil
+	}
 
 	if !conversation {
 		verdict.Reason = conversationReason + ", and " + gone
@@ -206,7 +221,18 @@ func (d *Daemon) decideMissingDirectory(
 
 	switch inspection.State {
 	case branchStateLocal:
-		verdict.Reason = fmt.Sprintf("%s; branch %s is still here, so the worktree can be put back", gone, branch)
+		holds, err := gitView.BranchHoldsDirectory(ctx, repo, branch, verdict.Execution.RepositorySubdir)
+		if err != nil {
+			return fmt.Errorf("inspect branch %s in %s: %w", branch, repo, err)
+		}
+		if holds {
+			verdict.Reopenable = true
+			verdict.Warning = fmt.Sprintf("%s; reopening puts the worktree back from branch %s", gone, branch)
+			verdict.Actions = []protocol.SessionReopenAction{protocol.SessionReopenActionReopen}
+			return nil
+		}
+		verdict.Reason = fmt.Sprintf("%s; branch %s is still here but has no %s, so the worktree can be put back and the session starts at its root",
+			gone, branch, verdict.Execution.RepositorySubdir)
 		verdict.Actions = []protocol.SessionReopenAction{protocol.SessionReopenActionRecreateWorktreeAndReopen}
 	case branchStateRemoteOnly:
 		verdict.Reason = fmt.Sprintf("%s; branch %s is only on %s, so it has to be fetched first",
@@ -216,6 +242,62 @@ func (d *Daemon) decideMissingDirectory(
 		verdict.BranchState, verdict.Reason = d.goneBranchVerdict(verdict, gone, branch)
 	}
 	return nil
+}
+
+func (d *Daemon) worktreeRootOf(execution garden.Execution, registered []string) (string, bool) {
+	if strings.TrimSpace(execution.RepositorySubdir) != "" {
+		return d.savedWorktreeRoot(execution)
+	}
+	place := d.executionPlace(execution)
+	if !place.IsLocal() {
+		return "", false
+	}
+	cwd := place.normalize(execution.Cwd).path
+	repository := place.normalize(execution.RepositoryRoot).path
+	if cwd == "" || repository == "" {
+		return "", false
+	}
+	candidates := slices.Clone(registered)
+	for _, row := range d.store.ListWorktreesByRepo(repository) {
+		if row.Branch == strings.TrimSpace(execution.Branch) {
+			candidates = append(candidates, row.Path)
+		}
+	}
+	candidates = append(candidates, attngit.GenerateWorktreePath(repository, strings.TrimSpace(execution.Branch)))
+	for _, candidate := range candidates {
+		root := place.normalize(candidate).path
+		if root == "" || root == repository {
+			continue
+		}
+		if root == cwd || strings.HasPrefix(cwd, root+string(os.PathSeparator)) {
+			return root, true
+		}
+	}
+	if checkout.Local(filepath.Dir(cwd)).Present() && !insideACheckout(filepath.Dir(cwd)) {
+		return cwd, true
+	}
+	return "", false
+}
+
+func insideACheckout(dir string) bool {
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
+}
+
+func subdirWithin(root, cwd string) string {
+	relative, err := filepath.Rel(root, cwd)
+	if err != nil || relative == "." {
+		return ""
+	}
+	return relative
 }
 
 func (d *Daemon) goneBranchVerdict(verdict *sessionReopenVerdict, gone, branch string) (string, string) {
@@ -374,6 +456,14 @@ func (d *Daemon) performReopenLocked(
 
 	switch action {
 	case protocol.SessionReopenActionReopen:
+		if verdict.DirectoryState != directoryMissing {
+			break
+		}
+		recreated, err := d.returnToWorktree(protection.Context(), worktreeReturn{host: protocol.Deref(verdict.Entry.Host), target: verdict.machineTarget()})
+		if err != nil {
+			return nil, err
+		}
+		created, directory = recreated.Path, recreated.Cwd
 	case protocol.SessionReopenActionRecreateWorktreeAndReopen,
 		protocol.SessionReopenActionFetchRecreateAndReopen:
 		recreated, err := Call[protocol.ReopenWorktreeResult](protection.Context(), d.router(), protocol.ReopenWorktreeMessage{
@@ -407,16 +497,66 @@ func (d *Daemon) performReopenLocked(
 	}, nil
 }
 
-func reopenDirectoryInsideWorktree(worktree string, execution garden.Execution) string {
+type worktreeReturn struct {
+	host   string
+	target protocol.ReopenTarget
+}
+
+func (d *Daemon) executionReturn(execution garden.Execution, conversation string) worktreeReturn {
+	target := protocol.ReopenTarget{
+		SessionID: execution.SessionID, Conversation: conversation, Cwd: execution.Cwd, Agent: execution.Agent,
+		Kind: harness.Terminal, Branch: execution.Branch, Repository: execution.RepositoryRoot, RepositorySubdir: execution.RepositorySubdir,
+	}
+	if entry := d.store.SessionLedgerEntry(execution.SessionID); entry != nil {
+		target.Kind = entry.Kind
+	}
+	return worktreeReturn{host: d.executionPlace(execution).Outpost(), target: target}
+}
+
+func (d *Daemon) worktreeReturnRefusal(execution garden.Execution, conversation string) (string, error) {
+	back := d.executionReturn(execution, conversation)
+	inspection, err := Call[protocol.ReopenInspection](context.Background(), d.router(), protocol.ReopenInspectMessage{
+		Cmd: protocol.CmdReopenInspect, Host: back.host, Target: back.target, HasLaunchIntent: true,
+	})
+	switch {
+	case err != nil:
+		return "", err
+	case !inspection.Verdict.Reopenable || !slices.Contains(inspection.Verdict.Actions, protocol.SessionReopenActionReopen):
+		return protocol.Deref(inspection.Verdict.Reason), nil
+	}
+	return "", nil
+}
+
+func (d *Daemon) returnToWorktree(ctx context.Context, back worktreeReturn) (protocol.ReopenWorktreeResult, error) {
+	return d.worktreeReturns().Do(ctx, back.target.SessionID, func(ctx context.Context) (protocol.ReopenWorktreeResult, error) {
+		return Call[protocol.ReopenWorktreeResult](ctx, d.router(), protocol.ReopenWorktreeMessage{
+			Cmd: protocol.CmdReopenWorktree, Host: back.host, Target: back.target, Action: protocol.SessionReopenActionReopen,
+		})
+	})
+}
+
+func (d *Daemon) worktreeReturns() *sharedCalls[protocol.SessionID, protocol.ReopenWorktreeResult] {
+	d.reopenGitMu.Lock()
+	defer d.reopenGitMu.Unlock()
+	if d.returningWorktrees == nil {
+		d.returningWorktrees = newDetachedSharedCalls[protocol.SessionID, protocol.ReopenWorktreeResult](&d.life, "worktreeReturn")
+	}
+	return d.returningWorktrees
+}
+
+func reopenDirectoryInsideWorktree(worktree string, execution garden.Execution, rootAllowed bool) (string, error) {
 	subdir := strings.TrimSpace(execution.RepositorySubdir)
 	if subdir == "" || subdir == "." {
-		return worktree
+		return worktree, nil
 	}
 	candidate := localMachine().canonicalize(worktree + string(os.PathSeparator) + subdir).path
 	if checkout.Local(candidate).Present() {
-		return candidate
+		return candidate, nil
 	}
-	return worktree
+	if rootAllowed {
+		return worktree, nil
+	}
+	return "", fmt.Errorf("the worktree is back at %s, but it has no %s to start in", worktree, subdir)
 }
 
 func (d *Daemon) recreateReopenWorktreeProtected(
@@ -474,7 +614,7 @@ func (d *Daemon) reopenWorktreeProviderPlan(
 		path:       verdict.RecreatePath,
 	}
 	switch action {
-	case protocol.SessionReopenActionRecreateWorktreeAndReopen:
+	case protocol.SessionReopenActionReopen, protocol.SessionReopenActionRecreateWorktreeAndReopen:
 		plan.startingFrom = plan.branch
 	case protocol.SessionReopenActionFetchRecreateAndReopen:
 		if verdict.Inspection.Remote == "" {
@@ -495,12 +635,21 @@ func mutateReopenWorktreeAdmitted(
 	staleRegistration bool,
 ) (string, error) {
 	if staleRegistration {
-		if err := client.PruneWorktrees(ctx, plan.repository); err != nil {
-			return "", fmt.Errorf("clear the stale worktree registration in %s: %w", plan.repository, err)
+		registered, err := client.ObserveWorktrees(ctx, plan.repository)
+		if err != nil {
+			return "", fmt.Errorf("read worktrees of %s: %w", plan.repository, err)
+		}
+		for _, stale := range registered {
+			if !stale.Prunable || (strings.TrimSpace(stale.Branch) != plan.branch && stale.Path != plan.path) {
+				continue
+			}
+			if err := client.ForgetMissingWorktree(ctx, plan.repository, stale.Path); err != nil {
+				return "", fmt.Errorf("clear the stale registration of worktree %s: %w", stale.Path, err)
+			}
 		}
 	}
 	switch action {
-	case protocol.SessionReopenActionRecreateWorktreeAndReopen:
+	case protocol.SessionReopenActionReopen, protocol.SessionReopenActionRecreateWorktreeAndReopen:
 		return plan.branch, client.CreateWorktreeFromBranch(ctx, plan.repository, plan.startingFrom, plan.path)
 	case protocol.SessionReopenActionFetchRecreateAndReopen:
 		return client.CreateWorktreeFromRemoteBranch(ctx, plan.repository, plan.startingFrom, plan.path)
