@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -11,7 +12,7 @@ use attn_client::TileKey;
 use attn_protocol::{ViewAnswer, ViewCommandCall, ViewDocument, ViewPart, ViewScriptReportMessage};
 use attn_tile::{Ask, Asked, Data, Given};
 use attn_ui::blocks::Block;
-use rune::{El, Key, KeyEvent, Tx};
+use rune::{ClipboardImage, El, Key, KeyEvent, Tx};
 use serde_json::Value;
 
 use super::commands::Phase;
@@ -179,6 +180,122 @@ pub(crate) fn type_text(state: &mut State, text: &str, paste: bool, tx: &mut Tx)
     };
     let keys = state.views.scripts.keys(&place);
     keys.iter().any(|keys| keys.text(state, text, paste, tx))
+}
+
+/// The largest pasted image a script hears, as PNG bytes.
+const PASTE_LIMIT: usize = 20 * 1024 * 1024;
+
+/// How long a pasted image stays in its view's folder of pastes.
+const PASTE_KEPT: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// An image pasted into the scripted tile that holds the keyboard while the keyboard is inside
+/// it: written as a PNG to its view's own folder of pastes, for the first of its `ui.keys` with
+/// `onPaste` to hear its path and size, or why it has none. Whether one heard it.
+pub(crate) fn paste_image(state: &mut State, image: &ClipboardImage, tx: &mut Tx) -> bool {
+    let Some((tile, content)) = super::keys::held(state) else {
+        return false;
+    };
+    if !tx.focus_within(&key(&tile)) {
+        return false;
+    }
+    let place = TileKey {
+        desktop: content.message.desktop_id.clone(),
+        tile,
+    };
+    let host = content.message.host.clone().filter(|h| !h.is_empty());
+    let document = content.message.path.clone();
+    let keys = state.views.scripts.keys(&place);
+    let Some(keys) = keys.iter().find(|keys| keys.hear_paste()) else {
+        return false;
+    };
+    let (width, height) = image.size();
+    let mut pasted = vec![
+        ("kind", Data::from("image")),
+        ("width", Data::Integer(width.into())),
+        ("height", Data::Integer(height.into())),
+    ];
+    match written_paste(host.as_deref(), &document, image.png()) {
+        Ok(path) => pasted.push(("path", Data::from(path.to_string_lossy().into_owned()))),
+        Err(why) => pasted.push(("error", Data::from(why))),
+    }
+    keys.paste(state, pasted, tx)
+}
+
+/// Writes `png` to the folder of pastes of the view at `document`, after taking out the pastes
+/// older than a day. Where it is, or why it is not.
+fn written_paste(host: Option<&str>, document: &str, png: &[u8]) -> Result<PathBuf, String> {
+    if let Some(host) = host {
+        return Err(format!(
+            "the image stays on this machine, and the view is on {host}"
+        ));
+    }
+    if png.len() > PASTE_LIMIT {
+        return Err(format!(
+            "the image is {} MB, over the {} MB a view takes",
+            png.len().div_ceil(1024 * 1024),
+            PASTE_LIMIT / (1024 * 1024)
+        ));
+    }
+    let folder = pastes_folder(document);
+    let failed = |e: std::io::Error| format!("the image could not be written: {e}");
+    private_folder(&folder).map_err(failed)?;
+    forget_old_pastes(&folder);
+    let file = folder.join(format!("{}.png", uuid::Uuid::new_v4()));
+    private_file(&file, png).map_err(failed)?;
+    Ok(file)
+}
+
+/// The folder that keeps the images pasted into the view at `document`.
+fn pastes_folder(document: &str) -> PathBuf {
+    let mut hasher = std::hash::DefaultHasher::new();
+    document.hash(&mut hasher);
+    std::env::temp_dir()
+        .join("attn-view-pastes")
+        .join(format!("{:016x}", hasher.finish()))
+}
+
+fn forget_old_pastes(folder: &Path) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let old = (entry.metadata().and_then(|m| m.modified()))
+            .is_ok_and(|at| at.elapsed().is_ok_and(|age| age > PASTE_KEPT));
+        if old {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+#[cfg(unix)]
+fn private_folder(folder: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(folder)
+}
+
+#[cfg(not(unix))]
+fn private_folder(folder: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(folder)
+}
+
+#[cfg(unix)]
+fn private_file(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(file)?
+        .write_all(bytes)
+}
+
+#[cfg(not(unix))]
+fn private_file(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::write(file, bytes)
 }
 
 /// The content of the scripted tile at `place`.

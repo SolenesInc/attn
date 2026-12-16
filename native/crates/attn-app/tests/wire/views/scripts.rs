@@ -80,6 +80,29 @@ return {
 }
 "#;
 
+/// A reply box that takes pasted screenshots: says each image it hears, or why it has none, and
+/// hands the image's file to the view's sync.
+const SNAP: &str = r#"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+local said = "no image"
+local function onPaste(e)
+	if e.error then
+		said = `no {e.kind}: {e.error}`
+		return
+	end
+	said = `{e.kind} {e.width}x{e.height}`
+	tile.run("sync", e.path)
+end
+return {
+	render = function()
+		return ui.keys({ keys = {}, onText = function() end, onPaste = onPaste }, {
+			ui.text(said),
+		})
+	end,
+}
+"#;
+
 const PLAIN: &str = r#"
 local ui = require("@rune/ui")
 return {
@@ -1004,4 +1027,66 @@ fn text_stays_out_of_the_tile_after_escape() {
 
 fn input_method_on(world: &World) -> bool {
     world.runtime().ime_area.is_some()
+}
+
+/// A 3×2 picture, as a screenshot puts one on the clipboard.
+fn screenshot() -> rune::ClipboardImage {
+    let rgba: Vec<u8> = (0..24).map(|i| i * 10).collect();
+    rune::ClipboardImage::from_rgba(3, 2, &rgba).unwrap()
+}
+
+fn paste_screenshot(world: &mut World) {
+    world
+        .clipboard
+        .set_content(rune::ClipboardContent::new("").with_image(screenshot()));
+    world.gesture(|app| app.press("mod+v"));
+    world.settle();
+}
+
+#[test]
+fn a_pasted_screenshot_reaches_the_script_as_a_png_file_its_command_can_read() {
+    let mut world = start();
+    show(&mut world, scripted(SNAP, two_cards()));
+    paste_screenshot(&mut world);
+    assert!(says(&world, "image 3x2"), "{:#?}", shown(&world));
+
+    let runs = world.daemon.sent_of("view_run");
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert_eq!(runs[0]["command"], json!("sync"));
+    let path = std::path::PathBuf::from(runs[0]["text"].as_str().unwrap());
+    let written = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(written, screenshot().png(), "{}", path.display());
+    assert_eq!(path.extension().unwrap(), "png");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = std::fs::metadata(path.parent().unwrap()).unwrap();
+        assert_eq!(folder.permissions().mode() & 0o777, 0o700);
+    }
+}
+
+#[test]
+fn a_screenshot_stays_out_of_the_tile_after_escape_and_out_of_a_view_on_another_machine() {
+    let mut world = start();
+    show(&mut world, scripted(SNAP, two_cards()));
+    press(&mut world, Key::Escape);
+    paste_screenshot(&mut world);
+    assert!(says(&world, "no image"), "{:#?}", shown(&world));
+
+    let mut away = content(Some(scripted(SNAP, two_cards())), None);
+    away.host = Some("studio".into());
+    world.daemon.emit(away);
+    world.settle();
+    press(&mut world, Key::Enter);
+    paste_screenshot(&mut world);
+    assert!(
+        says(
+            &world,
+            "no image: the image stays on this machine, and the view is on studio"
+        ),
+        "{:#?}",
+        shown(&world)
+    );
+    assert!(world.daemon.sent_of("view_run").is_empty());
 }

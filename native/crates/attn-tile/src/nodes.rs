@@ -97,13 +97,14 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors) -> Vec<HostNode> {
     ]
 }
 
-/// A script's `ui.keys`: the keys it binds and the function it runs on them, and the function
-/// that hears the text typed into it.
+/// A script's `ui.keys`: the keys it binds and the function it runs on them, the function
+/// that hears the text typed into it, and the one that hears a pasted image.
 #[derive(Clone)]
 pub struct TileKeys {
     bound: Rc<Vec<String>>,
     press: Option<Press>,
     text: Option<Press>,
+    paste: Option<Press>,
 }
 
 fn typed(k: &KeyEvent) -> Option<&str> {
@@ -165,6 +166,25 @@ impl TileKeys {
         );
         true
     }
+
+    /// Whether these keys hear a pasted image, through `onPaste`.
+    pub fn hear_paste(&self) -> bool {
+        self.paste.is_some()
+    }
+
+    /// Runs `onPaste` with the event `pasted`. Whether these keys hear a pasted image.
+    pub fn paste<S: 'static>(
+        &self,
+        s: &mut S,
+        pasted: Vec<(&'static str, Data)>,
+        tx: &mut Tx,
+    ) -> bool {
+        let Some(p) = &self.paste else {
+            return false;
+        };
+        p.run(s, tx, pasted);
+        true
+    }
 }
 
 fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
@@ -183,6 +203,7 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
             bound: Rc::new(bound),
             press: args.press_later("onKey"),
             text: args.press_later("onText"),
+            paste: args.press_later("onPaste"),
         };
         doors.borrow_mut().keys.push(keys.clone());
         let autofocus = args.flag("autofocus");
@@ -208,7 +229,7 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
             .on_focus_lost(move |_: &mut S, _: &mut Tx| lost.borrow_mut().held.clear());
         Ok(if autofocus { el.autofocus() } else { el })
     })
-    .props(|n| matches!(n, "keys" | "onKey" | "onText" | "autofocus"))
+    .props(|n| matches!(n, "keys" | "onKey" | "onText" | "onPaste" | "autofocus"))
 }
 
 fn drag<S: 'static>() -> HostNode {

@@ -537,6 +537,12 @@ pub(crate) fn on_paste(state: &mut State, content: &ClipboardContent, tx: &mut T
     {
         return;
     }
+    if content.text().is_empty()
+        && let Some(image) = content.image()
+        && crate::view::paste_into_script(state, image, tx)
+    {
+        return;
+    }
     let Some(id) = keyboard_terminal(state, tx) else {
         return;
     };
