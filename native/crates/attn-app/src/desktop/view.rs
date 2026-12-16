@@ -2340,7 +2340,7 @@ fn terminal_slot(
                                 Ok(Some(InApp::Page(url))) => crate::browser::open_beside(
                                     state,
                                     tile.desktop.clone(),
-                                    tile.pane.clone(),
+                                    Some(tile.pane.clone()),
                                     url,
                                     tx,
                                 ),

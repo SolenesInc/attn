@@ -1204,12 +1204,25 @@ fn navigate_to(state: &mut State, page: &TileKey, url: &str, tx: &mut Tx) {
     show_address(state, page, url);
 }
 
+/// Opens `url` in the current desktop's browser tile and shows it: the tile it has, or a new one
+/// to the right of the active tile. Whether this app shows pages and has a desktop to show it on.
+pub(crate) fn open_on_current_desktop(state: &mut State, url: String, tx: &mut Tx) -> bool {
+    if !hosts_pages() {
+        return false;
+    }
+    let Some(desktop) = state.facts.current_desktop().map(|d| d.id.clone()) else {
+        return false;
+    };
+    open_beside(state, desktop, None, url, tx);
+    true
+}
+
 /// Opens `url` in `desktop`'s browser tile and shows it: the tile it has, or a new one to the
-/// right of `leaf`.
+/// right of `leaf`, else of the active tile.
 pub(crate) fn open_beside(
     state: &mut State,
     desktop: String,
-    leaf: String,
+    leaf: Option<String>,
     url: String,
     tx: &mut Tx,
 ) {
@@ -1233,7 +1246,7 @@ pub(crate) fn open_beside(
                 tile_id: TILE_ID.into(),
                 tile_kind: KIND.into(),
                 tile_params: Some(url),
-                anchor_id: Some(leaf),
+                anchor_id: leaf,
                 edge: "right".into(),
                 ..DesktopDockTileMessage::new()
             },

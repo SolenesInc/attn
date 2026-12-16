@@ -9,8 +9,8 @@ use attn_app::{Action, Binding, Keymap, Zoom};
 use attn_client::TileKey;
 use attn_protocol::{
     AskReference, AsksUpdatedMessage, BrowserControlRequestMessage, Desktop, DesktopPane,
-    InitialStateMessage, Profile, ProfileArrangementChangedMessage, Session,
-    TileDocumentReadResultMessage,
+    DesktopTileContentMessage, InitialStateMessage, Profile, ProfileArrangementChangedMessage,
+    Session, TileDocumentReadResultMessage,
 };
 use attn_testkit::tree::{pane, row, tile};
 use attn_testkit::{Daemon, Target, World, key_event, message};
@@ -1712,6 +1712,78 @@ fn a_shifted_web_link_click_docks_a_browser_tile_beside_the_terminal_and_any_oth
         assert_eq!(world.daemon.sent_of("desktop_dock_tile").len(), 1);
         rest(&mut world);
     }
+}
+
+#[test]
+fn a_command_shift_click_on_a_markdown_web_link_opens_it_in_the_desktops_browser_tile() {
+    const URL: &str = "https://example.test/docs";
+    let mut document = tile("m", "markdown");
+    document["tile_params"] = json!({ "path": "/work/a/plan.md" }).to_string().into();
+    let daemon = daemon(row(vec![pane("a"), document.clone()]));
+    docks(&daemon);
+    let (mut world, _engine) = start_on(daemon);
+    world.daemon.emit(DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: "/work/a/plan.md".into(),
+        content: format!("Read [the docs]({URL})."),
+        ..DesktopTileContentMessage::new()
+    });
+    world.settle();
+    let held = |shift: bool| Mods {
+        cmd: true,
+        logo: crate::wire::mac(),
+        ctrl: !crate::wire::mac(),
+        shift,
+        ..Mods::default()
+    };
+    let click = |world: &mut World, mods: Option<Mods>| {
+        if let Some(mods) = mods {
+            world.gesture(|app| app.hold(mods));
+        }
+        world.gesture(|app| app.click(Target::key(URL)));
+        world.gesture(|app| app.hold(Mods::default()));
+        world.settle();
+    };
+
+    click(&mut world, None);
+    assert_eq!(world.opened_links(), [URL]);
+    click(&mut world, Some(held(false)));
+    assert_eq!(world.opened_links(), [URL]);
+    assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
+
+    click(&mut world, Some(held(true)));
+    assert!(world.opened_links().is_empty());
+    let docked = world.daemon.sent_of("desktop_dock_tile");
+    assert_eq!(docked.len(), 1);
+    assert_eq!(docked[0]["desktop_id"], DESKTOP);
+    assert_eq!(docked[0]["tile_id"], TILE);
+    assert_eq!(docked[0]["tile_kind"], "browser");
+    assert_eq!(docked[0]["tile_params"], URL);
+    assert!(docked[0].get("anchor_id").is_none_or(Value::is_null));
+    assert_eq!(docked[0]["edge"], "right");
+
+    lay_out(
+        &mut world,
+        row(vec![pane("a"), document, browser_at(START)]),
+        2,
+    );
+    world.gesture(|app| app.right_click(Target::key(URL)));
+    assert_eq!(
+        super::markdown::link_menu(&world),
+        [
+            ("Open link".to_owned(), true),
+            ("Open in default browser".to_owned(), true),
+            ("Open in browser tile".to_owned(), true),
+            ("Copy link".to_owned(), true),
+        ]
+    );
+    super::terminal_blocks::pick(&mut world, "open-tile");
+    assert!(world.opened_links().is_empty());
+    assert_eq!(stored(&world), [URL]);
+    assert_eq!(world.daemon.sent_of("desktop_dock_tile").len(), 1);
+    rest(&mut world);
 }
 
 fn focused(world: &World) -> Option<String> {

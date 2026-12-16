@@ -1580,11 +1580,8 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
                 scroll_to_heading(state, key, &anchor, tx);
             }
             Some(crate::markdown::links::Target::External(url)) => {
-                if let Err(why) = tx.open_url(&url) {
-                    state
-                        .window
-                        .notify(format!("Could not open {url}: {why}"), tx);
-                }
+                let in_tile = crate::markdown::links::wants_browser_tile(tx);
+                crate::markdown::links::open_external(state, &url, in_tile, tx)
             }
             Some(crate::markdown::links::Target::Artifact { id, state: at }) => {
                 crate::asks::artifacts::open(state, id, at, true, tx)
@@ -1627,6 +1624,12 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
             scroll_to_heading(state, key, &anchor, tx);
         }
         links::NoteLink::Note { .. } => {}
+        links::NoteLink::External(url)
+            if crate::markdown::links::is_web(&url)
+                && crate::markdown::links::wants_browser_tile(tx) =>
+        {
+            crate::markdown::links::open_external(state, &url, true, tx)
+        }
         links::NoteLink::External(url) if !url.is_empty() => {
             let machines = crate::machine::Machines::of(&state.facts);
             match crate::markdown::links::file_url(&url)

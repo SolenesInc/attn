@@ -235,7 +235,7 @@ fn a_documents_links_open_what_is_safe_to_open_and_leave_the_rest_as_text() {
 /// The open context menu's link items, as `(title, enabled)`.
 pub(crate) fn link_menu(world: &World) -> Vec<(String, bool)> {
     let menu = world.runtime().popup_menu().expect("a menu is open");
-    ["open", "open-default", "copy"]
+    ["open", "open-default", "open-tile", "copy"]
         .into_iter()
         .filter_map(|id| menu.find(id))
         .map(|item| (item.title().to_owned(), item.is_enabled()))

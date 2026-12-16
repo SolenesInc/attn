@@ -74,7 +74,10 @@ and Cmd+T (Ctrl+Shift+T on Linux) starts with a shell picked. Cmd+D (Ctrl+Shift+
 on Linux) opens a shell beside the tile you're looking at, and Cmd+Shift+D
 (Ctrl+Alt+D on Linux) opens one below it. On macOS, Cmd+Shift+B puts you in the
 address field of the desktop's browser tile, opening one beside the active tile
-when the desktop has none. A desktop has one browser tile.
+when the desktop has none. A desktop has one browser tile. Cmd+Shift-click a
+web link in a markdown file, a seed, the Notebook or an ask to open it in that
+tile, or right-click the link and choose **Open in browser tile**. Other clicks
+open links as before.
 
 Drag a tile by its header to rearrange it on the desktop. Drag it over a
 desktop in the sidebar to switch to that desktop and drop it there. To stack a

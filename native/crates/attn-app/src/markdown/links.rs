@@ -290,24 +290,53 @@ fn is_seed_id(text: &str) -> bool {
     })
 }
 
+/// Where a followed web link opens.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Browser {
+    /// The Asks panel's page while it shows pages, else the default browser.
+    Usual,
+    Default,
+    /// The current desktop's browser tile.
+    Tile,
+}
+
+/// Whether the keys held send a pressed web link to the current desktop's browser tile.
+pub(crate) fn wants_browser_tile(tx: &Tx) -> bool {
+    let mods = tx.mods();
+    mods.cmd && mods.shift
+}
+
+/// Opens the web or mail link `url` in its handler, or in the current desktop's browser tile
+/// when `in_tile` and the app shows web pages there.
+pub(crate) fn open_external(state: &mut State, url: &str, in_tile: bool, tx: &mut Tx) {
+    if in_tile && is_web(url) && crate::browser::open_on_current_desktop(state, url.to_owned(), tx)
+    {
+        return;
+    }
+    if let Err(why) = tx.open_url(url) {
+        state
+            .window
+            .notify(format!("Could not open {url}: {why}"), tx);
+    }
+}
+
 /// Follows the link `href` in `document`.
 pub(crate) fn follow(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
-    follow_as(state, document, href, false, tx);
+    follow_as(state, document, href, Browser::Usual, tx);
 }
 
 /// Follows the link `href` pressed in `document`: holding Command opens a web link in the default
-/// browser rather than the Asks panel's page.
+/// browser rather than the Asks panel's page, and Command and Shift in the desktop's browser tile.
 pub(crate) fn follow_pressed(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
-    follow_as(state, document, href, tx.mods().cmd, tx);
+    let browser = match (wants_browser_tile(tx), tx.mods().cmd) {
+        (true, _) => Browser::Tile,
+        (false, true) => Browser::Default,
+        (false, false) => Browser::Usual,
+    };
+    follow_as(state, document, href, browser, tx);
 }
 
-fn follow_as(
-    state: &mut State,
-    document: &Document,
-    href: &str,
-    default_browser: bool,
-    tx: &mut Tx,
-) {
+fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browser, tx: &mut Tx) {
     if let Some(target) = super::ids::subject(href) {
         match (target, document.opens_seed) {
             (Subject::Seed(seed), Some(open)) => open(state, &seed, tx),
@@ -384,19 +413,17 @@ fn follow_as(
             tx.scroll_key_to(format!("{}/{id}", document.view), 0.0);
         }
         (Some(Target::Artifact { id, state: at }), _) => {
-            crate::asks::artifacts::open(state, id, at, default_browser, tx)
+            crate::asks::artifacts::open(state, id, at, browser == Browser::Default, tx)
         }
         (Some(Target::External(url)), _)
-            if is_web(&url) && !default_browser && crate::asks::panel::shows_web(state) =>
+            if is_web(&url)
+                && browser == Browser::Usual
+                && crate::asks::panel::shows_web(state) =>
         {
             crate::asks::panel::open(state, crate::asks::panel::Reference::Web(url), tx)
         }
         (Some(Target::External(url)), _) => {
-            if let Err(why) = tx.open_url(&url) {
-                state
-                    .window
-                    .notify(format!("Could not open {url}: {why}"), tx);
-            }
+            open_external(state, &url, browser == Browser::Tile, tx)
         }
         (Some(Target::Local(path)), away)
             if is_markdown(&path)
@@ -420,7 +447,8 @@ fn follow_as(
 pub(crate) type Follow = fn(&mut State, &Document, &str, &mut Tx);
 
 /// Opens the context menu of the link `href` in `document` at `at`: open it as a click does
-/// with `follow`, open a web link in the default browser, or copy where it goes.
+/// with `follow`, open a web link in the default browser or the desktop's browser tile, or copy
+/// where it goes.
 pub(crate) fn menu(document: &Document, href: &str, at: PointerPress, follow: Follow, tx: &mut Tx) {
     let web = match resolve(&document.path, href) {
         Some(Target::External(url)) if is_web(&url) => Some(Target::External(url)),
@@ -431,6 +459,9 @@ pub(crate) fn menu(document: &Document, href: &str, at: PointerPress, follow: Fo
         .item(PopupItem::new("open", "Open link").enabled(document.verdict(href).follows));
     if web.is_some() {
         popup = popup.item(PopupItem::new("open-default", "Open in default browser"));
+    }
+    if matches!(web, Some(Target::External(_))) && crate::browser::hosts_pages() {
+        popup = popup.item(PopupItem::new("open-tile", "Open in browser tile"));
     }
     let popup = popup.item(PopupItem::new("copy", "Copy link"));
     let (document, href) = (document.clone(), href.to_owned());
@@ -443,12 +474,9 @@ pub(crate) fn menu(document: &Document, href: &str, at: PointerPress, follow: Fo
                 crate::asks::artifacts::open_in_browser(state, id, at.as_deref(), tx)
             }
             (Some("open-default"), Some(Target::External(url))) => {
-                if let Err(why) = tx.open_url(url) {
-                    state
-                        .window
-                        .notify(format!("Could not open {url}: {why}"), tx);
-                }
+                open_external(state, url, false, tx)
             }
+            (Some("open-tile"), Some(Target::External(url))) => open_external(state, url, true, tx),
             (Some("copy"), _) => copy(state, &document, &href, tx),
             _ => {}
         },
