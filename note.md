@@ -1,0 +1,1 @@
+Deleting a worktree with its unfinished changes saved now keeps them restorable in two cases where attn lost track of them: a branch switched inside the worktree since attn last listed it, and a second delete arriving while the first was still saving. Deletes of one worktree run one at a time, and a worktree that switches branch during its save is kept.
