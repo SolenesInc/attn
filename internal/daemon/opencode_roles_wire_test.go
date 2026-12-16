@@ -126,6 +126,26 @@ func TestAnOpenCodeAutomationSaysItRunsWithNoApprovalPromptsAndItsConversationAl
 	}
 }
 
+func TestACrewMemberMovedFromAutoApprovedClaudeToOpenCodeStillAsks(t *testing.T) {
+	w := newCrewWorld(t, fakeagent.Claude, fakeagent.OpenCode)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+	setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
+	day := startCrew(t, cli, "keel", "")
+	w.Launched(string(day.SessionID))
+	switchCrewHarness(t, cli, "keel", "opencode")
+
+	handed := crewHandoff(t, cli, string(day.SessionID), "Carry on in OpenCode.", false)
+	successor := protocol.Deref(handed.SessionID)
+	if handed.SuccessorError != nil || successor == "" {
+		t.Fatalf("the handoff = %+v, want an OpenCode successor", handed)
+	}
+	app.AwaitTerminalScreen(app.Terminal(string(successor)), "opencode session ses_attn")
+	if got := string(openCodeRootOf(t, w, string(successor)).Permissions); got == allowEverything {
+		t.Errorf("the successor's conversation has the rules %s, want it to ask", got)
+	}
+}
+
 func TestAnOpenCodeCrewMemberStartsWithItsOperatingModel(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.OpenCode)
 	app, cli := w.App(), w.Client()

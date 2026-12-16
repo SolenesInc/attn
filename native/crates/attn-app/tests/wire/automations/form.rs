@@ -361,6 +361,27 @@ fn the_queue_switch_sends_join_queue_reads_the_stored_value_and_an_edit_elsewher
 }
 
 #[test]
+fn choosing_a_harness_with_no_reviewer_says_it_runs_the_automation_with_no_approval_prompts() {
+    let says = |world: &World| {
+        world
+            .screen()
+            .descendants(Target::key(FORM))
+            .iter()
+            .filter_map(|node| node.name.as_deref())
+            .any(|text| text.contains("OpenCode runs this automation with no approval prompts"))
+    };
+    let mut world = open_new_with(|daemon| {
+        let mut listed = harnesses();
+        listed.push(harness_catalogs::harness("opencode", "OpenCode"));
+        daemon.set_harnesses(listed);
+    });
+    choose_harness(&mut world, "Codex");
+    assert!(!says(&world));
+    choose_harness(&mut world, "OpenCode");
+    assert!(says(&world));
+}
+
+#[test]
 fn a_new_manual_automation_applies_the_spec_it_built_and_the_list_shows_again() {
     let mut world = open_new();
     fill_manual(&mut world);

@@ -69,6 +69,13 @@ unless the harness must ship built-in. For a built-in adapter:
      reaching several providers: state `Options.ModelEfforts`. Attn then adds
      no effort to a launch that names no model, and adds its default `medium`
      only for a model whose catalog lists it.
+   - Has no approval reviewer but can run every tool call unprompted: state
+     `Options.AutoApproveUnreviewed` without `Options.AutoApprove`. Automations
+     then run on it, and the adapter allows every call only for a launch whose
+     `Unattended` is set; `auto_approve_enabled` never reaches its sessions,
+     and an automation's summary carries an `approval_notice` saying it runs
+     with no approval prompts. The catalog reports such a harness with
+     `auto_approve` and `auto_approve_unreviewed` both true.
 
    Marks more than one harness draws live in
    `internal/harness/internal/marks`.

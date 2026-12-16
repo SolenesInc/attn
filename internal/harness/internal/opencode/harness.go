@@ -192,7 +192,7 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 		if err != nil {
 			return "", err
 		}
-		if err := matchApprovals(ctx, at, info, req.Options); err != nil {
+		if err := matchApprovals(ctx, at, info, unprompted(req)); err != nil {
 			return "", fmt.Errorf("set the OpenCode conversation's approvals: %w", err)
 		}
 		return info.ID, nil
@@ -202,7 +202,7 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 		return "", err
 	}
 	id, dir := rootID(req), filepath.Clean(req.Dir)
-	created, err := at.createSession(ctx, createSession{ID: id, Location: location{Directory: dir}, Model: model, Metadata: map[string]string{"attn": string(req.Session)}, Permissions: approvals(req.Options)})
+	created, err := at.createSession(ctx, createSession{ID: id, Location: location{Directory: dir}, Model: model, Metadata: map[string]string{"attn": string(req.Session)}, Permissions: approvals(unprompted(req))})
 	if err != nil {
 		return "", fmt.Errorf("create the OpenCode conversation: %w", err)
 	}
@@ -224,18 +224,18 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 	return id, nil
 }
 
-func approvals(o harness.LaunchOptions) []rule {
-	if unprompted(o) {
+func approvals(unprompted bool) []rule {
+	if unprompted {
 		return everything("allow")
 	}
 	return []rule{}
 }
 
-func unprompted(o harness.LaunchOptions) bool { return o.Yolo || o.AutoApprove }
+func unprompted(req harness.LaunchRequest) bool { return req.Options.Yolo || !req.Unattended.IsZero() }
 
-func matchApprovals(ctx context.Context, at endpoint, conversation sessionInfo, o harness.LaunchOptions) error {
-	if slices.Equal(conversation.Permissions, everything("allow")) != unprompted(o) {
-		if err := at.setPermissions(ctx, conversation.ID, approvals(o)); err != nil {
+func matchApprovals(ctx context.Context, at endpoint, conversation sessionInfo, unprompted bool) error {
+	if slices.Equal(conversation.Permissions, everything("allow")) != unprompted {
+		if err := at.setPermissions(ctx, conversation.ID, approvals(unprompted)); err != nil {
 			return err
 		}
 	}
@@ -244,7 +244,7 @@ func matchApprovals(ctx context.Context, at endpoint, conversation sessionInfo, 
 		return err
 	}
 	for _, child := range children {
-		if err := matchApprovals(ctx, at, child, o); err != nil {
+		if err := matchApprovals(ctx, at, child, unprompted); err != nil {
 			return err
 		}
 	}

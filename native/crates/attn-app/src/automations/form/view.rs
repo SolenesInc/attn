@@ -447,9 +447,22 @@ fn launch(state: &State, f: &Form, t: &Tokens) -> Vec<Block> {
         on_change: super::choose_desktop,
     };
     let (choice, unread) = crate::launch_desktop::trigger(state, t, &desktop);
-    let mut hint =
+    let unreviewed = state
+        .facts
+        .harnesses
+        .iter()
+        .find(|h| h.id == f.agent)
+        .and_then(crate::harness::catalog::new_session_adapter)
+        .is_some_and(|a| a.options.auto_approve_unreviewed);
+    let mut hint = if unreviewed {
+        let name = crate::harness::catalog::name(&state.facts.harnesses, &f.agent);
+        format!(
+            "{name} runs this automation with no approval prompts: {name} has no reviewer, so every tool call runs without one."
+        )
+    } else {
         "Automation sessions always run unattended with the agent's automatic approval mode."
-            .to_owned();
+            .to_owned()
+    };
     if overridden(state, f) {
         hint.push_str(" Use model and effort IDs accepted by the executable override.");
     }

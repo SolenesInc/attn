@@ -419,10 +419,9 @@ func OwnProgram(dataDir string, id ID, kind Kind, exe Executable) string {
 
 // Options are the launch options a harness takes.
 type Options struct {
-	Resume      bool
-	Yolo        bool
-	AutoApprove bool
-	// AutoApproveUnreviewed: automatic approval runs every tool call with no reviewer; without AutoApprove only automations take it.
+	Resume                bool
+	Yolo                  bool
+	AutoApprove           bool
 	AutoApproveUnreviewed bool
 	AutomationExecutable  bool
 	InitialPrompt         bool
