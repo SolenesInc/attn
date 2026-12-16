@@ -40,7 +40,7 @@ pub(super) fn start(
         ("use-mock-keychain".to_owned(), None),
         (
             "disable-features".to_owned(),
-            Some("MediaRouter".to_owned()),
+            Some("MediaRouter,AsyncDns".to_owned()),
         ),
     ];
     if !extensions.is_empty() {
