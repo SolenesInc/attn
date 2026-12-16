@@ -1735,7 +1735,7 @@ fn notebook_text(notebook: &OutpostNotebook) -> String {
     )
 }
 
-fn bytes_text(bytes: i64) -> String {
+pub(crate) fn bytes_text(bytes: i64) -> String {
     const KB: i64 = 1024;
     let (unit, divisor) = match bytes {
         b if b >= KB * KB * KB => ("GB", KB * KB * KB),

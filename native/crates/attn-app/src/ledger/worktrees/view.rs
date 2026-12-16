@@ -1,4 +1,6 @@
-use attn_protocol::{Worktree, WorktreeSweepEntry};
+use attn_protocol::{
+    SavedWorktree, Worktree, WorktreeSavedLoss, WorktreeSweepEntry, WorktreeUnsavedPreview,
+};
 use attn_ui::Tokens;
 use attn_ui::blocks::inspector::{aside, lines, value};
 use attn_ui::blocks::{Block, Facts, Inline, Inspector, List};
@@ -14,8 +16,12 @@ use super::super::view::{
     toolbar_line, value_with, verb_button,
 };
 use super::super::{LIST, Note, QUERY};
-use super::{Refresh, Scope, Verb, live_sessions, refreshing, verbs};
+use super::{
+    Preview, Refresh, Row, Scope, Verb, live_sessions, refreshing, row_verbs, saved_key,
+    saved_verbs, verbs,
+};
 use crate::State;
+use crate::settings::machines::bytes_text;
 use crate::sidebar::queue::epoch_ms;
 use attn_ui::system::DotSize;
 
@@ -54,12 +60,19 @@ pub(crate) fn list(state: &State, t: &Tokens) -> El {
     let mut group: Option<&str> = None;
     match ledger.scope {
         Scope::Active => {
-            for w in super::active_rows(state) {
-                if group != Some(w.main_repo.as_str()) {
-                    list = list.row(group_heading(state, &w.main_repo, t));
-                    group = Some(&w.main_repo);
+            for r in super::active_rows(state) {
+                if group != Some(r.main_repo()) {
+                    list = list.row(group_heading(state, r.main_repo(), t));
+                    group = Some(match r {
+                        Row::Live(w) => &w.main_repo,
+                        Row::Saved(s) => &s.main_repo,
+                    });
                 }
-                let (row, under) = worktree_row(state, w, chosen.as_deref() == Some(&w.path), t);
+                let selected = chosen.as_deref() == Some(r.key().as_str());
+                let (row, under) = match r {
+                    Row::Live(w) => worktree_row(state, w, selected, t),
+                    Row::Saved(s) => saved_row(state, s, selected, t),
+                };
                 list = list.row_with(row, under);
             }
         }
@@ -87,7 +100,7 @@ fn empty_words(state: &State) -> &'static str {
         } else {
             "Nothing removed matches the query."
         }
-    } else if ledger.all().is_empty() {
+    } else if ledger.all().is_empty() && ledger.saved().is_empty() {
         "No worktrees tracked yet. Refresh once a repository has one."
     } else {
         "Nothing matches the query."
@@ -186,6 +199,38 @@ fn row_meta(state: &State, w: &Worktree) -> Vec<String> {
     if let Some(at) = w.last_activity_at.as_deref().and_then(epoch_ms) {
         meta.push(format!("idle {}", relative_stamp(at, state.window.now_ms)));
     }
+    if let Some(decision) = state.window.ledger.worktrees.decision(&w.path) {
+        meta.push(cleanup_words(decision));
+    }
+    meta
+}
+
+/// What the last preview's cleanup would do to a worktree.
+fn cleanup_words(decision: &attn_protocol::WorktreeRemovalDecision) -> String {
+    let freed = decision
+        .reclaimable_bytes
+        .map(|b| format!(", frees {}", bytes_text(b)))
+        .unwrap_or_default();
+    match decision.action.as_str() {
+        "idle" => format!("cleanup removes it: idle{freed}"),
+        "low_space" => format!("cleanup removes it: low space{freed}"),
+        _ => "cleanup keeps it".into(),
+    }
+}
+
+fn saved_meta(state: &State, s: &SavedWorktree) -> Vec<String> {
+    let mut meta = vec![s.branch.clone()];
+    meta.push(match epoch_ms(&s.saved_at) {
+        Some(at) => format!("saved {}", relative_stamp(at, state.window.now_ms)),
+        None => "saved".into(),
+    });
+    if s.phase != "saved" {
+        meta.push(format!("{}…", s.phase));
+    }
+    if let Some(recovery) = &s.recovery {
+        meta.extend(recovery.problem.iter().cloned());
+        meta.extend(recovery.failure.iter().map(|f| format!("last try: {f}")));
+    }
     meta
 }
 
@@ -279,6 +324,67 @@ fn worktree_row(state: &State, w: &Worktree, selected: bool, t: &Tokens) -> (Lis
     (row, under)
 }
 
+fn saved_row(
+    state: &State,
+    s: &SavedWorktree,
+    selected: bool,
+    t: &Tokens,
+) -> (ListRow, Vec<Block>) {
+    let ledger = &state.window.ledger.worktrees;
+    let key = saved_key(&s.path);
+    let note = ledger.note(&key);
+    let busy = matches!(note, Some(Note::Busy(_)));
+    let verbs = saved_verbs(ledger, s);
+    let menu_open = ledger.menu.as_deref() == Some(key.as_str());
+    let name = base_name(&s.path).to_owned();
+    let primary = verbs.first().map(|verb| {
+        let (k, verb) = (key.clone(), verb.clone());
+        let said = match note {
+            Some(Note::Busy(busy)) => busy.clone(),
+            _ => verb.label(),
+        };
+        row_verb(format!("ledger.row.{key}.verb"), said, t).on_press_tx(
+            move |state: &mut State, tx: &mut Tx| super::run(state, &k, verb.clone(), tx),
+        )
+    });
+    let more = (verbs.len() > 1 && !busy).then(|| {
+        let k = key.clone();
+        icon_button(
+            format!("ledger.row.{key}.more"),
+            format!("More for {name}"),
+            "···",
+            IconSize::Small,
+        )
+        .expanded(menu_open)
+        .on_press_tx(move |state: &mut State, _: &mut Tx| open_menu(state, &k))
+    });
+    let chosen = key.clone();
+    let row = ListRow::new(format!("ledger.row.{key}"), name.clone())
+        .lead(mark(Glyph::Removed, DotSize::Regular, t))
+        .title(name)
+        .subtitle_keyed(
+            format!("ledger.row.{key}.meta"),
+            saved_meta(state, s).join("  ·  "),
+            t,
+        )
+        .dimmed(true)
+        .controls(primary, Reveal::Quiet)
+        .hover_controls(more)
+        .in_view(selected)
+        .role("option")
+        .unfocusable()
+        .value(if selected { "selected" } else { "" })
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            super::select(state, &chosen);
+            tx.focus(LIST, false);
+        });
+    let under = note_line(&format!("ledger.row.{key}.note"), note, t)
+        .map(|line| Block::custom(format!("ledger.row.{key}.note.block"), line))
+        .into_iter()
+        .collect();
+    (row, under)
+}
+
 fn swept_row(state: &State, e: &WorktreeSweepEntry, selected: bool, t: &Tokens) -> El {
     let mut meta: Vec<String> = e.branch.iter().cloned().collect();
     meta.push(e.action.clone());
@@ -330,19 +436,22 @@ fn session_label(state: &State, id: &str) -> Option<String> {
 
 pub(crate) fn row_menu(state: &State, t: &Tokens) -> Vec<El> {
     let ledger = &state.window.ledger.worktrees;
-    let Some(path) = ledger.menu.as_deref() else {
+    let Some(key) = ledger.menu.as_deref() else {
         return Vec::new();
     };
-    let Some(w) = ledger.all().iter().find(|w| w.path == path) else {
+    let Some(row) = super::active_rows(state)
+        .into_iter()
+        .find(|r| r.key() == key)
+    else {
         return Vec::new();
     };
-    let verbs = verbs(state, w)
+    let verbs = row_verbs(state, row)
         .into_iter()
         .map(|v| (v.label(), v))
         .collect();
     super::super::view::verb_menu(
-        path,
-        base_name(path),
+        key,
+        base_name(key),
         verbs,
         super::run,
         |state| state.window.ledger.worktrees.menu = None,
@@ -356,8 +465,12 @@ pub(crate) fn inspector(state: &State, t: &Tokens) -> El {
     let copied = state.window.ledger.copied.as_deref();
     match ledger.scope {
         Scope::Active => {
-            if let Some(w) = chosen.and_then(|k| ledger.all().iter().find(|w| w.path == k)) {
-                return worktree_inspector(state, w, copied, t);
+            let row =
+                chosen.and_then(|k| super::active_rows(state).into_iter().find(|r| r.key() == k));
+            match row {
+                Some(Row::Live(w)) => return worktree_inspector(state, w, copied, t),
+                Some(Row::Saved(s)) => return saved_inspector(state, s, copied, t),
+                None => {}
             }
         }
         Scope::Removed => {
@@ -397,8 +510,6 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
     let now = state.window.now_ms;
     let path = w.path.clone();
     let note = ledger.note(&path);
-    let busy = matches!(note, Some(Note::Busy(_)));
-    let confirming = ledger.confirming.as_deref() == Some(path.as_str());
     let sweep = sweep_word(w, now);
     let mut kicker = vec![sweep.clone()];
     if refreshing(state, &path) {
@@ -464,11 +575,27 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
         .then(|| w.pinned_at.as_deref().and_then(epoch_ms))
         .flatten()
         .map(|at| aside(format!("kept since {}", full_stamp(at)), t));
+    let next_check = w
+        .next_check_at
+        .as_deref()
+        .and_then(epoch_ms)
+        .map(|at| aside(format!("next check {}", until_or_due(at, now)), t));
     let sweep_lines = lines(
         std::iter::once(value(&sweep, t))
             .chain(reason)
-            .chain(kept_since),
+            .chain(kept_since)
+            .chain(next_check),
     );
+    let cleanup = ledger.decision(&path).map(|decision| {
+        lines(
+            std::iter::once(value(cleanup_words(decision), t)).chain(
+                decision
+                    .reasons
+                    .iter()
+                    .map(|r| aside(name_ids(r, |id| session_label(state, id)), t)),
+            ),
+        )
+    });
     let live = live_sessions(state, &path);
     let none_live = live.is_empty().then(|| aside("none live here", t));
     let led_by_link = none_live.is_none();
@@ -506,32 +633,17 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
                 )
             })),
     );
-    let actions: Vec<Verb> = if confirming {
-        vec![Verb::DeleteNow, Verb::Cancel]
+    let delete = if ledger.unsaved(&path).is_some() {
+        Verb::SaveAndDelete
     } else {
-        vec![Verb::Keep(!w.pinned.unwrap_or_default()), Verb::Delete]
+        Verb::Delete
     };
-    let actions = Inline::tight().children(actions.into_iter().enumerate().map(|(at, verb)| {
-        let words = match (&verb, note) {
-            (Verb::Keep(_), Some(Note::Busy(busy))) => busy.clone(),
-            _ => verb.label(),
-        };
-        let look = match verb {
-            Verb::Delete | Verb::DeleteNow => Look::Danger,
-            Verb::Keep(_) => Look::Primary,
-            _ => Look::Quiet,
-        };
-        let el = verb_button(&format!("ledger.inspector.action.{at}"), words, look, t)
-            .label(verb.label());
-        if busy && verb != Verb::Cancel {
-            el.a11y_value("disabled").opacity(0.5)
-        } else {
-            let p = path.clone();
-            el.on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                super::run(state, &p, verb.clone(), tx)
-            })
-        }
-    }));
+    let actions = action_buttons(
+        &path,
+        vec![Verb::Keep(!w.pinned.unwrap_or_default()), delete],
+        note,
+        t,
+    );
     let mut facts = Facts::new("ledger.inspector.facts")
         .control(
             "ledger.inspector.path",
@@ -545,6 +657,9 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
         facts = facts.item("ledger.inspector.last-activity", "Last activity", activity);
     }
     facts = facts.item("ledger.inspector.sweep", "Sweep", sweep_lines);
+    if let Some(cleanup) = cleanup {
+        facts = facts.item("ledger.inspector.cleanup", "Cleanup", cleanup);
+    }
     facts = if led_by_link {
         facts.control("ledger.inspector.sessions", "Sessions", sessions)
     } else {
@@ -552,10 +667,178 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
     };
     note_line("ledger.inspector.note", note, t)
         .into_iter()
+        .chain(ledger.unsaved(&path).map(|u| unsaved_lines(u, t)))
         .chain([actions])
         .fold(
             Inspector::new("ledger.inspector", base_name(&path).to_owned())
                 .kicker(kicker_line(glyph(state, w), &kicker.join(" · "), t))
+                .block(facts.build(t)),
+            Inspector::push,
+        )
+        .build(t)
+}
+
+fn until_or_due(at: i64, now: i64) -> String {
+    if at > now {
+        format!("in {}", until_stamp(at, now))
+    } else {
+        "due".into()
+    }
+}
+
+/// The inspector's buttons for `verbs`, on the row `key`; none answers while the row is busy.
+fn action_buttons(key: &str, verbs: Vec<Verb>, note: Option<&Note>, t: &Tokens) -> El {
+    let busy = matches!(note, Some(Note::Busy(_)));
+    Inline::tight().children(verbs.into_iter().enumerate().map(|(at, verb)| {
+        let words = match note {
+            Some(Note::Busy(busy)) if at == 0 => busy.clone(),
+            _ => verb.label(),
+        };
+        let look = match verb {
+            Verb::Delete
+            | Verb::SaveAndDelete
+            | Verb::FinishRemoval
+            | Verb::Discard
+            | Verb::DiscardNow => Look::Danger,
+            Verb::Keep(_) | Verb::Restore => Look::Primary,
+            _ => Look::Quiet,
+        };
+        let el = verb_button(&format!("ledger.inspector.action.{at}"), words, look, t)
+            .label(verb.label());
+        if busy {
+            el.a11y_value("disabled").opacity(0.5)
+        } else {
+            let k = key.to_owned();
+            el.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                super::run(state, &k, verb.clone(), tx)
+            })
+        }
+    }))
+}
+
+/// The unfinished changes a delete would save, and what saving them costs.
+fn unsaved_lines(unsaved: &WorktreeUnsavedPreview, t: &Tokens) -> El {
+    let count = unsaved.files.len() as i64 + unsaved.omitted;
+    let these = if count == 1 {
+        "this file".to_owned()
+    } else {
+        format!("these {count} files")
+    };
+    let cost = format!(
+        "Save changes and delete writes {these} ({}) into this repository's local Git, where anyone who can read the repository can read them. Nothing is pushed, and Restore puts them back.",
+        bytes_text(unsaved.bytes)
+    );
+    let files = unsaved.files.iter().map(|f| {
+        value_with(
+            &format!("{}  {}", f.status.trim(), f.path),
+            &bytes_text(f.bytes),
+            t,
+        )
+    });
+    let omitted = (unsaved.omitted > 0).then(|| aside(format!("and {} more", unsaved.omitted), t));
+    lines(
+        std::iter::once(
+            words(cost.clone(), Type::Small, t.text_secondary)
+                .key("ledger.inspector.unsaved.cost")
+                .label(cost)
+                .wrap(),
+        )
+        .chain(files)
+        .chain(omitted),
+    )
+    .key("ledger.inspector.unsaved")
+}
+
+/// What discarding a save loses for good.
+fn loss_lines(loss: &WorktreeSavedLoss, t: &Tokens) -> El {
+    let commits = loss.commits.len() as i64 + loss.commits_omitted;
+    let files = loss.files.len() as i64 + loss.files_omitted;
+    let said = if commits == 0 && files == 0 {
+        "Discarding it loses nothing: no commit is only in the save, and it holds no changes."
+            .to_owned()
+    } else {
+        format!(
+            "Discard for good loses {commits} {} no branch, remote or tag reaches and {files} saved {} ({}). The branch and whatever is at the path stay.",
+            if commits == 1 { "commit" } else { "commits" },
+            if files == 1 { "file" } else { "files" },
+            bytes_text(loss.bytes)
+        )
+    };
+    let commit_lines = loss
+        .commits
+        .iter()
+        .map(|c| value_with(&c.subject, c.commit.get(..12).unwrap_or(&c.commit), t));
+    let file_lines = loss.files.iter().map(|f| {
+        value_with(
+            &format!("{}  {}", f.status.trim(), f.path),
+            &bytes_text(f.bytes),
+            t,
+        )
+    });
+    let more = (loss.commits_omitted + loss.files_omitted > 0).then(|| {
+        aside(
+            format!("and {} more", loss.commits_omitted + loss.files_omitted),
+            t,
+        )
+    });
+    lines(
+        std::iter::once(
+            words(said.clone(), Type::Small, t.text_secondary)
+                .key("ledger.inspector.loss.cost")
+                .label(said)
+                .wrap(),
+        )
+        .chain(commit_lines)
+        .chain(file_lines)
+        .chain(more),
+    )
+    .key("ledger.inspector.loss")
+}
+
+fn saved_inspector(state: &State, s: &SavedWorktree, copied: Option<&str>, t: &Tokens) -> El {
+    let ledger = &state.window.ledger.worktrees;
+    let key = saved_key(&s.path);
+    let note = ledger.note(&key);
+    let mut facts = Facts::new("ledger.inspector.facts")
+        .control(
+            "ledger.inspector.path",
+            "Path",
+            copy_path(&s.path, copied == Some(s.path.as_str()), t),
+        )
+        .fact(
+            "ledger.inspector.repository",
+            "Repository",
+            tilde_path(&s.main_repo),
+        )
+        .fact("ledger.inspector.branch", "Branch", &s.branch);
+    if let Some(at) = epoch_ms(&s.saved_at) {
+        facts = facts.fact("ledger.inspector.when", "Saved", full_stamp(at));
+    }
+    match &s.recovery {
+        Some(recovery) => {
+            if let Some(problem) = &recovery.problem {
+                facts = facts.fact("ledger.inspector.problem", "Waiting on", problem);
+            }
+            if let Some(failure) = &recovery.failure {
+                facts = facts.fact("ledger.inspector.failure", "Last try", failure);
+            }
+        }
+        None => {
+            facts = facts.fact(
+                "ledger.inspector.owner",
+                "Restore",
+                "only a profile whose sessions worked here",
+            );
+        }
+    }
+    let actions = action_buttons(&key, saved_verbs(ledger, s), note, t);
+    note_line("ledger.inspector.note", note, t)
+        .into_iter()
+        .chain(ledger.loss(&s.path).map(|l| loss_lines(l, t)))
+        .chain([actions])
+        .fold(
+            Inspector::new("ledger.inspector", base_name(&s.path).to_owned())
+                .kicker(kicker_line(Glyph::Removed, &s.phase, t))
                 .block(facts.build(t)),
             Inspector::push,
         )
@@ -567,7 +850,15 @@ pub(crate) fn status(state: &State, t: &Tokens) -> Vec<El> {
     let mut counts = Vec::new();
     match ledger.scope {
         Scope::Active => {
-            let rows = super::active_rows(state);
+            let all = super::active_rows(state);
+            let saved = all.iter().filter(|r| matches!(r, Row::Saved(_))).count();
+            let rows: Vec<&Worktree> = all
+                .iter()
+                .filter_map(|r| match r {
+                    Row::Live(w) => Some(*w),
+                    Row::Saved(_) => None,
+                })
+                .collect();
             let shown = rows.len();
             let kept = rows.iter().filter(|w| w.pinned.unwrap_or_default()).count();
             let dirty = rows.iter().filter(|w| w.dirty.unwrap_or_default()).count();
@@ -581,12 +872,17 @@ pub(crate) fn status(state: &State, t: &Tokens) -> Vec<El> {
                 "{shown} {}",
                 if shown == 1 { "worktree" } else { "worktrees" }
             ));
-            for (n, words) in [(kept, "kept"), (dirty, "dirty"), (scheduled, "scheduled")] {
+            for (n, words) in [
+                (kept, "kept"),
+                (dirty, "dirty"),
+                (scheduled, "scheduled"),
+                (saved, "saved"),
+            ] {
                 if n > 0 {
                     counts.push(format!("{n} {words}"));
                 }
             }
-            let hidden = ledger.all().len() - shown;
+            let hidden = ledger.all().len() + ledger.saved().len() - all.len();
             if hidden > 0 {
                 counts.push(format!("{hidden} hidden by the query"));
             }
@@ -607,11 +903,43 @@ pub(crate) fn status(state: &State, t: &Tokens) -> Vec<El> {
         status_link("ledger.refresh", asked, t)
             .on_press_tx(|state: &mut State, tx: &mut Tx| super::refresh(state, tx)),
     );
+    out.push(match ledger.preview() {
+        Some(Preview::Reading { progress, .. }) => {
+            let said = match progress {
+                Some(p) => format!(
+                    "previewing · reading {} of {} · {}",
+                    p.done + 1,
+                    p.total,
+                    base_name(&p.path)
+                ),
+                None => "previewing…".into(),
+            };
+            status_text(said.clone(), t.text_tertiary)
+                .key("ledger.preview")
+                .role("status")
+                .label(said)
+        }
+        other => {
+            let said = match other {
+                Some(Preview::Read(read)) => {
+                    let going = read.decisions.iter().filter(|d| d.action != "keep").count();
+                    format!("preview cleanup · {going} would go")
+                }
+                _ => "preview cleanup".into(),
+            };
+            status_link("ledger.preview", said, t)
+                .on_press_tx(|state: &mut State, tx: &mut Tx| super::preview(state, tx))
+        }
+    });
     let error = ledger
         .error()
         .map(str::to_owned)
         .or(match ledger.refresh() {
             Some(Refresh::Refused(why)) => Some(why.clone()),
+            _ => None,
+        })
+        .or(match ledger.preview() {
+            Some(Preview::Failed(why)) => Some(why.clone()),
             _ => None,
         });
     if let Some(error) = error {
@@ -636,20 +964,25 @@ fn open_menu(state: &mut State, path: &str) {
 pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let chosen = super::selected_key(state);
     let ledger = &state.window.ledger.worktrees;
-    let worktree = chosen
+    let row = chosen
         .as_ref()
-        .and_then(|k| ledger.all().iter().find(|w| w.path == *k))
         .filter(|_| ledger.scope == Scope::Active)
-        .cloned();
-    let yank = match ledger.scope {
-        Scope::Active => worktree.as_ref().map(|w| w.path.clone()),
-        Scope::Removed => chosen
+        .and_then(|k| {
+            super::active_rows(state)
+                .into_iter()
+                .find(|r| r.key() == *k)
+        });
+    let yank = match (ledger.scope, row) {
+        (Scope::Active, Some(Row::Live(w))) => Some(w.path.clone()),
+        (Scope::Active, Some(Row::Saved(s))) => Some(s.path.clone()),
+        (Scope::Active, None) => None,
+        (Scope::Removed, _) => chosen
             .as_ref()
             .and_then(|k| ledger.sweep_log().iter().find(|e| e.id == *k))
             .map(|e| e.path.clone()),
     };
-    let verb_count = worktree.as_ref().map_or(0, |w| verbs(state, w).len());
-    let path = worktree.map(|w| w.path);
+    let verb_count = row.map_or(0, |r| row_verbs(state, r).len());
+    let path = row.map(|r| r.key());
     match &ev.key {
         Key::Down => super::step(state, 1),
         Key::Up => super::step(state, -1),
@@ -679,10 +1012,19 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// Backs out of a waiting delete.
+/// Puts away the selected row's unsaved changes or loss, and with them Save changes and delete or
+/// Discard for good.
 pub(crate) fn back_out(state: &mut State) -> bool {
+    let Some(key) = super::selected_key(state) else {
+        return false;
+    };
+    let path = key.strip_prefix(super::SAVED).unwrap_or(&key);
     let ledger = &mut state.window.ledger.worktrees;
-    ledger.confirming.take().is_some()
+    let put_away = ledger.unsaved.remove(path).is_some() | ledger.losses.remove(path).is_some();
+    if put_away {
+        ledger.notes.remove(&key);
+    }
+    put_away
 }
 
 fn query_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {

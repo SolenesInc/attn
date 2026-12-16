@@ -1,7 +1,9 @@
 use attn_protocol::{
-    Session, Worktree, WorktreeListResult, WorktreeListResultEvent, WorktreeRepository,
-    WorktreeStateChangedEvent, WorktreeSweepEntry, WorktreeSweepLogResult,
-    WorktreeSweepLogResultEvent, WorktreeSweptEvent,
+    SavedWorktree, Session, Worktree, WorktreeListResult, WorktreeListResultEvent,
+    WorktreeRecovery, WorktreeRemovalDecision, WorktreeRemovalPreview,
+    WorktreeRemovalPreviewProgress, WorktreeRemovalPreviewProgressEvent,
+    WorktreeRemovalPreviewResultEvent, WorktreeRepository, WorktreeStateChangedEvent,
+    WorktreeSweepEntry, WorktreeSweepLogResult, WorktreeSweepLogResultEvent, WorktreeSweptEvent,
 };
 use attn_testkit::{Request, World, message};
 use rune::Key;
@@ -16,6 +18,19 @@ use super::{
 const MAIN: &str = "/projects/attn";
 const PATH: &str = "/projects/attn--feat-one";
 const TWO: &str = "/projects/attn--feat-two";
+const GONE: &str = "/projects/attn--feat-gone";
+const THEIRS: &str = "/projects/attn--feat-theirs";
+
+fn saved(path: &str, recovery: Option<WorktreeRecovery>) -> SavedWorktree {
+    SavedWorktree {
+        path: path.into(),
+        branch: "feat/gone".into(),
+        main_repo: MAIN.into(),
+        phase: "saved".into(),
+        saved_at: ago(30),
+        recovery,
+    }
+}
 fn worktree(path: &str, branch: &str) -> Worktree {
     Worktree {
         path: path.into(),
@@ -209,7 +224,8 @@ fn narrows_by_repo_and_words_and_says_how_many_the_query_hides() {
 }
 
 #[test]
-fn follows_a_worktree_the_daemon_reports_changed_and_drops_one_it_reports_swept() {
+fn follows_a_worktree_the_daemon_reports_changed_and_drops_one_it_reports_swept_then_reads_what_it_saved()
+ {
     let mut world = start(vec![feat_one()]);
 
     world.daemon.emit(WorktreeStateChangedEvent {
@@ -224,13 +240,14 @@ fn follows_a_worktree_the_daemon_reports_changed_and_drops_one_it_reports_swept(
     world.settle();
     assert!(meta(&world, PATH).contains("dirty 4"));
 
+    serve_saved(&world, vec![], vec![saved(PATH, None)]);
     world.daemon.emit(WorktreeSweptEvent {
         sweep_entry: swept("entry-1", PATH, "removed", "merged", 0),
         ..WorktreeSweptEvent::new()
     });
     world.settle();
-    assert!(rows(&world).is_empty());
-    assert_eq!(world.daemon.sent_of("worktree_list").len(), 1);
+    assert_eq!(rows(&world), [format!("saved:{PATH}")]);
+    assert_eq!(world.daemon.sent_of("worktree_list").len(), 2);
 }
 
 #[test]
@@ -290,83 +307,284 @@ fn keeps_a_worktree_and_offers_the_way_back_out() {
 }
 
 #[test]
-fn asks_before_deleting_and_stands_down_when_the_user_moves_on() {
-    let mut world = start(vec![feat_one()]);
-    answer(
-        &world,
-        "delete_worktree",
-        "delete_worktree_result",
-        serde_json::json!({"success": true}),
-    );
-
-    click(&mut world, &format!("ledger.row.{PATH}.more"));
-    assert_eq!(
-        name(&world, &format!("ledger.row.{PATH}.menu.2")),
-        "Delete…"
-    );
-    click(&mut world, &format!("ledger.row.{PATH}.menu.2"));
-    assert!(world.daemon.sent_of("delete_worktree").is_empty());
-    assert_eq!(
-        name(&world, &format!("ledger.row.{PATH}.verb")),
-        "Delete for real"
-    );
-    letter(&mut world, "2");
-
-    assert_eq!(name(&world, &format!("ledger.row.{PATH}.verb")), "Keep");
-    click(&mut world, "ledger.inspector.action.1");
-    plain(&mut world, Key::Escape);
-    assert_eq!(name(&world, &format!("ledger.row.{PATH}.verb")), "Keep");
-    assert!(has(&world, "ledger.panel"));
-    assert!(world.daemon.sent_of("delete_worktree").is_empty());
-}
-
-#[test]
-fn deletes_a_worktree_on_the_second_word_and_never_forces_a_dirty_one() {
+fn deletes_in_one_step_and_saves_unfinished_changes_only_from_the_preview_it_showed() {
     let mut world = start(vec![
         feat_one(),
         Worktree {
             dirty: Some(true),
-            dirty_files: Some(2),
+            dirty_files: Some(1),
             sweep_status: Some("kept_dirty".into()),
             ..worktree(TWO, "feat/two")
         },
     ]);
-    answer(
-        &world,
-        "delete_worktree",
-        "delete_worktree_result",
-        serde_json::json!({"success": true}),
-    );
+    world.daemon.on("delete_worktree", |r| {
+        let saved = r["save_changes"] == "tok-1";
+        let mut reply = serde_json::json!({
+            "event": "delete_worktree_result",
+            "request_id": r["request_id"],
+            "path": r["path"],
+            "success": r["path"] == PATH || saved,
+        });
+        if r["path"] == TWO && !saved {
+            reply["reason_kind"] = "dirty_worktree".into();
+            reply["error"] = "kept it: it has unfinished changes in 1 file".into();
+            reply["unsaved"] = serde_json::json!({
+                "token": "tok-1",
+                "files": [{"path": "wip.txt", "status": "??", "bytes": 4}],
+                "omitted": 0,
+                "bytes": 4,
+            });
+        }
+        reply
+    });
 
+    assert_eq!(name(&world, "ledger.inspector.action.1"), "Delete");
     click(&mut world, "ledger.inspector.action.1");
-    click(&mut world, &format!("ledger.row.{PATH}.verb"));
-    assert_eq!(rows(&world), [PATH, TWO]);
-
     click(&mut world, &format!("ledger.row.{TWO}"));
     click(&mut world, "ledger.inspector.action.1");
-    assert_eq!(
-        name(&world, &format!("ledger.row.{TWO}.verb")),
-        "Delete for real"
-    );
-    click(&mut world, &format!("ledger.row.{TWO}.verb"));
 
+    assert_eq!(
+        name(&world, &format!("ledger.row.{TWO}.note")),
+        "kept it: it has unfinished changes in 1 file"
+    );
+    let cost = name(&world, "ledger.inspector.unsaved.cost");
+    assert!(
+        cost.contains("this file") && cost.contains("local Git"),
+        "{cost}"
+    );
+    assert!(text_in(&world, "ledger.inspector.unsaved").contains("wip.txt"));
+    assert_eq!(
+        name(&world, "ledger.inspector.action.1"),
+        "Save changes and delete"
+    );
+    plain(&mut world, Key::Escape);
+    assert_eq!(name(&world, "ledger.inspector.action.1"), "Delete");
+    assert!(has(&world, "ledger.panel"));
+
+    click(&mut world, "ledger.inspector.action.1");
+    click(&mut world, "ledger.inspector.action.1");
     assert_eq!(
         sent(&world, "delete_worktree"),
         [
             serde_json::json!({"path": PATH}),
             serde_json::json!({"path": TWO}),
+            serde_json::json!({"path": TWO}),
+            serde_json::json!({"path": TWO, "save_changes": "tok-1"}),
         ]
     );
-    world.daemon.emit(WorktreeSweptEvent {
-        sweep_entry: swept("entry-1", PATH, "deleted", "at your request", 0),
-        ..WorktreeSweptEvent::new()
+}
+
+fn serve_saved(world: &World, worktrees: Vec<Worktree>, saved: Vec<SavedWorktree>) {
+    world.daemon.on("worktree_list", move |r| {
+        let mut reply = listed(r, worktrees.clone(), integration());
+        reply["worktree_list_result"]["saved"] = serde_json::to_value(&saved).unwrap();
+        reply
     });
-    world.settle();
-    assert_eq!(rows(&world), [TWO]);
+}
+
+fn start_saved(worktrees: Vec<Worktree>, saved: Vec<SavedWorktree>) -> World {
+    let mut world = world_with(vec![], vec![], integration());
+    serve_saved(&world, worktrees, saved);
+    open(&mut world);
+    click(&mut world, "ledger.tab.worktrees");
+    world
 }
 
 #[test]
-fn says_the_daemons_words_on_the_row_when_it_refuses_to_keep_or_delete_a_worktree() {
+fn a_saved_worktree_restores_or_shows_the_checkout_holding_its_branch_and_hides_another_profiles_details()
+ {
+    let mut world = start_saved(
+        vec![feat_one()],
+        vec![
+            saved(
+                GONE,
+                Some(WorktreeRecovery {
+                    actions: vec!["restore".into(), "discard".into()],
+                    occupied_by: Some(PATH.into()),
+                    problem: Some(format!("branch feat/gone is checked out at {PATH}")),
+                    ..WorktreeRecovery::default()
+                }),
+            ),
+            saved(THEIRS, None),
+        ],
+    );
+    answer(
+        &world,
+        "worktree_restore",
+        "worktree_restore_result",
+        serde_json::json!({"worktree_restore_result": {"path": GONE, "success": true}}),
+    );
+    let gone = format!("saved:{GONE}");
+    let theirs = format!("saved:{THEIRS}");
+
+    assert_eq!(
+        rows(&world),
+        [PATH.to_owned(), gone.clone(), theirs.clone()]
+    );
+    assert!(meta(&world, &gone).contains("saved"));
+    assert!(meta(&world, &gone).contains("checked out at"));
+    assert_eq!(name(&world, &format!("ledger.row.{gone}.verb")), "Restore");
+    assert!(!has(&world, &format!("ledger.row.{theirs}.verb")));
+    assert!(status(&world).contains("2 saved"));
+
+    click(&mut world, &format!("ledger.row.{gone}.more"));
+    assert_eq!(
+        name(&world, &format!("ledger.row.{gone}.menu.2")),
+        "Show attn--feat-one"
+    );
+    click(&mut world, &format!("ledger.row.{gone}.menu.2"));
+    assert_eq!(selected(&world).as_deref(), Some(PATH));
+    assert!(world.daemon.sent_of("worktree_restore").is_empty());
+
+    let reads = world.daemon.sent_of("worktree_list").len();
+    click(&mut world, &format!("ledger.row.{gone}.verb"));
+    assert_eq!(
+        sent(&world, "worktree_restore"),
+        [serde_json::json!({"path": GONE})]
+    );
+    assert_eq!(world.daemon.sent_of("worktree_list").len(), reads + 1);
+
+    click(&mut world, &format!("ledger.row.{theirs}"));
+    assert!(
+        text_in(&world, "ledger.inspector").contains("only a profile whose sessions worked here")
+    );
+}
+
+#[test]
+fn discards_a_save_only_for_the_loss_it_showed() {
+    let mut world = start_saved(
+        vec![],
+        vec![saved(
+            GONE,
+            Some(WorktreeRecovery {
+                actions: vec!["restore".into(), "discard".into()],
+                ..WorktreeRecovery::default()
+            }),
+        )],
+    );
+    world.daemon.on("worktree_discard", |r| {
+        let confirmed = r["confirm"] == "tok-2";
+        let mut result = serde_json::json!({"path": r["path"], "success": confirmed});
+        if !confirmed {
+            result["reason_kind"] = "needs_consent".into();
+            result["error"] = "discarding it loses what only its save holds".into();
+            result["loss"] = serde_json::json!({
+                "token": "tok-2",
+                "commits": [{"commit": "abcdef1234567890", "subject": "only in the save"}],
+                "commits_omitted": 0,
+                "files": [],
+                "files_omitted": 0,
+                "bytes": 0,
+            });
+        }
+        serde_json::json!({
+            "event": "worktree_discard_result",
+            "request_id": r["request_id"],
+            "worktree_discard_result": result,
+        })
+    });
+    let gone = format!("saved:{GONE}");
+
+    assert_eq!(name(&world, "ledger.inspector.action.1"), "Discard…");
+    click(&mut world, "ledger.inspector.action.1");
+    let cost = name(&world, "ledger.inspector.loss.cost");
+    assert!(
+        cost.contains("1 commit") && cost.contains("branch"),
+        "{cost}"
+    );
+    assert!(text_in(&world, "ledger.inspector.loss").contains("only in the save"));
+    assert_eq!(
+        name(&world, &format!("ledger.row.{gone}.note")),
+        "discarding it loses what only its save holds"
+    );
+
+    let reads = world.daemon.sent_of("worktree_list").len();
+    assert_eq!(
+        name(&world, "ledger.inspector.action.1"),
+        "Discard for good"
+    );
+    click(&mut world, "ledger.inspector.action.1");
+    assert_eq!(
+        sent(&world, "worktree_discard"),
+        [
+            serde_json::json!({"path": GONE}),
+            serde_json::json!({"path": GONE, "confirm": "tok-2"}),
+        ]
+    );
+    assert_eq!(world.daemon.sent_of("worktree_list").len(), reads + 1);
+}
+
+#[test]
+fn previews_a_cleanup_in_the_background_with_its_progress_and_marks_what_it_would_remove() {
+    let mut world = start(vec![feat_one(), worktree(TWO, "feat/two")]);
+
+    click(&mut world, "ledger.preview");
+    assert_eq!(name(&world, "ledger.preview"), "previewing…");
+    let asked = world.daemon.sent_of("worktree_removal_preview");
+    let request_id = asked[0]["request_id"].as_str().unwrap().to_owned();
+    world.daemon.emit(WorktreeRemovalPreviewProgressEvent {
+        request_id: Some(request_id.clone()),
+        progress: WorktreeRemovalPreviewProgress {
+            done: 0,
+            total: 2,
+            path: PATH.into(),
+        },
+        ..WorktreeRemovalPreviewProgressEvent::new()
+    });
+    world.settle();
+    assert_eq!(
+        name(&world, "ledger.preview"),
+        "previewing · reading 1 of 2 · attn--feat-one"
+    );
+    letter(&mut world, "[");
+    assert!(rows(&world).is_empty());
+    letter(&mut world, "]");
+    assert_eq!(
+        name(&world, "ledger.preview"),
+        "previewing · reading 1 of 2 · attn--feat-one"
+    );
+    click(&mut world, "ledger.preview");
+    assert_eq!(world.daemon.sent_of("worktree_removal_preview").len(), 1);
+
+    world.daemon.emit(WorktreeRemovalPreviewResultEvent {
+        request_id: Some(request_id),
+        success: true,
+        worktree_removal_preview: Some(WorktreeRemovalPreview {
+            decisions: vec![
+                WorktreeRemovalDecision {
+                    path: PATH.into(),
+                    main_repo: MAIN.into(),
+                    action: "idle".into(),
+                    reasons: vec!["idle 20 days".into()],
+                    reclaimable_bytes: Some(2048),
+                    ..WorktreeRemovalDecision::default()
+                },
+                WorktreeRemovalDecision {
+                    path: TWO.into(),
+                    main_repo: MAIN.into(),
+                    action: "keep".into(),
+                    reasons: vec!["a live session works in it".into()],
+                    ..WorktreeRemovalDecision::default()
+                },
+            ],
+            ..WorktreeRemovalPreview::default()
+        }),
+        ..WorktreeRemovalPreviewResultEvent::new()
+    });
+    world.settle();
+
+    assert_eq!(
+        name(&world, "ledger.preview"),
+        "preview cleanup · 1 would go"
+    );
+    assert!(meta(&world, PATH).contains("cleanup removes it: idle, frees 2.0 kB"));
+    assert!(meta(&world, TWO).contains("cleanup keeps it"));
+    click(&mut world, &format!("ledger.row.{TWO}"));
+    assert!(text_in(&world, "ledger.inspector.cleanup").contains("a live session works in it"));
+}
+
+#[test]
+fn says_the_daemons_words_on_the_row_when_it_refuses_to_keep_a_worktree() {
     let mut world = start(vec![feat_one()]);
     answer(
         &world,
@@ -374,26 +592,11 @@ fn says_the_daemons_words_on_the_row_when_it_refuses_to_keep_or_delete_a_worktre
         "worktree_keep_result",
         serde_json::json!({"success": false, "error": "no worktree at that path"}),
     );
-    answer(
-        &world,
-        "delete_worktree",
-        "delete_worktree_result",
-        serde_json::json!({"success": false, "error": "worktree has uncommitted changes"}),
-    );
 
     click(&mut world, &format!("ledger.row.{PATH}.verb"));
     assert_eq!(
         name(&world, &format!("ledger.row.{PATH}.note")),
         "no worktree at that path"
-    );
-
-    click(&mut world, "ledger.inspector.action.1");
-    click(&mut world, &format!("ledger.row.{PATH}.verb"));
-
-    assert_eq!(rows(&world), [PATH]);
-    assert_eq!(
-        name(&world, &format!("ledger.row.{PATH}.note")),
-        "worktree has uncommitted changes"
     );
 }
 

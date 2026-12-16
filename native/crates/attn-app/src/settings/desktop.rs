@@ -17,6 +17,7 @@ pub(super) const PROJECTS_DIRECTORY: &str = "projects_directory";
 pub(super) const NOTEBOOK_ROOT: &str = "notebook.root";
 const NOTEBOOK_ROOT_EFFECTIVE: &str = "notebook.root.effective";
 const WORKTREE_SWEEP: &str = "worktree_sweep_enabled";
+const WORKTREE_SWEEP_DIRTY: &str = "worktree_sweep_dirty_enabled";
 const OPEN_SENT_FILES: &str = "open_sent_files_enabled";
 const AGENT_EDITS: &str = "notebook.agent_edits";
 
@@ -110,6 +111,20 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                         state,
                         WORKTREE_SWEEP,
                         "Reclaim merged worktrees in the background",
+                        t,
+                    ),
+                )
+                .build(t),
+            )
+            .push(
+                SettingRow::new(
+                    "settings.row.worktree-sweep-dirty",
+                    "Save unfinished changes before removing",
+                    "Lets automatic cleanup save a worktree's uncommitted and untracked files into its repository's local Git, under refs/attn/worktrees/, where anyone who can read the repository can read them; nothing is pushed, and restore puts them back. Off by default. Today automatic cleanup keeps every worktree with unfinished changes, whatever this says. Turning this or the sweep off never stops a saved worktree from coming back.",
+                    setting_switch(
+                        state,
+                        WORKTREE_SWEEP_DIRTY,
+                        "Save unfinished changes before removing",
                         t,
                     ),
                 )

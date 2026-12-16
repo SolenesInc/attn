@@ -88,7 +88,6 @@ pub(crate) struct Launcher {
     /// A start is on its way; the launcher takes no input until it answers.
     pub(crate) busy: bool,
     pub(crate) starting: Option<Starting>,
-    pub(crate) deletion: Option<Deletion>,
     /// Bumped by every change that makes answers to earlier requests stale.
     generation: u64,
     /// The worktree name offered for each repository, by machine, kept for this opening.
@@ -136,10 +135,6 @@ pub(crate) enum Showing {
     Locations,
     Places,
     Where,
-}
-
-pub(crate) struct Deletion {
-    pub(crate) path: String,
 }
 
 /// Why the launcher could not do what was asked, and what made it so.
@@ -483,7 +478,6 @@ impl Launcher {
             problem: None,
             busy: false,
             starting: None,
-            deletion: None,
             generation: 0,
             names: BTreeMap::new(),
             replaces: None,
@@ -1722,15 +1716,6 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
         }
         return true;
     }
-    if launcher.deletion.is_some() {
-        match &ev.key {
-            Key::Text(t) if t.eq_ignore_ascii_case("y") => delete_worktree(state, which, tx),
-            Key::Text(t) if t.eq_ignore_ascii_case("n") => cancel_deletion(state, which),
-            Key::Escape => cancel_deletion(state, which),
-            _ => {}
-        }
-        return true;
-    }
     if agent_key(state, which, ev, tx) {
         return true;
     }
@@ -1829,7 +1814,7 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
             if let Some(WhereRow::Existing { path, .. }) =
                 selected.and_then(|i| choosing.as_ref()?.get(i)).cloned()
             {
-                launcher.deletion = Some(Deletion { path });
+                delete_worktree(state, which, path, tx);
             }
             true
         }
@@ -2004,7 +1989,7 @@ pub(crate) fn show_tips(state: &mut State, tx: &mut Tx) {
 }
 
 /// Escape: a start under way stays, unless its outpost stopped answering, when it finishes in
-/// the background; then a deletion question goes, then the Where list, then the typed text,
+/// the background; then the Where list goes, then the typed text,
 /// and last the dialog. The inline launcher never goes.
 fn step_back(state: &mut State, which: Which, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
@@ -2018,9 +2003,6 @@ fn step_back(state: &mut State, which: Which, tx: &mut Tx) {
     }
     let launcher = state.window.launching.launcher_mut(which).expect("open");
     launcher.problem = None;
-    if launcher.deletion.take().is_some() {
-        return;
-    }
     launcher.generation += 1;
     if let Some(place) = launcher.place.take() {
         match &mut launcher.places {
@@ -2750,22 +2732,12 @@ fn failed(state: &mut State, start: &Start, id: Option<&str>, error: String, tx:
     }
 }
 
-fn cancel_deletion(state: &mut State, which: Which) {
-    if let Some(launcher) = state.window.launching.launcher_mut(which) {
-        launcher.deletion = None;
-        launcher.problem = None;
-    }
-}
-
-/// Deletes the worktree the user confirmed, on the repository's machine.
-fn delete_worktree(state: &mut State, which: Which, tx: &mut Tx) {
+/// Deletes a worktree on the repository's machine; attn saves it first, so restore puts it back.
+fn delete_worktree(state: &mut State, which: Which, path: String, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher_mut(which) else {
         return;
     };
-    let Some(deletion) = &launcher.deletion else {
-        return;
-    };
-    let (path, opening) = (deletion.path.clone(), launcher.opening);
+    let opening = launcher.opening;
     let host = launcher.place.as_ref().and_then(|p| p.host.clone());
     launcher.busy = true;
     launcher.problem = None;
@@ -2785,7 +2757,6 @@ fn delete_worktree(state: &mut State, which: Which, tx: &mut Tx) {
             let result: Option<DeleteWorktreeResultMessage> = reply.parse();
             match result {
                 Some(r) if r.success => {
-                    launcher.deletion = None;
                     if let Some(place) = &mut launcher.place {
                         let at = place.highlighted_at();
                         if let Some(info) = &mut place.info {
@@ -2803,7 +2774,6 @@ fn delete_worktree(state: &mut State, which: Which, tx: &mut Tx) {
                             .unwrap_or_else(|| "Failed to delete worktree".into())
                             .into(),
                     );
-                    launcher.deletion = None;
                 }
             }
         },
@@ -2852,7 +2822,7 @@ pub(crate) fn pick_destination(
     let Some(launcher) = state.window.launching.launcher_mut(which) else {
         return;
     };
-    if launcher.busy || launcher.deletion.is_some() {
+    if launcher.busy {
         return;
     }
     select(state, which, Some(index), tx);

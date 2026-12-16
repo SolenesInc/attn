@@ -1094,16 +1094,8 @@ fn where_row(
     t: &Tokens,
 ) -> El {
     let which = launcher.which;
-    let deleting = launcher
-        .deletion
-        .as_ref()
-        .filter(|d| matches!(r, WhereRow::Existing { path, .. } if *path == d.path));
-    let (name, detail) = match (r, deleting) {
-        (WhereRow::Existing { branch, path, .. }, Some(_)) => (
-            format!("Delete {branch}?"),
-            format!("{} (y/n)", shown(path)),
-        ),
-        (WhereRow::New { current, branch }, _) => (
+    let (name, detail) = match r {
+        WhereRow::New { current, branch } => (
             format!("from {branch}"),
             if *current {
                 "the branch the main checkout is on".to_owned()
@@ -1111,10 +1103,8 @@ fn where_row(
                 "the default branch".to_owned()
             },
         ),
-        (WhereRow::Main { branch }, _) => {
-            ("main checkout".to_owned(), format!("{repo} · on {branch}"))
-        }
-        (WhereRow::Existing { branch, path, .. }, None) => (branch.clone(), shown(path)),
+        WhereRow::Main { branch } => ("main checkout".to_owned(), format!("{repo} · on {branch}")),
+        WhereRow::Existing { branch, path, .. } => (branch.clone(), shown(path)),
     };
     let trailing = match r {
         WhereRow::Main { .. } if memory == Memory::MainRepo => {
@@ -1123,7 +1113,6 @@ fn where_row(
         WhereRow::New { current: false, .. } if memory == Memory::NewWorktree => {
             Some(quiet("last used".to_owned(), t))
         }
-        WhereRow::Existing { .. } if deleting.is_some() => Some(quiet("y / n".to_owned(), t)),
         WhereRow::Existing { created_at, .. } => created_at
             .as_deref()
             .map(|at| age(at, now_ms))
@@ -1131,11 +1120,10 @@ fn where_row(
             .map(|a| age_column(a, t)),
         _ => None,
     };
-    let mark = match (r, deleting) {
-        (_, Some(_)) => &icon::DELETE,
-        (WhereRow::New { .. }, _) => &icon::PLUS,
-        (WhereRow::Main { .. }, _) => &icon::MAIN_BRANCH,
-        (WhereRow::Existing { .. }, _) => &icon::BRANCH,
+    let mark = match r {
+        WhereRow::New { .. } => &icon::PLUS,
+        WhereRow::Main { .. } => &icon::MAIN_BRANCH,
+        WhereRow::Existing { .. } => &icon::BRANCH,
     };
     let mut line = list_row(format!("{}.where.row.{i}", which.key()), &name, highlighted)
         .lead(glyph(mark, highlighted, t))
@@ -1173,14 +1161,6 @@ fn hints(
         hints.push(Hint::keys("", "Enter", " choose"));
         hints.push(Hint::keys("", "Tab", " open"));
         hints.push(Hint::keys("", "Esc", " close").at_end());
-    } else if launcher.deletion.is_some() {
-        hints.push(Hint::keys("", "y", " delete"));
-        hints.push(Hint::pieces(&[
-            ("n", true),
-            ("or", false),
-            ("Esc", true),
-            ("keep it", false),
-        ]));
     } else if launcher.showing() == Showing::Places {
         let on_clone = matches!(
             launcher.place_highlighted(state),

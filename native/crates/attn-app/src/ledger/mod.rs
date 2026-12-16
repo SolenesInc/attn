@@ -32,7 +32,7 @@ pub(crate) use view::{refused, row_menu, view};
 mod conversations;
 
 pub(crate) use conversations::{amount, date};
-mod worktrees;
+pub(crate) mod worktrees;
 
 /// Rows per page.
 pub const PAGE: i64 = 50;

@@ -326,7 +326,9 @@ pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
         if broadcast_to_tiles {
             unclaimed.pop();
         }
-        if crate::settings::machines::progressed(state, &reply) {
+        if crate::settings::machines::progressed(state, &reply)
+            || crate::ledger::worktrees::progressed(state, &reply)
+        {
             answered = true;
             continue;
         }

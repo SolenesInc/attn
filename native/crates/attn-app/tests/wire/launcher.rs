@@ -256,10 +256,6 @@ fn chord(world: &mut World, spec: &str) {
     world.gesture(|app| app.key(ev));
 }
 
-fn letter(world: &mut World, letter: &str) {
-    press(world, Key::Text(letter.into()));
-}
-
 fn field(world: &World, which: &str) -> String {
     world
         .screen()
@@ -580,7 +576,7 @@ fn mod_enter_opens_a_terminal_in_the_main_checkout_or_a_new_worktree_and_remembe
 }
 
 #[test]
-fn deleting_a_worktree_asks_first_hears_only_y_or_n_never_forces_and_keeps_the_rows_place() {
+fn deleting_a_worktree_takes_one_key_never_forces_and_keeps_the_rows_place() {
     let mut world = open("main_repo");
     open_where(&mut world);
     type_path(&mut world, "new-session", "feature");
@@ -594,55 +590,54 @@ fn deleting_a_worktree_asks_first_hears_only_y_or_n_never_forces_and_keeps_the_r
     });
 
     chord(&mut world, "mod+backspace");
-    let asking = world.screen().get(Target::key("new-session.where.row.3"));
-    assert_eq!(asking.name.as_deref(), Some("Delete feature?"));
-    assert_eq!(
-        asking.description.as_deref(),
-        Some("~/projects/shop--feature (y/n)")
-    );
-    assert!(asking.is("selected"));
-    assert!(
-        !hints(&world).contains("terminal here"),
-        "{}",
-        hints(&world)
-    );
-    for key in [Key::Down, Key::Enter, Key::Tab, Key::Text("a".into())] {
-        press(&mut world, key);
-    }
-    assert_eq!(field(&world, "new-session"), "feature");
-    assert_eq!(
-        selected(&world, "new-session.where.row.").as_deref(),
-        Some("Delete feature?")
-    );
-    assert!(launched(&world).is_empty());
 
-    letter(&mut world, "n");
-    assert_eq!(
-        selected(&world, "new-session.where.row.").as_deref(),
-        Some("feature")
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::role("list-box-option").name("Delete feature?"))
-            .is_none()
-    );
-    assert!(world.daemon.sent_of("delete_worktree").is_empty());
-
-    chord(&mut world, "mod+backspace");
-    letter(&mut world, "y");
-
-    let deletes: Vec<(String, Value)> = world
+    let deletes: Vec<(String, Value, Value)> = world
         .daemon
         .sent_of("delete_worktree")
         .iter()
-        .map(|r| (r["path"].as_str().unwrap().to_owned(), r["force"].clone()))
+        .map(|r| {
+            (
+                r["path"].as_str().unwrap().to_owned(),
+                r["force"].clone(),
+                r["save_changes"].clone(),
+            )
+        })
         .collect();
-    assert_eq!(deletes, [(TREE.into(), Value::Null)]);
+    assert_eq!(deletes, [(TREE.into(), Value::Null, Value::Null)]);
     assert_eq!(options(&world, "new-session.where.row.").len(), 3);
     assert_eq!(
         selected(&world, "new-session.where.row.").as_deref(),
         Some("main checkout")
+    );
+    assert!(launched(&world).is_empty());
+    rest(&mut world);
+}
+
+#[test]
+fn a_refused_delete_keeps_the_row_and_says_the_daemons_words() {
+    let mut world = open("main_repo");
+    open_where(&mut world);
+    type_path(&mut world, "new-session", "feature");
+    world.daemon.on("delete_worktree", |r| {
+        let path = r["path"].as_str().unwrap().to_owned();
+        message(DeleteWorktreeResultMessage {
+            success: false,
+            path,
+            error: Some("kept it: it has unfinished changes in 1 file".into()),
+            ..DeleteWorktreeResultMessage::new()
+        })
+    });
+
+    chord(&mut world, "mod+backspace");
+
+    assert_eq!(
+        alert(&world).as_deref(),
+        Some("kept it: it has unfinished changes in 1 file")
+    );
+    assert_eq!(options(&world, "new-session.where.row.").len(), 4);
+    assert_eq!(
+        selected(&world, "new-session.where.row.").as_deref(),
+        Some("feature")
     );
     rest(&mut world);
 }
@@ -654,18 +649,14 @@ fn a_delete_lost_to_a_daemon_restart_says_so_and_hands_the_where_list_back_to_th
     type_path(&mut world, "new-session", "feature");
     world
         .daemon
-        .answer_in_turn("delete_worktree", [Answer::Hold]);
+        .answer_in_turn("delete_worktree", [Answer::Hold, Answer::Hold]);
     chord(&mut world, "mod+backspace");
-    letter(&mut world, "y");
 
     world.reconnect();
 
     assert_eq!(alert(&world).as_deref(), Some("Failed to delete worktree"));
     chord(&mut world, "mod+backspace");
-    assert_eq!(
-        selected(&world, "new-session.where.row.").as_deref(),
-        Some("Delete feature?")
-    );
+    assert_eq!(world.daemon.sent_of("delete_worktree").len(), 2);
     rest(&mut world);
 }
 
