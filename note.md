@@ -1,0 +1,1 @@
+Pi chats (behind `chat_agents_enabled`) now run pi-acp 0.0.36, so a turn pi fails, such as OpenAI refusing `openai/gpt-5.5` on a ChatGPT sign-in, shows as a failed run with pi's message instead of an empty answer.
