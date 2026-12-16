@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: chat harness switch sends words to the old harness",
+  "at": "2026-12-16T17:29:26.279Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/49848025826",
+  "repairs": "478a53cd4"
+}
