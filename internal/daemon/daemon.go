@@ -178,6 +178,7 @@ type Daemon struct {
 	lastScans               map[string]protocol.MachineClones
 	reopenGitMu             sync.Mutex
 	leftoverSaves           leftoverSaves
+	comingBack              worktreesComingBack
 	returningWorktrees      *sharedCalls[protocol.SessionID, protocol.ReopenWorktreeResult]
 	reopenBranches          *sharedCalls[reopenBranchKey, branchInspection]
 	gitExec                 gitExecutor

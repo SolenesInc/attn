@@ -69,7 +69,7 @@ func (d *Daemon) machineParts() map[string]machinePart {
 	runs(parts, false, d.commitAgentLaunch)
 	runs(parts, false, d.readConversationReadiness)
 	runs(parts, true, d.readAgentCatalog)
-	runs(parts, true, d.inspectCheckout)
+	runs(parts, true, d.inspectCheckoutWhole)
 	runs(parts, true, d.scanRepositoriesHere)
 	runs(parts, false, d.cloneRepositoryHere)
 	runs(parts, true, d.vitalsHere)

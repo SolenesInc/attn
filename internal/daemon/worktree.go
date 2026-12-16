@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
@@ -147,8 +148,8 @@ func (d *Daemon) putBackSavedWorktree(ctx context.Context, protection foreground
 	switch {
 	case err != nil:
 		return "", "", true, err
-	case back.refuse != "":
-		return "", "", true, fmt.Errorf("attn holds saved work there: %s", back.refuse)
+	case back.refuse != "" || back.pending != "":
+		return "", "", true, fmt.Errorf("attn holds saved work there: %s", cmp.Or(back.refuse, back.pending))
 	case back.row == nil:
 		return "", "", false, nil
 	case !r.existing:
@@ -157,8 +158,15 @@ func (d *Daemon) putBackSavedWorktree(ctx context.Context, protection foreground
 	if moved, err := d.checkSavedTip(ctx, *back.row); err != nil || moved != "" {
 		return "", "", true, cmp.Or(err, errors.New(moved))
 	}
-	if err := d.restoreSavedCheckout(protection, *back.row); err != nil {
+	release, err := d.comingBack.claim(ctx, back.row.Path)
+	if err != nil {
 		return "", "", true, err
+	}
+	defer release()
+	if checkout.Local(back.row.Path).Missing() {
+		if err := d.restoreSavedCheckout(protection, *back.row); err != nil {
+			return "", "", true, err
+		}
 	}
 	return back.row.Path, back.row.Branch, true, nil
 }

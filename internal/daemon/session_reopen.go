@@ -58,6 +58,7 @@ type sessionReopenVerdict struct {
 	BranchMerged   bool
 	directory      checkout.Verdict
 	saved          *store.SavedCheckout
+	pending        string
 }
 
 func (v *sessionReopenVerdict) offers(action protocol.SessionReopenAction) bool {
@@ -273,6 +274,13 @@ func (d *Daemon) decideSavedReturn(ctx context.Context, verdict *sessionReopenVe
 	}
 	if back.refuse != "" {
 		verdict.Reason = gone + "; " + back.refuse
+		return true, nil
+	}
+	if back.pending != "" {
+		verdict.pending = back.pending
+		verdict.Reopenable = true
+		verdict.Warning = fmt.Sprintf("%s; %s", gone, back.pending)
+		verdict.Actions = []protocol.SessionReopenAction{protocol.SessionReopenActionReopen}
 		return true, nil
 	}
 	if back.row == nil {
@@ -629,7 +637,13 @@ func (d *Daemon) returnToWorktree(ctx context.Context, back worktreeReturn) (pro
 // no Git work. A chat whose worktree cannot come back starts anyway, since its harness owns its
 // directory. An outpost session's directory is left to the spawn on its machine.
 func (d *Daemon) admitRecordedStart(ctx context.Context, session *protocol.Session, directory string) (checkout.Admission, error) {
-	if d.machineOnWire(session.Host).IsLocal() && checkout.Local(directory).Missing() {
+	local := d.machineOnWire(session.Host).IsLocal()
+	if local {
+		if err := d.comingBack.await(ctx, directory); err != nil {
+			return checkout.Admission{}, err
+		}
+	}
+	if local && checkout.Local(directory).Missing() {
 		entry := d.store.SessionLedgerEntry(session.ID)
 		if entry == nil {
 			return checkout.Admission{}, fmt.Errorf("session %s is not in the ledger", session.ID)

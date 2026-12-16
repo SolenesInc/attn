@@ -769,19 +769,27 @@ func TestNothingStartsInACheckoutUntilItsRemovalAndRestoreFinish(t *testing.T) {
 	}
 
 	restored := w.PauseAt(pausepoint.SavedCheckoutRestored)
+	awaited := w.PauseAt(pausepoint.WorktreeReturnAwaited)
 	reopened := make(chan error, 1)
 	go func() { reopened <- reopen() }()
 	restored.Await()
-	if result := seedResumeRequest(app, delegated.SeedID); result.Success || !strings.Contains(protocol.Deref(result.Error), "has not finished") {
-		t.Errorf("a second session resumed during a restore answered success %v (%s); want it refused", result.Success, protocol.Deref(result.Error))
-	}
+	resumed := make(chan protocol.SeedResumeResultMessage, 1)
+	go func() { resumed <- seedResumeRequest(app, delegated.SeedID) }()
+	awaited.Await()
+	awaited.Release()
 	restored.Release()
 	if err := <-reopened; err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
+	if result := <-resumed; !result.Success {
+		t.Fatalf("a second session resumed during a restore answered %s; want it started once the restore finished", protocol.Deref(result.Error))
+	}
 	w.Launched(session)
-	closeSession(t, cli, session, "done again")
-	awaitClosed(app, session)
+	w.Launched(string(delegated.SessionID))
+	for _, started := range []string{session, string(delegated.SessionID)} {
+		closeSession(t, cli, started, "done again")
+		awaitClosed(app, started)
+	}
 
 	if deleted := deleteThroughAttn(t, app, worktree); !deleted.Success {
 		t.Fatalf("deleting %s again: %s", worktree, protocol.Deref(deleted.Error))

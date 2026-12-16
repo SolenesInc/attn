@@ -133,7 +133,8 @@ func (d *Daemon) admitContinuation(ctx context.Context, seed garden.Seed, contin
 		return admittedContinuation{}, blockedResume(refusal)
 	}
 	cwd := continuation.Execution.Cwd
-	if continuation.DirectoryState == directoryMissing {
+	comingBack := continuation.Outpost == "" && d.comingBack.covering(cwd) != nil
+	if continuation.DirectoryState == directoryMissing || (mail && comingBack) {
 		back := d.executionReturn(continuation.Execution, continuation.Resume)
 		if mail {
 			return admittedContinuation{}, continuationReturning{back: back}

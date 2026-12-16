@@ -413,6 +413,9 @@ func (d *Daemon) inspectContinuationDirectory(execution garden.Execution) (strin
 	if !ok {
 		return directoryUnknown, nil
 	}
+	if d.comingBack.covering(cwd) != nil {
+		return directoryMissing, nil
+	}
 	if err := d.requireFinishedCheckout(cwd); err != nil {
 		return directoryUnavailable, err
 	}
@@ -535,7 +538,9 @@ func (d *Daemon) continuationOnItsMachine(seed garden.Seed) *seedContinuation {
 	}
 	host := place.Outpost()
 	if host == "" {
-		return d.continuationForSeed(seed)
+		machine := d.seedMachine(seed, d.resumableInItsSession)
+		machine.startingWork = true
+		return d.continuationWithChecks(seed, machine)
 	}
 	inspect := func(execution garden.Execution) (string, error) {
 		if strings.TrimSpace(execution.Cwd) == "" {
@@ -570,6 +575,7 @@ func (d *Daemon) continuationOnItsMachine(seed garden.Seed) *seedContinuation {
 		unreachable:      d.outpostUnreachableReason(host),
 		inspectDirectory: inspect,
 		checkResume:      checkResume,
+		startingWork:     true,
 	})
 }
 
@@ -618,6 +624,7 @@ type continuationMachine struct {
 	inspectDirectory func(garden.Execution) (string, error)
 	checkResume      func(harness.ConversationRef) harness.Availability
 	judgingWake      bool
+	startingWork     bool
 }
 
 func (m continuationMachine) onIt() string {
@@ -699,6 +706,9 @@ func (d *Daemon) continuationWithChecks(seed garden.Seed, machine continuationMa
 	switch continuation.DirectoryState {
 	case directoryPresent, directoryUnchecked:
 	case directoryMissing:
+		if !machine.startingWork {
+			break
+		}
 		refusal, err := d.worktreeReturnRefusal(execution, continuation.Resume)
 		if err != nil {
 			continuation.ResumeReason = fmt.Sprintf("whether the worktree%s at %s can come back could not be checked: %v", machine.onIt(), execution.Cwd, err)

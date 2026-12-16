@@ -209,6 +209,9 @@ func (d *Daemon) requireFinishedCheckout(path string) error {
 		if _, err := os.Lstat(row.Path); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
+		if row.Phase == store.SavedCheckoutRestoring && d.comingBack.covering(row.Path) != nil {
+			continue
+		}
 		if row.Phase == store.SavedCheckoutRestoring {
 			return &unfinishedCheckoutError{fmt.Sprintf("putting %s back has not finished; if no reopen is still running, it stopped partway: make it clean at HEAD (git restore --source=HEAD --staged --worktree :/), delete the worktree in attn and reopen; its saved work is at %s", row.Path, row.Ref)}
 		}
@@ -254,8 +257,9 @@ func gitSavedCheckout(row store.SavedCheckout) git.SavedCheckout {
 }
 
 type savedReturn struct {
-	row    *store.SavedCheckout
-	refuse string
+	row     *store.SavedCheckout
+	refuse  string
+	pending string
 }
 
 // savedReturnFor finds the saved generation that decides how the worktree at root on branch comes
@@ -279,9 +283,11 @@ func (d *Daemon) savedReturnFor(repo, root, branch string) (savedReturn, error) 
 	case row.Branch != branch:
 		return savedReturn{refuse: fmt.Sprintf("%s was saved on branch %s, not %s", root, row.Branch, branch)}, nil
 	case d.leftoverSaves.holds(row.Generation):
-		return savedReturn{refuse: fmt.Sprintf("attn is still settling what the last daemon left of %s; try again shortly", root)}, nil
+		return savedReturn{pending: fmt.Sprintf("attn is still settling what the last daemon left of %s; try again shortly", root)}, nil
 	case row.Phase == store.SavedCheckoutSaving:
 		return savedReturn{refuse: fmt.Sprintf("removing %s did not finish; delete it again to finish saving it", root)}, nil
+	case row.Phase == store.SavedCheckoutRestoring && d.comingBack.covering(row.Path) != nil:
+		return savedReturn{pending: fmt.Sprintf("attn is putting %s back now", root)}, nil
 	case row.Phase == store.SavedCheckoutRestoring:
 		return savedReturn{refuse: fmt.Sprintf("putting %s back stopped partway; check it and recover it explicitly from %s", root, row.Ref)}, nil
 	}
@@ -333,6 +339,7 @@ func (d *Daemon) restoreSavedCheckout(protection foregroundCleanupProtection, ro
 		return fmt.Errorf("%s is already being put back", row.Path)
 	}
 	crashpoint.At(pausepoint.SavedCheckoutRestoring)
+	pausepoint.At(pausepoint.SavedCheckoutPuttingBack)
 	restoreErr := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 		return client.RestoreSavedCheckout(ctx, row.MainRepo, saved)
 	})

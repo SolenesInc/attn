@@ -34,6 +34,14 @@ func (d *Daemon) inspectReopenHere(ctx context.Context, msg protocol.ReopenInspe
 func (d *Daemon) decideReopenHere(ctx context.Context, msg protocol.ReopenInspectMessage) (sessionReopenVerdict, error) {
 	verdict := d.newMachineReopenVerdict(msg.Target)
 	verdict.BranchMerged = msg.BranchMerged
+	if strings.TrimSpace(msg.Target.Cwd) != "" && d.comingBack.covering(msg.Target.Cwd) != nil {
+		verdict.DirectoryState = directoryMissing
+		verdict.pending = fmt.Sprintf("attn is putting the worktree of %s back now", msg.Target.Cwd)
+		verdict.Reopenable = true
+		verdict.Warning = verdict.pending
+		verdict.Actions = []protocol.SessionReopenAction{protocol.SessionReopenActionReopen}
+		return verdict, nil
+	}
 	if strings.TrimSpace(msg.Target.Cwd) != "" {
 		verdict.directory = checkout.Decide(d.inspectCheckout(ctx, protocol.CheckoutInspectMessage{Cwd: msg.Target.Cwd}))
 		var unfinished *unfinishedCheckoutError
@@ -66,11 +74,17 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 	verdict.RecreatePath = msg.RecreatePath
 	verdict.Inspection = branchInspection{Remote: msg.Remote, StaleRegistration: msg.StaleRegistration}
 	err = d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.WithoutCancel(ctx), func(protection foregroundCleanupProtection) error {
+		if err := d.comingBack.await(protection.Context(), msg.Target.Cwd); err != nil {
+			return err
+		}
 		var saved *store.SavedCheckout
 		if msg.Action == protocol.SessionReopenActionReopen {
 			decided, err := d.decideReopenHere(protection.Context(), protocol.ReopenInspectMessage{Target: msg.Target, HasLaunchIntent: true})
 			if err != nil {
 				return err
+			}
+			if decided.pending != "" {
+				return errors.New(decided.pending)
 			}
 			if decided.DirectoryState == directoryPresent {
 				result = protocol.ReopenWorktreeResult{Cwd: msg.Target.Cwd}
@@ -88,8 +102,20 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 			return nil
 		}
 		verdict.Execution.RepositorySubdir = subdirWithin(verdict.RecreatePath, verdict.Execution.Cwd)
+		root := verdict.RecreatePath
+		if saved != nil {
+			root = saved.Path
+		}
+		release, err := d.comingBack.claim(protection.Context(), root)
+		if err != nil {
+			return err
+		}
+		defer release()
+		if checkout.Local(msg.Target.Cwd).Present() {
+			result = protocol.ReopenWorktreeResult{Cwd: msg.Target.Cwd}
+			return nil
+		}
 		var path string
-		var err error
 		if saved != nil {
 			path, err = saved.Path, d.restoreSavedCheckout(protection, *saved)
 		} else {
