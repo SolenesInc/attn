@@ -124,6 +124,11 @@ func (d *Daemon) phonePushRules(profileID string) phonePushRules {
 	return rules
 }
 
+func (d *Daemon) phonePushRulesAllow(note phonePushNote) bool {
+	rules := d.phonePushRules(note.ProfileID)
+	return rules.everyRole || rules.allows(d.phonePushRoleOf(protocol.SessionID(note.SessionID)), note.Kind)
+}
+
 func (d *Daemon) phonePushRoleOf(sessionID protocol.SessionID) phonePushRole {
 	if sessionID == "" {
 		return phonePushRoleOther

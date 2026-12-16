@@ -586,7 +586,7 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 			d.logf("phone push: reading push bells for %s: %v", note.SessionID, err)
 		}
 	}
-	ruleAllows := d.phonePushRules(note.ProfileID).allows(d.phonePushRoleOf(protocol.SessionID(note.SessionID)), note.Kind)
+	ruleAllows := d.phonePushRulesAllow(note)
 	var plaintext []byte
 	var collapseID string
 	var fittedTruncated, fittedInlineReply bool
