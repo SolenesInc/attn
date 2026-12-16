@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "review-main P1: A small valid SVG panics the daemon: oksvg pops one style state too many on <use> of a def with nested ids",
+  "at": "2026-12-16T13:42:34.634Z",
+  "detail": "Commit 1cca6183a (seed s-5eam5z), reported by review-main pass 83 reviewer s-521jmx, confirmed by a fresh verifier with targeted tests.\n\ninternal/crew/icon_svg.go:165 (called from internal/daemon/crew_start.go:586) has no recover on the command path.\nTrigger: attn crew set <member> --icon-svg (or Manage crew > Choose SVG...) with\n<svg viewBox=\"0 0 24 24\"><defs><g><circle id=\"eye\" cx=\"5\" cy=\"5\" r=\"3\"/></g></defs><use href=\"#eye\"/><use href=\"#eye\" x=\"10\"/></svg>\ngives \"index out of range [-1]\" in oksvg v0.1.0 icon_cursor.go:523. Reproduced over the CLI socket: the daemon process dies.\nCause: in <defs>, oksvg starts a new definition at each nested id and keeps the group's close, so each <use> pops one style state too many.\nFix needs: recover around the oksvg parse and draw in rasterizeSVG and return a refusal, plus one wire case that sends the SVG above and sees a refusal with the daemon still up."
+}
