@@ -3,12 +3,13 @@ use rune_kit::{Button, ButtonVariant, Kit};
 
 use crate::system::{IconSize, Space, door};
 
-/// What a [`GlyphButton`] draws: an icon of [`crate::icon`], or text such as a mark of
-/// [`crate::glyph`] or `Aa`.
+/// What a [`GlyphButton`] draws: an icon of [`crate::icon`], text such as a mark of
+/// [`crate::glyph`] or `Aa`, or a picture drawn in its own colors.
 #[derive(Clone)]
 pub enum Glyph {
     Icon(&'static Icon),
     Text(String),
+    Picture(rune::Image),
 }
 
 impl Glyph {
@@ -16,8 +17,14 @@ impl Glyph {
         match self {
             Glyph::Icon(icon) => door::icon(icon, IconSize::Small).color(ink),
             Glyph::Text(glyph) => door::styled(text(glyph), font).color(ink),
+            Glyph::Picture(image) => picture(&image, IconSize::Small.pt()),
         }
     }
+}
+
+/// `image` drawn `side` points square, in its own colors.
+pub fn picture(image: &rune::Image, side: f32) -> El {
+    rune::el().size(side, side).pixels(image.pixels())
 }
 
 impl From<&'static Icon> for Glyph {

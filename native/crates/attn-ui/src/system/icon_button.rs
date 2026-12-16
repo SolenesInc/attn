@@ -175,7 +175,7 @@ impl IconButton {
     pub(crate) fn width(&self) -> f32 {
         let mark = match &self.mark {
             Mark::Glyph(Glyph::Text(said)) => door::mark_width(said, self.icon),
-            Mark::Glyph(Glyph::Icon(_)) | Mark::Drawn(_) => self.icon.pt(),
+            Mark::Glyph(Glyph::Icon(_) | Glyph::Picture(_)) | Mark::Drawn(_) => self.icon.pt(),
         };
         let words = self
             .count
@@ -243,6 +243,9 @@ impl IconButton {
             let mark = match mark {
                 Mark::Glyph(Glyph::Icon(drawn)) => door::icon(drawn, icon).color(ink),
                 Mark::Glyph(Glyph::Text(said)) => door::mark_text(said, icon).color(ink),
+                Mark::Glyph(Glyph::Picture(image)) => {
+                    crate::glyph_button::picture(&image, icon.pt())
+                }
                 Mark::Drawn(draw) => draw(icon.pt(), ink),
             };
             let mark = match dot {

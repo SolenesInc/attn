@@ -255,6 +255,7 @@ impl Miniature {
         let face = match glyph {
             Glyph::Icon(drawn) => icon(drawn, IconSize::Large, t.text_tertiary),
             Glyph::Text(letter) => words(letter, Type::Heading, t.text_tertiary),
+            Glyph::Picture(image) => crate::glyph_button::picture(&image, IconSize::Large.pt()),
         };
         let ink = legible(t.text_secondary, t.bg_panel, READS, t);
         door::inset(door::gap(col().center(), Space::S6), Space::S8, Space::S4)

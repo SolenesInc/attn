@@ -144,6 +144,13 @@ impl Pictures {
         Some(cache.load_mime(png, "image/png", side, crate::PICTURE_SCALE))
     }
 
+    /// The SVG `svg` rasterized for `side` points square, shared by every view that draws it; none
+    /// before the window starts decoding.
+    pub(crate) fn of_svg(&self, svg: &str, side: f32) -> Option<Image> {
+        let cache = self.cache.as_ref()?;
+        Some(cache.svg(svg.as_bytes(), side, crate::PICTURE_SCALE))
+    }
+
     /// Whether a picture is still decoding, which will wake the window when it is done.
     pub fn decoding(&self) -> bool {
         self.loads

@@ -13,7 +13,7 @@ use attn_protocol::{
     CrewSetMessage, CrewStartMessage, CrewStartResultMessage, OpenSeedMessage,
     OpenSeedResultMessage,
 };
-use rune::{TextEdit, Tx};
+use rune::{FileDialogOptions, TextEdit, Tx};
 
 use crate::requests::Refused;
 use crate::shell::Layer;
@@ -446,9 +446,41 @@ pub(crate) fn submit_rename(state: &mut State, tx: &mut Tx) {
     );
 }
 
-/// Gives `member` the icon `icon` names, an emoji or a built-in icon's name; empty restores the
-/// crew sun.
-pub(crate) fn set_icon(state: &mut State, member: &str, icon: String, tx: &mut Tx) {
+/// A member's new mark: an emoji or a built-in icon's name, empty for the crew sun, or an SVG.
+pub(crate) enum NewIcon {
+    Named(String),
+    Drawing(String),
+}
+
+/// Lets the user choose an SVG file to draw as `member`'s mark.
+pub(crate) fn choose_svg(_: &mut State, member: &str, tx: &mut Tx) {
+    let member = member.to_owned();
+    let options = FileDialogOptions {
+        title: "Choose an SVG icon".into(),
+        ..FileDialogOptions::default()
+    };
+    tx.open_file(options, move |state: &mut State, chosen, tx| {
+        let read = match chosen {
+            Ok(Some(path)) => std::fs::read_to_string(&path)
+                .map_err(|why| format!("Cannot read {}: {why}", path.display())),
+            Ok(None) => return,
+            Err(why) => Err(format!("Cannot choose a file: {why}")),
+        };
+        match read {
+            Ok(svg) => set_icon(state, &member, NewIcon::Drawing(svg), tx),
+            Err(why) => {
+                state.window.crew.icon = IconEdit {
+                    member,
+                    error: Some(why),
+                    ..IconEdit::default()
+                }
+            }
+        }
+    });
+}
+
+/// Gives `member` the mark `icon`.
+pub(crate) fn set_icon(state: &mut State, member: &str, icon: NewIcon, tx: &mut Tx) {
     let edit = &mut state.window.crew.icon;
     if edit.member != member {
         *edit = IconEdit {
@@ -460,11 +492,18 @@ pub(crate) fn set_icon(state: &mut State, member: &str, icon: String, tx: &mut T
     let command_member = member_ref(member);
     let member = member.to_owned();
     state.ask(
-        |request_id| CrewSetMessage {
-            member: command_member,
-            icon: Some(icon),
-            request_id: Some(request_id),
-            ..CrewSetMessage::new()
+        |request_id| {
+            let (icon, icon_svg) = match icon {
+                NewIcon::Named(icon) => (Some(icon), None),
+                NewIcon::Drawing(svg) => (None, Some(svg)),
+            };
+            CrewSetMessage {
+                member: command_member,
+                icon,
+                icon_svg,
+                request_id: Some(request_id),
+                ..CrewSetMessage::new()
+            }
         },
         move |state, answer, _| {
             let edit = &mut state.window.crew.icon;

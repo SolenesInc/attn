@@ -251,6 +251,9 @@ fn drawn(icon: MarkFace<'_>, points: f32, ink: Ink) -> El {
         MarkFace::Glyph(Glyph::Text(letter)) => {
             door::font(rune::text(letter.clone()), Type::Control)
         }
+        MarkFace::Glyph(Glyph::Picture(image)) => {
+            return crate::glyph_button::picture(image, points);
+        }
         MarkFace::Source(source) => door::icon_at(source, points).icon_one_color(),
     })
 }

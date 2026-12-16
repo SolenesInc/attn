@@ -78,6 +78,45 @@ static ICONS: [(&str, Icon); 9] = [
     ),
 ];
 
+/// The side a member's drawing is rasterized at: `IconSize::Large`, the largest mark drawn; the
+/// smaller marks draw from its mips.
+const DRAWING_SIDE: f32 = 18.0;
+
+/// A crew member's own mark as the roster holds it: its drawing, else its icon or emoji; neither
+/// leaves it the crew sun.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct MemberIcon {
+    pub(crate) icon: Option<String>,
+    pub(crate) svg: Option<std::sync::Arc<str>>,
+}
+
+impl MemberIcon {
+    pub(crate) fn of(member: &attn_protocol::CrewMember) -> MemberIcon {
+        let given = |v: &Option<String>| v.as_deref().filter(|s| !s.is_empty()).map(str::to_owned);
+        MemberIcon {
+            icon: given(&member.icon),
+            svg: given(&member.icon_svg).map(Into::into),
+        }
+    }
+
+    /// Whether the member shows the crew sun.
+    pub(crate) fn is_default(&self) -> bool {
+        self.icon.is_none() && self.svg.is_none()
+    }
+
+    /// The member's mark: its drawing once the window decodes pictures, else its icon, emoji or
+    /// the crew sun.
+    pub(crate) fn glyph(&self, pictures: &crate::markdown::images::Pictures) -> Glyph {
+        self.svg
+            .as_deref()
+            .and_then(|svg| pictures.of_svg(svg, DRAWING_SIDE))
+            .map_or_else(
+                || Mark::of_member(self.icon.as_deref()).glyph(),
+                Glyph::Picture,
+            )
+    }
+}
+
 /// The names of the icons a role or crew member can carry, in the order a picker offers them.
 pub(crate) fn names() -> impl Iterator<Item = &'static str> {
     ICONS.iter().map(|(name, _)| *name)
@@ -131,25 +170,31 @@ impl Mark {
         }
     }
 
-    pub(crate) fn glyph(&self) -> Glyph {
+    /// The icon the mark draws, or the text it draws when it has none.
+    fn face(&self) -> Result<&'static Icon, &str> {
         match self {
-            Mark::Chain => Glyph::Icon(&CHAIN),
-            Mark::Crew => Glyph::Icon(&attn_ui::icon::CREW_SUN),
-            Mark::Icon(name) => Glyph::Icon(
-                &ICONS
-                    .iter()
-                    .find(|(n, _)| n == name)
-                    .expect("a known icon")
-                    .1,
-            ),
-            Mark::Letter(letter) | Mark::Emoji(letter) => Glyph::Text(letter.clone()),
+            Mark::Chain => Ok(&CHAIN),
+            Mark::Crew => Ok(&attn_ui::icon::CREW_SUN),
+            Mark::Icon(name) => Ok(&ICONS
+                .iter()
+                .find(|(n, _)| n == name)
+                .expect("a known icon")
+                .1),
+            Mark::Letter(letter) | Mark::Emoji(letter) => Err(letter),
+        }
+    }
+
+    pub(crate) fn glyph(&self) -> Glyph {
+        match self.face() {
+            Ok(icon) => Glyph::Icon(icon),
+            Err(letter) => Glyph::Text(letter.to_owned()),
         }
     }
 
     pub(crate) fn sprite(&self) -> Sprite {
-        match self.glyph() {
-            Glyph::Icon(icon) => Sprite::Icon(icon),
-            Glyph::Text(letter) => Sprite::Letter(letter.chars().next().unwrap_or('○')),
+        match self.face() {
+            Ok(icon) => Sprite::Icon(icon),
+            Err(letter) => Sprite::Letter(letter.chars().next().unwrap_or('○')),
         }
     }
 }

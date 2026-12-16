@@ -19,7 +19,7 @@ use super::handoffs::Reading;
 use super::seeds::{self, SeedFilter};
 use super::{Nav, Tab, charter, handoffs, launch};
 use crate::State;
-use crate::desktop::role_icon::Mark;
+use crate::desktop::role_icon::{Mark, MemberIcon};
 use crate::settings::RouteTarget;
 
 pub(crate) const RENAME: &str = "crew.rename";
@@ -109,15 +109,12 @@ pub(crate) fn overlays(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<E
 }
 
 /// The member's icon leading its row, or its initial while it has none of its own.
-fn avatar(member: &CrewMember, t: &Tokens) -> El {
-    match member.icon.as_deref().filter(|i| !i.is_empty()) {
-        Some(icon) => attn_ui::system::glyph(
-            Mark::of_member(Some(icon)).glyph(),
-            IconSize::Regular,
-            t.success,
-        )
-        .a11y_hidden(),
-        None => {
+fn avatar(state: &State, member: &CrewMember, t: &Tokens) -> El {
+    let icon = MemberIcon::of(member);
+    match icon.is_default() {
+        false => attn_ui::system::glyph(icon.glyph(&state.pictures), IconSize::Regular, t.success)
+            .a11y_hidden(),
+        true => {
             let initial: String = member
                 .name
                 .chars()
@@ -129,9 +126,14 @@ fn avatar(member: &CrewMember, t: &Tokens) -> El {
     }
 }
 
-/// The member's icon: the crew sun, each built-in icon, and a field that takes one emoji.
+/// The member's icon: the crew sun, each built-in icon, an SVG file, and a field that takes one
+/// emoji.
 fn icon_section(state: &State, member: &CrewMember, t: &Tokens) -> Block {
-    let current = member.icon.as_deref().unwrap_or_default();
+    let drawn = MemberIcon::of(member);
+    let current = match drawn.svg {
+        Some(_) => None,
+        None => Some(drawn.icon.as_deref().unwrap_or_default()),
+    };
     let choice = |which: &'static str, label: String| {
         let id = member.id.clone();
         let glyph = Mark::of_member(Some(which)).glyph();
@@ -142,13 +144,13 @@ fn icon_section(state: &State, member: &CrewMember, t: &Tokens) -> Block {
         El::from(
             attn_ui::system::icon_button(key, label, glyph, IconSize::Small)
                 .size(Size::Small)
-                .selected(current == which)
+                .selected(current == Some(which))
                 .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    super::set_icon(state, &id, which.to_owned(), tx)
+                    super::set_icon(state, &id, super::NewIcon::Named(which.to_owned()), tx)
                 })
                 .build(t),
         )
-        .checked(current == which)
+        .checked(current == Some(which))
     };
     let edit = &state.window.crew.icon;
     let error = (edit.member == member.id)
@@ -177,11 +179,31 @@ fn icon_section(state: &State, member: &CrewMember, t: &Tokens) -> Block {
         let edit = &state.window.crew.icon;
         let (member, emoji) = (edit.member.clone(), edit.emoji.text.trim().to_owned());
         if !emoji.is_empty() {
-            super::set_icon(state, &member, emoji, tx);
+            super::set_icon(state, &member, super::NewIcon::Named(emoji), tx);
         }
     });
-    let custom = (!current.is_empty() && !crate::desktop::role_icon::names().any(|n| n == current))
-        .then(|| choice_emoji(current, t));
+    let custom = match &drawn.svg {
+        Some(_) => Some(
+            attn_ui::system::glyph(
+                drawn.glyph(&state.pictures),
+                IconSize::Small,
+                t.text_primary,
+            )
+            .key(format!("{ICON}.drawing"))
+            .label(format!("{}'s drawing, chosen", member.name))
+            .checked(true),
+        ),
+        None => current
+            .filter(|c| !c.is_empty() && !crate::desktop::role_icon::names().any(|n| n == *c))
+            .map(|c| choice_emoji(c, t)),
+    };
+    let svg_id = member.id.clone();
+    let choose = Button::new("Choose SVG…")
+        .size(Size::Compact)
+        .look(Look::Quiet)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| super::choose_svg(state, &svg_id, tx))
+        .build(t)
+        .key(format!("{ICON}.choose-svg"));
     let icons = Inline::tight()
         .key(ICON)
         .role("group")
@@ -190,7 +212,8 @@ fn icon_section(state: &State, member: &CrewMember, t: &Tokens) -> Block {
         .children(
             crate::desktop::role_icon::names().map(|which| choice(which, format!("{which} icon"))),
         )
-        .children(custom);
+        .children(custom)
+        .child(El::from(choose));
     Section::new("crew.icon.section", "Icon")
         .description("Marks the member in the sidebar, here and on the phone.")
         .push(Block::custom(format!("{ICON}.block"), icons))
@@ -317,7 +340,7 @@ fn roster_row(state: &State, member: &CrewMember, selected: Option<&str>, t: &To
         format!("crew.roster.{}", member.id),
         format!("{} {presence}", member.name),
     )
-    .lead(avatar(member, t))
+    .lead(avatar(state, member, t))
     .title(member.name.clone())
     .subtitle(line, t)
     .aside(presence_mark(member, t))

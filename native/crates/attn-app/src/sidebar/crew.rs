@@ -9,7 +9,7 @@ use rune_kit::{MenuItem, Placement};
 
 use super::model::AgentRow;
 use crate::State;
-use crate::desktop::role_icon::Mark;
+use crate::desktop::role_icon::MemberIcon;
 
 /// How long an armed start waits for its second click: a tripwire about ten times the few
 /// hundred milliseconds a confirming click takes.
@@ -64,8 +64,8 @@ pub(crate) struct Resting {
     pub(crate) phase: Option<Phase>,
     /// The Chief, whose start takes one click.
     pub(crate) chief: bool,
-    /// The icon the member was given, which its start button draws in place of the crew sun.
-    pub(crate) icon: Option<String>,
+    /// The mark the member was given, which its start button draws in place of the crew sun.
+    pub(crate) icon: MemberIcon,
 }
 
 fn idle_lead(state: &State, harness: Option<&str>, t: &Tokens) -> El {
@@ -90,8 +90,8 @@ pub(crate) struct ActivePill {
     pub(crate) key: String,
     pub(crate) closing: bool,
     pub(crate) agent: AgentRow,
-    /// The icon the member was given, drawn before its name; none while it has the default.
-    pub(crate) icon: Option<String>,
+    /// The mark the member was given, drawn before its name; none while it has the default.
+    pub(crate) icon: Option<MemberIcon>,
 }
 
 /// One entry in the desktop sidebar's compact crew pill bar.
@@ -125,7 +125,7 @@ fn resting_of(member: &CrewMember, is_chief: bool, armed: Option<(&str, Phase)>)
         name,
         phase,
         chief: is_chief,
-        icon: member.icon.clone(),
+        icon: MemberIcon::of(member),
     }
 }
 
@@ -149,7 +149,7 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
     };
     let active_pill = |key: String,
                        name: Option<&str>,
-                       icon: Option<&str>,
+                       icon: Option<MemberIcon>,
                        closing: bool,
                        session: &attn_protocol::Session| {
         let selected = on_screen.as_deref() == Some(session.id.as_str());
@@ -161,7 +161,7 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
             key,
             closing,
             agent,
-            icon: icon.filter(|i| !i.is_empty()).map(str::to_owned),
+            icon: icon.filter(|i| !i.is_default()),
         }))
     };
 
@@ -184,7 +184,7 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
                 entries.push(active_pill(
                     format!("{CLASSIC_ROW}.{}", chief.key),
                     Some(&chief.name),
-                    crate::chief::member(state).and_then(|m| m.icon.as_deref()),
+                    crate::chief::member(state).map(MemberIcon::of),
                     chief.phase == ChiefPhase::Closing,
                     session,
                 ));
@@ -221,7 +221,7 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
                 entries.push(active_pill(
                     format!("{CLASSIC_ROW}.{}", member.id),
                     name,
-                    member.icon.as_deref(),
+                    Some(MemberIcon::of(member)),
                     false,
                     session,
                 ));
@@ -278,7 +278,7 @@ pub(crate) fn pill_bar(state: &State, entries: &[DesktopEntry], logos: bool, t: 
         .children(entries.iter().map(|entry| match entry {
             DesktopEntry::ChiefSetup(chief) => chief_setup_pill(state, chief, logos, t),
             DesktopEntry::Active(pill) => active_pill_view(state, pill, logos, t),
-            DesktopEntry::Resting(member) => resting_pill_view(member, t),
+            DesktopEntry::Resting(member) => resting_pill_view(state, member, t),
         }))
 }
 
@@ -378,9 +378,9 @@ fn active_pill_view(state: &State, pill: &ActivePill, logos: bool, t: &Tokens) -
         .a11y_value(pill.agent.state.wire())
         .help(pill.agent.hover())
         .child(super::lead(state, key, &pill.agent, logos, ground, t))
-        .children(pill.icon.as_deref().map(|icon| {
+        .children(pill.icon.as_ref().map(|icon| {
             system::glyph(
-                Mark::of_member(Some(icon)).glyph(),
+                icon.glyph(&state.pictures),
                 IconSize::Small,
                 t.text_secondary,
             )
@@ -407,7 +407,7 @@ fn active_pill_view(state: &State, pill: &ActivePill, logos: bool, t: &Tokens) -
         })
 }
 
-fn resting_pill_view(m: &Resting, t: &Tokens) -> El {
+fn resting_pill_view(state: &State, m: &Resting, t: &Tokens) -> El {
     let key = if m.chief {
         crate::chief::SLOT.to_owned()
     } else {
@@ -442,7 +442,7 @@ fn resting_pill_view(m: &Resting, t: &Tokens) -> El {
         let sun = system::icon_button(
             format!("{key}.start"),
             start_label.clone(),
-            Mark::of_member(m.icon.as_deref()).glyph(),
+            m.icon.glyph(&state.pictures),
             IconSize::Small,
         )
         .size(system::Size::Small);

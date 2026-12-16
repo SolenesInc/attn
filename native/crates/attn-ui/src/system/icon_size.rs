@@ -38,5 +38,6 @@ pub fn glyph(glyph: impl Into<crate::Glyph>, size: IconSize, ink: Color) -> El {
             .size(size.pt(), size.pt())
             .center()
             .child(door::mark_text(said, size).color(ink)),
+        crate::Glyph::Picture(image) => crate::glyph_button::picture(&image, size.pt()),
     }
 }
