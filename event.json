@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A saved worktree with no known owner refuses every profile restore and discard",
+  "at": "2026-12-17T12:15:53.952Z",
+  "detail": "A saved worktree whose save has no known owner refuses every profile's restore and discard.\n\nWhere: internal/daemon/worktree_saved.go:110, internal/daemon/worktree_recovery.go:93-115. owner() returns \"\" when there is no requester and nobody, or two or more profiles, worked there; owns() then refuses everyone.\n\nTriggers: (a) the hourly sweep (on by default) removes a worktree no session worked in, even with one profile; (b) attn worktree delete <path> from a plain shell with 2+ profiles and no --profile, same kind of worktree (worktree.go:529-533); (c) a worktree two profiles worked in, removed by (a) or (b); (d) migration 1797504089384047 leaves existing such saves ''.\n\nEffect: the list shows no recovery; Restore and Discard answer unauthorized (\"only the profile that it was saved for\") and there is none. Before 8c339324d any profile could restore or discard an unworked save. Only creating a worktree from the branch at that path puts it back; nothing can discard it. Live case: on a copy of ai-sandbox's store the one saved row (attn--sheriff-c2994e8b-macos-drawing, swept as \"merged and clean, idle 14 days\", no session at the path) upgrades with no owner.\n\nFix: give every save an owner, or let an ownerless save follow the old rule (the profiles that worked there, everyone when none did), also for rows already ''. The sweep has no deleter to record, so the \"else the deleter\" rule needs a fallback. Add a test for the sweep and for the no-profile CLI delete.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/worktree_saved.go",
+    "line": 110
+  },
+  "culprit": "8c339324d7293813428bd40fd01f13791fa14bf1"
+}
