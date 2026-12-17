@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "review-main P1: A followed view stays stale when a symlink or folder above a referenced file's parent is replaced",
+  "at": "2026-12-17T00:21:23.341Z",
+  "detail": "Commit 45e4e5d81 (no seed), reported by review-main pass 92 reviewer s-ej8mdf (D1), checked by a fresh subagent; a regression from its parent 10901687f (scratch wire tests: head fails, parent passes, attached to s-ej8mdf).\n\ninternal/notebook/watch_folder.go:153-159 and :194-195: a followed view stays stale when a change happens above a referenced file's parent folder.\nTrigger: a view reads latest/rows.json and an agent runs ln -sfn runs/2 latest (or atomic-renames a new symlink over it); or the view reads dist/data/rows.json and dist is renamed away and a new dist renamed in while the old one is kept. Only the leaf file's symlink is checked (linkedTarget), and the event for latest or dist in the followed folder is dropped because it is not in entries. Editing view.md does not recover; view reload or restart does.\nWhy it matters: silent, lasting staleness of a followed view although its data was updated.\nFix needs: watch each path component between the followed folder and each referenced file as an entry that re-arms (symlinked components included), so the directory watches are reopened; add a wire test for the symlinked subfolder retarget (the scratch test on s-ej8mdf)."
+}
