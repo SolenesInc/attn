@@ -29,9 +29,9 @@ const pages = {
   page: '<title>page</title><h1 id="page">page</h1><input id="field" aria-label="Field" autofocus><button id="go" onclick="document.querySelector(\'h1\').textContent=\'Clicked \'+document.querySelector(\'input\').value">Go</button><button id="ask" onclick="document.querySelector(\'h1\').textContent=\'Asked \'+prompt(\'Your name?\',\'Ada\')">Ask</button><a id="next" href="/other">Other</a><script>document.cookie="drive=1; path=/"</script>',
   other: '<title>other</title><h1 id="other">Other heading</h1>',
   popped: '<title>popped</title><h1 id="popped">popped</h1>',
-  'popup-frame': '<script>const a = document.createElement("a"); a.href = "/popped"; a.target = "_blank"; a.click(); parent.postMessage("tried", "*"); addEventListener("message", () => { window.open("/popped"); parent.postMessage("opened", "*") })</script>',
+  'popup-frame': '<script>const click = () => { const a = document.createElement("a"); a.href = "/popped"; a.target = "_blank"; a.click() }; click(); parent.postMessage("tried", "*"); addEventListener("message", (event) => { if (event.data === "link") click(); else window.open("/popped"); parent.postMessage(event.data, "*") })</script>',
 };
-const framed = (port) => `<title>framed</title><a id="blank" href="/other" target="_blank">Other</a><button id="press" onclick="document.querySelector('iframe').contentWindow.postMessage('press', '*')">Press the frame</button><iframe sandbox="allow-scripts allow-popups" src="http://localhost:${port}/popup-frame"></iframe><script>addEventListener("message", (event) => document.body.insertAdjacentHTML("beforeend", "<p id=" + event.data + ">" + event.data + "</p>"))</script>`;
+const framed = (port) => `<title>framed</title><a id="blank" href="/other" target="_blank">Other</a><button id="press-link" onclick="document.querySelector('iframe').contentWindow.postMessage('link', '*')">Press the frame for its link</button><button id="press-window" onclick="document.querySelector('iframe').contentWindow.postMessage('window', '*')">Press the frame for a window</button><iframe sandbox="allow-scripts allow-popups" src="http://localhost:${port}/popup-frame"></iframe><script>addEventListener("message", (event) => document.body.insertAdjacentHTML("beforeend", "<p id=" + event.data + ">" + event.data + "</p>"))</script>`;
 const requested = [];
 const server = http.createServer((request, response) => {
   requested.push(request.url);
@@ -167,22 +167,35 @@ try {
     runner.assert(cookies.some((cookie) => cookie.name === 'drive' && cookie.value === '1'), 'the page\'s cookie reads back', cookies);
   });
 
-  await runner.step('a_frame_opens_no_window_and_an_agent_click_still_does', async () => {
+  const tabs = () => leafOf(observer.desktop(desktop.id), TILE)?.tabs ?? [];
+
+  await runner.step('a_frame_never_replaces_the_page_and_opens_a_tab_behind_it_once_pressed', async () => {
     await browser('open', at('framed'));
     await waitFor('#tried');
     const read = await snapshot();
-    runner.assert(read.title === 'framed' && !requested.includes('/popped'), 'the sandboxed frame\'s scripted click leaves the page where it was', { read, requested });
-    await browser('click', '--selector', '#press');
-    await waitFor('#opened');
+    runner.assert(read.title === 'framed' && !requested.includes('/popped') && tabs().length === 0, 'the sandboxed frame\'s scripted click opens nothing without a press', { read, requested, tabs: tabs() });
+    for (const [asked, count] of [['link', 2], ['window', 3]]) {
+      await browser('click', '--selector', `#press-${asked}`);
+      await waitFor(`#${asked}`);
+      await observer.waitFor(() => tabs().length === count, `the frame's ${asked} opens a tab`);
+      const behind = await snapshot();
+      const stored = leafOf(observer.desktop(desktop.id), TILE);
+      runner.assert(behind.title === 'framed' && stored.tile_params === at('framed') && tabs().at(-1).url === `http://localhost:${server.address().port}/popped`, `the frame's ${asked} leaves the page shown, with the new tab behind it`, { behind, stored });
+    }
     await browser('click', '--selector', '#blank');
     await waitText('Other heading');
-    runner.assert(!requested.includes('/popped'), 'the frame never asked for the page it tried to open', { requested });
+    runner.assert(tabs().length === 3, 'the page\'s own link loads in the shown tab', { tabs: tabs() });
   });
 
   await runner.step('the_close_key_on_the_browser_tile_closes_it', async () => {
     await driver.click({ key: `tile.${TILE}.page.${desktop.id}` });
     await observer.waitFor(() => observer.desktop(desktop.id)?.active_pane_id === TILE, 'the browser tile is active');
-    await driver.pressKey(process.platform === 'darwin' ? 'mod+w' : 'mod+shift+w');
+    const close = () => driver.pressKey(process.platform === 'darwin' ? 'mod+w' : 'mod+shift+w');
+    for (const left of [2, 0]) {
+      await close();
+      await observer.waitFor(() => tabs().length === left, 'the close key closes the shown tab first');
+    }
+    await close();
     await observer.waitFor(() => !leafOf(observer.desktop(desktop.id), TILE), 'the browser tile closed');
     runner.assert(leafOf(observer.desktop(desktop.id), shell.pane), 'the shell beside it stays');
     await driver.waitFor({ key: `tile.${TILE}` }, { gone: true });

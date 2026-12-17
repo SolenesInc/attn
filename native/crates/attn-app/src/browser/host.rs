@@ -14,6 +14,7 @@ pub enum PageId {
 pub trait BrowserHost {
     fn open(&mut self, page: &PageId, tabs: &[Tab], shown: usize);
     fn open_tab(&mut self, page: &PageId, tab: Tab);
+    fn tab_count(&self, page: &PageId) -> usize;
     fn select_tab(&mut self, page: &PageId, index: usize);
     fn close_tab(&mut self, page: &PageId, index: usize);
     fn navigate(&mut self, page: &PageId, url: &str);
@@ -74,6 +75,10 @@ pub enum Heard {
     },
     OpenTab {
         page: PageId,
+        url: String,
+    },
+    FrameWindow {
+        tile: TileKey,
         url: String,
     },
     Tabs {

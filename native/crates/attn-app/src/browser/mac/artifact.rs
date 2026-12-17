@@ -299,7 +299,7 @@ pub(super) fn closed(page: &PageId) {
     ASKED.with_borrow_mut(|asked| asked.remove(page));
 }
 
-fn is_artifact_view(web: &WKWebView) -> bool {
+pub(super) fn is_artifact_view(web: &WKWebView) -> bool {
     let scheme = NSString::from_str(artifact::SCHEME);
     unsafe { web.configuration().urlSchemeHandlerForURLScheme(&scheme) }.is_some()
 }

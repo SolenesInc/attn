@@ -81,14 +81,18 @@ open links as before.
 
 In the browser tile's page, links open as in Safari. A click follows the link.
 Cmd+click or a middle-click opens it in a new tab behind the page, and
-Cmd+Shift+click opens it in your default browser. Once the tile has more than
-one tab, a strip of tabs shows above the page, and a row for each tab shows
-under the tile's row in the sidebar: click a tab or its row to show it, and
-Cmd+Shift+[ and Cmd+Shift+] show the previous and next tab. Cmd+W closes the tab
-you see, and closes the tile once one tab is left. Agents act on the tab you
-see. The tabs come back, with the same one shown, after you quit and after you
-move two desktops away from the tile's and back. A tab that comes back loads
-when you first show it.
+Cmd+Shift+click opens it in your default browser. A link that asks for a new
+window loads in the tile. If an embedded frame of a web page asks for the new
+window, it opens in a new tab behind the page, and a tile that already holds 32
+tabs ignores it.
+
+Once the tile has more than one tab, a strip of tabs shows above the page, and a
+row for each tab shows under the tile's row in the sidebar: click a tab or its
+row to show it, and Cmd+Shift+[ and Cmd+Shift+] show the previous and next tab.
+Cmd+W closes the tab you see, and closes the tile once one tab is left. Agents
+act on the tab you see. The tabs come back, with the same one shown, after you
+quit and after you move two desktops away from the tile's and back. A tab that
+comes back loads when you first show it.
 
 Drag a tile by its header to rearrange it on the desktop. Drag it over a
 desktop in the sidebar to switch to that desktop and drop it there. To stack a

@@ -529,6 +529,12 @@ impl BrowserHost for WebKitHost {
         tell_tabs(page, &shown.tabs.borrow());
     }
 
+    fn tab_count(&self, page: &PageId) -> usize {
+        self.pages
+            .get(page)
+            .map_or(0, |shown| shown.tabs.borrow().tabs.len())
+    }
+
     fn select_tab(&mut self, page: &PageId, index: usize) {
         let Some(shown) = self.pages.get(page) else {
             return;
@@ -1543,13 +1549,27 @@ define_class!(
                 return std::ptr::null_mut();
             }
             let request = unsafe { action.request() };
-            let url = request.URL().and_then(|url| url.absoluteString());
+            let Some(url) = (request.URL())
+                .and_then(|url| url.absoluteString())
+                .map(|url| url.to_string())
+                .filter(|url| super::is_web_url(url))
+            else {
+                return std::ptr::null_mut();
+            };
             let from_page =
                 unsafe { action.sourceFrame() }.is_some_and(|frame| unsafe { frame.isMainFrame() });
             let pressed = unsafe { action.navigationType() } == WKNavigationType::LinkActivated;
-            let web = url.is_some_and(|url| super::is_web_url(&url.to_string()));
-            if web && (from_page || pressed) {
-                unsafe { webview.loadRequest(&request) };
+            match self.ivars() {
+                PageId::Tile(tile) if !from_page && !artifact::is_artifact_view(webview) => {
+                    tell(Heard::FrameWindow {
+                        tile: tile.clone(),
+                        url,
+                    });
+                }
+                _ if from_page || pressed => unsafe {
+                    webview.loadRequest(&request);
+                },
+                _ => {}
             }
             std::ptr::null_mut()
         }

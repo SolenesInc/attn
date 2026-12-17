@@ -46,6 +46,9 @@ const TITLE_SETTLING_REPORT_SECS: f64 = 1.0;
 /// How often, past that, a page whose title keeps changing, such as one that counts unread mail
 /// in it, stores its tabs again.
 const TITLE_REPORT_SECS: f64 = 30.0;
+/// A frame opens no further tab once its tile holds this many. One press lets a frame ask for 1000
+/// windows with `window.open` (WebKit, macOS 26.5.2), and the daemon stores at most 256 tabs.
+pub const FRAME_TAB_LIMIT: usize = 32;
 
 #[derive(Default)]
 pub struct Browsers {
@@ -523,6 +526,12 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 url,
             } if holds_artifact(state, &page) => open_external(state, &url, tx),
             Heard::OpenTab { page, url } => host::with_host(|h| h.open_tab(&page, Tab::at(&url))),
+            Heard::FrameWindow { tile, url } => host::with_host(|h| {
+                let page = PageId::Tile(tile);
+                if h.tab_count(&page) < FRAME_TAB_LIMIT {
+                    h.open_tab(&page, Tab::at(&url));
+                }
+            }),
             Heard::Tabs {
                 page: PageId::Tile(page),
                 ..

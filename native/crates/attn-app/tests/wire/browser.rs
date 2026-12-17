@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -53,6 +54,7 @@ pub(super) enum Asked {
 pub(super) struct Engine {
     asked: Rc<RefCell<Vec<(PageId, Asked)>>>,
     refuse_tile_place: Rc<Cell<bool>>,
+    tabs_open: Rc<RefCell<HashMap<PageId, usize>>>,
 }
 
 impl Engine {
@@ -113,6 +115,10 @@ impl Scripted {
 impl BrowserHost for Scripted {
     fn open(&mut self, page: &PageId, tabs: &[Tab], shown: usize) {
         assert!(matches!(page, PageId::Asks | PageId::Tile(_)));
+        self.0
+            .tabs_open
+            .borrow_mut()
+            .insert(page.clone(), tabs.len());
         if tabs.len() > 1 {
             self.note(page, Asked::Restore(tabs.to_vec(), shown));
         }
@@ -120,12 +126,24 @@ impl BrowserHost for Scripted {
     }
     fn open_tab(&mut self, page: &PageId, tab: Tab) {
         assert!(!tab.id.is_empty(), "a new tab comes with its id");
+        *self
+            .0
+            .tabs_open
+            .borrow_mut()
+            .entry(page.clone())
+            .or_default() += 1;
         self.note(page, Asked::OpenTab(tab.url));
+    }
+    fn tab_count(&self, page: &PageId) -> usize {
+        (self.0.tabs_open.borrow().get(page)).copied().unwrap_or(0)
     }
     fn select_tab(&mut self, page: &PageId, index: usize) {
         self.note(page, Asked::SelectTab(index));
     }
     fn close_tab(&mut self, page: &PageId, index: usize) {
+        if let Some(open) = self.0.tabs_open.borrow_mut().get_mut(page) {
+            *open -= 1;
+        }
         self.note(page, Asked::CloseTab(index));
     }
     fn navigate(&mut self, page: &PageId, url: &str) {
@@ -144,6 +162,7 @@ impl BrowserHost for Scripted {
         self.note(page, Asked::Zoom(toward));
     }
     fn close(&mut self, page: &PageId) {
+        self.0.tabs_open.borrow_mut().remove(page);
         self.note(page, Asked::Close);
     }
     fn place(&mut self, page: &PageId, at: Option<Placement>) -> bool {
@@ -3000,6 +3019,51 @@ fn go_to_address_refuses_non_web_schemes_and_hostless_urls_with_a_notice() {
     assert!(browser::validate_web_url("https://:8080").is_err());
     world.advance(Duration::from_secs(7));
     assert!(world.runtime_is_at_rest());
+}
+
+fn frame_window() -> Heard {
+    Heard::FrameWindow {
+        tile: TileKey {
+            desktop: DESKTOP.into(),
+            tile: TILE.into(),
+        },
+        url: OTHER.into(),
+    }
+}
+
+#[test]
+fn a_frames_new_window_opens_a_tab_behind_the_page_and_a_flood_of_them_stops_at_the_limit() {
+    let (mut world, engine) = start(START);
+    engine.take();
+
+    page_says(&mut world, frame_window());
+    assert_eq!(engine.take(), vec![Asked::OpenTab(OTHER.into())]);
+    page_says(&mut world, tabs(&[START, OTHER], 0));
+    assert_eq!(address(&world), START, "the page stays where it is");
+    engine.take();
+
+    for _ in 0..1000 {
+        browser::hear(frame_window());
+    }
+    world.gesture(|app| app.update(|_, _| {}));
+    assert_eq!(
+        engine.take(),
+        vec![Asked::OpenTab(OTHER.into()); browser::FRAME_TAB_LIMIT - 2],
+        "one press's worth of requests fills the tile up to the limit"
+    );
+
+    page_says(
+        &mut world,
+        Heard::OpenTab {
+            page: page_id(),
+            url: OTHER.into(),
+        },
+    );
+    assert_eq!(
+        engine.take(),
+        vec![Asked::OpenTab(OTHER.into())],
+        "the person's own command-click still opens a tab"
+    );
 }
 
 #[test]

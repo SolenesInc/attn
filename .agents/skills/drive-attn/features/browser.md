@@ -132,6 +132,9 @@ Preconditions:
 
 ## Gotchas
 
+- A link, form or `window.open` aimed at a frame of the page loads in that frame. A new window loads in the tile when the main frame asks for it after a click or key press, an agent's `click` included; without one nothing opens, as in Safari (`native/crates/attn-app/src/browser/mac.rs`).
+- A new window a frame of a web page asks for after a press (link, `window.open` or form) opens a background tab, so it never replaces the page. The tab loads only the address, so a POST form's body is not sent. A tile that holds 32 tabs ignores its frames. Artifact pages send a pressed link to the default browser instead.
+- The page's user agent names the installed Safari's version, so sites that admit only known browsers, such as Slack, take it for Safari.
 - An agent opening and driving the browser does not take the user off Home. Show the tile's desktop before navigation or page-focus checks.
 - Mock browser JSON is one long line, and the terminal can wrap inside a title or an element reference. Read the logical JSON across screen rows instead of waiting for an unbroken fragment.
 - With only the daemon, `attn browser open` places the tile and exits 0, and every other verb fails with `browser_control: no in-app browser host is connected`. Launch the app first.
