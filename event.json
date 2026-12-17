@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: OpenCode answered-ask wire test hang",
+  "at": "2026-12-17T09:41:18.625Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50016837204",
+  "repairs": "089fd0d81"
+}
