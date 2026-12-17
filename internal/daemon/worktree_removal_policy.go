@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/machinehealth"
+	"github.com/victorarias/attn/internal/store"
 )
 
 // worktreeRecentUseFloor keeps work this recent on disk even when its volume runs low on space. Receipt (s-gapd6w,
@@ -32,8 +33,14 @@ type worktreeRemovalCandidate struct {
 	path    string
 	volume  string
 	lastUse time.Time
-	holds   []string
+	holds   []worktreeHold
 	measure func() (int64, error)
+}
+
+// worktreeHold is one reason a worktree stays, with the sweep status it records.
+type worktreeHold struct {
+	status store.WorktreeSweepStatus
+	why    string
 }
 
 type worktreeVolumeSpace struct {
@@ -44,6 +51,7 @@ type worktreeVolumeSpace struct {
 type worktreeRemovalDecision struct {
 	path        string
 	action      worktreeRemovalAction
+	status      store.WorktreeSweepStatus
 	reasons     []string
 	lastUse     time.Time
 	eligibleAt  time.Time
@@ -73,13 +81,17 @@ func planWorktreeRemovals(candidates []worktreeRemovalCandidate, volumes map[str
 		decision := worktreeRemovalDecision{path: candidate.path, lastUse: candidate.lastUse, action: worktreeRemovalKeep}
 		switch {
 		case len(candidate.holds) > 0:
-			decision.reasons = slices.Clone(candidate.holds)
+			decision.status = candidate.holds[0].status
+			for _, hold := range candidate.holds {
+				decision.reasons = append(decision.reasons, hold.why)
+			}
 		case candidate.lastUse.IsZero():
 			decision.reasons = []string{"when it was last used is unknown"}
 		case idle >= idleWindow:
 			decision.action = worktreeRemovalIdle
 			decision.reasons = []string{fmt.Sprintf("idle %s, past the %s idle window", idleDays(idle), idleDays(idleWindow))}
 		default:
+			decision.status = store.WorktreeSweepScheduled
 			decision.eligibleAt = candidate.lastUse.Add(idleWindow)
 			decision.reasons = []string{fmt.Sprintf("used %s ago; the idle window is %s", idleDays(idle), idleDays(idleWindow))}
 			if idle >= worktreeRecentUseFloor {

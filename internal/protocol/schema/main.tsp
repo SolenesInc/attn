@@ -412,10 +412,11 @@ model Worktree {
 
   // "scheduled" | "pinned" | "kept_dirty" | "kept_unmerged" | "kept_unpushed" |
   // "kept_detached" | "kept_live_session" | "kept_open_seed" | "kept_stale" |
-  // "kept_unsaveable"
+  // "kept_unsaveable" | "kept_in_use" | "kept_outside_attn"
   sweep_status?: string;
   sweep_reason?: string;
-  // While scheduled, the date the worktree becomes eligible.
+  // While scheduled, the date the worktree becomes eligible; while kept_dirty or kept_unsaveable
+  // under idle worktree cleanup, when the sweep reads what it holds again.
   sweep_at?: string;
   // When the sweep next looks at the worktree: its next pass, or later while it is too young.
   next_check_at?: string;

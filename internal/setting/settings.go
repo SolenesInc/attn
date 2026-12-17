@@ -117,6 +117,15 @@ var (
 		Since:   "2026-12-06",
 		Search:  "delegation routing machines outposts groups auto balance pool here",
 	})
+	IdleWorktreeCleanupEnabled = feature("idle_worktree_cleanup_enabled", "Let the hourly worktree sweep on the home remove any tracked worktree idle for the idle window, or idle a few days while its disk runs low, saving it to local Git first so attn puts it back when you return; off, the sweep removes only merged, pushed and clean worktrees: true or false. Experimental; off by default.", Info{
+		Name:    "Idle worktree cleanup",
+		Summary: "Let the hourly sweep remove idle worktrees whether or not their branch is merged, after saving each one to local Git. Resuming a session or seed puts the worktree back. attn worktree preview shows what the sweep would do.",
+		Group:   Data,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-16",
+		Search:  "worktree sweep cleanup idle disk space remove restore saved checkout",
+	})
 	ViewsEnabled = feature("views_enabled", "Make Home a desktop at the top of the desktops, let a tile show one of attn's views, such as Sessions or Pull requests, on any desktop, and draw a markdown file written in the view language part by part: true or false. Experimental; off by default.", Info{
 		Name:    "Views",
 		Summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.",

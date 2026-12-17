@@ -259,11 +259,12 @@ func (d *Daemon) readWorktreeFromGit(ctx context.Context, path string) *store.Wo
 }
 
 type deleteWorktreeOptions struct {
-	RemovalAction string
-	RemovalReason string
-	SaveChanges   string
-	Requester     string
-	CloseSessions bool
+	RemovalAction  string
+	RemovalReason  string
+	SaveChanges    string
+	SaveUnfinished bool
+	Requester      string
+	CloseSessions  bool
 }
 
 type deleteWorktreeFailureKind string

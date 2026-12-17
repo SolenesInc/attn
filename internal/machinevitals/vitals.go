@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"sync"
@@ -71,7 +72,29 @@ func (described) cpu() (cpuTicks, error) { return cpuTicks{}, nil }
 
 func (m described) system() (Vitals, error) { return Vitals(m), nil }
 
-func (m described) disks([]string) []Disk { return m.Disks }
+// disks puts each folder asked about on the described disk whose path holds it most closely, as
+// thisMachine does from the filesystem, and leaves out a folder no described disk holds.
+func (m described) disks(folders []string) []Disk {
+	out := make([]Disk, len(m.Disks))
+	for i, disk := range m.Disks {
+		out[i] = disk
+		out[i].Folders = slices.Clone(disk.Folders)
+	}
+	for _, folder := range folders {
+		closest := -1
+		for i, disk := range m.Disks {
+			if within, err := filepath.Rel(disk.Path, folder); err == nil && filepath.IsLocal(within) {
+				if closest < 0 || len(disk.Path) > len(m.Disks[closest].Path) {
+					closest = i
+				}
+			}
+		}
+		if closest >= 0 && !slices.Contains(out[closest].Folders, folder) {
+			out[closest].Folders = append(out[closest].Folders, folder)
+		}
+	}
+	return out
+}
 
 func machineHere() machine {
 	given := os.Getenv(EnvVitals)

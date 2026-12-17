@@ -130,13 +130,22 @@ func (c *Client) ReadWorktreeSetup(ctx context.Context, path string) (WorktreeSe
 			setup.Underway = append(setup.Underway, marker)
 		}
 	}
-	for _, lock := range []string{"index.lock", "HEAD.lock"} {
-		if info, err := os.Lstat(filepath.Join(gitDir, lock)); err == nil {
-			if setup.Locks == nil {
-				setup.Locks = map[string]time.Time{}
-			}
-			setup.Locks[lock] = info.ModTime()
+	entries, err := os.ReadDir(gitDir)
+	if err != nil {
+		return WorktreeSetup{}, err
+	}
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".lock") {
+			continue
 		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		if setup.Locks == nil {
+			setup.Locks = map[string]time.Time{}
+		}
+		setup.Locks[entry.Name()] = info.ModTime()
 	}
 	return setup, nil
 }

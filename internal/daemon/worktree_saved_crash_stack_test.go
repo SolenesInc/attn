@@ -550,3 +550,53 @@ func TestASavedWorktreeStaysWithTheProfileItWasSavedForAcrossARestart(t *testing
 		}
 	}
 }
+
+func TestASweepRemovalCutOffByACrashNotesItsSeedAndLogsItOnce(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	s.Vars = append(s.Vars, "ATTN_WORKTREE_SWEEP_IDLE_DAYS=0")
+	settled := s.PassesOf(pausepoint.SavedCheckoutsSettled)
+	s.Start()
+	<-settled
+	setSetting(t, s.App(), "idle_worktree_cleanup_enabled", "true")
+	repo := reopenRepoWithOrigin(t)
+	caller := s.Spawn(s.App(), fakeagent.Codex, repo)
+	request := delegateFrom(caller, repo, "Keep the ledger going", fakeagent.Codex)
+	request.Label = protocol.Ptr("feat/open")
+	request.Checkout = delegateNewWorktree("feat/open", "main")
+	open, err := s.Client().Delegate(request)
+	if err != nil {
+		t.Fatalf("dispatching: %v", err)
+	}
+	if _, err := s.Client().AgentClose(string(open.SessionID), protocol.SessionID(caller), "done for now"); err != nil {
+		t.Fatalf("closing %s: %v", open.SessionID, err)
+	}
+
+	s.Stop()
+	s.StartCrashingAt(pausepoint.SavedCheckoutRemoved)
+	<-settled
+	refreshWorktrees(t, s.Client())
+	s.AwaitCrash()
+	s.Start()
+	<-settled
+
+	if _, err := os.Stat(open.Directory); !os.IsNotExist(err) {
+		t.Errorf("the worktree is back on disk after the settle: %v", err)
+	}
+	notes, err := s.Client().SeedNotes("", open.SeedID, client.SeedNotesQuery{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if noted := countNotes(notes.Notes, "the worktree "+open.Directory); noted != 1 {
+		t.Errorf("seed %s holds %d notes of the removal; want 1: %+v", open.SeedID, noted, notes.Notes)
+	}
+	log, err := s.Client().WorktreeSweepLog(repo, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entries := slices.DeleteFunc(slices.Clone(log.Entries), func(e protocol.WorktreeSweepEntry) bool { return e.Path != open.Directory }); len(entries) != 1 {
+		t.Errorf("the sweep log holds %d entries for the worktree; want one removal: %+v", len(entries), entries)
+	}
+	if runGit(t, repo, "branch", "--list", "feat/open") == "" {
+		t.Errorf("branch feat/open is gone after the settle")
+	}
+}

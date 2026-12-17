@@ -50,6 +50,7 @@ const (
 	WorktreeReturnAwaited     = "worktree-return-awaited"
 	WorktreeReturnStarting    = "worktree-return-starting"
 	WorktreeReturnFinished    = "worktree-return-finished"
+	WorktreeContentsRead      = "worktree-contents-read"
 	TenderWorktreeReturnEnded = "tender-worktree-return-ended"
 
 	DaemonEnrollmentLoaded         = "daemon-enrollment-loaded"

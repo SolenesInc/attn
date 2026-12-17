@@ -100,6 +100,7 @@ func (d *Daemon) worktreeSweepPassWithLease(lease *worktreeSweepLease, now time.
 	}
 
 	ctx := lease.Context()
+	byPolicy := d.sweepsByPolicy()
 	repos := d.store.MonitoredWorktreeRepositories()
 	candidatesByRepo := make(map[string][]worktreeSweepCandidate)
 	for _, repo := range repos {
@@ -117,12 +118,15 @@ func (d *Daemon) worktreeSweepPassWithLease(lease *worktreeSweepLease, now time.
 			}
 			for _, wt := range d.store.ListWorktreesByRepo(repo) {
 				d.recordSweepVerdict(wt, sweepVerdict{store.WorktreeSweepUnknown,
-					"the repository could not be refreshed, so nothing here is decided", now}, now)
+					"the repository could not be refreshed, so nothing here is decided", time.Time{}}, now)
 				kept++
 			}
 			continue
 		}
 		refreshed++
+		if byPolicy {
+			continue
+		}
 		facts, factsErr := d.sweepContext(ctx, repo)
 		if factsErr != nil {
 			if context.Cause(ctx) != nil {
@@ -152,6 +156,14 @@ func (d *Daemon) worktreeSweepPassWithLease(lease *worktreeSweepLease, now time.
 		}
 	}
 
+	if byPolicy {
+		var policyKept int
+		removed, policyKept, err = d.sweepByPolicy(lease, now)
+		kept += policyKept
+		if err != nil {
+			return refreshed, removed, kept, err
+		}
+	}
 	for _, repo := range repos {
 		candidates := candidatesByRepo[repo]
 		if len(candidates) == 0 {
@@ -208,7 +220,7 @@ func (d *Daemon) worktreeSweepPassWithLease(lease *worktreeSweepLease, now time.
 			}
 			if !d.worktreeSweepEnabled() {
 				d.recordSweepVerdict(wt, sweepVerdict{store.WorktreeSweepScheduled,
-					"eligible now; the sweep is off (Settings › Files and locations › Worktree sweep)", now}, now)
+					"eligible now; the sweep is off (Settings › Files and locations › Worktree sweep)", time.Time{}}, now)
 				kept++
 				continue
 			}
@@ -424,7 +436,11 @@ func (d *Daemon) recordSweepVerdict(wt *store.Worktree, verdict sweepVerdict, no
 	if verdict.Status == store.WorktreeSweepRemoved {
 		return
 	}
-	if wt.SweepStatus == verdict.Status && wt.SweepReason == verdict.Reason {
+	at := ""
+	if !verdict.At.IsZero() {
+		at = verdict.At.Format(time.RFC3339)
+	}
+	if wt.SweepStatus == verdict.Status && wt.SweepReason == verdict.Reason && wt.SweepAt == at {
 		return
 	}
 	d.store.SetWorktreeSweep(wt.Path, verdict.Status, verdict.Reason, verdict.At)

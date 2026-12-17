@@ -319,7 +319,7 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
 
     click(&mut world, "settings.search.field");
     world.gesture(|app| app.type_text("sweep"));
-    assert_eq!(nav(&world), ["Files and locations"]);
+    assert_eq!(nav(&world), ["Files and locations", "Experimental"]);
     assert_eq!(state(&mut world)["search"], "sweep");
 
     for feature in ["Garden v2", "Phone access", "Views"] {
