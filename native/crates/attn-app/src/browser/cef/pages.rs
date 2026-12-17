@@ -1,7 +1,10 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
+
+use block2::RcBlock;
 
 use cef::rc::Rc as _;
 use cef::{
@@ -10,10 +13,16 @@ use cef::{
     JsdialogCallback, RequestContext, RequestContextSettings, RuntimeStyle, WindowInfo,
     WindowOpenDisposition, WrapCompletionCallback, wrap_completion_callback,
 };
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSEvent, NSView};
-use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSRunLoop, NSSize};
+use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
+use objc2::{MainThreadMarker, msg_send, sel};
+use objc2_app_kit::{
+    NSEvent, NSView, NSWindow, NSWindowDidChangeOcclusionStateNotification, NSWindowOcclusionState,
+};
+use objc2_foundation::{
+    NSDate, NSDefaultRunLoopMode, NSNotification, NSNotificationCenter, NSPoint, NSRect, NSRunLoop,
+    NSSize,
+};
 
 use super::super::extensions::profile_folder;
 use super::super::host::{forget, set_shown_tab};
@@ -129,6 +138,7 @@ pub(super) struct Page {
     next_id: u64,
     on_screen: bool,
     frame: NSRect,
+    window_watch: Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>,
     devtools_follow: bool,
 }
 
@@ -206,7 +216,7 @@ impl Drop for Drawn {
         };
         if let Some(made) = &page.tabs[index].made {
             made.drawing.set(made.drawing.get().saturating_sub(1));
-            made.hide(index != page.shown || !page.on_screen);
+            made.hide(index != page.shown || !page.seen());
         }
     }
 }
@@ -215,7 +225,7 @@ impl Drop for Drawn {
 fn run_on(shared: &Shared, index: usize, window: NSRect, request: Control) {
     let (tools, browser, drawn) = {
         let mut page = shared.borrow_mut();
-        let off_screen = index != page.shown || !page.on_screen;
+        let off_screen = index != page.shown || !page.seen();
         let Some(tab) = page.tabs.get_mut(index) else {
             return;
         };
@@ -323,9 +333,32 @@ impl Page {
     }
 
     fn take_keys(&self) {
-        match self.shown_made() {
+        match self.shown_made().filter(|_| self.window_shown()) {
             Some(made) => made.focus(),
             None => self.keep_keys(),
+        }
+    }
+
+    fn window_shown(&self) -> bool {
+        self.clip.window().is_some_and(|window| shown(&window))
+    }
+
+    /// Whether the person can see the page: on screen, in a window they can see.
+    fn seen(&self) -> bool {
+        self.on_screen && self.window_shown()
+    }
+
+    /// Hides the shown tab's view while the person cannot see its window, keeping the keys on the
+    /// clip. Chromium keeps drawing an animating page there otherwise: 16–20 % CPU, against
+    /// 0.1–0.2 %.
+    fn follow_window(&self) {
+        let Some(made) = self.shown_made().filter(|_| self.on_screen) else {
+            return;
+        };
+        let focused = self.holds_keys();
+        made.hide(!self.seen());
+        if focused {
+            self.take_keys();
         }
     }
 
@@ -349,6 +382,56 @@ impl Page {
             }
         }
     }
+}
+
+impl Drop for Page {
+    fn drop(&mut self) {
+        if let Some(watch) = self.window_watch.take() {
+            let observer: &AnyObject = (*watch).as_ref();
+            unsafe { NSNotificationCenter::defaultCenter().removeObserver(observer) };
+        }
+    }
+}
+
+/// Whether macOS shows the window and Chromium has found none of attn's windows over all of it.
+/// A popped-out tile behind attn's window drew 178 frames in 3 s otherwise.
+fn shown(window: &NSWindow) -> bool {
+    window
+        .occlusionState()
+        .contains(NSWindowOcclusionState::Visible)
+        && !chromium_occludes(window)
+}
+
+fn chromium_occludes(window: &NSWindow) -> bool {
+    window.respondsToSelector(sel!(isOccluded)) && unsafe { msg_send![window, isOccluded] }
+}
+
+fn watch_window(shared: &Shared) {
+    let page = Rc::downgrade(shared);
+    let follow = RcBlock::new(move |changed: NonNull<NSNotification>| {
+        let changed = unsafe { changed.as_ref() }.object();
+        let Some(shared) = page.upgrade() else {
+            return;
+        };
+        let Ok(page) = shared.try_borrow() else {
+            return;
+        };
+        let window = page.clip.window();
+        if window.zip(changed).is_some_and(|(window, changed)| {
+            std::ptr::addr_eq(Retained::as_ptr(&window), Retained::as_ptr(&changed))
+        }) {
+            page.follow_window();
+        }
+    });
+    let watch = unsafe {
+        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(NSWindowDidChangeOcclusionStateNotification),
+            None,
+            None,
+            &follow,
+        )
+    };
+    shared.borrow_mut().window_watch = Some(watch);
 }
 
 fn make(shared: &Shared, index: usize) {
@@ -419,7 +502,7 @@ fn show(shared: &Shared, from: Option<usize>) {
         }
         if let Some(made) = page.shown_made() {
             made.view.setFrame(page.frame);
-            made.hide(!page.on_screen);
+            made.hide(!page.seen());
         }
         if focused {
             page.take_keys();
@@ -645,8 +728,7 @@ impl Owner {
         };
         made.view.setFrame(page.frame);
         let shown = index == page.shown;
-        let on_screen = shown && page.on_screen;
-        made.hide(!on_screen);
+        made.hide(!(shown && page.seen()));
         page.tabs[index].made = Some(made);
         let waiting = std::mem::take(&mut page.tabs[index].waiting);
         let window = page.clip.window().and_then(|window| window.contentView());
@@ -872,7 +954,9 @@ impl BrowserHost for ChromiumHost {
             on_screen: false,
             frame: NO_RECT,
             devtools_follow: false,
+            window_watch: None,
         }));
+        watch_window(&opened);
         set_shown_tab(page, shown as u64);
         make(&opened, shown);
         if tabs.len() > 1 {
@@ -1019,11 +1103,9 @@ impl BrowserHost for ChromiumHost {
                 for made in page.tabs.iter().filter_map(|tab| tab.made.as_ref()) {
                     made.view.setFrame(page.frame);
                 }
-                if !page.on_screen {
-                    page.on_screen = true;
-                    if let Some(made) = page.shown_made() {
-                        made.hide(false);
-                    }
+                page.on_screen = true;
+                if let Some(made) = page.shown_made() {
+                    made.hide(!page.seen());
                 }
                 true
             }

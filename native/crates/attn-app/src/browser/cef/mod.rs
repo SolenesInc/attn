@@ -30,8 +30,13 @@ const GUARD: &str = "starting";
 /// quit leaves the copy there: 163 starts left 163.
 const DISABLED_FEATURES: &str = "AsyncDns,MediaRouter,EnableHangWatcher,PreconnectToSearch,SearchEnginePreconnect2,MacAppCodeSignClone";
 /// The stack profiler samples attn's main thread for Chromium's metrics, which attn does not
-/// collect.
-const SWITCHES: [&str; 2] = ["use-mock-keychain", "disable-stack-profiler"];
+/// collect. In a window macOS hides, Chromium drew 0 frames in 3 s and an agent's verb failed;
+/// with occluded windows kept in the foreground, 186–190 frames, and the verb took 0.05–0.26 s.
+const SWITCHES: [&str; 3] = [
+    "use-mock-keychain",
+    "disable-stack-profiler",
+    "disable-backgrounding-occluded-windows",
+];
 
 pub struct Dirs {
     pub frameworks: PathBuf,

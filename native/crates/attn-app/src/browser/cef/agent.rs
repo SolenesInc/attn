@@ -30,12 +30,12 @@ const TWO_FRAMES: &str =
     "new Promise(drew => requestAnimationFrame(() => requestAnimationFrame(() => drew(true))))";
 
 /// How long a page may take to draw two frames before an agent's input or capture. A page never
-/// on screen drew them, and its screenshot, in 0.37 s.
+/// on screen drew them, and its screenshot, in 0.37 s; a page in a window macOS hides, in 1.0 s,
+/// because Chromium waits 1 s before it draws there.
 const DRAW_WITHIN_SECONDS: f64 = 3.0;
 
-const NOT_DRAWN: &str = "the page drew no frame within 3 s: Chromium draws nothing, and takes \
-     no input, while attn's window is hidden, such as on another Space or minimised, or while the \
-     page's script keeps it busy";
+const NOT_DRAWN: &str =
+    "the page drew no frame within 3 s: its script keeps it too busy to draw or take input";
 
 thread_local! {
     static PENDING: RefCell<HashMap<i64, Done>> = RefCell::new(HashMap::new());
