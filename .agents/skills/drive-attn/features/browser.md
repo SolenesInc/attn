@@ -133,7 +133,7 @@ Preconditions:
 ## Tests
 
 - Wire: `native/crates/attn-app/tests/wire/browser.rs`, `native/crates/attn-app/tests/wire/browser_engine.rs` (which engine runs each page, the launch guard), `internal/daemon/browser_wire_test.go`.
-- Scenario: `native-browser`, `native-browser-session-cookies`.
+- Scenario: `native-browser`, `native-browser-chromium` (the bundled Chromium engine), `native-browser-session-cookies`.
 - Kernel: `native/crates/attn-app/tests/page_keys.rs`, `native/crates/attn-app/src/browser/cef/input.rs` (an agent's keys and actions as Chrome input), `native/browser-runtime/test/runtime.test.mjs` (the page script).
 
 ## Gotchas

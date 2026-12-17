@@ -147,7 +147,7 @@ jobs:
       ATTN_INSTANCE: app-acceptance
       ATTN_HARNESS_INSTANCE: app-acceptance
       ATTN_HARNESS_PARK_VISIBLE_PX: '0'
-      SCENARIOS: native-terminal-core native-quick-capture native-browser
+      SCENARIOS: native-terminal-core native-quick-capture native-browser native-browser-chromium
     steps:
       - name: Configure artifact directory
         run: echo "ATTN_REAL_APP_ARTIFACTS_DIR=$RUNNER_TEMP/attn-real-app-harness" >> "$GITHUB_ENV"

@@ -13,9 +13,13 @@ use serde_json::{Map, Value, json};
 
 use super::super::Control;
 use super::super::mac::{CONTROL_WORLD, action_script, domain_matches, envelope, reply, url_parts};
+use super::app;
 use super::input::{self, Step};
 use super::pages::Drawn;
 use super::run;
+
+/// The probe answer of a wait whose DevTools call failed, as when a navigation took the document.
+const NOT_READY: &str = r#"{"ready":false}"#;
 
 type Done = Box<dyn FnOnce(Result<Value, String>)>;
 type Answer = Box<dyn FnOnce(Result<String, String>)>;
@@ -172,6 +176,22 @@ fn verb(
         "print_page" => print_page(tools, browser, params, answer),
         "get_all_cookies" | "get_cookie" | "add_cookie" | "delete_cookie"
         | "delete_all_cookies" => cookies(tools, browser, action, params, answer),
+        "wait_for" => wait_for(tools, browser, params, answer),
+        _ => {
+            app::forget_press();
+            act(tools, browser, action, params, answer);
+        }
+    }
+}
+
+fn act(
+    tools: &Tools,
+    browser: &Browser,
+    action: &str,
+    params: &Map<String, Value>,
+    answer: Answer,
+) {
+    match action {
         "click" | "click_element" => click(tools, browser, action == "click", params, answer),
         "type" => type_into(tools, browser, Aim::TypeOver, params, answer),
         "send_keys_to_element" => type_into(tools, browser, Aim::TypeAfter, params, answer),
@@ -239,13 +259,25 @@ fn page_action(
     params: &Map<String, Value>,
     done: impl FnOnce(Result<String, String>) + 'static,
 ) {
-    let expression = format!("(async () => {{ {} }})()", action_script(action, params));
+    let expression = page_expression(action, params);
     in_world(tools, browser, expression, move |value| {
-        done(value.and_then(|value| {
-            let raw = value.as_str().ok_or("browser script returned no result")?;
-            envelope(raw)
-        }));
+        done(value.and_then(unwrapped));
     });
+}
+
+fn wait_for(tools: &Tools, browser: &Browser, params: &Map<String, Value>, answer: Answer) {
+    let expression = page_expression("wait_for", params);
+    in_world(tools, browser, expression, move |value| {
+        answer(value.map_or_else(|_| Ok(NOT_READY.into()), unwrapped));
+    });
+}
+
+fn page_expression(action: &str, params: &Map<String, Value>) -> String {
+    format!("(async () => {{ {} }})()", action_script(action, params))
+}
+
+fn unwrapped(value: Value) -> Result<String, String> {
+    envelope(value.as_str().ok_or("browser script returned no result")?)
 }
 
 /// Runs `steps` in order through Chrome's protocol, waiting out each pause, and stops at the

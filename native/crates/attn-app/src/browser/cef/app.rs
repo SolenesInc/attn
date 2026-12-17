@@ -13,10 +13,15 @@ thread_local! {
     static PRESSED: Cell<NSEventModifierFlags> = const { Cell::new(NSEventModifierFlags(0)) };
 }
 
-/// Whether ⌘ was down at the last mouse press. Chromium reports the link a press opens after the
-/// press, when the keys may already be up.
+/// Whether ⌘ was down at the person's last press. Chromium reports the link a press opens after
+/// the press, when the keys may already be up.
 pub(super) fn pressed_with_command() -> bool {
     PRESSED.get().contains(NSEventModifierFlags::Command)
+}
+
+/// What an agent's action opens comes from no press of the person's.
+pub(super) fn forget_press() {
+    PRESSED.set(NSEventModifierFlags(0));
 }
 
 unsafe extern "C-unwind" fn is_handling(_: &AnyObject, _: Sel) -> Bool {
@@ -30,7 +35,7 @@ unsafe extern "C-unwind" fn set_handling(_: &AnyObject, _: Sel, on: Bool) {
 unsafe extern "C-unwind" fn send_event(app: &NSApplication, sel: Sel, event: &NSEvent) {
     if matches!(
         event.r#type(),
-        NSEventType::LeftMouseDown | NSEventType::OtherMouseDown
+        NSEventType::LeftMouseDown | NSEventType::OtherMouseDown | NSEventType::KeyDown
     ) {
         PRESSED.set(event.modifierFlags());
     }

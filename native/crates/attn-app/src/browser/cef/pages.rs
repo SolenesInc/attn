@@ -6,9 +6,9 @@ use std::rc::{Rc, Weak};
 use cef::rc::Rc as _;
 use cef::{
     Browser, CefString, Client, CompletionCallback, ImplBrowser, ImplBrowserHost,
-    ImplCompletionCallback, ImplCookieManager, ImplFrame, ImplRequestContext, RequestContext,
-    RequestContextSettings, RuntimeStyle, WindowInfo, WindowOpenDisposition,
-    WrapCompletionCallback, wrap_completion_callback,
+    ImplCompletionCallback, ImplCookieManager, ImplFrame, ImplJsdialogCallback, ImplRequestContext,
+    JsdialogCallback, RequestContext, RequestContextSettings, RuntimeStyle, WindowInfo,
+    WindowOpenDisposition, WrapCompletionCallback, wrap_completion_callback,
 };
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -16,10 +16,10 @@ use objc2_app_kit::{NSEvent, NSView};
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSRunLoop, NSSize};
 
 use super::super::host::{forget, set_shown_tab};
-use super::super::mac::{PageClip, key_event, next_zoom, reply, same, tell, tile_window};
+use super::super::mac::{PageClip, key_event, next_zoom, reply, same, tell, tile_window, wake};
 use super::super::{
-    BrowserHost, Control, Heard, LinkOpens, PageEdit, PageId, Placement, Tab, claims_key,
-    forget_tab, is_tracked_url, is_web_url, page_edit,
+    Alert, AlertKind, BrowserHost, Control, Heard, LinkOpens, PageEdit, PageId, Placement, Tab,
+    claims_key, forget_tab, is_tracked_url, is_web_url, page_alert_in_tab, page_edit,
 };
 use super::{agent, client, run};
 use crate::keymap::Zoom;
@@ -128,6 +128,7 @@ struct TabPage {
     asked: bool,
     opener: Option<u64>,
     made: Option<Made>,
+    waiting: Vec<Control>,
 }
 
 struct Made {
@@ -198,6 +199,24 @@ impl Drop for Drawn {
     }
 }
 
+/// Runs an agent's verb on a tab's page, or keeps it for a page still being created.
+fn run_on(shared: &Shared, index: usize, window: NSRect, request: Control) {
+    let (tools, browser, drawn) = {
+        let mut page = shared.borrow_mut();
+        let off_screen = index != page.shown || !page.on_screen;
+        let Some(tab) = page.tabs.get_mut(index) else {
+            return;
+        };
+        let Some(made) = &tab.made else {
+            return tab.waiting.push(request);
+        };
+        let drawn = (off_screen && agent::draws(&request.action))
+            .then(|| Drawn::new(shared, made, tab.acting_id, window));
+        (made.tools.clone(), made.browser.clone(), drawn)
+    };
+    agent::run(&tools, &browser, request, drawn);
+}
+
 fn view_of(browser: &Browser) -> Option<Retained<NSView>> {
     let view = browser.host()?.window_handle();
     // SAFETY: on macOS a browser's window handle is its NSView, which CEF keeps alive while the
@@ -256,6 +275,20 @@ impl Page {
                 .downcast_ref::<NSView>()
                 .is_some_and(|view| view.isDescendantOf(&self.clip))
         })
+    }
+
+    /// Keeps the keys on the page while it has no view to take them.
+    fn keep_keys(&self) {
+        if let Some(window) = self.clip.window() {
+            window.makeFirstResponder(Some(&self.clip));
+        }
+    }
+
+    fn take_keys(&self) {
+        match self.shown_made() {
+            Some(made) => made.focus(),
+            None => self.keep_keys(),
+        }
     }
 
     fn give_keys_back(&self) {
@@ -338,9 +371,9 @@ fn show(shared: &Shared, from: Option<usize>) {
         if let Some(made) = page.shown_made() {
             made.view.setFrame(page.frame);
             made.hide(!page.on_screen);
-            if focused {
-                made.focus();
-            }
+        }
+        if focused {
+            page.take_keys();
         }
         set_shown_tab(
             &page.id,
@@ -372,8 +405,8 @@ fn remove_tab(shared: &Shared, index: usize) {
         (closed, page.id.clone(), index == was)
     };
     let abandoned = forget_tab(&id, closed.acting_id);
-    if was_shown {
-        shared.borrow().give_keys_back();
+    if was_shown && shared.borrow().holds_keys() {
+        shared.borrow().keep_keys();
     }
     if let Some(made) = &closed.made {
         made.close();
@@ -394,7 +427,10 @@ fn reopen(shared: &Shared, index: usize) {
             return;
         };
         tab.asked = false;
-        tab.made.take()
+        if page.holds_keys() {
+            page.keep_keys();
+        }
+        page.tabs[index].made.take()
     };
     if let Some(made) = made {
         made.close();
@@ -497,6 +533,16 @@ impl Owner {
         });
     }
 
+    /// Whether this is the shown tab of a page that has the keyboard.
+    pub(super) fn holds_keys(&self) -> bool {
+        let Some(shared) = self.page.upgrade() else {
+            return false;
+        };
+        shared.try_borrow().is_ok_and(|page| {
+            page.index_of(self.acting_id) == Some(page.shown) && page.holds_keys()
+        })
+    }
+
     pub(super) fn focused(&self) {
         self.with(|page, _| {
             tell(Heard::Focused {
@@ -527,8 +573,46 @@ impl Owner {
             return made.close();
         };
         made.view.setFrame(page.frame);
-        made.hide(index != page.shown || !page.on_screen);
+        let shown = index == page.shown;
+        let on_screen = shown && page.on_screen;
+        made.hide(!on_screen);
         page.tabs[index].made = Some(made);
+        let waiting = std::mem::take(&mut page.tabs[index].waiting);
+        let window = page.clip.window().and_then(|window| window.contentView());
+        let window = window.map_or(page.frame, |view| view.bounds());
+        drop(page);
+        for request in waiting {
+            run_on(&shared, index, window, request);
+        }
+    }
+
+    pub(super) fn agent_takes_dialog(
+        &self,
+        kind: AlertKind,
+        message: String,
+        default_text: Option<String>,
+        callback: JsdialogCallback,
+    ) -> bool {
+        let Some(shared) = self.page.upgrade() else {
+            return false;
+        };
+        let Ok(page) = shared.try_borrow().map(|page| page.id.clone()) else {
+            return false;
+        };
+        let alert = Alert {
+            kind,
+            message,
+            default_text,
+            close: Box::new(move |answer: Option<String>| {
+                let typed = answer.as_deref().map(CefString::from);
+                callback.cont(i32::from(answer.is_some()), typed.as_ref());
+            }),
+        };
+        if page_alert_in_tab(&page, self.acting_id, alert).is_some() {
+            return false;
+        }
+        wake();
+        true
     }
 
     /// A page closing its own tab, as a sign-in popup does when it is done.
@@ -624,6 +708,7 @@ impl Owner {
                 asked: true,
                 opener: Some(self.acting_id),
                 made: None,
+                waiting: Vec::new(),
             });
             let last = page.tabs.len() - 1;
             let from = std::mem::replace(&mut page.shown, last);
@@ -701,6 +786,7 @@ impl BrowserHost for ChromiumHost {
                     asked: false,
                     opener: None,
                     made: None,
+                    waiting: Vec::new(),
                 })
                 .collect(),
             shown,
@@ -732,6 +818,7 @@ impl BrowserHost for ChromiumHost {
                 asked: false,
                 opener: None,
                 made: None,
+                waiting: Vec::new(),
             });
             page.tabs.len() - 1
         };
@@ -879,28 +966,19 @@ impl BrowserHost for ChromiumHost {
         if !focused {
             return page.give_keys_back();
         }
-        if let Some(made) = page.shown_made() {
-            made.focus();
-        }
+        page.take_keys();
     }
 
     fn control(&mut self, page: &PageId, request: Control) {
         let window = self.content.bounds();
-        let shown = self.pages.get(page).and_then(|shared| {
-            let page = shared.borrow();
-            let tab = page.tabs.get(page.shown)?;
-            let made = tab.made.as_ref()?;
-            let drawn = (!page.on_screen && agent::draws(&request.action))
-                .then(|| Drawn::new(shared, made, tab.acting_id, window));
-            Some((made.tools.clone(), made.browser.clone(), drawn))
-        });
-        match shown {
-            Some((tools, browser, drawn)) => agent::run(&tools, &browser, request, drawn),
-            None => reply(
+        let Some(shared) = self.pages.get(page) else {
+            return reply(
                 request.request_id,
                 Err("browser webview is not mounted".into()),
-            ),
-        }
+            );
+        };
+        let shown = shared.borrow().shown;
+        run_on(shared, shown, window, request);
     }
 
     fn quit(&mut self) {

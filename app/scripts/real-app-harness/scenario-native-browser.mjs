@@ -6,7 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { launchFreshAppAndConnect, parseCommonArgs } from './common.mjs';
+import { launchFreshAppAndConnect, parseCommonArgs, queueDaemonSettingRestore, writeDaemonSettings } from './common.mjs';
 import { DaemonObserver } from './daemonObserver.mjs';
 import { currentHarnessInstance, instanceCliEnv } from './harnessInstance.mjs';
 import { appCliInTree, createWindowDriver } from './platform.mjs';
@@ -15,9 +15,11 @@ import { UiAutomationClient } from './uiAutomationClient.mjs';
 
 const TILE = 'tile-browser';
 const exec = promisify(execFile);
-const options = parseCommonArgs(process.argv.slice(2));
+const KEY_CODE_RIGHT_BRACKET = '30';
+const chromium = process.argv.includes('--chromium');
+const options = parseCommonArgs(process.argv.slice(2).filter((arg) => arg !== '--chromium'));
 const runner = createScenarioRunner(options, {
-  scenarioId: 'NATIVE-BROWSER', tier: 'tier1-local-shell', prefix: 'native-browser',
+  scenarioId: chromium ? 'NATIVE-BROWSER-CHROMIUM' : 'NATIVE-BROWSER', tier: 'tier1-local-shell', prefix: chromium ? 'native-browser-chromium' : 'native-browser',
   metadata: { focus: 'In the native app an agent opens a browser tile, waits, reads, types, clicks, follows history, answers a dialog, captures a screenshot and a PDF, reads cookies, and the close key closes the tile, without the app taking focus' },
 });
 const client = new UiAutomationClient({ appPath: options.appPath });
@@ -26,8 +28,10 @@ const driver = createWindowDriver({ appPath: options.appPath, client });
 const receipts = [];
 
 const pages = {
+  blank: '<title>blank</title><a id="blank" href="/other" target="_blank" >Other</a>',
+  leaving: '<title>leaving</title><a id="go" href="/other">Go</a><script>addEventListener("beforeunload", (event) => event.preventDefault())</script>',
   page: '<title>page</title><h1 id="page">page</h1><input id="field" aria-label="Field" autofocus><button id="go" onclick="document.querySelector(\'h1\').textContent=\'Clicked \'+document.querySelector(\'input\').value">Go</button><button id="ask" onclick="document.querySelector(\'h1\').textContent=\'Asked \'+prompt(\'Your name?\',\'Ada\')">Ask</button><a id="next" href="/other">Other</a><script>document.cookie="drive=1; path=/"</script>',
-  other: '<title>other</title><h1 id="other">Other heading</h1>',
+  other: '<title>other</title><h1 id="other">Other heading</h1><input id="kept" autofocus oninput="if (this.value === \'kept\') document.querySelector(\'h1\').textContent=\'Typed kept\'">',
   popped: '<title>popped</title><h1 id="popped">popped</h1>',
   'popup-frame': '<script>const click = () => { const a = document.createElement("a"); a.href = "/popped"; a.target = "_blank"; a.click() }; click(); parent.postMessage("tried", "*"); addEventListener("message", (event) => { if (event.data === "link") click(); else window.open("/popped"); parent.postMessage(event.data, "*") })</script>',
 };
@@ -75,6 +79,14 @@ try {
   const at = (page) => `http://127.0.0.1:${server.address().port}/${page}`;
   const frontmostBefore = await driver.frontmostBundleId();
   await runner.step('launch_app', () => launchFreshAppAndConnect(client, observer));
+  if (chromium) {
+    await runner.step('relaunch_with_browser_tiles_on_chromium', async () => {
+      queueDaemonSettingRestore(observer, 'browser_chromium_enabled');
+      await writeDaemonSettings([{ key: 'browser_chromium_enabled', value: 'true' }], { wsUrl: options.wsUrl });
+      await client.launchFreshApp();
+      await client.waitForReady(20_000);
+    });
+  }
   await runner.step('widen_the_window_for_two_tiles', () => driver.widenWindow(1600));
 
   let desktop;
@@ -112,6 +124,8 @@ try {
     await driver.waitFor({ key: `tile.${TILE}.page.${desktop.id}` });
     const read = await snapshot();
     runner.assert(read.title === 'page', 'the snapshot reads the page the tile shows', read);
+    const engine = await browser('command', 'execute_script', '--params', JSON.stringify({ script: 'return navigator.userAgent', args: [] }));
+    runner.assert(engine.includes('Chrome/') === chromium, 'the tile runs on the engine this run is for', engine);
     const stored = leafOf(observer.desktop(desktop.id), TILE);
     runner.assert(stored?.tile_params === at('page'), 'the tile stores the address', stored);
     await driver.atRest();
@@ -146,6 +160,15 @@ try {
     await waitText('Asked Grace');
   });
 
+  await runner.step('a_page_that_asks_to_stay_is_left_without_a_dialog', async () => {
+    await browser('open', at('leaving'));
+    await waitFor('#go');
+    await browser('click', '--selector', '#go');
+    await waitText('Other heading');
+    await browser('open', at('page'));
+    await waitFor('#page');
+  });
+
   await runner.step('history_moves_the_page_and_the_stored_address', async () => {
     await browser('click', '--selector', '#next');
     await waitText('Other heading');
@@ -169,29 +192,39 @@ try {
 
   const tabs = () => leafOf(observer.desktop(desktop.id), TILE)?.tabs ?? [];
 
-  await runner.step('a_frame_never_replaces_the_page_and_opens_a_tab_behind_it_once_pressed', async () => {
-    await browser('open', at('framed'));
-    await waitFor('#tried');
-    const read = await snapshot();
-    runner.assert(read.title === 'framed' && !requested.includes('/popped') && tabs().length === 0, 'the sandboxed frame\'s scripted click opens nothing without a press', { read, requested, tabs: tabs() });
-    for (const [asked, count] of [['link', 2], ['window', 3]]) {
-      await browser('click', '--selector', `#press-${asked}`);
-      await waitFor(`#${asked}`);
-      await observer.waitFor(() => tabs().length === count, `the frame's ${asked} opens a tab`);
-      const behind = await snapshot();
-      const stored = leafOf(observer.desktop(desktop.id), TILE);
-      runner.assert(behind.title === 'framed' && stored.tile_params === at('framed') && tabs().at(-1).url === `http://localhost:${server.address().port}/popped`, `the frame's ${asked} leaves the page shown, with the new tab behind it`, { behind, stored });
-    }
-    await browser('click', '--selector', '#blank');
-    await waitText('Other heading');
-    runner.assert(tabs().length === 3, 'the page\'s own link loads in the shown tab', { tabs: tabs() });
-  });
+  if (chromium) {
+    await runner.step('a_new_window_link_the_agent_clicks_opens_a_tab_in_the_tile', async () => {
+      await browser('open', at('blank'));
+      await waitFor('#blank');
+      await browser('click', '--selector', '#blank');
+      await waitText('Other heading');
+      await observer.waitFor(() => tabs().length === 2 && leafOf(observer.desktop(desktop.id), TILE).tile_params === at('other'), 'the link opens a tab the tile shows');
+    });
+  } else {
+    await runner.step('a_frame_never_replaces_the_page_and_opens_a_tab_behind_it_once_pressed', async () => {
+      await browser('open', at('framed'));
+      await waitFor('#tried');
+      const read = await snapshot();
+      runner.assert(read.title === 'framed' && !requested.includes('/popped') && tabs().length === 0, 'the sandboxed frame\'s scripted click opens nothing without a press', { read, requested, tabs: tabs() });
+      for (const [asked, count] of [['link', 2], ['window', 3]]) {
+        await browser('click', '--selector', `#press-${asked}`);
+        await waitFor(`#${asked}`);
+        await observer.waitFor(() => tabs().length === count, `the frame's ${asked} opens a tab`);
+        const behind = await snapshot();
+        const stored = leafOf(observer.desktop(desktop.id), TILE);
+        runner.assert(behind.title === 'framed' && stored.tile_params === at('framed') && tabs().at(-1).url === `http://localhost:${server.address().port}/popped`, `the frame's ${asked} leaves the page shown, with the new tab behind it`, { behind, stored });
+      }
+      await browser('click', '--selector', '#blank');
+      await waitText('Other heading');
+      runner.assert(tabs().length === 3, 'the page\'s own link loads in the shown tab', { tabs: tabs() });
+    });
+  }
 
   await runner.step('the_close_key_on_the_browser_tile_closes_it', async () => {
     await driver.click({ key: `tile.${TILE}.page.${desktop.id}` });
     await observer.waitFor(() => observer.desktop(desktop.id)?.active_pane_id === TILE, 'the browser tile is active');
     const close = () => driver.pressKey(process.platform === 'darwin' ? 'mod+w' : 'mod+shift+w');
-    for (const left of [2, 0]) {
+    for (const left of chromium ? [0] : [2, 0]) {
       await close();
       await observer.waitFor(() => tabs().length === left, 'the close key closes the shown tab first');
     }
@@ -203,6 +236,41 @@ try {
 
   const frontmostAfter = await driver.frontmostBundleId();
   runner.assert(frontmostAfter === frontmostBefore, 'the app took no focus', { frontmostBefore, frontmostAfter });
+
+  if (chromium) {
+    await runner.step('an_agent_navigating_in_the_frontmost_app_leaves_the_keyboard_on_the_shell', async () => {
+      await driver.window.activateApp();
+      await driver.window.runInputDriver(['wait_frontmost']);
+      await browser('open', at('page'));
+      await waitFor('#page');
+      await browser('open', at('blank'));
+      await waitFor('#blank');
+      await driver.atRest();
+      const windowAfter = await driver.state('window');
+      runner.assert(windowAfter?.keyboard?.pane === shell.pane, 'the navigation leaves the keyboard on the shell', windowAfter);
+    });
+
+    await runner.step('after_a_command_shortcut_an_agents_click_still_opens_its_tab_in_the_tile', async () => {
+      await driver.window.runInputDriver(['keycode', '--key-code', KEY_CODE_RIGHT_BRACKET, '--modifiers', 'command,shift']);
+      await driver.click({ key: `tile.${TILE}.page.${desktop.id}` });
+      await observer.waitFor(() => observer.desktop(desktop.id)?.active_pane_id === TILE, 'the browser tile is active');
+      await browser('click', '--selector', '#blank');
+      await observer.waitFor(() => tabs().length === 2, 'the agent\'s click opens a tab in the tile');
+      await waitFor('#kept');
+    });
+
+    await runner.step('a_page_reopened_under_the_persons_keyboard_takes_their_typing', async () => {
+      await driver.pressKey('mod+w');
+      await observer.waitFor(() => tabs().length === 0, 'the close key closes the shown tab');
+      await browser('open', at('other'));
+      await waitFor('#kept');
+      await browser('command', 'execute_script', '--params', JSON.stringify({ script: 'document.querySelector("h1").textContent = "closing"; setTimeout(() => window.close()); return 1', args: [] }));
+      await waitText('Other heading');
+      await driver.window.runInputDriver(['text', '--text', 'kept']);
+      await waitText('Typed kept');
+    });
+  }
+
   await runner.finishSuccess({ desktopId: desktop.id, shell });
 } catch (error) {
   await runner.finishFailure(error);

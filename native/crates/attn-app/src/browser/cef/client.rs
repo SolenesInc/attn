@@ -3,6 +3,7 @@ use std::os::raw::c_int;
 use cef::*;
 use objc2_app_kit::NSEvent;
 
+use super::super::AlertKind;
 use super::pages::{Owner, pre_key};
 
 pub(super) fn new(owner: Owner) -> Client {
@@ -29,6 +30,10 @@ wrap_client! {
 
         fn load_handler(&self) -> Option<LoadHandler> {
             Some(TabLoad::new())
+        }
+
+        fn jsdialog_handler(&self) -> Option<JsdialogHandler> {
+            Some(TabDialogs::new(self.owner.clone()))
         }
 
         fn keyboard_handler(&self) -> Option<KeyboardHandler> {
@@ -70,8 +75,62 @@ wrap_focus_handler! {
     }
 
     impl FocusHandler {
+        fn on_set_focus(&self, _browser: Option<&mut Browser>, source: FocusSource) -> c_int {
+            let navigation = source.get_raw() == FocusSource::NAVIGATION.get_raw();
+            c_int::from(navigation && !self.owner.holds_keys())
+        }
+
         fn on_got_focus(&self, _browser: Option<&mut Browser>) {
             self.owner.focused();
+        }
+    }
+}
+
+wrap_jsdialog_handler! {
+    struct TabDialogs {
+        owner: Owner,
+    }
+
+    impl JsdialogHandler {
+        fn on_jsdialog(
+            &self,
+            _browser: Option<&mut Browser>,
+            _origin_url: Option<&CefString>,
+            dialog_type: JsdialogType,
+            message_text: Option<&CefString>,
+            default_prompt_text: Option<&CefString>,
+            callback: Option<&mut JsdialogCallback>,
+            _suppress_message: Option<&mut c_int>,
+        ) -> c_int {
+            let Some(callback) = callback else {
+                return 0;
+            };
+            let kind = if dialog_type.get_raw() == JsdialogType::CONFIRM.get_raw() {
+                AlertKind::Confirm
+            } else if dialog_type.get_raw() == JsdialogType::PROMPT.get_raw() {
+                AlertKind::Prompt
+            } else {
+                AlertKind::Alert
+            };
+            let message = message_text.map(ToString::to_string).unwrap_or_default();
+            let default_text = (kind == AlertKind::Prompt)
+                .then(|| default_prompt_text.map(ToString::to_string))
+                .flatten();
+            c_int::from(self.owner.agent_takes_dialog(kind, message, default_text, callback.clone()))
+        }
+
+        fn on_before_unload_dialog(
+            &self,
+            _browser: Option<&mut Browser>,
+            _message_text: Option<&CefString>,
+            _is_reload: c_int,
+            callback: Option<&mut JsdialogCallback>,
+        ) -> c_int {
+            let Some(callback) = callback else {
+                return 0;
+            };
+            callback.cont(1, None);
+            1
         }
     }
 }
