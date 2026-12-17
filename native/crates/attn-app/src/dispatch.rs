@@ -144,6 +144,7 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         Action::OpenWhatsNew => crate::whats_new::open(state, tx),
         Action::OpenLauncherTips => crate::launcher::show_tips(state, tx),
         Action::BrowserOpenTile => crate::browser::open_for_address(state, tx),
+        Action::BrowserDevTools => return Outcome::Unavailable,
         Action::NotebookOpenTile => crate::notebook::open_tile(state, tx),
         Action::ShowView { view } => crate::home::show_tile(state, view, tx),
         Action::OpenInEditor { session } => crate::editor::open_session(state, &session, tx),

@@ -60,6 +60,7 @@ pub enum PageKey {
     Back,
     Forward,
     Zoom(Zoom),
+    DevTools,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -331,6 +332,7 @@ pub fn page_key(action: &Action) -> Option<PageKey> {
         Action::UiIncreaseFontSize => Some(PageKey::Zoom(Zoom::In)),
         Action::UiDecreaseFontSize => Some(PageKey::Zoom(Zoom::Out)),
         Action::UiResetFontSize => Some(PageKey::Zoom(Zoom::ActualSize)),
+        Action::BrowserDevTools => Some(PageKey::DevTools),
         _ => None,
     }
 }
@@ -584,6 +586,7 @@ const MAC: &[(Action, &str)] = &[
     (Action::BrowserOpenTile, "mod+shift+b"),
     (Action::BrowserPreviousTab, "mod+shift+["),
     (Action::BrowserNextTab, "mod+shift+]"),
+    (Action::BrowserDevTools, "mod+alt+i"),
     (Action::NotebookOpenTile, "mod+alt+n"),
     (Action::NotebookOpenFullscreen, "mod+alt+shift+n"),
     (Action::NotebookToggleFiles, "mod+\\"),
@@ -688,6 +691,7 @@ const LINUX: &[(Action, &str)] = &[
     (Action::BrowserOpenTile, "mod+shift+b"),
     (Action::BrowserPreviousTab, "mod+alt+pageup"),
     (Action::BrowserNextTab, "mod+alt+pagedown"),
+    (Action::BrowserDevTools, "mod+alt+shift+i"),
     (Action::NotebookOpenTile, "mod+alt+shift+n"),
     (Action::NotebookOpenFullscreen, "mod+alt+shift+f"),
     (Action::NotebookToggleFiles, "mod+shift+\\"),

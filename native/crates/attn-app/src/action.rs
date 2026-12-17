@@ -341,6 +341,7 @@ actions! {
     BrowserOpenTile = "browser.openTile", App, "Open the browser";
     BrowserPreviousTab = "browser.previousTab", App, "Show the browser's previous tab";
     BrowserNextTab = "browser.nextTab", App, "Show the browser's next tab";
+    BrowserDevTools = "browser.devTools", App, "Show or hide the browser's DevTools";
     NotebookOpenTile = "notebook.openTile", App, "Open Editor tile";
     NotebookOpenFullscreen = "notebook.openFullscreen", App, "Open Notebook fullscreen";
     NotebookToggleFiles = "notebook.toggleFiles", App, "Toggle Notebook files";
@@ -376,6 +377,7 @@ impl Action {
                     | Action::BrowserOpenTile
                     | Action::BrowserPreviousTab
                     | Action::BrowserNextTab
+                    | Action::BrowserDevTools
                     | Action::NotebookOpenTile
                     | Action::NotebookOpenFullscreen
                     | Action::NotebookToggleFiles

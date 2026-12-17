@@ -20,8 +20,9 @@ use serde_json::{Map, Value};
 
 pub use host::{
     Alert, AlertKind, BrowserHost, Chromium, Control, Heard, PageEdit, PageId, Pick, PickLayer,
-    Placement, Proposal, Proposed, Tab, TileEngine, claims_key, forget_tab, hear, hosts_pages,
-    page_alert, page_alert_in_tab, page_edit, quit, set_shown_tab, use_host, use_hosts,
+    Placement, Proposal, Proposed, Tab, TileEngine, chromium_claims_key, claims_key, forget_tab,
+    hear, hosts_pages, page_alert, page_alert_in_tab, page_edit, quit, set_shown_tab, use_host,
+    use_hosts,
 };
 pub(crate) use view::{address_input, page_area, page_key, page_slot};
 
@@ -340,6 +341,7 @@ fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
             restored.shown,
         )
     });
+    state.browser.revision += 1;
     state.browser.pages.insert(
         key.clone(),
         Page {
@@ -1648,7 +1650,17 @@ pub(crate) fn pick_in(page: &PageId, layer: PickLayer) {
 }
 
 pub(crate) fn claim_keys(keymap: &crate::keymap::Keymap) {
-    host::claim_keys(keymap.claimed_from_pages().collect());
+    let devtools = match keymap.binding(&crate::Action::BrowserDevTools) {
+        Some(crate::keymap::Binding::Chord(chord)) => Some(chord),
+        _ => None,
+    };
+    host::claim_keys(
+        keymap
+            .claimed_from_pages()
+            .filter(|chord| Some(*chord) != devtools)
+            .collect(),
+        devtools,
+    );
 }
 
 pub(crate) fn asks_page_lets_go(state: &mut State) {
@@ -1722,12 +1734,27 @@ pub(crate) fn press_page_key(state: &State, action: &crate::action::Action, tx: 
     else {
         return false;
     };
-    host::with_host(|h| match key {
-        PageKey::Reload => h.reload(&page),
-        PageKey::Back => h.back(&page),
-        PageKey::Forward => h.forward(&page),
-        PageKey::Zoom(toward) => h.zoom(&page, toward),
-    });
+    match key {
+        PageKey::Reload => host::with_host(|h| h.reload(&page)),
+        PageKey::Back => host::with_host(|h| h.back(&page)),
+        PageKey::Forward => host::with_host(|h| h.forward(&page)),
+        PageKey::Zoom(toward) => host::with_host(|h| h.zoom(&page, toward)),
+        PageKey::DevTools => return toggle_devtools(&page),
+    }
+    true
+}
+
+/// Whether the page runs on Chromium, which alone offers DevTools.
+pub(crate) fn inspectable(page: &TileKey) -> bool {
+    host::on_chromium(&PageId::Tile(page.clone()))
+}
+
+/// Shows or hides DevTools for the page's shown tab; false when its engine has none.
+pub(crate) fn toggle_devtools(page: &PageId) -> bool {
+    if !host::on_chromium(page) {
+        return false;
+    }
+    host::with_host(|h| h.toggle_devtools(page));
     true
 }
 

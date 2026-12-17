@@ -535,6 +535,7 @@ fn settles(desktop: &Desktop, facts: &attn_client::Facts) -> Vec<(String, Settle
 struct HeaderKeys {
     keep: Option<String>,
     pop_out: Option<String>,
+    devtools: Option<String>,
     focus: Option<String>,
     send_annotations: Option<String>,
     send_marks: Option<String>,
@@ -549,6 +550,7 @@ fn header_keys(state: &State) -> HeaderKeys {
     HeaderKeys {
         keep: key_of(&crate::action::Action::SessionCancelCountdown),
         pop_out: key_of(&crate::action::Action::TilePopOut),
+        devtools: key_of(&crate::action::Action::BrowserDevTools),
         send_marks: key_of(&crate::action::Action::MarkdownSendAnnotations),
         focus: key_of(&crate::action::Action::TerminalToggleMaximize),
         send_annotations: key_of(&crate::action::Action::TerminalSendAnnotations),
@@ -1677,6 +1679,10 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
                     .then(|| focus_document_button(&key, &cx.desktop.id, &leaf.id, cx)),
                 matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND)
                     .then(|| reload_button(&key, browser_page(cx.desktop, leaf), cx.t)),
+                matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND)
+                    .then(|| browser_page(cx.desktop, leaf))
+                    .filter(crate::browser::inspectable)
+                    .map(|page| devtools_button(&key, page, cx)),
                 (is_tile && crate::BuiltInView::shown_in(leaf).is_none())
                     .then(|| pop_out_button(&cx.desktop.id, &leaf.id, popped, Place::Tile, cx)),
                 is_tile.then(|| close_tile_button(&key, &cx.desktop.id, &leaf.id, cx.t)),
@@ -1947,6 +1953,20 @@ fn reload_button(key: &str, page: attn_client::TileKey, t: &Tokens) -> El {
         Place::Tile,
         t,
         move |_, _| crate::browser::reload(&page),
+    )
+}
+
+fn devtools_button(key: &str, page: attn_client::TileKey, cx: &TileCx) -> El {
+    let page = crate::browser::PageId::Tile(page);
+    header_button(
+        format!("{key}.devtools"),
+        with_key("Show or hide DevTools", cx.keys.devtools.as_ref()),
+        &attn_ui::icon::DEVTOOLS,
+        Place::Tile,
+        cx.t,
+        move |_, _| {
+            crate::browser::toggle_devtools(&page);
+        },
     )
 }
 

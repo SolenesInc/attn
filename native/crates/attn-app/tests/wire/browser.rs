@@ -47,6 +47,7 @@ pub(super) enum Asked {
     Control(Control),
     Pick(PickLayer),
     Proposed(u64, Result<(), String>),
+    DevTools,
 }
 
 /// What the window asked of the web engine, by page, in order.
@@ -181,6 +182,9 @@ impl BrowserHost for Scripted {
     }
     fn pick(&mut self, page: &PageId, layer: PickLayer) {
         self.note(page, Asked::Pick(layer));
+    }
+    fn toggle_devtools(&mut self, page: &PageId) {
+        self.note(page, Asked::DevTools);
     }
     fn proposed(&mut self, page: &PageId, reply: u64, outcome: Result<(), String>) {
         self.note(page, Asked::Proposed(reply, outcome));

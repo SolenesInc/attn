@@ -33,6 +33,9 @@ pub trait BrowserHost {
     fn proposed(&mut self, page: &PageId, reply: u64, outcome: Result<(), String>) {
         let _ = (page, reply, outcome);
     }
+    fn toggle_devtools(&mut self, page: &PageId) {
+        let _ = page;
+    }
     fn quit(&mut self) {}
 }
 
@@ -330,6 +333,9 @@ impl BrowserHost for Hosts {
     fn proposed(&mut self, page: &PageId, reply: u64, outcome: Result<(), String>) {
         self.host(page).proposed(page, reply, outcome);
     }
+    fn toggle_devtools(&mut self, page: &PageId) {
+        self.host(page).toggle_devtools(page);
+    }
     fn quit(&mut self) {
         self.webkit.quit();
         if let Some(tiles) = &mut self.tiles {
@@ -342,7 +348,19 @@ thread_local! {
     static HOST: RefCell<Option<Hosts>> = const { RefCell::new(None) };
     static HEARD: RefCell<Vec<Heard>> = const { RefCell::new(Vec::new()) };
     static ACTING: RefCell<HashMap<PageId, Acting>> = RefCell::new(HashMap::new());
-    static CLAIMED: RefCell<Vec<Chord>> = const { RefCell::new(Vec::new()) };
+    static CLAIMED: RefCell<Claimed> = const {
+        RefCell::new(Claimed {
+            by_pages: Vec::new(),
+            devtools: None,
+        })
+    };
+}
+
+/// The keys a focused page hands to attn. Only Chromium's pages hand over DevTools' key: WebKit's
+/// have no DevTools and keep it.
+struct Claimed {
+    by_pages: Vec<Chord>,
+    devtools: Option<Chord>,
 }
 
 pub fn use_host(host: Box<dyn BrowserHost>) {
@@ -392,6 +410,14 @@ fn take_down(guard: &std::path::Path) {
 /// person turned it on and the app's bundle carries its engine.
 pub(super) fn choose_tile_engine(chromium_on: bool) -> Option<TileEngine> {
     HOST.with_borrow_mut(|slot| slot.as_mut().map(|hosts| hosts.choose(chromium_on)))
+}
+
+/// Whether `page` runs on Chromium.
+pub(super) fn on_chromium(page: &PageId) -> bool {
+    HOST.with_borrow(|slot| {
+        slot.as_ref()
+            .is_some_and(|hosts| hosts.tiles.is_some() && hosts.on_tiles(page))
+    })
 }
 
 pub fn hosts_pages() -> bool {
@@ -495,13 +521,24 @@ pub fn claims_key(ev: &KeyEvent) -> bool {
     page_edit(ev).is_none()
         && CLAIMED.with_borrow(|claimed| {
             claimed
+                .by_pages
                 .iter()
                 .any(|chord| chord.matches_on(ev, KeyPlatform::current()))
         })
 }
 
-pub(super) fn claim_keys(chords: Vec<Chord>) {
-    CLAIMED.with_borrow_mut(|claimed| *claimed = chords);
+pub fn chromium_claims_key(ev: &KeyEvent) -> bool {
+    claims_key(ev)
+        || page_edit(ev).is_none()
+            && CLAIMED.with_borrow(|claimed| {
+                claimed
+                    .devtools
+                    .is_some_and(|chord| chord.matches_on(ev, KeyPlatform::current()))
+            })
+}
+
+pub(super) fn claim_keys(by_pages: Vec<Chord>, devtools: Option<Chord>) {
+    CLAIMED.set(Claimed { by_pages, devtools });
 }
 
 pub(super) fn run(page: &PageId, request: Control) {

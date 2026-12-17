@@ -19,7 +19,7 @@ use super::super::host::{forget, set_shown_tab};
 use super::super::mac::{PageClip, key_event, next_zoom, reply, same, tell, tile_window, wake};
 use super::super::{
     Alert, AlertKind, BrowserHost, Control, Heard, LinkOpens, PageEdit, PageId, Placement, Tab,
-    claims_key, forget_tab, is_tracked_url, is_web_url, page_alert_in_tab, page_edit,
+    chromium_claims_key, forget_tab, is_tracked_url, is_web_url, page_alert_in_tab, page_edit,
 };
 use super::{agent, client, run};
 use crate::keymap::Zoom;
@@ -118,6 +118,7 @@ pub(super) struct Page {
     next_id: u64,
     on_screen: bool,
     frame: NSRect,
+    devtools_follow: bool,
 }
 
 struct TabPage {
@@ -215,6 +216,32 @@ fn run_on(shared: &Shared, index: usize, window: NSRect, request: Control) {
         (made.tools.clone(), made.browser.clone(), drawn)
     };
     agent::run(&tools, &browser, request, drawn);
+}
+
+/// Closes a tab's DevTools; true when they were open.
+fn close_devtools(browser: &Browser) -> bool {
+    let Some(host) = browser.host().filter(|host| host.has_dev_tools() == 1) else {
+        return false;
+    };
+    host.close_dev_tools();
+    true
+}
+
+/// Opens a tab's DevTools in Chromium's own window. CEF 158 makes DevTools only in Chrome style,
+/// which takes no parent view on macOS: asking for them inside a tile stops the app.
+fn open_devtools(browser: &Browser) {
+    if let Some(host) = browser.host() {
+        let window = WindowInfo {
+            runtime_style: RuntimeStyle::CHROME,
+            ..Default::default()
+        };
+        host.show_dev_tools(
+            Some(&window),
+            None,
+            Some(&cef::BrowserSettings::default()),
+            None,
+        );
+    }
 }
 
 fn view_of(browser: &Browser) -> Option<Retained<NSView>> {
@@ -362,6 +389,17 @@ fn make(shared: &Shared, index: usize) {
 }
 
 fn show(shared: &Shared, from: Option<usize>) {
+    let left = from.and_then(|from| {
+        let page = shared.borrow();
+        page.tabs
+            .get(from)?
+            .made
+            .as_ref()
+            .map(|made| made.browser.clone())
+    });
+    if left.is_some_and(|browser| close_devtools(&browser)) {
+        shared.borrow_mut().devtools_follow = true;
+    }
     let shown = {
         let page = shared.borrow();
         let focused = page.holds_keys();
@@ -384,6 +422,22 @@ fn show(shared: &Shared, from: Option<usize>) {
         page.shown
     };
     make(shared, shown);
+    follow_devtools(shared);
+}
+
+/// Opens DevTools on the shown tab when they were open on the tab shown before it.
+fn follow_devtools(shared: &Shared) {
+    let mut page = shared.borrow_mut();
+    if !page.devtools_follow {
+        return;
+    }
+    let Some(made) = page.shown_made() else {
+        return;
+    };
+    let browser = made.browser.clone();
+    page.devtools_follow = false;
+    drop(page);
+    open_devtools(&browser);
 }
 
 fn remove_tab(shared: &Shared, index: usize) {
@@ -409,6 +463,9 @@ fn remove_tab(shared: &Shared, index: usize) {
         shared.borrow().keep_keys();
     }
     if let Some(made) = &closed.made {
+        if close_devtools(&made.browser) {
+            shared.borrow_mut().devtools_follow = true;
+        }
         made.close();
     }
     show(shared, None);
@@ -433,6 +490,9 @@ fn reopen(shared: &Shared, index: usize) {
         page.tabs[index].made.take()
     };
     if let Some(made) = made {
+        if close_devtools(&made.browser) {
+            shared.borrow_mut().devtools_follow = true;
+        }
         made.close();
     }
     make(shared, index);
@@ -478,7 +538,7 @@ pub(super) fn pre_key(browser: &Browser, event: &NSEvent) -> bool {
         }
         return true;
     }
-    if !claims_key(&key) {
+    if !chromium_claims_key(&key) {
         return false;
     }
     let content = view_of(browser)
@@ -581,6 +641,7 @@ impl Owner {
         let window = page.clip.window().and_then(|window| window.contentView());
         let window = window.map_or(page.frame, |view| view.bounds());
         drop(page);
+        follow_devtools(&shared);
         for request in waiting {
             run_on(&shared, index, window, request);
         }
@@ -798,6 +859,7 @@ impl BrowserHost for ChromiumHost {
             next_id: tabs.len() as u64,
             on_screen: false,
             frame: NO_RECT,
+            devtools_follow: false,
         }));
         set_shown_tab(page, shown as u64);
         make(&opened, shown);
@@ -909,6 +971,7 @@ impl BrowserHost for ChromiumHost {
         gone.borrow().give_keys_back();
         let tabs = std::mem::take(&mut gone.borrow_mut().tabs);
         for made in tabs.iter().filter_map(|tab| tab.made.as_ref()) {
+            close_devtools(&made.browser);
             made.close();
         }
         gone.borrow().clip.removeFromSuperview();
@@ -984,6 +1047,14 @@ impl BrowserHost for ChromiumHost {
         };
         let shown = shared.borrow().shown;
         run_on(shared, shown, window, request);
+    }
+
+    fn toggle_devtools(&mut self, page: &PageId) {
+        if let Some(browser) = self.shown_browser(page)
+            && !close_devtools(&browser)
+        {
+            open_devtools(&browser);
+        }
     }
 
     fn quit(&mut self) {

@@ -47,6 +47,7 @@ const SPLIT: &[(Action, Owner)] = &[
         Action::UiResetFontSize,
         Owner::Browser(PageKey::Zoom(Zoom::ActualSize)),
     ),
+    (Action::BrowserDevTools, Owner::Browser(PageKey::DevTools)),
 ];
 
 /// The keys the window and app, desktops and queue, tile movement and pop-out use, which a

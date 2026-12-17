@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use attn_app::Action;
 use attn_app::browser::engine::FRAMEWORK;
-use attn_app::browser::{self, Chromium, PageId};
+use attn_app::browser::{self, Chromium, Heard, PageId};
 use attn_client::TileKey;
 use attn_protocol::SettingsUpdatedMessage;
 use attn_testkit::tree::row;
@@ -15,7 +15,8 @@ use attn_testkit::{Target, World};
 use serde_json::{Value, json};
 
 use super::browser::{
-    Asked, Engine, START, browser_at, daemon_of, initial_state, lay_out, scripted_host,
+    Asked, Engine, START, browser_at, chord_of, daemon_of, initial_state, lay_out, page_says,
+    press, scripted_host,
 };
 
 const DESKTOP: &str = "work/desktop_1";
@@ -356,5 +357,69 @@ fn a_chromium_that_cannot_start_for_the_first_browser_tile_leaves_it_on_webkit_a
     assert_eq!(
         engine_notice(&mut world).as_deref(),
         Some("Chromium did not start: the sandbox refused. Browser tiles run on WebKit.")
+    );
+}
+
+const DEVTOOLS: &str = "tile.tile-browser.devtools";
+
+fn devtools_asked(engine: &Engine, page: &PageId) -> usize {
+    (engine.of(page).iter())
+        .filter(|asked| **asked == Asked::DevTools)
+        .count()
+}
+
+fn offers(world: &World, key: &str) -> bool {
+    world.screen().find(Target::key(key)).is_some()
+}
+
+/// `start`, with the Asks panel closed again so the desktop's tiles show.
+fn start_on_desktop(settings: &[(&str, &str)]) -> (World, Engines) {
+    let (mut world, engines) = start(settings, true);
+    press(&mut world, Action::DockAsks);
+    assert!(offers(&world, &format!("tile.{BROWSER}.reload")));
+    (world, engines)
+}
+
+#[test]
+fn a_browser_tile_on_chromium_offers_devtools_in_its_header_and_shows_or_hides_them_from_its_focused_page()
+ {
+    let (mut world, engines) = start_on_desktop(&[ON]);
+    let page = tile_page(BROWSER);
+    assert!(offers(&world, DEVTOOLS), "the header offers DevTools");
+    assert!(
+        !offers(&world, &format!("tile.{ARTIFACT}.devtools")),
+        "an artifact tile runs on WebKit and offers none"
+    );
+
+    page_says(&mut world, Heard::Focused { page: page.clone() });
+    press(&mut world, Action::BrowserDevTools);
+    assert_eq!(devtools_asked(&engines.chromium, &page), 1);
+    assert_eq!(devtools_asked(&engines.webkit, &page), 0);
+
+    let key = chord_of(Action::BrowserDevTools);
+    assert!(
+        browser::chromium_claims_key(&key),
+        "a Chromium page hands the key to attn"
+    );
+    assert!(
+        !browser::claims_key(&key),
+        "a WebKit page keeps the key, as it has no DevTools"
+    );
+}
+
+#[test]
+fn with_chromium_off_a_browser_tile_offers_no_devtools_from_its_header_or_its_page_key() {
+    let (mut world, engines) = start_on_desktop(&[]);
+    let page = tile_page(BROWSER);
+    assert!(!offers(&world, DEVTOOLS));
+
+    page_says(&mut world, Heard::Focused { page: page.clone() });
+    press(&mut world, Action::BrowserDevTools);
+    assert_eq!(devtools_asked(&engines.webkit, &page), 0);
+    assert_eq!(devtools_asked(&engines.chromium, &page), 0);
+    assert_eq!(
+        world.screen().find(Target::key("notice.text")),
+        None,
+        "the key says nothing"
     );
 }
