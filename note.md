@@ -1,0 +1,1 @@
+The outpost chat talk test now waits for the sent turn to read working before it stops it. Before, it matched the launch's working frame and could take a late launch idle frame as the stop's end. This is the inferred cause of CI run 50053913642 ("the chat is working"), which did not reproduce locally.
