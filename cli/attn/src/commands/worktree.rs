@@ -19,7 +19,7 @@ use std::io::IsTerminal as _;
 const USAGE: &str = r"usage: attn worktree list [--repo <path>] [--limit <n>] [--profile <name|id>] [--json]
        attn worktree keep <path>
        attn worktree unkeep <path>
-       attn worktree delete [--save-changes <token>] [--profile <name|id>] <path>
+       attn worktree delete [--save-changes <token>] [--close-sessions] [--profile <name|id>] <path>
        attn worktree restore [--generation <id>] [--profile <name|id>] <path>
        attn worktree discard [--confirm <token>] [--generation <id>] [--profile <name|id>] <path>
        attn worktree log [--repo <path>] [--limit <n>] [--json]
@@ -33,7 +33,8 @@ const USAGE: &str = r"usage: attn worktree list [--repo <path>] [--limit <n>] [-
   delete    save a worktree in its repository's local Git and remove it, keeping its branch;
             reopening its session or restore puts it back. A worktree with unfinished changes is
             refused with the files saving them would write; --save-changes with the token that
-            refusal printed saves exactly those changes
+            refusal printed saves exactly those changes. A worktree a session works in is refused
+            as in use; --close-sessions closes those sessions first
   restore   put a saved worktree back at its path, without a session; when several saves share
             the path, --generation names the one `attn worktree list` shows
   discard   drop what attn saved of a worktree, keeping its branch and whatever is at its path.
@@ -419,12 +420,17 @@ fn delete(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
                 default: FlagDefault::String(""),
                 usage: "save the unfinished changes the refused delete listed, by its token",
             },
+            Flag {
+                name: "close-sessions",
+                default: FlagDefault::Bool(false),
+                usage: "close the sessions working in it first",
+            },
             PROFILE_FLAG,
         ],
     );
     parse_or_exit(run, &mut flags, args)?;
     let Some(first) = flags.args().first() else {
-        eprintln!("usage: attn worktree delete [--save-changes <token>] <path>");
+        eprintln!("usage: attn worktree delete [--save-changes <token>] [--close-sessions] <path>");
         return Err(Stop(1));
     };
     let path = path_argument(first);
@@ -434,6 +440,10 @@ fn delete(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let token = flags.string("save-changes").trim().to_string();
     if !token.is_empty() {
         message.save_changes = Some(token);
+    }
+    let closing = flags.bool("close-sessions");
+    if closing {
+        message.close_sessions = Some(true);
     }
     super::warn_if_stale(run.paths);
     let reply = client(run)
@@ -450,7 +460,12 @@ fn delete(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         Some(result) => {
             eprintln!("error: {}", result.error.unwrap_or_default());
             if let Some(unsaved) = &result.unsaved {
-                eprint!("{}", render_unsaved(&path, unsaved));
+                eprint!("{}", render_unsaved(&path, unsaved, closing));
+            }
+            if result.reason_kind.as_deref() == Some("in_use") {
+                eprintln!(
+                    "\nto close them and delete it: attn worktree delete --close-sessions {path}"
+                );
             }
             Err(Stop(1))
         }
@@ -461,7 +476,7 @@ fn delete(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     }
 }
 
-fn render_unsaved(path: &str, unsaved: &WorktreeUnsavedPreview) -> String {
+fn render_unsaved(path: &str, unsaved: &WorktreeUnsavedPreview, closing: bool) -> String {
     let mut out = format!(
         "\nsaving them writes these {} files, {}, into the repository's local Git (a ref under refs/attn/worktrees/, never pushed), where anyone who can read the repository can read them:\n",
         unsaved.files.len() + usize::try_from(unsaved.omitted).unwrap_or(0),
@@ -482,8 +497,9 @@ fn render_unsaved(path: &str, unsaved: &WorktreeUnsavedPreview) -> String {
     }
     let _ = writeln!(
         out,
-        "\nto save exactly these and delete it: attn worktree delete --save-changes {} {path}",
-        unsaved.token
+        "\nto save exactly these and delete it: attn worktree delete --save-changes {}{} {path}",
+        unsaved.token,
+        if closing { " --close-sessions" } else { "" }
     );
     out
 }

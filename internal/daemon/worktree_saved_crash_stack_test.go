@@ -486,3 +486,67 @@ func TestRestoringAnotherGenerationClearsInterruptedRestoreAtSamePath(t *testing
 	}
 	s.Launched(sessionA)
 }
+
+func TestASavedWorktreeStaysWithTheProfileItWasSavedForAcrossARestart(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	settled := s.PassesOf(pausepoint.SavedCheckoutsSettled)
+	s.Start()
+	<-settled
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "code")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(real, "shop"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, filepath.Join(real, "shop"), "init", "-b", "main")
+	commitFile(t, filepath.Join(real, "shop"), "README.md", "shop\n")
+	repo := filepath.Join(link, "shop")
+	app := s.App()
+	side := createProfile(app, "Side").ID
+	linked := filepath.Join(link, "shop--feat-linked")
+	runGit(t, repo, "worktree", "add", "-b", "feat-linked", linked)
+	s.World.Launched(s.World.Spawn(app, fakeagent.Codex, linked))
+	if deleted := deleteWorktreeAs(app, linked, ""); !deleted.Success {
+		t.Fatalf("deleting the worktree worked in through a symlink failed: %s", protocol.Deref(deleted.Error))
+	}
+	unworked := filepath.Join(link, "shop--feat-unworked")
+	runGit(t, repo, "worktree", "add", "-b", "feat-unworked", unworked)
+	if deleted := deleteWorktreeAs(app, unworked, ""); !deleted.Success {
+		t.Fatalf("deleting the worktree no session worked in failed: %s", protocol.Deref(deleted.Error))
+	}
+	s.Stop()
+	s.Start()
+	<-settled
+
+	app, other := s.App(), s.World.AppOn(side)
+	mine, theirs := listWorktrees(app, repo), listWorktrees(other, repo)
+	if len(mine.Saved) != 2 || len(theirs.Saved) != 2 {
+		t.Fatalf("after the restart the profiles list %d and %d saved worktrees; want both to see the 2 saved", len(mine.Saved), len(theirs.Saved))
+	}
+	for _, saved := range theirs.Saved {
+		if saved.Recovery != nil {
+			t.Errorf("another profile sees the recovery of %s: %+v", saved.Path, saved.Recovery)
+		}
+		if restored := restoreWorktree(other, saved.Path); restored.Success || restored.ReasonKind != "unauthorized" {
+			t.Errorf("another profile restoring %s = %+v; want an unauthorized refusal", saved.Path, restored)
+		}
+		if discarded := discardWorktree(other, saved.Path, ""); discarded.ReasonKind != "unauthorized" || discarded.Loss != nil {
+			t.Errorf("another profile discarding %s = %+v; want an unauthorized refusal without the loss", saved.Path, discarded)
+		}
+	}
+	for _, saved := range mine.Saved {
+		if saved.Recovery == nil || !slices.Contains(saved.Recovery.Actions, protocol.WorktreeRecoveryActionRestore) {
+			t.Errorf("the profile that deleted %s sees %+v; want its recovery with restore", saved.Path, saved.Recovery)
+		}
+	}
+	for _, saved := range mine.Saved {
+		if restored := restoreWorktree(app, saved.Path); !restored.Success {
+			t.Errorf("restoring %s as the profile it was saved for failed: %s", saved.Path, protocol.Deref(restored.Error))
+		}
+	}
+}

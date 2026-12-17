@@ -360,7 +360,7 @@ func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
 
 func deleteThroughAttn(t *testing.T, app *testworld.Peer, path string) protocol.DeleteWorktreeResultMessage {
 	t.Helper()
-	return testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path},
+	return testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, CloseSessions: protocol.Ptr(true)},
 		protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == path })
 }
 

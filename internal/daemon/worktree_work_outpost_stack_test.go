@@ -121,7 +121,7 @@ func TestAnOutpostReadsFromTheHomeWhereAttnWorkedInItsWorktrees(t *testing.T) {
 	if saved := listedBy(asMine); saved == nil || saved.Recovery == nil {
 		t.Errorf("the profile that worked there lists the outpost's saved %s as %+v; want its recovery", worked, saved)
 	}
-	if err := asSide.WorktreeRestore(worked, ""); err == nil || !strings.Contains(err.Error(), "only a profile whose sessions worked in") {
+	if err := asSide.WorktreeRestore(worked, ""); err == nil || !strings.Contains(err.Error(), "only the profile that") {
 		t.Errorf("another profile restoring the outpost's %s = %v; want an unauthorized refusal", worked, err)
 	}
 	if err := asMine.WorktreeRestore(worked, ""); err != nil {

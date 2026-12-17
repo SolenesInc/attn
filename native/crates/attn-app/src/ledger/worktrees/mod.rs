@@ -98,7 +98,7 @@ impl RowVerb {
             (RowVerb::Keep(_), Verb::Keep(_))
                 | (
                     RowVerb::Delete,
-                    Verb::Delete | Verb::SaveAndDelete | Verb::FinishRemoval
+                    Verb::Delete | Verb::CloseAndDelete | Verb::SaveAndDelete | Verb::FinishRemoval
                 )
                 | (RowVerb::Restore, Verb::Restore)
                 | (RowVerb::Discard, Verb::Discard | Verb::DiscardNow)
@@ -109,9 +109,11 @@ impl RowVerb {
 pub(crate) enum RowState {
     Busy(RowVerb),
     Refused(String),
+    ConfirmClose(String),
     ConfirmSave {
         reason: String,
         preview: WorktreeUnsavedPreview,
+        closing: bool,
     },
     ConfirmDiscard {
         reason: String,
@@ -127,7 +129,9 @@ impl RowState {
     pub(crate) fn is_confirming(&self) -> bool {
         matches!(
             self,
-            RowState::ConfirmSave { .. } | RowState::ConfirmDiscard { .. }
+            RowState::ConfirmClose(_)
+                | RowState::ConfirmSave { .. }
+                | RowState::ConfirmDiscard { .. }
         )
     }
 
@@ -141,10 +145,22 @@ impl RowState {
     pub(crate) fn reason(&self) -> Option<&str> {
         match self {
             RowState::Refused(why)
+            | RowState::ConfirmClose(why)
             | RowState::ConfirmSave { reason: why, .. }
             | RowState::ConfirmDiscard { reason: why, .. } => Some(why.as_str()),
             RowState::Busy(_) => None,
         }
+    }
+
+    pub(crate) fn in_use(&self) -> bool {
+        matches!(self, RowState::ConfirmClose(_))
+    }
+
+    pub(crate) fn closing(&self) -> bool {
+        matches!(
+            self,
+            RowState::ConfirmClose(_) | RowState::ConfirmSave { closing: true, .. }
+        )
     }
 
     pub(crate) fn unsaved(&self) -> Option<&WorktreeUnsavedPreview> {
@@ -222,6 +238,7 @@ pub enum Verb {
     SessionsHere,
     GoTo { id: String, name: String },
     Delete,
+    CloseAndDelete,
     SaveAndDelete,
     Restore,
     FinishRemoval,
@@ -238,6 +255,7 @@ impl Verb {
             Verb::SessionsHere => "Sessions here".into(),
             Verb::GoTo { name, .. } => format!("Go to {name}"),
             Verb::Delete => "Delete".into(),
+            Verb::CloseAndDelete => "Close sessions and delete".into(),
             Verb::SaveAndDelete => "Save changes and delete".into(),
             Verb::Restore => "Restore".into(),
             Verb::FinishRemoval => "Finish removal".into(),
@@ -255,6 +273,10 @@ impl Worktrees {
 
     pub(crate) fn unsaved(&self, key: &str) -> Option<&WorktreeUnsavedPreview> {
         self.rows.get(key).and_then(RowState::unsaved)
+    }
+
+    pub(crate) fn in_use(&self, key: &str) -> bool {
+        self.rows.get(key).is_some_and(RowState::in_use)
     }
 
     pub(crate) fn loss(&self, key: &str) -> Option<&WorktreeSavedLoss> {
@@ -425,6 +447,8 @@ pub(crate) fn verbs(state: &State, worktree: &Worktree) -> Vec<Verb> {
     );
     verbs.push(if ledger.unsaved(&worktree.path).is_some() {
         Verb::SaveAndDelete
+    } else if ledger.in_use(&worktree.path) {
+        Verb::CloseAndDelete
     } else {
         Verb::Delete
     });
@@ -825,10 +849,12 @@ pub(crate) fn run(state: &mut State, key: &str, verb: Verb, tx: &mut Tx) {
                 keep_worktree(state, worktree, keep, tx);
             }
         }
-        Verb::Delete | Verb::FinishRemoval => delete(state, key.to_owned(), path, None, tx),
+        Verb::Delete | Verb::FinishRemoval => delete(state, key.to_owned(), path, None, false, tx),
+        Verb::CloseAndDelete => delete(state, key.to_owned(), path, None, true, tx),
         Verb::SaveAndDelete => {
             let token = ledger.unsaved(key).map(|u| u.token.clone());
-            delete(state, key.to_owned(), path, token, tx);
+            let closing = ledger.row_state(key).is_some_and(RowState::closing);
+            delete(state, key.to_owned(), path, token, closing, tx);
         }
         Verb::Restore => restore(state, key.to_owned(), path, generation, tx),
         Verb::Discard => discard(state, key.to_owned(), path, generation, None, tx),
@@ -890,7 +916,14 @@ fn keep_worktree(state: &mut State, worktree: Worktree, keep: bool, tx: &mut Tx)
     );
 }
 
-fn delete(state: &mut State, key: String, path: String, save_changes: Option<String>, tx: &mut Tx) {
+fn delete(
+    state: &mut State,
+    key: String,
+    path: String,
+    save_changes: Option<String>,
+    close_sessions: bool,
+    tx: &mut Tx,
+) {
     let profile = state.facts.profiles.selected.clone();
     state
         .window
@@ -903,6 +936,7 @@ fn delete(state: &mut State, key: String, path: String, save_changes: Option<Str
             request_id: Some(request_id),
             path,
             save_changes,
+            close_sessions: close_sessions.then_some(true),
             ..DeleteWorktreeMessage::new()
         },
         move |state, answer, tx| {
@@ -926,7 +960,11 @@ fn delete(state: &mut State, key: String, path: String, save_changes: Option<Str
                         Some(preview) => RowState::ConfirmSave {
                             reason: why,
                             preview,
+                            closing: close_sessions,
                         },
+                        None if result.reason_kind.as_deref() == Some("in_use") => {
+                            RowState::ConfirmClose(why)
+                        }
                         None => RowState::Refused(why),
                     };
                     ledger.rows.insert(key, next);

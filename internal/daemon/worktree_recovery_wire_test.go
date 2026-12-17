@@ -34,7 +34,7 @@ func restoreWorktree(p *testworld.Peer, path string) protocol.WorktreeRestoreRes
 func deleteWorktreeAs(p *testworld.Peer, path, saveChanges string) protocol.DeleteWorktreeResultMessage {
 	p.T.Helper()
 	id := uuid.NewString()
-	msg := protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, RequestID: protocol.Ptr(id)}
+	msg := protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, RequestID: protocol.Ptr(id), CloseSessions: protocol.Ptr(true)}
 	if saveChanges != "" {
 		msg.SaveChanges = protocol.Ptr(saveChanges)
 	}
@@ -515,7 +515,7 @@ func TestSavedWorktreeRecoveryAndProfileIsolationWorkThroughSymlinkedPaths(t *te
 	}
 }
 
-func TestWorktreeAccessFailsClosedWhenProfileHistoryCannotBeRead(t *testing.T) {
+func TestASavedWorktreeKeepsItsOwnerAndADeleteIsKeptWhileProfileHistoryCannotBeRead(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	side := w.AppOn(createProfile(app, "Side").ID)
@@ -528,30 +528,25 @@ func TestWorktreeAccessFailsClosedWhenProfileHistoryCannotBeRead(t *testing.T) {
 	}
 	path2 := createWorktree(t, app, repo, "feat-fail-closed-2")
 	w.Launched(w.Spawn(app, fakeagent.Codex, path2))
-	if deleted := deleteWorktreeAs(app, path2, ""); !deleted.Success {
-		t.Fatalf("deleting %s: %s", path2, protocol.Deref(deleted.Error))
-	}
 
 	restoreReads := w.RefuseSessionDirectoryReads()
-	for _, peer := range []*testworld.Peer{side, app} {
-		listed := listWorktrees(peer, repo)
-		for _, path := range []string{path1, path2} {
-			if saved := savedAt(listed, path); saved == nil || saved.Recovery != nil {
-				t.Errorf("list with unreadable session directory history showed %+v for %s; want Recovery == nil (fail closed)", saved, path)
-			}
-		}
+	if saved := savedAt(listWorktrees(side, repo), path1); saved == nil || saved.Recovery != nil {
+		t.Errorf("another profile lists %+v with unreadable session history; want it without its recovery", saved)
+	}
+	if saved := savedAt(listWorktrees(app, repo), path1); saved == nil || saved.Recovery == nil {
+		t.Errorf("the owner lists %+v with unreadable session history; want its recovery, recorded when it was saved", saved)
+	}
+	if kept := deleteWorktreeAs(app, path2, ""); kept.Success {
+		t.Errorf("deleting %s with unreadable session history succeeded; want it kept, since its owner cannot be known", path2)
+	}
+	if _, err := os.Stat(path2); err != nil {
+		t.Errorf("the kept %s is gone: %v", path2, err)
 	}
 	if refused := restoreWorktree(side, path1); refused.Success || refused.ReasonKind != "unauthorized" {
 		t.Errorf("other profile restore during DB read failure = %+v; want unauthorized", refused)
 	}
 	if refused := discardWorktree(side, path1, ""); refused.Success || refused.ReasonKind != "unauthorized" || refused.Loss != nil {
 		t.Errorf("other profile discard during DB read failure = %+v; want unauthorized without loss", refused)
-	}
-	if refused := restoreWorktree(app, path1); refused.Success || refused.ReasonKind != "unauthorized" {
-		t.Errorf("owner profile restore during DB read failure = %+v; want fail-closed unauthorized", refused)
-	}
-	if _, err := os.Lstat(path1); !os.IsNotExist(err) {
-		t.Fatalf("failed-closed restore recreated %s: %v", path1, err)
 	}
 
 	restoreReads()
@@ -627,7 +622,7 @@ func TestDeletingAWorktreeRefusesChangesWrittenAfterUnsavedCheckAndKeepsLiveSess
 
 	begun := w.PauseEvery(pausepoint.SavedCheckoutBegun)
 	id1 := uuid.NewString()
-	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, RequestID: protocol.Ptr(id1)})
+	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, RequestID: protocol.Ptr(id1), CloseSessions: protocol.Ptr(true)})
 	begun.Await()
 	writeFile(t, filepath.Join(path, "late.txt"), "written after UnsavedFiles\n")
 	begun.Release()
@@ -650,7 +645,7 @@ func TestDeletingAWorktreeRefusesChangesWrittenAfterUnsavedCheckAndKeepsLiveSess
 	assertSessionAlive("after clean delete TOCTOU refusal")
 
 	id2 := uuid.NewString()
-	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, SaveChanges: protocol.Ptr(first.Unsaved.Token), RequestID: protocol.Ptr(id2)})
+	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, SaveChanges: protocol.Ptr(first.Unsaved.Token), RequestID: protocol.Ptr(id2), CloseSessions: protocol.Ptr(true)})
 	begun.Await()
 	writeFile(t, filepath.Join(path, "late.txt"), "edited after approval\n")
 	begun.Release()
@@ -671,7 +666,7 @@ func TestDeletingAWorktreeRefusesChangesWrittenAfterUnsavedCheckAndKeepsLiveSess
 
 	recorded := w.PauseAt(pausepoint.SavedCheckoutRecorded)
 	id3 := uuid.NewString()
-	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, SaveChanges: protocol.Ptr(second.Unsaved.Token), RequestID: protocol.Ptr(id3)})
+	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, SaveChanges: protocol.Ptr(second.Unsaved.Token), RequestID: protocol.Ptr(id3), CloseSessions: protocol.Ptr(true)})
 	begun.Await()
 	begun.Release()
 	recorded.Await()

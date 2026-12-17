@@ -90,6 +90,31 @@ func (a worktreeAccess) allows(host, path string) bool {
 	return !worked
 }
 
+func (a worktreeAccess) owns(row store.SavedCheckout) bool {
+	return a.profile != "" && row.Owner == a.profile
+}
+
+func (a worktreeAccess) owner(path string) (string, error) {
+	uses, err := a.worked()
+	if err != nil {
+		return "", err
+	}
+	root := localMachine().normalize(path)
+	var workers []string
+	for _, use := range uses {
+		if use.directory.AtOrBelow(root) && !slices.Contains(workers, use.profile) {
+			workers = append(workers, use.profile)
+		}
+	}
+	switch {
+	case len(workers) == 0 || slices.Contains(workers, a.profile):
+		return a.profile, nil
+	case len(workers) == 1:
+		return workers[0], nil
+	}
+	return "", nil
+}
+
 type sessionDirectories struct {
 	mu    sync.Mutex
 	paths map[string]normalizedPath
@@ -150,7 +175,7 @@ func (d *Daemon) savedWorktrees(mainRepo string, access worktreeAccess) []protoc
 			Path: row.Path, Generation: row.Generation, MainRepo: row.MainRepo, Branch: row.Branch,
 			Phase: protocol.SavedWorktreePhase(row.Phase), SavedAt: row.CreatedAt.UTC().Format(time.RFC3339),
 		}
-		if access.allows("", row.Path) {
+		if access.owns(row) {
 			saved.Recovery = d.savedWorktreeRecovery(row)
 		}
 		out = append(out, saved)
@@ -241,9 +266,6 @@ func (d *Daemon) restoreWorktree(ctx context.Context, access worktreeAccess, pat
 		case len(rows) == 0:
 			result = refuse(restoreNotFound, "attn holds no saved worktree at %s", path)
 			return nil
-		case !access.allows("", path):
-			result = refuse(restoreUnauthorized, "only a profile whose sessions worked in %s can restore it", path)
-			return nil
 		}
 		row := rows[len(rows)-1]
 		if generation != "" {
@@ -255,6 +277,10 @@ func (d *Daemon) restoreWorktree(ctx context.Context, access worktreeAccess, pat
 			row = chosen
 		} else if branches := savedBranches(rows); branches > 1 {
 			result = refuse(restoreConflict, "%d saved worktrees of different branches name %s; choose one with --generation, or reopen the session of the one you want", branches, path)
+			return nil
+		}
+		if !access.owns(row) {
+			result = refuse(restoreUnauthorized, "only the profile that %s was saved for can restore it", path)
 			return nil
 		}
 		pending, conflict, err := d.prepareRestorePathClaimed(path)
@@ -425,9 +451,6 @@ func (d *Daemon) discardSavedWorktree(ctx context.Context, access worktreeAccess
 		case len(rows) == 0:
 			result = refuse(discardNotFound, "attn holds no saved worktree at %s", path)
 			return nil
-		case !access.allows("", path):
-			result = refuse(discardUnauthorized, "only a profile whose sessions worked in %s can discard what attn saved of it", path)
-			return nil
 		case generation == "" && len(rows) > 1:
 			result = refuse(discardConflict, "%d saved worktrees name %s; choose one with --generation, or reopen the session of the one to keep first", len(rows), path)
 			return nil
@@ -442,6 +465,9 @@ func (d *Daemon) discardSavedWorktree(ctx context.Context, access worktreeAccess
 			row = chosen
 		}
 		switch {
+		case !access.owns(row):
+			result = refuse(discardUnauthorized, "only the profile that %s was saved for can discard what attn saved of it", path)
+			return nil
 		case d.leftoverSaves.holds(row.Generation):
 			result = refuse(discardPending, "attn is still settling what the last daemon left of %s; try again shortly", path)
 			return nil

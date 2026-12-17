@@ -82,7 +82,7 @@ func TestARemoteShellsDirectoryIsNeverReadOnTheHomesDisk(t *testing.T) {
 		t.Errorf("the home's top recent = %+v, want one home row though the outpost folder used twice outranks it", homeOnly.RecentLocations)
 	}
 
-	deleted := testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: worktree},
+	deleted := testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: worktree, CloseSessions: protocol.Ptr(true)},
 		protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == worktree })
 	if !deleted.Success {
 		t.Fatalf("delete worktree: %s", protocol.Deref(deleted.Error))

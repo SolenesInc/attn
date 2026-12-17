@@ -29,6 +29,7 @@ type SavedCheckout struct {
 	Ignored    []string
 	Failure    string
 	CreatedAt  time.Time
+	Owner      string
 	Plugins    WorktreeSetup
 	Setup      []PluginSetup
 }
@@ -45,7 +46,7 @@ type Rebuildable struct {
 	Sha256 string `json:"sha256,omitempty"`
 }
 
-const savedCheckoutColumns = `generation, main_repo, path, branch, phase, ref, git_commit, head, git_dir, ignored, failure, created_at, setup_plugins, setup`
+const savedCheckoutColumns = `generation, main_repo, path, branch, phase, ref, git_commit, head, git_dir, ignored, failure, created_at, setup_plugins, setup, owner_profile`
 
 var errNoDatabase = errors.New("saved checkouts need the database")
 
@@ -54,7 +55,7 @@ func scanSavedCheckout(scan func(...any) error) (SavedCheckout, error) {
 	var ignored, createdAt, setup string
 	var plugins sql.NullString
 	if err := scan(&saved.Generation, &saved.MainRepo, &saved.Path, &saved.Branch, &saved.Phase, &saved.Ref,
-		&saved.Commit, &saved.Head, &saved.GitDir, &ignored, &saved.Failure, &createdAt, &plugins, &setup); err != nil {
+		&saved.Commit, &saved.Head, &saved.GitDir, &ignored, &saved.Failure, &createdAt, &plugins, &setup, &saved.Owner); err != nil {
 		return SavedCheckout{}, err
 	}
 	if err := json.Unmarshal([]byte(ignored), &saved.Ignored); err != nil {
@@ -86,8 +87,8 @@ func (s *Store) BeginSavingCheckout(saved SavedCheckout, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`INSERT INTO saved_checkouts (generation, main_repo, path, branch, phase, ref, setup_plugins, setup, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, saved.Generation, saved.MainRepo, saved.Path, saved.Branch, SavedCheckoutSaving, saved.Ref, saved.Plugins.column(), string(setup), at, at)
+	_, err = s.db.Exec(`INSERT INTO saved_checkouts (generation, main_repo, path, branch, phase, ref, setup_plugins, setup, owner_profile, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, saved.Generation, saved.MainRepo, saved.Path, saved.Branch, SavedCheckoutSaving, saved.Ref, saved.Plugins.column(), string(setup), saved.Owner, at, at)
 	return err
 }
 

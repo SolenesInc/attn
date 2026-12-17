@@ -643,6 +643,8 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
     );
     let delete = if row_state.and_then(RowState::unsaved).is_some() {
         Verb::SaveAndDelete
+    } else if ledger.in_use(&path) {
+        Verb::CloseAndDelete
     } else {
         Verb::Delete
     };
@@ -708,6 +710,7 @@ fn action_buttons(key: &str, verbs: Vec<Verb>, row_state: Option<&RowState>, t: 
         };
         let look = match verb {
             Verb::Delete
+            | Verb::CloseAndDelete
             | Verb::SaveAndDelete
             | Verb::FinishRemoval
             | Verb::Discard
@@ -840,7 +843,7 @@ fn saved_inspector(state: &State, s: &SavedWorktree, copied: Option<&str>, t: &T
             facts = facts.fact(
                 "ledger.inspector.owner",
                 "Restore",
-                "only a profile whose sessions worked here",
+                "only the profile it was saved for",
             );
         }
     }

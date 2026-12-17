@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,7 +31,7 @@ func TestAFailedDeleteDoesNotRegisterAnUnknownWorktree(t *testing.T) {
 	}
 }
 
-func TestDeletingADirtyWorktreeIsRefusedAndACleanOneTakesItsSessionsAlong(t *testing.T) {
+func TestADeleteKeepsAWorktreeSessionsWorkInUntilAskedToCloseThemAndKeepsADirtyOneEither(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	repo := newRepo(t, "shop")
@@ -40,18 +41,21 @@ func TestDeletingADirtyWorktreeIsRefusedAndACleanOneTakesItsSessionsAlong(t *tes
 	if err := os.WriteFile(filepath.Join(path, "local.txt"), []byte("local change\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	deleteWorktree := func() protocol.DeleteWorktreeResultMessage {
-		return testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path},
+	deleteWorktree := func(closeSessions bool) protocol.DeleteWorktreeResultMessage {
+		return testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, CloseSessions: protocol.Ptr(closeSessions)},
 			protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == path })
 	}
 
-	if refused := deleteWorktree(); refused.Success || refused.ReasonKind != "dirty_worktree" {
-		t.Errorf("deleting the dirty worktree = %+v; want a refusal as dirty", refused)
+	if refused := deleteWorktree(false); refused.Success || refused.ReasonKind != "in_use" || !strings.Contains(protocol.Deref(refused.Error), "shop--feat-dirty") {
+		t.Errorf("deleting the worktree a session works in = %+v; want a refusal as in use naming the session", refused)
 	}
 	olderClient := testworld.Request(app, map[string]any{"cmd": protocol.CmdDeleteWorktree, "path": path, "force": true},
 		protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == path })
-	if olderClient.Success || olderClient.ReasonKind != "dirty_worktree" {
-		t.Errorf("an older client's forced delete of the dirty worktree = %+v; want the same refusal as dirty", olderClient)
+	if olderClient.Success || olderClient.ReasonKind != "in_use" {
+		t.Errorf("an older client's forced delete = %+v; want the same refusal as in use", olderClient)
+	}
+	if refused := deleteWorktree(true); refused.Success || refused.ReasonKind != "dirty_worktree" {
+		t.Errorf("deleting the dirty worktree with its sessions closed = %+v; want a refusal as dirty", refused)
 	}
 	if _, err := os.Stat(filepath.Join(path, "local.txt")); err != nil {
 		t.Errorf("the refused delete lost the local change: %v", err)
@@ -64,10 +68,10 @@ func TestDeletingADirtyWorktreeIsRefusedAndACleanOneTakesItsSessionsAlong(t *tes
 	}
 
 	commitFile(t, path, "local.txt", "local change\n")
-	if deleted := deleteWorktree(); !deleted.Success {
+	if deleted := deleteWorktree(true); !deleted.Success {
 		t.Fatalf("deleting the committed worktree failed: %s", protocol.Deref(deleted.Error))
 	}
-	for _, want := range []protocol.GitOperationStatus{protocol.GitOperationStatusFailed, protocol.GitOperationStatusFailed, protocol.GitOperationStatusSucceeded} {
+	for _, want := range []protocol.GitOperationStatus{protocol.GitOperationStatusFailed, protocol.GitOperationStatusSucceeded} {
 		started := testworld.Await(app, protocol.EventGitOperationStarted, func(e protocol.GitOperationStartedMessage) bool {
 			return e.Operation.Kind == protocol.GitOperationKindDeleteWorktree
 		}).Operation
@@ -95,6 +99,36 @@ func TestDeletingADirtyWorktreeIsRefusedAndACleanOneTakesItsSessionsAlong(t *tes
 	}
 	if sessions, err := cli.Query(""); err != nil || len(sessions) != 0 {
 		t.Errorf("sessions after the delete = %+v, %v; want none", sessions, err)
+	}
+}
+
+func TestADeleteKeepsAWorktreeAProgramWorksInUntilItStops(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	repo := newRepo(t, "shop")
+	path := createWorktree(t, app, repo, "feat-served")
+	worker := exec.Command("sleep", "600")
+	worker.Dir = path
+	if err := worker.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = worker.Process.Kill(); _ = worker.Wait() })
+	deleteWorktree := func() protocol.DeleteWorktreeResultMessage {
+		return testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path},
+			protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == path })
+	}
+
+	want := fmt.Sprintf("sleep (pid %d) works inside it", worker.Process.Pid)
+	if kept := deleteWorktree(); kept.Success || !strings.Contains(protocol.Deref(kept.Error), want) {
+		t.Fatalf("deleting a worktree a program works in = %+v (%s); want it kept, naming %q", kept, protocol.Deref(kept.Error), want)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the kept worktree is gone: %v", err)
+	}
+	_ = worker.Process.Kill()
+	_ = worker.Wait()
+	if deleted := deleteWorktree(); !deleted.Success {
+		t.Fatalf("deleting the worktree once its program stopped failed: %s", protocol.Deref(deleted.Error))
 	}
 }
 

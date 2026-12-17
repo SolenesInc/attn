@@ -308,6 +308,45 @@ fn keeps_a_worktree_and_offers_the_way_back_out() {
 }
 
 #[test]
+fn a_worktree_a_session_works_in_is_kept_until_the_person_chooses_to_close_its_sessions() {
+    let mut world = start(vec![feat_one()]);
+    world.daemon.on("delete_worktree", |r| {
+        let closing = r["close_sessions"] == true;
+        let mut reply = serde_json::json!({
+            "event": "delete_worktree_result",
+            "request_id": r["request_id"],
+            "path": r["path"],
+            "success": closing,
+        });
+        if !closing {
+            reply["reason_kind"] = "in_use".into();
+            reply["error"] = "kept it: sessions work in it (fix-login)".into();
+        }
+        reply
+    });
+
+    click(&mut world, "ledger.inspector.action.1");
+    assert_eq!(
+        name(&world, &format!("ledger.row.{PATH}.note")),
+        "kept it: sessions work in it (fix-login)"
+    );
+    assert_eq!(rows(&world), [PATH]);
+    assert_eq!(
+        name(&world, "ledger.inspector.action.1"),
+        "Close sessions and delete"
+    );
+
+    click(&mut world, "ledger.inspector.action.1");
+    assert_eq!(
+        sent(&world, "delete_worktree"),
+        [
+            serde_json::json!({"path": PATH}),
+            serde_json::json!({"path": PATH, "close_sessions": true}),
+        ]
+    );
+}
+
+#[test]
 fn deletes_in_one_step_and_saves_unfinished_changes_only_from_the_preview_it_showed() {
     let mut world = start(vec![
         feat_one(),
@@ -446,9 +485,7 @@ fn a_saved_worktree_restores_or_shows_the_checkout_holding_its_branch_and_hides_
     assert_eq!(world.daemon.sent_of("worktree_list").len(), reads + 1);
 
     click(&mut world, &format!("ledger.row.{theirs}"));
-    assert!(
-        text_in(&world, "ledger.inspector").contains("only a profile whose sessions worked here")
-    );
+    assert!(text_in(&world, "ledger.inspector").contains("only the profile it was saved for"));
 }
 
 #[test]
@@ -909,9 +946,7 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
     );
     assert!(!personal_reason.contains("Work Agent"), "{personal_reason}");
     click(&mut world, &format!("ledger.row.{gone}"));
-    assert!(
-        text_in(&world, "ledger.inspector").contains("only a profile whose sessions worked here")
-    );
+    assert!(text_in(&world, "ledger.inspector").contains("only the profile it was saved for"));
     assert!(!text_in(&world, "ledger.inspector").contains("work secret problem"));
 
     plain(&mut world, Key::Escape);

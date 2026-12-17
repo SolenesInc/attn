@@ -262,6 +262,8 @@ type deleteWorktreeOptions struct {
 	RemovalAction string
 	RemovalReason string
 	SaveChanges   string
+	Requester     string
+	CloseSessions bool
 }
 
 type deleteWorktreeFailureKind string
@@ -272,6 +274,7 @@ const (
 	deleteWorktreeFailureProviderError deleteWorktreeFailureKind = "provider_error"
 	deleteWorktreeFailureNotFound      deleteWorktreeFailureKind = "not_found"
 	deleteWorktreeFailureGitError      deleteWorktreeFailureKind = "git_error"
+	deleteWorktreeFailureInUse         deleteWorktreeFailureKind = "in_use"
 )
 
 type deleteWorktreeError struct {
@@ -539,7 +542,17 @@ func (d *Daemon) deleteWorktree(msg *protocol.DeleteWorktreeMessage, access work
 			Error: protocol.Ptr(fmt.Sprintf("kept %s: %s", msg.Path, hiddenUnsavedReason(access, protocol.Deref(msg.Host)))),
 		}
 	}
-	result, err := Call[protocol.DeleteWorktreeResultMessage](context.Background(), d.router(), *msg)
+	if !protocol.Deref(msg.CloseSessions) {
+		if working := d.sessionsWorkingIn(protocol.Deref(msg.Host), msg.Path); len(working) > 0 {
+			return protocol.DeleteWorktreeResultMessage{
+				Event: protocol.EventDeleteWorktreeResult, Path: msg.Path, RequestID: msg.RequestID, ReasonKind: string(deleteWorktreeFailureInUse),
+				Error: protocol.Ptr(fmt.Sprintf("kept %s: sessions work in it (%s); close them first, or delete it with its sessions closed", msg.Path, strings.Join(working, ", "))),
+			}
+		}
+	}
+	routed := *msg
+	routed.Profile = protocol.Ptr(access.profile)
+	result, err := Call[protocol.DeleteWorktreeResultMessage](context.Background(), d.router(), routed)
 	if err != nil {
 		result = protocol.DeleteWorktreeResultMessage{Event: protocol.EventDeleteWorktreeResult, Path: msg.Path, Error: protocol.Ptr(err.Error())}
 	}
@@ -549,6 +562,25 @@ func (d *Daemon) deleteWorktree(msg *protocol.DeleteWorktreeMessage, access work
 	}
 	result.RequestID = msg.RequestID
 	return result
+}
+
+func (d *Daemon) sessionsWorkingIn(host, path string) []string {
+	m := d.machineFor(host)
+	root := m.normalize(path)
+	var names []string
+	for _, session := range d.store.List("") {
+		if d.machineFor(protocol.Deref(session.Host)).ID() != m.ID() {
+			continue
+		}
+		directory := session.Directory
+		if m.IsLocal() {
+			directory = d.localDirectory(session)
+		}
+		if dir := m.normalize(directory); !dir.Empty() && dir.AtOrBelow(root) {
+			names = append(names, cmp.Or(session.Label, string(session.ID)))
+		}
+	}
+	return names
 }
 
 func hiddenUnsavedReason(access worktreeAccess, host string) string {
@@ -597,7 +629,7 @@ func (d *Daemon) handleDeleteWorktreeWS(client *wsClient, msg *protocol.DeleteWo
 
 func (d *Daemon) deleteWorktreeHere(_ context.Context, msg protocol.DeleteWorktreeMessage) (protocol.DeleteWorktreeResultMessage, error) {
 	result := protocol.DeleteWorktreeResultMessage{Event: protocol.EventDeleteWorktreeResult, Path: msg.Path, Success: true}
-	opts := deleteWorktreeOptions{SaveChanges: protocol.Deref(msg.SaveChanges)}
+	opts := deleteWorktreeOptions{SaveChanges: protocol.Deref(msg.SaveChanges), Requester: protocol.Deref(msg.Profile), CloseSessions: protocol.Deref(msg.CloseSessions)}
 	if opts.SaveChanges != "" {
 		opts.RemovalAction, opts.RemovalReason = "deleted", "at your request, with its unfinished changes saved to local Git"
 	}

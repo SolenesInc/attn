@@ -5734,6 +5734,9 @@ type DelegationWorktreeOwner struct {
 }
 
 type DeleteWorktreeMessage struct {
+	// CloseSessions corresponds to the JSON schema field "close_sessions".
+	CloseSessions *bool `json:"close_sessions,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 

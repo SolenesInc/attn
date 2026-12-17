@@ -101,11 +101,15 @@ func (d *Daemon) saveAndRemoveCheckout(protection worktreeCleanupProtection, wt 
 	if err != nil {
 		return &removalFailure{err: fmt.Errorf("worktree %s was left in place: %w", wt.Path, err), unclassified: true}
 	}
-	if failure := d.clearWorktreeOfProcesses(protection, wt.Path); failure != nil {
+	if failure := d.clearWorktreeOfProcesses(protection, wt.Path, opts.CloseSessions); failure != nil {
 		return failure
 	}
+	owner, err := d.worktreeAccessFor(protection.Context(), opts.Requester).owner(wt.Path)
+	if err != nil {
+		return &removalFailure{err: fmt.Errorf("kept %s: reading which profiles worked in it failed: %w", wt.Path, err), unclassified: true}
+	}
 	generation := uuid.NewString()
-	row := store.SavedCheckout{Generation: generation, MainRepo: wt.MainRepo, Path: wt.Path, Branch: wt.Branch, Ref: savedCheckoutRefPrefix + generation, Plugins: plugins, Setup: setup}
+	row := store.SavedCheckout{Generation: generation, MainRepo: wt.MainRepo, Path: wt.Path, Branch: wt.Branch, Ref: savedCheckoutRefPrefix + generation, Plugins: plugins, Setup: setup, Owner: owner}
 	if err := d.store.BeginSavingCheckout(row, time.Now()); err != nil {
 		return &removalFailure{err: fmt.Errorf("kept %s: recording its saved generation failed: %w", wt.Path, err), unclassified: true}
 	}
@@ -235,12 +239,12 @@ func (d *Daemon) admitUnfinishedChanges(protection worktreeCleanupProtection, wt
 	return nil
 }
 
-func (d *Daemon) clearWorktreeOfProcesses(protection worktreeCleanupProtection, path string) *removalFailure {
-	_, automatic := protection.(automaticWorktreeCleanupProtection)
+func (d *Daemon) clearWorktreeOfProcesses(protection worktreeCleanupProtection, path string, closingSessions bool) *removalFailure {
+	refuseWorkers := !closingSessions
 	local := localMachine()
 	processes, err := localProcessPaths(local)
 	if err != nil {
-		if automatic {
+		if refuseWorkers {
 			return keptCheckout(path, "the processes working in it could not be read: %v", err)
 		}
 		return nil
@@ -252,8 +256,8 @@ func (d *Daemon) clearWorktreeOfProcesses(protection worktreeCleanupProtection, 
 		case !process.worksInside(root):
 		case process.gitFileWatcher:
 			watched = true
-		case automatic:
-			return keptCheckout(path, "%s (pid %d) works inside it", process.Name, process.PID)
+		case refuseWorkers:
+			return keptCheckout(path, "%s (pid %d) works inside it; stop it first", process.Name, process.PID)
 		}
 	}
 	if !watched {

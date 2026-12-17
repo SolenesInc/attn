@@ -2499,6 +2499,8 @@ model DeleteWorktreeMessage {
   path: string;
   // Save the worktree's unfinished changes to local Git first: the token of the preview a refused delete answered.
   save_changes?: string;
+  // Close the attn sessions working in it first. Without it, a worktree a session works in is refused as in_use.
+  close_sessions?: boolean;
   profile?: string; // The profile asking; the caller's session decides when it has one
   request_id?: string;
 }
@@ -7300,7 +7302,7 @@ model DeleteWorktreeResultMessage {
   path: string;
   success: boolean;
   error?: string;
-  reason_kind?: "dirty_worktree" | "kept" | "provider_error" | "not_found" | "git_error";
+  reason_kind?: "dirty_worktree" | "kept" | "provider_error" | "not_found" | "git_error" | "in_use";
   // For a dirty_worktree refusal, to a profile that worked there: what saving the changes would write.
   unsaved?: WorktreeUnsavedPreview;
   request_id?: string;

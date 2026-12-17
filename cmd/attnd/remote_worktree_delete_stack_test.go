@@ -93,7 +93,7 @@ func TestDeletingAWorktreeOnAnOutpostAnswersToTheHome(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	deleted := testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Host: onOutpost, Path: worktree, RequestID: protocol.Ptr("delete")},
+	deleted := testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Host: onOutpost, Path: worktree, RequestID: protocol.Ptr("delete"), CloseSessions: protocol.Ptr(true)},
 		protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return protocol.Deref(r.RequestID) == "delete" })
 	if !deleted.Success {
 		t.Fatalf("delete on the outpost: %s", protocol.Deref(deleted.Error))
@@ -209,7 +209,7 @@ func TestAStalledOutpostNeverHoldsUpTheHome(t *testing.T) {
 		t.Errorf("continuation after the tripwire = %+v; want the monitor view's branch feat", shown.Seed.Continuation)
 	}
 
-	deleted := testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: worktree, RequestID: protocol.Ptr("delete-home")},
+	deleted := testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: worktree, RequestID: protocol.Ptr("delete-home"), CloseSessions: protocol.Ptr(true)},
 		protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return protocol.Deref(r.RequestID) == "delete-home" })
 	if !deleted.Success {
 		t.Fatalf("the home's delete with a stalled outpost holding a session at the same path: %s", protocol.Deref(deleted.Error))
