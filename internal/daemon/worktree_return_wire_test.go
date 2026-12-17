@@ -720,7 +720,7 @@ func TestRevivingARecoverableSessionRefusesAnUnfinishedCheckout(t *testing.T) {
 	app = attachReviveMakeRecoverable(t, w, app, session, first, false)
 
 	recorded := w.PauseAt(pausepoint.SavedCheckoutRecorded)
-	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: worktree})
+	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: worktree, CloseSessions: protocol.Ptr(true)})
 	recorded.Await()
 	revived := attachRevive(app, session, 80, 24)
 	if revived.Success || !strings.Contains(protocol.Deref(revived.Error), "has not finished") {
