@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "8b3a0c8ccf7341f4ccf89917858925c4765b7f9a",
+  "head": "b5a44fa598a24dbf88f273fca16c9646e059b7e4",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 218.576,
+    "ranOn": "b5a44fa598a24dbf88f273fca16c9646e059b7e4"
+  },
+  "fixesBugs": [
+    "f5f6c81"
+  ],
+  "noMediaReason": "Behaviour-only change: it reuses the existing browser tab strip; verified by the native-browser scenario on macOS",
+  "recordings": []
+}
