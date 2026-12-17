@@ -515,6 +515,76 @@ func TestSavedWorktreeRecoveryAndProfileIsolationWorkThroughSymlinkedPaths(t *te
 	}
 }
 
+func TestASavedWorktreeNoSessionWorkedInStaysOpenWhenNoProfileRemovedIt(t *testing.T) {
+	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	side := w.AppOn(createProfile(app, "Side").ID)
+	repo := newRepo(t, "shop")
+
+	swept := createWorktree(t, app, repo, "feat-swept")
+	setSetting(t, app, "worktree_sweep_enabled", "true")
+	refreshWorktrees(t, cli)
+	sweepAwaitSwept(app, swept)
+	w.awaitJobsSettled()
+	setSetting(t, app, "worktree_sweep_enabled", "false")
+
+	unnamed := createWorktree(t, app, repo, "feat-unnamed")
+	if err := cli.DeleteWorktree(unnamed); err != nil {
+		t.Fatalf("deleting %s from a shell that names no profile: %v", unnamed, err)
+	}
+
+	for _, path := range []string{swept, unnamed} {
+		for _, peer := range []*testworld.Peer{app, side} {
+			saved := savedAt(listWorktrees(peer, repo), path)
+			if saved == nil || saved.Recovery == nil {
+				t.Errorf("a profile lists %+v for %s; want its recovery, since no profile owns it", saved, path)
+			}
+		}
+	}
+	if restored := restoreWorktree(app, swept); !restored.Success {
+		t.Errorf("restoring the swept %s: %s", swept, protocol.Deref(restored.Error))
+	}
+	if refused := discardWorktree(side, unnamed, ""); refused.ReasonKind != "needs_consent" {
+		t.Errorf("discarding %s = %+v; want the loss to approve", unnamed, refused)
+	}
+	if restored := restoreWorktree(side, unnamed); !restored.Success {
+		t.Errorf("restoring %s: %s", unnamed, protocol.Deref(restored.Error))
+	}
+}
+
+func TestASavedWorktreeTwoProfilesWorkedInStaysWithBothWhenAThirdDeletesIt(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	side := w.AppOn(createProfile(app, "Side").ID)
+	third := w.AppOn(createProfile(app, "Third").ID)
+	repo := newRepo(t, "shop")
+	path := createWorktree(t, app, repo, "feat-shared")
+	for _, peer := range []*testworld.Peer{app, side} {
+		session := w.Spawn(peer, fakeagent.Codex, path)
+		w.Launched(session)
+		closeSessions(t, peer, session)
+	}
+	if deleted := deleteWorktreeAs(third, path, ""); !deleted.Success {
+		t.Fatalf("deleting %s: %s", path, protocol.Deref(deleted.Error))
+	}
+
+	if saved := savedAt(listWorktrees(third, repo), path); saved == nil || saved.Recovery != nil {
+		t.Errorf("a profile that never worked there lists %+v; want it without its recovery", saved)
+	}
+	if refused := restoreWorktree(third, path); refused.Success || refused.ReasonKind != "unauthorized" {
+		t.Errorf("a profile that never worked there restoring = %+v; want unauthorized", refused)
+	}
+	for _, peer := range []*testworld.Peer{app, side} {
+		if saved := savedAt(listWorktrees(peer, repo), path); saved == nil || saved.Recovery == nil {
+			t.Errorf("a profile that worked there lists %+v; want its recovery", saved)
+		}
+	}
+	if restored := restoreWorktree(side, path); !restored.Success {
+		t.Errorf("restoring %s: %s", path, protocol.Deref(restored.Error))
+	}
+}
+
 func TestASavedWorktreeKeepsItsOwnerAndADeleteIsKeptWhileProfileHistoryCannotBeRead(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()

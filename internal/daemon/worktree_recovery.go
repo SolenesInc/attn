@@ -91,7 +91,10 @@ func (a worktreeAccess) allows(host, path string) bool {
 }
 
 func (a worktreeAccess) owns(row store.SavedCheckout) bool {
-	return a.profile != "" && row.Owner == a.profile
+	if row.Owner == "" {
+		return a.allows("", row.Path)
+	}
+	return row.Owner == a.profile
 }
 
 func (a worktreeAccess) owner(path string) (string, error) {
