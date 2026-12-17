@@ -16,6 +16,7 @@ import { UiAutomationClient } from './uiAutomationClient.mjs';
 const TILE = 'tile-browser';
 const exec = promisify(execFile);
 const KEY_CODE_RIGHT_BRACKET = '30';
+const QUIT_TRIPWIRE_MS = 10_000; // quitApp's limit; a quit with Chromium running ended in under 1 s on macvm.
 const chromium = process.argv.includes('--chromium');
 const options = parseCommonArgs(process.argv.slice(2).filter((arg) => arg !== '--chromium'));
 const runner = createScenarioRunner(options, {
@@ -271,6 +272,12 @@ try {
     });
   }
 
+  await runner.step('the_quit_key_ends_the_app', async () => {
+    const exited = client.launch.exited.then(() => true);
+    await driver.pressKey('mod+q').catch(() => {});
+    const ended = await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, QUIT_TRIPWIRE_MS, false).unref())]);
+    runner.assert(ended, 'the app process exits', { tripwireMs: QUIT_TRIPWIRE_MS });
+  });
   await runner.finishSuccess({ desktopId: desktop.id, shell });
 } catch (error) {
   await runner.finishFailure(error);

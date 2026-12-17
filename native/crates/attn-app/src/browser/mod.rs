@@ -21,7 +21,7 @@ use serde_json::{Map, Value};
 pub use host::{
     Alert, AlertKind, BrowserHost, Chromium, Control, Heard, PageEdit, PageId, Pick, PickLayer,
     Placement, Proposal, Proposed, Tab, TileEngine, claims_key, forget_tab, hear, hosts_pages,
-    page_alert, page_alert_in_tab, page_edit, quit, set_shown_tab, use_host, use_hosts,
+    page_alert, page_alert_in_tab, page_edit, quit, quit_asked, set_shown_tab, use_host, use_hosts,
 };
 pub(crate) use view::{address_input, page_area, page_key, page_slot};
 

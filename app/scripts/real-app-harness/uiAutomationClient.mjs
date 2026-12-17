@@ -280,6 +280,11 @@ export class UiAutomationClient {
         cleanup();
         reject(error);
       });
+
+      socket.on('close', () => {
+        cleanup();
+        reject(new Error(`Automation connection closed before a response: ${action} (${requestId})`));
+      });
     });
   }
 

@@ -981,6 +981,10 @@ impl BrowserHost for ChromiumHost {
         run_on(shared, shown, window, request);
     }
 
+    fn quit_asked(&mut self) {
+        run::leave();
+    }
+
     fn quit(&mut self) {
         self.contexts.flush_cookies();
         run::settled();

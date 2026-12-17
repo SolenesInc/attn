@@ -33,6 +33,8 @@ pub trait BrowserHost {
     fn proposed(&mut self, page: &PageId, reply: u64, outcome: Result<(), String>) {
         let _ = (page, reply, outcome);
     }
+    /// The app is about to quit; [`BrowserHost::quit`] follows once its run loop has returned.
+    fn quit_asked(&mut self) {}
     fn quit(&mut self) {}
 }
 
@@ -330,6 +332,11 @@ impl BrowserHost for Hosts {
     fn proposed(&mut self, page: &PageId, reply: u64, outcome: Result<(), String>) {
         self.host(page).proposed(page, reply, outcome);
     }
+    fn quit_asked(&mut self) {
+        if let Some(tiles) = &mut self.tiles {
+            tiles.quit_asked();
+        }
+    }
     fn quit(&mut self) {
         self.webkit.quit();
         if let Some(tiles) = &mut self.tiles {
@@ -400,6 +407,10 @@ pub fn hosts_pages() -> bool {
 
 pub fn hear(heard: Heard) {
     HEARD.with_borrow_mut(|all| all.push(heard));
+}
+
+pub fn quit_asked() {
+    with_host(|host| host.quit_asked());
 }
 
 pub fn quit() {

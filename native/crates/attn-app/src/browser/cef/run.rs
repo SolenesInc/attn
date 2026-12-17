@@ -1,10 +1,11 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::path::PathBuf;
 
 type Waiting = Vec<Box<dyn FnOnce()>>;
 
 thread_local! {
+    static PUMPING: Cell<bool> = const { Cell::new(false) };
     static WAITING: RefCell<Option<Waiting>> = const { RefCell::new(Some(Vec::new())) };
     static GUARD: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
 }
@@ -16,6 +17,7 @@ pub(super) fn start(guard: PathBuf, initialize: impl FnOnce() -> bool + 'static)
     GUARD.set(Some(guard));
     after(0.0, move || {
         if initialize() {
+            PUMPING.set(true);
             cef::run_message_loop();
         } else {
             keep_guard();
@@ -54,6 +56,13 @@ extern "C" fn fired(_timer: *mut c_void, info: *mut c_void) {
     // SAFETY: `info` is the closure `after` leaked, and a one-shot timer fires once.
     let f = unsafe { Box::from_raw(info.cast::<Box<dyn FnOnce()>>()) };
     f();
+}
+
+/// Ends Chromium's pump, which holds the app's run loop until it is told to quit.
+pub(super) fn leave() {
+    if PUMPING.replace(false) {
+        cef::quit_message_loop();
+    }
 }
 
 /// Leaves the launch guard for the app's next start, which then keeps browser tiles on WebKit.

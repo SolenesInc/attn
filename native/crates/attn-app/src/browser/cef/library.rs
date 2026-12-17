@@ -45,6 +45,7 @@ engine_functions! {
         windows_sandbox_info: *mut c_void
     ) -> c_int;
     fn cef_run_message_loop();
+    fn cef_quit_message_loop();
     fn cef_browser_host_create_browser(
         window_info: *const cef_window_info_t,
         client: *mut _cef_client_t,

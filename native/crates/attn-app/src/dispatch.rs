@@ -203,7 +203,7 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         Action::OpenQuickCapture => crate::quick_capture::open(state),
         Action::ProfileSwitch => crate::profile_switcher::toggle(state, tx),
         Action::SwitchToProfile { profile } => crate::profile_switcher::select(state, &profile, tx),
-        Action::AppQuit => tx.quit(),
+        Action::AppQuit => crate::ask_to_quit(tx),
         Action::SetTileFocus { style } => style.choose(),
         Action::SetTileLook { look } => look.choose(),
         Action::SetSetting { key, value } => {
