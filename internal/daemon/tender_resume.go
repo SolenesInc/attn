@@ -210,6 +210,20 @@ func (d *Daemon) seedMailWake(a who.Address, seedID string) (waking seedMailWaki
 	return waking, "", nil
 }
 
+func (d *Daemon) awaitTenderHarness(seedID string) {
+	seed, _, err := d.readSeed(seedID)
+	if err != nil {
+		return
+	}
+	sessionID, session := seed.Tender.Session()
+	if !session || d.sessionHost(sessionID) != "" {
+		return
+	}
+	if entry := d.store.SessionLedgerEntry(sessionID); entry != nil {
+		d.awaitHarness(entry.Agent)
+	}
+}
+
 func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking, wake *mailboxWake, now time.Time) (inbox.Receipt, error) {
 	receipt := inbox.Receipt{Detail: "queued (seed has no reachable tender; waits for its next tender)"}
 	seed, wait, resuming := waking.seed, waking.wait, waking.by

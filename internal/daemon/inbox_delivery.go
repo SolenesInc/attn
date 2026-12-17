@@ -294,6 +294,10 @@ func (d *Daemon) deliverMailboxLocked(a who.Address, wake *mailboxWake) (inbox.R
 		return receipt, nil
 	}
 	if seedID, seedMail := a.TenderOf(); seedMail {
+		d.awaitTenderHarness(seedID)
+		if d.life.Ended() {
+			return receipt, nil
+		}
 		waking, held, err := d.seedMailWake(a, seedID)
 		if err != nil || held != "" {
 			receipt.Detail = held

@@ -378,14 +378,21 @@ func TestABlockedTenderResumeIsAnnouncedOnceAcrossADaemonRestart(t *testing.T) {
 		}
 		blockAnnouncedOnce(t, app, cli, delegated.SeedID, reason)
 
+		installPluginTheTestPlays(t, w, "never-connects")
 		w.restart()
 		app, cli = w.App(), w.Client()
+		registerSessions(t, w, cli, "sender")
+		blockedOnItsWorktree := func(when string) {
+			t.Helper()
+			synctest.Wait()
+			if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || !strings.Contains(protocol.Deref(wait.ResumeBlocked), reason) {
+				t.Fatalf("%s the wait of %s is %+v, want resume_blocked naming %q", when, delegated.SeedID, wait, reason)
+			}
+		}
+		blockedOnItsWorktree("after the restart, before the tender's harness registered,")
 		connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
 		awaitDriverAvailable(app, "snipe")
-		registerSessions(t, w, cli, "sender")
-		if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || !strings.Contains(protocol.Deref(wait.ResumeBlocked), reason) {
-			t.Fatalf("after the restart the wait of %s is %+v, want resume_blocked naming %q", delegated.SeedID, wait, reason)
-		}
+		blockedOnItsWorktree("once the tender's harness registered")
 		if sent := sendAgentMessage(t, cli, "sender", delegated.SeedID, "the checks passed too"); !strings.Contains(sent.Detail, reason) {
 			t.Fatalf("mail after the restart = %+v, want it queued naming %q", sent, reason)
 		}
