@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The in_use refusal shows one profile the session names of another profile",
+  "at": "2026-12-17T12:15:58.904Z",
+  "detail": "The in_use refusal shows one profile the names of another profile's sessions.\n\nWhere: internal/daemon/worktree.go:545-551 and :567-584 (sessionsWorkingIn lists d.store.List(\"\") with no profile filter).\n\nTrigger: a session of profile Side works in a worktree and the default profile deletes it (Worktrees tab, launcher Cmd+Backspace, or CLI). Observed: \"sessions work in it (SECRET side work); close them first...\".\n\nEffect: session titles cross profiles. \"Close sessions and delete\" / --close-sessions then closes Side's session too (observed; the closing predates 8c339324d, the names and the flag are new).\n\nFix: name only the requester's profile's sessions; for other profiles say only that another profile works in it, and refuse to close them with close_sessions.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/worktree.go",
+    "line": 545
+  },
+  "culprit": "8c339324d7293813428bd40fd01f13791fa14bf1"
+}
