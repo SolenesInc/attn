@@ -1,0 +1,1 @@
+Popping an artifact tile into its own window, or bringing it back, now keeps what the tile was holding. Before, Comment went dead in the new window, "New version" never appeared, and unsent comments were lost. One case remains: if the tile moves while a comment send is unanswered and the daemon then refuses it, the refusal may go unseen.
