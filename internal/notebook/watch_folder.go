@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/victorarias/attn/internal/stepclock"
@@ -62,9 +63,6 @@ func (b *folderBackend) setFiles(files []string) {
 	case <-b.done:
 		return
 	default:
-	}
-	if b.watches != nil && slices.Equal(b.files, files) {
-		return
 	}
 	b.files = slices.Clone(files)
 	b.arm()
@@ -131,10 +129,7 @@ func (b *folderBackend) arm() {
 	}
 	stale := maps.Clone(b.watches)
 	b.entries = make(map[string]bool)
-	b.watchEntryToward(b.folder, true)
-	if target, linked := linkedTarget(b.folder); linked {
-		b.watchEntryToward(target, true)
-	}
+	b.watchFollowingLink(b.folder, true)
 	if isDir(b.folder) {
 		b.watchFile(b.main)
 		for _, file := range b.files {
@@ -151,10 +146,18 @@ func (b *folderBackend) arm() {
 }
 
 func (b *folderBackend) watchFile(file string) {
-	b.watchEntryToward(file, false)
-	if target, linked := linkedTarget(file); linked {
-		b.entries[file] = true
-		b.watchEntryToward(target, false)
+	b.watchFollowingLink(file, false)
+	below := b.folder + string(filepath.Separator)
+	for dir := filepath.Dir(file); strings.HasPrefix(dir, below); dir = filepath.Dir(dir) {
+		b.watchFollowingLink(dir, true)
+	}
+}
+
+func (b *folderBackend) watchFollowingLink(path string, rearm bool) {
+	b.watchEntryToward(path, rearm)
+	if target, linked := linkedTarget(path); linked {
+		b.entries[path] = true
+		b.watchEntryToward(target, rearm)
 	}
 }
 

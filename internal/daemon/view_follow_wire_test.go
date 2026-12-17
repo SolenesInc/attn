@@ -200,6 +200,13 @@ func (f followedTile) shows(heading string) {
 	})
 }
 
+func (f followedTile) showsRows(source, rows string) {
+	f.t.Helper()
+	testworld.Await(f.app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+		return m.TileID == f.tile && m.View != nil && viewValues(m.View)[source] == rows
+	})
+}
+
 func (f followedTile) saysItShowsTheLastGoodVersion() {
 	f.t.Helper()
 	testworld.Await(f.app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
@@ -587,9 +594,49 @@ func TestViewFollowWatchesOnlyTheFilesNamedByTheCurrentView(t *testing.T) {
 		})
 	}
 	checkRows("rows.json", "edited")
-	const next = "data/next.json"
+	const next = "data/out/run/next.json"
 	writeViewFolder(t, folder, map[string]string{"view.md": strings.ReplaceAll(followedViewText("Nested"), "rows.json", next)})
 	tile.shows("Nested")
 	checkRows(next, "created")
 	checkRows(next, "changed")
+	rename(t, filepath.Join(folder, "data"), filepath.Join(folder, "data.old"))
+	checkRows(next, "swapped")
+}
+
+func TestAFollowedViewShowsTheFileALinkedSubfolderIsRepointedTo(t *testing.T) {
+	w := newFsWorld(t)
+	folder := fsDir(t, "project")
+	fsWriteFile(t, filepath.Join(folder, "runs/1/rows.json"), []byte(`[{"name":"first"}]`))
+	fsWriteFile(t, filepath.Join(folder, "runs/2/rows.json"), []byte(`[{"name":"second"}]`))
+	symlink(t, "runs/1", filepath.Join(folder, "latest"))
+	writeViewFolder(t, folder, map[string]string{"view.md": strings.ReplaceAll(followedViewText("Runs"), "rows.json", "latest/rows.json")})
+	tile := followInATile(t, w, folder)
+	tile.showsRows("latest/rows.json", `[{"name":"first"}]`)
+
+	symlink(t, "runs/2", filepath.Join(folder, "next"))
+	rename(t, filepath.Join(folder, "next"), filepath.Join(folder, "latest"))
+	tile.showsRows("latest/rows.json", `[{"name":"second"}]`)
+}
+
+func TestAFollowedViewKeepsFollowingAFileThatBecomesALink(t *testing.T) {
+	w := newFsWorld(t)
+	folder := fsDir(t, "project")
+	writeFollowed(t, folder, "Runs")
+	target := filepath.Join(folder, "runs/1/rows.json")
+	fsWriteFile(t, target, []byte(`[{"name":"started"}]`))
+	tile := followInATile(t, w, folder)
+	tile.showsRows("rows.json", `[{"name":"first"}]`)
+
+	symlink(t, "runs/1/rows.json", filepath.Join(folder, "next"))
+	rename(t, filepath.Join(folder, "next"), filepath.Join(folder, "rows.json"))
+	tile.showsRows("rows.json", `[{"name":"started"}]`)
+	fsWriteFile(t, target, []byte(`[{"name":"finished"}]`))
+	tile.showsRows("rows.json", `[{"name":"finished"}]`)
+}
+
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
 }

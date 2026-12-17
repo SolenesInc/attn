@@ -146,7 +146,7 @@ func TestFolderWatcherTracksMissingEntriesAndDropsRemovedReferences(t *testing.T
 	w.SetFiles([]string{rows})
 	checkScope(folder, main, data)
 	change(func() error { return os.Mkdir(data, 0o755) })
-	checkScope(folder, main, rows)
+	checkScope(folder, main, data, rows)
 	change(func() error { return os.WriteFile(rows, []byte("[]"), 0o644) })
 	w.SetFiles(nil)
 	checkScope(folder, main)
