@@ -66,10 +66,25 @@ export async function captureWebKitPids() {
   return new Set(table.filter(isRelevantWebKitProcess).map((proc) => proc.pid));
 }
 
+export const CHROMIUM_PROCESS_CLASSES = ['chromium_renderer', 'chromium_gpu', 'chromium_network', 'chromium_storage', 'chromium_utility'];
+
+export function chromiumRole(command) {
+  const type = /--type=(\S+)/.exec(command)?.[1];
+  if (!type || !command.includes(' Helper')) return null;
+  if (type === 'renderer') return 'chromium_renderer';
+  if (type === 'gpu-process') return 'chromium_gpu';
+  const service = /--utility-sub-type=(\S+)/.exec(command)?.[1] ?? '';
+  if (service.startsWith('network.')) return 'chromium_network';
+  if (service.startsWith('storage.')) return 'chromium_storage';
+  return 'chromium_utility';
+}
+
 export function classify(proc) {
   const command = proc.command;
   if (command.includes('attn-pty-host')) return 'pty_host';
   if (/attnd? daemon/.test(command)) return 'daemon';
+  const chromium = chromiumRole(command);
+  if (chromium) return chromium;
   if (/\/(Contents\/MacOS|bin)\/attn-app( |$)/.test(command)) return 'app';
   if (command.includes('com.apple.WebKit.WebContent')) return 'webkit_webcontent';
   if (command.includes('com.apple.WebKit.Networking')) return 'webkit_networking';
@@ -194,7 +209,7 @@ export function parseFootprint(text) {
   return mb === null ? null : Number(mb.toFixed(1));
 }
 
-export const APP_PROCESS_CLASSES = ['app', 'webkit_webcontent', 'webkit_gpu', 'webkit_networking'];
+export const APP_PROCESS_CLASSES = ['app', 'webkit_webcontent', 'webkit_gpu', 'webkit_networking', ...CHROMIUM_PROCESS_CLASSES];
 
 export function appPids(snap) {
   return APP_PROCESS_CLASSES.flatMap((label) => (snap?.byClass?.[label]?.pids ?? []).map((entry) => entry.pid));

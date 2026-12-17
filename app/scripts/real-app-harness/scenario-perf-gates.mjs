@@ -8,7 +8,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { parseCommonArgs, printCommonHelp } from './common.mjs';
 import { DaemonObserver } from './daemonObserver.mjs';
 import { dataDirForInstance } from './harnessInstance.mjs';
-import { REST_SIGN_NAMES, closeEmptiedDesktop, createSlottedDesktop, parseRestSample, showNativeDesktop } from './perfMeasure.mjs';
+import { REST_SIGN_NAMES, chromiumRole, closeEmptiedDesktop, createSlottedDesktop, parseRestSample, showNativeDesktop } from './perfMeasure.mjs';
 import { createScenarioRunner } from './scenarioRunner.mjs';
 import { UiAutomationClient } from './uiAutomationClient.mjs';
 
@@ -121,7 +121,7 @@ function commands() {
 function roleOf(appPid, pid, command) {
   if (pid === appPid) return 'app';
   const webkit = /com\.apple\.WebKit\.(WebContent|GPU|Networking)/.exec(command);
-  return webkit ? `webkit_${webkit[1].toLowerCase()}` : 'app_other';
+  return webkit ? `webkit_${webkit[1].toLowerCase()}` : chromiumRole(command) ?? 'app_other';
 }
 
 function processRoles(probe, { pid: appPid, before }, daemonPid) {
@@ -131,7 +131,7 @@ function processRoles(probe, { pid: appPid, before }, daemonPid) {
   const launcher = rows.get(appPid)?.responsible;
   const startedWithApp = (row) => !before.has(row.pid) && row.responsible === launcher && /com\.apple\.WebKit\./.test(cmds.get(row.pid) ?? '');
   for (const row of rows.values()) {
-    if (row.pid === appPid || row.responsible === appPid || startedWithApp(row)) roles.set(row.pid, roleOf(appPid, row.pid, cmds.get(row.pid) ?? ''));
+    if (row.pid === appPid || row.ppid === appPid || row.responsible === appPid || startedWithApp(row)) roles.set(row.pid, roleOf(appPid, row.pid, cmds.get(row.pid) ?? ''));
   }
   roles.set(daemonPid, 'daemon');
   for (const row of rows.values()) {

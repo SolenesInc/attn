@@ -74,7 +74,7 @@ the build stored with its record, which an upload batch names.
 | `workload.terminals` | Terminals the daemon runs |
 | `workload.panes_drawn` | Terminals a connected app is attached to, which are the terminals it draws |
 | `workload.desktops`, `workload.seeds` | Desktops, and seeds in any state, in every profile |
-| `processes[].role` | `daemon`, `pty_host`, `app`, `webkit_content`, `webkit_gpu` or `webkit_networking`. The `webkit_*` roles are the WebKit processes the app's browser tiles run. A role with no running process has no entry, so an outpost, which has no app, lists only the first three |
+| `processes[].role` | `daemon`, `pty_host`, `app`, `webkit_content`, `webkit_gpu`, `webkit_networking`, `chromium_renderer`, `chromium_gpu`, `chromium_network`, `chromium_storage` or `chromium_utility`. The `webkit_*` roles are the WebKit processes the app's browser tiles run, and the `chromium_*` roles the Chromium helpers they run instead when `browser_chromium_enabled` is on. A role with no running process has no entry, so an outpost, which has no app, lists only the first three |
 | `processes[].shell` | For `app`, `native` |
 | `processes[].count` | How many processes hold the role |
 | `processes[].resident_bytes` | Their total resident memory |
@@ -89,8 +89,9 @@ the build stored with its record, which an upload batch names.
 | `performance.frame_ms` | For the drawn frames, the milliseconds from a frame's start until its commands went to the GPU: `p50`, `p95`, `p99` and `max`. The percentiles are within 1% of the frames' own times. Absent when no frame was drawn |
 
 The app tells the daemon its process id when it connects, and the daemon finds
-the WebKit processes of the app's browser tiles from it. WebKit processes of
-other apps, and of other attn instances, are not counted. On macOS, the kernel
+the WebKit processes of the app's browser tiles from it, and the Chromium
+helpers among the app's child processes from their arguments. WebKit processes
+of other apps, and of other attn instances, are not counted. On macOS, the kernel
 ties the WebKit processes of an app started from a terminal to that terminal, so
 that app's sample has an `app` entry and no `webkit_*` entries. The sample reads
 the kernel's process tables and, on macOS, runs `/usr/bin/footprint` once for

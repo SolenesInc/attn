@@ -25,7 +25,13 @@ static int attn_process_memory(pid_t pid, unsigned long long *footprint, unsigne
 */
 import "C"
 
-import "unsafe"
+import (
+	"bytes"
+	"encoding/binary"
+	"unsafe"
+
+	"golang.org/x/sys/unix"
+)
 
 // kern.maxproc is 8000 on the Mac this was measured on, with 1021 running.
 const maxProcesses = 16384
@@ -64,4 +70,45 @@ func (r RoleMemories) AddWebKitProcesses(appPID int) {
 			r.Add(role, process)
 		}
 	}
+}
+
+func (r RoleMemories) AddChromiumHelpers(appPID int) {
+	var pids [maxProcesses]C.int
+	count := C.proc_listchildpids(C.pid_t(appPID), unsafe.Pointer(&pids[0]), C.int(unsafe.Sizeof(pids)))
+	if count <= 0 {
+		return
+	}
+	for _, pid := range pids[:count] {
+		raw, err := unix.SysctlRaw("kern.procargs2", int(pid))
+		if err != nil {
+			continue
+		}
+		role, isChromium := chromiumRole(procArgs(raw))
+		if !isChromium {
+			continue
+		}
+		if process, ok := ReadProcess(int(pid)); ok {
+			r.Add(role, process)
+		}
+	}
+}
+
+func procArgs(raw []byte) []string {
+	if len(raw) < 4 {
+		return nil
+	}
+	argc := int(binary.LittleEndian.Uint32(raw))
+	rest := raw[4:]
+	end := bytes.IndexByte(rest, 0)
+	if end < 0 {
+		return nil
+	}
+	rest = bytes.TrimLeft(rest[end:], "\x00")
+	args := make([]string, 0, argc)
+	for len(args) < argc && len(rest) > 0 {
+		arg, after, _ := bytes.Cut(rest, []byte{0})
+		args = append(args, string(arg))
+		rest = after
+	}
+	return args
 }

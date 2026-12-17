@@ -74,3 +74,5 @@ func parseProcStat(path string) (pid, parent int, ok bool) {
 }
 
 func (RoleMemories) SplitWebContent(context.Context) error { return nil }
+
+func (RoleMemories) AddChromiumHelpers(int) {}

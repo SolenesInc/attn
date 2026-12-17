@@ -164,6 +164,7 @@ func (d *Daemon) sampleProcessMemory(ctx context.Context, apps connectedApps) []
 			roles.AddApp(nativeAppShell, process)
 		}
 		roles.AddWebKitProcesses(app.pid)
+		roles.AddChromiumHelpers(app.pid)
 	}
 	if err := roles.SplitWebContent(ctx); err != nil {
 		d.logf("analytics: splitting WebContent memory: %v", err)

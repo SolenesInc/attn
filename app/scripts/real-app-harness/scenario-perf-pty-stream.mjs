@@ -12,7 +12,7 @@ import {
 } from './common.mjs';
 import { DaemonObserver } from './daemonObserver.mjs';
 import { currentHarnessInstance, dataDirForInstance, defaultWSURLForInstance } from './harnessInstance.mjs';
-import { captureWebKitPids, closeEmptiedDesktop, collectDescendantPids, createSlottedDesktop, isRelevantWebKitProcess, readLiveDaemonPid, readProcessTable, showNativeDesktop, stopDaemonKeepingTerminals } from './perfMeasure.mjs';
+import { CHROMIUM_PROCESS_CLASSES, captureWebKitPids, chromiumRole, closeEmptiedDesktop, collectDescendantPids, createSlottedDesktop, isRelevantWebKitProcess, readLiveDaemonPid, readProcessTable, showNativeDesktop, stopDaemonKeepingTerminals } from './perfMeasure.mjs';
 import { createScenarioRunner } from './scenarioRunner.mjs';
 import { createWindowDriver } from './platform.mjs';
 import { UiAutomationClient } from './uiAutomationClient.mjs';
@@ -23,7 +23,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const WORKLOADS = ['hidden', 'drawn', 'unmounted'];
 const STREAM_COMMAND = "sh -c 'while :; do seq 1 400; sleep 0.02; done'";
 const WARMUP_MS = 2_000;
-const PROCESS_CLASSES = ['app', 'webkit_webcontent', 'webkit_networking', 'webkit_gpu', 'daemon', 'pty_host'];
+const PROCESS_CLASSES = ['app', 'webkit_webcontent', 'webkit_networking', 'webkit_gpu', ...CHROMIUM_PROCESS_CLASSES, 'daemon', 'pty_host'];
 
 function parseArgs(argv) {
   const args = argv.filter((arg) => arg !== '--');
@@ -116,7 +116,7 @@ function classifyProcess(proc, { appPid, daemonPid, ptyPids }) {
   if (proc.command.includes('com.apple.WebKit.WebContent')) return 'webkit_webcontent';
   if (proc.command.includes('com.apple.WebKit.Networking')) return 'webkit_networking';
   if (proc.command.includes('com.apple.WebKit.GPU')) return 'webkit_gpu';
-  return null;
+  return chromiumRole(proc.command);
 }
 
 async function webKitPidsLaunchedSince(webkitBaseline) {

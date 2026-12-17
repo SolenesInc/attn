@@ -14,6 +14,11 @@ const (
 	RoleWebKitContent    = "webkit_content"
 	RoleWebKitGPU        = "webkit_gpu"
 	RoleWebKitNetworking = "webkit_networking"
+	RoleChromiumRenderer = "chromium_renderer"
+	RoleChromiumGPU      = "chromium_gpu"
+	RoleChromiumNetwork  = "chromium_network"
+	RoleChromiumStorage  = "chromium_storage"
+	RoleChromiumUtility  = "chromium_utility"
 )
 
 type Process struct {
@@ -82,4 +87,29 @@ func webKitRole(name string) (string, bool) {
 		return RoleWebKitNetworking, true
 	}
 	return "", false
+}
+
+func chromiumRole(args []string) (string, bool) {
+	var kind, service string
+	for _, arg := range args {
+		if value, ok := strings.CutPrefix(arg, "--type="); ok {
+			kind = value
+		}
+		if value, ok := strings.CutPrefix(arg, "--utility-sub-type="); ok {
+			service = value
+		}
+	}
+	switch {
+	case kind == "":
+		return "", false
+	case kind == "renderer":
+		return RoleChromiumRenderer, true
+	case kind == "gpu-process":
+		return RoleChromiumGPU, true
+	case strings.HasPrefix(service, "network."):
+		return RoleChromiumNetwork, true
+	case strings.HasPrefix(service, "storage."):
+		return RoleChromiumStorage, true
+	}
+	return RoleChromiumUtility, true
 }
