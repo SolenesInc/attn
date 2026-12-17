@@ -5,6 +5,7 @@ package download
 import (
 	"archive/tar"
 	"archive/zip"
+	"compress/bzip2"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -129,20 +130,22 @@ func unpack(file, url, into string) error {
 	if strings.HasSuffix(url, ".zip") {
 		return unzip(file, into)
 	}
-	return untar(file, into)
+	return untar(file, strings.HasSuffix(url, ".tar.bz2"), into)
 }
 
-func untar(file, into string) error {
+func untar(file string, bz2 bool, into string) error {
 	f, err := os.Open(file)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	gz, err := gzip.NewReader(f)
-	if err != nil {
+	var stream io.Reader
+	if bz2 {
+		stream = bzip2.NewReader(f)
+	} else if stream, err = gzip.NewReader(f); err != nil {
 		return err
 	}
-	r := tar.NewReader(gz)
+	r := tar.NewReader(stream)
 	for {
 		hdr, err := r.Next()
 		if errors.Is(err, io.EOF) {

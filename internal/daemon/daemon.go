@@ -238,6 +238,7 @@ type Daemon struct {
 	broutServer                 http.Handler
 	broutLoad                   broutLoad
 	broutEndpoint               broutEndpoint
+	chromiumEngine              chromiumEngine
 	homeReports                 homeReportQueue
 	returned                    returnedInputs
 	clientCommands              map[string]registeredClientCommand
@@ -720,6 +721,7 @@ func (d *Daemon) Start() error {
 	d.run = run
 	d.configureAnalytics()
 	d.configurePhoneAccess()
+	d.followChromiumSetting()
 	d.recordAnalytics(analytics.StreamSample, "daemon_start", d.run.ID, previous)
 	d.ensureCrewCollections()
 	d.importCrewHomes()

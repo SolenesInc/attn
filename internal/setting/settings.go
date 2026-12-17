@@ -154,6 +154,16 @@ var (
 		Since:   "2026-12-06",
 		Search:  "sound sounds audio chime cue alert focus blurred volume pack subtle crisp system",
 	})
+	BrowserChromiumEnabled = feature("browser_chromium_enabled", "Download the Chromium engine for browser tiles: true or false. In progress: pages do not run on it yet. Experimental; off by default.", Info{
+		Name:    "Chromium browser tiles",
+		Summary: "Run browser tiles on Chromium instead of WebKit. In progress: turning it on downloads the Chromium engine, but pages do not run on it yet.",
+		Note:    "The download is about 140 MB and takes about 360 MB on disk. Turning it off keeps the engine.",
+		Group:   Interface,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-17",
+		Search:  "chromium chrome cef browser engine webkit extensions 1password",
+	})
 )
 
 var (
@@ -232,6 +242,7 @@ var (
 	BroutSecrets                 = add(&Setting{Key: "brout.secrets", Class: Home, Kind: Secret, SetBy: "attn brout apply", Description: "The API keys and header values of brout.config's providers, kept together in the home machine's keychain when attn finds one, otherwise in attn's database; settings show only which."})
 	BroutListen                  = add(&Setting{Key: "brout.listen", Class: Machine, Kind: Checked, Default: "127.0.0.1:7979", Description: "Loopback address and port where this machine serves brout's API to its other programs while the home's brout.config has a routing entry; an outpost forwards each request to the home. 127.0.0.1:7979 by default; off turns it off."})
 	BroutState                   = add(&Setting{Key: "brout.state", Class: Machine, Kind: Computed, Description: "Whether this machine serves brout's API: serving and the address, with the home it forwards to on an outpost, or off and why."})
+	BrowserChromiumEngine        = add(&Setting{Key: "browser_chromium_engine", Class: Machine, Kind: Computed, Description: "The Chromium engine on this machine: downloading, ready, failed and why, or unavailable on this platform; empty when attn has none."})
 	ReviewerModel                = add(&Setting{Key: "reviewer_model", Class: Home, Kind: Free, Description: "Review model. Empty uses the default review model."})
 	TerminalExecutable           = add(&Setting{Key: "<harness>_terminal_executable", Class: Machine, Kind: Checked, Description: "Executable this harness runs in a terminal. Empty finds the default executable on PATH."})
 	ChatExecutable               = add(&Setting{Key: "<harness>_chat_executable", Class: Machine, Kind: Checked, Description: "Executable this harness runs in a chat. Empty finds the default executable on PATH, else the one attn downloaded."})

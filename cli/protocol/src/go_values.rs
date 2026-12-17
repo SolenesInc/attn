@@ -166,6 +166,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "scripted_tiles_enabled", machine: false, default_on: false },
     Setting { key: "artifacts_enabled", machine: false, default_on: true },
     Setting { key: "desktop_audio_enabled", machine: false, default_on: false },
+    Setting { key: "browser_chromium_enabled", machine: false, default_on: false },
     Setting { key: "notebook_sync_state", machine: true, default_on: false },
     Setting { key: "notebook_sync_last_error", machine: true, default_on: false },
     Setting { key: "outpost_state", machine: true, default_on: false },
@@ -241,6 +242,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "brout.secrets", machine: false, default_on: false },
     Setting { key: "brout.listen", machine: true, default_on: false },
     Setting { key: "brout.state", machine: true, default_on: false },
+    Setting { key: "browser_chromium_engine", machine: true, default_on: false },
     Setting { key: "reviewer_model", machine: false, default_on: false },
     Setting { key: "<harness>_terminal_executable", machine: true, default_on: false },
     Setting { key: "<harness>_chat_executable", machine: true, default_on: false },
@@ -277,6 +279,7 @@ pub const FEATURES: &[Feature] = &[
     Feature { key: "scripted_tiles_enabled", name: "Scripted tiles", summary: "Let a view draw its whole tile from a Luau script in its folder. Needs Views.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "views tiles script luau games boards draw" },
     Feature { key: "artifacts_enabled", name: "Artifacts", summary: "Let agents publish web pages that asks link to, kept at the home with every version, and opened on any machine and on the phone.", note: "", group: "Interface", timing: "", stage: "on by default", applies: "Now", search: "artifacts pages html publish web prototype mockup" },
     Feature { key: "desktop_audio_enabled", name: "Desktop audio", summary: "Play focus-gated sound cues for approvals, errors, asks, owed turns and finished delegations. Configure channels, pack and volume in Settings → Attention queue.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "sound sounds audio chime cue alert focus blurred volume pack subtle crisp system" },
+    Feature { key: "browser_chromium_enabled", name: "Chromium browser tiles", summary: "Run browser tiles on Chromium instead of WebKit. In progress: turning it on downloads the Chromium engine, but pages do not run on it yet.", note: "The download is about 140 MB and takes about 360 MB on disk. Turning it off keeps the engine.", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "chromium chrome cef browser engine webkit extensions 1password" },
 ];
 
 pub struct AttnStackLeaf {

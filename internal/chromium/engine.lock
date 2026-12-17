@@ -1,0 +1,10 @@
+# The Chromium engine attn downloads when browser_chromium_enabled is on: CEF's
+# minimal distribution from https://cef-builds.spotifycdn.com/index.html.
+# api_version is CEF_API_VERSION_LAST in the distribution's
+# include/cef_api_versions.h; the helper programs declare it.
+# Per platform: the archive, its sha256, and the framework's folder inside it.
+version=158.0.7+g8900448+chromium-158.0.8127.108
+api_version=15800
+url_darwin_arm64=https://cef-builds.spotifycdn.com/cef_binary_158.0.7%2Bg8900448%2Bchromium-158.0.8127.108_macosarm64_minimal.tar.bz2
+sha256_darwin_arm64=45a375d112040bd5b1aa38df1dedb6152b5bc44fd5cf5ee5fca85a3050aa7647
+framework_darwin_arm64=cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_macosarm64_minimal/Release/Chromium Embedded Framework.framework
