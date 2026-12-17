@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestRevivingARecoverableSessionRefusesAnUnfinishedCheckout sent a bare delete",
+  "at": "2026-12-17T11:59:33.283Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50043342325",
+  "repairs": "8c339324d7293813428bd40fd01f13791fa14bf1"
+}
