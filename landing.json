@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "8c339324d7293813428bd40fd01f13791fa14bf1",
+  "head": "912c48ec1211f886beaeedcbeabf3e9a801daa42",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 279.431,
+    "ranOn": "912c48ec1211f886beaeedcbeabf3e9a801daa42"
+  },
+  "noMediaReason": "daemon sweep change, verified over the CLI",
+  "recordings": []
+}
