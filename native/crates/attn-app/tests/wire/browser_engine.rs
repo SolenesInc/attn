@@ -453,7 +453,7 @@ fn extension_row(world: &mut World, id: &str) -> Option<String> {
 }
 
 #[test]
-fn settings_lists_only_the_selected_profiles_chrome_extensions_and_removing_one_asks_chromium_to_drop_it()
+fn settings_lists_only_the_selected_profiles_chrome_extensions_and_a_removed_one_is_gone_at_the_next_launch()
  {
     let profiles = tempfile::tempdir().expect("a temporary folder");
     put_extension(profiles.path(), "work", DARK_READER, "Dark Reader");
@@ -479,6 +479,17 @@ fn settings_lists_only_the_selected_profiles_chrome_extensions_and_removing_one_
     );
     assert_eq!(when.as_deref(), Some("Removed when attn next starts"));
     assert_eq!(engines.chromium.extensions_changed(), ["work"]);
+
+    drop(world);
+    std::fs::remove_file(&engines.guard).expect("Chromium takes down its launch guard");
+    let no_browser_tile = row(vec![artifact_tile()]);
+    let (mut world, engines) = start_in(&[ON], engines._folder, engines._profiles, no_browser_tile);
+    open_experimental(&mut world);
+    assert_eq!(engines.started.get(), 0, "no browser tile started Chromium");
+    assert_eq!(
+        said(&mut world, "settings.chromium.extensions.empty").as_deref(),
+        Some("No Chrome extensions in Work.")
+    );
 }
 
 #[test]

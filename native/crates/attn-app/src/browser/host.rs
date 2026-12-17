@@ -246,6 +246,7 @@ impl Hosts {
             self.stopped = Some(chromium.guard);
             return TileEngine::Stopped;
         }
+        super::extensions::sweep(&chromium.profiles);
         self.chosen = Some(chromium);
         TileEngine::Chromium
     }

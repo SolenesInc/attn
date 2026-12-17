@@ -158,7 +158,7 @@ pub fn add(profile: &Path, id: &ExtensionId, chromium_version: &str) -> Result<A
     added(&target, id)
 }
 
-/// Marks `id` for removal at Chromium's next start, which deletes its files and storage.
+/// Marks `id` for removal by the next [`sweep`], which deletes its files and storage.
 pub fn remove(profile: &Path, id: &ExtensionId) -> Result<(), String> {
     let folder = folder(profile);
     if !folder.join(id.as_str()).is_dir() {
@@ -173,8 +173,8 @@ fn this_run() -> String {
 }
 
 /// Deletes the extensions marked for removal in every profile under `root`, with their
-/// storage, and what earlier runs left half downloaded. Runs before Chromium starts, while no
-/// profile is open.
+/// storage, and what earlier runs left half downloaded. Runs as the app chooses Chromium at
+/// launch and again as Chromium starts, both while no profile is open.
 pub fn sweep(root: &Path) {
     let this_run = this_run();
     let Ok(profiles) = std::fs::read_dir(root) else {
