@@ -132,7 +132,8 @@ func TestADirtyWorktreeIsRemovedOnlyWithItsChangesSavedFromAFreshPreviewByThePro
 	side := w.AppOn(createProfile(app, "Side").ID)
 	repo := newRepo(t, "shop")
 	path := createWorktree(t, app, repo, "feat-dirty")
-	w.Launched(w.Spawn(app, fakeagent.Codex, path))
+	session := w.Spawn(app, fakeagent.Codex, path)
+	w.Launched(session)
 	write := func(name, body string) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(path, name), []byte(body), 0o644); err != nil {
@@ -157,6 +158,7 @@ func TestADirtyWorktreeIsRemovedOnlyWithItsChangesSavedFromAFreshPreviewByThePro
 		t.Fatalf("the preview = %+v (%v); want %v and their bytes", first.Unsaved, names, want)
 	}
 
+	closeSessions(t, app, session)
 	if hidden := deleteWorktreeAs(side, path, ""); hidden.Success || hidden.ReasonKind != "dirty_worktree" || hidden.Unsaved != nil {
 		t.Errorf("another profile deleting it = %+v; want the dirty refusal without the preview", hidden)
 	}

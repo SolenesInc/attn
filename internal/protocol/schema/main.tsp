@@ -2500,7 +2500,7 @@ model DeleteWorktreeMessage {
   path: string;
   // Save the worktree's unfinished changes to local Git first: the token of the preview a refused delete answered.
   save_changes?: string;
-  // Close the attn sessions working in it first. Without it, a worktree a session works in is refused as in_use.
+  // Close the asking profile's sessions working in it first. Without it, a worktree they work in is refused as in_use. A session of another profile keeps it as kept either way.
   close_sessions?: boolean;
   profile?: string; // The profile asking; the caller's session decides when it has one
   request_id?: string;

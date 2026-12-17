@@ -34,7 +34,8 @@ const USAGE: &str = r"usage: attn worktree list [--repo <path>] [--limit <n>] [-
             reopening its session or restore puts it back. A worktree with unfinished changes is
             refused with the files saving them would write; --save-changes with the token that
             refusal printed saves exactly those changes. A worktree a session works in is refused
-            as in use; --close-sessions closes those sessions first
+            as in use; --close-sessions closes your profile's sessions first, and a session of
+            another profile keeps the worktree
   restore   put a saved worktree back at its path, without a session; when several saves share
             the path, --generation names the one `attn worktree list` shows
   discard   drop what attn saved of a worktree, keeping its branch and whatever is at its path.
@@ -423,7 +424,7 @@ fn delete(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
             Flag {
                 name: "close-sessions",
                 default: FlagDefault::Bool(false),
-                usage: "close the sessions working in it first",
+                usage: "close your profile's sessions working in it first",
             },
             PROFILE_FLAG,
         ],
@@ -463,8 +464,12 @@ fn delete(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
                 eprint!("{}", render_unsaved(&path, unsaved, closing));
             }
             if result.reason_kind.as_deref() == Some("in_use") {
+                let profile = message
+                    .profile
+                    .as_ref()
+                    .map_or_default(|named| format!(" --profile {named:?}"));
                 eprintln!(
-                    "\nto close them and delete it: attn worktree delete --close-sessions {path}"
+                    "\nto close them and delete it: attn worktree delete --close-sessions{profile} {path}"
                 );
             }
             Err(Stop(1))

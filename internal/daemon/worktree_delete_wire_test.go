@@ -132,6 +132,53 @@ func TestADeleteKeepsAWorktreeAProgramWorksInUntilItStops(t *testing.T) {
 	}
 }
 
+func TestADeleteNeverNamesOrClosesAnotherProfilesSessions(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	side := w.AppOn(createProfile(app, "Side").ID)
+	repo := newRepo(t, "shop")
+	path := createWorktree(t, app, repo, "feat-both")
+	spawn := func(peer *testworld.Peer, label string) string {
+		session := w.Spawn(peer, fakeagent.Codex, path, func(m *protocol.SpawnSessionMessage) { m.Label = protocol.Ptr(label) })
+		w.Launched(session)
+		return session
+	}
+	theirs := spawn(side, "side-errand")
+	deleteWorktree := func(closeSessions bool) protocol.DeleteWorktreeResultMessage {
+		return testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: path, CloseSessions: protocol.Ptr(closeSessions)},
+			protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool { return r.Path == path })
+	}
+	assertKept := func(when string, refused protocol.DeleteWorktreeResultMessage, named string) {
+		t.Helper()
+		why := protocol.Deref(refused.Error)
+		if refused.Success || refused.ReasonKind != "kept" || !strings.Contains(why, "another profile") || strings.Contains(why, "side-errand") || !strings.Contains(why, named) {
+			t.Errorf("%s = %+v (%s); want it kept for another profile's session without naming it, naming %q", when, refused, why, named)
+		}
+	}
+
+	assertKept("deleting a worktree another profile works in", deleteWorktree(false), "")
+	assertKept("deleting it with sessions closed", deleteWorktree(true), "")
+	mine := spawn(app, "my-errand")
+	assertKept("deleting it while both profiles work in it", deleteWorktree(true), "my-errand")
+	if err := cli.DeleteWorktree(path); err == nil || strings.Contains(err.Error(), "errand") || !strings.Contains(err.Error(), "--profile") {
+		t.Errorf("deleting from a shell that names no profile = %v; want it kept, asking for --profile and naming no session", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the kept worktree is gone: %v", err)
+	}
+	live := w.App().Initial.Sessions
+	for _, id := range []string{theirs, mine} {
+		if !slices.ContainsFunc(live, func(s protocol.Session) bool { return string(s.ID) == id }) {
+			t.Errorf("a refused delete closed session %s", id)
+		}
+	}
+
+	closeSessions(t, side, theirs)
+	if deleted := deleteWorktree(true); !deleted.Success {
+		t.Fatalf("deleting it once only this profile works in it: %s", protocol.Deref(deleted.Error))
+	}
+}
+
 func worktreeDeleteBranchExists(repo, branch string) bool {
 	cmd := exec.Command("git", "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
 	cmd.Dir = repo

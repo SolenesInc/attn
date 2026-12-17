@@ -543,12 +543,12 @@ func (d *Daemon) deleteWorktree(msg *protocol.DeleteWorktreeMessage, access work
 			Error: protocol.Ptr(fmt.Sprintf("kept %s: %s", msg.Path, hiddenUnsavedReason(access, protocol.Deref(msg.Host)))),
 		}
 	}
-	if !protocol.Deref(msg.CloseSessions) {
-		if working := d.sessionsWorkingIn(protocol.Deref(msg.Host), msg.Path); len(working) > 0 {
-			return protocol.DeleteWorktreeResultMessage{
-				Event: protocol.EventDeleteWorktreeResult, Path: msg.Path, RequestID: msg.RequestID, ReasonKind: string(deleteWorktreeFailureInUse),
-				Error: protocol.Ptr(fmt.Sprintf("kept %s: sessions work in it (%s); close them first, or delete it with its sessions closed", msg.Path, strings.Join(working, ", "))),
-			}
+	own, others := d.sessionsWorkingIn(protocol.Deref(msg.Host), msg.Path, access.profile)
+	if others || len(own) > 0 && !protocol.Deref(msg.CloseSessions) {
+		kind, why := worktreeInUse(access.profile, own, others)
+		return protocol.DeleteWorktreeResultMessage{
+			Event: protocol.EventDeleteWorktreeResult, Path: msg.Path, RequestID: msg.RequestID, ReasonKind: string(kind),
+			Error: protocol.Ptr(fmt.Sprintf("kept %s: %s", msg.Path, why)),
 		}
 	}
 	routed := *msg
@@ -565,10 +565,21 @@ func (d *Daemon) deleteWorktree(msg *protocol.DeleteWorktreeMessage, access work
 	return result
 }
 
-func (d *Daemon) sessionsWorkingIn(host, path string) []string {
+func worktreeInUse(profile string, own []string, others bool) (deleteWorktreeFailureKind, string) {
+	switch {
+	case !others:
+		return deleteWorktreeFailureInUse, fmt.Sprintf("sessions work in it (%s); close them first, or delete it with its sessions closed", strings.Join(own, ", "))
+	case profile == "":
+		return deleteWorktreeFailureKept, "sessions work in it; name their profile with --profile to close them"
+	case len(own) == 0:
+		return deleteWorktreeFailureKept, "a session of another profile works in it"
+	}
+	return deleteWorktreeFailureKept, fmt.Sprintf("sessions work in it (%s), and so does a session of another profile", strings.Join(own, ", "))
+}
+
+func (d *Daemon) sessionsWorkingIn(host, path, profile string) (own []string, others bool) {
 	m := d.machineFor(host)
 	root := m.normalize(path)
-	var names []string
 	for _, session := range d.store.List("") {
 		if d.machineFor(protocol.Deref(session.Host)).ID() != m.ID() {
 			continue
@@ -577,11 +588,16 @@ func (d *Daemon) sessionsWorkingIn(host, path string) []string {
 		if m.IsLocal() {
 			directory = d.localDirectory(session)
 		}
-		if dir := m.normalize(directory); !dir.Empty() && dir.AtOrBelow(root) {
-			names = append(names, cmp.Or(session.Label, string(session.ID)))
+		dir := m.normalize(directory)
+		switch {
+		case dir.Empty() || !dir.AtOrBelow(root):
+		case session.ProfileID != profile:
+			others = true
+		default:
+			own = append(own, cmp.Or(session.Label, string(session.ID)))
 		}
 	}
-	return names
+	return own, others
 }
 
 func hiddenUnsavedReason(access worktreeAccess, host string) string {
