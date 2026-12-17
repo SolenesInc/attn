@@ -1,19 +1,10 @@
 package acp
 
 import (
-	"archive/tar"
-	"archive/zip"
-	"compress/gzip"
 	"context"
-	"crypto/sha256"
-	"crypto/sha512"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"hash"
-	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,23 +12,16 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/victorarias/attn/internal/download"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/acpdef"
 	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-// mostArchiveBytes is a tripwire on a download's size, so a server that streams without end fails here and not when
-// the disk is full. Receipt (2026-12-09): the largest archive attn downloads, claude-agent-acp 0.115.1 for
-// linux-x64, is 246,186,474 bytes.
-const mostArchiveBytes = 1 << 30
-
 // downloadsEnv names a JSON file of downloads by harness that replaces the ones attn ships, as a test's fake server
 // serves them.
 const downloadsEnv = "ATTN_ACP_DOWNLOADS"
-
-// versionFile, in the folder of a program attn downloaded, holds the version attn downloaded.
-const versionFile = ".attn-version"
 
 type installs struct {
 	mu      sync.Mutex
@@ -164,8 +148,7 @@ func (h *Harness) update() string {
 	if err != nil {
 		return ""
 	}
-	recorded, _ := os.ReadFile(filepath.Join(harness.OwnPrograms(h.host.DataDir(), h.def.ID(), harness.Chat), versionFile))
-	if strings.TrimSpace(string(recorded)) == d.Version {
+	if download.Version(harness.OwnPrograms(h.host.DataDir(), h.def.ID(), harness.Chat)) == d.Version {
 		return ""
 	}
 	return d.Version
@@ -194,56 +177,29 @@ func (h *Harness) download(ctx context.Context) error {
 	if h.downloaded() && h.update() == "" {
 		return nil
 	}
-	dir := harness.OwnPrograms(h.host.DataDir(), h.def.ID(), harness.Chat)
-	programs := filepath.Dir(dir)
-	if err := os.MkdirAll(programs, 0o755); err != nil {
-		return err
-	}
-	prefix := ".install-" + string(h.def.ID()) + "-"
-	if stale, err := filepath.Glob(filepath.Join(programs, prefix+"*")); err == nil {
-		for _, s := range stale {
-			_ = os.RemoveAll(s)
+	return download.Install(harness.OwnPrograms(h.host.DataDir(), h.def.ID(), harness.Chat), d.Version, func(scratch, into string) error {
+		var err error
+		if len(d.NPM) > 0 {
+			err = h.npmInstall(ctx, d.NPM, into)
+		} else {
+			err = h.fetchArchive(ctx, d, scratch, into)
 		}
-	}
-	staging, err := os.MkdirTemp(programs, prefix)
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(staging)
-	unpacked := filepath.Join(staging, "program")
-	if len(d.NPM) > 0 {
-		err = h.npmInstall(ctx, d.NPM, unpacked)
-	} else {
-		err = h.fetchArchive(ctx, d, staging, unpacked)
-	}
-	if err != nil {
-		return err
-	}
-	if _, err := os.Stat(filepath.Join(unpacked, h.def.Executable.Own)); err != nil {
-		return fmt.Errorf("the download of %s holds no %s", h.def.Harness.DisplayName, h.def.Executable.Own)
-	}
-	if err := os.WriteFile(filepath.Join(unpacked, versionFile), []byte(d.Version+"\n"), 0o644); err != nil {
-		return err
-	}
-	if err := os.RemoveAll(dir); err != nil {
-		return err
-	}
-	return os.Rename(unpacked, dir)
+		if err != nil {
+			return err
+		}
+		if _, err := os.Stat(filepath.Join(into, h.def.Executable.Own)); err != nil {
+			return fmt.Errorf("the download of %s holds no %s", h.def.Harness.DisplayName, h.def.Executable.Own)
+		}
+		return nil
+	})
 }
 
-func (h *Harness) fetchArchive(ctx context.Context, d *acpdef.Download, staging, into string) error {
+func (h *Harness) fetchArchive(ctx context.Context, d *acpdef.Download, scratch, into string) error {
 	archive, ok := d.Archives[platform()]
 	if !ok {
 		return fmt.Errorf("attn has no download of %s for %s", h.def.Harness.DisplayName, platform())
 	}
-	file := filepath.Join(staging, "archive")
-	if err := fetch(ctx, archive, file); err != nil {
-		return err
-	}
-	if err := unpack(file, archive.URL, into); err != nil {
-		return fmt.Errorf("unpack %s: %w", archive.URL, err)
-	}
-	return nil
+	return download.Unpacked(ctx, archive, scratch, into)
 }
 
 func (h *Harness) npmInstall(ctx context.Context, packages []string, into string) error {
@@ -305,147 +261,4 @@ func (h *Harness) ownPATH(executable string, env []string) (string, bool) {
 		return "", false
 	}
 	return filepath.Dir(own) + string(os.PathListSeparator) + envValue(env, "PATH"), true
-}
-
-func fetch(ctx context.Context, archive acpdef.Archive, file string) error {
-	algorithm, want, _ := strings.Cut(archive.Digest, ":")
-	var sum hash.Hash
-	switch algorithm {
-	case "sha256":
-		sum = sha256.New()
-	case "sha512":
-		sum = sha512.New()
-	default:
-		return fmt.Errorf("attn cannot check the digest %q of %s", archive.Digest, archive.URL)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, archive.URL, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("download %s: %w", archive.URL, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s answered %s", archive.URL, resp.Status)
-	}
-	out, err := os.Create(file)
-	if err != nil {
-		return err
-	}
-	n, err := io.Copy(io.MultiWriter(out, sum), io.LimitReader(resp.Body, mostArchiveBytes+1))
-	if closeErr := out.Close(); err == nil {
-		err = closeErr
-	}
-	switch {
-	case err != nil:
-		return fmt.Errorf("download %s: %w", archive.URL, err)
-	case n > mostArchiveBytes:
-		return fmt.Errorf("%s sent more than %d bytes", archive.URL, mostArchiveBytes)
-	case hex.EncodeToString(sum.Sum(nil)) != strings.ToLower(want):
-		return fmt.Errorf("%s does not match its %s digest", archive.URL, algorithm)
-	}
-	return nil
-}
-
-func unpack(file, url, into string) error {
-	if strings.HasSuffix(url, ".zip") {
-		return unzip(file, into)
-	}
-	return untar(file, into)
-}
-
-func untar(file, into string) error {
-	f, err := os.Open(file)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	gz, err := gzip.NewReader(f)
-	if err != nil {
-		return err
-	}
-	r := tar.NewReader(gz)
-	for {
-		hdr, err := r.Next()
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		switch hdr.Typeflag {
-		case tar.TypeDir:
-			err = mkdir(into, hdr.Name)
-		case tar.TypeReg:
-			err = place(into, hdr.Name, hdr.FileInfo().Mode().Perm(), r)
-		default:
-			err = fmt.Errorf("%s is neither a file nor a folder", hdr.Name)
-		}
-		if err != nil {
-			return err
-		}
-	}
-}
-
-func unzip(file, into string) error {
-	z, err := zip.OpenReader(file)
-	if err != nil {
-		return err
-	}
-	defer z.Close()
-	for _, entry := range z.File {
-		mode := entry.Mode()
-		switch {
-		case mode.IsDir():
-			err = mkdir(into, entry.Name)
-		case mode.IsRegular():
-			var r io.ReadCloser
-			if r, err = entry.Open(); err == nil {
-				err = place(into, entry.Name, mode.Perm(), r)
-				r.Close()
-			}
-		default:
-			err = fmt.Errorf("%s is neither a file nor a folder", entry.Name)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func inside(into, name string) (string, error) {
-	if !filepath.IsLocal(name) {
-		return "", fmt.Errorf("%s is outside the archive", name)
-	}
-	return filepath.Join(into, name), nil
-}
-
-func mkdir(into, name string) error {
-	path, err := inside(into, name)
-	if err != nil {
-		return err
-	}
-	return os.MkdirAll(path, 0o755)
-}
-
-func place(into, name string, perm os.FileMode, r io.Reader) error {
-	path, err := inside(into, name)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	out, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm|0o200)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(out, r)
-	if closeErr := out.Close(); err == nil {
-		err = closeErr
-	}
-	return err
 }

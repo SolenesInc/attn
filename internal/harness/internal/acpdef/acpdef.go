@@ -3,6 +3,7 @@ package acpdef
 import (
 	"path/filepath"
 
+	"github.com/victorarias/attn/internal/download"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/claude"
 	"github.com/victorarias/attn/internal/harness/internal/codex"
@@ -47,10 +48,7 @@ type Download struct {
 	NPM      []string           `json:"npm,omitempty"`
 }
 
-type Archive struct {
-	URL    string `json:"url"`
-	Digest string `json:"digest"`
-}
+type Archive = download.Archive
 
 type Terminal struct {
 	OfTerminal bool
