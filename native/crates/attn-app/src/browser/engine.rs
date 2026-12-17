@@ -13,6 +13,13 @@ pub fn api_version() -> Option<i32> {
     pinned("api_version")?.parse().ok()
 }
 
+/// The Chromium version the pinned engine is built from, as the Chrome Web Store asks for it.
+pub fn chromium_version() -> Option<&'static str> {
+    pinned("version")?
+        .split_once("chromium-")
+        .map(|(_, chromium)| chromium)
+}
+
 fn pinned(key: &str) -> Option<&'static str> {
     LOCK.lines()
         .map(str::trim)

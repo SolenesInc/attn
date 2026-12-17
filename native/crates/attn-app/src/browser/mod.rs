@@ -1,4 +1,5 @@
 pub mod engine;
+pub mod extensions;
 mod host;
 mod view;
 

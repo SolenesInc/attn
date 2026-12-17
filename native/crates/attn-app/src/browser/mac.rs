@@ -35,6 +35,9 @@ use crate::keymap::Zoom;
 
 mod artifact;
 mod session_cookies;
+mod signature;
+
+pub(super) use signature::rsa_signed;
 
 /// The agent's page script.
 const RUNTIME_JS: &str = include_str!("runtime.js");
