@@ -65,6 +65,8 @@ engine_functions! {
     fn cef_string_userfree_utf16_free(text: cef_string_userfree_utf16_t);
     fn cef_string_utf16_set(src: *const char16_t, len: usize, out: *mut cef_string_utf16_t, copy: c_int) -> c_int;
     fn cef_string_list_free(list: cef_string_list_t);
+    fn cef_parse_json(json_string: *const cef_string_t, options: cef_json_parser_options_t) -> *mut _cef_value_t;
+    fn cef_write_json(node: *mut _cef_value_t, options: cef_json_writer_options_t) -> cef_string_userfree_t;
 }
 
 static FUNCTIONS: OnceLock<Functions> = OnceLock::new();

@@ -6,6 +6,8 @@ use attn_client::TileKey;
 use rune::{Chord, Key, KeyEvent, KeyPlatform};
 use serde_json::{Map, Value};
 
+use super::extensions::ExtensionId;
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum PageId {
     Tile(TileKey),
@@ -110,6 +112,10 @@ pub enum Heard {
     },
     TileEngineFailed {
         why: String,
+    },
+    ExtensionsSettled {
+        profile: String,
+        result: Result<Vec<ExtensionId>, String>,
     },
 }
 

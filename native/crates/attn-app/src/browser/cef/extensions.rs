@@ -1,0 +1,159 @@
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use cef::rc::{ConvertParam, Rc as _};
+use cef::{
+    CefString, ImplPreferenceManager, ImplRequestContextHandler, ImplValue, RequestContext,
+    RequestContextHandler, WrapRequestContextHandler, wrap_request_context_handler,
+};
+use serde_json::Value;
+
+use super::super::Heard;
+use super::super::extensions::{ExtensionId, folder, kept, settled};
+use super::super::mac::tell;
+
+const SETTINGS: &str = "extensions.settings";
+/// Chromium loads an unpacked extension from a profile's preferences only in developer mode;
+/// without it the extension loads disabled (`disable_reasons` 16777216, CEF 158.0.7).
+const DEVELOPER_MODE: &str = "extensions.ui.developer_mode";
+/// Where 1Password, among others, registers its native-messaging host for Chrome. It writes the
+/// same manifest for browsers that are not installed (Erika's Mac, 1Password 8.12).
+const CHROME_HOSTS: &str = "Library/Application Support/Google/Chrome/NativeMessagingHosts";
+/// Chromium reads the native-messaging hosts of every profile from this folder of its root.
+const HOSTS: &str = "NativeMessagingHosts";
+
+/// The profiles whose Chromium context has loaded, so their preferences can be read and set.
+pub(super) type Loaded = Rc<RefCell<HashSet<String>>>;
+
+wrap_request_context_handler! {
+    pub(super) struct Settle {
+        profile: String,
+        folder: PathBuf,
+        loaded: Loaded,
+    }
+
+    impl RequestContextHandler {
+        fn on_request_context_initialized(&self, request_context: Option<&mut RequestContext>) {
+            self.loaded.borrow_mut().insert(self.profile.clone());
+            if let Some(context) = request_context {
+                settle(context, &self.profile, &self.folder);
+            }
+        }
+    }
+}
+
+pub(super) fn when_loaded(profile: &str, folder: PathBuf, loaded: Loaded) -> RequestContextHandler {
+    Settle::new(profile.to_owned(), folder, loaded)
+}
+
+/// Makes the profile's Chromium preferences load the extensions in its folder from Chromium's
+/// next start, and tells the app whether Chromium took them.
+pub(super) fn settle(context: &RequestContext, profile: &str, folder: &Path) {
+    let result = written(context, folder);
+    if let Err(why) = &result {
+        eprintln!("attn-app: Chromium did not take profile {profile}'s extensions: {why}");
+    }
+    tell(Heard::ExtensionsSettled {
+        profile: profile.to_owned(),
+        result,
+    });
+}
+
+fn written(context: &RequestContext, profile: &Path) -> Result<Vec<ExtensionId>, String> {
+    let kept = kept(profile);
+    let settled = settled(&read(context, SETTINGS)?, &kept, &folder(profile));
+    if let Some(settings) = &settled.settings {
+        write(context, SETTINGS, settings)?;
+    }
+    let developer = Value::Bool(!kept.is_empty());
+    if read(context, DEVELOPER_MODE)? != developer {
+        write(context, DEVELOPER_MODE, &developer)?;
+    }
+    Ok(settled.waiting)
+}
+
+fn read(context: &RequestContext, name: &str) -> Result<Value, String> {
+    let mut value = context
+        .preference(Some(&CefString::from(name)))
+        .ok_or_else(|| format!("Chromium has no preference {name}"))?;
+    let text = CefString::from(&cef::write_json(Some(&mut value), Default::default())).to_string();
+    serde_json::from_str(&text).map_err(|why| format!("Chromium's {name} is not JSON: {why}"))
+}
+
+fn write(context: &RequestContext, name: &str, value: &Value) -> Result<(), String> {
+    let text = CefString::from(value.to_string().as_str());
+    let value = cef::parse_json(Some(&text), Default::default())
+        .ok_or_else(|| format!("Chromium cannot read the value for {name}"))?;
+    let name = CefString::from(name);
+    let manager = ImplPreferenceManager::get_raw(context);
+    // SAFETY: the context holds the preference manager while this function runs.
+    let set_preference = unsafe { (*manager).set_preference }
+        .ok_or_else(|| "Chromium cannot set preferences".to_owned())?;
+    // SAFETY: set_preference takes the name, a reference to the value, and an error string it
+    // fills on failure. The `cef` crate's wrapper passes no error string for an empty one, which
+    // CEF refuses.
+    let (set, error) = unsafe {
+        value.add_ref();
+        let mut error: cef::sys::cef_string_t = std::mem::zeroed();
+        let set = set_preference(
+            manager,
+            ConvertParam::into_raw(&name),
+            value.get_raw(),
+            &mut error,
+        );
+        let said = if error.str_.is_null() {
+            String::new()
+        } else {
+            String::from_utf16_lossy(std::slice::from_raw_parts(error.str_, error.length))
+        };
+        super::library::cef_string_utf16_clear(&mut error);
+        (set, said)
+    };
+    match (set, error) {
+        (1, _) => Ok(()),
+        (_, error) if error.is_empty() => Err(format!("Chromium refused {name}")),
+        (_, error) => Err(error),
+    }
+}
+
+/// Gives Chromium's profiles the native-messaging hosts installed for Google Chrome, as they
+/// are now. Runs before Chromium starts.
+pub(super) fn copy_native_hosts(root: &Path) {
+    let Some(home) = std::env::home_dir() else {
+        return;
+    };
+    let (from, to) = (home.join(CHROME_HOSTS), root.join(HOSTS));
+    let manifests = |folder: &Path| -> Vec<String> {
+        std::fs::read_dir(folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| name.ends_with(".json"))
+            .collect()
+    };
+    let wanted = manifests(&from);
+    if let Err(why) = std::fs::create_dir_all(&to) {
+        eprintln!("attn-app: cannot make {}: {why}", to.display());
+        return;
+    }
+    for stale in manifests(&to)
+        .into_iter()
+        .filter(|name| !wanted.contains(name))
+    {
+        let _ = std::fs::remove_file(to.join(stale));
+    }
+    for name in wanted {
+        let (source, copy) = (from.join(&name), to.join(&name));
+        let Ok(bytes) = std::fs::read(&source) else {
+            continue;
+        };
+        if std::fs::read(&copy).ok().as_ref() != Some(&bytes)
+            && let Err(why) = std::fs::write(&copy, bytes)
+        {
+            eprintln!("attn-app: cannot write {}: {why}", copy.display());
+        }
+    }
+}

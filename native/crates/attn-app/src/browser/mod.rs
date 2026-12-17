@@ -590,6 +590,7 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 state.browser.revision += 1;
                 changed = true;
             }
+            Heard::ExtensionsSettled { .. } => {}
         }
     }
     changed

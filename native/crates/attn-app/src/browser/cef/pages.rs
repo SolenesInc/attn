@@ -15,13 +15,14 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSEvent, NSView};
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSRunLoop, NSSize};
 
+use super::super::extensions::profile_folder;
 use super::super::host::{forget, set_shown_tab};
 use super::super::mac::{PageClip, key_event, next_zoom, reply, same, tell, tile_window, wake};
 use super::super::{
     Alert, AlertKind, BrowserHost, Control, Heard, LinkOpens, PageEdit, PageId, Placement, Tab,
     chromium_claims_key, forget_tab, is_tracked_url, is_web_url, page_alert_in_tab, page_edit,
 };
-use super::{agent, client, run};
+use super::{agent, client, extensions, run};
 use crate::keymap::Zoom;
 
 /// The longest a quit waits for Chromium to write the profiles' cookies, as WebKit's save waits.
@@ -44,6 +45,7 @@ type Shared = Rc<RefCell<Page>>;
 struct Contexts {
     root: PathBuf,
     made: RefCell<HashMap<String, RequestContext>>,
+    loaded: extensions::Loaded,
 }
 
 wrap_completion_callback! {
@@ -86,21 +88,17 @@ impl Contexts {
         if let Some(made) = self.made.borrow().get(profile) {
             return Some(made.clone());
         }
-        let named = !profile.is_empty()
-            && !profile.starts_with('.')
-            && profile
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
-        if !named {
+        let Some(folder) = profile_folder(&self.root, profile) else {
             eprintln!("attn-app: no Chromium profile folder for profile {profile:?}");
             return None;
-        }
+        };
         let settings = RequestContextSettings {
-            cache_path: CefString::from(self.root.join(profile).to_string_lossy().as_ref()),
+            cache_path: CefString::from(folder.to_string_lossy().as_ref()),
             persist_session_cookies: 1,
             ..Default::default()
         };
-        let made = cef::request_context_create_context(Some(&settings), None)?;
+        let mut settle = extensions::when_loaded(profile, folder, self.loaded.clone());
+        let made = cef::request_context_create_context(Some(&settings), Some(&mut settle))?;
         self.made
             .borrow_mut()
             .insert(profile.to_owned(), made.clone());
@@ -813,6 +811,7 @@ impl ChromiumHost {
             contexts: Rc::new(Contexts {
                 root,
                 made: RefCell::new(HashMap::new()),
+                loaded: extensions::Loaded::default(),
             }),
             pages: HashMap::new(),
         }

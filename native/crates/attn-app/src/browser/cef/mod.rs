@@ -1,6 +1,7 @@
 mod agent;
 mod app;
 mod client;
+mod extensions;
 mod input;
 mod library;
 mod pages;
@@ -57,6 +58,8 @@ fn start(content: Retained<NSView>, dirs: Dirs) -> Result<Box<dyn BrowserHost>, 
     app::adopt(mtm);
     std::fs::create_dir_all(&dirs.profiles)
         .map_err(|why| format!("cannot make {}: {why}", dirs.profiles.display()))?;
+    super::extensions::sweep(&dirs.profiles);
+    extensions::copy_native_hosts(&dirs.profiles);
     let settings = Settings {
         framework_dir_path: text(&framework),
         root_cache_path: text(&dirs.profiles),
