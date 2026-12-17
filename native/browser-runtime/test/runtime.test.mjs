@@ -258,4 +258,15 @@ describe("browser runtime", () => {
     await assert.rejects(async () => runtime().execute("input_target", { selector: "#missing" }), /no such element: css=#missing/);
   });
 
+  it("refuses to ready a field whose keys would go elsewhere or change nothing", async () => {
+    document.body.innerHTML = `<input id="user" value="alice" /><input id="unfocusable" /><input id="fixed" readonly />`;
+    const [user, unfocusable] = document.body.children;
+    replace(unfocusable, "focus");
+    user.focus();
+    for (const caret of ["all", "end"]) {
+      await assert.rejects(async () => runtime().execute("input_target", { selector: "#unfocusable", caret }), /cannot take focus/);
+      await assert.rejects(async () => runtime().execute("input_target", { selector: "#fixed", caret }), /read-only/);
+    }
+  });
+
 });
