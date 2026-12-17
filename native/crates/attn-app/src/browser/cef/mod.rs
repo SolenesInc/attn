@@ -25,8 +25,9 @@ const GUARD: &str = "starting";
 /// F15: Chromium's own DNS client and media router ask macOS for the local network at launch.
 /// The hang watcher wakes every process to feed crash reports attn does not collect. The search
 /// engine preconnector connects to the default search engine every 30 s while nothing happens.
-const DISABLED_FEATURES: &str =
-    "AsyncDns,MediaRouter,EnableHangWatcher,PreconnectToSearch,SearchEnginePreconnect2";
+/// The code sign clone copies the app into the user's temporary files at each start and attn's
+/// quit leaves the copy there: 163 starts left 163.
+const DISABLED_FEATURES: &str = "AsyncDns,MediaRouter,EnableHangWatcher,PreconnectToSearch,SearchEnginePreconnect2,MacAppCodeSignClone";
 /// The stack profiler samples attn's main thread for Chromium's metrics, which attn does not
 /// collect.
 const SWITCHES: [&str; 2] = ["use-mock-keychain", "disable-stack-profiler"];

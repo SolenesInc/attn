@@ -58,6 +58,12 @@ const cli = async (...args) => {
   }
 };
 
+async function codeSignClones() {
+  const temporary = (await exec('getconf', ['DARWIN_USER_TEMP_DIR'])).stdout.trim();
+  const clones = path.join(temporary, '..', 'X', `${client.bundleId}.code_sign_clone`);
+  return fs.existsSync(clones) ? fs.readdirSync(clones) : [];
+}
+
 function leafOf(desktop, leafId) {
   const walk = (node) => {
     if (!node) return null;
@@ -79,6 +85,7 @@ try {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const at = (page) => `http://127.0.0.1:${server.address().port}/${page}`;
   const frontmostBefore = await driver.frontmostBundleId();
+  const clonesBefore = chromium ? await codeSignClones() : [];
   await runner.step('launch_app', () => launchFreshAppAndConnect(client, observer));
   if (chromium) {
     await runner.step('relaunch_with_browser_tiles_on_chromium', async () => {
@@ -278,6 +285,13 @@ try {
     const ended = await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, QUIT_TRIPWIRE_MS, false).unref())]);
     runner.assert(ended, 'the app process exits', { tripwireMs: QUIT_TRIPWIRE_MS });
   });
+  if (chromium) {
+    await runner.step('chromium_left_no_copy_of_the_app_behind', async () => {
+      const added = (await codeSignClones()).filter((clone) => !clonesBefore.includes(clone));
+      runner.assert(added.length === 0, 'the run adds no code sign clone', { added });
+    });
+  }
+
   await runner.finishSuccess({ desktopId: desktop.id, shell });
 } catch (error) {
   await runner.finishFailure(error);
