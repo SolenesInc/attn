@@ -453,6 +453,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "attn-cef-helper"
+version = "0.0.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "attn-client"
 version = "0.0.0"
 dependencies = [

@@ -65,6 +65,8 @@ else
   cargo_profile="release"
 fi
 echo ">>> Cargo profile: $cargo_profile"
+packages=(-p attn-app)
+[ "$(uname -s)" = Darwin ] && packages+=(-p attn-cef-helper)
 (
   cd native
   ATTN_BUILD_INSTANCE="$instance" \
@@ -75,7 +77,7 @@ echo ">>> Cargo profile: $cargo_profile"
   ATTN_BUILD_SOURCE_DIRTY_PATHS_BASE64="$source_dirty_paths_base64" \
   ATTN_BUILD_GIT_COMMIT="$GIT_COMMIT" \
   ATTN_BUILD_TIME="$BUILD_TIME" \
-    cargo build --locked --profile "$cargo_profile" -p attn-app
+    cargo build --locked --profile "$cargo_profile" "${packages[@]}"
 )
 cargo_profile_dir="$cargo_profile"
 [ "$cargo_profile" = dev ] && cargo_profile_dir=debug
@@ -132,8 +134,39 @@ cat > "${bundle_dir}/Contents/Info.plist" <<PLIST
 PLIST
 identity="$(codesign_identity)"
 sign_args=(--force --options runtime --sign "$identity")
+developer_id=false
 if [ "$identity" != - ] && security find-identity -v -p codesigning | grep -F "$identity" | grep -q '"Developer ID Application:'; then
+  developer_id=true
   sign_args+=(--timestamp)
+fi
+helper_bin="${CARGO_TARGET_DIR:-native/target}/${cargo_profile_dir}/attn-cef-helper"
+helper_entitlements=native/crates/attn-cef-helper/macos
+if [ "$developer_id" = false ]; then
+  for kind in "" " (GPU)" " (Renderer)" " (Plugin)" " (Alerts)"; do
+    name="attn-app Helper${kind}"
+    suffix="$(printf '%s' "$kind" | tr -d ' ()' | tr '[:upper:]' '[:lower:]')"
+    helper="${bundle_dir}/Contents/Frameworks/${name}.app"
+    mkdir -p "${helper}/Contents/MacOS"
+    cp "$helper_bin" "${helper}/Contents/MacOS/${name}"
+    cat > "${helper}/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>${name}</string>
+  <key>CFBundleIdentifier</key><string>${bundle_id}.helper${suffix:+.${suffix}}</string>
+  <key>CFBundleName</key><string>${name}</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>LSUIElement</key><string>1</string>
+  <key>LSEnvironment</key><dict><key>MallocNanoZone</key><string>0</string></dict>
+</dict>
+</plist>
+PLIST
+    entitlements="${helper_entitlements}/helper.entitlements"
+    [ "$kind" = " (Renderer)" ] && entitlements="${helper_entitlements}/renderer.entitlements"
+    codesign "${sign_args[@]}" --entitlements "$entitlements" "$helper"
+  done
 fi
 codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attnd"
 codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attn"

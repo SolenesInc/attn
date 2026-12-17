@@ -19,7 +19,7 @@ export CGO_CFLAGS
 export GOGC="${GOGC:-400}"
 
 base="${LAND_BASE:-origin/main}"
-native_paths='^native/|^internal/protocol/schema/|^cli/protocol/'
+native_paths='^native/|^internal/protocol/schema/|^cli/protocol/|^internal/chromium/engine\.lock$'
 
 script_test_words() {
   local files=("$1") seen=$'\n' i=0 file word path
