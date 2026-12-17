@@ -1,0 +1,1 @@
+On the Chromium browser engine (off by default), an agent's `type` no longer sends its keys to another field when the target is hidden, disabled or inert, sets date, color, range and select values correctly, and `click` no longer refuses wrapped links, card links or slotted web-component buttons. The macOS-only CEF change was not compiled or run before landing.
