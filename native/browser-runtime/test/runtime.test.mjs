@@ -259,6 +259,34 @@ describe("browser runtime", () => {
     await assert.rejects(async () => runtime().execute("input_target", { selector: "#missing" }), /no such element: css=#missing/);
   });
 
+  it("aims a click inside the target, however its boxes are laid out", async () => {
+    document.body.innerHTML = `<a id="wrapped">release notes</a><a id="card"><div>Card</div></a><div id="host"><span>Save</span></div>`;
+    const [wrapped, card, host] = document.body.children;
+    const shadow = host.attachShadow({ mode: "open" });
+    shadow.innerHTML = `<button><slot></slot></button>`;
+    Object.defineProperty(host.firstElementChild, "assignedSlot", { value: shadow.querySelector("slot") });
+    const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+    replace(wrapped, "getClientRects", () => [rect(200, 10, 100, 20), rect(0, 30, 50, 20)]);
+    replace(wrapped, "getBoundingClientRect", () => rect(0, 10, 300, 40));
+    replace(card, "getClientRects", () => [rect(0, 60, 0, 0)]);
+    replace(card.firstElementChild, "getClientRects", () => [rect(0, 60, 100, 40)]);
+    const button = shadow.querySelector("button");
+    replace(button, "getClientRects", () => [rect(0, 100, 80, 20)]);
+    const reference = (await runtime().execute("execute_script", {
+      script: "return document.querySelector('#host').shadowRoot.querySelector('button')",
+    }))[ELEMENT_KEY];
+    const cases = [
+      { params: { selector: "#wrapped" }, point: [250, 20], hit: wrapped },
+      { params: { selector: "#card" }, point: [50, 80], hit: card.firstElementChild },
+      { params: { element: reference }, point: [40, 110], hit: host.firstElementChild },
+    ];
+    for (const { params, point, hit } of cases) {
+      const hits = replace(document, "elementFromPoint", () => hit);
+      const found = await runtime().execute("input_target", { ...params, click: true });
+      assert.deepEqual([[found.x, found.y], hits], [point, [point]], JSON.stringify(params));
+    }
+  });
+
   it("fills a control that takes its value whole, and refuses a value it cannot take", async () => {
     document.body.innerHTML = `<input type="date" /><input type="color" /><input type="range" />`
       + `<select><option value="">Pick</option><option value="us">United States</option><option value="uk">United Kingdom</option></select>`;

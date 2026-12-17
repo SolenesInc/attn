@@ -138,7 +138,7 @@ Preconditions:
 
 ## Gotchas
 
-- On Chromium an agent's click lands at the element's centre, as a person's does, and is refused with `element click intercepted: <div#banner> is on top of the element's centre and would get the click` when another element covers that point; on WebKit the click reaches the element under the cover.
+- On Chromium an agent's click lands at the centre of the element's first box, as a person's does, and is refused with `element click intercepted: <div#banner> is on top of the element's centre and would get the click` when another element covers that point; on WebKit the click reaches the element under the cover. Its `type` and `clear_element` are likewise refused on a field that does not take focus or is read-only.
 - A link, form or `window.open` aimed at a frame of the page loads in that frame. A new window loads in the tile when the main frame asks for it after a click or key press, an agent's `click` included; without one nothing opens, as in Safari (`native/crates/attn-app/src/browser/mac.rs`).
 - A new window a frame of a web page asks for after a press (link, `window.open` or form) opens a background tab, so it never replaces the page. The tab loads only the address, so a POST form's body is not sent. A tile that holds 32 tabs ignores its frames. Artifact pages send a pressed link to the default browser instead.
 - The page's user agent names the installed Safari's version, so sites that admit only known browsers, such as Slack, take it for Safari.

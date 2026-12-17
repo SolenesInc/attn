@@ -547,9 +547,30 @@ function visibleInViewport(rect: { left: number; top: number; right: number; bot
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-function viewportRect(element: Element): ViewportRect {
+function viewportRect(element: Element, rectOf: (element: Element) => DOMRect = (box) => box.getBoundingClientRect()): ViewportRect {
   element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
-  return visibleInViewport(element.getBoundingClientRect()) ?? error("element is outside the browser viewport");
+  return visibleInViewport(rectOf(element)) ?? error("element is outside the browser viewport");
+}
+
+function firstBox(element: Element): DOMRect | undefined {
+  return Array.from(element.getClientRects()).find((rect) => rect.width > 0 && rect.height > 0);
+}
+
+function boxedElement(element: Element): Element | null {
+  if (firstBox(element)) return element;
+  for (const child of element.children) {
+    const boxed = boxedElement(child);
+    if (boxed) return boxed;
+  }
+  return null;
+}
+
+function pointerRect(element: Element): ViewportRect {
+  return viewportRect(boxedElement(element) ?? element, (box) => firstBox(box) ?? box.getBoundingClientRect());
+}
+
+function flatTreeParent(node: Node): Node | null {
+  return (node as Element).assignedSlot ?? node.parentNode ?? (node as ShadowRoot).host ?? null;
 }
 
 function frameCentre(): JsonObject {
@@ -618,7 +639,10 @@ function placeCaret(element: Element, caret: "all" | "end"): void {
 
 function coverAt(element: Element, x: number, y: number): Element | null {
   const hit = document.elementFromPoint(x, y);
-  if (!hit || hit === element || element.contains(hit)) return null;
+  if (!hit) return null;
+  for (let node: Node | null = hit; node; node = flatTreeParent(node)) {
+    if (node === element) return null;
+  }
   for (let node: Element | null = element; node;) {
     const root = node.getRootNode();
     const host: Element | null = "host" in root
@@ -639,7 +663,7 @@ function inputTarget(params: JsonObject): JsonObject {
     const filled = readyField(element, params.caret, typeof params.text === "string" ? params.text : "");
     return { element: elementReference(element), filled };
   }
-  const rect = viewportRect(element);
+  const rect = pointerRect(element);
   const x = rect.x + rect.width / 2;
   const y = rect.y + rect.height / 2;
   const cover = params.click === true ? coverAt(element, x, y) : null;
