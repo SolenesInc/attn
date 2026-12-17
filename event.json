@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Agent commands fail while a Chromium page is still being created (bug 560342d)",
+  "at": "2026-12-17T14:44:36.549Z",
+  "detail": "Found by review-main pass 100 by source reading (labelled inferred: the CEF code is macOS-only, the reviewer ran nothing of it); a fresh subagent tried to refute it and confirmed it. Only with browser_chromium_enabled on. Paths are under native/crates/attn-app/src/browser/. The reviewer's seed with the full evidence is s-99n360.\n\nTrigger: attn browser open, then wait (the documented recipe), most likely on the first Chromium start. Also a command right after switching to a not-yet-loaded tab.\nEffect: creation is asynchronous and control() answers \"browser webview is not mounted\" at once; wait_for does not retry. WebKit creates the view synchronously. The window's length is unmeasured.\nFix needs: hold commands until created() (fail them if the tab or tile closes), or treat not-yet-created as not ready for wait_for and queue the rest.\n"
+}
