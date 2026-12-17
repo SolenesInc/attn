@@ -14,8 +14,10 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
-use super::{PageClip, reply, same, tell, tracked};
-use crate::browser::{BrowserHost, Control, Heard, PageId, PickLayer, Placement, Tab};
+use super::{PageClip, reply, same, tell};
+use crate::browser::{
+    BrowserHost, Control, Heard, PageId, PickLayer, Placement, Tab, is_tracked_url,
+};
 use crate::keymap::Zoom;
 
 /// Starts CEF when the bundle carries it; `None` keeps every page on WebKit.
@@ -97,6 +99,12 @@ impl BrowserHost for Routed {
     fn open_tab(&mut self, page: &PageId, tab: Tab) {
         self.host(page).open_tab(page, tab)
     }
+    fn tab_count(&self, page: &PageId) -> usize {
+        match page {
+            PageId::Asks => self.webkit.tab_count(page),
+            PageId::Tile(_) => self.chromium.tab_count(page),
+        }
+    }
     fn select_tab(&mut self, page: &PageId, index: usize) {
         self.host(page).select_tab(page, index)
     }
@@ -121,7 +129,7 @@ impl BrowserHost for Routed {
     fn close(&mut self, page: &PageId) {
         self.host(page).close(page)
     }
-    fn place(&mut self, page: &PageId, at: Option<Placement>) {
+    fn place(&mut self, page: &PageId, at: Option<Placement>) -> bool {
         self.host(page).place(page, at)
     }
     fn focus(&mut self, page: &PageId, focused: bool) {
@@ -201,7 +209,7 @@ impl Told {
 impl attn_cef::PageEvents for Told {
     fn address(&self, url: String) {
         eprintln!("attn-cef: address {url} at {}", attn_cef::epoch_ms());
-        if tracked(&url) {
+        if is_tracked_url(&url) {
             tell(Heard::Located {
                 page: self.page.clone(),
                 url: url.clone(),
@@ -313,6 +321,12 @@ impl BrowserHost for ChromiumHost {
         self.navigate(page, &url);
     }
 
+    fn tab_count(&self, page: &PageId) -> usize {
+        self.pages
+            .get(page)
+            .map_or(0, |shown| shown.told.tabs.borrow().len())
+    }
+
     fn select_tab(&mut self, page: &PageId, index: usize) {
         let Some(told) = self.pages.get(page).map(|p| p.told.clone()) else {
             return;
@@ -395,15 +409,20 @@ impl BrowserHost for ChromiumHost {
         gone.clip.removeFromSuperview();
     }
 
-    fn place(&mut self, page: &PageId, at: Option<Placement>) {
+    fn place(&mut self, page: &PageId, at: Option<Placement>) -> bool {
         let Some(shown) = self.pages.get(page) else {
-            return;
+            return false;
         };
-        let Some(at) = at.filter(|at| at.window.is_none()) else {
+        let Some(at) = at else {
             self.focus_window_from(shown);
             shown.clip.setHidden(true);
-            return;
+            return true;
         };
+        if at.window.is_some() {
+            self.focus_window_from(shown);
+            shown.clip.setHidden(true);
+            return false;
+        }
         let parent = unsafe { shown.clip.superview() };
         if !parent.is_some_and(|parent| same(&parent, &*self.content)) {
             shown.clip.removeFromSuperview();
@@ -417,6 +436,7 @@ impl BrowserHost for ChromiumHost {
             made.view.setFrame(shown.view_frame.get());
         }
         shown.clip.setHidden(false);
+        true
     }
 
     fn focus(&mut self, page: &PageId, focused: bool) {
