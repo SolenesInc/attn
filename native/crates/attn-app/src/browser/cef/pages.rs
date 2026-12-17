@@ -134,11 +134,12 @@ struct Made {
     browser: Browser,
     view: Retained<NSView>,
     tools: agent::Tools,
+    drawing: Cell<u32>,
 }
 
 impl Made {
     fn hide(&self, hidden: bool) {
-        self.view.setHidden(hidden);
+        self.view.setHidden(hidden && self.drawing.get() == 0);
     }
 
     fn focus(&self) {
@@ -152,6 +153,48 @@ impl Made {
             host.close_browser(1);
         }
         self.view.removeFromSuperview();
+    }
+}
+
+/// An off-screen tab's page, shown inside its clip, which has no size, so Chromium draws it for
+/// an agent's verb while the person sees nothing; hidden again when dropped, unless it came on
+/// screen. A page with no size takes the window's.
+pub(super) struct Drawn {
+    page: Weak<RefCell<Page>>,
+    acting_id: u64,
+}
+
+impl Drawn {
+    fn new(shared: &Shared, made: &Made, acting_id: u64, window: NSRect) -> Self {
+        let frame = made.view.frame();
+        if frame.size.width < 1.0 || frame.size.height < 1.0 {
+            made.view
+                .setFrame(NSRect::new(NSPoint::new(0.0, 0.0), window.size));
+        }
+        made.drawing.set(made.drawing.get() + 1);
+        made.hide(false);
+        Drawn {
+            page: Rc::downgrade(shared),
+            acting_id,
+        }
+    }
+}
+
+impl Drop for Drawn {
+    fn drop(&mut self) {
+        let Some(shared) = self.page.upgrade() else {
+            return;
+        };
+        let Ok(page) = shared.try_borrow() else {
+            return;
+        };
+        let Some(index) = page.index_of(self.acting_id) else {
+            return;
+        };
+        if let Some(made) = &page.tabs[index].made {
+            made.drawing.set(made.drawing.get().saturating_sub(1));
+            made.hide(index != page.shown || !page.on_screen);
+        }
     }
 }
 
@@ -471,6 +514,7 @@ impl Owner {
             browser,
             view,
             tools: agent::Tools::default(),
+            drawing: Cell::new(0),
         };
         let Some(shared) = self.page.upgrade() else {
             return made.close();
@@ -841,13 +885,17 @@ impl BrowserHost for ChromiumHost {
     }
 
     fn control(&mut self, page: &PageId, request: Control) {
+        let window = self.content.bounds();
         let shown = self.pages.get(page).and_then(|shared| {
             let page = shared.borrow();
-            let made = page.shown_made()?;
-            Some((made.tools.clone(), made.browser.clone(), page.on_screen))
+            let tab = page.tabs.get(page.shown)?;
+            let made = tab.made.as_ref()?;
+            let drawn = (!page.on_screen && agent::draws(&request.action))
+                .then(|| Drawn::new(shared, made, tab.acting_id, window));
+            Some((made.tools.clone(), made.browser.clone(), drawn))
         });
         match shown {
-            Some((tools, browser, on_screen)) => agent::run(&tools, &browser, on_screen, request),
+            Some((tools, browser, drawn)) => agent::run(&tools, &browser, request, drawn),
             None => reply(
                 request.request_id,
                 Err("browser webview is not mounted".into()),

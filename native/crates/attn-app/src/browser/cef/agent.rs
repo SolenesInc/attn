@@ -12,14 +12,26 @@ use cef::{
 use serde_json::{Map, Value, json};
 
 use super::super::Control;
-use super::super::mac::{
-    CONTROL_WORLD, OFF_SCREEN, action_script, domain_matches, envelope, reply, url_parts,
-};
+use super::super::mac::{CONTROL_WORLD, action_script, domain_matches, envelope, reply, url_parts};
 use super::input::{self, Step};
+use super::pages::Drawn;
 use super::run;
 
 type Done = Box<dyn FnOnce(Result<Value, String>)>;
 type Answer = Box<dyn FnOnce(Result<String, String>)>;
+type Drew = Box<dyn FnOnce(Result<(), String>)>;
+
+/// Two frames, so a page shown for a verb has drawn before the verb.
+const TWO_FRAMES: &str =
+    "new Promise(drew => requestAnimationFrame(() => requestAnimationFrame(() => drew(true))))";
+
+/// How long a page may take to draw two frames before an agent's input or capture. A page never
+/// on screen drew them, and its screenshot, in 0.37 s.
+const DRAW_WITHIN_SECONDS: f64 = 3.0;
+
+const NOT_DRAWN: &str = "the page drew no frame within 3 s: Chromium draws nothing, and takes \
+     no input, while attn's window is hidden, such as on another Space or minimised, or while the \
+     page's script keeps it busy";
 
 thread_local! {
     static PENDING: RefCell<HashMap<i64, Done>> = RefCell::new(HashMap::new());
@@ -82,17 +94,69 @@ wrap_dev_tools_message_observer! {
     }
 }
 
-pub(super) fn run(tools: &Tools, browser: &Browser, on_screen: bool, request: Control) {
+/// The verbs that need the page drawn: Chromium drops input to a page that is not drawing, and
+/// takes no screenshot of one.
+pub(super) fn draws(action: &str) -> bool {
+    matches!(
+        action,
+        "screenshot"
+            | "element_screenshot"
+            | "click"
+            | "click_element"
+            | "type"
+            | "send_keys_to_element"
+            | "clear_element"
+            | "perform_actions"
+    )
+}
+
+/// Runs an agent's verb on a page. A verb that needs the page drawn runs once it has drawn two
+/// frames, or fails when it draws none in time, so it never reports input the page dropped. With
+/// `drawn`, an off-screen page also draws for two frames after the verb, so what the verb changed
+/// reaches the page, as a scroll does on the frame after it.
+pub(super) fn run(tools: &Tools, browser: &Browser, request: Control, drawn: Option<Drawn>) {
     let Control {
         request_id,
         action,
         params,
     } = request;
-    let answer: Answer = Box::new(move |result| reply(request_id, result));
-    match action.as_str() {
-        "screenshot" | "element_screenshot" if !on_screen => answer(Err(OFF_SCREEN.into())),
-        _ => verb(tools, browser, &action, &params, answer),
+    let off_screen = drawn.is_some();
+    let answer: Answer = Box::new(move |result| {
+        drop(drawn);
+        reply(request_id, result);
+    });
+    if !draws(&action) {
+        return verb(tools, browser, &action, &params, answer);
     }
+    let (tools_, browser_) = (tools.clone(), browser.clone());
+    once_drawn(tools, browser, move |drew| match drew {
+        Ok(()) if off_screen => {
+            let (tools, browser) = (tools_.clone(), browser_.clone());
+            let settled: Answer = Box::new(move |result| {
+                once_drawn(&tools, &browser, move |_| answer(result));
+            });
+            verb(&tools_, &browser_, &action, &params, settled);
+        }
+        Ok(()) => verb(&tools_, &browser_, &action, &params, answer),
+        Err(why) => answer(Err(why)),
+    });
+}
+
+/// Answers once the page has drawn two frames, or with an error when it draws none in time;
+/// frames that come after the error change nothing.
+fn once_drawn(tools: &Tools, browser: &Browser, done: impl FnOnce(Result<(), String>) + 'static) {
+    let done: Rc<Cell<Option<Drew>>> = Rc::new(Cell::new(Some(Box::new(done))));
+    let late = done.clone();
+    run::after(DRAW_WITHIN_SECONDS, move || {
+        if let Some(done) = late.take() {
+            done(Err(NOT_DRAWN.into()));
+        }
+    });
+    in_world(tools, browser, TWO_FRAMES.into(), move |drew| {
+        if let Some(done) = done.take() {
+            done(drew.map(drop));
+        }
+    });
 }
 
 fn verb(
