@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: The quit fix aborts attn on Cmd+Q, menu Quit and Apple Event quits while Chromium runs",
+  "at": "2026-12-17T16:30:47.733Z",
+  "fixesBug": "7ce89e12fe8ab8713992323d3c324521c69942d6"
+}
