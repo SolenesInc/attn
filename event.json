@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: every Chromium launch leaves a whole-bundle code_sign_clone (bug 5924fc6)",
+  "at": "2026-12-17T15:49:53.202Z",
+  "detail": "Found while fixing pass 100's findings (fixer s-wg9jw1), measured, not source reading. Only with browser_chromium_enabled on.\n\nEvery launch that starts Chromium leaves a clone of the whole app bundle in $TMPDIR/../X/<bundle id>.code_sign_clone, even after a clean Cmd+Q. In a VM, 163 clones filled a 46 GB disk; rebuilds made each old version keep its blocks; the count grows by 2 per scenario run.\n\nTested fix: add MacAppCodeSignClone to DISABLED_FEATURES in native/crates/attn-app/src/browser/cef/mod.rs (the count held flat over 2 runs).\n"
+}
