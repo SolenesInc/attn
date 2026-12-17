@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The quit fix aborts attn on Cmd+Q, menu Quit and Apple Event quits while Chromium runs",
+  "at": "2026-12-17T16:30:42.462Z",
+  "detail": "83bedf409 (fix of bug 150db75) ended Chromium's pump from inside its own winit handler on the quit key; CefQuitMessageLoop posts will-terminate at once, which winit cannot take inside a handler: attn panicked and aborted on Cmd+Q, menu Quit and Apple Event quits (through main_closed) with Chromium running, so the quit hooks never wrote Chromium's cookies, the window frame or the app's pid. Chromium engine only (browser_chromium_enabled on). Found and fixed forward by 33411d560 (seed s-hya1jx), per its message. Registered by the orchestrator from the commit message, for the record; pass 102 reviews the fix-forward.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/browser/cef/run.rs"
+  },
+  "culprit": "83bedf4092fe02f967daa7c79f8b2fe0c20e4b5a"
+}
