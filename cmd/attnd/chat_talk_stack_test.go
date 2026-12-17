@@ -41,13 +41,14 @@ func TestEachWayOfTalkingToAChatReachesItsAgentOnAnOutpostAndANewChatThereOpensO
 	}
 
 	held, _ := acpGate(t)
+	sending := len(app.Log())
 	words := protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: held}
 	talk("send", "words-1", words)
 	talk("the same send again", "words-1", words)
 	if got := pair.Outpost.AwaitACPRead(acpPrompt).Text; got != held {
 		t.Fatalf("the outpost's agent took %q, want the words sent", got)
 	}
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	if got := pair.Outpost.ACPReadCount(acpPrompt); got != 2 {
 		t.Fatalf("the outpost's agent took %d prompts after the launch's prompt and one send made twice, want 2", got)
 	}
