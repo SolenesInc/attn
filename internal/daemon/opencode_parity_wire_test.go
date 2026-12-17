@@ -54,7 +54,7 @@ func TestAnOpenCodeTerminalIsTaughtAsksAndItsAnsweredAskArrivesThroughItsServer(
 	}
 	app.AwaitTerminalScreen(terminal, "opencode turn 1 succeeded")
 	testworld.AwaitSessionSince(app, mark, asker, func(s protocol.Session) bool {
-		return s.State == protocol.SessionStateIdle && s.TurnOwed == nil
+		return s.TurnOwed == nil && protocol.Deref(s.TurnByAgent)
 	})
 	delivered := slices.ContainsFunc(openCodeRoot(t, w).Messages, func(m fakeagent.OpenCodeMessage) bool {
 		return m.Type != "assistant" && strings.Contains(m.Text, "Postgres") && strings.Contains(m.Text, "Keep it boring.")
