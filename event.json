@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A stale Command press sends an agent's click on a link to the default browser instead of the tile (bug 58d8545)",
+  "at": "2026-12-17T14:44:44.949Z",
+  "detail": "Found by review-main pass 100 by source reading (labelled inferred: the CEF code is macOS-only, the reviewer ran nothing of it); a fresh subagent tried to refute it and confirmed it. Only with browser_chromium_enabled on. Paths are under native/crates/attn-app/src/browser/. The reviewer's seed with the full evidence is s-99n360.\n\nTrigger: the person's last mouse press anywhere in attn held Command (for example a Command-click in a terminal), then an agent clicks a target=_blank link or a window.open button. (cef/app.rs:18 sets the flag.)\nEffect: PRESSED is still set, the foreground disposition reads as Shift+Command, and the URL opens in the person's signed-in default browser instead of the tile, while the command reports success.\nFix needs: tie the flag to the press that caused the request, for example record only presses in a page and clear it on a key press and when an agent command runs.\n"
+}
