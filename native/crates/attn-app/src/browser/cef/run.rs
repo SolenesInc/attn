@@ -1,23 +1,30 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::path::PathBuf;
 
 type Waiting = Vec<Box<dyn FnOnce()>>;
 
+const BEFORE_WAITING: usize = 1 << 5;
+
 thread_local! {
-    static PUMPING: Cell<bool> = const { Cell::new(false) };
     static WAITING: RefCell<Option<Waiting>> = const { RefCell::new(Some(Vec::new())) };
     static GUARD: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    static BEFORE_QUIT: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
 }
 
 /// Runs `initialize`, then Chromium's own pump nested in the app's run loop, from a one-shot
 /// timer on the main run loop's default mode (F5: 5 of 5 launches trapped when CefInitialize ran
-/// from `on_ready`, none of 5 from the timer).
-pub(super) fn start(guard: PathBuf, initialize: impl FnOnce() -> bool + 'static) {
+/// from `on_ready`, none of 5 from the timer). `before_quit` runs once as the app quits.
+pub(super) fn start(
+    guard: PathBuf,
+    initialize: impl FnOnce() -> bool + 'static,
+    before_quit: impl FnOnce() + 'static,
+) {
     GUARD.set(Some(guard));
+    BEFORE_QUIT.set(Some(Box::new(before_quit)));
     after(0.0, move || {
         if initialize() {
-            PUMPING.set(true);
+            end_on_quit();
             cef::run_message_loop();
         } else {
             keep_guard();
@@ -58,10 +65,44 @@ extern "C" fn fired(_timer: *mut c_void, info: *mut c_void) {
     f();
 }
 
-/// Ends Chromium's pump, which holds the app's run loop until it is told to quit.
-pub(super) fn leave() {
-    if PUMPING.replace(false) {
+/// rune ends a quit started inside the app once `[NSApp run]` returns, which Chromium's pump keeps
+/// from returning while it runs nested in it. So the pump, about to wait in its own mode after the
+/// quit started, ends itself, and Chromium's will-terminate ends the app through rune's quit.
+/// Ending it from inside a winit handler, such as the quit key's, posts that will-terminate into
+/// the handler and aborts the app (F5).
+fn end_on_quit() {
+    // SAFETY: a repeating observer with no context, added to the main run loop on the main thread.
+    unsafe {
+        let observer = CFRunLoopObserverCreate(
+            std::ptr::null(),
+            BEFORE_WAITING,
+            1,
+            0,
+            end_if_quitting,
+            std::ptr::null_mut(),
+        );
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, kCFRunLoopDefaultMode);
+        CFRelease(observer);
+    }
+}
+
+extern "C" fn end_if_quitting(observer: *mut c_void, _activity: usize, _info: *mut c_void) {
+    if !rune::quitting() {
+        return;
+    }
+    // SAFETY: the observer whose callout this is, on the main thread.
+    unsafe { CFRunLoopObserverInvalidate(observer) };
+    if let Some(before_quit) = BEFORE_QUIT.take() {
+        before_quit();
         cef::quit_message_loop();
+    }
+}
+
+/// Runs `before_quit` from the app's quit hooks unless the pump already did. The hooks run inside
+/// a winit handler, where ending the pump would post a second will-terminate into it (F5).
+pub(super) fn before_quit() {
+    if let Some(before_quit) = BEFORE_QUIT.take() {
+        before_quit();
     }
 }
 
@@ -116,6 +157,16 @@ unsafe extern "C" {
     fn CFAbsoluteTimeGetCurrent() -> f64;
     fn CFRunLoopGetMain() -> *mut c_void;
     fn CFRunLoopAddTimer(rl: *mut c_void, timer: *mut c_void, mode: *const c_void);
+    fn CFRunLoopAddObserver(rl: *mut c_void, observer: *mut c_void, mode: *const c_void);
+    fn CFRunLoopObserverCreate(
+        allocator: *const c_void,
+        activities: usize,
+        repeats: u8,
+        order: isize,
+        callout: extern "C" fn(*mut c_void, usize, *mut c_void),
+        context: *mut c_void,
+    ) -> *mut c_void;
+    fn CFRunLoopObserverInvalidate(observer: *mut c_void);
     fn CFRelease(cf: *const c_void);
     fn CFRunLoopTimerCreate(
         allocator: *const c_void,

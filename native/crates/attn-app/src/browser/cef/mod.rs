@@ -65,7 +65,8 @@ fn start(content: Retained<NSView>, dirs: Dirs) -> Result<Box<dyn BrowserHost>, 
         log_severity: LogSeverity::WARNING,
         ..Default::default()
     };
-    run::start(dirs.profiles.join(GUARD), move || {
+    let host = pages::ChromiumHost::new(content, mtm, dirs.profiles.clone());
+    let initialize = move || {
         let args = cef::args::Args::new();
         let mut app = AttnApp::new();
         let started = cef::initialize(
@@ -78,12 +79,9 @@ fn start(content: Retained<NSView>, dirs: Dirs) -> Result<Box<dyn BrowserHost>, 
             eprintln!("attn-app: Chromium did not start");
         }
         started
-    });
-    Ok(Box::new(pages::ChromiumHost::new(
-        content,
-        mtm,
-        dirs.profiles,
-    )))
+    };
+    run::start(dirs.profiles.join(GUARD), initialize, host.cookie_flush());
+    Ok(Box::new(host))
 }
 
 fn helper(frameworks: &Path) -> Result<PathBuf, String> {

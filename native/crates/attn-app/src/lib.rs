@@ -624,13 +624,8 @@ fn main_closed(state: &mut State, tx: &mut Tx) {
     if rune::KeyPlatform::current() == rune::KeyPlatform::Mac && windows.shows_a_window() {
         windows.main_hidden = true;
     } else {
-        ask_to_quit(tx);
+        tx.quit();
     }
-}
-
-pub(crate) fn ask_to_quit(tx: &mut Tx) {
-    browser::quit_asked();
-    tx.quit();
 }
 
 fn main_reopened(state: &mut State, _: bool, _: &mut Tx) -> bool {

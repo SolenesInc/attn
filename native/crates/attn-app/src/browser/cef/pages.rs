@@ -757,6 +757,11 @@ impl ChromiumHost {
         }
     }
 
+    pub(super) fn cookie_flush(&self) -> impl FnOnce() + 'static {
+        let contexts = self.contexts.clone();
+        move || contexts.flush_cookies()
+    }
+
     fn shown_browser(&self, page: &PageId) -> Option<Browser> {
         let page = self.pages.get(page)?.borrow();
         Some(page.shown_made()?.browser.clone())
@@ -981,12 +986,8 @@ impl BrowserHost for ChromiumHost {
         run_on(shared, shown, window, request);
     }
 
-    fn quit_asked(&mut self) {
-        run::leave();
-    }
-
     fn quit(&mut self) {
-        self.contexts.flush_cookies();
+        run::before_quit();
         run::settled();
     }
 }

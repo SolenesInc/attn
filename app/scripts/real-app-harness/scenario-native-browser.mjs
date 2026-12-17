@@ -283,10 +283,11 @@ try {
   }
 
   await runner.step('the_quit_key_ends_the_app', async () => {
-    const exited = client.launch.exited.then(() => true);
+    const exited = client.launch.exited;
     await driver.pressKey('mod+q').catch(() => {});
     const ended = await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, QUIT_TRIPWIRE_MS, false).unref())]);
     runner.assert(ended, 'the app process exits', { tripwireMs: QUIT_TRIPWIRE_MS });
+    runner.assert(ended.signal == null, 'the app quits instead of crashing', ended);
   });
   if (chromium) {
     await runner.step('chromium_left_no_copy_of_the_app_behind', async () => {
