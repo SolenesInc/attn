@@ -230,7 +230,7 @@ require_held() {
 start_vm() {
     local vm="$1" pid deadline
     echo "macvm: booting $vm; seconds when this Mac is quiet, minutes when it is busy" >&2
-    /usr/bin/perl -MPOSIX -e 'setsid(); exec @ARGV' nohup tart run --no-graphics --no-clipboard "$vm" >"$VMS/$vm/macvm-run.log" 2>&1 3>&- &
+    /usr/bin/perl -MPOSIX -e 'setsid(); exec @ARGV' nohup tart run --no-graphics --no-clipboard --no-audio "$vm" >"$VMS/$vm/macvm-run.log" 2>&1 3>&- &
     pid=$!
     deadline=$((SECONDS + BOOT_LIMIT_SECONDS))
     until is_running "$vm"; do
