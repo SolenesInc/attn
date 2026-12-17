@@ -65,6 +65,8 @@ GUEST_TARGET=arm64-apple-macos26.0
 DISPLAY_SIZE=1920x1200
 # Tart's default "pt" unit offered only 1x modes on an M-series MacBook Pro with Tart 2.43.0.
 FRAMEBUFFER=3840x2400px@144
+# Tart 2.41.1 read FRAMEBUFFER's px@ppi form as a 3840x768 display and built a base with only 1x modes.
+TART_MIN=2.43.0
 VMS="$HOME/.tart/vms"
 LOCK="$HOME/.tart/macvm.lock"
 STOPS="$HOME/.local/state/macvm/stops.log"
@@ -95,6 +97,9 @@ usage() {
 }
 
 command -v tart >/dev/null || die "tart is not on PATH; install it: brew install cirruslabs/cli/tart"
+TART_VERSION="$(tart --version)"
+[ "$(printf '%s\n%s\n' "$TART_MIN" "$TART_VERSION" | sort -V | head -1)" = "$TART_MIN" ] ||
+    die "tart $TART_VERSION is older than $TART_MIN, which this script needs for its 2x display; upgrade it"
 command -v jq >/dev/null || die "jq is not on PATH; install it: brew install jq"
 
 seconds() {

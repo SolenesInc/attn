@@ -259,6 +259,9 @@ cat >"$macvm_shims/tart" <<'FAKE'
 set -euo pipefail
 vms="$HOME/.tart/vms"
 case "${1:-}" in
+--version)
+  printf '%s\n' "${FAKE_TART_VERSION:-2.43.0}"
+  ;;
 list)
   printf '['
   first=1
@@ -323,6 +326,9 @@ list)
 esac
 FAKE
 chmod +x "$macvm_shims/"*
+
+out="$(HOME="$macvm_home" FAKE_TART_VERSION=2.41.1 "$macvm_src/macvm" ls 2>&1 || true)"
+expect "macvm refuses a Tart older than the one its display needs" says "$out" "tart 2.41.1 is older than 2.43.0"
 
 vm_name=macvm-1
 expect "macvm up boots a clone" same "$(HOME="$macvm_home" env -u ATTN_INSTANCE ATTN_INSIDE_APP=1 ATTN_WRAPPER_PATH="$macvm_shims/attn" ATTN_SOCKET_PATH=/tmp/custom.sock ATTN_DATA_DIR=/tmp/custom-data "$macvm_src/macvm" up)" "$vm_name"
