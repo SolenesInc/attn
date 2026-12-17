@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A tender run by a plugin harness is blocked at daemon restart because the resume runs before the driver registers; the new restart test is flaky because of it",
+  "at": "2026-12-17T01:58:48.469Z",
+  "detail": "Commit 8b3a0c8cc (no seed), reported by review-main pass 93 reviewer s-rses56 (E2), confirmed by a fresh subagent. The commit's own new test is flaky because of a real defect.\n\ninternal/daemon/worktree_return_wire_test.go:367 (assert at :387); mechanism internal/daemon/daemon.go:872, inbox_delivery.go:960, session_reopen.go:414, tender_resume.go:283 and :457.\nTrigger: a tender run by a plugin harness has a blocked resume and unread seed mail, and the daemon restarts. recoverInbox retries before the plugin driver registers, gets \"agent ... is not installed here\", treats it as permanent, overwrites the stored reason and adds another seed note and critical notification. Mail after registration announces the real reason once more. Built-in agents are not affected.\nEvidence (TestABlockedTenderResumeIsAnnouncedOnceAcrossADaemonRestart): -race alone 18/20 fail; no -race, GOMAXPROCS=1 38/60 fail; GOMAXPROCS=2 with related tests 3/3 fail; one CPU via taskset 1/40; default settings 0/20 alone and 0/3 with related tests on a 22-core box. CI on 15b98dbb5 passed. Verifier: -race 16/20, GOMAXPROCS=1 6/20, default 0/20.\nNote: the repeated announcement itself is not a regression (before, every restart re-announced). The commit's claim that it no longer does fails for plugin agents, and its test can turn CI or a landing red under load. The same defect is the older form of the bug: a healthy plugin tender blocked at restart.\nFix needs: the resume path must not treat \"harness not registered yet\" as a permanent block: wait for the harness, or treat it as retryable and retry when the driver registers. awaitHarness alone will not fix this test, which connects the driver by hand with no installed plugin, so the test or testworld must also control when registration happens relative to recovery. No retries or wider assertions.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/tender_resume.go",
+    "line": 283
+  },
+  "culprit": "8b3a0c8ccf7341f4ccf89917858925c4765b7f9a"
+}
