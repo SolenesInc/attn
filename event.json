@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Page dialogs (alert/confirm/prompt) never reach attn on Chromium",
+  "at": "2026-12-17T14:44:15.616Z",
+  "detail": "Found by review-main pass 100 by source reading (labelled inferred: the CEF code is macOS-only, the reviewer ran nothing of it); a fresh subagent tried to refute it and confirmed it. Only with browser_chromium_enabled on. Paths are under native/crates/attn-app/src/browser/. The reviewer's seed with the full evidence is s-99n360.\n\nTrigger: a page calls alert/confirm/prompt, for example after an agent's click.\nEffect: with no jsdialog_handler, CEF shows its own app-modal NSAlert, which blocks attn until the person closes it. The agent's command times out (20 s default), and get_alert_text, send_alert_text, accept_alert and dismiss_alert find no dialog. The native-browser scenario step a_dialog_during_an_action_is_the_agents states the WebKit behaviour.\nFix needs: a jsdialog_handler that hands the dialog to page_alert_in_tab(page, acting_id, alert), and shows it as today when no agent is acting.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/browser/cef/client.rs",
+    "line": 17
+  },
+  "culprit": "a95dc813246b0bad16348539bb3fd596cae18cd3"
+}
