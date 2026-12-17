@@ -31,7 +31,7 @@ const receipts = [];
 const pages = {
   blank: '<title>blank</title><a id="blank" href="/other" target="_blank" >Other</a>',
   leaving: '<title>leaving</title><a id="go" href="/other">Go</a><script>addEventListener("beforeunload", (event) => event.preventDefault())</script>',
-  page: '<title>page</title><h1 id="page">page</h1><input id="field" aria-label="Field" autofocus><button id="go" onclick="document.querySelector(\'h1\').textContent=\'Clicked \'+document.querySelector(\'input\').value">Go</button><button id="ask" onclick="document.querySelector(\'h1\').textContent=\'Asked \'+prompt(\'Your name?\',\'Ada\')">Ask</button><a id="next" href="/other">Other</a><script>document.cookie="drive=1; path=/"</script>',
+  page: '<title>page</title><h1 id="page">page</h1><input id="field" aria-label="Field" autofocus><input id="when" type="date"><button id="go" onclick="document.querySelector(\'h1\').textContent=\'Clicked \'+document.querySelector(\'input\').value">Go</button><button id="ask" onclick="document.querySelector(\'h1\').textContent=\'Asked \'+prompt(\'Your name?\',\'Ada\')">Ask</button><a id="next" href="/other">Other</a><script>document.cookie="drive=1; path=/"</script>',
   other: '<title>other</title><h1 id="other">Other heading</h1><input id="kept" autofocus oninput="if (this.value === \'kept\') document.querySelector(\'h1\').textContent=\'Typed kept\'">',
   popped: '<title>popped</title><h1 id="popped">popped</h1>',
   'popup-frame': '<script>const click = () => { const a = document.createElement("a"); a.href = "/popped"; a.target = "_blank"; a.click() }; click(); parent.postMessage("tried", "*"); addEventListener("message", (event) => { if (event.data === "link") click(); else window.open("/popped"); parent.postMessage(event.data, "*") })</script>',
@@ -152,6 +152,9 @@ try {
     );
     await browser('click', '--selector', '#go');
     await waitText('Clicked drive');
+    await browser('type', '--selector', '#when', '--text', '2026-12-17');
+    const when = await browser('command', 'execute_script', '--params', JSON.stringify({ script: 'return document.querySelector("#when").value', args: [] }));
+    runner.assert(when.includes('2026-12-17'), 'typing a date sets that date', when);
     await driver.atRest();
     const windowAfterDrive = await driver.state('window');
     runner.assert(observer.desktop(desktop.id)?.active_pane_id === shell.pane, 'typing and clicking in the browser keeps the shell active', { active: observer.desktop(desktop.id)?.active_pane_id, shell: shell.pane });

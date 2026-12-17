@@ -237,6 +237,7 @@ describe("browser runtime", () => {
       assert.equal(document.activeElement, element, JSON.stringify(params));
       assert.deepEqual([element.selectionStart, element.selectionEnd], selected, JSON.stringify(params));
       assert.match(found.element[ELEMENT_KEY], /^attn-element-/);
+      assert.equal(found.filled, false);
     }
 
     replace(button, "getBoundingClientRect", () => ({ left: 10, top: 20, right: 30, bottom: 60 }));
@@ -258,6 +259,33 @@ describe("browser runtime", () => {
     await assert.rejects(async () => runtime().execute("input_target", { selector: "#missing" }), /no such element: css=#missing/);
   });
 
+  it("fills a control that takes its value whole, and refuses a value it cannot take", async () => {
+    document.body.innerHTML = `<input type="date" /><input type="color" /><input type="range" />`
+      + `<select><option value="">Pick</option><option value="us">United States</option><option value="uk">United Kingdom</option></select>`;
+    const cases = [
+      { selector: "[type=date]", text: "2026-12-17" },
+      { selector: "[type=color]", text: "#ff0000" },
+      { selector: "[type=range]", text: "80" },
+      { selector: "select", text: "uk" },
+    ];
+    for (const { selector, text } of cases) {
+      const element = document.querySelector(selector);
+      const changes = counter(element, "change");
+      const found = await runtime().execute("input_target", { selector, caret: "all", text });
+      assert.deepEqual([found.filled, element.value, changes.length], [true, text, 1], selector);
+    }
+    Object.defineProperty(window, "CSS", { value: { supports: (property, value) => value !== "banana" } });
+    for (const [selector, text] of [["[type=date]", "tomorrow"], ["[type=color]", "banana"], ["[type=range]", "500"], ["select", "United States"]]) {
+      const element = document.querySelector(selector);
+      const kept = element.value;
+      const changes = counter(element, "change");
+      await assert.rejects(async () => runtime().execute("input_target", { selector, caret: "all", text }), /takes no value/);
+      assert.deepEqual([element.value, changes.length], [kept, 0], selector);
+    }
+    await runtime().execute("input_target", { selector: "select", caret: "all" });
+    assert.equal(document.querySelector("select").value, "");
+  });
+
   it("refuses to ready a field whose keys would go elsewhere or change nothing", async () => {
     document.body.innerHTML = `<input id="user" value="alice" /><input id="unfocusable" /><input id="fixed" readonly />`;
     const [user, unfocusable] = document.body.children;
@@ -267,6 +295,11 @@ describe("browser runtime", () => {
       await assert.rejects(async () => runtime().execute("input_target", { selector: "#unfocusable", caret }), /cannot take focus/);
       await assert.rejects(async () => runtime().execute("input_target", { selector: "#fixed", caret }), /read-only/);
     }
+    document.body.insertAdjacentHTML("beforeend", `<select><option value="us">US</option><option value="uk">UK</option></select>`);
+    const select = document.querySelector("select");
+    replace(select, "focus");
+    await assert.rejects(async () => runtime().execute("input_target", { selector: "select", caret: "all", text: "uk" }), /cannot take focus/);
+    assert.equal(select.value, "us");
   });
 
 });

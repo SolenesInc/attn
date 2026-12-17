@@ -559,25 +559,48 @@ function frameCentre(): JsonObject {
   return { x: view.x + view.width / 2, y: view.y + view.height / 2 };
 }
 
+const VALUE_INPUT_TYPES = new Set(["color", "date", "datetime-local", "month", "range", "time", "week"]);
+
+function takesValueWhole(element: Element): boolean {
+  return hasTag(element, "select")
+    || (hasTag(element, "input") && VALUE_INPUT_TYPES.has((element as HTMLInputElement).type));
+}
+
+function acceptsValue(element: Element, value: string): boolean {
+  if (hasTag(element, "select")) {
+    return Array.from((element as HTMLSelectElement).options).some((option) => option.value === value);
+  }
+  const probe = element.cloneNode() as HTMLInputElement;
+  probe.value = value;
+  if (probe.type === "color") return CSS.supports("color", value);
+  if (probe.type === "range") return Number(probe.value) === Number(value);
+  return probe.value !== "";
+}
+
+function fillValue(element: Element, value: string): void {
+  if (value !== "" && !acceptsValue(element, value)) error(`element takes no value ${JSON.stringify(value)}`);
+  setEditableValue(element, value);
+}
+
 function holdsFocus(element: Element): boolean {
   const active = (element.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null;
   return active === element
     || Boolean((element as HTMLElement).isContentEditable && active?.isContentEditable && active.contains(element));
 }
 
-function placeCaret(element: Element, caret: "all" | "end"): void {
+function readyField(element: Element, caret: "all" | "end", text: string): boolean {
   if (!isEditable(element)) error("element is not editable");
   if ((element as HTMLInputElement).readOnly) error("element is read-only");
   element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   (element as HTMLElement).focus();
-  selectContents(element, caret);
-  if (!holdsFocus(element)) {
-    error("element cannot take focus, as when it is hidden, disabled or inert, so it would not get the keys");
-  }
+  const filled = takesValueWhole(element);
+  if (!filled) placeCaret(element, caret);
+  if (!holdsFocus(element)) error("element cannot take focus, as when it is hidden, disabled or inert");
+  if (filled) fillValue(element, text);
+  return filled;
 }
 
-function selectContents(element: Element, caret: "all" | "end"): void {
-  if (hasTag(element, "select")) return;
+function placeCaret(element: Element, caret: "all" | "end"): void {
   if (hasTag(element, "input") || hasTag(element, "textarea")) {
     const control = element as HTMLInputElement | HTMLTextAreaElement;
     const length = control.value.length;
@@ -613,8 +636,8 @@ function inputTarget(params: JsonObject): JsonObject {
     ? requireElement(params)
     : currentDocument().querySelector(selector) ?? error(`no such element: css=${selector}`);
   if (params.caret === "all" || params.caret === "end") {
-    placeCaret(element, params.caret);
-    return { element: elementReference(element) };
+    const filled = readyField(element, params.caret, typeof params.text === "string" ? params.text : "");
+    return { element: elementReference(element), filled };
   }
   const rect = viewportRect(element);
   const x = rect.x + rect.width / 2;

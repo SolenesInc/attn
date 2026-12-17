@@ -331,7 +331,8 @@ enum Aim {
 }
 
 /// The element an agent's input aims at, found by the page script and scrolled into view: its
-/// centre in the viewport, or, for typing, focused with its caret placed.
+/// centre in the viewport, or, for typing, focused with its caret placed. A control that takes
+/// its value whole, such as a date field or a select, is `filled` by the script and takes no keys.
 fn target(
     tools: &Tools,
     browser: &Browser,
@@ -340,7 +341,7 @@ fn target(
     done: impl FnOnce(Result<Value, String>) + 'static,
 ) {
     let mut asked = Map::new();
-    for key in ["selector", "element"] {
+    for key in ["selector", "element", "text"] {
         if let Some(value) = params.get(key) {
             asked.insert(key.into(), value.clone());
         }
@@ -409,6 +410,7 @@ fn type_into(
             Err(why) => return answer(Err(why)),
         };
         let steps = match (replaces, text.is_empty()) {
+            _ if found["filled"] == true => Vec::new(),
             (true, true) => input::erase(),
             _ => input::typing(&text),
         };
@@ -431,10 +433,11 @@ fn acted(found: &Value, names_element: bool) -> String {
 fn clear(tools: &Tools, browser: &Browser, params: &Map<String, Value>, answer: Answer) {
     let (tools_, browser_) = (tools.clone(), browser.clone());
     target(tools, browser, params, Aim::TypeOver, move |found| {
-        if let Err(why) = found {
-            return answer(Err(why));
-        }
-        let steps = input::erase();
+        let steps = match found {
+            Ok(found) if found["filled"] == true => Vec::new(),
+            Ok(_) => input::erase(),
+            Err(why) => return answer(Err(why)),
+        };
         send(&tools_, &browser_, steps, move |sent| {
             answer(sent.map(|()| "null".into()));
         });
