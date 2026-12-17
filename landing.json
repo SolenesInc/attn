@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "e6047ec382019e592471e0123c30bd8a0819cd21",
+  "head": "1a03bb6e87c2f646bdcf5572dfc6dcefccd82a21",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 69.414,
+    "ranOn": "1a03bb6e87c2f646bdcf5572dfc6dcefccd82a21"
+  },
+  "fixesBugs": [
+    "c7f0f5d",
+    "a63037b",
+    "560342d",
+    "58d8545",
+    "150db75",
+    "5924fc6"
+  ],
+  "noMediaReason": "Keyboard, dialog, popup, quit and temporary-file behaviour; nothing new is drawn",
+  "recordings": []
+}
