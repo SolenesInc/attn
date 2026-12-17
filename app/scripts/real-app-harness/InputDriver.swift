@@ -55,7 +55,7 @@ func parseOptions() throws -> Options {
     while index < args.count {
         let arg = args[index]
         switch arg {
-        case "activate", "activate_background", "quit_wait", "frontmost", "display_state", "windowid", "windowlist", "windowstack", "text", "key", "keycode", "move", "click", "right_click", "drag", "menu", "menu_keys", "window_park", "screens", "global_key", "global_text", "global_capture", "pointer_top_edge", "wait_window_centre", "drag_between", "permissions", "wait_frontmost", "hide", "hidden":
+        case "activate", "activate_background", "quit_wait", "frontmost", "display_state", "windowid", "windowlist", "windowstack", "text", "key", "keycode", "move", "click", "right_click", "middle_click", "drag", "menu", "menu_keys", "window_park", "screens", "global_key", "global_text", "global_capture", "pointer_top_edge", "wait_window_centre", "drag_between", "permissions", "wait_frontmost", "hide", "hidden":
             options.command = arg
         case "--centre":
             index += 1
@@ -165,6 +165,7 @@ func parseOptions() throws -> Options {
               InputDriver.swift keycode --key-code 36 [--modifiers command]
               InputDriver.swift move --relative-x 0.75 --relative-y 0.5 [--window-title <substring>]
               InputDriver.swift click --relative-x 0.75 --relative-y 0.5 [--modifiers command] [--window-title <substring>]
+              InputDriver.swift middle_click --relative-x 0.75 --relative-y 0.5 [--modifiers shift] [--window-title <substring>]
               InputDriver.swift menu --path "File>New Session" [--bundle-id ...]
               InputDriver.swift menu_keys [--bundle-id ...]
               InputDriver.swift window_park --visible-px 200 [--bundle-id ...] [--window-title <substring>]
@@ -688,6 +689,20 @@ func postKeyCode(_ keyCode: CGKeyCode, modifiers: [String], targetPid: pid_t? = 
     }
 }
 
+func pressModifiers(_ wanted: CGEventFlags) throws {
+    let keys: [(CGEventFlags, CGKeyCode)] = [(.maskCommand, 55), (.maskShift, 56), (.maskAlternate, 58), (.maskControl, 59)]
+    var held: CGEventFlags = []
+    for (flag, keyCode) in keys where wanted.contains(flag) {
+        held.insert(flag)
+        guard let press = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true) else {
+            throw DriverError.eventCreationFailed("Failed to create a modifier press for keycode \(keyCode)")
+        }
+        press.type = .flagsChanged
+        press.flags = held
+        postHID(press)
+    }
+}
+
 func releaseModifiers(_ held: CGEventFlags) throws {
     let keys: [(CGEventFlags, CGKeyCode)] = [(.maskCommand, 55), (.maskShift, 56), (.maskAlternate, 58), (.maskControl, 59)]
     var remaining = held
@@ -920,7 +935,7 @@ func screenFrames() throws -> [[String: CGFloat]] {
     }
 }
 
-func clickWindow(bundleId: String, relativeX: Double, relativeY: Double, right: Bool = false, titleSubstring: String? = nil, flags: CGEventFlags = []) throws {
+func clickWindow(bundleId: String, relativeX: Double, relativeY: Double, button: CGMouseButton = .left, titleSubstring: String? = nil, flags: CGEventFlags = []) throws {
     let bounds = try mainWindowBounds(bundleId: bundleId, titleSubstring: titleSubstring)
     let clampedX = min(max(relativeX, 0), 1)
     let clampedY = min(max(relativeY, 0), 1)
@@ -929,9 +944,11 @@ func clickWindow(bundleId: String, relativeX: Double, relativeY: Double, right: 
         y: bounds.origin.y + bounds.height * clampedY
     )
 
-    let button: CGMouseButton = right ? .right : .left
-    let downType: CGEventType = right ? .rightMouseDown : .leftMouseDown
-    let upType: CGEventType = right ? .rightMouseUp : .leftMouseUp
+    let (downType, upType): (CGEventType, CGEventType) = switch button {
+    case .left: (.leftMouseDown, .leftMouseUp)
+    case .right: (.rightMouseDown, .rightMouseUp)
+    default: (.otherMouseDown, .otherMouseUp)
+    }
     guard let move = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: button),
           let down = CGEvent(mouseEventSource: nil, mouseType: downType, mouseCursorPosition: point, mouseButton: button),
           let up = CGEvent(mouseEventSource: nil, mouseType: upType, mouseCursorPosition: point, mouseButton: button) else {
@@ -940,11 +957,13 @@ func clickWindow(bundleId: String, relativeX: Double, relativeY: Double, right: 
     down.flags = flags
     up.flags = flags
 
+    try pressModifiers(flags)
     postHID(move)
     Thread.sleep(forTimeInterval: 0.02)
     postHID(down)
     Thread.sleep(forTimeInterval: 0.02)
     postHID(up)
+    try releaseModifiers(flags)
 }
 
 func pinPointerToTopEdgeOfMainDisplay() throws -> String {
@@ -1108,7 +1127,7 @@ do {
     // and observation-only commands work fine against a sleeping display and
     // are deliberately left alone.
     switch options.command {
-    case "activate", "text", "key", "keycode", "global_key", "global_text", "global_capture", "hide", "pointer_top_edge", "drag_between", "move", "click", "right_click", "drag":
+    case "activate", "text", "key", "keycode", "global_key", "global_text", "global_capture", "hide", "pointer_top_edge", "drag_between", "move", "click", "right_click", "middle_click", "drag":
         try requireLiveDisplay()
     default:
         break
@@ -1117,7 +1136,7 @@ do {
     // HID-based commands must run against a frontmost app; AX-based and
     // observation-only commands must NOT activate (that is the whole point).
     switch options.command {
-    case "activate", "text", "key", "keycode", "move", "click", "right_click":
+    case "activate", "text", "key", "keycode", "move", "click", "right_click", "middle_click":
         try activateApp(bundleId: options.bundleId)
     default:
         break
@@ -1229,7 +1248,13 @@ do {
         guard let relativeX = options.relativeX, let relativeY = options.relativeY else {
             throw DriverError.invalidArgument("Missing --relative-x/--relative-y for right_click")
         }
-        try clickWindow(bundleId: options.bundleId, relativeX: relativeX, relativeY: relativeY, right: true, titleSubstring: options.windowTitle, flags: modifierFlags(options.modifiers))
+        try clickWindow(bundleId: options.bundleId, relativeX: relativeX, relativeY: relativeY, button: .right, titleSubstring: options.windowTitle, flags: modifierFlags(options.modifiers))
+    case "middle_click":
+        try ensureAccessibility(prompt: options.promptAccessibility)
+        guard let relativeX = options.relativeX, let relativeY = options.relativeY else {
+            throw DriverError.invalidArgument("Missing --relative-x/--relative-y for middle_click")
+        }
+        try clickWindow(bundleId: options.bundleId, relativeX: relativeX, relativeY: relativeY, button: .center, titleSubstring: options.windowTitle, flags: modifierFlags(options.modifiers))
     case "drag":
         try ensureAccessibility(prompt: options.promptAccessibility)
         guard let relativeX = options.relativeX, let relativeY = options.relativeY,
