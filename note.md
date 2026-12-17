@@ -1,0 +1,1 @@
+Fixes red main: the OpenCode ask test now awaits the answered ask's hand-back (turn no longer owed, held by the agent) instead of an idle frame that exists only when the hand-back beats the run the answer starts. Product behavior was right in both orders; see seed s-n42b53 for the forced reproduction.
