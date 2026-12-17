@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Popping an artifact tile out or back drops its view: Comment goes dead in the window and unsent comments are lost",
+  "at": "2026-12-17T01:48:00.579Z",
+  "detail": "Commit 61bcae367 (seed s-4qvh8h), reported by review-main pass 93 reviewer s-g2a7k4 (E1), measured with temporary wire tests (attached to s-g2a7k4 as artifact-tile-popout-repro.rs) and reproduced by a fresh verifier subagent.\n\nnative/crates/attn-app/src/artifact/tile.rs:56-70 (each window builds its own Shown, pinned None, no comments) and native/crates/attn-app/src/browser/mod.rs:1180 (placed() hands the window only address and tabs). The view needs pinned: artifact/comments.rs:87, artifact/mod.rs:235.\nPopping an artifact tile out or back drops its view: Comment goes dead in the window and unsent comments are lost.\nTrigger 1: Command-click an artifact link, let the tile load, pop it out. The page moves without reloading, so the window never hears Served: Comment is disabled and \"New version\" never shows. Only an unprompted Command-R in that window would reload it.\nTrigger 2: gather a comment in a popped-out tile (one popped from the start, or reloaded there), bring the tile back: the unsent comment is gone, and popping out again does not restore it.\nThe committed popped-out test passes only because it sends Served after the window exists.\nFix needs: hand the tile's view (pinned, at_latest, state, comments) across on pop-out and bring-back, or keep one copy both windows read, and a wire test that serves the page before popping out.\nNot part of this bug: switching profile and back also drops a docked tile's unsent comments (measured); the Asks panel tab already does the same.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/artifact/tile.rs",
+    "line": 56
+  },
+  "culprit": "61bcae367ba277bbc58f5878a2b5a39018bbe889"
+}
