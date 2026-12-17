@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "type on date, datetime-local, week, month, color, range and select inputs leaves a wrong value and reports success",
+  "at": "2026-12-17T16:12:23.383Z",
+  "detail": "Found by review-main pass 101 (reviewer s-hpthmk), confirmed by a fresh verifier, replayed in headless Chromium with the checkout's runtime.js and the steps input.rs generates. Only on the Chromium engine (browser_chromium_enabled, off by default). Paths under native/.\n\nWhere: crates/attn-app/src/browser/cef/agent.rs:362-396, browser-runtime/src/runtime.ts:562-570.\nTrigger: attn browser type on those controls (\"replace an input's value\" in the browser reference).\nEffect (en-US): date 2026-12-17 becomes \"61217-02-02\"; datetime-local likewise; month becomes empty; color #ff0000 becomes #000000; range 80 becomes 50; select by option value fails when the value differs from the label (type \"uk\" picks \"us\"). The previous path set each correctly.\nFix needs: keep setting the value from the page script for controls that are not free text, and for select.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/browser/cef/agent.rs",
+    "line": 362
+  },
+  "culprit": "f9dbb54c83025e64756c67ddea3b2fbdd52edc60"
+}
