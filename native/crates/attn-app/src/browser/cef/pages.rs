@@ -104,6 +104,19 @@ impl Contexts {
             .insert(profile.to_owned(), made.clone());
         Some(made)
     }
+
+    /// Writes `profile`'s extensions into its Chromium profile: now when it has loaded, else
+    /// once it loads.
+    fn extensions_changed(&self, profile: &str) {
+        let Some(context) = self.of(profile) else {
+            return;
+        };
+        if self.loaded.borrow().contains(profile)
+            && let Some(folder) = profile_folder(&self.root, profile)
+        {
+            extensions::settle(&context, profile, &folder);
+        }
+    }
 }
 
 pub(super) struct Page {
@@ -1034,6 +1047,17 @@ impl BrowserHost for ChromiumHost {
             return page.give_keys_back();
         }
         page.take_keys();
+    }
+
+    fn extensions_changed(&mut self, profile: &str) {
+        let (contexts, profile) = (self.contexts.clone(), profile.to_owned());
+        let no_page = self.pages.is_empty();
+        run::when_ready(move || {
+            contexts.extensions_changed(&profile);
+            if no_page {
+                run::settled();
+            }
+        });
     }
 
     fn control(&mut self, page: &PageId, request: Control) {

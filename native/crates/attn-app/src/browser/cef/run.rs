@@ -125,8 +125,8 @@ pub(super) fn when_ready(f: impl FnOnce() + 'static) {
     }
 }
 
-/// Clears the launch guard once Chromium has loaded a page, or failed to, or the app quits on
-/// its own.
+/// Clears the launch guard once Chromium has loaded a page, or failed to, or is ready with no
+/// page to load, or the app quits on its own.
 pub(super) fn settled() {
     if let Some(guard) = GUARD.take()
         && let Err(why) = std::fs::remove_file(&guard)

@@ -8,7 +8,7 @@ pub mod cef;
 #[cfg(target_os = "macos")]
 pub mod mac;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use attn_client::{Desktop, Facts, Reply, TileKey};
@@ -21,9 +21,9 @@ use serde_json::{Map, Value};
 
 pub use host::{
     Alert, AlertKind, BrowserHost, Chromium, Control, Heard, PageEdit, PageId, Pick, PickLayer,
-    Placement, Proposal, Proposed, Tab, TileEngine, chromium_claims_key, claims_key, forget_tab,
-    hear, hosts_pages, page_alert, page_alert_in_tab, page_edit, quit, set_shown_tab, use_host,
-    use_hosts,
+    Placement, Proposal, Proposed, Tab, TileEngine, add_extension, chromium_claims_key,
+    chromium_profile, claims_key, forget_tab, hear, hosts_pages, page_alert, page_alert_in_tab,
+    page_edit, quit, remove_extension, set_shown_tab, use_host, use_hosts,
 };
 pub(crate) use view::{address_input, page_area, page_key, page_slot};
 
@@ -69,6 +69,14 @@ pub struct Browsers {
     revision: u64,
     wanted: Wanted,
     engine: Option<TileEngine>,
+    extensions: HashMap<String, ProfileExtensions>,
+}
+
+/// How Chromium took a profile's extensions in this run of the app.
+#[derive(Default)]
+struct ProfileExtensions {
+    refused: Option<String>,
+    waiting: HashSet<extensions::ExtensionId>,
 }
 
 #[derive(Default)]
@@ -169,6 +177,18 @@ impl Browsers {
     /// The engine browser tiles' pages run on until the app quits, once the app knows.
     pub(crate) fn tile_engine(&self) -> Option<&TileEngine> {
         self.engine.as_ref()
+    }
+
+    /// Why Chromium refused `profile`'s extensions the last time attn wrote them.
+    pub(crate) fn extensions_refused(&self, profile: &str) -> Option<&str> {
+        self.extensions.get(profile)?.refused.as_deref()
+    }
+
+    /// Whether extension `id` of `profile` waits for Chromium's next start to run.
+    pub(crate) fn extension_waits(&self, profile: &str, id: &extensions::ExtensionId) -> bool {
+        self.extensions
+            .get(profile)
+            .is_some_and(|taken| taken.waiting.contains(id))
     }
 }
 
@@ -590,7 +610,24 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 state.browser.revision += 1;
                 changed = true;
             }
-            Heard::ExtensionsSettled { .. } => {}
+            Heard::ExtensionsSettled { profile, result } => {
+                let taken = state.browser.extensions.entry(profile).or_default();
+                match result {
+                    Ok(waiting) => {
+                        taken.refused = None;
+                        taken.waiting.extend(waiting);
+                    }
+                    Err(why) => taken.refused = Some(why),
+                }
+                changed = true;
+            }
+            Heard::ExtensionAdded { profile, result } => {
+                if result.is_ok() {
+                    host::extensions_changed(&profile);
+                }
+                crate::settings::extension_added(state, &profile, result);
+                changed = true;
+            }
         }
     }
     changed

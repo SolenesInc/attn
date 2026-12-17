@@ -11,6 +11,7 @@ mod costs;
 mod delegation;
 mod desktop;
 mod experimental;
+mod extensions;
 mod github;
 mod skills;
 
@@ -159,6 +160,7 @@ pub(crate) struct Dialog {
     updates: updates::Updates,
     bus: bus::Bus,
     plugins: plugins::Plugins,
+    extensions: extensions::Extensions,
     hygiene: hygiene::Hygiene,
     background: background::Background,
     agents: agents::Agents,
@@ -252,6 +254,9 @@ fn refresh(state: &mut State, tx: &mut Tx) -> bool {
     shown |= ensure_page_fields(state);
     shown |= background::follow(state);
     shown |= agents::follow(state);
+    if state.window.settings.section == Section::Experimental {
+        extensions::follow(state);
+    }
     chat::follow(state, tx);
     shown | harnesses::ensure(state, tx) | discover(state, tx)
 }
@@ -316,6 +321,18 @@ fn arrive(state: &mut State, tx: &mut Tx) {
     phones::arrive(state);
     senders::arrive(state);
     costs::arrive(state, tx);
+    if state.window.settings.section == Section::Experimental {
+        extensions::reread(state);
+    }
+}
+
+/// The download of a Chrome extension the person added in `profile` ended.
+pub(crate) fn extension_added(
+    state: &mut State,
+    profile: &str,
+    result: Result<crate::browser::extensions::Added, String>,
+) {
+    extensions::added(state, profile, result);
 }
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {

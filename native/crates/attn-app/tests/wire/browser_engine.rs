@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use attn_app::Action;
 use attn_app::browser::engine::FRAMEWORK;
+use attn_app::browser::extensions::ExtensionId;
 use attn_app::browser::{self, Chromium, Heard, PageId};
 use attn_client::TileKey;
 use attn_protocol::SettingsUpdatedMessage;
@@ -90,6 +91,7 @@ fn start_in(
         scripted_host(&webkit),
         Some(Chromium {
             framework: folder.path().join(FRAMEWORK),
+            profiles: profiles.path().to_path_buf(),
             guard: guard.clone(),
             start: Box::new({
                 let (chromium, started, refusal): (Engine, Rc<Cell<u32>>, _) =
@@ -147,8 +149,7 @@ fn turn_off(world: &mut World) {
     world.settle();
 }
 
-/// What Settings → Experimental says under the Chromium switch.
-fn engine_notice(world: &mut World) -> Option<String> {
+fn open_experimental(world: &mut World) {
     world.gesture(|app| {
         app.update(|state, tx| {
             attn_app::dispatch(state, Action::UiOpenSettings, tx);
@@ -161,6 +162,11 @@ fn engine_notice(world: &mut World) -> Option<String> {
         )
         .expect("Settings shows Experimental");
     world.settle();
+}
+
+/// What Settings → Experimental says under the Chromium switch.
+fn engine_notice(world: &mut World) -> Option<String> {
+    open_experimental(world);
     let notice = world
         .screen()
         .find(Target::key("settings.chromium.engine"))?;
@@ -421,5 +427,93 @@ fn with_chromium_off_a_browser_tile_offers_no_devtools_from_its_header_or_its_pa
         world.screen().find(Target::key("notice.text")),
         None,
         "the key says nothing"
+    );
+}
+
+const DARK_READER: &str = "eimadpbcbfnmbkopoojfekhnkhdbieeh";
+const ONE_PASSWORD: &str = "aeblfdkhhhdcdjpifhhbdiojplfjncoa";
+
+/// An extension the person added to attn profile `profile`, as its Chromium profile folder
+/// holds it.
+fn put_extension(profiles: &Path, profile: &str, id: &str, name: &str) {
+    let unpacked = profiles.join(profile).join("attn-extensions").join(id);
+    std::fs::create_dir_all(&unpacked).expect("make the extension's folder");
+    let manifest = json!({"name": name, "version": "1.0", "manifest_version": 3});
+    std::fs::write(unpacked.join("manifest.json"), manifest.to_string())
+        .expect("write the manifest");
+}
+
+fn said(world: &mut World, key: &str) -> Option<String> {
+    let found = world.screen().find(Target::key(key))?;
+    found.name.or(found.value)
+}
+
+fn extension_row(world: &mut World, id: &str) -> Option<String> {
+    said(world, &format!("settings.chromium.extensions.{id}"))
+}
+
+#[test]
+fn settings_lists_only_the_selected_profiles_chrome_extensions_and_removing_one_asks_chromium_to_drop_it()
+ {
+    let profiles = tempfile::tempdir().expect("a temporary folder");
+    put_extension(profiles.path(), "work", DARK_READER, "Dark Reader");
+    put_extension(profiles.path(), "home", ONE_PASSWORD, "1Password");
+    let (mut world, engines) = start_in(&[ON], frameworks_folder(true), profiles, both_tiles());
+    open_experimental(&mut world);
+    assert_eq!(
+        extension_row(&mut world, DARK_READER).as_deref(),
+        Some("Dark Reader")
+    );
+    assert_eq!(extension_row(&mut world, ONE_PASSWORD), None);
+
+    world
+        .automate(
+            "press",
+            json!({"target": {"key": format!("settings.chromium.extensions.{DARK_READER}.remove")}}),
+        )
+        .expect("the row has a Remove button");
+    world.settle();
+    let when = said(
+        &mut world,
+        &format!("settings.chromium.extensions.{DARK_READER}.when"),
+    );
+    assert_eq!(when.as_deref(), Some("Removed when attn next starts"));
+    assert_eq!(engines.chromium.extensions_changed(), ["work"]);
+}
+
+#[test]
+fn settings_says_which_extensions_run_from_chromiums_next_start_and_why_chromium_refused_them() {
+    let profiles = tempfile::tempdir().expect("a temporary folder");
+    put_extension(profiles.path(), "work", DARK_READER, "Dark Reader");
+    put_extension(profiles.path(), "work", ONE_PASSWORD, "1Password");
+    let (mut world, _engines) = start_in(&[ON], frameworks_folder(true), profiles, both_tiles());
+    let waiting = ExtensionId::parse(ONE_PASSWORD).expect("an extension id");
+    page_says(
+        &mut world,
+        Heard::ExtensionsSettled {
+            profile: "work".into(),
+            result: Ok(vec![waiting]),
+        },
+    );
+    open_experimental(&mut world);
+    let when = |world: &mut World, id: &str| {
+        said(world, &format!("settings.chromium.extensions.{id}.when"))
+    };
+    assert_eq!(
+        when(&mut world, ONE_PASSWORD).as_deref(),
+        Some("Runs when attn next starts")
+    );
+    assert_eq!(when(&mut world, DARK_READER), None, "Dark Reader runs now");
+
+    page_says(
+        &mut world,
+        Heard::ExtensionsSettled {
+            profile: "work".into(),
+            result: Err("Chromium refused extensions.settings".into()),
+        },
+    );
+    assert_eq!(
+        said(&mut world, "settings.chromium.extensions.settled").as_deref(),
+        Some("Chromium did not take Work's extensions: Chromium refused extensions.settings")
     );
 }

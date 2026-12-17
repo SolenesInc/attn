@@ -41,6 +41,7 @@ pub struct Dirs {
 pub(super) fn chromium(content: Retained<NSView>, dirs: Dirs) -> Chromium {
     Chromium {
         framework: dirs.frameworks.join(engine::FRAMEWORK),
+        profiles: dirs.profiles.clone(),
         guard: dirs.profiles.join(GUARD),
         start: Box::new(move || start(content, dirs)),
     }

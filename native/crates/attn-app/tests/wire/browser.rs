@@ -56,9 +56,15 @@ pub(super) struct Engine {
     asked: Rc<RefCell<Vec<(PageId, Asked)>>>,
     refuse_tile_place: Rc<Cell<bool>>,
     tabs_open: Rc<RefCell<HashMap<PageId, usize>>>,
+    extensions_changed: Rc<RefCell<Vec<String>>>,
 }
 
 impl Engine {
+    /// The profiles whose extensions the window asked the engine to write, in order.
+    pub(super) fn extensions_changed(&self) -> Vec<String> {
+        self.extensions_changed.borrow().clone()
+    }
+
     /// What the window asked of the browser tile's page since the last call.
     fn take(&self) -> Vec<Asked> {
         let mut all = self.asked.borrow_mut();
@@ -188,6 +194,12 @@ impl BrowserHost for Scripted {
     }
     fn proposed(&mut self, page: &PageId, reply: u64, outcome: Result<(), String>) {
         self.note(page, Asked::Proposed(reply, outcome));
+    }
+    fn extensions_changed(&mut self, profile: &str) {
+        self.0
+            .extensions_changed
+            .borrow_mut()
+            .push(profile.to_owned());
     }
 }
 

@@ -6,7 +6,7 @@ use attn_client::TileKey;
 use rune::{Chord, Key, KeyEvent, KeyPlatform};
 use serde_json::{Map, Value};
 
-use super::extensions::ExtensionId;
+use super::extensions::{Added, ExtensionId};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum PageId {
@@ -37,6 +37,9 @@ pub trait BrowserHost {
     }
     fn toggle_devtools(&mut self, page: &PageId) {
         let _ = page;
+    }
+    fn extensions_changed(&mut self, profile: &str) {
+        let _ = profile;
     }
     fn quit(&mut self) {}
 }
@@ -117,6 +120,10 @@ pub enum Heard {
         profile: String,
         result: Result<Vec<ExtensionId>, String>,
     },
+    ExtensionAdded {
+        profile: String,
+        result: Result<Added, String>,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -192,10 +199,12 @@ struct Acting {
 }
 
 /// The Chromium engine browser tiles can run on. The app chooses it as it starts, and it starts
-/// with the first browser tile's page. `guard` names the file that stands from then until its
-/// host clears it, so finding it at launch means Chromium stopped attn the last time.
+/// with the first browser tile's page or the first change to a profile's extensions. `guard`
+/// names the file that stands from then until its host clears it, so finding it at launch means
+/// Chromium stopped attn the last time.
 pub struct Chromium {
     pub framework: PathBuf,
+    pub profiles: PathBuf,
     pub guard: PathBuf,
     pub start: Box<dyn FnOnce() -> Result<Box<dyn BrowserHost>, String>>,
 }
@@ -211,6 +220,7 @@ pub enum TileEngine {
 
 struct Hosts {
     webkit: Box<dyn BrowserHost>,
+    profiles: Option<PathBuf>,
     chromium: Option<Chromium>,
     chosen: Option<Chromium>,
     tiles: Option<Box<dyn BrowserHost>>,
@@ -342,6 +352,13 @@ impl BrowserHost for Hosts {
     fn toggle_devtools(&mut self, page: &PageId) {
         self.host(page).toggle_devtools(page);
     }
+    fn extensions_changed(&mut self, profile: &str) {
+        if self.tiles_started()
+            && let Some(tiles) = &mut self.tiles
+        {
+            tiles.extensions_changed(profile);
+        }
+    }
     fn quit(&mut self) {
         self.webkit.quit();
         if let Some(tiles) = &mut self.tiles {
@@ -379,6 +396,7 @@ pub fn use_hosts(webkit: Box<dyn BrowserHost>, chromium: Option<Chromium>) {
     HOST.with_borrow_mut(|slot| {
         *slot = Some(Hosts {
             webkit,
+            profiles: chromium.as_ref().map(|chromium| chromium.profiles.clone()),
             chromium,
             chosen: None,
             tiles: None,
@@ -424,6 +442,52 @@ pub(super) fn on_chromium(page: &PageId) -> bool {
         slot.as_ref()
             .is_some_and(|hosts| hosts.tiles.is_some() && hosts.on_tiles(page))
     })
+}
+
+/// The Chromium folder of the attn profile `profile`, when this app's browser tiles can run on
+/// Chromium.
+pub fn chromium_profile(profile: &str) -> Option<PathBuf> {
+    let root = HOST.with_borrow(|slot| slot.as_ref()?.profiles.clone())?;
+    super::extensions::profile_folder(&root, profile)
+}
+
+/// Starts Chromium, when browser tiles run on it, and writes `profile`'s extensions into its
+/// Chromium profile.
+pub fn extensions_changed(profile: &str) {
+    with_host(|host| host.extensions_changed(profile));
+}
+
+/// Downloads extension `id` from the Chrome Web Store into `profile`'s Chromium profile, away
+/// from the main thread, and tells the app how it went.
+pub fn add_extension(profile: &str, id: ExtensionId) -> Result<(), String> {
+    let folder = chromium_profile(profile).ok_or(NO_CHROMIUM)?;
+    let version = super::engine::chromium_version().ok_or(NO_CHROMIUM)?;
+    let profile = profile.to_owned();
+    std::thread::spawn(move || {
+        let result = super::extensions::add(&folder, &id, version);
+        tell_from_any_thread(Heard::ExtensionAdded { profile, result });
+    });
+    Ok(())
+}
+
+/// Takes extension `id` out of `profile`'s Chromium profile from Chromium's next start.
+pub fn remove_extension(profile: &str, id: &ExtensionId) -> Result<(), String> {
+    let folder = chromium_profile(profile).ok_or(NO_CHROMIUM)?;
+    super::extensions::remove(&folder, id)?;
+    extensions_changed(profile);
+    Ok(())
+}
+
+const NO_CHROMIUM: &str = "This build of attn has no Chromium engine";
+
+#[cfg(target_os = "macos")]
+fn tell_from_any_thread(heard: Heard) {
+    dispatch2::DispatchQueue::main().exec_async(move || super::mac::tell(heard));
+}
+
+#[cfg(not(target_os = "macos"))]
+fn tell_from_any_thread(heard: Heard) {
+    drop(heard);
 }
 
 pub fn hosts_pages() -> bool {

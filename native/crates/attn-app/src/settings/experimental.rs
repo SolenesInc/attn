@@ -2,8 +2,8 @@ use attn_protocol::go_values::{FEATURES, Feature};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Notice, Section, SettingRow};
 
-use super::brout;
 use super::controls::{feature_note, feature_switch};
+use super::{brout, extensions};
 use crate::browser::TileEngine;
 use crate::{State, setting};
 
@@ -72,7 +72,12 @@ fn chromium_engine(state: &State, t: &Tokens) -> Vec<Block> {
         };
     }
     let notice = match tiles {
-        Some(TileEngine::Chromium) => Notice::info(key, "Browser tiles run on Chromium."),
+        Some(TileEngine::Chromium) => {
+            let running = Notice::info(key, "Browser tiles run on Chromium.").build(t);
+            return std::iter::once(running)
+                .chain(extensions::blocks(state, t))
+                .collect();
+        }
         Some(TileEngine::Stopped) => Notice::error(
             key,
             "Chromium failed when attn last started, so browser tiles run on WebKit. Turn Chromium off and on, then restart attn, to try again.",
