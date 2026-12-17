@@ -1,6 +1,7 @@
 mod agent;
 mod app;
 mod client;
+mod input;
 mod library;
 mod pages;
 mod run;

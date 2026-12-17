@@ -5,7 +5,6 @@ use std::path::PathBuf;
 type Waiting = Vec<Box<dyn FnOnce()>>;
 
 thread_local! {
-    static START: RefCell<Option<Box<dyn FnOnce() -> bool>>> = const { RefCell::new(None) };
     static WAITING: RefCell<Option<Waiting>> = const { RefCell::new(Some(Vec::new())) };
     static GUARD: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
 }
@@ -15,32 +14,46 @@ thread_local! {
 /// from `on_ready`, none of 5 from the timer).
 pub(super) fn start(guard: PathBuf, initialize: impl FnOnce() -> bool + 'static) {
     GUARD.set(Some(guard));
-    START.set(Some(Box::new(initialize)));
-    // SAFETY: a one-shot timer with no context, added to the main run loop on the main thread.
+    after(0.0, move || {
+        if initialize() {
+            cef::run_message_loop();
+        } else {
+            keep_guard();
+        }
+    });
+}
+
+/// Runs `f` once on the main run loop's default mode, `seconds` from now.
+pub(super) fn after(seconds: f64, f: impl FnOnce() + 'static) {
+    let f: Box<Box<dyn FnOnce()>> = Box::new(Box::new(f));
+    let mut context = CFRunLoopTimerContext {
+        version: 0,
+        info: Box::into_raw(f).cast(),
+        retain: std::ptr::null(),
+        release: std::ptr::null(),
+        copy_description: std::ptr::null(),
+    };
+    // SAFETY: a one-shot timer on the main run loop, on the main thread; `fired` takes back the
+    // closure CFRunLoopTimerCreate copied the context's pointer to.
     unsafe {
         let timer = CFRunLoopTimerCreate(
             std::ptr::null(),
-            CFAbsoluteTimeGetCurrent(),
+            CFAbsoluteTimeGetCurrent() + seconds,
             0.0,
             0,
             0,
             fired,
-            std::ptr::null_mut(),
+            &mut context,
         );
         CFRunLoopAddTimer(CFRunLoopGetMain(), timer, kCFRunLoopDefaultMode);
         CFRelease(timer);
     }
 }
 
-extern "C" fn fired(_timer: *mut c_void, _info: *mut c_void) {
-    let Some(initialize) = START.take() else {
-        return;
-    };
-    if initialize() {
-        cef::run_message_loop();
-    } else {
-        keep_guard();
-    }
+extern "C" fn fired(_timer: *mut c_void, info: *mut c_void) {
+    // SAFETY: `info` is the closure `after` leaked, and a one-shot timer fires once.
+    let f = unsafe { Box::from_raw(info.cast::<Box<dyn FnOnce()>>()) };
+    f();
 }
 
 /// Leaves the launch guard for the app's next start, which then keeps browser tiles on WebKit.
@@ -79,6 +92,15 @@ pub(super) fn ready() {
     }
 }
 
+#[repr(C)]
+struct CFRunLoopTimerContext {
+    version: isize,
+    info: *mut c_void,
+    retain: *const c_void,
+    release: *const c_void,
+    copy_description: *const c_void,
+}
+
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     static kCFRunLoopDefaultMode: *const c_void;
@@ -93,6 +115,6 @@ unsafe extern "C" {
         flags: u64,
         order: isize,
         callout: extern "C" fn(*mut c_void, *mut c_void),
-        context: *mut c_void,
+        context: *mut CFRunLoopTimerContext,
     ) -> *mut c_void;
 }

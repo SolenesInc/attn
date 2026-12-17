@@ -15,8 +15,11 @@ use super::super::Control;
 use super::super::mac::{
     CONTROL_WORLD, OFF_SCREEN, action_script, domain_matches, envelope, reply, url_parts,
 };
+use super::input::{self, Step};
+use super::run;
 
 type Done = Box<dyn FnOnce(Result<Value, String>)>;
+type Answer = Box<dyn FnOnce(Result<String, String>)>;
 
 thread_local! {
     static PENDING: RefCell<HashMap<i64, Done>> = RefCell::new(HashMap::new());
@@ -81,31 +84,47 @@ wrap_dev_tools_message_observer! {
 
 pub(super) fn run(tools: &Tools, browser: &Browser, on_screen: bool, request: Control) {
     let Control {
-        request_id: id,
+        request_id,
         action,
         params,
     } = request;
+    let answer: Answer = Box::new(move |result| reply(request_id, result));
     match action.as_str() {
-        "screenshot" | "element_screenshot" if !on_screen => reply(id, Err(OFF_SCREEN.into())),
-        "screenshot" => capture(tools, browser, json!({"format": "png"}), id),
-        "element_screenshot" => element_screenshot(tools, browser, &params, id),
-        "print_page" => print_page(tools, browser, &params, id),
-        "get_all_cookies" | "get_cookie" | "add_cookie" | "delete_cookie"
-        | "delete_all_cookies" => cookies(tools, browser, &action, &params, id),
-        _ => page_action(tools, browser, &action, &params, move |result| {
-            reply(id, result)
-        }),
+        "screenshot" | "element_screenshot" if !on_screen => answer(Err(OFF_SCREEN.into())),
+        _ => verb(tools, browser, &action, &params, answer),
     }
 }
 
-fn page_action(
+fn verb(
     tools: &Tools,
     browser: &Browser,
     action: &str,
     params: &Map<String, Value>,
-    done: impl FnOnce(Result<String, String>) + 'static,
+    answer: Answer,
 ) {
-    let expression = format!("(async () => {{ {} }})()", action_script(action, params));
+    match action {
+        "screenshot" => capture(tools, browser, json!({"format": "png"}), answer),
+        "element_screenshot" => element_screenshot(tools, browser, params, answer),
+        "print_page" => print_page(tools, browser, params, answer),
+        "get_all_cookies" | "get_cookie" | "add_cookie" | "delete_cookie"
+        | "delete_all_cookies" => cookies(tools, browser, action, params, answer),
+        "click" | "click_element" => click(tools, browser, action == "click", params, answer),
+        "type" => type_into(tools, browser, Aim::TypeOver, params, answer),
+        "send_keys_to_element" => type_into(tools, browser, Aim::TypeAfter, params, answer),
+        "clear_element" => clear(tools, browser, params, answer),
+        "perform_actions" => perform_actions(tools, browser, params, answer),
+        _ => page_action(tools, browser, action, params, answer),
+    }
+}
+
+/// Runs `expression` in the page's isolated world, where the page's own script cannot reach,
+/// and answers with its value once any promise it gives settles.
+fn in_world(
+    tools: &Tools,
+    browser: &Browser,
+    expression: String,
+    done: impl FnOnce(Result<Value, String>) + 'static,
+) {
     let (tools_, browser_) = (tools.clone(), browser.clone());
     tools.call(browser, "Page.getFrameTree", json!({}), move |tree| {
         let frame = tree.and_then(|tree| {
@@ -142,22 +161,254 @@ fn page_action(
                             .unwrap_or("the page script failed")
                             .to_owned());
                     }
-                    let raw = (evaluated["result"]["value"].as_str())
-                        .ok_or("browser script returned no result")?;
-                    envelope(raw)
+                    Ok(evaluated["result"]["value"].clone())
                 }));
             });
         });
     });
 }
 
-fn capture(tools: &Tools, browser: &Browser, params: Value, id: String) {
-    tools.call(browser, "Page.captureScreenshot", params, move |shot| {
-        reply(id, shot.and_then(|shot| data(&shot, "image")));
+fn page_action(
+    tools: &Tools,
+    browser: &Browser,
+    action: &str,
+    params: &Map<String, Value>,
+    done: impl FnOnce(Result<String, String>) + 'static,
+) {
+    let expression = format!("(async () => {{ {} }})()", action_script(action, params));
+    in_world(tools, browser, expression, move |value| {
+        done(value.and_then(|value| {
+            let raw = value.as_str().ok_or("browser script returned no result")?;
+            envelope(raw)
+        }));
     });
 }
 
-fn element_screenshot(tools: &Tools, browser: &Browser, params: &Map<String, Value>, id: String) {
+/// Runs `steps` in order through Chrome's protocol, waiting out each pause, and stops at the
+/// first call Chrome refuses.
+fn send(
+    tools: &Tools,
+    browser: &Browser,
+    steps: Vec<Step>,
+    done: impl FnOnce(Result<(), String>) + 'static,
+) {
+    next(
+        tools.clone(),
+        browser.clone(),
+        steps.into_iter(),
+        Box::new(done),
+    );
+}
+
+fn next(
+    tools: Tools,
+    browser: Browser,
+    mut steps: std::vec::IntoIter<Step>,
+    done: Box<dyn FnOnce(Result<(), String>)>,
+) {
+    match steps.next() {
+        None => done(Ok(())),
+        Some(Step::Pause(ms)) => run::after(ms as f64 / 1000.0, move || {
+            next(tools, browser, steps, done);
+        }),
+        Some(Step::Call(method, params)) => {
+            let (tools_, browser_) = (tools.clone(), browser.clone());
+            tools.call(&browser, method, params, move |answer| match answer {
+                Ok(_) => next(tools_, browser_, steps, done),
+                Err(why) => done(Err(why)),
+            });
+        }
+    }
+}
+
+/// What an agent's input does to the element it aims at.
+#[derive(Clone, Copy, PartialEq)]
+enum Aim {
+    /// Clicks its centre, unless another element is on top there.
+    Click,
+    /// Moves from its centre.
+    Origin,
+    /// Types over its text.
+    TypeOver,
+    /// Types after its text.
+    TypeAfter,
+}
+
+/// The element an agent's input aims at, found by the page script and scrolled into view: its
+/// centre in the viewport, or, for typing, focused with its caret placed.
+fn target(
+    tools: &Tools,
+    browser: &Browser,
+    params: &Map<String, Value>,
+    aim: Aim,
+    done: impl FnOnce(Result<Value, String>) + 'static,
+) {
+    let mut asked = Map::new();
+    for key in ["selector", "element"] {
+        if let Some(value) = params.get(key) {
+            asked.insert(key.into(), value.clone());
+        }
+    }
+    match aim {
+        Aim::Click => asked.insert("click".into(), true.into()),
+        Aim::Origin => None,
+        Aim::TypeOver => asked.insert("caret".into(), "all".into()),
+        Aim::TypeAfter => asked.insert("caret".into(), "end".into()),
+    };
+    script_value(tools, browser, "input_target", &asked, done);
+}
+
+fn script_value(
+    tools: &Tools,
+    browser: &Browser,
+    action: &str,
+    params: &Map<String, Value>,
+    done: impl FnOnce(Result<Value, String>) + 'static,
+) {
+    let action_ = action.to_owned();
+    page_action(tools, browser, action, params, move |found| {
+        done(found.and_then(|raw| {
+            serde_json::from_str(&raw).map_err(|why| format!("decode the page's {action_}: {why}"))
+        }));
+    });
+}
+
+fn click(
+    tools: &Tools,
+    browser: &Browser,
+    by_selector: bool,
+    params: &Map<String, Value>,
+    answer: Answer,
+) {
+    let (tools_, browser_) = (tools.clone(), browser.clone());
+    target(tools, browser, params, Aim::Click, move |found| {
+        let found = match found {
+            Ok(found) => found,
+            Err(why) => return answer(Err(why)),
+        };
+        let (Some(x), Some(y)) = (found["x"].as_f64(), found["y"].as_f64()) else {
+            return answer(Err("the page script gave no point to click".into()));
+        };
+        send(&tools_, &browser_, input::click(x, y), move |sent| {
+            answer(sent.map(|()| acted(&found, by_selector)));
+        });
+    });
+}
+
+fn type_into(
+    tools: &Tools,
+    browser: &Browser,
+    aim: Aim,
+    params: &Map<String, Value>,
+    answer: Answer,
+) {
+    let text = (params.get("text").and_then(Value::as_str))
+        .unwrap_or_default()
+        .to_owned();
+    let replaces = aim == Aim::TypeOver;
+    let (tools_, browser_) = (tools.clone(), browser.clone());
+    target(tools, browser, params, aim, move |found| {
+        let found = match found {
+            Ok(found) => found,
+            Err(why) => return answer(Err(why)),
+        };
+        let steps = match (replaces, text.is_empty()) {
+            (true, true) => input::erase(),
+            _ => input::typing(&text),
+        };
+        send(&tools_, &browser_, steps, move |sent| {
+            answer(sent.map(|()| acted(&found, replaces)));
+        });
+    });
+}
+
+/// The answer WebKit's page script gives: the element for `click` and `type`, null for the
+/// WebDriver verbs.
+fn acted(found: &Value, names_element: bool) -> String {
+    if names_element {
+        json!({"success": true, "element": found["element"]}).to_string()
+    } else {
+        "null".into()
+    }
+}
+
+fn clear(tools: &Tools, browser: &Browser, params: &Map<String, Value>, answer: Answer) {
+    let (tools_, browser_) = (tools.clone(), browser.clone());
+    target(tools, browser, params, Aim::TypeOver, move |found| {
+        if let Err(why) = found {
+            return answer(Err(why));
+        }
+        let steps = input::erase();
+        send(&tools_, &browser_, steps, move |sent| {
+            answer(sent.map(|()| "null".into()));
+        });
+    });
+}
+
+fn perform_actions(tools: &Tools, browser: &Browser, params: &Map<String, Value>, answer: Answer) {
+    let (tools_, browser_, params_) = (tools.clone(), browser.clone(), params.clone());
+    let origins = input::origins(params).into_iter();
+    locate(
+        tools.clone(),
+        browser.clone(),
+        origins,
+        HashMap::new(),
+        move |points| match points.and_then(|points| input::actions(&params_, &points)) {
+            Ok(steps) => send(&tools_, &browser_, steps, move |sent| {
+                answer(sent.map(|()| "null".into()));
+            }),
+            Err(why) => answer(Err(why)),
+        },
+    );
+}
+
+/// The point of each origin an action chain moves or scrolls from, found in turn.
+fn locate(
+    tools: Tools,
+    browser: Browser,
+    mut ids: std::vec::IntoIter<String>,
+    mut points: HashMap<String, (f64, f64)>,
+    done: impl FnOnce(Result<HashMap<String, (f64, f64)>, String>) + 'static,
+) {
+    let Some(id) = ids.next() else {
+        return done(Ok(points));
+    };
+    let element = (id != input::VIEW).then(|| id.clone());
+    let (tools_, browser_) = (tools.clone(), browser.clone());
+    let found = move |found: Result<Value, String>| {
+        let point = found.and_then(|found| {
+            (found["x"].as_f64().zip(found["y"].as_f64()))
+                .ok_or_else(|| "the page script gave no point for an origin".to_owned())
+        });
+        match point {
+            Ok(point) => {
+                points.insert(id, point);
+                locate(tools_, browser_, ids, points, done);
+            }
+            Err(why) => done(Err(why)),
+        }
+    };
+    match element {
+        Some(element) => {
+            let params = Map::from_iter([("element".to_owned(), Value::from(element))]);
+            target(&tools, &browser, &params, Aim::Origin, found);
+        }
+        None => script_value(&tools, &browser, "frame_centre", &Map::new(), found),
+    }
+}
+
+fn capture(tools: &Tools, browser: &Browser, params: Value, answer: Answer) {
+    tools.call(browser, "Page.captureScreenshot", params, move |shot| {
+        answer(shot.and_then(|shot| data(&shot, "image")));
+    });
+}
+
+fn element_screenshot(
+    tools: &Tools,
+    browser: &Browser,
+    params: &Map<String, Value>,
+    answer: Answer,
+) {
     let (tools_, browser_) = (tools.clone(), browser.clone());
     page_action(
         tools,
@@ -171,7 +422,7 @@ fn element_screenshot(tools: &Tools, browser: &Browser, params: &Map<String, Val
             });
             let rect = match rect {
                 Ok(rect) => rect,
-                Err(why) => return reply(id, Err(why)),
+                Err(why) => return answer(Err(why)),
             };
             let (tools, browser) = (tools_.clone(), browser_.clone());
             tools_.call(
@@ -181,7 +432,7 @@ fn element_screenshot(tools: &Tools, browser: &Browser, params: &Map<String, Val
                 move |metrics| {
                     let metrics = match metrics {
                         Ok(metrics) => metrics,
-                        Err(why) => return reply(id, Err(why)),
+                        Err(why) => return answer(Err(why)),
                     };
                     let viewport = &metrics["cssVisualViewport"];
                     let number = |value: &Value| value.as_f64().unwrap_or(0.0);
@@ -192,14 +443,19 @@ fn element_screenshot(tools: &Tools, browser: &Browser, params: &Map<String, Val
                         "height": number(&rect["height"]),
                         "scale": 1,
                     });
-                    capture(&tools, &browser, json!({"format": "png", "clip": clip}), id);
+                    capture(
+                        &tools,
+                        &browser,
+                        json!({"format": "png", "clip": clip}),
+                        answer,
+                    );
                 },
             );
         },
     );
 }
 
-fn print_page(tools: &Tools, browser: &Browser, params: &Map<String, Value>, id: String) {
+fn print_page(tools: &Tools, browser: &Browser, params: &Map<String, Value>, answer: Answer) {
     let inches = |group: &str, key: &str, fallback: f64| {
         (params.get(group))
             .and_then(|g| g.get(key))
@@ -218,7 +474,7 @@ fn print_page(tools: &Tools, browser: &Browser, params: &Map<String, Value>, id:
         "printBackground": true,
     });
     tools.call(browser, "Page.printToPDF", pdf, move |printed| {
-        reply(id, printed.and_then(|printed| data(&printed, "PDF")));
+        answer(printed.and_then(|printed| data(&printed, "PDF")));
     });
 }
 
@@ -238,17 +494,17 @@ fn cookies(
     browser: &Browser,
     action: &str,
     params: &Map<String, Value>,
-    id: String,
+    answer: Answer,
 ) {
     let url = page_url(browser);
     if action == "add_cookie" {
-        return add_cookie(tools, browser, &url, params, id);
+        return add_cookie(tools, browser, &url, params, answer);
     }
     let name = (params.get("name").and_then(Value::as_str))
         .filter(|name| !name.is_empty())
         .map(str::to_owned);
     if matches!(action, "get_cookie" | "delete_cookie") && name.is_none() {
-        return reply(id, Err("name must be a non-empty string".into()));
+        return answer(Err("name must be a non-empty string".into()));
     }
     let (action, tools_, browser_) = (action.to_owned(), tools.clone(), browser.clone());
     tools.call(
@@ -258,23 +514,20 @@ fn cookies(
         move |all| {
             let all = match all {
                 Ok(all) => all["cookies"].as_array().cloned().unwrap_or_default(),
-                Err(why) => return reply(id, Err(why)),
+                Err(why) => return answer(Err(why)),
             };
             let named = |cookie: &&Value| name.as_deref().is_none_or(|name| cookie["name"] == name);
             match action.as_str() {
-                "get_all_cookies" => reply(
-                    id,
-                    Ok(Value::from(all.iter().map(cookie_value).collect::<Vec<_>>()).to_string()),
-                ),
-                "get_cookie" => reply(
-                    id,
-                    Ok((all.iter().find(named))
-                        .map_or(Value::Null, cookie_value)
-                        .to_string()),
-                ),
+                "get_all_cookies" => answer(Ok(Value::from(
+                    all.iter().map(cookie_value).collect::<Vec<_>>(),
+                )
+                .to_string())),
+                "get_cookie" => answer(Ok((all.iter().find(named))
+                    .map_or(Value::Null, cookie_value)
+                    .to_string())),
                 _ => {
                     let doomed: Vec<Value> = all.iter().filter(named).cloned().collect();
-                    delete_cookies(&tools_, &browser_, doomed, id);
+                    delete_cookies(&tools_, &browser_, doomed, answer);
                 }
             }
         },
@@ -297,14 +550,14 @@ fn cookie_value(cookie: &Value) -> Value {
     })
 }
 
-fn delete_cookies(tools: &Tools, browser: &Browser, doomed: Vec<Value>, id: String) {
+fn delete_cookies(tools: &Tools, browser: &Browser, doomed: Vec<Value>, answer: Answer) {
     if doomed.is_empty() {
-        return reply(id, Ok("null".into()));
+        return answer(Ok("null".into()));
     }
     let left = Rc::new(Cell::new(doomed.len()));
-    let id = Rc::new(Cell::new(Some(id)));
+    let answer = Rc::new(Cell::new(Some(answer)));
     for cookie in doomed {
-        let (left, id) = (left.clone(), id.clone());
+        let (left, answer) = (left.clone(), answer.clone());
         let delete = json!({
             "name": cookie["name"],
             "domain": cookie["domain"],
@@ -314,13 +567,13 @@ fn delete_cookies(tools: &Tools, browser: &Browser, doomed: Vec<Value>, id: Stri
             left.set(left.get() - 1);
             match deleted {
                 Err(why) => {
-                    if let Some(id) = id.take() {
-                        reply(id, Err(why));
+                    if let Some(answer) = answer.take() {
+                        answer(Err(why));
                     }
                 }
                 Ok(_) if left.get() == 0 => {
-                    if let Some(id) = id.take() {
-                        reply(id, Ok("null".into()));
+                    if let Some(answer) = answer.take() {
+                        answer(Ok("null".into()));
                     }
                 }
                 Ok(_) => {}
@@ -334,16 +587,16 @@ fn add_cookie(
     browser: &Browser,
     url: &str,
     params: &Map<String, Value>,
-    id: String,
+    answer: Answer,
 ) {
     let source = (params.get("cookie").and_then(Value::as_object)).unwrap_or(params);
     let text = |key: &str| source.get(key).and_then(Value::as_str);
     let Some(name) = text("name").filter(|name| !name.is_empty()) else {
-        return reply(id, Err("name must be a non-empty string".into()));
+        return answer(Err("name must be a non-empty string".into()));
     };
     let (host, _, _) = url_parts(url);
     if host.is_empty() {
-        return reply(id, Err("current browser URL has no host".into()));
+        return answer(Err("current browser URL has no host".into()));
     }
     let mut cookie = json!({
         "name": name,
@@ -354,10 +607,9 @@ fn add_cookie(
     });
     match text("domain") {
         Some(domain) if !domain_matches(&host, domain) => {
-            return reply(
-                id,
-                Err("cookie domain does not match the current browser host".into()),
-            );
+            return answer(Err(
+                "cookie domain does not match the current browser host".into()
+            ));
         }
         Some(domain) => cookie["domain"] = Value::from(domain),
         None => cookie["url"] = Value::from(url),
@@ -369,12 +621,9 @@ fn add_cookie(
         cookie["expires"] = Value::from(expiry);
     }
     tools.call(browser, "Network.setCookie", cookie, move |set| {
-        reply(
-            id,
-            set.and_then(|set| match set["success"].as_bool() {
-                Some(false) => Err("set browser cookie: the cookie is not valid".into()),
-                _ => Ok("null".into()),
-            }),
-        );
+        answer(set.and_then(|set| match set["success"].as_bool() {
+            Some(false) => Err("set browser cookie: the cookie is not valid".into()),
+            _ => Ok("null".into()),
+        }));
     });
 }

@@ -517,6 +517,102 @@ async function performActions(params: JsonObject): Promise<null> {
   return null;
 }
 
+type ViewportRect = { x: number; y: number; width: number; height: number };
+
+function visibleInViewport(rect: { left: number; top: number; right: number; bottom: number }): ViewportRect | null {
+  let left = Math.max(0, rect.left);
+  let top = Math.max(0, rect.top);
+  let right = Math.min(frameWindow.innerWidth, rect.right);
+  let bottom = Math.min(frameWindow.innerHeight, rect.bottom);
+  let current = frameWindow;
+  while (current !== window) {
+    const frame = current.frameElement;
+    if (!isElement(frame)) return error("selected frame is detached");
+    const frameRect = frame.getBoundingClientRect();
+    left += frameRect.left;
+    right += frameRect.left;
+    top += frameRect.top;
+    bottom += frameRect.top;
+    left = Math.max(left, frameRect.left);
+    top = Math.max(top, frameRect.top);
+    right = Math.min(right, frameRect.right);
+    bottom = Math.min(bottom, frameRect.bottom);
+    current = current.parent;
+  }
+  left = Math.max(0, left);
+  top = Math.max(0, top);
+  right = Math.min(window.innerWidth, right);
+  bottom = Math.min(window.innerHeight, bottom);
+  if (right <= left || bottom <= top) return null;
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+function viewportRect(element: Element): ViewportRect {
+  element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  return visibleInViewport(element.getBoundingClientRect()) ?? error("element is outside the browser viewport");
+}
+
+function frameCentre(): JsonObject {
+  frameWindow.frameElement?.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  const view = visibleInViewport({ left: 0, top: 0, right: frameWindow.innerWidth, bottom: frameWindow.innerHeight })
+    ?? error("the selected frame is outside the browser viewport");
+  return { x: view.x + view.width / 2, y: view.y + view.height / 2 };
+}
+
+function placeCaret(element: Element, caret: "all" | "end"): void {
+  if (!isEditable(element)) error("element is not editable");
+  element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  (element as HTMLElement).focus();
+  if (hasTag(element, "select")) return;
+  if (hasTag(element, "input") || hasTag(element, "textarea")) {
+    const control = element as HTMLInputElement | HTMLTextAreaElement;
+    const length = control.value.length;
+    if (caret === "all") control.select();
+    else if (control.selectionStart !== null) control.setSelectionRange(length, length);
+    return;
+  }
+  const range = element.ownerDocument.createRange();
+  range.selectNodeContents(element);
+  if (caret === "end") range.collapse(false);
+  const selection = element.ownerDocument.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
+function coverAt(element: Element, x: number, y: number): Element | null {
+  const hit = document.elementFromPoint(x, y);
+  if (!hit || hit === element || element.contains(hit)) return null;
+  for (let node: Element | null = element; node;) {
+    const root = node.getRootNode();
+    const host: Element | null = "host" in root
+      ? (root as ShadowRoot).host
+      : (root as Document).defaultView?.frameElement ?? null;
+    if (host === hit) return null;
+    node = host;
+  }
+  return hit;
+}
+
+function inputTarget(params: JsonObject): JsonObject {
+  const selector = typeof params.selector === "string" ? params.selector : null;
+  const element = selector === null
+    ? requireElement(params)
+    : currentDocument().querySelector(selector) ?? error(`no such element: css=${selector}`);
+  if (params.caret === "all" || params.caret === "end") {
+    placeCaret(element, params.caret);
+    return { element: elementReference(element) };
+  }
+  const rect = viewportRect(element);
+  const x = rect.x + rect.width / 2;
+  const y = rect.y + rect.height / 2;
+  const cover = params.click === true ? coverAt(element, x, y) : null;
+  if (cover) {
+    const id = cover.id ? `#${cover.id}` : "";
+    error(`element click intercepted: <${cover.tagName.toLowerCase()}${id}> is on top of the element's centre and would get the click`);
+  }
+  return { element: elementReference(element), x, y };
+}
+
 function execute(action: string, params: JsonObject): unknown | Promise<unknown> {
   switch (action) {
     case "snapshot": return snapshot();
@@ -560,36 +656,9 @@ function execute(action: string, params: JsonObject): unknown | Promise<unknown>
       const rect = requireElement(params).getBoundingClientRect();
       return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
     }
-    case "get_element_screenshot_rect": {
-      const element = requireElement(params);
-      element.scrollIntoView({ block: "center", inline: "center" });
-      const rect = element.getBoundingClientRect();
-      let left = Math.max(0, rect.left);
-      let top = Math.max(0, rect.top);
-      let right = Math.min(frameWindow.innerWidth, rect.right);
-      let bottom = Math.min(frameWindow.innerHeight, rect.bottom);
-      let current = frameWindow;
-      while (current !== window) {
-        const frame = current.frameElement;
-        if (!isElement(frame)) return error("selected frame is detached");
-        const frameRect = frame.getBoundingClientRect();
-        left += frameRect.left;
-        right += frameRect.left;
-        top += frameRect.top;
-        bottom += frameRect.top;
-        left = Math.max(left, frameRect.left);
-        top = Math.max(top, frameRect.top);
-        right = Math.min(right, frameRect.right);
-        bottom = Math.min(bottom, frameRect.bottom);
-        current = current.parent;
-      }
-      left = Math.max(0, left);
-      top = Math.max(0, top);
-      right = Math.min(window.innerWidth, right);
-      bottom = Math.min(window.innerHeight, bottom);
-      if (right <= left || bottom <= top) return error("element is outside the browser viewport");
-      return { x: left, y: top, width: right - left, height: bottom - top };
-    }
+    case "get_element_screenshot_rect": return viewportRect(requireElement(params));
+    case "input_target": return inputTarget(params);
+    case "frame_centre": return frameCentre();
     case "is_element_displayed": return visible(requireElement(params));
     case "is_element_enabled": return !(requireElement(params) as HTMLInputElement).disabled;
     case "is_element_selected": {

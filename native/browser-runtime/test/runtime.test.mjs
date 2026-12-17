@@ -224,4 +224,38 @@ describe("browser runtime", () => {
     assert.equal(input.value, "seed");
   });
 
+  it("readies the target of real input: the field to type over or after, or the point to click", async () => {
+    document.body.innerHTML = `<input value="seed" /><textarea>one</textarea><button>Go</button>`;
+    const [input, textarea, button] = document.body.children;
+    const ref = async (selector) => (await runtime().execute("find_element", { using: "css", value: selector }))[ELEMENT_KEY];
+    const cases = [
+      { params: { selector: "input", caret: "all" }, element: input, selected: [0, 4] },
+      { params: { element: await ref("textarea"), caret: "end" }, element: textarea, selected: [3, 3] },
+    ];
+    for (const { params, element, selected } of cases) {
+      const found = await runtime().execute("input_target", params);
+      assert.equal(document.activeElement, element, JSON.stringify(params));
+      assert.deepEqual([element.selectionStart, element.selectionEnd], selected, JSON.stringify(params));
+      assert.match(found.element[ELEMENT_KEY], /^attn-element-/);
+    }
+
+    replace(button, "getBoundingClientRect", () => ({ left: 10, top: 20, right: 30, bottom: 60 }));
+    const hits = replace(document, "elementFromPoint", () => button);
+    const point = await runtime().execute("input_target", { selector: "button", click: true });
+    assert.deepEqual([point.x, point.y], [20, 40]);
+    assert.deepEqual(hits, [[20, 40]]);
+    assert.notEqual(document.activeElement, button);
+
+    const banner = document.createElement("div");
+    banner.id = "cookie-banner";
+    document.body.append(banner);
+    replace(document, "elementFromPoint", () => banner);
+    await assert.rejects(async () => runtime().execute("input_target", { selector: "button", click: true }), /<div#cookie-banner> is on top/);
+    const origin = await runtime().execute("input_target", { selector: "button" });
+    assert.deepEqual([origin.x, origin.y], [20, 40]);
+
+    await assert.rejects(async () => runtime().execute("input_target", { selector: "button", caret: "all" }), /element is not editable/);
+    await assert.rejects(async () => runtime().execute("input_target", { selector: "#missing" }), /no such element: css=#missing/);
+  });
+
 });
