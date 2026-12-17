@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: click refuses legitimate targets that worked before (bug 7a21fc0)",
+  "at": "2026-12-17T16:12:35.934Z",
+  "detail": "Found by review-main pass 101 (reviewer s-hpthmk), confirmed by a fresh verifier, replayed in headless Chromium with the checkout's runtime.js and the steps input.rs generates. Only on the Chromium engine (browser_chromium_enabled, off by default). Paths under native/.\n\nWhere: browser-runtime/src/runtime.ts:550-600 (viewportRect, coverAt).\nCases: a wrapped inline link, whose bounding box centre falls outside both line fragments, is refused as intercepted by its own <p>; a link whose only content is floated or absolutely positioned (card links), or display:contents, has a zero-size box and is refused as \"outside the browser viewport\"; a shadow-root button with a slotted element label is refused as intercepted by its own label.\nFix needs: click the first non-empty client rect (fall back to descendants' rects), and test for a cover along the composed tree, including assignedSlot.\n"
+}
