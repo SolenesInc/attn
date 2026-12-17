@@ -190,6 +190,54 @@ pub(crate) fn open_beside(
     );
 }
 
+pub(crate) fn hand_to_window(state: &mut State, desktop: &str, leaf: &str) {
+    let key = TileKey {
+        desktop: desktop.to_owned(),
+        tile: leaf.to_owned(),
+    };
+    let Some(shown) = state.window.artifacts.tiles.get_mut(&key) else {
+        return;
+    };
+    let handed = Shown {
+        id: shown.id.clone(),
+        state: shown.state.clone(),
+        pinned: shown.pinned,
+        at_latest: shown.at_latest,
+        comments: shown.comments.take_settled().unwrap_or_default(),
+    };
+    state.window.desk.windows.to_window(
+        desktop,
+        leaf,
+        Box::new(move |state: &mut State, _: &mut Tx| {
+            state.window.artifacts.revision += 1;
+            state.window.artifacts.tiles.insert(key, handed);
+        }),
+    );
+}
+
+pub(crate) fn hand_to_main(state: &mut State) {
+    let Some((desktop, tile)) = crate::desktop::tile_window_leaf(state) else {
+        return;
+    };
+    let key = TileKey { desktop, tile };
+    let Some(shown) = state.window.artifacts.tiles.get_mut(&key) else {
+        return;
+    };
+    let Some(comments) = shown.comments.take_settled() else {
+        return;
+    };
+    let id = shown.id.clone();
+    crate::desktop::to_main(
+        state,
+        Box::new(move |state: &mut State, _: &mut Tx| {
+            let holder = super::Holder::Tile(key);
+            if let Some(shown) = super::held_mut(state, &holder, &id) {
+                shown.comments = comments;
+            }
+        }),
+    );
+}
+
 pub(super) fn pinned_out(state: &State, key: &TileKey, version: u32) {
     if state.window.tile.is_none() {
         return;

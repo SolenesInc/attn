@@ -29,6 +29,14 @@ struct Comment {
 }
 
 impl Comments {
+    fn untouched(&self) -> bool {
+        !self.on && self.gathered.is_empty() && self.refused.is_none() && self.sent.is_none()
+    }
+
+    pub(super) fn take_settled(&mut self) -> Option<Comments> {
+        (!self.sending && !self.untouched()).then(|| std::mem::take(self))
+    }
+
     fn layer(&self) -> PickLayer {
         match (self.on, self.sending, &self.picked) {
             (false, _, _) => PickLayer::Off,
@@ -294,11 +302,7 @@ fn quote(pick: &Pick) -> String {
 
 pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
     let comments = comments(state, page)?;
-    if !comments.on
-        && comments.gathered.is_empty()
-        && comments.refused.is_none()
-        && comments.sent.is_none()
-    {
+    if comments.untouched() {
         return None;
     }
     let small = |said: String, key: String| {

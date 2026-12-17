@@ -307,6 +307,7 @@ pub(crate) fn follow(state: &mut State) {
         if gone {
             hidden_keys.push(pooled.key.clone());
             pooled.window.update(changes(Box::new(|state, tx| {
+                crate::artifact::tile::hand_to_main(state);
                 if let Some(tile) = &mut state.window.tile {
                     tile.leaf.clear();
                 }
@@ -316,6 +317,7 @@ pub(crate) fn follow(state: &mut State) {
             pooled.closed = false;
         }
     }
+    let mut newly_held = Vec::new();
     for want in wanted {
         let held = pool.windows.iter_mut().find(|p| {
             p.held
@@ -330,6 +332,7 @@ pub(crate) fn follow(state: &mut State) {
             continue;
         }
         let (desktop, leaf) = (want.desktop.clone(), want.leaf.clone());
+        newly_held.push((desktop.clone(), leaf.clone()));
         match pool.windows.iter_mut().find(|p| p.held.is_none()) {
             Some(pooled) => {
                 pooled.window.update(changes(Box::new(move |state, tx| {
@@ -375,6 +378,9 @@ pub(crate) fn follow(state: &mut State) {
     }
     for key in hidden_keys {
         state.audio.remove_tile_focus(&key);
+    }
+    for (desktop, leaf) in newly_held {
+        crate::artifact::tile::hand_to_window(state, &desktop, &leaf);
     }
 }
 

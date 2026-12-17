@@ -309,9 +309,7 @@ fn an_artifact_tile_and_a_panel_tab_of_one_artifact_each_offer_its_new_version_f
 
 #[test]
 fn a_popped_out_artifact_tile_shows_its_version_and_comments_from_its_window() {
-    let mut popped = artifact_tile(LINK);
-    popped["window"] = json!({"x": 10.0, "y": 20.0, "width": 700.0, "height": 500.0});
-    let daemon = serving(row(vec![pane("a"), popped]));
+    let daemon = serving(row(vec![pane("a"), popped_artifact_tile()]));
     daemon.artifact_receiver(ID, ArtifactReceiver::To(RECEIVER));
     let (mut world, engine) = start_on(daemon);
     let windows = world.tile_windows();
@@ -325,12 +323,12 @@ fn a_popped_out_artifact_tile_shows_its_version_and_comments_from_its_window() {
             .find(Target::key(key("load")))
             .is_some()
     });
-    let tile_said = |world: &World, name: &str| {
-        (world.tile_screen(&window).find(Target::key(key(name)))).and_then(|n| n.name)
-    };
-    assert_eq!(tile_said(&world, "said").as_deref(), Some("Version 1"));
     assert_eq!(
-        tile_said(&world, "receiver").as_deref(),
+        said_in(&world, &window, "said").as_deref(),
+        Some("Version 1")
+    );
+    assert_eq!(
+        said_in(&world, &window, "receiver").as_deref(),
         Some("Comments go to Lay out the launcher")
     );
 
@@ -374,6 +372,88 @@ fn a_popped_out_artifact_tile_shows_its_version_and_comments_from_its_window() {
     });
     rest(&mut world);
     assert!(world.tile_windows_are_at_rest());
+}
+
+fn popped_artifact_tile() -> Value {
+    let mut popped = artifact_tile(LINK);
+    popped["window"] = json!({"x": 10.0, "y": 20.0, "width": 700.0, "height": 500.0});
+    popped
+}
+
+fn docked_and_loaded() -> (World, Engine) {
+    let daemon = serving(row(vec![pane("a"), artifact_tile(LINK)]));
+    daemon.artifact_receiver(ID, ArtifactReceiver::To(RECEIVER));
+    let (mut world, engine) = start_on(daemon);
+    served(&mut world, page_id(), "#b", 1);
+    world.settle_until("the tile hears the receiver", |w| {
+        shows(w, &key("receiver"))
+    });
+    (world, engine)
+}
+
+fn pop_out_the_tile(world: &mut World) -> String {
+    lay_out(world, row(vec![pane("a"), popped_artifact_tile()]), 2);
+    world.tile_windows()[0].key.clone()
+}
+
+fn said_in(world: &World, window: &str, name: &str) -> Option<String> {
+    (world.tile_screen(window).find(Target::key(key(name)))).and_then(|n| n.name)
+}
+
+#[test]
+fn a_loaded_artifact_tile_keeps_its_version_and_unsent_comments_as_it_pops_out_and_comes_back() {
+    let (mut world, engine) = docked_and_loaded();
+    let pick = |world: &mut World| {
+        page_says(
+            world,
+            Heard::Picked {
+                page: page_id(),
+                pick: chip(),
+            },
+        );
+        world.settle();
+    };
+    world.gesture(|app| app.click(Target::key(key("comment"))));
+    world.settle();
+    pick(&mut world);
+    world.gesture(|app| app.type_text("written docked"));
+    world.gesture(|app| app.press("Enter"));
+    world.settle();
+
+    world.daemon.publish_artifact(ID, 2);
+    world.settle_until("the tile offers version 2", |w| shows(w, &key("load")));
+
+    let window = pop_out_the_tile(&mut world);
+    world.settle_until("the window holds the comment and offers version 2", |w| {
+        said_in(w, &window, "comment.0.said").is_some_and(|said| said.ends_with("written docked"))
+            && said_in(w, &window, "load").is_some()
+    });
+    assert_eq!(
+        said_in(&world, &window, "said").as_deref(),
+        Some("Version 1")
+    );
+    assert_eq!(
+        loads(&engine, &page_id()),
+        [Asked::Open(page("#b"))],
+        "without loading again"
+    );
+    pick(&mut world);
+    world.tile_gesture(&window, |app| app.type_text("written popped out"));
+    world.tile_gesture(&window, |app| app.press("Enter"));
+    world.settle();
+
+    lay_out(&mut world, row(vec![pane("a"), artifact_tile(LINK)]), 3);
+    world.settle_until("the desktop holds both comments", |w| {
+        said(w, &key("comment.1.said")).is_some_and(|said| said.ends_with("written popped out"))
+    });
+    world.gesture(|app| app.click(Target::key(key("comment.send"))));
+    world.settle();
+    let sent = world.daemon.sent_of("artifact_comment");
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    let words: Vec<&Value> = (sent[0]["comments"].as_array().unwrap().iter())
+        .map(|comment| &comment["words"])
+        .collect();
+    assert_eq!(words, ["written docked", "written popped out"]);
 }
 
 #[test]
