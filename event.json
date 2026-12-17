@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Opening or navigating a Chromium page takes the keyboard from whatever the person is typing in (bug a63037b)",
+  "at": "2026-12-17T14:44:28.727Z",
+  "detail": "Found by review-main pass 100 by source reading (labelled inferred: the CEF code is macOS-only, the reviewer ran nothing of it); a fresh subagent tried to refute it and confirmed it. Only with browser_chromium_enabled on. Paths are under native/crates/attn-app/src/browser/. The reviewer's seed with the full evidence is s-99n360.\n\nTrigger: an agent's open or navigate (also creating any page) while the person types in a terminal.\nEffect: TabFocus has no on_set_focus, so CEF's FOCUS_SOURCE_NAVIGATION request is allowed and the page view becomes first responder. on_got_focus then blurs attn's focus and activates the browser tile, so typing goes into the web page. WebKit refuses this (mac.rs:1333).\nFix needs: on_set_focus returns 1 for NAVIGATION. Then show()/created() must hand keys to a newly created shown tab when the page already held them; a switch to a not-yet-loaded tab currently relies on the navigation focus. Not verified: whether hidden (background) views can also take first responder.\n"
+}
