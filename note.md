@@ -1,0 +1,1 @@
+Repairs main's red Daemon suite after 8c339324d: `TestRevivingARecoverableSessionRefusesAnUnfinishedCheckout` now deletes with `close_sessions`, as the app does, because a recoverable session in a worktree now keeps it as `in_use`. Test-only; product behavior unchanged.
