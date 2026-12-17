@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: type and clear on a field that cannot take focus act on another field and report success (bug 253ae0b)",
+  "at": "2026-12-17T16:12:19.030Z",
+  "detail": "Found by review-main pass 101 (reviewer s-hpthmk), confirmed by a fresh verifier, replayed in headless Chromium with the checkout's runtime.js and the steps input.rs generates. Only on the Chromium engine (browser_chromium_enabled, off by default). Paths under native/.\n\nWhere: browser-runtime/src/runtime.ts:562-580 (placeCaret), crates/attn-app/src/browser/cef/agent.rs:362-411.\nTrigger: attn browser type --selector <css> --text ... (also --element, send_keys_to_element, clear_element) whose target is display:none, visibility:hidden, disabled or inert, e.g. a hidden duplicate form of a responsive page or a sign-in step not shown yet.\nEffect: focus() silently fails and the keys go to whatever holds focus. After typing the email, type [name=pw] with a hidden first match left the visible email field reading \"a@b.cos3cret\". clear deletes a character from the other field. A readonly target reports success with nothing typed. Text meant for one field, a password included, lands in another and the agent is told it worked. The old path set only the named element.\nFix needs: after placing the caret, refuse unless the target (or its editing host) is its root's activeElement, and refuse readOnly; send no key otherwise.\n"
+}
