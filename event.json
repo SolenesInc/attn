@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "review-main P1: A followed view's referenced file that becomes a symlink after the watch is armed never has its target watched",
+  "at": "2026-12-17T00:21:30.960Z",
+  "detail": "Commit 45e4e5d81 (no seed), reported by review-main pass 92 reviewer s-ej8mdf (D1), checked by a fresh subagent; a regression from its parent 10901687f (scratch wire test attached to s-ej8mdf).\n\ninternal/notebook/watch_folder.go:66-68: a referenced file that becomes a symlink after the watch is armed never has its target watched.\nTrigger: follow a view before its data exists (or while rows.json is a regular file), then ln -s runs/1/rows.json rows.json; the run keeps writing the target after the reload. The view reloads once, the file list is unchanged, setFiles returns early, arm never runs.\nWhy it matters: the view shows partial or old content with no notice (the target is inside the folder). Linux as tested; macOS opens through the symlink by code reading.\nFix needs: re-arm on reload even when the file list is unchanged (drop the early return; arm already reuses open watches), with a wire test."
+}
