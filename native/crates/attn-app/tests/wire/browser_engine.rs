@@ -1,5 +1,6 @@
-//! Browser tiles' pages run on Chromium when the person turned it on and its engine is on disk
-//! as the app starts. The Asks panel's page and artifact tiles stay on WebKit.
+//! Browser tiles' pages run on Chromium when the person turned it on as the app started and the
+//! app's bundle carries its engine; Chromium starts with the first browser tile's page. The Asks
+//! panel's page and artifact tiles stay on WebKit.
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -196,7 +197,7 @@ fn assert_all_on_webkit(engines: &Engines) {
 }
 
 #[test]
-fn with_chromium_on_and_its_engine_on_disk_a_browser_tiles_page_runs_on_chromium_and_the_asks_page_and_artifact_tiles_on_webkit()
+fn with_chromium_on_and_its_engine_in_the_bundle_a_browser_tiles_page_runs_on_chromium_and_the_asks_page_and_artifact_tiles_on_webkit()
  {
     let (_world, engines) = start(&[ON], true);
     assert_eq!(engines.started.get(), 1, "Chromium starts once");
@@ -217,7 +218,7 @@ fn with_chromium_on_and_its_engine_on_disk_a_browser_tiles_page_runs_on_chromium
 }
 
 #[test]
-fn with_chromium_off_every_page_runs_on_webkit_and_the_engine_on_disk_never_starts() {
+fn with_chromium_off_every_page_runs_on_webkit_and_the_bundled_engine_never_starts() {
     let (_world, engines) = start(&[], true);
     assert_all_on_webkit(&engines);
 }

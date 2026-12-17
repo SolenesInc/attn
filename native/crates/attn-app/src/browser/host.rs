@@ -389,7 +389,7 @@ fn take_down(guard: &std::path::Path) {
 }
 
 /// Picks the engine of browser tiles' pages for the rest of the app's run: Chromium when the
-/// person turned it on and its engine is on disk.
+/// person turned it on and the app's bundle carries its engine.
 pub(super) fn choose_tile_engine(chromium_on: bool) -> Option<TileEngine> {
     HOST.with_borrow_mut(|slot| slot.as_mut().map(|hosts| hosts.choose(chromium_on)))
 }
