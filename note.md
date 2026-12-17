@@ -1,0 +1,1 @@
+`scripts/macvm` now refuses to run with a Tart older than 2.43.0 and says to upgrade it. An older Tart (2.41.1 on Victors-Air) silently built the shared VM base with a 3840x768 screen, so every `scripts/vm up` failed later with "no 1920x1200 mode at 2x".
