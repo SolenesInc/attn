@@ -4,9 +4,8 @@ use attn_ui::blocks::{Block, Notice, Section, SettingRow};
 
 use super::brout;
 use super::controls::{feature_note, feature_switch};
+use crate::browser::TileEngine;
 use crate::{State, setting};
-
-pub(crate) const CHROMIUM_ENGINE: &str = "browser_chromium_engine";
 
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     let experimental: Vec<&Feature> = FEATURES
@@ -58,31 +57,38 @@ fn flag(state: &State, feature: &Feature, t: &Tokens) -> Block {
 }
 
 fn chromium_engine(state: &State, t: &Tokens) -> Vec<Block> {
-    if !setting::on(&state.facts.settings, "browser_chromium_enabled") {
-        return Vec::new();
-    }
-    let settings = crate::machine::settings(&state.facts);
-    let engine = settings
-        .get(CHROMIUM_ENGINE)
-        .map(String::as_str)
-        .unwrap_or_default();
     let key = "settings.chromium.engine";
-    let notice = match engine {
-        "downloading" => Notice::info(key, "Downloading the Chromium engine…"),
-        "ready" => Notice::info(
+    let tiles = state.browser.tile_engine();
+    if !setting::on(&state.facts.settings, crate::browser::CHROMIUM) {
+        return match tiles {
+            Some(TileEngine::Chromium) => vec![
+                Notice::info(
+                    key,
+                    "Browser tiles go back to WebKit when attn next starts.",
+                )
+                .build(t),
+            ],
+            _ => Vec::new(),
+        };
+    }
+    let notice = match tiles {
+        Some(TileEngine::Chromium) => Notice::info(key, "Browser tiles run on Chromium."),
+        Some(TileEngine::Stopped) => Notice::error(
             key,
-            "The Chromium engine is downloaded. Pages do not run on it yet.",
+            "Chromium failed when attn last started, so browser tiles run on WebKit. Turn Chromium off and on, then restart attn, to try again.",
         ),
-        "unavailable" => Notice::info(key, "attn has no Chromium engine for this machine."),
-        _ => match engine.strip_prefix("failed: ") {
-            Some(why) => Notice::error(
-                key,
-                format!(
-                    "The Chromium engine did not download: {why}. Turn Chromium off and on to try again."
-                ),
-            ),
-            None => return Vec::new(),
-        },
+        Some(TileEngine::Failed(why)) => Notice::error(
+            key,
+            format!("Chromium did not start: {why}. Browser tiles run on WebKit."),
+        ),
+        Some(TileEngine::NoEngine) => Notice::info(
+            key,
+            "This build of attn has no Chromium engine, so browser tiles run on WebKit.",
+        ),
+        Some(TileEngine::WebKit) => {
+            Notice::info(key, "Browser tiles run on Chromium when attn next starts.")
+        }
+        None => return Vec::new(),
     };
     vec![notice.build(t)]
 }

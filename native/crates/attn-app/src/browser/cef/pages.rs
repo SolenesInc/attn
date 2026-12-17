@@ -1,0 +1,862 @@
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::{Rc, Weak};
+
+use cef::rc::Rc as _;
+use cef::{
+    Browser, CefString, Client, CompletionCallback, ImplBrowser, ImplBrowserHost,
+    ImplCompletionCallback, ImplCookieManager, ImplFrame, ImplRequestContext, RequestContext,
+    RequestContextSettings, RuntimeStyle, WindowInfo, WindowOpenDisposition,
+    WrapCompletionCallback, wrap_completion_callback,
+};
+use objc2::MainThreadMarker;
+use objc2::rc::Retained;
+use objc2_app_kit::{NSEvent, NSView};
+use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSRunLoop, NSSize};
+
+use super::super::host::{forget, set_shown_tab};
+use super::super::mac::{PageClip, key_event, next_zoom, reply, same, tell, tile_window};
+use super::super::{
+    BrowserHost, Control, Heard, LinkOpens, PageEdit, PageId, Placement, Tab, claims_key,
+    forget_tab, is_tracked_url, is_web_url, page_edit,
+};
+use super::{agent, client, run};
+use crate::keymap::Zoom;
+
+/// The longest a quit waits for Chromium to write the profiles' cookies, as WebKit's save waits.
+const LONGEST_QUIT_FLUSH_SECONDS: f64 = 1.0;
+/// Chromium ignores a page's hides until it has once been visible, so an off-screen page's clip
+/// stays unhidden at no size, and only its pages' views hide.
+const NO_RECT: NSRect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
+/// Chrome's zoom levels: each step of 1 scales the page by 1.2.
+const ZOOM_BASE: f64 = 1.2;
+
+pub(super) struct ChromiumHost {
+    mtm: MainThreadMarker,
+    content: Retained<NSView>,
+    contexts: Rc<Contexts>,
+    pages: HashMap<PageId, Shared>,
+}
+
+type Shared = Rc<RefCell<Page>>;
+
+struct Contexts {
+    root: PathBuf,
+    made: RefCell<HashMap<String, RequestContext>>,
+}
+
+wrap_completion_callback! {
+    struct Flushed {
+        left: Rc<Cell<usize>>,
+    }
+
+    impl CompletionCallback {
+        fn on_complete(&self) {
+            self.left.set(self.left.get().saturating_sub(1));
+        }
+    }
+}
+
+impl Contexts {
+    fn flush_cookies(&self) {
+        let left = Rc::new(Cell::new(0));
+        for context in self.made.borrow().values() {
+            let Some(cookies) = context.cookie_manager(None) else {
+                continue;
+            };
+            left.set(left.get() + 1);
+            if cookies.flush_store(Some(&mut Flushed::new(left.clone()))) != 1 {
+                left.set(left.get() - 1);
+            }
+        }
+        let run_loop = NSRunLoop::currentRunLoop();
+        let deadline = NSDate::dateWithTimeIntervalSinceNow(LONGEST_QUIT_FLUSH_SECONDS);
+        while left.get() > 0 && deadline.timeIntervalSinceNow() > 0.0 {
+            unsafe { run_loop.runMode_beforeDate(NSDefaultRunLoopMode, &deadline) };
+        }
+        if left.get() > 0 {
+            eprintln!(
+                "attn-app: Chromium did not write cookies within {LONGEST_QUIT_FLUSH_SECONDS} s of the quit"
+            );
+        }
+    }
+
+    fn of(&self, profile: &str) -> Option<RequestContext> {
+        if let Some(made) = self.made.borrow().get(profile) {
+            return Some(made.clone());
+        }
+        let named = !profile.is_empty()
+            && !profile.starts_with('.')
+            && profile
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+        if !named {
+            eprintln!("attn-app: no Chromium profile folder for profile {profile:?}");
+            return None;
+        }
+        let settings = RequestContextSettings {
+            cache_path: CefString::from(self.root.join(profile).to_string_lossy().as_ref()),
+            persist_session_cookies: 1,
+            ..Default::default()
+        };
+        let made = cef::request_context_create_context(Some(&settings), None)?;
+        self.made
+            .borrow_mut()
+            .insert(profile.to_owned(), made.clone());
+        Some(made)
+    }
+}
+
+pub(super) struct Page {
+    id: PageId,
+    clip: Retained<PageClip>,
+    profile: String,
+    contexts: Rc<Contexts>,
+    tabs: Vec<TabPage>,
+    shown: usize,
+    next_id: u64,
+    on_screen: bool,
+    frame: NSRect,
+}
+
+struct TabPage {
+    id: String,
+    acting_id: u64,
+    url: String,
+    title: String,
+    asked: bool,
+    opener: Option<u64>,
+    made: Option<Made>,
+}
+
+struct Made {
+    browser: Browser,
+    view: Retained<NSView>,
+    tools: agent::Tools,
+}
+
+impl Made {
+    fn hide(&self, hidden: bool) {
+        self.view.setHidden(hidden);
+    }
+
+    fn focus(&self) {
+        if let Some(host) = self.browser.host() {
+            host.set_focus(1);
+        }
+    }
+
+    fn close(&self) {
+        if let Some(host) = self.browser.host() {
+            host.close_browser(1);
+        }
+        self.view.removeFromSuperview();
+    }
+}
+
+fn view_of(browser: &Browser) -> Option<Retained<NSView>> {
+    let view = browser.host()?.window_handle();
+    // SAFETY: on macOS a browser's window handle is its NSView, which CEF keeps alive while the
+    // browser lives.
+    unsafe { Retained::retain(view.cast::<NSView>()) }
+}
+
+fn window_info(clip: &PageClip) -> WindowInfo {
+    WindowInfo {
+        parent_view: std::ptr::from_ref(clip).cast_mut().cast(),
+        runtime_style: RuntimeStyle::ALLOY,
+        ..Default::default()
+    }
+}
+
+impl Page {
+    fn shown_made(&self) -> Option<&Made> {
+        self.tabs.get(self.shown)?.made.as_ref()
+    }
+
+    fn index_of(&self, acting_id: u64) -> Option<usize> {
+        self.tabs.iter().position(|tab| tab.acting_id == acting_id)
+    }
+
+    fn told(&self) -> Heard {
+        Heard::Tabs {
+            page: self.id.clone(),
+            tabs: (self.tabs.iter())
+                .map(|tab| Tab {
+                    id: tab.id.clone(),
+                    title: tab.title.clone(),
+                    url: tab.url.clone(),
+                })
+                .collect(),
+            shown: self.shown,
+        }
+    }
+
+    fn tell_location(&self) {
+        if let Some(tab) = self.tabs.get(self.shown)
+            && is_tracked_url(&tab.url)
+        {
+            tell(Heard::Located {
+                page: self.id.clone(),
+                url: tab.url.clone(),
+            });
+        }
+    }
+
+    fn holds_keys(&self) -> bool {
+        let Some(window) = self.clip.window() else {
+            return false;
+        };
+        window.firstResponder().is_some_and(|responder| {
+            responder
+                .downcast_ref::<NSView>()
+                .is_some_and(|view| view.isDescendantOf(&self.clip))
+        })
+    }
+
+    fn give_keys_back(&self) {
+        if !self.holds_keys() {
+            return;
+        }
+        if let Some(window) = self.clip.window() {
+            let content = window.contentView();
+            window.makeFirstResponder(content.as_deref().map(|view| &**view));
+        }
+    }
+
+    fn hide(&mut self) {
+        self.give_keys_back();
+        self.clip.setFrame(NO_RECT);
+        if self.on_screen {
+            self.on_screen = false;
+            if let Some(made) = self.shown_made() {
+                made.hide(true);
+            }
+        }
+    }
+}
+
+fn make(shared: &Shared, index: usize) {
+    let (clip, profile, contexts, acting_id) = {
+        let mut page = shared.borrow_mut();
+        let Some(tab) = page.tabs.get_mut(index) else {
+            return;
+        };
+        if tab.asked {
+            return;
+        }
+        tab.asked = true;
+        let acting_id = tab.acting_id;
+        (
+            page.clip.clone(),
+            page.profile.clone(),
+            page.contexts.clone(),
+            acting_id,
+        )
+    };
+    let page = Rc::downgrade(shared);
+    run::when_ready(move || {
+        let Some(shared) = page.upgrade() else {
+            return;
+        };
+        let url = {
+            let page = shared.borrow();
+            let Some(index) = page.index_of(acting_id) else {
+                return;
+            };
+            page.tabs[index].url.clone()
+        };
+        let Some(mut context) = contexts.of(&profile) else {
+            return;
+        };
+        let mut client = client::new(Owner { page, acting_id });
+        let asked = cef::browser_host_create_browser(
+            Some(&window_info(&clip)),
+            Some(&mut client),
+            Some(&CefString::from(url.as_str())),
+            Some(&cef::BrowserSettings::default()),
+            None,
+            Some(&mut context),
+        );
+        if asked != 1 {
+            eprintln!("attn-app: Chromium made no page for {url}");
+        }
+    });
+}
+
+fn show(shared: &Shared, from: Option<usize>) {
+    let shown = {
+        let page = shared.borrow();
+        let focused = page.holds_keys();
+        if let Some(made) = from.and_then(|from| page.tabs.get(from)?.made.as_ref()) {
+            made.hide(true);
+        }
+        if let Some(made) = page.shown_made() {
+            made.view.setFrame(page.frame);
+            made.hide(!page.on_screen);
+            if focused {
+                made.focus();
+            }
+        }
+        set_shown_tab(
+            &page.id,
+            page.tabs.get(page.shown).map_or(0, |tab| tab.acting_id),
+        );
+        page.tell_location();
+        tell(page.told());
+        page.shown
+    };
+    make(shared, shown);
+}
+
+fn remove_tab(shared: &Shared, index: usize) {
+    let (closed, id, was_shown) = {
+        let mut page = shared.borrow_mut();
+        if page.tabs.len() < 2 || index >= page.tabs.len() {
+            return;
+        }
+        let was = page.shown;
+        let closed = page.tabs.remove(index);
+        let opener = (closed.opener)
+            .and_then(|opener| page.tabs.iter().position(|tab| tab.acting_id == opener));
+        page.shown = match opener {
+            Some(opener) if index == was => opener,
+            _ if index < was => was - 1,
+            _ if index == was => index.min(page.tabs.len() - 1),
+            _ => was,
+        };
+        (closed, page.id.clone(), index == was)
+    };
+    let abandoned = forget_tab(&id, closed.acting_id);
+    if was_shown {
+        shared.borrow().give_keys_back();
+    }
+    if let Some(made) = &closed.made {
+        made.close();
+    }
+    show(shared, None);
+    for request_id in abandoned {
+        tell(Heard::Abandoned {
+            request_id,
+            reason: "the browser tab closed".into(),
+        });
+    }
+}
+
+fn reopen(shared: &Shared, index: usize) {
+    let made = {
+        let mut page = shared.borrow_mut();
+        let Some(tab) = page.tabs.get_mut(index) else {
+            return;
+        };
+        tab.asked = false;
+        tab.made.take()
+    };
+    if let Some(made) = made {
+        made.close();
+    }
+    make(shared, index);
+}
+
+fn is(disposition: &WindowOpenDisposition, kind: WindowOpenDisposition) -> bool {
+    disposition.get_raw() == kind.get_raw()
+}
+
+/// Where a link the page asks to open elsewhere goes, from Chromium's reading of the press: ⌘ or
+/// the middle button opens a background tab and ⇧ with either a foreground one, which for ⇧⌘
+/// goes to the default browser as on WebKit.
+fn opens(disposition: &WindowOpenDisposition) -> LinkOpens {
+    if is(disposition, WindowOpenDisposition::NEW_BACKGROUND_TAB) {
+        return LinkOpens::InNewTab;
+    }
+    if !is(disposition, WindowOpenDisposition::NEW_FOREGROUND_TAB) {
+        return LinkOpens::InPlace;
+    }
+    if super::app::pressed_with_command() {
+        LinkOpens::InDefaultBrowser
+    } else {
+        LinkOpens::InNewTab
+    }
+}
+
+/// Hands attn the keys it claims while a page has the keyboard, and runs the edit keys in the
+/// page.
+pub(super) fn pre_key(browser: &Browser, event: &NSEvent) -> bool {
+    let Some(key) = key_event(event) else {
+        return false;
+    };
+    if let Some(edit) = page_edit(&key) {
+        if let Some(frame) = browser.focused_frame() {
+            match edit {
+                PageEdit::SelectAll => frame.select_all(),
+                PageEdit::Copy => frame.copy(),
+                PageEdit::Cut => frame.cut(),
+                PageEdit::Paste => frame.paste(),
+                PageEdit::Undo => frame.undo(),
+                PageEdit::Redo => frame.redo(),
+            }
+        }
+        return true;
+    }
+    if !claims_key(&key) {
+        return false;
+    }
+    let content = view_of(browser)
+        .and_then(|view| view.window())
+        .and_then(|window| window.contentView());
+    let Some(content) = content else {
+        return false;
+    };
+    content.keyDown(event);
+    true
+}
+
+/// The tab a browser's handlers report about. CEF calls them on the browser process's UI
+/// thread, which is the app's main thread.
+#[derive(Clone)]
+pub(super) struct Owner {
+    page: Weak<RefCell<Page>>,
+    acting_id: u64,
+}
+
+impl Owner {
+    fn with(&self, f: impl FnOnce(&mut Page, usize)) {
+        let Some(shared) = self.page.upgrade() else {
+            return;
+        };
+        let Ok(mut page) = shared.try_borrow_mut() else {
+            return;
+        };
+        if let Some(index) = page.index_of(self.acting_id) {
+            f(&mut page, index);
+        }
+    }
+
+    pub(super) fn moved(&self, url: String) {
+        self.with(|page, index| {
+            if is_tracked_url(&url) {
+                page.tabs[index].url = url;
+            }
+            if index == page.shown {
+                page.tell_location();
+            }
+            tell(page.told());
+        });
+    }
+
+    pub(super) fn titled(&self, title: String) {
+        self.with(|page, index| {
+            page.tabs[index].title = title;
+            if page.tabs.len() > 1 {
+                tell(page.told());
+            }
+        });
+    }
+
+    pub(super) fn focused(&self) {
+        self.with(|page, _| {
+            tell(Heard::Focused {
+                page: page.id.clone(),
+            });
+        });
+    }
+
+    pub(super) fn created(&self, browser: Browser) {
+        let Some(view) = view_of(&browser) else {
+            eprintln!("attn-app: Chromium's page has no view");
+            return;
+        };
+        let made = Made {
+            browser,
+            view,
+            tools: agent::Tools::default(),
+        };
+        let Some(shared) = self.page.upgrade() else {
+            return made.close();
+        };
+        let Ok(mut page) = shared.try_borrow_mut() else {
+            return made.close();
+        };
+        let Some(index) = page.index_of(self.acting_id) else {
+            drop(page);
+            return made.close();
+        };
+        made.view.setFrame(page.frame);
+        made.hide(index != page.shown || !page.on_screen);
+        page.tabs[index].made = Some(made);
+    }
+
+    /// A page closing its own tab, as a sign-in popup does when it is done.
+    pub(super) fn closing(&self, browser: &Browser) {
+        let Some(shared) = self.page.upgrade() else {
+            return;
+        };
+        let (index, last) = {
+            let Ok(page) = shared.try_borrow() else {
+                return;
+            };
+            let Some(index) = page.index_of(self.acting_id) else {
+                return;
+            };
+            let this = (page.tabs[index].made.as_ref())
+                .is_some_and(|made| made.browser.is_same(Some(&mut browser.clone())) == 1);
+            if !this {
+                return;
+            }
+            (index, page.tabs.len() < 2)
+        };
+        if last {
+            reopen(&shared, index);
+        } else {
+            remove_tab(&shared, index);
+        }
+    }
+
+    /// Opens a link the person pressed with keys that send it elsewhere; true when it went.
+    pub(super) fn link(
+        &self,
+        browser: &Browser,
+        url: String,
+        disposition: &WindowOpenDisposition,
+    ) -> bool {
+        match opens(disposition) {
+            LinkOpens::InNewTab => self.open_tab(url),
+            LinkOpens::InDefaultBrowser => open_external(url),
+            LinkOpens::InPlace => {
+                if let Some(frame) = browser.main_frame() {
+                    frame.load_url(Some(&CefString::from(url.as_str())));
+                }
+            }
+        }
+        true
+    }
+
+    /// Where a window the page opens goes: a tab Chromium makes, keeping its opener, when the
+    /// person's press opened it; otherwise as a link.
+    pub(super) fn popup(
+        &self,
+        browser: &Browser,
+        from_page: bool,
+        url: String,
+        disposition: &WindowOpenDisposition,
+        pressed: bool,
+    ) -> Option<(WindowInfo, Client)> {
+        let foreground = is(disposition, WindowOpenDisposition::NEW_FOREGROUND_TAB);
+        match opens(disposition) {
+            LinkOpens::InNewTab if !foreground => self.open_tab(url),
+            LinkOpens::InDefaultBrowser => open_external(url),
+            _ if pressed => return self.popup_tab(url),
+            _ if from_page => {
+                if let Some(frame) = browser.main_frame() {
+                    frame.load_url(Some(&CefString::from(url.as_str())));
+                }
+            }
+            _ => self.with(|page, _| {
+                if let PageId::Tile(tile) = &page.id
+                    && is_web_url(&url)
+                {
+                    tell(Heard::FrameWindow {
+                        tile: tile.clone(),
+                        url,
+                    });
+                }
+            }),
+        }
+        None
+    }
+
+    fn popup_tab(&self, url: String) -> Option<(WindowInfo, Client)> {
+        let shared = self.page.upgrade()?;
+        let (info, acting_id, from) = {
+            let mut page = shared.try_borrow_mut().ok()?;
+            let acting_id = page.next_id;
+            page.next_id += 1;
+            page.tabs.push(TabPage {
+                id: Tab::at(&url).id,
+                acting_id,
+                url,
+                title: String::new(),
+                asked: true,
+                opener: Some(self.acting_id),
+                made: None,
+            });
+            let last = page.tabs.len() - 1;
+            let from = std::mem::replace(&mut page.shown, last);
+            (window_info(&page.clip), acting_id, from)
+        };
+        show(&shared, Some(from));
+        let page = Rc::downgrade(&shared);
+        Some((info, client::new(Owner { page, acting_id })))
+    }
+
+    fn open_tab(&self, url: String) {
+        self.with(|page, _| {
+            if is_web_url(&url) {
+                tell(Heard::OpenTab {
+                    page: page.id.clone(),
+                    url,
+                });
+            }
+        });
+    }
+}
+
+fn open_external(url: String) {
+    if is_web_url(&url) {
+        tell(Heard::OpenExternal { url });
+    }
+}
+
+fn rect(r: [f32; 4]) -> NSRect {
+    NSRect::new(
+        NSPoint::new(f64::from(r[0]), f64::from(r[1])),
+        NSSize::new(f64::from(r[2]), f64::from(r[3])),
+    )
+}
+
+impl ChromiumHost {
+    pub(super) fn new(content: Retained<NSView>, mtm: MainThreadMarker, root: PathBuf) -> Self {
+        ChromiumHost {
+            mtm,
+            content,
+            contexts: Rc::new(Contexts {
+                root,
+                made: RefCell::new(HashMap::new()),
+            }),
+            pages: HashMap::new(),
+        }
+    }
+
+    fn shown_browser(&self, page: &PageId) -> Option<Browser> {
+        let page = self.pages.get(page)?.borrow();
+        Some(page.shown_made()?.browser.clone())
+    }
+}
+
+impl BrowserHost for ChromiumHost {
+    fn open(&mut self, page: &PageId, profile: &str, tabs: &[Tab], shown: usize) {
+        if tabs.get(shown).is_none() {
+            return;
+        }
+        self.close(page);
+        let clip = PageClip::new(self.mtm, NO_RECT);
+        clip.setClipsToBounds(true);
+        self.content.addSubview(&clip);
+        let opened = Rc::new(RefCell::new(Page {
+            id: page.clone(),
+            clip,
+            profile: profile.to_owned(),
+            contexts: self.contexts.clone(),
+            tabs: (tabs.iter().enumerate())
+                .map(|(i, tab)| TabPage {
+                    id: tab.id.clone(),
+                    acting_id: i as u64,
+                    url: tab.url.clone(),
+                    title: tab.title.clone(),
+                    asked: false,
+                    opener: None,
+                    made: None,
+                })
+                .collect(),
+            shown,
+            next_id: tabs.len() as u64,
+            on_screen: false,
+            frame: NO_RECT,
+        }));
+        set_shown_tab(page, shown as u64);
+        make(&opened, shown);
+        if tabs.len() > 1 {
+            tell(opened.borrow().told());
+        }
+        self.pages.insert(page.clone(), opened);
+    }
+
+    fn open_tab(&mut self, page: &PageId, tab: Tab) {
+        let Some(shared) = self.pages.get(page) else {
+            return;
+        };
+        let index = {
+            let mut page = shared.borrow_mut();
+            let acting_id = page.next_id;
+            page.next_id += 1;
+            page.tabs.push(TabPage {
+                id: tab.id,
+                acting_id,
+                url: tab.url,
+                title: tab.title,
+                asked: false,
+                opener: None,
+                made: None,
+            });
+            page.tabs.len() - 1
+        };
+        make(shared, index);
+        tell(shared.borrow().told());
+    }
+
+    fn tab_count(&self, page: &PageId) -> usize {
+        self.pages
+            .get(page)
+            .map_or(0, |shared| shared.borrow().tabs.len())
+    }
+
+    fn select_tab(&mut self, page: &PageId, index: usize) {
+        let Some(shared) = self.pages.get(page) else {
+            return;
+        };
+        let from = {
+            let mut page = shared.borrow_mut();
+            if index == page.shown || index >= page.tabs.len() {
+                return;
+            }
+            std::mem::replace(&mut page.shown, index)
+        };
+        show(shared, Some(from));
+    }
+
+    fn close_tab(&mut self, page: &PageId, index: usize) {
+        if let Some(shared) = self.pages.get(page) {
+            remove_tab(shared, index);
+        }
+    }
+
+    fn navigate(&mut self, page: &PageId, url: &str) {
+        let Some(shared) = self.pages.get(page) else {
+            return;
+        };
+        let (index, browser) = {
+            let mut page = shared.borrow_mut();
+            let index = page.shown;
+            let Some(tab) = page.tabs.get_mut(index) else {
+                return;
+            };
+            url.clone_into(&mut tab.url);
+            (index, tab.made.as_ref().map(|made| made.browser.clone()))
+        };
+        match browser.and_then(|browser| browser.main_frame()) {
+            Some(frame) => frame.load_url(Some(&CefString::from(url))),
+            None => make(shared, index),
+        }
+    }
+
+    fn reload(&mut self, page: &PageId) {
+        if let Some(browser) = self.shown_browser(page) {
+            browser.reload();
+        }
+    }
+
+    fn back(&mut self, page: &PageId) {
+        if let Some(browser) = self.shown_browser(page) {
+            browser.go_back();
+        }
+    }
+
+    fn forward(&mut self, page: &PageId) {
+        if let Some(browser) = self.shown_browser(page) {
+            browser.go_forward();
+        }
+    }
+
+    fn zoom(&mut self, page: &PageId, toward: Zoom) {
+        if let Some(host) = self.shown_browser(page).and_then(|browser| browser.host()) {
+            let factor = next_zoom(ZOOM_BASE.powf(host.zoom_level()), toward);
+            host.set_zoom_level(factor.ln() / ZOOM_BASE.ln());
+        }
+    }
+
+    fn close(&mut self, page: &PageId) {
+        let Some(gone) = self.pages.remove(page) else {
+            return;
+        };
+        let abandoned = forget(page);
+        gone.borrow().give_keys_back();
+        let tabs = std::mem::take(&mut gone.borrow_mut().tabs);
+        for made in tabs.iter().filter_map(|tab| tab.made.as_ref()) {
+            made.close();
+        }
+        gone.borrow().clip.removeFromSuperview();
+        for request_id in abandoned {
+            tell(Heard::Abandoned {
+                request_id,
+                reason: "the browser tile closed".into(),
+            });
+        }
+    }
+
+    fn place(&mut self, page: &PageId, at: Option<Placement>) -> bool {
+        let content = at.as_ref().map(|at| match &at.window {
+            None => Some(self.content.clone()),
+            Some(key) => tile_window(key),
+        });
+        let Some(shared) = self.pages.get(page) else {
+            return false;
+        };
+        let mut page = shared.borrow_mut();
+        match (at, content) {
+            (Some(at), Some(Some(content))) => {
+                let parent = unsafe { page.clip.superview() };
+                if !parent.is_some_and(|parent| same(&parent, &*content)) {
+                    page.give_keys_back();
+                    page.clip.removeFromSuperview();
+                    content.addSubview(&page.clip);
+                }
+                let [vx, vy, _, _] = at.visible;
+                let [fx, fy, fw, fh] = at.frame;
+                page.clip.setFrame(rect(at.visible));
+                page.frame = rect([fx - vx, fy - vy, fw, fh]);
+                for made in page.tabs.iter().filter_map(|tab| tab.made.as_ref()) {
+                    made.view.setFrame(page.frame);
+                }
+                if !page.on_screen {
+                    page.on_screen = true;
+                    if let Some(made) = page.shown_made() {
+                        made.hide(false);
+                    }
+                }
+                true
+            }
+            (None, _) => {
+                page.hide();
+                true
+            }
+            (Some(_), _) => {
+                page.hide();
+                false
+            }
+        }
+    }
+
+    fn focus(&mut self, page: &PageId, focused: bool) {
+        let Some(shared) = self.pages.get(page) else {
+            return;
+        };
+        let page = shared.borrow();
+        if !focused {
+            return page.give_keys_back();
+        }
+        if let Some(made) = page.shown_made() {
+            made.focus();
+        }
+    }
+
+    fn control(&mut self, page: &PageId, request: Control) {
+        let shown = self.pages.get(page).and_then(|shared| {
+            let page = shared.borrow();
+            let made = page.shown_made()?;
+            Some((made.tools.clone(), made.browser.clone(), page.on_screen))
+        });
+        match shown {
+            Some((tools, browser, on_screen)) => agent::run(&tools, &browser, on_screen, request),
+            None => reply(
+                request.request_id,
+                Err("browser webview is not mounted".into()),
+            ),
+        }
+    }
+
+    fn quit(&mut self) {
+        self.contexts.flush_cookies();
+        run::settled();
+    }
+}

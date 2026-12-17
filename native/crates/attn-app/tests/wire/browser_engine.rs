@@ -1,0 +1,359 @@
+//! Browser tiles' pages run on Chromium when the person turned it on and its engine is on disk
+//! as the app starts. The Asks panel's page and artifact tiles stay on WebKit.
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use attn_app::Action;
+use attn_app::browser::engine::FRAMEWORK;
+use attn_app::browser::{self, Chromium, PageId};
+use attn_client::TileKey;
+use attn_protocol::SettingsUpdatedMessage;
+use attn_testkit::tree::row;
+use attn_testkit::{Target, World};
+use serde_json::{Value, json};
+
+use super::browser::{
+    Asked, Engine, START, browser_at, daemon_of, initial_state, lay_out, scripted_host,
+};
+
+const DESKTOP: &str = "work/desktop_1";
+const BROWSER: &str = "tile-browser";
+const LATER: &str = "tile-browser-later";
+const ARTIFACT: &str = "tile-artifact-art-m0qake";
+const ID: &str = "art-m0qake";
+const LINK: &str = "attn://artifact/art-m0qake#b";
+const ON: (&str, &str) = ("browser_chromium_enabled", "true");
+
+struct Engines {
+    webkit: Engine,
+    chromium: Engine,
+    started: Rc<Cell<u32>>,
+    refusal: Rc<RefCell<Option<String>>>,
+    guard: PathBuf,
+    _folder: tempfile::TempDir,
+    _profiles: tempfile::TempDir,
+}
+
+fn tile_page(tile: &str) -> PageId {
+    PageId::Tile(TileKey {
+        desktop: DESKTOP.into(),
+        tile: tile.into(),
+    })
+}
+
+fn artifact_tile() -> Value {
+    let mut artifact = attn_testkit::tree::tile(ARTIFACT, "artifact");
+    artifact["tile_params"] = json!(LINK);
+    artifact
+}
+
+/// A bundle's frameworks folder, holding the Chromium engine when `bundled`.
+fn frameworks_folder(bundled: bool) -> tempfile::TempDir {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    if bundled {
+        std::fs::create_dir(folder.path().join(FRAMEWORK)).expect("make the engine's folder");
+    }
+    folder
+}
+
+/// The app with a browser tile and an artifact tile, Asks open on an ask that links the
+/// artifact, and `settings`; WebKit and Chromium are scripted engines, and the app's bundle
+/// holds Chromium's engine when `bundled`.
+fn start(settings: &[(&str, &str)], bundled: bool) -> (World, Engines) {
+    start_in(
+        settings,
+        frameworks_folder(bundled),
+        tempfile::tempdir().expect("a temporary folder"),
+        both_tiles(),
+    )
+}
+
+fn both_tiles() -> Value {
+    row(vec![browser_at(START), artifact_tile()])
+}
+
+/// As `start`, with Chromium's profiles and launch guard in `profiles`, kept from a run before,
+/// and the desktop laid out as `tree`.
+fn start_in(
+    settings: &[(&str, &str)],
+    folder: tempfile::TempDir,
+    profiles: tempfile::TempDir,
+    tree: Value,
+) -> (World, Engines) {
+    let guard = profiles.path().join("starting");
+    let (webkit, chromium, started) = (Engine::default(), Engine::default(), Rc::default());
+    let refusal: Rc<RefCell<Option<String>>> = Rc::default();
+    browser::use_hosts(
+        scripted_host(&webkit),
+        Some(Chromium {
+            framework: folder.path().join(FRAMEWORK),
+            guard: guard.clone(),
+            start: Box::new({
+                let (chromium, started, refusal): (Engine, Rc<Cell<u32>>, _) =
+                    (chromium.clone(), Rc::clone(&started), Rc::clone(&refusal));
+                move || {
+                    started.set(started.get() + 1);
+                    match refusal.borrow().clone() {
+                        Some(why) => Err(why),
+                        None => Ok(scripted_host(&chromium)),
+                    }
+                }
+            }),
+        }),
+    );
+    let mut state = initial_state(tree, settings);
+    state.asks = Some(vec![super::asks::ask(
+        "a-page",
+        "s-a",
+        "Pick a layout",
+        5,
+        vec![super::asks::prose(&format!("See [the layouts]({LINK})."))],
+    )]);
+    let daemon = daemon_of(state);
+    daemon.name_artifact(ID, "layouts");
+    daemon.publish_artifact(ID, 1);
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world.open_desktop();
+    super::asks::open_sheet(&mut world);
+    world.gesture(|app| app.click(Target::key(LINK)));
+    world.settle();
+    let engines = Engines {
+        webkit,
+        chromium,
+        started,
+        refusal,
+        guard,
+        _folder: folder,
+        _profiles: profiles,
+    };
+    (world, engines)
+}
+
+/// The app's next launch after `engines`' run ended without Chromium settling, as when it
+/// stopped the app.
+fn relaunch(settings: &[(&str, &str)], world: World, engines: Engines) -> (World, Engines) {
+    drop(world);
+    start_in(settings, engines._folder, engines._profiles, both_tiles())
+}
+
+fn turn_off(world: &mut World) {
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some([(ON.0.to_owned(), "false".to_owned())].into()),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+/// What Settings → Experimental says under the Chromium switch.
+fn engine_notice(world: &mut World) -> Option<String> {
+    world.gesture(|app| {
+        app.update(|state, tx| {
+            attn_app::dispatch(state, Action::UiOpenSettings, tx);
+        })
+    });
+    world
+        .automate(
+            "press",
+            json!({"target": {"key": "settings.nav.experimental"}}),
+        )
+        .expect("Settings shows Experimental");
+    world.settle();
+    let notice = world
+        .screen()
+        .find(Target::key("settings.chromium.engine"))?;
+    notice.name.or(notice.description).or(notice.value)
+}
+
+const FAILED: &str = "Chromium failed when attn last started, so browser tiles run on WebKit. Turn Chromium off and on, then restart attn, to try again.";
+
+fn exists(path: &Path) -> bool {
+    path.try_exists().expect("the guard's folder is readable")
+}
+
+fn opened(engine: &Engine, page: &PageId) -> Vec<String> {
+    (engine.of(page).into_iter())
+        .filter_map(|asked| match asked {
+            Asked::Open(url) => Some(url),
+            _ => None,
+        })
+        .collect()
+}
+
+fn artifact_page() -> String {
+    format!("attn-artifact://{ID}/#b")
+}
+
+fn assert_all_on_webkit(engines: &Engines) {
+    assert_eq!(engines.started.get(), 0, "Chromium never starts");
+    assert_eq!(opened(&engines.webkit, &tile_page(BROWSER)), [START]);
+    assert_eq!(
+        opened(&engines.webkit, &tile_page(ARTIFACT)),
+        [artifact_page()]
+    );
+    assert_eq!(opened(&engines.webkit, &PageId::Asks), [artifact_page()]);
+    assert!(engines.chromium.of(&tile_page(BROWSER)).is_empty());
+}
+
+#[test]
+fn with_chromium_on_and_its_engine_on_disk_a_browser_tiles_page_runs_on_chromium_and_the_asks_page_and_artifact_tiles_on_webkit()
+ {
+    let (_world, engines) = start(&[ON], true);
+    assert_eq!(engines.started.get(), 1, "Chromium starts once");
+    assert_eq!(opened(&engines.chromium, &tile_page(BROWSER)), [START]);
+    assert_eq!(engines.webkit.of(&tile_page(BROWSER)), []);
+    assert_eq!(
+        opened(&engines.webkit, &tile_page(ARTIFACT)),
+        [artifact_page()]
+    );
+    assert_eq!(opened(&engines.webkit, &PageId::Asks), [artifact_page()]);
+    assert!(engines.chromium.of(&tile_page(ARTIFACT)).is_empty());
+    assert!(engines.chromium.of(&PageId::Asks).is_empty());
+    assert!(
+        (engines.chromium.of(&tile_page(BROWSER)).iter())
+            .any(|asked| matches!(asked, Asked::Place(Some(_)))),
+        "Chromium places the tile's page"
+    );
+}
+
+#[test]
+fn with_chromium_off_every_page_runs_on_webkit_and_the_engine_on_disk_never_starts() {
+    let (_world, engines) = start(&[], true);
+    assert_all_on_webkit(&engines);
+}
+
+const NO_ENGINE: &str =
+    "This build of attn has no Chromium engine, so browser tiles run on WebKit.";
+
+fn turn_on(world: &mut World) {
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some([(ON.0.to_owned(), ON.1.to_owned())].into()),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+#[test]
+fn with_chromium_on_and_no_engine_in_the_bundle_every_page_runs_on_webkit_and_settings_says_why() {
+    let (mut world, engines) = start(&[ON], false);
+    assert_all_on_webkit(&engines);
+    assert_eq!(engine_notice(&mut world).as_deref(), Some(NO_ENGINE));
+}
+
+#[test]
+fn turning_chromium_on_in_a_build_with_no_engine_says_the_build_has_none() {
+    let (mut world, engines) = start(&[], false);
+    turn_on(&mut world);
+    assert_all_on_webkit(&engines);
+    assert_eq!(engine_notice(&mut world).as_deref(), Some(NO_ENGINE));
+}
+
+#[test]
+fn turning_chromium_on_while_the_app_runs_keeps_browser_tiles_on_webkit_until_it_starts_again() {
+    let (mut world, engines) = start(&[], true);
+    turn_on(&mut world);
+    let mut later = attn_testkit::tree::tile(LATER, "browser");
+    later["tile_params"] = json!(START);
+    lay_out(
+        &mut world,
+        row(vec![browser_at(START), artifact_tile(), later]),
+        2,
+    );
+    world.settle();
+    assert_all_on_webkit(&engines);
+    assert_eq!(opened(&engines.webkit, &tile_page(LATER)), [START]);
+    assert_eq!(
+        engine_notice(&mut world).as_deref(),
+        Some("Browser tiles run on Chromium when attn next starts.")
+    );
+}
+
+#[test]
+fn when_chromium_failed_as_attn_last_started_browser_tiles_run_on_webkit_until_it_is_turned_off_and_on()
+ {
+    let (world, engines) = start(&[ON], true);
+    assert_eq!(engines.started.get(), 1);
+    assert!(
+        exists(&engines.guard),
+        "the guard stands until Chromium settles"
+    );
+
+    let (mut world, engines) = relaunch(&[ON], world, engines);
+    assert_all_on_webkit(&engines);
+    assert_eq!(engine_notice(&mut world).as_deref(), Some(FAILED));
+
+    turn_off(&mut world);
+    assert!(!exists(&engines.guard));
+    let (world, engines) = relaunch(&[ON], world, engines);
+    assert_eq!(engines.started.get(), 1);
+    assert_eq!(opened(&engines.chromium, &tile_page(BROWSER)), [START]);
+    drop(world);
+}
+
+#[test]
+fn a_launch_with_chromium_off_clears_the_guard_a_failed_start_left() {
+    let (world, engines) = start(&[ON], true);
+    let (world, engines) = relaunch(&[], world, engines);
+    assert!(!exists(&engines.guard));
+    let (world, engines) = relaunch(&[ON], world, engines);
+    assert_eq!(engines.started.get(), 1);
+    assert_eq!(opened(&engines.chromium, &tile_page(BROWSER)), [START]);
+    drop(world);
+}
+
+#[test]
+fn with_chromium_on_and_no_browser_tile_chromium_waits_for_the_first_one() {
+    let (mut world, engines) = start_in(
+        &[ON],
+        frameworks_folder(true),
+        tempfile::tempdir().expect("a temporary folder"),
+        row(vec![artifact_tile()]),
+    );
+    assert_eq!(engines.started.get(), 0, "no browser tile, no Chromium");
+    assert!(!exists(&engines.guard));
+    assert_eq!(
+        engine_notice(&mut world).as_deref(),
+        Some("Browser tiles run on Chromium.")
+    );
+
+    lay_out(&mut world, both_tiles(), 2);
+    world.settle();
+    assert_eq!(engines.started.get(), 1, "the first browser tile starts it");
+    assert_eq!(opened(&engines.chromium, &tile_page(BROWSER)), [START]);
+    assert!(exists(&engines.guard));
+}
+
+#[test]
+fn an_app_that_stops_before_any_browser_tile_opened_keeps_chromium_for_the_next_launch() {
+    let (world, engines) = start_in(
+        &[ON],
+        frameworks_folder(true),
+        tempfile::tempdir().expect("a temporary folder"),
+        row(vec![artifact_tile()]),
+    );
+    let (_world, engines) = relaunch(&[ON], world, engines);
+    assert_eq!(engines.started.get(), 1);
+    assert_eq!(opened(&engines.chromium, &tile_page(BROWSER)), [START]);
+}
+
+#[test]
+fn a_chromium_that_cannot_start_for_the_first_browser_tile_leaves_it_on_webkit_and_settings_says_why()
+ {
+    let (mut world, engines) = start_in(
+        &[ON],
+        frameworks_folder(true),
+        tempfile::tempdir().expect("a temporary folder"),
+        row(vec![artifact_tile()]),
+    );
+    engines.refusal.replace(Some("the sandbox refused".into()));
+
+    lay_out(&mut world, both_tiles(), 2);
+    world.settle();
+    assert_eq!(opened(&engines.webkit, &tile_page(BROWSER)), [START]);
+    assert!(engines.chromium.of(&tile_page(BROWSER)).is_empty());
+    assert!(!exists(&engines.guard));
+    assert_eq!(
+        engine_notice(&mut world).as_deref(),
+        Some("Chromium did not start: the sandbox refused. Browser tiles run on WebKit.")
+    );
+}

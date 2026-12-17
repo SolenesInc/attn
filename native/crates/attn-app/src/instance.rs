@@ -125,6 +125,10 @@ pub fn debug_dir(bundle_id: &str) -> Option<PathBuf> {
     app_data_dir(bundle_id).map(|dir| dir.join("debug"))
 }
 
+pub fn chromium_profiles(bundle_id: &str) -> Option<PathBuf> {
+    app_data_dir(bundle_id).map(|dir| dir.join("browser").join("chromium"))
+}
+
 pub fn browser_cookie_jar(bundle_id: &str) -> Option<PathBuf> {
     app_data_dir(bundle_id).map(|dir| dir.join("browser").join("cookies.json"))
 }

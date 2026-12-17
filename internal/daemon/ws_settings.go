@@ -196,9 +196,6 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 	if key == setting.PhoneAccessEnabled.Key {
 		d.configurePhoneAccess()
 	}
-	if key == setting.BrowserChromiumEnabled.Key {
-		d.followChromiumSetting()
-	}
 	if key == setting.PhoneHoldAtComputer.Key || key == setting.ActivityPresenceIdleSeconds.Key {
 		d.phoneHoldChanged()
 	}
@@ -373,7 +370,6 @@ func (d *Daemon) daemonSettingsSnapshot() map[string]interface{} {
 	settings[setting.OutpostHome.Key] = home
 	settings[setting.OutpostLastError.Key] = lastError
 	settings[setting.BroutState.Key] = d.broutEndpointState()
-	settings[setting.BrowserChromiumEngine.Key] = d.chromiumEngineState()
 	d.addUpdateSettings(settings)
 	return settings
 }

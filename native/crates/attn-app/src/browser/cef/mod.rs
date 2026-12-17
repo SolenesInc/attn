@@ -1,0 +1,145 @@
+mod agent;
+mod app;
+mod client;
+mod library;
+mod pages;
+mod run;
+
+use std::path::{Path, PathBuf};
+
+use cef::rc::Rc as _;
+use cef::{
+    App, BrowserProcessHandler, CefString, CommandLine, ImplApp, ImplBrowserProcessHandler,
+    ImplCommandLine, LogSeverity, Settings, WrapApp, WrapBrowserProcessHandler, wrap_app,
+    wrap_browser_process_handler,
+};
+use objc2::MainThreadMarker;
+use objc2::rc::Retained;
+use objc2_app_kit::NSView;
+
+use super::{BrowserHost, Chromium, engine};
+
+const LOG: &str = "chromium.log";
+const GUARD: &str = "starting";
+/// F15: Chromium's own DNS client and media router ask macOS for the local network at launch.
+/// The hang watcher wakes every process to feed crash reports attn does not collect. The search
+/// engine preconnector connects to the default search engine every 30 s while nothing happens.
+const DISABLED_FEATURES: &str =
+    "AsyncDns,MediaRouter,EnableHangWatcher,PreconnectToSearch,SearchEnginePreconnect2";
+/// The stack profiler samples attn's main thread for Chromium's metrics, which attn does not
+/// collect.
+const SWITCHES: [&str; 2] = ["use-mock-keychain", "disable-stack-profiler"];
+
+pub struct Dirs {
+    pub frameworks: PathBuf,
+    pub profiles: PathBuf,
+}
+
+pub(super) fn chromium(content: Retained<NSView>, dirs: Dirs) -> Chromium {
+    Chromium {
+        framework: dirs.frameworks.join(engine::FRAMEWORK),
+        guard: dirs.profiles.join(GUARD),
+        start: Box::new(move || start(content, dirs)),
+    }
+}
+
+fn start(content: Retained<NSView>, dirs: Dirs) -> Result<Box<dyn BrowserHost>, String> {
+    let mtm = MainThreadMarker::new().ok_or("CEF starts on the main thread")?;
+    let helper = helper(&dirs.frameworks)?;
+    if !helper.exists() {
+        return Err("this build of attn has no Chromium helpers".into());
+    }
+    let framework = dirs.frameworks.join(engine::FRAMEWORK);
+    let api_version = engine::api_version().ok_or("engine.lock names no api_version")?;
+    library::load(&framework, api_version)?;
+    app::adopt(mtm);
+    std::fs::create_dir_all(&dirs.profiles)
+        .map_err(|why| format!("cannot make {}: {why}", dirs.profiles.display()))?;
+    let settings = Settings {
+        framework_dir_path: text(&framework),
+        root_cache_path: text(&dirs.profiles),
+        persist_session_cookies: 1,
+        log_file: text(&dirs.profiles.join(LOG)),
+        log_severity: LogSeverity::WARNING,
+        ..Default::default()
+    };
+    run::start(dirs.profiles.join(GUARD), move || {
+        let args = cef::args::Args::new();
+        let mut app = AttnApp::new();
+        let started = cef::initialize(
+            Some(args.as_main_args()),
+            Some(&settings),
+            Some(&mut app),
+            std::ptr::null_mut(),
+        ) == 1;
+        if !started {
+            eprintln!("attn-app: Chromium did not start");
+        }
+        started
+    });
+    Ok(Box::new(pages::ChromiumHost::new(
+        content,
+        mtm,
+        dirs.profiles,
+    )))
+}
+
+fn helper(frameworks: &Path) -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|why| format!("no executable path: {why}"))?;
+    let name = exe
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or("the executable has no name")?;
+    Ok(frameworks.join(format!("{name} Helper.app")))
+}
+
+fn text(path: &Path) -> CefString {
+    CefString::from(path.to_string_lossy().as_ref())
+}
+
+fn switch(line: &CommandLine, name: &str) -> String {
+    CefString::from(&line.switch_value(Some(&CefString::from(name)))).to_string()
+}
+
+wrap_app! {
+    struct AttnApp;
+
+    impl App {
+        fn on_before_command_line_processing(
+            &self,
+            process_type: Option<&CefString>,
+            command_line: Option<&mut CommandLine>,
+        ) {
+            let browser = process_type.is_none_or(|kind| kind.to_string().is_empty());
+            let Some(line) = command_line.filter(|_| browser) else {
+                return;
+            };
+            for name in SWITCHES {
+                line.append_switch(Some(&CefString::from(name)));
+            }
+            let held = switch(line, "disable-features");
+            let disabled = match held.as_str() {
+                "" => DISABLED_FEATURES.to_owned(),
+                held => format!("{held},{DISABLED_FEATURES}"),
+            };
+            line.append_switch_with_value(
+                Some(&CefString::from("disable-features")),
+                Some(&CefString::from(disabled.as_str())),
+            );
+        }
+
+        fn browser_process_handler(&self) -> Option<BrowserProcessHandler> {
+            Some(Process::new())
+        }
+    }
+}
+
+wrap_browser_process_handler! {
+    struct Process;
+
+    impl BrowserProcessHandler {
+        fn on_context_initialized(&self) {
+            run::ready();
+        }
+    }
+}

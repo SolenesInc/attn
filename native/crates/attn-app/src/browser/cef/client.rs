@@ -1,0 +1,213 @@
+use std::os::raw::c_int;
+
+use cef::*;
+use objc2_app_kit::NSEvent;
+
+use super::pages::{Owner, pre_key};
+
+pub(super) fn new(owner: Owner) -> Client {
+    TabClient::new(owner)
+}
+
+wrap_client! {
+    struct TabClient {
+        owner: Owner,
+    }
+
+    impl Client {
+        fn display_handler(&self) -> Option<DisplayHandler> {
+            Some(TabDisplay::new(self.owner.clone()))
+        }
+
+        fn focus_handler(&self) -> Option<FocusHandler> {
+            Some(TabFocus::new(self.owner.clone()))
+        }
+
+        fn life_span_handler(&self) -> Option<LifeSpanHandler> {
+            Some(TabLife::new(self.owner.clone()))
+        }
+
+        fn load_handler(&self) -> Option<LoadHandler> {
+            Some(TabLoad::new())
+        }
+
+        fn keyboard_handler(&self) -> Option<KeyboardHandler> {
+            Some(TabKeys::new())
+        }
+
+        fn request_handler(&self) -> Option<RequestHandler> {
+            Some(TabRequests::new(self.owner.clone()))
+        }
+    }
+}
+
+wrap_display_handler! {
+    struct TabDisplay {
+        owner: Owner,
+    }
+
+    impl DisplayHandler {
+        fn on_address_change(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            url: Option<&CefString>,
+        ) {
+            if let (Some(url), true) = (url, frame.is_some_and(|f| f.is_main() == 1)) {
+                self.owner.moved(url.to_string());
+            }
+        }
+
+        fn on_title_change(&self, _browser: Option<&mut Browser>, title: Option<&CefString>) {
+            self.owner.titled(title.map(ToString::to_string).unwrap_or_default());
+        }
+    }
+}
+
+wrap_focus_handler! {
+    struct TabFocus {
+        owner: Owner,
+    }
+
+    impl FocusHandler {
+        fn on_got_focus(&self, _browser: Option<&mut Browser>) {
+            self.owner.focused();
+        }
+    }
+}
+
+wrap_load_handler! {
+    struct TabLoad;
+
+    impl LoadHandler {
+        fn on_load_end(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            _http_status_code: c_int,
+        ) {
+            if frame.is_some_and(|f| f.is_main() == 1) {
+                super::run::settled();
+            }
+        }
+
+        fn on_load_error(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            _error_code: Errorcode,
+            _error_text: Option<&CefString>,
+            _failed_url: Option<&CefString>,
+        ) {
+            if frame.is_some_and(|f| f.is_main() == 1) {
+                super::run::settled();
+            }
+        }
+    }
+}
+
+wrap_keyboard_handler! {
+    struct TabKeys;
+
+    impl KeyboardHandler {
+        fn on_pre_key_event(
+            &self,
+            browser: Option<&mut Browser>,
+            event: Option<&KeyEvent>,
+            os_event: *mut u8,
+            _is_keyboard_shortcut: Option<&mut c_int>,
+        ) -> c_int {
+            let (Some(browser), Some(event)) = (browser, event) else {
+                return 0;
+            };
+            if event.type_.get_raw() != KeyEventType::RAWKEYDOWN.get_raw() {
+                return 0;
+            }
+            // SAFETY: on macOS CEF hands the NSEvent it is handling, alive for this call.
+            let Some(os_event) = (unsafe { os_event.cast::<NSEvent>().as_ref() }) else {
+                return 0;
+            };
+            c_int::from(pre_key(browser, os_event))
+        }
+    }
+}
+
+wrap_request_handler! {
+    struct TabRequests {
+        owner: Owner,
+    }
+
+    impl RequestHandler {
+        fn on_open_urlfrom_tab(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            target_url: Option<&CefString>,
+            target_disposition: WindowOpenDisposition,
+            _user_gesture: c_int,
+        ) -> c_int {
+            let (Some(browser), Some(url)) = (browser, target_url) else {
+                return 0;
+            };
+            c_int::from(self.owner.link(browser, url.to_string(), &target_disposition))
+        }
+    }
+}
+
+wrap_life_span_handler! {
+    struct TabLife {
+        owner: Owner,
+    }
+
+    impl LifeSpanHandler {
+        fn on_before_popup(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            _popup_id: c_int,
+            target_url: Option<&CefString>,
+            _target_frame_name: Option<&CefString>,
+            target_disposition: WindowOpenDisposition,
+            user_gesture: c_int,
+            _popup_features: Option<&PopupFeatures>,
+            window_info: Option<&mut WindowInfo>,
+            client: Option<&mut Option<Client>>,
+            _settings: Option<&mut BrowserSettings>,
+            _extra_info: Option<&mut Option<DictionaryValue>>,
+            _no_javascript_access: Option<&mut c_int>,
+        ) -> c_int {
+            let (Some(browser), Some(url)) = (browser, target_url) else {
+                return 1;
+            };
+            let from_page = frame.is_some_and(|f| f.is_main() == 1);
+            let tab = self.owner.popup(
+                browser,
+                from_page,
+                url.to_string(),
+                &target_disposition,
+                user_gesture == 1,
+            );
+            match (tab, window_info, client) {
+                (Some((info, made)), Some(window_info), Some(client)) => {
+                    *window_info = info;
+                    *client = Some(made);
+                    0
+                }
+                _ => 1,
+            }
+        }
+
+        fn on_after_created(&self, browser: Option<&mut Browser>) {
+            if let Some(browser) = browser {
+                self.owner.created(browser.clone());
+            }
+        }
+
+        fn do_close(&self, browser: Option<&mut Browser>) -> c_int {
+            if let Some(browser) = browser {
+                self.owner.closing(browser);
+            }
+            1
+        }
+    }
+}

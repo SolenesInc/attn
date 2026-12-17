@@ -1,6 +1,9 @@
+pub mod engine;
 mod host;
 mod view;
 
+#[cfg(target_os = "macos")]
+pub mod cef;
 #[cfg(target_os = "macos")]
 pub mod mac;
 
@@ -16,9 +19,9 @@ use rune::{TextEdit, Tx};
 use serde_json::{Map, Value};
 
 pub use host::{
-    Alert, AlertKind, BrowserHost, Control, Heard, PageEdit, PageId, Pick, PickLayer, Placement,
-    Proposal, Proposed, Tab, claims_key, forget_tab, hear, hosts_pages, page_alert,
-    page_alert_in_tab, page_edit, quit, set_shown_tab, use_host,
+    Alert, AlertKind, BrowserHost, Chromium, Control, Heard, PageEdit, PageId, Pick, PickLayer,
+    Placement, Proposal, Proposed, Tab, TileEngine, claims_key, forget_tab, hear, hosts_pages,
+    page_alert, page_alert_in_tab, page_edit, quit, set_shown_tab, use_host, use_hosts,
 };
 pub(crate) use view::{address_input, page_area, page_key, page_slot};
 
@@ -29,6 +32,7 @@ use crate::requests::Answer;
 use crate::requests::Refused;
 
 pub(crate) const KIND: &str = "browser";
+pub(crate) const CHROMIUM: &str = "browser_chromium_enabled";
 const TILE_ID: &str = attn_protocol::go_values::BROWSER_TILE_ID;
 
 const MAX_RESULT_BYTES: usize = 24 * 1024 * 1024;
@@ -62,6 +66,7 @@ pub struct Browsers {
     waits: HashMap<String, Wait>,
     revision: u64,
     wanted: Wanted,
+    engine: Option<TileEngine>,
 }
 
 #[derive(Default)]
@@ -158,6 +163,11 @@ impl Browsers {
     pub(crate) fn revision(&self) -> u64 {
         self.revision
     }
+
+    /// The engine browser tiles' pages run on until the app quits, once the app knows.
+    pub(crate) fn tile_engine(&self) -> Option<&TileEngine> {
+        self.engine.as_ref()
+    }
 }
 
 fn wanted(state: &mut State) -> Vec<(TileKey, String, bool)> {
@@ -234,7 +244,10 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     if state.window.tile.is_some() {
         return follow_out(state, tx);
     }
-    let mut changed = keep_pages(state, tx.clock());
+    let mut changed = choose_tile_engine(state);
+    if state.browser.engine.is_some() {
+        changed |= keep_pages(state, tx.clock());
+    }
     changed |= keep_asks_page(state);
     if changed {
         place_again(state);
@@ -245,6 +258,22 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     place_pages(state, tx);
     hand_keys(state, tx);
     changed
+}
+
+fn choose_tile_engine(state: &mut State) -> bool {
+    if !state.facts.profile_settings_ready {
+        return false;
+    }
+    let chromium_on = attn_client::setting::on(&state.facts.settings, CHROMIUM);
+    if state.browser.engine.is_some() {
+        if !chromium_on && state.browser.engine == Some(TileEngine::Stopped) {
+            host::forgive_chromium();
+        }
+        return false;
+    }
+    state.browser.engine = host::choose_tile_engine(chromium_on);
+    state.browser.revision += 1;
+    true
 }
 
 pub(crate) fn address_tile(focused: Option<&str>) -> Option<&str> {
@@ -302,7 +331,15 @@ fn keep_pages(state: &mut State, now: f64) -> bool {
 fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
     let stored = stored_tabs(state, key);
     let restored = stored.clone().unwrap_or_else(|| Tabs::one(Tab::at(url)));
-    host::with_host(|h| h.open(&PageId::Tile(key.clone()), &restored.tabs, restored.shown));
+    let profile = state.facts.profiles.selected.clone();
+    host::with_host(|h| {
+        h.open(
+            &PageId::Tile(key.clone()),
+            &profile,
+            &restored.tabs,
+            restored.shown,
+        )
+    });
     state.browser.pages.insert(
         key.clone(),
         Page {
@@ -364,6 +401,7 @@ fn fail_waits(state: &mut State, page: &TileKey, reason: &str) {
 fn keep_asks_page(state: &mut State) -> bool {
     let kept = crate::asks::panel::has_web(state);
     let shown = crate::asks::panel::shown_web(state);
+    let profile = state.facts.profiles.selected.as_str();
     let browsers = &mut state.browser;
     match (browsers.asks.as_mut(), kept, shown) {
         (Some(_), false, _) => {
@@ -374,7 +412,7 @@ fn keep_asks_page(state: &mut State) -> bool {
             true
         }
         (None, true, Some(url)) => {
-            host::with_host(|h| h.open(&PageId::Asks, &[Tab::at(&url)], 0));
+            host::with_host(|h| h.open(&PageId::Asks, profile, &[Tab::at(&url)], 0));
             browsers.asks = Some(AsksPage {
                 url,
                 shown: None,
@@ -388,7 +426,7 @@ fn keep_asks_page(state: &mut State) -> bool {
             } else {
                 let _ = host::forget(&PageId::Asks);
                 host::with_host(|h| h.close(&PageId::Asks));
-                host::with_host(|h| h.open(&PageId::Asks, &[Tab::at(&url)], 0));
+                host::with_host(|h| h.open(&PageId::Asks, profile, &[Tab::at(&url)], 0));
                 page.shown = None;
                 page.keys_beside = None;
                 browsers.focused.take_if(|f| *f == PageId::Asks);
@@ -544,6 +582,11 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             Heard::Tabs {
                 page: PageId::Asks, ..
             } => {}
+            Heard::TileEngineFailed { why } => {
+                state.browser.engine = Some(TileEngine::Failed(why));
+                state.browser.revision += 1;
+                changed = true;
+            }
         }
     }
     changed

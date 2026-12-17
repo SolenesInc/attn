@@ -1,5 +1,6 @@
-# The Chromium engine attn downloads when browser_chromium_enabled is on: CEF's
-# minimal distribution from https://cef-builds.spotifycdn.com/index.html.
+# The Chromium engine attn.app carries for browser_chromium_enabled: CEF's minimal
+# distribution from https://cef-builds.spotifycdn.com/index.html, which
+# scripts/lib/chromium-engine.sh fetches into the build cache.
 # api_version is CEF_API_VERSION_LAST in the distribution's
 # include/cef_api_versions.h; the helper programs declare it.
 # Per platform: the archive, its sha256, and the framework's folder inside it.

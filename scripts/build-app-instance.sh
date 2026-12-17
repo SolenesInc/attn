@@ -142,6 +142,22 @@ fi
 helper_bin="${CARGO_TARGET_DIR:-native/target}/${cargo_profile_dir}/attn-cef-helper"
 helper_entitlements=native/crates/attn-cef-helper/macos
 if [ "$developer_id" = false ]; then
+  source ./scripts/lib/chromium-engine.sh
+  case "$(uname -m)" in
+    x86_64) goarch=amd64 ;;
+    *) goarch="$(uname -m)" ;;
+  esac
+  mkdir -p "${bundle_dir}/Contents/Frameworks"
+  if engine="$(chromium_engine_framework "darwin_${goarch}")"; then
+    framework="${bundle_dir}/Contents/Frameworks/Chromium Embedded Framework.framework"
+    cp -cR "$engine" "$framework"
+    for library in "${framework}/Libraries/"*.dylib; do
+      codesign "${sign_args[@]}" "$library"
+    done
+    codesign "${sign_args[@]}" "$framework"
+  else
+    echo "warning: this build carries no Chromium engine, so its browser tiles run on WebKit" >&2
+  fi
   for kind in "" " (GPU)" " (Renderer)" " (Plugin)" " (Alerts)"; do
     name="attn-app Helper${kind}"
     suffix="$(printf '%s' "$kind" | tr -d ' ()' | tr '[:upper:]' '[:lower:]')"
@@ -171,5 +187,14 @@ fi
 codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attnd"
 codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attn"
 codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attn-pty-host"
-codesign "${sign_args[@]}" --entitlements native/crates/attn-app/macos/Entitlements.plist "${bundle_dir}"
+app_entitlements=native/crates/attn-app/macos/Entitlements.plist
+if [ "$developer_id" = false ]; then
+  app_entitlements="$(mktemp)"
+  cp native/crates/attn-app/macos/Entitlements.plist "$app_entitlements"
+  /usr/libexec/PlistBuddy -c 'Add :com.apple.security.cs.disable-library-validation bool true' "$app_entitlements"
+fi
+codesign "${sign_args[@]}" --entitlements "$app_entitlements" "${bundle_dir}"
+if [ "$developer_id" = false ]; then
+  rm -f "$app_entitlements"
+fi
 echo ">>> Built $bundle_dir"

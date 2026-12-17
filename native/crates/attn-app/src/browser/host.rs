@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 
 use attn_client::TileKey;
 use rune::{Chord, Key, KeyEvent, KeyPlatform};
@@ -12,7 +13,7 @@ pub enum PageId {
 }
 
 pub trait BrowserHost {
-    fn open(&mut self, page: &PageId, tabs: &[Tab], shown: usize);
+    fn open(&mut self, page: &PageId, profile: &str, tabs: &[Tab], shown: usize);
     fn open_tab(&mut self, page: &PageId, tab: Tab);
     fn tab_count(&self, page: &PageId) -> usize;
     fn select_tab(&mut self, page: &PageId, index: usize);
@@ -104,6 +105,9 @@ pub enum Heard {
         proposal: Proposal,
         reply: u64,
     },
+    TileEngineFailed {
+        why: String,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -178,15 +182,216 @@ struct Acting {
     tabs: HashMap<u64, TabActing>,
 }
 
+/// The Chromium engine browser tiles can run on. The app chooses it as it starts, and it starts
+/// with the first browser tile's page. `guard` names the file that stands from then until its
+/// host clears it, so finding it at launch means Chromium stopped attn the last time.
+pub struct Chromium {
+    pub framework: PathBuf,
+    pub guard: PathBuf,
+    pub start: Box<dyn FnOnce() -> Result<Box<dyn BrowserHost>, String>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TileEngine {
+    WebKit,
+    Chromium,
+    NoEngine,
+    Stopped,
+    Failed(String),
+}
+
+struct Hosts {
+    webkit: Box<dyn BrowserHost>,
+    chromium: Option<Chromium>,
+    chosen: Option<Chromium>,
+    tiles: Option<Box<dyn BrowserHost>>,
+    open: HashMap<PageId, bool>,
+    stopped: Option<PathBuf>,
+}
+
+impl Hosts {
+    fn choose(&mut self, chromium_on: bool) -> TileEngine {
+        let Some(chromium) = self.chromium.take() else {
+            return TileEngine::WebKit;
+        };
+        if !chromium_on {
+            take_down(&chromium.guard);
+        }
+        if !chromium.framework.is_dir() {
+            return TileEngine::NoEngine;
+        }
+        if !chromium_on {
+            return TileEngine::WebKit;
+        }
+        if chromium.guard.exists() {
+            self.stopped = Some(chromium.guard);
+            return TileEngine::Stopped;
+        }
+        self.chosen = Some(chromium);
+        TileEngine::Chromium
+    }
+
+    fn tiles_started(&mut self) -> bool {
+        if self.tiles.is_some() {
+            return true;
+        }
+        let Some(chromium) = self.chosen.take() else {
+            return false;
+        };
+        if let Err(why) = stand(&chromium.guard) {
+            let why = format!("cannot write {}: {why}", chromium.guard.display());
+            hear(Heard::TileEngineFailed { why });
+            return false;
+        }
+        match (chromium.start)() {
+            Ok(tiles) => {
+                self.tiles = Some(tiles);
+                true
+            }
+            Err(why) => {
+                take_down(&chromium.guard);
+                hear(Heard::TileEngineFailed { why });
+                false
+            }
+        }
+    }
+
+    fn on_tiles(&self, page: &PageId) -> bool {
+        self.open.get(page).copied().unwrap_or(false)
+    }
+
+    fn host(&mut self, page: &PageId) -> &mut dyn BrowserHost {
+        let on_tiles = self.on_tiles(page);
+        match &mut self.tiles {
+            Some(tiles) if on_tiles => tiles.as_mut(),
+            _ => self.webkit.as_mut(),
+        }
+    }
+}
+
+impl BrowserHost for Hosts {
+    fn open(&mut self, page: &PageId, profile: &str, tabs: &[Tab], shown: usize) {
+        let web = tabs
+            .get(shown)
+            .is_some_and(|tab| !crate::artifact::is_page(&tab.url));
+        let to_tiles = matches!(page, PageId::Tile(_)) && web && self.tiles_started();
+        if self.open.get(page) == Some(&!to_tiles) {
+            self.host(page).close(page);
+        }
+        self.open.insert(page.clone(), to_tiles);
+        self.host(page).open(page, profile, tabs, shown);
+    }
+    fn open_tab(&mut self, page: &PageId, tab: Tab) {
+        self.host(page).open_tab(page, tab);
+    }
+    fn tab_count(&self, page: &PageId) -> usize {
+        match &self.tiles {
+            Some(tiles) if self.on_tiles(page) => tiles.tab_count(page),
+            _ => self.webkit.tab_count(page),
+        }
+    }
+    fn select_tab(&mut self, page: &PageId, index: usize) {
+        self.host(page).select_tab(page, index);
+    }
+    fn close_tab(&mut self, page: &PageId, index: usize) {
+        self.host(page).close_tab(page, index);
+    }
+    fn navigate(&mut self, page: &PageId, url: &str) {
+        self.host(page).navigate(page, url);
+    }
+    fn reload(&mut self, page: &PageId) {
+        self.host(page).reload(page);
+    }
+    fn back(&mut self, page: &PageId) {
+        self.host(page).back(page);
+    }
+    fn forward(&mut self, page: &PageId) {
+        self.host(page).forward(page);
+    }
+    fn zoom(&mut self, page: &PageId, toward: crate::keymap::Zoom) {
+        self.host(page).zoom(page, toward);
+    }
+    fn close(&mut self, page: &PageId) {
+        self.host(page).close(page);
+        self.open.remove(page);
+    }
+    fn place(&mut self, page: &PageId, at: Option<Placement>) -> bool {
+        self.host(page).place(page, at)
+    }
+    fn focus(&mut self, page: &PageId, focused: bool) {
+        self.host(page).focus(page, focused);
+    }
+    fn control(&mut self, page: &PageId, request: Control) {
+        self.host(page).control(page, request);
+    }
+    fn pick(&mut self, page: &PageId, layer: PickLayer) {
+        self.host(page).pick(page, layer);
+    }
+    fn proposed(&mut self, page: &PageId, reply: u64, outcome: Result<(), String>) {
+        self.host(page).proposed(page, reply, outcome);
+    }
+    fn quit(&mut self) {
+        self.webkit.quit();
+        if let Some(tiles) = &mut self.tiles {
+            tiles.quit();
+        }
+    }
+}
+
 thread_local! {
-    static HOST: RefCell<Option<Box<dyn BrowserHost>>> = const { RefCell::new(None) };
+    static HOST: RefCell<Option<Hosts>> = const { RefCell::new(None) };
     static HEARD: RefCell<Vec<Heard>> = const { RefCell::new(Vec::new()) };
     static ACTING: RefCell<HashMap<PageId, Acting>> = RefCell::new(HashMap::new());
     static CLAIMED: RefCell<Vec<Chord>> = const { RefCell::new(Vec::new()) };
 }
 
 pub fn use_host(host: Box<dyn BrowserHost>) {
-    HOST.with_borrow_mut(|slot| *slot = Some(host));
+    use_hosts(host, None);
+}
+
+/// Pages run on `webkit`, and browser tiles' pages on `chromium` once [`choose_tile_engine`]
+/// chooses it.
+pub fn use_hosts(webkit: Box<dyn BrowserHost>, chromium: Option<Chromium>) {
+    HOST.with_borrow_mut(|slot| {
+        *slot = Some(Hosts {
+            webkit,
+            chromium,
+            chosen: None,
+            tiles: None,
+            open: HashMap::new(),
+            stopped: None,
+        });
+    });
+}
+
+/// Lets Chromium start again at the next launch after it stopped attn.
+pub(super) fn forgive_chromium() {
+    HOST.with_borrow_mut(|slot| {
+        if let Some(guard) = slot.as_mut().and_then(|hosts| hosts.stopped.take()) {
+            take_down(&guard);
+        }
+    });
+}
+
+fn stand(guard: &std::path::Path) -> std::io::Result<()> {
+    if let Some(folder) = guard.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    std::fs::write(guard, b"")
+}
+
+fn take_down(guard: &std::path::Path) {
+    if let Err(why) = std::fs::remove_file(guard)
+        && why.kind() != std::io::ErrorKind::NotFound
+    {
+        eprintln!("attn-app: cannot remove {}: {why}", guard.display());
+    }
+}
+
+/// Picks the engine of browser tiles' pages for the rest of the app's run: Chromium when the
+/// person turned it on and its engine is on disk.
+pub(super) fn choose_tile_engine(chromium_on: bool) -> Option<TileEngine> {
+    HOST.with_borrow_mut(|slot| slot.as_mut().map(|hosts| hosts.choose(chromium_on)))
 }
 
 pub fn hosts_pages() -> bool {
@@ -203,14 +408,14 @@ pub fn quit() {
 
 pub(super) fn with_host(f: impl FnOnce(&mut dyn BrowserHost)) {
     HOST.with_borrow_mut(|slot| {
-        if let Some(host) = slot.as_deref_mut() {
+        if let Some(host) = slot.as_mut() {
             f(host);
         }
     });
 }
 
 pub(super) fn place(page: &PageId, at: Option<Placement>) -> bool {
-    HOST.with_borrow_mut(|slot| slot.as_deref_mut().is_some_and(|host| host.place(page, at)))
+    HOST.with_borrow_mut(|slot| slot.as_mut().is_some_and(|host| host.place(page, at)))
 }
 
 pub(super) fn take_heard() -> Vec<Heard> {

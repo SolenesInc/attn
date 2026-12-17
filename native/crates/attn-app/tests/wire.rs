@@ -60,6 +60,7 @@ mod wire {
     mod automation;
     mod automations;
     mod browser;
+    mod browser_engine;
     mod callouts;
     mod chat;
     mod chat_sign_in;

@@ -70,14 +70,27 @@ fn main() -> ExitCode {
         let pages = handle.clone();
         let cookie_jar = attn_app::instance::browser_cookie_jar(&launch.instance.bundle_id);
         let daemon = format!("127.0.0.1:{}", launch.instance.ws_port);
+        let frameworks = std::env::current_exe()
+            .ok()
+            .and_then(|exe| attn_app::browser::engine::frameworks(&exe));
+        let profiles = attn_app::instance::chromium_profiles(&launch.instance.bundle_id);
         move |window| {
             let pages = pages.clone();
+            let chromium =
+                profiles
+                    .clone()
+                    .zip(frameworks.clone())
+                    .map(|(profiles, frameworks)| attn_app::browser::cef::Dirs {
+                        frameworks,
+                        profiles,
+                    });
             attn_app::browser::mac::install(
                 window,
                 move || pages.wake(),
                 automation,
                 cookie_jar.clone(),
                 daemon.clone(),
+                chromium,
             );
         }
     });

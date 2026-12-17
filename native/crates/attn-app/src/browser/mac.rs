@@ -38,14 +38,14 @@ mod session_cookies;
 
 /// The agent's page script.
 const RUNTIME_JS: &str = include_str!("runtime.js");
-const CONTROL_WORLD: &str = "attn-browser-control";
+pub(super) const CONTROL_WORLD: &str = "attn-browser-control";
 /// The Tauri app's store, so a person signed in there stays signed in here.
 const DATA_STORE_ID: [u8; 16] = *b"attn-browser-v1!";
 /// `_WKRenderingProgressEventFirstMeaningfulPaint`. A tab's web view stays transparent over its
 /// tile until then, or until its page finishes loading, so the tile shows attn's own background in
 /// place of WebKit's before the page draws. WebKit's first layout comes about 70 ms before its paint.
 const FIRST_MEANINGFUL_PAINT: usize = 1 << 8;
-const OFF_SCREEN: &str = "browser screenshot is unavailable while the browser tile is off screen; ask the user to bring it on screen with its entry on the shelf or by selecting its desktop, then retry";
+pub(super) const OFF_SCREEN: &str = "browser screenshot is unavailable while the browser tile is off screen; ask the user to bring it on screen with its entry on the shelf or by selecting its desktop, then retry";
 
 thread_local! {
     static WAKE: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
@@ -63,7 +63,7 @@ thread_local! {
 
 type PendingLoad = (Retained<WKWebView>, String);
 
-fn content_view(window: &rune::WindowHandle) -> Option<Retained<NSView>> {
+pub(super) fn content_view(window: &rune::WindowHandle) -> Option<Retained<NSView>> {
     let content = window.with_raw_handle(|handle| match handle.as_raw() {
         raw_window_handle::RawWindowHandle::AppKit(appkit) => Some(appkit.ns_view.as_ptr()),
         _ => None,
@@ -72,6 +72,10 @@ fn content_view(window: &rune::WindowHandle) -> Option<Retained<NSView>> {
         .ok()
         .flatten()
         .and_then(|view| unsafe { Retained::retain(view.cast::<NSView>()) })
+}
+
+pub(super) fn tile_window(key: &str) -> Option<Retained<NSView>> {
+    TILE_WINDOWS.with_borrow(|windows| windows.get(key).cloned())
 }
 
 pub fn adopt_tile_window(key: &str, window: &rune::WindowHandle) {
@@ -87,6 +91,7 @@ pub fn install(
     automation: bool,
     cookie_jar: Option<std::path::PathBuf>,
     daemon: String,
+    chromium: Option<super::cef::Dirs>,
 ) {
     artifact::use_daemon(daemon);
     let Some(content) = content_view(window) else {
@@ -97,12 +102,12 @@ pub fn install(
         return;
     };
     WAKE.with_borrow_mut(|slot| *slot = Some(Box::new(wake)));
-    super::use_host(Box::new(WebKitHost::new(
-        content, mtm, automation, cookie_jar,
-    )));
+    let chromium = chromium.map(|dirs| super::cef::chromium(content.clone(), dirs));
+    let webkit = WebKitHost::new(content, mtm, automation, cookie_jar);
+    super::use_hosts(Box::new(webkit), chromium);
 }
 
-fn wake() {
+pub(super) fn wake() {
     WAKE.with_borrow(|wake| {
         if let Some(wake) = wake {
             wake();
@@ -110,12 +115,12 @@ fn wake() {
     });
 }
 
-fn tell(heard: Heard) {
+pub(super) fn tell(heard: Heard) {
     super::hear(heard);
     wake();
 }
 
-fn reply(request_id: String, result: Result<String, String>) {
+pub(super) fn reply(request_id: String, result: Result<String, String>) {
     tell(Heard::Answered { request_id, result });
 }
 
@@ -239,7 +244,7 @@ impl WebKitHost {
     fn content_of(&self, at: &Placement) -> Option<Retained<NSView>> {
         match &at.window {
             None => Some(self.content.clone()),
-            Some(key) => TILE_WINDOWS.with_borrow(|windows| windows.get(key).cloned()),
+            Some(key) => tile_window(key),
         }
     }
 
@@ -442,7 +447,7 @@ impl BrowserHost for WebKitHost {
         session_cookies::save_before_quit();
     }
 
-    fn open(&mut self, page: &PageId, tabs: &[super::Tab], shown: usize) {
+    fn open(&mut self, page: &PageId, _profile: &str, tabs: &[super::Tab], shown: usize) {
         let Some(url) = tabs.get(shown).map(|tab| tab.url.clone()) else {
             return;
         };
@@ -802,7 +807,7 @@ impl BrowserHost for WebKitHost {
 
 const ZOOM_STEPS: [f64; 11] = [0.5, 0.75, 0.85, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
 
-fn next_zoom(current: f64, toward: Zoom) -> f64 {
+pub(super) fn next_zoom(current: f64, toward: Zoom) -> f64 {
     let step = match toward {
         Zoom::In => ZOOM_STEPS
             .into_iter()
@@ -816,14 +821,10 @@ fn next_zoom(current: f64, toward: Zoom) -> f64 {
     step.unwrap_or(current)
 }
 
-fn run_page_action(
-    web: &WKWebView,
-    world: &WKContentWorld,
-    action: &str,
-    params: &Map<String, Value>,
-    done: impl FnOnce(Result<String, String>) + 'static,
-) {
-    let body = format!(
+/// The body of an async function that runs `action` in the page script and answers with its
+/// JSON envelope.
+pub(super) fn action_script(action: &str, params: &Map<String, Value>) -> String {
+    format!(
         r#"try {{
   if (!window.__attnBrowser) {{ {runtime} }}
   if (!window.__attnBrowser) throw new Error('attn browser runtime failed to install');
@@ -835,7 +836,17 @@ fn run_page_action(
         runtime = RUNTIME_JS,
         action = Value::String(action.to_owned()),
         params = Value::Object(params.clone()),
-    );
+    )
+}
+
+fn run_page_action(
+    web: &WKWebView,
+    world: &WKContentWorld,
+    action: &str,
+    params: &Map<String, Value>,
+    done: impl FnOnce(Result<String, String>) + 'static,
+) {
+    let body = action_script(action, params);
     let done = Cell::new(Some(done));
     let handler = RcBlock::new(move |value: *mut AnyObject, error: *mut NSError| {
         let Some(done) = done.take() else { return };
@@ -860,8 +871,13 @@ fn page_answer(value: *mut AnyObject, error: *mut NSError) -> Result<String, Str
         .and_then(|value| value.downcast_ref::<NSString>())
         .map(NSString::to_string)
         .ok_or("browser script returned no result")?;
-    let envelope: Value = serde_json::from_str(&raw)
-        .map_err(|why| format!("decode browser runtime result: {why}"))?;
+    envelope(&raw)
+}
+
+/// The value of the page script's JSON envelope, or its error.
+pub(super) fn envelope(raw: &str) -> Result<String, String> {
+    let envelope: Value =
+        serde_json::from_str(raw).map_err(|why| format!("decode browser runtime result: {why}"))?;
     if envelope.get("success").and_then(Value::as_bool) != Some(true) {
         return Err(envelope
             .get("error")
@@ -1170,7 +1186,7 @@ fn stored_cookie(cookie: &NSHTTPCookie) -> Value {
     stored
 }
 
-fn url_parts(url: &str) -> (String, String, bool) {
+pub(super) fn url_parts(url: &str) -> (String, String, bool) {
     let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..end];
@@ -1190,7 +1206,7 @@ fn url_parts(url: &str) -> (String, String, bool) {
     )
 }
 
-fn domain_matches(host: &str, domain: &str) -> bool {
+pub(super) fn domain_matches(host: &str, domain: &str) -> bool {
     let host = host.to_ascii_lowercase();
     let domain = domain.trim_start_matches('.').to_ascii_lowercase();
     !domain.is_empty() && (host == domain || host.ends_with(&format!(".{domain}")))
@@ -1203,7 +1219,7 @@ fn path_matches(request: &str, cookie: &str) -> bool {
             && (cookie.ends_with('/') || request.as_bytes().get(cookie.len()) == Some(&b'/')))
 }
 
-fn same<T: Message>(responder: &NSResponder, view: &T) -> bool {
+pub(super) fn same<T: Message>(responder: &NSResponder, view: &T) -> bool {
     std::ptr::addr_eq(responder, view)
 }
 
@@ -1239,7 +1255,10 @@ fn note_resigning(page: Retained<PageView>) {
     unsafe { NSRunLoop::mainRunLoop().performBlock(&clear) };
 }
 
-fn key_event(event: &NSEvent) -> Option<KeyEvent> {
+pub(super) fn key_event(event: &NSEvent) -> Option<KeyEvent> {
+    if !matches!(event.r#type(), NSEventType::KeyDown | NSEventType::KeyUp) {
+        return None;
+    }
     let flags = event.modifierFlags();
     let command = flags.contains(NSEventModifierFlags::Command);
     let mods = Mods {
@@ -1276,7 +1295,7 @@ define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
     #[name = "AttnBrowserPageClip"]
-    struct PageClip;
+    pub(super) struct PageClip;
 
     impl PageClip {
         #[unsafe(method(isFlipped))]
@@ -1287,7 +1306,7 @@ define_class!(
 );
 
 impl PageClip {
-    fn new(mtm: MainThreadMarker, frame: NSRect) -> Retained<Self> {
+    pub(super) fn new(mtm: MainThreadMarker, frame: NSRect) -> Retained<Self> {
         unsafe { msg_send![Self::alloc(mtm), initWithFrame: frame] }
     }
 }

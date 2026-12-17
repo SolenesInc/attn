@@ -113,8 +113,9 @@ impl Scripted {
 }
 
 impl BrowserHost for Scripted {
-    fn open(&mut self, page: &PageId, tabs: &[Tab], shown: usize) {
+    fn open(&mut self, page: &PageId, profile: &str, tabs: &[Tab], shown: usize) {
         assert!(matches!(page, PageId::Asks | PageId::Tile(_)));
+        assert_eq!(profile, "work", "a page opens in the selected profile");
         self.0
             .tabs_open
             .borrow_mut()
@@ -193,7 +194,7 @@ fn page_id() -> PageId {
     })
 }
 
-fn browser_at(url: &str) -> Value {
+pub(super) fn browser_at(url: &str) -> Value {
     let mut browser = tile(TILE, "browser");
     browser["tile_params"] = json!(url);
     browser
@@ -295,8 +296,13 @@ pub(super) fn start_on(daemon: Daemon) -> (World, Engine) {
 /// The window's web engine from here on: one that notes what the window asks of it.
 pub(super) fn scripted() -> Engine {
     let engine = Engine::default();
-    browser::use_host(Box::new(Scripted(engine.clone())));
+    browser::use_host(scripted_host(&engine));
     engine
+}
+
+/// A web engine that notes in `engine` what the window asks of it.
+pub(super) fn scripted_host(engine: &Engine) -> Box<dyn BrowserHost> {
+    Box::new(Scripted(engine.clone()))
 }
 
 pub(super) fn lay_out(world: &mut World, tree: Value, revision: i64) {

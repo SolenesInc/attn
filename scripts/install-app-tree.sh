@@ -30,7 +30,11 @@ mkdir -p "$(dirname "${app_bundle}")"
 # so rm -rf + cp alone would leave an old process out of a deleted bundle.
 "${attn}" instance stop-app --instance "${instance}" >/dev/null
 rm -rf "${app_bundle}"
-cp -r "${staged}" "${app_bundle}"
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  cp -cR "${staged}" "${app_bundle}"
+else
+  cp -r "${staged}" "${app_bundle}"
+fi
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
   "${attn}" instance register-scheme --instance "${instance}"
