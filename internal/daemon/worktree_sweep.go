@@ -75,6 +75,7 @@ func (d *Daemon) registerWorktreeSweepCron(runner *jobs.Runner) {
 
 func (d *Daemon) worktreeSweepHandler(ctx context.Context, _ *jobs.Job) (any, error) {
 	refreshed, removed, kept, err := d.runWorktreeSweep(ctx, time.Now())
+	d.queueNativeBuildCachePrune()
 	if errors.Is(err, errAutomaticWorktreeCleanupPreempted) {
 		err = nil
 	}

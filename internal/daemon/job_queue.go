@@ -109,6 +109,7 @@ func (d *Daemon) startJobQueue(home bool) error {
 		}
 		d.registerHarnessCrons(runner)
 		d.registerWorktreeSweepCron(runner)
+		d.registerNativeBuildCachePrune(runner)
 		d.registerAutomationRetentionCron(runner)
 		if err := runner.RegisterCron(
 			analyticsPruneKind,

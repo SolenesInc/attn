@@ -143,6 +143,12 @@ func TestTheSweepReclaimsWhatNoSessionHolds(t *testing.T) {
 	session := w.Spawn(app, fakeagent.Codex, held)
 	locked := createWorktree(t, app, shop, "feat-locked")
 	runGit(t, shop, "worktree", "lock", locked)
+	removedByGit := createWorktree(t, app, shop, "feat-removed-by-git")
+	runGit(t, shop, "worktree", "remove", removedByGit)
+	buildCaches := filepath.Join(w.Dir, "toolhome", ".cargo", "attn-native-build")
+	for _, checkout := range []string{shop, reclaimed, held, locked, removedByGit} {
+		sweepNativeBuildCache(t, buildCaches, checkout)
+	}
 	setSetting(t, app, "worktree_sweep_enabled", "false")
 
 	refreshWorktrees(t, cli)
@@ -176,6 +182,28 @@ func TestTheSweepReclaimsWhatNoSessionHolds(t *testing.T) {
 	}
 	if listed := sweepListed(t, cli, shop, held); protocol.Deref(listed.SweepStatus) != "kept_live_session" || !strings.Contains(protocol.Deref(listed.SweepReason), session) {
 		t.Errorf("the held worktree reads %+v; want it kept for %s", listed, session)
+	}
+	testworld.AwaitTaskDone(app, "native_build_cache_prune")
+	for _, checkout := range []string{reclaimed, removedByGit} {
+		if _, err := os.Stat(filepath.Join(buildCaches, checkout)); !os.IsNotExist(err) {
+			t.Errorf("the native build cache of %s, which is gone, is still on disk: %v", filepath.Base(checkout), err)
+		}
+	}
+	for _, checkout := range []string{shop, held, locked} {
+		if _, err := os.Stat(filepath.Join(buildCaches, checkout, "native", "debug", "libattn.rlib")); err != nil {
+			t.Errorf("the native build cache of %s, which is still checked out, was touched: %v", filepath.Base(checkout), err)
+		}
+	}
+}
+
+func sweepNativeBuildCache(t *testing.T, root, checkout string) {
+	t.Helper()
+	debug := filepath.Join(root, checkout, "native", "debug")
+	if err := os.MkdirAll(debug, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(debug, "libattn.rlib"), []byte("built\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 

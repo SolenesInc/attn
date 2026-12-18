@@ -477,6 +477,7 @@ func (d *Daemon) finalizeDeletedWorktree(protection worktreeCleanupProtection, w
 	if d.store.RemoveWorktree(wt.Path, fact) {
 		d.announceCommitted()
 	}
+	d.queueNativeBuildCachePrune()
 	if err != nil {
 		return &removalFailure{err: fmt.Errorf("worktree %s was removed, but closing its sessions and noting its seeds failed: %w", wt.Path, err), unclassified: true}
 	}

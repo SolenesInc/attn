@@ -9,7 +9,8 @@ The desktop app lives in `native/` (its own Cargo workspace on attn's
   `~/.cargo/attn-native-build/<checkout path>/native`
   (`native/.cargo/config.toml`) so parallel worktrees do not contend on Cargo's
   lock. Never delete another checkout's build directory while builds may run;
-  `rust-target-trim` prunes stale ones.
+  the daemon deletes a build directory once its checkout is gone, after each
+  worktree removal and each worktree sweep.
 - Wire tests run on Rune's windowless `Runtime` using bundled fonts only, and
   act as macOS on every host unless `RUNE_PLATFORM=linux` is set. Run
   `scripts/native-wire-as-linux origin/main` to run changed wire tests acting as
