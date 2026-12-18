@@ -51,6 +51,7 @@ const (
 	WorktreeReturnStarting    = "worktree-return-starting"
 	WorktreeReturnFinished    = "worktree-return-finished"
 	WorktreeContentsRead      = "worktree-contents-read"
+	NativeBuildCachePruned    = "native-build-cache-pruned"
 	TenderWorktreeReturnEnded = "tender-worktree-return-ended"
 
 	DaemonEnrollmentLoaded         = "daemon-enrollment-loaded"

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/jobs"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/toolhome"
 )
 
@@ -27,7 +28,7 @@ func nativeBuildCacheRoot() (string, error) {
 }
 
 func (d *Daemon) registerNativeBuildCachePrune(runner *jobs.Runner) {
-	if err := runner.RegisterWith(nativeBuildCachePruneKind, d.nativeBuildCachePruneHandler, jobs.HandlerConfig{Timeout: nativeBuildCachePruneTimeout}); err != nil {
+	if err := runner.RegisterCron(nativeBuildCachePruneKind, worktreeSweepInterval(), d.nativeBuildCachePruneHandler, jobs.HandlerConfig{Timeout: nativeBuildCachePruneTimeout}); err != nil {
 		d.logf("native build cache: register prune: %v", err)
 	}
 }
@@ -37,7 +38,7 @@ func (d *Daemon) queueNativeBuildCachePrune() {
 	if queue == nil {
 		return
 	}
-	if _, err := queue.Enqueue(nativeBuildCachePruneKind, jobs.EnqueueOptions{UniqueKey: nativeBuildCachePruneKind, RunNow: true}); err != nil {
+	if _, err := queue.Enqueue(nativeBuildCachePruneKind, jobs.EnqueueOptions{UniqueKey: jobs.CronKey, RunNow: true}); err != nil {
 		d.logf("native build cache: queue a prune: %v", err)
 	}
 }
@@ -51,7 +52,9 @@ func (d *Daemon) nativeBuildCachePruneHandler(ctx context.Context, _ *jobs.Job) 
 	for _, cache := range removed {
 		d.logf("native build cache: removed %s; its checkout is gone", cache)
 	}
-	return map[string]any{"removed": len(removed)}, context.Cause(ctx)
+	err = context.Cause(ctx)
+	pausepoint.Done(pausepoint.NativeBuildCachePruned, err)
+	return map[string]any{"removed": len(removed)}, err
 }
 
 func pruneNativeBuildCachesOfGoneCheckouts(ctx context.Context, cacheDir, checkoutDir string, logf func(string, ...any)) []string {

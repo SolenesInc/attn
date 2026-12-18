@@ -13,6 +13,7 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -137,6 +138,7 @@ func TestTheSweepReclaimsWhatNoSessionHolds(t *testing.T) {
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
+	pruned := w.PassesOf(pausepoint.NativeBuildCachePruned)
 	shop := newRepo(t, "shop")
 	reclaimed := createWorktree(t, app, shop, "feat-reclaimed")
 	held := createWorktree(t, app, shop, "feat-held")
@@ -183,7 +185,16 @@ func TestTheSweepReclaimsWhatNoSessionHolds(t *testing.T) {
 	if listed := sweepListed(t, cli, shop, held); protocol.Deref(listed.SweepStatus) != "kept_live_session" || !strings.Contains(protocol.Deref(listed.SweepReason), session) {
 		t.Errorf("the held worktree reads %+v; want it kept for %s", listed, session)
 	}
-	testworld.AwaitTaskDone(app, "native_build_cache_prune")
+	for reclaimedCache := filepath.Join(buildCaches, reclaimed); ; {
+		if _, err := os.Stat(reclaimedCache); err != nil {
+			break
+		}
+		select {
+		case <-pruned:
+		case <-time.After(fakeagent.HangGuard):
+			t.Fatalf("no native build cache prune removed %s within %s of the sweep reclaiming its checkout", reclaimedCache, fakeagent.HangGuard)
+		}
+	}
 	for _, checkout := range []string{reclaimed, removedByGit} {
 		if _, err := os.Stat(filepath.Join(buildCaches, checkout)); !os.IsNotExist(err) {
 			t.Errorf("the native build cache of %s, which is gone, is still on disk: %v", filepath.Base(checkout), err)
