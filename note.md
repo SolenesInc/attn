@@ -1,0 +1,1 @@
+Oversized Garden seed bodies (>65 KiB) now stream to paired phones over Home Gateway API 25 in 40 KiB chunks pinned by `body_sha256`, restarting cleanly on mid-transfer edits while older phones keep the `body_too_large_bytes` fallback. (Slice 0 `s-eyf4h2` of plot `s-vyq4pd`.)
