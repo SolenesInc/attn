@@ -1,0 +1,5 @@
+Fixes the outpost chat that stayed "working" forever (CI run 50268816291, chat_talk_stack_test.go:74; third repair of that test).
+
+On an outpost, a chat's launch and the home's copy outbox both start the session's monitor. `startSessionMonitorFrom` decided against the bound monitor, released `policyMu` to stop it, then bound its new monitor over whatever was bound by then, so the copy's start could replace the monitor the launch had just armed. Activation then found no launch and every turn report was fenced off. The bind now goes ahead only while the binding is still the one the start decided against; otherwise it decides again and reuses the current monitor. Both earlier repairs (e62a28a6b, e91d43d90) rested on "the monitor the launch arms is the one its reports reach", which this was breaking.
+
+Proof: a stack test forces the interleaving with the new `monitor-start-binding` pause point (hangs at HangGuard without the fix, passes with it, also under -race); the original test passed 200/200 under 8x parallel load where it failed 1/96 before.
