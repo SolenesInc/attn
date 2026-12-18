@@ -309,7 +309,7 @@ fn params_for_markdown_file(state: &State, path: &str, host: Option<&str>) -> Pa
         let prefix = format!("{base}/");
         if let Some(rel) = path.strip_prefix(&prefix)
             && !rel.is_empty()
-            && rel.ends_with(".md")
+            && (rel.ends_with(".md") || rel.ends_with(".attndoc"))
         {
             return Params {
                 root: None,
@@ -738,7 +738,11 @@ fn show_returning(state: &mut State, tile: &str, open: model::Open, tx: &mut Tx)
     }
     surface.load += 1;
     let is_markdown = open.kind == file_kind::FileKind::Markdown;
-    let backlinks = (is_markdown && surface.on_notebook()).then(|| open.path.clone());
+    let has_backlinks = matches!(
+        open.kind,
+        file_kind::FileKind::Markdown | file_kind::FileKind::AttnDoc
+    );
+    let backlinks = (has_backlinks && surface.on_notebook()).then(|| open.path.clone());
     surface.show(open);
     let sid = SurfaceId::Tile(tile.to_owned());
     if let Some(path) = backlinks {
@@ -1136,6 +1140,7 @@ pub(crate) fn edited(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     if let Some(open) = state.notebook.surface_mut(id).and_then(Surface::open_mut) {
         open.edited_at = Some(now);
         open.save.saved_at = None;
+        open.refresh_attndoc();
     }
     tx.wake_at(now + AUTOSAVE_S);
 }

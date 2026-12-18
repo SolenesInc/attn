@@ -1,0 +1,20 @@
+{
+  "invalid": [
+    {"name": "null version", "raw": "{\"v\":null,\"blocks\":[]}", "reason": "invalid_json"},
+    {"name": "null blocks", "raw": "{\"v\":1,\"blocks\":null}", "reason": "invalid_json"},
+    {"name": "null run text", "raw": "{\"v\":1,\"blocks\":[{\"id\":\"b_01\",\"t\":\"p\",\"c\":[[null,[]]]}]}", "reason": "invalid_json"},
+    {"name": "null run marks", "raw": "{\"v\":1,\"blocks\":[{\"id\":\"b_01\",\"t\":\"p\",\"c\":[[\"hi\",null]]}]}", "reason": "invalid_json"}
+  ],
+  "canonical": [
+    {
+      "name": "empty page width preserved",
+      "raw": "{\"v\":1,\"page\":{\"width\":\"\"},\"blocks\":[]}\n",
+      "want": "{\"v\":1,\"page\":{\"width\":\"\"},\"blocks\":[]}\n"
+    },
+    {
+      "name": "unicode separators and control escapes",
+      "raw": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b_01\",\"t\":\"p\",\"c\":[\"line\\u2028para\\u2029bs\\bff\\f\"]}\n]}\n",
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b_01\",\"t\":\"p\",\"c\":[\"line\u2028para\u2029bs\\bff\\f\"]}\n]}\n"
+    }
+  ]
+}

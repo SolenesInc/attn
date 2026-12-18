@@ -9,7 +9,9 @@ func TestCleanPath(t *testing.T) {
 		wantErr bool
 	}{
 		{"knowledge/areas/foo.md", "knowledge/areas/foo.md", false},
+		{"knowledge/areas/plan.attndoc", "knowledge/areas/plan.attndoc", false},
 		{"/knowledge/areas/foo.md", "knowledge/areas/foo.md", false},
+		{"  /index.attndoc  ", "index.attndoc", false},
 		{"  /index.md  ", "index.md", false},
 		{"knowledge/./foo.md", "knowledge/foo.md", false},
 		{"../../etc/passwd.md", "etc/passwd.md", false},
@@ -20,6 +22,7 @@ func TestCleanPath(t *testing.T) {
 		{"knowledge/foo", "", true},
 		{".attn/raw/x.md", "", true},
 		{"knowledge/.hidden.md", "", true},
+		{"knowledge/.hidden.attndoc", "", true},
 		{"knowledge//foo.md", "knowledge/foo.md", false},
 	}
 	for _, tc := range tests {

@@ -181,6 +181,7 @@ pub(crate) struct Open {
     pub(crate) disk: String,
     pub(crate) hash: String,
     pub(crate) draft: Draft,
+    pub(crate) attndoc: Option<crate::attndoc::ParseOutcome>,
     pub(crate) save: Save,
     pub(crate) edited_at: Option<f64>,
 }
@@ -292,12 +293,14 @@ impl Open {
         hash: String,
     ) -> Open {
         let draft = Draft::of(kind, &content, &path);
+        let attndoc = (kind == FileKind::AttnDoc).then(|| crate::attndoc::parse_tolerant(&content));
         Open {
             home,
             path,
             kind,
             live: None,
             draft,
+            attndoc,
             disk: content,
             hash,
             save: Save::default(),
@@ -315,6 +318,7 @@ impl Open {
 
     fn with_text(mut self, text: &str) -> Open {
         self.draft = Draft::of(self.kind, text, &self.path);
+        self.refresh_attndoc();
         self
     }
 
@@ -322,6 +326,12 @@ impl Open {
         self.draft.follow(&content);
         self.disk = content;
         self.hash = hash;
+        self.refresh_attndoc();
+    }
+
+    pub(crate) fn refresh_attndoc(&mut self) {
+        self.attndoc = (self.kind == FileKind::AttnDoc)
+            .then(|| crate::attndoc::parse_tolerant(&self.draft.text()));
     }
 
     pub(crate) fn dirty(&self) -> bool {
@@ -357,8 +367,11 @@ impl Open {
 
 impl Handed {
     pub(crate) fn open(self) -> Open {
+        let attndoc =
+            (self.kind == FileKind::AttnDoc).then(|| crate::attndoc::parse_tolerant(&self.text));
         Open {
             draft: Draft::of(self.kind, &self.text, &self.path),
+            attndoc,
             live: None,
             home: self.home,
             path: self.path,

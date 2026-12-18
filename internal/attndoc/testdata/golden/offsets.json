@@ -1,0 +1,51 @@
+[
+  {
+    "name": "ascii",
+    "text": "hello world",
+    "pairs": [
+      { "utf8": 0, "utf16": 0 },
+      { "utf8": 5, "utf16": 5 },
+      { "utf8": 11, "utf16": 11 }
+    ]
+  },
+  {
+    "name": "two_and_three_byte_utf8",
+    "text": "café — 日本語!",
+    "pairs": [
+      { "utf8": 0, "utf16": 0 },
+      { "utf8": 3, "utf16": 3 },
+      { "utf8": 5, "utf16": 4 },
+      { "utf8": 9, "utf16": 6 },
+      { "utf8": 10, "utf16": 7 },
+      { "utf8": 13, "utf16": 8 },
+      { "utf8": 19, "utf16": 10 },
+      { "utf8": 20, "utf16": 11 }
+    ]
+  },
+  {
+    "name": "surrogate_pair_emoji",
+    "text": "a🚀b日本語🚀z",
+    "pairs": [
+      { "utf8": 0, "utf16": 0 },
+      { "utf8": 1, "utf16": 1 },
+      { "utf8": 5, "utf16": 3 },
+      { "utf8": 6, "utf16": 4 },
+      { "utf8": 15, "utf16": 7 },
+      { "utf8": 19, "utf16": 9 },
+      { "utf8": 20, "utf16": 10 }
+    ]
+  },
+  {
+    "name": "zwj_emoji_and_combining_mark",
+    "text": "e\u0301 👨‍👩‍👧‍👦 ok",
+    "pairs": [
+      { "utf8": 0, "utf16": 0 },
+      { "utf8": 1, "utf16": 1 },
+      { "utf8": 3, "utf16": 2 },
+      { "utf8": 4, "utf16": 3 },
+      { "utf8": 29, "utf16": 14 },
+      { "utf8": 30, "utf16": 15 },
+      { "utf8": 32, "utf16": 17 }
+    ]
+  }
+]

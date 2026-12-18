@@ -56,6 +56,11 @@ func SeedFileTransfersDir(root string) string {
 	return filepath.Join(root, machineDir, "seed-artifact-transfers")
 }
 
+func IsNoteExt(p string) bool {
+	lower := strings.ToLower(p)
+	return strings.HasSuffix(lower, ".md") || strings.HasSuffix(lower, ".attndoc")
+}
+
 func CleanPath(p string) (string, error) {
 	trimmed := strings.TrimSpace(p)
 	if trimmed == "" {
@@ -65,8 +70,8 @@ func CleanPath(p string) (string, error) {
 	if rel == "" || rel == "." {
 		return "", fmt.Errorf("notebook: %q is the root, not a file", p)
 	}
-	if !strings.HasSuffix(rel, ".md") {
-		return "", fmt.Errorf("notebook: %q must be a .md file", p)
+	if !IsNoteExt(rel) {
+		return "", fmt.Errorf("notebook: %q must be a .md or .attndoc file", p)
 	}
 	for seg := range strings.SplitSeq(rel, "/") {
 		if seg == "" {

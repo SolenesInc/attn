@@ -226,9 +226,11 @@ fn files_pane(id: &SurfaceId, surface: &Surface, t: &Tokens) -> El {
     let mut pane = Inspector::side(key(id, "files"), "Notebook files")
         .before()
         .block(files(id, surface, t));
-    if let Some(open) = surface.open().filter(|o| o.kind == FileKind::Markdown) {
-        pane = pane.block(on_this_page(id, surface, open, t));
-        if surface.on_notebook() {
+    if let Some(open) = surface.open() {
+        if open.kind == FileKind::Markdown {
+            pane = pane.block(on_this_page(id, surface, open, t));
+        }
+        if matches!(open.kind, FileKind::Markdown | FileKind::AttnDoc) && surface.on_notebook() {
             pane = pane.block(backlinks(id, surface, t));
         }
     }
@@ -505,7 +507,10 @@ fn root_name(surface: &Surface) -> String {
 
 fn note_title(path: &str) -> String {
     let name = basename(path);
-    name.strip_suffix(".md").unwrap_or(name).to_owned()
+    name.strip_suffix(".md")
+        .or_else(|| name.strip_suffix(".attndoc"))
+        .unwrap_or(name)
+        .to_owned()
 }
 
 fn state_view(title: &str, t: &Tokens) -> El {
@@ -674,7 +679,8 @@ fn page(
         .keeps_room(super::editor::room_for_whole_lines(3.0))
         .keeps_at_least(super::editor::room_for_whole_lines(1.0))
         .notices(conflict(id, open, surface.notice_actions, t))
-        .notices(save_error(open));
+        .notices(save_error(open))
+        .notices(attndoc_notice(id, open));
     let sheet = match &open.draft {
         Draft::Note(note_editor) => {
             let avail_w = surface.gutter_w.map(|w| {
@@ -746,6 +752,11 @@ fn status(open: &Open) -> Option<&'static str> {
 fn save_error(open: &Open) -> Option<Notice> {
     let error = open.save.error.as_ref()?;
     Some(Notice::error("notebook.save-error", error.clone()))
+}
+
+fn attndoc_notice(id: &SurfaceId, open: &Open) -> Option<Notice> {
+    let message = open.attndoc.as_ref()?.notice()?;
+    Some(Notice::warn(key(id, "attndoc.notice"), message))
 }
 
 fn conflict(id: &SurfaceId, open: &Open, laid_out: f32, t: &Tokens) -> Option<Notice> {

@@ -16,7 +16,7 @@ pub(crate) enum Target {
     Artifact { id: String, state: Option<String> },
 }
 
-const SAFE_DOCUMENTS: [&str; 6] = ["md", "markdown", "pdf", "rst", "text", "txt"];
+const SAFE_DOCUMENTS: [&str; 7] = ["attndoc", "md", "markdown", "pdf", "rst", "text", "txt"];
 const SAFE_IMAGES: [&str; 8] = ["bmp", "gif", "jpeg", "jpg", "png", "tif", "tiff", "webp"];
 
 pub(crate) fn resolve(document: &str, href: &str) -> Option<Target> {
@@ -71,7 +71,7 @@ pub(crate) fn is_image(path: &str) -> bool {
 }
 
 pub(crate) fn is_markdown(path: &str) -> bool {
-    extension(path).is_some_and(|e| e == "md" || e == "markdown")
+    extension(path).is_some_and(|e| e == "md" || e == "markdown" || e == "attndoc")
 }
 
 pub(crate) struct Verdict {

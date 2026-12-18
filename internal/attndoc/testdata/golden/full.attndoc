@@ -1,0 +1,46 @@
+{"v":1,"page":{"width":"wide"},"blocks":[
+  {"id":"b_01","t":"h1","c":["Relay reconnect design"]},
+  {"id":"b_02","t":"p","c":["Tracks ",["Relay reconnect",[["seed","s-7k3f9m"]]]," — ",["two",[["b"]]]," fixes & ",["日本語🚀",[["i"]]],". See ",["spec",[["doc","knowledge/relay.attndoc"]]],"."]},
+  {"id":"b_03","t":"h2","c":["Options"]},
+  {"id":"b_04","t":"table","attrs":{"col_order":["c1","c2","c3"],"cols":{"c1":{"align":"left","w":28},"c2":{"align":"center","w":22},"c3":{"align":"right","w":50}}},"kids":[
+    {"id":"r_01","t":"tr","attrs":{"header":true},"kids":[
+      {"id":"c_01","t":"td","attrs":{"col":"c1"},"c":["Option"]},
+      {"id":"c_02","t":"td","attrs":{"col":"c2"},"c":["p95"]},
+      {"id":"c_03","t":"td","attrs":{"col":"c3"},"c":["Notes"]}
+    ]},
+    {"id":"r_02","t":"tr","kids":[
+      {"id":"c_04","t":"td","attrs":{"col":"c1"},"c":[["Keepalive",[["b"]]]]},
+      {"id":"c_05","t":"td","attrs":{"col":"c2"},"c":["1.1 s"]},
+      {"id":"c_06","t":"td","attrs":{"col":"c3"},"c":["Pings every 20 s\n",["cloudlink",[["code"]]]," redials | fast."]}
+    ]}
+  ]},
+  {"id":"b_05","t":"columns","attrs":{"widths":[58,42]},"kids":[
+    {"id":"b_06","t":"col","kids":[
+      {"id":"b_07","t":"callout","attrs":{"tone":"warning"},"kids":[
+        {"id":"b_08","t":"todo","attrs":{"checked":true},"c":["Measure idle drain"]},
+        {"id":"b_09","t":"todo","attrs":{"checked":false},"c":["Verify LTE handoff"]}
+      ]}
+    ]},
+    {"id":"b_10","t":"col","kids":[
+      {"id":"b_11","t":"toggle","c":["Rollout details"],"kids":[
+        {"id":"b_12","t":"p","c":["Ship behind ",["relay_v2",[["code"]]]," first."]}
+      ]}
+    ]}
+  ]},
+  {"id":"b_13","t":"ul","kids":[
+    {"id":"b_14","t":"li","c":["Alpha"]},
+    {"id":"b_15","t":"li","c":["Beta"],"kids":[
+      {"id":"b_16","t":"ol","attrs":{"start":3},"kids":[
+        {"id":"b_17","t":"li","c":["Third"]}
+      ]}
+    ]}
+  ]},
+  {"id":"b_18","t":"quote","kids":[
+    {"id":"b_19","t":"p","c":["Keep it simple."]}
+  ]},
+  {"id":"b_20","t":"code","attrs":{"lang":"go"},"c":["fmt.Println(\"hello <world>\")"]},
+  {"id":"b_21","t":"mermaid","c":["graph LR\n  A-->B"]},
+  {"id":"b_22","t":"divider"},
+  {"id":"b_23","t":"image","attrs":{"alt":"Relay diagram","src":"assets/relay.png"}},
+  {"id":"b_24","t":"raw_md","c":["<details><summary>Raw</summary>kept</details>"]}
+]}

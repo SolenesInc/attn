@@ -335,7 +335,7 @@ fn the_opener_lists_recent_files_at_once_relative_to_the_agents_folder_and_takes
     let index = &sent(&world, "fs_index")[0];
     assert_eq!(
         (&index["root"], &index["extensions"]),
-        (&json!("/repo"), &json!(["md"]))
+        (&json!("/repo"), &json!(["md", "attndoc"]))
     );
 }
 
@@ -518,7 +518,7 @@ fn a_typed_folder_lists_its_files_and_folders_opening_files_and_descending_into_
     let last = browsed.last().unwrap();
     assert_eq!(
         (&last["input_path"], &last["extensions"]),
-        (&json!("~/notes/"), &json!(["md"]))
+        (&json!("~/notes/"), &json!(["md", "attndoc"]))
     );
     assert_eq!(
         rows(&world),

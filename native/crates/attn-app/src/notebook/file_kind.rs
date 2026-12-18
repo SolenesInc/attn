@@ -1,6 +1,7 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FileKind {
     Markdown,
+    AttnDoc,
     Text,
     Binary,
 }
@@ -23,6 +24,8 @@ pub(crate) fn file_kind(path: &str) -> FileKind {
         .unwrap_or_default();
     if extension == "md" || extension == "markdown" {
         FileKind::Markdown
+    } else if extension == "attndoc" {
+        FileKind::AttnDoc
     } else if TEXT_EXTENSIONS.contains(&extension.as_str())
         || TEXT_NAMES.contains(&name.to_ascii_lowercase().as_str())
     {
@@ -41,6 +44,8 @@ mod tests {
         for (path, kind) in [
             ("notes/NOTES.MARKDOWN", FileKind::Markdown),
             ("a.md", FileKind::Markdown),
+            ("plan.attndoc", FileKind::AttnDoc),
+            ("NOTES/PLAN.ATTNDOC", FileKind::AttnDoc),
             ("config.json", FileKind::Text),
             ("Makefile", FileKind::Text),
             ("docs/README", FileKind::Text),

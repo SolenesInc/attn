@@ -4,6 +4,7 @@ pub mod annotations;
 mod app_actions;
 mod artifact;
 mod asks;
+mod attndoc;
 pub mod audio;
 pub mod automation;
 mod automations;

@@ -240,10 +240,12 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
                 Ok(file) => {
                     let open = Open::read(home, path.clone(), kind, file.content, file.hash);
                     surface.show(open);
+                    if matches!(kind, FileKind::Markdown | FileKind::AttnDoc)
+                        && surface.on_notebook()
+                    {
+                        backlinks(state, &id, path, tx);
+                    }
                     if kind == FileKind::Markdown {
-                        if surface.on_notebook() {
-                            backlinks(state, &id, path, tx);
-                        }
                         super::collab::probe(state, &id, tx);
                     }
                 }
@@ -367,10 +369,10 @@ pub(crate) fn follow_disk(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
                         }
                         super::model::Draft::Field(_) => None,
                     };
-                    let is_md = open.kind == FileKind::Markdown;
+                    let has_backlinks = matches!(open.kind, FileKind::Markdown | FileKind::AttnDoc);
                     open.reread(file.content, file.hash);
                     super::restore_table_focus(state, &id, had_cell, tx);
-                    if is_md && on_notebook {
+                    if has_backlinks && on_notebook {
                         backlinks(state, &id, path, tx);
                     }
                 }

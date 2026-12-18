@@ -39,7 +39,7 @@ func MarkdownFiles(paths []string, cwd, home string) []string {
 	var markdown []string
 	for _, path := range paths {
 		switch strings.ToLower(filepath.Ext(strings.TrimSpace(path))) {
-		case ".md", ".markdown":
+		case ".md", ".markdown", ".attndoc":
 			markdown = append(markdown, path)
 		}
 	}

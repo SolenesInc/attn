@@ -127,7 +127,7 @@ pub(crate) fn enter(state: &mut State, which: Which, tx: &mut Tx) {
     }
     state.ask(
         |request_id| FsIndexMessage {
-            extensions: Some(vec!["md".to_owned()]),
+            extensions: Some(vec!["md".to_owned(), "attndoc".to_owned()]),
             request_id: Some(request_id),
             ..FsIndexMessage::new()
         },

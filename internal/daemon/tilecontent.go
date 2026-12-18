@@ -369,7 +369,7 @@ func (d *Daemon) handleOpenSentFiles(conn net.Conn, msg *protocol.OpenSentFilesM
 	for _, path := range msg.Paths {
 		path = strings.TrimSpace(path)
 		switch strings.ToLower(filepath.Ext(path)) {
-		case ".md", ".markdown":
+		case ".md", ".markdown", ".attndoc":
 			if filepath.IsAbs(path) {
 				paths = append(paths, filepath.Clean(path))
 			} else {

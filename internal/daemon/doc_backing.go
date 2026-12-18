@@ -102,10 +102,15 @@ func (d *Daemon) notebookDocBacking(root, rel string) docBacking {
 	}
 }
 
+func isSupportedDocPath(p string) bool {
+	ext := strings.ToLower(posixpath.Ext(p))
+	return ext == ".md" || ext == ".attndoc"
+}
+
 func (d *Daemon) resolveDocBacking(profileID, rawHost, rawPath, callerDir string) (docBacking, error) {
 	rawPath = strings.TrimSpace(rawPath)
 	if rawPath == "" {
-		return nil, errors.New("a markdown document path is required")
+		return nil, errors.New("a document path is required")
 	}
 	host := ""
 	if strings.TrimSpace(rawHost) != "" {
@@ -119,8 +124,8 @@ func (d *Daemon) resolveDocBacking(profileID, rawHost, rawPath, callerDir string
 			rawPath = posixpath.Join(callerDir, rawPath)
 		}
 		clean := posixpath.Clean(rawPath)
-		if !strings.EqualFold(posixpath.Ext(clean), ".md") {
-			return nil, fmt.Errorf("%s is not a markdown file", clean)
+		if !isSupportedDocPath(clean) {
+			return nil, fmt.Errorf("%s is not a markdown or attn doc file", clean)
 		}
 		return remoteDocBacking{d: d, host: host, path: clean}, nil
 	}
@@ -136,15 +141,15 @@ func (d *Daemon) resolveDocBacking(profileID, rawHost, rawPath, callerDir string
 			if err != nil {
 				return nil, err
 			}
-			if !strings.EqualFold(filepath.Ext(rel), ".md") {
-				return nil, fmt.Errorf("%s is not a markdown file", rel)
+			if !isSupportedDocPath(rel) {
+				return nil, fmt.Errorf("%s is not a markdown or attn doc file", rel)
 			}
 			return d.notebookDocBacking(nbRoot, rel), nil
 		}
 	}
 	clean := filepath.Clean(rawPath)
-	if !strings.EqualFold(filepath.Ext(clean), ".md") {
-		return nil, fmt.Errorf("%s is not a markdown file", clean)
+	if !isSupportedDocPath(filepath.ToSlash(clean)) {
+		return nil, fmt.Errorf("%s is not a markdown or attn doc file", clean)
 	}
 	if nbErr == nil {
 		if rel, err := filepath.Rel(nbRoot, clean); err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {

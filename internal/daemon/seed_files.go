@@ -88,7 +88,7 @@ var seedFileImageTypes = map[string]string{
 }
 
 var seedFileLinkExtensions = map[string]struct{}{
-	".bmp": {}, ".gif": {}, ".jpeg": {}, ".jpg": {}, ".markdown": {},
+	".attndoc": {}, ".bmp": {}, ".gif": {}, ".jpeg": {}, ".jpg": {}, ".markdown": {},
 	".md": {}, ".pdf": {}, ".png": {}, ".rst": {}, ".text": {},
 	".tif": {}, ".tiff": {}, ".txt": {}, ".webp": {},
 }

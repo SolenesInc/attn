@@ -1,0 +1,7 @@
+{"v":1,"blocks":[
+<<<<<<< HEAD
+  {"id":"b_01","t":"p","c":["Local edit"]}
+=======
+  {"id":"b_01","t":"p","c":["Remote edit"]}
+>>>>>>> origin/main
+]}

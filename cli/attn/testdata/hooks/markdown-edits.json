@@ -24,5 +24,7 @@
   {"name": "claude edit takes a file URL", "tool_name": "Edit", "tool_input": {"file_path": "file:///home/me/my%20notes.md"}, "cwd": "/repo", "home": "/home/me", "want": ["/home/me/my notes.md"]},
   {"name": "a file URL on localhost from claude", "tool_name": "Write", "tool_input": {"file_path": "file://localhost/repo/notes.md"}, "cwd": "/repo", "home": "/home/me", "want": ["/repo/notes.md"]},
   {"name": "claude home-relative without a home", "tool_name": "Write", "tool_input": {"file_path": "~/notes.md"}, "cwd": "/repo", "home": "", "want": []},
-  {"hooks": false, "name": "home-relative without a home", "tool_name": "write", "tool_input": {"path": "~/notes.md"}, "cwd": "/repo", "home": "", "want": []}
+  {"hooks": false, "name": "home-relative without a home", "tool_name": "write", "tool_input": {"path": "~/notes.md"}, "cwd": "/repo", "home": "", "want": []},
+  {"name": "claude edit attndoc", "tool_name": "Edit", "tool_input": {"file_path": "/repo/plan.attndoc", "old_string": "old"}, "cwd": "", "want": ["/repo/plan.attndoc"]},
+  {"hooks": false, "name": "chat write attndoc resolves against the session's folder", "tool_name": "write", "tool_input": {"path": "docs/spec.attndoc", "content": "{}"}, "cwd": "/repo", "want": ["/repo/docs/spec.attndoc"]}
 ]

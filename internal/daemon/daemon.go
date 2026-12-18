@@ -3639,7 +3639,7 @@ func (d *Daemon) handleFilesEdited(conn net.Conn, msg *protocol.FilesEditedMessa
 			continue
 		}
 		switch strings.ToLower(filepath.Ext(path)) {
-		case ".md", ".markdown":
+		case ".md", ".markdown", ".attndoc":
 			paths = append(paths, path)
 		}
 	}

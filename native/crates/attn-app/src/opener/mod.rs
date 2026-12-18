@@ -14,7 +14,7 @@ use crate::shell::{Layer, Palette};
 
 pub(crate) use view::view;
 
-const EXTENSIONS: [&str; 1] = ["md"];
+const EXTENSIONS: [&str; 2] = ["md", "attndoc"];
 pub(crate) const RECENTS: i64 = 50;
 /// How long typing settles before the opener browses a typed folder.
 const BROWSE_DELAY: f64 = 0.15;

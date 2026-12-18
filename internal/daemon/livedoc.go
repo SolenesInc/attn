@@ -983,7 +983,8 @@ func (d *Daemon) sessionAuthor(id protocol.SessionID) livedoc.Author {
 }
 
 func (d *Daemon) liveDocEdited(session protocol.SessionID, filePath string) {
-	if !strings.EqualFold(filepath.Ext(strings.TrimSpace(filePath)), ".md") {
+	ext := strings.ToLower(filepath.Ext(strings.TrimSpace(filePath)))
+	if ext != ".md" && ext != ".attndoc" {
 		return
 	}
 	row := d.store.Get(session)

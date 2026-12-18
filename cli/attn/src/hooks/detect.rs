@@ -143,7 +143,10 @@ fn apply_patch_targets(patch: &str) -> Vec<String> {
 }
 
 fn is_markdown(path: &str) -> bool {
-    matches!(extension(path).to_lowercase().as_str(), ".md" | ".markdown")
+    matches!(
+        extension(path).to_lowercase().as_str(),
+        ".md" | ".markdown" | ".attndoc"
+    )
 }
 
 pub fn sent_files(tools: &Tools, tool_name: &str, tool_input: Raw<'_>, cwd: &str) -> Vec<String> {

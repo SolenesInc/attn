@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/victorarias/attn/internal/attndoc"
 )
 
 type Store struct {
@@ -154,7 +156,7 @@ func (s *Store) notes() ([]Entry, error) {
 			return nil
 		}
 		name := dirent.Name()
-		if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".md") {
+		if strings.HasPrefix(name, ".") || !IsNoteExt(name) {
 			return nil
 		}
 		relAbs, rerr := filepath.Rel(walkRoot, p)
@@ -167,6 +169,24 @@ func (s *Store) notes() ([]Entry, error) {
 			return nil
 		}
 		if err := s.checkWithinResolvedRoot(p); err != nil {
+			return nil
+		}
+		if attndoc.IsAttnDocPath(name) {
+			title := ""
+			if info.Size() <= MaxFileSize {
+				if raw, rerr := os.ReadFile(p); rerr == nil {
+					if parsed := attndoc.ParseTolerant(raw); !parsed.RawFallback {
+						title = attndoc.Title(parsed.Doc)
+					}
+				}
+			}
+			entries = append(entries, Entry{
+				Path:    rel,
+				Type:    "attndoc",
+				Title:   title,
+				Updated: info.ModTime().UTC().Format(time.RFC3339),
+				Size:    info.Size(),
+			})
 			return nil
 		}
 		raw, rerr := readPrefix(p, listFrontmatterScanLimit)
@@ -220,6 +240,12 @@ func (s *Store) Backlinks(target string) ([]Entry, error) {
 		if rerr != nil {
 			continue
 		}
+		if attndoc.IsAttnDocPath(e.Path) {
+			if parsed := attndoc.ParseTolerant(content); !parsed.RawFallback && linksMatchTarget(attndoc.DocLinks(parsed.Doc), want) {
+				out = append(out, e)
+			}
+			continue
+		}
 		if bodyLinksTo(ParsePermissive(content).Body, want) {
 			out = append(out, e)
 		}
@@ -228,7 +254,11 @@ func (s *Store) Backlinks(target string) ([]Entry, error) {
 }
 
 func bodyLinksTo(body, want string) bool {
-	for _, link := range Links(body) {
+	return linksMatchTarget(Links(body), want)
+}
+
+func linksMatchTarget(links []string, want string) bool {
+	for _, link := range links {
 		p := link
 		if i := strings.IndexByte(p, '#'); i >= 0 {
 			p = p[:i]

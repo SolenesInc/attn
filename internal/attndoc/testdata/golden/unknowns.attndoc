@@ -1,0 +1,6 @@
+{"v":1,"page":{"future_margin":48,"width":"normal"},"x_doc_meta":{"a":1,"z":[true,null,"ok"]},"blocks":[
+  {"id":"b_01","t":"p","attrs":{"custom_flag":true,"nested":{"alpha":1,"beta":2}},"c":["Hello ",["world",[["b"],["future_mark",{"k":"v","n":3}]]],"!"]},
+  {"id":"b_02","t":"future_card","attrs":{"accent":"cyan","items":[1,2,3]},"c":["Fallback label"],"x_extra":{"nested":true},"kids":[
+    {"id":"b_03","t":"p","c":["Inside unknown container"]}
+  ]}
+]}

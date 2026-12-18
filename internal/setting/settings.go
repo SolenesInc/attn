@@ -126,6 +126,16 @@ var (
 		Since:   "2026-12-16",
 		Search:  "worktree sweep cleanup idle disk space remove restore saved checkout",
 	})
+	AttnDocsEnabled = feature("attn_docs_enabled", "Enable attn docs, the structured block-tree document format (.attndoc) and editor for Seeds, Launcher notes, and converted Notebook docs: true or false. Experimental; off by default.", Info{
+		Name:    "attn docs",
+		Summary: "Edit Seeds, Launcher notes, and converted Notebook docs as structured block documents (.attndoc) with resizable tables, columns, callouts, and native phone rendering.",
+		Note:    "Existing .attndoc files stay openable when this is turned off.",
+		Group:   Interface,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-18",
+		Search:  "attn docs attndoc block editor seeds launcher notes tables columns callouts",
+	})
 	ViewsEnabled = feature("views_enabled", "Make Home a desktop at the top of the desktops, let a tile show one of attn's views, such as Sessions or Pull requests, on any desktop, and draw a markdown file written in the view language part by part: true or false. Experimental; off by default.", Info{
 		Name:    "Views",
 		Summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.",

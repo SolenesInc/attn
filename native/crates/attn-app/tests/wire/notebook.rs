@@ -2544,3 +2544,89 @@ fn main_tile_editor(world: &World) -> String {
         .clone()
         .unwrap_or_default()
 }
+
+#[test]
+fn attndoc_opens_when_flag_is_off_and_surfaces_repair_notices_for_malformed_conflicts_and_duplicate_ids()
+ {
+    let valid = "{\"v\":1,\"blocks\":[\n  {\"id\":\"b_01\",\"t\":\"h1\",\"c\":[\"Plan\"]}\n]}\n";
+    let invalid = "{\"v\":1,\"blocks\":[{\"id\":\"b_01\",\"t\":\"p\",\"c\":[\"truncated";
+    let conflict = "{\"v\":1,\"blocks\":[\n<<<<<<< HEAD\n  {\"id\":\"b_01\",\"t\":\"p\",\"c\":[\"Local\"]}\n=======\n  {\"id\":\"b_01\",\"t\":\"p\",\"c\":[\"Remote\"]}\n>>>>>>> main\n]}\n";
+    let dup_ids = "{\"v\":1,\"blocks\":[\n  {\"id\":\"b_01\",\"t\":\"p\",\"c\":[\"First\"]},\n  {\"id\":\"b_01\",\"t\":\"p\",\"c\":[\"Second\"]}\n]}\n";
+
+    let disk = Disk::with(&[("plan.attndoc", valid)]);
+    let mut world = start_with(
+        &disk,
+        Some(row(vec![pane("a"), editor_tile("n", "plan.attndoc")])),
+    );
+    assert_eq!(main_tile_editor(&world), valid);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.attndoc.notice"))
+            .is_none(),
+        "valid .attndoc should show no repair notice"
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+
+    let notice_text = |world: &World| -> String {
+        let screen = world.screen();
+        let target = Target::key("notebook.tile.n.attndoc.notice");
+        let node = screen.get(target.clone());
+        let mut parts: Vec<String> = node.name.into_iter().collect();
+        for desc in screen.descendants(target) {
+            if let Some(name) = desc.name {
+                parts.push(name);
+            }
+        }
+        parts.join(" ")
+    };
+
+    let disk = Disk::with(&[("broken.attndoc", invalid)]);
+    let mut world = start_with(
+        &disk,
+        Some(row(vec![pane("a"), editor_tile("n", "broken.attndoc")])),
+    );
+    assert_eq!(main_tile_editor(&world), invalid);
+    let text = notice_text(&world);
+    assert!(
+        text.contains("invalid JSON"),
+        "expected invalid JSON notice, got {text:?}"
+    );
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.n.editor"));
+        d.press("mod+a");
+        d.type_text(valid);
+    });
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.attndoc.notice"))
+            .is_none(),
+        "repairing the raw JSON should clear the notice"
+    );
+
+    let disk = Disk::with(&[("conflict.attndoc", conflict)]);
+    let world = start_with(
+        &disk,
+        Some(row(vec![pane("a"), editor_tile("n", "conflict.attndoc")])),
+    );
+    assert_eq!(main_tile_editor(&world), conflict);
+    let text = notice_text(&world);
+    assert!(
+        text.contains("git conflict markers"),
+        "expected git conflict markers notice, got {text:?}"
+    );
+
+    let disk = Disk::with(&[("dups.attndoc", dup_ids)]);
+    let world = start_with(
+        &disk,
+        Some(row(vec![pane("a"), editor_tile("n", "dups.attndoc")])),
+    );
+    assert_eq!(main_tile_editor(&world), dup_ids);
+    let text = notice_text(&world);
+    assert!(
+        text.contains("Repaired 1 duplicate or missing block ID(s)"),
+        "expected duplicate ID repair notice, got {text:?}"
+    );
+}

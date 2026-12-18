@@ -1,0 +1,9 @@
+{"v":1,"blocks":[
+  {"id":"b_01","t":"p","c":["First"]},
+  {"id":"b_01","t":"p","c":["Second copy"]},
+  {"id":"","t":"p","c":["Missing id"]},
+  {"id":"b_02","t":"quote","kids":[
+    {"id":"b_01","t":"p","c":["Third nested copy"]},
+    {"id":"b_02","t":"p","c":["Nested collision with parent"]}
+  ]}
+]}
