@@ -221,6 +221,10 @@ pub struct Settled {
     /// The kept extensions that `extensions.settings` did not load, which Chromium loads from its
     /// next start.
     pub waiting: Vec<ExtensionId>,
+    /// Whether the new `extensions.settings` lists an extension the current one does not, counted
+    /// as Chromium counts them as a profile loads: by an entry's location and path. A removed
+    /// extension leaves an entry with neither.
+    pub lists_another: bool,
 }
 
 /// The profile's `extensions.settings` with its unpacked extensions in `folder` made those of
@@ -238,6 +242,7 @@ pub fn settled(current: &Value, kept: &[(ExtensionId, PathBuf)], folder: &Path) 
         !ours(entry) || kept.iter().any(|(kept, _)| kept.as_str() == id.as_str())
     });
     let mut waiting = Vec::new();
+    let mut lists_another = false;
     for (id, path) in kept {
         let path = path.to_string_lossy();
         let entry = settings.get(id.as_str());
@@ -245,6 +250,8 @@ pub fn settled(current: &Value, kept: &[(ExtensionId, PathBuf)], folder: &Path) 
             ours(entry) && entry["path"].as_str() == Some(&*path) && disabled(entry).is_none()
         });
         if !current {
+            lists_another |=
+                !entry.is_some_and(|entry| entry["location"].is_i64() && entry["path"].is_string());
             settings.insert(id.to_string(), unpacked(&path));
             waiting.push(id.clone());
         }
@@ -252,6 +259,7 @@ pub fn settled(current: &Value, kept: &[(ExtensionId, PathBuf)], folder: &Path) 
     Settled {
         settings: (settings != before).then_some(Value::Object(settings)),
         waiting,
+        lists_another,
     }
 }
 
@@ -737,47 +745,55 @@ mod tests {
         chrome_kept["manifest"] = json!({"name": "1Password"});
         let mut disabled = chrome_kept.clone();
         disabled["disable_reasons"] = json!([16_777_216]);
-        let settle = |settings: Option<Value>, waiting: &[&ExtensionId]| Settled {
+        let removed = json!({"disable_reasons": [16_777_216]});
+        let settle = |settings: Option<Value>, waiting: &[&ExtensionId], lists_another| Settled {
             settings,
             waiting: waiting.iter().copied().cloned().collect(),
+            lists_another,
         };
         let cases = [
             (
                 "adds",
                 with(&[]),
                 vec![a.clone()],
-                settle(Some(with(&[(&a, ours(&a))])), &[&a]),
+                settle(Some(with(&[(&a, ours(&a))])), &[&a], true),
+            ),
+            (
+                "adds again over what a removal left",
+                with(&[(&a, removed)]),
+                vec![a.clone()],
+                settle(Some(with(&[(&a, ours(&a))])), &[&a], true),
             ),
             (
                 "keeps what Chrome added to it",
                 with(&[(&a, chrome_kept.clone())]),
                 vec![a.clone()],
-                settle(None, &[]),
+                settle(None, &[], false),
             ),
             (
                 "enables",
                 with(&[(&a, disabled)]),
                 vec![a.clone()],
-                settle(Some(with(&[(&a, ours(&a))])), &[&a]),
+                settle(Some(with(&[(&a, ours(&a))])), &[&a], false),
             ),
             (
                 "drops",
                 with(&[(&a, chrome_kept.clone()), (&b, ours(&b))]),
                 vec![b.clone()],
-                settle(Some(with(&[(&b, ours(&b))])), &[]),
+                settle(Some(with(&[(&b, ours(&b))])), &[], false),
             ),
             (
                 "drops all",
                 with(&[(&a, chrome_kept)]),
                 vec![],
-                settle(Some(with(&[])), &[]),
+                settle(Some(with(&[])), &[], false),
             ),
-            ("nothing kept", with(&[]), vec![], settle(None, &[])),
+            ("nothing kept", with(&[]), vec![], settle(None, &[], false)),
             (
                 "no settings yet",
                 Value::Null,
                 vec![b.clone()],
-                settle(Some(json!({b.as_str(): ours(&b)})), &[&b]),
+                settle(Some(json!({b.as_str(): ours(&b)})), &[&b], true),
             ),
         ];
         for (case, current, kept, want) in cases {

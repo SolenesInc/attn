@@ -66,6 +66,9 @@ fn written(context: &RequestContext, profile: &Path) -> Result<Vec<ExtensionId>,
     let settled = settled(&read(context, SETTINGS)?, &kept, &folder(profile));
     if let Some(settings) = &settled.settings {
         write(context, SETTINGS, settings)?;
+        if settled.lists_another {
+            super::run::end_without_shutdown();
+        }
     }
     let developer = Value::Bool(!kept.is_empty());
     if read(context, DEVELOPER_MODE)? != developer {

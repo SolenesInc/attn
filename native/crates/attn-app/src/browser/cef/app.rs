@@ -32,7 +32,42 @@ unsafe extern "C-unwind" fn set_handling(_: &AnyObject, _: Sel, on: Bool) {
     HANDLING.set(on.as_bool());
 }
 
+/// The app menu's Quit item claims `event`, a key press, read as AppKit reads a key equivalent: by
+/// the key's characters with ⌘ held, which a layout such as Dvorak - QWERTY ⌘ or Russian maps to
+/// QWERTY. AppKit offers a press to the key window before the menu, and Chromium's own window, such
+/// as DevTools, takes ⌘Q as Chrome's quit, which puts Chromium's delegate on NSApp, after which
+/// winit aborts the app (3 of 3 quits on macvm).
+fn quits(app: &NSApplication, event: &NSEvent) -> bool {
+    let mask = NSEventModifierFlags::Command
+        | NSEventModifierFlags::Shift
+        | NSEventModifierFlags::Option
+        | NSEventModifierFlags::Control;
+    let Some(item) = app
+        .mainMenu()
+        .and_then(|menu| menu.itemAtIndex(0))
+        .and_then(|app_menu| app_menu.submenu())
+        .and_then(|app_menu| {
+            (0..app_menu.numberOfItems())
+                .filter_map(|i| app_menu.itemAtIndex(i))
+                .find(|item| item.action() == Some(sel!(terminate:)))
+        })
+    else {
+        return false;
+    };
+    let key = item.keyEquivalent().to_string();
+    let typed = event
+        .charactersByApplyingModifiers(NSEventModifierFlags::Command)
+        .map(|typed| typed.to_string().to_lowercase());
+    !key.is_empty()
+        && typed.as_deref() == Some(key.as_str())
+        && event.modifierFlags() & mask == item.keyEquivalentModifierMask() & mask
+}
+
 unsafe extern "C-unwind" fn send_event(app: &NSApplication, sel: Sel, event: &NSEvent) {
+    if event.r#type() == NSEventType::KeyDown && quits(app, event) {
+        app.terminate(None);
+        return;
+    }
     if matches!(
         event.r#type(),
         NSEventType::LeftMouseDown | NSEventType::OtherMouseDown | NSEventType::KeyDown

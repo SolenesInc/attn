@@ -34,7 +34,8 @@ use super::super::{
 use super::{agent, client, extensions, run};
 use crate::keymap::Zoom;
 
-/// The longest a quit waits for Chromium to write the profiles' cookies, as WebKit's save waits.
+/// The longest a quit without Chromium's shutdown waits for Chromium to write the profiles'
+/// cookies, as WebKit's save waits.
 const LONGEST_QUIT_FLUSH_SECONDS: f64 = 1.0;
 /// Chromium ignores a page's hides until it has once been visible, so an off-screen page's clip
 /// stays unhidden at no size, and only its pages' views hide.
@@ -46,10 +47,11 @@ pub(super) struct ChromiumHost {
     mtm: MainThreadMarker,
     content: Retained<NSView>,
     contexts: Rc<Contexts>,
-    pages: HashMap<PageId, Shared>,
+    pages: Pages,
 }
 
 type Shared = Rc<RefCell<Page>>;
+type Pages = Rc<RefCell<HashMap<PageId, Shared>>>;
 
 struct Contexts {
     root: PathBuf,
@@ -281,6 +283,12 @@ fn window_info(clip: &PageClip) -> WindowInfo {
 }
 
 impl Page {
+    fn browsers(&self) -> Vec<Browser> {
+        (self.tabs.iter())
+            .filter_map(|tab| Some(tab.made.as_ref()?.browser.clone()))
+            .collect()
+    }
+
     fn shown_made(&self) -> Option<&Made> {
         self.tabs.get(self.shown)?.made.as_ref()
     }
@@ -908,8 +916,18 @@ impl ChromiumHost {
                 made: RefCell::new(HashMap::new()),
                 loaded: extensions::Loaded::default(),
             }),
-            pages: HashMap::new(),
+            pages: Pages::default(),
         }
+    }
+
+    fn page(&self, page: &PageId) -> Option<Shared> {
+        self.pages.borrow().get(page).cloned()
+    }
+
+    fn shown_browser(&self, page: &PageId) -> Option<Browser> {
+        let shared = self.page(page)?;
+        let page = shared.borrow();
+        Some(page.shown_made()?.browser.clone())
     }
 
     pub(super) fn cookie_flush(&self) -> impl FnOnce() + 'static {
@@ -917,9 +935,22 @@ impl ChromiumHost {
         move || contexts.flush_cookies()
     }
 
-    fn shown_browser(&self, page: &PageId) -> Option<Browser> {
-        let page = self.pages.get(page)?.borrow();
-        Some(page.shown_made()?.browser.clone())
+    /// Closes every tab's DevTools. Chromium's quit with DevTools open never ends: an Apple Event
+    /// quit waited 17 min on macvm, and none of 7 quits did once DevTools closed first.
+    pub(super) fn devtools_closer(&self) -> impl Fn() + 'static {
+        let pages = Rc::downgrade(&self.pages);
+        move || {
+            let Some(pages) = pages.upgrade() else {
+                return;
+            };
+            let browsers: Vec<Browser> = (pages.borrow().values())
+                .filter_map(|shared| shared.try_borrow().ok().map(|page| page.browsers()))
+                .flatten()
+                .collect();
+            for browser in &browsers {
+                close_devtools(browser);
+            }
+        }
     }
 }
 
@@ -962,11 +993,11 @@ impl BrowserHost for ChromiumHost {
         if tabs.len() > 1 {
             tell(opened.borrow().told());
         }
-        self.pages.insert(page.clone(), opened);
+        self.pages.borrow_mut().insert(page.clone(), opened);
     }
 
     fn open_tab(&mut self, page: &PageId, tab: Tab) {
-        let Some(shared) = self.pages.get(page) else {
+        let Some(shared) = &self.page(page) else {
             return;
         };
         let index = {
@@ -990,13 +1021,12 @@ impl BrowserHost for ChromiumHost {
     }
 
     fn tab_count(&self, page: &PageId) -> usize {
-        self.pages
-            .get(page)
+        self.page(page)
             .map_or(0, |shared| shared.borrow().tabs.len())
     }
 
     fn select_tab(&mut self, page: &PageId, index: usize) {
-        let Some(shared) = self.pages.get(page) else {
+        let Some(shared) = &self.page(page) else {
             return;
         };
         let from = {
@@ -1010,13 +1040,13 @@ impl BrowserHost for ChromiumHost {
     }
 
     fn close_tab(&mut self, page: &PageId, index: usize) {
-        if let Some(shared) = self.pages.get(page) {
+        if let Some(shared) = &self.page(page) {
             remove_tab(shared, index);
         }
     }
 
     fn navigate(&mut self, page: &PageId, url: &str) {
-        let Some(shared) = self.pages.get(page) else {
+        let Some(shared) = &self.page(page) else {
             return;
         };
         let (index, browser) = {
@@ -1060,7 +1090,7 @@ impl BrowserHost for ChromiumHost {
     }
 
     fn close(&mut self, page: &PageId) {
-        let Some(gone) = self.pages.remove(page) else {
+        let Some(gone) = self.pages.borrow_mut().remove(page) else {
             return;
         };
         let abandoned = forget(page);
@@ -1084,7 +1114,7 @@ impl BrowserHost for ChromiumHost {
             None => Some(self.content.clone()),
             Some(key) => tile_window(key),
         });
-        let Some(shared) = self.pages.get(page) else {
+        let Some(shared) = &self.page(page) else {
             return false;
         };
         let mut page = shared.borrow_mut();
@@ -1121,7 +1151,7 @@ impl BrowserHost for ChromiumHost {
     }
 
     fn focus(&mut self, page: &PageId, focused: bool) {
-        let Some(shared) = self.pages.get(page) else {
+        let Some(shared) = &self.page(page) else {
             return;
         };
         let page = shared.borrow();
@@ -1133,7 +1163,7 @@ impl BrowserHost for ChromiumHost {
 
     fn extensions_changed(&mut self, profile: &str) {
         let (contexts, profile) = (self.contexts.clone(), profile.to_owned());
-        let no_page = self.pages.is_empty();
+        let no_page = self.pages.borrow().is_empty();
         run::when_ready(move || {
             contexts.extensions_changed(&profile);
             if no_page {
@@ -1144,7 +1174,7 @@ impl BrowserHost for ChromiumHost {
 
     fn control(&mut self, page: &PageId, request: Control) {
         let window = self.content.bounds();
-        let Some(shared) = self.pages.get(page) else {
+        let Some(shared) = &self.page(page) else {
             return reply(
                 request.request_id,
                 Err("browser webview is not mounted".into()),
@@ -1163,7 +1193,6 @@ impl BrowserHost for ChromiumHost {
     }
 
     fn quit(&mut self) {
-        run::before_quit();
         run::settled();
     }
 }

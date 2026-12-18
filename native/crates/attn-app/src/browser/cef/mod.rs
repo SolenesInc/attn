@@ -89,7 +89,12 @@ fn start(content: Retained<NSView>, dirs: Dirs) -> Result<Box<dyn BrowserHost>, 
         }
         started
     };
-    run::start(dirs.profiles.join(GUARD), initialize, host.cookie_flush());
+    run::start(
+        dirs.profiles.join(GUARD),
+        initialize,
+        host.devtools_closer(),
+        host.cookie_flush(),
+    );
     Ok(Box::new(host))
 }
 

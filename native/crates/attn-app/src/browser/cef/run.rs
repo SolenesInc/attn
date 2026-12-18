@@ -1,31 +1,57 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::path::PathBuf;
+
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2::{ClassType, MainThreadMarker, msg_send};
+use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
+use objc2_foundation::NSPoint;
 
 type Waiting = Vec<Box<dyn FnOnce()>>;
 
 const BEFORE_WAITING: usize = 1 << 5;
 
+/// Chromium wakes its pump with one posted event as it quits. After the app menu's Quit the pump
+/// slept until some other event came, 0.2 s to 1.8 s on 6 of 12 quits on macvm (Cmd+Q and Apple
+/// Event, 10 quits: at most 16 ms), and one more posted event 50 ms later woke it at once; so,
+/// inferred, AppKit drops Chromium's event as the menu closes.
+const WAKE_PUMP_SECONDS: f64 = 0.05;
+
 thread_local! {
     static WAITING: RefCell<Option<Waiting>> = const { RefCell::new(Some(Vec::new())) };
     static GUARD: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
-    static BEFORE_QUIT: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+    static PUMP_RETURNED: Cell<bool> = const { Cell::new(false) };
+    static CLOSE_DEVTOOLS: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
+    static FLUSH_COOKIES: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+    static SHUTS_DOWN: Cell<bool> = const { Cell::new(true) };
 }
 
 /// Runs `initialize`, then Chromium's own pump nested in the app's run loop, from a one-shot
 /// timer on the main run loop's default mode (F5: 5 of 5 launches trapped when CefInitialize ran
-/// from `on_ready`, none of 5 from the timer). `before_quit` runs once as the app quits.
+/// from `on_ready`, none of 5 from the timer). As the app quits, `close_devtools` runs, the pump
+/// ends and Chromium shuts down, writing what its pages stored, and the quit then ends the app
+/// without its run loop turning again, which would run what Chromium left on it. A quit without
+/// the shutdown runs `flush_cookies` before the pump ends.
 pub(super) fn start(
     guard: PathBuf,
     initialize: impl FnOnce() -> bool + 'static,
-    before_quit: impl FnOnce() + 'static,
+    close_devtools: impl Fn() + 'static,
+    flush_cookies: impl FnOnce() + 'static,
 ) {
     GUARD.set(Some(guard));
-    BEFORE_QUIT.set(Some(Box::new(before_quit)));
+    CLOSE_DEVTOOLS.set(Some(Box::new(close_devtools)));
+    FLUSH_COOKIES.set(Some(Box::new(flush_cookies)));
     after(0.0, move || {
         if initialize() {
             end_on_quit();
-            cef::run_message_loop();
+            rune::nested_loop(|| {
+                cef::run_message_loop();
+                PUMP_RETURNED.set(true);
+                if SHUTS_DOWN.get() {
+                    cef::shutdown();
+                }
+            });
         } else {
             keep_guard();
         }
@@ -65,11 +91,8 @@ extern "C" fn fired(_timer: *mut c_void, info: *mut c_void) {
     f();
 }
 
-/// rune ends a quit started inside the app once `[NSApp run]` returns, which Chromium's pump keeps
-/// from returning while it runs nested in it. So the pump, about to wait in its own mode after the
-/// quit started, ends itself, and Chromium's will-terminate ends the app through rune's quit.
-/// Ending it from inside a winit handler, such as the quit key's, posts that will-terminate into
-/// the handler and aborts the app (F5).
+/// A quit ends Chromium's pump from its own loop, outside any winit handler: ending it inside one,
+/// such as the quit key's, posts Chromium's will-terminate into the handler and aborts the app (F5).
 fn end_on_quit() {
     // SAFETY: a repeating observer with no context, added to the main run loop on the main thread.
     unsafe {
@@ -92,18 +115,71 @@ extern "C" fn end_if_quitting(observer: *mut c_void, _activity: usize, _info: *m
     }
     // SAFETY: the observer whose callout this is, on the main thread.
     unsafe { CFRunLoopObserverInvalidate(observer) };
-    if let Some(before_quit) = BEFORE_QUIT.take() {
-        before_quit();
-        cef::quit_message_loop();
+    CLOSE_DEVTOOLS.with_borrow(|close| {
+        if let Some(close) = close {
+            close();
+        }
+    });
+    if !SHUTS_DOWN.get()
+        && let Some(flush) = FLUSH_COOKIES.take()
+    {
+        flush();
+    }
+    cef::quit_message_loop();
+    wake_pump_until_it_returns();
+}
+
+fn wake_pump_until_it_returns() {
+    // SAFETY: a repeating timer with no context, added to the main run loop on the main thread.
+    unsafe {
+        let timer = CFRunLoopTimerCreate(
+            std::ptr::null(),
+            CFAbsoluteTimeGetCurrent() + WAKE_PUMP_SECONDS,
+            WAKE_PUMP_SECONDS,
+            0,
+            0,
+            wake_pump,
+            std::ptr::null_mut(),
+        );
+        CFRunLoopAddTimer(CFRunLoopGetMain(), timer, kCFRunLoopDefaultMode);
+        CFRelease(timer);
     }
 }
 
-/// Runs `before_quit` from the app's quit hooks unless the pump already did. The hooks run inside
-/// a winit handler, where ending the pump would post a second will-terminate into it (F5).
-pub(super) fn before_quit() {
-    if let Some(before_quit) = BEFORE_QUIT.take() {
-        before_quit();
+extern "C" fn wake_pump(timer: *mut c_void, _info: *mut c_void) {
+    let Some(mtm) = MainThreadMarker::new().filter(|_| !PUMP_RETURNED.get()) else {
+        // SAFETY: the timer whose callout this is, on the main thread.
+        unsafe { CFRunLoopTimerInvalidate(timer) };
+        return;
+    };
+    let nothing: *mut AnyObject = std::ptr::null_mut();
+    // SAFETY: AppKit's class method for an application-defined event, with no window or
+    // graphics context, on the main thread.
+    let wake: Option<Retained<NSEvent>> = unsafe {
+        msg_send![
+            NSEvent::class(),
+            otherEventWithType: NSEventType::ApplicationDefined,
+            location: NSPoint::new(0.0, 0.0),
+            modifierFlags: NSEventModifierFlags::empty(),
+            timestamp: 0.0f64,
+            windowNumber: 0isize,
+            context: nothing,
+            subtype: 0i16,
+            data1: 0isize,
+            data2: 0isize
+        ]
+    };
+    if let Some(wake) = wake {
+        NSApplication::sharedApplication(mtm).postEvent_atStart(&wake, false);
     }
+}
+
+/// Ends this run of the app without Chromium's shutdown, once an extension is added to a profile's
+/// `extensions.settings`: the shutdown clears the content settings of each extension listed
+/// there, which Chromium registers only as the profile loads, and crashes on one added since
+/// (7 of 7 quits on macvm). Chromium saves the addition about 10 s after it.
+pub(super) fn end_without_shutdown() {
+    SHUTS_DOWN.set(false);
 }
 
 /// Leaves the launch guard for the app's next start, which then keeps browser tiles on WebKit.
@@ -167,6 +243,7 @@ unsafe extern "C" {
         context: *mut c_void,
     ) -> *mut c_void;
     fn CFRunLoopObserverInvalidate(observer: *mut c_void);
+    fn CFRunLoopTimerInvalidate(timer: *mut c_void);
     fn CFRelease(cf: *const c_void);
     fn CFRunLoopTimerCreate(
         allocator: *const c_void,
