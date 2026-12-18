@@ -1,0 +1,1 @@
+The native build cache prune (cfb7e0870) no longer shows up in the task list or tells the app tasks changed after each worktree sweep, which had turned main red at TestPeriodicDutiesStayOutOfTheTaskListAndNeverTellTheAppTheyRan. It is now a cron on the sweep's interval, like the other periodic duties, and still runs right away on each worktree removal and after each sweep pass.
