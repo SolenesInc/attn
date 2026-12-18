@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "1e9746fb622703cbd3cba07800e5585b102219a5",
+  "head": "739c9f5dd54192f2db41a097aeab7cdca08e1fd3",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 81.654,
+    "ranOn": "739c9f5dd54192f2db41a097aeab7cdca08e1fd3"
+  },
+  "fixesBugs": [
+    "2e4cc24"
+  ],
+  "noMediaReason": "Settings text is unchanged; the fix is when removed extensions are deleted, covered by a wire test on Linux",
+  "recordings": []
+}

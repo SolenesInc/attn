@@ -1,0 +1,1 @@
+Removing a Chrome extension from a Chromium browser tile's profile now takes effect at attn's next start even when no browser tile is on screen. Before, it waited for Chromium to start, so Settings kept saying "Removed when attn next starts" and adding the extension again to update it kept the old version.
