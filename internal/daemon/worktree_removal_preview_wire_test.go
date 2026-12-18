@@ -116,6 +116,32 @@ func TestAPreviewOfWorktreeRemovalAppliesOneRuleToTrackedWorktreesAndChangesNoth
 	}
 }
 
+func TestThePreviewsIdleWindowFollowsTheIdleDaysSetting(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	repo := newRepo(t, "shop")
+	idle := createWorktree(t, app, repo, "feat-idle")
+	previewCommit(t, idle, 20*24*time.Hour)
+	previewAge(t, idle, 20*24*time.Hour)
+	runGit(t, repo, "reflog", "expire", "--all")
+	for _, row := range []struct {
+		days   string
+		action protocol.WorktreeRemovalAction
+	}{
+		{"30", "keep"},
+		{"14", "idle"},
+	} {
+		setSetting(t, app, "worktree_cleanup_idle_days", row.days)
+		preview, err := cli.WorktreeRemovalPreview()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := previewByPath(preview)[idle]; fmt.Sprint(preview.IdleDays) != row.days || got.Action != row.action {
+			t.Errorf("with worktree_cleanup_idle_days=%s the preview's window is %d days and the 20-day-idle worktree reads %s %q; want %s", row.days, preview.IdleDays, got.Action, got.Reasons, row.action)
+		}
+	}
+}
+
 func TestWhenAVolumeRunsLowAPreviewRemovesTheLongestIdleUntilSpaceRecoversAndKeepsRecentWork(t *testing.T) {
 	nearlyEnough, starved := previewVolume(t), previewVolume(t)
 	vitals, err := json.Marshal(machinevitals.Vitals{Disks: []machinevitals.Disk{

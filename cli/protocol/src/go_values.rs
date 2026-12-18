@@ -219,6 +219,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "open_sent_files_enabled", machine: false, default_on: true },
     Setting { key: "headless_tasks.enabled", machine: false, default_on: true },
     Setting { key: "worktree_sweep_enabled", machine: true, default_on: true },
+    Setting { key: "worktree_cleanup_idle_days", machine: false, default_on: false },
     Setting { key: "worktree_sweep_dirty_enabled", machine: true, default_on: false },
     Setting { key: "auto_settle_arm_seconds", machine: false, default_on: false },
     Setting { key: "auto_settle_countdown_seconds", machine: false, default_on: false },

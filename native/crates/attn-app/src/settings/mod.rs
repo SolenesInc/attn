@@ -147,6 +147,7 @@ const TEXT_FIELDS: &[(&str, bool)] = &[
     (desktop::NOTEBOOK_ROOT, false),
     (hygiene::AUTO_SETTLE_ARM, true),
     (hygiene::AUTO_SETTLE_COUNTDOWN, true),
+    (experimental::WORKTREE_CLEANUP_IDLE_DAYS, true),
 ];
 
 #[derive(Default)]

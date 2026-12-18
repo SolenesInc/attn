@@ -15,6 +15,7 @@ func TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged(t *
 		"activity.presence_idle_seconds": "90",
 		"projects_directory":             "~/projects",
 		"theme":                          "dark",
+		"worktree_cleanup_idle_days":     "14",
 	} {
 		if got := app.Initial.Settings[key]; got != want {
 			t.Errorf("the app first sees %s = %q, want %q", key, got, want)
@@ -24,6 +25,9 @@ func TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged(t *
 	for _, refused := range []struct{ key, value string }{
 		{"activity.presence_idle_seconds", "59"},
 		{"activity.presence_idle_seconds", "3601"},
+		{"worktree_cleanup_idle_days", "0"},
+		{"worktree_cleanup_idle_days", "366"},
+		{"worktree_cleanup_idle_days", "a week"},
 		{"outpost_state", "elsewhere"},
 		{"default_terminal_context_window_cap_codex", "1"},
 	} {

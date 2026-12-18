@@ -32,15 +32,18 @@ const (
 
 const defaultWorktreeSweepIdleDays = 14
 
+const maxWorktreeCleanupIdleDays = 365
+
 const defaultWorktreeSweepInterval = time.Hour
 
-func worktreeSweepIdle() time.Duration {
+func (d *Daemon) worktreeSweepIdle() time.Duration {
 	if v := strings.TrimSpace(os.Getenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS")); v != "" {
 		if days, err := strconv.Atoi(v); err == nil && days >= 0 {
 			return time.Duration(days) * 24 * time.Hour
 		}
 	}
-	return defaultWorktreeSweepIdleDays * 24 * time.Hour
+	days := resolveBoundedIntSetting(d.setting(setting.WorktreeCleanupIdleDays), defaultWorktreeSweepIdleDays, 1, maxWorktreeCleanupIdleDays)
+	return time.Duration(days) * 24 * time.Hour
 }
 
 func worktreeSweepInterval() time.Duration {
@@ -147,7 +150,7 @@ func (d *Daemon) worktreeSweepPassWithLease(lease *worktreeSweepLease, now time.
 			if wt == nil {
 				continue
 			}
-			if verdict, cheap := cheapWorktreeSweepVerdict(wt, state, facts, now, worktreeSweepIdle()); cheap {
+			if verdict, cheap := cheapWorktreeSweepVerdict(wt, state, facts, now, d.worktreeSweepIdle()); cheap {
 				d.recordSweepVerdict(wt, verdict, now)
 				kept++
 				continue
@@ -212,7 +215,7 @@ func (d *Daemon) worktreeSweepPassWithLease(lease *worktreeSweepLease, now time.
 				kept++
 				continue
 			}
-			verdict := worktreeSweepVerdict(wt, current, now, worktreeSweepIdle())
+			verdict := worktreeSweepVerdict(wt, current, now, d.worktreeSweepIdle())
 			d.recordSweepVerdict(wt, verdict, now)
 			if verdict.Status != store.WorktreeSweepRemoved {
 				kept++

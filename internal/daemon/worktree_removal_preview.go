@@ -33,7 +33,7 @@ func (d *Daemon) previewWorktreeRemovals(ctx context.Context, now time.Time, pro
 	preview := protocol.WorktreeRemovalPreview{
 		Decisions:       make([]protocol.WorktreeRemovalDecision, 0, len(plan.decisions)),
 		Volumes:         []protocol.WorktreeRemovalVolume{},
-		IdleDays:        int(worktreeSweepIdle().Hours() / 24),
+		IdleDays:        int(d.worktreeSweepIdle().Hours() / 24),
 		RecentFloorDays: int(worktreeRecentUseFloor.Hours() / 24),
 		LowSpaceBytes:   int(worktreeLowSpace),
 	}
@@ -98,7 +98,7 @@ func (d *Daemon) decideWorktreeRemovals(ctx context.Context, now time.Time, how 
 	}
 	var reading []int
 	for i := range candidates {
-		if mayGo(candidates[i], volumes, now, worktreeSweepIdle()) {
+		if mayGo(candidates[i], volumes, now, d.worktreeSweepIdle()) {
 			reading = append(reading, i)
 		}
 	}
@@ -124,7 +124,7 @@ func (d *Daemon) decideWorktreeRemovals(ctx context.Context, now time.Time, how 
 	return worktreeRemovalPlan{
 		rows:      rows,
 		states:    evidence.states,
-		decisions: planWorktreeRemovals(candidates, volumes, now, worktreeSweepIdle()),
+		decisions: planWorktreeRemovals(candidates, volumes, now, d.worktreeSweepIdle()),
 		disks:     vitals.Disks,
 	}, nil
 }

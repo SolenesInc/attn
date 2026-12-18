@@ -176,6 +176,7 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 	setting.ChatExecutable:            func(d *Daemon, key, value string) error { return d.validateExecutableSetting(value) },
 	setting.NewSessionDestination:     func(d *Daemon, key, value string) error { return validateNewSessionDestination(value) },
 	setting.DefaultTerminalContextCap: func(d *Daemon, key, value string) error { return validateContextWindowCap(value) },
+	setting.WorktreeCleanupIdleDays:   func(d *Daemon, key, value string) error { return validateWorktreeCleanupIdleDays(value) },
 	setting.CodeNavIdleStop:           func(d *Daemon, key, value string) error { return validateCodeNavIdleStop(value) },
 	setting.CodeNavDefinition:         func(d *Daemon, key, value string) error { return validateCodeNavDefinition(value) },
 	setting.CodeNavSetupOffer:         func(d *Daemon, key, value string) error { return validateCodeNavSetupOffer(value) },
@@ -264,6 +265,10 @@ func validateBoundedIntSetting(label, value string, min, max int) error {
 		return fmt.Errorf("%s must be between %d and %d", label, min, max)
 	}
 	return nil
+}
+
+func validateWorktreeCleanupIdleDays(value string) error {
+	return validateBoundedIntSetting("worktree cleanup idle days", value, 1, maxWorktreeCleanupIdleDays)
 }
 
 const defaultNarrowestTileCols = 66

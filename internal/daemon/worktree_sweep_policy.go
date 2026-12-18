@@ -135,7 +135,7 @@ func (d *Daemon) decideRemovalAgain(ctx context.Context, planned git.WorktreeSta
 		return sweepVerdict{candidate.holds[0].status, candidate.holds[0].why, time.Time{}}, true
 	case candidate.lastUse.After(decided.lastUse):
 		return sweepVerdict{store.WorktreeSweepScheduled, "used since this pass decided, so the next pass decides again", time.Time{}}, true
-	case !mayGo(candidate, volumes, now, worktreeSweepIdle()):
+	case !mayGo(candidate, volumes, now, d.worktreeSweepIdle()):
 		return sweepVerdict{store.WorktreeSweepScheduled, "its volume has enough free space again", time.Time{}}, true
 	}
 	return sweepVerdict{}, false

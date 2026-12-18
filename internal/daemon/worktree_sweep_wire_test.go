@@ -209,16 +209,22 @@ func TestAMergedWorktreeIsScheduledForTheEndOfItsIdleWindow(t *testing.T) {
 	created := sweepCreatedAt(t, w.Client(), shop, path)
 
 	for _, row := range []struct {
-		idleDays string
-		days     int
+		idleDays, setting string
+		days              int
 	}{
-		{"", 14},
-		{"3", 3},
-		{"not a number", 14},
+		{"", "", 14},
+		{"3", "", 3},
+		{"not a number", "", 14},
+		{"", "5", 5},
+		{"2", "5", 2},
+		{"not a number", "5", 5},
 	} {
 		t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", row.idleDays)
 		w.restart()
 		app := w.App()
+		if row.setting != "" {
+			setSetting(t, app, "worktree_cleanup_idle_days", row.setting)
+		}
 		refreshWorktrees(t, w.Client())
 		scheduled := sweepAwaitState(app, path, func(wt protocol.Worktree) bool {
 			return strings.Contains(protocol.Deref(wt.SweepReason), fmt.Sprintf("of %d days", row.days))
@@ -226,8 +232,8 @@ func TestAMergedWorktreeIsScheduledForTheEndOfItsIdleWindow(t *testing.T) {
 		want := created.Add(time.Duration(row.days) * 24 * time.Hour)
 		at, err := time.Parse(time.RFC3339, protocol.Deref(scheduled.SweepAt))
 		if protocol.Deref(scheduled.SweepStatus) != "scheduled" || err != nil || !at.Equal(want) {
-			t.Errorf("with ATTN_WORKTREE_SWEEP_IDLE_DAYS=%q the merged worktree reads %s at %s (%s); want scheduled for %s",
-				row.idleDays, protocol.Deref(scheduled.SweepStatus), protocol.Deref(scheduled.SweepAt), protocol.Deref(scheduled.SweepReason), want.Format(time.RFC3339))
+			t.Errorf("with ATTN_WORKTREE_SWEEP_IDLE_DAYS=%q and worktree_cleanup_idle_days=%q the merged worktree reads %s at %s (%s); want scheduled for %s",
+				row.idleDays, row.setting, protocol.Deref(scheduled.SweepStatus), protocol.Deref(scheduled.SweepAt), protocol.Deref(scheduled.SweepReason), want.Format(time.RFC3339))
 		}
 	}
 }

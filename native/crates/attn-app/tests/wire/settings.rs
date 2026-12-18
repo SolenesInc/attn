@@ -908,3 +908,33 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
     }
     rest(&mut world);
 }
+
+#[test]
+fn the_idle_days_field_sits_under_idle_worktree_cleanup_and_the_worktree_sweep_quotes_what_it_saves()
+ {
+    let (daemon, _) = accepting(&[("worktree_cleanup_idle_days", "14")]);
+    let mut world = World::start(daemon);
+    open(&mut world);
+    let quoted = |world: &mut World, days: &str| {
+        click(world, "settings.nav.desktop");
+        world
+            .screen()
+            .descendants(Target::key("settings.block.worktree-sweep"))
+            .into_iter()
+            .filter_map(|n| n.name)
+            .any(|name| name.contains(&format!("idle for {days} days")))
+    };
+    assert!(quoted(&mut world, "14"));
+
+    click(&mut world, "settings.nav.experimental");
+    let key = field("worktree_cleanup_idle_days");
+    assert_eq!(value(&world, &key), "14");
+    retype(&mut world, &key, "3");
+    click(&mut world, "settings.heading");
+    world.settle();
+    assert_eq!(
+        writes(&world).last().unwrap(),
+        &("worktree_cleanup_idle_days".to_owned(), "3".to_owned())
+    );
+    assert!(quoted(&mut world, "3"));
+}
