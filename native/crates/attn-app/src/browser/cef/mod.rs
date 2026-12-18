@@ -6,6 +6,7 @@ mod input;
 mod library;
 mod pages;
 mod run;
+mod session;
 
 use std::path::{Path, PathBuf};
 
@@ -92,7 +93,7 @@ fn start(content: Retained<NSView>, dirs: Dirs) -> Result<Box<dyn BrowserHost>, 
     run::start(
         dirs.profiles.join(GUARD),
         initialize,
-        host.devtools_closer(),
+        host.quitting(),
         host.cookie_flush(),
     );
     Ok(Box::new(host))

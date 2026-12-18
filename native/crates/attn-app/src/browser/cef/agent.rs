@@ -47,7 +47,7 @@ thread_local! {
 pub(super) struct Tools(Rc<RefCell<Option<Registration>>>);
 
 impl Tools {
-    fn call(
+    pub(super) fn call(
         &self,
         browser: &Browser,
         method: &str,
@@ -203,7 +203,7 @@ fn act(
 
 /// Runs `expression` in the page's isolated world, where the page's own script cannot reach,
 /// and answers with its value once any promise it gives settles.
-fn in_world(
+pub(super) fn in_world(
     tools: &Tools,
     browser: &Browser,
     expression: String,

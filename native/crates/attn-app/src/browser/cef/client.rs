@@ -29,7 +29,7 @@ wrap_client! {
         }
 
         fn load_handler(&self) -> Option<LoadHandler> {
-            Some(TabLoad::new())
+            Some(TabLoad::new(self.owner.clone()))
         }
 
         fn jsdialog_handler(&self) -> Option<JsdialogHandler> {
@@ -136,9 +136,22 @@ wrap_jsdialog_handler! {
 }
 
 wrap_load_handler! {
-    struct TabLoad;
+    struct TabLoad {
+        owner: Owner,
+    }
 
     impl LoadHandler {
+        fn on_load_start(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            _transition_type: TransitionType,
+        ) {
+            if let Some(frame) = frame.filter(|f| f.is_main() == 1) {
+                self.owner.loading(&CefString::from(&frame.url()).to_string());
+            }
+        }
+
         fn on_load_end(
             &self,
             _browser: Option<&mut Browser>,

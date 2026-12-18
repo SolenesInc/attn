@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
 
+use attn_client::TileKey;
 use block2::RcBlock;
 
 use cef::rc::Rc as _;
@@ -31,6 +32,7 @@ use super::super::{
     Alert, AlertKind, BrowserHost, Control, Heard, LinkOpens, PageEdit, PageId, Placement, Tab,
     chromium_claims_key, forget_tab, is_tracked_url, is_web_url, page_alert_in_tab, page_edit,
 };
+use super::session::{self, Kept};
 use super::{agent, client, extensions, run};
 use crate::keymap::Zoom;
 
@@ -95,6 +97,10 @@ impl Contexts {
         }
     }
 
+    fn folder(&self, profile: &str) -> Option<PathBuf> {
+        profile_folder(&self.root, profile)
+    }
+
     fn of(&self, profile: &str) -> Option<RequestContext> {
         if let Some(made) = self.made.borrow().get(profile) {
             return Some(made.clone());
@@ -151,6 +157,7 @@ struct TabPage {
     title: String,
     asked: bool,
     opener: Option<u64>,
+    kept: Option<Kept>,
     made: Option<Made>,
     waiting: Vec<Control>,
 }
@@ -160,6 +167,7 @@ struct Made {
     view: Retained<NSView>,
     tools: agent::Tools,
     drawing: Cell<u32>,
+    blank_behind: Cell<bool>,
 }
 
 impl Made {
@@ -287,6 +295,36 @@ impl Page {
         (self.tabs.iter())
             .filter_map(|tab| Some(tab.made.as_ref()?.browser.clone()))
             .collect()
+    }
+
+    /// What the page's tabs have not given back yet.
+    fn unrestored(&self) -> Vec<Kept> {
+        (self.tabs.iter())
+            .filter_map(|tab| {
+                let kept = tab.kept.as_ref()?;
+                Some(Kept {
+                    tab: tab.id.clone(),
+                    ..kept.clone()
+                })
+            })
+            .collect()
+    }
+
+    /// What a quit keeps of the page: what its tabs have not given back yet, and the session
+    /// storage of its other live tabs.
+    fn keeping(&self, tile: &TileKey) -> Option<session::Keeping> {
+        Some(session::Keeping {
+            folder: self.contexts.folder(&self.profile)?,
+            tile: tile.clone(),
+            kept: self.unrestored(),
+            live: (self.tabs.iter())
+                .filter(|tab| tab.kept.is_none())
+                .filter_map(|tab| {
+                    let made = tab.made.as_ref()?;
+                    Some((tab.id.clone(), made.tools.clone(), made.browser.clone()))
+                })
+                .collect(),
+        })
     }
 
     fn shown_made(&self) -> Option<&Made> {
@@ -470,7 +508,12 @@ fn make(shared: &Shared, index: usize) {
             let Some(index) = page.index_of(acting_id) else {
                 return;
             };
-            page.tabs[index].url.clone()
+            let tab = &page.tabs[index];
+            if tab.kept.is_some() {
+                session::BLANK.to_owned()
+            } else {
+                tab.url.clone()
+            }
         };
         let Some(mut context) = contexts.of(&profile) else {
             return;
@@ -705,6 +748,42 @@ impl Owner {
         })
     }
 
+    pub(super) fn loading(&self, url: &str) {
+        if url == session::BLANK {
+            return;
+        }
+        self.with(|page, index| {
+            let tab = &page.tabs[index];
+            let (Some(made), Some(kept)) = (&tab.made, &tab.kept) else {
+                return;
+            };
+            let owner = self.clone();
+            let after_blank = made.blank_behind.replace(false);
+            session::arrived(
+                &made.tools,
+                &made.browser,
+                &kept.origin,
+                after_blank,
+                move || {
+                    owner.with(|page, index| page.tabs[index].kept = None);
+                },
+            );
+        });
+    }
+
+    /// Loads a restored tab's address, unless the tab has left its blank start.
+    fn load_restored(&self) {
+        self.with(|page, index| {
+            let tab = &page.tabs[index];
+            let frame = (tab.made.as_ref()).and_then(|made| made.browser.main_frame());
+            if let Some(frame) = frame
+                && CefString::from(&frame.url()).to_string() == session::BLANK
+            {
+                frame.load_url(Some(&CefString::from(tab.url.as_str())));
+            }
+        });
+    }
+
     pub(super) fn focused(&self) {
         self.with(|page, _| {
             tell(Heard::Focused {
@@ -723,6 +802,7 @@ impl Owner {
             view,
             tools: agent::Tools::default(),
             drawing: Cell::new(0),
+            blank_behind: Cell::new(false),
         };
         let Some(shared) = self.page.upgrade() else {
             return made.close();
@@ -737,11 +817,18 @@ impl Owner {
         made.view.setFrame(page.frame);
         let shown = index == page.shown;
         made.hide(!(shown && page.seen()));
+        let restore = (page.tabs[index].kept.clone())
+            .map(|kept| (kept, made.tools.clone(), made.browser.clone()));
+        made.blank_behind.set(restore.is_some());
         page.tabs[index].made = Some(made);
         let waiting = std::mem::take(&mut page.tabs[index].waiting);
         let window = page.clip.window().and_then(|window| window.contentView());
         let window = window.map_or(page.frame, |view| view.bounds());
         drop(page);
+        if let Some((kept, tools, browser)) = restore {
+            let owner = self.clone();
+            session::restore(&tools, &browser, &kept, move || owner.load_restored());
+        }
         follow_devtools(&shared);
         for request in waiting {
             run_on(&shared, index, window, request);
@@ -869,6 +956,7 @@ impl Owner {
                 title: String::new(),
                 asked: true,
                 opener: Some(self.acting_id),
+                kept: None,
                 made: None,
                 waiting: Vec::new(),
             });
@@ -935,21 +1023,29 @@ impl ChromiumHost {
         move || contexts.flush_cookies()
     }
 
-    /// Closes every tab's DevTools. Chromium's quit with DevTools open never ends: an Apple Event
-    /// quit waited 17 min on macvm, and none of 7 quits did once DevTools closed first.
-    pub(super) fn devtools_closer(&self) -> impl Fn() + 'static {
+    /// Closes every tab's DevTools, then leaves each tile's session storage for its next launch.
+    /// Chromium's quit with DevTools open never ends: an Apple Event quit waited 17 min on macvm,
+    /// and none of 7 quits did once DevTools closed first.
+    pub(super) fn quitting(&self) -> impl FnOnce(Box<dyn FnOnce()>) + 'static {
         let pages = Rc::downgrade(&self.pages);
-        move || {
+        move |then| {
             let Some(pages) = pages.upgrade() else {
-                return;
+                return then();
             };
-            let browsers: Vec<Browser> = (pages.borrow().values())
-                .filter_map(|shared| shared.try_borrow().ok().map(|page| page.browsers()))
-                .flatten()
-                .collect();
+            let (mut browsers, mut keeping) = (Vec::new(), Vec::new());
+            for (id, shared) in pages.borrow().iter() {
+                let Ok(page) = shared.try_borrow() else {
+                    continue;
+                };
+                browsers.extend(page.browsers());
+                if let PageId::Tile(tile) = id {
+                    keeping.extend(page.keeping(tile));
+                }
+            }
             for browser in &browsers {
                 close_devtools(browser);
             }
+            session::keep_all(keeping, then);
         }
     }
 }
@@ -960,6 +1056,12 @@ impl BrowserHost for ChromiumHost {
             return;
         }
         self.close(page);
+        let kept = match (page, self.contexts.folder(profile)) {
+            (PageId::Tile(tile), Some(folder)) => {
+                session::of_tabs(tabs, session::take(&folder, tile))
+            }
+            _ => vec![None; tabs.len()],
+        };
         let clip = PageClip::new(self.mtm, NO_RECT);
         clip.setClipsToBounds(true);
         self.content.addSubview(&clip);
@@ -968,14 +1070,15 @@ impl BrowserHost for ChromiumHost {
             clip,
             profile: profile.to_owned(),
             contexts: self.contexts.clone(),
-            tabs: (tabs.iter().enumerate())
-                .map(|(i, tab)| TabPage {
+            tabs: (tabs.iter().enumerate().zip(kept))
+                .map(|((i, tab), kept)| TabPage {
                     id: tab.id.clone(),
                     acting_id: i as u64,
                     url: tab.url.clone(),
                     title: tab.title.clone(),
                     asked: false,
                     opener: None,
+                    kept,
                     made: None,
                     waiting: Vec::new(),
                 })
@@ -1011,6 +1114,7 @@ impl BrowserHost for ChromiumHost {
                 title: tab.title,
                 asked: false,
                 opener: None,
+                kept: None,
                 made: None,
                 waiting: Vec::new(),
             });
@@ -1095,6 +1199,12 @@ impl BrowserHost for ChromiumHost {
         };
         let abandoned = forget(page);
         gone.borrow().give_keys_back();
+        if let PageId::Tile(tile) = page {
+            let gone = gone.borrow();
+            if let Some(folder) = gone.contexts.folder(&gone.profile) {
+                session::keep(&folder, tile, &gone.unrestored());
+            }
+        }
         let tabs = std::mem::take(&mut gone.borrow_mut().tabs);
         for made in tabs.iter().filter_map(|tab| tab.made.as_ref()) {
             close_devtools(&made.browser);

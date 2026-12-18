@@ -9,6 +9,7 @@ use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
 use objc2_foundation::NSPoint;
 
 type Waiting = Vec<Box<dyn FnOnce()>>;
+type BeforeQuit = Box<dyn FnOnce(Box<dyn FnOnce()>)>;
 
 const BEFORE_WAITING: usize = 1 << 5;
 
@@ -22,25 +23,25 @@ thread_local! {
     static WAITING: RefCell<Option<Waiting>> = const { RefCell::new(Some(Vec::new())) };
     static GUARD: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
     static PUMP_RETURNED: Cell<bool> = const { Cell::new(false) };
-    static CLOSE_DEVTOOLS: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
+    static BEFORE_QUIT: RefCell<Option<BeforeQuit>> = const { RefCell::new(None) };
     static FLUSH_COOKIES: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
     static SHUTS_DOWN: Cell<bool> = const { Cell::new(true) };
 }
 
 /// Runs `initialize`, then Chromium's own pump nested in the app's run loop, from a one-shot
 /// timer on the main run loop's default mode (F5: 5 of 5 launches trapped when CefInitialize ran
-/// from `on_ready`, none of 5 from the timer). As the app quits, `close_devtools` runs, the pump
-/// ends and Chromium shuts down, writing what its pages stored, and the quit then ends the app
-/// without its run loop turning again, which would run what Chromium left on it. A quit without
-/// the shutdown runs `flush_cookies` before the pump ends.
+/// from `on_ready`, none of 5 from the timer). As the app quits, `before_quit` runs and hands
+/// back, from the run loop, to end the pump; Chromium then shuts down, writing what its pages
+/// stored, and the quit ends the app without its run loop turning again, which would run what
+/// Chromium left on it. A quit without the shutdown runs `flush_cookies` before the pump ends.
 pub(super) fn start(
     guard: PathBuf,
     initialize: impl FnOnce() -> bool + 'static,
-    close_devtools: impl Fn() + 'static,
+    before_quit: impl FnOnce(Box<dyn FnOnce()>) + 'static,
     flush_cookies: impl FnOnce() + 'static,
 ) {
     GUARD.set(Some(guard));
-    CLOSE_DEVTOOLS.set(Some(Box::new(close_devtools)));
+    BEFORE_QUIT.set(Some(Box::new(before_quit)));
     FLUSH_COOKIES.set(Some(Box::new(flush_cookies)));
     after(0.0, move || {
         if initialize() {
@@ -115,11 +116,13 @@ extern "C" fn end_if_quitting(observer: *mut c_void, _activity: usize, _info: *m
     }
     // SAFETY: the observer whose callout this is, on the main thread.
     unsafe { CFRunLoopObserverInvalidate(observer) };
-    CLOSE_DEVTOOLS.with_borrow(|close| {
-        if let Some(close) = close {
-            close();
-        }
-    });
+    match BEFORE_QUIT.take() {
+        Some(before_quit) => before_quit(Box::new(end_pump)),
+        None => end_pump(),
+    }
+}
+
+fn end_pump() {
     if !SHUTS_DOWN.get()
         && let Some(flush) = FLUSH_COOKIES.take()
     {
