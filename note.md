@@ -1,0 +1,1 @@
+Entering inline edit mode on a markdown table now preserves each column's rendered width and multi-line row height instead of collapsing active cells to a single line or redistributing columns equally. Cell `<br>` breaks round-trip with Shift+Enter, narrow columns expand smoothly while editing wider tokens or links, and wide edit tables scroll horizontally together.
