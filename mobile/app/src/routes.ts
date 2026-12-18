@@ -8,6 +8,7 @@ export const AppRoute = Route.union({
   Queue: Route.make('/'),
   Pairings: Route.make('/pairings'),
   Garden: Route.make('/garden'),
+  Timing: Route.make('/timing'),
   Ask: Route.make('/ask/:pairingId/:askId', { params: { pairingId: Schema.String, askId: Schema.String } }),
   Seed: Route.make('/seed/:pairingId/:seedId', {
     params: { pairingId: Schema.String, seedId: Schema.String },

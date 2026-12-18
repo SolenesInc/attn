@@ -330,6 +330,26 @@ final class PhoneProof: XCTestCase {
     shot("forget-done")
   }
 
+  func test12Timing() throws {
+    let link = try XCTUnwrap(URL(string: "attn://timing"))
+    app.launch()
+    allowNotifications()
+    XCUIDevice.shared.system.open(link)
+    XCTAssertTrue(button("Run").waitForExistence(timeout: 60), "attn://timing opened no timing screen in a running app")
+    app.terminate()
+    XCUIDevice.shared.system.open(link)
+    let run = button("Run")
+    XCTAssertTrue(run.waitForExistence(timeout: 60), "attn://timing opened no timing screen at launch")
+    shot("timing")
+    run.tap()
+    let table = element("identifier == 'timing-table'")
+    XCTAssertTrue(table.waitForExistence(timeout: 1800), "the timing run gave no table")
+    shot("timing-table")
+    if let dir = env["ATTN_PROOF_DIR"] {
+      try table.label.write(to: URL(fileURLWithPath: dir).appendingPathComponent("timing.md"), atomically: true, encoding: .utf8)
+    }
+  }
+
   func test10Tile() {
     app.launch()
     allowNotifications()

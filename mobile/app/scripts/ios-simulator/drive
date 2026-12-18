@@ -41,6 +41,10 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
             changes the profile's rules
   forget    taps Forget until no pairing is left, which revokes this phone on
             each home
+  timing    opens the hidden timing screen with attn://timing, once in a
+            running app and once at launch, runs it and saves the table it
+            shows as timing.md; not in the default steps, since it takes
+            minutes
   tile      runs alone, on a build with ATTN_TILE_PROOF=1, whose app is only
             the tile proof screen: a Board tile and a pulse tile, which
             animates, in the native tile view. It screenshots the Board tile,
@@ -82,7 +86,7 @@ while [ $# -gt 0 ]; do
     --udid) udid=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     -h | --help) usage; exit 0 ;;
-    pair | relaunch | push | asks | garden | terminal | type | notifications | forget | tile) steps+=("$1"); shift ;;
+    pair | relaunch | push | asks | garden | terminal | type | notifications | forget | timing | tile) steps+=("$1"); shift ;;
     *) usage >&2; exit 64 ;;
   esac
 done
@@ -165,7 +169,7 @@ push_tap() {
 
 marker=phone-proof-$(date +%s)
 status=0
-for step in pair relaunch push asks garden terminal type notifications forget tile; do
+for step in pair relaunch push asks garden terminal type notifications forget timing tile; do
   [[ " ${steps[*]} " == *" $step "* ]] || continue
   case $step in
     pair) run_test test1Pair ;;
@@ -192,6 +196,7 @@ for step in pair relaunch push asks garden terminal type notifications forget ti
       ;;
     notifications) run_test test11Notifications ;;
     forget) run_test test9Forget ;;
+    timing) run_test test12Timing ;;
     tile) run_test test10Tile ;;
   esac
   [ $status -eq 0 ] || break

@@ -315,6 +315,10 @@ const screenCases = {
   PressedToggleBellMenu: {},
   PressedBellScope: { scope: KnownPushBellScope },
   PressedBellDuration: { durationMs: Schema.NullOr(Schema.Finite) },
+  PressedRunTiming: {},
+  SucceededRunTiming: { table: Schema.String },
+  FailedRunTiming: { message: Schema.String },
+  PressedShareTiming: {},
 }
 
 export const OwnerMessage = UiSchema.TaggedEnum(ownerCases)

@@ -104,6 +104,7 @@ const expoModule = <M>(name: string): M => {
 
 type AttnTileView = {
   readonly forget: (instance: string) => void
+  readonly timing: (reps: number) => Promise<string>
 }
 
 export const crypto = (): AttnCrypto => expoModule('AttnCrypto')

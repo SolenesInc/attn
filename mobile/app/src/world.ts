@@ -384,6 +384,7 @@ export type Call =
       readonly src: string
     } & Pending<string>)
   | ({ readonly kind: 'copy'; readonly text: string } & Pending<void>)
+  | ({ readonly kind: 'timing'; readonly reps: number } & Pending<string>)
 
 export type Terminal = {
   readonly pairingId: string
@@ -503,6 +504,7 @@ const makeWorld = (options: Options) =>
           ...answer,
         })),
       copy: (text) => pending((answer) => ({ kind: 'copy', text, ...answer })),
+      timing: (reps) => pending((answer) => ({ kind: 'timing', reps, ...answer })),
       watchArtifact: (pairingId, artifactId) =>
         Stream.unwrap(
           Effect.map(artifactChangesOf(pairingId, artifactId), (changes) => {
@@ -777,6 +779,8 @@ const describeCall = (call: Call) => {
       return { kind: call.kind, pairingId: call.pairingId, askId: call.askId, src: call.src }
     case 'copy':
       return { kind: call.kind, text: call.text }
+    case 'timing':
+      return { kind: call.kind, reps: call.reps }
   }
 }
 

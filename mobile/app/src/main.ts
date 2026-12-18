@@ -8,6 +8,7 @@ import { installInlineReplyHandler } from './Phone'
 import { AppRoute } from './routes'
 import { TileProof } from './TileProof'
 import { tileProof } from './tileProof/proof.generated'
+import { timingLink } from './TimingScreen'
 
 native.installArrayToSorted()
 native.installWebCrypto(native.crypto())
@@ -16,7 +17,12 @@ NativeApp.register(
   tileProof
     ? NativeApp.mount(TileProof, {})
     : NativeApp.mount(App, NativeRouter.props(AppRoute)).pipe(
-        Layer.provide(NativeRouter.layer({ routes: AppRoute })),
+        Layer.provide(
+          NativeRouter.layer({
+            routes: AppRoute,
+            prefixes: (url) => (url === timingLink ? AppRoute.printPath(AppRoute.Timing()) : undefined),
+          }),
+        ),
       ),
 )
 

@@ -10,6 +10,25 @@ public class AttnTileViewModule: Module {
       TileHost.all.removeValue(forKey: instance)?.close()
     }
 
+    AsyncFunction("timing") { (reps: Int) throws -> String in
+      var system = utsname()
+      uname(&system)
+      let model = withUnsafeBytes(of: &system.machine) { bytes in
+        String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+      }
+      let info = ProcessInfo.processInfo
+      let machine = "\(model), iOS \(info.operatingSystemVersionString), Low Power Mode \(info.isLowPowerModeEnabled ? "on" : "off"), thermal state \(thermal(info.thermalState)) at the start"
+      DispatchQueue.main.sync { UIApplication.shared.isIdleTimerDisabled = true }
+      defer { DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = false } }
+      var stopped = false
+      guard let out = attn_tile_timing(UInt32(reps), machine, &stopped) else { throw TimingStopped("attn's tile library gave no answer") }
+      defer { attn_tile_string_free(out) }
+      let text = String(cString: out)
+      if stopped { throw TimingStopped(text) }
+      return text + "\nThermal state \(thermal(info.thermalState)) at the end.\n"
+    }
+    .runOnQueue(DispatchQueue(label: "attn.timing", qos: .userInitiated))
+
     View(AttnTileView.self) {
       Events("onAsk")
       Prop("instance") { (view: AttnTileView, instance: String) in view.instance = instance }
@@ -17,6 +36,25 @@ public class AttnTileViewModule: Module {
       Prop("scriptSource") { (view: AttnTileView, source: String) in view.scriptSource = source }
       Prop("given") { (view: AttnTileView, given: String) in view.given = given }
     }
+  }
+}
+
+final class TimingStopped: Exception, @unchecked Sendable {
+  private let text: String
+  init(_ text: String) {
+    self.text = text
+    super.init()
+  }
+  override var reason: String { "The timing run stopped: \(text)" }
+}
+
+private func thermal(_ state: ProcessInfo.ThermalState) -> String {
+  switch state {
+  case .nominal: return "nominal"
+  case .fair: return "fair"
+  case .serious: return "serious"
+  case .critical: return "critical"
+  @unknown default: return "unknown"
   }
 }
 

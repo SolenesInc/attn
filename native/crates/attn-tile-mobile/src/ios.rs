@@ -186,6 +186,36 @@ pub unsafe extern "C" fn attn_tile_view_take_asks(v: *mut View) -> *mut c_char {
         .map_or(std::ptr::null_mut(), CString::into_raw)
 }
 
+/// The timing table of cases 1 to 5 at `reps` repetitions each, as markdown headed by `machine`,
+/// which the caller frees with `attn_tile_string_free`. When the run panics, the panic's message
+/// instead, and `*stopped` is set.
+///
+/// # Safety
+/// `machine` is a NUL-terminated string and `stopped` a valid pointer. The run takes minutes, so
+/// call it off the main thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_timing(
+    reps: u32,
+    machine: *const c_char,
+    stopped: *mut bool,
+) -> *mut c_char {
+    let machine = unsafe { text(machine) }.to_owned();
+    let out = std::panic::catch_unwind(|| {
+        attn_tile::timing::run(&attn_tile::timing::Case::ALL, reps as usize, &mut |_| {})
+            .markdown(&machine)
+    })
+    .unwrap_or_else(|panic| {
+        // SAFETY: as the function's contract says.
+        unsafe { *stopped = true };
+        panic
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "a panic with no message".to_owned())
+    });
+    CString::new(out.replace('\0', " ")).map_or(std::ptr::null_mut(), CString::into_raw)
+}
+
 /// # Safety
 /// `s` is null or a string this library returned, freed once.
 #[unsafe(no_mangle)]

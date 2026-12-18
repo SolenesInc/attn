@@ -35,6 +35,7 @@ import { Phone } from './Phone'
 import { Queue } from './QueueScreen'
 import { AppRoute, ShowRoot, navigationOf, type TabRoot } from './routes'
 import { Notifications } from './NotificationsScreen'
+import { RunTiming, Timing } from './TimingScreen'
 import { SendKey, Session } from './SessionScreen'
 import { readRendered, rendererPage, webView } from './WebView'
 import { dark, light, type H, type Palette } from './ui'
@@ -138,6 +139,7 @@ const ScreenOf = (s: Native.H<never>, stack: NativeRouter.Stack<AppRoute>, entry
     Queue: () => Queue(s, {}),
     Pairings: () => Pairings(s, {}),
     Garden: () => Garden(s, {}),
+    Timing: () => Timing(s, {}),
     Ask: ({ params }) => Ask(s, { props: params }),
     Seed: ({ params }) => Seed(s, { props: { ...params, under } }),
     Session: ({ params }) => Session(s, { props: params }),
@@ -216,6 +218,7 @@ export const appLayers = Layer.mergeAll(
   AddNote.layer,
   MoveSeed.layer,
   EndWait.layer,
+  RunTiming.layer,
 )
 
 export const App = AppNoDeps.pipe(Component.provide(appLayers.pipe(Layer.provideMerge(Phone.layer))))

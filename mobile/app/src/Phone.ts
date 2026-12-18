@@ -310,6 +310,7 @@ export class Phone extends Context.Service<
       src: string,
     ) => Effect.Effect<string, PhoneError | ImageRefusedError>
     readonly copy: (text: string) => Effect.Effect<void, PhoneError>
+    readonly timing: (reps: number) => Effect.Effect<string, PhoneError>
     readonly attachTerminal: (
       pairingId: string,
       terminalId: string,
@@ -488,6 +489,7 @@ export class Phone extends Context.Service<
             },
             catch: phoneError,
           }),
+        timing: (reps) => Effect.tryPromise({ try: () => native.tileView().timing(reps), catch: phoneError }),
         pushTokens: Stream.callback<PushEvent>((queue) =>
           Effect.acquireRelease(
             Effect.tryPromise({

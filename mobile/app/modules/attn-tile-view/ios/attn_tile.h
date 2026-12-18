@@ -22,5 +22,6 @@ void attn_tile_view_set_dark(AttnTileHandle *v, bool dark);
 void attn_tile_view_set_script(AttnTileHandle *v, const char *file, const char *source);
 void attn_tile_view_set_given(AttnTileHandle *v, const char *given);
 char *attn_tile_view_take_asks(AttnTileHandle *v);
+char *attn_tile_timing(uint32_t reps, const char *machine, bool *stopped);
 void attn_tile_string_free(char *s);
 void attn_tile_view_free(AttnTileHandle *v);
