@@ -3,9 +3,12 @@
 # Check that a built attn.app carries what users' installs depend on, whichever
 # app shell built it: the bundle id and URL scheme attn resolves for the
 # instance, so grants and links carry over; the version; the bundled binaries,
-# none of them the main executable named attn; the hardened runtime on each, which
-# notarization requires; the microphone entitlement and its usage text; and a
-# valid signature.
+# none of them the main executable named attn; the Chromium engine and its five
+# helpers; the hardened runtime on each, and the app's team and a timestamp on
+# each when a team signed it, which notarization and library validation require;
+# the renderer's JIT entitlement, and no disable-library-validation in a
+# team-signed app; the microphone entitlement and its usage text; and a valid
+# signature.
 #
 # usage: scripts/check-macos-release-app.sh APP VERSION
 #
@@ -48,6 +51,43 @@ if [[ -z "$(plist NSMicrophoneUsageDescription)" ]]; then
   fail "Info.plist has no NSMicrophoneUsageDescription"
 fi
 
+entitlements="$(mktemp)"
+trap 'rm -f "$entitlements"' EXIT
+entitled() {
+  codesign -d --entitlements - --xml "$1" >"$entitlements" 2>/dev/null || true
+  [[ "$(/usr/libexec/PlistBuddy -c "Print :$2" "$entitlements" 2>/dev/null)" == true ]]
+}
+
+signature_field() {
+  { codesign -dvv "$1" 2>&1 || true; } | sed -n "s/^$2=//p"
+}
+
+team="$(signature_field "$app" TeamIdentifier)"
+signed_by_team=false
+[[ -n "$team" && "$team" != "not set" ]] && signed_by_team=true
+
+check_signed() {
+  local code="$1" name="${1#"$app"/}" signature flags code_team timestamp
+  signature="$(codesign -dvv "$code" 2>&1 || true)"
+  flags="${signature#*flags=*(}"
+  flags="${flags%%)*}"
+  if [[ ",$flags," != *,runtime,* ]]; then
+    fail "$name is not signed with the hardened runtime"
+  fi
+  code_team="$(signature_field "$code" TeamIdentifier)"
+  if [[ "$code_team" != "$team" ]]; then
+    fail "$name is signed by team '$code_team', the app by '$team'"
+  fi
+  timestamp="$(signature_field "$code" Timestamp)"
+  if [[ "$signed_by_team" == true && -z "$timestamp" ]]; then
+    fail "$name has no secure timestamp"
+  fi
+  if ! codesign --verify --strict -v "$code"; then
+    fail "$name's signature does not verify"
+  fi
+  echo "release app check: $name: team $code_team, flags $flags, timestamp ${timestamp:-none}"
+}
+
 executable="$(plist CFBundleExecutable)"
 if [[ "$executable" == attn ]]; then
   fail "the main executable is named attn, which is the CLI's name"
@@ -57,18 +97,37 @@ for binary in "$executable" attnd attn attn-pty-host; do
     fail "$macos/$binary is missing or not executable"
     continue
   fi
-  signature="$(codesign -dv "$macos/$binary" 2>&1)"
-  flags="${signature#*flags=*(}"
-  flags="${flags%%)*}"
-  if [[ ",$flags," != *,runtime,* ]]; then
-    fail "$binary is not signed with the hardened runtime"
+  check_signed "$macos/$binary"
+done
+
+frameworks="$app/Contents/Frameworks"
+engine="$frameworks/Chromium Embedded Framework.framework"
+if [[ -d "$engine" ]]; then
+  for code in "$engine" "$engine/Libraries/"*.dylib; do
+    check_signed "$code"
+  done
+else
+  fail "the app carries no Chromium engine at $engine"
+fi
+for kind in "" " (GPU)" " (Renderer)" " (Plugin)" " (Alerts)"; do
+  helper="$frameworks/attn-app Helper${kind}.app"
+  if [[ ! -x "$helper/Contents/MacOS/attn-app Helper${kind}" ]]; then
+    fail "$helper is missing or not executable"
+    continue
+  fi
+  check_signed "$helper"
+  if [[ "$kind" == " (Renderer)" ]] && ! entitled "$helper" com.apple.security.cs.allow-jit; then
+    fail "the renderer helper lacks com.apple.security.cs.allow-jit"
+  fi
+  if [[ "$signed_by_team" == true ]] && entitled "$helper" com.apple.security.cs.disable-library-validation; then
+    fail "attn-app Helper${kind} turns library validation off in a team-signed app"
   fi
 done
 
-entitlements="$(mktemp)"
-trap 'rm -f "$entitlements"' EXIT
-codesign -d --entitlements - --xml "$app" >"$entitlements" 2>/dev/null || true
-if [[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.audio-input' "$entitlements" 2>/dev/null)" != true ]]; then
+if [[ "$signed_by_team" == true ]] && entitled "$app" com.apple.security.cs.disable-library-validation; then
+  fail "the app turns library validation off in a team-signed app"
+fi
+if ! entitled "$app" com.apple.security.device.audio-input; then
   fail "the app lacks the com.apple.security.device.audio-input entitlement"
 fi
 if ! codesign --verify --deep --strict "$app"; then

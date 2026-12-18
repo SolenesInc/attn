@@ -38,6 +38,23 @@ via `Attn-Seed:` trailers):
   and re-run `release.sh` with the same version (if a macOS job failed only
   because no runner picked it up, rerun that job instead).
 
+## The Chromium engine in a release
+
+- The release app carries the CEF framework that `internal/chromium/engine.lock`
+  pins, fetched from CEF's CDN at build time, and five `attn-app Helper*.app`
+  helpers. Development builds carry the same ones.
+- Release and development builds differ in their signing. In a release build,
+  `scripts/build-app-instance.sh` signs the framework, its `Libraries/*.dylib`
+  and the helpers with the Developer ID, the hardened runtime and a timestamp.
+  Notarization then covers them, and attn-app and the helpers keep library
+  validation on. A build signed any other way adds
+  `disable-library-validation` to the app and the helpers instead, because an
+  ad hoc or self-signed framework has no team for library validation to match.
+- `scripts/check-macos-release-app.sh` fails a build whose engine or helpers
+  are missing or signed otherwise.
+- A pin bump needs no release step: the next build fetches and signs the new
+  engine.
+
 ## Post-publish check (untestable in CI)
 
 Confirm the release assets include the DMG, `attn_aarch64.app.tar.gz`,
