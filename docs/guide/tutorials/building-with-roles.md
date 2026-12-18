@@ -23,6 +23,12 @@ installs it alone. Then type `/a-discuss` in Claude Code or `$a-discuss` in
 Codex, followed by your request. The page lists every skill in the Attn Stack,
 what it does, and how to type it.
 
+When you return to a session after a pause, type `/a-catchup` in Claude Code or
+`$a-catchup` in Codex. It summarizes what changed since your last message,
+checks whether the work is stale, and puts every waiting decision in an ask. To
+watch what changed as a short subtitled video beside the ask instead, type
+`/a-catchup-video` in Claude Code or `$a-catchup-video` in Codex.
+
 At the end of a session, type `/a-reflect` in Claude Code or `$a-reflect` in
 Codex. It proposes a change for each lesson the session taught, and changes
 nothing until you approve.

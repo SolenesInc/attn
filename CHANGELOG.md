@@ -6,6 +6,16 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-18]
+
+### Added
+- **`a-catchup` and `a-catchup-video` in the Attn Stack.** Type `/a-catchup` in
+  Claude Code (`$a-catchup` in Codex) to catch up on what changed since your
+  last message, check whether the branch or pull request is stale, and put every
+  waiting decision in an ask with its visuals. Type `/a-catchup-video` (or
+  `$a-catchup-video`) for a short subtitled slide video delivered through an
+  artifact beside the ask.
+
 ## [2026-12-16]
 
 ### Fixed

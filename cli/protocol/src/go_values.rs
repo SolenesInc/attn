@@ -265,7 +265,7 @@ pub const SETTINGS: &[Setting] = &[
 
 pub const FEATURES: &[Feature] = &[
     Feature { key: "asks_enabled", name: "Asks", summary: "Answer agents' questions from one drawer.", note: "", group: "Agents", timing: "Starts with the next agent you open.", stage: "on by default", applies: "New agents", search: "questions answer decisions drawer" },
-    Feature { key: "attn_stack_enabled", name: "Attn Stack", summary: "Skills you type by name, such as /a-discuss in Claude Code or $a-discuss in Codex.", note: "Turning it off removes them.", group: "Agents", timing: "", stage: "off by default", applies: "Now", search: "a- skills slash discuss align plan prototype debug correct reframe sharpen reflect attn-workflow" },
+    Feature { key: "attn_stack_enabled", name: "Attn Stack", summary: "Skills you type by name, such as /a-discuss in Claude Code or $a-discuss in Codex.", note: "Turning it off removes them.", group: "Agents", timing: "", stage: "off by default", applies: "Now", search: "a- skills slash discuss align plan prototype debug correct reframe sharpen reflect catchup ketchup video attn-workflow" },
     Feature { key: "garden_v2_enabled", name: "Garden v2", summary: "Organize seeds into curated beds with repository auto-routing, Now/Triage/All lenses, one-line seed pulses, and growing-seed close guards.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "garden v2 beds lens now triage pulse close guard growing seed park wait" },
     Feature { key: "phone_access_enabled", name: "Phone access", summary: "Let phones you pair see this home's agents.", note: "Turning it off disconnects every phone.", group: "Connections", timing: "", stage: "experimental", applies: "Now", search: "mobile iphone pair" },
     Feature { key: "analytics.enabled", name: "Usage analytics", summary: "Keep a redacted record of how attn is used, here and on outposts.", note: "Nothing is sent unless you turn on sharing.", group: "Data", timing: "", stage: "off by default", applies: "Now", search: "telemetry vents record" },
@@ -299,6 +299,8 @@ pub const ATTN_STACK: &[AttnStackLeaf] = &[
     AttnStackLeaf { name: "a-reframe", description: "Learn the expert words for what you are building, then rewrite its description with them." },
     AttnStackLeaf { name: "a-sharpen", description: "Make a task deeper, not bigger, then rewrite its prompt." },
     AttnStackLeaf { name: "a-reflect", description: "Find what this conversation taught that should outlast it, and propose for each lesson the change that keeps the mistake from coming back." },
+    AttnStackLeaf { name: "a-catchup", description: "Catch up on what changed since your last message, check for stale work, and send waiting calls in an ask." },
+    AttnStackLeaf { name: "a-catchup-video", description: "Catch up with a short subtitled video of slides for what changed, and send waiting calls in an ask." },
 ];
 
 pub mod prompts {

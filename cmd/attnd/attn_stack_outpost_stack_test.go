@@ -12,7 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-var attnStackLeaves = []string{"a-discuss", "a-align", "a-plan", "a-prototype", "a-debug", "a-correct", "a-reframe", "a-sharpen", "a-reflect"}
+var attnStackLeaves = []string{"a-discuss", "a-align", "a-plan", "a-prototype", "a-debug", "a-correct", "a-reframe", "a-sharpen", "a-reflect", "a-catchup", "a-catchup-video"}
 
 func toolHome(t *testing.T, s *testworld.Stack) string {
 	t.Helper()

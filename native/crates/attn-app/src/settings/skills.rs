@@ -9,9 +9,9 @@ use crate::{State, setting};
 
 const KEY: &str = "attn_stack_enabled";
 
-/// `/a-prototype`, the longest invocation, measured 72 wide at 100% text on the prototype's
-/// screenshot (s-1hhnza), so the column holds it up to 160% text.
-const INVOCATION_W: f32 = 120.0;
+/// `/a-catchup-video`, the longest invocation, measures 115.2 wide in `Mono` (12 pt), so 136
+/// keeps both columns side by side at 100% text with headroom for wider monospace faces.
+const INVOCATION_W: f32 = 136.0;
 
 fn on(state: &State) -> bool {
     setting::on(&state.facts.settings, KEY)

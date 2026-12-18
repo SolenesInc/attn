@@ -8846,6 +8846,42 @@
       ]
     },
     {
+      "id": "a-catchup-skill",
+      "description": "A skill of the Attn Stack, which the user starts by typing its name. Availability does not establish that the user typed it.",
+      "events": [
+        {
+          "id": "available",
+          "delivery": "available_skill",
+          "description": "Installed for supported harnesses while the Attn Stack is on; the harness loads it only when the user types /a-catchup or $a-catchup.",
+          "body": {
+            "kind": "text",
+            "id": "a-catchup-skill",
+            "source": "content/skills/a-catchup/SKILL.md",
+            "verbatim": true,
+            "keep_final_newline": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-catchup-video-skill",
+      "description": "A skill of the Attn Stack, which the user starts by typing its name. Availability does not establish that the user typed it.",
+      "events": [
+        {
+          "id": "available",
+          "delivery": "available_skill",
+          "description": "Installed for supported harnesses while the Attn Stack is on; the harness loads it only when the user types /a-catchup-video or $a-catchup-video.",
+          "body": {
+            "kind": "text",
+            "id": "a-catchup-video-skill",
+            "source": "content/skills/a-catchup-video/SKILL.md",
+            "verbatim": true,
+            "keep_final_newline": true
+          }
+        }
+      ]
+    },
+    {
       "id": "authoring-agent",
       "description": "Agent-facing guidance loaded from CLI output.",
       "events": [
@@ -12444,5 +12480,5 @@
       ]
     }
   ],
-  "definitions_hash": "1664c375add17cb5af687d4a685304a1740779dd6672dcd6c17f664491df52da"
+  "definitions_hash": "c0d3b4806c0f8a57d7110c142022a65f0d71975df71c8d768de582052dd551b5"
 }
