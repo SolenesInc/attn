@@ -359,6 +359,8 @@ const openSocket = (
           withdrawn: event.withdrawn ?? false,
           receiver: event.receiver ?? false,
         })
+      case 'seed_body_chunk':
+      case 'seed_body_mismatch':
       case 'seed_detail':
       case 'seed_error':
       case 'seed_result':

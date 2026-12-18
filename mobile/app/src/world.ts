@@ -173,7 +173,11 @@ const gatewaySeed = (seed: GardenSeed): HomeGatewaySeed => ({
   ...(seed.wait === null ? {} : { wait: gatewayWait(seed.wait) }),
 })
 
-const gatewayDetail = (detail: SeedDetail, requestId: string): HomeGatewaySeedDetail => ({
+const gatewayDetail = (
+  detail: SeedDetail,
+  requestId: string,
+  extra?: { readonly bodySha256?: string },
+): HomeGatewaySeedDetail => ({
   event: 'seed_detail' as HomeGatewaySeedDetailEvent,
   request_id: requestId,
   seed: gatewaySeed(detail.seed),
@@ -181,6 +185,7 @@ const gatewayDetail = (detail: SeedDetail, requestId: string): HomeGatewaySeedDe
   ...(detail.bodyTooLarge === null
     ? {}
     : { body_too_large_bytes: detail.bodyTooLarge.bytes, max_frame_bytes: detail.bodyTooLarge.limit }),
+  ...(extra?.bodySha256 === undefined ? {} : { body_sha256: extra.bodySha256 }),
   checks: detail.checks.map((check) => ({
     id: check.id,
     text: check.text,
@@ -441,12 +446,15 @@ const makeWorld = (options: Options) =>
       call: (answer: Pending<A>) => Call,
     ): Effect.Effect<A, E> =>
       Effect.callback<A, E>((resume) => {
-        calls.push(
-          call({
-            succeed: (value) => resume(Effect.succeed(value)),
-            fail: (error) => resume(Effect.fail(error as E)),
-          }),
-        )
+        const entry = call({
+          succeed: (value) => resume(Effect.succeed(value)),
+          fail: (error) => resume(Effect.fail(error as E)),
+        })
+        calls.push(entry)
+        return Effect.sync(() => {
+          const index = calls.indexOf(entry)
+          if (index >= 0) calls.splice(index, 1)
+        })
       })
 
     const phone = Phone.of({
@@ -700,8 +708,11 @@ const makeWorld = (options: Options) =>
       reply,
       replyTo: (call: Extract<Call, { kind: 'request' }>, event: Record<string, unknown>) =>
         answer(call, reply(event)),
-      seedDetail: (call: Extract<Call, { kind: 'request' }>, detail: SeedDetail) =>
-        answer(call, gatewayDetail(detail, `r-${++requestCount}`) as Reply),
+      seedDetail: (
+        call: Extract<Call, { kind: 'request' }>,
+        detail: SeedDetail,
+        extra?: { readonly bodySha256?: string },
+      ) => answer(call, gatewayDetail(detail, `r-${++requestCount}`, extra) as Reply),
       refuseImage: (call: Extract<Call, { kind: 'fetchImage' }>, message: string) =>
         Effect.andThen(
           Effect.sync(() => call.fail(new ImageRefusedError({ message }))),

@@ -325,6 +325,7 @@ func TestHomeGatewayAnswersACommandItCannotReadOrDoesNotServeAndKeepsThePhoneCon
 		{`{"cmd":"ask_image","request_id":"r-image","ask_id":"a-1","src":"shot.png","offset":"start"}`, "ask_image_error", "offset"},
 		{`{"cmd":"ask_seed_mentions","request_id":"r-mentions","ask_id":7}`, "ask_seed_mentions_result", "ask_id"},
 		{`{"cmd":"crew_start","request_id":"r-crew","crew_member":["keel"]}`, "crew_start_result", "crew_member"},
+		{`{"cmd":"seed_body_get","request_id":"r-body","seed_id":"s-1","offset":"start"}`, "seed_error", "offset"},
 		{`{"cmd":"seed_get","request_id":"r-get","seed_id":true}`, "seed_error", "seed_id"},
 		{`{"cmd":"seed_note","request_id":"r-note","seed_id":"s-1","body":{}}`, "seed_result", "body"},
 		{`{"cmd":"seed_move","request_id":"r-move","seed_id":"s-1","verb":"park","text":1}`, "seed_result", "text"},

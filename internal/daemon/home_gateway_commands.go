@@ -33,6 +33,7 @@ var homeGatewayCommands = map[string]homeGatewayCommand{
 	"ask_image":         homeGatewayServes((*Daemon).homeGatewayAskImage, askImageUnread),
 	"ask_seed_mentions": homeGatewayServes((*Daemon).homeGatewayAskSeedMentions, askSeedMentionsUnread),
 	"crew_start":        homeGatewayServes((*Daemon).homeGatewayCrewStartLater, crewStartUnread),
+	"seed_body_get":     homeGatewayServes((*Daemon).homeGatewaySeedBodyGet, seedGetUnread),
 	"seed_get":          homeGatewayServes((*Daemon).homeGatewaySeedGet, seedGetUnread),
 	"seed_note":         homeGatewayServes((*Daemon).homeGatewaySeedNote, seedResultUnread),
 	"seed_move":         homeGatewayServes((*Daemon).homeGatewaySeedMove, seedResultUnread),

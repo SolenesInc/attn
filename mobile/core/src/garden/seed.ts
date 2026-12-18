@@ -1,5 +1,14 @@
-import type { HomeGatewaySeed, HomeGatewaySeedDetail } from '../homeGateway/generated'
-import { Schema } from 'effect'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { Effect, Schema } from 'effect'
+import { fromBase64 } from '../bytes'
+import type { HomeGatewayEvent } from '../homeGateway/decode'
+import type {
+  HomeGatewaySeed,
+  HomeGatewaySeedBodyChunk,
+  HomeGatewaySeedBodyMismatch,
+  HomeGatewaySeedDetail,
+} from '../homeGateway/generated'
 import { SeedWait, fromHomeGatewayWait } from './wait'
 
 export const SeedStatus = Schema.Literals([
@@ -144,3 +153,114 @@ export const gardenSections = (seeds: ReadonlyArray<GardenSeed>): GardenSections
     closed: seeds.filter(isClosed).toSorted(recent),
   }
 }
+
+// 16 chunks in flight was the fastest setting F4 measured through the Cloud Relay (plot s-177022).
+export const seedBodyChunkWindow = 16
+
+// 4 MiB is ~36x the largest production seed body measured across 8,992 seeds (113 KiB, plot s-vyq4pd).
+export const maxSeedBodyBytes = 4 << 20
+
+// Tripwire bounding mid-transfer restarts if a seed mutates continuously while streaming.
+export const maxSeedBodyRestarts = 3
+
+export type SeedBodyChunkRequest = {
+  readonly cmd: 'seed_body_get'
+  readonly seed_id: string
+  readonly offset: number
+  readonly body_sha256: string
+}
+
+export type SeedBodyChunkReply = HomeGatewayEvent
+
+const mib = (bytes: number) => (bytes / (1 << 20)).toFixed(1)
+
+const seedBodyTooLarge = (size: number) =>
+  `This seed's body holds ${mib(size)} MiB, and the phone shows at most ${mib(maxSeedBodyBytes)} MiB. Read it on your computer.`
+
+const seedBodyDamaged = 'The seed body arrived damaged: its bytes do not match what the home sent.'
+
+const seedBodyChangedTooOften = 'The seed kept changing while loading. Try again.'
+
+const isBodyReply = (
+  reply: SeedBodyChunkReply,
+): reply is HomeGatewaySeedBodyChunk | HomeGatewaySeedBodyMismatch =>
+  reply.event === 'seed_body_chunk' || reply.event === 'seed_body_mismatch'
+
+export const loadChunkedSeedBody = (options: {
+  readonly seedId: string
+  readonly bodySha256: string
+  readonly size: number
+  readonly request: (command: SeedBodyChunkRequest) => Effect.Effect<SeedBodyChunkReply, string>
+  readonly unexpectedReply?: (event: string) => string
+}): Effect.Effect<string, string> =>
+  Effect.gen(function* () {
+    const requestChunk = (offset: number, bodySha256: string) =>
+      options
+        .request({
+          cmd: 'seed_body_get',
+          seed_id: options.seedId,
+          offset,
+          body_sha256: bodySha256,
+        })
+        .pipe(
+          Effect.filterOrFail(isBodyReply, (reply) =>
+            reply.event === 'seed_error'
+              ? reply.message
+              : (options.unexpectedReply?.(reply.event) ?? `unexpected reply ${reply.event}`),
+          ),
+        )
+
+    let sha256Hex = options.bodySha256
+    let size = options.size
+    for (let attempt = 0; attempt <= maxSeedBodyRestarts; attempt++) {
+      if (size === 0) return ''
+      if (size > maxSeedBodyBytes) return yield* Effect.fail(seedBodyTooLarge(size))
+
+      const first = yield* requestChunk(0, sha256Hex)
+      if (first.event === 'seed_body_mismatch') {
+        sha256Hex = first.body_sha256
+        size = first.size
+        continue
+      }
+      if (first.size === 0) return ''
+      if (first.size > maxSeedBodyBytes) return yield* Effect.fail(seedBodyTooLarge(first.size))
+
+      const head = fromBase64(first.data_base64)
+      if (head.length === 0)
+        return yield* Effect.fail('The home sent an empty first chunk for the seed body.')
+      if (head.length > first.size) return yield* Effect.fail(seedBodyDamaged)
+
+      const bytes = new Uint8Array(first.size)
+      bytes.set(head, 0)
+      const offsets: Array<number> = []
+      for (let offset = head.length; offset < first.size; offset += head.length) offsets.push(offset)
+
+      const state: { mismatch: { readonly body_sha256: string; readonly size: number } | null } = {
+        mismatch: null,
+      }
+      yield* Effect.forEach(
+        offsets,
+        (offset) =>
+          Effect.gen(function* () {
+            if (state.mismatch !== null) return
+            const reply = yield* requestChunk(offset, first.body_sha256)
+            if (reply.event === 'seed_body_mismatch') {
+              state.mismatch = { body_sha256: reply.body_sha256, size: reply.size }
+              return
+            }
+            const part = fromBase64(reply.data_base64)
+            if (offset + part.length > bytes.length) return yield* Effect.fail(seedBodyDamaged)
+            bytes.set(part, offset)
+          }),
+        { concurrency: seedBodyChunkWindow, discard: true },
+      )
+      if (state.mismatch !== null) {
+        sha256Hex = state.mismatch.body_sha256
+        size = state.mismatch.size
+        continue
+      }
+      if (bytesToHex(sha256(bytes)) !== first.body_sha256) return yield* Effect.fail(seedBodyDamaged)
+      return new TextDecoder().decode(bytes)
+    }
+    return yield* Effect.fail(seedBodyChangedTooOften)
+  })

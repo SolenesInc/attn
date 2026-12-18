@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 24;
+const HOME_GATEWAY_API_VERSION = 25;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -984,7 +984,9 @@ model HomeGatewaySeedLogEntry {
 // ones included, newest first. log holds the newest entries, newest first, as
 // many as fit one frame; log_total counts them all. body_too_large_bytes is
 // set, and body left empty, when the body alone does not fit a frame of
-// max_frame_bytes; read it on the computer.
+// max_frame_bytes; since api 25, body_sha256 carries the UTF-8 body's lowercase
+// hex SHA-256 so the phone streams it via seed_body_get, while older phones
+// keep the body_too_large_bytes fallback.
 model HomeGatewaySeedDetail {
   event: "seed_detail";
   request_id: string;
@@ -996,6 +998,38 @@ model HomeGatewaySeedDetail {
   log_total: int32;
   body_too_large_bytes?: int32;
   max_frame_bytes?: int32;
+  body_sha256?: string;
+}
+
+// Since api 25: reads one chunk of a seed's UTF-8 body from offset. When
+// body_sha256 is given, the home verifies the seed's current body matches that
+// lowercase hex SHA-256 and answers seed_body_mismatch if the body changed
+// mid-transfer so the phone can restart cleanly from offset 0. Chunks follow
+// ask_image's rule: every chunk but the last holds the same number of bytes.
+model HomeGatewaySeedBodyGet {
+  cmd: "seed_body_get";
+  request_id: string;
+  seed_id: string;
+  offset: int32;
+  body_sha256?: string;
+}
+
+model HomeGatewaySeedBodyChunk {
+  event: "seed_body_chunk";
+  request_id: string;
+  seed_id: string;
+  offset: int32;
+  size: int32;
+  body_sha256: string;
+  data_base64: string;
+}
+
+model HomeGatewaySeedBodyMismatch {
+  event: "seed_body_mismatch";
+  request_id: string;
+  seed_id: string;
+  body_sha256: string;
+  size: int32;
 }
 
 // Since api 7: something in a seed's detail changed, such as its body, its log,

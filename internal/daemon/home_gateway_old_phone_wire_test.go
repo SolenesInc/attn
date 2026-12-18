@@ -59,6 +59,7 @@ var oldPhoneSteps = []oldPhoneStep{
 	{20, `{"cmd":"ask_answer","ask_id":"$ask","answers":[{"key":"q1","picked":["Postgres"],"artifact":{"artifact_id":"$artifact","version":1}}],"request_id":"proposed"}`, []string{"ask_answer_result"}},
 	{3, `{"cmd":"ask_answer","ask_id":"$ask","answers":[{"key":"q1","picked":["Postgres"]}],"note":"from the phone","request_id":"answer"}`, []string{"ask_answer_result"}},
 	{6, `{"cmd":"seed_get","seed_id":"$seed","request_id":"read"}`, []string{"seed_detail"}},
+	{25, `{"cmd":"seed_body_get","seed_id":"$seed","offset":0,"request_id":"seed-body"}`, []string{"seed_body_chunk"}},
 	{6, `{"cmd":"seed_note","seed_id":"$seed","body":"from the phone","request_id":"note"}`, []string{"seed_result"}},
 	{7, ``, []string{"seed_changed"}},
 	{12, `{"cmd":"seed_wait_end","seed_id":"$seed","action":"cancel","request_id":"wait"}`, []string{"seed_result"}},

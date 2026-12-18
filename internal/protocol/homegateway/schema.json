@@ -1715,6 +1715,105 @@
     ],
     "type": "object"
   },
+  "HomeGatewaySeedBodyChunk": {
+    "properties": {
+      "body_sha256": {
+        "type": "string"
+      },
+      "data_base64": {
+        "type": "string"
+      },
+      "event": {
+        "const": "seed_body_chunk",
+        "type": "string"
+      },
+      "offset": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "seed_id": {
+        "type": "string"
+      },
+      "size": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "seed_id",
+      "offset",
+      "size",
+      "body_sha256",
+      "data_base64"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySeedBodyGet": {
+    "properties": {
+      "body_sha256": {
+        "type": "string"
+      },
+      "cmd": {
+        "const": "seed_body_get",
+        "type": "string"
+      },
+      "offset": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "seed_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "seed_id",
+      "offset"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySeedBodyMismatch": {
+    "properties": {
+      "body_sha256": {
+        "type": "string"
+      },
+      "event": {
+        "const": "seed_body_mismatch",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "seed_id": {
+        "type": "string"
+      },
+      "size": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "seed_id",
+      "body_sha256",
+      "size"
+    ],
+    "type": "object"
+  },
   "HomeGatewaySeedChanged": {
     "properties": {
       "event": {
@@ -1756,6 +1855,9 @@
   "HomeGatewaySeedDetail": {
     "properties": {
       "body": {
+        "type": "string"
+      },
+      "body_sha256": {
         "type": "string"
       },
       "body_too_large_bytes": {

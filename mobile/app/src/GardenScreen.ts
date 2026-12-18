@@ -5,6 +5,7 @@ import {
   Verb,
   fromHomeGatewayDetail,
   gardenSections,
+  loadChunkedSeedBody,
   verbSpecs,
   type GardenSeed,
   type PlotProgress,
@@ -794,23 +795,48 @@ export class MoveSeed extends Command.Service<MoveSeed>()('attn/MoveSeed', {
 export class GetSeed extends Command.Service<GetSeed>()('attn/GetSeed', {
   args: { pairingId: Schema.String, seedId: Schema.String },
   success: AppMessage,
+  mode: 'switch',
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
       return ({ pairingId, seedId }) =>
-        phone.request(pairingId, { cmd: 'seed_get', seed_id: seedId }).pipe(
-          Effect.match({
-            onSuccess: (reply) =>
-              reply.event === 'seed_detail'
-                ? AppMessage.SucceededGetSeed({ pairingId, seedId, detail: fromHomeGatewayDetail(reply) })
-                : AppMessage.FailedGetSeed({
-                    pairingId,
-                    seedId,
-                    message: reply.event === 'seed_error' ? reply.message : replyFailure(reply.event),
-                  }),
-            onFailure: ({ message }) => AppMessage.FailedGetSeed({ pairingId, seedId, message }),
-          }),
+        Effect.gen(function* () {
+          const reply = yield* phone.request(pairingId, { cmd: 'seed_get', seed_id: seedId })
+          if (reply.event !== 'seed_detail') {
+            return AppMessage.FailedGetSeed({
+              pairingId,
+              seedId,
+              message: reply.event === 'seed_error' ? reply.message : replyFailure(reply.event),
+            })
+          }
+          const detail = fromHomeGatewayDetail(reply)
+          if (reply.body_too_large_bytes === undefined || reply.body_sha256 === undefined) {
+            return AppMessage.SucceededGetSeed({ pairingId, seedId, detail })
+          }
+          const body = yield* loadChunkedSeedBody({
+            seedId,
+            bodySha256: reply.body_sha256,
+            size: reply.body_too_large_bytes,
+            request: (command) =>
+              phone.request(pairingId, command).pipe(Effect.mapError((error) => error.message)),
+            unexpectedReply: replyFailure,
+          })
+          return AppMessage.SucceededGetSeed({
+            pairingId,
+            seedId,
+            detail: { ...detail, body, bodyTooLarge: null },
+          })
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.succeed(
+              AppMessage.FailedGetSeed({
+                pairingId,
+                seedId,
+                message: typeof error === 'string' ? error : error.message,
+              }),
+            ),
+          ),
         )
     }),
   )

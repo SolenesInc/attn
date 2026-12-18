@@ -1010,6 +1010,63 @@ type HomeGatewaySeed struct {
 	WaitsFor []string `json:"waits_for"`
 }
 
+type HomeGatewaySeedBodyChunk struct {
+	// BodySha256 corresponds to the JSON schema field "body_sha256".
+	BodySha256 string `json:"body_sha256"`
+
+	// DataBase64 corresponds to the JSON schema field "data_base64".
+	DataBase64 string `json:"data_base64"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Offset corresponds to the JSON schema field "offset".
+	Offset int `json:"offset"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID string `json:"seed_id"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
+}
+
+type HomeGatewaySeedBodyGet struct {
+	// BodySha256 corresponds to the JSON schema field "body_sha256".
+	BodySha256 *string `json:"body_sha256,omitempty,omitzero"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Offset corresponds to the JSON schema field "offset".
+	Offset int `json:"offset"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID string `json:"seed_id"`
+}
+
+type HomeGatewaySeedBodyMismatch struct {
+	// BodySha256 corresponds to the JSON schema field "body_sha256".
+	BodySha256 string `json:"body_sha256"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID string `json:"seed_id"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
+}
+
 type HomeGatewaySeedChanged struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
@@ -1035,6 +1092,9 @@ type HomeGatewaySeedCheck struct {
 type HomeGatewaySeedDetail struct {
 	// Body corresponds to the JSON schema field "body".
 	Body string `json:"body"`
+
+	// BodySha256 corresponds to the JSON schema field "body_sha256".
+	BodySha256 *string `json:"body_sha256,omitempty,omitzero"`
 
 	// BodyTooLargeBytes corresponds to the JSON schema field "body_too_large_bytes".
 	BodyTooLargeBytes *int `json:"body_too_large_bytes,omitempty,omitzero"`

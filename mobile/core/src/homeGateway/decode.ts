@@ -33,6 +33,8 @@ import {
   type HomeGatewayPushPrefsEvent,
   type HomeGatewayPushPrefsSetResult,
   type HomeGatewayRefused,
+  type HomeGatewaySeedBodyChunk,
+  type HomeGatewaySeedBodyMismatch,
   type HomeGatewaySeedDetail,
   type HomeGatewaySeedChanged,
   type HomeGatewaySeedError,
@@ -70,6 +72,8 @@ export type HomeGatewayEvent =
   | SubmitResult
   | HomeGatewayGardenSeeds
   | HomeGatewayGarden
+  | HomeGatewaySeedBodyChunk
+  | HomeGatewaySeedBodyMismatch
   | HomeGatewaySeedDetail
   | HomeGatewaySeedChanged
   | HomeGatewaySeedError
@@ -271,6 +275,10 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       )
     case 'garden':
       return Convert.toHomeGatewayGarden(frame)
+    case 'seed_body_chunk':
+      return Convert.toHomeGatewaySeedBodyChunk(frame)
+    case 'seed_body_mismatch':
+      return Convert.toHomeGatewaySeedBodyMismatch(frame)
     case 'seed_detail':
       return Convert.toHomeGatewaySeedDetail(
         JSON.stringify({

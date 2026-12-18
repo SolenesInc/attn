@@ -1,6 +1,9 @@
 import { Locator, TestHost } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import type { PhoneAsk } from 'attn-phone-core/asks/ask'
+import { toBase64 } from 'attn-phone-core/bytes'
 import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
 import { endedWaitShownMs, type SeedWait } from 'attn-phone-core/garden/wait'
 import type { Pairing } from 'attn-phone-core/pairing'
@@ -388,6 +391,322 @@ describe('the Garden on the phone', () => {
             ),
           )
           .toExist()
+      }),
+    ),
+  )
+
+  it.effect('streams an oversized seed body in sha256-pinned chunks and renders it', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* online(w, personal, 25, [reading])
+        yield* w.press(role('tab', 'Garden'))
+        yield* w.press(role('button', 'Read seeds'))
+
+        const chunkBytes = 40 << 10
+        const header = '# Huge plan\n\n'
+        const filler = 'a'.repeat(chunkBytes - header.length - 1)
+        const boundaryLine = '日本語🚀 boundary intact'
+        const body = `${header}${filler}${boundaryLine}\n\n${'tail '.repeat(6000)}\nFinal line on screen.`
+        const bytes = new TextEncoder().encode(body)
+        assert.isAbove(bytes.length, 65_514)
+        assert.strictEqual(bytes[chunkBytes]! & 0xc0, 0x80)
+        const sha = bytesToHex(sha256(bytes))
+
+        yield* w.seedDetail(
+          w.home(personal).request('seed_get', (command) => command['seed_id'] === reading.id),
+          { ...readingDetail, body: '', bodyTooLarge: { bytes: bytes.length, limit: 65_514 } },
+          { bodySha256: sha },
+        )
+
+        for (let offset = 0; offset < bytes.length; offset += chunkBytes) {
+          const req = w
+            .home(personal)
+            .request(
+              'seed_body_get',
+              (command) =>
+                command['seed_id'] === reading.id &&
+                command['offset'] === offset &&
+                command['body_sha256'] === sha,
+            )
+          yield* w.replyTo(req, {
+            event: 'seed_body_chunk',
+            seed_id: reading.id,
+            offset,
+            size: bytes.length,
+            body_sha256: sha,
+            data_base64: toBase64(bytes.subarray(offset, Math.min(bytes.length, offset + chunkBytes))),
+          })
+        }
+
+        yield* w.expect(role('header', 'Huge plan')).toExist()
+        yield* w.expect(Locator.text('Final line on screen.')).toExist()
+        const rendered = (yield* w.texts(Locator.text('boundary intact'))).join('\n')
+        assert.include(rendered, boundaryLine)
+        assert.notInclude(rendered, '\uFFFD')
+      }),
+    ),
+  )
+
+  it.effect('restarts a chunked seed body cleanly when the home reports a sha256 mismatch', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* online(w, personal, 25, [reading, loose])
+        yield* w.press(role('tab', 'Garden'))
+        yield* w.press(role('button', 'Read seeds'))
+
+        const firstBytes = new TextEncoder().encode(`# Draft\n\n${'old '.repeat(20_000)}`)
+        const firstSha = bytesToHex(sha256(firstBytes))
+        const updatedBody = '# Updated plan\n\nReplaced mid-transfer.'
+        const updatedBytes = new TextEncoder().encode(updatedBody)
+        const updatedSha = bytesToHex(sha256(updatedBytes))
+        const chunkBytes = 40 << 10
+
+        yield* w.seedDetail(
+          w.home(personal).request('seed_get', (command) => command['seed_id'] === reading.id),
+          { ...readingDetail, body: '', bodyTooLarge: { bytes: firstBytes.length, limit: 65_514 } },
+          { bodySha256: firstSha },
+        )
+
+        yield* w.replyTo(
+          w
+            .home(personal)
+            .request(
+              'seed_body_get',
+              (command) => command['offset'] === 0 && command['body_sha256'] === firstSha,
+            ),
+          {
+            event: 'seed_body_chunk',
+            seed_id: reading.id,
+            offset: 0,
+            size: firstBytes.length,
+            body_sha256: firstSha,
+            data_base64: toBase64(firstBytes.subarray(0, chunkBytes)),
+          },
+        )
+
+        for (let offset = chunkBytes; offset < firstBytes.length; offset += chunkBytes) {
+          yield* w.replyTo(
+            w
+              .home(personal)
+              .request(
+                'seed_body_get',
+                (command) => command['offset'] === offset && command['body_sha256'] === firstSha,
+              ),
+            {
+              event: 'seed_body_mismatch',
+              seed_id: reading.id,
+              body_sha256: updatedSha,
+              size: updatedBytes.length,
+            },
+          )
+        }
+
+        yield* w.replyTo(
+          w
+            .home(personal)
+            .request(
+              'seed_body_get',
+              (command) => command['offset'] === 0 && command['body_sha256'] === updatedSha,
+            ),
+          {
+            event: 'seed_body_chunk',
+            seed_id: reading.id,
+            offset: 0,
+            size: updatedBytes.length,
+            body_sha256: updatedSha,
+            data_base64: toBase64(updatedBytes),
+          },
+        )
+
+        yield* w.expect(role('header', 'Updated plan')).toExist()
+        yield* w.expect(Locator.text('Replaced mid-transfer.')).toExist()
+
+        yield* w.press(role('button', '‹ Garden'))
+        yield* w.press(role('button', 'Tidy the docs'))
+        const emptySha = bytesToHex(sha256(new Uint8Array()))
+        yield* w.seedDetail(
+          w.home(personal).request('seed_get', (command) => command['seed_id'] === loose.id),
+          { ...readingDetail, seed: loose, body: '', bodyTooLarge: { bytes: 80_000, limit: 65_514 } },
+          { bodySha256: firstSha },
+        )
+        yield* w.replyTo(
+          w
+            .home(personal)
+            .request(
+              'seed_body_get',
+              (command) => command['seed_id'] === loose.id && command['offset'] === 0,
+            ),
+          {
+            event: 'seed_body_mismatch',
+            seed_id: loose.id,
+            body_sha256: emptySha,
+            size: 0,
+          },
+        )
+        yield* w.expect(Locator.text('Read it on your computer.')).toBeAbsent()
+        assert.strictEqual(
+          sentCommands(w, 'seed_body_get').filter((command) => command['seed_id'] === loose.id).length,
+          1,
+        )
+      }),
+    ),
+  )
+
+  it.effect('shows an error when a chunked seed body is too large, damaged, refused, or keeps changing', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* online(w, personal, 25, [reading])
+        yield* w.press(role('tab', 'Garden'))
+        yield* w.press(role('button', 'Read seeds'))
+
+        const expectedBytes = new TextEncoder().encode('expected content')
+        const expectedSha = bytesToHex(sha256(expectedBytes))
+
+        yield* w.seedDetail(
+          w.home(personal).request('seed_get', (command) => command['seed_id'] === reading.id),
+          { ...readingDetail, body: '', bodyTooLarge: { bytes: (4 << 20) + 1, limit: 65_514 } },
+          { bodySha256: expectedSha },
+        )
+        yield* w
+          .expect(
+            Locator.text(
+              "This seed's body holds 4.0 MiB, and the phone shows at most 4.0 MiB. Read it on your computer.",
+            ),
+          )
+          .toExist()
+        yield* w.expect(role('button', 'Try again')).toExist()
+        assert.deepStrictEqual(sentCommands(w, 'seed_body_get'), [])
+
+        yield* w.press(role('button', 'Try again'))
+        yield* w.seedDetail(
+          w.home(personal).request('seed_get', (command) => command['seed_id'] === reading.id),
+          { ...readingDetail, body: '', bodyTooLarge: { bytes: expectedBytes.length, limit: 65_514 } },
+          { bodySha256: expectedSha },
+        )
+        yield* w.replyTo(w.home(personal).request('seed_body_get'), {
+          event: 'seed_body_chunk',
+          seed_id: reading.id,
+          offset: 0,
+          size: expectedBytes.length,
+          body_sha256: expectedSha,
+          data_base64: toBase64(new TextEncoder().encode('corrupted bytes!')),
+        })
+        yield* w
+          .expect(Locator.text('The seed body arrived damaged: its bytes do not match what the home sent.'))
+          .toExist()
+
+        yield* w.press(role('button', 'Try again'))
+        yield* w.seedDetail(
+          w.home(personal).request('seed_get', (command) => command['seed_id'] === reading.id),
+          { ...readingDetail, body: '', bodyTooLarge: { bytes: 80_000, limit: 65_514 } },
+          { bodySha256: expectedSha },
+        )
+        yield* w.replyTo(w.home(personal).request('seed_body_get'), {
+          event: 'seed_error',
+          message: 'no seed s-read is planted here',
+        })
+        yield* w.expect(Locator.text('no seed s-read is planted here')).toExist()
+
+        yield* w.press(role('button', 'Try again'))
+        yield* w.seedDetail(
+          w.home(personal).request('seed_get', (command) => command['seed_id'] === reading.id),
+          { ...readingDetail, body: '', bodyTooLarge: { bytes: 80_000, limit: 65_514 } },
+          { bodySha256: expectedSha },
+        )
+        for (let version = 1; version <= 4; version++) {
+          yield* w.replyTo(w.home(personal).request('seed_body_get'), {
+            event: 'seed_body_mismatch',
+            seed_id: reading.id,
+            body_sha256: bytesToHex(sha256(new TextEncoder().encode(`v${version}`))),
+            size: 80_000,
+          })
+        }
+        yield* w.expect(Locator.text('The seed kept changing while loading. Try again.')).toExist()
+        yield* w.expect(role('button', 'Try again')).toExist()
+        assert.deepStrictEqual(w.pending(), [])
+      }),
+    ),
+  )
+
+  it.effect('interrupts an in-flight chunked seed load when seed_changed arrives mid-transfer', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* online(w, personal, 25, [reading])
+        yield* w.press(role('tab', 'Garden'))
+        yield* w.press(role('button', 'Read seeds'))
+
+        const firstBytes = new TextEncoder().encode(`# Draft\n\n${'old '.repeat(20_000)}`)
+        const firstSha = bytesToHex(sha256(firstBytes))
+        const chunkBytes = 40 << 10
+
+        yield* w.seedDetail(
+          w.home(personal).request('seed_get', (command) => command['seed_id'] === reading.id),
+          { ...readingDetail, body: '', bodyTooLarge: { bytes: firstBytes.length, limit: 65_514 } },
+          { bodySha256: firstSha },
+        )
+        yield* w.replyTo(
+          w
+            .home(personal)
+            .request(
+              'seed_body_get',
+              (command) => command['offset'] === 0 && command['body_sha256'] === firstSha,
+            ),
+          {
+            event: 'seed_body_chunk',
+            seed_id: reading.id,
+            offset: 0,
+            size: firstBytes.length,
+            body_sha256: firstSha,
+            data_base64: toBase64(firstBytes.subarray(0, chunkBytes)),
+          },
+        )
+
+        yield* w.home(personal).seedChanged(reading.id)
+        yield* w.seedDetail(
+          w.home(personal).request('seed_get', (command) => command['seed_id'] === reading.id),
+          {
+            ...readingDetail,
+            body: '# Short updated plan\n\nEdited below frame limit.',
+            log: [
+              {
+                id: 'n-edit',
+                kind: 'body_edited',
+                body: 'body v2',
+                author: 'agent',
+                createdAt: now,
+              },
+            ],
+            logTotal: 1,
+          },
+        )
+
+        yield* w.expect(role('header', 'Short updated plan')).toExist()
+        yield* w.expect(Locator.text('body v2')).toExist()
+        assert.deepStrictEqual(w.pending(), [])
+      }),
+    ),
+  )
+
+  it.effect('keeps the oversized fallback notice when an older home omits body_sha256', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* online(w, personal, 24, [reading])
+        yield* w.press(role('tab', 'Garden'))
+        yield* w.press(role('button', 'Read seeds'))
+
+        yield* w.seedDetail(
+          w.home(personal).request('seed_get', (command) => command['seed_id'] === reading.id),
+          { ...readingDetail, body: '', bodyTooLarge: { bytes: 100_000, limit: 65_514 } },
+        )
+
+        yield* w
+          .expect(
+            Locator.text(
+              "This seed's body holds 98 KiB, more than the 63 KiB one phone message carries. Read it on your computer.",
+            ),
+          )
+          .toExist()
+        assert.deepStrictEqual(sentCommands(w, 'seed_body_get'), [])
       }),
     ),
   )

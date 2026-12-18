@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -324,8 +325,156 @@ func TestHomeGatewaySendsASeedsNewestLogThatFitsAFrameAndSaysWhenItsBodyCannot(t
 		t.Fatalf("the busy seed arrived with %d of %d entries (%s), want its body and the newest two of six 25 KB entries", len(detail.Log), detail.LogTotal, failure)
 	}
 	detail, failure = phone.readSeed(vast.ID)
-	if failure != "" || detail.Body != "" || protocol.Deref(detail.BodyTooLargeBytes) != 100_000 || protocol.Deref(detail.MaxFrameBytes) != cloudlink.MaxMessageBytes {
-		t.Fatalf("the vast seed arrived as body %d bytes, too large %v of max %v (%s), want no body and both sizes", len(detail.Body), detail.BodyTooLargeBytes, detail.MaxFrameBytes, failure)
+	if failure != "" || detail.Body != "" || protocol.Deref(detail.BodyTooLargeBytes) != 100_000 || protocol.Deref(detail.MaxFrameBytes) != cloudlink.MaxMessageBytes || protocol.Deref(detail.BodySha256) != garden.BodySHA256(strings.Repeat("plan ", 20_000)) {
+		t.Fatalf("the vast seed arrived as body %d bytes, too large %v of max %v, sha %v (%s), want no body, both sizes, and body_sha256", len(detail.Body), detail.BodyTooLargeBytes, detail.MaxFrameBytes, detail.BodySha256, failure)
+	}
+}
+
+func (p *testPhone) readSeedBodyChunk(seedID string, offset int, sha *string) (*homegateway.HomeGatewaySeedBodyChunk, *homegateway.HomeGatewaySeedBodyMismatch, string) {
+	p.t.Helper()
+	requestID := "seed-body-" + uuid.NewString()
+	frame := p.request(homegateway.HomeGatewaySeedBodyGet{
+		Cmd:        "seed_body_get",
+		RequestID:  requestID,
+		SeedID:     seedID,
+		Offset:     offset,
+		BodySha256: sha,
+	}, requestID)
+	var head struct {
+		Event string `json:"event"`
+	}
+	if err := json.Unmarshal(frame, &head); err != nil {
+		p.t.Fatal(err)
+	}
+	switch head.Event {
+	case "seed_body_chunk":
+		var chunk homegateway.HomeGatewaySeedBodyChunk
+		if err := json.Unmarshal(frame, &chunk); err != nil {
+			p.t.Fatal(err)
+		}
+		return &chunk, nil, ""
+	case "seed_body_mismatch":
+		var mismatch homegateway.HomeGatewaySeedBodyMismatch
+		if err := json.Unmarshal(frame, &mismatch); err != nil {
+			p.t.Fatal(err)
+		}
+		return nil, &mismatch, ""
+	case "seed_error":
+		var failed homegateway.HomeGatewaySeedError
+		if err := json.Unmarshal(frame, &failed); err != nil {
+			p.t.Fatal(err)
+		}
+		return nil, nil, failed.Message
+	default:
+		p.t.Fatalf("unexpected reply to seed_body_get: %s", frame)
+		return nil, nil, ""
+	}
+}
+
+func (p *testPhone) readChunkedSeedBody(seedID string, sha string) (string, int) {
+	p.t.Helper()
+	var buf []byte
+	chunks := 0
+	for {
+		chunk, mismatch, failure := p.readSeedBodyChunk(seedID, len(buf), &sha)
+		if failure != "" {
+			p.t.Fatalf("seed_body_get failed at offset %d: %s", len(buf), failure)
+		}
+		if mismatch != nil {
+			p.t.Fatalf("unexpected mismatch at offset %d: %+v", len(buf), mismatch)
+		}
+		data, err := base64.StdEncoding.DecodeString(chunk.DataBase64)
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		if chunk.Offset != len(buf) || chunk.BodySha256 != sha {
+			p.t.Fatalf("chunk offset=%d sha=%s, want offset=%d sha=%s", chunk.Offset, chunk.BodySha256, len(buf), sha)
+		}
+		buf = append(buf, data...)
+		chunks++
+		if len(buf) == chunk.Size {
+			if garden.BodySHA256(string(buf)) != sha {
+				p.t.Fatalf("reassembled sha mismatch")
+			}
+			return string(buf), chunks
+		}
+		if len(data) == 0 {
+			p.t.Fatalf("empty chunk at offset %d of %d", len(buf), chunk.Size)
+		}
+	}
+}
+
+func TestHomeGatewayStreamsOversizedSeedBodiesPinnedBySHA256(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "phone_access_enabled", "true")
+	personal := app.SelectedProfile()
+	work := createProfile(app, "Work")
+	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"theirs", work.ID}} {
+		if err := w.InjectSession(s.id, s.id, w.Path(s.id), "claude", s.profile); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Multi-byte UTF-8 glyphs cross 40 KiB chunk boundaries cleanly when reassembled as raw UTF-8 bytes.
+	initialBody := strings.Repeat("plan — 日本語 🚀\n", 5_500)
+	if len(initialBody) <= cloudlink.MaxMessageBytes {
+		t.Fatalf("test fixture must exceed cloudlink.MaxMessageBytes=%d, got %d", cloudlink.MaxMessageBytes, len(initialBody))
+	}
+	vast, err := cli.SeedPlant("mine", "Oversized plan", initialBody, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	elsewhere, err := cli.SeedPlant("theirs", "Work secret", "Work only.", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	phone := connectPhone(t, w, "phone", personal)
+	phone.welcomed()
+	detail, failure := phone.readSeed(vast.ID)
+	if failure != "" || detail.Body != "" || protocol.Deref(detail.BodyTooLargeBytes) != len(initialBody) || protocol.Deref(detail.BodySha256) != garden.BodySHA256(initialBody) {
+		t.Fatalf("vast detail = body(%d) too_large=%v sha=%v err=%q", len(detail.Body), detail.BodyTooLargeBytes, detail.BodySha256, failure)
+	}
+
+	got, chunks := phone.readChunkedSeedBody(vast.ID, *detail.BodySha256)
+	if got != initialBody || chunks < 2 {
+		t.Fatalf("chunked body matched=%v across %d chunks, want exact match across >=2 chunks", got == initialBody, chunks)
+	}
+
+	// Mutate mid-transfer (including shrinking past the requested offset) and verify mismatch-restart.
+	firstChunk, mismatch, failure := phone.readSeedBodyChunk(vast.ID, 0, detail.BodySha256)
+	if failure != "" || mismatch != nil || firstChunk == nil {
+		t.Fatalf("first chunk failed: chunk=%v mismatch=%v failure=%q", firstChunk, mismatch, failure)
+	}
+	firstData, err := base64.StdEncoding.DecodeString(firstChunk.DataBase64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shorterBody := "Revised short plan after edit."
+	if _, err := cli.WithGardenProfile("", "mine").SeedEdit(vast.ID, shorterBody, garden.BodySHA256(initialBody), ""); err != nil {
+		t.Fatal(err)
+	}
+	chunkAfterEdit, mismatchAfterEdit, failureAfterEdit := phone.readSeedBodyChunk(vast.ID, len(firstData), detail.BodySha256)
+	if failureAfterEdit != "" || chunkAfterEdit != nil || mismatchAfterEdit == nil {
+		t.Fatalf("after mid-transfer edit got chunk=%v mismatch=%v failure=%q, want seed_body_mismatch", chunkAfterEdit, mismatchAfterEdit, failureAfterEdit)
+	}
+	if mismatchAfterEdit.BodySha256 != garden.BodySHA256(shorterBody) || mismatchAfterEdit.Size != len(shorterBody) {
+		t.Fatalf("mismatch = %+v, want sha=%s size=%d", mismatchAfterEdit, garden.BodySHA256(shorterBody), len(shorterBody))
+	}
+	restarted, _ := phone.readChunkedSeedBody(vast.ID, mismatchAfterEdit.BodySha256)
+	if restarted != shorterBody {
+		t.Fatalf("restarted body = %q, want %q", restarted, shorterBody)
+	}
+
+	// Profile isolation and out-of-range offsets refuse with seed_error.
+	if _, _, otherErr := phone.readSeedBodyChunk(elsewhere.ID, 0, nil); !strings.Contains(otherErr, "no seed") {
+		t.Fatalf("cross-profile seed_body_get got %q, want not-found refusal", otherErr)
+	}
+	if _, _, badOffset := phone.readSeedBodyChunk(vast.ID, len(shorterBody)+1, &mismatchAfterEdit.BodySha256); !strings.Contains(badOffset, "outside") {
+		t.Fatalf("out-of-range offset got %q, want outside-range error", badOffset)
+	}
+	if _, _, negOffset := phone.readSeedBodyChunk(vast.ID, -1, &mismatchAfterEdit.BodySha256); !strings.Contains(negOffset, "outside") {
+		t.Fatalf("negative offset got %q, want outside-range error", negOffset)
 	}
 }
 

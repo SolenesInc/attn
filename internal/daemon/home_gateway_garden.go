@@ -2,10 +2,12 @@ package daemon
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/victorarias/attn/internal/cloudlink"
@@ -278,6 +280,44 @@ func (d *Daemon) homeGatewaySeedDetail(conn *homeGatewayConn, command homegatewa
 	return detail, nil
 }
 
+func (d *Daemon) homeGatewaySeedBodyGet(conn *homeGatewayConn, command homegateway.HomeGatewaySeedBodyGet) error {
+	seed, err := d.homeGatewayProfileSeed(conn, strings.TrimSpace(command.SeedID))
+	if err != nil {
+		return homeGatewaySend(conn, homegateway.HomeGatewaySeedError{Event: "seed_error", RequestID: command.RequestID, Message: err.Error()})
+	}
+	body, err := d.readSeedBody(seed.ID)
+	if err != nil {
+		return homeGatewaySend(conn, homegateway.HomeGatewaySeedError{Event: "seed_error", RequestID: command.RequestID, Message: err.Error()})
+	}
+	digest := garden.BodySHA256(body)
+	if command.BodySha256 != nil && *command.BodySha256 != digest {
+		return homeGatewaySend(conn, homegateway.HomeGatewaySeedBodyMismatch{
+			Event:      "seed_body_mismatch",
+			RequestID:  command.RequestID,
+			SeedID:     seed.ID,
+			BodySha256: digest,
+			Size:       len(body),
+		})
+	}
+	if command.Offset < 0 || command.Offset > len(body) {
+		return homeGatewaySend(conn, homegateway.HomeGatewaySeedError{
+			Event:     "seed_error",
+			RequestID: command.RequestID,
+			Message:   fmt.Sprintf("offset %d is outside seed %s's body, which holds %d bytes", command.Offset, seed.ID, len(body)),
+		})
+	}
+	end := min(len(body), command.Offset+homeGatewayImageChunkBytes)
+	return homeGatewaySend(conn, homegateway.HomeGatewaySeedBodyChunk{
+		Event:      "seed_body_chunk",
+		RequestID:  command.RequestID,
+		SeedID:     seed.ID,
+		Offset:     command.Offset,
+		Size:       len(body),
+		BodySha256: digest,
+		DataBase64: base64.StdEncoding.EncodeToString([]byte(body[command.Offset:end])),
+	})
+}
+
 func homeGatewayDetailFrame(detail homegateway.HomeGatewaySeedDetail) ([]byte, error) {
 	log := detail.Log
 	for {
@@ -288,6 +328,7 @@ func homeGatewayDetailFrame(detail homegateway.HomeGatewaySeedDetail) ([]byte, e
 		switch {
 		case detail.Body != "":
 			detail.BodyTooLargeBytes = protocol.Ptr(len(detail.Body))
+			detail.BodySha256 = protocol.Ptr(garden.BodySHA256(detail.Body))
 			detail.MaxFrameBytes = protocol.Ptr(cloudlink.MaxMessageBytes)
 			detail.Body = ""
 		default:

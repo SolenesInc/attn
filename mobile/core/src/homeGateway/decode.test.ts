@@ -385,6 +385,48 @@ describe('decodeHomeGatewayEvent', () => {
     expect(ok).toEqual({ event: 'ask_answer_result', request_id: 'r-ok', ask_id: 'a-1' })
   })
 
+  it('decodes seed_body_chunk and seed_body_mismatch events', () => {
+    expect(
+      decodeHomeGatewayEvent(
+        JSON.stringify({
+          event: 'seed_body_chunk',
+          request_id: 'r-chunk',
+          seed_id: 's-1',
+          offset: 0,
+          size: 5,
+          body_sha256: 'abc123',
+          data_base64: 'aGVsbG8=',
+        }),
+      ),
+    ).toEqual({
+      event: 'seed_body_chunk',
+      request_id: 'r-chunk',
+      seed_id: 's-1',
+      offset: 0,
+      size: 5,
+      body_sha256: 'abc123',
+      data_base64: 'aGVsbG8=',
+    })
+
+    expect(
+      decodeHomeGatewayEvent(
+        JSON.stringify({
+          event: 'seed_body_mismatch',
+          request_id: 'r-mismatch',
+          seed_id: 's-1',
+          body_sha256: 'def456',
+          size: 42,
+        }),
+      ),
+    ).toEqual({
+      event: 'seed_body_mismatch',
+      request_id: 'r-mismatch',
+      seed_id: 's-1',
+      body_sha256: 'def456',
+      size: 42,
+    })
+  })
+
   it('skips an event this build does not know', () => {
     expect(decodeHomeGatewayEvent(JSON.stringify({ event: 'terminal_mood', terminal_id: 't1' }))).toBeNull()
   })
