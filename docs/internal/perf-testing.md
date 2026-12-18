@@ -21,7 +21,7 @@ Pass `--help` to any script for flags and output fields.
 | Session facts | `go run ./scripts/sessionfactperf -vars http://127.0.0.1:<port>/debug/vars -n 10` | For before/after, profile `/debug/pprof/profile` and `/debug/pprof/allocs` (`projectSessionStateChanged`); worktree sweeps add idle noise. |
 | Shared PTY host | `bash scripts/measure-pty-host.sh <host-bin> <name>` | See `pty-host/AGENTS.md`. |
 | App over a real link to a remote home | `node app/scripts/real-app-harness/remote-home-traffic.mjs` | Bytes from `scripts/wirecount` as the daemon's ssh ProxyCommand. |
-| Scripted tiles | `cargo run --release -p attn-tile --example measure -- [frames\|hostile\|twenty\|desktop\|ops\|hidden]` | Windowless runtime; receipts live on `native/crates/attn-tile/src/fences.rs`. |
+| Scripted tiles | `cargo run --release -p attn-tile --example measure -- [frames\|hostile\|twenty\|desktop\|ops\|hidden\|list\|nested] [--reps N]` | Windowless runtime; receipts live on `native/crates/attn-tile/src/fences.rs`. |
 | Land / CI cost | `scripts/measure-verification-cost.py [--runs 1 land]` | Uses `/tmp/attn-verification-cost.lock`; runs in an isolated scratch clone. |
 
 ## Run the app gates on the MacBook from another machine

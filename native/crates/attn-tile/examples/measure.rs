@@ -2,11 +2,14 @@
 //! frame for each reference tile, an animated neighbor beside each hostile tile, 20 animated
 //! tiles with and without their accounts, canvas operations, and a hidden tile's CPU.
 //!
-//!     cargo run --release -p attn-tile --example measure -- [frames|hostile|twenty|desktop|ops|hidden]...
+//!     cargo run --release -p attn-tile --example measure -- [frames|hostile|twenty|desktop|ops|hidden|list|nested]... [--reps N]
 //!
 //! "update" is the drawing thread's CPU time for one `Runtime::frame`: poll, scripts, view,
 //! commit, layout and paint lists, before any GPU work. It is fed back to the tiles' accounts as
 //! the app does.
+//!
+//! `list` and `nested` time module code at 1,000 sessions and at 200 chats of 50 messages
+//! (`attn_tile::timing`), each case at least `--reps` times (1,000 by default).
 
 #[path = "../tests/world/mod.rs"]
 #[allow(dead_code)]
@@ -370,13 +373,30 @@ fn hidden() {
     }
 }
 
+fn modules(cases: &[attn_tile::timing::Case], reps: usize) {
+    let report = attn_tile::timing::run(cases, reps, &mut |case| eprintln!("timing {case}"));
+    let machine = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
+    println!("\n{}", report.markdown(&machine));
+}
+
 fn main() {
-    let asked: Vec<String> = std::env::args().skip(1).collect();
+    let mut asked: Vec<String> = std::env::args().skip(1).collect();
+    let reps = match asked.iter().position(|a| a == "--reps") {
+        Some(at) => {
+            let n = asked
+                .get(at + 1)
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(1_000);
+            asked.drain(at..(at + 2).min(asked.len()));
+            n
+        }
+        None => 1_000,
+    };
     let all = asked.is_empty();
     let run = |name: &str| all || asked.iter().any(|a| a == name);
     if asked.iter().any(|a| a == "--help" || a == "-h") {
         println!(
-            "measure [frames|hostile|twenty|desktop|ops|hidden]...: prints markdown tables; no section runs all"
+            "measure [frames|hostile|twenty|desktop|ops|hidden|list|nested]... [--reps N]: prints markdown tables; no section runs all"
         );
         return;
     }
@@ -397,5 +417,13 @@ fn main() {
     }
     if run("hidden") {
         hidden();
+    }
+    use attn_tile::timing::Case;
+    let cases: Vec<Case> = Case::ALL
+        .into_iter()
+        .filter(|c| run(if *c == Case::Nested { "nested" } else { "list" }))
+        .collect();
+    if !cases.is_empty() {
+        modules(&cases, reps);
     }
 }

@@ -589,6 +589,7 @@ dependencies = [
  "attn-ui",
  "rune",
  "rune-luau",
+ "serde_json",
 ]
 
 [[package]]

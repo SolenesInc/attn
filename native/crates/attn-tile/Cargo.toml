@@ -9,6 +9,7 @@ attn-protocol = { path = "../../../cli/protocol" }
 attn-ui = { path = "../attn-ui" }
 rune.workspace = true
 rune-luau.workspace = true
+serde_json = "1.0.154"
 
 [lints]
 workspace = true

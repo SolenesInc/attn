@@ -5,7 +5,10 @@ mod canvas;
 mod doors;
 mod fences;
 mod host;
+pub mod kept;
 mod nodes;
+pub mod order;
+pub mod timing;
 
 pub use host::{Ask, Asked, Follow, Given, Report, Scripts, Stats, drags, names};
 pub use nodes::TileKeys;
