@@ -21,9 +21,6 @@ pub(crate) fn receiver(state: &State, page: &PageId, t: &Tokens) -> Option<El> {
 
 pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
     let shown = super::shown(state, page)?;
-    let key_of = |action: &crate::action::Action| {
-        (state.keymap.binding(action)).map(|binding| state.keymap.label(binding))
-    };
     let said = |words: String, key: &str| {
         attn_ui::system::words(words, attn_ui::system::Type::Body, t.text_secondary)
             .key(key.to_owned())
@@ -43,14 +40,14 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
     let newer = super::offered(state, page)
         .zip(shown.pinned)
         .map(|(version, shown)| {
-            let load = match key_of(&crate::action::Action::SessionRefreshPrs) {
+            let load = match comments::label_of(state, &crate::action::Action::SessionRefreshPrs) {
                 Some(key) => format!("New version {version}  {key}"),
                 None => format!("New version {version}"),
             };
             let words = format!("Version {shown}");
             let button = Button::new(load)
                 .size(Size::Compact)
-                .look(Look::Quiet)
+                .look(Look::Plain)
                 .on_press_tx({
                     let page = page.clone();
                     move |state: &mut State, _: &mut Tx| {
@@ -63,7 +60,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
         });
     let receiver = receiver(state, page, t).filter(|_| !comments::on(state, page));
     let comment = receiver.is_some().then(|| {
-        let label = match comments::key_label(state) {
+        let label = match comments::label_of(state, &crate::action::Action::NotebookComment) {
             Some(key) => format!("Comment  {key}"),
             None => "Comment".to_owned(),
         };

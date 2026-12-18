@@ -9,7 +9,8 @@ use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
 
 use super::browser::{
-    Asked, Engine, START, daemon_of, initial_state, page_says, press, start_on, with_browser,
+    Asked, Engine, START, daemon_of, initial_state, label_of, page_says, press, start_on,
+    with_browser,
 };
 
 const ID: &str = "art-m0qake";
@@ -711,16 +712,15 @@ fn send_takes_the_comment_being_written_with_those_gathered() {
     picked(&mut world, chip());
     world.gesture(|app| app.type_text("what is the x2?"));
     world.settle();
-    assert_eq!(
-        said(&world, SEND).as_deref(),
-        Some("Send 1 comment"),
+    assert!(
+        said(&world, SEND).is_some_and(|send| send.starts_with("Send 1 comment")),
         "Send counts the comment being written"
     );
     enter(&mut world);
     picked(&mut world, heading());
     world.gesture(|app| app.type_text("smaller"));
     world.settle();
-    assert_eq!(said(&world, SEND).as_deref(), Some("Send 2 comments"));
+    assert!(said(&world, SEND).is_some_and(|send| send.starts_with("Send 2 comments")));
 
     world.gesture(|app| app.click(Target::key(SEND)));
     world.settle();
@@ -771,6 +771,61 @@ fn the_key_that_comments_on_a_selection_turns_comment_mode_on_and_off_on_an_arti
         layer(&engine),
         Some(PickLayer::Armed),
         "and from the artifact"
+    );
+}
+
+#[test]
+fn the_key_that_sends_annotations_sends_an_artifact_tabs_comments_from_the_words_box_and_from_the_artifact()
+ {
+    let (mut world, engine) = start_commenting();
+    let words_sent = |world: &World| -> Vec<Vec<Value>> {
+        (world.daemon.sent_of("artifact_comment").iter())
+            .map(|sent| {
+                (sent["comments"].as_array().unwrap().iter())
+                    .map(|comment| comment["words"].clone())
+                    .collect()
+            })
+            .collect()
+    };
+    let succeed = |world: &mut World| {
+        let sent = world.daemon.sent_of("artifact_comment");
+        let last = sent.last().unwrap();
+        world.daemon.reply_to(last, result(last, None));
+        world.settle_until("the comments are sent", |w| !shows(w, SEND));
+    };
+
+    comment_on(&mut world);
+    picked(&mut world, chip());
+    world.gesture(|app| app.type_text("from the box"));
+    world.settle();
+    let key = label_of(Action::MarkdownSendAnnotations);
+    assert!(
+        said(&world, SEND).is_some_and(|send| send.ends_with(&key)),
+        "Send names its key"
+    );
+    press(&mut world, Action::MarkdownSendAnnotations);
+    world.settle();
+    assert_eq!(words_sent(&world), [vec![json!("from the box")]]);
+    succeed(&mut world);
+
+    comment_on(&mut world);
+    picked(&mut world, heading());
+    write(&mut world, "from the artifact");
+    press(&mut world, Action::TerminalFocusRight);
+    assert_eq!(
+        engine.of(&PageId::Asks).last(),
+        Some(&Asked::Focus(true)),
+        "the keyboard is in the artifact"
+    );
+    press(&mut world, Action::MarkdownSendAnnotations);
+    world.settle();
+    assert_eq!(
+        words_sent(&world).last(),
+        Some(&vec![json!("from the artifact")])
+    );
+    assert!(
+        world.daemon.sent_of("ask_answer").is_empty(),
+        "the key sends the comments, not an answer to the ask"
     );
 }
 

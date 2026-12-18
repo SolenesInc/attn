@@ -420,6 +420,13 @@ pub(super) fn chord_of(action: Action) -> KeyEvent {
     }
 }
 
+/// How the app names the key `action` has by default on this platform.
+pub(super) fn label_of(action: Action) -> String {
+    let keymap = Keymap::from_setting(None, attn_testkit::platform());
+    let binding = keymap.binding(&action).expect("bound");
+    keymap.label(binding)
+}
+
 pub(super) fn press(world: &mut World, action: Action) {
     let ev = chord_of(action);
     world.gesture(|app| app.key(ev));

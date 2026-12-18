@@ -208,6 +208,11 @@ fn route(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> bool
     if terminal.is_some() && (types_text(ev) || is_shell_ctrl_letter(ev)) {
         return send_to_terminal(state, terminal, ev, trace, tx);
     }
+    if let Some(page) = crate::browser::holding_keys(state)
+        && crate::artifact::comments::send_key(state, &page, ev, tx)
+    {
+        return true;
+    }
     let focus = Focus {
         field: false,
         terminal: terminal.is_some(),

@@ -9,6 +9,7 @@ use rune::{El, Key, KeyEvent, Tx};
 use rune_kit::TextArea;
 
 use crate::State;
+use crate::action::Action;
 use crate::browser::{PageId, Pick, PickLayer};
 
 #[derive(Default)]
@@ -271,7 +272,22 @@ pub(crate) fn send(state: &mut State, page: &PageId, tx: &mut Tx) {
     );
 }
 
+pub(crate) fn send_key(state: &mut State, page: &PageId, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let pressed = match state.keymap.binding(&Action::MarkdownSendAnnotations) {
+        Some(crate::keymap::Binding::Chord(chord)) => state.keymap.matches(&chord, ev, tx),
+        _ => false,
+    };
+    if !pressed || !on(state, page) {
+        return false;
+    }
+    send(state, page, tx);
+    true
+}
+
 fn words_key(state: &mut State, page: &PageId, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if send_key(state, page, ev, tx) {
+        return true;
+    }
     match ev.key {
         Key::Enter if !ev.mods.shift && !(ev.mods.cmd || ev.mods.ctrl) => {
             if add(state, page) {
@@ -390,6 +406,13 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
             (false, 1) => "Send 1 comment".to_owned(),
             (false, n) => format!("Send {n} comments"),
         };
+        let label = match (
+            !comments.sending && comments.on,
+            label_of(state, &Action::MarkdownSendAnnotations),
+        ) {
+            (true, Some(key)) => format!("{label}  {key}"),
+            _ => label,
+        };
         El::from(
             Button::new(label)
                 .size(Size::Compact)
@@ -421,7 +444,7 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
         )
     });
     let done = comments.on.then(|| {
-        let label = match key_label(state) {
+        let label = match label_of(state, &Action::NotebookComment) {
             Some(key) => format!("Done  {key}"),
             None => "Done".to_owned(),
         };
@@ -461,8 +484,8 @@ pub(crate) fn view(state: &State, page: &PageId, t: &Tokens) -> Option<Block> {
     Some(Block::custom(super::key(page, "comments.block"), body))
 }
 
-pub(crate) fn key_label(state: &State) -> Option<String> {
+pub(crate) fn label_of(state: &State, action: &Action) -> Option<String> {
     (state.keymap)
-        .binding(&crate::action::Action::NotebookComment)
+        .binding(action)
         .map(|binding| state.keymap.label(binding))
 }

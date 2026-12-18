@@ -356,6 +356,7 @@ impl WebKitHost {
             PageTab {
                 page: dialogs.ivars().clone(),
                 tab,
+                commenting: Cell::new(false),
             },
             none,
             config,
@@ -754,6 +755,7 @@ impl BrowserHost for WebKitHost {
         if let Some(shown) = self.pages.get(page).filter(|shown| shown.artifact)
             && let Some(web) = shown.tabs.borrow().shown()
         {
+            web.ivars().commenting.set(layer != PickLayer::Off);
             artifact::pick(&web, layer, self.mtm);
         }
     }
@@ -1318,6 +1320,7 @@ impl PageClip {
 struct PageTab {
     page: PageId,
     tab: u64,
+    commenting: Cell<bool>,
 }
 
 define_class!(
@@ -1393,8 +1396,11 @@ define_class!(
                 self.edit(edit);
                 return Bool::YES;
             }
+            let commenting = self.ivars().commenting.get();
             if let Some(content) = content
-                && key.as_ref().is_some_and(super::claims_key)
+                && key.as_ref().is_some_and(|key| {
+                    super::claims_key(key) || (commenting && super::sends_comments(key))
+                })
             {
                 content.keyDown(event);
                 return Bool::YES;

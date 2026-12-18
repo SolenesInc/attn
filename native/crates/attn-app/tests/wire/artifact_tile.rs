@@ -9,8 +9,8 @@ use attn_testkit::{ArtifactReceiver, Daemon, Target, World};
 use serde_json::{Value, json};
 
 use super::browser::{
-    Asked, Engine, daemon_of, docks, initial_state, lay_out, link_click, page_says, press, rest,
-    start_on,
+    Asked, Engine, daemon_of, docks, initial_state, label_of, lay_out, link_click, page_says,
+    press, rest, start_on,
 };
 use super::terminal::output_frame_to;
 
@@ -389,6 +389,85 @@ fn docked_and_loaded() -> (World, Engine) {
         shows(w, &key("receiver"))
     });
     (world, engine)
+}
+
+#[test]
+fn the_key_that_sends_annotations_sends_an_artifact_tiles_comments_from_the_words_box_and_from_its_page()
+ {
+    let (mut world, _engine) = docked_and_loaded();
+    let comment_on_the_chip = |world: &mut World, words: &str| {
+        world.gesture(|app| app.click(Target::key(key("comment"))));
+        world.settle();
+        page_says(
+            world,
+            Heard::Picked {
+                page: page_id(),
+                pick: chip(),
+            },
+        );
+        world.settle();
+        world.gesture(|app| app.type_text(words));
+        world.settle();
+    };
+    let words_sent = |world: &World| -> Vec<Vec<Value>> {
+        (world.daemon.sent_of("artifact_comment").iter())
+            .map(|sent| {
+                (sent["comments"].as_array().unwrap().iter())
+                    .map(|comment| comment["words"].clone())
+                    .collect()
+            })
+            .collect()
+    };
+    let succeed = |world: &mut World| {
+        let sent = world.daemon.sent_of("artifact_comment");
+        let last = sent.last().unwrap();
+        world.daemon.reply_to(
+            last,
+            json!({"event": "artifact_comment_result", "request_id": last["request_id"], "success": true}),
+        );
+        world.settle_until("the comments are sent", |w| !shows(w, &key("comment.send")));
+    };
+
+    comment_on_the_chip(&mut world, "from the box");
+    let send_key = label_of(Action::MarkdownSendAnnotations);
+    assert!(
+        said(&world, &key("comment.send")).is_some_and(|send| send.ends_with(&send_key)),
+        "Send names its key"
+    );
+    press(&mut world, Action::MarkdownSendAnnotations);
+    world.settle();
+    assert_eq!(words_sent(&world), [vec![json!("from the box")]]);
+    succeed(&mut world);
+
+    comment_on_the_chip(&mut world, "from the page");
+    world.gesture(|app| app.press("Enter"));
+    world.settle();
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    press(&mut world, Action::MarkdownSendAnnotations);
+    world.settle();
+    assert_eq!(
+        words_sent(&world).last(),
+        Some(&vec![json!("from the page")]),
+        "the page passes the key up while comment mode is on"
+    );
+    succeed(&mut world);
+
+    comment_on_the_chip(&mut world, "kept");
+    world.gesture(|app| app.press("Enter"));
+    world.settle();
+    world.gesture(|app| app.click(Target::key(key("comment.done"))));
+    world.settle();
+    assert!(
+        said(&world, &key("comment.send")).is_some_and(|send| !send.contains(&send_key)),
+        "outside comment mode Send names no key"
+    );
+    press(&mut world, Action::MarkdownSendAnnotations);
+    world.settle();
+    assert_eq!(
+        words_sent(&world).len(),
+        2,
+        "outside comment mode the key sends nothing"
+    );
 }
 
 fn pop_out_the_tile(world: &mut World) -> String {
