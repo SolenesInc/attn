@@ -208,6 +208,10 @@ func (d *Daemon) startSessionMonitorFrom(sessionID, previousID protocol.SessionI
 		nextStart.Saved = storedView
 		pausepoint.At(pausepoint.MonitorStartBinding)
 		r.policyMu.Lock()
+		if r.monitor(sessionID) != bound {
+			r.policyMu.Unlock()
+			return d.startSessionMonitorFrom(sessionID, previousID, candidate)
+		}
 		monitor = r.registry.Start(bound, nextStart)
 		if candidate != nil {
 			pausepoint.At(pausepoint.ConversationCandidateStart)
