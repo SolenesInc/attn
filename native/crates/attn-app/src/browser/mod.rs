@@ -23,7 +23,7 @@ pub use host::{
     Alert, AlertKind, BrowserHost, Chromium, Control, Heard, PageEdit, PageId, Pick, PickLayer,
     Placement, Proposal, Proposed, Tab, TileEngine, add_extension, chromium_claims_key,
     chromium_profile, claims_key, forget_tab, hear, hosts_pages, page_alert, page_alert_in_tab,
-    page_edit, quit, remove_extension, set_shown_tab, use_host, use_hosts,
+    page_edit, quit, remove_extension, sends_comments, set_shown_tab, use_host, use_hosts,
 };
 pub(crate) use view::{address_input, page_area, page_key, page_slot};
 
@@ -1689,16 +1689,18 @@ pub(crate) fn pick_in(page: &PageId, layer: PickLayer) {
 }
 
 pub(crate) fn claim_keys(keymap: &crate::keymap::Keymap) {
-    let devtools = match keymap.binding(&crate::Action::BrowserDevTools) {
+    let chord_of = |action| match keymap.binding(action) {
         Some(crate::keymap::Binding::Chord(chord)) => Some(chord),
         _ => None,
     };
+    let devtools = chord_of(&crate::Action::BrowserDevTools);
     host::claim_keys(
         keymap
             .claimed_from_pages()
             .filter(|chord| Some(*chord) != devtools)
             .collect(),
         devtools,
+        chord_of(&crate::Action::MarkdownSendAnnotations),
     );
 }
 
@@ -1766,6 +1768,10 @@ pub(crate) fn page_has_keys(state: &State, tx: &Tx) -> bool {
 
 pub(crate) fn holds_keys(state: &State) -> bool {
     state.browser.focused.is_some()
+}
+
+pub(crate) fn holding_keys(state: &State) -> Option<PageId> {
+    state.browser.focused.clone()
 }
 
 pub(crate) fn press_page_key(state: &State, action: &crate::action::Action, tx: &Tx) -> bool {

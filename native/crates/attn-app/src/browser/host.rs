@@ -376,15 +376,18 @@ thread_local! {
         RefCell::new(Claimed {
             by_pages: Vec::new(),
             devtools: None,
+            commenting: None,
         })
     };
 }
 
 /// The keys a focused page hands to attn. Only Chromium's pages hand over DevTools' key: WebKit's
-/// have no DevTools and keep it.
+/// have no DevTools and keep it. An artifact's page hands over the key that sends comments while
+/// comment mode is on.
 struct Claimed {
     by_pages: Vec<Chord>,
     devtools: Option<Chord>,
+    commenting: Option<Chord>,
 }
 
 pub fn use_host(host: Box<dyn BrowserHost>) {
@@ -608,8 +611,18 @@ pub fn chromium_claims_key(ev: &KeyEvent) -> bool {
             })
 }
 
-pub(super) fn claim_keys(by_pages: Vec<Chord>, devtools: Option<Chord>) {
-    CLAIMED.set(Claimed { by_pages, devtools });
+pub fn sends_comments(ev: &KeyEvent) -> bool {
+    CLAIMED.with_borrow(|claimed| {
+        (claimed.commenting).is_some_and(|chord| chord.matches_on(ev, KeyPlatform::current()))
+    })
+}
+
+pub(super) fn claim_keys(by_pages: Vec<Chord>, devtools: Option<Chord>, commenting: Option<Chord>) {
+    CLAIMED.set(Claimed {
+        by_pages,
+        devtools,
+        commenting,
+    });
 }
 
 pub(super) fn run(page: &PageId, request: Control) {

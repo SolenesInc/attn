@@ -2433,6 +2433,9 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     use crate::action::Action;
+    if crate::artifact::comments::send_key(state, &PageId::Asks, ev, tx) {
+        return true;
+    }
     let Press::Action(action) = state.keymap.press(ev, tx, Focus::default()) else {
         return false;
     };
