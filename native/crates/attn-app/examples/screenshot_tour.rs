@@ -7013,6 +7013,38 @@ fn asks(dark: bool) {
     snap(&mut world, "asks", dark);
 }
 
+fn asks_diagram(dark: bool) {
+    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
+    state.asks = Some(vec![Ask {
+        id: "a-rollout".into(),
+        session_id: "s1".into(),
+        subject: "Policy rollout".into(),
+        base_dir: "/repo".into(),
+        created_at: "2026-11-17T09:00:00Z".into(),
+        parts: vec![AskPart {
+            markdown: Some(
+                "```mermaid
+flowchart TD
+  M[You merge #397]:::human --> A[Deny Admin applies policy-staging.json]:::human
+  A --> B[Oscar runs check-staging.sh, posts log on #397]:::human
+  B -->|C2 and PROBE pass| C[Deny Admin applies policy-prod.json]:::human
+  B -->|fail| D[D3 fallback: your call]:::risk
+  B -->|PROBE pass| E[Child 2 PR may merge]:::ok
+  classDef human fill:#89b4fa,stroke:#89b4fa,color:#1e1e2e
+  classDef ok fill:#a6e3a1,stroke:#a6e3a1,color:#1e1e2e
+  classDef risk fill:#f38ba8,stroke:#f38ba8,color:#1e1e2e
+```"
+                .into(),
+            ),
+            ..AskPart::default()
+        }],
+        ..Ask::default()
+    }]);
+    let mut world = start(scripted().state(state));
+    press(&mut world, Action::DockAsks);
+    snap(&mut world, "asks-diagram", dark);
+}
+
 fn asks_commands(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     state.asks = Some(vec![Ask {
@@ -11613,6 +11645,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         });
         scene("ledger", || ledger(dark));
         scene("asks", || asks(dark));
+        scene("asks_diagram", || asks_diagram(dark));
         scene("asks_commands", || asks_commands(dark));
         scene("asks_reopened", || asks_reopened(dark));
         scene("asks_empty", || asks_empty(dark));
