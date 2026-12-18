@@ -192,12 +192,13 @@ func (d *Daemon) startSessionMonitorFrom(sessionID, previousID protocol.SessionI
 			Launch: func() sessionmonitor.Launch { return d.monitorLaunch(sessionID) }, Policy: d.monitorPolicyFrom(d.monitorPolicySources(), sessionID)}
 	}
 	r.policyMu.Lock()
-	monitor := r.monitor(sessionID)
-	reused := r.registry.Reuse(monitor, start())
+	bound := r.monitor(sessionID)
+	monitor := bound
+	reused := r.registry.Reuse(bound, start())
 	r.policyMu.Unlock()
 	if !reused {
-		if monitor != nil {
-			monitor.Stop()
+		if bound != nil {
+			bound.Stop()
 		}
 		var storedView sessionmonitor.View
 		if candidate != nil {
@@ -205,8 +206,9 @@ func (d *Daemon) startSessionMonitorFrom(sessionID, previousID protocol.SessionI
 		}
 		nextStart := start()
 		nextStart.Saved = storedView
+		pausepoint.At(pausepoint.MonitorStartBinding)
 		r.policyMu.Lock()
-		monitor = r.registry.Start(monitor, nextStart)
+		monitor = r.registry.Start(bound, nextStart)
 		if candidate != nil {
 			pausepoint.At(pausepoint.ConversationCandidateStart)
 		}

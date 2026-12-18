@@ -5,11 +5,15 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -271,3 +275,53 @@ func TestAChatOnAnOutpostSwitchesHarnessAndEveryRowOfItNamesTheNewOneAlsoAfterTh
 }
 
 const acpPrompt = "session/prompt"
+
+func TestAChatOnAnOutpostGoesIdleWithItsAnswerWhenACopyOfItStartsItsMonitorDuringItsLaunch(t *testing.T) {
+	t.Parallel()
+	var starting, binding, activating *testworld.Pause
+	var applied <-chan struct{}
+	pair := acpChatOutpostPair(t, func(p *testworld.OutpostPair) {
+		starting = p.Outpost.PauseAt(pausepoint.TerminalStarting)
+		binding = p.Outpost.PauseAt(pausepoint.MonitorStartBinding)
+		applied = p.Outpost.PassesOf(pausepoint.OutboxSessionApplied)
+		activating = p.Outpost.PauseAt(pausepoint.AgentLaunchActivating)
+	})
+	app := pair.App
+	dir := pair.Outpost.Path("agent")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	session := protocol.SessionID(uuid.NewString())
+	app.Send(protocol.SpawnSessionMessage{
+		Cmd: protocol.CmdSpawnSession, ID: session, Agent: string(fakeagent.Claude), Cwd: dir, ProfileID: app.SelectedProfile(),
+		Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30, Host: protocol.Ptr(pair.Host),
+		Kind: protocol.Ptr(protocol.SessionKindChat), InitialPrompt: protocol.Ptr("find the flaky test"),
+	})
+	starting.Await()
+	binding.Await()
+	starting.Release()
+	activating.Await()
+	select {
+	case <-applied:
+	default:
+	}
+	binding.Release()
+	select {
+	case <-applied:
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatalf("the copy that started the chat's monitor was not applied within %s", fakeagent.HangGuard)
+	}
+	activating.Release()
+	if r := testworld.Await(app, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return r.ID == session }); !r.Success {
+		t.Fatalf("spawn the chat on the outpost: %s", protocol.Deref(r.Error))
+	}
+
+	testworld.AwaitSession(app, string(session), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	raw, failure := testworld.ChatRows(app, protocol.ChatRowsMessage{SessionID: session})
+	if failure != "" {
+		t.Fatalf("chat_rows for the chat on the outpost failed: %s", failure)
+	}
+	if want := "you said: find the flaky test"; !strings.Contains(string(raw), want) {
+		t.Fatalf("the chat on the outpost reads %s, want %q", raw, want)
+	}
+}

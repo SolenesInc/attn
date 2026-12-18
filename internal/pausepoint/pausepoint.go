@@ -102,6 +102,7 @@ const (
 	SessionAgentReloadAttempted    = "session-agent-reload-attempted"
 	AgentLaunchCommitReporting     = "agent-launch-commit-reporting"
 	AgentLaunchActivating          = "agent-launch-activating"
+	MonitorStartBinding            = "monitor-start-binding"
 	ConversationReadinessProbed    = "conversation-readiness-probed"
 	ConversationCandidateTurn      = "conversation-candidate-turn"
 	MonitorViewApplying            = "monitor-view-applying"
