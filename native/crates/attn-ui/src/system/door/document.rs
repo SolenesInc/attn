@@ -202,6 +202,29 @@ pub(crate) fn collab_stack(e: rune::El, tight: bool) -> rune::El {
     })
 }
 
+pub(crate) const TABLE_CELL_PAD_X: f32 = Space::S12.pt();
+pub(crate) const TABLE_CELL_PAD_Y: f32 = Space::S8.pt();
+
+pub(crate) const fn table_cell_font(header: bool) -> TextStyle {
+    let base = style(Reading::Item).features("'tnum' 1");
+    if header {
+        TextStyle {
+            weight: HEAD_WEIGHT,
+            ..base
+        }
+    } else {
+        base
+    }
+}
+
+pub(crate) fn table_cell_ink(header: bool, t: &Tokens) -> Color {
+    if header {
+        t.text_primary.alpha(0.9)
+    } else {
+        t.text_primary.alpha(0.8)
+    }
+}
+
 pub(crate) fn table_grid_row(e: rune::El, header: bool, t: &Tokens) -> rune::El {
     let fill = if header {
         t.bg_elevated.alpha(0.3)
@@ -218,12 +241,19 @@ pub(crate) fn table_grid_row(e: rune::El, header: bool, t: &Tokens) -> rune::El 
         .border_sides([0.0, 0.0, 1.0, 0.0], rule)
 }
 
-pub(crate) fn table_grid_cell(e: rune::El, active: bool, first_col: bool, t: &Tokens) -> rune::El {
+pub(crate) fn table_grid_cell(
+    e: rune::El,
+    width: f32,
+    active: bool,
+    first_col: bool,
+    t: &Tokens,
+) -> rune::El {
     let mut cell = rune::col()
-        .grow_from(1.0, 0.0)
-        .min_w(0.0)
-        .px(Space::S12.pt())
-        .py(Space::S8.pt())
+        .w(width)
+        .min_w(width)
+        .px(TABLE_CELL_PAD_X)
+        .py(TABLE_CELL_PAD_Y)
+        .clip_soft(0.0)
         .child(e);
     if !first_col {
         cell = cell.border_sides([0.0, 0.0, 0.0, 1.0], t.border.alpha(0.25));
@@ -241,34 +271,65 @@ pub(crate) fn table_grid_cell(e: rune::El, active: bool, first_col: bool, t: &To
 
 pub(crate) fn table_grid_cell_text(
     content: String,
+    spans: Vec<rune::text::Span>,
+    strikes: Vec<(usize, usize, Option<Color>)>,
     header: bool,
     align: rune::Align,
     t: &Tokens,
 ) -> rune::El {
-    let mut font = style(Reading::Item);
-    if header {
-        font.weight = HEAD_WEIGHT;
-    }
-    let ink = if header {
-        t.text_primary.alpha(0.9)
-    } else {
-        t.text_primary.alpha(0.8)
-    };
-    rune::text(content)
-        .font(font)
-        .color(ink)
+    let mut el = rune::rich(content, spans)
+        .font(table_cell_font(header))
+        .color(table_cell_ink(header, t))
         .align(align)
         .wrap()
+        .w_full()
+        .min_h(Reading::Item.line_height());
+    if !strikes.is_empty() {
+        el = el.strikes(strikes);
+    }
+    el
+}
+
+pub(crate) fn table_grid_cell_input(
+    cell: &rune::TextEdit,
+    header: bool,
+    align: rune::Align,
+    t: &Tokens,
+) -> rune::El {
+    let ink = table_cell_ink(header, t);
+    rune::text_input(cell, table_cell_font(header))
+        .color(ink)
+        .align(align)
+        .caret(ink, crate::kit(t).selection())
+        .reveal_caret_on_focus(true)
         .w_full()
         .min_h(Reading::Item.line_height())
 }
 
-pub(crate) fn table_grid_top(e: rune::El) -> rune::El {
-    e.mt(Space::S16.pt()).w_full()
-}
-
-pub(crate) fn table_grid_bottom(e: rune::El) -> rune::El {
-    e.mb(Space::S16.pt()).w_full()
+pub(crate) fn table_grid_frame(
+    bar: rune::El,
+    rows: rune::El,
+    total_width: f32,
+    avail_width: f32,
+    scroll_key: String,
+    t: &Tokens,
+) -> rune::El {
+    let body = if total_width > avail_width + 0.5 {
+        let viewport = rune::col()
+            .key(scroll_key)
+            .w_full()
+            .scroll_x()
+            .child(rows.w(total_width));
+        let sb = rune_kit::ScrollBarStyle::native(t.border, t.text_tertiary).horizontal();
+        rune_kit::ScrollBar::scroll_bar_styled(viewport, sb).pb(sb.strip())
+    } else {
+        rows.w_full()
+    };
+    rune::col()
+        .my(Space::S16.pt())
+        .w_full()
+        .child(bar)
+        .child(body)
 }
 
 pub(crate) fn table_ghost_row(e: rune::El, t: &Tokens) -> rune::El {
@@ -334,10 +395,10 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
         .table_header_rule(t.border)
         .table_rules(t.border.alpha(0.5))
         .table_header_fill(t.bg_elevated.alpha(0.3))
-        .table_header_text(text)
-        .table_text(t.text_primary.alpha(0.8))
+        .table_header_text(table_cell_ink(true, t))
+        .table_text(table_cell_ink(false, t))
         .table_header_weight(HEAD_WEIGHT)
-        .table_cell_padding(pt(Space::S12), pt(Space::S8))
+        .table_cell_padding(TABLE_CELL_PAD_X, TABLE_CELL_PAD_Y)
         .table_margin(pt(Space::S16), pt(Space::S16))
         .table_full_width(true)
         .table_scroll_bar(t.border, t.text_tertiary)

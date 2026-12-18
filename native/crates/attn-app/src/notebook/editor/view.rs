@@ -329,6 +329,10 @@ pub(crate) fn view(
                 editor.width = width;
                 editor.page_width = page_width;
                 editor.gutter = gutter;
+                let wide = editor.wide_width();
+                if let Some(te) = editor.table_edit.as_mut() {
+                    te.relayout_widths(wide);
+                }
             }
         })
         .child(crate::markdown::ids::pointed(
@@ -369,7 +373,11 @@ pub(super) fn drawing_row(editor: &Editor, line: usize) -> usize {
             .iter()
             .rposition(|k| matches!(k, LineKind::FrontMatter { first: true, .. }))
             .unwrap_or(line),
-        Some(LineKind::Table { lines, .. }) if !editor.block_open(lines) => lines.start,
+        Some(LineKind::Table { lines, .. })
+            if !editor.block_open(lines) || editor.is_table_grid_shown(lines, &[]) =>
+        {
+            lines.start
+        }
         Some(LineKind::Details { lines, .. }) if !editor.block_open(lines) => lines.start,
         Some(LineKind::Mermaid { lines, .. }) if !editor.block_open(lines) => lines.start,
         Some(LineKind::Fence { lines, .. } | LineKind::Code { lines })
@@ -430,12 +438,7 @@ fn doc_identity(
 }
 
 pub(super) fn wide_block_width(editor: &Editor) -> f32 {
-    if editor.page_width > 1.0 {
-        editor.page_width
-    } else {
-        WRITTEN_MEASURE
-    }
-    .floor()
+    editor.wide_width()
 }
 
 fn selection_ring(selected: bool, t: &Tokens) -> Option<El> {
@@ -613,34 +616,20 @@ fn line_row(
                 LineRow::hidden()
             }
         }
-        LineKind::Table { lines, .. } if editor.is_table_grid_shown(lines, marks.match_lines) => {
-            let te = editor
-                .table_edit
-                .as_ref()
-                .expect("checked by is_table_grid_shown");
-            let width = wide_block_width(editor);
-            if i == lines.start {
-                let row_el = super::table_view::header_row(key, te, width, access, t);
+        LineKind::Table { first, lines }
+            if editor.is_table_grid_shown(lines, marks.match_lines) =>
+        {
+            if *first {
+                let te = editor
+                    .table_edit
+                    .as_ref()
+                    .expect("checked by is_table_grid_shown");
+                let width = wide_block_width(editor);
+                let grid = super::table_view::grid(key, te, width, access, t);
                 let mark = hidden_mark_at(editor, lines.clone(), false, WIDE_MARK_OFFSET, t);
-                LineRow::shown(wide_wrap(width, row_el, mark), "")
-            } else if i == lines.start + 1 {
-                LineRow::hidden()
+                LineRow::shown(wide_wrap(width, grid, mark), "")
             } else {
-                let r = i - lines.start - 1;
-                if r >= te.model.rows.len() {
-                    LineRow::hidden()
-                } else {
-                    let row_el = super::table_view::body_row(
-                        key,
-                        te,
-                        r,
-                        i + 1 == lines.end,
-                        width,
-                        access,
-                        t,
-                    );
-                    LineRow::shown(wide_wrap(width, row_el, None), "")
-                }
+                LineRow::hidden()
             }
         }
         LineKind::Table { first, lines } => {

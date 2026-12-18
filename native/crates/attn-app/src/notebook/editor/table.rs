@@ -1,7 +1,12 @@
 use std::fmt::Write as _;
 use std::ops::Range;
 
+use attn_ui::system::{TABLE_CELL_PAD_X, table_cell_font};
 use rune::TextEdit;
+
+/// Minimum content width (excluding padding) for an all-empty column in edit mode,
+/// matching `rune_kit::TableColumn::min` (48 pt) so newly added columns can be typed into.
+const EMPTY_COL_MIN_CONTENT: f32 = 48.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Align {
@@ -131,13 +136,13 @@ impl TableModel {
         out
     }
 
-    pub(crate) fn add_row(&mut self, at: usize) -> usize {
+    fn add_row(&mut self, at: usize) -> usize {
         let index = at.clamp(1, self.rows.len());
         self.rows.insert(index, vec![String::new(); self.cols()]);
         index
     }
 
-    pub(crate) fn remove_row(&mut self, row: usize) -> bool {
+    fn remove_row(&mut self, row: usize) -> bool {
         if row == 0 || row >= self.rows.len() {
             return false;
         }
@@ -145,7 +150,7 @@ impl TableModel {
         true
     }
 
-    pub(crate) fn add_col(&mut self, at: usize) -> usize {
+    fn add_col(&mut self, at: usize) -> usize {
         let index = at.min(self.cols());
         self.align.insert(index, Align::None);
         for row in &mut self.rows {
@@ -154,7 +159,7 @@ impl TableModel {
         index
     }
 
-    pub(crate) fn remove_col(&mut self, col: usize) -> bool {
+    fn remove_col(&mut self, col: usize) -> bool {
         if self.cols() <= 1 || col >= self.cols() {
             return false;
         }
@@ -167,7 +172,7 @@ impl TableModel {
         true
     }
 
-    pub(crate) fn cycle_align(&mut self, col: usize) -> bool {
+    fn cycle_align(&mut self, col: usize) -> bool {
         let Some(slot) = self.align.get_mut(col) else {
             return false;
         };
@@ -183,11 +188,17 @@ pub(crate) struct TableEdit {
     pub(crate) row: usize,
     pub(crate) col: usize,
     pub(crate) cell: TextEdit,
+    pub(crate) open_rev: u64,
+    pub(crate) structure_rev: u64,
     pub(crate) synced_rev: u64,
     pub(crate) cell_edited: bool,
     pub(crate) dirty: bool,
     pub(crate) row_revs: Vec<u64>,
     pub(crate) col_rev: u64,
+    row_widths: Vec<Vec<(f32, f32)>>,
+    active_raw_fit: f32,
+    pub(crate) col_widths: Vec<f32>,
+    pub(crate) layout_width: f32,
 }
 
 impl TableEdit {
@@ -197,27 +208,154 @@ impl TableEdit {
         row: usize,
         col: usize,
         synced_rev: u64,
+        avail_width: f32,
     ) -> Self {
         let row_revs = vec![0; model.rows.len()];
         let row = row.min(model.rows.len().saturating_sub(1));
         let col = col.min(model.cols().saturating_sub(1));
         let cell = text_edit_at_end(&model.rows[row][col]);
-        Self {
+        let row_widths = measure_table(&model);
+        let active_raw_fit = measure_raw_fit(&cell.text, row == 0);
+        let mut edit = Self {
             block_id,
             model,
             row,
             col,
             cell,
+            open_rev: synced_rev,
+            structure_rev: 0,
             synced_rev,
             cell_edited: false,
             dirty: false,
             row_revs,
             col_rev: 0,
+            row_widths,
+            active_raw_fit,
+            col_widths: Vec::new(),
+            layout_width: avail_width,
+        };
+        edit.col_widths = edit.layout_columns(avail_width);
+        edit
+    }
+
+    pub(crate) fn layout_columns(&self, avail: f32) -> Vec<f32> {
+        let cols = self.model.cols();
+        if cols == 0 {
+            return Vec::new();
+        }
+        let avail = if avail.is_finite() {
+            avail.max(0.0)
+        } else {
+            0.0
+        };
+        let pad = 2.0 * TABLE_CELL_PAD_X;
+        let mut natural = vec![0.0f32; cols];
+        let mut fit = vec![0.0f32; cols];
+        for row in &self.row_widths {
+            for (c, &(n, f)) in row.iter().take(cols).enumerate() {
+                natural[c] = natural[c].max(n);
+                fit[c] = fit[c].max(f);
+            }
+        }
+        for c in 0..cols {
+            if natural[c] == 0.0 {
+                natural[c] = EMPTY_COL_MIN_CONTENT;
+                fit[c] = EMPTY_COL_MIN_CONTENT;
+            }
+            if c == self.col && self.active_raw_fit > fit[c] {
+                fit[c] = self.active_raw_fit;
+                natural[c] = natural[c].max(self.active_raw_fit);
+            }
+            natural[c] += pad;
+            fit[c] += pad;
+        }
+        auto_layout(&natural, &fit, avail)
+    }
+
+    fn apply_widths(&mut self, avail_width: f32) {
+        let next = self.layout_columns(avail_width);
+        let changed = self.col_widths.len() != next.len()
+            || self
+                .col_widths
+                .iter()
+                .zip(&next)
+                .any(|(a, b)| (a - b).abs() > 0.01);
+        self.layout_width = avail_width;
+        if changed {
+            self.col_widths = next;
+            self.col_rev = self.col_rev.wrapping_add(1);
         }
     }
 
-    pub(crate) fn select_cell(&mut self, row: usize, col: usize) {
-        self.trim_active_cell();
+    pub(crate) fn relayout_widths(&mut self, avail_width: f32) {
+        if (self.layout_width - avail_width).abs() <= 0.5 {
+            return;
+        }
+        self.apply_widths(avail_width);
+    }
+
+    pub(crate) fn sync_active_raw_fit(&mut self, avail_width: f32) {
+        self.active_raw_fit = measure_raw_fit(&self.cell.text, self.row == 0);
+        self.apply_widths(avail_width);
+    }
+
+    pub(crate) fn remeasure_active_cell(&mut self) {
+        if let Some(value) = self.model.rows.get(self.row).and_then(|r| r.get(self.col))
+            && let Some(slot) = self
+                .row_widths
+                .get_mut(self.row)
+                .and_then(|r| r.get_mut(self.col))
+        {
+            *slot = measure_cell(value, self.row == 0);
+        }
+    }
+
+    pub(crate) fn add_row(&mut self, at: usize) -> usize {
+        let index = self.model.add_row(at);
+        self.row_widths
+            .insert(index, vec![(0.0, 0.0); self.model.cols()]);
+        index
+    }
+
+    pub(crate) fn remove_row(&mut self, row: usize) -> bool {
+        if !self.model.remove_row(row) {
+            return false;
+        }
+        if row < self.row_widths.len() {
+            self.row_widths.remove(row);
+        }
+        true
+    }
+
+    pub(crate) fn add_col(&mut self, at: usize) -> usize {
+        let index = self.model.add_col(at);
+        for row in &mut self.row_widths {
+            row.insert(index.min(row.len()), (0.0, 0.0));
+        }
+        index
+    }
+
+    pub(crate) fn remove_col(&mut self, col: usize) -> bool {
+        if !self.model.remove_col(col) {
+            return false;
+        }
+        for row in &mut self.row_widths {
+            if col < row.len() {
+                row.remove(col);
+            }
+        }
+        true
+    }
+
+    pub(crate) fn cycle_align(&mut self) -> bool {
+        self.model.cycle_align(self.col)
+    }
+
+    pub(crate) fn select_cell(&mut self, row: usize, col: usize, avail_width: f32) {
+        let trimmed = self.trim_active_cell();
+        if self.cell_edited || trimmed {
+            self.remeasure_active_cell();
+        }
         let prev_row = self.row;
         self.row = row.min(self.model.rows.len().saturating_sub(1));
         self.col = col.min(self.model.cols().saturating_sub(1));
@@ -225,9 +363,11 @@ impl TableEdit {
         self.bump_row(self.row);
         self.cell = text_edit_at_end(&self.model.rows[self.row][self.col]);
         self.cell_edited = false;
+        self.active_raw_fit = measure_raw_fit(&self.cell.text, self.row == 0);
+        self.apply_widths(avail_width);
     }
 
-    pub(crate) fn trim_active_cell(&mut self) {
+    pub(crate) fn trim_active_cell(&mut self) -> bool {
         if let Some(slot) = self
             .model
             .rows
@@ -238,8 +378,10 @@ impl TableEdit {
             if trimmed.len() != slot.len() {
                 *slot = trimmed.to_owned();
                 self.bump_row(self.row);
+                return true;
             }
         }
+        false
     }
 
     pub(crate) fn bump_row(&mut self, row: usize) {
@@ -248,12 +390,12 @@ impl TableEdit {
         }
     }
 
-    pub(crate) fn bump_all(&mut self) {
+    pub(crate) fn bump_structure(&mut self) {
         self.row_revs.resize(self.model.rows.len(), 0);
         for rev in &mut self.row_revs {
             *rev = rev.wrapping_add(1);
         }
-        self.col_rev = self.col_rev.wrapping_add(1);
+        self.structure_rev = self.structure_rev.wrapping_add(1);
     }
 
     pub(crate) fn matches_model(&self, other: &TableModel) -> bool {
@@ -287,8 +429,135 @@ fn text_edit_at_end(value: &str) -> TextEdit {
     edit
 }
 
+fn measure_cell(raw: &str, header: bool) -> (f32, f32) {
+    if raw.is_empty() {
+        return (0.0, 0.0);
+    }
+    let font = table_cell_font(header);
+    let shown = super::markdown::shown_inline(raw);
+    let spans = super::view::spans(&shown, false, None);
+    let (min, max) = rune::text::content_widths(&shown.text, &spans, font);
+    (max + 0.01, min + 0.01)
+}
+
+fn measure_raw_fit(raw: &str, header: bool) -> f32 {
+    if raw.is_empty() {
+        return 0.0;
+    }
+    rune::text::content_widths(raw, &[], table_cell_font(header)).0 + 0.01
+}
+
+fn measure_table(model: &TableModel) -> Vec<Vec<(f32, f32)>> {
+    let cols = model.cols();
+    model
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(r, row)| {
+            row.iter()
+                .take(cols)
+                .map(|value| measure_cell(value, r == 0))
+                .collect()
+        })
+        .collect()
+}
+
+fn auto_layout(natural: &[f32], fit: &[f32], avail: f32) -> Vec<f32> {
+    let widest: f32 = natural.iter().sum();
+    let narrowest: f32 = fit.iter().sum();
+    if widest <= avail {
+        let k = if widest > 0.0 { avail / widest } else { 1.0 };
+        return natural.iter().map(|w| w * k).collect();
+    }
+    if narrowest >= avail || widest <= narrowest {
+        return fit.to_vec();
+    }
+    let k = (avail - narrowest) / (widest - narrowest);
+    natural
+        .iter()
+        .zip(fit)
+        .map(|(w, f)| f + (w - f).max(0.0) * k)
+        .collect()
+}
+
+fn br_tag_len(s: &str) -> Option<usize> {
+    let bytes = s.as_bytes();
+    if bytes.len() < 4
+        || bytes[0] != b'<'
+        || !bytes[1].eq_ignore_ascii_case(&b'b')
+        || !bytes[2].eq_ignore_ascii_case(&b'r')
+    {
+        return None;
+    }
+    if !matches!(bytes[3], b'>' | b'/' | b' ' | b'\t') {
+        return None;
+    }
+    let mut i = 3;
+    while i < bytes.len() {
+        if bytes[i] == b'>' {
+            return Some(i + 1);
+        }
+        if bytes[i] == b'<' {
+            return None;
+        }
+        i += 1;
+    }
+    None
+}
+
+fn has_closing_backticks(rest: &str, ticks: usize) -> bool {
+    let bytes = rest.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'`' {
+            let run = bytes[i..].iter().take_while(|&&b| b == b'`').count();
+            if run == ticks {
+                return true;
+            }
+            i += run;
+        } else {
+            i += 1;
+        }
+    }
+    false
+}
+
 fn unescape_cell(raw: &str) -> String {
-    raw.replace(r"\|", "|")
+    let bytes = raw.as_bytes();
+    let mut out = String::with_capacity(raw.len());
+    let mut i = 0;
+    let mut code_ticks = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && bytes.get(i + 1) == Some(&b'|') {
+            out.push('|');
+            i += 2;
+            continue;
+        }
+        if bytes[i] == b'`' {
+            let run = bytes[i..].iter().take_while(|&&b| b == b'`').count();
+            if code_ticks == 0 {
+                if has_closing_backticks(&raw[i + run..], run) {
+                    code_ticks = run;
+                }
+            } else if run == code_ticks {
+                code_ticks = 0;
+            }
+            out.push_str(&raw[i..i + run]);
+            i += run;
+            continue;
+        }
+        if code_ticks == 0
+            && let Some(len) = br_tag_len(&raw[i..])
+        {
+            out.push('\n');
+            i += len;
+            continue;
+        }
+        let ch = raw[i..].chars().next().expect("valid utf-8 boundary");
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
 }
 
 pub(crate) fn escape_cell(value: &str) -> String {
@@ -304,9 +573,11 @@ fn write_escaped(out: &mut String, trimmed: &str) {
         match ch {
             '\r' => {
                 chars.next_if_eq(&'\n');
-                out.push(' ');
+                let _ = out.write_str("<br>");
             }
-            '\n' => out.push(' '),
+            '\n' => {
+                let _ = out.write_str("<br>");
+            }
             '|' => {
                 let _ = out.write_str(r"\|");
             }
@@ -322,8 +593,9 @@ fn escaped_char_len(value: &str) -> usize {
         match ch {
             '\r' => {
                 chars.next_if_eq(&'\n');
-                count += 1;
+                count += 4;
             }
+            '\n' => count += 4,
             '|' => count += 2,
             _ => count += 1,
         }
@@ -420,12 +692,27 @@ pub(crate) fn cell_selection_in_line(
     let mut mapped_start = None;
     let mut mapped_end = None;
     let bytes = raw.as_bytes();
+    let mut code_ticks = 0usize;
     while r_pos < raw.len() {
         if mapped_start.is_none() && u_pos >= unescaped.start {
             mapped_start = Some(span.start + r_pos);
         }
         let (r_step, u_step) = if bytes[r_pos] == b'\\' && bytes.get(r_pos + 1) == Some(&b'|') {
             (2, 1)
+        } else if bytes[r_pos] == b'`' {
+            let run = bytes[r_pos..].iter().take_while(|&&b| b == b'`').count();
+            if code_ticks == 0 {
+                if has_closing_backticks(&raw[r_pos + run..], run) {
+                    code_ticks = run;
+                }
+            } else if run == code_ticks {
+                code_ticks = 0;
+            }
+            (run, run)
+        } else if code_ticks == 0
+            && let Some(br_len) = br_tag_len(&raw[r_pos..])
+        {
+            (br_len, 1)
         } else {
             let ch_len = raw[r_pos..].chars().next()?.len_utf8();
             (ch_len, ch_len)
@@ -615,5 +902,45 @@ mod tests {
             let got = cell_selection_in_line(line, col, range.clone()).map(|r| &line[r]);
             assert_eq!(got, want, "col={col} range={range:?}");
         }
+    }
+
+    #[test]
+    fn br_tags_round_trip_outside_inline_code_and_map_cell_selections() {
+        let cases = [
+            ("a<br>b", "a\nb", "a<br>b"),
+            ("a<br/>b<BR />c", "a\nb\nc", "a<br>b<br>c"),
+            ("`<br>`", "`<br>`", "`<br>`"),
+            (
+                "`` `<br>` ``<br>next",
+                "`` `<br>` ``\nnext",
+                "`` `<br>` ``<br>next",
+            ),
+            ("it`s<br>ok", "it`s\nok", "it`s<br>ok"),
+            (r"a\|b<br>c", "a|b\nc", r"a\|b<br>c"),
+        ];
+        for (raw, parsed, serialized) in cases {
+            let doc = format!("| H |\n| --- |\n| {raw} |");
+            let model = TableModel::parse(&lines(&doc)).expect("valid table");
+            assert_eq!(model.rows[1][0], parsed, "raw={raw:?}");
+            assert_eq!(escape_cell(&model.rows[1][0]), serialized, "raw={raw:?}");
+            let reparsed = TableModel::parse(&lines(&model.serialize())).expect("reparsed");
+            assert_eq!(reparsed, model, "round-trip raw={raw:?}");
+        }
+
+        let line = "| first<br />second | `<br>`<br>tail |";
+        assert_eq!(
+            cell_selection_in_line(line, 0, "first\n".len().."first\nsecond".len())
+                .map(|r| &line[r]),
+            Some("second")
+        );
+        assert_eq!(
+            cell_selection_in_line(line, 0, "first".len().."first\ns".len()).map(|r| &line[r]),
+            Some("<br />s")
+        );
+        assert_eq!(
+            cell_selection_in_line(line, 1, "`<br>`\n".len().."`<br>`\ntail".len())
+                .map(|r| &line[r]),
+            Some("tail")
+        );
     }
 }

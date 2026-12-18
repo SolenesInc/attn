@@ -1,15 +1,18 @@
+use std::borrow::Cow;
 use std::ops::Range;
 
 use attn_ui::Tokens;
 use attn_ui::system::{
-    Button, Look, Reading, Size, Type, table_ghost_row, table_grid_bar, table_grid_bottom,
-    table_grid_cell, table_grid_cell_text, table_grid_row, table_grid_top, table_raw_overlay,
-    words,
+    Button, Look, Size, TABLE_CELL_PAD_X, Type, table_cell_font, table_ghost_row, table_grid_bar,
+    table_grid_cell, table_grid_cell_input, table_grid_cell_text, table_grid_frame, table_grid_row,
+    table_raw_overlay, words,
 };
 use rune::memo::memo;
+use rune::text::parley::editing::{Cursor, Selection};
+use rune::text::parley::layout::Affinity;
 use rune::{El, Key, KeyEvent, KeyPlatform, TextEdit, Tx, col, el, row};
-use rune_kit::TextInput;
 
+use super::markdown::Style;
 use super::table::{self, TableEdit};
 use super::view::Access;
 use super::{Editor, Kind, Pos};
@@ -81,13 +84,7 @@ pub(super) fn raw_mode_bar(editor_key: &str, block_id: u64, access: Access, t: &
     )
 }
 
-pub(super) fn header_row(
-    editor_key: &str,
-    te: &TableEdit,
-    width: f32,
-    access: Access,
-    t: &Tokens,
-) -> El {
+pub(super) fn grid(editor_key: &str, te: &TableEdit, width: f32, access: Access, t: &Tokens) -> El {
     let block_id = te.block_id;
     let cols = te.model.cols();
     let align_label = te
@@ -108,8 +105,8 @@ pub(super) fn header_row(
                 access,
                 t,
                 |editor, now| {
-                    editor.mutate_table(now, |te| {
-                        te.model.cycle_align(te.col);
+                    editor.mutate_table(now, |te, _| {
+                        te.cycle_align();
                     });
                 },
             ))
@@ -122,9 +119,9 @@ pub(super) fn header_row(
                 access,
                 t,
                 |editor, now| {
-                    editor.mutate_table(now, |te| {
-                        let next = te.model.add_row(te.row + 1);
-                        te.select_cell(next, te.col);
+                    editor.mutate_table(now, |te, avail| {
+                        let next = te.add_row(te.row + 1);
+                        te.select_cell(next, te.col, avail);
                     });
                 },
             ))
@@ -137,9 +134,9 @@ pub(super) fn header_row(
                 access,
                 t,
                 |editor, now| {
-                    editor.mutate_table(now, |te| {
-                        let next = te.model.add_col(te.model.cols());
-                        te.select_cell(te.row, next);
+                    editor.mutate_table(now, |te, avail| {
+                        let next = te.add_col(te.model.cols());
+                        te.select_cell(te.row, next, avail);
                     });
                 },
             ))
@@ -152,11 +149,11 @@ pub(super) fn header_row(
                 access,
                 t,
                 |editor, now| {
-                    editor.mutate_table(now, |te| {
+                    editor.mutate_table(now, |te, avail| {
                         let cur_col = te.col;
                         let cur_row = te.row;
-                        if te.model.remove_row(cur_row) {
-                            te.select_cell(cur_row.min(te.model.rows.len() - 1), cur_col);
+                        if te.remove_row(cur_row) {
+                            te.select_cell(cur_row.min(te.model.rows.len() - 1), cur_col, avail);
                         }
                     });
                 },
@@ -170,11 +167,11 @@ pub(super) fn header_row(
                 access,
                 t,
                 |editor, now| {
-                    editor.mutate_table(now, |te| {
+                    editor.mutate_table(now, |te, avail| {
                         let cur_row = te.row;
                         let cur_col = te.col;
-                        if te.model.remove_col(cur_col) {
-                            te.select_cell(cur_row, cur_col.min(te.model.cols() - 1));
+                        if te.remove_col(cur_col) {
+                            te.select_cell(cur_row, cur_col.min(te.model.cols() - 1), avail);
                         }
                     });
                 },
@@ -203,45 +200,73 @@ pub(super) fn header_row(
                 .label("Edit table as markdown")
             }),
     );
-    let mut top = col()
+    let col_widths: Cow<'_, [f32]> =
+        if te.col_widths.len() == cols && (te.layout_width - width).abs() <= 0.5 {
+            Cow::Borrowed(&te.col_widths)
+        } else {
+            Cow::Owned(te.layout_columns(width))
+        };
+    let total_width: f32 = col_widths.iter().sum();
+    let row_count = te.model.rows.len();
+    let band_key = (
+        te.open_rev,
+        te.structure_rev,
+        te.row,
+        te.col_rev,
+        width.to_bits(),
+        t.dark,
+    );
+    let mut rows = col();
+    if te.row > 0 {
+        rows = rows.child(memo(
+            format!("{editor_key}.table.{block_id}.before"),
+            band_key,
+            || {
+                let mut band = col().w_full();
+                for r in 0..te.row {
+                    band = band.child(grid_line(editor_key, te, r, &col_widths, width, access, t));
+                }
+                band
+            },
+        ));
+    }
+    if te.row < row_count {
+        rows = rows.child(grid_line(
+            editor_key,
+            te,
+            te.row,
+            &col_widths,
+            width,
+            access,
+            t,
+        ));
+    }
+    if te.row + 1 < row_count {
+        rows = rows.child(memo(
+            format!("{editor_key}.table.{block_id}.after"),
+            band_key,
+            || {
+                let mut band = col().w_full();
+                for r in te.row + 1..row_count {
+                    band = band.child(grid_line(editor_key, te, r, &col_widths, width, access, t));
+                }
+                band
+            },
+        ));
+    }
+    rows = rows.child(ghost_row(editor_key, block_id, access, t));
+    let scroll_key = format!("{editor_key}.table.{block_id}.scroll");
+    table_grid_frame(bar, rows, total_width, width, scroll_key, t)
         .key(grid_key(editor_key, block_id))
         .role("grid")
         .label("Table editor")
-        .w_full()
-        .child(bar)
-        .child(grid_line(editor_key, te, 0, width, access, t));
-    if te.model.rows.len() == 1 {
-        top = table_grid_bottom(top.child(ghost_row(editor_key, block_id, access, t)));
-    }
-    table_grid_top(top)
-}
-
-pub(super) fn body_row(
-    editor_key: &str,
-    te: &TableEdit,
-    r: usize,
-    is_last: bool,
-    width: f32,
-    access: Access,
-    t: &Tokens,
-) -> El {
-    let line = grid_line(editor_key, te, r, width, access, t);
-    if is_last {
-        table_grid_bottom(col().w_full().child(line).child(ghost_row(
-            editor_key,
-            te.block_id,
-            access,
-            t,
-        )))
-    } else {
-        line
-    }
 }
 
 fn grid_line(
     editor_key: &str,
     te: &TableEdit,
     r: usize,
+    col_widths: &[f32],
     width: f32,
     access: Access,
     t: &Tokens,
@@ -253,9 +278,11 @@ fn grid_line(
         for (c, value) in te.model.rows[r].iter().enumerate() {
             let active = c == te.col;
             let align = col_align(te, c);
+            let col_w = col_widths.get(c).copied().unwrap_or(0.0);
             line = line.child(if active {
                 table_grid_cell(
-                    active_cell(editor_key, block_id, r, c, &te.cell, access, t),
+                    active_cell(editor_key, block_id, r, c, align, &te.cell, access, t),
+                    col_w,
                     true,
                     c == 0,
                     t,
@@ -265,6 +292,7 @@ fn grid_line(
                     editor_key,
                     block_id,
                     (r, c),
+                    col_w,
                     value,
                     header,
                     align,
@@ -279,15 +307,17 @@ fn grid_line(
     let memo_key = format!("{editor_key}.table.{block_id}.row.{r}");
     memo(
         memo_key,
-        (row_rev, te.col_rev, width.to_bits(), t.dark),
+        (te.open_rev, row_rev, te.col_rev, width.to_bits(), t.dark),
         || {
             let mut line = row();
             for (c, value) in te.model.rows[r].iter().enumerate() {
                 let align = col_align(te, c);
+                let col_w = col_widths.get(c).copied().unwrap_or(0.0);
                 line = line.child(inactive_cell(
                     editor_key,
                     block_id,
                     (r, c),
+                    col_w,
                     value,
                     header,
                     align,
@@ -314,6 +344,7 @@ fn inactive_cell(
     editor_key: &str,
     block_id: u64,
     (r, c): (usize, usize),
+    col_w: f32,
     value: &str,
     header: bool,
     align: rune::Align,
@@ -321,8 +352,17 @@ fn inactive_cell(
     t: &Tokens,
 ) -> El {
     let key = editor_key.to_owned();
+    let shown = super::markdown::shown_inline(value);
+    let spans = super::view::spans(&shown, false, Some(t));
+    let strikes: Vec<_> = shown
+        .styles
+        .iter()
+        .filter(|(_, style)| *style == Style::Strike)
+        .map(|(range, _)| (range.start, range.end, None))
+        .collect();
     table_grid_cell(
-        table_grid_cell_text(value.to_owned(), header, align, t),
+        table_grid_cell_text(shown.text, spans, strikes, header, align, t),
+        col_w,
         false,
         c == 0,
         t,
@@ -331,11 +371,12 @@ fn inactive_cell(
     .label(cell_aria_label(r, c, value))
     .on_press_tx(move |state: &mut State, tx: &mut Tx| {
         let mut focus = None;
-        if let Some(editor) = access(state, &key)
-            && let Some(te) = editor.table_edit.as_mut()
-        {
-            te.select_cell(r, c);
-            focus = Some(table::cell_key(&key, te.block_id, te.row, te.col));
+        if let Some(editor) = access(state, &key) {
+            let avail = editor.wide_width();
+            if let Some(te) = editor.table_edit.as_mut() {
+                te.select_cell(r, c, avail);
+                focus = Some(table::cell_key(&key, te.block_id, te.row, te.col));
+            }
         }
         if let Some(cell) = focus {
             tx.focus_when_shown(cell, false);
@@ -353,9 +394,9 @@ fn ghost_row(editor_key: &str, block_id: u64, access: Access, t: &Tokens) -> El 
         .on_press_tx(move |state: &mut State, tx: &mut Tx| {
             let mut focus = None;
             if let Some(editor) = access(state, &add_row_editor) {
-                editor.mutate_table(tx.clock(), |te| {
-                    let next = te.model.add_row(te.model.rows.len());
-                    te.select_cell(next, 0);
+                editor.mutate_table(tx.clock(), |te, avail| {
+                    let next = te.add_row(te.model.rows.len());
+                    te.select_cell(next, 0, avail);
                 });
                 focus = editor.active_table_cell_key(&add_row_editor);
             }
@@ -409,11 +450,13 @@ fn cell_aria_label(row: usize, col: usize, value: &str) -> String {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn active_cell(
     editor_key: &str,
     block_id: u64,
     r: usize,
     c: usize,
+    align: rune::Align,
     cell: &TextEdit,
     access: Access,
     t: &Tokens,
@@ -423,12 +466,9 @@ fn active_cell(
     let key_editor = editor_key.to_owned();
     let expected = table::cell_key(editor_key, block_id, r, c);
     let check_key = expected.clone();
-    TextInput::new(cell)
+    table_grid_cell_input(cell, r == 0, align, t)
         .key(expected)
         .label(cell_aria_label(r, c, &cell.text))
-        .plain()
-        .width(None)
-        .height(Reading::Item.line_height())
         .on_edit(move |state: &mut State| {
             let matches = access(state, &edit_key)
                 .and_then(|e| e.table_edit.as_ref())
@@ -444,7 +484,7 @@ fn active_cell(
             state.notebook.closed_input = TextEdit::default();
             &mut state.notebook.closed_input
         })
-        .on_change(move |state: &mut State, tx: &mut Tx| {
+        .on_input_change(move |state: &mut State, tx: &mut Tx| {
             let mut changed = false;
             if let Some(editor) = access(state, &change_key) {
                 changed = editor.commit_table_cell(tx.clock());
@@ -459,13 +499,36 @@ fn active_cell(
                 state.notebook.revision += 1;
             }
         })
-        .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+        .on_input_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             cell_key(state, &key_editor, access, ev, tx)
         })
-        .build(attn_ui::kit(t))
         .on_input_selection(|state: &mut State, _| {
             state.notebook.revision += 1;
         })
+}
+
+fn can_move_vertically_in_cell(te: &TableEdit, avail_width: f32, delta: isize) -> bool {
+    let col_w = te
+        .col_widths
+        .get(te.col)
+        .copied()
+        .filter(|_| (te.layout_width - avail_width).abs() <= 0.5)
+        .unwrap_or_else(|| {
+            te.layout_columns(avail_width)
+                .get(te.col)
+                .copied()
+                .unwrap_or(avail_width)
+        });
+    let inner_w = (col_w - 2.0 * TABLE_CELL_PAD_X).max(1.0);
+    let font = table_cell_font(te.row == 0);
+    let layout = rune::text::layout_styled(&te.cell.text, &[], &[], font, Some(inner_w));
+    if layout.len() <= 1 {
+        return false;
+    }
+    let at = te.cell.focus.min(te.cell.text.len());
+    let sel = Selection::from(Cursor::from_byte_index(&layout, at, Affinity::Downstream));
+    let moved = sel.move_lines(&layout, delta, false);
+    super::line_of(&layout, moved.focus()) != super::line_of(&layout, sel.focus())
 }
 
 fn cell_key(
@@ -528,21 +591,22 @@ fn cell_key(
         crate::notebook::edited_editor(state, editor_key, tx);
         return true;
     }
+    let avail = editor.wide_width();
     match &ev.key {
         Key::Tab if plain => {
             let mut appended = false;
             if c + 1 < cols {
                 if let Some(te) = editor.table_edit.as_mut() {
-                    te.select_cell(r, c + 1);
+                    te.select_cell(r, c + 1, avail);
                 }
             } else if r + 1 < rows {
                 if let Some(te) = editor.table_edit.as_mut() {
-                    te.select_cell(r + 1, 0);
+                    te.select_cell(r + 1, 0, avail);
                 }
             } else {
-                editor.mutate_table(tx.clock(), |te| {
-                    let next = te.model.add_row(te.model.rows.len());
-                    te.select_cell(next, 0);
+                editor.mutate_table(tx.clock(), |te, avail| {
+                    let next = te.add_row(te.model.rows.len());
+                    te.select_cell(next, 0, avail);
                 });
                 appended = true;
             }
@@ -557,9 +621,9 @@ fn cell_key(
         Key::Tab if shift_only => {
             if let Some(te) = editor.table_edit.as_mut() {
                 if c > 0 {
-                    te.select_cell(r, c - 1);
+                    te.select_cell(r, c - 1, avail);
                 } else if r > 0 {
-                    te.select_cell(r - 1, cols - 1);
+                    te.select_cell(r - 1, cols - 1, avail);
                 }
             }
             focus_after_table_change(editor, editor_key, tx);
@@ -570,12 +634,12 @@ fn cell_key(
             let mut appended = false;
             if r + 1 < rows {
                 if let Some(te) = editor.table_edit.as_mut() {
-                    te.select_cell(r + 1, c);
+                    te.select_cell(r + 1, c, avail);
                 }
             } else {
-                editor.mutate_table(tx.clock(), |te| {
-                    let next = te.model.add_row(te.model.rows.len());
-                    te.select_cell(next, c);
+                editor.mutate_table(tx.clock(), |te, avail| {
+                    let next = te.add_row(te.model.rows.len());
+                    te.select_cell(next, c, avail);
                 });
                 appended = true;
             }
@@ -588,9 +652,16 @@ fn cell_key(
             true
         }
         Key::Up if plain => {
+            if editor
+                .table_edit
+                .as_ref()
+                .is_some_and(|te| can_move_vertically_in_cell(te, avail, -1))
+            {
+                return false;
+            }
             if r > 0 {
                 if let Some(te) = editor.table_edit.as_mut() {
-                    te.select_cell(r - 1, c);
+                    te.select_cell(r - 1, c, avail);
                 }
                 focus_after_table_change(editor, editor_key, tx);
                 state.notebook.revision += 1;
@@ -606,9 +677,16 @@ fn cell_key(
             true
         }
         Key::Down if plain => {
+            if editor
+                .table_edit
+                .as_ref()
+                .is_some_and(|te| can_move_vertically_in_cell(te, avail, 1))
+            {
+                return false;
+            }
             if r + 1 < rows {
                 if let Some(te) = editor.table_edit.as_mut() {
-                    te.select_cell(r + 1, c);
+                    te.select_cell(r + 1, c, avail);
                 }
                 focus_after_table_change(editor, editor_key, tx);
                 state.notebook.revision += 1;

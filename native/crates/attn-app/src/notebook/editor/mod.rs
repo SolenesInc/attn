@@ -210,6 +210,15 @@ impl Editor {
         &self.dir
     }
 
+    pub(super) fn wide_width(&self) -> f32 {
+        if self.page_width > 1.0 {
+            self.page_width
+        } else {
+            attn_ui::system::WRITTEN_MEASURE
+        }
+        .floor()
+    }
+
     pub(crate) fn kinds(&self) -> &[LineKind] {
         &self.kinds.1
     }
@@ -301,12 +310,14 @@ impl Editor {
         self.focused = false;
         let at = Pos::new(lines.start, 0);
         self.doc.select(at, at);
+        let avail = self.wide_width();
         self.table_edit = Some(table::TableEdit::new(
             block_id,
             model,
             row,
             col,
             self.doc.revision,
+            avail,
         ));
         true
     }
@@ -346,6 +357,7 @@ impl Editor {
         let Some(lines) = self.table_edit_lines() else {
             return false;
         };
+        let avail = self.wide_width();
         let (r, c, value, merge) = {
             let Some(te) = self.table_edit.as_mut() else {
                 return false;
@@ -356,6 +368,7 @@ impl Editor {
             let value = te.cell.text.clone();
             te.model.rows[te.row][te.col] = value.clone();
             te.bump_row(te.row);
+            te.sync_active_raw_fit(avail);
             (te.row, te.col, value, te.cell_edited)
         };
         let line_idx = if r == 0 {
@@ -402,16 +415,21 @@ impl Editor {
         self.doc.revision != prev_rev
     }
 
-    pub(crate) fn mutate_table(&mut self, now: f64, f: impl FnOnce(&mut table::TableEdit)) {
+    pub(crate) fn mutate_table(&mut self, now: f64, f: impl FnOnce(&mut table::TableEdit, f32)) {
         let Some(lines) = self.table_edit_lines() else {
             return;
         };
+        let avail = self.wide_width();
         let Some(te) = self.table_edit.as_mut() else {
             return;
         };
-        te.trim_active_cell();
-        f(te);
-        te.bump_all();
+        let trimmed = te.trim_active_cell();
+        if te.cell_edited || trimmed {
+            te.remeasure_active_cell();
+            te.cell_edited = false;
+        }
+        f(te, avail);
+        te.bump_structure();
         te.cell_edited = false;
         te.dirty = false;
         table_view::write_back(self, lines, Kind::Other, false, now);
@@ -474,8 +492,9 @@ impl Editor {
                         te.synced_rev = self.doc.revision;
                         return;
                     }
+                    let avail = self.wide_width();
                     let mut next =
-                        table::TableEdit::new(block_id, model, row, col, self.doc.revision);
+                        table::TableEdit::new(block_id, model, row, col, self.doc.revision, avail);
                     if let Some(prev) = self.table_edit.as_ref() {
                         next.col_rev = prev.col_rev.wrapping_add(1);
                     }
@@ -1720,7 +1739,10 @@ fn end_of_word_ahead(layout: &rune::text::parley::Layout<rune::text::Ink>, index
         .map_or(layout.text_len(), |c| c.text_range().start)
 }
 
-fn line_of(layout: &rune::text::parley::Layout<rune::text::Ink>, cursor: Cursor) -> usize {
+pub(super) fn line_of(
+    layout: &rune::text::parley::Layout<rune::text::Ink>,
+    cursor: Cursor,
+) -> usize {
     let y = cursor.geometry(layout, 1.0).y0 as f32;
     layout
         .lines()

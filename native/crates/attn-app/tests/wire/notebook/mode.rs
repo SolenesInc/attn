@@ -2282,9 +2282,202 @@ fn inline_table_grid_edits_navigates_mutates_toggles_raw_and_undoes() {
         });
     world.settle();
 
+    let long_desc = "This row holds a deliberately long description spanning multiple visual lines in the rendered markdown table so entering inline edit mode must preserve both the narrow ID column and the wrapped multi-line height of the active cell rather than collapsing it to a single horizontally scrolling input line. Adding a second full sentence ensures the text reliably wraps to at least three visual lines even across a wide desktop markdown tile.";
+    let link_cell = "[RFC](https://example.com/spec/table-editing)";
+    let line_h = attn_ui::system::Reading::Item.line_height();
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: path.into(),
+        content: format!(
+            "Above table.\n\n| ID | Description |\n| --- | --- |\n| 1 | {long_desc} |\n| 2 | First line<br>Second line |\n| {link_cell} | Link note |\n\nBelow table.\n"
+        ),
+        hash: Some("h-grid-multiline".into()),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+    let collapsed_body_rows = |w: &World| -> Vec<Vec<[f32; 4]>> {
+        let mut rects: Vec<[f32; 4]> = w
+            .runtime()
+            .elements()
+            .into_iter()
+            .filter(|e| e.role == "cell" && e.rect[2] > 0.0 && e.rect[3] > 0.0)
+            .map(|e| e.rect)
+            .collect();
+        rects.sort_by(|a, b| a[1].total_cmp(&b[1]).then_with(|| a[0].total_cmp(&b[0])));
+        let mut rows: Vec<Vec<[f32; 4]>> = Vec::new();
+        for rect in rects {
+            if let Some(last) = rows.last_mut()
+                && (last[0][1] - rect[1]).abs() <= 1.0
+            {
+                last.push(rect);
+            } else {
+                rows.push(vec![rect]);
+            }
+        }
+        rows
+    };
+    let collapsed = collapsed_body_rows(&world);
+    assert_eq!(
+        collapsed.len(),
+        3,
+        "collapsed table has 3 body rows: {collapsed:?}"
+    );
+    let collapsed_r0 = &collapsed[0];
+    let collapsed_r1 = &collapsed[1];
+    assert_eq!(collapsed_r0.len(), 2, "collapsed row 0 has 2 cells");
+    assert!(
+        collapsed_r0[0][2] * 4.0 < collapsed_r0[1][2],
+        "collapsed table gives narrow ID column far less width than Description: {collapsed_r0:?}"
+    );
+    assert!(
+        collapsed_r0[1][3] >= 3.0 * line_h,
+        "collapsed wrapped row is at least 3 lines tall: {collapsed_r0:?}"
+    );
+    assert!(
+        collapsed_r1[1][3] >= 2.0 * line_h,
+        "collapsed <br> row is at least 2 lines tall: {collapsed_r1:?}"
+    );
+
     world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.line.2")));
     world.settle();
-    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.cell.3.1")));
+    let edit_r1_c0 =
+        el_rect(&world, "notebook.tile.m.editor.table.2.cell.1.0").expect("inactive cell 1.0");
+    let edit_r1_c1 =
+        el_rect(&world, "notebook.tile.m.editor.table.2.cell.1.1").expect("inactive cell 1.1");
+    let edit_r2_c1 =
+        el_rect(&world, "notebook.tile.m.editor.table.2.cell.2.1").expect("inactive cell 2.1");
+    assert!(
+        (edit_r1_c0[2] - collapsed_r0[0][2]).abs() <= 4.0
+            && (edit_r1_c1[2] - collapsed_r0[1][2]).abs() <= 4.0,
+        "edit mode preserves collapsed column widths: collapsed={collapsed_r0:?} edit=[{edit_r1_c0:?}, {edit_r1_c1:?}]"
+    );
+    assert!(
+        (edit_r1_c1[3] - collapsed_r0[1][3]).abs() <= 4.0,
+        "inactive wrapped row keeps its collapsed height: collapsed={:?} edit={edit_r1_c1:?}",
+        collapsed_r0[1]
+    );
+    assert!(
+        (edit_r2_c1[3] - collapsed_r1[1][3]).abs() <= 4.0,
+        "inactive <br> row stays multi-line in edit mode: collapsed={:?} edit={edit_r2_c1:?}",
+        collapsed_r1[1]
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.cell.1.1")));
+    world.settle();
+    let active_r1_c1 =
+        el_rect(&world, "notebook.tile.m.editor.table.2.cell.1.1").expect("active cell 1.1");
+    let active_r1_c0 =
+        el_rect(&world, "notebook.tile.m.editor.table.2.cell.1.0").expect("sibling cell 1.0");
+    assert!(
+        active_r1_c1[3] >= 2.5 * line_h,
+        "editing a multi-line wrapped cell stays multi-line instead of collapsing to one line: active={active_r1_c1:?} collapsed={:?}",
+        collapsed_r0[1]
+    );
+    assert!(
+        (active_r1_c0[3] - collapsed_r0[1][3]).abs() <= 4.0,
+        "row height stays steady while editing its tallest cell: sibling={active_r1_c0:?} collapsed={:?}",
+        collapsed_r0[1]
+    );
+    world.gesture(|d| d.press("up"));
+    world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor.table.2.cell.1.1"),
+        "Up inside a multi-line cell moves across visual lines before leaving the cell"
+    );
+    for _ in 0..6 {
+        world.gesture(|d| d.press("up"));
+        world.settle();
+        if world.screen().focused().and_then(|n| n.key).as_deref()
+            != Some("notebook.tile.m.editor.table.2.cell.1.1")
+        {
+            break;
+        }
+    }
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.tile.m.editor.table.2.cell.0.1"),
+        "Up from the top visual line moves to the row above"
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.cell.3.0")));
+    world.settle();
+    let active_link =
+        el_rect(&world, "notebook.tile.m.editor.table.2.cell.3.0").expect("active link cell 3.0");
+    assert!(
+        active_link[2] > collapsed_r0[0][2] + 100.0,
+        "editing a markdown link in a narrow column widens to keep its raw URL visible: active={active_link:?} collapsed={:?}",
+        collapsed_r0[0]
+    );
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.cell.1.0")));
+    world.settle();
+    let restored_col0 =
+        el_rect(&world, "notebook.tile.m.editor.table.2.cell.2.0").expect("inactive cell 2.0");
+    assert!(
+        (restored_col0[2] - collapsed_r0[0][2]).abs() <= 4.0,
+        "leaving the link cell restores the narrow rendered column width: restored={restored_col0:?} collapsed={:?}",
+        collapsed_r0[0]
+    );
+    let narrow_id_before =
+        el_rect(&world, "notebook.tile.m.editor.table.2.cell.1.0").expect("narrow id cell 1.0");
+    world.gesture(|d| d.type_text("0042"));
+    world.settle();
+    let narrow_id_after =
+        el_rect(&world, "notebook.tile.m.editor.table.2.cell.1.0").expect("widened id cell 1.0");
+    assert!(
+        narrow_id_after[2] > narrow_id_before[2] + 4.0,
+        "typing a wider token in a narrow column grows the cell instead of clipping: before={narrow_id_before:?} after={narrow_id_after:?}"
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.cell.2.1")));
+    world.settle();
+    let active_br =
+        el_rect(&world, "notebook.tile.m.editor.table.2.cell.2.1").expect("active <br> cell");
+    assert!(
+        active_br[3] >= 2.0 * line_h - 1.0,
+        "editing a <br> cell keeps multiple lines: {active_br:?}"
+    );
+    world.gesture(|d| {
+        d.press("shift+enter");
+        d.type_text("Third line");
+    });
+    world.settle();
+    let active_br_3 =
+        el_rect(&world, "notebook.tile.m.editor.table.2.cell.2.1").expect("3-line <br> cell");
+    assert!(
+        active_br_3[3] >= active_br[3] + line_h * 0.5,
+        "inserting a line break grows the active cell by another line: before={active_br:?} after={active_br_3:?}"
+    );
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.line.0")));
+    world.settle();
+    world.advance(Duration::from_secs(1));
+    world.settle();
+    let br_writes = world.daemon.sent_of("tile_document_write");
+    assert!(
+        br_writes
+            .last()
+            .and_then(|w| w["content"].as_str())
+            .is_some_and(|c| c.contains("First line<br>Second line<br>Third line")),
+        "line breaks inside a cell serialize as <br>: {br_writes:?}"
+    );
+    world
+        .daemon
+        .emit(attn_protocol::TileDocumentWriteResultMessage {
+            request_id: br_writes
+                .last()
+                .and_then(|w| w["request_id"].as_str())
+                .map(str::to_owned),
+            success: true,
+            hash: Some("h-grid-multiline-2".into()),
+            ..attn_protocol::TileDocumentWriteResultMessage::new()
+        });
+    world.settle();
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.line.2")));
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.m.editor.table.2.cell.2.1")));
     world.settle();
     world.daemon.emit(attn_protocol::DesktopTileContentMessage {
         desktop_id: DESKTOP.into(),

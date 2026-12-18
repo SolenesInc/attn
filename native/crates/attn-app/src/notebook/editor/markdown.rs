@@ -1020,6 +1020,115 @@ pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
     b.shown
 }
 
+pub(crate) fn shown_inline(cell: &str) -> Shown {
+    if !cell.bytes().any(|b| {
+        matches!(
+            b,
+            b'*' | b'_' | b'~' | b'`' | b'[' | b']' | b'\\' | b'<' | b'&' | b'\n' | b'\r'
+        )
+    }) {
+        return Shown {
+            text: cell.to_owned(),
+            ..Shown::default()
+        };
+    }
+    let mut out = Shown::default();
+    for (idx, line) in cell.split('\n').enumerate() {
+        if idx > 0 {
+            out.text.push('\n');
+        }
+        let base = out.text.len();
+        let part = shown_inline_line(line);
+        out.text.push_str(&part.text);
+        out.styles.extend(
+            part.styles
+                .into_iter()
+                .map(|(r, s)| (r.start + base..r.end + base, s)),
+        );
+    }
+    out
+}
+
+fn shown_inline_line(line: &str) -> Shown {
+    if !line.bytes().any(|b| {
+        matches!(
+            b,
+            b'*' | b'_' | b'~' | b'`' | b'[' | b']' | b'\\' | b'<' | b'&'
+        )
+    }) {
+        return Shown {
+            text: line.to_owned(),
+            ..Shown::default()
+        };
+    }
+    let mut hidden: Vec<Range<usize>> = Vec::new();
+    let mut styles: Vec<(Range<usize>, Style)> = Vec::new();
+    let mut stack: Vec<Element> = Vec::new();
+    for (event, range) in Parser::new_ext(line, Options::ENABLE_STRIKETHROUGH).into_offset_iter() {
+        match event {
+            Event::Start(tag) => stack.push((tag, range, None)),
+            Event::End(_) => {
+                let Some((tag, outer, inner)) = stack.pop() else {
+                    continue;
+                };
+                let inner = inner.unwrap_or(outer.end..outer.end);
+                widen(&mut stack, &outer);
+                match tag {
+                    Tag::Strong | Tag::Emphasis | Tag::Strikethrough => {
+                        let style = match tag {
+                            Tag::Strong => Style::Strong,
+                            Tag::Emphasis => Style::Emphasis,
+                            _ => Style::Strike,
+                        };
+                        hidden.push(outer.start..inner.start);
+                        hidden.push(inner.end..outer.end);
+                        styles.push((inner, style));
+                    }
+                    Tag::Link { .. } => {
+                        hidden.push(outer.start..inner.start);
+                        hidden.push(inner.end..outer.end);
+                        styles.push((inner, Style::Link));
+                    }
+                    _ => {}
+                }
+            }
+            Event::Code(_) => {
+                let ticks = line[range.start..]
+                    .chars()
+                    .take_while(|c| *c == '`')
+                    .count();
+                let inner = range.start + ticks..range.end - ticks;
+                hidden.push(range.start..inner.start);
+                hidden.push(inner.end..range.end);
+                styles.push((inner, Style::Code));
+                widen(&mut stack, &range);
+            }
+            _ => widen(&mut stack, &range),
+        }
+    }
+    let mut b = Builder {
+        source: line,
+        shown: Shown::default(),
+        at: 0,
+    };
+    hidden.retain(|r| !r.is_empty());
+    hidden.sort_by_key(|r| (r.start, r.end));
+    for r in hidden {
+        b.keep(r.start);
+        b.skip(r.end);
+    }
+    b.keep(line.len());
+    let shown = &b.shown;
+    let map = |r: &Range<usize>| shown.to_display(r.start)..shown.to_display(r.end);
+    let mapped_styles: Vec<_> = styles
+        .iter()
+        .map(|(r, s)| (map(r), *s))
+        .filter(|(r, _)| !r.is_empty())
+        .collect();
+    b.shown.styles = mapped_styles;
+    b.shown
+}
+
 type Element<'a> = (Tag<'a>, Range<usize>, Option<Range<usize>>);
 
 fn widen(stack: &mut [Element], range: &Range<usize>) {

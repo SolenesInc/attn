@@ -187,34 +187,62 @@ pub fn collab_stack(e: rune::El, tight: bool) -> rune::El {
     door::document::collab_stack(e, tight)
 }
 
+/// Horizontal padding on each side of a markdown table cell, matching [`document_style`].
+pub const TABLE_CELL_PAD_X: f32 = door::document::TABLE_CELL_PAD_X;
+
+/// Text style of a markdown table cell (tabular figures, header weight on row 0), matching [`document_style`].
+pub const fn table_cell_font(header: bool) -> TextStyle {
+    door::document::table_cell_font(header)
+}
+
 /// Header or body row styling matching [`document_style`]'s markdown table rules.
 pub fn table_grid_row(e: rune::El, header: bool, t: &Tokens) -> rune::El {
     door::document::table_grid_row(e, header, t)
 }
 
-/// Equal-width editable table cell matching [`document_style`]'s cell padding with an inset active ring.
-pub fn table_grid_cell(e: rune::El, active: bool, first_col: bool, t: &Tokens) -> rune::El {
-    door::document::table_grid_cell(e, active, first_col, t)
+/// Measured-width editable table cell matching [`document_style`]'s cell padding with an inset active ring.
+pub fn table_grid_cell(
+    e: rune::El,
+    width: f32,
+    active: bool,
+    first_col: bool,
+    t: &Tokens,
+) -> rune::El {
+    door::document::table_grid_cell(e, width, active, first_col, t)
 }
 
-/// Resting text label inside an inactive inline table cell matching markdown table typography.
+/// Resting rich text inside an inactive inline table cell matching markdown table typography.
 pub fn table_grid_cell_text(
     content: String,
+    spans: Vec<rune::text::Span>,
+    strikes: Vec<(usize, usize, Option<Color>)>,
     header: bool,
     align: rune::Align,
     t: &Tokens,
 ) -> rune::El {
-    door::document::table_grid_cell_text(content, header, align, t)
+    door::document::table_grid_cell_text(content, spans, strikes, header, align, t)
 }
 
-/// Top vertical block margin matching markdown tables for the header virtual row of the grid.
-pub fn table_grid_top(e: rune::El) -> rune::El {
-    door::document::table_grid_top(e)
+/// Wrapping editable text input inside the active inline table cell, matching [`table_grid_cell_text`].
+pub fn table_grid_cell_input(
+    cell: &rune::TextEdit,
+    header: bool,
+    align: rune::Align,
+    t: &Tokens,
+) -> rune::El {
+    door::document::table_grid_cell_input(cell, header, align, t)
 }
 
-/// Bottom vertical block margin matching markdown tables for the trailing virtual row of the grid.
-pub fn table_grid_bottom(e: rune::El) -> rune::El {
-    door::document::table_grid_bottom(e)
+/// Outer margin and horizontal scroll container for an inline table grid, matching [`document_style`].
+pub fn table_grid_frame(
+    bar: rune::El,
+    rows: rune::El,
+    total_width: f32,
+    avail_width: f32,
+    scroll_key: String,
+    t: &Tokens,
+) -> rune::El {
+    door::document::table_grid_frame(bar, rows, total_width, avail_width, scroll_key, t)
 }
 
 /// Subtle ghost strip along the bottom edge of an editable table grid for appending a row.
