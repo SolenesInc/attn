@@ -1,0 +1,18 @@
+{"seq":1,"t":2.009,"dir":"in","line":{"request_id":"zgb6w555rr","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":2.304,"dir":"out","line":{"response":{"request_id":"zgb6w555rr","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":2.352,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"an unparseable settings string"}]},"parent_tool_use_id":null}}
+{"seq":4,"t":2.408,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":5,"t":4.865,"dir":"stdin_end"}
+{"seq":6,"t":4.922,"dir":"exit","code":0}
+{"seq":7,"t":0.963,"proc":1,"dir":"in","line":{"request_id":"3t8ld9trmbn","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":8,"t":1.148,"proc":1,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"an unparseable settings object string"}]},"parent_tool_use_id":null}}
+{"seq":9,"t":1.26,"proc":1,"dir":"out","line":{"response":{"request_id":"3t8ld9trmbn","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":10,"t":1.313,"proc":1,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":11,"t":2.089,"proc":1,"dir":"stdin_end"}
+{"seq":12,"t":2.128,"proc":1,"dir":"exit","code":0}
+{"seq":13,"t":1.375,"proc":2,"dir":"in","line":{"request_id":"z9uh536q95","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":14,"t":1.739,"proc":2,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"an unparseable settings object string over stdin"}]},"parent_tool_use_id":null}}
+{"seq":15,"t":1.821,"proc":2,"dir":"out","line":{"response":{"request_id":"z9uh536q95","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":16,"t":1.904,"proc":2,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":17,"t":2.787,"proc":2,"dir":"stdin_end"}
+{"seq":18,"t":2.836,"proc":2,"dir":"exit","code":0}

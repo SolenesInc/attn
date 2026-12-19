@@ -1,0 +1,22 @@
+[
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--plugin-dir=plugins/one",
+      "--plugin-dir-no-mcp=plugins/two",
+      "--plugin-dir=plugins/three",
+      "--plugin-dir-no-mcp=plugins/four"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  }
+]

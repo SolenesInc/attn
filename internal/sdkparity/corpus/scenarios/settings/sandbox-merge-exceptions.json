@@ -1,0 +1,184 @@
+{
+  "changelog": [
+    "0.3.345#8",
+    "0.3.346#10"
+  ],
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/other"
+              ],
+              "denyRead": [
+                "/srv/secret"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "denyRead": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allowRead inside the option's denyRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "denyRead": [
+              "/srv/data"
+            ],
+            "allowRead": [
+              "/srv/elsewhere"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allowRead kept by the option's allowRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "credentials": {
+            "files": [
+              {
+                "path": "/srv/token",
+                "mode": "deny"
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled dropped by credentials files"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "denyWrite": [
+                "/srv/a"
+              ]
+            },
+            "network": {
+              "deniedDomains": [
+                "a.example.test"
+              ]
+            },
+            "credentials": {
+              "files": [
+                {
+                  "path": "/srv/a-token",
+                  "mode": "deny"
+                }
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "denyWrite": [
+              "/srv/b"
+            ]
+          },
+          "network": {
+            "deniedDomains": [
+              "b.example.test"
+            ]
+          },
+          "credentials": {
+            "files": [
+              {
+                "path": "/srv/b-token",
+                "mode": "deny"
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "restriction lists combined"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "duration_api_ms": 1,
+        "duration_ms": 1,
+        "is_error": false,
+        "num_turns": 1,
+        "permission_denials": [],
+        "result": "Noted.",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "stop_reason": "end_turn",
+        "subtype": "success",
+        "total_cost_usd": 0,
+        "type": "result",
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    }
+  ]
+}

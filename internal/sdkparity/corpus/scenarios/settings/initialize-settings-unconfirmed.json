@@ -1,0 +1,41 @@
+{
+  "changelog": [
+    "0.3.345#1"
+  ],
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "settings": {
+          "model": "claude-from-settings"
+        },
+        "settingsDelivery": "initialize"
+      },
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {
+            "claude_code_version": "2.1.353"
+          }
+        }
+      }
+    }
+  ]
+}

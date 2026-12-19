@@ -1,0 +1,124 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "allowedTools": [
+          "Read",
+          "Bash"
+        ],
+        "skills": [
+          "pdf",
+          "docx"
+        ]
+      },
+      "steps": [
+        {
+          "send": "allowed tools and listed skills"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "allowedTools": [
+          "Skill",
+          "Read"
+        ],
+        "skills": [
+          "pdf"
+        ]
+      },
+      "steps": [
+        {
+          "send": "allowed tools naming Skill and listed skills"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "allowedTools": [
+          "Read"
+        ],
+        "skills": "all"
+      },
+      "steps": [
+        {
+          "send": "allowed tools and every skill"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "allowedTools": [
+          "Skill(pdf)",
+          "Read"
+        ],
+        "skills": [
+          "pdf",
+          "docx"
+        ]
+      },
+      "steps": [
+        {
+          "send": "allowed tools already naming a listed skill"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "allowedTools": [
+          "Skill",
+          "Read"
+        ],
+        "skills": "all"
+      },
+      "steps": [
+        {
+          "send": "allowed tools naming Skill and every skill"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "duration_api_ms": 1,
+        "duration_ms": 1,
+        "is_error": false,
+        "num_turns": 1,
+        "permission_denials": [],
+        "result": "Noted.",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "stop_reason": "end_turn",
+        "subtype": "success",
+        "total_cost_usd": 0,
+        "type": "result",
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    }
+  ]
+}

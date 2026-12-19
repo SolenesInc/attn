@@ -1,0 +1,79 @@
+{
+  "files": {
+    "work/plugins/one/.claude-plugin/plugin.json": "{\"name\":\"one\",\"version\":\"1.0.0\"}\n",
+    "work/plugins/two/.claude-plugin/plugin.json": "{\"name\":\"two\",\"version\":\"1.0.0\"}\n",
+    "work/plugins/three/.claude-plugin/plugin.json": "{\"name\":\"three\",\"version\":\"1.0.0\"}\n",
+    "work/plugins/four/.claude-plugin/plugin.json": "{\"name\":\"four\",\"version\":\"1.0.0\"}\n"
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "plugins": [
+          {
+            "type": "local",
+            "path": "plugins/one"
+          },
+          {
+            "type": "local",
+            "path": "plugins/two",
+            "skipMcpDiscovery": true
+          },
+          {
+            "type": "local",
+            "path": "plugins/three",
+            "skipMcpDiscovery": false
+          },
+          {
+            "type": "local",
+            "path": "plugins/four",
+            "skipMcpDiscovery": true
+          }
+        ]
+      },
+      "steps": [
+        {
+          "send": "plugins with and without their MCP servers"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "duration_api_ms": 1,
+        "duration_ms": 1,
+        "is_error": false,
+        "num_turns": 1,
+        "permission_denials": [],
+        "result": "Noted.",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "stop_reason": "end_turn",
+        "subtype": "success",
+        "total_cost_usd": 0,
+        "type": "result",
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    }
+  ]
+}

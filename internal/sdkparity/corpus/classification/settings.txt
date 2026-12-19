@@ -127,7 +127,7 @@ changelog:0.3.341#1   not-applicable  a Settings type change; its own member row
 changelog:0.3.341#4   not-applicable  a CLI fix to agent loading; the agents option is sent unchanged
 changelog:0.3.340#1   not-applicable  a Settings type change; its own member rows classify it
 changelog:0.3.330#4   not-applicable  a provider-side change for Google Cloud; the fake API never sees it
-changelog:0.3.330#7   planned         a settings string that does not parse fails the query
+changelog:0.3.330#7   planned         a settings string that does not parse goes on --settings unrefused
 changelog:0.3.329#2   not-applicable  a Settings type change; its own member rows classify it
 changelog:0.3.329#6   not-applicable  a CLI fix behind reload_plugins; the request and answer keep their shape
 changelog:0.3.328#1   not-applicable  a Settings type change; its own member rows classify it

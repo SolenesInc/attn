@@ -1,0 +1,9 @@
+{
+  "scenario": "settings/unparseable-settings-string",
+  "scenario_sha256": "7559bb694c983baf295d345e92029e9887560ac78366f0583c009c5728608318",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 177,
+  "identical_runs": 10
+}
