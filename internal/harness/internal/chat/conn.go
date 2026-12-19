@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -47,6 +49,7 @@ type Spawn struct {
 	Argv, Env []string
 	Dir       string
 	Out       []string
+	State     []byte
 }
 
 type Activity struct {
@@ -123,13 +126,16 @@ func (s *Step) SetAgentConfig(config string) { s.batch.AgentConfig = config }
 
 func (s *Step) SetCaughtUp() { s.batch.CaughtUp = true }
 
+func (s *Step) ForgetAgentSession() { s.batch.ForgetAgentSession = true }
+
 type Conn struct {
-	log    *chatlog.Chat
-	agent  Agent
-	mapper Mapper
-	chat   *Chat
-	clock  harness.Clock
-	wake   int64
+	log      *chatlog.Chat
+	agent    Agent
+	mapper   Mapper
+	chat     *Chat
+	clock    harness.Clock
+	wake     int64
+	protocol chatdef.Protocol
 }
 
 func Open(log *chatlog.Chat, agent Agent, mapper Mapper) *Conn {
@@ -284,11 +290,14 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 			}
 		}
 	}
-	pausepoint.At(pausepoint.ChatBatchCommitting)
+	committing, committed := commitPoints(c.protocol)
+	pausepoint.At(committing)
+	crashpoint.At(committing)
 	if _, err := c.log.Commit(ctx, batch); err != nil {
 		return false, fmt.Errorf("chat: commit journal to %d: %w", offsetOf(batch), err)
 	}
-	pausepoint.At(pausepoint.ChatBatchCommitted)
+	pausepoint.At(committed)
+	crashpoint.At(committed)
 	c.wake = step.wake
 	if step.stopping != 0 {
 		c.chat.stopped(step.stopping)
@@ -329,6 +338,13 @@ func (c *Conn) send(ctx context.Context, sent int64) (int64, error) {
 		sent = line.Seq
 	}
 	return sent, nil
+}
+
+func commitPoints(p chatdef.Protocol) (committing, committed string) {
+	if p == chatdef.StreamJSON {
+		return pausepoint.StreamJSONBatchCommitting, pausepoint.StreamJSONBatchCommitted
+	}
+	return pausepoint.ChatBatchCommitting, pausepoint.ChatBatchCommitted
 }
 
 func offsetOf(b chatlog.Batch) int64 {

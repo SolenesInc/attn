@@ -163,19 +163,20 @@ type Mark struct {
 }
 
 type Batch struct {
-	Entries      []Change
-	Inputs       []InputChange
-	Journal      *Mark
-	Out          []string
-	Passed       int64
-	Waits        []Wait
-	Answered     []int64
-	AgentSession string
-	AgentConfig  string
-	Leaving      *harness.Choice
-	Stays        bool
-	CaughtUp     bool
-	State        []byte
+	Entries            []Change
+	Inputs             []InputChange
+	Journal            *Mark
+	Out                []string
+	Passed             int64
+	Waits              []Wait
+	Answered           []int64
+	AgentSession       string
+	ForgetAgentSession bool
+	AgentConfig        string
+	Leaving            *harness.Choice
+	Stays              bool
+	CaughtUp           bool
+	State              []byte
 }
 
 type Change interface{ change() }
@@ -371,6 +372,10 @@ func (w *writer) apply(head *Head, b Batch) (bool, error) {
 			`DELETE FROM waiting WHERE chat = ? AND rpc_id = ?`, w.chat, rpc); err != nil {
 			return false, err
 		}
+		changed = true
+	}
+	if b.ForgetAgentSession && head.AgentSession != "" {
+		head.AgentSession = ""
 		changed = true
 	}
 	if b.AgentSession != "" && b.AgentSession != head.AgentSession {

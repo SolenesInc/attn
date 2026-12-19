@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 )
 
 // State is everything the contract core remembers about one CLI process. It is a value: Step takes one and returns
@@ -113,7 +114,7 @@ func (s State) Due() int64 {
 	return due
 }
 
-func (s State) Tasks() []Task { return nil }
+func (s State) Tasks() []Task { return slices.Clone(s.d.Background.Tasks) }
 
 func (s State) Init() (InitializeResult, bool) {
 	if !s.d.Control.Answered {

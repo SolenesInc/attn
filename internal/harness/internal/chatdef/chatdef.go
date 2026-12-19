@@ -8,10 +8,12 @@ import (
 	"github.com/victorarias/attn/internal/harness/internal/claude"
 	"github.com/victorarias/attn/internal/harness/internal/codex"
 	"github.com/victorarias/attn/internal/harness/internal/marks"
+	"github.com/victorarias/attn/internal/harnesshost"
 )
 
 type Definition struct {
 	Protocol          Protocol
+	Close             *harnesshost.Finish
 	Harness           harness.Harness
 	Executable        harness.Executable
 	Args              []string
@@ -33,7 +35,10 @@ type Definition struct {
 
 type Protocol string
 
-const ACP Protocol = "acp"
+const (
+	ACP        Protocol = "acp"
+	StreamJSON Protocol = "stream-json"
+)
 
 type EffortSource uint8
 

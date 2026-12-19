@@ -112,7 +112,7 @@ func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 		return fmt.Errorf("start %s: %w", spawn.Argv[0], err)
 	}
 	agent := Agent{Host: host, ID: id}
-	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs, Journal: &chatlog.Mark{Host: agent.Journal()}, Out: spawn.Out}); err != nil {
+	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs, Journal: &chatlog.Mark{Host: agent.Journal()}, Out: spawn.Out, State: spawn.State}); err != nil {
 		_ = host.Stop(ctx, id)
 		return err
 	}
@@ -180,7 +180,7 @@ func (c *Chat) run(agent Agent) {
 }
 
 func (c *Chat) conn(agent Agent) *Conn {
-	return &Conn{log: c.log, agent: agent, mapper: c.h.mapper(c), chat: c, clock: c.h.host.Clock()}
+	return &Conn{log: c.log, agent: agent, mapper: c.h.mapper(c), chat: c, clock: c.h.host.Clock(), protocol: c.h.def.Protocol}
 }
 
 func (c *Chat) stopAgent(agent Agent) {
@@ -193,10 +193,17 @@ func (c *Chat) stopLocked(agent Agent) {
 	c.ending = true
 	c.wake()
 	c.h.host.Life().Go("chatStop", func() {
-		if err := agent.Host.Stop(c.h.host.Life().Context(), agent.ID); err != nil {
+		if err := c.endAgent(c.h.host.Life().Context(), agent); err != nil {
 			c.h.host.Logf("%s: chat %s: stop agent %s: %v", c.h.def.ID(), c.id, agent.ID, err)
 		}
 	})
+}
+
+func (c *Chat) endAgent(ctx context.Context, agent Agent) error {
+	if finish := c.h.def.Close; finish != nil {
+		return agent.Host.Finish(ctx, agent.ID, *finish)
+	}
+	return agent.Host.Stop(ctx, agent.ID)
 }
 
 func (c *Chat) leaving(agent Agent) bool {
@@ -436,19 +443,25 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 		return
 	}
 	var b chatlog.Batch
-	at := c.Now()
-	for _, in := range stored {
-		b.Inputs = append(b.Inputs, chatlog.Move{ID: in.ID, To: chatlog.InputSent})
-		b.Entries = append(b.Entries,
-			chatlog.Add{ID: "u/" + in.ID, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, At: at}},
-			chatlog.Add{ID: "end/" + in.ID, Data: chatlog.End{Outcome: chatlog.Failed, StopReason: StopUnsent, Message: "attn could not start the agent: " + reason.Error(), At: at}})
-	}
+	b.Inputs, b.Entries = Unsent(stored, "attn could not start the agent: "+reason.Error(), c.Now())
 	head, err := c.log.Commit(ctx, b)
 	if err != nil {
 		c.h.host.Logf("%s: chat %s: show that its agent could not start: %v", c.h.def.ID(), c.id, err)
 		return
 	}
 	c.report(head.Position, false, true)
+}
+
+func Unsent(stored []chatlog.Input, message string, at int64) ([]chatlog.InputChange, []chatlog.Change) {
+	var inputs []chatlog.InputChange
+	var entries []chatlog.Change
+	for _, in := range stored {
+		inputs = append(inputs, chatlog.Move{ID: in.ID, To: chatlog.InputSent})
+		entries = append(entries,
+			chatlog.Add{ID: "u/" + in.ID, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, At: at}},
+			chatlog.Add{ID: "end/" + in.ID, Data: chatlog.End{Outcome: chatlog.Failed, StopReason: StopUnsent, Message: message, At: at}})
+	}
+	return inputs, entries
 }
 
 func (c *Chat) resume(ctx context.Context) error {
