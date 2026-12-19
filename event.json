@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "attn doc edit str_replace gives the replacement the preceding byte's marks, stripping links and bold",
+  "at": "2026-12-19T02:19:05.976Z",
+  "detail": "str_replace on an .attndoc gives the replacement the marks of the byte BEFORE the span, not of the replaced text, so ordinary word edits by agents silently strip links and bold, or leak bold into neighbours.\n\nWhere: internal/attndoc/ops.go:755 (used by agent_edit.go PlanStrReplace, the plain branch, ~lines 250-275).\n\nTrigger: attn doc edit (span-mapped str_replace) on [\"Hello \",[\"world\",[[\"b\"]]],\" and \",[\"docs\",[[\"link\",\"https://x\"]]]]: \"world\" -> \"there\" yields plain \"there\" (bold lost); \"docs\" -> \"pages\" yields plain \"pages\" (the link mark and its URL are lost); \" and \" -> \" or \" makes \" or \" bold. Any agent that edits a word inside formatted text hits it.\n\nProof (measured by the reviewer, confirmed by a fresh subagent).\n\nFix: for the splice planned by str_replace (Del > 0) take the marks from the first replaced byte (or the single run it sits in) and keep the at-1 inheritance only for pure inserts. Add a regression test with bold, link and a replacement that spans runs.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/attndoc/ops.go",
+    "line": 755
+  },
+  "culprit": "90930c63ec7afa6179eecf2b643a72271bf94385"
+}
