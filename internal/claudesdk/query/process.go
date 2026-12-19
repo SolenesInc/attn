@@ -22,6 +22,7 @@ func spawn(l claudesdk.Launch, o claudesdk.Options, fallback claudesdk.SpawnClau
 	}
 	cmd := exec.Command(l.Command, l.Args...)
 	cmd.Env, cmd.Dir = l.Env, l.Dir
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	p := &execProcess{cmd: cmd}
 	var err error
 	if p.stdin, err = cmd.StdinPipe(); err != nil {
@@ -39,6 +40,8 @@ func spawn(l claudesdk.Launch, o claudesdk.Options, fallback claudesdk.SpawnClau
 		}
 		return nil, err
 	}
+	p.exited = make(chan struct{})
+	go p.reap()
 	return p, nil
 }
 
@@ -47,6 +50,8 @@ type execProcess struct {
 	stdin  io.WriteCloser
 	stdout io.ReadCloser
 	stderr io.ReadCloser
+	exited chan struct{}
+	status *syscall.WaitStatus
 }
 
 func (p *execProcess) Stdin() io.WriteCloser           { return p.stdin }
@@ -54,17 +59,32 @@ func (p *execProcess) Stdout() io.ReadCloser           { return p.stdout }
 func (p *execProcess) Stderr() io.ReadCloser           { return p.stderr }
 func (p *execProcess) Signal(sig syscall.Signal) error { return p.cmd.Process.Signal(sig) }
 
+// reap waits for the CLI to exit, then kills what it left running in its process group, attn's addition to the SDK's
+// close order (the group-kill deviation). The kill also ends a pipe a leftover held open, so reading stdout to its end
+// still ends. It waits on the process, not on exec.Cmd, which would close stdout before every line was read.
+func (p *execProcess) reap() {
+	state, err := p.cmd.Process.Wait()
+	_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
+	if err == nil {
+		status := state.Sys().(syscall.WaitStatus)
+		p.status = &status
+	}
+	close(p.exited)
+}
+
+// Wait returns the CLI's exit once stdout and stderr were read to their end, and releases the pipes.
 func (p *execProcess) Wait() (claudesdk.Opt[int], string) {
-	err := p.cmd.Wait()
-	var exit *exec.ExitError
-	if err != nil && !errors.As(err, &exit) {
+	<-p.exited
+	for _, pipe := range []io.Closer{p.stdin, p.stdout, p.stderr} {
+		_ = pipe.Close()
+	}
+	switch {
+	case p.status == nil:
 		return claudesdk.Opt[int]{}, ""
+	case p.status.Signaled():
+		return claudesdk.Opt[int]{}, signalName(p.status.Signal())
 	}
-	status := p.cmd.ProcessState.Sys().(syscall.WaitStatus)
-	if status.Signaled() {
-		return claudesdk.Opt[int]{}, signalName(status.Signal())
-	}
-	return claudesdk.Value(status.ExitStatus()), ""
+	return claudesdk.Value(p.status.ExitStatus()), ""
 }
 
 func signalName(sig syscall.Signal) string {

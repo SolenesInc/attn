@@ -3,6 +3,8 @@ package query_test
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"syscall"
@@ -102,4 +104,36 @@ func (c *stubbornCLI) received() []syscall.Signal {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return slices.Clone(c.signals)
+}
+
+// TestNothingTheCLIStartedOutlivesIt: once the CLI exits, the query driver kills what the CLI left running in its
+// process group, also a leftover that holds the CLI's stdout open, and the query still ends (the group-kill deviation).
+func TestNothingTheCLIStartedOutlivesIt(t *testing.T) {
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "leftover")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	claude := filepath.Join(dir, "claude")
+	script := "#!/bin/sh\nexec 3>'" + fifo + "'\nsleep 300 &\nexit 0\n"
+	if err := os.WriteFile(claude, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	q, err := query.Start(context.Background(), query.Params{
+		Prompt:  query.Text("hello"),
+		Options: claudesdk.Options{PathToClaudeCodeExecutable: claudesdk.Value(claude)},
+		HostEnv: []string{"PATH=/usr/bin:/bin"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	leftover, err := os.Open(fifo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer leftover.Close()
+	<-q.Done()
+	if _, err := io.ReadAll(leftover); err != nil {
+		t.Fatal(err)
+	}
 }
