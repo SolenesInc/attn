@@ -1,6 +1,6 @@
 // The options sweep: runs each case's options through the genuine TS Agent SDK's query() with one string prompt,
-// against the scripted CLI, in the order the case file lists them, in this one node process. It writes, per case,
-// the error that ended it and the process logs it claimed; scripts/sdk-parity reads what each process received.
+// against claude-sweep, in the order the case file lists them, in this one node process. It writes, per case, the
+// error that ended it and the process logs it claimed; scripts/sdk-parity reads what each process received.
 // Usage: node sweep.mjs <sweep-run.json>
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
