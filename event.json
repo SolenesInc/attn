@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Convert to Markdown then back resets table widths and columns of untouched blocks after a paragraph move",
+  "at": "2026-12-19T05:58:43.635Z",
+  "detail": "Convert a doc to Markdown, move a paragraph up in the Markdown, convert back: table widths and columns of untouched blocks are reset to defaults (the doc's block attributes are rebuilt from the Markdown).\n\nWhere: internal/attndoc/restore.go:192 (the restore path that rebuilds the doc from edited Markdown with block-ID matching). Trigger: attn_docs_enabled, a doc with a table with custom widths, convert to Markdown, reorder paragraphs, convert back. Confirmed by a fresh verifier subagent; reproduction in review-18c584085-engine.md.\n\nFix: when matching blocks by content after a move, carry the doc block's attrs (widths, columns) over to the matched block, or refuse the restore when attrs would be lost. Regression test: table with widths, convert to Markdown, move a paragraph above it, convert back, widths intact.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/attndoc/restore.go",
+    "line": 192
+  },
+  "culprit": "18c5840853e595136cb3d9390998dcf8f371837f"
+}
