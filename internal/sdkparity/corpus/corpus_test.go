@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io/fs"
 	"maps"
 	"reflect"
+	"regexp"
 	"slices"
 	"testing"
 
@@ -231,6 +233,27 @@ func TestEveryRecordingIsScrubbed(t *testing.T) {
 				unscrubbed(t, e.Name, c.file, i, c.have[i], c.rescrub[i])
 			}
 		}
+	}
+}
+
+var machinePath = regexp.MustCompile(`/tmp/(claude-\d+|attn-sdk-parity)`)
+
+func TestEveryRecordingIsPortable(t *testing.T) {
+	err := fs.WalkDir(corpus.FS, "recordings", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := corpus.FS.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if found := machinePath.Find(data); found != nil {
+			t.Errorf("%s holds the machine path %s, so it compares only on the machine that recorded it; make sdkparity.PortableText replace it", p, found)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -192,6 +192,7 @@ var loopbackPort = regexp.MustCompile(`(127\.0\.0\.1|localhost):\d+`)
 const (
 	RootPlaceholder     = "<root>"
 	RootSlugPlaceholder = "<root-slug>"
+	CLITempPlaceholder  = "<cli-temp>"
 	SecretPlaceholder   = "<secret>"
 )
 
@@ -270,6 +271,9 @@ func PortableText(root string, secrets ...string) func(string) string {
 	for _, form := range rootForms(root) {
 		pairs = append(pairs, form, RootPlaceholder, slug(form), RootSlugPlaceholder)
 	}
+	for _, form := range rootForms(cliTempRoot()) {
+		pairs = append(pairs, form, CLITempPlaceholder)
+	}
 	for _, s := range secrets {
 		pairs = append(pairs, s, SecretPlaceholder)
 	}
@@ -277,6 +281,10 @@ func PortableText(root string, secrets ...string) func(string) string {
 	return func(s string) string {
 		return loopbackPort.ReplaceAllString(replacer.Replace(s), "$1:<port>")
 	}
+}
+
+func cliTempRoot() string {
+	return fmt.Sprintf("/tmp/claude-%d", os.Getuid())
 }
 
 func rootForms(root string) []string {

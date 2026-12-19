@@ -70,7 +70,7 @@ JSON compares by meaning: key order is ignored, array order kept. A causal threa
 | `__CF_USER_TEXT_ENCODING` leaves the env delta | env |
 | `x-claude-code-session-id`, `x-stainless-retry-count`, `x-stainless-runtime-version` and `content-length` headers leave | api |
 
-Stdin, argv, env and the `initialize` request stay exact. When a recording is written, `sdkparity.Portable` replaces the run root with `<root>` and its slug with `<root-slug>`, loopback ports with `<port>`, and the fake API key with `<secret>`. `sdkparity.MaskRunIDs` then replaces each task and agent id the CLI made up with `<run-id>` wherever a longer string repeats it, such as a tool result or an output file path; a string that is only the id stays for `Normalize` to number.
+Stdin, argv, env and the `initialize` request stay exact. When a recording is written, `sdkparity.Portable` replaces the run root with `<root>` and its slug with `<root-slug>`, the CLI's temp folder `/tmp/claude-<uid>` (where it writes task output; the base environment sets no `TMPDIR`) with `<cli-temp>`, loopback ports with `<port>`, and the fake API key with `<secret>`; `TestEveryRecordingIsPortable` fails on a recording that still holds `/tmp/claude-<uid>` or `/tmp/attn-sdk-parity`. `sdkparity.MaskRunIDs` then replaces each task and agent id the CLI made up with `<run-id>` wherever a longer string repeats it, such as a tool result or an output file path; a string that is only the id stays for `Normalize` to number.
 
 ## The scrub
 
