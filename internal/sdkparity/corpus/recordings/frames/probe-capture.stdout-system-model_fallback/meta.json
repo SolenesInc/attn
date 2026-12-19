@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-capture.stdout-system-model_fallback",
+  "scenario_sha256": "00ebe596453891ddfd077eb396cbd9c27da69dc2a8f4a41c61fc269b659dc1e2",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 172,
+  "identical_runs": 10
+}
