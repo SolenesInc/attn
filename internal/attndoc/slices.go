@@ -40,7 +40,7 @@ func ImportMarkdownWithSlices(src []byte) (Doc, []SourceSlice) {
 	body := []byte(bodyStr)
 	sum := sha256.Sum256(body)
 	seedHash := hex.EncodeToString(sum[:8])
-	root := gfmParser().Parser().Parse(text.NewReader(body))
+	root := gfmParser().Parse(text.NewReader(body))
 
 	imp := &mdImporter{
 		src:      body,

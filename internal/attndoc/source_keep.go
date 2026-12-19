@@ -247,7 +247,7 @@ func importMarkdown(md string, keepSource bool) Doc {
 	fm, body, hasFM := splitLeadingFrontmatter(md)
 	sum := sha256.Sum256([]byte(body))
 	src := []byte(body)
-	root := gfmParser().Parser().Parse(text.NewReader(src))
+	root := gfmParser().Parse(text.NewReader(src))
 	imp := &mdImporter{src: src, seedHash: hex.EncodeToString(sum[:8])}
 	if keepSource {
 		imp.keeper = &sourceKeeper{src: src}

@@ -262,8 +262,8 @@ lint-go: $(NATIVE_VT_DEP)
 		echo "the shipped binaries must not import the test worlds listed above" >&2; exit 1; \
 	fi
 	@deps=$$(go list -deps ./cmd/attnd) || exit 1; \
-	if printf '%s\n' "$$deps" | grep -E '^github.com/(santhosh-tekuri/jsonschema|prometheus|modelcontextprotocol/go-sdk|google/jsonschema-go)/'; then \
-		echo "attn must not link the packages listed above (use internal/mcpserver for MCP/JSON Schema): every CLI command and agent hook pays for their init on every start" >&2; exit 1; \
+	if printf '%s\n' "$$deps" | grep -E '^github.com/(santhosh-tekuri/jsonschema|prometheus|modelcontextprotocol/go-sdk|google/jsonschema-go)/|^github.com/yuin/goldmark(/extension)?$$'; then \
+		echo "attn must not link the packages listed above (use internal/mcpserver for MCP/JSON Schema and goldmark/parser directly instead of goldmark or goldmark/extension): every CLI command and agent hook pays for their init on every start" >&2; exit 1; \
 	fi
 	@files=$$(go list -deps -f '{{if .Module}}{{if eq .Module.Path "github.com/victorarias/attn"}}{{$$d := .Dir}}{{range .GoFiles}}{{$$d}}/{{.}}{{"\n"}}{{end}}{{range .CgoFiles}}{{$$d}}/{{.}}{{"\n"}}{{end}}{{end}}{{end}}' ./cmd/attnd) || exit 1; \
 	if printf '%s\n' "$$files" | xargs grep -nE '^(var [A-Za-z_][A-Za-z0-9_]*|[[:blank:]][A-Za-z_][A-Za-z0-9_]*) += regexp\.MustCompile'; then \

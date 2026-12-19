@@ -10,21 +10,22 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
 	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/util"
 )
 
 var (
-	gfmParser = sync.OnceValue(func() goldmark.Markdown {
-		return goldmark.New(goldmark.WithExtensions(extension.GFM))
-	})
-	brTagRE = sync.OnceValue(func() *regexp.Regexp {
-		return regexp.MustCompile(`(?i)^<br\s*/?>$`)
-	})
+	brTagOnce sync.Once
+	brTagVal  *regexp.Regexp
 )
+
+func brTagRE() *regexp.Regexp {
+	brTagOnce.Do(func() {
+		brTagVal = regexp.MustCompile(`(?i)^<br\s*/?>$`)
+	})
+	return brTagVal
+}
 
 func ImportMarkdown(md string) Doc {
 	return importMarkdown(md, false)
