@@ -13,6 +13,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // Starter starts a CLI process the way the SDK's spawnClaudeCodeProcess does: argv[0] is the executable.
@@ -119,12 +121,13 @@ type ProcessSpawn struct {
 // <out>/<n>.lock held until every writer is gone, so the orchestrator reads the folder only once the process and
 // its exit observer have ended. The tap writes one for the real CLI; the stand-ins write their own.
 type ProcessLog struct {
-	Index int
-	Dir   string
-	Lock  *os.File
-	start time.Time
-	mu    sync.Mutex
-	wire  *os.File
+	Index         int
+	Dir           string
+	Lock          *os.File
+	start         time.Time
+	mu            sync.Mutex
+	wire          *os.File
+	stdinRecorded chan struct{}
 }
 
 func ClaimProcessLog(out string, start time.Time) (*ProcessLog, error) {
@@ -150,7 +153,7 @@ func ClaimProcessLog(out string, start time.Time) (*ProcessLog, error) {
 			lock.Close()
 			return nil, err
 		}
-		return &ProcessLog{Index: n, Dir: dir, Lock: lock, start: start, wire: wire}, nil
+		return &ProcessLog{Index: n, Dir: dir, Lock: lock, start: start, wire: wire, stdinRecorded: make(chan struct{})}, nil
 	}
 }
 
@@ -170,6 +173,37 @@ func (l *ProcessLog) Record(e WireEvent) {
 	e.T = SinceStart(l.start, time.Now())
 	encoded, _ := json.Marshal(e)
 	_, _ = l.wire.Write(append(encoded, '\n'))
+	if e.Dir == DirStdinEnd {
+		select {
+		case <-l.stdinRecorded:
+		default:
+			close(l.stdinRecorded)
+		}
+	}
+}
+
+// RecordSignal records a signal the process received, after stdin's end when its writer had ended stdin first. The
+// stdin reader and the signal handler run apart, and the SDK signals as little as 0.32 ms after it ends stdin
+// (docs/internal/sdk-contract/lifecycle.md), so on a loaded machine the handler can get there first.
+func (l *ProcessLog) RecordSignal(stdin *os.File, sig syscall.Signal) {
+	if writerEnded(stdin) {
+		<-l.stdinRecorded
+	}
+	l.Record(WireEvent{Dir: DirSignal, Signal: SignalName(sig)})
+}
+
+func writerEnded(f *os.File) bool {
+	conn, err := f.SyscallConn()
+	if err != nil {
+		return false
+	}
+	var ended bool
+	_ = conn.Control(func(fd uintptr) {
+		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN | peerShutdown}}
+		n, err := unix.Poll(fds, 0)
+		ended = err == nil && n > 0 && fds[0].Revents&(unix.POLLHUP|peerShutdown) != 0
+	})
+	return ended
 }
 
 func (l *ProcessLog) StartUS() int64 {

@@ -79,7 +79,7 @@ type cliEnd struct {
 
 // cliEvent is what reaches a stand-in: a stdin line, the end of stdin, or a signal. Each is recorded when it reaches
 // the process, not when the program takes it: in process at the caller's write, close or signal, as the executable
-// when its reader or signal handler gets it.
+// when its reader or signal handler gets it, and a signal after the stdin end the caller sent before it.
 type cliEvent struct {
 	line   []byte
 	eof    bool
@@ -536,7 +536,7 @@ func runClaudeStream(cfg config) int {
 	signal.Notify(received, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	go func() {
 		for sig := range received {
-			log.Record(sdkparity.WireEvent{Dir: sdkparity.DirSignal, Signal: sdkparity.SignalName(sig.(syscall.Signal))})
+			log.RecordSignal(os.Stdin, sig.(syscall.Signal))
 			p.signals <- sig.(syscall.Signal)
 		}
 	}()

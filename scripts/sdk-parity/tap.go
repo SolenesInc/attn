@@ -90,7 +90,7 @@ func runTapped(config tapConfig, log *sdkparity.ProcessLog, args []string) (int,
 	}
 	go func() {
 		for sig := range signals {
-			log.Record(sdkparity.WireEvent{Dir: sdkparity.DirSignal, Signal: sdkparity.SignalName(sig.(syscall.Signal))})
+			log.RecordSignal(os.Stdin, sig.(syscall.Signal))
 			_ = cmd.Process.Signal(sig)
 		}
 	}()
