@@ -1,0 +1,2 @@
+The fifteen families of the Go port of the Claude Agent SDK (internal/claudesdk) land together, with the parity corpus classification that ties every SDK behaviour to the port code that answers it.
+Every family proves against the reference: recorded scenarios replay in the kernel, in process and out of process, and live runs on the pinned CLI against attn's fake API match the SDK, with no planned rows left.

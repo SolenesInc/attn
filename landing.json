@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "d66e8862ae0a58963521f79a69903407d194c094",
+  "head": "1e1f5d613374085479a7be44d1f63bffb67112e5",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 67.348,
+    "ranOn": "1e1f5d613374085479a7be44d1f63bffb67112e5"
+  },
+  "noMediaReason": "Go port and parity corpus classification; no visible surface",
+  "recordings": []
+}
