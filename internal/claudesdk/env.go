@@ -89,7 +89,11 @@ func envClaudeCodeQuestionExtended(o *Options, e *environ) {
 	}
 }
 
-func envClaudeCodeQuestionOptionalDescriptions(o *Options, e *environ) {}
+func envClaudeCodeQuestionOptionalDescriptions(o *Options, e *environ) {
+	if !e.replaced {
+		e.unset("CLAUDE_CODE_QUESTION_OPTIONAL_DESCRIPTIONS")
+	}
+}
 
 func envClaudeCodeQuestionPreviewFormat(o *Options, e *environ) {
 	config, _ := o.ToolConfig.Get()
@@ -107,7 +111,7 @@ func envClaudeCodeSdkReadsSessionState(o *Options, e *environ) {
 
 func envClaudeCodeSdkReadsStartupMarks(o *Options, e *environ) {
 	if e.startup {
-		e.set("CLAUDE_CODE_SDK_READS_STARTUP_MARKS", "1")
+		e.setIfUnset("CLAUDE_CODE_SDK_READS_STARTUP_MARKS", "1")
 	}
 }
 
