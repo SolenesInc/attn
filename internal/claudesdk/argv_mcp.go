@@ -1,7 +1,6 @@
 package claudesdk
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"strconv"
@@ -78,7 +77,7 @@ func argvMcpConfig(o *Options) []string {
 	if err != nil {
 		return nil
 	}
-	return []string{"--mcp-config", stringifyJSON(config)}
+	return []string{"--mcp-config", jsonStringify(config)}
 }
 
 func argvStrictMcpConfig(o *Options) []string {
@@ -111,64 +110,4 @@ func refuseMcp(o *Options) error {
 		return &OptionError{Option: "supportedDialogKinds", Reason: "needs onUserDialog to answer the dialogs it declares"}
 	}
 	return nil
-}
-
-// stringifyJSON writes a JSON value the way JavaScript's JSON.stringify writes what JSON.parse made of it: compact,
-// object keys in their order, and <, > and & as themselves rather than Go's \u escapes.
-func stringifyJSON(raw []byte) string {
-	var b bytes.Buffer
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	if err := writeJSONValue(&b, dec); err != nil {
-		return string(raw)
-	}
-	return b.String()
-}
-
-func writeJSONValue(b *bytes.Buffer, dec *json.Decoder) error {
-	t, err := dec.Token()
-	if err != nil {
-		return err
-	}
-	switch v := t.(type) {
-	case json.Delim:
-		b.WriteRune(rune(v))
-		for first := true; dec.More(); first = false {
-			if !first {
-				b.WriteByte(',')
-			}
-			if v == '{' {
-				key, err := dec.Token()
-				if err != nil {
-					return err
-				}
-				writeJSONString(b, key.(string))
-				b.WriteByte(':')
-			}
-			if err := writeJSONValue(b, dec); err != nil {
-				return err
-			}
-		}
-		end, err := dec.Token()
-		if err != nil {
-			return err
-		}
-		b.WriteRune(rune(end.(json.Delim)))
-	case string:
-		writeJSONString(b, v)
-	case json.Number:
-		b.WriteString(v.String())
-	case bool:
-		b.WriteString(strconv.FormatBool(v))
-	case nil:
-		b.WriteString("null")
-	}
-	return nil
-}
-
-func writeJSONString(b *bytes.Buffer, s string) {
-	enc := json.NewEncoder(b)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode(s)
-	b.Truncate(b.Len() - 1)
 }

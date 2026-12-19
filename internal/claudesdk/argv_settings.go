@@ -117,7 +117,7 @@ func argvManagedSettings(o *Options) []string {
 	if !ok {
 		return nil
 	}
-	return []string{"--managed-settings", settingsJSON(managed)}
+	return []string{"--managed-settings", jsonStringify(managed)}
 }
 
 func argvSettings(o *Options) []string {

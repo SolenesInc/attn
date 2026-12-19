@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -101,7 +100,7 @@ func readFlagSettings(o *Options) (settingsLayer, error) {
 			}
 			return settingsLayer{path: text}, nil
 		}
-		layer.text = settingsJSON(object)
+		layer.text = jsonStringify(object)
 		if text != "" && !hasSandbox {
 			layer.text = text
 		}
@@ -117,7 +116,7 @@ func readFlagSettings(o *Options) (settingsLayer, error) {
 		base, _ := layer.inline.Get("sandbox")
 		merged := mergeSandbox(sandboxObject(base), withFailIfUnavailable(option, sandboxObject(base)), "")
 		layer.inline = sandboxSet(layer.inline, "sandbox", sandboxEncode(sandboxExceptions(merged, option)))
-		layer.text = settingsJSON(sandboxEncode(layer.inline))
+		layer.text = jsonStringify(sandboxEncode(layer.inline))
 	}
 	return layer, nil
 }
@@ -260,76 +259,4 @@ func sandboxCombine(a, b json.RawMessage) json.RawMessage {
 func sandboxEncode(r Record[json.RawMessage]) json.RawMessage {
 	out, _ := json.Marshal(r)
 	return out
-}
-
-// settingsJSON writes JSON the way JSON.stringify writes the value JSON.parse reads from it: no whitespace, object keys in
-// their order, and only quotes, backslashes and control characters escaped in strings.
-func settingsJSON(raw json.RawMessage) string {
-	var b strings.Builder
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	writeSettingsJSON(&b, dec)
-	return b.String()
-}
-
-func writeSettingsJSON(b *strings.Builder, dec *json.Decoder) {
-	tok, err := dec.Token()
-	if err != nil {
-		return
-	}
-	switch t := tok.(type) {
-	case json.Delim:
-		closing := map[json.Delim]byte{'{': '}', '[': ']'}[t]
-		b.WriteByte(byte(t))
-		for first := true; dec.More(); first = false {
-			if !first {
-				b.WriteByte(',')
-			}
-			if t == '{' {
-				key, _ := dec.Token()
-				writeSettingsJSONString(b, key.(string))
-				b.WriteByte(':')
-			}
-			writeSettingsJSON(b, dec)
-		}
-		_, _ = dec.Token()
-		b.WriteByte(closing)
-	case string:
-		writeSettingsJSONString(b, t)
-	case json.Number:
-		b.WriteString(t.String())
-	case bool:
-		b.WriteString(strconv.FormatBool(t))
-	case nil:
-		b.WriteString("null")
-	}
-}
-
-func writeSettingsJSONString(b *strings.Builder, s string) {
-	b.WriteByte('"')
-	for _, r := range s {
-		switch {
-		case r == '"':
-			b.WriteString(`\"`)
-		case r == '\\':
-			b.WriteString(`\\`)
-		case r == '\b':
-			b.WriteString(`\b`)
-		case r == '\f':
-			b.WriteString(`\f`)
-		case r == '\n':
-			b.WriteString(`\n`)
-		case r == '\r':
-			b.WriteString(`\r`)
-		case r == '\t':
-			b.WriteString(`\t`)
-		case r < 0x20:
-			b.WriteString(`\u00`)
-			b.WriteString(strconv.FormatInt(int64(r)>>4, 16))
-			b.WriteString(strconv.FormatInt(int64(r)&0xf, 16))
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteByte('"')
 }

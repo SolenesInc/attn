@@ -68,6 +68,7 @@ internal/claudesdk/query/settings.go settings
 internal/claudesdk/run.go frames
 internal/claudesdk/state.go frames
 internal/claudesdk/step.go frames
+internal/claudesdk/stringify.go spawn
 internal/claudesdk/tasks.go background
 internal/claudesdk/user.go turns
 internal/claudesdk/version.go lifecycle
