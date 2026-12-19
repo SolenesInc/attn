@@ -28,11 +28,7 @@ var (
 )
 
 func scrubbed(s string) string {
-	if scrubbedToken.MatchString(s) {
-		return s
-	}
-	sum := sha256.Sum256([]byte(s))
-	return fmt.Sprintf("<scrubbed sha256:%s len:%d>", hex.EncodeToString(sum[:])[:12], len(s))
+	return scrubbedText(s)
 }
 
 func Scrub(r Recording) Recording {
@@ -100,6 +96,15 @@ func scrubListed(v any, inList bool, changed *bool) any {
 				*changed = *changed || out[k] != s
 				continue
 			}
+			if blocks, ok := e.([]any); ok && toolResult && k == "content" {
+				out[k] = scrubKeyed(blocks, []string{"text"})
+				*changed = true
+				continue
+			}
+			if blocks, ok := e.([]any); ok && v["role"] == "user" && k == "content" {
+				out[k] = scrubLongText(blocks, changed)
+				continue
+			}
 			out[k] = scrubListed(e, false, changed)
 		}
 		return out
@@ -107,16 +112,41 @@ func scrubListed(v any, inList bool, changed *bool) any {
 	return v
 }
 
+func scrubLongText(blocks []any, changed *bool) []any {
+	out := make([]any, len(blocks))
+	for i, b := range blocks {
+		block, ok := b.(map[string]any)
+		text, isText := block["text"].(string)
+		if !ok || !isText || len(text) <= ScrubThreshold {
+			out[i] = scrubListed(b, true, changed)
+			continue
+		}
+		scrubbedBlock := make(map[string]any, len(block))
+		for k, e := range block {
+			scrubbedBlock[k] = e
+		}
+		scrubbedBlock["text"] = scrubbed(text)
+		*changed = true
+		out[i] = scrubbedBlock
+	}
+	return out
+}
+
 var (
-	maskedUUID = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
-	maskedHex  = regexp.MustCompile(`\b[0-9a-f]{64}\b`)
+	maskedHex      = regexp.MustCompile(`\b[0-9a-f]{64}\b`)
+	maskedDuration = regexp.MustCompile(`(<\w+_ms>)\d+(</\w+_ms>)`)
 )
 
 func scrubbedText(s string) string {
 	if scrubbedToken.MatchString(s) {
 		return s
 	}
-	masked := maskedHex.ReplaceAllString(maskedUUID.ReplaceAllString(s, "<uuid>"), "<hex64>")
+	s = maskedDuration.ReplaceAllString(s, "${1}<volatile>${2}")
+	masked := s
+	for _, p := range idPatterns {
+		masked = p.pattern.ReplaceAllString(masked, "<"+p.kind+">")
+	}
+	masked = maskedHex.ReplaceAllString(masked, "<hex64>")
 	sum := sha256.Sum256([]byte(masked))
 	return fmt.Sprintf("<scrubbed sha256:%s len:%d>", hex.EncodeToString(sum[:])[:12], len(s))
 }

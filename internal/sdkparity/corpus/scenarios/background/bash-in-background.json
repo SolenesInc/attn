@@ -1,0 +1,69 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default"
+      },
+      "steps": [
+        {
+          "send": "run the echo in the background"
+        },
+        {
+          "await": "message:system/task_notification"
+        },
+        {
+          "release": "main-turn"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "run the echo in the background"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "echo backgrounded",
+              "description": "Echo in the background",
+              "run_in_background": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "Command running in background with ID"
+      },
+      "reply": {
+        "text": "The echo runs in the background.",
+        "hold": {
+          "name": "main-turn",
+          "after": "message_start"
+        }
+      }
+    }
+  ]
+}

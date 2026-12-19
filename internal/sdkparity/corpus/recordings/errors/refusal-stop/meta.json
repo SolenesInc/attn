@@ -1,0 +1,9 @@
+{
+  "scenario": "errors/refusal-stop",
+  "scenario_sha256": "03c443889fb21e89159e89895462b41fe29dfc7fb73c38b3007f2522bb20c3ac",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 315,
+  "identical_runs": 10
+}

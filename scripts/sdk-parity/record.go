@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/fakeclaudeapi"
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
@@ -112,8 +113,8 @@ func loadScenario(name string) (sdkparity.Scenario, string, error) {
 	if err != nil {
 		return sdkparity.Scenario{}, "", err
 	}
-	if len(sc.Model) > 0 {
-		return sdkparity.Scenario{}, "", fmt.Errorf("%s: model scripts arrive with the scripted model (s-shj808); until then the fake API answers as it does today", name)
+	if _, err := fakeclaudeapi.ScenarioScript(sc); err != nil {
+		return sdkparity.Scenario{}, "", err
 	}
 	return sc, path, nil
 }

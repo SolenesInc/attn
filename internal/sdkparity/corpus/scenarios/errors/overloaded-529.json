@@ -1,0 +1,46 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "answer despite the overload"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "answer despite the overload"
+      },
+      "times": 1,
+      "reply": {
+        "error": {
+          "status": 529,
+          "headers": {
+            "retry-after": "0"
+          },
+          "body": {
+            "type": "error",
+            "error": {
+              "type": "overloaded_error",
+              "message": "Overloaded"
+            }
+          }
+        }
+      }
+    },
+    {
+      "when": {
+        "prompt": "answer despite the overload"
+      },
+      "reply": {
+        "text": "Answered after the overload."
+      }
+    }
+  ]
+}

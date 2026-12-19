@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -51,8 +52,16 @@ type Model struct {
 	goalMet       bool
 	refuses       string
 	recording     bool
-	rewrite       func([]byte) []byte
-	requests      []json.RawMessage
+	requests      []recordedRequest
+	rules         []*scriptedRule
+	holds         map[string]*hold
+	heldCompacts  func()
+}
+
+type recordedRequest struct {
+	method, path, answeredBy string
+	header                   http.Header
+	body                     []byte
 }
 
 type bashStep struct {
@@ -233,23 +242,44 @@ func (m *Model) record(prompt, opening string, offered []string) {
 	m.changed = make(chan struct{})
 }
 
-// RecordRequests keeps a sdkparity.SummarizeRequest summary of every request from now on,
-// with rewrite applied to each body first so run-specific paths hash alike.
-func (m *Model) RecordRequests(rewrite func([]byte) []byte) {
+// RecordRequests keeps every request from now on, in memory only, for Requests to summarize.
+func (m *Model) RecordRequests() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.recording, m.rewrite = true, rewrite
+	m.recording = true
 }
 
-func (m *Model) Requests() []json.RawMessage {
+// Requests returns a sdkparity.SummarizeRequest summary of each recorded request, with rewrite
+// applied to each body first so run-specific paths and ids hash alike. It runs after the run, when
+// every id the CLI made up is known.
+func (m *Model) Requests(rewrite func([]byte) []byte) []json.RawMessage {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return append([]json.RawMessage(nil), m.requests...)
+	requests := slices.Clone(m.requests)
+	m.mu.Unlock()
+	summaries := make([]json.RawMessage, 0, len(requests))
+	for _, req := range requests {
+		body := req.body
+		if rewrite != nil {
+			body = rewrite(body)
+		}
+		var summary map[string]json.RawMessage
+		_ = json.Unmarshal(sdkparity.SummarizeRequest(body, req.header), &summary)
+		summary["method"], _ = json.Marshal(req.method)
+		summary["path"], _ = json.Marshal(req.path)
+		summary["answered_by"], _ = json.Marshal(req.answeredBy)
+		encoded, _ := json.Marshal(summary)
+		summaries = append(summaries, encoded)
+	}
+	return summaries
 }
 
 func (m *Model) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == ControlPath {
+		m.control(w, r)
+		return
+	}
 	m.mu.Lock()
-	recording, rewrite := m.recording, m.rewrite
+	recording := m.recording
 	m.mu.Unlock()
 	if !recording {
 		m.serve(w, r)
@@ -258,17 +288,8 @@ func (m *Model) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	answeredBy := m.serve(w, r)
-	if rewrite != nil {
-		body = rewrite(body)
-	}
-	var summary map[string]json.RawMessage
-	_ = json.Unmarshal(sdkparity.SummarizeRequest(body, r.Header), &summary)
-	summary["method"], _ = json.Marshal(r.Method)
-	summary["path"], _ = json.Marshal(r.URL.Path)
-	summary["answered_by"], _ = json.Marshal(answeredBy)
-	encoded, _ := json.Marshal(summary)
 	m.mu.Lock()
-	m.requests = append(m.requests, encoded)
+	m.requests = append(m.requests, recordedRequest{method: r.Method, path: r.URL.Path, header: r.Header.Clone(), body: body, answeredBy: answeredBy})
 	m.mu.Unlock()
 }
 
@@ -290,7 +311,11 @@ func (m *Model) serve(w http.ResponseWriter, r *http.Request) (answeredBy string
 }
 
 func messageID() string {
-	return "msg_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:24]
+	return newID("msg_")
+}
+
+func newID(prefix string) string {
+	return prefix + strings.ReplaceAll(uuid.NewString(), "-", "")[:24]
 }
 
 func (m *Model) usage() map[string]any {
@@ -329,6 +354,11 @@ func (m *Model) answer(w http.ResponseWriter, r *http.Request) (answeredBy strin
 	evaluatesGoal := strings.Contains(ContentText(body.System), goalEvaluatorPrompt)
 	sideQuery := len(body.Tools) == 0 || evaluatesGoal
 	if prompt, asked := textSinceLastReply(body.Messages); asked && !sideQuery {
+		if rule := m.match(prompt); rule != nil {
+			m.record(prompt, ContentText(body.Messages[0].Content), toolNames(body.Tools))
+			m.reply(w, r, rule, body.Model, body.Stream)
+			return "rule:" + strconv.Itoa(rule.index)
+		}
 		callsTool = strings.Contains(prompt, ToolPrompt)
 		compacts = strings.Contains(prompt, CompactPrompt)
 		suggests = strings.Contains(prompt, SuggestionPrompt)
@@ -337,11 +367,7 @@ func (m *Model) answer(w http.ResponseWriter, r *http.Request) (answeredBy strin
 			step, m.bash = m.bash[0], m.bash[1:]
 		}
 		m.mu.Unlock()
-		offered := make([]string, 0, len(body.Tools))
-		for _, t := range body.Tools {
-			offered = append(offered, t.Name)
-		}
-		m.record(prompt, ContentText(body.Messages[0].Content), offered)
+		m.record(prompt, ContentText(body.Messages[0].Content), toolNames(body.Tools))
 		m.mu.Lock()
 		refused := m.refuses != "" && strings.Contains(prompt, m.refuses)
 		m.mu.Unlock()
@@ -428,6 +454,14 @@ func (m *Model) answer(w http.ResponseWriter, r *http.Request) (answeredBy strin
 	send("message_delta", map[string]any{"delta": map[string]any{"stop_reason": "end_turn", "stop_sequence": nil}, "usage": map[string]int{"output_tokens": 2}})
 	send("message_stop", map[string]any{})
 	return answeredBy
+}
+
+func toolNames(tools []tool) []string {
+	names := make([]string, 0, len(tools))
+	for _, t := range tools {
+		names = append(names, t.Name)
+	}
+	return names
 }
 
 func writeBashToolUse(w http.ResponseWriter, model string, step bashStep, usage map[string]any) {

@@ -9,7 +9,7 @@ attn drives Claude Code through a Go port of the contract the TypeScript Agent S
 | Fetch, tap, orchestrator, record, compare, manifest, status | `scripts/sdk-parity` |
 | Reference driver | `scripts/sdk-parity/node/driver.mjs` |
 | Declaration reader | `scripts/sdk-parity/node/dts.mjs` |
-| Fake model and its request recorder | `internal/fakeclaudeapi` |
+| Fake model, its script and its request recorder | `internal/fakeclaudeapi` |
 
 ## The claim and what it leaves out
 
@@ -61,19 +61,21 @@ JSON compares by meaning: key order is ignored, array order kept. A causal threa
 
 | Rule | Channels |
 | --- | --- |
-| UUIDs, `msg_` and `toolu_` ids, `request_id` and `task_id` values become ordinals per kind, by first appearance | all |
-| `written_at`, `timestamp`, `total_cost_usd`, `costUSD`, `fast_mode_state`, `pid` and numbers under keys ending in `_ms` or `Ms` become `<volatile>`; ISO times become `<time>`; the messaging socket path becomes `<sock>` | stdout, yielded, calls |
+| UUIDs, `msg_` and `toolu_` ids, and the values of `request_id`, `task_id`, `backgroundTaskId`, `agent_id`, `agentId`, `run_id`, `runId` and the `x-claude-code-agent-id` header become ordinals per kind, by first appearance | all |
+| `written_at`, `timestamp`, `start_time`, `end_time`, `total_cost_usd`, `costUSD`, `fast_mode_state`, `pid` and numbers under keys ending in `_ms` or `Ms` become `<volatile>`; ISO times become `<time>`; the messaging socket path becomes `<sock>` | stdout, yielded, calls |
 | `__CF_USER_TEXT_ENCODING` leaves the env delta | env |
 | `x-claude-code-session-id`, `x-stainless-retry-count`, `x-stainless-runtime-version` and `content-length` headers leave | api |
 
-Stdin, argv, env and the `initialize` request stay exact. When a recording is written, `sdkparity.Portable` replaces the run root with `<root>` and its slug with `<root-slug>`, loopback ports with `<port>`, and the fake API key with `<secret>`.
+Stdin, argv, env and the `initialize` request stay exact. When a recording is written, `sdkparity.Portable` replaces the run root with `<root>` and its slug with `<root-slug>`, loopback ports with `<port>`, and the fake API key with `<secret>`. `sdkparity.MaskRunIDs` then replaces each task and agent id the CLI made up with `<run-id>` wherever a longer string repeats it, such as a tool result or an output file path; a string that is only the id stays for `Normalize` to number.
 
 ## The scrub
 
 No Anthropic prose lands in attn. `sdkparity.Scrub` runs before a recording reaches disk and replaces a string with `<scrubbed sha256:<12 hex> len:<n>>`:
 
-- In stdout lines and the four driver channels, the values of `description`, `menuDescription`, `argumentHint`, `whenToUse`, `prompt` and `instructions` in objects inside lists, and the `content` of a `tool_result` block.
+- In stdout lines and the four driver channels, the values of `description`, `menuDescription`, `argumentHint`, `whenToUse`, `prompt` and `instructions` in objects inside lists, the `content` of a `tool_result` block and each `text` inside it, and each `text` block of a user message longer than `ScrubThreshold`, which only the CLI writes.
 - In api summaries, every `description` in `tools` (each tool's and each one in its `input_schema`), every system block's `text` except the `x-anthropic-billing-header` attribution line, every `text`, `thinking` and string `content` in `messages`, whatever their length, and every other string longer than `sdkparity.ScrubThreshold`. `sdkparity.SummarizeRequest` keeps every key path, number, boolean, null and other shorter string, so `context_management`, `output_config` and `cache_control` keep their values. It splits the `anthropic-beta` header into its tokens, so a recording shows which beta changed.
+
+Before hashing, the scrub masks UUIDs, `msg_` and `toolu_` ids, 64-character hex digests and the number in a `<…_ms>` tag, so text that differs only in them hashes alike. The fake API keeps each request in memory and summarizes it after the run, once every `<run-id>` is known.
 
 `TestEveryRecordingIsScrubbed` fails on any string longer than `ScrubThreshold` that is not a scrub token and not the scenario's own text, and names the file and JSON path. Fix it by adding the key to the scrub list. It also fails on any committed line the current scrub would change, so a recording made before a scrub change is re-recorded.
 
@@ -93,7 +95,7 @@ A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family.
 | `queries[].steps` | the steps below, in order |
 | `callbacks.canUseTool` | `[{tool, answer, wait}]`, each answering one call, first match first |
 | `callbacks.hooks` | `{<HookEvent>: [{matcher, timeout, answer, wait}]}`, each a matcher group answering every call |
-| `model` | the fake model's script, read once the scripted model lands |
+| `model` | the fake model's rules, below |
 
 An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "<message>"}` to throw, and the string `$input` anywhere in it stands for the tool's input. With `wait`, the callback holds its answer until a `resolve` step names the label.
 
@@ -103,11 +105,30 @@ An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "
 | `{"await": "<event>"}` | waits for the next `result`, `message:<type>[/<subtype>]`, `callback:<name>`, `abort:<name>`, `end`, `error` or `call:<handle>`; the n-th await of an event waits for its n-th occurrence |
 | `{"call": "<method>", "args": […], "as": "<handle>"}` | calls a `Query` method; without `as` the step waits for its result |
 | `{"resolve": "<label>"}` | releases the oldest callback waiting on the label |
-| `{"release": "<hold>"}` | releases a fake model hold |
+| `{"release": "<hold>"}` | releases a model hold with `POST /control {"release": "<hold>"}` |
 | `{"pause": true}`, `{"resume": true}` | stop and restart reading the message stream; callbacks keep running |
 | `{"end": "input" \| "throw" \| "close" \| "abort" \| "return"}` | ends the input stream, makes it throw, calls `close()`, aborts the controller, or breaks the message loop |
 
 Every step waits only on what a caller can see. A stream prompt has one `end` step, and after it a query only awaits.
+
+### Model rules
+
+`model` is a list of rules, `{when: {prompt}, times, reply}`. The fake API answers each conversation request, the main thread's or a subagent's, with the first rule whose `when.prompt` is in the text since the last reply and that has uses left. `times` caps a rule's uses; without it, the rule answers every match. Matching never depends on request order, because the CLI sends side requests concurrently. Side requests (titles, suggestions, goal checks) and requests no rule matches get the fake API's default replies, such as `Noted.`. A subagent's first request carries the `prompt` of its `Agent` call, so a rule on that phrase answers the subagent.
+
+| `reply` key | Holds |
+| --- | --- |
+| `thinking` | a thinking block, first, signed with `fakeclaudeapi.ThinkingSignature` |
+| `text` | a text block, after the thinking |
+| `tool_use` | `[{name, input}]`: a `tool_use` block for each call, any tool, after the text |
+| `stop_reason` | `end_turn`, `max_tokens`, `stop_sequence`, `tool_use`, `pause_turn` or `refusal`; the default is `tool_use` when the reply calls a tool and `end_turn` otherwise |
+| `error` | `{status, headers, body}`: the HTTP error the fake API answers with, alone in its reply |
+| `hold` | `{name, after}`: the stream stops after the event `after` names until a `release` step names the hold. The events are `message_start`, `message_delta`, and `content_block_start`, `content_block_delta` and `content_block_stop` followed by `:<block index>` |
+
+Every reply gets a fresh message id and fresh `tool_use` ids. `fakeclaudeapi.ScenarioScript` checks the rules and that each `release` step names a declared hold.
+
+Release a hold only after an `await` on a message the held stream already sent. A hold is not neutral: the CLI can resend a request it waited on, so only the ten identical runs prove a held scenario stable. A hold also orders a background task against the main thread. For example, `background/bash-in-background` holds the main thread's reply until the step that awaits `task_notification`.
+
+On CLI 2.1.353 with an API key, the CLI retries a 401 ten times with backoff, about three minutes, unless the reply carries `x-should-retry: false`. It reads no rate-limit headers, so a 429 yields `api_retry` and never `rate_limit_event`. An `Agent` call starts its subagent in the background.
 
 ## The manifest
 
@@ -166,5 +187,6 @@ Run from the repository root:
 - `go run ./scripts/sdk-parity compare [--tier replay|chat-replay|live] <want> <got>` prints each difference between two recordings.
 - `go run ./scripts/sdk-parity manifest <version>` fetches that release if needed, writes `corpus/manifest.json` and prints the rows added, removed and changed since the committed one.
 - `go run ./scripts/sdk-parity status [--family f] [--rows]` prints each family's rows by status, its planned rows no recording exercises, and its scenarios and how many are in force; `--rows` lists each row. It exits non-zero on any gap `TestEveryManifestRowIsClassified` reports and on a row a recording exercises that the manifest lacks.
+- `go run ./scripts/fakeclaudeapi serve -script <rules.json>` serves the fake API with a scenario's `model` rules, for trying them by hand against a CLI.
 
 Each run gets its own root under the system temp folder (`/tmp/attn-sdk-parity/runs/` on Linux), never under `HOME`, because the CLI reads every `.claude` folder above its cwd. The root holds a scratch `HOME` with the CLI's config, `work/` as the cwd, and the logs. The node driver and the CLI get a fixed base environment: `PATH`, the scratch `HOME`, `USER=sdk-parity`, both config folders, the fake API's URL and key, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_AUTOUPDATER=1`, `CLAUDE_CODE_ENTRYPOINT=attn` (attn's identity, D5, so the env channel compares it exactly), and proxy variables that point at a proxy refusing every host. A run fails when `refused-hosts.log` is not empty, when it passes its tripwire (ten times the recorded duration, 15 minutes for a first recording), or when a process group it recorded at spawn outlives it.

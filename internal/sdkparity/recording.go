@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -191,6 +193,72 @@ const (
 
 func Portable(r Recording, root string, secrets ...string) Recording {
 	return mapStrings(r, PortableText(root, secrets...))
+}
+
+const RunIDPlaceholder = "<run-id>"
+
+var runIDKeys = []string{"task_id", "agent_id"}
+
+// RunIDs returns the ids the CLI made up for this run's tasks and agents, which its own prose and
+// file paths repeat.
+func RunIDs(r Recording) []string {
+	seen := map[string]bool{}
+	visit := func(raw json.RawMessage) {
+		v, err := decodeJSON(raw)
+		if err != nil {
+			return
+		}
+		walkKeyed(v, "", func(key, s string) {
+			if s != "" && slices.Contains(runIDKeys, key) {
+				seen[s] = true
+			}
+		})
+	}
+	for _, e := range r.Wire {
+		if e.Dir == DirOut && e.Line != nil {
+			visit(e.Line)
+		}
+	}
+	for _, line := range r.Yielded {
+		visit(line)
+	}
+	return slices.Sorted(maps.Keys(seen))
+}
+
+func walkKeyed(v any, key string, visit func(key, s string)) {
+	switch v := v.(type) {
+	case string:
+		visit(key, v)
+	case []any:
+		for _, e := range v {
+			walkKeyed(e, key, visit)
+		}
+	case map[string]any:
+		for k, e := range v {
+			walkKeyed(e, k, visit)
+		}
+	}
+}
+
+// MaskRunIDs replaces each of ids inside a longer string with RunIDPlaceholder, so prose and paths
+// that repeat an id compare and hash alike across runs. A string that is only an id stays, for
+// Normalize to number.
+func MaskRunIDs(r Recording, ids []string) Recording {
+	mask := MaskRunIDsText(ids)
+	return mapStrings(r, func(s string) string {
+		if slices.Contains(ids, s) {
+			return s
+		}
+		return mask(s)
+	})
+}
+
+func MaskRunIDsText(ids []string) func(string) string {
+	var pairs []string
+	for _, id := range ids {
+		pairs = append(pairs, id, RunIDPlaceholder)
+	}
+	return strings.NewReplacer(pairs...).Replace
 }
 
 func PortableText(root string, secrets ...string) func(string) string {

@@ -1,0 +1,37 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "answer with a bad key"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "answer with a bad key"
+      },
+      "reply": {
+        "error": {
+          "status": 401,
+          "body": {
+            "type": "error",
+            "error": {
+              "type": "authentication_error",
+              "message": "invalid x-api-key"
+            }
+          },
+          "headers": {
+            "x-should-retry": "false"
+          }
+        }
+      }
+    }
+  ]
+}

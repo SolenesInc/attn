@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/victorarias/attn/internal/fakeclaudeapi"
 	"github.com/victorarias/attn/internal/sdkparity"
 	"github.com/victorarias/attn/internal/sdkparity/corpus"
 )
@@ -30,7 +31,12 @@ func TestEveryScenarioIsValid(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := sdkparity.ParseScenario(path, data, m); err != nil {
+		sc, err := sdkparity.ParseScenario(path, data, m)
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		if _, err := fakeclaudeapi.ScenarioScript(sc); err != nil {
 			t.Error(err)
 		}
 	}

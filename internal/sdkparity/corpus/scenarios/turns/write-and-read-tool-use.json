@@ -1,0 +1,45 @@
+{
+  "files": {
+    "work/README.md": "A file the Read tool reads.\n"
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "permissionMode": "acceptEdits"
+      },
+      "steps": [
+        {
+          "send": "write the notes file and read the readme"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "write the notes file and read the readme"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "notes.txt",
+              "content": "scripted notes\n"
+            }
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "README.md"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

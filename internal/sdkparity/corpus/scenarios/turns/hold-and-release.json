@@ -1,0 +1,39 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": "think, then answer after the hold"
+        },
+        {
+          "await": "message:assistant"
+        },
+        {
+          "release": "after-thinking"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "think, then answer after the hold"
+      },
+      "reply": {
+        "thinking": "Thinking before the hold.",
+        "text": "Answered after the release.",
+        "hold": {
+          "name": "after-thinking",
+          "after": "content_block_stop:0"
+        }
+      }
+    }
+  ]
+}

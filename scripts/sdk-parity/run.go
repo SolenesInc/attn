@@ -49,6 +49,10 @@ type driverRun struct {
 
 func runReference(spec runSpec) (runResult, error) {
 	root := spec.root
+	rules, err := fakeclaudeapi.ScenarioScript(spec.scenario)
+	if err != nil {
+		return runResult{}, err
+	}
 	for _, dir := range []string{"home/.claude", "home/.anthropic", "work", "bin", "tap", "driver"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
 			return runResult{}, err
@@ -67,9 +71,9 @@ func runReference(spec runSpec) (runResult, error) {
 	if err := fakeclaudeapi.WriteClaudeConfigFor(spec.fetched.CLI, filepath.Join(root, "home", ".claude"), work); err != nil {
 		return runResult{}, err
 	}
-	portable := sdkparity.PortableText(root, fakeclaudeapi.APIKey)
 	model := fakeclaudeapi.New()
-	model.RecordRequests(func(body []byte) []byte { return []byte(portable(string(body))) })
+	model.Script(rules)
+	model.RecordRequests()
 	api := httptest.NewServer(model)
 	defer api.Close()
 	refusedLog := filepath.Join(root, "refused-hosts.log")
@@ -149,12 +153,17 @@ func runReference(spec runSpec) (runResult, error) {
 	if err != nil {
 		return runResult{}, err
 	}
-	rec, err := assemble(spec, base, model)
+	rec, err := assemble(spec, base)
 	if err != nil {
 		return runResult{}, err
 	}
+	portable := sdkparity.PortableText(root, fakeclaudeapi.APIKey)
+	ids := sdkparity.RunIDs(rec)
+	mask := sdkparity.MaskRunIDsText(ids)
+	rec.API = model.Requests(func(body []byte) []byte { return []byte(mask(portable(string(body)))) })
 	rec.Meta.DurationMS = float64(duration.Milliseconds())
-	return runResult{recording: sdkparity.Scrub(sdkparity.Portable(rec, root, fakeclaudeapi.APIKey)), duration: duration, refused: refused}, nil
+	rec = sdkparity.MaskRunIDs(sdkparity.Portable(rec, root, fakeclaudeapi.APIKey), ids)
+	return runResult{recording: sdkparity.Scrub(rec), duration: duration, refused: refused}, nil
 }
 
 type interrupted struct{ signal syscall.Signal }
@@ -222,7 +231,7 @@ func tapDirs(dir string) ([]string, error) {
 	return dirs, nil
 }
 
-func assemble(spec runSpec, base []string, model *fakeclaudeapi.Model) (sdkparity.Recording, error) {
+func assemble(spec runSpec, base []string) (sdkparity.Recording, error) {
 	scenarioData, err := os.ReadFile(spec.scenarioPath)
 	if err != nil {
 		return sdkparity.Recording{}, err
@@ -281,7 +290,6 @@ func assemble(spec runSpec, base []string, model *fakeclaudeapi.Model) (sdkparit
 			*into = append(*into, json.RawMessage(line))
 		}
 	}
-	rec.API = model.Requests()
 	return rec, nil
 }
 

@@ -1,0 +1,9 @@
+{
+  "scenario": "background/subagent-lane",
+  "scenario_sha256": "e3b022df04edfb384bdd65e51154409c10a34124d3c8e7a197506895bd043486",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 398,
+  "identical_runs": 10
+}

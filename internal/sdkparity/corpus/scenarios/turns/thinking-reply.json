@@ -1,0 +1,26 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "weigh the two options"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "weigh the two options"
+      },
+      "reply": {
+        "thinking": "The first option is cheaper.",
+        "text": "Take the first option."
+      }
+    }
+  ]
+}

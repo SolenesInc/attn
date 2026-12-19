@@ -1,0 +1,26 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "write the long answer"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "write the long answer"
+      },
+      "reply": {
+        "text": "The long answer begins",
+        "stop_reason": "max_tokens"
+      }
+    }
+  ]
+}
