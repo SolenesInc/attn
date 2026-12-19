@@ -13,7 +13,7 @@ import (
 	"sync"
 
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/internal/acpdef"
+	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -84,14 +84,14 @@ func (h *Harness) said(ctx context.Context, refresh bool) (probed, error) {
 	return p, nil
 }
 
-func (h *Harness) login(said probed) (acpdef.Terminal, map[string]string, bool) {
+func (h *Harness) login(said probed) (chatdef.Terminal, map[string]string, bool) {
 	if len(said.logins) > 0 {
-		return acpdef.Terminal{Args: slices.Concat(h.def.Args, said.logins[0].Args)}, said.logins[0].Env, true
+		return chatdef.Terminal{Args: slices.Concat(h.def.Args, said.logins[0].Args)}, said.logins[0].Env, true
 	}
 	if h.def.Login != nil {
 		return *h.def.Login, nil, true
 	}
-	return acpdef.Terminal{}, nil, false
+	return chatdef.Terminal{}, nil, false
 }
 
 const (
@@ -128,7 +128,7 @@ func (h *Harness) SignOut(_ context.Context) (*protocol.ChatSignIn, error) {
 	return &out, nil
 }
 
-func (h *Harness) inTerminal(kind string, command acpdef.Terminal, env map[string]string) (protocol.ChatSignIn, error) {
+func (h *Harness) inTerminal(kind string, command chatdef.Terminal, env map[string]string) (protocol.ChatSignIn, error) {
 	executable, err := h.terminalExecutable(command)
 	if err != nil {
 		return protocol.ChatSignIn{}, err
@@ -153,7 +153,7 @@ func (h *Harness) inTerminal(kind string, command acpdef.Terminal, env map[strin
 	return in, nil
 }
 
-func (h *Harness) terminalExecutable(command acpdef.Terminal) (string, error) {
+func (h *Harness) terminalExecutable(command chatdef.Terminal) (string, error) {
 	kind, exe := harness.Chat, h.def.Executable
 	if command.OfTerminal && h.terminal != nil {
 		kind, exe = harness.Terminal, h.terminal.Facts().Executable

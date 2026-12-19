@@ -10,7 +10,7 @@ import (
 	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/internal/acpdef"
+	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -33,7 +33,7 @@ func (h modelTestHost) Clock() harness.Clock { return h.clock }
 func newTestHarness(t *testing.T, id harness.ID, displayName string, log *chatlog.Log) *Harness {
 	t.Helper()
 	return &Harness{
-		def:   acpdef.Definition{Harness: harness.Harness{ID: id, DisplayName: displayName}},
+		def:   chatdef.Definition{Harness: harness.Harness{ID: id, DisplayName: displayName}},
 		host:  modelTestHost{clock: stepclock.New()},
 		deps:  Deps{Log: func() (*chatlog.Log, error) { return log, nil }},
 		chats: map[harness.SessionID]*chat{},

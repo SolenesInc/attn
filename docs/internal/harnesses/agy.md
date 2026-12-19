@@ -7,7 +7,7 @@ claims: [Harness behavior](../harnesses.md).
 
 Runs `agy acp` over stdio (differences from [Claude Code's chat](claude.md#chat);
 versions are agy's; attn-side config lives in
-`internal/harness/internal/acpdef/acpdef.go`). Live turn measured: yes.
+`internal/harness/internal/chatdef/chatdef.go`). Live turn measured: yes.
 
 - **Tools:** `initialize` states no `mcpCapabilities`, yet `session/new`
   takes an HTTP server: a turn on a test account called attn's `presence`

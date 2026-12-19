@@ -131,7 +131,7 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
 
 Runs `opencode acp` over stdio (differences from
 [Claude Code's chat](claude.md#chat); versions are OpenCode's; attn-side config
-lives in `internal/harness/internal/acpdef/acpdef.go`). Live turn measured: no
+lives in `internal/harness/internal/chatdef/chatdef.go`). Live turn measured: no
 (no test account sign-in).
 
 - **Tools, and instructions in the first prompt:** `initialize` states

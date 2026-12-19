@@ -11,7 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/internal/acpdef"
+	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/pausepoint"
 )
 
@@ -78,7 +78,7 @@ func modelName(m chatlog.Model) string {
 }
 
 func displayName(id harness.ID) string {
-	for _, def := range acpdef.Definitions {
+	for _, def := range chatdef.Definitions {
 		if def.ID() == id {
 			return def.Harness.DisplayName
 		}

@@ -14,7 +14,7 @@ import (
 
 	"github.com/victorarias/attn/internal/download"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/internal/acpdef"
+	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/protocol"
 )
@@ -106,7 +106,7 @@ func (h *Harness) downloadable() (version string, ok bool) {
 	return d.Version, ok
 }
 
-func (h *Harness) downloadOf() (*acpdef.Download, error) {
+func (h *Harness) downloadOf() (*chatdef.Download, error) {
 	download := h.def.Download
 	if path := os.Getenv(downloadsEnv); path != "" {
 		downloads, err := readDownloads(path)
@@ -121,12 +121,12 @@ func (h *Harness) downloadOf() (*acpdef.Download, error) {
 	return download, nil
 }
 
-func readDownloads(path string) (map[string]*acpdef.Download, error) {
+func readDownloads(path string) (map[string]*chatdef.Download, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	var downloads map[string]*acpdef.Download
+	var downloads map[string]*chatdef.Download
 	return downloads, json.Unmarshal(data, &downloads)
 }
 
@@ -194,7 +194,7 @@ func (h *Harness) download(ctx context.Context) error {
 	})
 }
 
-func (h *Harness) fetchArchive(ctx context.Context, d *acpdef.Download, scratch, into string) error {
+func (h *Harness) fetchArchive(ctx context.Context, d *chatdef.Download, scratch, into string) error {
 	archive, ok := d.Archives[platform()]
 	if !ok {
 		return fmt.Errorf("attn has no download of %s for %s", h.def.Harness.DisplayName, platform())

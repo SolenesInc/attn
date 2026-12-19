@@ -7,7 +7,7 @@ claims: [Harness behavior](../harnesses.md).
 
 Runs `pi-acp` over stdio (differences from [Claude Code's chat](claude.md#chat);
 versions are `pi-acp`'s; `pi-acp` runs `pi` over pi's own RPC; attn-side config
-lives in `internal/harness/internal/acpdef/acpdef.go`). Live turn measured: yes,
+lives in `internal/harness/internal/chatdef/chatdef.go`). Live turn measured: yes,
 two turns signed in to OpenAI with a ChatGPT account, on 2026-12-16
 `[0.0.36, pi 1.3.0]`.
 

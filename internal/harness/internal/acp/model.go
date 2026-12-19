@@ -21,7 +21,7 @@ import (
 	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/internal/acpdef"
+	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -269,7 +269,7 @@ func (h *Harness) probe(ctx context.Context) (probed, error) {
 	return p, err
 }
 
-func probeSession(stdin io.Writer, stdout io.Reader, dir string, awaitSignIn bool, source acpdef.EffortSource, logf func(string, ...any)) (probed, error) {
+func probeSession(stdin io.Writer, stdout io.Reader, dir string, awaitSignIn bool, source chatdef.EffortSource, logf func(string, ...any)) (probed, error) {
 	var p probed
 	lines := bufio.NewScanner(stdout)
 	lines.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
@@ -299,7 +299,7 @@ func probeSession(stdin io.Writer, stdout io.Reader, dir string, awaitSignIn boo
 		return acpconn.Message{}, cmp.Or(lines.Err(), io.ErrUnexpectedEOF)
 	}
 	capabilities := acpconn.ClientCapabilities{Auth: &acpconn.AuthCapabilities{Terminal: true}}
-	if source == acpdef.EffortsInAirMeta {
+	if source == chatdef.EffortsInAirMeta {
 		capabilities.Meta = &acpconn.Meta{JetBrains: &acpconn.JetBrains{AIR: &acpconn.AIR{Version: 1, Capabilities: []string{}}}}
 	}
 	init, err := call(1, acpconn.MethodInitialize, acpconn.InitializeParams{ProtocolVersion: acpconn.ProtocolVersion, ClientCapabilities: capabilities, ClientInfo: &acpconn.Implementation{Name: "attn", Version: "1"}})
@@ -337,11 +337,11 @@ func probeSession(stdin io.Writer, stdout io.Reader, dir string, awaitSignIn boo
 		}
 	}
 	switch source {
-	case acpdef.EffortsBySwitching:
+	case chatdef.EffortsBySwitching:
 		if p.efforts, err = switchedEfforts(call, session.SessionID, p.config); err != nil {
 			return probed{}, err
 		}
-	case acpdef.EffortsInAirMeta:
+	case chatdef.EffortsInAirMeta:
 		stated := statedEfforts(p.config, said.Meta.AIR() != nil)
 		current := p.config.current(acpconn.CategoryModel)
 		p.efforts = startingEfforts(p.config)

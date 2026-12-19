@@ -10,7 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/internal/acpdef"
+	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -23,7 +23,7 @@ type Deps struct {
 }
 
 type Harness struct {
-	def      acpdef.Definition
+	def      chatdef.Definition
 	host     harness.Host
 	deps     Deps
 	terminal harness.Adapter
@@ -35,7 +35,7 @@ type Harness struct {
 	installs installs
 }
 
-func New(def acpdef.Definition, terminal harness.Adapter, host harness.Host, deps Deps) harness.ChatAdapter {
+func New(def chatdef.Definition, terminal harness.Adapter, host harness.Host, deps Deps) harness.ChatAdapter {
 	return &Harness{def: def, terminal: terminal, host: host, deps: deps, chats: map[harness.SessionID]*chat{}}
 }
 

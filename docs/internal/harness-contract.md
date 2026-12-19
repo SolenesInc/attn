@@ -2,7 +2,7 @@
 
 Every harness sits behind `internal/harness/` and the pushed wire catalog
 (`harness_catalog` / `harness_logo`). Adapters live under
-`internal/harness/internal/{claude,codex,opencode,acp,acpdef,plugin}` (shared
+`internal/harness/internal/{claude,codex,opencode,acp,chatdef,plugin}` (shared
 marks live in `internal/harness/internal/marks`). Code holding a session
 resolves its adapter by harness and kind; sessionless code names the kind or
 walks every adapter.
@@ -46,8 +46,8 @@ Prefer a plugin (`driver.register`; see
 unless the harness must ship built-in. For a built-in harness:
 
 1. Implement the contract under `internal/harness/internal/<name>/` (or, for an
-   ACP chat harness, add its `acpdef.Definition` — including its `Efforts`
-   probe mode — in `internal/harness/internal/acpdef` and let
+   ACP chat harness, add its `chatdef.Definition` — including its `Efforts`
+   probe mode — in `internal/harness/internal/chatdef` and let
    `internal/harness/internal/acp` run it). Read
    `internal/harness/{harness,chat}.go` for `Harness`, `Adapter`,
    `ChatAdapter`, `Provider`, and `Options` flags (`ModelEfforts`,

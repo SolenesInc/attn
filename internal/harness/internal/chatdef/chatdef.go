@@ -1,4 +1,4 @@
-package acpdef
+package chatdef
 
 import (
 	"path/filepath"
@@ -11,6 +11,7 @@ import (
 )
 
 type Definition struct {
+	Protocol          Protocol
 	Harness           harness.Harness
 	Executable        harness.Executable
 	Args              []string
@@ -29,6 +30,10 @@ type Definition struct {
 	Download          *Download
 	UpdatesItself     bool
 }
+
+type Protocol string
+
+const ACP Protocol = "acp"
 
 type EffortSource uint8
 
@@ -57,6 +62,7 @@ type Terminal struct {
 }
 
 var ClaudeCode = Definition{
+	Protocol:        ACP,
 	Harness:         claude.Harness(),
 	Executable:      harness.Executable{Default: "claude-agent-acp", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE", Own: "claude-agent-acp"},
 	Download:        &claudeAgentACP,
@@ -74,6 +80,7 @@ func agentsSkills(_ func(string) string, homeDir string) ([]string, error) {
 }
 
 var Codex = Definition{
+	Protocol:   ACP,
 	Harness:    codex.Harness(),
 	Executable: harness.Executable{Default: "codex-acp", Env: "ATTN_CODEX_CHAT_EXECUTABLE", Own: "node_modules/.bin/codex-acp"},
 	Download:   &codexACP,
@@ -85,6 +92,7 @@ var Codex = Definition{
 }
 
 var Agy = Definition{
+	Protocol: ACP,
 	Harness: harness.Harness{
 		ID:          "agy",
 		DisplayName: "agy",
@@ -103,6 +111,7 @@ var Agy = Definition{
 }
 
 var OpenCode = Definition{
+	Protocol:          ACP,
 	Harness:           harness.Harness{ID: "opencode", DisplayName: "OpenCode", SkillDirs: agentsSkills},
 	Executable:        harness.Executable{Default: "opencode", Env: "ATTN_OPENCODE_CHAT_EXECUTABLE", Own: "opencode"},
 	Download:          &openCode,
@@ -115,6 +124,7 @@ var OpenCode = Definition{
 }
 
 var Pi = Definition{
+	Protocol:    ACP,
 	Harness:     harness.Harness{ID: "pi", DisplayName: "Pi", SkillDirs: agentsSkills},
 	Executable:  harness.Executable{Default: "pi-acp", Env: "ATTN_PI_CHAT_EXECUTABLE", Own: "node_modules/.bin/pi-acp"},
 	Download:    &piACP,
