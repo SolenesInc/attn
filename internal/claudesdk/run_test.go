@@ -3,6 +3,7 @@ package claudesdk_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -13,23 +14,29 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity/corpus"
 )
 
-// runs steps the core over each CLI process of a recording, on the recording's clock, and returns the run effects
-// of each process in order.
-func runs(t *testing.T, e corpus.Entry) [][]string {
+func allowAll(context.Context, json.RawMessage) (json.RawMessage, error) { return nil, nil }
+
+// runEffects steps the core over each CLI process of a recording, on the recording's clock, with a string prompt's
+// end of input where the SDK takes it, and returns each process's run and stdin-end effects in order.
+func runEffects(t *testing.T, e corpus.Entry) [][]string {
 	t.Helper()
 	var procs [][]string
 	for proc, spec := range e.Scenario.Queries {
 		var o claudesdk.Options
 		if len(e.Scenario.Callbacks.CanUseTool) > 0 {
-			o.CanUseTool = func(context.Context, json.RawMessage) (json.RawMessage, error) { return nil, nil }
+			o.CanUseTool = allowAll
 		}
 		l, err := claudesdk.Prepare(o, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		log := &effectLog{}
-		s := claudesdk.Begin(l, claudesdk.Beginning{StringPrompt: spec.Prompt == sdkparity.PromptString}, log)
+		stringPrompt := spec.Prompt == sdkparity.PromptString
+		s := claudesdk.Begin(l, claudesdk.Beginning{StringPrompt: stringPrompt}, log)
 		s = claudesdk.Step(s, claudesdk.Send{Message: claudesdk.StringPrompt("x")}, log)
+		if stringPrompt {
+			s = claudesdk.Step(s, claudesdk.EndInput{}, log)
+		}
 		for _, ev := range e.Recording.Wire {
 			at := int64(ev.T * float64(time.Millisecond))
 			switch {
@@ -42,24 +49,45 @@ func runs(t *testing.T, e corpus.Entry) [][]string {
 				s = claudesdk.Step(s, claudesdk.Exited{At: at, Signal: "SIGKILL"}, log)
 			}
 		}
-		procs = append(procs, slices.DeleteFunc(log.lines, func(l string) bool { return !strings.HasPrefix(l, "run-") }))
+		procs = append(procs, slices.DeleteFunc(log.lines, func(l string) bool {
+			return !strings.HasPrefix(l, "run-") && l != "close-input"
+		}))
 	}
 	return procs
 }
 
+// runEnds is where docs/internal/sdk-contract/frames.md says each run of these recordings ends, and so stdin under a
+// string prompt; a turn the CLI starts on its own opens as the CLI's.
+var runEnds = map[string][]string{
+	"frames/keep-alive":                      {"run-opened false", "run-ended idle"},
+	"frames/self-started-turn":               {"run-opened false", "run-ended idle", "run-opened true", "run-ended idle"},
+	"frames/probe-run-end-self-started-turn": {"run-opened false", "run-ended idle", "run-opened true", "run-ended idle"},
+	"frames/requires-action-after-result":    {"run-opened false", "run-ended idle"},
+	"frames/probe-run-end-without-running":   {"run-opened false", "run-ended result", "close-input"},
+	"frames/error-result-without-idle":       {"run-opened false", "run-ended result", "close-input"},
+	"frames/probe-run-end-error-result-exit": {"run-opened false", "run-ended exit"},
+	"frames/result-without-idle":             {"run-opened false", "run-ended ceiling", "close-input"},
+}
+
 // TestRunsOpenAndEndInTurnOverEveryRecording: in every recording each run the core opens ends once before the next
-// opens, and a CLI that exited leaves no run open, so a driver that turns runs into rows never folds two runs into one.
+// opens, and a CLI that exited leaves no run open, so a driver that turns runs into rows never folds two runs into
+// one; the runs of the recordings in runEnds end where the spec says.
 func TestRunsOpenAndEndInTurnOverEveryRecording(t *testing.T) {
+	unseen := maps.Clone(runEnds)
 	for _, e := range corpus.Load(t) {
 		if e.Recording == nil {
 			continue
 		}
-		for proc, effects := range runs(t, e) {
+		procs := runEffects(t, e)
+		for proc, effects := range procs {
 			exited := slices.ContainsFunc(e.Recording.Wire, func(ev sdkparity.WireEvent) bool {
 				return ev.Proc == proc && (ev.Dir == sdkparity.DirExit || ev.Dir == sdkparity.DirDeath)
 			})
 			open := false
 			for i, l := range effects {
+				if l == "close-input" {
+					continue
+				}
 				if opens := strings.HasPrefix(l, "run-opened"); opens == open {
 					t.Errorf("%s proc %d: effect %d is %q with a run open=%v: %q", e.Name, proc, i, l, open, effects)
 					break
@@ -70,33 +98,14 @@ func TestRunsOpenAndEndInTurnOverEveryRecording(t *testing.T) {
 				t.Errorf("%s proc %d: the CLI exited with a run open: %q", e.Name, proc, effects)
 			}
 		}
-	}
-}
-
-// TestRunsEndAsTheSpecSays: each run of a frames recording ends where docs/internal/sdk-contract/frames.md says, and
-// a turn the CLI starts on its own opens as the CLI's.
-func TestRunsEndAsTheSpecSays(t *testing.T) {
-	want := map[string][]string{
-		"frames/keep-alive":                      {"run-opened false", "run-ended idle"},
-		"frames/self-started-turn":               {"run-opened false", "run-ended idle", "run-opened true", "run-ended idle"},
-		"frames/probe-run-end-self-started-turn": {"run-opened false", "run-ended idle", "run-opened true", "run-ended idle"},
-		"frames/requires-action-after-result":    {"run-opened false", "run-ended idle"},
-		"frames/probe-run-end-without-running":   {"run-opened false", "run-ended result"},
-		"frames/error-result-without-idle":       {"run-opened false", "run-ended result"},
-		"frames/probe-run-end-error-result-exit": {"run-opened false", "run-ended exit"},
-		"frames/result-without-idle":             {"run-opened false", "run-ended ceiling"},
-	}
-	for _, e := range corpus.Load(t) {
-		w, ok := want[e.Name]
-		if !ok {
-			continue
-		}
-		delete(want, e.Name)
-		if got := runs(t, e)[0]; !slices.Equal(got, w) {
-			t.Errorf("%s: runs %q, want %q", e.Name, got, w)
+		if want, ok := runEnds[e.Name]; ok {
+			delete(unseen, e.Name)
+			if !slices.Equal(procs[0], want) {
+				t.Errorf("%s: %q, want %q", e.Name, procs[0], want)
+			}
 		}
 	}
-	for name := range want {
+	for name := range unseen {
 		t.Errorf("%s is not recorded", name)
 	}
 }
@@ -114,10 +123,7 @@ func TestTheCeilingEndsARunThatGetsNoIdle(t *testing.T) {
 		{"from the environment", []string{claudesdk.RunCeilingEnv + "=1000"}, time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			l, err := claudesdk.Prepare(claudesdk.Options{
-				Env:        tc.env,
-				CanUseTool: func(context.Context, json.RawMessage) (json.RawMessage, error) { return nil, nil },
-			}, nil)
+			l, err := claudesdk.Prepare(claudesdk.Options{Env: tc.env, CanUseTool: allowAll}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
