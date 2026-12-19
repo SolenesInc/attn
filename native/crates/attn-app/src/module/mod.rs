@@ -542,7 +542,7 @@ pub(crate) fn step(state: &mut State, action: &crate::Action, tx: &mut Tx) -> Op
     if !actions::queue_flow(state) {
         return None;
     }
-    let screen = sidebar_drawn(state)?;
+    let screen = sidebar_screen(&state.facts)?;
     let order = state.views.scripts.order(&sidebar_key(&screen))?;
     let reachable: Vec<&str> = (order.iter())
         .map(String::as_str)

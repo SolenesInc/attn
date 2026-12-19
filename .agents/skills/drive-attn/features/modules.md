@@ -16,7 +16,7 @@ no module, the app shows attn's own sidebar, and a `module` tile is refused.
 - `tile-place`: a `module` tile (params `{"module","screen"}`) shows a `tile` or `sidebar` screen on a desktop.
 - `kept-lists`: `kept.list(path, {order, row})` keeps a list in its order function's order, placed a 4 ms slice a turn whether shown or not; `ui.list` shows it, or only the `sections` it names; rows are built only while shown, and items are read-only. A row's `read.since(at)` and `read.clock(at)` (local time, as attn's own sidebar writes a wake time) draw it again when the minute turns.
 - `screen-commands`: `attn.run(command, args)` from a press or key runs `open`, `settle`, `snooze` (`until`: RFC 3339 or 30m, 1h, 2h, 4h, 8h, tomorrow, saturday, monday; none opens the snooze menu) or `unsnooze`, and answers `{outcome = "ok"|"refused"|"unknown", reason?}`.
-- `agent-steps`: with the attention queue flow on, next and previous agent follow the sidebar screen's first list while it shows; with it off they step desktops, as without modules.
+- `agent-steps`: with the attention queue flow on, next and previous agent follow the sidebar screen's first list while it fills the sidebar place, shown or hidden; with it off they step desktops, as without modules.
 
 ## How to get to it
 

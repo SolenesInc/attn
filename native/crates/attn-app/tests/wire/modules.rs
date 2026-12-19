@@ -188,6 +188,23 @@ fn next_agent_follows_a_module_s_own_order_where_it_differs_from_attn_s() {
 }
 
 #[test]
+fn next_agent_follows_the_module_s_order_while_the_sidebar_is_hidden() {
+    let mut world = started(vec![turn("a", 30), turn("b", 10), session("w1", "working")]);
+    world.daemon.emit(ModuleSourceEvent {
+        version: 1,
+        files: BTreeMap::from([("sessions.luau".to_owned(), W1_FIRST.to_owned())]),
+        ..the_sessions_module()
+    });
+    world.settle_until("the module's order puts w1 first", |world| {
+        rows(world).first().map(String::as_str) == Some("w1")
+    });
+    world.gesture(|app| app.key(chord(Action::SessionToggleSidebar)));
+    assert!(sidebar(&world).is_empty(), "the sidebar is hidden");
+    world.gesture(|app| app.key(chord(Action::SessionNext)));
+    assert_eq!(shown(&world), ["w1"]);
+}
+
+#[test]
 fn next_agent_steps_desktops_while_the_attention_queue_flow_is_off() {
     let mut world = started_with(one_desktop(vec![turn("a", 30), turn("b", 10)]));
     world.gesture(|app| app.key(chord(Action::SessionNext)));
