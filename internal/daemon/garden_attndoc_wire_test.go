@@ -820,3 +820,88 @@ func TestOldNewEditOfALegacySeedChangesOnlyThePassage(t *testing.T) {
 		t.Fatalf("a missing passage was not refused as passage_not_found: %v", err)
 	}
 }
+
+const legacySeedSource = "---\ntitle: x\n---\n\nIntro line EDITME here.\n\nJudge: the <br> to line-break conversion, see https://example.com/x and an email <noreply@example.com>.\n\nSee https://example.com/y\" quoted.\n\n**`code`** is bold.\n\n> quoted a\n> quoted b\n\n| a | b |\n|---|---|\n| 1 | |\n"
+
+const legacySeedAfterEdit = "---\n\ntitle: x\n---\n\nIntro line EDITED here.\n\nJudge: the <br> to line-break conversion, see https://example.com/x and an email <noreply@example.com>.\n\nSee https://example.com/y\" quoted.\n\n**`code`** is bold.\n\n> quoted a\n> quoted b\n\n| a | b |\n|---|---|\n| 1 | |\n"
+
+func plantLegacySeedWithDocs(t *testing.T, w *world) (*testworld.Peer, *client.Client, string, string) {
+	t.Helper()
+	app, cli := w.TrustedApp(), w.Client()
+	app.Send(protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "attn_docs_enabled", Value: "true"})
+	testworld.Await(app, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+		return m.Settings["attn_docs_enabled"] == "true"
+	})
+	planted, err := cli.SeedPlant("", "Legacy", legacySeedSource, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := attndoc.ParseStrict([]byte(fetchSeedDocJSON(t, app, planted.ID, "legacy-doc")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var introID string
+	for _, blk := range doc.Blocks {
+		if strings.Contains(attndoc.RunsPlainText(blk.C), "EDITME") {
+			introID = blk.ID
+		}
+	}
+	if introID == "" {
+		t.Fatalf("no block holds EDITME in %+v", doc.Blocks)
+	}
+	return app, cli, planted.ID, introID
+}
+
+func TestPatchOfALegacySeedChangesOnlyTheEditedBlock(t *testing.T) {
+	w := newWorld(t)
+	_, cli, seedID, introID := plantLegacySeedWithDocs(t, w)
+
+	ops := fmt.Sprintf(`[{"op":"splice","id":%q,"at":11,"del":6,"ins":"EDITED"}]`, introID)
+	var patched protocol.SeedEditResult
+	if err := cli.RunCommand("seed patch", "", map[string]any{"seed": seedID, "ops": ops}, &patched); err != nil {
+		t.Fatal(err)
+	}
+	shown, err := cli.SeedShow("", seedID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shown.Seed.Body != legacySeedAfterEdit {
+		t.Fatalf("seed patch rewrote untouched blocks:\ngot  %q\nwant %q", shown.Seed.Body, legacySeedAfterEdit)
+	}
+}
+
+func TestFirstEditorEditOfALegacySeedChangesOnlyTheEditedBlock(t *testing.T) {
+	w := newWorld(t)
+	app, cli, seedID, introID := plantLegacySeedWithDocs(t, w)
+
+	snap := testworld.Request(app, protocol.DocBlockOpenMessage{
+		Cmd:       protocol.CmdDocBlockOpen,
+		RequestID: protocol.Ptr("legacy-editor-open"),
+		Path:      "seed:" + seedID,
+		SeedID:    protocol.Ptr(seedID),
+	}, protocol.EventDocBlockSnapshot, func(m protocol.DocBlockSnapshotMessage) bool {
+		return protocol.Deref(m.RequestID) == "legacy-editor-open"
+	})
+	if !snap.Success {
+		t.Fatalf("open legacy seed in the editor: %+v", snap)
+	}
+	opsBytes, _ := json.Marshal([]attndoc.Op{{Op: attndoc.OpSplice, BlockID: introID, At: 11, Del: 6, Ins: "EDITED"}})
+	app.Send(protocol.DocBlockOpMessage{
+		Cmd:     protocol.CmdDocBlockOp,
+		Doc:     protocol.Deref(snap.Doc),
+		Client:  protocol.Deref(snap.Client),
+		OpID:    "legacy-editor-op",
+		BaseRev: protocol.Deref(snap.Rev),
+		OpsJson: string(opsBytes),
+	})
+	testworld.Await(app, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+		return m.OpID == "legacy-editor-op"
+	})
+	shown, err := cli.SeedShow("", seedID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shown.Seed.Body != legacySeedAfterEdit {
+		t.Fatalf("the editor's first edit rewrote untouched blocks:\ngot  %q\nwant %q", shown.Seed.Body, legacySeedAfterEdit)
+	}
+}

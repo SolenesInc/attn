@@ -1198,7 +1198,7 @@ func (d *Daemon) handleSeedDocumentGet(client *wsClient, msg *protocol.SeedDocum
 			}
 		}
 	} else if d.on(setting.AttnDocsEnabled) {
-		resolved := attndoc.ImportMarkdown(wireSeed.Body)
+		resolved := attndoc.ImportMarkdownKeepingSource(wireSeed.Body)
 		if canonical, mErr := attndoc.MarshalCanonical(resolved); mErr == nil {
 			wireSeed.BodyDocJson = protocol.Ptr(string(canonical))
 		}

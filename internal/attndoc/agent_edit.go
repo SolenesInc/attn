@@ -311,30 +311,13 @@ func planTopLevelSpanReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op,
 	}
 	var segs []segment
 	var buf strings.Builder
-	for i := 0; i < len(doc.Blocks); i++ {
-		startIdx := i
-		var rendered string
-		if doc.Blocks[i].T == BlockTodo {
-			var group []string
-			for i < len(doc.Blocks) && doc.Blocks[i].T == BlockTodo {
-				group = append(group, exportTodo(doc.Blocks[i], 0))
-				i++
-			}
-			i--
-			rendered = strings.Join(group, "\n")
-		} else {
-			rendered = exportBlock(doc.Blocks[i], 0)
-		}
-		if rendered == "" {
-			continue
-		}
+	for _, exported := range exportSegments(doc.Blocks) {
 		if buf.Len() > 0 {
 			buf.WriteString("\n\n")
 		}
 		segStart := buf.Len()
-		buf.WriteString(rendered)
-		segEnd := buf.Len()
-		segs = append(segs, segment{start: segStart, end: segEnd, first: startIdx, last: i})
+		buf.WriteString(exported.text)
+		segs = append(segs, segment{start: segStart, end: buf.Len(), first: exported.first, last: exported.last})
 	}
 	full := buf.String()
 	count := strings.Count(full, oldStr)
@@ -414,36 +397,12 @@ func planTopLevelSpanReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op,
 }
 
 func PlanWholeDocDiff(doc Doc, newMarkdown string, guard Guard) ([]Op, error) {
-	type segment struct {
-		rendered string
-		first    int
-		last     int
-	}
-	var segs []segment
-	for i := 0; i < len(doc.Blocks); i++ {
-		startIdx := i
-		var rendered string
-		if doc.Blocks[i].T == BlockTodo {
-			var group []string
-			for i < len(doc.Blocks) && doc.Blocks[i].T == BlockTodo {
-				group = append(group, exportTodo(doc.Blocks[i], 0))
-				i++
-			}
-			i--
-			rendered = strings.Join(group, "\n")
-		} else {
-			rendered = exportBlock(doc.Blocks[i], 0)
-		}
-		if rendered == "" {
-			continue
-		}
-		segs = append(segs, segment{rendered: rendered, first: startIdx, last: i})
-	}
+	segs := exportSegments(doc.Blocks)
 
 	newText := strings.TrimRight(strings.ReplaceAll(newMarkdown, "\r\n", "\n"), "\n")
 	oldParts := make([]string, len(segs))
 	for i, s := range segs {
-		oldParts[i] = s.rendered
+		oldParts[i] = s.text
 	}
 	if strings.Join(oldParts, "\n\n") == newText {
 		return nil, nil
@@ -452,7 +411,7 @@ func PlanWholeDocDiff(doc Doc, newMarkdown string, guard Guard) ([]Op, error) {
 	prefix := 0
 	rem := newText
 	for prefix < len(segs) {
-		r := segs[prefix].rendered
+		r := segs[prefix].text
 		if rem == r {
 			rem = ""
 			prefix++
@@ -468,7 +427,7 @@ func PlanWholeDocDiff(doc Doc, newMarkdown string, guard Guard) ([]Op, error) {
 
 	suffix := len(segs)
 	for suffix > prefix {
-		r := segs[suffix-1].rendered
+		r := segs[suffix-1].text
 		if rem == r {
 			rem = ""
 			suffix--
@@ -502,10 +461,10 @@ func PlanWholeDocDiff(doc Doc, newMarkdown string, guard Guard) ([]Op, error) {
 		}
 		for i := segStart; i < segEnd; i++ {
 			blk := doc.Blocks[segs[i].first]
-			if !blockContainsRich(blk) || segs[i].rendered == "" {
+			if !blockContainsRich(blk) || segs[i].text == "" {
 				continue
 			}
-			r := segs[i].rendered
+			r := segs[i].text
 			if strings.Count(text, r) != 1 {
 				continue
 			}

@@ -2,8 +2,6 @@ package attndoc
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -16,7 +14,6 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	extast "github.com/yuin/goldmark/extension/ast"
-	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
 
@@ -30,25 +27,13 @@ var (
 )
 
 func ImportMarkdown(md string) Doc {
-	sum := sha256.Sum256([]byte(md))
-	seedHash := hex.EncodeToString(sum[:8])
-	src := []byte(md)
-	root := gfmParser().Parser().Parse(text.NewReader(src))
-
-	imp := &mdImporter{
-		src:      src,
-		seedHash: seedHash,
-	}
-	blocks := imp.convertChildren(root, "")
-	return Doc{
-		V:      SchemaVersion,
-		Blocks: blocks,
-	}
+	return importMarkdown(md, false)
 }
 
 type mdImporter struct {
 	src      []byte
 	seedHash string
+	keeper   *sourceKeeper
 }
 
 func (m *mdImporter) nextID(path string) string {
@@ -64,6 +49,9 @@ func (m *mdImporter) convertChildren(parent ast.Node, prefix string) []Block {
 			path = prefix + "." + path
 		}
 		blocks := m.convertNode(n, path)
+		if m.keeper != nil && prefix == "" {
+			m.keeper.keep(n, blocks)
+		}
 		out = append(out, blocks...)
 		idx++
 	}
@@ -755,9 +743,13 @@ func nonEmptyPlainRun(s string) []Run {
 
 // ExportMarkdown renders clean, comment-free GitHub Flavored Markdown from Shape A1.
 func ExportMarkdown(doc Doc) string {
-	parts := exportBlocks(doc.Blocks, 0)
-	if len(parts) == 0 {
+	segs := exportSegments(doc.Blocks)
+	if len(segs) == 0 {
 		return ""
+	}
+	parts := make([]string, len(segs))
+	for i, seg := range segs {
+		parts[i] = seg.text
 	}
 	return strings.Join(parts, "\n\n") + "\n"
 }

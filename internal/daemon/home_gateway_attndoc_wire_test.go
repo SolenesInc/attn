@@ -242,7 +242,7 @@ func TestHomeGatewayStreamsOversizedAttnDocSeedsAndRestartsOnMismatch(t *testing
 		sb.WriteString("- [ ] Verify relay chunk boundary — 日本語 🚀 " + strings.Repeat("alpha ", 30) + "\n")
 	}
 	initialBody := sb.String()
-	expectedDoc, err := attndoc.MarshalCanonical(attndoc.ImportMarkdown(initialBody))
+	expectedDoc, err := attndoc.MarshalCanonical(attndoc.ImportMarkdownKeepingSource(initialBody))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +289,7 @@ func TestHomeGatewayStreamsOversizedAttnDocSeedsAndRestartsOnMismatch(t *testing
 		t.Fatal(err)
 	}
 	shortBody := "# Revised\n\n- [x] Done after restart."
-	shortDoc, err := attndoc.MarshalCanonical(attndoc.ImportMarkdown(shortBody))
+	shortDoc, err := attndoc.MarshalCanonical(attndoc.ImportMarkdownKeepingSource(shortBody))
 	if err != nil {
 		t.Fatal(err)
 	}

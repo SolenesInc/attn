@@ -741,7 +741,7 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 				}
 				return nil, gardenFailure("edit", err)
 			}
-			d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, seedBackingHash(currentSB), nil, attndoc.ImportMarkdown(next), d.sessionAuthor(c.Session), strings.TrimSpace(args.Note))
+			d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, seedBackingHash(currentSB), nil, attndoc.ImportMarkdownKeepingSource(next), d.sessionAuthor(c.Session), strings.TrimSpace(args.Note))
 			return result, nil
 		}
 		baseDoc := currentSB.ResolveDoc()
@@ -834,7 +834,7 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 		}
 		return nil, gardenFailure("edit", err)
 	}
-	d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, seedBackingHash(currentSB), nil, attndoc.ImportMarkdown(stamped.body), d.sessionAuthor(c.Session), strings.TrimSpace(args.Note))
+	d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, seedBackingHash(currentSB), nil, attndoc.ImportMarkdownKeepingSource(stamped.body), d.sessionAuthor(c.Session), strings.TrimSpace(args.Note))
 	return result, nil
 }
 
