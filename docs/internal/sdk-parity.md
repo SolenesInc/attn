@@ -36,7 +36,7 @@ The claim does not cover:
 | --- | --- | --- | --- |
 | Kernel replay | the contract core stepped over a recording; signals, the `stderr` callback, the spawn hook's calls and what a method call returns are the driver's, so both sides leave them out | argv, env, stdin, lifecycle, stderr, yielded, callbacks, calls, errors | CI, `land` |
 | Process replay | the player or the scripted CLI, in process and as executables the query driver starts through `os/exec` | as kernel replay, without the spawn hook's calls, whose input is the host's command line and environment, which only a live run shares with the reference; in process, on the bubble's clock, also a `timing` scenario's lifecycle delays, each within `sdkparity.TimingSlack` (100 ms) of the recording's | CI, `land` |
-| Chat replay | the player, behind attn's chat mapper | argv, env, stdin, lifecycle | CI, `land` |
+| Chat replay | the player under a real harness host, behind attn's chat on a real chat log, run whole and restarted after every line it writes | argv, env against the environment attn gives the chat, stdin with attn's catch-up text in place of the scenario's, lifecycle | CI, `land` |
 | Live | the real CLI through the tap, the fake API behind it, once with the reference and once with the port | every channel | `sdk-parity live`, each family flip, each bump |
 | Nightly matrix | as live, on the pinned, newest, floor and one rotating CLI | every channel | GitHub, nightly |
 | Accounts | the real CLI signed in to a subscription test account | argv, env, stdin, calls, the kinds of yielded messages each thread holds | the weekly bump and on demand (D19) |
