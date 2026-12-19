@@ -1,0 +1,1 @@
+Home move's table classification test failed at main because module_command_runs, added with module commands, was unclassified. It is a home table, like ask_command_runs: its rows are the per-profile run records that make a repeated run id answer instead of running again.
