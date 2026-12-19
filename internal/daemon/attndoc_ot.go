@@ -941,7 +941,13 @@ func (d *Daemon) runDocPatch(ctx context.Context, c command.Caller, a command.Do
 		return nil, command.Usage("doc patch requires an .attndoc file, got %s", backing.Display())
 	}
 	var patches []attndoc.PatchOp
-	if err := json.Unmarshal([]byte(a.Ops), &patches); err != nil {
+	opsDecoder := json.NewDecoder(strings.NewReader(a.Ops))
+	opsDecoder.DisallowUnknownFields()
+	err = opsDecoder.Decode(&patches)
+	if err == nil && opsDecoder.More() {
+		err = errors.New("unexpected data after the ops array")
+	}
+	if err != nil {
 		return nil, command.Refuse(command.CodeInvalidPatch, "invalid --ops JSON: %v", err)
 	}
 	res, err := d.mutateAttnDoc(ctx, profileID, backing, a.Stamp, a.DryRun, d.sessionAuthor(c.Session), "Doc patch", func(doc attndoc.Doc) ([]attndoc.Op, error) {

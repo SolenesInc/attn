@@ -69,7 +69,7 @@ commands:
     effect: act
     upfront: true
     doc: |
-      Applies a JSON array of targeted block operations directly to an `.attndoc` file, preserving untouched blocks byte-identically. Supported `op` values: `replace` (`id`, `block` or `markdown`), `insert` (`parent`, `index`, `block` or `markdown`), `insert_after` (`after_id` or `id`, `block` or `markdown`), `delete` (`id`), `move` (`id`, `parent`, `index`), `set_attr` (`id`, `key`, `value`), `splice` (`id`, `at`, `del`, `ins`), `format` (`id`, `start`, `end`, `mark`, `on`), `split` (`id`, `at`, `new_id`), and `join` (`target_id`, `source_id`). Refuses deleting rich blocks unless `allow_delete` is set, verifies `stamp` when passed, and previews without writing when `dry_run` is set.
+      Applies a JSON array of targeted block operations directly to an `.attndoc` file, preserving untouched blocks byte-identically. Supported `op` values: `replace` (`id`, `block` or `markdown`), `insert` (`parent`, `index`, `block` or `markdown`), `insert_after` (`after`, `block` or `markdown`), `delete` (`id`), `move` (`id`, `parent`, `index`), `set_attr` (`id`, `key`, `value`), `splice` (`id`, `at`, `del`, `ins`), `format` (`id`, `start`, `end`, `mark`, `mode` `add` or `remove`), `split` (`id`, `at`, `new_id`), and `join` (`target_id`, `source_id`). Refuses unknown keys and deleting rich blocks unless `allow_delete` is set, verifies `stamp` when passed, and previews without writing when `dry_run` is set.
     args:
       - {name: path, type: path, required: true, cli: pos, placeholder: "<file>", doc: "the .attndoc path"}
       - {name: ops, type: text, required: true, cli: "--ops", doc: "JSON array of patch operations"}

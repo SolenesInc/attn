@@ -490,3 +490,80 @@ func TestAttnDocCLIReadEditPatchPreservesBlocksAndGuardsDeletes(t *testing.T) {
 		t.Fatalf("doc edit --dry-run mutated .md file on disk:\ngot:  %q\nwant: %q", string(mdAfterDry), mdInitial)
 	}
 }
+
+func TestAttnDocCLIPatchRefusesUnknownKeysAndHonorsInsertAfterAndFormatMode(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.TrustedApp(), w.Client()
+	writer := protocol.SessionID(w.Spawn(app, fakeagent.Claude, w.Path("shop")))
+
+	seeded := attndoc.ImportMarkdown("first\n\nsecond\n\nthird")
+	seededRaw, err := attndoc.MarshalCanonical(seeded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	docPath := filepath.Join(fsNotebookRoot(t, w), "knowledge", "patch-keys.attndoc")
+	fsWriteFile(t, docPath, seededRaw)
+	firstID, secondID := seeded.Blocks[0].ID, seeded.Blocks[1].ID
+	markdownOnDisk := func() string {
+		t.Helper()
+		raw, err := os.ReadFile(docPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := attndoc.ParseStrict(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return attndoc.ExportMarkdown(doc)
+	}
+
+	var refused protocol.DocPatchResult
+	assertRefusalCode(t, cli.RunCommand("doc patch", writer, map[string]any{
+		"path": docPath,
+		"ops":  `[{"op":"insert_after","after_id":"` + secondID + `","markdown":"NEW"}]`,
+	}, &refused), command.CodeInvalidPatch)
+	if got := markdownOnDisk(); got != attndoc.ExportMarkdown(seeded) {
+		t.Fatalf("a refused patch changed the file:\n%s", got)
+	}
+
+	assertRefusalCode(t, cli.RunCommand("doc patch", writer, map[string]any{
+		"path": docPath,
+		"ops":  `[{"op":"insert_after","after":"` + secondID + `","markdown":"NEW"}] []`,
+	}, &refused), command.CodeInvalidPatch)
+	if got := markdownOnDisk(); got != attndoc.ExportMarkdown(seeded) {
+		t.Fatalf("a patch with trailing data changed the file:\n%s", got)
+	}
+
+	var inserted protocol.DocPatchResult
+	if err := cli.RunCommand("doc patch", writer, map[string]any{
+		"path": docPath,
+		"ops":  `[{"op":"insert_after","after":"` + secondID + `","markdown":"NEW"}]`,
+	}, &inserted); err != nil {
+		t.Fatalf("doc patch insert_after: %v", err)
+	}
+	if got := markdownOnDisk(); got != "first\n\nsecond\n\nNEW\n\nthird\n" {
+		t.Fatalf("insert_after placed the block wrongly:\n%s", got)
+	}
+
+	var bolded protocol.DocPatchResult
+	if err := cli.RunCommand("doc patch", writer, map[string]any{
+		"path": docPath,
+		"ops":  `[{"op":"format","id":"` + firstID + `","start":0,"end":3,"mark":["b"]}]`,
+	}, &bolded); err != nil {
+		t.Fatalf("doc patch format add: %v", err)
+	}
+	if got := markdownOnDisk(); !strings.HasPrefix(got, "**fir**st") {
+		t.Fatalf("format add did not bold the span:\n%s", got)
+	}
+
+	var unbolded protocol.DocPatchResult
+	if err := cli.RunCommand("doc patch", writer, map[string]any{
+		"path": docPath,
+		"ops":  `[{"op":"format","id":"` + firstID + `","start":0,"end":3,"mark":["b"],"mode":"remove"}]`,
+	}, &unbolded); err != nil {
+		t.Fatalf("doc patch format remove: %v", err)
+	}
+	if got := markdownOnDisk(); strings.Contains(got, "**") {
+		t.Fatalf("format mode remove left the mark:\n%s", got)
+	}
+}
