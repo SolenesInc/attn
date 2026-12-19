@@ -1,0 +1,1 @@
+The Seed editor (Seed tile, Garden drawer, Asks panel) no longer loses typing that the daemon had not acknowledged when an agent or the CLI edits the same Seed, the connection drops, or the app restarts, and edits after a restart now reach the Seed. It reuses the notebook editor's replay logic.
