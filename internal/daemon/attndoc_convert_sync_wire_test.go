@@ -171,6 +171,60 @@ func TestAttnDocConvertBackKeepsTheLayoutOrLeavesTheEditedNoteAlone(t *testing.T
 	}
 }
 
+func TestAttnDocConvertBackKeepsNestedAndFoldedContainersOrRefuses(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	root := fsNotebookRoot(t, w)
+	appendLine := func(md string) string { return md + "\nAppended later.\n" }
+
+	nested := map[string]string{
+		"toggle-in-column": `{"v":1,"blocks":[{"id":"cols","t":"columns","kids":[
+{"id":"c1","t":"col","kids":[{"id":"tog","t":"toggle","c":["Nested"],"kids":[{"id":"in","t":"p","c":["Inside"]}]}]},
+{"id":"c2","t":"col","kids":[{"id":"right","t":"p","c":["Right side"]}]}]}]}`,
+		"toggle-in-toggle": `{"v":1,"blocks":[{"id":"outer","t":"toggle","c":["Outer"],"kids":[{"id":"tog","t":"toggle","c":["Nested"],"kids":[{"id":"in","t":"p","c":["Inside"]}]}]}]}`,
+	}
+	for name, doc := range nested {
+		res, exported, edited := convertDocToEditedMarkdown(t, app, root, name, doc, appendLine)
+		assertConvertRefusedUntouched(t, root, name, edited, res, "inside another block")
+
+		fsWriteFile(t, filepath.Join(root, "notes", name+".md"), []byte(exported))
+		if res := requestDocConvert(app, name+"-undone", "notes/"+name+".md", "", protocol.DocConvertTargetAttndoc); !res.Success {
+			t.Fatalf("convert %s back after undoing the edit: %s", name, protocol.Deref(res.Error))
+		}
+		want, err := attndoc.ParseStrict([]byte(doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := attndoc.MarshalCanonical(convertedDoc(t, root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if canonical, err := attndoc.MarshalCanonical(want); err != nil || !bytes.Equal(got, canonical) {
+			t.Fatalf("convert %s back changed the doc: err=%v\n%s", name, err, got)
+		}
+	}
+
+	inCallout := `{"v":1,"blocks":[{"id":"call","t":"callout","attrs":{"tone":"note"},"kids":[{"id":"tog","t":"toggle","c":["Nested"],"kids":[{"id":"in","t":"p","c":["Inside"]}]}]}]}`
+	kept, _, _ := convertDocToEditedMarkdown(t, app, root, "callout-untouched", inCallout, appendLine)
+	if !kept.Success {
+		t.Fatalf("convert back with the callout untouched: %s", protocol.Deref(kept.Error))
+	}
+	if doc := convertedDoc(t, root, "callout-untouched"); len(doc.Blocks[0].Kids) != 1 || doc.Blocks[0].Kids[0].T != attndoc.BlockToggle {
+		t.Fatalf("untouched callout lost its toggle: %+v", doc.Blocks[0])
+	}
+	res, _, edited := convertDocToEditedMarkdown(t, app, root, "callout-edited", inCallout, func(md string) string { return strings.Replace(md, "Inside", "Changed inside", 1) })
+	assertConvertRefusedUntouched(t, root, "callout-edited", edited, res, "inside another block")
+
+	folded := `{"v":1,"blocks":[{"id":"tog","t":"toggle","attrs":{"collapsed":true},"c":["Folded"],"kids":[{"id":"in","t":"p","c":["Hidden"]}]}]}`
+	res, _, _ = convertDocToEditedMarkdown(t, app, root, "folded", folded, appendLine)
+	if !res.Success {
+		t.Fatalf("convert an edited folded toggle back: %s", protocol.Deref(res.Error))
+	}
+	if doc := convertedDoc(t, root, "folded"); doc.Blocks[0].T != attndoc.BlockToggle || string(doc.Blocks[0].Attrs["collapsed"]) != "true" {
+		t.Fatalf("folded toggle came back open: %+v", doc.Blocks[0])
+	}
+}
+
 func TestAttnDocConvertKeepsTheNoteByteForByteOrLeavesItAlone(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()

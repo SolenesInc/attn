@@ -285,6 +285,9 @@ func (d *Daemon) exactAttnDoc(profileID string, src localDocBacking, md string) 
 	if found {
 		if parsed := attndoc.ParseTolerant(entry.DocJSON); !parsed.RawFallback {
 			restored := attndoc.RestoreFromSnapshot(md, parsed.Doc, entry.ExportedMD)
+			if attndoc.LosesNestedContainer(parsed.Doc, restored) {
+				return nil, false, fmt.Errorf("cannot convert %s: its attn doc had a toggle or columns inside another block, which this edit would flatten. Undo the edit, or rename the file to convert it as a plain note", src.Display())
+			}
 			docJSON, exported, err := marshalAndExport(restored)
 			if err != nil || exported == md {
 				return docJSON, err == nil, err

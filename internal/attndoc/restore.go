@@ -13,7 +13,7 @@ type restoreLeaf struct {
 	exported    string
 	plain       string
 	toggleID    string
-	toggleOpen  json.RawMessage
+	toggleAttr  map[string]json.RawMessage
 	toggleHead  bool
 	columnsID   string
 	columnsAttr map[string]json.RawMessage
@@ -102,6 +102,40 @@ func dropStaleSources(blocks []Block, md string) {
 		}
 		dropStaleSources(blocks[i].Kids, md)
 	}
+}
+
+func LosesNestedContainer(snapshot, restored Doc) bool {
+	kept := map[string]bool{}
+	var collect func([]Block)
+	collect = func(blocks []Block) {
+		for _, block := range blocks {
+			kept[block.ID] = true
+			collect(block.Kids)
+		}
+	}
+	collect(restored.Blocks)
+
+	var lost func(blocks []Block, inside bool) bool
+	lost = func(blocks []Block, inside bool) bool {
+		for _, b := range blocks {
+			if inside && (b.T == BlockToggle || b.T == BlockColumns) && !kept[b.ID] {
+				return true
+			}
+			if b.T == BlockColumns {
+				for _, col := range b.Kids {
+					if lost(col.Kids, true) {
+						return true
+					}
+				}
+				continue
+			}
+			if lost(b.Kids, true) {
+				return true
+			}
+		}
+		return false
+	}
+	return lost(snapshot.Blocks, false)
 }
 
 func HoldsMoreThanMarkdown(doc Doc, md string) bool {
@@ -241,10 +275,7 @@ func restoreColumns(items []restoredItem) Block {
 
 func restoreToggle(items []restoredItem) Block {
 	head := items[0].leaf
-	toggle := Block{ID: head.toggleID, T: BlockToggle}
-	if len(head.toggleOpen) > 0 {
-		toggle.Attrs = map[string]json.RawMessage{"open": cloneRaw(head.toggleOpen)}
-	}
+	toggle := Block{ID: head.toggleID, T: BlockToggle, Attrs: cloneRawMap(head.toggleAttr)}
 	if head.toggleHead {
 		toggle.C = stripOuterBold(items[0].block.C)
 		items = items[1:]
@@ -282,7 +313,6 @@ func projectSnapshotLeaves(blocks []Block) []restoreLeaf {
 				}
 			}
 		case BlockToggle:
-			openRaw := blk.Attrs["open"]
 			if summary := exportSingleLineRuns(blk.C); summary != "" {
 				headBlock := Block{
 					ID: blk.ID + "_summary",
@@ -294,7 +324,7 @@ func projectSnapshotLeaves(blocks []Block) []restoreLeaf {
 					exported:   "**" + summary + "**",
 					plain:      strings.TrimSpace(RunsPlainText(blk.C)),
 					toggleID:   blk.ID,
-					toggleOpen: openRaw,
+					toggleAttr: blk.Attrs,
 					toggleHead: true,
 				})
 			}
@@ -304,7 +334,7 @@ func projectSnapshotLeaves(blocks []Block) []restoreLeaf {
 					exported:   strings.TrimSpace(exportBlock(kid, 0)),
 					plain:      strings.TrimSpace(blockPlainText(kid)),
 					toggleID:   blk.ID,
-					toggleOpen: openRaw,
+					toggleAttr: blk.Attrs,
 				})
 			}
 		default:
