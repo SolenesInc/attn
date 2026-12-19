@@ -272,9 +272,40 @@ func (r *replay) worldText(got sdkparity.Recording) sdkparity.Recording {
 	return got
 }
 
+// runs is how each recording's runs read in the chat: its prompts, its interrupts and resets, and how each run ended.
+var runs = map[string][]string{
+	"attn-chat/background-command":    {"user start the build in the background", "end answered completed", "end answered completed"},
+	"attn-chat/catch-up":              {"user Continue.", "end answered completed"},
+	"attn-chat/compaction":            {"user say hello", "end answered completed", "user /compact", "end answered"},
+	"attn-chat/edit":                  {"user finish the notes", "end answered completed"},
+	"attn-chat/failed-tool":           {"user list the missing folder", "end answered completed"},
+	"attn-chat/interrupt-during-tool": {"user run the slow check", "notice interrupted", "end interrupted aborted_tools"},
+	"attn-chat/lost-session":          {"user continue where we left off", "end failed unsent", "notice reset"},
+	"attn-chat/rate-limit":            {"user answer despite the rate limit", "end answered completed"},
+	"attn-chat/refusal-retry":         {"user write the risky summary", "end answered completed"},
+	"attn-chat/resume":                {"user remember the word kestrel", "end answered completed", "user which word did I give you", "end answered completed"},
+	"attn-chat/signed-out":            {"user answer while signed out", "end failed api_error signed_out"},
+	"attn-chat/subagent":              {"user ask a subagent about the readme", "end answered completed"},
+	"attn-chat/text":                  {"user say hello", "end answered completed"},
+	"attn-chat/thinking":              {"user think, then greet", "end answered completed"},
+	"attn-chat/tool-call":             {"user touch the marker file", "end answered completed"},
+	"attn-chat/two-runs-one-batch":    {"user start the build in the background", "end answered completed"},
+}
+
+func (r *replay) runs() []string {
+	var claudes []chatlog.Entry
+	for _, e := range r.w.entries() {
+		if n, ok := e.Data.(chatlog.Notice); ok && n.Event == chatlog.NoticeModel || strings.HasPrefix(e.ID, "other/") {
+			continue
+		}
+		claudes = append(claudes, e)
+	}
+	return kinds(claudes)
+}
+
 // TestEveryAttnChatRecordingRunsThroughTheMapper is the chat replay: each attn-chat recording played by the stand-in
 // claude under a real harness host, driven by attn's chat on a real chat log, writes the stdin the reference wrote,
-// with the argv, env and lifecycle it had.
+// with the argv, env and lifecycle it had, and reads in the chat as the runs it held.
 func TestEveryAttnChatRecordingRunsThroughTheMapper(t *testing.T) {
 	for _, e := range attnChatRecordings(t) {
 		t.Run(e.Name, func(t *testing.T) {
@@ -282,6 +313,16 @@ func TestEveryAttnChatRecordingRunsThroughTheMapper(t *testing.T) {
 			r.run()
 			got := r.worldText(r.w.played(e.Recording.Meta))
 			sdkparity.Compare(t, *e.Recording, got, sdkparity.ChatReplay)
+			want, ok := runs[e.Name]
+			if !ok {
+				t.Fatalf("%s has no runs to read in the chat: add them to runs", e.Name)
+			}
+			if got := r.runs(); !slices.Equal(got, want) {
+				t.Errorf("the chat reads\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+			if forgot := r.w.head().AgentSession == ""; forgot != (e.Name == "attn-chat/lost-session") {
+				t.Errorf("the chat's agent session is %q after the run", r.w.head().AgentSession)
+			}
 		})
 	}
 }

@@ -99,7 +99,7 @@ func kinds(entries []chatlog.Entry) []string {
 		case chatlog.User:
 			out = append(out, "user "+d.Text)
 		case chatlog.End:
-			out = append(out, "end "+string(d.Outcome)+" "+d.StopReason)
+			out = append(out, strings.TrimSpace("end "+string(d.Outcome)+" "+d.StopReason+" "+d.Reason))
 		case chatlog.Notice:
 			out = append(out, "notice "+string(d.Event))
 		default:
@@ -216,6 +216,15 @@ func TestAStateThisBuildCannotReadEndsTheAgentAndTheNextPromptResumes(t *testing
 	if !slices.Contains(spawns[1].Argv, "--resume="+scriptedSession) {
 		t.Fatalf("the next agent started as %q, want it to resume the conversation", spawns[1].Argv)
 	}
+}
+
+func TestAnAgentThatDiesMidTurnEndsTheRunCutShort(t *testing.T) {
+	w := scripted(t, expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"),
+		state("running"), assistant("half an answer"), step{"exit": 1})
+	w.deliver("first", "say hello", harness.VoiceUser)
+	w.release(3)
+	w.until("the agent exits", "", func(j journalRead) bool { return j.exited })
+	requireKinds(t, w, "user say hello", "end cut_short")
 }
 
 func TestAnInterruptBeforeTheInitializeAnswerSendsNoInterrupt(t *testing.T) {
