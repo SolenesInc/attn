@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/malformed-lines",
+  "scenario_sha256": "80475356ca8b13e5e903ed5c2f12cadfd767c5303c4507479ca92853e090ba28",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 280,
+  "identical_runs": 10
+}

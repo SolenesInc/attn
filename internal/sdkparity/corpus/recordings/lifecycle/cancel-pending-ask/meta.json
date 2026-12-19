@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/cancel-pending-ask",
+  "scenario_sha256": "b978c4dc7a587069640e9382e029b6578a92f982f58ffe97c8b464f6c6a5ab1d",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 602,
+  "identical_runs": 10
+}

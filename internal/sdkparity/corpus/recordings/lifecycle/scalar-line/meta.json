@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/scalar-line",
+  "scenario_sha256": "1143d65aa5f0be80532fb5c880a4166b9fbb7f24a42a7066f02f102257e23b2a",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 403,
+  "identical_runs": 10
+}

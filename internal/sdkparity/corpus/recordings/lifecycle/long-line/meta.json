@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/long-line",
+  "scenario_sha256": "f7146ea013870c64eb404dfdb6f1bffdac6293038ca261a8113a5f55bb126e1b",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 185,
+  "identical_runs": 10
+}

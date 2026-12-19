@@ -1,0 +1,29 @@
+{
+  "tags": [
+    "timing"
+  ],
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "end": "close"
+        },
+        {
+          "await": "end"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "ignore_eof": true
+    },
+    {
+      "ignore_sigterm": true
+    }
+  ]
+}

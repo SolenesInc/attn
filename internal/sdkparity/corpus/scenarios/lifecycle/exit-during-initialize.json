@@ -1,0 +1,29 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "await": "error"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "stderr": "fatal: cannot start"
+    },
+    {
+      "exit": 3
+    }
+  ]
+}

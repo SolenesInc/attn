@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/duplicate-keys",
+  "scenario_sha256": "0f707932794293bc9a19a17c8b20b8ff301fcb6624656cc81941356a8f903634",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 383,
+  "identical_runs": 10
+}

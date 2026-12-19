@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/abort-before-stream-query",
+  "scenario_sha256": "cab7414de3e256595b2b34d9f09a1f058f3dd7be161b57a9f8f68067aba00229",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 192,
+  "identical_runs": 10
+}

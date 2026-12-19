@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/mcp-servers-unconfirmed",
+  "scenario_sha256": "38074b5aeaaef9d21f8369e96b83470d145c6cca1f39331b305437286e3d647e",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 369,
+  "identical_runs": 10
+}

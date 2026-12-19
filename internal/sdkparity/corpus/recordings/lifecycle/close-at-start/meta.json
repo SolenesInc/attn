@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/close-at-start",
+  "scenario_sha256": "91240a1cf6bf8d566b3b0d84b5d64dadc59e3737f136033a81efe0a3457a9c8e",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 7612,
+  "identical_runs": 10
+}

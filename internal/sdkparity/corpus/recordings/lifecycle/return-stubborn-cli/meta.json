@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/return-stubborn-cli",
+  "scenario_sha256": "dc61a4ea7ce7f2cc1917539999903f9a8c2e0c9a4d29f625ab298f5ad1bfcf98",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 7542,
+  "identical_runs": 10
+}

@@ -1,0 +1,25 @@
+{
+  "tags": [
+    "timing"
+  ],
+  "queries": [
+    {
+      "entry": "startup",
+      "startupTimeout": 1000,
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    }
+  ]
+}

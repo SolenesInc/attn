@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/claude-code-version-unchecked",
+  "scenario_sha256": "7a0212a074c5cd329ce33692091ebae80e2059a17c9ca1f3a41d5a62667a90e4",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 192,
+  "identical_runs": 10
+}

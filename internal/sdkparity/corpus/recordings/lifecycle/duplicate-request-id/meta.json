@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/duplicate-request-id",
+  "scenario_sha256": "d173e31082f266a46d2e858f22885ac0ff72d9fd02f1923d4c4a984bdda0c96a",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 441,
+  "identical_runs": 10
+}

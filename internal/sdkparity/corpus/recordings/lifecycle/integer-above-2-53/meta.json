@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/integer-above-2-53",
+  "scenario_sha256": "ed0290ff1e59b28d3ffcf5efc5b31c33b8f202a44cd97c8cbab61da9827465b4",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 390,
+  "identical_runs": 10
+}

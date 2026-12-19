@@ -1,0 +1,4 @@
+{"seq":1,"t":1.145,"dir":"in","line":{"request_id":"5tij4ojyb0s","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":1.436,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"say hello"}]},"parent_tool_use_id":null}}
+{"seq":3,"t":1.539,"dir":"stderr","raw":"fatal: cannot start"}
+{"seq":4,"t":1.624,"dir":"exit","code":3}
