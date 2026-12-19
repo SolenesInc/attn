@@ -236,14 +236,14 @@ func stableAcrossRuns() []sdkparity.Deviation {
 
 func compareCommand(args []string) error {
 	flags := flag.NewFlagSet("compare", flag.ContinueOnError)
-	tierName := flags.String("tier", "live", "replay, chat-replay or live: which channels to compare")
+	tierName := flags.String("tier", "live", "replay, chat-replay, live or accounts: which channels to compare")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() != 2 {
-		return errors.New("usage: sdk-parity compare [--tier replay|chat-replay|live] <want-recording> <got-recording>")
+		return errors.New("usage: sdk-parity compare [--tier replay|chat-replay|live|accounts] <want-recording> <got-recording>")
 	}
-	tier, ok := map[string]sdkparity.Tier{"replay": sdkparity.Replay, "chat-replay": sdkparity.ChatReplay, "live": sdkparity.Live}[*tierName]
+	tier, ok := map[string]sdkparity.Tier{"replay": sdkparity.Replay, "chat-replay": sdkparity.ChatReplay, "live": sdkparity.Live, "accounts": sdkparity.Accounts}[*tierName]
 	if !ok {
 		return fmt.Errorf("unknown tier %q", *tierName)
 	}

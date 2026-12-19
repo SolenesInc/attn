@@ -14,8 +14,10 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-// accountsTokenTripwire caps one run's input, output and cache-write tokens. Provisional until the first run's receipt.
-const accountsTokenTripwire = 200_000
+// accountsTokenTripwire caps one run's input, output and cache-write tokens. The first accounts run (CLI 2.1.353,
+// 2026-12-19) spent 145,242 tokens over 17 runs, the largest 18,243 (turns/web-search); one turn writing a cold cache
+// takes about 15,500 (turns/one-word-reply probe).
+const accountsTokenTripwire = 100_000
 
 // accountsCommand runs every scenario tagged live, or those named, with the reference and with the port on the
 // pinned CLI signed in to the subscription test account (D19), and compares argv, env, stdin and the kinds of the

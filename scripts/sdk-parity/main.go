@@ -10,7 +10,7 @@ const usage = `usage: sdk-parity <command>
 
   fetch [sdk-version]                      download an SDK release, its CLI, the pinned TypeScript compiler and the changelog clone into the cache
   record [family/name ...]                 record scenarios with the reference on the pinned CLI; every scenario when none is named
-  compare [--tier replay|live] want got    compare two recordings and print each difference
+  compare [--tier replay|chat-replay|live|accounts] want got  compare two recordings and print each difference
   manifest <sdk-version>                   build corpus/manifest.json from the SDK's declarations, package metadata, CHANGELOG and the recordings
   status [--family f] [--rows]             count manifest rows by status, unexercised planned rows and scenarios in force, per family
   replay-ts [family/name ...]              replay the reference against each committed recording through the player; every recording when none is named

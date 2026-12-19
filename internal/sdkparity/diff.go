@@ -291,11 +291,18 @@ func diffSequence(c Channel, thread string, want, got []Item) []Difference {
 	return nil
 }
 
+// accountsUnstableKinds are kinds whose count differs between two reference runs on the test account: the first
+// accounts run's turns/web-search yielded 2 system/thinking_tokens, its paired reference run none (CLI 2.1.353,
+// 2026-12-19).
+var accountsUnstableKinds = []string{"system/thinking_tokens"}
+
 // kinds keeps each message's kind, since a real model's words differ from run to run.
 func kinds(items []Item) []Item {
-	out := make([]Item, len(items))
-	for i, item := range items {
-		out[i] = Item{Thread: item.Thread, Value: mustJSON(FrameKind(item.Value))}
+	var out []Item
+	for _, item := range items {
+		if kind := FrameKind(item.Value); !slices.Contains(accountsUnstableKinds, kind) {
+			out = append(out, Item{Thread: item.Thread, Value: mustJSON(kind)})
+		}
 	}
 	return out
 }
