@@ -1,0 +1,73 @@
+package query_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/sdkparity"
+	"github.com/victorarias/attn/internal/sdkparity/corpus"
+	"github.com/victorarias/attn/internal/sdkparity/portdriver"
+)
+
+// TestMain runs this test binary as the stand-in claude when the out-of-process replay starts it under that name.
+func TestMain(m *testing.M) {
+	switch filepath.Base(os.Args[0]) {
+	case "claude", fakeagent.ClaudeExitObserverName:
+		fakeagent.Main()
+	}
+	os.Exit(m.Run())
+}
+
+// TestInForceScenariosReplayOutOfProcess is the process replay with real processes: the query driver starts the
+// stand-in executable through os/exec, ends stdin and sends signals on its real timers, and every replay channel, the
+// lifecycle's signals and deaths among them, must match the reference's recording.
+func TestInForceScenariosReplayOutOfProcess(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	corpusDir, err := filepath.Abs("../../sdkparity/corpus")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range corpus.InForce(t) {
+		t.Run(e.Name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			bin, tap, work := filepath.Join(root, "bin"), filepath.Join(root, "tap"), filepath.Join(root, "work")
+			for _, dir := range []string{bin, tap, work} {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			claude := filepath.Join(bin, "claude")
+			if err := os.Symlink(self, claude); err != nil {
+				t.Fatal(err)
+			}
+			stream := fakeagent.ClaudeStream{Scenario: filepath.Join(corpusDir, "scenarios", e.Name+".json"), Out: tap}
+			if e.Scenario.CLI == nil {
+				stream.Recording = filepath.Join(corpusDir, "recordings", e.Name)
+			}
+			if err := fakeagent.WriteClaudeStream(bin, stream); err != nil {
+				t.Fatal(err)
+			}
+			env := portdriver.HostEnv(e.Scenario)
+			out, err := portdriver.Drive(e.Scenario, portdriver.Host{Executable: claude, Cwd: work, Env: env})
+			if err != nil {
+				t.Fatal(err)
+			}
+			spawns, wires, err := sdkparity.ReadProcessLogs(tap)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := sdkparity.Recording{Meta: e.Recording.Meta, Wire: sdkparity.MergeWire(spawns, wires)}
+			for _, s := range spawns {
+				got.Spawns = append(got.Spawns, sdkparity.Spawn{Argv: s.Argv[1:], Env: sdkparity.EnvDelta(env, s.Env), Cwd: s.Cwd})
+			}
+			got.Yielded, got.Callbacks, got.Calls, got.Errors = out.Yielded, out.Callbacks, out.Calls, out.Errors
+			sdkparity.Compare(t, *e.Recording, sdkparity.Scrub(got), sdkparity.Replay)
+		})
+	}
+}
