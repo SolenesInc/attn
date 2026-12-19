@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/result-without-idle",
+  "scenario_sha256": "5712a944667c71952717e1b227d0f268f91d7485552ff99a1e88e84fbcc40fce",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 600901,
+  "identical_runs": 10
+}
