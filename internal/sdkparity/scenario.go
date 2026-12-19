@@ -79,12 +79,15 @@ const (
 
 // An MCPServer is a fake MCP server a scenario declares; a query's options name it as "$mcp:<name>". An sdk server
 // with CreateSdkMcpServer is the SDK's own, built by createSdkMcpServer and tool() with each tool's inputSchema in zod.
+// On an sdk server the driver builds, Wait holds the answer to each message of a method until a resolve step names
+// the method's label.
 type MCPServer struct {
 	Transport          MCPTransport      `json:"transport"`
 	CreateSdkMcpServer bool              `json:"createSdkMcpServer,omitempty"`
 	Headers            map[string]string `json:"headers,omitempty"`
 	Tools              []MCPTool         `json:"tools,omitempty"`
 	Resources          []MCPResource     `json:"resources,omitempty"`
+	Wait               map[string]string `json:"wait,omitempty"`
 }
 
 // An MCPTool answers every call with Result, or on a createSdkMcpServer server its handler throws an Error with the
@@ -360,13 +363,18 @@ func (p *parser) scenario(data []byte) Scenario {
 		return sc
 	}
 	waits := sc.Callbacks.waits()
+	for _, s := range sc.MCP {
+		for _, label := range s.Wait {
+			waits[label] = true
+		}
+	}
 	resolved := map[string]bool{}
 	for i, q := range queries {
 		sc.Queries = append(sc.Queries, p.query(fmt.Sprintf("$.queries[%d]", i), q, i, sc.Callbacks, waits, resolved))
 	}
 	for label := range waits {
 		if !resolved[label] {
-			p.fail("$.callbacks", "the wait %q is never resolved by a step", label)
+			p.fail("$", "the wait %q is never resolved by a step", label)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(sc.MCP)) {
@@ -431,6 +439,14 @@ func (p *parser) mcpServers(raw json.RawMessage) map[string]MCPServer {
 		}
 		if len(s.Headers) > 0 && s.Transport != MCPHTTP {
 			p.fail(at+".headers", "only an http server has headers")
+		}
+		if len(s.Wait) > 0 && (s.Transport != MCPSDK || s.CreateSdkMcpServer) {
+			p.fail(at+".wait", "only an sdk server the driver builds, not one built with createSdkMcpServer, holds its answers")
+		}
+		for method, label := range s.Wait {
+			if method == "" || !labelPattern.MatchString(label) {
+				p.fail(at+".wait", "wait maps a JSON-RPC method to a label of letters, digits, '_', '.' or '-'")
+			}
 		}
 		if len(s.Tools) == 0 && len(s.Resources) == 0 {
 			p.fail(at, "a server offers at least one tool or resource")
@@ -1024,7 +1040,7 @@ func (p *parser) checkSteps(at string, q QuerySpec, cb Callbacks, waits, resolve
 			}
 		case s.Resolve != "":
 			if !waits[s.Resolve] {
-				p.fail(sat+".resolve", "no callback entry waits on %q", s.Resolve)
+				p.fail(sat+".resolve", "no callback entry or MCP server waits on %q", s.Resolve)
 			}
 			resolved[s.Resolve] = true
 		case s.Pause:
@@ -1067,8 +1083,13 @@ func (p *parser) checkAwait(at, kind string, cb Callbacks, handles map[string]bo
 		if !handles[strings.TrimPrefix(kind, "call:")] {
 			p.fail(at, "%s names no earlier call handle", kind)
 		}
+	case strings.HasPrefix(kind, "mcp:"):
+		name, method, _ := strings.Cut(strings.TrimPrefix(kind, "mcp:"), "/")
+		if s, ok := p.mcp[name]; !ok || s.Transport != MCPSDK || s.CreateSdkMcpServer || method == "" {
+			p.fail(at, "%s: await mcp:<server>/<method> on an sdk server the driver builds, not one built with createSdkMcpServer", kind)
+		}
 	default:
-		p.fail(at, "await %q: await result, end, error, message:<type>[/<subtype>], callback:<name>, abort:<name> or call:<handle>", kind)
+		p.fail(at, "await %q: await result, end, error, message:<type>[/<subtype>], callback:<name>, abort:<name>, call:<handle> or mcp:<server>/<method>", kind)
 	}
 }
 

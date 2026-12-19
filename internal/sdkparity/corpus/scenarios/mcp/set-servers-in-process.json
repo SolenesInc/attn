@@ -85,6 +85,9 @@
           ]
         },
         {
+          "await": "mcp:fresh/tools/list"
+        },
+        {
           "release": "swap"
         },
         {

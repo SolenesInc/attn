@@ -275,9 +275,11 @@ function sdkServer(name, spec) {
   if (spec.createSdkMcpServer) return createdServer(name, spec);
   const instance = {
     async connect(transport) {
-      transport.onmessage = (msg) => {
+      transport.onmessage = async (msg) => {
+        await waitFor(spec.wait?.[msg.method]);
         const reply = answerMCP(name, spec, msg);
-        if (reply) transport.send(reply);
+        if (reply) await transport.send(reply);
+        if (msg.method !== undefined) runner.emit('mcp:' + name + '/' + msg.method);
       };
       await transport.start?.();
     },

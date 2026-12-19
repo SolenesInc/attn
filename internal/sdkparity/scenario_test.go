@@ -38,3 +38,35 @@ func TestAScenarioDeclaresEachMCPServerItsQueriesUse(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyAnSdkServerTheDriverBuildsIsAwaitedOrHeld(t *testing.T) {
+	tools := `"tools": [{"name": "lookup", "inputSchema": {"type": "object"}, "result": {"content": []}}]`
+	scenario := func(server, steps string) string {
+		return `{"mcp": {"notes": ` + server + `}, "queries": [{"prompt": "stream", "options": {"mcpServers": {"notes": "$mcp:notes"}}, "steps": [{"send": "go"}, ` + steps + `{"end": "input"}]}]}`
+	}
+	sdk := `{"transport": "sdk", ` + tools + `}`
+	held := `{"transport": "sdk", "wait": {"initialize": "handshake"}, ` + tools + `}`
+	cases := []struct{ scenario, want string }{
+		{scenario(sdk, `{"await": "mcp:notes/tools/list"}, `), ""},
+		{scenario(sdk, `{"await": "mcp:notes/notifications/initialized"}, `), ""},
+		{scenario(sdk, `{"await": "mcp:other/tools/list"}, `), "on an sdk server the driver builds"},
+		{scenario(sdk, `{"await": "mcp:notes"}, `), "on an sdk server the driver builds"},
+		{scenario(`{"transport": "stdio", `+tools+`}`, `{"await": "mcp:notes/tools/list"}, `), "on an sdk server the driver builds"},
+		{scenario(`{"transport": "sdk", "createSdkMcpServer": true, `+tools+`}`, `{"await": "mcp:notes/tools/list"}, `), "not one built with createSdkMcpServer"},
+		{scenario(held, `{"resolve": "handshake"}, `), ""},
+		{scenario(held, ``), `the wait "handshake" is never resolved`},
+		{scenario(sdk, `{"resolve": "handshake"}, `), "no callback entry or MCP server waits on"},
+		{scenario(`{"transport": "stdio", "wait": {"initialize": "handshake"}, `+tools+`}`, `{"resolve": "handshake"}, `), "only an sdk server the driver builds"},
+		{scenario(`{"transport": "sdk", "createSdkMcpServer": true, "wait": {"initialize": "handshake"}, `+tools+`}`, `{"resolve": "handshake"}, `), "only an sdk server the driver builds"},
+		{scenario(`{"transport": "sdk", "wait": {"initialize": "hand shake"}, `+tools+`}`, `{"resolve": "hand shake"}, `), "wait maps a JSON-RPC method to a label"},
+	}
+	for _, c := range cases {
+		_, err := sdkparity.ParseScenario("scenarios/mcp/case.json", []byte(c.scenario), sdkparity.Manifest{})
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("ParseScenario(%s) = %v, want it valid", c.scenario, err)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("ParseScenario(%s) = %v, want an error naming %q", c.scenario, err, c.want)
+		}
+	}
+}
