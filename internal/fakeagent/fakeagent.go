@@ -72,11 +72,12 @@ const (
 )
 
 type config struct {
-	Control   string    `json:"control"`
-	Bin       string    `json:"bin"`
-	ToolHome  string    `json:"tool_home"`
-	CodexHome string    `json:"codex_home"`
-	Harnesses []Harness `json:"harnesses"`
+	Control      string        `json:"control"`
+	Bin          string        `json:"bin"`
+	ToolHome     string        `json:"tool_home"`
+	CodexHome    string        `json:"codex_home"`
+	Harnesses    []Harness     `json:"harnesses"`
+	ClaudeStream *ClaudeStream `json:"claude_stream,omitempty"`
 }
 
 type launch struct {
@@ -133,6 +134,9 @@ func Main() {
 	name := filepath.Base(os.Args[0])
 	if name == winsizeProgram {
 		os.Exit(runWinsize())
+	}
+	if name == ClaudeExitObserverName {
+		os.Exit(runExitObserver(os.Args[1:]))
 	}
 	if name == LanguageServerName {
 		os.Exit(runLanguageServer())
