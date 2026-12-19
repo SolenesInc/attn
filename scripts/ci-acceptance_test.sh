@@ -115,7 +115,7 @@ expect never-started-beside-a-red-job 1 "{\"changes\":$ok,\"native\":$failed,\"p
 expect full-run-macos-never-started 1 "{\"changes\":$ok,\"pty-compatibility\":$cancelled,\"full-macos\":$failed}" \
   "{\"jobs\":[$acceptance,$macos_never_started,$full_macos_failed]}" "${macos_jobs[@]}"
 
-grep -Fxq '        run: ./scripts/ci-acceptance.sh' "$root/.github/workflows/ci.yml"
+grep -Fxq '        run: ./scripts/ci-acceptance.sh sdk-parity' "$root/.github/workflows/ci.yml"
 grep -Fq "run: ./scripts/ci-acceptance.sh ${macos_jobs[*]}" "$root/.github/workflows/ci-macos.yml"
 
 echo "ci-acceptance: ok"

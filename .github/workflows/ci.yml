@@ -636,6 +636,45 @@ jobs:
       contents: read
     uses: ./.github/workflows/release-preflight.yml
 
+  # The Go port of the Agent SDK against the genuine SDK on the pinned, newest,
+  # floor and one rotating CLI (docs/internal/sdk-parity.md). It downloads each
+  # CLI from npm on every run and caches none: on 2026-12-19 the Actions cache
+  # held 10,075,958,890 bytes in 127 entries against its 10 GB limit, every one
+  # on main and read within the last 2.5 hours, so a cached CLI would evict
+  # one of attn's build caches.
+  sdk-parity:
+    name: SDK parity matrix
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    # A tripwire: the matrix took 18m54s on ai-sandbox on 2026-12-19.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go and Node.js
+        uses: ./.github/actions/setup-toolchains
+        with:
+          go: 'true'
+          node: 'true'
+
+      # Lets the matrix bring loopback up in its own network namespace, which
+      # holds every CLI it runs.
+      - name: Allow unprivileged user namespaces their capabilities
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Run the matrix
+        run: go run ./scripts/sdk-parity matrix --out "$RUNNER_TEMP/sdk-parity-matrix"
+
+      - name: Upload the matrix report and the drift report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-parity-matrix-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sdk-parity-matrix
+          if-no-files-found: warn
+
   pr-gate:
     name: PR gate
     if: always() && github.event_name == 'pull_request'
@@ -686,6 +725,7 @@ jobs:
       - app-acceptance-native
       - app-acceptance
       - release-preflight
+      - sdk-parity
     permissions:
       actions: read
       contents: read
@@ -708,7 +748,7 @@ jobs:
       - name: Aggregate exact-SHA acceptance
         env:
           CARRIED_JSON: ${{ needs.changes.outputs.carried }}
-        run: ./scripts/ci-acceptance.sh
+        run: ./scripts/ci-acceptance.sh sdk-parity
 
       - name: Choose the pass records to write
         id: passed
