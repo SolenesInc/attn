@@ -1,0 +1,37 @@
+# MCP
+
+How the SDK at the pin (0.3.353, CLI 2.1.353) gives the CLI MCP servers and carries what they ask for. Each statement cites the scenario that shows it.
+
+## Servers reach the CLI in `initialize`
+
+- A `stdio`, `http` or `sse` entry of `Options.mcpServers` goes to the CLI unchanged in the `initialize` request's `mcpServers`. The CLI connects to the server itself and asks `canUseTool` before each call, naming the server with `source: "dynamic"`. (`mcp/stdio-tool-and-resource`, `mcp/http-tool-and-resource`, `mcp/sse-tool`)
+- With `mcpServersDelivery: "argv"` and `strictMcpConfig: true`, `initialize` carries no `mcpServers`; the servers go in `--mcp-config <json>` and `--strict-mcp-config` is added. (`mcp/argv-delivery-strict`)
+
+## An in-process server runs in the SDK
+
+- For an `sdk` entry, the SDK connects to the server instance itself and sends the CLI only its name in `sdkMcpServers` and the server's `initialize` and `tools/list` results in `sdkMcpServerManifests`. The tool's `inputSchema` there is the JSON Schema the server declared. (`mcp/sdk-tool`)
+- The CLI calls the tool with an `mcp_message` control request whose `message` is the JSON-RPC `tools/call`. The SDK answers with `{mcp_response: <the server's JSON-RPC response>}`, compared exactly. `canUseTool` names the server with `source: "sdk"`. (`mcp/sdk-tool`)
+
+## Query methods for MCP
+
+Each method sends one control request and returns its response.
+
+- `mcpServerStatus()` sends `mcp_status` and returns its `mcpServers`: each server's config, `scope`, `source`, `status`, `transport`, and `serverInfo` and `tools` while connected. (`mcp/server-methods`)
+- `readMcpResource(server, uri)` sends `mcp_read_resource` and returns the server's `contents` for a `ui://` URI. Any other scheme is refused with a control error, and the call throws `control_request_failed`. (`mcp/server-methods`)
+- `toggleMcpServer(server, enabled)` sends `mcp_toggle` and returns nothing; a disabled server shows `status: "disabled"` with no tools. (`mcp/server-methods`)
+- `reconnectMcpServer(server)` sends `mcp_reconnect` and returns nothing. (`mcp/server-methods`)
+- `setMcpServers(servers)` sends `mcp_set_servers` with the full set and returns `{added, removed, errors}`. (`mcp/server-methods`)
+- `setMcpPermissionModeOverride(server, mode)` sends `set_mcp_permission_mode_override` with `serverName` and `mode`, a mode or `null`, and returns `{}`. (`mcp/server-methods`)
+
+## Elicitation
+
+- A server's `elicitation/create` reaches the SDK as an `elicitation` control request with `mcp_server_name`, `message`, `mode`, `requested_schema` and `property_order`. The SDK calls `onElicitation` with `{serverName, message, mode, requestedSchema}` and answers with what it returns, such as `{action: "accept", content}` or `{action: "decline"}`. (`mcp/elicitation-accepted`, `mcp/elicitation-declined`)
+- With no `onElicitation`, the SDK answers `{action: "decline"}` itself. (`mcp/elicitation-no-handler`)
+- A url-mode request carries `url` and `elicitation_id` instead of a schema. When the server then sends `notifications/elicitation/complete`, the CLI emits `system/elicitation_complete` with `mcp_server_name` and `elicitation_id`. (`mcp/elicitation-url-complete`)
+
+## User dialogs
+
+The real CLI sent no `request_user_dialog` in any run here, so both scenarios run the scripted CLI and cite the `sdk.d.ts` declaration.
+
+- `Options.supportedDialogKinds` goes to the CLI in `initialize`. The SDK calls `onUserDialog` with `{dialogKind, payload}` and the request id, and answers with what it returns. (`mcp/user-dialog-answered`)
+- With no `onUserDialog`, the SDK writes no answer: stdin carries no `control_response` for the request through the turn's `result`, the end of stdin and the CLI's exit. (`mcp/user-dialog-no-handler`)
