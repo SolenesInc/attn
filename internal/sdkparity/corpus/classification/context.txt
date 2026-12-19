@@ -2,44 +2,46 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # Query
-member:Query.getContextUsage                planned
+member:Query.getContextUsage                     planned         ported in code; in force once turns writes the streamed user line these scenarios send
 
 # control requests
-wire.control_request:get_context_usage      planned
+wire.control_request:get_context_usage           planned         ported in code; in force once turns writes the streamed user line these scenarios send
 
 # stdout kinds
-wire.stdout:system/compact_boundary         planned
-wire.stdout:system/status                   planned
+wire.stdout:system/compact_boundary              planned         ported in code; in force once turns writes the streamed user line these scenarios send
+wire.stdout:system/status                        planned         ported in code; in force once turns writes the streamed user line these scenarios send
 
 # messages
-message:SDKCompactBoundaryMessage           planned
-message:SDKStatusMessage                    planned
+message:SDKCompactBoundaryMessage                planned         ported in code; in force once turns writes the streamed user line these scenarios send
+message:SDKStatusMessage                         planned         ported in code; in force once turns writes the streamed user line these scenarios send
 
 # types
-decl:SDKControlGetContextUsageRequest       planned
-enum:ModelUsage.*                           passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-enum:SDKCompactBoundaryMessage.*            passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-enum:SDKContextUsage.*                      passthrough     the method hands back the CLI's answer as decoded JSON
-enum:SDKContextUsageCategory.*              passthrough     the method hands back the CLI's answer as decoded JSON
-enum:SDKControlGetContextUsageRequest.*     planned
-enum:SDKControlGetContextUsageResponse.*    passthrough     the method hands back the CLI's answer as decoded JSON
-enum:SDKStatus=*                            planned
-enum:SDKStatusMessage.*                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-export:ModelUsage                           planned
-export:NonNullableUsage                     planned
-export:SDKCompactBoundaryMessage            planned
-export:SDKContextUsage                      planned
-export:SDKContextUsageCategory              planned
-export:SDKControlGetContextUsageResponse    planned
-export:SDKStatus                            planned
-export:SDKStatusMessage                     planned
-member:ModelUsage.*                         passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:SDKCompactBoundaryMessage.*          passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:SDKContextUsage.*                    passthrough     the method hands back the CLI's answer as decoded JSON
-member:SDKContextUsageCategory.*            passthrough     the method hands back the CLI's answer as decoded JSON
-member:SDKControlGetContextUsageRequest.*   planned
-member:SDKControlGetContextUsageResponse.*  passthrough     the method hands back the CLI's answer as decoded JSON
-member:SDKStatusMessage.*                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+decl:SDKControlGetContextUsageRequest            ported          claudesdk.GetContextUsageRequest
+member:SDKControlGetContextUsageRequest.subtype  ported          claudesdk.GetContextUsageRequest.Subtype
+member:SDKControlGetContextUsageRequest.detail   ported          claudesdk.GetContextUsageRequest.Detail
+enum:SDKControlGetContextUsageRequest.detail=full     ported     claudesdk.GetContextUsageOptions.Detail
+enum:SDKControlGetContextUsageRequest.detail=summary  ported     claudesdk.GetContextUsageOptions.Detail
+enum:ModelUsage.*                                passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKCompactBoundaryMessage.*                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKContextUsage.*                           passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKContextUsageCategory.*                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKControlGetContextUsageResponse.*         passthrough     GetContextUsage hands back the CLI's answer as the CLI wrote it
+enum:SDKStatus=*                                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKStatusMessage.*                          passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:ModelUsage                                passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it; the mapper reads a result's modelUsage there (F17)
+export:NonNullableUsage                          passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it; the mapper reads a result's usage there (F17)
+export:SDKCompactBoundaryMessage                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKContextUsage                           passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKContextUsageCategory                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKControlGetContextUsageResponse         passthrough     GetContextUsage hands back the CLI's answer as the CLI wrote it
+export:SDKStatus                                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKStatusMessage                          passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:ModelUsage.*                              passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKCompactBoundaryMessage.*               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKContextUsage.*                         passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKContextUsageCategory.*                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKControlGetContextUsageResponse.*       passthrough     GetContextUsage hands back the CLI's answer as the CLI wrote it
+member:SDKStatusMessage.*                        passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 
 # CHANGELOG from the floor (CLI 2.1.326) up to the pin
 changelog:0.3.352#2  not-applicable  a new field in the context usage answer, carried raw
