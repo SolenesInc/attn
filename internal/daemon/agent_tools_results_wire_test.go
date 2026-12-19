@@ -245,7 +245,7 @@ func TestAToolCallDoesTheCallersWorkInTheFolderTheSessionStartedIn(t *testing.T)
 		{"seed_detach", map[string]any{"seed": seed, "path": "retry.log", "to": "nowhere/retry.log"}, `"nowhere/retry.log" is not found in ` + shop},
 		{"seed_check_report", map[string]any{"seed": seed, "id": "C1", "summary": "Passed", "evidence": []any{"./missing.log"}}, "./missing.log is not found in " + shop},
 		{"seed_check_report", map[string]any{"seed": seed, "id": "C1", "summary": "Passed", "commit": "no-such-rev"}, `commit "no-such-rev" is not a commit in the repository of ` + shop},
-		{"seed_edit", map[string]any{"seed": seed, "body": "A body without its stamp line"}, "not_stamped: edit takes an exported file"},
+		{"seed_edit", map[string]any{"seed": seed, "body": "A body without its stamp line"}, "not_stamped: pass old/new for a targeted edit, or export first: `seed_export({seed: \"" + seed + "\"})`"},
 	} {
 		result := agent.mustCall(t, refused.tool, refused.args)
 		if text := resultText(result); !result.IsError || !strings.Contains(text, refused.want) {
