@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "SDK parity stand-ins could record SIGTERM before stdin_end",
+  "at": "2026-12-19T14:33:02.785Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50492220984",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "42f715a6727c8395b510880e07ce1215fab20797"
+}
