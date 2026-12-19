@@ -11,6 +11,8 @@ const usage = `usage: sdk-parity <command>
   fetch [sdk-version]                      download an SDK release, its CLI, the pinned TypeScript compiler and the changelog clone into the cache
   record [family/name ...]                 record scenarios with the reference on the pinned CLI; every scenario when none is named
   compare [--tier replay|live] want got    compare two recordings and print each difference
+  manifest <sdk-version>                   build corpus/manifest.json from the SDK's declarations, package metadata, CHANGELOG and the recordings
+  status [--family f] [--rows]             count manifest rows by status, unexercised planned rows and scenarios in force, per family
   observe <wire.jsonl> <start-unix-micro>  append a death event to wire.jsonl when stdin closes
 
 Linked as "claude", the binary is the tap: it reads tap.json beside the link.`
@@ -30,6 +32,10 @@ func main() {
 		err = recordCommand(os.Args[2:])
 	case "compare":
 		err = compareCommand(os.Args[2:])
+	case "manifest":
+		err = manifestCommand(os.Args[2:])
+	case "status":
+		err = statusCommand(os.Args[2:])
 	case "observe":
 		err = observeCommand(os.Args[2:])
 	case "help", "-h", "--help":

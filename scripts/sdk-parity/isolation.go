@@ -147,8 +147,9 @@ func isolatedVersion(cli string) (string, error) {
 }
 
 type pin struct {
-	SDK string `json:"sdk"`
-	CLI string `json:"cli"`
+	SDK   string `json:"sdk"`
+	CLI   string `json:"cli"`
+	Floor string `json:"floor,omitempty"`
 }
 
 func repoRoot() string {
