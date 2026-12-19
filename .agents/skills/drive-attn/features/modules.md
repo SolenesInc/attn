@@ -13,10 +13,13 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 ## Sub-features
 
 - `module-commands`: `attn module ls|show|new|edit|apply|undo|restore|remove`, each script checked by `attn-module-check` before the app receives it.
+- `module-guide`: `attn module guide` teaches agents to write or change a module. `attn module guide types` gives the Luau types of what a screen reads: `internal/modules/attn.d.luau`, which also lists every list attn feeds a screen, and `Session` reflected from `protocol.Session`.
 - `sidebar-place`: the per-profile setting `sidebar.screen` (`<module>/<screen>`, empty for attn's own) puts a `sidebar` screen in place of attn's sidebar.
 - `title-bar-place`: a `title-bar` screen draws in the title bar `at` `start` (after attn's own tools), `end` (before attn's own panels, the default) or `middle`. A `middle` screen stands in for attn's attention queue bar only while its module fills the sidebar place, in the queue flow, with the sidebar hidden; otherwise attn's own bar shows.
 - `tile-place`: a `module` tile (params `{"module","screen"}`) shows a `tile` or `sidebar` screen on a desktop.
-- `kept-lists`: `kept.list(path, {order, row})` keeps a list in its order function's order, placed a 4 ms slice a turn whether shown or not; `ui.list` shows it, or only the `sections` it names; rows are built only while shown, and items are read-only. A row's `read.since(at)` and `read.clock(at)` (local time, as attn's own sidebar writes a wake time) draw it again when the minute turns.
+- `kept-lists`: `kept.list(path, {order, row})` keeps a fed list in its order function's order, placed a 4 ms slice a turn whether shown or not; `ui.list` shows it, or only the `sections` it names, and builds rows only while shown. A row's `read.since(at)` and `read.clock(at)` draw it again when the minute turns.
+- `list-heads`: a kept list's `head` draws each section's head before its first item, in the same scroll; `list:sections()` names the sections that hold an item.
+- `list-carry`: a new version of a screen keeps each list's cursor and scroll when it declares the list over the same path and `ui.list` key.
 - `screen-commands`: `attn.run(command, args)` from a press or key runs `open`, `settle`, `snooze` (`until`: RFC 3339 or 30m–8h, tomorrow, saturday, monday; none opens the menu), `unsnooze` or `desktop` (`id` from `attn.desktops`), and answers `{outcome, reason?}`.
 - `module-commands`: `attn.run` with any other name runs the screen's own module command on the home (`run_module_command`) and answers with its outcome.
 - `screen-popover`: `ui.popover({key, anchor, open, side, align, gap, label, onHover}, children)` draws beside the element keyed `anchor`, a part in a `ui.list` row included; the script owns `open`, and its hover area spans the gap so the pointer can cross.
@@ -39,7 +42,7 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 
 ### Agents
 
-- `attn module ...` (`internal/catalog/content/module.yaml`; MCP tools `module_*`).
+- `attn module ...` (`internal/catalog/content/module.yaml`; MCP tools `module_*`). The attn map's row "Change the sidebar or another module" (MCP instructions and the CLI launch map, both behind `modules_enabled`) points to `module guide`.
 
 ### Triggers
 
@@ -57,6 +60,7 @@ Preconditions:
 - **Order follows a change.** `./attn turn open` from a mock agent: its row moves into `waiting` and the head counts it. `mod+down` from Home opens the head's agent; again opens the next in the list's order.
 - **Commands.** Hover a waiting row and press "Settle <agent>": the daemon log shows `settle_turn` and `said` reads "Settled <agent>". "Snooze <agent>" opens the snooze menu; "For an hour" sends `snooze_turn`. Open `more-toggle` and press "Unsnooze <agent>": `said` reads "Unsnoozed <agent>".
 - **Title bar.** With the Sessions sidebar, hide the sidebar: `sessions-bar.pill` replaces `queue-bar.pill`. Hover it: `sessions-bar.peek` opens 6 pt below, stays open as the pointer moves into it, and closes when the pointer leaves both. A row opens its agent; a desktop chip goes to its desktop.
+- **An agent changes the sidebar.** Ask a fresh agent in the instance, in one sentence, for a change to the sidebar, such as grouping agents by bed. The agent reads `attn module guide`, runs `attn module edit sessions`, edits the screen, and runs `attn module apply sessions`. The sidebar redraws with the cursor and scroll where they were. `attn module undo sessions` brings back the version that ran before.
 - **Tile.** Palette "Show Sessions in a tile": a `MOD` tile docks right with the same list; running the palette again goes to it.
 - **iPhone.** Pair the simulator (`scripts/ios-simulator/drive`) with the instance, then Queue → the home's **Module screens** row: the rows match the Mac's `module.sidebar` at the same moment; pressing one opens its agent. **Share timing** opens the share sheet with the timing table.
 - **Idle.** Record frames for 60 s with the sidebar idle; nothing draws after the first frame, and an owed turn's age redraws once a minute.
@@ -70,7 +74,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/modules.rs`, `native/crates/attn-app/tests/wire/module_screens.rs` (a second module's title-bar button, field and row popover), `internal/daemon/module_source_wire_test.go`, `internal/daemon/home_gateway_modules_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/modules.rs` (includes the check that `attn.d.luau` names every field the app feeds), `native/crates/attn-app/tests/wire/module_screens.rs` (a second module's title-bar button, field and row popover), `internal/daemon/module_source_wire_test.go`, `internal/daemon/home_gateway_modules_wire_test.go`.
 - Phone: `mobile/app/src/Modules.play.test.ts`.
 - Screens: `native/crates/attn-tile/tests/screens.rs`.
 
