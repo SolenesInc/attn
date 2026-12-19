@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: stale legacy-seed front matter expectation",
+  "at": "2026-12-19T06:20:41.177Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50451634957",
+  "repairs": "f8a36dd9d"
+}
