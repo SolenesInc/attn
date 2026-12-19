@@ -380,3 +380,71 @@ fn a_command_run_while_a_row_is_built_is_refused_with_the_modules_line() {
     );
     assert!(window.world().called.is_empty());
 }
+
+fn many(window: &mut Window, n: i64) {
+    window.update(|world| {
+        world.scripts.apply(
+            (0..n)
+                .map(|i| item(&format!("i{i:02}"), i))
+                .chain([Change::put(path(&["t", "by"]), Data::from("rank"))])
+                .collect(),
+        )
+    });
+    window.frames(3);
+}
+
+fn list_node(node: &serde_json::Value) -> Option<&serde_json::Value> {
+    if node["key"] == "items" {
+        return Some(node);
+    }
+    node["children"].as_array()?.iter().find_map(list_node)
+}
+
+fn cursor_and_scroll(window: &Window) -> (Option<String>, serde_json::Value) {
+    let tree = window.rt.accessibility_json();
+    let list = list_node(&tree).expect("the list is drawn").clone();
+    let rows = list["children"][0]["children"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let at = rows
+        .iter()
+        .filter_map(|row| row["name"].as_str())
+        .find_map(|name| {
+            name.split_once("at ")
+                .map(|(_, rest)| rest.rsplit(' ').next().unwrap_or("").to_owned())
+        });
+    (at, list["scroll"].clone())
+}
+
+#[test]
+fn a_new_version_of_the_screen_keeps_the_lists_cursor_and_scroll() {
+    let mut window = Window::screen("items", ITEMS);
+    many(&mut window, 40);
+    let (x, y) = window.rt.find("items").expect("the list is drawn");
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(1);
+    for _ in 0..30 {
+        window.rt.key(rune::KeyEvent {
+            key: rune::Key::Down,
+            mods: rune::Mods::default(),
+        });
+        window.frames(1);
+    }
+    window.frames(2);
+    let before = cursor_and_scroll(&window);
+    assert_eq!(before.0.as_deref(), Some("i29"), "{}", said(&window));
+    assert_ne!(before.1[1], 0.0, "the list scrolled: {}", said(&window));
+
+    let applied = ITEMS.replace("\"item \" .. it.name", "\"entry \" .. it.name");
+    window.update(|world| {
+        world.screens[0].1 = std::sync::Arc::new(std::collections::BTreeMap::from([(
+            world::SCREEN.to_owned(),
+            applied,
+        )]))
+    });
+    window.frames(3);
+    assert!(said(&window).contains("entry i29"), "{}", said(&window));
+    assert_eq!(cursor_and_scroll(&window), before, "{}", said(&window));
+}

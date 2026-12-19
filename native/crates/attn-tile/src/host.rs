@@ -1018,7 +1018,7 @@ fn surface<S: 'static, K>(tile: &Tile<K>, dark: bool, reduced_motion: bool) -> E
         hash = tile.drawn.get();
     }
     tile.drawn.set(hash);
-    let id = format!("{}render", script.memo_prefix());
+    let id = format!("tile.{}.render", tile.name.borrow());
     rune::memo::memo_with_hash(id.clone(), hash, || {
         let outside = tile.doors.borrow_mut().error.take();
         tile.doors.borrow_mut().keys.clear();
