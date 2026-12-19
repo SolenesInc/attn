@@ -19,7 +19,7 @@ const ScrubThreshold = 120
 var (
 	scrubbedToken = regexp.MustCompile(`^<scrubbed sha256:[0-9a-f]{12} len:\d+>$`)
 	proseKeys     = []string{"description", "menuDescription", "argumentHint", "whenToUse", "prompt", "instructions"}
-	longProseKeys = []string{"content", "result"}
+	longProseKeys = []string{"content", "text", "message", "result", "advice", "tool_use_result", "compact_summary"}
 	bodyProseKeys = map[string][]string{
 		"tools":    {"description"},
 		"system":   {"text"},

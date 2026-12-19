@@ -66,8 +66,8 @@ JSON compares by meaning: key order is ignored, array order kept. A causal threa
 
 | Rule | Channels |
 | --- | --- |
-| UUIDs, `msg_` and `toolu_` ids, and the values of `request_id`, `task_id`, `parent_task_id`, `waiting_task_ids`, `backgroundTaskId`, `agent_id`, `agentId`, `agentID`, `run_id`, `runId` and the `x-claude-code-agent-id` header become ordinals per kind, by first appearance | all |
-| `written_at`, `timestamp`, `start_time`, `end_time`, `total_cost_usd`, `costUSD`, `fast_mode_state`, `pid` and numbers under keys ending in `_ms` or `Ms` become `<volatile>`; ISO times become `<time>`; the messaging socket path becomes `<sock>` | stdout, yielded, calls |
+| UUIDs, `msg_` and `toolu_` ids, and the values of `request_id`, `task_id`, `parent_task_id`, `waiting_task_ids`, `backgroundTaskId`, `agent_id`, `agentId`, `agentID`, `run_id`, `runId` and the `x-claude-code-agent-id` header become ordinals per kind, by first appearance; the same value under any other key gets the same ordinal | all |
+| `written_at`, `timestamp`, `start_time`, `end_time`, `total_cost_usd`, `costUSD`, `fast_mode_state`, `pid` and numbers under keys ending in `_ms` or `Ms` become `<volatile>`; ISO times become `<time>`; the messaging socket path becomes `<sock>` | stdout, yielded, callbacks, calls |
 | `__CF_USER_TEXT_ENCODING` leaves the env delta | env |
 | `x-claude-code-session-id`, `x-stainless-retry-count`, `x-stainless-runtime-version` and `content-length` headers leave | api |
 
@@ -77,7 +77,7 @@ Stdin, argv, env and the `initialize` request stay exact. When a recording is wr
 
 No Anthropic prose lands in attn. `sdkparity.Scrub` runs before a recording reaches disk and replaces a string with `<scrubbed sha256:<12 hex> len:<n>>`:
 
-- In stdout lines and the four driver channels, the values of `description`, `menuDescription`, `argumentHint`, `whenToUse`, `prompt` and `instructions` in objects inside lists, the `content` of a `tool_result` block and each `text` inside it, each `text` block of a user or assistant message longer than `ScrubThreshold`, which only the CLI writes, any `content` or `result` string longer than `ScrubThreshold`, such as a refusal's explanation or a compaction summary, a `system` frame's `text` longer than `ScrubThreshold`, such as a hook's notice, and each string in an `errors` list longer than `ScrubThreshold`, the CLI's own error text.
+- In stdout lines and the four driver channels, the values of `description`, `menuDescription`, `argumentHint`, `whenToUse`, `prompt` and `instructions` in objects inside lists, the `content` of a `tool_result` block and each `text` inside it, each `text` block of a user or assistant message longer than `ScrubThreshold`, which only the CLI writes, any `content`, `text`, `message`, `result`, `advice`, `tool_use_result` or `compact_summary` string longer than `ScrubThreshold`, such as a refusal's explanation, a compaction summary or a hook's notice in a `system` frame, and each string in an `errors` list longer than `ScrubThreshold`, the CLI's own error text.
 - In api summaries, every `description` in `tools` (each tool's and each one in its `input_schema`), every system block's `text` except the `x-anthropic-billing-header` attribution line, every `text`, `thinking` and string `content` in `messages`, whatever their length, and every other string longer than `sdkparity.ScrubThreshold`. `sdkparity.SummarizeRequest` keeps every key path, number, boolean, null and other shorter string, so `context_management`, `output_config` and `cache_control` keep their values. It splits the `anthropic-beta` header into its tokens, so a recording shows which beta changed.
 
 Before hashing, the scrub masks UUIDs, `msg_` and `toolu_` ids, 64-character hex digests, the number in a `<…_ms>` tag and the number after `<…>_ms: `, so text that differs only in them hashes alike. The fake API keeps each request in memory and summarizes it after the run, once every `<run-id>` is known.
@@ -115,7 +115,7 @@ An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "
 | --- | --- |
 | `{"send": "text"}` or `{"send": {text or content, priority, uuid, shouldQuery, …}}` | writes a user message to the prompt stream |
 | `{"await": "<event>"}` | waits for the next `result`, `message:<type>[/<subtype>]`, `callback:<name>`, `abort:<name>`, `end`, `error` or `call:<handle>`; the n-th await of an event waits for its n-th occurrence |
-| `{"call": "<method>", "args": […], "as": "<handle>"}` | calls a `Query` method; without `as` the step waits for its result |
+| `{"call": "<method>", "args": […], "as": "<handle>"}` | calls a `Query` method; without `as` the step waits for its result. A string `$task:N` in `args` becomes the `task_id` of the N-th `system/task_started` message the query yielded |
 | `{"resolve": "<label>"}` | releases the oldest callback waiting on the label |
 | `{"release": "<hold>"}` | releases a model hold with `POST /control {"release": "<hold>"}` |
 | `{"pause": true}`, `{"resume": true}` | stop and restart reading the message stream; callbacks keep running |

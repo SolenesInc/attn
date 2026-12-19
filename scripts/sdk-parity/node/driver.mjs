@@ -327,6 +327,7 @@ async function readMessages(q, state) {
       if (done) break;
       write('yielded', value);
       if (state.session === undefined && typeof value?.session_id === 'string') state.session = value.session_id;
+      if (value?.type === 'system' && value.subtype === 'task_started' && !state.tasks.includes(value.task_id)) state.tasks.push(value.task_id);
       runner.emit('message:' + value.type);
       if (value.subtype !== undefined) runner.emit('message:' + value.type + '/' + value.subtype);
       if (value.type === 'result') runner.emit('result');
@@ -378,7 +379,7 @@ async function runQuery(spec, index) {
       return;
     }
   }
-  const state = { paused: false, returning: false, resume: null, session: undefined };
+  const state = { paused: false, returning: false, resume: null, session: undefined, tasks: [] };
   const reading = readMessages(q, state);
   const calls = new Map();
   for (const step of rest) {
@@ -392,7 +393,7 @@ async function runQuery(spec, index) {
         await runner.until(runner.nextOf(kind));
       }
     } else if ('call' in step) {
-      const args = substitute(step.args ?? [], replacements());
+      const args = substitute(step.args ?? [], { ...replacements(), ...Object.fromEntries(state.tasks.map((id, i) => ['$task:' + i, id])) });
       const pending = Promise.resolve().then(() => q[step.call](...args)).then(
         (result) => write('calls', { call: step.call, result: result ?? null }),
         (err) => {

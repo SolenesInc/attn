@@ -3,6 +3,7 @@ package sdkparity
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -51,7 +52,7 @@ var (
 	volatileKeys     = []string{"written_at", "timestamp", "total_cost_usd", "costUSD", "fast_mode_state", "pid", "start_time", "end_time"}
 	messagingSocket  = regexp.MustCompile(`[^"\s]*/cc-socks/\d+\.sock`)
 	isoTime          = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$`)
-	volatileChannels = []Channel{ChannelStdout, ChannelYielded, ChannelCalls}
+	volatileChannels = []Channel{ChannelStdout, ChannelYielded, ChannelCallbacks, ChannelCalls}
 	platformEnv      = []string{"__CF_USER_TEXT_ENCODING"}
 	volatileHeaders  = []string{"x-claude-code-session-id", "x-stainless-retry-count", "x-stainless-runtime-version", "content-length"}
 )
@@ -178,6 +179,15 @@ func (o ordinals) of(kind, raw string) string {
 	return fmt.Sprintf("<%s:%d>", kind, n)
 }
 
+func (o ordinals) kindOf(raw string) (string, bool) {
+	for _, kind := range slices.Sorted(maps.Values(idKeys)) {
+		if _, ok := o[kind][raw]; ok {
+			return kind, true
+		}
+	}
+	return "", false
+}
+
 func (o ordinals) text(s string) string {
 	for _, p := range idPatterns {
 		s = p.pattern.ReplaceAllStringFunc(s, func(id string) string { return o.of(p.kind, id) })
@@ -256,6 +266,9 @@ func normalizeValue(v any, key string, ids ordinals, volatile bool) any {
 	switch v := v.(type) {
 	case string:
 		if kind, ok := idKeys[key]; ok && v != "" {
+			return ids.of(kind, v)
+		}
+		if kind, ok := ids.kindOf(v); ok {
 			return ids.of(kind, v)
 		}
 		if volatile && isoTime.MatchString(v) {
