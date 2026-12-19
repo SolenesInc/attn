@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "69025335fed573df27b7c0b7b28a273cd812ce53",
+  "head": "d2d7c5597edd4db3ae6f5617a1c329e746eabd33",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 154.941,
+    "ranOn": "d2d7c5597edd4db3ae6f5617a1c329e746eabd33"
+  },
+  "noMediaReason": "SDK parity recordings and spec docs only; no app-visible surface",
+  "recordings": []
+}
