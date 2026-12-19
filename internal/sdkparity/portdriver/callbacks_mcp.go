@@ -42,7 +42,7 @@ func (d *driver) inProcess(name string, c claudesdk.McpServerConfig) claudesdk.M
 		return c
 	}
 	if !spec.CreateSdkMcpServer {
-		c.Instance = fakeMCPServer{fakeagent.MCPHandler(name, spec)}
+		c.Instance = fakeMCPServer{d: d, name: name, wait: spec.Wait, h: fakeagent.MCPHandler(name, spec)}
 		return c
 	}
 	tools := make([]query.SdkMcpToolDefinition, len(spec.Tools))
@@ -92,10 +92,43 @@ func (d *driver) inOrder(name string, answers []sdkparity.CallAnswer) func(conte
 	}
 }
 
-// fakeMCPServer is a scenario's in-process server: the fake MCP server's answers, one JSON-RPC message at a time.
-type fakeMCPServer struct{ h http.Handler }
+// fakeMCPServer is a scenario's in-process server: the fake MCP server's answers, one JSON-RPC message at a time. As
+// the reference's server does, it holds its answer to a method its wait names until a resolve step names the label,
+// and once it handed its answer over the run sees mcp:<server>/<method>.
+type fakeMCPServer struct {
+	d    *driver
+	name string
+	wait map[string]string
+	h    http.Handler
+}
 
 func (s fakeMCPServer) Answer(_ context.Context, message json.RawMessage) (json.RawMessage, error) {
+	var head struct {
+		Method *string `json:"method"`
+	}
+	_ = json.Unmarshal(message, &head)
+	r := s.d.current()
+	if head.Method == nil || r == nil {
+		return s.answer(message)
+	}
+	var taken chan struct{}
+	if label := s.wait[*head.Method]; label != "" {
+		w := r.waiter(label)
+		if err := r.waitFor(label, w); err != nil {
+			close(w.taken)
+			return nil, err
+		}
+		taken = w.taken
+	}
+	reply, err := s.answer(message)
+	r.event("mcp:" + s.name + "/" + *head.Method)
+	if taken != nil {
+		close(taken)
+	}
+	return reply, err
+}
+
+func (s fakeMCPServer) answer(message json.RawMessage) (json.RawMessage, error) {
 	reply := httptest.NewRecorder()
 	s.h.ServeHTTP(reply, httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(message)))
 	switch reply.Code {

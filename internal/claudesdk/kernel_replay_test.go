@@ -416,6 +416,9 @@ func (k *kernel) answerAsRecorded(line json.RawMessage) {
 	delete(k.asks, a.ID)
 	if a.Request.Callback() == "mcpMessage" {
 		k.step(claudesdk.Answer{At: k.at, ID: a.ID, Result: mcpResponse(line)})
+		if name, ok := mcpHandled(a.Request.Input()); ok {
+			k.event(name)
+		}
 		return
 	}
 	if ev, ok := k.recordedAnswer(a); ok {
@@ -453,6 +456,21 @@ func mcpResponse(line json.RawMessage) json.RawMessage {
 	}
 	_ = json.Unmarshal(line, &r)
 	return r.Response.Response.McpResponse
+}
+
+// mcpHandled is the mcp:<server>/<method> event the scenario's in-process server marks once it answered a message the
+// CLI sent it; a response the CLI sent marks none.
+func mcpHandled(input json.RawMessage) (string, bool) {
+	var in struct {
+		ServerName string `json:"serverName"`
+		Message    struct {
+			Method *string `json:"method"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(input, &in) != nil || in.Message.Method == nil {
+		return "", false
+	}
+	return "mcp:" + in.ServerName + "/" + *in.Message.Method, true
 }
 
 // recordedAnswer takes the first callbacks line not yet taken that answers a's callback.
