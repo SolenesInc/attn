@@ -149,7 +149,7 @@ func (s *Store) versions(profile, name string) string {
 	return filepath.Join(s.root, profile, ".versions", name)
 }
 
-// VersionFolder holds an applied version's files. A module's programs run in it.
+// VersionFolder holds an applied version's files.
 func (s *Store) VersionFolder(profile, name string, version int) string {
 	return filepath.Join(s.versions(profile, name), strconv.Itoa(version))
 }
@@ -163,6 +163,23 @@ func (s *Store) DataFolder(profile, name string) string {
 // across versions and restarts. A program finds it in ATTN_MODULE_FILES.
 func (s *Store) FilesFolder(profile, name string) string {
 	return filepath.Join(s.root, profile, ".files", name)
+}
+
+// RunFolder is a fresh copy of a version's files for one program to run in, so what the program
+// writes beside itself never changes the version.
+func (s *Store) RunFolder(profile, name, program string, version int, files Files) (string, error) {
+	dir := filepath.Join(s.runFolders(profile, name), program)
+	if err := os.RemoveAll(dir); err != nil {
+		return "", err
+	}
+	if err := writeFolder(dir, files); err != nil {
+		return "", err
+	}
+	return dir, copyExecutable(s.VersionFolder(profile, name, version), dir, files)
+}
+
+func (s *Store) runFolders(profile, name string) string {
+	return filepath.Join(s.root, profile, ".run", name)
 }
 
 // ProcessRecords holds a record of each program process the home runs, so the next home ends them.
@@ -467,7 +484,7 @@ func (s *Store) Remove(profile, name string) error {
 	if _, err := s.module(profile, name); err != nil {
 		return err
 	}
-	for _, owned := range []string{s.Folder(profile, name), s.versions(profile, name), s.DataFolder(profile, name), s.FilesFolder(profile, name), s.startsFile(profile, name)} {
+	for _, owned := range []string{s.Folder(profile, name), s.versions(profile, name), s.DataFolder(profile, name), s.FilesFolder(profile, name), s.runFolders(profile, name), s.startsFile(profile, name)} {
 		if err := os.RemoveAll(owned); err != nil {
 			return err
 		}

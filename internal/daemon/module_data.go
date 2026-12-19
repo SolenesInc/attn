@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
@@ -152,7 +153,11 @@ func (d *Daemon) runModuleDataGet(_ context.Context, c command.Caller, a command
 	}
 	result := protocol.ModuleDataResult{Module: a.Module, Path: change.Path}
 	if value, ok := tree.Get(change.Path); ok {
-		result.Value = value
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		result.Value = json.RawMessage(encoded)
 	}
 	return result, nil
 }

@@ -152,7 +152,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Starts a program the running version of the module declares, for the person: only a caller outside an agent session may start one. A program with `start = "always"` is kept running and restarted when it crashes, and one with `every` runs that often. It runs from the applied version's folder, and runs again when the home restarts, until the person stops it or applies a version with any changed file.
+      Starts a program the running version of the module declares, for the person: only a caller outside an agent session may start one. A program with `start = "always"` is kept running and restarted when it crashes, and one with `every` runs that often. It runs in a fresh copy of the applied version's files, so it keeps what it writes in its module's own folder, named in `ATTN_MODULE_FILES`. It runs again when the home restarts, until the person stops it or applies a version with any changed file.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: program, type: name, required: true, cli: pos, placeholder: "<program>"}

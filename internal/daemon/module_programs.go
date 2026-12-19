@@ -104,7 +104,12 @@ type programProcess struct {
 func (d *Daemon) launchProgram(key programKey, source modules.Source, program modules.Program) (*programProcess, error) {
 	log := d.openProgramLog(key)
 	cmd := exec.Command(program.Run[0], program.Run[1:]...)
-	cmd.Dir = d.modules.VersionFolder(key.profile, key.module, source.Version)
+	dir, err := d.modules.RunFolder(key.profile, key.module, key.program, source.Version, source.Files)
+	if err != nil {
+		closeLog(log)
+		return nil, err
+	}
+	cmd.Dir = dir
 	files := d.modules.FilesFolder(key.profile, key.module)
 	if err := os.MkdirAll(files, 0o700); err != nil {
 		closeLog(log)

@@ -22,14 +22,15 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-// feedAdapter is a module program as a person writes one: it records its pid, puts it into the
-// module's data, and exits when its stdin closes. A file named crash in its control folder makes it
+// feedAdapter is a module program as a person writes one: it records its pid, leaves a cache beside
+// itself as Python does, puts its pid into the module's data, and exits when its stdin closes. A file named crash in its control folder makes it
 // exit at once; one named stubborn makes it outlive its stdin, as an adapter that holds a session
 // file would.
 const feedAdapter = `#!/bin/sh
 ctl=%q
 echo $$ >> "$ctl/pids"
 [ -f "$ctl/crash" ] && exit 3
+mkdir -p __pycache__ && echo cache > __pycache__/adapter.pyc
 printf '{"put":["inbox","files"],"value":"%%s"}\n' "$ATTN_MODULE_FILES"
 printf '{"put":["inbox","pid"],"value":%%s}\n' "$$"
 while IFS= read -r line; do :; done
@@ -424,3 +425,38 @@ func TestAProgramsPutReachesTheAppAsOneChangeAndSavedDataSurvivesARestart(t *tes
 		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "notes" && fmt.Sprint(m.Changes[0].Value) == "map[today:call Ada]"
 	})
 }
+
+func TestModuleDataReadWhileAProgramPutsIntoItIsWhole(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	ctl := newFeedModule(t, w, cli)
+	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "feed"}).Module.Folder)
+	writeModuleFiles(t, folder, map[string]string{"adapter": fmt.Sprintf(`#!/bin/sh
+echo $$ >> %q/pids
+i=0
+while [ $i -lt %d ]; do
+  printf '{"put":["inbox","chats","%%s"],"value":{"title":"chat %%s"}}\n' $i $i
+  i=$((i+1))
+done
+printf '{"put":["inbox","done"],"value":true}\n'
+cat >/dev/null
+`, ctl, chatsPut)})
+	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+
+	asPerson[protocol.ModuleProgramResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
+	for {
+		inbox, _ := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: "inbox"}).Value.(map[string]any)
+		if inbox["done"] == true {
+			if chats, _ := inbox["chats"].(map[string]any); len(chats) != chatsPut {
+				t.Fatalf("module data get feed inbox holds %d chats after the program's last put, want %d", len(chats), chatsPut)
+			}
+			return
+		}
+	}
+}
+
+// chatsPut is how many puts the program makes while module data get reads the same list: with reads
+// unguarded, 3000 failed 6 of 6 runs under -race and 500 only 3 of 6; 0.6-1.7 s a run with -race.
+const chatsPut = 3000
