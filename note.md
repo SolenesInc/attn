@@ -1,0 +1,1 @@
+Rule probes for the Go port of the Claude Agent SDK: `scripts/sdk-parity` now generates one probe scenario per manifest rule row (run end, answers, JSON and line edge cases including invalid UTF-8 and a line over 16 MiB), records each ten times against the fake API, and the SDK contract spec pages state the rules the probes show.

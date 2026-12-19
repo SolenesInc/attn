@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "a321a24f5f0026c84f27d8c667f8a8aea134f788",
+  "head": "797e3ba612bd67345f2cc49ecef0c85c5010636d",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 348.607,
+    "ranOn": "797e3ba612bd67345f2cc49ecef0c85c5010636d"
+  },
+  "noMediaReason": "Parity-harness scenarios, recordings and spec pages; no visible app surface",
+  "recordings": []
+}
