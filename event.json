@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestAToolCallDoesTheCallersWorkInTheFolderTheSessionStartedIn expected the old not_stamped wording",
+  "at": "2026-12-19T06:19:09.758Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50451634957",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "9284568e851848801c7ec237ea8d5c6b9aa7608e"
+}
