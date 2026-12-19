@@ -3,17 +3,14 @@ package claude
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
-	"os/exec"
 	"slices"
-	"strings"
-	"syscall"
-	"time"
 
+	"golang.org/x/mod/semver"
+
+	"github.com/victorarias/attn/internal/claudesdk"
+	"github.com/victorarias/attn/internal/claudesdk/query"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -26,144 +23,64 @@ type claudeModelInfo struct {
 	SupportedEffortLevels []string `json:"supportedEffortLevels,omitempty"`
 }
 
-func discoverModels(ctx context.Context, host harness.Host, executable, workDir string) (claudeCatalog, error) {
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, resolveExecutable(executable),
-		"--print", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
-		"--no-session-persistence", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
-		"--settings", `{"disableAllHooks":true}`, "--tools", "",
-	)
-	cmd.Dir = workDir
-	user := harness.UserEnv(host)
-	cmd.Env = claudeHeadlessEnv.Environment(user)
-	for _, name := range []string{"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN"} {
-		if value := launchenv.Lookup(user, name); value != "" {
-			cmd.Env = append(cmd.Env, name+"="+value)
-		}
-	}
-	cmd.Stderr = io.Discard
-	stdout, err := cmd.StdoutPipe()
+func discoverModels(ctx context.Context, host harness.Host, executable, dir string) (claudeCatalog, error) {
+	warm, err := query.Startup(ctx, query.StartupParams{Options: claudesdk.Options{
+		PathToClaudeCodeExecutable: claudesdk.Value(resolveExecutable(executable)),
+		Cwd:                        claudesdk.Value(dir),
+		Env:                        Identity(harness.UserEnv(host)),
+		StrictMcpConfig:            claudesdk.Value(true),
+		McpServers:                 claudesdk.Value(claudesdk.Record[claudesdk.McpServerConfig]{}),
+		Tools:                      claudesdk.Value(claudesdk.ToolNames()),
+		PersistSession:             claudesdk.Value(false),
+		Settings:                   claudesdk.Value(claudesdk.SettingsOption(`{"disableAllHooks":true}`)),
+	}})
 	if err != nil {
-		return claudeCatalog{}, fmt.Errorf("claude model discovery stdout: %w", err)
-	}
-	defer stdout.Close()
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return claudeCatalog{}, fmt.Errorf("claude model discovery stdin: %w", err)
-	}
-	defer stdin.Close()
-	cmd.Cancel = func() error {
-		_ = stdout.Close()
-		return cmd.Process.Signal(syscall.SIGTERM)
-	}
-	cmd.WaitDelay = claudeDiscoveryExitLimit
-	if err := cmd.Start(); err != nil {
-		return claudeCatalog{}, fmt.Errorf("start Claude model discovery: %w", err)
-	}
-	defer func() {
-		_ = stdin.Close()
-		cancel()
-		if host == nil || !host.Life().Go("claudeModelDiscoveryWait", func() { _ = cmd.Wait() }) {
-			_ = cmd.Wait()
-		}
-	}()
-	encoder, decoder := json.NewEncoder(stdin), json.NewDecoder(stdout)
-	if err := encoder.Encode(discoveryRequest(claudeCatalogRequest, "initialize")); err != nil {
-		return claudeCatalog{}, fmt.Errorf("initialize Claude model discovery: %w", err)
-	}
-	models, err := readClaudeModels(decoder, claudeCatalogRequest)
-	if err != nil {
-		if ctx.Err() != nil {
-			return claudeCatalog{}, fmt.Errorf("claude model discovery: %w", ctx.Err())
-		}
 		return claudeCatalog{}, err
 	}
-	catalog := claudeCatalog{models: models}
-	if err := encoder.Encode(discoveryRequest(claudeSettingsRequest, "get_settings")); err == nil {
-		catalog.applied, _ = readClaudeApplied(decoder, claudeSettingsRequest)
+	prompts := make(chan claudesdk.UserMessage)
+	defer close(prompts)
+	defer warm.Close()
+	q := warm.Query(query.Messages(prompts))
+	init, err := q.InitializationResult()
+	if err != nil {
+		return claudeCatalog{}, err
 	}
-	return catalog, nil
+	var answer struct {
+		Version string `json:"claude_code_version"`
+	}
+	if err := json.Unmarshal(init.Raw, &answer); err != nil {
+		return claudeCatalog{}, fmt.Errorf("read Claude Code's initialize answer: %w", err)
+	}
+	if err := refuseBelowFloor(answer.Version); err != nil {
+		return claudeCatalog{}, err
+	}
+	listed, err := q.SupportedModels()
+	if err != nil {
+		return claudeCatalog{}, err
+	}
+	models := make([]claudeModelInfo, len(listed))
+	for i, m := range listed {
+		if err := json.Unmarshal(m.Raw, &models[i]); err != nil {
+			return claudeCatalog{}, fmt.Errorf("read Claude Code's model %d: %w", i+1, err)
+		}
+	}
+	applied, _ := q.Settings()
+	return claudeCatalog{models: models, applied: applied}, nil
 }
 
-const (
-	claudeCatalogRequest  = "attn-model-discovery"
-	claudeSettingsRequest = "attn-model-default"
-)
-
-func discoveryRequest(id, subtype string) map[string]any {
-	return map[string]any{"type": "control_request", "request_id": id, "request": map[string]string{"subtype": subtype}}
+func refuseBelowFloor(version string) error {
+	if semver.Compare("v"+version, "v"+claudesdk.Floor) >= 0 {
+		return nil
+	}
+	if version == "" {
+		version = "of unknown version"
+	}
+	return &claudesdk.TooOldError{Found: version, Floor: claudesdk.Floor}
 }
 
 type claudeCatalog struct {
 	models  []claudeModelInfo
-	applied claudeApplied
-}
-
-type claudeApplied struct {
-	Model  string `json:"model"`
-	Effort string `json:"effort"`
-}
-
-const claudeDiscoveryExitLimit = 5 * time.Second
-
-func readClaudeModels(decoder *json.Decoder, requestID string) ([]claudeModelInfo, error) {
-	for {
-		var message struct {
-			Type     string `json:"type"`
-			Response struct {
-				Subtype   string `json:"subtype"`
-				RequestID string `json:"request_id"`
-				Response  struct {
-					Models *[]claudeModelInfo `json:"models"`
-				} `json:"response"`
-			} `json:"response"`
-		}
-		if err := decoder.Decode(&message); err != nil {
-			return nil, fmt.Errorf("read Claude model catalog: %w", err)
-		}
-		if message.Type != "control_response" || message.Response.RequestID != requestID {
-			continue
-		}
-		if message.Response.Subtype != "success" {
-			return nil, errors.New("claude model discovery initialization failed")
-		}
-		if message.Response.Response.Models == nil {
-			return nil, errors.New("claude initialization did not supply a model catalog")
-		}
-		models := *message.Response.Response.Models
-		for _, model := range models {
-			if strings.TrimSpace(model.Value) == "" {
-				return nil, errors.New("claude model catalog contains a missing model ID")
-			}
-		}
-		return models, nil
-	}
-}
-
-func readClaudeApplied(decoder *json.Decoder, requestID string) (claudeApplied, error) {
-	for {
-		var message struct {
-			Type     string `json:"type"`
-			Response struct {
-				Subtype   string `json:"subtype"`
-				RequestID string `json:"request_id"`
-				Response  struct {
-					Applied claudeApplied `json:"applied"`
-				} `json:"response"`
-			} `json:"response"`
-		}
-		if err := decoder.Decode(&message); err != nil {
-			return claudeApplied{}, err
-		}
-		if message.Type != "control_response" || message.Response.RequestID != requestID {
-			continue
-		}
-		if message.Response.Subtype != "success" {
-			return claudeApplied{}, errors.New("claude did not report its settings")
-		}
-		return message.Response.Response.Applied, nil
-	}
+	applied claudesdk.AppliedSettings
 }
 
 type claudeModelDiscoverer struct {

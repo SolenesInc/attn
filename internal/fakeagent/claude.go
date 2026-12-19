@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/claudesdk"
 )
 
 const (
@@ -48,7 +49,7 @@ type claude struct {
 	background          []map[string]string
 }
 
-const ClaudeVersion = "2.1.310"
+var ClaudeVersion = claudesdk.Pinned.CLI
 
 func runClaude(cfg config) int {
 	if slices.Equal(os.Args[1:], []string{"--version"}) {
@@ -63,9 +64,6 @@ func runClaude(cfg config) int {
 	}
 	if slices.Contains(os.Args[1:], "--print") && slices.Contains(os.Args[1:], "--input-format") && slices.Contains(os.Args[1:], "--disallowedTools") {
 		return claudeSpare(cfg)
-	}
-	if slices.Contains(os.Args[1:], "--print") && slices.Contains(os.Args[1:], "--input-format") {
-		return claudeModelDiscovery(cfg)
 	}
 	return serve(cfg, claudeComposer, &claude{cfg: cfg})
 }

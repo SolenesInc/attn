@@ -2,6 +2,7 @@ package fakeagent
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -58,9 +59,15 @@ func claudeQuery(cfg config) int {
 		switch message.Type {
 		case "control_request":
 			answer := map[string]any{}
-			if message.Request.Subtype == "initialize" {
+			switch message.Request.Subtype {
+			case "initialize":
 				system = claudeText(message.Request.SystemPrompt)
-				answer["models"] = ClaudeModels
+				answer = map[string]any{"models": ClaudeModels, "claude_code_version": ClaudeVersion}
+			case "get_settings":
+				if control, err := dialControl(cfg, nil); err == nil {
+					_ = control.start().call(context.Background(), methodModelDiscovery, struct{}{}, nil)
+				}
+				answer = map[string]any{"applied": map[string]string{"model": ClaudeDefaultModel + "-1", "effort": ClaudeDefaultEffort}}
 			}
 			if err := printJSONLines(map[string]any{"type": "control_response", "response": map[string]any{
 				"subtype": "success", "request_id": message.RequestID, "response": answer,

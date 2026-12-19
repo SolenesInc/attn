@@ -2,92 +2,173 @@ package claude
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
-	"syscall"
 	"testing"
+
+	"github.com/victorarias/attn/internal/claudesdk"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/sdkparity"
+	"github.com/victorarias/attn/internal/sdkparity/corpus"
 )
 
-func TestClaudeModelCatalog(t *testing.T) {
-	stream := `{"type":"keep_alive"}
-{"type":"control_response","response":{"subtype":"error","request_id":"unrelated"}}
-{"type":"control_response","response":{"subtype":"success","request_id":"catalog","response":{"models":[
-{"value":"sonnet","resolvedModel":"claude-sonnet-5","displayName":"Sonnet","supportsEffort":true,"supportedEffortLevels":["low","high","future-level"]},
-{"value":"no-effort","supportsEffort":false},
-{"value":"unknown"}
-]}}}`
-	models, err := readClaudeModels(json.NewDecoder(strings.NewReader(stream)), "catalog")
+func TestDiscoveryListsTheCatalogOfTheHeadlessDiscoveryRecording(t *testing.T) {
+	cli := newStandIn(t)
+	cli.play(t, discoveryAnsweringGetSettings(t))
+	h := newClaudeHarness(cli.host("CLAUDECODE=1", "CLAUDE_CODE_ENTRYPOINT=cli", "CLAUDE_CODE_SESSION_ID=parent-session"))
+	models, err := h.Models(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(models) != 3 || models[0].ResolvedModel != "claude-sonnet-5" {
-		t.Fatalf("models = %#v", models)
+	type row struct {
+		ID, Name, AliasOf, DefaultEffort string
+		Default                          bool
+		Support                          protocol.ModelCapabilitySupport
+		Levels                           []string
 	}
-	if models[0].SupportsEffort == nil || !*models[0].SupportsEffort || models[0].SupportedEffortLevels[2] != "future-level" {
-		t.Fatalf("effort metadata = %#v", models[0])
+	every := []string{"low", "medium", "high", "xhigh", "max"}
+	want := []row{
+		{ID: "default", Name: "Default (recommended)", AliasOf: "opus", DefaultEffort: "medium", Support: protocol.ModelCapabilitySupportSupported, Levels: every},
+		{ID: "opus", Name: "Opus", DefaultEffort: "medium", Default: true, Support: protocol.ModelCapabilitySupportSupported, Levels: every},
+		{ID: "fable", Name: "Fable", DefaultEffort: "medium", Support: protocol.ModelCapabilitySupportSupported, Levels: every},
+		{ID: "sonnet", Name: "Sonnet", DefaultEffort: "medium", Support: protocol.ModelCapabilitySupportSupported, Levels: every},
+		{ID: "haiku", Name: "Haiku", DefaultEffort: "medium", Support: protocol.ModelCapabilitySupportSupported, Levels: every},
 	}
-	if models[1].SupportsEffort == nil || *models[1].SupportsEffort || models[2].SupportsEffort != nil {
-		t.Fatalf("unknown and unsupported collapsed: %#v", models)
+	var got []row
+	for _, m := range models.List {
+		got = append(got, row{ID: m.ID, Name: m.Name, AliasOf: protocol.Deref(m.AliasOf), DefaultEffort: protocol.Deref(m.DefaultEffort), Default: protocol.Deref(m.Default), Support: m.EffortSupport, Levels: m.EffortLevels})
+	}
+	if !slices.EqualFunc(got, want, func(a, b row) bool {
+		return a.ID == b.ID && a.Name == b.Name && a.AliasOf == b.AliasOf && a.DefaultEffort == b.DefaultEffort && a.Default == b.Default && a.Support == b.Support && slices.Equal(a.Levels, b.Levels)
+	}) {
+		t.Errorf("catalog = %+v\nwant %+v", got, want)
+	}
+	spawn, wire := cli.process(t)
+	if slices.Contains(spawn.Argv, "--print") {
+		t.Errorf("discovery passed --print: %q", spawn.Argv)
+	}
+	for _, kv := range []string{"CLAUDE_CODE_ENTRYPOINT=attn", "CLAUDE_CODE_ARTIFACT=0", "CLAUDE_AGENT_SDK_VERSION=" + claudesdk.Pinned.SDK} {
+		if !slices.Contains(spawn.Env, kv) {
+			t.Errorf("discovery's env lacks %s", kv)
+		}
+	}
+	for _, kv := range spawn.Env {
+		if name, _, _ := strings.Cut(kv, "="); slices.Contains([]string{"CLAUDECODE", "CLAUDE_CODE_SESSION_ID"}, name) {
+			t.Errorf("discovery's env keeps the parent session's %s", kv)
+		}
+	}
+	if exit := wire[len(wire)-1]; exit.Dir != sdkparity.DirExit || exit.Code == nil || *exit.Code != 0 {
+		t.Errorf("the player ended with %+v, want exit 0 after the recorded initialize, get_settings and stdin end", exit)
 	}
 }
 
-func TestClaudeModelCatalogFailures(t *testing.T) {
-	for _, test := range []struct{ name, stream, want string }{
-		{"EOF", "", "EOF"},
-		{"invalid JSON", "not json", "read Claude model catalog"},
-		{"error", `{"type":"control_response","response":{"subtype":"error","request_id":"catalog","error":"private child output"}}`, "initialization failed"},
-		{"missing models", `{"type":"control_response","response":{"subtype":"success","request_id":"catalog","response":{}}}`, "did not supply"},
-		{"missing ID", `{"type":"control_response","response":{"subtype":"success","request_id":"catalog","response":{"models":[{}]}}}`, "missing model ID"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := readClaudeModels(json.NewDecoder(strings.NewReader(test.stream)), "catalog")
-			if err == nil || !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "private child output") {
-				t.Fatalf("error = %v", err)
-			}
-		})
+// discoveryAnsweringGetSettings is the headless/discovery recording with the pinned CLI's answer to get_settings
+// (fixture control/get-settings) placed before its stdin end: the reference never sends get_settings, and
+// Query.Settings, the attn addition discovery calls, sends it there.
+func discoveryAnsweringGetSettings(t *testing.T) sdkparity.Recording {
+	t.Helper()
+	rec, err := sdkparity.ReadRecording(corpus.FS, "recordings/headless/discovery")
+	if err != nil {
+		t.Fatal(err)
 	}
-	models, err := readClaudeModels(json.NewDecoder(strings.NewReader(`{"type":"control_response","response":{"subtype":"success","request_id":"catalog","response":{"models":[]}}}`)), "catalog")
-	if err != nil || models == nil || len(models) != 0 {
-		t.Fatalf("empty catalog = %#v, %v", models, err)
+	fixture, err := sdkparity.ReadRecording(corpus.FS, "fixtures/control/get-settings")
+	if err != nil {
+		t.Fatal(err)
 	}
-	_, err = readClaudeModels(json.NewDecoder(strings.NewReader(`{"type":"keep_alive"}`)), "catalog")
-	if !errors.Is(err, io.EOF) {
-		t.Fatalf("expected EOF, got %v", err)
+	settings := slices.IndexFunc(fixture.Wire, func(e sdkparity.WireEvent) bool {
+		return e.Dir == sdkparity.DirIn && sdkparity.FrameKind(e.Line) == "control_request/get_settings"
+	})
+	end := slices.IndexFunc(rec.Wire, func(e sdkparity.WireEvent) bool { return e.Dir == sdkparity.DirStdinEnd })
+	if settings < 0 || end < 0 {
+		t.Fatal("the recordings lack the get_settings exchange or the stdin end")
+	}
+	rec.Wire = slices.Concat(rec.Wire[:end], fixture.Wire[settings:settings+2], rec.Wire[end:])
+	for i := range rec.Wire {
+		rec.Wire[i].Seq = i + 1
+	}
+	return rec
+}
+
+// standIn is claude in its own bin folder: this test binary run as the player or the scripted CLI, writing its
+// process logs to tap.
+type standIn struct {
+	root, bin, tap string
+}
+
+func newStandIn(t *testing.T) *standIn {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	s := &standIn{root: root, bin: filepath.Join(root, "bin")}
+	if err := os.MkdirAll(s.bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(self, filepath.Join(s.bin, "claude")); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func (s *standIn) play(t *testing.T, rec sdkparity.Recording) {
+	t.Helper()
+	dir := filepath.Join(s.root, "recording")
+	if err := rec.Write(dir); err != nil {
+		t.Fatal(err)
+	}
+	scenario, err := filepath.Abs("../../../sdkparity/corpus/scenarios/headless/discovery.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.configure(t, fakeagent.ClaudeStream{Scenario: scenario, Recording: dir})
+}
+
+func (s *standIn) configure(t *testing.T, stream fakeagent.ClaudeStream) {
+	t.Helper()
+	s.tap = filepath.Join(t.TempDir(), "tap")
+	if err := os.MkdirAll(s.tap, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stream.Out = s.tap
+	if err := fakeagent.WriteClaudeStream(s.bin, stream); err != nil {
+		t.Fatal(err)
 	}
 }
 
-func TestClaudeModelDiscoveryLetsClaudeReleaseItsConfigLock(t *testing.T) {
-	dir := t.TempDir()
-	terminated := filepath.Join(dir, "terminated")
-	if err := syscall.Mkfifo(terminated, 0o600); err != nil {
+func (s *standIn) process(t *testing.T) (sdkparity.ProcessSpawn, []sdkparity.WireEvent) {
+	t.Helper()
+	spawns, wires, err := sdkparity.ReadProcessLogs(s.tap)
+	if err != nil {
 		t.Fatal(err)
 	}
-	executable := filepath.Join(dir, "claude")
-	script := `#!/bin/sh
-exec 3>"` + terminated + `"
-trap 'echo released >&3; exit 0' TERM
-read -r request
-echo '{"type":"control_response","response":{"subtype":"success","request_id":"attn-model-discovery","response":{"models":[]}}}'
-read -r request
-echo '{"type":"control_response","response":{"subtype":"success","request_id":"attn-model-default","response":{"applied":{"model":"claude-sonnet-5","effort":"medium"}}}}'
-while :; do sleep 1 & wait $!; done
-`
-	if err := os.WriteFile(executable, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
+	if len(spawns) != 1 {
+		t.Fatalf("discovery started claude %d times, want once", len(spawns))
 	}
-	got := make(chan string, 1)
-	go func() {
-		written, _ := os.ReadFile(terminated)
-		got <- string(written)
-	}()
-	if _, err := discoverModels(context.Background(), nil, executable, dir); err != nil {
-		t.Fatal(err)
-	}
-	if written := <-got; !strings.Contains(written, "released") {
-		t.Fatalf("discovery did not let Claude finish on a signal it can handle: %q", written)
-	}
+	return spawns[0], wires[0]
+}
+
+func (s *standIn) host(loginEnv ...string) harness.Host {
+	return standInHost{executable: filepath.Join(s.bin, "claude"), loginEnv: loginEnv}
+}
+
+type standInHost struct {
+	harness.Host
+	executable string
+	loginEnv   []string
+}
+
+func (h standInHost) LoginEnv() []string { return h.loginEnv }
+
+func (h standInHost) Executable(harness.ID, harness.Kind, harness.Executable, string) (string, error) {
+	return h.executable, nil
+}
+
+func (h standInHost) ExecutableHealth(_ harness.ID, _ harness.Kind, _ harness.Executable, offered bool) harness.Health {
+	return harness.Health{Installation: harness.Installed, Offered: offered, Executable: h.executable}
 }

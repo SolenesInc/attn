@@ -1,10 +1,7 @@
 package fakeagent
 
 import (
-	"bufio"
-	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"os"
 )
@@ -31,43 +28,6 @@ const (
 )
 
 const methodModelDiscovery = "model_discovery"
-
-func claudeModelDiscovery(cfg config) int {
-	if control, err := dialControl(cfg, nil); err == nil {
-		_ = control.start().call(context.Background(), methodModelDiscovery, struct{}{}, nil)
-	}
-	reader := bufio.NewReader(os.Stdin)
-	for {
-		line, err := reader.ReadBytes('\n')
-		if err != nil {
-			if err == io.EOF {
-				return 0
-			}
-			fmt.Fprintf(os.Stderr, "fake claude: read a control request: %v\n", err)
-			return 1
-		}
-		var request struct {
-			Type      string `json:"type"`
-			RequestID string `json:"request_id"`
-			Request   struct {
-				Subtype string `json:"subtype"`
-			} `json:"request"`
-		}
-		if err := json.Unmarshal(line, &request); err != nil || request.Type != "control_request" {
-			fmt.Fprintf(os.Stderr, "fake claude: want a control request, got %q\n", line)
-			return 1
-		}
-		answer := map[string]any{"models": ClaudeModels}
-		if request.Request.Subtype == "get_settings" {
-			answer = map[string]any{"applied": map[string]string{"model": ClaudeDefaultModel + "-1", "effort": ClaudeDefaultEffort}}
-		}
-		if err := printJSONLines(map[string]any{"type": "control_response", "response": map[string]any{
-			"subtype": "success", "request_id": request.RequestID, "response": answer,
-		}}); err != nil {
-			return 1
-		}
-	}
-}
 
 const (
 	CodexDefaultEffort = "medium"
