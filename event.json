@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: package-init allocations over budget",
+  "at": "2026-12-19T06:52:47.156Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50449609928",
+  "repairs": "c303788a5"
+}
