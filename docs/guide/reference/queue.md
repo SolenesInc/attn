@@ -141,7 +141,7 @@ An agent that an automation runs again on a schedule is not finished while the a
 <details>
 <summary>Why is a working agent still in my queue?</summary>
 
-Prompting an agent doesn't settle its turn, so the turn stays owed while the agent works on what you asked. The turn closes when you settle or snooze the agent, or when auto-settle settles the turn for you. Until then the turn stays at the position it took when it opened, even if the agent stops and starts again.
+Prompting an agent doesn't settle its turn, so the turn stays owed while the agent works on what you asked. The turn ends when you settle or snooze the agent, when auto-settle settles it for you, or when the agent's session closes: you close it, or its terminal moves on to another conversation, as with /clear. Until then, the turn stays at the position it took when it opened, even if the agent stops and starts again. A session you resume owes no turn from before its close, and its next stop opens one by the usual rules.
 </details>
 
 <details>

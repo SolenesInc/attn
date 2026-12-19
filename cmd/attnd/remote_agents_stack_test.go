@@ -1235,3 +1235,62 @@ func TestASteerAndAnInterruptReachACodexRunningOnAnOutpost(t *testing.T) {
 		}
 	}
 }
+
+func TestAResumedClosedOutpostSessionOpensAFreshTurnWhenItsStopBeatsTheBind(t *testing.T) {
+	t.Parallel()
+	home := testworld.NewStack(t)
+	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	binding := outpost.PauseEvery(pausepoint.ConversationCandidateStart)
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.Start()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	app := pair.App
+	first := home.Spawn(app, fakeagent.Claude, outpost.Path("resume-closed-turn"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+	terminal := app.Terminal(first)
+	agent := outpost.LaunchedCarrying(terminal)
+	app.TypeLine(first, "original work")
+	agent.Prompted()
+	original := agent.ConversationID
+	firstReply := "Original ready. <!-- attn:state=waiting_input -->"
+	agent.Reply(firstReply)
+	testworld.AwaitSession(app, first, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Usage != nil })
+	app.TypeLine(first, "/clear")
+	agent.Prompted()
+	binding.Await()
+	binding.Release()
+	second := testworld.Await(app, protocol.EventSessionRegistered, func(e protocol.WebSocketEvent) bool {
+		return e.Session != nil && protocol.Deref(e.Session.Succeeds) == protocol.SessionID(first)
+	}).Session
+	app.TypeLine(string(second.ID), "second work")
+	agent.Prompted()
+	agent.Reply("Second ready. <!-- attn:state=waiting_input -->")
+	testworld.AwaitSession(app, string(second.ID), func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Usage != nil })
+	mark := len(app.Log())
+	resumedAt := time.Now()
+	app.TypeLine(string(second.ID), "/resume "+original)
+	agent.Prompted()
+	binding.Await()
+	app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(terminal), Data: "back to the original\r"})
+	if prompt := agent.Prompted(); prompt != "back to the original" {
+		t.Fatalf("resumed prompt = %q", prompt)
+	}
+	resumedReply := "Back. <!-- attn:state=waiting_input -->"
+	agent.Reply(resumedReply)
+	binding.Release()
+	want := 2*len(firstReply) + 2*len(resumedReply)
+	ready := testworld.AwaitSessionSince(app, mark, first, func(s protocol.Session) bool {
+		return protocol.Deref(s.TurnOwed) && s.Usage != nil && s.Usage.TotalTokens == want
+	})
+	if opened, err := time.Parse(time.RFC3339Nano, protocol.Deref(ready.TurnOpenedAt)); err != nil || opened.Before(resumedAt) {
+		t.Fatalf("turn opened %s, want at or after the resume %s: %v", protocol.Deref(ready.TurnOpenedAt), resumedAt.UTC().Format(time.RFC3339Nano), err)
+	}
+	listed, err := outpost.Client().List("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range listed.Sessions {
+		if string(s.ID) == first && protocol.Deref(s.TurnOpenedAt) != protocol.Deref(ready.TurnOpenedAt) {
+			t.Fatalf("outpost turn = %s, home turn = %s", protocol.Deref(s.TurnOpenedAt), protocol.Deref(ready.TurnOpenedAt))
+		}
+	}
+}

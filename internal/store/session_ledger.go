@@ -170,6 +170,9 @@ func (s *Store) closeSessionTx(tx *sql.Tx, id protocol.SessionID, closed Session
 	if err := unplaceClosingSession(tx, unplacedAt, id); err != nil {
 		return false, false, nil, fmt.Errorf("close session %s: %w", id, err)
 	}
+	if err := settleOwedTurnsTx(tx, unplacedAt, `?`, id); err != nil {
+		return false, false, nil, fmt.Errorf("close session %s turn: %w", id, err)
+	}
 	if _, err := tx.Exec(`DELETE FROM terminal_bindings WHERE session_id = ?`, id); err != nil {
 		return false, false, nil, fmt.Errorf("close session %s terminal bindings: %w", id, err)
 	}

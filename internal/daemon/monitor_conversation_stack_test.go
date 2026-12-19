@@ -461,3 +461,39 @@ func TestAReloadAfterACommittedMoveLeavesTheMoveInPlace(t *testing.T) {
 		t.Fatalf("the moved conversation's agent took %q", got)
 	}
 }
+
+func TestAResumedClosedSessionOpensAFreshTurnAtItsNextStop(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	binding := s.PauseEvery(pausepoint.ConversationCandidateStart)
+	s.Start()
+	app := s.App()
+	first := s.Spawn(app, fakeagent.Claude, s.Path("shop"))
+	agent := s.Launched(first)
+	app.TypeLine(first, "original work")
+	agent.Prompted()
+	original := agent.ConversationID
+	ready := "Original ready. <!-- attn:state=waiting_input -->"
+	agent.Reply(ready)
+	testworld.AwaitSession(app, first, func(x protocol.Session) bool { return protocol.Deref(x.TurnOwed) })
+	app.TypeLine(first, "/clear")
+	agent.Prompted()
+	binding.Await()
+	binding.Release()
+	next := awaitSuccessor(app, first)
+	mark := len(app.Log())
+	resumedAt := time.Now()
+	app.TypeLine(string(next.ID), "/resume "+original)
+	agent.Prompted()
+	binding.Await()
+	typeInto(app, app.Terminal(first), "back to the original\r")
+	agent.Prompted()
+	back := "Back. <!-- attn:state=waiting_input -->"
+	agent.Reply(back)
+	binding.Release()
+	resumed := testworld.AwaitSessionSince(app, mark, first, func(x protocol.Session) bool {
+		return protocol.Deref(x.TurnOwed) && x.Usage != nil && x.Usage.TotalTokens == claudeTokens(ready)+claudeTokens(back)
+	})
+	if opened, err := time.Parse(time.RFC3339Nano, protocol.Deref(resumed.TurnOpenedAt)); err != nil || opened.Before(resumedAt) {
+		t.Fatalf("turn opened %s, want at or after the resume %s: %v", protocol.Deref(resumed.TurnOpenedAt), resumedAt.UTC().Format(time.RFC3339Nano), err)
+	}
+}

@@ -124,6 +124,12 @@ func (s *Store) SetTurn(id protocol.SessionID, openedAt, settledAt time.Time) bo
 	return err == nil && changed > 0
 }
 
+func settleOwedTurnsTx(tx *sql.Tx, at, sessions string, args ...any) error {
+	_, err := tx.Exec(`UPDATE session_runtime SET turn_settled_at = MAX(?, turn_opened_at)
+		WHERE turn_opened_at > turn_settled_at AND session_id IN (`+sessions+`)`, append([]any{at}, args...)...)
+	return err
+}
+
 func (s *Store) setTurnStampsLocked(id protocol.SessionID, stamps TurnStamps) {
 	if s.turnStamps == nil {
 		s.turnStamps = make(map[protocol.SessionID]TurnStamps)

@@ -105,7 +105,7 @@ func TestALateReportCannotRewriteAClosedSession(t *testing.T) {
 	}
 }
 
-func TestAReopenedSessionComesBackWithItsDraftPullRequestsCostTurnAndLaunch(t *testing.T) {
+func TestAReopenedSessionComesBackWithItsDraftPullRequestsCostAndLaunchButNoOldTurn(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	cli := w.Client()
@@ -164,9 +164,8 @@ func TestAReopenedSessionComesBackWithItsDraftPullRequestsCostTurnAndLaunch(t *t
 		t.Fatalf("reopen ran claude %q, want -r %s on sonnet at high effort skipping permissions", resumed.Argv, first.ConversationID)
 	}
 	back := queriedSession(t, cli, kept)
-	if protocol.Deref(back.TurnOpenedAt) != protocol.Deref(owing.TurnOpenedAt) || !protocol.Deref(back.TurnOwed) {
-		t.Errorf("reopened turn opened at %q, owed %v; want the turn opened at %q still owed despite the reports after the close",
-			protocol.Deref(back.TurnOpenedAt), protocol.Deref(back.TurnOwed), protocol.Deref(owing.TurnOpenedAt))
+	if protocol.Deref(back.TurnOwed) && protocol.Deref(back.TurnOpenedAt) == protocol.Deref(owing.TurnOpenedAt) {
+		t.Errorf("reopened session still owes the turn opened at %q before its close; a closed session owes no turn", protocol.Deref(owing.TurnOpenedAt))
 	}
 	if back.Usage == nil || back.Usage.TotalTokens != spent || len(back.PullRequests) != 1 {
 		t.Errorf("reopened session usage %+v with %d pull requests, want the %d tokens and one pull request it had before the close",

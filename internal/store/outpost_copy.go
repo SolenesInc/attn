@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -369,6 +370,9 @@ func deleteCopiedSessions(tx *sql.Tx, where string, args ...any) error {
 	selected := `SELECT id FROM sessions WHERE ` + where
 	for _, table := range append([]string{"terminal_bindings"}, sessionOwnedTables...) {
 		if table == "session_runtime" {
+			if err := settleOwedTurnsTx(tx, time.Now().UTC().Format(sortableTimeFormat), selected, args...); err != nil {
+				return fmt.Errorf("settle copied turns: %w", err)
+			}
 			if _, err := tx.Exec(`UPDATE session_runtime SET home_id = (SELECT copied_from FROM sessions WHERE id = session_id) WHERE session_id IN (`+selected+`)`, args...); err != nil {
 				return err
 			}
