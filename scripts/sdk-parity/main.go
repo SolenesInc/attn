@@ -16,9 +16,11 @@ const usage = `usage: sdk-parity <command>
   replay-ts [family/name ...]              replay the reference against each committed recording through the player; every recording when none is named
   timings [--runs N] [--env K=V] family/name  run the reference N times and print each lifecycle event's time and the window it derives
   probes [--manifest path] [--out dir]     write the rule probes the manifest calls for into the scenario folders; delete those it no longer does
+  sweep                                    run every Options value and every pair of fields through the reference, forward and reversed, into corpus/sweep.jsonl
 
 Linked as "claude", the binary is the tap: it reads tap.json beside the link.
-Linked as "fake-mcp", it serves a scenario's stdio MCP server: fake-mcp <name> <server.json>.`
+Linked as "fake-mcp", it serves a scenario's stdio MCP server: fake-mcp <name> <server.json>.
+Linked as "claude-sweep", it is the CLI the sweep's SDK starts: it reads sweep-cli.json beside the link.`
 
 func main() {
 	switch filepath.Base(os.Args[0]) {
@@ -26,6 +28,8 @@ func main() {
 		os.Exit(tap(os.Args[1:]))
 	case fakeMCPName:
 		os.Exit(fakeMCP(os.Args[1:]))
+	case sweepCLIName:
+		os.Exit(sweepCLI())
 	}
 	if len(os.Args) < 2 {
 		fail(usage)
@@ -48,6 +52,8 @@ func main() {
 		err = timingsCommand(os.Args[2:])
 	case "probes":
 		err = probesCommand(os.Args[2:])
+	case "sweep":
+		err = sweepCommand(os.Args[2:])
 	case "help", "-h", "--help":
 		fmt.Println(usage)
 		return
