@@ -25,6 +25,7 @@ type harnessModelCatalog struct {
 type harnessDiscovery struct {
 	Catalog harnessModelCatalog
 	Err     error
+	Binary  string
 }
 
 type modelScope struct {
@@ -55,19 +56,20 @@ func (d *Daemon) loadHarnessModels(ctx context.Context, scope modelScope, refres
 		d.harnessModelCatalogs.Delete(key)
 		d.harnessModelQueries.Forget(key.String())
 	}
-	if stored, ok := d.harnessModelCatalogs.Load(key); ok {
-		entry := stored.(harnessDiscovery)
+	health := a.Health(d.life.Context())
+	binary := harnessapi.ExecutableStamp(health.Executable)
+	if entry, ok := d.storedHarnessModels(key, binary); ok {
 		return entry.Catalog, true, entry.Err
 	}
 	flight := d.harnessModelQueries.DoChan(key.String(), func() (any, error) {
 		var entry harnessDiscovery
 		if !d.life.Do("harness model discovery", func() {
-			if stored, ok := d.harnessModelCatalogs.Load(key); ok {
-				entry = stored.(harnessDiscovery)
+			if stored, ok := d.storedHarnessModels(key, binary); ok {
+				entry = stored
 				return
 			}
-			health := a.Health(d.life.Context())
 			entry.Catalog, entry.Err = d.queryHarnessModels(scope, a)
+			entry.Binary = binary
 			if health.Installation != harnessapi.Missing && health.Offered {
 				d.harnessModelCatalogs.Store(key, entry)
 			}
@@ -86,6 +88,16 @@ func (d *Daemon) loadHarnessModels(ctx context.Context, scope modelScope, refres
 		entry := result.Val.(harnessDiscovery)
 		return entry.Catalog, false, entry.Err
 	}
+}
+
+func (d *Daemon) storedHarnessModels(key modelCatalogKey, binary string) (harnessDiscovery, bool) {
+	stored, ok := d.harnessModelCatalogs.Load(key)
+	if !ok {
+		return harnessDiscovery{}, false
+	}
+	entry := stored.(harnessDiscovery)
+	updated := binary != "" && binary != entry.Binary
+	return entry, !updated
 }
 
 func (d *Daemon) queryHarnessModels(scope modelScope, a harnessapi.Adapter) (harnessModelCatalog, error) {

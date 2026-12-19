@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -63,6 +64,33 @@ func TestEachProfileDiscoversItsOwnModelsAndAForgedOrUnscopedReadFilesUnderItsCa
 		}
 		reads.Wait()
 	})
+	discovered("a read after claude updated in place", 1, func() {
+		updateInPlace(t, filepath.Join(w.Dir, "bin", "claude"))
+		read(first, false)()
+	})
+	discovered("the next read of the updated claude", 0, read(first, false))
+}
+
+func updateInPlace(t *testing.T, link string) {
+	t.Helper()
+	target, err := os.Readlink(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := filepath.Join(t.TempDir(), filepath.Base(target))
+	if err := fakeagent.WriteExecutable(updated, data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(updated, link+".next"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(link+".next", link); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAnOutpostListsModelsForTheProfileOfTheAppThatAskedNotOneTheAppNames(t *testing.T) {
