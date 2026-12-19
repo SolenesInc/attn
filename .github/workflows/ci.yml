@@ -675,6 +675,50 @@ jobs:
           path: ${{ runner.temp }}/sdk-parity-matrix
           if-no-files-found: warn
 
+  # Mutants of the port's contract core against the in-force replay, and the
+  # core's branches that replay leaves unreached (docs/internal/sdk-parity.md).
+  # Weekly: in the Sunday nightly run (UTC) and on every workflow_dispatch.
+  sdk-parity-mutate:
+    name: SDK parity mutation
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    # A tripwire: a run with a cold build cache took 11m32s and 5,824 CPU-seconds
+    # with five mutants at a time on ai-sandbox's 22 cores on 2026-12-19, about
+    # 25 minutes of this 4-vCPU runner, which runs one at a time.
+    timeout-minutes: 120
+    steps:
+      - name: Decide whether this run is the week's
+        id: week
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$(date -u +%u)" = 7 ]; then
+            echo due=true >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.week.outputs.due == 'true'
+
+      - name: Set up Go
+        if: steps.week.outputs.due == 'true'
+        uses: ./.github/actions/setup-toolchains
+        with:
+          go: 'true'
+
+      - name: Run the mutants and the branch report
+        if: steps.week.outputs.due == 'true'
+        run: go run ./scripts/sdk-parity mutate --out "$RUNNER_TEMP/sdk-parity-mutate"
+
+      - name: Upload the mutation report
+        if: always() && steps.week.outputs.due == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-parity-mutate-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/sdk-parity-mutate/mutate.txt
+            ${{ runner.temp }}/sdk-parity-mutate/cover.out
+          if-no-files-found: warn
+
   pr-gate:
     name: PR gate
     if: always() && github.event_name == 'pull_request'
@@ -726,6 +770,7 @@ jobs:
       - app-acceptance
       - release-preflight
       - sdk-parity
+      - sdk-parity-mutate
     permissions:
       actions: read
       contents: read
@@ -748,7 +793,7 @@ jobs:
       - name: Aggregate exact-SHA acceptance
         env:
           CARRIED_JSON: ${{ needs.changes.outputs.carried }}
-        run: ./scripts/ci-acceptance.sh sdk-parity
+        run: ./scripts/ci-acceptance.sh sdk-parity sdk-parity-mutate
 
       - name: Choose the pass records to write
         id: passed

@@ -153,6 +153,9 @@ gathered through fast reads without reproducing bugs or burning context.
 - For a red `SDK parity matrix` job, read its `sdk-parity-matrix-<attempt>`
   artifact. The matrix already ran a paired reference run for each failure and
   says whether it reproduced ([The nightly matrix](../../../docs/internal/sdk-parity.md#the-nightly-matrix)).
+- For a red `SDK parity mutation` job, read the `== problems` list in the
+  `mutate.txt` of its `sdk-parity-mutate-<attempt>` artifact
+  ([Mutants and unreached branches](../../../docs/internal/sdk-parity.md#mutants-and-unreached-branches)).
 - Check `CI flake ledger`, or run `scripts/ci-flake-report.sh` to inspect
   every lane from CI's receipts. `go tool test-history explain --test
   '<unit>'` asks the history service, but shows only this host's OS lane
