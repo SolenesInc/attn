@@ -1,0 +1,31 @@
+{
+  "queries": [
+    {
+      "entry": "startup",
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "error",
+          "request_id": "",
+          "error": "initialize refused"
+        }
+      }
+    }
+  ]
+}

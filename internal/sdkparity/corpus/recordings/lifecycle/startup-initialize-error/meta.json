@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/startup-initialize-error",
+  "scenario_sha256": "a301f9abcdd1213490da58c2d69611aa95ce43ba1fbd95f9cb447b7e6373b79e",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 142,
+  "identical_runs": 10
+}

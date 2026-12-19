@@ -1,0 +1,6 @@
+{"seq":1,"t":1.548,"dir":"in","line":{"request":{"mcpServers":{"notes":{"type":"http","url":"http://127.0.0.1:\u003cport\u003e/mcp"}},"subtype":"initialize","systemPrompt":[""]},"request_id":"b6xyh4z5y7j","type":"control_request"}}
+{"seq":2,"t":1.898,"dir":"out","line":{"response":{"request_id":"b6xyh4z5y7j","response":{"claude_code_version":"2.1.353"},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":5.283,"dir":"stdin_end"}
+{"seq":4,"t":5.857,"dir":"signal","signal":"SIGTERM"}
+{"seq":5,"t":6.007,"dir":"signal","signal":"SIGTERM"}
+{"seq":6,"t":5009.075,"dir":"death"}

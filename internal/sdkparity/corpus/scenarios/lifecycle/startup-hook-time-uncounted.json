@@ -1,0 +1,24 @@
+{
+  "tags": [
+    "slow"
+  ],
+  "files": {
+    "work/.claude/settings.json": "{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"sleep 65\",\"timeout\":120}]}]}}\n"
+  },
+  "queries": [
+    {
+      "entry": "startup",
+      "prompt": "string",
+      "options": {
+        "settingSources": [
+          "project"
+        ]
+      },
+      "steps": [
+        {
+          "send": "after a long start hook"
+        }
+      ]
+    }
+  ]
+}

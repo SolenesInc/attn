@@ -1,0 +1,4 @@
+{"seq":1,"t":1.521,"dir":"in","line":{"request_id":"m85k61zxmte","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":1.844,"dir":"out","line":{"response":{"error":"initialize refused","request_id":"m85k61zxmte","subtype":"error"},"type":"control_response"}}
+{"seq":3,"t":4.249,"dir":"stdin_end"}
+{"seq":4,"t":4.274,"dir":"exit","code":0}
