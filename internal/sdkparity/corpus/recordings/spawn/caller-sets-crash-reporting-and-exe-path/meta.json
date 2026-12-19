@@ -1,0 +1,9 @@
+{
+  "scenario": "spawn/caller-sets-crash-reporting-and-exe-path",
+  "scenario_sha256": "e93dc8015cf141417d1a3121d986855896d33ea7fb14a0a0a4449e3d3f118441",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 156,
+  "identical_runs": 10
+}
