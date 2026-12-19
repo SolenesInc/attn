@@ -110,6 +110,9 @@ func proveRows(w io.Writer, family string) error {
 			planned[l.Family] = append(planned[l.Family], id)
 		}
 	}
+	for _, l := range c.PlannedScenarios {
+		planned[l.Family] = append(planned[l.Family], l.Pattern+" ("+l.Detail+")")
+	}
 	for _, f := range sdkparity.Families {
 		if family == "" || f == family {
 			fmt.Fprintf(w, "%s: %d planned rows\n", f, len(planned[f]))

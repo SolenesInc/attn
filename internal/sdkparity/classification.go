@@ -55,14 +55,22 @@ func (l ClassLine) matches(id string) bool {
 	return strings.HasSuffix(rest, parts[len(parts)-1])
 }
 
+// A Classification holds each manifest row's line, and the scenarios a scenario:<family>/<name> line leaves planned:
+// recorded behaviour the port does not match yet, kept out of force until the port's fix deletes the line.
 type Classification struct {
-	Rows     map[string]ClassLine
-	Problems []string
+	Rows             map[string]ClassLine
+	PlannedScenarios map[string]ClassLine
+	Problems         []string
 }
+
+const scenarioLinePrefix = "scenario:"
 
 // InForce reports whether r runs on rows the port does not leave planned: every row it exercises is ported, passed
 // through or not applicable.
 func (c Classification) InForce(m Manifest, sc Scenario, r Recording) bool {
+	if _, planned := c.PlannedScenarios[sc.Name]; planned {
+		return false
+	}
 	for _, id := range m.Exercised(sc, r) {
 		status, ok := c.Status(id)
 		if !ok || !slices.Contains(inForceStatuses, status) {
@@ -84,7 +92,7 @@ func (c *Classification) problem(format string, args ...any) {
 }
 
 func Classify(m Manifest, files map[string][]byte) Classification {
-	c := Classification{Rows: map[string]ClassLine{}}
+	c := Classification{Rows: map[string]ClassLine{}, PlannedScenarios: map[string]ClassLine{}}
 	var lines []ClassLine
 	families := make([]string, 0, len(files))
 	for family := range files {
@@ -100,7 +108,14 @@ func Classify(m Manifest, files map[string][]byte) Classification {
 	exact := map[string][]ClassLine{}
 	var globs []ClassLine
 	for _, l := range lines {
+		name, isScenario := strings.CutPrefix(l.Pattern, scenarioLinePrefix)
 		switch {
+		case isScenario && (l.Status != Planned || !strings.HasPrefix(name, l.Family+"/")):
+			c.problem("%s: a scenario line names one of its family's scenarios and leaves it planned", l)
+		case isScenario && c.PlannedScenarios[name].Pattern != "":
+			c.problem("%s: %s is planned twice", l, name)
+		case isScenario:
+			c.PlannedScenarios[name] = l
 		case l.glob():
 			globs = append(globs, l)
 		case !m.Declares(l.Pattern):

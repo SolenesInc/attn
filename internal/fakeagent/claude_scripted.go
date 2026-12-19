@@ -16,8 +16,9 @@ import (
 // without a subtype matching every subtype; emit_raw writes a line as given and logs it as the tap would; answer
 // writes a control_response to the last control request read, with that request's id; ask writes a CLI-to-SDK
 // control request, whose answer a later expect of a control_response reads; cancel cancels the last ask. ignore_eof
-// keeps the CLI running after stdin ends, and ignore_sigterm records SIGTERM and carries on. After the last step it
-// reads stdin to its end and exits 0. As the executable it records its own process log, and its exit observer
+// keeps the CLI running after stdin ends, and ignore_sigterm records SIGTERM and carries on. An expect of stdin_end
+// waits for stdin to end, and sleep waits, on the bubble's clock in process. After the last step it reads stdin to
+// its end and exits 0. As the executable it records its own process log, and its exit observer
 // records its death.
 func ScriptClaude(sc sdkparity.Scenario) *ClaudeCLI {
 	return &ClaudeCLI{program: func(int) cliProgram {
@@ -39,12 +40,26 @@ type scripted struct {
 	asks          []string
 	asked         int
 	lastAsk       string
+	stdinEnded    bool
 }
 
 func (s *scripted) run(steps []sdkparity.CLIStep) cliEnd {
 	for i, step := range steps {
 		var err error
 		switch {
+		case step.Expect == sdkparity.ExpectStdinEnd:
+			line, end, done := s.read()
+			switch {
+			case done:
+				return end
+			case line != nil:
+				return s.diverge("step %d expects stdin to end, got %s", i+1, sdkparity.FrameKind(line))
+			}
+			s.stdinEnded = true
+		case step.Sleep > 0:
+			if !s.p.sleep(step.Sleep) {
+				return cliEnd{killed: true}
+			}
 		case step.Expect != "":
 			line, end, done := s.read()
 			switch {
@@ -98,6 +113,9 @@ func (s *scripted) run(steps []sdkparity.CLIStep) cliEnd {
 		if err != nil {
 			return cliEnd{code: 1}
 		}
+	}
+	if s.stdinEnded && !s.ignoreEOF {
+		return cliEnd{code: 0}
 	}
 	for {
 		line, end, done := s.read()

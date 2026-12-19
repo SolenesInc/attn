@@ -109,6 +109,9 @@ type MCPResource struct {
 	Text     string `json:"text"`
 }
 
+// ExpectStdinEnd is the expect of a CLI step that waits for stdin to end.
+const ExpectStdinEnd = "stdin_end"
+
 // CLIScript is what the scripted CLI does in place of claude, one step after another. After the last step it reads
 // stdin to its end and exits 0, or with ignore_eof keeps running until a signal ends it.
 type CLIScript struct {
@@ -117,9 +120,11 @@ type CLIScript struct {
 
 // CLIStep is one step of a CLI script; exactly one of its actions is set. Declared cites the sdk.d.ts declaration
 // row of a frame no real-CLI recording shows. Unterminated writes an emit's line with no newline, as the last thing
-// the CLI writes.
+// the CLI writes. An Expect of ExpectStdinEnd waits for stdin to end; Sleep waits that long, on the bubble's clock in
+// process.
 type CLIStep struct {
 	Expect        string
+	Sleep         time.Duration
 	Answer        json.RawMessage
 	Emit          json.RawMessage
 	EmitRaw       *string
@@ -248,7 +253,7 @@ var (
 	labelPattern   = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 	mcpName        = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	stepActionKeys = []string{"send", "await", "call", "resolve", "release", "pause", "resume", "end", "spare", "kill"}
-	cliActionKeys  = []string{"expect", "answer", "emit", "emit_raw", "ask", "cancel", "ignore_eof", "ignore_sigterm", "stderr", "exit"}
+	cliActionKeys  = []string{"expect", "sleep", "answer", "emit", "emit_raw", "ask", "cancel", "ignore_eof", "ignore_sigterm", "stderr", "exit"}
 	frameKind      = regexp.MustCompile(`^[a-z_]+(/[a-z_]+)?$`)
 )
 
@@ -354,9 +359,6 @@ func (p *parser) scenario(data []byte) Scenario {
 		sc.Model = raw
 	}
 	if raw, ok := top["parentEnv"]; ok {
-		if family != "spawn" {
-			p.fail("$.parentEnv", "only spawn scenarios set parentEnv; every other run starts from the base environment")
-		}
 		p.decode("$.parentEnv", raw, &sc.ParentEnv)
 	}
 	sc.MCP = p.mcpServers(top["mcp"])
@@ -519,7 +521,7 @@ func (p *parser) cli(raw json.RawMessage) *CLIScript {
 		return nil
 	}
 	script := &CLIScript{}
-	expected, asked, unterminated := "", false, false
+	expected, asked, unterminated, stdinEnded := "", false, false, false
 	for i, e := range entries {
 		at := fmt.Sprintf("$.cli[%d]", i)
 		f := p.object(at, e, append(slices.Clone(cliActionKeys), "declared", "unterminated")...)
@@ -548,9 +550,21 @@ func (p *parser) cli(raw json.RawMessage) *CLIScript {
 		switch actions[0] {
 		case "expect":
 			if p.decode(vat, value, &s.Expect) && !frameKind.MatchString(s.Expect) {
-				p.fail(vat, "expect a kind: <type> or <type>/<subtype>, as control_request/initialize")
+				p.fail(vat, "expect a kind: <type> or <type>/<subtype>, as control_request/initialize, or stdin_end")
 			}
+			if stdinEnded {
+				p.fail(vat, "nothing reads stdin after an expect of stdin_end")
+			}
+			stdinEnded = s.Expect == ExpectStdinEnd
 			expected = s.Expect
+		case "sleep":
+			var ms int
+			if p.decode(vat, value, &ms) {
+				if ms <= 0 {
+					p.fail(vat, "a sleep is a number of milliseconds above 0")
+				}
+				s.Sleep = time.Duration(ms) * time.Millisecond
+			}
 		case "answer":
 			s.Answer = p.frame(vat, value, "control_response")
 			if !strings.HasPrefix(expected, "control_request/") {

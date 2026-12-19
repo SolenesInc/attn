@@ -116,8 +116,18 @@ func TestEveryManifestRowIsClassified(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, problem := range sdkparity.Classify(m, files).Problems {
+	c := sdkparity.Classify(m, files)
+	for _, problem := range c.Problems {
 		t.Error(problem)
+	}
+	recorded := map[string]bool{}
+	for _, e := range corpus.Load(t) {
+		recorded[e.Name] = e.Recording != nil
+	}
+	for name, l := range c.PlannedScenarios {
+		if !recorded[name] {
+			t.Errorf("%s: %s is no recorded scenario; delete the line", l, name)
+		}
 	}
 }
 

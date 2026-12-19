@@ -109,7 +109,7 @@ A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family.
 | `model` | the fake model's rules, below |
 | `mcp` | `{<name>: {transport, createSdkMcpServer, headers, wait, tools, resources}}`: fake MCP servers, `stdio`, `http`, `sse` or `sdk`, `createSdkMcpServer: true` on an `sdk` server to build it with the SDK's `createSdkMcpServer` and `tool()`, `headers` the request headers an `http` server's config names, `wait` `{<method>: <label>}` on an `sdk` server the driver builds, which then holds its answer to each message of that JSON-RPC method until a `resolve` step names the label, each tool `{name, description, inputSchema, result, throw, elicit}` with `result` the `CallToolResult` every call returns, `throw` the message of the error a `createSdkMcpServer` tool's handler throws in place of a result, and `elicit` the `elicitation/create` params a `stdio` tool sends before it answers, each resource `{uri, name, mimeType, text}`; every server is given to a query as `$mcp:<name>` |
 | `cli` | a script the scripted CLI runs in place of `claude`, in every tier; a scenario has a `model` or a `cli`, not both |
-| `parentEnv` | `spawn` only: variables the driver's own environment carries on top of the base, as a host started inside a Claude Code session would. It may replace `CLAUDE_CODE_ENTRYPOINT` and `USER`, never an isolation variable. Each spawn's env delta is against this parent environment. |
+| `parentEnv` | variables the driver's own environment carries on top of the base, as a host started inside a Claude Code session would, or a variable the SDK reads from its own process, such as `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`. It may replace `CLAUDE_CODE_ENTRYPOINT` and `USER`, never an isolation variable. Each spawn's env delta is against this parent environment. |
 
 An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "<message>"}` to throw, and the string `$input` anywhere in it stands for the tool's input. With `wait`, the callback holds its answer until a `resolve` step names the label.
 
@@ -159,6 +159,8 @@ A `cli` script is a list of steps, each with one action. After the last step the
 | Step | Does |
 | --- | --- |
 | `{"expect": "<type>[/<subtype>]"}` | reads one stdin line; a line of another kind, or stdin ending first, ends the CLI with exit 1. A kind without a subtype matches every subtype. The subtype of a control request or response is its `request.subtype` or `response.subtype` |
+| `{"expect": "stdin_end"}` | waits for stdin to end; a line first ends the CLI with exit 1. Nothing reads stdin after it |
+| `{"sleep": <ms>}` | waits that many milliseconds, on the bubble's clock in process, keeping what stdin and signals bring meanwhile for the steps after it |
 | `{"answer": <control_response>}` | writes the frame as the answer to the last control request read, with that request's `request_id` |
 | `{"emit": <frame>}`, `{"emit_raw": "text"}` | writes a frame, or a line as given; the process log records a line that is JSON as a frame, as the tap does. `emit_raw` also takes a list of parts joined into one line: a string, `{"hex": "<bytes>"}` for bytes JSON text cannot hold, or `{"repeat": "<text>", "times": <n>}` for a line too long to commit. With `"unterminated": true` the line gets no newline, and nothing writes to stdout after it |
 | `{"ask": <control_request>}` | writes a request to the SDK; a later `expect` of a `control_response` reads its answer, and an answer to no open ask ends the CLI with exit 1 |
@@ -213,7 +215,7 @@ Every manifest row is classified in `corpus/classification/<family>.txt` as `<ro
 
 `*` in a glob matches any run of characters. An exact line beats every glob, and a `ported` line is always exact. `TestEveryManifestRowIsClassified` fails when a row id holds whitespace, a row has no line or two (two exact lines, or two globs and no exact line), when a line names a row the manifest lacks or a glob matches none, when a status is unknown, a reason or identifier is missing, or a file is not named for a family. Exact lines name the API surface, so a new `Options` field, `Query` method, control subtype, stdout kind or capture is unclassified until someone decides; globs carry members of types the port passes raw, so a new member of one follows its type.
 
-A scenario is in force when every row its recording exercises is `ported`, `passthrough` or `not-applicable`. Only scenarios in force run against the port.
+A scenario is in force when every row its recording exercises is `ported`, `passthrough` or `not-applicable`, and no `scenario:<family>/<name> planned <note>` line in its family's file leaves it planned. Only scenarios in force run against the port. The corpus stage adds a scenario line when it records behaviour the port does not match yet, so the scenario stays out of every tier without taking the rows other scenarios hold in force; the port's fix deletes the line. `TestEveryManifestRowIsClassified` fails on a scenario line that names no recorded scenario of its family.
 
 ## Rule probes
 

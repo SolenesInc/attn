@@ -38,6 +38,10 @@ func TestClassifyRefusesEveryGap(t *testing.T) {
 		{"a ported line has no identifier", map[string]string{"spawn": "member:Options.model ported\n"}, "a ported line ends with the one Go identifier"},
 		{"a ported line is a glob", map[string]string{"settings": "member:Settings.* ported Settings\n"}, "a ported line names one row, not a glob"},
 		{"a planned line sits in a file of no family", map[string]string{"spawn": "", "spwan": "member:Options.model planned\n"}, "spwan is not a family"},
+		{"a scenario line leaves a scenario planned", map[string]string{"spawn": "member:Options.model planned\nscenario:spawn/x planned s-1 the port lacks it\n"}, ""},
+		{"a scenario line is not planned", map[string]string{"spawn": "member:Options.model planned\nscenario:spawn/x ported X\n"}, "a scenario line names one of its family's scenarios and leaves it planned"},
+		{"a scenario line names another family's scenario", map[string]string{"spawn": "member:Options.model planned\nscenario:sessions/x planned\n"}, "a scenario line names one of its family's scenarios and leaves it planned"},
+		{"a scenario is planned twice", map[string]string{"spawn": "member:Options.model planned\nscenario:spawn/x planned\nscenario:spawn/x planned\n"}, "spawn/x is planned twice"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -74,4 +78,26 @@ func TestClassifyRefusesARowNoExactLineCanName(t *testing.T) {
 		}
 	}
 	t.Fatal("a row id with a space classified cleanly, though a ported line could never name it")
+}
+
+// TestAPlannedScenarioIsNotInForce: a scenario line keeps its recorded scenario out of every tier until the port's fix
+// deletes the line, though every row it exercises is ported.
+func TestAPlannedScenarioIsNotInForce(t *testing.T) {
+	m := sdkparity.Manifest{SDK: "0.3.353", Rows: []sdkparity.ManifestRow{{ID: "member:Options.model"}}}
+	sc := sdkparity.Scenario{Name: "spawn/x", Queries: []sdkparity.QuerySpec{{Options: []byte(`{"model": "m"}`)}}}
+	m.Rows = append(m.Rows, sdkparity.ManifestRow{ID: "member:Options.pathToClaudeCodeExecutable"})
+	m.Sort()
+	ported := "member:Options.model ported Model\nmember:Options.pathToClaudeCodeExecutable ported Path\n"
+	for _, c := range []struct {
+		lines   string
+		inForce bool
+	}{
+		{ported, true},
+		{ported + "scenario:spawn/x planned s-1 the port lacks it\n", false},
+	} {
+		got := sdkparity.Classify(m, map[string][]byte{"spawn": []byte(c.lines)}).InForce(m, sc, sdkparity.Recording{})
+		if got != c.inForce {
+			t.Errorf("with %q, in force is %v, want %v", c.lines, got, c.inForce)
+		}
+	}
 }
