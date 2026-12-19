@@ -26,6 +26,7 @@ Each method sends one control request and returns its response.
 - `setMcpServers(servers)` sends `mcp_set_servers` with the full set and returns `{added, removed, errors}`. (`mcp/server-methods`)
 - The SDK sends a server whose `type` is `""` or `null` as given, though changelog 0.3.352#10 says it refuses one. The CLI answers `success` with the server's name in `errors` and nothing added or removed, and the call resolves with that. (`mcp/set-servers-empty-type`)
 - An `sdk` server goes to `setMcpServers` as `{type: "sdk", name}` only. The CLI replaces the set: the earlier in-process server is in `removed` and the new one in `added`. The CLI then reaches the new one through `mcp_message` requests, `initialize`, `notifications/initialized` and `tools/list`, each once the one before is answered and also while the turn's reply is held, and the SDK answers them from the instance. Once `tools/list` is answered, `mcpServerStatus()` lists only the new one, `connected`, with its `serverInfo` and tools. (`mcp/set-servers-in-process`)
+- `setMcpServers` resolves with the CLI's answer and does not wait for the new in-process server's handshake: it resolves while the server holds its answer to `initialize`, and a `mcpServerStatus()` then lists the server as `pending`, with no `serverInfo` or tools. (`mcp/set-servers-in-process-status-before-handshake`)
 - `setMcpPermissionModeOverride(server, mode)` sends `set_mcp_permission_mode_override` with `serverName` and `mode`, a mode or `null`, and returns `{}`. (`mcp/server-methods`)
 
 ## Elicitation

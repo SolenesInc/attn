@@ -1,0 +1,2 @@
+{"call":"setMcpServers","result":{"added":["fresh"],"removed":["old"],"errors":{}}}
+{"call":"mcpServerStatus","result":[{"name":"fresh","status":"pending","transport":"sdk","scope":"dynamic","source":"sdk"}]}

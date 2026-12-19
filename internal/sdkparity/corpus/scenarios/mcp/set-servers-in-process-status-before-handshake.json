@@ -1,0 +1,122 @@
+{
+  "mcp": {
+    "old": {
+      "transport": "sdk",
+      "tools": [
+        {
+          "name": "lookup",
+          "description": "Look up a word in the fake index",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "word": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "word"
+            ]
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "lookup found 3 entries"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "fresh": {
+      "transport": "sdk",
+      "tools": [
+        {
+          "name": "search",
+          "description": "Look up a word in the fake index",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "word": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "word"
+            ]
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "lookup found 3 entries"
+              }
+            ]
+          }
+        }
+      ],
+      "wait": {
+        "initialize": "handshake"
+      }
+    }
+  },
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "mcpServers": {
+          "old": "$mcp:old"
+        },
+        "includePartialMessages": true
+      },
+      "steps": [
+        {
+          "send": "say hello after the swap"
+        },
+        {
+          "await": "message:stream_event"
+        },
+        {
+          "call": "setMcpServers",
+          "args": [
+            {
+              "fresh": "$mcp:fresh"
+            }
+          ]
+        },
+        {
+          "call": "mcpServerStatus"
+        },
+        {
+          "resolve": "handshake"
+        },
+        {
+          "await": "mcp:fresh/tools/list"
+        },
+        {
+          "release": "swap"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "say hello after the swap"
+      },
+      "reply": {
+        "text": "Hello.",
+        "hold": {
+          "name": "swap",
+          "after": "message_start"
+        }
+      }
+    }
+  ]
+}
