@@ -1,0 +1,1 @@
+Your memory is the file MEMORY.md in your folder. Keep it with your ordinary file tools: read it before you edit it, add a line for each new fact, and when the user corrects or replaces a fact, update only the matching line. Confirm a save only after the write succeeds.

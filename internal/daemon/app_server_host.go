@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/victorarias/attn/internal/botmemspike"
 	"net"
 	"os"
 	"os/exec"
@@ -250,7 +251,11 @@ func (h hostSessions) Instructions(id harness.SessionID, agentTools bool) string
 		return ""
 	}
 	launch.AgentTools = agentTools
-	return launch.Instructions()
+	var dir string
+	if session := h.d.store.Get(id); session != nil {
+		dir = session.Directory
+	}
+	return launch.Instructions() + botmemspike.StartText(dir)
 }
 func (h hostSessions) Reload(id harness.SessionID, cols, rows int) error {
 	return h.d.reloadSession(id, cols, rows)
