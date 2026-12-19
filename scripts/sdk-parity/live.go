@@ -94,9 +94,10 @@ func liveScenario(name string, f fetched, versionDir, cliPath, batch string, sta
 	return liveOutcome{reference: reference, diffs: diffs}, nil
 }
 
-// equalLengthDirs names the reference's and the port's run folders with one length, since the run root's path reaches
-// the model's token counts (diag-live-root-length: "reference" against "port" moved post_tokens by 2 to 5).
-var equalLengthDirs = map[string]string{"reference": "ref", "port": "prt"}
+// equalLengthDirs names the reference's and the port's run folders, and the matrix's paired reference run's, with one
+// length, since the run root's path reaches the model's token counts (diag-live-root-length: "reference" against "port"
+// moved post_tokens by 2 to 5; "ref" against "reference-paired" by 3 to 10 in context/*-compact).
+var equalLengthDirs = map[string]string{"reference": "ref", "port": "prt", "reference-paired": "rf2"}
 
 // runSide runs one scenario once on the CLI at cliPath (the pinned one when empty), or on the scripted CLI for a
 // scenario with a cli script, with the reference or, for side "port", the Go port, under batch/<scenario>/<side>.
