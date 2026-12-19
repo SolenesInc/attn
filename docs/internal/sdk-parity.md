@@ -34,10 +34,10 @@ The claim does not cover:
 
 | Tier | The CLI side | Channels compared | Runs |
 | --- | --- | --- | --- |
-| Kernel replay | the contract core stepped over a recording | argv, env, stdin, lifecycle, stderr, yielded, callbacks, calls, errors | CI, `land` |
-| Process replay | the player or the scripted CLI, in process | as kernel replay | CI, `land` |
+| Kernel replay | the contract core stepped over a recording; signals are the driver's, so both sides leave them out | argv, env, stdin, lifecycle, stderr, yielded, callbacks, calls, errors | CI, `land` |
+| Process replay | the player or the scripted CLI, in process and as executables the query driver starts through `os/exec` | as kernel replay; in process, on the bubble's clock, also a `timing` scenario's lifecycle delays, each within `sdkparity.TimingSlack` (100 ms) of the recording's | CI, `land` |
 | Chat replay | the player, behind attn's chat mapper | argv, env, stdin, lifecycle | CI, `land` |
-| Live | the real CLI through the tap, the fake API behind it | every channel | each family flip, each bump |
+| Live | the real CLI through the tap, the fake API behind it, once with the reference and once with the port | every channel | `sdk-parity live`, each family flip, each bump |
 | Nightly matrix | as live, on the pinned, newest, floor and one rotating CLI | every channel | GitHub, nightly |
 | Accounts | the real CLI signed in to a subscription test account | argv, env, stdin, kinds of yielded messages | the weekly bump and on demand (D19) |
 
@@ -235,6 +235,23 @@ A deviation is a place where the port differs from the reference on purpose. `co
 | `error-text` | errors | error message text is attn's own: the reference records no `message`, `telemetryMessage` or `stack`, and `Diff` drops the port's `message` |
 | `group-kill` | lifecycle | attn kills the CLI's process group after the CLI exits (D13) |
 
+## The port
+
+`internal/claudesdk` is the port: the contract core (`Prepare`, `Begin`, `Step`, `DecodeState`), which does no I/O, reads no clock and draws no random number, and `query`, which runs the core over a CLI process. `internal/sdkparity/portdriver` drives the port through a scenario as `driver.mjs` drives the SDK and writes the same four channels. Its yielded lines hold each message as `JSON.parse` reads it, so a number above 2^53 compares as the double the reference saw; `Message.Raw` keeps the CLI's bytes.
+
+`internal/claudesdk/families.txt` gives each of the port's files one family. The dispatch tables live in shared files: `argvTable` and `envTable` in `launch.go`, `initializeTable` in `initialize.go`, and `stdoutTable`, `inboundTable`, `outboundTable` and `methodTable` in `step.go`. Each holds one row per manifest row, and the row names a stub in its family's file. A family ports a row by filling in its stub and changing the row's classification line to `ported`; it edits no shared file. A family's `Query` method calls `Query.Call` with its TypeScript name (`query/call.go`), which runs the method's `methodTable` row and waits for the `Resolve` that answers it.
+
+| Test | Fails when |
+| --- | --- |
+| `TestPortContractMatchesCorpus` | a dispatch table lacks a manifest row of its kind, holds a row that is not one, or files a row under another family than its classification |
+| `TestEveryFileHasOneFamily` | a port file is missing from `families.txt`, listed twice, or listed under a name that is not a family |
+| `TestCoreImportsNoIO` | the core imports a package or calls a function that does I/O, reads the clock or draws a random number, or starts a goroutine |
+| `TestEveryPortedRowNamesAGoIdentifier` | a `ported` line names an identifier the port does not declare |
+| `TestEveryPortedWireRowIsExercised` | no scenario in force exercises a `ported` row a recording can show |
+| `TestEveryRecordedLineRoundTrips` | a recorded stdout line in valid UTF-8 reaches the caller changed |
+| `TestSweepCasesSpawnLikeTheSDK` | a sweep case whose options are all ported spawns, writes stdin or refuses differently from the reference |
+| rapid properties in `properties_test.go` | the zero `State` answers an event with anything but `Refused`, `initialize` is not the first line, a request id repeats, runs do not open and end in turn, an effect follows `Ended`, or a state decoded from its encoding steps differently |
+
 ## attn additions
 
 Go-only API the TypeScript SDK does not have:
@@ -242,6 +259,7 @@ Go-only API the TypeScript SDK does not have:
 | Addition | Why |
 | --- | --- |
 | `Settings` on the port's `Query` | sends `get_settings`, which `sdk.d.ts` declares but no public method sends, for model discovery (F18); its fixture is `control/get-settings` |
+| `Call` on the port's `Query` | runs a `Query` method by its TypeScript name, so every typed method sends its request and waits for its answer the same way |
 
 An addition's contract is the pinned CLI's answer, kept as a fixture because no reference recording can show it. `corpus/fixtures/<family>/<name>.json` names a base recording and the control requests to send; `fixture` starts the CLI with the base's argv and environment, writes the base's `initialize` line and then each request once the one before it is answered, and writes the recording to `corpus/fixtures/<family>/<name>/`. `status` counts the rows a fixture exercises, and `TestEveryFixtureIsRecordedAndScrubbed` fails when a fixture file changed after its recording or the recording holds unscrubbed prose.
 
@@ -255,6 +273,8 @@ Run from the repository root:
 - `go run ./scripts/sdk-parity timings [--runs N] [--env K=V] <family/name | path.json>` runs the reference N times, 20 by default, and prints each lifecycle event's delay after the event before it, run by run, with the window: the spread doubled, from the fastest run minus half the spread to the slowest plus half. `--env` adds a variable to the base environment, which the driver and the CLI both get.
 - `go run ./scripts/sdk-parity fixture <family/name> …` records an attn addition's fixture: ten runs of the pinned CLI through the tap, written only when every run matches the first and no run tried to reach a host.
 - `go run ./scripts/sdk-parity sweep` runs the options sweep forward and reversed, and writes `corpus/sweep.jsonl` only when every check passes. Its tripwire is 10 minutes per order.
+- `go run ./scripts/sdk-parity live [--family f] [--cli path] [family/name …]` runs each scenario in force, or those named, with the reference and with the port on the pinned CLI, or on the scripted CLI for a scenario with a `cli` script, and fails when any live channel differs or either run tried to reach a host. `--cli` runs another claude in place of the pinned one.
+- `go run ./scripts/sdk-parity prove [--out dir] [family]` runs the port's and the harness's tests and `live` on the pinned CLI and on the `claude` on `PATH`, prints each family's planned rows, and writes all of it to `prove-<family>.txt` (`prove-all.txt` without a family). It fails when no `claude` is on `PATH`. Named a family, it also lists that family's planned rows and recorded scenarios not in force, and fails while there are any.
 - `go run ./scripts/sdk-parity compare [--tier replay|chat-replay|live] <want> <got>` prints each difference between two recordings.
 - `go run ./scripts/sdk-parity manifest <version>` fetches that release if needed, writes `corpus/manifest.json` and prints the rows added, removed and changed since the committed one.
 - `go run ./scripts/sdk-parity probes [--manifest path] [--out dir]` writes the rule probes the manifest calls for into the scenario folders, deletes the ones it no longer calls for with their recordings, and prints both. Run it after `manifest`, then `record` the probes it names and run `manifest` again.
