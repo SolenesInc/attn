@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A toggle inside a column is flattened and its column disappears on convert back",
+  "at": "2026-12-19T06:42:43.486Z",
+  "detail": "A toggle inside a column is flattened and its column disappears on convert back.\n\nWhere: internal/attndoc/restore.go:228-244 (projectSnapshotLeaves treats a nested container as one leaf, so it never matches). This is the nested case of bug 8800ed6, which 4ad8a4a63 does not cover.\n\nTrigger: a toggle inside a column (slash menu), convert to Markdown, edit anything such as appending a line, convert back. restored=true, but the toggle becomes top-level paragraphs and the column is gone. Measured by the reviewer and confirmed by a fresh verifier.\n\nRelated, below the bar alone and cheap to fix together: the same code carries a toggle's attrs.open while the editor writes attrs.collapsed, so folded toggles also come back expanded.\n\nFix: project and rebuild nested containers (a container inside a container), or refuse the restore when a nested container is present, leaving the .md. Regression test: toggle in a column, convert to Markdown, append a line, convert back: structure kept (or refused with the .md untouched); and a folded toggle stays folded.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/attndoc/restore.go",
+    "line": 228
+  },
+  "culprit": "18c5840853e595136cb3d9390998dcf8f371837f"
+}
