@@ -1,0 +1,1 @@
+Two fixes for module programs, behind `modules_enabled`. A program now runs in its own fresh copy of the module's files, so a cache it writes beside itself no longer makes attn treat the module as changed and leave the program stopped after a restart. And reading a module's data with `attn module data get` while its program writes no longer risks crashing attn.
