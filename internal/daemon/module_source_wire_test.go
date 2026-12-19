@@ -98,7 +98,7 @@ func TestTheModuleGuideTeachesScreensAndTheTypesOfWhatTheyRead(t *testing.T) {
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
 		guide := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{})
-		for _, want := range []string{"attn module apply", "kept.list(path, { order, row })", "## Draw with @rune/ui", "attn module guide types"} {
+		for _, want := range []string{"attn module apply", "kept.list(path, { order, row })", "## Draw with @rune/ui\n", "attn module guide types", "## When it goes wrong"} {
 			if !strings.Contains(guide, want) {
 				t.Errorf("the module guide lacks %q", want)
 			}

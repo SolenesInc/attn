@@ -18,10 +18,11 @@ var guide string
 var keptTypes string
 
 // Guide is what an agent reads to write or change a module, with the @rune/ui part of the view
-// guide's script page, which module screens share with tile scripts.
+// guide's script page, which module screens share with tile scripts, after how a screen draws.
 func Guide() string {
 	ui := strings.Replace(catalog.ScriptSection("@rune/ui"), "#### @rune/ui", "## Draw with @rune/ui", 1)
-	return guide + ui + "\n`attn module guide types` returns the types of the data a screen reads and the functions it calls.\n"
+	draws, rest, _ := strings.Cut(guide, "## module.toml")
+	return draws + strings.TrimRight(ui, "\n") + "\n\n## module.toml" + rest
 }
 
 // Types is the Luau types of the data a module screen reads: attn.d.luau, then Session and the
