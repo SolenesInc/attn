@@ -1,0 +1,10 @@
+{"seq":1,"t":8.316,"dir":"in","line":{"request_id":"hhd2cs9trem","type":"control_request","request":{"subtype":"initialize","sdkMcpServers":["notes"],"sdkMcpServerManifests":{"notes":{"initializeResult":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"notes","version":"0.0.0"}},"toolsListResult":{"tools":[{"name":"lookup","inputSchema":{"type":"object","properties":{}}}]}}},"systemPrompt":[""]}}}
+{"seq":2,"t":8.537,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"say hello"}]},"parent_tool_use_id":null}}
+{"seq":3,"t":8.701,"dir":"out","line":{"response":{"request_id":"hhd2cs9trem","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":4,"t":8.731,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"running","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000002"}}
+{"seq":5,"t":8.754,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":6,"t":8.784,"dir":"out","line":{"type":"control_request","request_id":"m1","request":{"subtype":"mcp_message","server_name":"notes","message":{"jsonrpc":"2.0","id":2,"method":"tools/list"}}}}
+{"seq":7,"t":12.557,"dir":"in","line":{"type":"control_response","response":{"subtype":"success","request_id":"m1","response":{"mcp_response":{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"lookup","inputSchema":{"type":"object","properties":{}}}]}}}}}}
+{"seq":8,"t":14.555,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"idle","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000004"}}
+{"seq":9,"t":16.524,"dir":"stdin_end"}
+{"seq":10,"t":16.615,"dir":"exit","code":0}

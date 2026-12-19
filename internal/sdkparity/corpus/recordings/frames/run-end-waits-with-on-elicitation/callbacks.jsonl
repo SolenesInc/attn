@@ -1,0 +1,1 @@
+{"callback":"onElicitation","input":{"request":{"serverName":"forms","message":"Which name should the account use?","mode":"form","requestedSchema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}},"options":{"requestId":"e1"}},"answer":{"action":"decline"}}

@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/run-end-waits-with-on-elicitation",
+  "scenario_sha256": "91f23d37706055923c59449d49f1685d2dad32c0426241a78bf6979732752676",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 327,
+  "identical_runs": 10
+}

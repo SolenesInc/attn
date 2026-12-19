@@ -1,0 +1,115 @@
+{
+  "mcp": {
+    "notes": {
+      "transport": "sdk",
+      "tools": [
+        {
+          "name": "lookup",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "found"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "mcpServers": {
+          "notes": "$mcp:notes"
+        }
+      },
+      "steps": [
+        {
+          "send": "say hello"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "session_state_changed",
+        "state": "running",
+        "sdk_host_only": true,
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "uuid": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "emit": {
+        "duration_api_ms": 1,
+        "duration_ms": 1,
+        "is_error": false,
+        "num_turns": 1,
+        "permission_denials": [],
+        "result": "Noted.",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "stop_reason": "end_turn",
+        "subtype": "success",
+        "total_cost_usd": 0,
+        "type": "result",
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "ask": {
+        "type": "control_request",
+        "request_id": "m1",
+        "request": {
+          "subtype": "mcp_message",
+          "server_name": "notes",
+          "message": {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/list"
+          }
+        }
+      }
+    },
+    {
+      "expect": "control_response"
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "session_state_changed",
+        "state": "idle",
+        "sdk_host_only": true,
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "uuid": "00000000-0000-4000-8000-000000000004"
+      }
+    }
+  ]
+}

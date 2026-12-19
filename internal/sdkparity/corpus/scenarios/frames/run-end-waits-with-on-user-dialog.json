@@ -1,0 +1,102 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "supportedDialogKinds": [
+          "refusal_fallback_prompt"
+        ]
+      },
+      "steps": [
+        {
+          "send": "say hello"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "onUserDialog": [
+      {
+        "answer": {
+          "behavior": "cancelled"
+        }
+      }
+    ]
+  },
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "session_state_changed",
+        "state": "running",
+        "sdk_host_only": true,
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "uuid": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "emit": {
+        "duration_api_ms": 1,
+        "duration_ms": 1,
+        "is_error": false,
+        "num_turns": 1,
+        "permission_denials": [],
+        "result": "Noted.",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "stop_reason": "end_turn",
+        "subtype": "success",
+        "total_cost_usd": 0,
+        "type": "result",
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "ask": {
+        "type": "control_request",
+        "request_id": "d1",
+        "request": {
+          "subtype": "request_user_dialog",
+          "dialog_kind": "refusal_fallback_prompt",
+          "payload": {
+            "original_model": "claude-opus-5-5",
+            "fallback_model": "claude-opus-5"
+          }
+        }
+      },
+      "declared": "wire.control_request:request_user_dialog"
+    },
+    {
+      "expect": "control_response"
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "session_state_changed",
+        "state": "idle",
+        "sdk_host_only": true,
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "uuid": "00000000-0000-4000-8000-000000000004"
+      }
+    }
+  ]
+}

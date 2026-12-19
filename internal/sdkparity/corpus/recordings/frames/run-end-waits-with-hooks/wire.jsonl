@@ -1,0 +1,10 @@
+{"seq":1,"t":9.224,"dir":"in","line":{"request_id":"80xvs4c2iz","type":"control_request","request":{"subtype":"initialize","hooks":{"PreToolUse":[{"hookCallbackIds":["hook_0"]}]},"systemPrompt":[""]}}}
+{"seq":2,"t":9.605,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"say hello"}]},"parent_tool_use_id":null}}
+{"seq":3,"t":9.72,"dir":"out","line":{"response":{"request_id":"80xvs4c2iz","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":4,"t":9.786,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"running","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000002"}}
+{"seq":5,"t":9.808,"dir":"out","line":{"duration_api_ms":1,"duration_ms":1,"is_error":false,"num_turns":1,"permission_denials":[],"result":"Noted.","session_id":"00000000-0000-4000-8000-000000000001","stop_reason":"end_turn","subtype":"success","total_cost_usd":0,"type":"result","usage":{"input_tokens":1,"output_tokens":1},"uuid":"00000000-0000-4000-8000-000000000003"}}
+{"seq":6,"t":9.836,"dir":"out","line":{"type":"control_request","request_id":"h1","request":{"subtype":"hook_callback","callback_id":"hook_0","input":{"session_id":"00000000-0000-4000-8000-000000000001","transcript_path":"","cwd":"","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"true"},"tool_use_id":"toolu_hook1"},"tool_use_id":"toolu_hook1"}}}
+{"seq":7,"t":13.965,"dir":"in","line":{"type":"control_response","response":{"subtype":"success","request_id":"h1","response":{}}}}
+{"seq":8,"t":14.249,"dir":"out","line":{"type":"system","subtype":"session_state_changed","state":"idle","sdk_host_only":true,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"00000000-0000-4000-8000-000000000004"}}
+{"seq":9,"t":16.284,"dir":"stdin_end"}
+{"seq":10,"t":16.355,"dir":"exit","code":0}

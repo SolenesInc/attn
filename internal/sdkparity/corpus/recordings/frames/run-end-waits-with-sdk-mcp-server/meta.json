@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/run-end-waits-with-sdk-mcp-server",
+  "scenario_sha256": "8d15e2a33247fb35c585735569205ea2960c13321477c3cbd36405b46710e7d5",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 492,
+  "identical_runs": 10
+}

@@ -45,3 +45,9 @@ member:SDKSessionStateChangedMessage.*         passthrough     decoded raw: Mess
 
 # CHANGELOG from the floor (CLI 2.1.326) up to the pin
 changelog:0.3.339#3  not-applicable  a CLI fix for apps inside a Desktop Code session, which the fake runs never start
+
+# Recorded scenarios the port does not match yet; the port's fix deletes the line
+scenario:frames/run-end-waits-with-hooks  planned  s-m6qrzy C-f: the port waits for idle only when canUseTool is set, so it ends stdin at the result
+scenario:frames/run-end-waits-with-sdk-mcp-server  planned  s-m6qrzy C-f: the port waits for idle only when canUseTool is set, so it ends stdin at the result
+scenario:frames/run-end-waits-with-on-elicitation  planned  s-m6qrzy C-f: the port waits for idle only when canUseTool is set, so it ends stdin at the result
+scenario:frames/run-end-waits-with-on-user-dialog  planned  s-m6qrzy C-f: the port waits for idle only when canUseTool is set, so it ends stdin at the result
