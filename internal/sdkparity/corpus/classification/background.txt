@@ -9,8 +9,8 @@ member:Options.perTaskStopAffordance                       planned
 member:Query.backgroundTasks                               planned
 
 # initialize
-member:SDKControlInitializeRequest.agentProgressSummaries  planned
-member:SDKControlInitializeRequest.perTaskStopAffordance   planned
+member:SDKControlInitializeRequest.agentProgressSummaries  ported          claudesdk.initAgentProgressSummaries
+member:SDKControlInitializeRequest.perTaskStopAffordance   ported          claudesdk.initPerTaskStopAffordance
 
 # control requests
 wire.control_request:background_tasks                      planned
@@ -23,25 +23,26 @@ wire.stdout:system/task_started                            planned
 wire.stdout:system/task_updated                            planned
 
 # messages
-message:SDKBackgroundTasksChangedMessage                   planned
-message:SDKTaskNotificationMessage                         planned
-message:SDKTaskProgressMessage                             planned
-message:SDKTaskStartedMessage                              planned
-message:SDKTaskUpdatedMessage                              planned
+message:SDKBackgroundTasksChangedMessage                   ported          claudesdk.onSystemBackgroundTasksChanged
+message:SDKTaskNotificationMessage                         ported          claudesdk.onSystemTaskNotification
+message:SDKTaskProgressMessage                             ported          claudesdk.onSystemTaskProgress
+message:SDKTaskStartedMessage                              ported          claudesdk.onSystemTaskStarted
+message:SDKTaskUpdatedMessage                              ported          claudesdk.onSystemTaskUpdated
 
 # types
-decl:SDKControlBackgroundTasksRequest                      planned
+decl:SDKControlBackgroundTasksRequest                      ported          claudesdk.BackgroundTasksRequest
 enum:SDKTaskNotificationMessage.*                          passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 enum:SDKTaskUpdatedMessage.*                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-export:BackgroundTaskSummary                               planned
-export:SDKBackgroundTasksChangedMessage                    planned
-export:SDKTaskNotificationMessage                          planned
-export:SDKTaskProgressMessage                              planned
-export:SDKTaskStartedMessage                               planned
-export:SDKTaskUpdatedMessage                               planned
+export:BackgroundTaskSummary                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKBackgroundTasksChangedMessage                    passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKTaskNotificationMessage                          passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKTaskProgressMessage                              passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKTaskStartedMessage                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKTaskUpdatedMessage                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:BackgroundTaskSummary.*                             passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKBackgroundTasksChangedMessage.*                  passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:SDKControlBackgroundTasksRequest.*                  planned
+member:SDKControlBackgroundTasksRequest.subtype            ported          claudesdk.BackgroundTasksRequest.Subtype
+member:SDKControlBackgroundTasksRequest.tool_use_id        ported          claudesdk.BackgroundTasksRequest.ToolUseID
 member:SDKTaskNotificationMessage.*                        passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKTaskProgressMessage.*                            passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKTaskStartedMessage.*                             passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
