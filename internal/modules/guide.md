@@ -1,6 +1,6 @@
 # Write or change a module
 
-A module is a folder in your profile that changes what attn shows. Its `module.toml` declares screens, and each screen is a Luau script that draws in a place: the sidebar, a tile, or the title bar. attn feeds every screen its own data, such as the profile's agents, desktops and seeds, as keyed lists. The built-in `sessions` module draws the sidebar's list of agents while the person's `sidebar.screen` setting is `sessions/sessions`.
+A module is a folder in your profile that changes what attn shows. Its `module.toml` declares screens, and each screen is a Luau script that draws in a place: the sidebar or a tile. attn feeds every screen attn's own data, such as the profile's agents, desktops and seeds, as keyed lists. The built-in `sessions` module draws the sidebar's list of agents while the person's `sidebar.screen` setting is `sessions/sessions`.
 
 Change a module only when the person asks for a change to what attn shows. A module runs in every app that shows the profile.
 
@@ -9,15 +9,15 @@ Change a module only when the person asks for a change to what attn shows. A mod
 1. Run `attn module ls` to find the module, and `attn module show <module>` to see its screens and places.
 2. Run `attn module edit <module>`. It prints the module's folder. The first edit of a built-in module copies it into your profile.
 3. Read the screen's script in that folder. Run `attn module guide types` for every field of the data a screen reads.
-4. Edit the script. Keep each `kept.list` path and each `ui.list` key as they are, so the person's cursor and scroll position stay where they were.
+4. Edit the script. Keep the first argument of each `kept.list` call and the `key` of each `ui.list` as they are (see "How a screen draws"). attn matches the new version's lists to the old ones by them, so the person's cursor and scroll position stay where they were.
 5. Run `attn module apply <module>`. attn checks the folder, starts each screen once against empty data, and refuses a folder with a problem, naming it. The running version stays until an apply succeeds.
 6. Tell the person what changed and how to go back.
 
-Each app that shows the profile starts the new version within a frame. Each list keeps its cursor and scroll, and its items move to their new places as the new order function places them. Values the script keeps in its own variables, such as whether a section is open, start again from the script's first values.
+Each app that shows the profile starts the new version within a frame. Each matched list keeps its cursor and scroll, and attn places its items again with the new version's `order` function. Values the script keeps in its own variables, such as whether a section is open, start again from the script's first values.
 
 To go back, run `attn module undo <module>`: the version before runs again, and the folder keeps your edits. To drop your profile's copy of a built-in module, run `attn module restore <module>`.
 
-To show a screen, the person runs **Show Sessions in the sidebar** or **Show Sessions in a tile** from the palette, or sets `sidebar.screen` to `<module>/<screen>`. Empty `sidebar.screen` shows attn's own sidebar.
+To show a screen, the person runs **Show <Screen> in a tile** from the palette. <Screen> is the screen's name with its first letter capitalized and dashes as spaces, such as **Show Sessions in a tile**. A `sidebar` screen also has **Show <Screen> in the sidebar**, which sets `sidebar.screen` to `<module>/<screen>`. While it shows, the same command reads **Show attn's own sidebar** and empties `sidebar.screen`, which brings attn's own sidebar back.
 
 ## How a screen draws
 
@@ -64,7 +64,7 @@ return {
 - Items, and every value `read` returns, are read-only. A write stops the function with an error.
 - `ui.list({ from, key, sections, onOpen, rowHeight })` shows a list. `sections` shows only the items of the sections it names, still in the list's order. The list scrolls on its own, so keep it the last child of a column that has `grow = 1` and `minH = 0`. ↑ and ↓ move its cursor over items, and ↩ calls `onOpen`.
 - `list:sections()` names the sections that hold an item, in the list's order. `list:count(section)` and `list:len()` count placed items. None of them builds rows.
-- `attn.run(command, args)` runs one of attn's commands on the agent `args.id` names, and returns `{ outcome, reason }`: `ok`, `refused` with a reason, or `unknown`. It runs only from the person's own press or key. A screen can run `open`, `settle`, `snooze` and `unsnooze` today. These names will change when attn names its commands by action id. A run under a name attn no longer has is refused, and its reason names the commands that run.
+- `attn.run(command, args)` runs a command and returns `{ outcome, reason }`: `ok`, `refused` with a reason, or `unknown`. It runs only from the person's own press or key. attn's own commands are `open`, `settle`, `snooze` and `unsnooze` on the agent `args.id` names, and `desktop` on the desktop `args.id` names. Their names will change when attn names its commands by action id. Any other name runs the module's own `[command.<name>]`.
 - With the attention queue flow on, attn's next and previous agent (⌘↓ and ⌘↑) follow the first list of the sidebar's screen.
 
 ## module.toml
@@ -73,7 +73,7 @@ return {
 |---|---|
 | `name` | The module's name, the same as its folder. Required. |
 | `title` | The name people see. Required. |
-| `[screen.<name>]` | `script`: a `.luau` file in the folder. `place`: `sidebar`, `tile` or `title-bar`. |
+| `[screen.<name>]` | `script`: a `.luau` file in the folder. `place`: `sidebar` or `tile`. attn accepts `title-bar` too, but no app draws a title-bar screen yet. |
 | `[data.<name>]` | Values the module keeps at the home, read and changed with `attn module data`. `keep = true` saves them across restarts. `by`: who may change them, `["person"]` when absent. |
 | `[program.<name>]` | A process attn runs for the module once the person starts it. `run`: the command and its arguments. `start = "always"`, or `every = "1m"`. |
 | `[command.<name>]` | A command that `attn module run` hands to a program. `effect`: `read`, `record` or `act`. `by`: `["person"]`, `["agent"]` or both. `program`: the program that runs it. |
