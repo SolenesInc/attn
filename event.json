@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Convert back after adding a paragraph inside a toggle or column splits the container",
+  "at": "2026-12-19T05:58:47.756Z",
+  "detail": "Convert back after adding a paragraph inside a toggle or a column splits the container: the second toggle has no summary, and the column structure is broken.\n\nWhere: internal/attndoc/restore.go:46. Trigger: attn_docs_enabled, a doc with a toggle (or columns), convert to Markdown, add a paragraph inside the toggle's text, convert back. Confirmed by a fresh verifier subagent; reproduction in review-18c584085-engine.md.\n\nFix: treat container blocks (toggle, callout, columns) as units in the restore matching, so added paragraphs inside the container stay in it; or refuse the restore when a container would be split. Regression test: toggle with a summary, add a paragraph inside, convert back, one toggle with its summary and the new paragraph.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/attndoc/restore.go",
+    "line": 46
+  },
+  "culprit": "18c5840853e595136cb3d9390998dcf8f371837f"
+}
