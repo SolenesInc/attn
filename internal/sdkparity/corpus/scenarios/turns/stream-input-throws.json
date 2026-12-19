@@ -1,0 +1,88 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "call": "streamInput",
+          "args": [
+            "$throws"
+          ]
+        },
+        {
+          "send": "say more"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "duration_api_ms": 1,
+        "duration_ms": 1,
+        "is_error": false,
+        "num_turns": 1,
+        "permission_denials": [],
+        "result": "Noted.",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "stop_reason": "end_turn",
+        "subtype": "success",
+        "total_cost_usd": 0,
+        "type": "result",
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "duration_api_ms": 1,
+        "duration_ms": 1,
+        "is_error": false,
+        "num_turns": 1,
+        "permission_denials": [],
+        "result": "Noted.",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "stop_reason": "end_turn",
+        "subtype": "success",
+        "total_cost_usd": 0,
+        "type": "result",
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    }
+  ]
+}

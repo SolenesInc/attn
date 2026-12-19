@@ -1,0 +1,9 @@
+{
+  "scenario": "turns/update-environment-variables-item",
+  "scenario_sha256": "6239a397274f18ac0984f46c3ed43422a54222ef101f2ac733e3a4d29633b867",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 185,
+  "identical_runs": 10
+}

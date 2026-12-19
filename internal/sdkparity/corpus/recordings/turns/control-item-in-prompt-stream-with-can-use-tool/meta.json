@@ -1,0 +1,9 @@
+{
+  "scenario": "turns/control-item-in-prompt-stream-with-can-use-tool",
+  "scenario_sha256": "5159753e2612afe2d4efd9cdacd09263c367a665f5ff428a63659f7bb463b681",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 144,
+  "identical_runs": 10
+}

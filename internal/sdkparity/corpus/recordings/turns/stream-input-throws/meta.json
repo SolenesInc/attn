@@ -1,0 +1,9 @@
+{
+  "scenario": "turns/stream-input-throws",
+  "scenario_sha256": "5e2b247af41c3b12d266f860c2eda6f883f499643130b428d2b2525d1e28cfb0",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 143,
+  "identical_runs": 10
+}

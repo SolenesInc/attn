@@ -1,0 +1,9 @@
+{
+  "scenario": "turns/stream-input-ends-during-ask",
+  "scenario_sha256": "91b938866e448254ac06d91c04906c75ad8597bcb11465d2f1d6319d893dd569",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 152,
+  "identical_runs": 10
+}
