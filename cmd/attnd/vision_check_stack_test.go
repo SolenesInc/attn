@@ -106,7 +106,7 @@ func TestVisionCheckAnswersAsTheHeadlessRecordingShows(t *testing.T) {
 	if answer.Answer != want.Result || answer.CostUSD != want.TotalCostUSD || answer.NumTurns != want.NumTurns || answer.Model != q.Options.Model {
 		t.Errorf("vision-check answered %+v, want the recorded %q at $%v in %d turns on %s", answer, want.Result, want.TotalCostUSD, want.NumTurns, q.Options.Model)
 	}
-	spawns, _, err := sdkparity.ReadProcessLogs(tap)
+	spawns, wires, err := sdkparity.ReadProcessLogs(tap)
 	if err != nil || len(spawns) != 1 {
 		t.Fatalf("claude started %d times (%v), want once", len(spawns), err)
 	}
@@ -115,5 +115,14 @@ func TestVisionCheckAnswersAsTheHeadlessRecordingShows(t *testing.T) {
 	}
 	if !slices.Contains(spawns[0].Env, "CLAUDE_CODE_ENTRYPOINT=attn") {
 		t.Errorf("claude started without naming attn as its entrypoint")
+	}
+	result := slices.IndexFunc(wires[0], func(e sdkparity.WireEvent) bool {
+		var frame struct {
+			Type string `json:"type"`
+		}
+		return e.Dir == sdkparity.DirOut && json.Unmarshal(e.Line, &frame) == nil && frame.Type == "result"
+	})
+	if end := slices.IndexFunc(wires[0], func(e sdkparity.WireEvent) bool { return e.Dir == sdkparity.DirStdinEnd }); result < 0 || end < result {
+		t.Errorf("vision-check ended claude's stdin at event %d, before the result at %d; the reference keeps it open until the result", end, result)
 	}
 }
