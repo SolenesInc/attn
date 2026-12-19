@@ -98,6 +98,7 @@ type cliProcess struct {
 	queue   []cliEvent
 	eof     bool
 	bubble  bool
+	gate    io.Reader
 }
 
 // next is the next stdin line, stdin end or signal; after stdin ends only signals come. It returns false once the
@@ -187,6 +188,11 @@ func (p *cliProcess) early() bool {
 }
 
 func (p *cliProcess) write(e sdkparity.WireEvent) error {
+	if p.gate != nil {
+		if _, err := io.ReadFull(p.gate, make([]byte, 1)); err != nil {
+			return err
+		}
+	}
 	text := []byte(nil)
 	switch {
 	case e.Line != nil:
@@ -480,11 +486,13 @@ func (r pipeReader) Read(b []byte) (int, error) { return r.p.read(b) }
 func (r pipeReader) Close() error               { r.p.closeRead(); return nil }
 
 // ClaudeStream is fakeagent.json's claude_stream: the scenario file a stream-json claude runs, the recording folder
-// it plays when one is named, and the folder its process logs go to.
+// it plays when one is named, and the folder its process logs go to. Gate, when set, names a FIFO the stand-in reads
+// one byte from before each stdout line, so a test lets the CLI's output out one line at a time.
 type ClaudeStream struct {
 	Scenario  string `json:"scenario"`
 	Recording string `json:"recording,omitempty"`
 	Out       string `json:"out"`
+	Gate      string `json:"gate,omitempty"`
 }
 
 // WriteClaudeStream writes fakeagent.json into bin for a claude linked there that runs only as a stand-in.
@@ -530,6 +538,15 @@ func runClaudeStream(cfg config) int {
 	p := &cliProcess{
 		start: start, record: log.Record, stdout: os.Stdout, stderr: io.MultiWriter(os.Stderr, stderrLog),
 		lines: make(chan cliEvent), signals: make(chan syscall.Signal, pendingSignals), killed: make(chan struct{}),
+	}
+	if stream.Gate != "" {
+		gate, err := os.Open(stream.Gate)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "fake claude:", err)
+			return 2
+		}
+		defer gate.Close()
+		p.gate = gate
 	}
 	go readStdin(os.Stdin, log.Record, p.lines, nil)
 	received := make(chan os.Signal, pendingSignals)
