@@ -1422,6 +1422,7 @@
     {"id":"./testing:export:SessionStoreConformanceOptions","kind":"type","hash":"c346ad24883e604b","doc":"47cad9e531f9a790"},
     {"id":"./testing:export:runSessionStoreConformance","kind":"function","hash":"9c8fa0d400f670b9","doc":"1f6e1515066b605f"},
     {"id":"./testing:member:SessionStoreConformanceOptions.test","kind":"property","hash":"4f1280c06ec05911","doc":"2905ea38d99c5b54"},
+    {"id":"capture.argv:--await-initialize","kind":"capture","hash":"0ef5d3cdd108574e"},
     {"id":"capture.argv:--input-format+","kind":"capture","hash":"483a4cb88f5e33d2"},
     {"id":"capture.argv:--output-format+","kind":"capture","hash":"e1dd8ecb7d5d3e37"},
     {"id":"capture.argv:--permission-mode=","kind":"capture","hash":"aef0c53d4e27fdd5"},

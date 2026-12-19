@@ -1,0 +1,100 @@
+{
+  "mcp": {
+    "notes": {
+      "transport": "stdio",
+      "tools": [
+        {
+          "name": "lookup",
+          "description": "Look up a word in the fake index",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "word": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "word"
+            ]
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "lookup found 3 entries"
+              }
+            ]
+          }
+        }
+      ],
+      "resources": [
+        {
+          "uri": "fake://notes/today",
+          "name": "today",
+          "mimeType": "text/plain",
+          "text": "Notes for today."
+        }
+      ]
+    }
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "mcpServers": {
+          "notes": "$mcp:notes"
+        }
+      },
+      "steps": [
+        {
+          "send": "look up the word and read today's notes"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "mcp__notes__lookup",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      },
+      {
+        "tool": "ReadMcpResourceTool",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "look up the word and read today's notes"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "mcp__notes__lookup",
+            "input": {
+              "word": "parity"
+            }
+          },
+          {
+            "name": "ReadMcpResourceTool",
+            "input": {
+              "server": "notes",
+              "uri": "fake://notes/today"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

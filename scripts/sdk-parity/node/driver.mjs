@@ -208,7 +208,10 @@ function answer(callback, input, entry, replacements) {
 }
 
 function options(spec, index) {
-  const replacements = Object.fromEntries(sessions.map((id, i) => ['$session:' + i, id]));
+  const replacements = Object.fromEntries([
+    ...sessions.map((id, i) => ['$session:' + i, id]),
+    ...Object.entries(run.mcpServers ?? {}).map(([name, config]) => ['$mcp:' + name, config]),
+  ]);
   const opts = substitute(spec.options ?? {}, replacements);
   opts.pathToClaudeCodeExecutable = run.executable;
   if (opts.cwd === undefined) opts.cwd = run.cwd;

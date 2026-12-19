@@ -10,6 +10,7 @@ attn drives Claude Code through a Go port of the contract the TypeScript Agent S
 | Reference driver | `scripts/sdk-parity/node/driver.mjs` |
 | Declaration reader | `scripts/sdk-parity/node/dts.mjs` |
 | Fake model, its script and its request recorder | `internal/fakeclaudeapi` |
+| Fake MCP servers a scenario declares | `internal/fakeagent/mcp.go` |
 
 ## The claim and what it leaves out
 
@@ -91,11 +92,12 @@ A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family.
 | `queries[].entry` | `query` (the default) or `startup` |
 | `queries[].startupTimeout` | milliseconds, given to `startup()` as `initializeTimeoutMs` |
 | `queries[].prompt` | `string` (the first step sends it) or `stream` (the steps feed it) |
-| `queries[].options` | `Options` by TypeScript name. A string `$session:N` becomes query N's session id. `env`, `cwd`, `executable` and `executableArgs` belong to `spawn` scenarios; the driver sets the executable and the callbacks. |
+| `queries[].options` | `Options` by TypeScript name. A string `$session:N` becomes query N's session id, and `$mcp:<name>` the `mcpServers` entry of the scenario's MCP server `<name>`. `env`, `cwd`, `executable` and `executableArgs` belong to `spawn` scenarios; the driver sets the executable and the callbacks. |
 | `queries[].steps` | the steps below, in order |
 | `callbacks.canUseTool` | `[{tool, answer, wait}]`, each answering one call, first match first |
 | `callbacks.hooks` | `{<HookEvent>: [{matcher, timeout, answer, wait}]}`, each a matcher group answering every call |
 | `model` | the fake model's rules, below |
+| `mcp` | `{<name>: {transport, tools, resources}}`: fake MCP servers, `stdio` or `http`, each tool `{name, description, inputSchema, result}` with `result` the `CallToolResult` every call returns, each resource `{uri, name, mimeType, text}`; every server is given to a query as `$mcp:<name>` |
 
 An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "<message>"}` to throw, and the string `$input` anywhere in it stands for the tool's input. With `wait`, the callback holds its answer until a `resolve` step names the label.
 
@@ -129,6 +131,8 @@ Every reply gets a fresh message id and fresh `tool_use` ids. `fakeclaudeapi.Sce
 Release a hold only after an `await` on a message the held stream already sent. A hold is not neutral: the CLI can resend a request it waited on, so only the ten identical runs prove a held scenario stable. A hold also orders a background task against the main thread. For example, `background/bash-in-background` holds the main thread's reply until the step that awaits `task_notification`.
 
 On CLI 2.1.353 with an API key, the CLI retries a 401 ten times with backoff, about three minutes, unless the reply carries `x-should-retry: false`. It reads no rate-limit headers, so a 429 yields `api_retry` and never `rate_limit_event`. An `Agent` call starts its subagent in the background.
+
+The orchestrator starts a scenario's `http` MCP servers before the CLI spawns, so the first request's tool list does not depend on a connection race. For a `stdio` server it links `scripts/sdk-parity` as `fake-mcp` for the CLI to spawn. Both serve `initialize`, `tools/list`, `tools/call`, `resources/list` and `resources/read` from `internal/fakeagent/mcp.go`.
 
 ## The manifest
 

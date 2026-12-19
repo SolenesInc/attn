@@ -15,11 +15,15 @@ const usage = `usage: sdk-parity <command>
   status [--family f] [--rows]             count manifest rows by status, unexercised planned rows and scenarios in force, per family
   observe <wire.jsonl> <start-unix-micro>  append a death event to wire.jsonl when stdin closes
 
-Linked as "claude", the binary is the tap: it reads tap.json beside the link.`
+Linked as "claude", the binary is the tap: it reads tap.json beside the link.
+Linked as "fake-mcp", it serves a scenario's stdio MCP server: fake-mcp <name> <server.json>.`
 
 func main() {
-	if filepath.Base(os.Args[0]) == "claude" {
+	switch filepath.Base(os.Args[0]) {
+	case "claude":
 		os.Exit(tap(os.Args[1:]))
+	case fakeMCPName:
+		os.Exit(fakeMCP(os.Args[1:]))
 	}
 	if len(os.Args) < 2 {
 		fail(usage)

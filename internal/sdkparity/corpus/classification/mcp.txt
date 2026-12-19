@@ -44,6 +44,9 @@ wire.stdout:system/elicitation_complete                         planned
 # messages
 message:SDKElicitationCompleteMessage                           planned
 
+# captures
+capture.argv:--await-initialize                                 planned
+
 # types
 decl:CreateSdkMcpServerOptions                                  planned
 decl:SDKControlElicitationRequest                               planned

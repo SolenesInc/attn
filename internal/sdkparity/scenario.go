@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -59,6 +60,35 @@ type Scenario struct {
 	Queries   []QuerySpec
 	Callbacks Callbacks
 	Model     json.RawMessage
+	MCP       map[string]MCPServer
+}
+
+type MCPTransport string
+
+const (
+	MCPStdio MCPTransport = "stdio"
+	MCPHTTP  MCPTransport = "http"
+)
+
+// An MCPServer is a fake MCP server a scenario declares; a query's options name it as "$mcp:<name>".
+type MCPServer struct {
+	Transport MCPTransport  `json:"transport"`
+	Tools     []MCPTool     `json:"tools,omitempty"`
+	Resources []MCPResource `json:"resources,omitempty"`
+}
+
+type MCPTool struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	InputSchema json.RawMessage `json:"inputSchema"`
+	Result      json.RawMessage `json:"result"`
+}
+
+type MCPResource struct {
+	URI      string `json:"uri"`
+	Name     string `json:"name"`
+	MimeType string `json:"mimeType,omitempty"`
+	Text     string `json:"text"`
 }
 
 func (s Scenario) Family() string {
@@ -129,7 +159,9 @@ var (
 	spawnOnly      = []string{"env", "cwd", "executable", "executableArgs"}
 	messageAwait   = regexp.MustCompile(`^message:[a-z_]+(/[a-z_]+)?$`)
 	sessionRef     = regexp.MustCompile(`^\$session:(\d+)$`)
+	mcpRef         = regexp.MustCompile(`^\$mcp:(.*)$`)
 	labelPattern   = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+	mcpName        = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	stepActionKeys = []string{"send", "await", "call", "resolve", "release", "pause", "resume", "end"}
 )
 
@@ -145,6 +177,8 @@ func ParseScenario(file string, data []byte, m Manifest) (Scenario, error) {
 type parser struct {
 	file     string
 	manifest Manifest
+	mcp      map[string]MCPServer
+	mcpUsed  map[string]bool
 	err      error
 }
 
@@ -200,7 +234,7 @@ func (p *parser) scenario(data []byte) Scenario {
 		p.fail("", "%s is not a family; the families are %s", family, strings.Join(Families, ", "))
 	}
 	sc.Name = family + "/" + name
-	top := p.object("$", data, "tags", "files", "queries", "callbacks", "model")
+	top := p.object("$", data, "tags", "files", "queries", "callbacks", "model", "mcp")
 	if top == nil {
 		return sc
 	}
@@ -225,6 +259,7 @@ func (p *parser) scenario(data []byte) Scenario {
 	if raw, ok := top["model"]; ok {
 		sc.Model = raw
 	}
+	sc.MCP = p.mcpServers(top["mcp"])
 	sc.Callbacks = p.callbacks(top["callbacks"])
 	raw, ok := top["queries"]
 	var queries []json.RawMessage
@@ -242,7 +277,67 @@ func (p *parser) scenario(data []byte) Scenario {
 			p.fail("$.callbacks", "the wait %q is never resolved by a step", label)
 		}
 	}
+	for _, name := range slices.Sorted(maps.Keys(sc.MCP)) {
+		if !p.mcpUsed[name] {
+			p.fail("$.mcp."+name, "no query uses this server; give it to one in options.mcpServers as \"$mcp:%s\"", name)
+		}
+	}
 	return sc
+}
+
+func (p *parser) mcpServers(raw json.RawMessage) map[string]MCPServer {
+	p.mcpUsed = map[string]bool{}
+	if raw == nil {
+		return nil
+	}
+	var servers map[string]MCPServer
+	if !p.decode("$.mcp", raw, &servers) {
+		return nil
+	}
+	for name, s := range servers {
+		at := "$.mcp." + name
+		if !mcpName.MatchString(name) {
+			p.fail(at, "a server name is letters, digits, '_' or '-', as it becomes part of each tool's name")
+		}
+		if s.Transport != MCPStdio && s.Transport != MCPHTTP {
+			p.fail(at+".transport", "transport is stdio or http")
+		}
+		if len(s.Tools) == 0 && len(s.Resources) == 0 {
+			p.fail(at, "a server offers at least one tool or resource")
+		}
+		tools := map[string]bool{}
+		for i, t := range s.Tools {
+			tat := fmt.Sprintf("%s.tools[%d]", at, i)
+			if t.Name == "" || tools[t.Name] {
+				p.fail(tat+".name", "each tool has its own name")
+			}
+			tools[t.Name] = true
+			if !isJSONObject(t.InputSchema) {
+				p.fail(tat+".inputSchema", "inputSchema is a JSON Schema object")
+			}
+			if !isJSONObject(t.Result) {
+				p.fail(tat+".result", "result is the CallToolResult the call returns, such as {\"content\": [{\"type\": \"text\", \"text\": \"…\"}]}")
+			}
+		}
+		uris := map[string]bool{}
+		for i, r := range s.Resources {
+			rat := fmt.Sprintf("%s.resources[%d]", at, i)
+			if r.URI == "" || uris[r.URI] {
+				p.fail(rat+".uri", "each resource has its own uri")
+			}
+			uris[r.URI] = true
+			if r.Name == "" {
+				p.fail(rat+".name", "a resource has a name")
+			}
+		}
+	}
+	p.mcp = servers
+	return servers
+}
+
+func isJSONObject(raw json.RawMessage) bool {
+	var v map[string]any
+	return json.Unmarshal(raw, &v) == nil && v != nil
 }
 
 func scenarioName(file string) (family, name string, ok bool) {
@@ -416,6 +511,12 @@ func (p *parser) sessionRefs(at string, raw json.RawMessage, index int) {
 			if n, _ := strconv.Atoi(m[1]); n >= index {
 				p.fail(at, "%s names query %d, which has not run yet", s, n)
 			}
+		}
+		if m := mcpRef.FindStringSubmatch(s); m != nil {
+			if _, ok := p.mcp[m[1]]; !ok {
+				p.fail(at, "%s names no server in $.mcp", s)
+			}
+			p.mcpUsed[m[1]] = true
 		}
 	})
 }

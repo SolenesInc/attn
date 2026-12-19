@@ -39,12 +39,13 @@ type runResult struct {
 }
 
 type driverRun struct {
-	Scenario   string `json:"scenario"`
-	SDK        string `json:"sdk"`
-	Executable string `json:"executable"`
-	Cwd        string `json:"cwd"`
-	Out        string `json:"out"`
-	API        string `json:"api"`
+	Scenario   string         `json:"scenario"`
+	SDK        string         `json:"sdk"`
+	Executable string         `json:"executable"`
+	Cwd        string         `json:"cwd"`
+	Out        string         `json:"out"`
+	API        string         `json:"api"`
+	MCPServers map[string]any `json:"mcpServers"`
 }
 
 func runReference(spec runSpec) (runResult, error) {
@@ -94,9 +95,14 @@ func runReference(spec runSpec) (runResult, error) {
 	if err := writeJSON(filepath.Join(root, "bin", "tap.json"), tapConfig{CLI: filepath.Join(spec.versionDir, "cli", "claude"), Out: filepath.Join(root, "tap")}); err != nil {
 		return runResult{}, err
 	}
+	mcpServers, stopMCP, err := startMCPServers(spec.scenario, root, self)
+	if err != nil {
+		return runResult{}, err
+	}
+	defer stopMCP()
 	run := driverRun{
 		Scenario: spec.scenarioPath, SDK: filepath.Join(spec.versionDir, "sdk", "sdk.mjs"), Executable: tapPath,
-		Cwd: work, Out: filepath.Join(root, "driver"), API: api.URL,
+		Cwd: work, Out: filepath.Join(root, "driver"), API: api.URL, MCPServers: mcpServers,
 	}
 	runFile := filepath.Join(root, "run.json")
 	if err := writeJSON(runFile, run); err != nil {
