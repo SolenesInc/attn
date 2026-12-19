@@ -1,11 +1,28 @@
 package catalog
 
-import _ "embed"
+import (
+	_ "embed"
+	"strings"
+)
 
 const Language = 1
 
 //go:embed script.md
 var scriptGuide string
+
+// ScriptSection is the part of the script page under the heading "#### <heading>", heading
+// included, up to the next heading of that level.
+func ScriptSection(heading string) string {
+	start := strings.Index(scriptGuide, "#### "+heading+"\n")
+	if start < 0 {
+		return ""
+	}
+	rest := scriptGuide[start+len("#### "+heading):]
+	if end := strings.Index(rest, "\n#### "); end >= 0 {
+		rest = rest[:end+1]
+	}
+	return "#### " + heading + rest
+}
 
 type ArgKind int
 

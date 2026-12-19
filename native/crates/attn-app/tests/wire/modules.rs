@@ -471,3 +471,110 @@ fn a_screen_groups_agents_by_the_bed_of_the_seed_each_tends() {
         rows(world) == ["No bed/c", "attn/a", "attn/b"]
     });
 }
+
+const TYPES: &str = include_str!("../../../../../internal/modules/attn.d.luau");
+
+const FIELDS: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local LISTS = { "placements", "desktops", "machines", "asks", "seeds", "beds" }
+local fed: { [string]: string } = {}
+local function fields(item): string
+	local names = {}
+	for name in item do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	return table.concat(names, ",")
+end
+for _, name in LISTS do
+	kept.list("attn." .. name, {
+		order = function(item, read)
+			fed[name] = fields(item)
+			return { "all" }
+		end,
+		row = function()
+			return ui.text("")
+		end,
+	})
+end
+return {
+	render = function()
+		local lines = {}
+		for _, name in LISTS do
+			table.insert(lines, ui.text(name .. "=" .. (fed[name] or "")))
+		end
+		return ui.col({}, lines)
+	end,
+}
+"#;
+
+fn declared(luau_type: &str) -> Vec<String> {
+    let head = format!("export type {luau_type} = {{\n");
+    let body = TYPES
+        .split_once(head.as_str())
+        .and_then(|(_, rest)| rest.split_once("\n}"))
+        .map(|(body, _)| body)
+        .unwrap_or_else(|| panic!("attn.d.luau declares no {luau_type}"));
+    let mut fields: Vec<String> = (body.lines())
+        .filter_map(|line| line.trim().split_once(':').map(|(name, _)| name.to_owned()))
+        .filter(|name| !name.starts_with("--"))
+        .collect();
+    fields.sort();
+    fields
+}
+
+fn fed(world: &World, list: &str) -> Vec<String> {
+    let prefix = format!("{list}=");
+    (sidebar(world).into_iter())
+        .filter_map(|node| node.name?.strip_prefix(&prefix).map(str::to_owned))
+        .next()
+        .map(|fields| {
+            fields
+                .split(',')
+                .filter(|f| !f.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
+    let mut state = queue(one_desktop(vec![staked("a", "s-1")]));
+    state.asks = Some(vec![super::asks::ask(
+        "ask-1",
+        "a",
+        "Which bed?",
+        5,
+        vec![],
+    )]);
+    let mut world = started_with(state);
+    world.daemon.emit(garden(vec![Seed {
+        pulse: Some("Writing the guide".into()),
+        ..in_bed("s-1", "b-attn")
+    }]));
+    world.daemon.emit(ModuleSourceEvent {
+        version: 1,
+        files: BTreeMap::from([("sessions.luau".to_owned(), FIELDS.to_owned())]),
+        ..the_sessions_module()
+    });
+    let lists = [
+        ("placements", "Placement"),
+        ("desktops", "Desktop"),
+        ("machines", "Machine"),
+        ("asks", "Asks"),
+        ("seeds", "Seed"),
+        ("beds", "Bed"),
+    ];
+    world.settle_until("the screen saw an item of every list", |world| {
+        lists.iter().all(|(list, _)| !fed(world, list).is_empty())
+    });
+    for (list, luau_type) in lists {
+        assert_eq!(
+            fed(&world, list),
+            declared(luau_type),
+            "attn.{list} items against attn.d.luau's {luau_type}"
+        );
+    }
+}

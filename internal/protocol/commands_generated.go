@@ -93,6 +93,7 @@ var CommandRuns = map[string]Locator{
 	"list":                    LocatorHome,
 	"machine ls":              LocatorHome,
 	"machine ps":              LocatorHome,
+	"module guide":            LocatorHere,
 	"module ls":               LocatorHome,
 	"module show":             LocatorHome,
 	"module new":              LocatorHome,
