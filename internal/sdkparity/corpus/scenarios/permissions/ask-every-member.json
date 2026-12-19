@@ -1,0 +1,170 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "answer": {
+          "behavior": "deny",
+          "message": "Not now."
+        }
+      },
+      {
+        "answer": {
+          "behavior": "deny",
+          "message": "Not now."
+        }
+      }
+    ]
+  },
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "ask": {
+        "type": "control_request",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "mcp__notes__lookup",
+          "mcp_server": {
+            "name": "notes",
+            "source": "sdk"
+          },
+          "input": {
+            "word": "hello"
+          },
+          "permission_suggestions": [
+            {
+              "type": "addRules",
+              "rules": [
+                {
+                  "toolName": "mcp__notes__lookup"
+                }
+              ],
+              "behavior": "allow",
+              "destination": "session"
+            }
+          ],
+          "blocked_path": "<root>/work/notes",
+          "decision_reason": "An ask rule matched.",
+          "decision_reason_type": "rule",
+          "classifier_approvable": false,
+          "suppress_always_allow_rule": true,
+          "default_to_no": true,
+          "auto_mode_unchecked": true,
+          "matched_ask_rule": {
+            "source": "userSettings",
+            "tool_name": "mcp__notes__lookup",
+            "rule_content": "hello"
+          },
+          "title": "Look up a word",
+          "display_name": "lookup",
+          "tool_use_id": "toolu_every_member",
+          "agent_id": "agent-every-member",
+          "description": "Look up a word in the notes",
+          "requires_user_interaction": true
+        }
+      },
+      "declared": "wire.control_request:can_use_tool"
+    },
+    {
+      "expect": "control_response"
+    },
+    {
+      "ask": {
+        "type": "control_request",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "mcp__notes__lookup",
+          "mcp_server": {
+            "name": "notes",
+            "source": "sdk"
+          },
+          "input": {
+            "word": "hello"
+          },
+          "permission_suggestions": [
+            {
+              "type": "addRules",
+              "rules": [
+                {
+                  "toolName": "mcp__notes__lookup"
+                }
+              ],
+              "behavior": "allow",
+              "destination": "session"
+            }
+          ],
+          "blocked_path": "<root>/work/notes",
+          "decision_reason": "An ask rule matched.",
+          "decision_reason_type": "rule",
+          "classifier_approvable": true,
+          "suppress_always_allow_rule": true,
+          "default_to_no": true,
+          "auto_mode_unchecked": true,
+          "matched_ask_rule": {
+            "source": "userSettings",
+            "tool_name": "mcp__notes__lookup",
+            "rule_content": "hello"
+          },
+          "title": "Look up a word",
+          "display_name": "lookup",
+          "tool_use_id": "toolu_non_blocking",
+          "agent_id": "agent-every-member",
+          "description": "Look up a word in the notes",
+          "requires_user_interaction": true,
+          "non_blocking": true
+        }
+      },
+      "declared": "wire.control_request:can_use_tool"
+    },
+    {
+      "emit": {
+        "duration_api_ms": 1,
+        "duration_ms": 1,
+        "is_error": false,
+        "num_turns": 1,
+        "permission_denials": [],
+        "result": "Noted.",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "stop_reason": "end_turn",
+        "subtype": "success",
+        "total_cost_usd": 0,
+        "type": "result",
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    }
+  ]
+}

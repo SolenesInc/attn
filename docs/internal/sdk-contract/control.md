@@ -29,6 +29,7 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) runs the `Query` methods that read
 
 - `reinitialize()` writes a second `initialize` request, the same as the first, and resolves with the CLI's answer. When idle, the CLI also writes `system/background_tasks_changed`. (`control/reinitialize-idle`)
 - With an ask pending, the answer lists it in `pending_permission_requests`. The SDK does not call `canUseTool` again; the first call's answer still settles the ask. (`control/reinitialize-pending-ask`)
+- When the answer lists in `pending_permission_requests` an ask the caller never received, the SDK calls `canUseTool` with it, `requestId` set to the listed `request_id`, and writes the answer to that id. `reinitialize()` resolves with the inner `response`. The scripted CLI answers. (`control/reinitialize-redelivers-unseen-ask`)
 
 ## The CLI reports command changes unasked
 

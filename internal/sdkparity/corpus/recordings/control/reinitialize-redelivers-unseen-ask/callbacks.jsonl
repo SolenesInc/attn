@@ -1,0 +1,1 @@
+{"callback":"canUseTool","input":{"toolName":"Bash","input":{"command":"touch marker","description":"Touching a file"},"options":{"blockedPath":"<root>/work/marker","displayName":"Bash","description":"Touching a file","toolUseID":"toolu_unseen","requestId":"unseen-ask-1"}},"answer":{"behavior":"deny","message":"Not now."}}
