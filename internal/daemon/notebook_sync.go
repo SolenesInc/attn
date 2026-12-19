@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/enrollment"
@@ -752,6 +753,16 @@ func (d *Daemon) notebookConflictCopies(folder, root string) (map[string]struct{
 			return nil
 		}
 		rel = norm.NFC.String(filepath.ToSlash(rel))
+		if attndoc.IsAttnDocPath(rel) {
+			merged, conflictIDs, mergeErr := d.mergeNotebookAttnDocConflict(root, rel)
+			if mergeErr == nil {
+				if merged && len(conflictIDs) > 0 {
+					origRel := notebookConflictOriginal(rel)
+					return d.notifyNotebookAttnDocConflict(folder, root, origRel, rel, len(conflictIDs))
+				}
+				return nil
+			}
+		}
 		copies[rel] = struct{}{}
 		return d.notifyNotebookConflict(folder, root, rel)
 	})
@@ -806,6 +817,26 @@ func (d *Daemon) updateNotebookConflicts(run *notebookSyncRun, folder string, pa
 		r.mu.Lock()
 		_, known := run.conflicts[folder][rel]
 		r.mu.Unlock()
+		if present && attndoc.IsAttnDocPath(rel) {
+			merged, conflictIDs, mergeErr := d.mergeNotebookAttnDocConflict(root, rel)
+			if mergeErr == nil {
+				if merged && len(conflictIDs) > 0 {
+					origRel := notebookConflictOriginal(rel)
+					if err := d.notifyNotebookAttnDocConflict(folder, root, origRel, rel, len(conflictIDs)); err != nil {
+						d.logf("Notebook conflict %s: %v", origRel, err)
+					}
+				}
+				if known {
+					r.mu.Lock()
+					if r.run == run {
+						delete(run.conflicts[folder], rel)
+						d.notebookSyncChangedLocked()
+					}
+					r.mu.Unlock()
+				}
+				continue
+			}
+		}
 		if present == known {
 			continue
 		}

@@ -37,21 +37,28 @@ impl Note {
         }
     }
 
-    pub(crate) fn rows(&self, query: &str) -> Vec<NoteRow> {
+    pub(crate) fn rows(&self, query: &str, attn_docs: bool) -> Vec<NoteRow> {
         let title = query.trim();
         if title.is_empty() {
             return Vec::new();
         }
         let files = self.files.as_deref().unwrap_or_default();
-        let name = format!("{}.md", slug(title));
-        let named = |f: &&String| f.rsplit('/').next() == Some(name.as_str());
+        let base = slug(title);
+        let md_name = format!("{base}.md");
+        let attndoc_name = format!("{base}.attndoc");
+        let named = |f: &&String| {
+            let file_name = f.rsplit('/').next();
+            file_name == Some(md_name.as_str()) || file_name == Some(attndoc_name.as_str())
+        };
         let mut rows: Vec<NoteRow> = files
             .iter()
             .filter(named)
             .map(|path| NoteRow::Existing { path: path.clone() })
             .collect();
-        let here = format!("{}/{name}", self.folder);
-        if !files.contains(&here) {
+        let new_name = if attn_docs { &attndoc_name } else { &md_name };
+        let here = format!("{}/{new_name}", self.folder);
+        let here_md = format!("{}/{md_name}", self.folder);
+        if !files.contains(&here) && !(attn_docs && files.contains(&here_md)) {
             rows.push(NoteRow::New {
                 path: here,
                 title: title.to_owned(),
@@ -152,9 +159,10 @@ pub(crate) fn enter(state: &mut State, which: Which, tx: &mut Tx) {
 }
 
 pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx) -> Option<bool> {
+    let attn_docs = crate::attndoc::is_enabled(&state.facts);
     let launcher = state.window.launching.launcher(which)?;
     let note = launcher.note.as_ref()?;
-    let rows = note.rows(&launcher.query.text);
+    let rows = note.rows(&launcher.query.text, attn_docs);
     let plain = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt);
     match ev.key {
         Key::Down | Key::Up if plain && !ev.mods.shift => {
@@ -213,11 +221,17 @@ pub(crate) fn pick(state: &mut State, which: Which, row: NoteRow, tx: &mut Tx) {
         NoteRow::New { path, title } => (path, title),
     };
     note.writing = true;
+    let is_attndoc = crate::attndoc::is_attndoc_path(&path);
+    let content = if is_attndoc {
+        initial_attndoc(&title)
+    } else {
+        format!("# {title}\n\n")
+    };
     let written = path.clone();
     state.ask(
         move |request_id| FsWriteMessage {
             path: written,
-            content: format!("# {title}\n\n"),
+            content,
             request_id: Some(request_id),
             ..FsWriteMessage::new()
         },
@@ -230,7 +244,10 @@ pub(crate) fn pick(state: &mut State, which: Which, row: NoteRow, tx: &mut Tx) {
                 Some(r) if r.success && r.result.as_ref().is_some_and(|w| w.conflict) => {
                     open(state, which, path, None, tx)
                 }
-                Some(r) if r.success => open(state, which, path, Some(2), tx),
+                Some(r) if r.success => {
+                    let caret = (!is_attndoc).then_some(2);
+                    open(state, which, path, caret, tx)
+                }
                 refused => {
                     let why = refused
                         .and_then(|r| r.error)
@@ -243,6 +260,19 @@ pub(crate) fn pick(state: &mut State, which: Which, row: NoteRow, tx: &mut Tx) {
         },
         tx,
     );
+}
+
+fn initial_attndoc(title: &str) -> String {
+    let doc = crate::attndoc::Doc {
+        v: crate::attndoc::SCHEMA_VERSION,
+        page: None,
+        blocks: vec![
+            crate::attndoc::Block::with_text("b_01", "h1", title),
+            crate::attndoc::Block::new("b_02", "p"),
+        ],
+        extra: std::collections::BTreeMap::new(),
+    };
+    crate::attndoc::marshal_canonical(&doc)
 }
 
 fn agent_beside(desktop: &attn_client::Desktop) -> Option<String> {

@@ -1,6 +1,7 @@
 pub(crate) mod agent;
 mod block_docs;
 pub(crate) mod collab;
+pub(crate) mod convert;
 mod editor;
 mod file_kind;
 mod finder;
@@ -1529,6 +1530,47 @@ pub(crate) fn open_doc_chip(state: &mut State, editor_key: &str, path: &str, tx:
             tx,
         );
     }
+}
+
+pub(crate) fn open_attndoc_link(state: &mut State, editor_key: &str, href: &str, tx: &mut Tx) {
+    if let Some(id) = surface_of_editor(editor_key)
+        && let Some(open) = state.notebook.surface(&id).and_then(Surface::open)
+        && let Some(source_path) = open.linked_source_path.clone()
+    {
+        let source_host = open.linked_source_host.clone();
+        match crate::markdown::links::resolve(&source_path, href) {
+            Some(crate::markdown::links::Target::Local(abs)) => {
+                let session = agent::of(state, &id).map(|s| s.id.clone());
+                let machines = crate::machine::Machines::of(&state.facts);
+                let away = crate::markdown::links::Away::of(&machines, source_host.as_deref());
+                if crate::markdown::links::is_markdown(&abs) {
+                    if away.is_some() {
+                        crate::markdown::links::open_file(state, abs, away.as_ref(), session, tx);
+                    } else {
+                        crate::opener::open_markdown(state, abs, None, session, tx);
+                    }
+                } else if let Some(away) = away {
+                    state.window.notify(
+                        format!(
+                            "{abs} is on {}; only markdown files open from there",
+                            away.name
+                        ),
+                        tx,
+                    );
+                } else {
+                    crate::markdown::links::open_file(state, abs, None, session, tx);
+                }
+                return;
+            }
+            Some(crate::markdown::links::Target::External(url)) => {
+                let in_tile = crate::markdown::links::wants_browser_tile(tx);
+                crate::markdown::links::open_external(state, &url, in_tile, tx);
+                return;
+            }
+            _ => {}
+        }
+    }
+    follow_link(state, editor_key, href, tx);
 }
 
 pub(crate) fn edited_attndoc(state: &mut State, key: &str, tx: &mut Tx) {

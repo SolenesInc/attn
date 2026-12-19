@@ -4,6 +4,8 @@ CREATE INDEX idx_analytics_outbox_at ON analytics_outbox(at);
 CREATE INDEX idx_analytics_outbox_stream ON analytics_outbox(stream, id);
 CREATE INDEX idx_analytics_outbox_unsent ON analytics_outbox(id) WHERE sent_at IS NULL;
 CREATE UNIQUE INDEX idx_artifacts_live_name ON artifacts(profile_id, ifnull(owner_seed_id, ''), ifnull(owner_session_id, ''), name) WHERE withdrawn_at_ms IS NULL;
+CREATE INDEX idx_attndoc_conversion_lru_hash ON attndoc_conversion_lru (profile_id, exported_md_sha256, updated_at);
+CREATE INDEX idx_attndoc_conversion_lru_updated ON attndoc_conversion_lru (profile_id, updated_at, canonical_path, size_bytes);
 CREATE INDEX idx_attndoc_sidecar_ops_op_id ON attndoc_sidecar_ops (profile_id, doc_key, op_id);
 CREATE UNIQUE INDEX idx_automation_bindings_active ON automation_continuity_bindings(definition_id, continuity_key) WHERE status='active';
 CREATE INDEX idx_automation_bindings_seed_active ON automation_continuity_bindings(definition_id,seed_id) WHERE status='active' AND seed_id<>'';
@@ -73,6 +75,8 @@ CREATE TABLE ask_drafts ( ask_id TEXT NOT NULL PRIMARY KEY, generation INTEGER N
 CREATE TABLE ask_references ( ask_id TEXT NOT NULL, amendment INTEGER NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, host TEXT NOT NULL, path TEXT NOT NULL, line INTEGER NOT NULL, PRIMARY KEY (ask_id, amendment, seq) );
 CREATE TABLE asks ( id TEXT PRIMARY KEY, session_id TEXT NOT NULL, address TEXT NOT NULL, subject TEXT NOT NULL, markdown TEXT NOT NULL, base_dir TEXT NOT NULL, created_at TEXT NOT NULL , answered_at TEXT NOT NULL DEFAULT '', answers TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', default_due_at TEXT NOT NULL DEFAULT '', re_ask_id TEXT NOT NULL DEFAULT '', re_subject TEXT NOT NULL DEFAULT '', re_answer TEXT NOT NULL DEFAULT '', re_answered_at TEXT NOT NULL DEFAULT '', host TEXT NOT NULL DEFAULT '', cwd TEXT NOT NULL DEFAULT '');
 CREATE TABLE attachments ( attachment_id TEXT NOT NULL PRIMARY KEY, profile_id TEXT NOT NULL, owner_kind TEXT NOT NULL, owner_id TEXT NOT NULL, name TEXT NOT NULL, media_type TEXT NOT NULL DEFAULT '', byte_count INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0 );
+CREATE TABLE attndoc_conversion_lru ( profile_id TEXT NOT NULL, canonical_path TEXT NOT NULL, exported_md_sha256 TEXT NOT NULL, size_bytes INTEGER NOT NULL, updated_at TEXT NOT NULL, doc_json TEXT NOT NULL, exported_md TEXT NOT NULL, PRIMARY KEY (profile_id, canonical_path) );
+CREATE TABLE attndoc_linked_copies ( profile_id TEXT NOT NULL, notebook_path TEXT NOT NULL, source_machine_path TEXT NOT NULL, source_host TEXT NOT NULL DEFAULT '', base_sha256 TEXT NOT NULL, base_content TEXT NOT NULL, slices_json TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (profile_id, notebook_path) );
 CREATE TABLE attndoc_sidecar ( profile_id TEXT NOT NULL, doc_key TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL, PRIMARY KEY (profile_id, doc_key) );
 CREATE TABLE attndoc_sidecar_ops ( profile_id TEXT NOT NULL, doc_key TEXT NOT NULL, rev INTEGER NOT NULL, op_id TEXT NOT NULL, client_id TEXT NOT NULL, ops TEXT NOT NULL, author TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, PRIMARY KEY (profile_id, doc_key, rev) );
 CREATE TABLE authors ( author TEXT PRIMARY KEY, muted INTEGER NOT NULL DEFAULT 0 );

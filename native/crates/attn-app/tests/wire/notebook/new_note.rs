@@ -11,7 +11,7 @@ fn serve_index(world: &World, disk: &Disk) {
             .lock()
             .unwrap()
             .keys()
-            .filter(|p| p.ends_with(".md"))
+            .filter(|p| p.ends_with(".md") || p.ends_with(".attndoc"))
             .cloned()
             .collect();
         json!({ "event": "fs_index_result", "request_id": r["request_id"], "success": true,
@@ -319,5 +319,57 @@ fn an_empty_desktops_launcher_writes_a_note_and_goes_back_to_places() {
         "the launcher leaves the Note kind"
     );
     world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn launcher_creates_attndoc_natively_when_enabled_and_keeps_existing_md_untouched() {
+    let disk = Disk::with(&[
+        ("knowledge/index.md", INDEX),
+        ("writing-inbox/legacy-note.md", "# Legacy Note\nKeep me.\n"),
+    ]);
+    let mut world = start_with(&disk, Some(row(vec![pane("a")])));
+    serve_index(&world, &disk);
+    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
+        settings: Some(std::collections::BTreeMap::from([
+            ("notebook.root.effective".into(), NOTEBOOK.into()),
+            ("attn_docs_enabled".into(), "true".into()),
+        ])),
+        ..attn_protocol::SettingsUpdatedMessage::new()
+    });
+    world.settle();
+
+    run(&mut world, "note.new");
+    name_note(&mut world, "Legacy Note");
+    assert!(
+        world.daemon.sent_of("fs_write").is_empty(),
+        "existing .md note must open untouched without creating an .attndoc duplicate"
+    );
+    assert_eq!(
+        disk.get("writing-inbox/legacy-note.md").as_deref(),
+        Some("# Legacy Note\nKeep me.\n")
+    );
+    assert_eq!(
+        world.daemon.sent_of("open_markdown").last().unwrap()["path"],
+        json!(format!("{NOTEBOOK}/writing-inbox/legacy-note.md"))
+    );
+
+    run(&mut world, "note.new");
+    name_note(&mut world, "Fresh Plan");
+    let writes = world.daemon.sent_of("fs_write");
+    assert_eq!(writes.len(), 1);
+    assert_eq!(writes[0]["path"], json!("writing-inbox/fresh-plan.attndoc"));
+    let written = disk
+        .get("writing-inbox/fresh-plan.attndoc")
+        .expect("new .attndoc written");
+    let parsed: Value = serde_json::from_str(&written).expect("valid canonical attn doc JSON");
+    assert_eq!(parsed["v"], json!(1));
+    assert_eq!(parsed["blocks"][0]["t"], json!("h1"));
+    assert_eq!(parsed["blocks"][0]["c"][0], json!("Fresh Plan"));
+    assert_eq!(parsed["blocks"][1]["t"], json!("p"));
+    assert_eq!(
+        world.daemon.sent_of("open_markdown").last().unwrap()["path"],
+        json!(format!("{NOTEBOOK}/writing-inbox/fresh-plan.attndoc"))
+    );
     assert!(world.runtime_is_at_rest());
 }

@@ -58,7 +58,7 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         .then(|| (launcher.rows(state), launcher.address(state)));
     let listed_ref = listed.as_ref().map(|(rows, addr)| (rows.as_slice(), addr));
     let body = match (&launcher.note, &launcher.place, listed_ref) {
-        (Some(note), _, _) => note_list(launcher, note, t),
+        (Some(note), _, _) => note_list(state, launcher, note, t),
         (None, Some(place), _) => where_list(state, launcher, place, t),
         (None, None, Some((rows, address))) => {
             locations(state, launcher, terminal, rows, address, t)
@@ -382,7 +382,7 @@ fn header(
             })
             .placeholder(placeholder)
             .active_descendant(match &launcher.note {
-                Some(note) => note_row_key(launcher, note),
+                Some(note) => note_row_key(state, launcher, note),
                 None => launcher.active_row_key(state, listed.map(|(rows, _)| rows)),
             })
             .on_edit(move |state: &mut State| super::field_mut(state, which))
@@ -638,10 +638,13 @@ fn locations(
         .scroll_bar_styled(attn_ui::scroll_bar(t))
 }
 
-fn note_list(launcher: &Launcher, note: &Note, t: &Tokens) -> El {
+fn note_list(state: &State, launcher: &Launcher, note: &Note, t: &Tokens) -> El {
     let which = launcher.which;
     let w = which.key();
-    let rows = note.rows(&launcher.query.text);
+    let rows = note.rows(
+        &launcher.query.text,
+        crate::attndoc::is_enabled(&state.facts),
+    );
     let highlighted = note.highlighted(&rows);
     let mut children = Vec::new();
     for (i, row) in rows.iter().enumerate() {
@@ -684,8 +687,11 @@ fn note_list(launcher: &Launcher, note: &Note, t: &Tokens) -> El {
         .scroll_bar_styled(attn_ui::scroll_bar(t))
 }
 
-fn note_row_key(launcher: &Launcher, note: &Note) -> Option<String> {
-    let rows = note.rows(&launcher.query.text);
+fn note_row_key(state: &State, launcher: &Launcher, note: &Note) -> Option<String> {
+    let rows = note.rows(
+        &launcher.query.text,
+        crate::attndoc::is_enabled(&state.facts),
+    );
     note.highlighted(&rows)
         .map(|i| format!("{}.note.{i}", launcher.which.key()))
 }

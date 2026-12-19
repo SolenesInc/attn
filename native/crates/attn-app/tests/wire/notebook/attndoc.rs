@@ -1504,3 +1504,405 @@ fn a_reconnect_after_the_daemon_kept_the_in_flight_op_still_sends_the_text_queue
     assert_eq!(resent["base_rev"], 2);
     assert_eq!(spliced_text(resent).concat(), "bc");
 }
+
+#[test]
+fn notebook_convert_export_and_sync_conflict_header_actions() {
+    let md_src = "# Spec\n\nBody text.\n";
+    let attndoc_src = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"h1","c":["Spec"]},
+  {"id":"b_02","t":"p","c":["Primary copy"]},
+  {"id":"b_02_conflict","t":"p","attrs":{"sync_conflict":true},"c":["Conflict copy"]}
+]}
+"#;
+    let disk = Disk::with(&[("spec.md", md_src), ("spec.attndoc", attndoc_src)]);
+    let mut world = start_with(
+        &disk,
+        Some(row(vec![pane("a"), editor_tile("n", "spec.md")])),
+    );
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(BTreeMap::from([
+            ("notebook.root.effective".into(), NOTEBOOK.into()),
+            ("attn_docs_enabled".into(), "true".into()),
+        ])),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+
+    world.daemon.on("doc_convert", |req| {
+        let target = req["target"].as_str().unwrap_or_default();
+        let next_path = if target == "attndoc" {
+            "spec.attndoc"
+        } else {
+            "spec.md"
+        };
+        json!({
+            "event": "doc_convert_result",
+            "request_id": req["request_id"],
+            "success": true,
+            "path": next_path,
+            "restored_from_lru": true
+        })
+    });
+    world.daemon.on("doc_block_open", move |req| {
+        json!({
+            "event": "doc_block_snapshot",
+            "request_id": req["request_id"],
+            "success": true,
+            "doc": "bd-conv",
+            "path": req["path"],
+            "client": "c-conv",
+            "rev": 1,
+            "stamp": "s-1",
+            "doc_json": attndoc_src,
+            "sync_conflict": true
+        })
+    });
+    world.daemon.on("doc_block_op", |req| block_ot_ack(req, 2));
+    world.daemon.on("doc_export_markdown", |req| {
+        json!({
+            "event": "doc_export_markdown_result",
+            "request_id": req["request_id"],
+            "success": true,
+            "markdown": "# Spec\n\nPrimary copy\n"
+        })
+    });
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.doc.convert-to-attndoc")));
+    world.settle();
+    let convs = world.daemon.sent_of("doc_convert");
+    assert_eq!(convs.len(), 1);
+    assert_eq!(convs[0]["path"], json!("spec.md"));
+    assert_eq!(convs[0]["target"], json!("attndoc"));
+
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.attndoc.sync-conflict"))
+            .is_some(),
+        "sync_conflict banner should render on merged conflict doc:\n{}",
+        world.screen()
+    );
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest());
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.attndoc.resolve-sync-conflict")));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.attndoc.sync-conflict"))
+            .is_none(),
+        "Mark resolved should clear the sync conflict banner immediately"
+    );
+    let block_ops = world.daemon.sent_of("doc_block_op");
+    assert_eq!(block_ops.len(), 1);
+    assert!(
+        block_ops[0]["ops_json"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("\"sync_conflict\""),
+        "Mark resolved should emit set_attr clearing sync_conflict: {:?}",
+        block_ops[0]
+    );
+
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.doc.export-markdown"))
+            .is_some()
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.doc.convert-to-markdown"))
+            .is_some()
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.doc.export-markdown")));
+    world.settle();
+    let exports = world.daemon.sent_of("doc_export_markdown");
+    assert_eq!(exports.len(), 1);
+    assert_eq!(exports[0]["path"], json!("spec.attndoc"));
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.doc.convert-to-markdown")));
+    world.settle();
+    let convs = world.daemon.sent_of("doc_convert");
+    assert_eq!(convs.len(), 2);
+    assert_eq!(convs[1]["path"], json!("spec.attndoc"));
+    assert_eq!(convs[1]["target"], json!("markdown"));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.doc.convert-to-attndoc"))
+            .is_some(),
+        "converting back to Markdown should reopen spec.md:\n{}",
+        world.screen()
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.attndoc.sync-conflict"))
+            .is_none()
+    );
+    world.advance(Duration::from_secs(6));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn repo_tile_linked_copy_actions_copy_back_confirmation_and_relative_links_images() {
+    let repo_file = "/Users/victor/repo/docs/spec.md";
+    let repo_md = "# Repo Spec\n\nSee [API](./api.md).\n\n![Diagram](./diagram.png)\n";
+    let linked_doc = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"h1","c":["Repo Spec"]},
+  {"id":"b_02","t":"p","c":["See ",["API",[["link","./api.md"]]]]},
+  {"id":"b_03","t":"image","attrs":{"src":"./diagram.png"}}
+]}
+"#;
+    let disk = Disk::with(&[("linked/spec.attndoc", linked_doc)]);
+    let mut world = start_with(
+        &disk,
+        Some(row(vec![
+            pane("a"),
+            json!({
+                "type": "tile",
+                "tile_id": "t-repo",
+                "tile_kind": "markdown",
+                "tile_params": json!({ "path": repo_file }).to_string(),
+                "tile_session_id": "s-a",
+            }),
+        ])),
+    );
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(BTreeMap::from([
+            ("notebook.root.effective".into(), NOTEBOOK.into()),
+            ("attn_docs_enabled".into(), "true".into()),
+        ])),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: super::DESKTOP.into(),
+        tile_id: "t-repo".into(),
+        tile_kind: "markdown".into(),
+        path: repo_file.into(),
+        content: repo_md.into(),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.t-repo.doc.copy-to-notebook"))
+            .is_some(),
+        "repo markdown tile should default to Copy to Notebook as attn doc:\n{}",
+        world.screen()
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.t-repo.doc.convert-in-place"))
+            .is_some(),
+        "repo markdown tile should also offer secondary Convert in place"
+    );
+
+    world.daemon.on("doc_copy_to_notebook", move |req| {
+        json!({
+            "event": "doc_copy_to_notebook_result",
+            "request_id": req["request_id"],
+            "success": true,
+            "notebook_path": "linked/spec.attndoc",
+            "source_path": repo_file
+        })
+    });
+    world.daemon.on("doc_block_open", move |req| {
+        json!({
+            "event": "doc_block_snapshot",
+            "request_id": req["request_id"],
+            "success": true,
+            "doc": "bd-linked",
+            "path": req["path"],
+            "client": "c-linked",
+            "rev": 1,
+            "stamp": "s-linked",
+            "doc_json": linked_doc,
+            "linked_source_path": repo_file
+        })
+    });
+    world.daemon.on("open_markdown", |req| {
+        json!({
+            "event": "open_markdown_result",
+            "request_id": req["request_id"],
+            "success": true,
+            "path": req["path"],
+            "desktop_id": super::DESKTOP,
+            "tile_id": "t-api"
+        })
+    });
+    world.daemon.on("doc_copy_back", move |req| {
+        if req.get("confirm_full_export").and_then(Value::as_bool) == Some(true) {
+            json!({
+                "event": "doc_copy_back_result",
+                "request_id": req["request_id"],
+                "success": true,
+                "source_path": repo_file,
+                "base_sha256": "next-sha"
+            })
+        } else {
+            json!({
+                "event": "doc_copy_back_result",
+                "request_id": req["request_id"],
+                "success": false,
+                "source_path": repo_file,
+                "needs_confirmation": true,
+                "diff": "--- a/spec.md\n+++ b/spec.md\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+                "error": "source slices are missing; confirm full Markdown export to overwrite"
+            })
+        }
+    });
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.t-repo.doc.copy-to-notebook")));
+    world.settle();
+
+    let copy_reqs = world.daemon.sent_of("doc_copy_to_notebook");
+    assert_eq!(copy_reqs.len(), 1);
+    assert_eq!(copy_reqs[0]["path"], json!(repo_file));
+
+    let docked = world.daemon.sent_of("desktop_dock_tile");
+    assert_eq!(docked.len(), 1);
+    let nb_tile = "nb-linked";
+    super::arrange(
+        &mut world,
+        row(vec![pane("a"), editor_tile(nb_tile, "linked/spec.attndoc")]),
+        2,
+    );
+    world.settle();
+
+    let copy_back_btn = world
+        .screen()
+        .find(Target::key(format!(
+            "notebook.tile.{nb_tile}.doc.copy-back"
+        )))
+        .expect("linked copy header should show Copy back to spec.md");
+    assert_eq!(copy_back_btn.name.as_deref(), Some("Copy back to spec.md"));
+
+    let screen_text = world.screen().to_string();
+    assert!(
+        screen_text.contains("/Users/victor/repo/docs/diagram.png"),
+        "relative image should resolve against linked_source_path:\n{screen_text}"
+    );
+    assert!(
+        screen_text.contains("/Users/victor/repo/docs/api.md"),
+        "relative link chip should resolve against linked_source_path:\n{screen_text}"
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!(
+            "notebook.tile.{nb_tile}.editor.block.b_02.chip.0"
+        )));
+    });
+    world.settle();
+    let opened = world.daemon.sent_of("open_markdown");
+    assert_eq!(
+        opened.last().unwrap()["path"],
+        json!("/Users/victor/repo/docs/api.md")
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!(
+            "notebook.tile.{nb_tile}.doc.copy-back"
+        )))
+    });
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key(format!(
+                "notebook.tile.{nb_tile}.doc.confirm-full-export"
+            )))
+            .is_some(),
+        "missing slices copy-back should show Confirm full export button:\n{}",
+        world.screen()
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!(
+            "notebook.tile.{nb_tile}.doc.confirm-full-export"
+        )));
+    });
+    world.settle();
+    let cbs = world.daemon.sent_of("doc_copy_back");
+    assert_eq!(cbs.len(), 2);
+    assert!(cbs[0].get("confirm_full_export").is_none());
+    assert_eq!(cbs[1]["confirm_full_export"], json!(true));
+    assert!(
+        world
+            .screen()
+            .find(Target::key(format!(
+                "notebook.tile.{nb_tile}.doc.action-notice"
+            )))
+            .is_none()
+    );
+    world.advance(Duration::from_secs(6));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn converting_a_pinned_tile_updates_tile_params_with_an_absolute_path() {
+    let repo_file = "/Users/victor/repo/docs/guide.md";
+    let repo_attndoc = "/Users/victor/repo/docs/guide.attndoc";
+    let disk = Disk::with(&[]);
+    let mut world = start_with(
+        &disk,
+        Some(row(vec![
+            pane("a"),
+            json!({
+                "type": "tile",
+                "tile_id": "t-pin",
+                "tile_kind": "markdown",
+                "tile_params": json!({ "path": repo_file }).to_string(),
+                "tile_session_id": "s-a",
+            }),
+        ])),
+    );
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(BTreeMap::from([
+            ("notebook.root.effective".into(), NOTEBOOK.into()),
+            ("attn_docs_enabled".into(), "true".into()),
+        ])),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: super::DESKTOP.into(),
+        tile_id: "t-pin".into(),
+        tile_kind: "markdown".into(),
+        path: repo_file.into(),
+        content: "# Guide\n".into(),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+
+    world.daemon.on("doc_convert", move |req| {
+        json!({
+            "event": "doc_convert_result",
+            "request_id": req["request_id"],
+            "success": true,
+            "path": repo_attndoc
+        })
+    });
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.t-pin.doc.convert-in-place")));
+    world.settle();
+
+    let updates = world.daemon.sent_of("desktop_update_tile");
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0]["tile_id"], json!("t-pin"));
+    let updated_params: Value =
+        serde_json::from_str(updates[0]["tile_params"].as_str().unwrap()).unwrap();
+    assert_eq!(updated_params["path"], json!(repo_attndoc));
+    assert!(
+        world.daemon.sent_of("open_markdown").is_empty(),
+        "pinned tile conversion must update the tile in place without opening a duplicate tile"
+    );
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest());
+}

@@ -659,6 +659,12 @@ func (s *Store) DeleteProfile(id string, expectedRevision int64, members int, fa
 		if _, err = tx.Exec(`DELETE FROM attndoc_sidecar WHERE profile_id = ?`, id); err != nil {
 			return err
 		}
+		if _, err = tx.Exec(`DELETE FROM attndoc_conversion_lru WHERE profile_id = ?`, id); err != nil {
+			return err
+		}
+		if _, err = tx.Exec(`DELETE FROM attndoc_linked_copies WHERE profile_id = ?`, id); err != nil {
+			return err
+		}
 		profile.CurrentDesktopID = ""
 		profile.ChiefSessionID = ""
 		profile.DeletedAt = now

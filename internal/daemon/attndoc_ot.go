@@ -196,6 +196,48 @@ func (d *Daemon) dropBlockDocClient(client *wsClient) {
 	d.dropBlockDocsOutside(client, "")
 }
 
+func (d *Daemon) holdExistingBlockDoc(profileID, docKey string) *blockDoc {
+	mapKey := blockDocMapKey(profileID, docKey)
+	d.blockDocs.mu.Lock()
+	defer d.blockDocs.mu.Unlock()
+	bd := d.blockDocs.byKey[mapKey]
+	if bd != nil {
+		bd.holds++
+	}
+	return bd
+}
+
+func (d *Daemon) closeBlockDocMembersLocked(bd *blockDoc, reason string) {
+	for cid, member := range bd.members {
+		d.sendToClient(member, protocol.DocBlockRefusedMessage{
+			Event:  protocol.EventDocBlockRefused,
+			Doc:    bd.id,
+			Client: cid,
+			Error:  reason,
+		})
+	}
+	clear(bd.members)
+}
+
+func (d *Daemon) reloadOpenBlockDocsForPath(absPath string) {
+	clean := filepath.Clean(absPath)
+	d.blockDocs.mu.Lock()
+	var matched []*blockDoc
+	for _, bd := range d.blockDocs.byID {
+		if bd.backing.Host() == "" && filepath.Clean(bd.backing.Path()) == clean {
+			bd.holds++
+			matched = append(matched, bd)
+		}
+	}
+	d.blockDocs.mu.Unlock()
+	for _, bd := range matched {
+		bd.mu.Lock()
+		_ = d.reloadBlockDocLocked(d.life.Context(), bd)
+		bd.mu.Unlock()
+		d.releaseBlockDoc(bd)
+	}
+}
+
 func (d *Daemon) dropBlockDocsOutside(client *wsClient, keepProfileID string) {
 	d.blockDocs.mu.Lock()
 	docs := make([]*blockDoc, 0, len(d.blockDocs.byID))
@@ -304,6 +346,17 @@ func (d *Daemon) handleDocBlockOpen(client *wsClient, msg *protocol.DocBlockOpen
 			}
 			if bd.repairedIDs > 0 {
 				snap.RepairedIds = protocol.Ptr(bd.repairedIDs)
+			}
+			if attndoc.HasSyncConflict(bd.doc) {
+				snap.SyncConflict = protocol.Ptr(true)
+			}
+		}
+		if bd.backing.IsNotebook() {
+			if srcPath, srcHost, found, err := d.store.AttnDocLinkedCopySource(profileID, bd.backing.Display()); err == nil && found {
+				snap.LinkedSourcePath = protocol.Ptr(srcPath)
+				if srcHost != "" {
+					snap.LinkedSourceHost = protocol.Ptr(srcHost)
+				}
 			}
 		}
 		if sidecarRaw, marshalErr := json.Marshal(bd.sidecar); marshalErr == nil {

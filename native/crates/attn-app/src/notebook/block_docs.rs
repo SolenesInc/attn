@@ -16,6 +16,7 @@ pub(crate) struct BlockDocs {
     sessions: BTreeMap<SurfaceId, Session>,
     attaching: BTreeMap<SurfaceId, u64>,
     reconnect_wanted: BTreeSet<SurfaceId>,
+    after_sync: BTreeMap<SurfaceId, super::io::Then>,
     attach_gen: u64,
     next_op: u64,
 }
@@ -124,12 +125,16 @@ pub(crate) fn attach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
                 client_id,
                 snap.rev.unwrap_or(0),
                 parsed,
+                snap.linked_source_path,
+                snap.linked_source_host,
+                snap.sync_conflict == Some(true),
             );
         },
         tx,
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn adopt_snapshot(
     state: &mut State,
     id: &SurfaceId,
@@ -137,6 +142,9 @@ fn adopt_snapshot(
     client_id: String,
     rev: i64,
     snapshot: Doc,
+    linked_source_path: Option<String>,
+    linked_source_host: Option<String>,
+    sync_conflict: bool,
 ) {
     let sess = state
         .notebook
@@ -167,12 +175,16 @@ fn adopt_snapshot(
     if let Some(open) = state.notebook.surface_mut(id).and_then(Surface::open_mut)
         && let Draft::AttnDoc(ed) = &mut open.draft
     {
+        let has_conflict = sync_conflict || doc.has_sync_conflict();
         if ed.doc != doc {
             ed.follow_doc(doc);
         }
         open.disk = ed.to_canonical_json();
         open.clean_rev = ed.edit_rev;
         open.block_ot = true;
+        open.linked_source_path = linked_source_path.filter(|s| !s.is_empty());
+        open.linked_source_host = linked_source_host.filter(|s| !s.is_empty());
+        open.sync_conflict = has_conflict;
         open.edited_at = None;
     }
     flush_session(state, id);
@@ -201,12 +213,40 @@ fn close_remote(state: &mut State, doc_id: String, client_id: String) {
 pub(crate) fn detach(state: &mut State, id: &SurfaceId) {
     state.notebook.block_docs.attaching.remove(id);
     state.notebook.block_docs.reconnect_wanted.remove(id);
+    state.notebook.block_docs.after_sync.remove(id);
     if let Some(sess) = state.notebook.block_docs.sessions.remove(id)
         && sess.attached
     {
         close_remote(state, sess.doc_id, sess.client_id);
     }
     set_block_ot(state, id, false);
+}
+
+pub(crate) fn has_pending_ops(state: &State, id: &SurfaceId) -> bool {
+    state
+        .notebook
+        .block_docs
+        .sessions
+        .get(id)
+        .is_some_and(|s| s.in_flight.is_some() || !s.queued.is_empty())
+}
+
+pub(crate) fn when_synced(
+    state: &mut State,
+    id: &SurfaceId,
+    tx: &mut Tx,
+    then: impl FnOnce(&mut State, &mut Tx) + 'static,
+) {
+    flush_session(state, id);
+    if !has_pending_ops(state, id) {
+        then(state, tx);
+        return;
+    }
+    state
+        .notebook
+        .block_docs
+        .after_sync
+        .insert(id.clone(), Box::new(then));
 }
 
 pub(crate) fn disconnected(state: &mut State) {
@@ -426,6 +466,11 @@ fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
 
     if is_ack {
         flush_session(state, &sid);
+    }
+    if !has_pending_ops(state, &sid)
+        && let Some(then) = state.notebook.block_docs.after_sync.remove(&sid)
+    {
+        then(state, tx);
     }
     true
 }

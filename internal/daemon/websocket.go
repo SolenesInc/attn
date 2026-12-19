@@ -1183,6 +1183,14 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleDocBlockComment(client, msg.(*protocol.DocBlockCommentMessage))
 	case protocol.CmdDocBlockReply:
 		d.handleDocBlockReply(client, msg.(*protocol.DocBlockReplyMessage))
+	case protocol.CmdDocConvert:
+		d.handleDocConvert(client, msg.(*protocol.DocConvertMessage))
+	case protocol.CmdDocCopyToNotebook:
+		d.handleDocCopyToNotebook(client, msg.(*protocol.DocCopyToNotebookMessage))
+	case protocol.CmdDocCopyBack:
+		d.handleDocCopyBack(client, msg.(*protocol.DocCopyBackMessage))
+	case protocol.CmdDocExportMarkdown:
+		d.handleDocExportMarkdown(client, msg.(*protocol.DocExportMarkdownMessage))
 	case protocol.CmdApprovePR:
 		d.handleApprovePRWS(client, msg.(*protocol.ApprovePRMessage))
 	case protocol.CmdMergePR:

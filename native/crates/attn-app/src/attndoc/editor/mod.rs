@@ -1248,6 +1248,36 @@ impl AttnDocEditor {
         );
     }
 
+    pub(crate) fn clear_sync_conflicts(&mut self) -> bool {
+        fn collect(blocks: &[Block], out: &mut Vec<String>) {
+            for b in blocks {
+                if b.attrs
+                    .get("sync_conflict")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+                {
+                    out.push(b.id.clone());
+                }
+                collect(&b.kids, out);
+            }
+        }
+        let mut ids = Vec::new();
+        collect(&self.doc.blocks, &mut ids);
+        if ids.is_empty() {
+            return false;
+        }
+        let ops = ids
+            .into_iter()
+            .map(|block_id| BlockOp::SetAttr {
+                block_id,
+                key: "sync_conflict".to_owned(),
+                value: None,
+            })
+            .collect();
+        self.apply_local_ops(ops, true, None);
+        true
+    }
+
     pub(crate) fn table_add_row(&mut self, table_id: &str) -> Option<String> {
         let tbl = self.doc.block(table_id)?.clone();
         let cols = parse_table_cols(&tbl);

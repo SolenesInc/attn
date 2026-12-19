@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "ac7e4fe60be6";
+pub const PROTOCOL_VERSION: &str = "afaad7f83ee3";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7407,6 +7407,10 @@ pub struct DocBlockSnapshotMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linked_source_host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linked_source_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_fallback: Option<bool>,
@@ -7421,6 +7425,8 @@ pub struct DocBlockSnapshotMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stamp: Option<String>,
     pub success: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_conflict: Option<bool>,
 }
 
 impl Default for DocBlockSnapshotMessage {
@@ -7432,6 +7438,8 @@ impl Default for DocBlockSnapshotMessage {
             error: Default::default(),
             event: "doc_block_snapshot".to_string(),
             fallback_reason: Default::default(),
+            linked_source_host: Default::default(),
+            linked_source_path: Default::default(),
             path: Default::default(),
             raw_fallback: Default::default(),
             repaired_ids: Default::default(),
@@ -7440,6 +7448,7 @@ impl Default for DocBlockSnapshotMessage {
             sidecar_json: Default::default(),
             stamp: Default::default(),
             success: Default::default(),
+            sync_conflict: Default::default(),
         }
     }
 }
@@ -7639,6 +7648,201 @@ pub struct DocCommentResult {
     pub thread_id: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocConvertMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub path: String,
+    pub request_id: String,
+    pub target: DocConvertTarget,
+}
+
+impl Default for DocConvertMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "doc_convert".to_string(),
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
+            target: Default::default(),
+        }
+    }
+}
+
+impl DocConvertMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocConvertResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restored_from_lru: Option<bool>,
+    pub success: bool,
+}
+
+impl Default for DocConvertResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "doc_convert_result".to_string(),
+            path: Default::default(),
+            request_id: Default::default(),
+            restored_from_lru: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+impl DocConvertResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+pub type DocConvertTarget = String;
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocCopyBackMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm_full_export: Option<bool>,
+    pub notebook_path: String,
+    pub request_id: String,
+}
+
+impl Default for DocCopyBackMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "doc_copy_back".to_string(),
+            confirm_full_export: Default::default(),
+            notebook_path: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
+impl DocCopyBackMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocCopyBackResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs_confirmation: Option<bool>,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_path: Option<String>,
+    pub success: bool,
+}
+
+impl Default for DocCopyBackResultMessage {
+    fn default() -> Self {
+        Self {
+            base_sha256: Default::default(),
+            conflict: Default::default(),
+            diff: Default::default(),
+            error: Default::default(),
+            event: "doc_copy_back_result".to_string(),
+            needs_confirmation: Default::default(),
+            request_id: Default::default(),
+            source_host: Default::default(),
+            source_path: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+impl DocCopyBackResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocCopyToNotebookMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notebook_path: Option<String>,
+    pub path: String,
+    pub request_id: String,
+}
+
+impl Default for DocCopyToNotebookMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "doc_copy_to_notebook".to_string(),
+            host: Default::default(),
+            notebook_path: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
+impl DocCopyToNotebookMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocCopyToNotebookResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notebook_path: Option<String>,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_path: Option<String>,
+    pub success: bool,
+}
+
+impl Default for DocCopyToNotebookResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "doc_copy_to_notebook_result".to_string(),
+            notebook_path: Default::default(),
+            request_id: Default::default(),
+            source_host: Default::default(),
+            source_path: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+impl DocCopyToNotebookResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocCountMessage {
     pub cmd: String,
     pub query: DocumentQuery,
@@ -7742,6 +7946,61 @@ pub struct DocEditResult {
     pub stamp: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestion: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocExportMarkdownMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub path: String,
+    pub request_id: String,
+}
+
+impl Default for DocExportMarkdownMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "doc_export_markdown".to_string(),
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
+impl DocExportMarkdownMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocExportMarkdownResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub markdown: Option<String>,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl Default for DocExportMarkdownResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "doc_export_markdown_result".to_string(),
+            markdown: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+impl DocExportMarkdownResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocGetMessage {

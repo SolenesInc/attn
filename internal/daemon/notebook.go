@@ -41,6 +41,9 @@ func (d *Daemon) notebookStoreFor(profileID string) (*notebook.Store, error) {
 func (d *Daemon) rootChanged(root string, paths []string) {
 	inNotebook := d.isNotebookRoot(root)
 	if inNotebook {
+		if d.enrollmentStatus().IsHome() {
+			d.autoMergeNotebookAttnDocConflicts(root, paths)
+		}
 		d.liveDocFilesChanged(root, paths)
 	} else {
 		d.notifyOpenLocalLiveDocs(root, paths)

@@ -8,6 +8,18 @@ use serde_json::{Map, Value};
 
 pub(crate) const SCHEMA_VERSION: i64 = 1;
 
+pub(crate) fn is_enabled(facts: &attn_client::Facts) -> bool {
+    facts
+        .settings
+        .get("attn_docs_enabled")
+        .is_some_and(|v| v == "true")
+}
+
+pub(crate) fn is_attndoc_path(path: &str) -> bool {
+    path.rsplit_once('.')
+        .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("attndoc"))
+}
+
 #[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Doc {
@@ -484,6 +496,10 @@ impl Doc {
         count_words(&self.blocks)
     }
 
+    pub(crate) fn has_sync_conflict(&self) -> bool {
+        blocks_have_sync_conflict(&self.blocks)
+    }
+
     pub(crate) fn title(&self) -> Option<String> {
         for blk in &self.blocks {
             if matches!(blk.t.as_str(), "h1" | "h2" | "h3") {
@@ -538,6 +554,23 @@ fn count_words(blocks: &[Block]) -> usize {
         total += count_words(&blk.kids);
     }
     total
+}
+
+fn blocks_have_sync_conflict(blocks: &[Block]) -> bool {
+    for blk in blocks {
+        if blk
+            .attrs
+            .get("sync_conflict")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
+            return true;
+        }
+        if blocks_have_sync_conflict(&blk.kids) {
+            return true;
+        }
+    }
+    false
 }
 
 pub(crate) fn marshal_canonical(doc: &Doc) -> String {

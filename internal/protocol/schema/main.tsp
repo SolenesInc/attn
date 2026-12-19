@@ -2334,6 +2334,41 @@ model DocBlockReplyMessage {
   resolve?: boolean;
 }
 
+enum DocConvertTarget {
+  attndoc,
+  markdown,
+}
+
+model DocConvertMessage {
+  cmd: "doc_convert";
+  request_id: string;
+  path: string;
+  host?: string;
+  target: DocConvertTarget;
+}
+
+model DocCopyToNotebookMessage {
+  cmd: "doc_copy_to_notebook";
+  request_id: string;
+  path: string;
+  host?: string;
+  notebook_path?: string;
+}
+
+model DocCopyBackMessage {
+  cmd: "doc_copy_back";
+  request_id: string;
+  notebook_path: string;
+  confirm_full_export?: boolean;
+}
+
+model DocExportMarkdownMessage {
+  cmd: "doc_export_markdown";
+  request_id: string;
+  path: string;
+  host?: string;
+}
+
 model DocumentRefineMessage {
   cmd: "document_refine";
   request_id: string;
@@ -11661,6 +11696,9 @@ model DocBlockSnapshotMessage {
   raw_fallback?: boolean;
   fallback_reason?: string;
   repaired_ids?: int32;
+  linked_source_path?: string;
+  linked_source_host?: string;
+  sync_conflict?: boolean;
 }
 
 model DocBlockOpsMessage {
@@ -11689,6 +11727,46 @@ model DocBlockThreadResultMessage {
   ok: boolean;
   thread_id?: string;
   sidecar_json?: string;
+  error?: string;
+}
+
+model DocConvertResultMessage {
+  event: "doc_convert_result";
+  request_id: string;
+  success: boolean;
+  path?: string;
+  restored_from_lru?: boolean;
+  error?: string;
+}
+
+model DocCopyToNotebookResultMessage {
+  event: "doc_copy_to_notebook_result";
+  request_id: string;
+  success: boolean;
+  notebook_path?: string;
+  source_path?: string;
+  source_host?: string;
+  error?: string;
+}
+
+model DocCopyBackResultMessage {
+  event: "doc_copy_back_result";
+  request_id: string;
+  success: boolean;
+  source_path?: string;
+  source_host?: string;
+  base_sha256?: string;
+  conflict?: boolean;
+  needs_confirmation?: boolean;
+  diff?: string;
+  error?: string;
+}
+
+model DocExportMarkdownResultMessage {
+  event: "doc_export_markdown_result";
+  request_id: string;
+  success: boolean;
+  markdown?: string;
   error?: string;
 }
 
@@ -12378,6 +12456,10 @@ alias DaemonEvent =
   | DocBlockOpsMessage
   | DocBlockRefusedMessage
   | DocBlockThreadResultMessage
+  | DocConvertResultMessage
+  | DocCopyToNotebookResultMessage
+  | DocCopyBackResultMessage
+  | DocExportMarkdownResultMessage
   | DocumentRefineResultMessage
   | DocCollabResultMessage
   | DocCollabChangedMessage

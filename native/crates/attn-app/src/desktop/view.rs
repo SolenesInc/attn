@@ -1206,6 +1206,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 .and_then(|s| s.open())
                 .is_some_and(|o| {
                     o.live.is_some()
+                        || o.block_ot
                         || o.dirty()
                         || o.save.writing.is_some()
                         || o.save.conflict.is_some()

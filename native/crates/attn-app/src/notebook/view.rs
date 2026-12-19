@@ -376,6 +376,12 @@ fn document(
         if open.is_some_and(|o| matches!(o.draft, Draft::Note(_))) {
             sheet = sheet.aside(super::collab::button(notebook, id, t));
         }
+        if let Some(open) = open {
+            let attn_docs = crate::attndoc::is_enabled(bar.facts);
+            for btn in doc_action_buttons(id, surface, open, attn_docs, t) {
+                sheet = sheet.aside(btn);
+            }
+        }
         sheet = sheet.aside(search_button(id, bar.keys.find.clone(), t));
     }
     for aside in std::mem::take(&mut bar.aside) {
@@ -666,6 +672,7 @@ fn page(
                 sessions: &bar.facts.sessions,
                 crew: &bar.facts.crew,
                 notebook_paths: &nb_paths,
+                linked_source_path: open.linked_source_path.as_deref(),
             };
             (
                 crate::attndoc::editor::view::view(
@@ -728,16 +735,37 @@ fn page(
         ),
         Draft::Field(_) | Draft::AttnDoc(_) => None,
     };
-    let sheet = match find {
-        Some(find) => sheet.top(find),
-        None => sheet,
+    let pinned_actions = if surface.pinned {
+        let buttons =
+            doc_action_buttons(id, surface, open, crate::attndoc::is_enabled(bar.facts), t);
+        (!buttons.is_empty()).then(|| {
+            let mut strip = Inline::loose();
+            for btn in buttons {
+                strip = strip.child(btn);
+            }
+            row()
+                .key(key(id, "doc.actions"))
+                .w_full()
+                .justify_end()
+                .child(strip)
+        })
+    } else {
+        None
+    };
+    let sheet = match (pinned_actions, find) {
+        (Some(actions), Some(find)) => sheet.top(col().w_full().child(actions).child(find)),
+        (Some(actions), None) => sheet.top(actions),
+        (None, Some(find)) => sheet.top(find),
+        (None, None) => sheet,
     };
     let sheet = sheet
         .keeps_room(super::editor::room_for_whole_lines(3.0))
         .keeps_at_least(super::editor::room_for_whole_lines(1.0))
         .notices(conflict(id, open, surface.notice_actions, t))
         .notices(save_error(open))
-        .notices(attndoc_notice(id, open));
+        .notices(attndoc_notice(id, open))
+        .notices(sync_conflict_notice(id, open, t))
+        .notices(doc_action_notice(id, open, t));
     let sheet = match &open.draft {
         Draft::Note(note_editor) => {
             let avail_w = surface.gutter_w.map(|w| {
@@ -839,6 +867,179 @@ fn save_error(open: &Open) -> Option<Notice> {
 fn attndoc_notice(id: &SurfaceId, open: &Open) -> Option<Notice> {
     let message = open.attndoc.as_ref()?.notice()?;
     Some(Notice::warn(key(id, "attndoc.notice"), message))
+}
+
+fn sync_conflict_notice(id: &SurfaceId, open: &Open, t: &Tokens) -> Option<Notice> {
+    if !open.has_sync_conflict() {
+        return None;
+    }
+    let resolve_id = id.clone();
+    let actions = Inline::loose().child(El::from(
+        Button::new("Mark resolved")
+            .size(Size::Compact)
+            .look(Look::Plain)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                super::convert::resolve_sync_conflicts(state, &resolve_id, tx);
+            })
+            .build(t)
+            .key(key(id, "attndoc.resolve-sync-conflict")),
+    ));
+    Some(
+        Notice::warn(
+            key(id, "attndoc.sync-conflict"),
+            "Syncthing conflict merged: conflicting block copies were kept for review.",
+        )
+        .action(actions),
+    )
+}
+
+fn doc_action_notice(id: &SurfaceId, open: &Open, t: &Tokens) -> Option<Notice> {
+    let notice = open.action_notice.as_ref()?;
+    let body = match notice.diff.as_deref() {
+        Some(diff) if !diff.is_empty() => format!("{}\n{}", notice.message, diff),
+        _ => notice.message.clone(),
+    };
+    let base = if notice.is_error {
+        Notice::error(key(id, "doc.action-notice"), body)
+    } else {
+        Notice::warn(key(id, "doc.action-notice"), body)
+    };
+    let mut actions = Inline::loose();
+    if notice.confirm_full_export {
+        let confirm_id = id.clone();
+        actions = actions.child(El::from(
+            Button::new("Confirm full export")
+                .size(Size::Compact)
+                .look(Look::Plain)
+                .disabled(open.action_busy)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    super::convert::copy_back(state, &confirm_id, true, tx);
+                })
+                .build(t)
+                .key(key(id, "doc.confirm-full-export")),
+        ));
+    }
+    let dismiss_id = id.clone();
+    actions = actions.child(El::from(
+        Button::new("Dismiss")
+            .size(Size::Compact)
+            .look(Look::Quiet)
+            .on_press(move |state: &mut State| {
+                super::convert::dismiss_notice(state, &dismiss_id);
+            })
+            .build(t)
+            .key(key(id, "doc.dismiss-notice")),
+    ));
+    Some(base.action(actions))
+}
+
+fn doc_action_buttons(
+    id: &SurfaceId,
+    surface: &Surface,
+    open: &Open,
+    attn_docs: bool,
+    t: &Tokens,
+) -> Vec<El> {
+    let mut out = Vec::new();
+    let busy = open.action_busy;
+    match open.kind {
+        FileKind::Markdown if attn_docs => {
+            if surface.on_notebook() {
+                let cid = id.clone();
+                out.push(
+                    Button::new("Convert to attn doc")
+                        .size(Size::Compact)
+                        .look(Look::Quiet)
+                        .disabled(busy)
+                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            super::convert::convert(state, &cid, "attndoc", tx);
+                        })
+                        .build(t)
+                        .key(key(id, "doc.convert-to-attndoc"))
+                        .into(),
+                );
+            } else {
+                let copy_id = id.clone();
+                out.push(
+                    Button::new("Copy to Notebook as attn doc")
+                        .size(Size::Compact)
+                        .look(Look::Plain)
+                        .disabled(busy)
+                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            super::convert::copy_to_notebook(state, &copy_id, tx);
+                        })
+                        .build(t)
+                        .key(key(id, "doc.copy-to-notebook"))
+                        .into(),
+                );
+                let conv_id = id.clone();
+                out.push(
+                    Button::new("Convert in place")
+                        .size(Size::Compact)
+                        .look(Look::Quiet)
+                        .disabled(busy)
+                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            super::convert::convert(state, &conv_id, "attndoc", tx);
+                        })
+                        .build(t)
+                        .key(key(id, "doc.convert-in-place"))
+                        .into(),
+                );
+            }
+        }
+        FileKind::AttnDoc => {
+            if surface.on_notebook()
+                && let Some(source_path) = open.linked_source_path.as_deref()
+            {
+                let cb_id = id.clone();
+                let label = format!("Copy back to {}", basename(source_path));
+                out.push(
+                    Button::new(label)
+                        .size(Size::Compact)
+                        .look(Look::Plain)
+                        .disabled(busy)
+                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            super::convert::copy_back(state, &cb_id, false, tx);
+                        })
+                        .build(t)
+                        .key(key(id, "doc.copy-back"))
+                        .into(),
+                );
+            }
+            if attn_docs {
+                if surface.on_notebook() {
+                    let exp_id = id.clone();
+                    out.push(
+                        Button::new("Export Markdown")
+                            .size(Size::Compact)
+                            .look(Look::Quiet)
+                            .disabled(busy)
+                            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                                super::convert::export_markdown(state, &exp_id, tx);
+                            })
+                            .build(t)
+                            .key(key(id, "doc.export-markdown"))
+                            .into(),
+                    );
+                }
+                let conv_id = id.clone();
+                out.push(
+                    Button::new("Convert to Markdown")
+                        .size(Size::Compact)
+                        .look(Look::Quiet)
+                        .disabled(busy)
+                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            super::convert::convert(state, &conv_id, "markdown", tx);
+                        })
+                        .build(t)
+                        .key(key(id, "doc.convert-to-markdown"))
+                        .into(),
+                );
+            }
+        }
+        _ => {}
+    }
+    out
 }
 
 fn conflict(id: &SurfaceId, open: &Open, laid_out: f32, t: &Tokens) -> Option<Notice> {

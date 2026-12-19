@@ -174,6 +174,14 @@ pub(crate) enum Doc {
     Open(Box<Open>),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DocActionNotice {
+    pub(crate) is_error: bool,
+    pub(crate) message: String,
+    pub(crate) diff: Option<String>,
+    pub(crate) confirm_full_export: bool,
+}
+
 #[derive(Clone)]
 pub(crate) struct Open {
     pub(crate) home: Home,
@@ -186,6 +194,11 @@ pub(crate) struct Open {
     pub(crate) hash: String,
     pub(crate) draft: Draft,
     pub(crate) attndoc: Option<crate::attndoc::ParseOutcome>,
+    pub(crate) linked_source_path: Option<String>,
+    pub(crate) linked_source_host: Option<String>,
+    pub(crate) sync_conflict: bool,
+    pub(crate) action_notice: Option<DocActionNotice>,
+    pub(crate) action_busy: bool,
     pub(crate) save: Save,
     pub(crate) edited_at: Option<f64>,
 }
@@ -302,6 +315,10 @@ impl Open {
             Draft::Field(_) | Draft::Note(_) => (0, content.clone()),
         };
         let attndoc = (kind == FileKind::AttnDoc).then(|| crate::attndoc::parse_tolerant(&content));
+        let sync_conflict = matches!(
+            &attndoc,
+            Some(crate::attndoc::ParseOutcome::Parsed { doc, .. }) if doc.has_sync_conflict()
+        );
         Open {
             home,
             path,
@@ -311,6 +328,11 @@ impl Open {
             clean_rev,
             draft,
             attndoc,
+            linked_source_path: None,
+            linked_source_host: None,
+            sync_conflict,
+            action_notice: None,
+            action_busy: false,
             disk,
             hash,
             save: Save::default(),
@@ -338,7 +360,12 @@ impl Open {
     pub(crate) fn reread(&mut self, content: String, hash: String) {
         self.draft.follow(&content);
         if self.kind == FileKind::AttnDoc {
-            self.attndoc = Some(crate::attndoc::parse_tolerant(&content));
+            let parsed = crate::attndoc::parse_tolerant(&content);
+            self.sync_conflict = matches!(
+                &parsed,
+                crate::attndoc::ParseOutcome::Parsed { doc, .. } if doc.has_sync_conflict()
+            );
+            self.attndoc = Some(parsed);
         }
         match &self.draft {
             Draft::AttnDoc(ed) => {
@@ -360,6 +387,13 @@ impl Open {
         }
         if matches!(self.draft, Draft::Field(_)) {
             self.attndoc = Some(crate::attndoc::parse_tolerant(&self.draft.text()));
+        }
+    }
+
+    pub(crate) fn has_sync_conflict(&self) -> bool {
+        match &self.draft {
+            Draft::AttnDoc(ed) => ed.doc.has_sync_conflict(),
+            Draft::Field(_) | Draft::Note(_) => self.sync_conflict,
         }
     }
 
@@ -418,9 +452,18 @@ impl Handed {
             }
             Draft::Field(_) | Draft::Note(_) => 0,
         };
+        let sync_conflict = matches!(
+            &attndoc,
+            Some(crate::attndoc::ParseOutcome::Parsed { doc, .. }) if doc.has_sync_conflict()
+        );
         Open {
             draft,
             attndoc,
+            linked_source_path: None,
+            linked_source_host: None,
+            sync_conflict,
+            action_notice: None,
+            action_busy: false,
             live: None,
             block_ot: false,
             clean_rev,
