@@ -164,10 +164,15 @@ func (w *probeWriter) frame(fields map[string]any) map[string]any {
 }
 
 func (w *probeWriter) start() {
+	w.startQuiet()
+	w.state("running")
+}
+
+// startQuiet starts a turn without the session_state_changed running the CLI writes as its turns start.
+func (w *probeWriter) startQuiet() {
 	w.step("expect", "control_request/initialize", "")
 	w.step("answer", map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": "", "response": map[string]any{}}}, "")
 	w.step("expect", "user", "")
-	w.state("running")
 }
 
 func (w *probeWriter) result() {
@@ -282,9 +287,17 @@ func answerProbe(row, subtype string, example json.RawMessage) probeScenario {
 	return probeOf(PromptString, stringPrompt(), w.steps, w.asks)
 }
 
-// handProbes are the run-end cases the per-kind probes do not reach: a turn the CLI starts by itself after a run has
-// ended, and an error result the CLI exits after, with no idle.
+// handProbes are the run-end cases the per-kind probes do not reach: a turn with no running state, a turn the CLI
+// starts by itself after a run has ended, and an error result the CLI exits after, with no idle.
 func handProbes(examples map[string]json.RawMessage) map[string]probeScenario {
+	quiet := &probeWriter{}
+	quiet.startQuiet()
+	quiet.result()
+	quiet.askPermission("")
+	quiet.state("idle")
+	quiet.askPermission("")
+	quiet.end()
+
 	turn := &probeWriter{}
 	turn.start()
 	turn.end()
@@ -313,6 +326,7 @@ func handProbes(examples map[string]json.RawMessage) map[string]probeScenario {
 	failed.step("exit", 1, "")
 
 	return map[string]probeScenario{
+		"run-end-without-running":   probeOf(PromptString, stringPrompt(), quiet.steps, quiet.asks),
 		"run-end-self-started-turn": selfStarted,
 		"run-end-error-result-exit": probeOf(PromptString, stringPrompt(), failed.steps, 0),
 	}

@@ -203,7 +203,7 @@ A rule probe is a scenario named `probe-<row>.json` that `go run ./scripts/sdk-p
 | --- | --- | --- | --- |
 | run end | each `wire.stdout` and `capture.stdout` row, and each `enum:SDKSessionStateChangedMessage.state` literal | `frames` | writes `result`, the frame, a permission ask, `idle` and a second ask. Stdin ending before the first answer shows the frame ended the run; before the second, that the run kept its `result`; both answered, that the frame opened a new run |
 | answer | each `wire.control_request` and `capture.control_inbound` row | the family whose classification line holds the row | asks the subtype, asks permission, reads one answer and ends the run; an answer written before stdin ends is recorded, and an ask still open then is silent |
-| by hand | `probe-run-end-self-started-turn`, `probe-run-end-error-result-exit` | `frames` | starts a turn after the run ended; exits after an error `result` with no `idle` |
+| by hand | `probe-run-end-without-running`, `probe-run-end-self-started-turn`, `probe-run-end-error-result-exit` | `frames` | writes no `running` before its `result`; starts a turn after the run ended; exits after an error `result` with no `idle` |
 | JSON | `probe-json-<case>` | `frames` | writes one line with `emit_raw`: text that is not JSON, JSON that is not an object, or numbers, keys and strings a decoder may read differently |
 
 Where stdin ends before an answer a probe expects, the scripted CLI exits 1; that exit is the observation. `TestEveryRuleProbeIsGenerated` fails while the committed probes differ from the ones the manifest calls for.

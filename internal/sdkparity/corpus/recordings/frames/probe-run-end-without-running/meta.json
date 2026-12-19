@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-run-end-without-running",
+  "scenario_sha256": "0224c526ef2cb6a996208eead39340648cfcdf87a58ba523f8d65f71b91284da",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 162,
+  "identical_runs": 10
+}
