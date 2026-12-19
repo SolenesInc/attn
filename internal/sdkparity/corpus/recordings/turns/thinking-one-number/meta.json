@@ -1,0 +1,9 @@
+{
+  "scenario": "turns/thinking-one-number",
+  "scenario_sha256": "fe843a42a99f59d6ad07a74e09a26344834b6263fbbc7981d6671e763732a99d",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 582,
+  "identical_runs": 10
+}

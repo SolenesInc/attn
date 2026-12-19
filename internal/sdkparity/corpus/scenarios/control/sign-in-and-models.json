@@ -1,0 +1,24 @@
+{
+  "tags": [
+    "live"
+  ],
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "model": "haiku"
+      },
+      "steps": [
+        {
+          "call": "accountInfo"
+        },
+        {
+          "call": "supportedModels"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ]
+}

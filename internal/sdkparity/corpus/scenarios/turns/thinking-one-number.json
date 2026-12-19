@@ -1,0 +1,40 @@
+{
+  "tags": [
+    "live"
+  ],
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "model": "haiku",
+        "maxTurns": 1,
+        "thinking": {
+          "type": "enabled",
+          "budgetTokens": 1024
+        }
+      },
+      "steps": [
+        {
+          "send": "Think about what 17 times 3 is, then reply with only the number."
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "Think about what 17 times 3 is"
+      },
+      "reply": {
+        "thinking": "17 times 3 is 51.",
+        "text": "51"
+      }
+    }
+  ]
+}

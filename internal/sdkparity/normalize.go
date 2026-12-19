@@ -49,7 +49,7 @@ var idKeys = map[string]string{
 }
 
 var (
-	volatileKeys     = []string{"written_at", "timestamp", "total_cost_usd", "costUSD", "fast_mode_state", "pid", "start_time", "end_time"}
+	volatileKeys     = []string{"written_at", "timestamp", "total_cost_usd", "costUSD", "fast_mode_state", "pid", "start_time", "end_time", "durationSeconds"}
 	messagingSocket  = regexp.MustCompile(`[^"\s]*/cc-socks/\d+\.sock`)
 	isoTime          = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$`)
 	volatileChannels = []Channel{ChannelStdout, ChannelYielded, ChannelCallbacks, ChannelCalls, ChannelErrors}

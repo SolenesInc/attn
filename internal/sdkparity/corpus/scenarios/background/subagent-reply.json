@@ -1,0 +1,82 @@
+{
+  "tags": [
+    "live"
+  ],
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "model": "haiku",
+        "maxTurns": 2,
+        "allowedTools": [
+          "Agent"
+        ],
+        "agents": {
+          "echo": {
+            "description": "Replies with one word.",
+            "prompt": "Reply with exactly one word: ok",
+            "model": "haiku"
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "Call the Agent tool exactly once with subagent_type \"echo\" and the prompt \"say ok\". Then reply with exactly one word: started"
+        },
+        {
+          "await": "message:user"
+        },
+        {
+          "release": "agent-block"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "release": "subagent"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "Call the Agent tool exactly once"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Agent",
+            "input": {
+              "description": "Echo one word",
+              "prompt": "say ok",
+              "subagent_type": "echo"
+            }
+          }
+        ],
+        "hold": {
+          "name": "agent-block",
+          "after": "content_block_stop:0"
+        }
+      }
+    },
+    {
+      "when": {
+        "prompt": "say ok"
+      },
+      "reply": {
+        "text": "ok",
+        "hold": {
+          "name": "subagent",
+          "after": "message_start"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "scenario": "context/compact-after-reply",
+  "scenario_sha256": "8d479c37d73232f5a912d79806dbce7d590f82dab6d4ee010f4679e07f305f58",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 363,
+  "identical_runs": 10
+}

@@ -1,0 +1,35 @@
+{
+  "tags": [
+    "live"
+  ],
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "model": "haiku",
+        "maxTurns": 1
+      },
+      "steps": [
+        {
+          "send": "Reply with exactly one word: ok"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "Reply with exactly one word: ok"
+      },
+      "reply": {
+        "text": "ok"
+      }
+    }
+  ]
+}

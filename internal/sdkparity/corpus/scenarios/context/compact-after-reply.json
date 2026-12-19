@@ -1,0 +1,47 @@
+{
+  "tags": [
+    "live"
+  ],
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "model": "haiku",
+        "maxTurns": 1
+      },
+      "steps": [
+        {
+          "send": {
+            "text": "Reply with exactly one word: ok",
+            "uuid": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "send": {
+            "text": "/compact",
+            "uuid": "00000000-0000-4000-8000-000000000002"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "Reply with exactly one word: ok"
+      },
+      "reply": {
+        "text": "ok"
+      }
+    }
+  ]
+}

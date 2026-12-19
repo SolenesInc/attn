@@ -1,0 +1,56 @@
+{
+  "tags": [
+    "live"
+  ],
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "model": "haiku",
+        "maxTurns": 2,
+        "allowedTools": [
+          "WebSearch"
+        ]
+      },
+      "steps": [
+        {
+          "send": "Search the web once with the WebSearch tool for: capital of France. Then reply with exactly one word."
+        },
+        {
+          "await": "message:user"
+        },
+        {
+          "release": "search-block"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "Search the web once with the WebSearch tool"
+      },
+      "times": 1,
+      "reply": {
+        "tool_use": [
+          {
+            "name": "WebSearch",
+            "input": {
+              "query": "capital of France"
+            }
+          }
+        ],
+        "hold": {
+          "name": "search-block",
+          "after": "content_block_stop:0"
+        }
+      }
+    }
+  ]
+}

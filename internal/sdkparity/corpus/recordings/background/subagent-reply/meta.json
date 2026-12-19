@@ -1,0 +1,9 @@
+{
+  "scenario": "background/subagent-reply",
+  "scenario_sha256": "38ef455f92d223873a38f13387bfd9744463959b6fc0a4d044ff5da5cc3efb30",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 617,
+  "identical_runs": 10
+}

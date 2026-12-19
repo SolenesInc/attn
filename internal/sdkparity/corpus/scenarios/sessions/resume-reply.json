@@ -1,0 +1,50 @@
+{
+  "tags": [
+    "live"
+  ],
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "model": "haiku",
+        "maxTurns": 1
+      },
+      "steps": [
+        {
+          "send": "Remember the word heron. Reply with exactly one word: ok"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "model": "haiku",
+        "maxTurns": 1,
+        "resume": "$session:0"
+      },
+      "steps": [
+        {
+          "send": "Reply with exactly the word I asked you to remember."
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "Remember the word heron"
+      },
+      "reply": {
+        "text": "ok"
+      }
+    },
+    {
+      "when": {
+        "prompt": "Reply with exactly the word I asked you to remember"
+      },
+      "reply": {
+        "text": "heron"
+      }
+    }
+  ]
+}
