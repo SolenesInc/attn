@@ -14,8 +14,6 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-var inForceStatuses = []sdkparity.Status{sdkparity.Ported, sdkparity.Passthrough, sdkparity.NotApplicable}
-
 type familyCount struct {
 	statuses    map[sdkparity.Status]int
 	unexercised int
@@ -75,7 +73,6 @@ func statusCommand(args []string) error {
 		if err != nil {
 			continue
 		}
-		inForce := true
 		for _, id := range m.Exercised(sc, r) {
 			if !sdkparity.IsProbe(name) {
 				exercisedBy[id]++
@@ -83,10 +80,8 @@ func statusCommand(args []string) error {
 			if !m.Declares(id) {
 				problems = append(problems, fmt.Sprintf("recordings/%s exercises %s, which the manifest lacks; run sdk-parity manifest %s", name, id, m.SDK))
 			}
-			status, ok := c.Status(id)
-			inForce = inForce && ok && slices.Contains(inForceStatuses, status)
 		}
-		if inForce {
+		if c.InForce(m, sc, r) {
 			fc.inForce++
 		}
 	}

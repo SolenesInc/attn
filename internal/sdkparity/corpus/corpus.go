@@ -87,6 +87,28 @@ func ClassificationFiles() (map[string][]byte, error) {
 	return files, nil
 }
 
+// InForce is every recorded scenario whose rows the classification no longer leaves planned, the ones each tier
+// holds the port to.
+func InForce(t testing.TB) []Entry {
+	t.Helper()
+	m, err := Manifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := ClassificationFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := sdkparity.Classify(m, files)
+	var in []Entry
+	for _, e := range Load(t) {
+		if e.Recording != nil && c.InForce(m, e.Scenario, *e.Recording) {
+			in = append(in, e)
+		}
+	}
+	return in
+}
+
 func Load(t testing.TB) []Entry {
 	t.Helper()
 	names, err := ScenarioNames()

@@ -60,6 +60,20 @@ type Classification struct {
 	Problems []string
 }
 
+// InForce reports whether r runs on rows the port does not leave planned: every row it exercises is ported, passed
+// through or not applicable.
+func (c Classification) InForce(m Manifest, sc Scenario, r Recording) bool {
+	for _, id := range m.Exercised(sc, r) {
+		status, ok := c.Status(id)
+		if !ok || !slices.Contains(inForceStatuses, status) {
+			return false
+		}
+	}
+	return true
+}
+
+var inForceStatuses = []Status{Ported, Passthrough, NotApplicable}
+
 func (c Classification) Status(id string) (Status, bool) {
 	l, ok := c.Rows[id]
 	return l.Status, ok
