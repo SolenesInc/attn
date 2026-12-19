@@ -72,7 +72,7 @@ type driverRun struct {
 	Zod        string         `json:"zod"`
 }
 
-func runReference(spec runSpec) (runResult, error) {
+func runReference(spec runSpec) (_ runResult, err error) {
 	root := spec.root
 	rules, err := fakeclaudeapi.ScenarioScript(spec.scenario)
 	if err != nil {
@@ -94,7 +94,9 @@ func runReference(spec runSpec) (runResult, error) {
 	}
 	work := filepath.Join(root, "work")
 	if spec.accounts != nil {
-		if out, err := exec.Command(spec.accounts.testAccounts, "install", "claude", filepath.Join(root, "home")).CombinedOutput(); err != nil {
+		home := filepath.Join(root, "home")
+		defer func() { err = errors.Join(err, os.RemoveAll(home)) }()
+		if out, err := exec.Command(spec.accounts.testAccounts, "install", "claude", home).CombinedOutput(); err != nil {
 			return runResult{}, fmt.Errorf("%s install claude: %w\n%s", spec.accounts.testAccounts, err, out)
 		}
 	}
