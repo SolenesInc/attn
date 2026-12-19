@@ -1,0 +1,39 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default"
+      },
+      "steps": [
+        {
+          "send": "touch the marker file"
+        },
+        {
+          "await": "callback:canUseTool"
+        },
+        {
+          "resolve": "ask"
+        },
+        {
+          "end": "return"
+        },
+        {
+          "await": "end"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "wait": "ask",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default"
+      },
+      "steps": [
+        {
+          "send": "touch the marker file"
+        },
+        {
+          "await": "callback:PreToolUse"
+        },
+        {
+          "await": "callback:canUseTool"
+        },
+        {
+          "call": "interrupt"
+        },
+        {
+          "await": "abort:canUseTool"
+        },
+        {
+          "resolve": "ask"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "hooks": {
+      "PreToolUse": [
+        {
+          "matcher": "Bash",
+          "answer": {}
+        }
+      ]
+    },
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "wait": "ask",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  }
+}

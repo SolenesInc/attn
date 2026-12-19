@@ -1,0 +1,47 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default"
+      },
+      "steps": [
+        {
+          "send": "touch the marker file"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "call": "setModel",
+          "args": [
+            "claude-sonnet-4-5"
+          ]
+        },
+        {
+          "call": "supportedModels"
+        },
+        {
+          "send": "say done"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  }
+}

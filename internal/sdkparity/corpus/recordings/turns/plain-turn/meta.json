@@ -1,0 +1,9 @@
+{
+  "scenario": "turns/plain-turn",
+  "scenario_sha256": "7f7494ce643b584f27d8d66c9efaafef1eb8d43f5754cc9212d92c7d8fd47bff",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 336,
+  "identical_runs": 10
+}

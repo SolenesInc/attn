@@ -1,0 +1,9 @@
+{
+  "scenario": "permissions/allow-bash-then-set-model",
+  "scenario_sha256": "b599ed0290e8acb4b05dc69c5d53bfc2a0bd70ce6e6da8972c8c003af0c2843e",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 456,
+  "identical_runs": 10
+}

@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/pre-tool-use-then-interrupt",
+  "scenario_sha256": "382c48462ba761d096c138e27063ab723f6757bf794767546bdce0664dd5a826",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 747,
+  "identical_runs": 10
+}

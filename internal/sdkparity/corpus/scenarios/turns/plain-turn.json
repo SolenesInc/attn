@@ -1,0 +1,12 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "say hello"
+        }
+      ]
+    }
+  ]
+}

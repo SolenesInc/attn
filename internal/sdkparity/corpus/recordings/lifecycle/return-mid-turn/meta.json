@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/return-mid-turn",
+  "scenario_sha256": "1df154b78281d5389560e956a0f87a2bc1eb69050e8ba788505a9a2ff948f5b8",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 457,
+  "identical_runs": 10
+}
