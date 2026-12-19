@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Agent edits silently drop a ---delimited section: fragment imports peel it as front matter",
+  "at": "2026-12-19T06:17:17.870Z",
+  "detail": "Agent edits silently delete or drop a \"---\"-delimited section of a document or seed body and report success.\n\nWhere: internal/attndoc/agent_edit.go:356, :508, :613 (the planners that import a FRAGMENT and keep only .Blocks), peel in markdown.go:773 and source_keep.go:247. Trigger: a fragment that starts with \"---\" and runs to the next \"---\" over only blank, indented, \"#\" or \"key: value\" lines is peeled as front matter and thrown away (the importer of f8a36dd9d now keeps front matter in Doc.Extra for whole documents; a fragment import must not).\n\nMeasured by the reviewer through the daemon, confirmed by a fresh verifier: attn doc edit on \"Intro / --- / Status: open / --- / Outro\", changing open to done, answers applied and leaves \"Intro Outro\". attn seed patch inserting a delimited section reports ops_applied=1 and keeps only the text after it, even with attn_docs_enabled OFF. A whole-body seed edit that adds such a section applies 0 ops (planner level). The pre-change code kept the content in all cases.\n\nWho hits it: any agent or user editing or inserting a \"---\" delimited section (a horizontal rule pair around \"Status: open\" style lines) in a seed or notebook document.\n\nFix: fragment imports must not peel front matter (only whole-document imports do), with a regression test through the daemon harness for the three triggers above. The related note (front matter is invisible and uneditable to agents because it lives only in Doc.Extra: attn doc read omits it, doc edit says passage not found, a whole-body seed edit that changes it applies 0 ops) is recorded on the plot; keeping front matter as a first raw block instead of Doc.Extra would fix both, which is the reviewer's suggestion.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/attndoc/agent_edit.go",
+    "line": 356
+  },
+  "culprit": "f8a36dd9d044b9d063dba71931673df6ad9145e4"
+}
