@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Lossless front matter left two legacy-seed wire tests expecting the old blank line after ---",
+  "at": "2026-12-19T06:20:19.900Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/garden_attndoc_wire_test.go",
+    "line": 826
+  },
+  "culprit": "f8a36dd9d044b9d063dba71931673df6ad9145e4"
+}
