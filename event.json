@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: WebKit browser wait hanging across a navigation",
+  "at": "2026-12-19T07:33:26.812Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50440152722"
+}
