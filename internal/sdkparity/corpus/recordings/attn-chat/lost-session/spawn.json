@@ -1,0 +1,27 @@
+[
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--effort=high",
+      "--model=opus",
+      "--permission-prompt-tool=stdio",
+      "--resume=5f0c6a1e-0b7d-4c1e-9a55-7b9e2f1d4c3a",
+      "--disallowedTools=AskUserQuestion",
+      "--permission-mode=default",
+      "--include-partial-messages",
+      "--await-initialize"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+CLAUDE_CODE_SDK_READS_STARTUP_MARKS=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  }
+]

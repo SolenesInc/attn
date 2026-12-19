@@ -1,0 +1,9 @@
+{
+  "scenario": "headless/vision-check",
+  "scenario_sha256": "90482197b737dcd7b8efa28bc087671f7e790fd3042eaa500a1809764e18888d",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 406,
+  "identical_runs": 10
+}

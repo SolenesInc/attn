@@ -1,0 +1,158 @@
+{
+  "queries": [
+    {
+      "entry": "startup",
+      "prompt": "stream",
+      "options": {
+        "model": "opus",
+        "effort": "high",
+        "permissionMode": "default",
+        "disallowedTools": [
+          "AskUserQuestion"
+        ],
+        "mcpServers": {
+          "attn": "$mcp:attn"
+        },
+        "systemPrompt": {
+          "type": "preset",
+          "preset": "claude_code",
+          "append": "You run inside attn, which keeps this chat. Use the attn tools to reach other agents."
+        },
+        "includePartialMessages": true
+      },
+      "steps": [
+        {
+          "send": "start the build in the background"
+        },
+        {
+          "await": "message:user"
+        },
+        {
+          "release": "start-block"
+        },
+        {
+          "await": "message:stream_event"
+        },
+        {
+          "await": "message:stream_event"
+        },
+        {
+          "await": "message:stream_event"
+        },
+        {
+          "await": "message:stream_event"
+        },
+        {
+          "await": "message:stream_event"
+        },
+        {
+          "await": "message:stream_event"
+        },
+        {
+          "await": "message:stream_event"
+        },
+        {
+          "release": "build-gate"
+        },
+        {
+          "await": "message:system/task_notification"
+        },
+        {
+          "release": "main-turn"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "mcp": {
+    "attn": {
+      "transport": "http",
+      "tools": [
+        {
+          "name": "agent_list",
+          "description": "List the agents attn runs.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "no agents"
+              }
+            ]
+          }
+        }
+      ],
+      "headers": {
+        "Authorization": "Bearer ${ATTN_AGENT_CREDENTIAL}"
+      }
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "start the build in the background"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "curl -s -N -o /dev/null -H 'user-agent: sdk-parity-gate' -H 'content-type: application/json' -d '{\"model\":\"gate\",\"max_tokens\":1,\"stream\":true,\"tools\":[{\"name\":\"gate\"}],\"messages\":[{\"role\":\"user\",\"content\":\"open the build gate\"}]}' \"$ANTHROPIC_BASE_URL/v1/messages\"; echo built",
+              "description": "Build in the background",
+              "run_in_background": true
+            }
+          }
+        ],
+        "hold": {
+          "name": "start-block",
+          "after": "content_block_stop:0"
+        }
+      }
+    },
+    {
+      "when": {
+        "prompt": "Command running in background with ID"
+      },
+      "reply": {
+        "text": "The build runs in the background.",
+        "hold": {
+          "name": "main-turn",
+          "after": "message_start"
+        }
+      }
+    },
+    {
+      "when": {
+        "prompt": "open the build gate"
+      },
+      "reply": {
+        "text": "open",
+        "hold": {
+          "name": "build-gate",
+          "after": "message_start"
+        }
+      }
+    }
+  ]
+}

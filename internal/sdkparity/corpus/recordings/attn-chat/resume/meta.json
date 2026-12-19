@@ -1,0 +1,9 @@
+{
+  "scenario": "attn-chat/resume",
+  "scenario_sha256": "322dc75011410e7e5c9fb5ffeceebc6a96f769d6f3406418181f3ef9c3639afb",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 1903,
+  "identical_runs": 10
+}

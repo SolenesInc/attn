@@ -1,0 +1,26 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "model": "haiku",
+        "effort": "low",
+        "maxTurns": 1,
+        "systemPrompt": "You name attn sessions in a few words.",
+        "tools": [],
+        "persistSession": false,
+        "strictMcpConfig": true,
+        "settingSources": [],
+        "permissionMode": "dontAsk"
+      },
+      "steps": [
+        {
+          "send": "name this session: fixing the checkout flow"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ]
+}

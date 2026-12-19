@@ -1,0 +1,9 @@
+{
+  "scenario": "headless/spare-prewarm-claim",
+  "scenario_sha256": "ff67d1e3fdf486059d9858d9f59c0c2ad65169418f9aa4485adc91c09a319804",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 459,
+  "identical_runs": 10
+}

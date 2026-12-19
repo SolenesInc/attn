@@ -102,3 +102,6 @@ member:Settings.*                              passthrough     settings travel a
 
 # CHANGELOG
 changelog:0.3.353#12                           not-ported      a fix inside resolveSettings, a settings helper the port leaves out (D6)
+
+# captures
+capture.argv:--setting-sources=                planned

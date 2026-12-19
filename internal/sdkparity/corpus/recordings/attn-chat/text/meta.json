@@ -1,0 +1,9 @@
+{
+  "scenario": "attn-chat/text",
+  "scenario_sha256": "de21f9d97619159035d67801264b54572ce4e2b4d2aa13a7d57d3fce0b1d2deb",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 769,
+  "identical_runs": 10
+}

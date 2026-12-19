@@ -1,0 +1,57 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "model": "haiku",
+        "effort": "low",
+        "maxTurns": 2,
+        "systemPrompt": "You name attn sessions in a few words.",
+        "tools": [],
+        "persistSession": false,
+        "strictMcpConfig": true,
+        "settingSources": [],
+        "permissionMode": "dontAsk",
+        "outputFormat": {
+          "type": "json_schema",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "name this session as JSON: fixing the checkout flow"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "name this session as JSON"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "StructuredOutput",
+            "input": {
+              "title": "Checkout fix"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

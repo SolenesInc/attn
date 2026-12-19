@@ -1,0 +1,108 @@
+{
+  "queries": [
+    {
+      "entry": "startup",
+      "prompt": "stream",
+      "options": {
+        "model": "opus",
+        "effort": "high",
+        "permissionMode": "default",
+        "disallowedTools": [
+          "AskUserQuestion"
+        ],
+        "mcpServers": {
+          "attn": "$mcp:attn"
+        },
+        "systemPrompt": {
+          "type": "preset",
+          "preset": "claude_code",
+          "append": "You run inside attn, which keeps this chat. Use the attn tools to reach other agents."
+        },
+        "includePartialMessages": true
+      },
+      "steps": [
+        {
+          "send": "answer despite the rate limit"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "mcp": {
+    "attn": {
+      "transport": "http",
+      "tools": [
+        {
+          "name": "agent_list",
+          "description": "List the agents attn runs.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "no agents"
+              }
+            ]
+          }
+        }
+      ],
+      "headers": {
+        "Authorization": "Bearer ${ATTN_AGENT_CREDENTIAL}"
+      }
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "answer despite the rate limit"
+      },
+      "times": 1,
+      "reply": {
+        "error": {
+          "status": 429,
+          "headers": {
+            "retry-after": "0",
+            "anthropic-ratelimit-unified-status": "rejected",
+            "anthropic-ratelimit-unified-reset": "4102444800",
+            "anthropic-ratelimit-unified-representative-claim": "five_hour",
+            "anthropic-ratelimit-unified-5h-utilization": "1.0",
+            "anthropic-ratelimit-unified-5h-reset": "4102444800"
+          },
+          "body": {
+            "type": "error",
+            "error": {
+              "type": "rate_limit_error",
+              "message": "Number of requests has exceeded your rate limit."
+            }
+          }
+        }
+      }
+    },
+    {
+      "when": {
+        "prompt": "answer despite the rate limit"
+      },
+      "reply": {
+        "text": "Answered after the rate limit."
+      }
+    }
+  ]
+}

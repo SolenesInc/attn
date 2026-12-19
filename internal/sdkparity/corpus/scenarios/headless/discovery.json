@@ -1,0 +1,28 @@
+{
+  "queries": [
+    {
+      "entry": "startup",
+      "prompt": "stream",
+      "options": {
+        "strictMcpConfig": true,
+        "mcpServers": {},
+        "tools": [],
+        "persistSession": false
+      },
+      "steps": [
+        {
+          "call": "initializationResult"
+        },
+        {
+          "call": "supportedModels"
+        },
+        {
+          "call": "accountInfo"
+        },
+        {
+          "end": "close"
+        }
+      ]
+    }
+  ]
+}

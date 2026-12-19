@@ -1,0 +1,9 @@
+{
+  "scenario": "headless/discovery",
+  "scenario_sha256": "1afe5b6b98ab36d52be1948b3a700b03d205538489b477d1a79551add15e4f7e",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 522,
+  "identical_runs": 10
+}

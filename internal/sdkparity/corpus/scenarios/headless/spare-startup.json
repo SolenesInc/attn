@@ -1,0 +1,33 @@
+{
+  "queries": [
+    {
+      "entry": "startup",
+      "prompt": "stream",
+      "options": {
+        "tools": [],
+        "persistSession": false,
+        "strictMcpConfig": true,
+        "settingSources": [],
+        "permissionMode": "dontAsk",
+        "systemPrompt": "You write one short reply for attn."
+      },
+      "steps": [
+        {
+          "call": "setModel",
+          "args": [
+            "haiku"
+          ]
+        },
+        {
+          "send": "draft the reply"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ]
+}

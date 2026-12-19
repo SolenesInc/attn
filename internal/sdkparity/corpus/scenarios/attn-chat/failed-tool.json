@@ -1,0 +1,100 @@
+{
+  "queries": [
+    {
+      "entry": "startup",
+      "prompt": "stream",
+      "options": {
+        "model": "opus",
+        "effort": "high",
+        "permissionMode": "default",
+        "disallowedTools": [
+          "AskUserQuestion"
+        ],
+        "mcpServers": {
+          "attn": "$mcp:attn"
+        },
+        "systemPrompt": {
+          "type": "preset",
+          "preset": "claude_code",
+          "append": "You run inside attn, which keeps this chat. Use the attn tools to reach other agents."
+        },
+        "includePartialMessages": true
+      },
+      "steps": [
+        {
+          "send": "list the missing folder"
+        },
+        {
+          "await": "message:user"
+        },
+        {
+          "release": "ls-block"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "mcp": {
+    "attn": {
+      "transport": "http",
+      "tools": [
+        {
+          "name": "agent_list",
+          "description": "List the agents attn runs.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "no agents"
+              }
+            ]
+          }
+        }
+      ],
+      "headers": {
+        "Authorization": "Bearer ${ATTN_AGENT_CREDENTIAL}"
+      }
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "list the missing folder"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "ls does-not-exist",
+              "description": "List the missing folder"
+            }
+          }
+        ],
+        "hold": {
+          "name": "ls-block",
+          "after": "content_block_stop:0"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,129 @@
+{
+  "files": {
+    "work/notes.txt": "draft notes\n"
+  },
+  "queries": [
+    {
+      "entry": "startup",
+      "prompt": "stream",
+      "options": {
+        "model": "opus",
+        "effort": "high",
+        "permissionMode": "default",
+        "disallowedTools": [
+          "AskUserQuestion"
+        ],
+        "mcpServers": {
+          "attn": "$mcp:attn"
+        },
+        "systemPrompt": {
+          "type": "preset",
+          "preset": "claude_code",
+          "append": "You run inside attn, which keeps this chat. Use the attn tools to reach other agents."
+        },
+        "includePartialMessages": true
+      },
+      "steps": [
+        {
+          "send": "finish the notes"
+        },
+        {
+          "await": "message:user"
+        },
+        {
+          "release": "read-block"
+        },
+        {
+          "await": "message:user"
+        },
+        {
+          "release": "edit-block"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "mcp": {
+    "attn": {
+      "transport": "http",
+      "tools": [
+        {
+          "name": "agent_list",
+          "description": "List the agents attn runs.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "no agents"
+              }
+            ]
+          }
+        }
+      ],
+      "headers": {
+        "Authorization": "Bearer ${ATTN_AGENT_CREDENTIAL}"
+      }
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "finish the notes"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "notes.txt"
+            }
+          }
+        ],
+        "hold": {
+          "name": "read-block",
+          "after": "content_block_stop:0"
+        }
+      }
+    },
+    {
+      "when": {
+        "prompt": "draft notes"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Edit",
+            "input": {
+              "file_path": "notes.txt",
+              "old_string": "draft",
+              "new_string": "final"
+            }
+          }
+        ],
+        "hold": {
+          "name": "edit-block",
+          "after": "content_block_stop:0"
+        }
+      }
+    }
+  ]
+}

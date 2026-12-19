@@ -81,3 +81,7 @@ member:SessionSummaryEntry.*              not-ported      the @alpha session sto
 # entry points
 ./testing:*                               not-ported      a conformance suite for the @alpha session store (D6)
 entry:./testing                           not-ported      a conformance suite for the @alpha session store (D6)
+
+# captures
+capture.argv:--no-session-persistence     planned
+capture.argv:--resume=                    planned

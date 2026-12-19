@@ -1,0 +1,122 @@
+{
+  "files": {
+    "work/README.md": "A file the subagent reads.\n"
+  },
+  "queries": [
+    {
+      "entry": "startup",
+      "prompt": "stream",
+      "options": {
+        "model": "opus",
+        "effort": "high",
+        "permissionMode": "default",
+        "disallowedTools": [
+          "AskUserQuestion"
+        ],
+        "mcpServers": {
+          "attn": "$mcp:attn"
+        },
+        "systemPrompt": {
+          "type": "preset",
+          "preset": "claude_code",
+          "append": "You run inside attn, which keeps this chat. Use the attn tools to reach other agents."
+        },
+        "includePartialMessages": true
+      },
+      "steps": [
+        {
+          "send": "ask a subagent about the readme"
+        },
+        {
+          "await": "message:user"
+        },
+        {
+          "release": "agent-block"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "release": "subagent"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "mcp": {
+    "attn": {
+      "transport": "http",
+      "tools": [
+        {
+          "name": "agent_list",
+          "description": "List the agents attn runs.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "no agents"
+              }
+            ]
+          }
+        }
+      ],
+      "headers": {
+        "Authorization": "Bearer ${ATTN_AGENT_CREDENTIAL}"
+      }
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "ask a subagent about the readme"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Agent",
+            "input": {
+              "description": "Inspect the readme",
+              "prompt": "inspect the readme for the scripted subagent",
+              "subagent_type": "general-purpose"
+            }
+          }
+        ],
+        "hold": {
+          "name": "agent-block",
+          "after": "content_block_stop:0"
+        }
+      }
+    },
+    {
+      "when": {
+        "prompt": "inspect the readme for the scripted subagent"
+      },
+      "reply": {
+        "text": "The readme is one line long.",
+        "hold": {
+          "name": "subagent",
+          "after": "message_start"
+        }
+      }
+    }
+  ]
+}

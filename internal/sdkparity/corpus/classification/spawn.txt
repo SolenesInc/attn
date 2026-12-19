@@ -48,14 +48,24 @@ member:SDKControlInitializeRequest.systemPromptSnapshot    planned
 member:SDKControlInitializeRequest.toolAliases             planned
 
 # captures
+capture.argv:--await-claim                                 not-ported      @alpha prewarm and claim (D6); the warm spare waits on Q5
+capture.argv:--disallowedTools=                            planned
+capture.argv:--effort=                                     planned
+capture.argv:--include-partial-messages                    planned
 capture.argv:--input-format+                               planned
+capture.argv:--json-schema=                                planned
+capture.argv:--max-turns=                                  planned
+capture.argv:--model=                                      planned
 capture.argv:--output-format+                              planned
 capture.argv:--permission-mode=                            planned
 capture.argv:--permission-prompt-tool=                     planned
+capture.argv:--tools=                                      planned
 capture.argv:--verbose                                     planned
+capture.control_request:claim_session                      not-ported      @alpha prewarm and claim (D6); the warm spare waits on Q5
 capture.env:BUN_ENABLE_CRASH_REPORTING                     planned
 capture.env:CLAUDE_AGENT_SDK_VERSION                       planned
 capture.env:CLAUDE_CODE_SDK_READS_SESSION_STATE            planned
+capture.env:CLAUDE_CODE_SDK_READS_STARTUP_MARKS            planned
 capture.env:NoDefaultCurrentDirectoryInExePath             planned
 
 # types

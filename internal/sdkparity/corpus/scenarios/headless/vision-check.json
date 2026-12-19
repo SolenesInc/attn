@@ -1,0 +1,40 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "model": "opus",
+        "maxTurns": 1,
+        "strictMcpConfig": true,
+        "settingSources": [],
+        "tools": []
+      },
+      "steps": [
+        {
+          "send": {
+            "content": [
+              {
+                "type": "text",
+                "text": "what does the image show"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "type": "base64",
+                  "media_type": "image/png",
+                  "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+                }
+              }
+            ]
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ]
+}

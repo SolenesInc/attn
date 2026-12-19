@@ -137,7 +137,9 @@ Every reply gets a fresh message id and fresh `tool_use` ids. `fakeclaudeapi.Sce
 
 Release a hold only after an `await` on a message the held stream already sent. A hold is not neutral: the CLI can resend a request it waited on, so only the ten identical runs prove a held scenario stable. A hold also orders a background task against the main thread. For example, `background/bash-in-background` holds the main thread's reply until the step that awaits `task_notification`.
 
-On CLI 2.1.353 with an API key, the CLI retries a 401 ten times with backoff, about three minutes, unless the reply carries `x-should-retry: false`. An `Agent` call starts its subagent in the background.
+The CLI asks for and runs a tool as soon as the tool's block stops, while the rest of the reply still streams, so the permission request and the tool result race the reply's `message_delta`. A reply that calls a tool holds after `content_block_stop:<last index>`, and the scenario releases it after `await message:user`, the tool result. A background command that must finish at a set point runs `curl` against `$ANTHROPIC_BASE_URL/v1/messages` with a `tools` list and a prompt a held rule matches, so a `release` step ends it (`attn-chat/two-runs-one-batch`).
+
+On CLI 2.1.353 with an API key, the CLI retries a 401 ten times with backoff, about three minutes, unless the reply carries `x-should-retry: false`. A 429 carrying the `anthropic-ratelimit-unified-*` headers yields `api_retry` and no `rate_limit_event`. An `Agent` call starts its subagent in the background.
 
 The orchestrator starts a scenario's `http` and `sse` MCP servers before the CLI spawns, so the first request's tool list does not depend on a connection race. For a `stdio` server it links `scripts/sdk-parity` as `fake-mcp` for the CLI to spawn. All three serve `initialize`, `tools/list`, `tools/call`, `resources/list` and `resources/read` from `internal/fakeagent/mcp.go`. After an accepted url-mode elicitation, the `stdio` server sends `notifications/elicitation/complete`. The driver builds an `sdk` server itself, as an object with `connect(transport)` that answers the same methods, because `createSdkMcpServer` takes a tool schema only as zod, which the pin's downloads (D18) do not include.
 
@@ -244,3 +246,16 @@ Run from the repository root:
 - `go run ./scripts/fakeclaudeapi serve -script <rules.json>` serves the fake API with a scenario's `model` rules, for trying them by hand against a CLI.
 
 Each run gets its own root under the system temp folder (`/tmp/attn-sdk-parity/runs/` on Linux), never under `HOME`, because the CLI reads every `.claude` folder above its cwd. The root holds a scratch `HOME` with the CLI's config, `work/` as the cwd, and the logs. The node driver and the CLI get a fixed base environment: `PATH`, the scratch `HOME`, `USER=sdk-parity`, both config folders, the fake API's URL and key, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_AUTOUPDATER=1`, `CLAUDE_CODE_ENTRYPOINT=attn` (attn's identity, D5, so the env channel compares it exactly), and proxy variables that point at a proxy refusing every host. `attn-chat` runs add the variables attn gives every chat agent (`launchenv.Agent`), with fixed values: `ATTN_INSIDE_APP=1`, `ATTN_AGENT=claude`, `ATTN_TERMINAL_ID=chat/sdk-parity` and `ATTN_AGENT_CREDENTIAL=sdk-parity-credential`, the credential the `attn` MCP server's `Authorization` header expands. The node driver exits once the SDK holds no timer and no child, so a close's SIGKILL lands inside the run. A run fails when `refused-hosts.log` is not empty, when it passes its tripwire (ten times the recorded duration, 15 minutes for a first recording), or when a process group it recorded at spawn outlives it.
+
+## The attn-chat environment and production
+
+`attn-chat` scenarios start the CLI with `startup()`, the chat options attn passes and the environment above. A production chat still differs:
+
+| Production | attn-chat runs | What it changes |
+| --- | --- | --- |
+| No `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` or `DISABLE_AUTOUPDATER` | both set | Without them each CLI process tries `api.anthropic.com:443` five times (three with `DISABLE_TELEMETRY=1`), which the refusing proxy logs, so `record` rejects the run. The CLI then also reports `analytics_disabled` and `product_feedback_disabled` false, adds a telemetry plugin and a skill to `system/init`, sets `feedback_mode.kind` to `post`, and sends a first request 1,225 bytes shorter. Stdout kinds and argv do not change. |
+| Subscription sign-in | `ANTHROPIC_API_KEY` and `ANTHROPIC_BASE_URL` for the fake API | `apiKeySource`, `tokenSource` and subscription-only behaviour; the accounts tier covers them. |
+| The daemon's environment, the user's `HOME`, `PATH` and settings | the fixed base, a scratch `HOME`, `USER=sdk-parity` | settings, memory, skills and plugins the user has. |
+| The real `ATTN_TERMINAL_ID`, `ATTN_WRAPPER_PATH` and credential, and attn's MCP server | fixed values, no wrapper path, and a fake `attn` server with one tool | the tool list the model sees. |
+
+Receipt: a draft of `attn-chat/text` with and without the two variables, three reference runs each, SDK 0.3.353 on CLI 2.1.353, ai-sandbox (Linux), 2026-12-19. The refused hosts and the diffs are on seed s-9mh681.

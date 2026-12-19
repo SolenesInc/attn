@@ -72,3 +72,6 @@ entry:./sdk-tools.js                         passthrough     tool inputs and out
 
 # CHANGELOG
 changelog:0.3.353#1                          not-applicable  a new field in a tool result, carried raw inside the message
+
+# captures
+capture.stdout:system/ui_invalidate          planned
