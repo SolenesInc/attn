@@ -22,7 +22,7 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) asks the CLI to resume, continue, 
 ## A gone session ends with an error result
 
 - `resumeSessionAt` naming a message the session does not hold ends with an `error_during_execution` result before `system/init`. `query()` throws `error_result`, and the CLI exits 1. (scenario `sessions/gone`)
-- `persistSession: false` gives `--no-session-persistence`, and the CLI does not keep the session. Resuming it ends with an `error_during_execution` result before `system/init`, `query()` throws `error_result` with `startupFailureReason: resume_target_not_found`, and the CLI exits 1. A session id that never existed ends the same way. (scenario `sessions/gone`)
+- `persistSession: false` gives `--no-session-persistence`, and the CLI does not keep the session. `resume` naming it, or naming a session id that never existed, gets no `initialize` answer and no `system/init`: the CLI writes one `error_during_execution` result for that session id with `errors: ["No conversation found with session ID: <id>"]` and exits 1. The caller is yielded that result, then `query()` throws `error_result` with `startupFailureReason: resume_target_not_found`. (scenario `sessions/gone`)
 
 ## rewindFiles needs file checkpointing
 
