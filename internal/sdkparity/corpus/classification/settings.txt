@@ -2,116 +2,128 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # Options
-enum:Options.pluginDelivery=*                  planned
-enum:Options.settingsDelivery=*                planned
-member:Options.agent                           planned
-member:Options.agents                          planned
-member:Options.managedSettings                 planned
-member:Options.pluginDelivery                  planned
-member:Options.plugins                         planned
-member:Options.sandbox                         planned
-member:Options.settingSources                  planned
-member:Options.settings                        planned
-member:Options.settingsDelivery                planned
-member:Options.skills                          planned
+member:Options.agent                           planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
+member:Options.agents                          planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
+member:Options.managedSettings                 planned         implemented; waits on the prompt held until settings_applied (s-mr4aet)
+member:Options.pluginDelivery                  planned         implemented; waits on mcp porting --await-initialize and the kernel replay fix (s-mr4aet)
+member:Options.plugins                         planned         implemented; waits on mcp porting --await-initialize and the kernel replay fix (s-mr4aet)
+member:Options.sandbox                         planned         implemented; waits on the prompt held until settings_applied (s-mr4aet)
+member:Options.settingSources                  planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
+member:Options.settings                        planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
+member:Options.settingsDelivery                planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
+member:Options.skills                          planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
 
 # Query
-member:Query.applyFlagSettings                 planned
-member:Query.reloadOutputStyles                planned
-member:Query.reloadPlugins                     planned
-member:Query.reloadSkills                      planned
-member:Query.updateSettings                    planned
+member:Query.applyFlagSettings                 planned         implemented; waits on turns and control flipping user and commands_changed, and kernel replay call steps (s-mr4aet)
+member:Query.reloadOutputStyles                planned         implemented; waits on turns and control flipping user and commands_changed, and kernel replay call steps (s-mr4aet)
+member:Query.reloadPlugins                     planned         implemented; waits on turns and control flipping user and commands_changed, and kernel replay call steps (s-mr4aet)
+member:Query.reloadSkills                      planned         implemented; waits on turns and control flipping user and commands_changed, and kernel replay call steps (s-mr4aet)
+member:Query.updateSettings                    planned         implemented; waits on turns and control flipping user and commands_changed, and kernel replay call steps (s-mr4aet)
 
 # initialize
-member:SDKControlInitializeRequest.agents      planned
-member:SDKControlInitializeRequest.plugins     planned
-member:SDKControlInitializeRequest.settings    planned
-member:SDKControlInitializeRequest.skills      planned
+member:SDKControlInitializeRequest.agents      ported          claudesdk.initAgents
+member:SDKControlInitializeRequest.plugins     ported          claudesdk.initPlugins
+member:SDKControlInitializeRequest.settings    planned         implemented; waits on the prompt held until settings_applied (s-mr4aet)
+member:SDKControlInitializeRequest.skills      ported          claudesdk.initSkills
 
 # control requests
-wire.control_request:apply_flag_settings       planned
-wire.control_request:reload_output_styles      planned
-wire.control_request:reload_plugins            planned
-wire.control_request:reload_skills             planned
-wire.control_request:update_settings           planned
+wire.control_request:apply_flag_settings       planned         implemented; waits on reload-methods or its probe coming into force (s-mr4aet)
+wire.control_request:reload_output_styles      planned         implemented; waits on reload-methods or its probe coming into force (s-mr4aet)
+wire.control_request:reload_plugins            planned         implemented; waits on reload-methods or its probe coming into force (s-mr4aet)
+wire.control_request:reload_skills             planned         implemented; waits on reload-methods or its probe coming into force (s-mr4aet)
+wire.control_request:update_settings           planned         implemented; waits on reload-methods or its probe coming into force (s-mr4aet)
 
 # stdout kinds
-wire.stdout:system/plugin_install              planned
+wire.stdout:system/plugin_install              planned         implemented; waits on the prompt held until settings_applied (s-mr4aet)
 
 # messages
-message:SDKPluginInstallMessage                planned
+message:SDKPluginInstallMessage                ported          claudesdk.onSystemPluginInstall
 
 # types
+enum:Options.pluginDelivery=argv              ported          claudesdk.DeliveryArgv
+enum:Options.pluginDelivery=initialize        ported          claudesdk.DeliveryInitialize
+enum:Options.settingsDelivery=argv            ported          claudesdk.DeliveryArgv
+enum:Options.settingsDelivery=initialize       planned         implemented; waits on the prompt held until settings_applied (s-mr4aet)
+enum:SettingSource=local                      ported          claudesdk.SettingSourceLocal
+enum:SettingSource=project                    ported          claudesdk.SettingSourceProject
+enum:SettingSource=user                       ported          claudesdk.SettingSourceUser
+member:SDKControlApplyFlagSettingsRequest.settings     ported  claudesdk.ApplyFlagSettingsRequest.Settings
+member:SDKControlApplyFlagSettingsRequest.subtype      ported  claudesdk.ApplyFlagSettingsRequest.Subtype
+member:SDKControlReloadOutputStylesRequest.subtype     ported  claudesdk.ReloadOutputStylesRequest.Subtype
+member:SDKControlReloadPluginsRequest.add_plugins      ported  claudesdk.ReloadPluginsRequest.AddPlugins
+member:SDKControlReloadPluginsRequest.hold_on_cache_impact ported claudesdk.ReloadPluginsRequest.HoldOnCacheImpact
+member:SDKControlReloadPluginsRequest.refuse_if_busy   ported  claudesdk.ReloadPluginsRequest.RefuseIfBusy
+member:SDKControlReloadPluginsRequest.subtype          ported  claudesdk.ReloadPluginsRequest.Subtype
+member:SDKControlReloadSkillsRequest.subtype           ported  claudesdk.ReloadSkillsRequest.Subtype
+member:SDKControlUpdateSettingsRequest.settings        ported  claudesdk.UpdateSettingsRequest.Settings
+member:SDKControlUpdateSettingsRequest.source          ported  claudesdk.UpdateSettingsRequest.Source
+member:SDKControlUpdateSettingsRequest.subtype         ported  claudesdk.UpdateSettingsRequest.Subtype
+member:SdkPluginConfig.path                            ported  claudesdk.pluginDirEntry.Path
+member:SdkPluginConfig.skipMcpDiscovery                ported  claudesdk.pluginDirEntry.SkipMcpDiscovery
+member:SdkPluginConfig.type                            passthrough  the entry goes in initialize and reloadPlugins as given; local is its only type
 decl:PublishedSandboxSettingsSchema            not-applicable  the zod schema behind SandboxSettings, which travel as JSON
-decl:SDKControlApplyFlagSettingsRequest        planned
-decl:SDKControlReloadOutputStylesRequest       planned
-decl:SDKControlReloadPluginsRequest            planned
-decl:SDKControlReloadSkillsRequest             planned
-decl:SDKControlUpdateSettingsRequest           planned
+decl:SDKControlApplyFlagSettingsRequest        ported          claudesdk.ApplyFlagSettingsRequest
+decl:SDKControlReloadOutputStylesRequest       ported          claudesdk.ReloadOutputStylesRequest
+decl:SDKControlReloadPluginsRequest            ported          claudesdk.ReloadPluginsRequest
+decl:SDKControlReloadSkillsRequest             ported          claudesdk.ReloadSkillsRequest
+decl:SDKControlUpdateSettingsRequest           ported          claudesdk.UpdateSettingsRequest
 decl:SandboxCredentialsConfigSchema            not-applicable  the zod schema behind SandboxSettings, which travel as JSON
 decl:SandboxFilesystemConfigSchema             not-applicable  the zod schema behind SandboxSettings, which travel as JSON
 decl:SandboxNetworkConfigSchema                not-applicable  the zod schema behind SandboxSettings, which travel as JSON
-enum:AgentDefinition.*                         planned
+enum:AgentDefinition.*                         passthrough     agents go in initialize as the caller gave them
 enum:PolicySettingsOrigin=*                    not-ported      a settings helper that reruns the CLI's settings merge (D6)
 enum:ResolvedSettingSource=*                   not-ported      a settings helper that reruns the CLI's settings merge (D6)
-enum:SDKControlUpdateSettingsRequest.*         planned
+enum:SDKControlUpdateSettingsRequest.*         passthrough     updateSettings sends the source as the caller gave it
 enum:SDKPluginInstallMessage.*                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-enum:SettingSource=*                           planned
 enum:Settings.*                                passthrough     settings travel as opaque JSON
-export:AgentDefinition                         planned
-export:AgentMcpServerSpec                      planned
+export:AgentDefinition                         ported          claudesdk.AgentDefinition
+export:AgentMcpServerSpec                      passthrough     agents go in initialize as the caller gave them
 export:DeniedModelsMatch                       not-ported      a settings helper that reruns the CLI's settings merge (D6)
 export:PolicySettingsOrigin                    not-ported      a settings helper that reruns the CLI's settings merge (D6)
 export:ProvenanceEntry                         not-ported      a settings helper that reruns the CLI's settings merge (D6)
 export:ResolveSettingsOptions                  not-ported      a settings helper that reruns the CLI's settings merge (D6)
 export:ResolvedSettingSource                   not-ported      a settings helper that reruns the CLI's settings merge (D6)
 export:ResolvedSettings                        not-ported      a settings helper that reruns the CLI's settings merge (D6)
-export:SDKControlReloadOutputStylesResponse    planned
-export:SDKControlReloadPluginsResponse         planned
-export:SDKControlReloadSkillsResponse          planned
-export:SDKPluginInstallMessage                 planned
-export:SDKSettingsParseError                   planned
+export:SDKControlReloadOutputStylesResponse    ported          claudesdk.ReloadOutputStylesResponse
+export:SDKControlReloadPluginsResponse         ported          claudesdk.ReloadPluginsResponse
+export:SDKControlReloadSkillsResponse          ported          claudesdk.ReloadSkillsResponse
+export:SDKPluginInstallMessage                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKSettingsParseError                   passthrough     the answers that list it reach the caller as the CLI wrote them
 export:SandboxCredentialsConfig                passthrough     settings travel as opaque JSON
 export:SandboxFilesystemConfig                 passthrough     settings travel as opaque JSON
 export:SandboxIgnoreViolations                 passthrough     settings travel as opaque JSON
 export:SandboxNetworkConfig                    passthrough     settings travel as opaque JSON
 export:SandboxSettings                         passthrough     settings travel as opaque JSON
-export:SdkPluginConfig                         planned
-export:SettingSource                           planned
+export:SdkPluginConfig                         ported          claudesdk.SdkPluginConfig
+export:SettingSource                           ported          claudesdk.SettingSource
 export:Settings                                passthrough     settings travel as opaque JSON
 export:filterEscalatingDefaultMode             not-ported      a settings helper that reruns the CLI's settings merge (D6)
 export:matchDeniedModels                       not-ported      a settings helper that reruns the CLI's settings merge (D6)
 export:resolveSettings                         not-ported      a settings helper that reruns the CLI's settings merge (D6)
-member:AgentDefinition.*                       planned
+member:AgentDefinition.*                       passthrough     agents go in initialize as the caller gave them
 member:DeniedModelsMatch.*                     not-ported      a settings helper that reruns the CLI's settings merge (D6)
 member:ProvenanceEntry.*                       not-ported      a settings helper that reruns the CLI's settings merge (D6)
 member:ResolveSettingsOptions.*                not-ported      a settings helper that reruns the CLI's settings merge (D6)
 member:ResolvedSettings.*                      not-ported      a settings helper that reruns the CLI's settings merge (D6)
-member:SDKControlApplyFlagSettingsRequest.*    planned
-member:SDKControlReloadOutputStylesRequest.*   planned
 member:SDKControlReloadOutputStylesResponse.*  passthrough     the method hands back the CLI's answer as decoded JSON
-member:SDKControlReloadPluginsRequest.*        planned
 member:SDKControlReloadPluginsResponse.*       passthrough     the method hands back the CLI's answer as decoded JSON
-member:SDKControlReloadSkillsRequest.*         planned
 member:SDKControlReloadSkillsResponse.*        passthrough     the method hands back the CLI's answer as decoded JSON
-member:SDKControlUpdateSettingsRequest.*       planned
 member:SDKPluginInstallMessage.*               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKSettingsParseError.*                 passthrough     the method hands back the CLI's answer as decoded JSON
-member:SdkPluginConfig.*                       planned
 member:Settings.*                              passthrough     settings travel as opaque JSON
 
 # CHANGELOG
 changelog:0.3.353#12                           not-ported      a fix inside resolveSettings, a settings helper the port leaves out (D6)
 
 # captures
-capture.argv:--agent=                          planned
-capture.argv:--allowedTools=                   planned
-capture.argv:--initialize-fields=              planned
-capture.argv:--managed-settings+               planned
-capture.argv:--plugin-dir-no-mcp=              planned
-capture.argv:--plugin-dir=                     planned
-capture.argv:--setting-sources=                planned
-capture.argv:--settings+                       planned
+capture.argv:--agent=                          planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
+capture.argv:--allowedTools=                   planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
+capture.argv:--initialize-fields=              planned         implemented; waits on the prompt held until settings_applied (s-mr4aet)
+capture.argv:--managed-settings+               planned         implemented; waits on the prompt held until settings_applied (s-mr4aet)
+capture.argv:--plugin-dir-no-mcp=              planned         implemented; waits on mcp porting --await-initialize and the kernel replay fix (s-mr4aet)
+capture.argv:--plugin-dir=                     planned         implemented; waits on mcp porting --await-initialize and the kernel replay fix (s-mr4aet)
+capture.argv:--setting-sources=                planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
+capture.argv:--settings+                       planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
 
 # CHANGELOG from the floor (CLI 2.1.326) up to the pin
 changelog:0.3.352#3   not-applicable  a provider-side change for Google Cloud; the fake API never sees it
