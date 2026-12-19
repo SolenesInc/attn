@@ -1,6 +1,7 @@
 package chatlog
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -174,6 +175,7 @@ type Batch struct {
 	Leaving      *harness.Choice
 	Stays        bool
 	CaughtUp     bool
+	State        []byte
 }
 
 type Change interface{ change() }
@@ -278,6 +280,11 @@ func (c *Chat) Commit(ctx context.Context, b Batch) (Head, error) {
 		c.id, head.Position, head.AgentSession, head.AgentConfig, head.Journal.Host, head.Journal.Offset, head.OutSeq, leaving, head.Owed); err != nil {
 		return Head{}, err
 	}
+	if w.state != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE chat SET journal_state = ? WHERE id = ?`, w.state, c.id); err != nil {
+			return Head{}, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return Head{}, err
 	}
@@ -292,6 +299,7 @@ type writer struct {
 	at      int64
 	lastSeq *int64
 	touched map[string]Data
+	state   []byte
 }
 
 func (w *writer) apply(head *Head, b Batch) (bool, error) {
@@ -316,8 +324,23 @@ func (w *writer) apply(head *Head, b Batch) (bool, error) {
 		changed = changed || did
 	}
 	if b.Journal != nil && *b.Journal != head.Journal {
+		if b.Journal.Host != head.Journal.Host {
+			w.state = []byte{}
+		}
 		head.Journal = *b.Journal
 		changed = true
+	}
+	if b.State != nil {
+		stored := w.state
+		if stored == nil {
+			if err := w.tx.QueryRowContext(w.ctx, `SELECT journal_state FROM chat WHERE id = ?`, w.chat).Scan(&stored); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return false, err
+			}
+		}
+		if !bytes.Equal(stored, b.State) {
+			w.state = b.State
+			changed = true
+		}
 	}
 	for _, line := range b.Out {
 		head.OutSeq++
@@ -576,6 +599,15 @@ func (c *Chat) Head(ctx context.Context) (Head, error) {
 	return readHead(ctx, c.log.read, c.id)
 }
 
+func (c *Chat) State(ctx context.Context) ([]byte, error) {
+	var state []byte
+	err := c.log.read.QueryRowContext(ctx, `SELECT journal_state FROM chat WHERE id = ?`, c.id).Scan(&state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return state, err
+}
+
 func (c *Chat) Hold(ctx context.Context, h harness.ID) (left Mark, held bool, err error) {
 	held = true
 	err = c.switching(ctx, func(tx *sql.Tx, head Head) (bool, error) {
@@ -664,7 +696,7 @@ func (c *Chat) park(ctx context.Context, tx *sql.Tx, head Head) error {
 			return err
 		}
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE chat SET harness = '', agent_session = '', agent_config = '', journal_host = '', journal_offset = 0, owed = NULL WHERE id = ?`, c.id)
+	_, err := tx.ExecContext(ctx, `UPDATE chat SET harness = '', agent_session = '', agent_config = '', journal_host = '', journal_offset = 0, journal_state = X'', owed = NULL WHERE id = ?`, c.id)
 	return err
 }
 

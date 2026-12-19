@@ -1,0 +1,1 @@
+ALTER TABLE chat ADD COLUMN journal_state BLOB NOT NULL DEFAULT X'';

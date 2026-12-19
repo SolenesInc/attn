@@ -1,6 +1,7 @@
 package chatlog_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,7 @@ type modelEntry struct {
 
 type model struct {
 	head    chatlog.Head
+	state   []byte
 	entries []modelEntry
 	inputs  []chatlog.Input
 	outbox  []chatlog.Line
@@ -104,7 +106,14 @@ func (m model) apply(b chatlog.Batch) (model, bool) {
 		}
 	}
 	if b.Journal != nil && *b.Journal != next.head.Journal {
+		if b.Journal.Host != next.head.Journal.Host {
+			next.state = nil
+		}
 		next.head.Journal = *b.Journal
+		changed = true
+	}
+	if b.State != nil && !bytes.Equal(b.State, next.state) {
+		next.state = b.State
 		changed = true
 	}
 	for _, line := range b.Out {
@@ -279,6 +288,13 @@ func requireState(t *rapid.T, chat *chatlog.Chat, m model) {
 	if head != m.head {
 		t.Fatalf("head %+v, want %+v", head, m.head)
 	}
+	state, err := chat.State(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(state, m.state) {
+		t.Fatalf("state %q, want %q", state, m.state)
+	}
 	read, err := chat.Page(ctx, 0, 1000)
 	if err != nil {
 		t.Fatal(err)
@@ -345,8 +361,11 @@ func equalOrEmpty[T any](got, want []T) bool {
 }
 
 // drawBatch draws a batch the rule mostly accepts, from what m holds, and now and then adds one change that
-// contradicts the log.
+// contradicts the log. One batch in four holds only a mapper's state, as a step with no lines commits it.
 func drawBatch(t *rapid.T, label string, m model) chatlog.Batch {
+	if rapid.IntRange(0, 3).Draw(t, label+"stateOnly") == 0 {
+		return chatlog.Batch{State: drawState(t, label)}
+	}
 	var b chatlog.Batch
 	entries := slices.Clone(m.entries)
 	for i := range rapid.IntRange(0, 4).Draw(t, label+"entries") {
@@ -413,10 +432,15 @@ func drawBatch(t *rapid.T, label string, m model) chatlog.Batch {
 		b.Answered = []int64{rapid.SampledFrom(waiting).Draw(t, label+"answered")}
 	}
 	b.AgentSession = rapid.SampledFrom([]string{"", "s1", "s2"}).Draw(t, label+"session")
+	b.State = drawState(t, label)
 	if rapid.IntRange(0, 5).Draw(t, label+"contradict") == 0 {
 		contradict(t, label, m, &b)
 	}
 	return b
+}
+
+func drawState(t *rapid.T, label string) []byte {
+	return rapid.SampledFrom([][]byte{nil, {}, []byte(`{"rev":1}`), []byte(`{"rev":2}`)}).Draw(t, label+"state")
 }
 
 func contradict(t *rapid.T, label string, m model, b *chatlog.Batch) {
@@ -554,4 +578,51 @@ func TestHoldRefusesAHarnessTheChatIsNotLeavingFor(t *testing.T) {
 	if head, err := chat.Head(ctx); err != nil || head.Harness != "c" || head.LeavingFor != nil {
 		t.Fatalf("head after c held = (%+v, %v), want c with no leaving pick", head, err)
 	}
+}
+
+func TestAChatsStateLeavesWithTheHarnessThatWroteIt(t *testing.T) {
+	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+	ctx := context.Background()
+	chat := log.Chat("c")
+	requireStateOf := func(when string, want string) {
+		t.Helper()
+		if got, err := chat.State(ctx); err != nil || string(got) != want {
+			t.Fatalf("state %s = (%q, %v), want %q", when, got, err, want)
+		}
+	}
+
+	if _, held, err := chat.Hold(ctx, "a"); err != nil || !held {
+		t.Fatalf("hold by a = (%v, %v), want held", held, err)
+	}
+	if _, err := chat.Commit(ctx, chatlog.Batch{Journal: &chatlog.Mark{Host: "h1/agent", Offset: 40}, State: []byte(`{"rev":1}`)}); err != nil {
+		t.Fatal(err)
+	}
+	pickB := harness.Choice{Harness: "b", Model: "m1"}
+	if _, err := chat.Commit(ctx, chatlog.Batch{Leaving: &pickB}); err != nil {
+		t.Fatal(err)
+	}
+	requireStateOf("while leaving for b", `{"rev":1}`)
+	if _, _, err := chat.Park(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	requireStateOf("after a parked", "")
+
+	if _, held, err := chat.Hold(ctx, "b"); err != nil || !held {
+		t.Fatalf("hold by b = (%v, %v), want held", held, err)
+	}
+	if _, err := chat.Commit(ctx, chatlog.Batch{Journal: &chatlog.Mark{Host: "h1/agent2"}, State: []byte(`{"rev":2}`)}); err != nil {
+		t.Fatal(err)
+	}
+	pickC := harness.Choice{Harness: "c", Model: "m2"}
+	if _, err := chat.Commit(ctx, chatlog.Batch{Leaving: &pickC}); err != nil {
+		t.Fatal(err)
+	}
+	if _, held, err := chat.Hold(ctx, "c"); err != nil || !held {
+		t.Fatalf("hold by c while b holds and leaves for c = (%v, %v), want held", held, err)
+	}
+	requireStateOf("after c took the chat from b", "")
 }

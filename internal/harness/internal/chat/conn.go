@@ -81,7 +81,7 @@ type Step struct {
 	stopping uint64
 }
 
-func (s *Step) SetState([]byte) {}
+func (s *Step) SetState(state []byte) { s.batch.State = append([]byte{}, state...) }
 
 func (s *Step) Wake(at int64) { s.wake = at }
 

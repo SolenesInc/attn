@@ -199,6 +199,8 @@ const (
 	ChatBatchCommitting            = "chat-batch-committing"
 	ChatBatchCommitted             = "chat-batch-committed"
 	ChatLineWritten                = "chat-line-written"
+	StreamJSONBatchCommitting      = "stream-json-batch-committing"
+	StreamJSONBatchCommitted       = "stream-json-batch-committed"
 	ACPPromptOwed                  = "acp-prompt-owed"
 	OpenCodeServerAsking           = "opencode-server-asking"
 	OpenCodeServerIdle             = "opencode-server-idle"
