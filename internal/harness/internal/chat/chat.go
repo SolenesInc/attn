@@ -45,6 +45,8 @@ type Chat struct {
 	closing   bool
 	stops     map[string]bool
 	stoppedAt time.Time
+	stopAsked uint64
+	stopSent  uint64
 	resting   stepclock.Timer
 
 	reportMu sync.Mutex
@@ -178,7 +180,7 @@ func (c *Chat) run(agent Agent) {
 }
 
 func (c *Chat) conn(agent Agent) *Conn {
-	return &Conn{log: c.log, agent: agent, mapper: c.h.mapper(c), chat: c}
+	return &Conn{log: c.log, agent: agent, mapper: c.h.mapper(c), chat: c, clock: c.h.host.Clock()}
 }
 
 func (c *Chat) stopAgent(agent Agent) {
@@ -317,6 +319,21 @@ func (c *Chat) report(position int64, working, turned bool) {
 	}
 }
 
+func (c *Chat) stopping() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stopAsked > c.stopSent {
+		return c.stopAsked
+	}
+	return 0
+}
+
+func (c *Chat) stopped(asked uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.stopSent = max(c.stopSent, asked)
+}
+
 func (c *Chat) holding(thePersons bool) (stoppedAt time.Time, holds bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -383,6 +400,9 @@ func (c *Chat) interrupt(ctx context.Context, request string) error {
 		if !running && len(moved) == 0 {
 			return nil
 		}
+		c.mu.Lock()
+		c.stopAsked++
+		c.mu.Unlock()
 		_, err = c.log.Commit(ctx, chatlog.Batch{Inputs: moved, Entries: []chatlog.Change{chatlog.Add{ID: "stop/" + request, Data: notice}}})
 		if errors.Is(err, chatlog.ErrConflict) {
 			continue

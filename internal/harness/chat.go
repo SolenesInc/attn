@@ -17,6 +17,9 @@ const ChatRetryTimer stepclock.Name = "chat-retry"
 // ChatIdleTimer names the wait after which a chat's agent that has nothing to do stops.
 const ChatIdleTimer stepclock.Name = "chat-idle"
 
+// ChatWakeTimer names the wait until the time a chat's mapper asked to step again with nothing new to read.
+const ChatWakeTimer stepclock.Name = "chat-wake"
+
 type ChatAdapter interface {
 	Adapter
 	ChatPart

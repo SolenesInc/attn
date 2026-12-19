@@ -7,10 +7,13 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 var ErrEnded = errors.New("chat: the agent ended")
@@ -74,7 +77,15 @@ type Step struct {
 	chat     *Chat
 	batch    chatlog.Batch
 	answered []int64
+	wake     int64
+	stopping uint64
 }
+
+func (s *Step) SetState([]byte) {}
+
+func (s *Step) Wake(at int64) { s.wake = at }
+
+func (s *Step) Stopping() bool { return s.stopping != 0 }
 
 func (s *Step) Report(a Activity) { s.chat.report(s.Head.Position, a.Working, a.Turned) }
 
@@ -116,10 +127,12 @@ type Conn struct {
 	agent  Agent
 	mapper Mapper
 	chat   *Chat
+	clock  harness.Clock
+	wake   int64
 }
 
 func Open(log *chatlog.Chat, agent Agent, mapper Mapper) *Conn {
-	return &Conn{log: log, agent: agent, mapper: mapper}
+	return &Conn{log: log, agent: agent, mapper: mapper, clock: stepclock.Process()}
 }
 
 func (c *Conn) Run(ctx context.Context) error {
@@ -161,7 +174,7 @@ func (c *Conn) Run(ctx context.Context) error {
 			lines = []JournalLine{{Kind: JournalExited, End: offset}}
 		}
 		ended := false
-		if len(lines) > 0 || head.Position != seen {
+		if len(lines) > 0 || head.Position != seen || c.due() {
 			seen = head.Position
 			if ended, err = c.step(ctx, head, lines, hostGone); err != nil {
 				return err
@@ -199,6 +212,12 @@ func (c *Conn) wait(ctx context.Context, watch *harnesshost.Watch, seen int64) (
 	}
 	waitCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	var due <-chan time.Time
+	if c.wake != 0 {
+		alarm := c.clock.NewTimer(harness.ChatWakeTimer, time.UnixMilli(c.wake).Sub(c.clock.Now()))
+		defer alarm.Stop()
+		due = alarm.C()
+	}
 	committed := make(chan struct{})
 	go func() {
 		if _, err := c.log.Wait(waitCtx, seen); err == nil {
@@ -210,6 +229,7 @@ func (c *Conn) wait(ctx context.Context, watch *harnesshost.Watch, seen int64) (
 		return watch, false, ctx.Err()
 	case <-watch.Wake:
 	case <-committed:
+	case <-due:
 	case <-watch.Lost:
 		watch.Close()
 		return c.watch(ctx)
@@ -223,6 +243,9 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 		return false, err
 	}
 	step := &Step{Head: head, Agent: c.agent, Waiting: waiting, chat: c.chat}
+	if c.chat != nil {
+		step.stopping = c.chat.stopping()
+	}
 	var passed int64
 	ended := false
 	for _, l := range lines {
@@ -265,8 +288,14 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 		return false, fmt.Errorf("chat: commit journal to %d: %w", offsetOf(batch), err)
 	}
 	pausepoint.At(pausepoint.ChatBatchCommitted)
+	c.wake = step.wake
+	if step.stopping != 0 {
+		c.chat.stopped(step.stopping)
+	}
 	return ended, nil
 }
+
+func (c *Conn) due() bool { return c.wake != 0 && c.clock.Now().UnixMilli() >= c.wake }
 
 func (c *Conn) read(ctx context.Context, head chatlog.Head, passed int64) (int64, error) {
 	out, err := c.log.Outbox(ctx)
