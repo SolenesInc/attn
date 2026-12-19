@@ -3,8 +3,10 @@ package claude
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
+	"sync"
 
 	"golang.org/x/mod/semver"
 
@@ -51,21 +53,22 @@ func discoverModels(ctx context.Context, host harness.Host, executable, dir stri
 	if err := json.Unmarshal(init.Raw, &answer); err != nil {
 		return claudeCatalog{}, fmt.Errorf("read Claude Code's initialize answer: %w", err)
 	}
+	catalog := claudeCatalog{version: answer.Version}
 	if err := refuseBelowFloor(answer.Version); err != nil {
-		return claudeCatalog{}, err
+		return catalog, err
 	}
 	listed, err := q.SupportedModels()
 	if err != nil {
-		return claudeCatalog{}, err
+		return catalog, err
 	}
-	models := make([]claudeModelInfo, len(listed))
+	catalog.models = make([]claudeModelInfo, len(listed))
 	for i, m := range listed {
-		if err := json.Unmarshal(m.Raw, &models[i]); err != nil {
-			return claudeCatalog{}, fmt.Errorf("read Claude Code's model %d: %w", i+1, err)
+		if err := json.Unmarshal(m.Raw, &catalog.models[i]); err != nil {
+			return catalog, fmt.Errorf("read Claude Code's model %d: %w", i+1, err)
 		}
 	}
-	applied, _ := q.Settings()
-	return claudeCatalog{models: models, applied: applied}, nil
+	catalog.applied, _ = q.Settings()
+	return catalog, nil
 }
 
 func refuseBelowFloor(version string) error {
@@ -81,14 +84,47 @@ func refuseBelowFloor(version string) error {
 type claudeCatalog struct {
 	models  []claudeModelInfo
 	applied claudesdk.AppliedSettings
+	version string
+}
+
+type discoveredCLI struct {
+	mu     sync.Mutex
+	binary string
+	health string
+}
+
+func (c *discoveredCLI) record(executable, binary string, catalog claudeCatalog, err error) {
+	health := ""
+	var old *claudesdk.TooOldError
+	if errors.As(err, &old) {
+		health = old.Error()
+	} else if catalog.version != "" {
+		health = fmt.Sprintf("%s is Claude Code %s; attn verified Claude Code %s with Agent SDK %s", executable, catalog.version, claudesdk.Pinned.CLI, claudesdk.Pinned.SDK)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.binary, c.health = binary, health
+}
+
+func (c *discoveredCLI) healthOf(executable string) string {
+	c.mu.Lock()
+	binary, health := c.binary, c.health
+	c.mu.Unlock()
+	if health == "" || binary == "" || binary != harness.ExecutableStamp(executable) {
+		return ""
+	}
+	return health
 }
 
 type claudeModelDiscoverer struct {
 	host harness.Host
+	cli  *discoveredCLI
 }
 
 func (d claudeModelDiscoverer) DiscoverHarnessModels(ctx context.Context, executable, cwd string) ([]protocol.HarnessModel, error) {
+	binary := harness.ExecutableStamp(executable)
 	catalog, err := discoverModels(ctx, d.host, executable, cwd)
+	d.cli.record(executable, binary, catalog, err)
 	if err != nil {
 		return nil, err
 	}

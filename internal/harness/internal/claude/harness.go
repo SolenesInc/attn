@@ -17,12 +17,13 @@ import (
 type claudeHarness struct {
 	host harness.Host
 	mod  *claudeMod
+	cli  *discoveredCLI
 }
 
 func New(host harness.Host) harness.Adapter { return newClaudeHarness(host) }
 
 func newClaudeHarness(host harness.Host) claudeHarness {
-	return claudeHarness{host: host, mod: newClaudeMod(host)}
+	return claudeHarness{host: host, mod: newClaudeMod(host), cli: &discoveredCLI{}}
 }
 
 func (claudeHarness) Facts() harness.AdapterFacts { return Facts() }
@@ -139,7 +140,11 @@ func (h claudeHarness) Prepare(_ context.Context, ref harness.ConversationRef) (
 }
 
 func (h claudeHarness) Health(context.Context) harness.Health {
-	return h.host.ExecutableHealth(claudeID, harness.Terminal, h.Facts().Executable, true)
+	health := h.host.ExecutableHealth(claudeID, harness.Terminal, h.Facts().Executable, true)
+	if found := h.cli.healthOf(health.Executable); found != "" && health.Installation == harness.Installed {
+		health.Reason = found
+	}
+	return health
 }
 
 func (h claudeHarness) Page(ctx context.Context, ref harness.ConversationRef, cursor string, limit int) (transcript.EventPage, error) {

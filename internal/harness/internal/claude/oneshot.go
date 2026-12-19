@@ -21,7 +21,7 @@ func (h claudeHarness) Models(ctx context.Context, _ string) (harness.Models, er
 	if err != nil {
 		return harness.Models{}, err
 	}
-	return harness.DiscoverModels(ctx, claudeModelDiscoverer{host: h.host}, executable)
+	return harness.DiscoverModels(ctx, claudeModelDiscoverer{host: h.host, cli: h.cli}, executable)
 }
 
 func (h claudeHarness) StartSpare(ctx context.Context) (harness.Spare, error) {

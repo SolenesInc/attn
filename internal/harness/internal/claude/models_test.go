@@ -2,6 +2,7 @@ package claude
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -64,6 +65,52 @@ func TestDiscoveryListsTheCatalogOfTheHeadlessDiscoveryRecording(t *testing.T) {
 	if exit := wire[len(wire)-1]; exit.Dir != sdkparity.DirExit || exit.Code == nil || *exit.Code != 0 {
 		t.Errorf("the player ended with %+v, want exit 0 after the recorded initialize, get_settings and stdin end", exit)
 	}
+	if reason, want := h.Health(context.Background()).Reason, cli.verified(claudesdk.Pinned.CLI); reason != want {
+		t.Errorf("Health reason = %q for the pinned CLI, want %q", reason, want)
+	}
+}
+
+func TestHealthShowsACLIBelowTheFloorUntilClaudeUpdates(t *testing.T) {
+	cli := newStandIn(t)
+	pinned := cli.installed(t)
+	cli.update(t, copyOf(t, pinned))
+	cli.script(t, `[
+		{"expect": "control_request/initialize"},
+		{"answer": {"type": "control_response", "response": {"subtype": "success", "request_id": "", "response": {"claude_code_version": "1.0.0", "models": []}}}},
+		{"expect": "control_request/get_settings"},
+		{"answer": {"type": "control_response", "response": {"subtype": "success", "request_id": "", "response": {"applied": {"model": "claude-opus-5-5", "effort": "medium"}}}}}
+	]`)
+	h := newClaudeHarness(cli.host())
+	_, err := h.Models(context.Background(), "")
+	var old *claudesdk.TooOldError
+	if !errors.As(err, &old) || old.Found != "1.0.0" || old.Floor != claudesdk.Floor {
+		t.Fatalf("discovery on Claude Code 1.0.0 failed with %v, want a TooOldError against the floor %s", err, claudesdk.Floor)
+	}
+	_, wire := cli.process(t)
+	var sent []string
+	for _, e := range wire {
+		if e.Dir == sdkparity.DirIn {
+			sent = append(sent, sdkparity.FrameKind(e.Line))
+		}
+	}
+	if !slices.Equal(sent, []string{"control_request/initialize"}) {
+		t.Errorf("discovery wrote %v to the refused CLI, want only initialize", sent)
+	}
+	health := h.Health(context.Background())
+	if health.Installation != harness.Installed || health.Reason != old.Error() {
+		t.Errorf("Health = %+v, want installed with %q", health, old.Error())
+	}
+	cli.update(t, pinned)
+	if health := h.Health(context.Background()); health.Installation != harness.Installed || health.Reason != "" {
+		t.Errorf("Health after claude update = %+v, want installed with no reason until discovery reads the new CLI", health)
+	}
+	cli.play(t, discoveryAnsweringGetSettings(t))
+	if _, err := h.Models(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if reason, want := h.Health(context.Background()).Reason, cli.verified(claudesdk.Pinned.CLI); reason != want {
+		t.Errorf("Health reason = %q after discovery found the pinned CLI, want %q", reason, want)
+	}
 }
 
 // discoveryAnsweringGetSettings is the headless/discovery recording with the pinned CLI's answer to get_settings
@@ -116,6 +163,44 @@ func newStandIn(t *testing.T) *standIn {
 	return s
 }
 
+func (s *standIn) installed(t *testing.T) string {
+	t.Helper()
+	target, err := os.Readlink(filepath.Join(s.bin, "claude"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return target
+}
+
+// update points claude at target, as an install's update swaps its link.
+func (s *standIn) update(t *testing.T, target string) {
+	t.Helper()
+	link := filepath.Join(s.bin, "claude")
+	if err := os.Symlink(target, link+".next"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(link+".next", link); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (s *standIn) verified(version string) string {
+	return filepath.Join(s.bin, "claude") + " is Claude Code " + version + "; attn verified Claude Code " + claudesdk.Pinned.CLI + " with Agent SDK " + claudesdk.Pinned.SDK
+}
+
+func copyOf(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := filepath.Join(t.TempDir(), filepath.Base(path))
+	if err := fakeagent.WriteExecutable(copied, data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return copied
+}
+
 func (s *standIn) play(t *testing.T, rec sdkparity.Recording) {
 	t.Helper()
 	dir := filepath.Join(s.root, "recording")
@@ -127,6 +212,19 @@ func (s *standIn) play(t *testing.T, rec sdkparity.Recording) {
 		t.Fatal(err)
 	}
 	s.configure(t, fakeagent.ClaudeStream{Scenario: scenario, Recording: dir})
+}
+
+func (s *standIn) script(t *testing.T, steps string) {
+	t.Helper()
+	scenario := filepath.Join(s.root, "headless", "scripted.json")
+	if err := os.MkdirAll(filepath.Dir(scenario), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := `{"queries": [{"entry": "startup", "prompt": "stream", "steps": [{"end": "close"}]}], "cli": ` + steps + `}`
+	if err := os.WriteFile(scenario, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.configure(t, fakeagent.ClaudeStream{Scenario: scenario})
 }
 
 func (s *standIn) configure(t *testing.T, stream fakeagent.ClaudeStream) {
