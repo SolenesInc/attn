@@ -15,19 +15,20 @@ import (
 
 // TestInForceScenariosReplayOnTheKernel is the kernel replay tier: the contract core alone, stepped over each
 // recording in force, writes the reference's stdin and yields what the reference yielded. Signals are the driver's
-// timers, not the core's, and what a method call returns is the driver's typed method, not the core's, so both sides
-// leave them out.
+// timers and the stderr callback is the driver's read of stderr, not the core's, and what a method call returns is the
+// driver's typed method, not the core's, so both sides leave them out.
 func TestInForceScenariosReplayOnTheKernel(t *testing.T) {
 	for _, e := range corpus.InForce(t) {
 		t.Run(e.Name, func(t *testing.T) {
-			want := withoutCallResults(withoutSignals(*e.Recording))
+			want := withoutCallResults(withoutDriverEvents(*e.Recording))
 			sdkparity.Compare(t, want, kernelReplay(t, e.Scenario, want), sdkparity.Replay)
 		})
 	}
 }
 
-func withoutSignals(r sdkparity.Recording) sdkparity.Recording {
+func withoutDriverEvents(r sdkparity.Recording) sdkparity.Recording {
 	r.Wire = slices.DeleteFunc(slices.Clone(r.Wire), func(e sdkparity.WireEvent) bool { return e.Dir == sdkparity.DirSignal })
+	r.Callbacks = slices.DeleteFunc(slices.Clone(r.Callbacks), isStderrCallback)
 	return r
 }
 
@@ -40,6 +41,13 @@ func withoutCallResults(r sdkparity.Recording) sdkparity.Recording {
 		return json.Unmarshal(line, &e) == nil && strings.HasPrefix(e.Source, "call:")
 	})
 	return r
+}
+
+func isStderrCallback(line json.RawMessage) bool {
+	var c struct {
+		Callback string `json:"callback"`
+	}
+	return json.Unmarshal(line, &c) == nil && c.Callback == "stderr"
 }
 
 // kernel steps one query's core over the recorded CLI and records what the core did as a recording.

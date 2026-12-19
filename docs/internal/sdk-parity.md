@@ -34,7 +34,7 @@ The claim does not cover:
 
 | Tier | The CLI side | Channels compared | Runs |
 | --- | --- | --- | --- |
-| Kernel replay | the contract core stepped over a recording; signals are the driver's, so both sides leave them out | argv, env, stdin, lifecycle, stderr, yielded, callbacks, calls, errors | CI, `land` |
+| Kernel replay | the contract core stepped over a recording; signals, the `stderr` callback and what a method call returns are the driver's, so both sides leave them out | argv, env, stdin, lifecycle, stderr, yielded, callbacks, calls, errors | CI, `land` |
 | Process replay | the player or the scripted CLI, in process and as executables the query driver starts through `os/exec` | as kernel replay; in process, on the bubble's clock, also a `timing` scenario's lifecycle delays, each within `sdkparity.TimingSlack` (100 ms) of the recording's | CI, `land` |
 | Chat replay | the player, behind attn's chat mapper | argv, env, stdin, lifecycle | CI, `land` |
 | Live | the real CLI through the tap, the fake API behind it, once with the reference and once with the port | every channel | `sdk-parity live`, each family flip, each bump |
