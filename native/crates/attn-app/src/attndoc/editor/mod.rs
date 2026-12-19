@@ -942,6 +942,8 @@ impl AttnDocEditor {
                 block_id: block_id.to_owned(),
                 parent_id,
                 index: target as usize,
+                from_parent_id: String::new(),
+                from_index: None,
             }],
             true,
             None,
@@ -1389,6 +1391,8 @@ impl AttnDocEditor {
                 block_id: tr_id,
                 parent_id: table_id.to_owned(),
                 index: target as usize,
+                from_parent_id: String::new(),
+                from_index: None,
             }],
             true,
             None,
@@ -1892,6 +1896,8 @@ fn inverse_single_op(before: &Doc, op: &BlockOp) -> Option<BlockOp> {
                 block_id: block_id.clone(),
                 parent_id: old_parent,
                 index: old_index,
+                from_parent_id: String::new(),
+                from_index: None,
             })
         }
         BlockOp::SetAttr { block_id, key, .. } => {

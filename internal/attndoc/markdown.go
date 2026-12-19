@@ -743,15 +743,111 @@ func nonEmptyPlainRun(s string) []Run {
 
 // ExportMarkdown renders clean, comment-free GitHub Flavored Markdown from Shape A1.
 func ExportMarkdown(doc Doc) string {
+	fm := frontmatterOf(doc)
 	segs := exportSegments(doc.Blocks)
 	if len(segs) == 0 {
-		return ""
+		return fm
 	}
 	parts := make([]string, len(segs))
 	for i, seg := range segs {
 		parts[i] = seg.text
 	}
-	return strings.Join(parts, "\n\n") + "\n"
+	return fm + strings.Join(parts, "\n\n") + "\n"
+}
+
+const extraFrontmatter = "frontmatter"
+
+func frontmatterOf(doc Doc) string {
+	raw, ok := doc.Extra[extraFrontmatter]
+	if !ok {
+		return ""
+	}
+	var fm string
+	if json.Unmarshal(raw, &fm) != nil {
+		return ""
+	}
+	return fm
+}
+
+func splitLeadingFrontmatter(s string) (prefix, body string, ok bool) {
+	nl := strings.IndexByte(s, '\n')
+	if nl < 0 {
+		return "", s, false
+	}
+	if strings.TrimRight(s[:nl], "\r") != "---" {
+		return "", s, false
+	}
+	afterOpen := nl + 1
+	for off := afterOpen; off <= len(s); {
+		var (
+			line string
+			next int
+		)
+		if end := strings.IndexByte(s[off:], '\n'); end < 0 {
+			line, next = s[off:], len(s)
+		} else {
+			line, next = s[off:off+end], off+end+1
+		}
+		if strings.TrimRight(line, "\r") == "---" {
+			fmContent := s[afterOpen:off]
+			if !looksLikeYAMLFrontmatter(fmContent) {
+				return "", s, false
+			}
+			bodyStart := next
+			for bodyStart < len(s) {
+				lineEnd := strings.IndexByte(s[bodyStart:], '\n')
+				var restLine string
+				var afterLine int
+				if lineEnd < 0 {
+					restLine, afterLine = s[bodyStart:], len(s)
+				} else {
+					restLine, afterLine = s[bodyStart:bodyStart+lineEnd], bodyStart+lineEnd+1
+				}
+				if strings.TrimSpace(restLine) != "" {
+					break
+				}
+				bodyStart = afterLine
+			}
+			return s[:bodyStart], s[bodyStart:], true
+		}
+		if next == len(s) {
+			break
+		}
+		off = next
+	}
+	return "", s, false
+}
+
+func looksLikeYAMLFrontmatter(fm string) bool {
+	if strings.TrimSpace(fm) == "" {
+		return true
+	}
+	hasKey := false
+	for line := range strings.SplitSeq(fm, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if line[0] == ' ' || line[0] == '\t' || strings.HasPrefix(line, "#") {
+			continue
+		}
+		colon := strings.IndexByte(line, ':')
+		if colon <= 0 {
+			return false
+		}
+		key := line[:colon]
+		for i := range len(key) {
+			c := key[i]
+			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.') {
+				return false
+			}
+		}
+		if colon+1 < len(line) && line[colon+1] != ' ' && line[colon+1] != '\t' {
+			return false
+		}
+		hasKey = true
+	}
+	return hasKey
 }
 
 func exportBlocks(blocks []Block, indentCols int) []string {
@@ -1063,75 +1159,202 @@ func exportSingleLineRuns(runs []Run) string {
 	return exportRunsWithBreak(runs, "<br>")
 }
 
-func exportRunsWithBreak(runs []Run, lineBreak string) string {
-	var b strings.Builder
-	for _, r := range runs {
-		b.WriteString(exportRun(r, lineBreak))
-	}
-	return b.String()
+type styledExportRun struct {
+	text      string
+	hasCode   bool
+	hasBold   bool
+	hasItalic bool
+	hasStrike bool
+	linkHref  string
 }
 
-func exportRun(r Run, lineBreak string) string {
-	if len(r.Marks) == 0 {
-		return strings.ReplaceAll(r.Text, "\n", lineBreak)
-	}
-	hasCode := false
-	hasBold := false
-	hasItalic := false
-	hasStrike := false
-	linkHref := ""
+func parseStyledRun(r Run) styledExportRun {
+	sr := styledExportRun{text: r.Text}
 	for _, m := range r.Marks {
 		switch m.Tag {
 		case MarkCode:
-			hasCode = true
+			sr.hasCode = true
 		case MarkBold:
-			hasBold = true
+			sr.hasBold = true
 		case MarkItalic:
-			hasItalic = true
+			sr.hasItalic = true
 		case MarkStrike:
-			hasStrike = true
+			sr.hasStrike = true
 		case MarkLink:
 			if len(m.Args) > 0 {
 				var href string
 				if json.Unmarshal(m.Args[0], &href) == nil && href != "" {
-					linkHref = href
+					sr.linkHref = href
 				}
 			}
 		case MarkSeed:
-			if len(m.Args) > 0 && linkHref == "" {
+			if len(m.Args) > 0 && sr.linkHref == "" {
 				var id string
 				if json.Unmarshal(m.Args[0], &id) == nil && id != "" {
-					linkHref = "attn://seed/" + id
+					sr.linkHref = "attn://seed/" + id
 				}
 			}
 		case MarkDoc:
-			if len(m.Args) > 0 && linkHref == "" {
+			if len(m.Args) > 0 && sr.linkHref == "" {
 				var p string
 				if json.Unmarshal(m.Args[0], &p) == nil && p != "" {
-					linkHref = p
+					sr.linkHref = p
 				}
 			}
 		}
 	}
-	out := r.Text
-	if hasCode {
-		out = wrapCodeSpan(strings.ReplaceAll(out, "\n", " "))
-	} else {
-		out = strings.ReplaceAll(out, "\n", lineBreak)
+	return sr
+}
+
+type runGroupSpan struct {
+	start    int
+	end      int
+	firstRun int
+	lastRun  int
+	md       string
+}
+
+func exportRunGroupSpans(runs []Run, lineBreak string, escapePipe bool) []runGroupSpan {
+	if len(runs) == 0 {
+		return nil
 	}
-	if hasBold {
-		out = "**" + out + "**"
+	styled := make([]styledExportRun, len(runs))
+	for i, r := range runs {
+		styled[i] = parseStyledRun(r)
 	}
-	if hasItalic {
-		out = "*" + out + "*"
+	var spans []runGroupSpan
+	pos := 0
+	for i := 0; i < len(styled); {
+		seg, step := exportStyledRunStep(styled, i, lineBreak)
+		if escapePipe {
+			seg = strings.ReplaceAll(seg, "|", `\|`)
+		}
+		spans = append(spans, runGroupSpan{
+			start:    pos,
+			end:      pos + len(seg),
+			firstRun: i,
+			lastRun:  i + step - 1,
+			md:       seg,
+		})
+		pos += len(seg)
+		i += step
 	}
-	if hasStrike {
-		out = "~~" + out + "~~"
+	return spans
+}
+
+func exportRunsWithBreak(runs []Run, lineBreak string) string {
+	if len(runs) == 0 {
+		return ""
 	}
-	if linkHref != "" {
-		out = fmt.Sprintf("[%s](%s)", out, linkHref)
+	styled := make([]styledExportRun, len(runs))
+	for i, r := range runs {
+		styled[i] = parseStyledRun(r)
 	}
-	return out
+	return exportStyledRunGroup(styled, lineBreak)
+}
+
+func exportStyledRunGroup(runs []styledExportRun, lineBreak string) string {
+	var b strings.Builder
+	for i := 0; i < len(runs); {
+		seg, step := exportStyledRunStep(runs, i, lineBreak)
+		b.WriteString(seg)
+		i += step
+	}
+	return b.String()
+}
+
+func exportStyledRunStep(runs []styledExportRun, i int, lineBreak string) (string, int) {
+	r := runs[i]
+	bestKind := 0
+	bestSpan := 0
+	if r.linkHref != "" {
+		end := i + 1
+		for end < len(runs) && runs[end].linkHref == r.linkHref {
+			end++
+		}
+		if end-i > bestSpan {
+			bestSpan = end - i
+			bestKind = 1
+		}
+	}
+	if r.hasStrike {
+		end := i + 1
+		for end < len(runs) && runs[end].hasStrike {
+			end++
+		}
+		if end-i > bestSpan {
+			bestSpan = end - i
+			bestKind = 2
+		}
+	}
+	if r.hasBold {
+		end := i + 1
+		for end < len(runs) && runs[end].hasBold {
+			end++
+		}
+		if end-i > bestSpan {
+			bestSpan = end - i
+			bestKind = 3
+		}
+	}
+	if r.hasItalic {
+		end := i + 1
+		for end < len(runs) && runs[end].hasItalic {
+			end++
+		}
+		if end-i > bestSpan {
+			bestSpan = end - i
+			bestKind = 4
+		}
+	}
+
+	if bestKind == 0 {
+		if r.hasCode {
+			return wrapCodeSpan(strings.ReplaceAll(r.text, "\n", " ")), 1
+		}
+		return strings.ReplaceAll(r.text, "\n", lineBreak), 1
+	}
+
+	sub := make([]styledExportRun, bestSpan)
+	copy(sub, runs[i:i+bestSpan])
+	for k := range sub {
+		switch bestKind {
+		case 1:
+			sub[k].linkHref = ""
+		case 2:
+			sub[k].hasStrike = false
+		case 3:
+			sub[k].hasBold = false
+		case 4:
+			sub[k].hasItalic = false
+		}
+	}
+	inner := exportStyledRunGroup(sub, lineBreak)
+	switch bestKind {
+	case 1:
+		return fmt.Sprintf("[%s](%s)", inner, r.linkHref), bestSpan
+	case 2:
+		return wrapInlineDelimiter(inner, "~~"), bestSpan
+	case 3:
+		return wrapInlineDelimiter(inner, "**"), bestSpan
+	default:
+		return wrapInlineDelimiter(inner, "*"), bestSpan
+	}
+}
+
+func wrapInlineDelimiter(s, delim string) string {
+	leadEnd := 0
+	for leadEnd < len(s) && (s[leadEnd] == ' ' || s[leadEnd] == '\t') {
+		leadEnd++
+	}
+	trailStart := len(s)
+	for trailStart > leadEnd && (s[trailStart-1] == ' ' || s[trailStart-1] == '\t') {
+		trailStart--
+	}
+	if leadEnd == trailStart {
+		return s
+	}
+	return s[:leadEnd] + delim + s[leadEnd:trailStart] + delim + s[trailStart:]
 }
 
 func wrapCodeSpan(s string) string {

@@ -781,41 +781,29 @@ func replaceRunsMarkdownSpan(blk Block, mStart, mEnd int, newStr string) []Run {
 	case BlockHeading1, BlockHeading2, BlockHeading3, BlockToggle:
 		lineBreak = "<br>"
 	}
-	type runSpan struct {
-		start int
-		end   int
-		md    string
-	}
-	spans := make([]runSpan, len(blk.C))
-	pos := 0
-	for i, r := range blk.C {
-		seg := exportRun(r, lineBreak)
-		if escapePipe {
-			seg = strings.ReplaceAll(seg, "|", `\|`)
-		}
-		spans[i] = runSpan{start: pos, end: pos + len(seg), md: seg}
-		pos += len(seg)
-	}
-	firstRun, lastRun := -1, -1
+	spans := exportRunGroupSpans(blk.C, lineBreak, escapePipe)
+	firstGroup, lastGroup := -1, -1
 	for i, sp := range spans {
 		if sp.end <= mStart || sp.start >= mEnd {
 			continue
 		}
-		if firstRun < 0 {
-			firstRun = i
+		if firstGroup < 0 {
+			firstGroup = i
 		}
-		lastRun = i
+		lastGroup = i
 	}
-	if firstRun < 0 {
+	if firstGroup < 0 {
 		return blk.C
 	}
+	firstRun := spans[firstGroup].firstRun
+	lastRun := spans[lastGroup].lastRun
 	var segBuf strings.Builder
-	for i := firstRun; i <= lastRun; i++ {
+	for i := firstGroup; i <= lastGroup; i++ {
 		segBuf.WriteString(spans[i].md)
 	}
 	sliceMD := segBuf.String()
-	localStart := mStart - spans[firstRun].start
-	localEnd := mEnd - spans[firstRun].start
+	localStart := mStart - spans[firstGroup].start
+	localEnd := mEnd - spans[firstGroup].start
 	replacedSlice := sliceMD[:localStart] + newStr + sliceMD[localEnd:]
 	parsedMid := parseStrictInlineRuns(replacedSlice)
 	out := make([]Run, 0, len(blk.C)-(lastRun-firstRun)+len(parsedMid))

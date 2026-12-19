@@ -124,8 +124,17 @@ func (k *sourceKeeper) keep(n ast.Node, produced []Block) {
 	if plainExport(produced) == slice {
 		return
 	}
-	if reparsed := ImportMarkdown(slice).Blocks; len(reparsed) != len(produced) || plainExport(reparsed) != plainExport(produced) {
+	wantPlain := plainExport(produced)
+	if reparsed := ImportMarkdown(slice).Blocks; len(reparsed) != len(produced) || plainExport(reparsed) != wantPlain {
 		return
+	}
+	if after := ImportMarkdown(slice + "\n\ny").Blocks; len(after) != len(produced)+1 || plainExport(after[:len(produced)]) != wantPlain {
+		return
+	}
+	if strings.HasPrefix(slice, " ") || strings.HasPrefix(slice, "\t") {
+		if before := ImportMarkdown("- x\n\n" + slice).Blocks; len(before) != len(produced)+1 || plainExport(before[1:]) != wantPlain {
+			return
+		}
 	}
 	hash, ok := sourceGroupHash(produced)
 	if !ok {
@@ -235,14 +244,18 @@ func (k *sourceKeeper) lineAfter(end int) string {
 }
 
 func importMarkdown(md string, keepSource bool) Doc {
-	sum := sha256.Sum256([]byte(md))
-	src := []byte(md)
+	fm, body, hasFM := splitLeadingFrontmatter(md)
+	sum := sha256.Sum256([]byte(body))
+	src := []byte(body)
 	root := gfmParser().Parser().Parse(text.NewReader(src))
 	imp := &mdImporter{src: src, seedHash: hex.EncodeToString(sum[:8])}
 	if keepSource {
 		imp.keeper = &sourceKeeper{src: src}
 	}
 	doc := Doc{V: SchemaVersion, Blocks: imp.convertChildren(root, "")}
+	if hasFM {
+		doc.Extra = map[string]json.RawMessage{extraFrontmatter: mustRawJSON(fm)}
+	}
 	if keepSource && !exportsBackToTheSameBlocks(doc) {
 		for i := range doc.Blocks {
 			delete(doc.Blocks[i].Extra, extraKeptSource)

@@ -19,7 +19,14 @@ export type BlockOp =
       readonly index?: number
       readonly deleted_ids?: ReadonlyArray<string>
     }
-  | { readonly op: 'move'; readonly block_id: string; readonly parent_id: string; readonly index: number }
+  | {
+      readonly op: 'move'
+      readonly block_id: string
+      readonly parent_id: string
+      readonly index: number
+      readonly from_parent_id?: string
+      readonly from_index?: number
+    }
   | { readonly op: 'set_attr'; readonly block_id: string; readonly key: string; readonly value?: JsonValue }
   | {
       readonly op: 'replace'
@@ -88,8 +95,16 @@ export const decodeBlockOp = (raw: unknown): BlockOp => {
         index: num('index'),
         deleted_ids: strArr('deleted_ids'),
       }
-    case 'move':
-      return { op: 'move', block_id: str('block_id'), parent_id: str('parent_id'), index: num('index') }
+    case 'move': {
+      const fromIndex = typeof obj['from_index'] === 'number' ? obj['from_index'] : undefined
+      return {
+        op: 'move',
+        block_id: str('block_id'),
+        parent_id: str('parent_id'),
+        index: num('index'),
+        ...(fromIndex !== undefined ? { from_parent_id: str('from_parent_id'), from_index: fromIndex } : {}),
+      }
+    }
     case 'set_attr': {
       const val = obj['value']
       return {
@@ -306,6 +321,9 @@ const marksAtUtf16 = (runs: ReadonlyArray<Run>, u16Pos: number): ReadonlyArray<M
 }
 
 const applySpliceToRuns = (runs: ReadonlyArray<Run>, atUtf8: number, delUtf8: number, ins: string): Run[] => {
+  if (!Number.isInteger(atUtf8) || !Number.isInteger(delUtf8) || atUtf8 < 0 || delUtf8 < 0) {
+    throw new Error('splice range invalid')
+  }
   const plain = runsPlainText(runs)
   const startU16 = utf8ToUtf16Offset(plain, atUtf8)
   const endU16 = utf8ToUtf16Offset(plain, atUtf8 + delUtf8)
@@ -476,14 +494,23 @@ export const applyBlockOps = (
         }
         const { parentType } = getChildren(op.parent_id)
         validateChildPlacement(parentType, blk.t)
+        const fromSlot = findSlot(blocks, '', op.block_id)!
         const moved = removeBlock(blocks, op.block_id)!
         const { list } = getChildren(op.parent_id)
         const idx = Math.max(0, Math.min(op.index, list.length))
         list.splice(idx, 0, moved)
-        committed.push({ ...op, index: idx })
+        committed.push({
+          ...op,
+          index: idx,
+          from_parent_id: fromSlot.parentId,
+          from_index: fromSlot.index,
+        })
         break
       }
       case 'set_attr': {
+        if (!op.key || op.key === '__proto__' || op.key === 'constructor' || op.key === 'prototype') {
+          throw new Error(`invalid set_attr key ${JSON.stringify(op.key)}`)
+        }
         if (op.block_id === '' && op.key === 'page.width') {
           if (op.value === undefined || op.value === null) {
             if (page) {
@@ -521,7 +548,17 @@ export const applyBlockOps = (
         const slot = findSlot(blocks, '', op.block_id)!
         const { list } = getChildren(slot.parentId)
         const oldIds = collectOrderedIds([list[slot.index]!])
-        const newIds = collectIds([repl])
+        const newOrderedIds = collectOrderedIds([repl])
+        const newIds = new Set<string>()
+        for (const id of newOrderedIds) {
+          if (newIds.has(id)) throw new Error(`duplicate block id ${id}`)
+          newIds.add(id)
+        }
+        const otherIds = collectIds(blocks)
+        for (const id of oldIds) otherIds.delete(id)
+        for (const id of newIds) {
+          if (otherIds.has(id)) throw new Error(`duplicate block id ${id}`)
+        }
         const deletedIds = oldIds.filter((id) => id !== op.block_id && !newIds.has(id))
         list[slot.index] = repl
         committed.push({ ...op, deleted_ids: deletedIds })
@@ -738,6 +775,9 @@ const transformOpAgainstJoin = (c: BlockOp, s: Extract<BlockOp, { op: 'join' }>)
   if (c.op === 'split' && c.block_id === s.source_id)
     return [{ ...c, block_id: s.target_id, at: c.at + tLen }]
   if (c.op === 'delete' && c.block_id === s.source_id) return []
+  if ((c.op === 'set_attr' || c.op === 'replace') && c.block_id === s.source_id) return []
+  if (c.op === 'move' && (c.block_id === s.source_id || c.parent_id === s.source_id)) return []
+  if (c.op === 'insert' && c.parent_id === s.source_id) return []
   if (c.op === 'join') {
     if (c.source_id === s.source_id) return []
     if (c.target_id === s.source_id) return [{ ...c, target_id: s.target_id }]
@@ -763,6 +803,9 @@ const adjustSiblingIndex = (c: BlockOp, s: BlockOp, cFirst: boolean): BlockOp =>
   return c
 }
 
+const idInDeleted = (id: string, rootId: string, deleted?: ReadonlyArray<string>): boolean =>
+  id !== '' && (id === rootId || (deleted ?? []).includes(id))
+
 const transformOpPair = (a: BlockOp, b: BlockOp, aFirst: boolean): [BlockOp[], BlockOp[]] => {
   if (a.op === 'delete' && b.op === 'delete') {
     if (
@@ -772,6 +815,28 @@ const transformOpPair = (a: BlockOp, b: BlockOp, aFirst: boolean): [BlockOp[], B
     ) {
       return [[], []]
     }
+  }
+  if (
+    b.op === 'delete' &&
+    a.op === 'move' &&
+    !idInDeleted(a.block_id, b.block_id, b.deleted_ids) &&
+    idInDeleted(a.parent_id, b.block_id, b.deleted_ids)
+  ) {
+    const evacParent = a.from_index !== undefined ? (a.from_parent_id ?? '') : (b.parent_id ?? '')
+    const evacIdx = a.from_index !== undefined ? a.from_index : (b.index ?? 0)
+    const evacuate: BlockOp = { op: 'move', block_id: a.block_id, parent_id: evacParent, index: evacIdx }
+    return [[], [evacuate, b]]
+  }
+  if (
+    a.op === 'delete' &&
+    b.op === 'move' &&
+    !idInDeleted(b.block_id, a.block_id, a.deleted_ids) &&
+    idInDeleted(b.parent_id, a.block_id, a.deleted_ids)
+  ) {
+    const evacParent = b.from_index !== undefined ? (b.from_parent_id ?? '') : (a.parent_id ?? '')
+    const evacIdx = b.from_index !== undefined ? b.from_index : (a.index ?? 0)
+    const evacuate: BlockOp = { op: 'move', block_id: b.block_id, parent_id: evacParent, index: evacIdx }
+    return [[evacuate, a], []]
   }
   if (b.op === 'delete' && opTargetsAny(a, b.block_id, b.deleted_ids)) return [[], [b]]
   if (a.op === 'delete' && opTargetsAny(b, a.block_id, a.deleted_ids)) return [[a], []]
@@ -835,6 +900,12 @@ const transformOpPair = (a: BlockOp, b: BlockOp, aFirst: boolean): [BlockOp[], B
       return [[{ ...a, index: a.index + 1 }], [b]]
     }
     return [[a], [b]]
+  }
+  if (a.op === 'set_attr' && b.op === 'set_attr' && a.block_id === b.block_id && a.key === b.key) {
+    return aFirst ? [[a], []] : [[], [b]]
+  }
+  if (a.op === 'move' && b.op === 'move' && a.block_id === b.block_id) {
+    return aFirst ? [[a], []] : [[], [b]]
   }
   return [[adjustSiblingIndex(a, b, aFirst)], [adjustSiblingIndex(b, a, !aFirst)]]
 }

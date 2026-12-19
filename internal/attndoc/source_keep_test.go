@@ -97,3 +97,44 @@ func TestKeptSourceKeepsTheClosingFenceOfBlocksNotAtTopLevel(t *testing.T) {
 		})
 	}
 }
+
+func TestKeptSourceGuardsContextDependentBoundaries(t *testing.T) {
+	t.Run("unterminated_code_fence_does_not_swallow_appended_block", func(t *testing.T) {
+		doc := ImportMarkdownKeepingSource("```go\nfmt.Println(1)\n")
+		next, _, err := ApplyOps(doc, []Op{{
+			Op:       OpInsert,
+			ParentID: "",
+			Index:    len(doc.Blocks),
+			Block:    &Block{ID: "b_after", T: BlockHeading2, C: []Run{{Text: "Summary"}}},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		exported := ExportMarkdown(next)
+		reparsed := ImportMarkdown(exported)
+		if len(reparsed.Blocks) != 2 || reparsed.Blocks[0].T != BlockCode || reparsed.Blocks[1].T != BlockHeading2 {
+			t.Fatalf("appended heading was swallowed by unterminated fence:\nexport:\n%s\nblocks: %+v", exported, reparsed.Blocks)
+		}
+	})
+
+	t.Run("indented_code_block_does_not_merge_into_preceding_list", func(t *testing.T) {
+		doc := ImportMarkdownKeepingSource("intro\n\n    indented()\n")
+		next, _, err := ApplyOps(doc, []Op{
+			{Op: OpDelete, BlockID: doc.Blocks[0].ID},
+			{
+				Op:       OpInsert,
+				ParentID: "",
+				Index:    0,
+				Block:    &Block{ID: "b_list", T: BlockBullet, Kids: []Block{{ID: "b_li", T: BlockListItem, C: []Run{{Text: "item"}}}}},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		exported := ExportMarkdown(next)
+		reparsed := ImportMarkdown(exported)
+		if len(reparsed.Blocks) != 2 || reparsed.Blocks[0].T != BlockBullet || reparsed.Blocks[1].T != BlockCode {
+			t.Fatalf("indented code merged into preceding list:\nexport:\n%s\nblocks: %+v", exported, reparsed.Blocks)
+		}
+	})
+}

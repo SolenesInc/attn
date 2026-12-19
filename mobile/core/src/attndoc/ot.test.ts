@@ -48,4 +48,33 @@ describe('attndoc shared golden block OT vectors', () => {
       expect(() => applyBlockOps(base, ops), tc.name).toThrow(new RegExp(tc.error_contains, 'i'))
     }
   })
+
+  it('rejects hostile splice ranges, forbidden set_attr keys, and duplicate subtree ids', () => {
+    const base = parseAttnDocStrict('{"v":1,"blocks":[\n  {"id":"b1","t":"p","c":["hello"]}\n]}\n')
+    expect(() => applyBlockOps(base, [{ op: 'splice', block_id: 'b1', at: 0, del: -1, ins: '' }])).toThrow(
+      /splice/i,
+    )
+    expect(() => applyBlockOps(base, [{ op: 'set_attr', block_id: 'b1', key: '', value: 'x' }])).toThrow(
+      /set_attr/i,
+    )
+    expect(() =>
+      applyBlockOps(base, [{ op: 'set_attr', block_id: 'b1', key: '__proto__', value: 'x' }]),
+    ).toThrow(/set_attr/i)
+    expect(() =>
+      applyBlockOps(base, [
+        {
+          op: 'replace',
+          block_id: 'b1',
+          block: {
+            id: 'b1',
+            t: 'quote',
+            kids: [
+              { id: 'k1', t: 'p', c: [{ text: 'a', marks: [] }] },
+              { id: 'k1', t: 'p', c: [{ text: 'b', marks: [] }] },
+            ],
+          },
+        },
+      ]),
+    ).toThrow(/duplicate/i)
+  })
 })

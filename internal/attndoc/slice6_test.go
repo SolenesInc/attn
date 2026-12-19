@@ -625,6 +625,92 @@ func TestUnifiedDiffTable(t *testing.T) {
 	}
 }
 
+func TestMarkdownFrontmatterAndAdjacentMarkExport(t *testing.T) {
+	t.Run("yaml_frontmatter_round_trips_losslessly", func(t *testing.T) {
+		src := "---\ntitle: Quarterly Plan\ntags:\n  - roadmap\n  - q4\n---\n\n# Quarterly Plan\n\nBody paragraph.\n"
+		doc := ImportMarkdown(src)
+		if len(doc.Blocks) != 2 || doc.Blocks[0].T != BlockHeading1 || doc.Blocks[1].T != BlockParagraph {
+			t.Fatalf("unexpected blocks after peeling frontmatter: %+v", doc.Blocks)
+		}
+		if got := ExportMarkdown(doc); got != src {
+			t.Fatalf("frontmatter round-trip mismatch:\ngot:\n%q\nwant:\n%q", got, src)
+		}
+
+		slicedDoc, slices := ImportMarkdownWithSlices([]byte(src))
+		exported, _ := ExportWithSlices(slicedDoc, []byte(src), slices)
+		if string(exported) != src {
+			t.Fatalf("sliced frontmatter export mismatch:\ngot:\n%q\nwant:\n%q", string(exported), src)
+		}
+	})
+
+	t.Run("leading_horizontal_rule_is_not_frontmatter", func(t *testing.T) {
+		src := "---\n\n# Heading\n\n---\n"
+		doc := ImportMarkdown(src)
+		if len(doc.Blocks) != 3 || doc.Blocks[0].T != BlockDivider || doc.Blocks[1].T != BlockHeading1 || doc.Blocks[2].T != BlockDivider {
+			t.Fatalf("horizontal rule misclassified as frontmatter: %+v", doc.Blocks)
+		}
+	})
+
+	t.Run("adjacent_runs_sharing_outer_marks_export_clean_delimiters", func(t *testing.T) {
+		cases := []struct {
+			name   string
+			input  string
+			wantMD string
+		}{
+			{name: "bold_with_inline_code", input: "**bold `code`**\n", wantMD: "**bold `code`**\n"},
+			{name: "strike_with_inline_code", input: "~~old `code`~~\n", wantMD: "~~old `code`~~\n"},
+			{name: "bold_wrapping_italic", input: "**a *b* c**\n", wantMD: "**a *b* c**\n"},
+			{name: "link_wrapping_bold", input: "[**click** here](https://example.com)\n", wantMD: "[**click** here](https://example.com)\n"},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				doc := ImportMarkdown(tc.input)
+				got := ExportMarkdown(doc)
+				if got != tc.wantMD {
+					t.Fatalf("export mismatch:\ngot:  %q\nwant: %q", got, tc.wantMD)
+				}
+				reimported := ImportMarkdown(got)
+				if got2 := ExportMarkdown(reimported); got2 != tc.wantMD {
+					t.Fatalf("second round-trip drifted:\ngot:  %q\nwant: %q", got2, tc.wantMD)
+				}
+			})
+		}
+	})
+
+	t.Run("trailing_space_inside_bold_stays_outside_delimiter", func(t *testing.T) {
+		doc := Doc{
+			V: SchemaVersion,
+			Blocks: []Block{{
+				ID: "b1",
+				T:  BlockParagraph,
+				C: []Run{
+					{Text: "hello ", Marks: []Mark{{Tag: MarkBold}}},
+					{Text: "world"},
+				},
+			}},
+		}
+		got := ExportMarkdown(doc)
+		if got != "**hello** world\n" {
+			t.Fatalf("got %q, want %q", got, "**hello** world\n")
+		}
+	})
+
+	t.Run("str_replace_matches_merged_styled_runs", func(t *testing.T) {
+		doc := ImportMarkdown("See **bold `code`** now.\n")
+		ops, err := PlanStrReplace(doc, "**bold `code`**", "**strong `fn`**", Guard{})
+		if err != nil {
+			t.Fatalf("PlanStrReplace: %v", err)
+		}
+		next, _, err := ApplyOps(doc, ops)
+		if err != nil {
+			t.Fatalf("ApplyOps: %v", err)
+		}
+		if got := ExportMarkdown(next); got != "See **strong `fn`** now.\n" {
+			t.Fatalf("got %q, want %q", got, "See **strong `fn`** now.\n")
+		}
+	})
+}
+
 func findBlock(blocks []Block, id string) *Block {
 	for i := range blocks {
 		if blocks[i].ID == id {

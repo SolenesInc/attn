@@ -23,6 +23,8 @@ pub(crate) enum BlockOp {
         block_id: String,
         parent_id: String,
         index: usize,
+        from_parent_id: String,
+        from_index: Option<usize>,
     },
     SetAttr {
         block_id: String,
@@ -110,6 +112,11 @@ pub(crate) fn decode_op(val: &Value) -> Result<BlockOp, String> {
             block_id: str_field("block_id"),
             parent_id: str_field("parent_id"),
             index: usize_field("index"),
+            from_parent_id: str_field("from_parent_id"),
+            from_index: obj
+                .get("from_index")
+                .and_then(Value::as_u64)
+                .map(|n| n as usize),
         }),
         "set_attr" => {
             let value = obj.get("value").filter(|v| !v.is_null()).cloned();
@@ -221,12 +228,22 @@ pub(crate) fn encode_op(op: &BlockOp) -> Value {
             block_id,
             parent_id,
             index,
-        } => json!({
-            "op": "move",
-            "block_id": block_id,
-            "parent_id": parent_id,
-            "index": index,
-        }),
+            from_parent_id,
+            from_index,
+        } => {
+            let mut m = serde_json::Map::new();
+            m.insert("op".into(), json!("move"));
+            m.insert("block_id".into(), json!(block_id));
+            m.insert("parent_id".into(), json!(parent_id));
+            m.insert("index".into(), json!(index));
+            if !from_parent_id.is_empty() {
+                m.insert("from_parent_id".into(), json!(from_parent_id));
+            }
+            if let Some(fi) = from_index {
+                m.insert("from_index".into(), json!(fi));
+            }
+            Value::Object(m)
+        }
         BlockOp::SetAttr {
             block_id,
             key,
@@ -430,6 +447,7 @@ fn apply_op(doc: &mut Doc, op: BlockOp) -> Result<BlockOp, String> {
             block_id,
             parent_id,
             index,
+            ..
         } => {
             if block_id.is_empty() {
                 return Err("move requires block_id".to_owned());
@@ -446,6 +464,8 @@ fn apply_op(doc: &mut Doc, op: BlockOp) -> Result<BlockOp, String> {
             let blk_t = blk.t.clone();
             let parent_type = parent_type_of(&doc.blocks, &parent_id)?;
             validate_child_placement(&parent_type, &blk_t)?;
+            let (from_parent_id, from_index) = find_slot(&doc.blocks, "", &block_id)
+                .ok_or_else(|| format!("block {block_id} not found"))?;
             let moved = remove_block(&mut doc.blocks, &block_id)
                 .ok_or_else(|| format!("block {block_id} not found"))?;
             let list = target_children_mut(doc, &parent_id)?;
@@ -455,6 +475,8 @@ fn apply_op(doc: &mut Doc, op: BlockOp) -> Result<BlockOp, String> {
                 block_id,
                 parent_id,
                 index: idx,
+                from_parent_id,
+                from_index: Some(from_index),
             })
         }
         BlockOp::SetAttr {
@@ -519,10 +541,29 @@ fn apply_op(doc: &mut Doc, op: BlockOp) -> Result<BlockOp, String> {
             let parent_type = find_parent_type(&doc.blocks, "", &block_id)
                 .ok_or_else(|| format!("block {block_id} not found"))?;
             validate_child_placement(&parent_type, &block.t)?;
-            let new_ids = collect_ids(std::slice::from_ref(&block));
+            let new_ordered_ids = collect_ordered_ids(std::slice::from_ref(&block));
+            let mut new_ids = HashSet::with_capacity(new_ordered_ids.len());
+            for id in &new_ordered_ids {
+                if !new_ids.insert(id.clone()) {
+                    return Err(format!("duplicate block id {id}"));
+                }
+            }
+            let mut other_ids = collect_ids(&doc.blocks);
+            let old_ids = {
+                let blk = find_block(&doc.blocks, &block_id)
+                    .ok_or_else(|| format!("block {block_id} not found"))?;
+                collect_ordered_ids(std::slice::from_ref(blk))
+            };
+            for id in &old_ids {
+                other_ids.remove(id);
+            }
+            for id in &new_ids {
+                if other_ids.contains(id) {
+                    return Err(format!("duplicate block id {id}"));
+                }
+            }
             let blk = find_block_mut(&mut doc.blocks, &block_id)
                 .ok_or_else(|| format!("block {block_id} not found"))?;
-            let old_ids = collect_ordered_ids(std::slice::from_ref(blk));
             let deleted_ids: Vec<String> = old_ids
                 .into_iter()
                 .filter(|id| id != &block_id && !new_ids.contains(id))
@@ -758,6 +799,68 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
         && (a_id == b_id || b_del.iter().any(|id| id == a_id) || a_del.iter().any(|id| id == b_id))
     {
         return (Vec::new(), Vec::new());
+    }
+    if let (
+        BlockOp::Move {
+            block_id: mv_id,
+            parent_id: mv_parent,
+            from_parent_id,
+            from_index,
+            ..
+        },
+        BlockOp::Delete {
+            block_id: del_id,
+            parent_id: del_parent,
+            index: del_idx,
+            deleted_ids,
+        },
+    ) = (&a, &b)
+        && !id_in_deleted(mv_id, del_id, deleted_ids)
+        && id_in_deleted(mv_parent, del_id, deleted_ids)
+    {
+        let (evac_parent, evac_idx) = match from_index {
+            Some(fi) => (from_parent_id.clone(), *fi),
+            None => (del_parent.clone(), *del_idx),
+        };
+        let evacuate = BlockOp::Move {
+            block_id: mv_id.clone(),
+            parent_id: evac_parent,
+            index: evac_idx,
+            from_parent_id: String::new(),
+            from_index: None,
+        };
+        return (Vec::new(), vec![evacuate, b]);
+    }
+    if let (
+        BlockOp::Delete {
+            block_id: del_id,
+            parent_id: del_parent,
+            index: del_idx,
+            deleted_ids,
+        },
+        BlockOp::Move {
+            block_id: mv_id,
+            parent_id: mv_parent,
+            from_parent_id,
+            from_index,
+            ..
+        },
+    ) = (&a, &b)
+        && !id_in_deleted(mv_id, del_id, deleted_ids)
+        && id_in_deleted(mv_parent, del_id, deleted_ids)
+    {
+        let (evac_parent, evac_idx) = match from_index {
+            Some(fi) => (from_parent_id.clone(), *fi),
+            None => (del_parent.clone(), *del_idx),
+        };
+        let evacuate = BlockOp::Move {
+            block_id: mv_id.clone(),
+            parent_id: evac_parent,
+            index: evac_idx,
+            from_parent_id: String::new(),
+            from_index: None,
+        };
+        return (vec![evacuate, a], Vec::new());
     }
     if let BlockOp::Delete {
         block_id,
@@ -1016,12 +1119,54 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
                 }],
             )
         }
+        (a @ BlockOp::SetAttr { .. }, b @ BlockOp::SetAttr { .. })
+            if matches!(
+                (&a, &b),
+                (
+                    BlockOp::SetAttr {
+                        block_id: a_bid,
+                        key: a_k,
+                        ..
+                    },
+                    BlockOp::SetAttr {
+                        block_id: b_bid,
+                        key: b_k,
+                        ..
+                    },
+                ) if a_bid == b_bid && a_k == b_k
+            ) =>
+        {
+            if a_first {
+                (vec![a], Vec::new())
+            } else {
+                (Vec::new(), vec![b])
+            }
+        }
+        (a @ BlockOp::Move { .. }, b @ BlockOp::Move { .. })
+            if matches!(
+                (&a, &b),
+                (
+                    BlockOp::Move { block_id: a_bid, .. },
+                    BlockOp::Move { block_id: b_bid, .. },
+                ) if a_bid == b_bid
+            ) =>
+        {
+            if a_first {
+                (vec![a], Vec::new())
+            } else {
+                (Vec::new(), vec![b])
+            }
+        }
         (a, b) => {
             let a_after = adjust_sibling_index(a.clone(), &b, a_first);
             let b_after = adjust_sibling_index(b, &a, !a_first);
             (vec![a_after], vec![b_after])
         }
     }
+}
+
+fn id_in_deleted(id: &str, root_id: &str, deleted: &[String]) -> bool {
+    !id.is_empty() && (id == root_id || deleted.iter().any(|d| d == id))
 }
 
 fn is_inline_op_on(op: &BlockOp, target_id: &str) -> bool {
@@ -1397,7 +1542,19 @@ fn transform_op_against_join(c: BlockOp, s: &BlockOp) -> Vec<BlockOp> {
                 index,
             }]
         }
-        BlockOp::Delete { ref block_id, .. } if block_id == s_source => Vec::new(),
+        BlockOp::Delete { ref block_id, .. }
+        | BlockOp::SetAttr { ref block_id, .. }
+        | BlockOp::Replace { ref block_id, .. }
+            if block_id == s_source =>
+        {
+            Vec::new()
+        }
+        BlockOp::Move {
+            ref block_id,
+            ref parent_id,
+            ..
+        } if block_id == s_source || parent_id == s_source => Vec::new(),
+        BlockOp::Insert { ref parent_id, .. } if parent_id == s_source => Vec::new(),
         BlockOp::Join {
             mut target_id,
             source_id,
@@ -1437,12 +1594,16 @@ fn adjust_sibling_index(c: BlockOp, s: &BlockOp, c_first: bool) -> BlockOp {
             block_id,
             parent_id,
             mut index,
+            from_parent_id,
+            from_index,
         } => {
             index = shifted_index(&parent_id, index, s, c_first);
             BlockOp::Move {
                 block_id,
                 parent_id,
                 index,
+                from_parent_id,
+                from_index,
             }
         }
         other => other,

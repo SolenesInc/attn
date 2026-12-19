@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -34,12 +35,15 @@ func BlockCanonicalHash(b Block) string {
 }
 
 func ImportMarkdownWithSlices(src []byte) (Doc, []SourceSlice) {
-	sum := sha256.Sum256(src)
+	fm, bodyStr, hasFM := splitLeadingFrontmatter(string(src))
+	fmLen := len(fm)
+	body := []byte(bodyStr)
+	sum := sha256.Sum256(body)
 	seedHash := hex.EncodeToString(sum[:8])
-	root := gfmParser().Parser().Parse(text.NewReader(src))
+	root := gfmParser().Parser().Parse(text.NewReader(body))
 
 	imp := &mdImporter{
-		src:      src,
+		src:      body,
 		seedHash: seedHash,
 	}
 
@@ -49,24 +53,35 @@ func ImportMarkdownWithSlices(src []byte) (Doc, []SourceSlice) {
 		cursor int
 		idx    int
 	)
+	if fmLen > 0 {
+		slices = append(slices, SourceSlice{
+			Kind:  SliceKindSep,
+			Start: 0,
+			End:   fmLen,
+		})
+	}
 
 	appendBlockSlice := func(blk Block, start, end int) {
 		blocks = append(blocks, blk)
-		if start < cursor || end < start || end > len(src) {
+		if start < cursor || end < start || end > len(body) {
 			return
 		}
 		if start > cursor {
-			slices = append(slices, SourceSlice{
-				Kind:  SliceKindSep,
-				Start: cursor,
-				End:   start,
-			})
+			if len(slices) > 0 && slices[len(slices)-1].Kind == SliceKindSep && slices[len(slices)-1].End == fmLen+cursor {
+				slices[len(slices)-1].End = fmLen + start
+			} else {
+				slices = append(slices, SourceSlice{
+					Kind:  SliceKindSep,
+					Start: fmLen + cursor,
+					End:   fmLen + start,
+				})
+			}
 		}
 		slices = append(slices, SourceSlice{
 			Kind:      SliceKindBlock,
 			BlockID:   blk.ID,
-			Start:     start,
-			End:       end,
+			Start:     fmLen + start,
+			End:       fmLen + end,
 			BlockHash: BlockCanonicalHash(blk),
 		})
 		cursor = end
@@ -81,7 +96,7 @@ func ImportMarkdownWithSlices(src []byte) (Doc, []SourceSlice) {
 			for item := list.FirstChild(); item != nil; item = item.NextSibling() {
 				itemPath := path + "." + strconv.Itoa(itemIdx)
 				blk := imp.convertTodoItem(item, itemPath)
-				start, end, okSpan := nodeByteSpan(src, item, cursor)
+				start, end, okSpan := nodeByteSpan(body, item, cursor)
 				if okSpan {
 					appendBlockSlice(blk, start, end)
 				} else {
@@ -97,7 +112,7 @@ func ImportMarkdownWithSlices(src []byte) (Doc, []SourceSlice) {
 			continue
 		}
 		if len(converted) == 1 {
-			start, end, okSpan := nodeByteSpan(src, n, cursor)
+			start, end, okSpan := nodeByteSpan(body, n, cursor)
 			if okSpan {
 				appendBlockSlice(converted[0], start, end)
 			} else {
@@ -108,18 +123,26 @@ func ImportMarkdownWithSlices(src []byte) (Doc, []SourceSlice) {
 		blocks = append(blocks, converted...)
 	}
 
-	if cursor < len(src) || len(slices) == 0 {
-		slices = append(slices, SourceSlice{
-			Kind:  SliceKindSep,
-			Start: cursor,
-			End:   len(src),
-		})
+	if cursor < len(body) || len(slices) == 0 {
+		if len(slices) > 0 && slices[len(slices)-1].Kind == SliceKindSep && slices[len(slices)-1].End == fmLen+cursor {
+			slices[len(slices)-1].End = len(src)
+		} else {
+			slices = append(slices, SourceSlice{
+				Kind:  SliceKindSep,
+				Start: fmLen + cursor,
+				End:   len(src),
+			})
+		}
 	}
 
-	return Doc{
+	doc := Doc{
 		V:      SchemaVersion,
 		Blocks: blocks,
-	}, slices
+	}
+	if hasFM {
+		doc.Extra = map[string]json.RawMessage{extraFrontmatter: mustRawJSON(fm)}
+	}
+	return doc, slices
 }
 
 func SlicesValid(base []byte, slices []SourceSlice) bool {
@@ -330,6 +353,13 @@ func exportDocWithFreshSlices(doc Doc, eol string, trailingNewline bool) ([]byte
 		buf    bytes.Buffer
 		slices []SourceSlice
 	)
+	if fm := frontmatterOf(doc); fm != "" {
+		if eol == "\r\n" && !strings.Contains(fm, "\r\n") {
+			fm = strings.ReplaceAll(fm, "\n", "\r\n")
+		}
+		buf.WriteString(fm)
+		slices = append(slices, SourceSlice{Kind: SliceKindSep, Start: 0, End: buf.Len()})
+	}
 	for i, blk := range doc.Blocks {
 		if i > 0 {
 			sep := eol + eol

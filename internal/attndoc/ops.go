@@ -34,26 +34,28 @@ var (
 )
 
 type Op struct {
-	Op         OpKind          `json:"op"`
-	BlockID    string          `json:"block_id,omitempty"`
-	ParentID   string          `json:"parent_id,omitempty"`
-	Index      int             `json:"index,omitempty"`
-	Block      *Block          `json:"block,omitempty"`
-	Key        string          `json:"key,omitempty"`
-	Value      json.RawMessage `json:"value,omitempty"`
-	At         int             `json:"at,omitempty"`
-	Del        int             `json:"del,omitempty"`
-	Ins        string          `json:"ins,omitempty"`
-	Start      int             `json:"start,omitempty"`
-	End        int             `json:"end,omitempty"`
-	Mark       *Mark           `json:"mark,omitempty"`
-	Mode       string          `json:"mode,omitempty"`
-	NewID      string          `json:"new_id,omitempty"`
-	NewType    string          `json:"new_type,omitempty"`
-	TargetID   string          `json:"target_id,omitempty"`
-	SourceID   string          `json:"source_id,omitempty"`
-	TargetLen  int             `json:"target_len,omitempty"`
-	DeletedIDs []string        `json:"deleted_ids,omitempty"`
+	Op           OpKind          `json:"op"`
+	BlockID      string          `json:"block_id,omitempty"`
+	ParentID     string          `json:"parent_id,omitempty"`
+	Index        int             `json:"index,omitempty"`
+	FromParentID string          `json:"from_parent_id,omitempty"`
+	FromIndex    *int            `json:"from_index,omitempty"`
+	Block        *Block          `json:"block,omitempty"`
+	Key          string          `json:"key,omitempty"`
+	Value        json.RawMessage `json:"value,omitempty"`
+	At           int             `json:"at,omitempty"`
+	Del          int             `json:"del,omitempty"`
+	Ins          string          `json:"ins,omitempty"`
+	Start        int             `json:"start,omitempty"`
+	End          int             `json:"end,omitempty"`
+	Mark         *Mark           `json:"mark,omitempty"`
+	Mode         string          `json:"mode,omitempty"`
+	NewID        string          `json:"new_id,omitempty"`
+	NewType      string          `json:"new_type,omitempty"`
+	TargetID     string          `json:"target_id,omitempty"`
+	SourceID     string          `json:"source_id,omitempty"`
+	TargetLen    int             `json:"target_len,omitempty"`
+	DeletedIDs   []string        `json:"deleted_ids,omitempty"`
 }
 
 func ApplyOps(doc Doc, ops []Op) (Doc, []Op, error) {
@@ -140,6 +142,10 @@ func applyOpInPlace(doc *Doc, op Op) (Doc, Op, error) {
 		if err := validateChildPlacement(parentType, blkPtr.T); err != nil {
 			return *doc, op, err
 		}
+		fromParentID, _, _, fromIdx, ok := findBlockSlot(&doc.Blocks, "", "", op.BlockID)
+		if !ok {
+			return *doc, op, fmt.Errorf("%w: block %q not found", ErrInvalidOp, op.BlockID)
+		}
 		moved, _, ok := removeBlock(&doc.Blocks, "", op.BlockID)
 		if !ok {
 			return *doc, op, fmt.Errorf("%w: block %q not found", ErrInvalidOp, op.BlockID)
@@ -152,6 +158,9 @@ func applyOpInPlace(doc *Doc, op Op) (Doc, Op, error) {
 		*listPtr = slices.Insert(*listPtr, idx, moved)
 		rec := op
 		rec.Index = idx
+		rec.FromParentID = fromParentID
+		fi := fromIdx
+		rec.FromIndex = &fi
 		return *doc, rec, nil
 
 	case OpSetAttr:
@@ -432,6 +441,16 @@ func transformOpPair(a, b Op, aFirst bool) ([]Op, []Op) {
 			return nil, nil
 		}
 	}
+	if b.Op == OpDelete && a.Op == OpMove && !idInDeleted(a.BlockID, b.BlockID, b.DeletedIDs) && idInDeleted(a.ParentID, b.BlockID, b.DeletedIDs) {
+		evacParent, evacIdx := evacuateMoveTarget(a, b)
+		evacuate := Op{Op: OpMove, BlockID: a.BlockID, ParentID: evacParent, Index: evacIdx}
+		return nil, []Op{evacuate, b}
+	}
+	if a.Op == OpDelete && b.Op == OpMove && !idInDeleted(b.BlockID, a.BlockID, a.DeletedIDs) && idInDeleted(b.ParentID, a.BlockID, a.DeletedIDs) {
+		evacParent, evacIdx := evacuateMoveTarget(b, a)
+		evacuate := Op{Op: OpMove, BlockID: b.BlockID, ParentID: evacParent, Index: evacIdx}
+		return []Op{evacuate, a}, nil
+	}
 	if b.Op == OpDelete && opTargetsAnyBlock(a, b.BlockID, b.DeletedIDs) {
 		return nil, []Op{b}
 	}
@@ -523,10 +542,40 @@ func transformOpPair(a, b Op, aFirst bool) ([]Op, []Op) {
 		return []Op{a}, []Op{b}
 	}
 
+	if a.Op == OpSetAttr && b.Op == OpSetAttr && a.BlockID == b.BlockID && a.Key == b.Key {
+		if aFirst {
+			return []Op{a}, nil
+		}
+		return nil, []Op{b}
+	}
+	if a.Op == OpMove && b.Op == OpMove && a.BlockID == b.BlockID {
+		if aFirst {
+			return []Op{a}, nil
+		}
+		return nil, []Op{b}
+	}
+
 	origA := a
 	a = adjustSiblingIndex(origA, b, aFirst)
 	b = adjustSiblingIndex(b, origA, !aFirst)
 	return []Op{a}, []Op{b}
+}
+
+func evacuateMoveTarget(mv, del Op) (string, int) {
+	if mv.FromIndex != nil {
+		return mv.FromParentID, *mv.FromIndex
+	}
+	return del.ParentID, del.Index
+}
+
+func idInDeleted(id, rootID string, deleted []string) bool {
+	if id == "" {
+		return false
+	}
+	if id == rootID {
+		return true
+	}
+	return slices.Contains(deleted, id)
 }
 
 func isInlineBlockOp(k OpKind) bool {
@@ -662,6 +711,21 @@ func transformOpAgainstJoin(c, s Op) []Op {
 		return []Op{c}
 	case OpDelete:
 		if c.BlockID == s.SourceID {
+			return nil
+		}
+		return []Op{c}
+	case OpSetAttr, OpReplace:
+		if c.BlockID == s.SourceID {
+			return nil
+		}
+		return []Op{c}
+	case OpMove:
+		if c.BlockID == s.SourceID || c.ParentID == s.SourceID {
+			return nil
+		}
+		return []Op{c}
+	case OpInsert:
+		if c.ParentID == s.SourceID {
 			return nil
 		}
 		return []Op{c}
