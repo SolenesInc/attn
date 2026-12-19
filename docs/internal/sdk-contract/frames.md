@@ -1,6 +1,13 @@
 # Frames
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) ends a run and reads the lines a CLI writes. Each statement cites the scenario or probe that shows it.
+How the SDK at the pin (0.3.353, CLI 2.1.353) yields frames, ends a run and reads the lines a CLI writes. Each statement cites the scenario or probe that shows it.
+
+## The SDK yields every frame except its own
+
+- The SDK yields each frame on stdout unchanged and in order, except `control_request`, `control_response`, `control_cancel_request`, `keep_alive`, `transcript_mirror` and `system/session_state_changed` frames that carry `sdk_host_only: true`. `TestEveryRecordingYieldsItsStdout` checks this on every recording. (`turns/streamed-prompt-uuids`, `turns/startup-string-prompt`, `frames/keep-alive`, `frames/transcript-mirror`)
+- The CLI writes every `session_state_changed` with `sdk_host_only: true`: `running` when a turn starts, `requires_action` while a `can_use_tool` ask is open and `idle` when the CLI has nothing left to do. (`turns/streamed-prompt-uuids`, `turns/priority-next-during-tool`)
+- A `keep_alive` frame in the middle of a turn changes nothing the SDK does: the turn ends at its result and `idle` as before. The scripted CLI writes it. (`frames/keep-alive`)
+- With no `sessionStore`, the SDK drops a `transcript_mirror` frame. The scripted CLI writes it with only its `type`, because `sdk.d.ts` names the frame only in the doc of `SessionStoreFlush`. (`frames/transcript-mirror`)
 
 ## A run ends at the first idle after a result
 
@@ -14,6 +21,8 @@ The statements come from the run-end probes ([rule probes](../sdk-parity.md#rule
 - A `can_use_tool` sent before the `result` and `idle` is answered before stdin ends, even when the CLI wrote both before the answer came. (probe `hooks/probe-wire.control_request-hook_callback`)
 - Under a stream prompt whose input is still open, the SDK yields every frame of a turn the CLI starts on its own after a run ended (`task_notification`, `init`, `assistant`, `result`), and ends stdin once the caller ends the input. (probe `frames/probe-run-end-self-started-turn`)
 - An error `result` that the CLI exits 1 after, with no `idle`, is yielded, then the query throws an error of class `error_result`, not `process_exited_nonzero`. No stdin end comes before the exit. (probe `frames/probe-run-end-error-result-exit`)
+- With a `canUseTool` callback registered, the SDK keeps stdin open after a result until `idle` comes, even when the input stream has already ended. Two results before one `idle` end one run. (`turns/priority-later-during-tool`, `turns/priority-now-during-tool`)
+- With no callback registered, the SDK does not wait for `idle`. When the input stream ends after a result, the SDK ends stdin at once, even while a background subagent keeps the CLI from going idle. The CLI then finishes the subagent and the turn the subagent's end starts, writes `idle` and exits 0, and the SDK yields all of it. (`turns/priority-later-during-subagent`)
 
 ## A run without idle ends at the ceiling
 
@@ -28,6 +37,22 @@ The probe runs the scripted CLI, which sends `session_state_changed` `running`, 
 | 3000 | 3 | 3,005.1 to 3,006.1 ms | 1.0 ms | 3,004.6 to 3,006.6 ms |
 
 Receipt: `go run ./scripts/sdk-parity timings [--env CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=<ms>] <probe>.json` on ai-sandbox (Linux), 2026-12-19. The probe and the raw samples are on seed s-7amjzt. With the variable set low on both sides, a run-end scenario shows the rule within seconds.
+
+## The CLI starts a turn by itself after background work
+
+- A background Bash command lets the CLI go idle: the turn that started it ends with its result and `idle`. When the command ends, the CLI writes `system/task_updated` (`status: "completed"`), `system/task_notification` and `system/background_tasks_changed`, then `running`, a `system/init` without `user_message_uuids`, the model's answer, a result whose `origin` is `{"kind": "task-notification", …}` and a second `idle`. (`frames/self-started-turn`)
+- While a background subagent works, the CLI writes no `idle` after the turn's result. When the subagent's ask opens after that result, the CLI writes `requires_action` and the `can_use_tool` request, then `running` once it is answered. When the subagent ends, the CLI starts a turn by itself, and the only `idle` follows that turn's result. (`frames/requires-action-after-result`)
+
+`frames/self-started-turn` backgrounds `sleep 2`. Its first turn ends 21 ms after `task_started` in the recording, so the command always ends after that turn.
+
+## An error result can end a process with no idle
+
+- When `resume` names a session that does not exist, the SDK adds `--resume=<id>` to argv. The CLI answers no `initialize` and writes no `system/init`. It writes only `result/error_during_execution` with `num_turns` 0 and the missing session in `errors`, then exits 1 without `idle`. The SDK yields the result, ends stdin, and the query throws an `Error` with `errorClass: "error_result"` and `startupFailureReason: "resume_target_not_found"`. (`frames/error-result-without-idle`)
+
+## A caller that stops reading loses nothing
+
+- Under `startup()`, a caller that stops reading the message stream still has its `canUseTool` callback called and answered. When the caller reads again, it is yielded every frame the CLI wrote meanwhile, including all three `system/hook_progress` frames of one command hook, each with the hook's output so far. (`frames/pause-under-startup`)
+- The CLI writes a running command hook's `hook_progress` about once a second while its output grows, between `hook_started` and `hook_response`, when `includeHookEvents` is on. (`frames/pause-under-startup`)
 
 ## Lines that are not ordinary frames
 
