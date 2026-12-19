@@ -68,7 +68,32 @@ group-kill      */*  lifecycle  signal-after-exit  -  reason
 	}
 }
 
-func TestTheAccountsTierComparesYieldedMessagesByKindInEachThread(t *testing.T) {
+func TestTheAccountsTierComparesWhatEachCallReturned(t *testing.T) {
+	accountInfo := json.RawMessage(`{"call":"accountInfo","result":{"tokenSource":"CLAUDE_CODE_OAUTH_TOKEN","apiProvider":"firstParty"}}`)
+	models := func(efforts string) json.RawMessage {
+		return json.RawMessage(`{"call":"supportedModels","result":[{"value":"haiku","resolvedModel":"claude-haiku-5-5","supportedEffortLevels":[` + efforts + `]}]}`)
+	}
+	reference := sdkparity.Recording{Calls: []json.RawMessage{accountInfo, models(`"low","medium","high","xhigh","max"`)}}
+	cases := []struct {
+		name        string
+		got         []json.RawMessage
+		differences int
+	}{
+		{"the port returns the reference's answers", []json.RawMessage{accountInfo, models(`"low","medium","high","xhigh","max"`)}, 0},
+		{"the port drops effort levels from the model list", []json.RawMessage{accountInfo, models(`"low"`)}, 1},
+		{"the port returns no account", []json.RawMessage{json.RawMessage(`{"call":"accountInfo","result":{}}`), models(`"low","medium","high","xhigh","max"`)}, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			diffs := sdkparity.Diff("control/sign-in-and-models", sdkparity.Normalize(reference), sdkparity.Normalize(sdkparity.Recording{Calls: c.got}), sdkparity.Accounts, nil)
+			if len(diffs) != c.differences {
+				t.Errorf("%d differences, want %d: %v", len(diffs), c.differences, diffs)
+			}
+		})
+	}
+}
+
+func TestTheAccountsTierComparesTheKindsEachThreadYielded(t *testing.T) {
 	assistant := func(text string, parent string) json.RawMessage {
 		parentID := "null"
 		if parent != "" {
@@ -77,6 +102,7 @@ func TestTheAccountsTierComparesYieldedMessagesByKindInEachThread(t *testing.T) 
 		return json.RawMessage(`{"type":"assistant","parent_tool_use_id":` + parentID + `,"message":{"content":[{"type":"text","text":"` + text + `"}]}}`)
 	}
 	result := json.RawMessage(`{"type":"result","subtype":"success","result":"ok"}`)
+	rateLimit := json.RawMessage(`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}`)
 	cases := []struct {
 		name        string
 		want, got   []json.RawMessage
@@ -91,9 +117,15 @@ func TestTheAccountsTierComparesYieldedMessagesByKindInEachThread(t *testing.T) 
 		{"the model thinks long enough to report its thinking tokens in one run only",
 			[]json.RawMessage{json.RawMessage(`{"type":"system","subtype":"thinking_tokens"}`), assistant("ok", ""), result},
 			[]json.RawMessage{assistant("ok", ""), result}, 0},
-		{"the port yields a message more",
+		{"the CLI writes the rate limit event before the reply in one run and after it in the other",
+			[]json.RawMessage{rateLimit, assistant("ok", ""), result},
+			[]json.RawMessage{assistant("ok", ""), rateLimit, result}, 0},
+		{"the model thinks in one run, so its reply comes in two assistant messages",
 			[]json.RawMessage{assistant("ok", ""), result},
-			[]json.RawMessage{assistant("ok", ""), assistant("ok", ""), result}, 1},
+			[]json.RawMessage{assistant("thinking", ""), assistant("ok", ""), result}, 0},
+		{"the port yields no rate limit event",
+			[]json.RawMessage{assistant("ok", ""), rateLimit, result},
+			[]json.RawMessage{assistant("ok", ""), result}, 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

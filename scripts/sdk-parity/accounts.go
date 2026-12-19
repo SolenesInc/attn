@@ -14,10 +14,10 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-// accountsTokenTripwire caps one run's input, output and cache-write tokens. The first accounts run (CLI 2.1.353,
-// 2026-12-19) spent 145,242 tokens over 17 runs, the largest 18,243 (turns/web-search); one turn writing a cold cache
-// takes about 15,500 (turns/one-word-reply probe).
-const accountsTokenTripwire = 100_000
+// accountsTokenTripwire caps one run's input, output and cache-write tokens. The second accounts run (CLI 2.1.353,
+// 2026-12-19), with the test account's feature flags on and cold caches, spent 318,236 tokens over 20 runs, the largest
+// 55,859 (background/subagent-reply); the first, with them off, 145,242 over 17, the largest 18,243.
+const accountsTokenTripwire = 250_000
 
 // accountsCommand runs every scenario tagged live, or those named, with the reference and with the port on the
 // pinned CLI signed in to the subscription test account (D19), and compares argv, env, stdin and the kinds of the
@@ -183,9 +183,11 @@ func accountsOutcome(tapDir string, tripwire int) (int, error) {
 	return tokens, nil
 }
 
-// accountsEnv is the base environment without the fake API and the refusing proxy: the CLI reaches Anthropic.
+// accountsEnv is the base environment without the fake API, the refusing proxy and the switch that turns remote
+// feature flags off, so the CLI reaches Anthropic as a user's does. DISABLE_AUTOUPDATER stays, so a run never replaces
+// the pinned CLI.
 func accountsEnv(base []string) []string {
-	return launchenv.Without(base, "ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NO_PROXY", "no_proxy")
+	return launchenv.Without(base, "ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NO_PROXY", "no_proxy", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC")
 }
 
 // liveScenarios names every scenario tagged live.

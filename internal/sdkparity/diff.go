@@ -33,7 +33,7 @@ func (t Tier) Channels() []Channel {
 	case ChatReplay:
 		return []Channel{ChannelArgv, ChannelEnv, ChannelStdin, ChannelLifecycle}
 	case Accounts:
-		return []Channel{ChannelArgv, ChannelEnv, ChannelStdin, ChannelYielded}
+		return []Channel{ChannelArgv, ChannelEnv, ChannelStdin, ChannelYielded, ChannelCalls}
 	}
 	return []Channel{ChannelArgv, ChannelEnv, ChannelStdin, ChannelLifecycle, ChannelStderr, ChannelYielded, ChannelCallbacks, ChannelCalls, ChannelErrors}
 }
@@ -291,18 +291,25 @@ func diffSequence(c Channel, thread string, want, got []Item) []Difference {
 	return nil
 }
 
-// accountsUnstableKinds are kinds whose count differs between two reference runs on the test account: the first
-// accounts run's turns/web-search yielded 2 system/thinking_tokens, its paired reference run none (CLI 2.1.353,
-// 2026-12-19).
-var accountsUnstableKinds = []string{"system/thinking_tokens"}
+// accountsUnstableKinds are kinds that one reference run on the test account yielded and its paired reference run did
+// not (CLI 2.1.353, 2026-12-19): system/thinking_tokens in turns/web-search, system/commands_changed in
+// sessions/resume-reply.
+var accountsUnstableKinds = []string{"system/thinking_tokens", "system/commands_changed"}
 
-// kinds keeps each message's kind, since a real model's words differ from run to run.
+// kinds is the set of kinds a thread yielded. Two reference runs on the test account yielded rate_limit_event before
+// and after the assistant message, and one or two assistant messages, as the model thought or not (turns/one-word-reply,
+// permissions/bash-denied, 2026-12-19), so neither order nor count is compared.
 func kinds(items []Item) []Item {
-	var out []Item
+	var set []string
 	for _, item := range items {
-		if kind := FrameKind(item.Value); !slices.Contains(accountsUnstableKinds, kind) {
-			out = append(out, Item{Thread: item.Thread, Value: mustJSON(kind)})
+		if kind := FrameKind(item.Value); !slices.Contains(accountsUnstableKinds, kind) && !slices.Contains(set, kind) {
+			set = append(set, kind)
 		}
+	}
+	slices.Sort(set)
+	out := make([]Item, len(set))
+	for i, kind := range set {
+		out[i] = Item{Value: mustJSON(kind)}
 	}
 	return out
 }

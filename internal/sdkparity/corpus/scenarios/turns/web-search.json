@@ -7,7 +7,7 @@
       "prompt": "stream",
       "options": {
         "model": "haiku",
-        "maxTurns": 2,
+        "maxTurns": 4,
         "allowedTools": [
           "WebSearch"
         ]
