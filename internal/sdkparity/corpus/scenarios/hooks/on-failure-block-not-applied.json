@@ -1,0 +1,45 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "hooks": {
+      "PreToolUse": [
+        {
+          "matcher": "Bash",
+          "onFailure": "block",
+          "answer": null
+        }
+      ]
+    }
+  },
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {
+            "claude_code_version": "2.1.353",
+            "hooks_applied": false,
+            "hook_on_failure_supported": true
+          }
+        }
+      }
+    }
+  ]
+}

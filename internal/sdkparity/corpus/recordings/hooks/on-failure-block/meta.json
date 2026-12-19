@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/on-failure-block",
+  "scenario_sha256": "0f10fa7a82fb39ebbf0b7c3348e8a8899e4ced262d6bf845548bde6d362d39fc",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 301,
+  "identical_runs": 10
+}
